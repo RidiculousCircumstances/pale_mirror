@@ -26,7 +26,7 @@ public final class FrontierWorldPhysicalObservationProcess {
         appendMealRouteWakeups(after, List.of(observed.delta()), submittedAt, events);
         appendActorMovementRouteWakeups(after, List.of(observed.delta()), submittedAt, events);
         appendProductionFacilityFailures(after, List.of(observed.delta()), events);
-        if (isKnownRouteLoss(observed.delta())) {
+        if (observed.delta().isKnownRouteLoss()) {
             for (Settlement settlement : after.bootstrap().settlements()) {
                 if (!after.routeTopology().routePassable(after.bootstrap(), settlement.id())) {
                     var reconsideration = StrategicObjectiveProcess.routeReconsideration(settlement.id(), observed.delta().position(), "loss", Math.addExact(submittedAt, 1L));
@@ -55,7 +55,7 @@ public final class FrontierWorldPhysicalObservationProcess {
         appendActorMovementRouteWakeups(after, observed.deltas(), submittedAt, events);
         appendProductionFacilityFailures(after, observed.deltas(), events);
         java.util.Optional<PhysicalDelta> genericRouteLoss = observed.deltas().stream()
-                .filter(FrontierWorldPhysicalObservationProcess::isKnownRouteLoss)
+                .filter(PhysicalDelta::isKnownRouteLoss)
                 .findFirst();
         if (genericRouteLoss.isPresent()) {
             for (Settlement settlement : after.bootstrap().settlements()) {
@@ -73,12 +73,6 @@ public final class FrontierWorldPhysicalObservationProcess {
                                      PhysicalDeltasObserved observed) {
         if (!subject.equals(FrontierExecutionSubjects.PHYSICAL_EXECUTOR)) throw new IllegalArgumentException("physical delta lacks trusted executor subject");
         return FrontierWorldPhysicalDeltaSupport.recordAll(state, observed.deltas());
-    }
-
-    private static boolean isKnownRouteLoss(PhysicalDelta delta) {
-        return delta.kind() == PhysicalDeltaKind.KNOWN_SEMANTIC_LOSS && delta.semanticTarget().filter(target -> target.kind() == PhysicalDeltaSemanticTargetKind.ROUTE_NETWORK
-                && FrontierRouteNetwork.OWNER.equals(target.subjectId())).isPresent()
-                && delta.semanticPart().filter(part -> part == GrayboxSemanticPart.ROUTE_SURFACE || part == GrayboxSemanticPart.ROUTE_FOUNDATION).isPresent();
     }
 
     private static void appendMealRouteWakeups(FrontierWorldState state, List<PhysicalDelta> deltas,

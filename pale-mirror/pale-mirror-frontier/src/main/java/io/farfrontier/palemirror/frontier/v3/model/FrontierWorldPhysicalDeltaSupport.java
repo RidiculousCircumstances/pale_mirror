@@ -70,7 +70,7 @@ public final class FrontierWorldPhysicalDeltaSupport {
         FrontierWorldState changed = state.withChanges(FrontierWorldStateUpdate.begin().physicalDeltas(next)
                 .navigationGeometry(state.navigationGeometry().observe(state.navigationGeometry().revision(), unobserved)));
         for (PhysicalDelta delta : deltas) {
-            if (!isKnownRouteLoss(delta)) continue;
+            if (!delta.isKnownRouteLoss()) continue;
             RouteTopology topology = changed.routeTopology().blockAffectedRouteEdges(changed.bootstrap(), delta.position());
             changed = changed.withChanges(FrontierWorldStateUpdate.begin().routeTopology(topology));
         }
@@ -98,13 +98,6 @@ public final class FrontierWorldPhysicalDeltaSupport {
             if (isCocoonLoss(delta)) changed = releaseCocoonOccupant(changed, delta);
         }
         return changed;
-    }
-
-    private static boolean isKnownRouteLoss(PhysicalDelta delta) {
-        return delta.kind() == PhysicalDeltaKind.KNOWN_SEMANTIC_LOSS
-                && delta.semanticTarget().filter(target -> target.kind() == PhysicalDeltaSemanticTargetKind.ROUTE_NETWORK
-                && FrontierRouteNetwork.OWNER.equals(target.subjectId())).isPresent()
-                && delta.semanticPart().filter(part -> part == GrayboxSemanticPart.ROUTE_SURFACE || part == GrayboxSemanticPart.ROUTE_FOUNDATION).isPresent();
     }
 
     private static boolean isKnownWorksiteStagingLoss(PhysicalDelta delta) {

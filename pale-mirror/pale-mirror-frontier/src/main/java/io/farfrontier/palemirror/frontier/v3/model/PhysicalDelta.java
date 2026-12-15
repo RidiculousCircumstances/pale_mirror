@@ -14,6 +14,14 @@ public record PhysicalDelta(BlockPosition position, PhysicalDeltaKind kind, Opti
         if (cause.isBlank() || cause.length() > 160) throw new IllegalArgumentException("physical delta cause must be bounded");
         if (kind == PhysicalDeltaKind.KNOWN_SEMANTIC_LOSS != (semanticTarget.isPresent() && semanticPart.isPresent())) throw new IllegalArgumentException("physical delta evidence does not match its kind");
     }
+    /** Whether this evidence reports a lost physical layer of the shared route network. */
+    public boolean isKnownRouteLoss() {
+        return kind == PhysicalDeltaKind.KNOWN_SEMANTIC_LOSS
+                && semanticTarget.filter(target -> target.kind() == PhysicalDeltaSemanticTargetKind.ROUTE_NETWORK
+                && FrontierRouteNetwork.OWNER.equals(target.subjectId())).isPresent()
+                && semanticPart.filter(part -> part == GrayboxSemanticPart.ROUTE_SURFACE
+                || part == GrayboxSemanticPart.ROUTE_FOUNDATION).isPresent();
+    }
     /** Read-only subject label; authority remains the typed semantic target. */
     public Optional<SubjectId> ownerId() { return semanticTarget.map(PhysicalDeltaSemanticTarget::subjectId); }
 }

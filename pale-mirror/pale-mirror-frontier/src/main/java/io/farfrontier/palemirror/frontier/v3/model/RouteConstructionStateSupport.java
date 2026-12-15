@@ -151,7 +151,7 @@ public final class RouteConstructionStateSupport {
         }
         RouteConstruction project = projects.get(observation.projectId()); CargoBatch cargo = inventory.cargo().get(observation.cargoId());
         if (project == null) throw new IllegalArgumentException("route construction material recovery receipt has no active project");
-        if (project.cargoId().isEmpty() && cargo == null && matchesSource(inventory, observation, observation.sourceRemainingCount() + 1)) {
+        if (project.cargoId().isEmpty() && cargo == null && RouteMaterialSource.matches(inventory, observation.sourceItemId(), observation.sourceRemainingCount() + 1)) {
             // The same atomic transaction has confirmed physical removal but has not yet reduced its cargo event.
             return;
         }
@@ -169,15 +169,6 @@ public final class RouteConstructionStateSupport {
                         && intents.get(construction.intentId()) != null && intents.get(construction.intentId()).status() == PhysicalIntentStatus.CONFIRMED);
         if (project.cargoId().isEmpty() && cargo == null && cargoItem == null && consumed) return;
         throw new IllegalArgumentException("route construction material recovery receipt lacks its exact COLD cargo or confirmed consumption");
-    }
-
-    private static boolean matchesSource(ExactInventory inventory, RouteConstructionMaterialLoadObservation observation, int count) {
-        ExactItemStack source = inventory.items().get(observation.sourceItemId());
-        if (count == 0) return source == null;
-        if (source == null || source.count() != count || !(source.custody() instanceof InventoryCustody.ContainerSlot slot)
-                || !slot.containerId().equals(FrontierRouteNetwork.MAINTENANCE_CONTAINER)) return false;
-        ContainerSurface surface = inventory.surfaces().get(slot.containerId());
-        return surface != null && surface.status() == ContainerSurfaceStatus.ACTIVE;
     }
 
     public static FrontierWorldState complete(FrontierWorldState state, PhysicalIntent intent, RouteConstructionObservation observation,

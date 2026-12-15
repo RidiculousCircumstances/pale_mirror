@@ -290,7 +290,7 @@ public final class RouteMaintenanceStateSupport {
         }
         RouteMaintenance maintenance = maintenances.get(observation.maintenanceId()); CargoBatch cargo = inventory.cargo().get(observation.cargoId());
         if (maintenance == null) throw new IllegalArgumentException("route maintenance material recovery receipt has no active operation");
-        if (maintenance.cargoId().isEmpty() && cargo == null && matchesSource(inventory, observation, observation.sourceRemainingCount() + 1)) return;
+        if (maintenance.cargoId().isEmpty() && cargo == null && RouteMaterialSource.matches(inventory, observation.sourceItemId(), observation.sourceRemainingCount() + 1)) return;
         ExactItemStack cargoItem = inventory.items().get(observation.cargoItemId());
         if (maintenance.cargoId().equals(Optional.of(observation.cargoId())) && cargo != null && cargo.ownerId().equals(FrontierRouteNetwork.OWNER)
                 && cargo.itemIds().equals(java.util.List.of(observation.cargoItemId())) && cargoItem != null && cargoItem.count() == 1
@@ -312,15 +312,6 @@ public final class RouteMaintenanceStateSupport {
         if (maintenance == null || !maintenance.repairCell().equals(observation.position())) {
             throw new IllegalArgumentException("route maintenance receipt is outside its retained repair cell");
         }
-    }
-
-    private static boolean matchesSource(ExactInventory inventory, RouteMaintenanceMaterialLoadObservation observation, int count) {
-        ExactItemStack source = inventory.items().get(observation.sourceItemId());
-        if (count == 0) return source == null;
-        if (source == null || source.count() != count || !(source.custody() instanceof InventoryCustody.ContainerSlot slot)
-                || !slot.containerId().equals(FrontierRouteNetwork.MAINTENANCE_CONTAINER)) return false;
-        ContainerSurface surface = inventory.surfaces().get(slot.containerId());
-        return surface != null && surface.status() == ContainerSurfaceStatus.ACTIVE;
     }
 
     static FrontierWorldState complete(FrontierWorldState state, io.farfrontier.palemirror.frontier.v3.api.PhysicalIntent intent,
