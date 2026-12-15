@@ -311,7 +311,17 @@ class GuardRecruitmentProtocolTest {
         var reserved = home.appointments().get(returnVisit.duty()).equipmentTransfer().orElseThrow().afterReturn().orElseThrow();
         assertEquals(reserved.activity().operation().sequence(), home.lastOperationSequence(), "successor IDs must be reserved before the native return");
         home = GuardRecruitmentCodec.snapshot(GuardRecruitmentCodec.snapshot(home));
-        item = item.apply(returning); var returned = closed(observed(returning, ExactEquipmentChange.Outcome.APPLIED, 31, new UUID(3, 1)));
+        item = item.apply(returning);
+        for (var outcome : List.of(ExactEquipmentChange.Outcome.AMBIGUOUS, ExactEquipmentChange.Outcome.APPLIED)) {
+            var unclosed = ExactEquipmentCodec.snapshot(ExactEquipmentCodec.snapshot(item.apply(observed(returning, outcome, 31, new UUID(3, 1)))));
+            assertTrue(unclosed.nativePending(), "an observed return still needs exact native closure after recovery");
+            var producer = claim.operation().producer();
+            var premature = new ExactEquipmentChange.Release(unclosed.owner(), new OwnerOperationId(producer,
+                    OwnerOperationId.Kind.EQUIPMENT_RELEASE, unclosed.acceptedSequences().getOrDefault(producer, 0L) + 1), claim.operation());
+            assertThrows(IllegalArgumentException.class, () -> unclosed.apply(premature),
+                    "neither ambiguous nor APPLIED-but-unclosed return may release the held equipment");
+        }
+        var returned = closed(observed(returning, ExactEquipmentChange.Outcome.APPLIED, 31, new UUID(3, 1)));
         item = item.apply(returned.observed()).apply(returned); home = home.equipmentSettled(returned);
         var waiting = home.appointments().get(returnVisit.duty()).retirement().orElseThrow();
         assertEquals(reserved, waiting);
