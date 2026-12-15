@@ -169,7 +169,17 @@ class TransportPurchaseJourneyTest {
                 account, permit.carriedCustody(), Optional.of(claim.id()), FoodCatalog.BREAD, claim.lotQuantities()), first.take().containerEndpoint(), FROM, pocket, sequence, 1);
         var deal = new TradeAgreement(id, TRANSPORT, first.agreement().buyingParty(), SELLING, first.agreement().sellingParty(), FoodCatalog.BREAD, 2, FixedScalar.whole(4), FixedScalar.ZERO,
                 sequence, journey.tick, 10000, new TradeAgreement.Provisions(first.take().ownerId(), parcel, ACTOR, pocket));
-        journey.offer = new TransportPurchase(deal, permit, take, TransportPurchase.Phase.FUNDING, first.spent(), journey.tick); journey.finish();
+        journey.offer = new TransportPurchase(deal, permit, take, TransportPurchase.Phase.FUNDING, first.spent(), journey.tick);
+        var physical = journey.input();
+        var underfunded = new TransportPurchaseReview.Input(journey.basis.finance, journey.basis.seller, Optional.of(journey.offer),
+                false, Optional.empty(), Optional.empty(), FixedScalar.whole(15).raw());
+        var exactlyFunded = new TransportPurchaseReview.Input(journey.basis.finance, journey.basis.seller, Optional.of(journey.offer),
+                false, Optional.empty(), Optional.empty(), FixedScalar.whole(16).raw());
+        assertTrue(TransportPurchaseReview.review(journey.state, physical, underfunded).isEmpty(),
+                "previously spent eight and another eight cannot fit a fifteen-unit authorization");
+        assertTrue(TransportPurchaseReview.review(journey.state, physical, exactlyFunded).isPresent(),
+                "the same valid second purchase must be admissible at its exact cumulative budget");
+        journey.finish();
         assertEquals(TransportPurchase.Phase.COMPLETE, journey.state.job().orElseThrow().purchase().orElseThrow().phase());
         assertEquals(FixedScalar.whole(16).raw(), journey.state.job().orElseThrow().purchase().orElseThrow().spent());
         assertEquals(4, journey.basis.destination.resources().totalQuantity(BUYER, FoodCatalog.BREAD));
