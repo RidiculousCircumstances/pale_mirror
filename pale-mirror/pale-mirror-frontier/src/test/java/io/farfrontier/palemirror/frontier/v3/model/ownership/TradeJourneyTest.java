@@ -25,6 +25,25 @@ class TradeJourneyTest {
     static final CanonicalOwnerId TRADE = owner(CanonicalOwnerId.Kind.TRADE, BUYER), SELLING = owner(CanonicalOwnerId.Kind.TRADE, SELLER), FROM_OWNER = owner(CanonicalOwnerId.Kind.RESOURCE_CUSTODY, SELLER), TO_OWNER =
             owner(CanonicalOwnerId.Kind.RESOURCE_CUSTODY, BUYER), FINANCE = owner(CanonicalOwnerId.Kind.FINANCE, new SubjectId("world:finance")), HOUSE = owner(CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, BUYER), BODY =
             owner(CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, ACTOR);
+    @Test void immediateFoodFundingDoesNotTreatInheritedIngredientDeadlineAsConsumption() {
+        var f = new Journey(); var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r42").goodsTrade();
+        var zeros = new TreeMap<String, Long>(); var prices = new TreeMap<String, Long>();
+        var demands = new TreeMap<String, io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Demand>();
+        var stocks = new TreeMap<String, GoodsParticipantView.Stock>();
+        for (var item : rules.supplyPlanning().commodities().keySet()) {
+            zeros.put(item, 0L); prices.put(item, 1L); stocks.put(item, new GoodsParticipantView.Stock(0, 0, 0));
+            demands.put(item, new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Demand(20, 0, 0, 0,
+                    Set.of(io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Reason.CONSUMPTION_DEADLINE), Optional.empty()));
+        }
+        var budgets = new TreeMap<>(zeros); budgets.put("minecraft:coal", 100L);
+        var economy = new io.farfrontier.palemirror.frontier.v3.model.economy.EconomicPlan(96000, zeros, zeros, budgets,
+                0, 0, 0, List.of(), List.of(), Set.of(), prices, Set.of(), zeros);
+        var plan = new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan(demands, Map.of(), Map.of(), Optional.of(economy));
+        var view = new GoodsParticipantView(f.buyer.participant(), 1, new FixedScalar(100), stocks, Map.of(), Optional.of(plan));
+        assertEquals(20, GoodsParticipantFunding.purchase(view, rules, "minecraft:bread").raw());
+        assertEquals(0, GoodsParticipantFunding.purchase(view, rules, "minecraft:wheat").raw());
+    }
+
     @Test void fuelCommittedAtTheStockOwnerCannotBeOfferedForExport() {
         var f = new Journey();
         var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r42");

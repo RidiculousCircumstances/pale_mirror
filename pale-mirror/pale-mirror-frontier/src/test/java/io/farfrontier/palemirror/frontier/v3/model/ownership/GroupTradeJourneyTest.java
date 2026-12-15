@@ -83,6 +83,7 @@ class GroupTradeJourneyTest {
         assertTrue(GroupTradeReview.review(withdrawn, new GroupTradeReview.Input(transport, basis.finance, basis.seller,
                 basis.destination, economy, buyingEconomy, Optional.of(offer), Optional.empty(), Optional.empty(), false, tick, consent)).isEmpty(),
                 "exact portfolio consent cannot revive withdrawn buyer interest");
+        boolean requoted = false;
         for (; tick < 240 && (basis.buyer.group().isPresent() || basis.buyer.sequence() == 0); tick++) {
             boolean openingPurchase = basis.buyer.sequence() == 0;
             var input = new GroupTradeReview.Input(transport, basis.finance, basis.seller, basis.destination, economy,
@@ -151,11 +152,22 @@ class GroupTradeJourneyTest {
                 if (request.target().equals(basis.source.owner())) basis.source = basis.source.apply(ResourceStockCodec.event(ResourceStockCodec.event(request)));
                 else basis.destination = basis.destination.apply(ResourceStockCodec.event(ResourceStockCodec.event(request)));
             }
+            if (!requoted && basis.finance.ledger().reservations().containsKey(deal.funds().id()) && !basis.source.resources().claims().isEmpty()) {
+                assertEquals(deal, basis.seller.sales().get(deal.buyer()).agreement());
+                var committed = basis.buyer.group(); var sales = basis.seller.sales();
+                basis.buyer = TradeOwnerCodec.snapshot(TradeOwnerCodec.snapshot(basis.buyer.quoted(basis.buyer.participant(), List.of(), 20000)));
+                basis.seller = TradeOwnerCodec.snapshot(TradeOwnerCodec.snapshot(basis.seller.quoted(basis.seller.participant(),
+                        List.of(new GoodsParticipantPolicy.Intent(deal.item(), GoodsTradeOrder.Side.SELL, 1, FixedScalar.whole(100))), 20000)));
+                assertEquals(committed, basis.buyer.group(), "withdrawn public interest cannot rewrite an admitted agreement");
+                assertEquals(sales, basis.seller.sales(), "a new public ask cannot erase the accepted seller obligation");
+                requoted = true;
+            }
             var release = transport.job().orElseThrow().releases().get(actor);
             if (release != null && !authority.lastCompleted().equals(Optional.of(release))) authority = authority.opened(release)
                     .checkpointed(new ResidentAuthorityChange.Checkpoint(release, ResidentAuthorityChange.Party.ACTIVITY, owner))
                     .checkpointed(new ResidentAuthorityChange.Checkpoint(release, ResidentAuthorityChange.Party.PHYSICAL, physical)).completed();
         }
+        assertTrue(requoted, "requote must happen after real finance, seller and resource commitments");
         assertTrue(tick < 240, () -> basis.buyer.toString()); assertTrue(basis.buyer.group().isEmpty()); assertTrue(transport.job().isEmpty());
         assertEquals(opening.minus(deal.price()), basis.finance.ledger().require(deal.buyer().subject()).balance()); assertTrue(basis.finance.ledger().reservations().isEmpty());
         assertEquals(2, basis.destination.resources().totalQuantity(deal.buyer().subject(), "minecraft:coal"));
