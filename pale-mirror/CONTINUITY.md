@@ -154,3 +154,25 @@ EngineeringEquipmentVisit7,HeldHarvestSchedulingComposition3,MovementOrder3,
 PopulationMigrationProcess13,ResourceFieldIndependentGrowth2,ResourceSiteHarvestLabour7,
 ResourceSiteHarvestRouteReplay2,ResourceSiteHarvestSceneReconciliation8. Full T1–T10
 still incomplete, many T2/T5/T6/T8/T9 contracts pending. Last substantive update now.
+
+Latest test-only slice committed38fd0222d: neutral MovementOrder3 REBASE PASS (plus10ArchUnit); removed
+5reviewed legacy HARVEST classes22methods (19DELETE/2MERGE/1REWRITE). New actual
+Cultivation biology scenario retains completed effect/cargo while separate planted
+field grows, event/snapshot/repeat/no duplicate grain/wear; HOT/COLD clock nowexact
+equality through codec.2focusedPASS. Dedicated task DB pm_test_cleanup_20261216
+on existingpostgrescontainer, schema-onlycopy0worldrows; secret config ignored0600
+build/test-cleanup-20261215/owner-journal-disposable.conf.39owner/pluginPASS/0SKIP:
+Cultivation31,ColdEquipment3,Forestry3,ExactEquipmentJournal1,ResourceStockJournal1.
+This supersedes configured skip only for this selected batch, not whole suite.
+Server e067stopped normally afterproof, native allsave/quiesced tick91673,unitinactive.
+Codebase Memory native incremental refreshPASS afterMovementedit, latergrowthstale;
+7partialnonJava/0unusable, Java hints usable with current source. Frontier replacement batch81PASS/0SKIP; t3-growth-replacements-frontier-results.
+Unavailable cargo invocation removed its output; restored exactnative kernelc3b8...
+from verified installed e067JAR to build/cargo/release;Rustsource unchanged.
+Current AST reinventory running ignored inventory-current; no frozen audit rewrite.
+First-wave19/21files59/79methods;last2EngineeringEquipmentVisit7/Migration13 under
+read-only adviser review. Birth/migration oldglobal runtime cannot create residents;
+ComponentValidation rejects nonemptyHumanPopulation. Keep validators, no fakepeople.
+Old catalog/codec still currentNaturalGenesis geometry persistence seam;T6mustsplit
+coherently. No resource-consumption bug claimed from immutable unused local values.
+Last substantive update~21:14UTC;continueautonomously aftertest/journalcommit.

@@ -28,9 +28,10 @@ Available commands include:
   :pale-mirror-neoforge:verifyPackagedJar`.
 - Native integration: relevant GameTest slice or
   `:pale-mirror-neoforge:runGameTestServer` for an affected broader boundary.
-- Visuals: `:pale-mirror-visuals:build`, affected GameTests, and
-  `visualsIntegrationHarness` where genesis, packaging, restart or cross-module
-  materialization is actually at issue.
+- Visuals assets: `:pale-mirror-visuals:test` and
+  `:pale-mirror-visuals:verifyVisualsJar`. Active V3 materialization/restart checks
+  belong to the NeoForge scene boundary; the retired Visuals simulation harness
+  is no longer a supported command.
 
 These are available gates, not a docs/small/critical file-label pipeline. Run
 applicable broader gates at integration/release milestones; reuse valid unaffected
