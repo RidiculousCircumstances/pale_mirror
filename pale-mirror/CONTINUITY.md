@@ -2,98 +2,96 @@
 
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
-## Authority and current assignment
+## Assignment and authority
 
-User authorized architecture audit implementation, all59 cards and471 findings.
-Original matrix remains pinned to152fdf38e and unchanged. Progress is
-docs/analysis/architecture-audit-152fdf38e/handoff/progress.tsv.
-Latest requested slice is FIX-01 and ECO-03. Broad economy-development goal
-Goal1797168277 remains paused except audit-related work. No push.
-Remote SSH code/config edits require an explicitly approved local patch.
+User authorized the architecture audit implementation, all 59 cards and 471
+findings. Current requested slice REC-01 and HOST-01 is complete, with dependent
+DEL-02 removal. Original matrix stays pinned to 152fdf38e. Results are in
+`docs/analysis/architecture-audit-152fdf38e/handoff/progress.tsv`.
+Broad economy-development Goal1797168277 remains paused except audit work.
+No push. Remote SSH source/config changes require an approved local patch.
+Canonical governance controls technical contracts; preserve unrelated WIP.
 
-## Current source and result
+## Current result
 
-Implementation clean detached de1b33cb008823d848ca1d863fee50120522c165.
-650d03301 migrates seven obsolete staffing scenarios to independent resident,
-economy and cultivation owners, preserving availability, death-before-commit,
-exclusive retained job, current codec recovery, stale predecessor and foreign
-household rejection. Three identical registered-resident predicates now have
-one implementation SettlementEconomyState.requireResidents, used by Staff,
-Review and snapshot recovery. Four other staffing scenarios remain. Actual
-original file had11 scenarios, despite card wording21; nine stay there and two
-moved to current ownership test classes. Negative composition test remains.
+Clean detached implementation 33baf9a5989b680a3b123ea81fa411d55c41bdd8.
+Removed four unused types ClosedProjectionFence, PhysicalService,
+FrontierPersistenceIo and StartupExposure, plus two unused stockObservation
+accessors. Actual stock observation field, creation and tick advance remain.
+Added direct current body-recognition coverage for owner, missing authority,
+retirement with/without tombstone, current/stale/future generation and carrier
+representation. Actual entity admission uses recovered body authority and
+provenance, followed by the controlled-server firewall. Old helper's two
+missing-tombstone modes were not a literal replacement for that active path.
 
-de1b33cb0 adds the ECO-03 same-input comparison. On kitchen(false), both the
-unconstrained frame and bread>=2 frame choose bread32/grain32, final score256,
-all phases OPTIMAL. Material/value objective and bound512, release64.
-Existing interrupted FEASIBLE bread1→final32 check also passes. Synthetic
-grain1→bread1/no fuel fixture does not reproduce historical wheat3→bread1.
+HOST-01 traced durable PG owner acknowledgements, once-only native actuation
+and complete metadata checkpoint after orderly owner stop. Canonical and
+checkout architecture runtime_cost_boundary now describe this actual model.
+The old shared bounded append lane was unused. Default actor mailbox is
+unbounded; pool/stash/operation limits are distinct. Navigation cache is derived.
+Source/body admission gates prevent unverified owned-object exposure.
 
-Historical plan2173/resultKey calculation-result:3334672/1797269885295/402394
-already has wheat3/bread1 in accepted advice. Source selection copies that
-quantity, produced549→552 and remaining0. Full historic solver input, complete
-stock/releases/labour/services/incumbent and phase statuses/bounds are absent
-from related retained evidence. No matched JFR/protobuf found there. Exact
-constraint causing that historical choice is therefore unresolved with a
-specific missing-data blocker. No weights/quotas/worker forcing introduced.
-
-Main report and obligation mapping:
-docs/analysis/architecture-audit-152fdf38e/handoff/fix01-eco03-20261215.md.
-Independent read-only reviewer /root/eco_independent_review reviewed the migration.
-Its two coverage gaps (foreign household and actual activeWorkers scope) were
-resolved before final grouped verification. Reviewer done.
+Report `handoff/rec-host-20261215.md` contains source paths, comparison table,
+limits, verification and delivery. Read-only reviewer
+/root/eco_independent_review completed the host/dependency review.
+All 28 add-on JARs match retained audit hashes, so retained static-reference
+checks apply. Removed classes are absent from the packaged JAR.
 
 ## Verification and delivery
 
-build/architecture-audit/fix01-eco03-final.log PASS43/43:
-StaffingPolicy9, EconomyOffer3, ResidentAuthorityRules12,
-CultivationStaffingScope6, PortfolioChoice3, FrontierArchitecture10.
-fix01-package.log package/verifyPackagedJar PASS. Native kernel unchanged,
-previous baseline-identical artifact reused with buildNativeNavigation excluded
-because cargo is unavailable. No fresh Rust-build claim.
+`build/architecture-audit/rec-host-series.log`: 36 scenarios, 34 pass, 2 fail.
+All 15 NeoForge cases pass, including current body declaration, firewall,
+stored-body custody, navigation and operation checkpoint. FrontierArchitecture
+passes 10; FencedRecoveryState passes 9/11. Two unchanged scenarios fail before
+transitions while selecting a resident from empty legacy HumanPopulation.
+They remain present and need later test migration. FencedRecoveryState and its
+lateLoad implementation were not modified.
 
-Deployment PASS, fix01-deployment-verify.log and fix01-runtime-status.json.
-Installed SHA256 f6e8d9971eecf623a20c2efae029d4699327280f791a1b959374ba75801a7561.
-far-frontier-v3-live.service active, mainPID329165, process
-637a364d-100c-4264-a38a-29f38a1781ae. Runtime /home/rd/far-frontier-server,
+`rec-host-guardrails.log`: architecture contract, isolation, portability,
+workspace and debt checks pass; overall gate fails existing Java >250-column
+lines and >1000-line files outside this slice. First style error is unchanged
+PedestrianTransitionKnowledgeTest:104. New test maximum width171. Bounds unchanged.
+`rec-host-package.log`: package/verifyPackagedJar PASS. Native kernel unchanged,
+previous verified baseline-identical artifact reused with buildNativeNavigation
+excluded because cargo is unavailable. No fresh Rust-build claim.
+
+Delivery PASS. Installed SHA256
+aeacd4ead4b7f4b6e14fa780ece2c727b716d7bfa01b1935ae5d258043e58ea9.
+Service far-frontier-v3-live.service, PID569752, process
+36047007-2486-4ffc-a4e1-9a9c204d1f69. Runtime /home/rd/far-frontier-server,
 world natural-causal-handoff-seed140-20261214, DB pm_main_causal_handoff_20261214,
-worldInstance3b6f6706-4880-47a0-be14-44ab30f5b3d1. REGISTERED at tick79539,
-330 residents recovered, failed0/conflicted0. Normal20ticks/s,20GiB cgroup.
-Ordinary clean stop/save at79239, compatible resume; no rollback this delivery.
-C2ME normalized configuration back to original fingerprint1a56965e... from
-temporary pack profile d49639fd...; existing explicit compatibility flag bound
-this known transition. No runtime config edit in this slice. No task client,
-capture, test or monitoring process remains. Server stays active.
+worldInstance3b6f6706-4880-47a0-be14-44ab30f5b3d1. Clean stop at tick133068,
+compatible resume without rollback. REGISTERED at133622, residents330 recovered,
+failed0/conflicted0. Normal20ticks/s,20GiB cgroup. rec-host-deployment-verify.log
+and rec-host-runtime-status.json hold proof. No task client, capture, test or
+monitor process remains. Test server stays active.
 
-## Earlier audit checkpoints and retained limits
+## Earlier completed slices and limits
 
-DEL-01 a2a253c0f removed two unused private signatures. Missing MEDICAL fixture
-ports2161451bd preceded the completed migration.
-ECO-02 2dbf86bd7 aligns accepted economy/stock publications before execution and
-rejects changed known charge identity/cap. Its32 station tests+handoff case and
-package passed. Historical observe allowance crash exact order remains unknown.
-Pack0c414c7/a8b377c introduced explicit config compatibility for clean resume
-and recovery,11 pack boundary tests passed. Pack tracked clean with preexisting
-untracked .f0v-baseline preserved. Governance preexisting protocol/material-flow
-WIP remains outside scoped commits.
+DEL-01 a2a253c0f removed two private overloads. FIX-01 650d03301 migrated seven
+staffing scenarios to independent resident/economy/cultivation owners and
+consolidated membership checks; grouped 43/43 passed. ECO-02 2dbf86bd7 aligns
+accepted economy/stock publications and checks known charge identity/cap.
+ECO-03 de1b33cb0 compares frozen portfolio inputs. Both baseline and bread>=2
+choose bread32/grain32 OPTIMAL. Historic plan2173 input is incomplete, which
+limits historical attribution only. Fresh settlement1 snapshot plan1007 at
+105483 chose wheat254/bread89; old one-loaf symptom was not reproduced. This
+historical-data limit does not block current architecture work.
+Reports `handoff/fix01-eco03-20261215.md` and `handoff/implementation-20261215.md`.
 
-Earlier field evidence remains in build/field-staffing-execution-20261214:
-map/result, staffing-delivery/native and prior deployment receipt. Previous
-production balance and sustained economic autonomy remain unproved. Other
-known economics fixture failures are retained in prior audit report
-handoff/implementation-20261215.md. No full-suite-green claim.
+Pack commits0c414c7/a8b377c introduced explicit compatible checkpoint settings;
+11 boundary tests passed. C2ME runtime normalization returned settings to the
+original fingerprint1a56965e... from temporary d49639fd... in the previous slice.
+No pack/config change in this slice. Source and pack tracked clean, preexisting
+pack .f0v-baseline preserved. Governance preexisting protocol/material-flow WIP
+and original untracked audit artifacts remain outside scoped commits.
 
 ## Continuation
 
-Current requested FIX-01 is complete. ECO-03 source/synthetic comparison is complete.
-User corrected the historical framing: missing old inputs do not block current
-work. Fresh settlement1 production_model at tick105483 has active plan1007,
-wheat254/bread89 (remaining254/87), so plan2173 is inactive and its one-loaf
-symptom is not reproduced in this current snapshot. Evidence is
-build/architecture-audit/eco03-current-model.json. Historical attribution is
-nonblocking; continue the audit using current evidence. Broader audit
-next cards include REC-01, HOST-01, NBT-01 and queued consolidation work with
-their dependencies. Full59-card/471-finding completion and re-inventory remain.
-Last substantive report15December~09:55UTC, delivered source/testing/server
-results and historic-input limitation. No new long game experiment authorized
-by a concrete hypothesis in this slice.
+REC-01, HOST-01 and DEL-02 are complete. Next queued work NBT-01 and PRV-02,
+then other cards according to dependencies. Preserve the two stale recovery
+tests for the test-maintenance work. Full 59-card/471-finding completion,
+re-inventory and final architecture comparison remain open. Previous economic
+balance and sustained autonomous production remain unproved; development stays
+paused. Last substantive report15December~10:42UTC covered actual deletion,
+verification limits and fresh deployment. No new game experiment is running.
