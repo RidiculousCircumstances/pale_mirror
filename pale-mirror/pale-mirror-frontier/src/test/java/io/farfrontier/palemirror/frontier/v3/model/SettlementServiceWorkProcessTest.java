@@ -27,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** Canonical admission regression for the first reusable settlement service-work form. */
 class SettlementServiceWorkProcessTest {
     @Test
-    void cooperativeWarehouseAdmissionDefersAndReplaysItsSelectedRoutesWithoutReranking() throws Exception {
+    void canonicalServiceScanCannotInventALegacyMedicOrAskForARoute() throws Exception {
         var bootstrap = FrontierBootstrapper.create(new WorldId("frontier:service-warehouse-admission"), 211L);
         var home = settlement(bootstrap, "settlement:9");
         var state = taskState(bootstrap, home, treatmentCell(bootstrap, home));
@@ -42,60 +42,21 @@ class SettlementServiceWorkProcessTest {
                 .store(new ExactItemStack(new SubjectId("item:service-selected"), home.id(), DecontaminationPolicy.REAGENT, 1,
                         new InventoryCustody.ContainerSlot(source, 3))));
         var action = SettlementServiceWorkProcess.scan(1, 1_000L);
-        for (var status : List.of(io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.PLANNING,
-                io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.UNKNOWN_GEOMETRY,
-                io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.SAFETY_LIMIT)) {
-            var waits = new io.farfrontier.palemirror.frontier.v3.process.PedestrianPlanningWakeIndex();
-            var queries = new java.util.concurrent.atomic.AtomicInteger();
-            try (var binding = io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRoutePlanning.bind((geometry, from, to) -> {
-                queries.incrementAndGet();
-                return new io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult(status, List.of(), 1, 1, "service pending");
-            }); var continuation = io.farfrontier.palemirror.frontier.v3.process.PedestrianPlanningContinuations.bind(waits)) {
-                var events = FrontierWorldRuntimeDefinition.planScheduled(state, action);
-                assertEquals(1, events.size(), "pending calculation cannot block a task or acquire its medic/input");
-                var retry = assertInstanceOf(io.farfrontier.palemirror.frontier.v3.kernel.ScheduleEffect.Created.class, events.getFirst().payload());
-                assertEquals(action.id(), retry.action().id());
-                assertEquals(1, queries.get(), "first unready candidate stops the bounded admission scan");
-                assertTrue(state.serviceWorks().isEmpty());
-                if (status == io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.PLANNING) {
-                    assertEquals(1, waits.waitingCount()); waits.remove(action.id());
-                    var codec = new FrontierWorldStateCodec();
-                    io.farfrontier.palemirror.frontier.v3.process.FrontierWorldProcessCatalog.restorePlanningWaits(
-                            FrontierWorldRuntimeDefinition.processRegistry(), codec.decode(codec.encode(state)),
-                            new io.farfrontier.palemirror.frontier.v3.api.FrontierExecutionView(bootstrap.worldId(),
-                                    new io.farfrontier.palemirror.frontier.v3.api.Revision(0), action.dueAt(), List.of(retry.action())));
-                    assertEquals(0, waits.waitingCount(), "future service admission keeps its real deadline");
-                    io.farfrontier.palemirror.frontier.v3.process.FrontierWorldProcessCatalog.restorePlanningWaits(
-                            FrontierWorldRuntimeDefinition.processRegistry(), codec.decode(codec.encode(state)),
-                            new io.farfrontier.palemirror.frontier.v3.api.FrontierExecutionView(bootstrap.worldId(),
-                                    new io.farfrontier.palemirror.frontier.v3.api.Revision(0), retry.action().dueAt(), List.of(retry.action())));
-                    assertEquals(1, waits.waitingCount());
-                }
-            }
-        }
-        var started = SettlementServiceWorkProcess.planDecontamination(state, action).stream().map(ProposedEvent::payload)
-                .filter(SettlementServiceWorkStarted.class::isInstance).map(SettlementServiceWorkStarted.class::cast).findFirst().orElseThrow();
-        assertEquals(source, started.work().inputSource().containerId());
-        var depot = FrontierWorldState.depotId(home.id());
-        var changed = state.withInventory(state.inventory().withSurfaceStatus(depot, ContainerSurfaceStatus.PREPARED)
-                .withSurfaceStatus(depot, ContainerSurfaceStatus.ACTIVE)
-                .store(new ExactItemStack(new SubjectId("item:service-better-ranked"), home.id(), DecontaminationPolicy.REAGENT, 1,
-                        new InventoryCustody.ContainerSlot(depot, state.inventory().availableSlots(depot).getFirst()))));
-        var preferred = SettlementServiceWorkProcess.planDecontamination(changed, action).stream().map(ProposedEvent::payload)
-                .filter(SettlementServiceWorkStarted.class::isInstance).map(SettlementServiceWorkStarted.class::cast).findFirst().orElseThrow();
-        assertEquals(depot, preferred.work().inputSource().containerId());
-        changed = changed.withStrategicPlans(changed.strategicPlans().transitionTask(started.taskId(), StrategicTaskStatus.ACTIVE));
-        var codec = new FrontierWorldStateCodec();
+        assertTrue(state.humanPopulation().residents().isEmpty(), "people belong to independent owners");
         try (var binding = io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRoutePlanning.bind((geometry, from, to) -> {
-            throw new AssertionError("service admission replay cannot rediscover selected routes or source");
+            throw new AssertionError("an unstaffed service cannot start route preparation");
         })) {
-            var admitted = SettlementServiceWorkProcess.reduceStarted(codec.decode(codec.encode(changed)), home.id(), started);
-            assertEquals(started.work(), admitted.serviceWorks().get(started.work().id()));
-            assertEquals(admitted, codec.decode(codec.encode(admitted)));
-            assertThrows(IllegalArgumentException.class, () -> SettlementServiceWorkProcess.reduceStarted(admitted, home.id(), started));
-            var damaged = changed.recordPhysicalDelta(new PhysicalDelta(station.support().offset(0, 1, 0), PhysicalDeltaKind.UNKNOWN_SCAR,
-                    Optional.empty(), Optional.empty(), "test:service-selected-source-blocked"));
-            assertThrows(IllegalArgumentException.class, () -> SettlementServiceWorkProcess.reduceStarted(damaged, home.id(), started));
+            var events = SettlementServiceWorkProcess.planDecontamination(state, action);
+            assertTrue(events.stream().noneMatch(event -> event.payload() instanceof SettlementServiceWorkStarted));
+            var blocked = events.stream().map(ProposedEvent::payload).filter(StrategicTaskTransition.class::isInstance)
+                    .map(StrategicTaskTransition.class::cast).findFirst().orElseThrow();
+            assertEquals(state.strategicPlans().tasks().values().iterator().next().id(), blocked.taskId());
+            assertEquals(StrategicTaskStatus.BLOCKED, blocked.status());
+            var scheduled = events.stream().map(ProposedEvent::payload)
+                    .filter(io.farfrontier.palemirror.frontier.v3.kernel.ScheduleEffect.Created.class::isInstance)
+                    .map(io.farfrontier.palemirror.frontier.v3.kernel.ScheduleEffect.Created.class::cast).findFirst().orElseThrow();
+            assertEquals(SettlementServiceWorkProcess.scan(2, 1_000L + bootstrap.ruleset().cadence().decontaminationScanInterval()), scheduled.action());
+            assertTrue(state.serviceWorks().isEmpty());
         }
     }
     @Test

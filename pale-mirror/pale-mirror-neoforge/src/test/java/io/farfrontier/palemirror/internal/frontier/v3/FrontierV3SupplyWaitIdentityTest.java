@@ -84,9 +84,12 @@ class FrontierV3SupplyWaitIdentityTest {
         var result = refused.join().orElseThrow();
         assertTrue(result.complete()); assertTrue(result.selected().isEmpty());
         assertTrue(result.gate().contains("retained departure"), "retain the diagnostic cause without authorizing a transfer");
-        assertTrue(FrontierV3OwnedSupplyPlanning.prepareSelection(() -> {
-            throw new KnownPedestrianNavigation.RouteUnavailable(PedestrianRouteResult.Status.PLANNING, "still preparing");
-        }).isEmpty(), "pending work must not become a conclusive refusal");
+        for (var status : List.of(PedestrianRouteResult.Status.PLANNING, PedestrianRouteResult.Status.UNKNOWN_GEOMETRY,
+                PedestrianRouteResult.Status.SAFETY_LIMIT)) {
+            assertTrue(FrontierV3OwnedSupplyPlanning.prepareSelection(() -> {
+                throw new KnownPedestrianNavigation.RouteUnavailable(status, "still preparing");
+            }).isEmpty(), "unresolved " + status + " must not refuse the proposal or authorize a transfer");
+        }
         assertThrows(IllegalStateException.class, () -> FrontierV3OwnedSupplyPlanning.prepareSelection(() -> {
             throw new IllegalStateException("unexpected calculation failure");
         }), "unexpected errors must remain visible");

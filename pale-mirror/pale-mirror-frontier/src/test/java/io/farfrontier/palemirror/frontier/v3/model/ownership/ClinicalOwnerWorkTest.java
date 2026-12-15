@@ -62,6 +62,40 @@ class ClinicalOwnerWorkTest {
     private static ClinicalOwnerState review(ClinicalOwnerState state, ClinicalWorkReview.Input input) {
         return ClinicalWorkReview.review(state, RULES, input).map(change -> ClinicalOwnerCodec.event(ClinicalOwnerCodec.event(change)).apply(state)).orElse(state);
     }
+    @Test void recoveredSupplyKeepsItsExactSourceWhenAnotherStockSourceAppears() {
+        var container = new SubjectId("container:retained-dressing");
+        var source = new SubjectId("custody:retained-dressing");
+        var lot = new ResourceLot(LOT, HOME, RULES.bandage(), 2, "earned:test", List.of());
+        var account = new CustodyAccount(source, new ResourceCustody.Container(container), Map.of(LOT, 2), Map.of());
+        var resources = new FungibleResourceLedger(Map.of(LOT, lot), Map.of(), Map.of(source, account), Map.of());
+        var stock = OwnedStockFixtures.fresh(STOCK, resources, Map.of(CLINIC, Set.of(ActorActivityKind.CLINICAL_CARE)));
+        var supply = new ActorContainerItemOrder(JOB, CARER, ActorContainerItemOrder.Direction.TAKE,
+                new ActorContainerItemOrder.Portion.Fungible(source, account.custody(), ACCOUNT, new ResourceCustody.Actor(CARER),
+                        Optional.empty(), RULES.bandage(), Map.of(LOT, 1)),
+                new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(container), CARER_AT, new ActorItemSlot.Pocket(0), 1, 1);
+        var selected = session(Phase.TO_SUPPLY, Optional.empty(), WorkProgress.pending(1, 0));
+        var retained = new Session(selected.id(), selected.participants(), PATIENT, CARER, selected.phase(), Optional.of(supply),
+                ACCOUNT, selected.lots(), selected.stock(), selected.work(), selected.harmRevision(), selected.changedAt());
+        var restored = ClinicalOwnerCodec.snapshot(ClinicalOwnerCodec.snapshot(state(retained)));
+        assertEquals(retained, restored.session().orElseThrow());
+        var another = new SubjectId("container:new-dressing"); var anotherLot = new SubjectId("lot:new-dressing");
+        var extra = new ResourceLot(anotherLot, HOME, RULES.bandage(), 64, "earned:later", List.of());
+        var anotherAccount = new CustodyAccount(new SubjectId("custody:new-dressing"), new ResourceCustody.Container(another),
+                Map.of(anotherLot, 64), Map.of());
+        var changedResources = new FungibleResourceLedger(Map.of(LOT, lot, anotherLot, extra), Map.of(),
+                Map.of(source, account, anotherAccount.id(), anotherAccount), Map.of());
+        var changedStock = OwnedStockFixtures.fresh(STOCK, changedResources, stock.controllers());
+        var arrived = review(restored, input(changedStock, people(12), Optional.empty(), Set.of(), 1));
+        assertEquals(Phase.TAKE, arrived.session().orElseThrow().phase());
+        var borrowing = review(arrived, input(changedStock, people(12), Optional.empty(), Set.of(), 2));
+        var resumed = ClinicalOwnerCodec.snapshot(ClinicalOwnerCodec.snapshot(borrowing)).session().orElseThrow();
+        assertEquals(Optional.of(supply), resumed.supply(), "recovery and new stock cannot rerank the retained instruction");
+        assertEquals(CARER_AT, resumed.station(CARER));
+        assertEquals(ACCOUNT, resumed.account()); assertEquals(Map.of(LOT, 1), resumed.lots());
+        assertInstanceOf(ResourceStockChange.Borrow.class, resumed.stock().orElseThrow().request());
+        assertEquals(2, changedStock.resources().accounts().get(source).lotQuantities().get(LOT));
+    }
+
     @Test void asynchronousStockPreparationKeepsItsContinuationAndOneActualDebitDressesOnlyOnce() {
         var stock = stock(RULES.bandage());
         var state = state(session(Phase.TREAT, Optional.empty(), WorkProgress.pending(1, 0).resume(0, 1000, 1)));
