@@ -5,104 +5,90 @@ Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114
 ## Authority and assignment
 
 User authorized all59 architecture cards/471findings and related discoveries,
-research-to-implementation and delivery without repeated approval. No push.
-Economy-development Goal1797168277 paused except audit work. Governance here is
-canonical; source entry files redirect. Preserve all three histories and unrelated
-WIP. SSH edits require approved local patch;no SSH used. Main implements;only
-reviewer /root/eco_independent_review read-only.
-Original matrix/queue152fdf38e unchanged;progress in
-docs/analysis/architecture-audit-152fdf38e/handoff/progress.tsv.
-Test guidance: establish necessity,retain unique current negative/recovery
-obligations;no full-suite rewrite campaign. TEST-05/06 complete.
+research→implementation and delivery without repeated approvals. No push.
+Economy development Goal1797168277 paused except audit work. Latest explicit
+assignment: whole stage7 REF-01/RAIL-01/GEO-01/GEO-02, now completed/delivered.
+Governance here is canonical. Preserve separate source/governance/pack histories.
+SSH changes require approved local diff;none used. Main implements;only authorized
+read-only adviser /root/eco_independent_review. Original matrix/queue/overlap
+152fdf38e unchanged. Progress is append-only dispositions in
+`docs/analysis/architecture-audit-152fdf38e/handoff/progress.tsv`.
 
-## Latest larger block
+## Latest result — stage7
 
-Clean detachedbb3072b595c8b12d1792a5e529e17de0fe4f0b1f committed.
-User explicitlyrequested remaining7wave6cards without percard pauses.
-BODY/NAV/CYCLE02/ACK/RETIRE implemented;STOCK/ITEM researched,justifiedRETAIN.
-Report handoff/wave6-owners-20261215.md. BODY onecore/3typedreceipt contentrules;
-NAV oneWALK goal/lazypassages builder,guards/revisions stayfamilylocal.
-ACK ledgerowns knownUUIDfind→close→forget;RETIRE existingaccountmapper serves4
-families,Binding/epoch/unknown guards unchanged. CYCLE crop7pureprogress methods
-separated from admission/toolmatching,4publicdelegates have realconsumers;
-miningstockrelease movedbesideMiningJob.access,oldreviewwrapper removed/allcallers
-updated.28addons/nestedJARs zeroMiningWorkReview refs. No newstate/registry.
-ITEM 4typedobservations lack sharedcontract;STOCK2shortloops guardedby publication
-presence andnever-null-after-publish view;newabstraction notjustified. No changed
-snapshot/cleanup semantics. Reviewer no blockers.23files138added/135deleted,
-mainnet−10/tests+13,newpackageprogressclass46lines,no filedeleted.
+Clean detached70b70d6f68b093b6879b6a75c601915def96a7cd frombb3072b59.
+Pack3628f01 binds paired Visuals update to clean saves;183file index refreshed.
+Report `handoff/wave7-geometry-20261215.md` under audit directory.
+REF one ReferenceOrganKind.storage table;RAIL one VanillaRailShapes conversion,
+caller directions/placement/NBT unchanged. GEO01 VisualBounds horizontal contact;
+GEO02 existingSettlementLayoutGeometry owns distance/local/raster, FrontierPalette
+owns fence. Three extra raster and four extra local arithmetic copies included.
+20independent copies eliminated;31Javafiles214added/253deleted,mainnet−128,
+tests+89,no file/classdeleted,one mainhelper+one testclassadded. No newstate/timers.
+NewVisuals needs matchingmainAPI;deliverbothJARs together,contract updated.
 
-## Checks and residuals
+66targetcases PASS:reference8,Visuals37,NeoForge10,focusedFrontier11(includes10
+architecture). Additional ephemeral seed42 proof compares all6oldrastergroups:
+256polylines/1792segments,exactorderedlists/duplicates preserved. Testsource
+removed;proof retainedignoredbuild. Main/test/pilot compile,JAR/verifyPackagedJar,
+VisualsJAR/verifyVisualsJar PASS. Sixpackcheckpoint cases PASS,including refusal
+of unbound Visuals change. Reviewer found no material source/pack defects.
+Nativekernel reusedSHA256c3b8d3d1bde78133bdd7d05a80cd06c626f82ecaaa004df302b4157205995928;
+Rust unavailable. No nativevisual/fullproduct/performance acceptance claim.
 
-153PASS/2configuredjournalSKIP,155unique selectedcases;no fullsuiteclaim.
-Neo64PASS/2SKIP:body/route/ledger/checkpoint/cultivation/forestry/staffing.
-Frontier89PASS:hierarchicalroute,miningtool/source/clearing/return,coldstock,
-physicallifecyclecomposition/architecture plus10sharedarchitecturechecks.
-Added assertions distinguishSceneunspecifiedhand vsActorBodyknownempty;ACKcase
-coversunknown/repeat/exactUUID andrestoreafterclosebeforeforget.
-Existing unfair-share negativefixture failed beforeitsassertion due incomplete
-role schemas. Samefailure reproducedwithall5RETIREsources atbase;finallyrestored
-WIP. FixturecompleteSchemas nowobtainedfromexistingtesthelper;257/256boundnegative
-unchanged;casePASS. Compilemissinglocalreleasecalls/lambdashadowing fixed before
-behavioralchecks. Receipts build/architecture-audit/wave6-{neoforge,frontier,
-final-cases,retire-baseline,package}.log;wave6-verification.json,
-*-retire-baseline-result.json,*-source-equivalence.json. BODY/NAVexpandexact;
-7progressbodies match. Main/test/pilot/JAR/verifyPackagedJarPASS.
-Priorb957FIELD50PASS/1SKIP/CYCLE03retained;reports/progress retain oldresults.
-GEO-02 projection discrepancy(383,65,327),structure:12-workshop remains;general
-size/widthguardrails failures remain. No performance/nativephysicalgameplay/
-productacceptanceclaim. Nativekernelunchanged/reused SHA256
-c3b8d3d1bde78133bdd7d05a80cd06c626f82ecaaa004df302b4157205995928;
-freshRust unavailable. Memorygraph stale/partial;currentexactsourceauthoritative.
+Old projection mismatch(383,65,327) was stale whole-map assertion:7f2efae0c added
+installedmachines to initialfabric,not structuralbaseline. Allactiveworldproducers
+agree. Repaired test independently validates inventory station position/block/
+facing/owner/part,exclusivepositions,ownclearance,andexactremainingmap/no workhive.
+Broadgraybox19cases:original7PASS/12FAIL,candidate8PASS/11FAIL,newfails0. Remaining
+11 nothidden/deleted;newTEST-07 under implementation-tasks. These need necessity/
+source diagnosis;oldbaseline failure alone is not correctness. General size/width
+guardrail failures also remain. No all-suite-green claim.
 
-## Live delivery and memory
+## Live delivery
 
-Oldb9572137122 runtime stoppednormally BEFORE heavychecks,wave6-stop.log.
-NoOOM/reset/rollback thisseries;22GiBhostavailable/154GiBdiskfree beforestaging.
---max-workers=1. PreviousglobalhostOOM15:46:30UTC+pairedrollback remainsOPS-01,
-not solvedbythiscode. field-host-oom.log/field-joint-restore.json retainreceipt.
-Runtime/home/rd/far-frontier-server,worldnatural-causal-handoff-seed140-20261214,
-DBpm_main_causal_handoff_20261214,worldInstance3b6f6706-4880-47a0-be14-44ab30f5b3d1.
-NewinstallSHA25612b09b5f99f82d2c9971ea59f8462cca4a7a89d707269c7116a0df531bd17edf.
-SHA5123935f685492220414a48b3e141bc48112dc9e7a231732550bbd4d3ef4d24a3f054fce23f573533b4e1c362e2362e8b8aab3c6efd1fd564c00bbfb2e646e50af6.
-Preflight183index/package/publish/installPASS;Visualsunchanged. Compatibleclean
-resume fromolda7fb7124...,sameworld/DB,no rollback.
-FreshverifyPASS notBefore1797350990,port25565,MainPID2244163,actualJava2244188,
-processa12d42b9-fd85-4735-baaa-13f7f8875898. At6298REGISTERED,
-recovered330/failed0/conflicted0,security12recovered/failed0.
-wave6-deployment-verify.log/wave6-live-status.json/wave6-final-receipt.json.
-Hostavailable11GiBafterstartup;not a globalmemoryfix. RCONselectkind=status.
-Noheavychecks or taskclient/capture remains. Normal20tps/20GiBcap.
-NoSSH/push/runtimeconfig/schemachange.
+Runtime/home/rd/far-frontier-server,unitfar-frontier-v3-live.service.
+Worldnatural-causal-handoff-seed140-20261214,DBpm_main_causal_handoff_20261214,
+worldInstance3b6f6706-4880-47a0-be14-44ab30f5b3d1. Normalstop beforeheavychecks;
+Gradledaemons stopped beforestartup. No OOM/reset/rollback thisseries.
+Pairedpreflight/publish/sharedinstaller/freshverify PASS. MainSHA256
+64348d41a74ee6e7d520bccaa917b7ba9f548bb19605bd7d53c44051da6bb7b7;
+VisualsSHA2568df635cc2734364ce18bde2c2a12aec0d5f6df2a01676393847bf8ad5a351dc6.
+FullSHA512/sourcepaths in build/architecture-audit/wave7-artifacts.json.
+Cleanresume explicitly bound previous main12b09b5f... andVisuals80a1d30a...;
+world/DB unchanged. notBefore1797352277,port25565,MainPID2503656,
+actualJava2503745,Java22exe/CWDverified. Processfe4e5cde-cbdc-45ee-84ce-47f1c46b29b4.
+AtworldTick8948 REGISTERED,residents330/recovered330/failed0,security12recovered/
+failed0,initialsourceconflicts0. Coldscope/nativebodies0;not physicalgameplay proof.
+20tps/20GiBcap. Hostavailable13GiBafterstart;no heavycheck/taskclient/capture remains.
+Previous globalhostOOM is unresolved OPS-01,not proven application leak.
 
-## Prior results and workspace
+## Evidence and workspace
 
-22e4fbab0 DIAG/OBS/ECO04 separated read-only trade rendering,bounded wait lifecycle,
-stock_observation endpoint,and origin/known/unit metadata;handoff/diagnostics-20261215.md.
-43bb27fbb API/LEG removed25dead types/files,net1090production lines;
-api-leg-cleanup/dispositions. ca0217f92 PRV removed26methods,2helper/2testclasses,
-420lines. TEST05 test necessity cleanup net1140lines,81checks;residents remain
-empty,no legacy staffing restored. DEL/FIX/ECO/REC/HOST/NBT/ROUTE/NAV/SERVICE/FOR
-earlier results retained in progress.tsv and their linked reports.
-Source/pack tracked clean;pack .f0v-baseline untracked preserved. Governance
-protocol/material-flow WIP/original untracked audit stay outside scoped commits.
+Implementation ignored build/architecture-audit/wave7-* includes baseline/candidate
+XML comparison,final-cases,checks/integration/visuals/rasterproof,package,pack-checkpoint,
+artifacts,publish/install/start/deploymentverify/live-status/final-receipt.
+RCON has `PMV3_DIAG ` prefix and may contain unrelated acknowledgements;use existing
+parseServerDiagnostic helper instead of plainJSON parsing. No running Gradle job.
+Native CodebaseMemory indexedbb3072 atstage7entry;currentdiffsourceauthoritative.
+Serena manual retained;JDTpartial. Refreshindex when newcrosscomponentfacts needed.
+Source/pack trackedclean;pack untracked.f0v-baseline preserved. Governance unrelated
+protocol/material-flow WIP and original untracked audit materials excluded from
+scoped commits. NoSSH/push/config/schema mutation.
 
-## Cumulative code metrics
+## Prior results and remaining program
 
-Measured152fdf38e→ba2a72e02 across19audit commits:main Java net−1297lines,
-test Java net−725,total−2022. Final diff3442deleted/1420added;34Java files
-deleted(31main/3test),4added,net30fewer. Includes comments/blank lines and
-main-source embedded GameTests;no documentation counted. See
-handoff/cumulative-metrics-20261215.md;not full architecture reinventory.
+Wave6bb3072: BODY/NAV/CYCLE02/ACK/RETIRE consolidated,STOCK/ITEM justifiedRETAIN;
+153PASS/2configuredSKIP;reportwave6-owners-20261215.md. FIELD50PASS/1SKIP atb957;
+CYCLE03retain. Priorreports preservePUB/LOG/ACT,TR,CAP/SAT/ECO,API/LEG/PRV/TEST05/06.
+Older cumulativemetrics152fdf38e→ba2a72e02 main−1297/test−725,total−2022,
+34Javafilesdeleted/4added:historical,not current aggregate. Recompute atfinal.
 
-## Next
-
-Wave6 complete;all7newdispositions deliveredbb3072b59.
-Next blockwave7 REF-01/RAIL-01/GEO-01/GEO-02;thenwave8 tests/docs/tools/flow.
-Four oldstatuses DEL-01/ECO-01/ECO-02/ECO-03 stillneedverifiedfinaldisposition;
-userinformed. Original59/471/reinventory/metrics/finalreport goal remainsopen.
-Last substantive report15December16:11UTC:wave6complete,7cardsdelivered,
-153PASS/2SKIP,fresh330/12recovery,sameworld/noOOM/rollback thisseries.
-Remainingwave7(4cards)/wave8(7cards),old4statuses,reinventory andfinalcomparison.
-Nearestmilestone wave7 geometry/reference source mapping;fullprogram timing
-needsgeometry/testinventory investigation. Globalhostmemory risk unresolved.
+48/59 originalcards final. Nextstage8 seven:TEST-01/02/03/04,DOC-01,TOOL-01,
+FLOW-01;include evidencedTEST-07 failures bynecessity,not wholesale test rewrite.
+Four oldnonfinalstatuses DEL-01/ECO-01/ECO-02/ECO-03 need verified finaldisposition.
+Then471finding reconciliation,reinventory,architecturemetrics comparison,remaining
+accessible risks and finalreport. Originalmatrix staysbaseline. No fullcompletion.
+Lastsubstantive report15December16:25UTC;16:33deliveryupdate confirmed330/12recovery.
+Nearestmilestone stage8 scope/inventory;fullprogram timing depends on test
+classification and remainingcontracts,not yet defensiblyestimated.

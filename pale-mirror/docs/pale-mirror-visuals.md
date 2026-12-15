@@ -6,6 +6,21 @@ core. Core owns settlement identity, population counts, economy, facilities,
 routes, threats, scenarios and revisions. Visuals owns fresh-world layout,
 curated structure assets, resident carriers, animation, particles and sound.
 
+## Shared geometry and paired delivery
+
+Horizontal footprint contact belongs to API `VisualBounds.touchesOrOverlaps`;
+terrain distances, local rotations and ordered line rasterization belong to
+Visuals `SettlementLayoutGeometry`. Palette material selection stays with
+`FrontierPalette`. Integer rounding, segment order and degenerate points are
+part of the authored layout contract.
+
+Deliver the main mod and Visuals as a verified pair from the same source ref.
+Visuals calls the API embedded in the main mod; matching version labels alone
+cannot prove that a new API method exists in an older artifact. Publish both
+JARs together through the pack script and verify both installed checksums.
+Compatible clean resume of an existing world must explicitly bind the previous
+main and Visuals checksums; unrelated mods/configuration remain identity-bound.
+
 ## Fresh-world contract
 
 There is intentionally no retrofit path. A new v40 world pins the configured
