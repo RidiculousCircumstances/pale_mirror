@@ -4,109 +4,101 @@ Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114
 
 ## Assignment and authority
 
-User authorized the architecture audit implementation, all 59 cards and 471
-findings. Current agreed slice REC-01, HOST-01, DEL-02, NBT-01 and PRV-02 is complete. Original matrix stays pinned to 152fdf38e. Results are in
+User authorized the architecture audit implementation, all59 original cards and
+471 findings, plus related discovered issues. Latest agreed five-card slice
+ROUTE-01/ROUTE-02/NAV-02/SERVICE-01/FOR-01 is complete and deployed.
+Original matrix/queue remain the baseline152fdf38e. Active progress is
 `docs/analysis/architecture-audit-152fdf38e/handoff/progress.tsv`.
-Broad economy-development Goal1797168277 remains paused except audit work.
-No push. Remote SSH source/config changes require an approved local patch.
-Canonical governance controls technical contracts; preserve unrelated WIP.
+Economy-development Goal1797168277 stays paused except audit work. No push.
+SSH source/config changes need an explicitly approved local patch; none used.
+Preserve separate code/governance/pack histories and unrelated WIP.
 
-## Current result
+## Current implementation and simplification
 
-Clean detached implementation a076c809ae8d7c4423a956dd0032f98fec7722d9.
-NBT-01 now uses decodeClaim/decodeWorksite/encodeClaim, removing duplicate paths.
-Claim addresses require explicit LONG; malformed absent/STRING/INT values no
-longer alias or coerce to zero. Format7 and valid records unchanged. All three
-tables have zero/wrong-type/duplicate/address tests. PRV-02 removed two unused
-private position overloads; registered codecs preserve negative XYZ/raw bytes.
-Report handoff/nbt-prv-20261215.md. Earlier REC/HOST commit33baf9a59 follows.
+Clean detached source5564717e0c93cc1a310a131ca2cc82d613282a2e.
+c70d41279 unifies route loss classification in PhysicalDelta and exact pre-load
+source evidence in package RouteMaterialSource. Model, single/batch observation,
+construction and maintenance consumers use these predicates. Cargo/debit/effect
+and recovery ownership remain separate.
+fb7229f0c unifies damaged-edge checking while retaining both directed scans,
+budgets/refused handling/cursors; existing DecontaminationPolicy owns task/radius
+queries; package ForestryRanking holds unchanged pure ordering with two real
+callers. Reflection removed.5564717e0 adds unavailable receiver coverage.
+No new mutable state, queues, caches, timers or schema changes.
+Production diff109added/101deleted, net+8; tests113added/6deleted, net+107.
+Benefit is duplicate-rule/reflection removal, not a line-count claim.
+Report `handoff/routes-navigation-service-forestry-20261215.md`.
+Read-only reviewer /root/eco_independent_review found no production semantic drift.
 
-Removed four unused types ClosedProjectionFence, PhysicalService,
-FrontierPersistenceIo and StartupExposure, plus two unused stockObservation
-accessors. Actual stock observation field, creation and tick advance remain.
-Added direct current body-recognition coverage for owner, missing authority,
-retirement with/without tombstone, current/stale/future generation and carrier
-representation. Actual entity admission uses recovered body authority and
-provenance, followed by the controlled-server firewall. Old helper's two
-missing-tombstone modes were not a literal replacement for that active path.
+## Verification and known failures
 
-HOST-01 traced durable PG owner acknowledgements, once-only native actuation
-and complete metadata checkpoint after orderly owner stop. Canonical and
-checkout architecture runtime_cost_boundary now describe this actual model.
-The old shared bounded append lane was unused. Default actor mailbox is
-unbounded; pool/stash/operation limits are distinct. Navigation cache is derived.
-Source/body admission gates prevent unverified owned-object exposure.
+Identical75 frontier tests against seven original active consumer implementations
+from a076c809a, then current source:48pass/27fail in both. New shared APIs/tests
+remained in both runs. local-series-comparison.json is empty, including exact
+failure messages. Evidence build/architecture-audit/local-series-{baseline,current}.log
+and retained XML/JSON. Twelve forestry cases and package/verifyPackagedJar PASS
+in local-series-package.log. New negative/boundary tests pass.
 
-Report `handoff/rec-host-20261215.md` contains source paths, comparison table,
-limits, verification and delivery. Read-only reviewer
-/root/eco_independent_review completed the host/dependency review.
-All 28 add-on JARs match retained audit hashes, so retained static-reference
-checks apply. Removed classes are absent from the packaged JAR.
+Remaining27:15 route,11 service-work,1 regional invalidation.23 missing-element
+exceptions,2 fairness-fixture admission failures,2 assertion mismatches. The latter
+are service pending-event count1vs2 and existing-region reuse cost. Do not call
+these assertions obsolete or change expectations without checking the contract.
+New TEST-05 card tracks these plus2 prior FencedRecoveryState and1 prior
+WorksiteWitness bootstrap failure. It is scoped maintenance, not a suite rewrite.
+Baseline equality establishes no new regression, not correctness or full acceptance.
 
-## Verification and delivery
+Initial new source fixture lacked its second surface; corrected. Cargo is absent;
+an accidental native build attempt removed expected output, restored from deployed
+JAR, matching retained release output exactly. Kernel SHA256
+c3b8d3d1bde78133bdd7d05a80cd06c626f82ecaaa004df302b4157205995928,582016bytes.
+Final comparison/package include this kernel. Native sources unchanged, fresh
+Rust build not claimed. Earlier generic guardrails still fail preexisting >250
+column lines and >1000line files; architecture/isolation/portability/workspace/debt
+checks passed in rec-host-guardrails.log. No full-suite-green claim.
 
-`build/architecture-audit/rec-host-series.log`: 36 scenarios, 34 pass, 2 fail.
-All 15 NeoForge cases pass, including current body declaration, firewall,
-stored-body custody, navigation and operation checkpoint. FrontierArchitecture
-passes 10; FencedRecoveryState passes 9/11. Two unchanged scenarios fail before
-transitions while selecting a resident from empty legacy HumanPopulation.
-They remain present and need later test migration. FencedRecoveryState and its
-lateLoad implementation were not modified.
+## Actual delivery
 
-`rec-host-guardrails.log`: architecture contract, isolation, portability,
-workspace and debt checks pass; overall gate fails existing Java >250-column
-lines and >1000-line files outside this slice. First style error is unchanged
-PedestrianTransitionKnowledgeTest:104. New test maximum width171. Bounds unchanged.
-`rec-host-package.log`: package/verifyPackagedJar PASS. Native kernel unchanged,
-previous verified baseline-identical artifact reused with buildNativeNavigation
-excluded because cargo is unavailable. No fresh Rust-build claim.
-
-Latest NBT/PRV checks: nbt-prv-series.log39 scenarios,38pass/1fail.
-Failure appendingRealAdjacentSourcesRefreshesPointIndexWithoutRenumberingOldPhysicalDeclarations
-at WorksiteWitnessTest:180 selects a missing bootstrap deposit before ledger use;
-nbt-prv-baseline.log reproduces it with HEAD ledger. New tests pass. Package PASS.
-Prior REC/HOST limits above still apply. Fresh native Rust build still unavailable.
-
-Delivery PASS. Installed SHA256
-5b3911aafd94e00442b905e0ccf8470d869f7f4cb7b4b772ccd69c90f27561d5.
-Service far-frontier-v3-live.service, PID623028 (Java623071), process
-4b8a565c-5622-497a-ae6a-416a95dd6b4a. Runtime /home/rd/far-frontier-server,
+Pack preflight/index183files/publication/install and fresh deploy verify PASS.
+Installed SHA25607587e629e295207f1af6988c6469690607c9c5c61a2d50316cfc13a562299b1.
+far-frontier-v3-live.service MainPID734422, Java734447, process
+b6c179c3-fd70-4132-9072-d212496882f4. Runtime /home/rd/far-frontier-server,
 world natural-causal-handoff-seed140-20261214, DB pm_main_causal_handoff_20261214,
-worldInstance3b6f6706-4880-47a0-be14-44ab30f5b3d1. Normal all-dimensions save,
-compatible resume without rollback. REGISTERED at143461, residents330 recovered,
-failed0/conflicted0. Normal20ticks/s,20GiB cgroup. nbt-prv-deployment-verify.log
-and nbt-prv-runtime-status.json hold latest proof. notBefore1797331797. First
-verification before TCP bind failed visibly; post-start check passed. No task client, capture, test or
-monitor process remains. Test server stays active.
+worldInstance3b6f6706-4880-47a0-be14-44ab30f5b3d1 unchanged. Normal all-dimension
+save16:10:31 local, compatible resume from prior5b3911aafd... without rollback.
+notBefore1797333055, REGISTERED at167344,330residents recovered/failed0/conflicted0,
+12security owners recovered/failed0. local-series-deployment-verify.log and
+local-series-runtime-status.json retain actual proof. Normal20tps/20GiB cap.
+No task client/capture/test/monitor or game experiment remains. Server stays active.
+Visuals unchanged. Pack tracked clean, preexisting .f0v-baseline preserved.
+Governance unrelated protocol/material-flow WIP and original untracked audit
+artifacts remain outside scoped commits.
 
-## Earlier completed slices and limits
+## Earlier results
 
-DEL-01 a2a253c0f removed two private overloads. FIX-01 650d03301 migrated seven
-staffing scenarios to independent resident/economy/cultivation owners and
-consolidated membership checks; grouped 43/43 passed. ECO-02 2dbf86bd7 aligns
-accepted economy/stock publications and checks known charge identity/cap.
-ECO-03 de1b33cb0 compares frozen portfolio inputs. Both baseline and bread>=2
-choose bread32/grain32 OPTIMAL. Historic plan2173 input is incomplete, which
-limits historical attribution only. Fresh settlement1 snapshot plan1007 at
-105483 chose wheat254/bread89; old one-loaf symptom was not reproduced. This
-historical-data limit does not block current architecture work.
-Reports `handoff/fix01-eco03-20261215.md` and `handoff/implementation-20261215.md`.
-
-Pack commits0c414c7/a8b377c introduced explicit compatible checkpoint settings;
-11 boundary tests passed. C2ME runtime normalization returned settings to the
-original fingerprint1a56965e... from temporary d49639fd... in the previous slice.
-No pack/config change in this slice. Source and pack tracked clean, preexisting
-pack .f0v-baseline preserved. Governance preexisting protocol/material-flow WIP
-and original untracked audit artifacts remain outside scoped commits.
+DEL-01 a2a253c0f removed2private overloads. FIX-01 650d03301 migrated7staffing
+scenarios to current independent owners, consolidated resident validation,43/43pass.
+ECO-02 2dbf86bd7 aligns economy/stock plans and checks known charge before skip.
+ECO-03 de1b33cb0 compares identical portfolio inputs, both select bread32/grain32
+OPTIMAL; current settlement1 plan1007 selected wheat254/bread89. Historic plan2173
+input absence limits historical attribution only and is nonblocking.
+See handoff/fix01-eco03-20261215.md and implementation-20261215.md.
+33baf9a59 REC/HOST/DEL02 removed4unused types and2accessors, validated active
+body/source admission and PG owner persistence plus joint native checkpoint.
+Canonical/checkout architecture contract corrected. See handoff/rec-host-20261215.md.
+a076c809a NBT/PRV consolidated ledger decode/encode, rejects malformed claim pos,
+valid format7 unchanged; removed2unused position methods. See handoff/nbt-prv-20261215.md.
+Pack0c414c7/a8b377c added explicit compatible checkpoint settings,11checks pass.
+No pack config/code changes in latest series.
 
 ## Continuation
 
-REC-01, HOST-01, DEL-02, NBT-01 and PRV-02 are complete. Select the next
-connected cards from queue.tsv with dependencies/file overlaps. Preserve the
-two stale recovery tests and one stale quarry bootstrap fixture for later maintenance. Full 59-card/471-finding completion,
-re-inventory and final architecture comparison remain open. Previous economic
-balance and sustained autonomous production remain unproved; development stays
-paused. Last substantive report15December~10:52UTC covers five-card completion,
-actual simplification, verification limits and fresh deployment. Next milestone
-is a selected connected audit slice; full-program duration cannot be estimated
-before remaining ownership/dependency investigations establish scope. No new game experiment is running.
+Latest five cards complete. Next triage TEST-05 assertion mismatches before
+assuming fixture migration; continue remaining wave3 PRV-01/03/04/05 and other
+cards by dependencies/overlaps. Preserve negative/recovery obligations.
+Full59-card/471-finding disposition, discovered problems, reinventory and final
+architecture comparison remain open. Sustained autonomous economic balance is
+unproved; unrelated development stays paused.
+Last substantive report15December~11:12UTC covers implementation, identical
+baseline failures, verified delivery and remaining work. Nearest milestone is
+triage of two concrete assertion failures; full-program timing cannot be estimated
+until remaining ownership/dependency investigations establish scope.
