@@ -208,5 +208,31 @@ class ResourceStockColdRecoveryTest {
         var returning = begin(state); assertThrows(IllegalArgumentException.class, () -> returning.apply(stored));
         state = loaded(returning); assertEquals(5, state.resources().bindingsAtAccount(ACCOUNT).getFirst().quantity());
         assertEquals(16, state.resources().totalQuantity(HOME, FoodCatalog.BREAD));
+
+        var coal = new SubjectId("lot:station-coal"); var fuelId = new SubjectId("account:station-fuel");
+        var input = new CustodyAccount(ACCOUNT, new ResourceCustody.Container(SOURCE, new ContainerSectionId("input")), Map.of(LOT, 16), Map.of());
+        var fuel = new CustodyAccount(fuelId, new ResourceCustody.Container(SOURCE, new ContainerSectionId("fuel")), Map.of(coal, 5), Map.of());
+        var resources = new FungibleResourceLedger(Map.of(LOT, new ResourceLot(LOT, HOME, FoodCatalog.BREAD, 16, "finite-input", List.of()),
+                coal, new ResourceLot(coal, HOME, "minecraft:coal", 5, "finite-fuel", List.of())), Map.of(), Map.of(ACCOUNT, input, fuelId, fuel), Map.of());
+        var station = ResourceStockState.fresh(STOCK, resources, initial().controllers(), ResourceStockSources.fresh(List.of(ResourceStockSource.fresh(STOCK, SOURCE))));
+        var preparing = begin(station); var pending = preparing.sources().containers().get(SOURCE);
+        var lease = new PhysicalCustodyLease(new SubjectId("scope:station"), SOURCE, new SubjectId("provider:food"), 1, 0, 0, PhysicalCustodyLeaseStatus.ACQUIRED, null);
+        var layouts = List.of(
+                new ResourceStockLayout(input, List.of(), new ResourceStockLayout.Container(STOCK, (ResourceCustody.Container) input.custody(), lease),
+                        List.of(new FungiblePhysicalObservation.Stack(new PhysicalStackAddress.ContainerSlot(new InventoryCustody.ContainerSlot(SOURCE, 5)), FoodCatalog.BREAD, 16))),
+                new ResourceStockLayout(fuel, List.of(), new ResourceStockLayout.Container(STOCK, (ResourceCustody.Container) fuel.custody(), lease),
+                        List.of(new FungiblePhysicalObservation.Stack(new PhysicalStackAddress.ContainerSlot(new InventoryCustody.ContainerSlot(SOURCE, 6)), "minecraft:coal", 5))));
+        var storedOperation = new OwnerOperationId(PHYSICAL, OwnerOperationId.Kind.RESOURCE_SOURCE_STORED, pending.generation());
+        for (var omitted : layouts) {
+            var incomplete = new ResourceStockSourceChange.Stored(pending, storedOperation, List.of(omitted), ContainerExactImage.empty(STOCK, SOURCE));
+            assertThrows(IllegalArgumentException.class, () -> preparing.apply(incomplete), "each declared compartment must participate in the same handoff");
+        }
+        var complete = new ResourceStockSourceChange.Stored(pending, storedOperation, layouts, ContainerExactImage.empty(STOCK, SOURCE));
+        var cold = persisted(preparing, complete); assertSame(cold, cold.apply(complete));
+        assertTrue(cold.sources().cold(SOURCE)); assertFalse(cold.sources().hot(SOURCE));
+        assertEquals(resources, cold.resources(), "one cold publication preserves both compartments and removes both temporary physical bindings");
+        assertEquals(Map.of(FoodCatalog.BREAD, 16, "minecraft:coal", 5), cold.sources().containers().get(SOURCE).savedImage().stream()
+                .collect(java.util.stream.Collectors.toMap(PhysicalStackBinding::itemKind, PhysicalStackBinding::quantity)));
+
     }
 }

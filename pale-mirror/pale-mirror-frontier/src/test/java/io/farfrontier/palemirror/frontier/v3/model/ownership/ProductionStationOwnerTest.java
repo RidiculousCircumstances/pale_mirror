@@ -475,6 +475,10 @@ class ProductionStationOwnerTest {
     }
     private static Optional<SettlementActivityState.Changed> productionStep(Fixture f, SettlementActivityState home, ProductionStationOwnerState station, ResourceStockState stock,
             ActorBodyOwnerState body, boolean meal, long tick, List<StationSupplyPlanning.Delivery> approaching) {
+        return productionStep(f, home, station, stock, body, meal, tick, approaching, Optional.empty());
+    }
+    private static Optional<SettlementActivityState.Changed> productionStep(Fixture f, SettlementActivityState home, ProductionStationOwnerState station, ResourceStockState stock,
+            ActorBodyOwnerState body, boolean meal, long tick, List<StationSupplyPlanning.Delivery> approaching, Optional<ExactEquipmentState> equipment) {
         var old = f.attendance().authority();
         var authority = new ResidentAuthorityState(old.owner(), old.death(), old.acceptedSequences(), old.permittedActivities(), old.generation(), old.current(), old.continuations(),
                 old.pending(), old.lastCompleted(), Optional.of(workerProfile()));
@@ -482,7 +486,7 @@ class ProductionStationOwnerTest {
         var actor = new ResourceStockColdChange.Actor(body, new ActorBodyTravel.Vacancy(body.body().owner(), ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
         return SettlementProductionReview.review(home, new SettlementProductionReview.Input(home.people().get(ACTOR), authority, body, stock, economy, Optional.of(station),
                 Optional.empty(), Optional.empty(), Optional.of(actor), Optional.empty(), Optional.empty(), Optional.empty(), false, tick, Optional.empty(),
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(new SettlementProductionReview.AttendancePlan(RULES, meal, List.of(), approaching))));
+                equipment, Optional.empty(), Optional.empty(), Optional.of(new SettlementProductionReview.AttendancePlan(RULES, meal, List.of(), approaching))));
     }
     @Test void anUnpoweredBatchWritesOneWaitAndResumesOnCurrentFuel() {
         var f = fixture();
@@ -689,6 +693,38 @@ class ProductionStationOwnerTest {
         assertTrue(StationSupplyPlanning.ready(RULES, station, f.stock(), List.of(), 1000, 0));
         assertEquals(1, StationSupplyPlanning.suppliedBatch(RULES.workCatalog(), RULES.production(), station, f.stock(), 1000, 0).orElseThrow().batches());
     }
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"false,4,0", "true,4,0", "false,3,0", "true,3,0", "false,4,4", "true,4,4"})
+    void ingredientWithdrawalCancelsOnlyUntransformedWorkWithoutRestoringOrSpendingOtherInputs(
+            boolean completed, int ironTaken, int sticksTaken) {
+        var f = productFixture("minecraft:iron_hoe", ProductionEquipment.FORGE);
+        var operation = f.station().machine().operation().orElseThrow();
+        long required = RULES.workCatalog().require("minecraft:iron_hoe", WorkOperation.PRODUCE).workUnits();
+        var progress = WorkProgress.pending(required, 0);
+        if (completed) progress = progress.resume(0, 1000, required).pause(required);
+        operation = operation.withProgress(progress);
+        var station = new ProductionStationOwnerState(f.station().owner(), HOME, f.station().station(), f.station().revision(),
+                f.station().machine().replace(f.station().machine().operation().orElseThrow(), operation),
+                f.station().worker(), Optional.empty(), 0);
+        var stock = f.stock();
+        var withdrawal = ResourceStockOperatorWithdrawal.prepare(stock, station.station().containerId(), "minecraft:iron_ingot", ironTaken).orElseThrow();
+        stock = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(stock.apply(ResourceStockCodec.event(ResourceStockCodec.event(withdrawal)))));
+        if (sticksTaken != 0) {
+            withdrawal = ResourceStockOperatorWithdrawal.prepare(stock, station.station().containerId(), "minecraft:stick", sticksTaken).orElseThrow();
+            stock = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(stock.apply(ResourceStockCodec.event(ResourceStockCodec.event(withdrawal)))));
+        }
+        var cancelled = review(f, station, stock, required, true);
+        assertTrue(cancelled.machine().operation().isEmpty());
+        assertTrue(cancelled.worker().isEmpty());
+        assertTrue(cancelled.pending().isEmpty(), "lost input cannot request a material debit");
+        assertTrue(cancelled.machine().outputAdmission().isEmpty(), "lost input cannot create a tool");
+        assertEquals(4 - ironTaken, stock.resources().totalQuantity(HOME, "minecraft:iron_ingot"));
+        assertEquals(4 - sticksTaken, stock.resources().totalQuantity(HOME, "minecraft:stick"));
+        assertEquals(2, stock.resources().totalQuantity(HOME, "minecraft:coal"), "cancellation cannot burn unused fuel");
+        assertFalse(stock.resources().lots().containsKey(operation.outputId()));
+        assertSame(cancelled, review(f, cancelled, stock, required + 1, true), "recovery cannot resurrect lost stock or restart cancelled work");
+    }
+
     @Test void individualManufactureRetainsOneBirthAcrossRecoveryWithoutInventingAFungibleToolOrSpendingMaterialsTwice() {
         var f = productFixture("minecraft:iron_hoe", ProductionEquipment.FORGE); var state = f.station(); var stock = f.stock();
         for (long tick = 0; tick < 10000; tick += 20) {
@@ -1328,6 +1364,61 @@ class ProductionStationOwnerTest {
                 base.installed().surface(), base.installed().custody());
         return new RepairFixture(new Fixture(station, installed, base.stock(), base.attendance()), target, prepared, complete);
     }
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void lostRepairMaterialClosesItsFenceReservationAndWorkerWithoutMovingOrRepairingTheTool(boolean fenced) {
+        var f = repairFixture(); var w = f.world(); var spec = w.station().station();
+        long tick = f.complete().progress().orElseThrow().evaluatedAtTick();
+        var target = fenced ? f.target().apply(f.prepared()) : f.target();
+        var withdrawal = ResourceStockOperatorWithdrawal.prepare(w.stock(), spec.containerId(), "minecraft:cobblestone",
+                w.stock().resources().totalQuantity(HOME, "minecraft:cobblestone")).orElseThrow();
+        var stock = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(w.stock().apply(
+                ResourceStockCodec.event(ResourceStockCodec.event(withdrawal)))));
+        var station = ProductionStationReview.review(w.station(), stock, Optional.of(w.attendance()), w.installed(),
+                RULES.production(), RULES.workCatalog(), RULES.tools(), tick, Optional.of(target)).orElseThrow().apply(w.station());
+        assertTrue(station.machine().operation().isEmpty()); assertTrue(station.pending().isEmpty());
+        var port = new ShipmentEndpoint.ProductionPort(HOME, spec, ActorContainerItemOrder.StationPort.MAINTENANCE_TARGET, spec.workerStation());
+        var maintenance = new HouseholdProductionJob.Maintenance(new HouseholdProductionJob.EquipmentDelivery(
+                target.owner(), port, port, Optional.of(f.prepared().claim()), Optional.empty()), true);
+        var job = new HouseholdProductionJob(w.station().worker().orElseThrow().request(), spec, f.complete(), List.of(),
+                new HouseholdProductionJob.StationOutput(f.complete().outputId()), SettlementActivityState.Stage.ACTIVE, 0,
+                HouseholdProductionJob.Phase.WORK, spec.workerStation(), Optional.empty(), tick, 1, Optional.empty(), Optional.of(maintenance));
+        java.util.function.BiFunction<SettlementActivityState, ExactEquipmentState, SettlementActivityState> advance = (home, item) ->
+                productionStep(w, home, station, stock, w.attendance().body(), false, tick + 1, List.of(), Optional.of(item))
+                        .orElseThrow().apply(home);
+        var home = productionHome(job);
+        if (fenced) {
+            home = advance.apply(home, target);
+            var cancelled = assertInstanceOf(EquipmentMaintenance.Cancelled.class,
+                    home.people().get(ACTOR).production().orElseThrow().maintenance().orElseThrow().transport().request().orElseThrow());
+            target = ExactEquipmentCodec.snapshot(ExactEquipmentCodec.snapshot(target.apply(
+                    ExactEquipmentCodec.event(ExactEquipmentCodec.event(cancelled)))));
+            home = advance.apply(home, target);
+        }
+        home = advance.apply(home, target);
+        var release = assertInstanceOf(ExactEquipmentChange.Release.class,
+                home.people().get(ACTOR).production().orElseThrow().maintenance().orElseThrow().transport().request().orElseThrow());
+        assertEquals(f.prepared().claim().operation(), release.reservation());
+        target = ExactEquipmentCodec.snapshot(ExactEquipmentCodec.snapshot(target.apply(
+                ExactEquipmentCodec.event(ExactEquipmentCodec.event(release)))));
+        home = advance.apply(home, target);
+        var releasing = home.people().get(ACTOR).production().orElseThrow();
+        assertEquals(SettlementActivityState.Stage.RELEASING, releasing.stage());
+        assertEquals(f.target().item(), target.item(), "cancellation changes neither tool custody nor condition");
+        assertTrue(target.reservation().isEmpty()); assertTrue(target.maintenance().isEmpty()); assertFalse(target.nativePending());
+        var authorityRelease = releasing.release().orElseThrow();
+        var authority = w.attendance().authority().opened(authorityRelease)
+                .checkpointed(new ResidentAuthorityChange.Checkpoint(authorityRelease, ResidentAuthorityChange.Party.ACTIVITY, HOUSE))
+                .checkpointed(new ResidentAuthorityChange.Checkpoint(authorityRelease, ResidentAuthorityChange.Party.PHYSICAL, w.attendance().body().body().owner())).completed();
+        var released = new Fixture(w.station(), w.installed(), stock,
+                new ProductionStationReview.Attendance(authority, w.attendance().body(), true, w.attendance().speedPermille()));
+        home = productionStep(released, home, station, stock, released.attendance().body(), false, tick + 2,
+                List.of(), Optional.of(target)).orElseThrow().apply(home);
+        assertTrue(home.people().get(ACTOR).production().isEmpty()); assertTrue(authority.current().isEmpty());
+        assertEquals(0, stock.resources().totalQuantity(HOME, "minecraft:cobblestone"));
+        assertFalse(station.machine().outputAdmission().isPresent());
+    }
+
     @Test void repairCannotDebitMaterialsBeforeExactFenceAndPreservesOneIdentityAcrossRecovery() {
         var f = repairFixture(); var w = f.world(); long tick = f.complete().progress().orElseThrow().evaluatedAtTick();
         var machinePort = new ShipmentEndpoint.ProductionPort(HOME, w.station().station(), ActorContainerItemOrder.StationPort.MAINTENANCE_TARGET, w.station().station().workerStation());

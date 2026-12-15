@@ -19,24 +19,26 @@ final class ProductionMaintenanceReview {
                 || pending instanceof EquipmentMaintenance.Cancelled && item.lastAccepted().equals(Optional.of(pending)))
             return Optional.of(job.equipment(trip.progress(trip.reservation(), Optional.empty()), job.phase(), tick));
         if (pending instanceof ExactEquipmentChange.Release && item.reservation().filter(value -> value.operation().equals(claim.operation())).isEmpty())
-            return Optional.of(job.maintenanceReleased(tick));
+            return Optional.of(job.operation().transformed() ? job.maintenanceReleased(tick) : ProductionEquipmentReview.relinquish(job, input));
         if (pending != null && input.equipmentRejected().filter(pending::equals).isPresent() && !item.nativePending())
             return Optional.of(job.equipment(trip.progress(pending instanceof ExactEquipmentChange.Reserve ? Optional.empty() : trip.reservation(), Optional.empty()), job.phase(), tick));
         if (pending != null) return Optional.empty();
         var station = input.station().filter(value -> value.station().equals(job.station())).orElse(null);
         if (station == null) return Optional.empty();
         var operation = station.machine().operation().filter(value -> value.samePlan(job.operation())).orElse(null);
+        boolean cancelled = station.machine().operation().isEmpty() && station.pending().isEmpty();
         var fence = item.maintenance().orElse(null);
         if (fence != null) {
             ExactEquipmentChange result = operation != null && operation.transformed() ? new EquipmentMaintenance.Applied(fence,
                     next(item, job, OwnerOperationId.Kind.EQUIPMENT_MAINTENANCE_APPLIED), operation)
                     : input.equipmentAction().filter(EquipmentMaintenance.Cancelled.class::isInstance).filter(value -> ((EquipmentMaintenance.Cancelled) value).request().equals(fence)).orElse(null);
-            if (result == null && station.machine().operation().isEmpty() && station.pending().isEmpty())
+            if (result == null && cancelled)
                 result = new EquipmentMaintenance.Cancelled(fence, next(item, job, OwnerOperationId.Kind.EQUIPMENT_MAINTENANCE_CANCELLED), station, Optional.empty());
             return result == null ? Optional.empty() : Optional.of(job.equipment(trip.progress(trip.reservation(), Optional.of(result)), job.phase(), tick));
         }
         if (item.nativePending()) return Optional.empty();
         if (claim == null) {
+            if (cancelled) return Optional.of(ProductionEquipmentReview.relinquish(job, input));
             if (item.retired()) {
                 var controller = job.admission().operation().producer(); var execution = job.admission().successor();
                 var release = new ResidentAuthorityChange.Release(input.authority().owner(), new OwnerOperationId(controller, OwnerOperationId.Kind.ACTIVITY_RELEASE,
@@ -48,7 +50,7 @@ final class ProductionMaintenanceReview {
             return Optional.of(job.equipment(trip.progress(Optional.of(reserve), Optional.of(reserve)), job.phase(), tick));
         }
         if (!item.reservation().equals(Optional.of(claim))) return Optional.of(ProductionEquipmentReview.relinquish(job, input));
-        if (!input.authority().alive() || item.retired() || operation != null && operation.transformed()) {
+        if (!input.authority().alive() || item.retired() || cancelled || operation != null && operation.transformed()) {
             var release = new ExactEquipmentChange.Release(item.owner(), next(item, job, OwnerOperationId.Kind.EQUIPMENT_RELEASE), claim.operation());
             return Optional.of(job.equipment(trip.progress(trip.reservation(), Optional.of(release)), job.phase(), tick));
         }

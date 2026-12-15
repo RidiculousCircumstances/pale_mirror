@@ -97,6 +97,14 @@ public final class ProductionStationReview {
                     || stored.lotQuantities().containsKey(operation.outputId()))) return waiting(state, Reason.OUTPUT_DISPATCH);
             return changed(new ProductionStationOwnerState.Changed(state.revision(), machine.release(operation.id()), Optional.empty(), Optional.empty(), Long.MAX_VALUE, state.supply()), Reason.REVIEW_NOW);
         }
+        // The stock owner can remove unclaimed material before an effect is admitted.
+        // Retire only this untransformed operation; its remaining stock stays with that owner.
+        var retainedInput = operation.inputCustody().materials().orElseThrow();
+        var storedInput = stock.resources().accounts().get(retainedInput.accountId());
+        if (storedInput == null || retainedInput.lots().entrySet().stream()
+                .anyMatch(entry -> storedInput.lotQuantities().getOrDefault(entry.getKey(), 0) < entry.getValue()))
+            return changed(new ProductionStationOwnerState.Changed(state.revision(), machine.cancel(operation.id()),
+                    Optional.empty(), Optional.empty(), Long.MAX_VALUE), Reason.IDLE);
         var present = automatic ? Optional.<ProductionStationClock.Attendance>empty() : attendance.filter(value -> value.permits(state)).map(value -> new ProductionStationClock.Attendance(value.speedPermille(), Math.addExact(tick, 20)));
         long poweredUntil = recipe.requiresCombustion() ? machine.combustion().filter(value -> value.burningAt(tick)).map(FuelCombustion::endsAtTick).orElse(tick) : Long.MAX_VALUE;
         var progress = ProductionStationClock.next(recipes, work, operation, tick, present, poweredUntil);
