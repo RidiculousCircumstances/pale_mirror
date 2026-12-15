@@ -26,7 +26,7 @@ specialized-methods.tsv,fully-failing-progress.tsv,observed-failures.tsv retain
 actual dispositions/evidence. Baseline995test files/147933LOC/5020unique methods;
 1596checked717PASS879FAIL,3424unrun;1641executions included30inherited repeats.
 Specialized337:307mainGameTest+30pilot;207retired/130reviewpending.
-Current46/103fully-failing classes disposition complete, not whole-suite green.
+Current47/103fully-failing classes disposition complete, not whole-suite green.
 
 Source series and detailed proof in journal:
 - a6aee60a7 T1 removes30inherited executions, preserves55unique bodies, exact cargo.
@@ -55,7 +55,7 @@ Source series and detailed proof in journal:
 
 ## Latest live correction
 
-Source HEAD5ff30f1fb clean. Current road purchase could retain escrow/seller/stock
+Source HEAD2627c8672 clean; game code remains delivered5ff30f1fb. Current road purchase could retain escrow/seller/stock
 forever after its exact supplier contact/proposal was rejected before arrival.
 Borrow itself requires arrival; native refusal was only propagated inside accepted
 Borrow preparation. Adapter now reports current rejected TAKE contact independently
@@ -68,9 +68,13 @@ Regression RED expectedCANCELLED/actualTAKE; GREEN34PASS/0SKIP current journeys3
 Separately stock recovery/native recovery+architecture21PASS/0SKIP; release build,
 pilot/test compilation,packaging,architecture contract/isolationPASS29s.
 Three new methods in TransportPurchaseJourneyTest. paid-contact-rejection.md maps
-source/evidence. Old ExpeditionPaidReplenishmentFlowTest6methods remains: T0780/
-T0781 FIX_PRODUCT IN_PROGRESS with current replacement; not retired/completed yet.
-Other four unique old obligations still need disposition (not merely passing tests).
+source/evidence.2627c8672 now retires the old paid replenishment6method/335line
+class: MERGE1/MOVE1/DELETE1/REWRITE1/FIX_PRODUCT2. Adds current paid SUSPEND/RESUME
+and exact cargo-claim player-menu denial/free remainder/native recovery. Current
+menu intentionally forbids old manually authorized claim theft.27PASS/0SKIP26s,
+net−246test LOC. paid-replenishment-retirement.md maps all6;47/103classes complete.
+Initial source-load fixture admission1 correctly rejected after prior mutations;
+fixed to actual state.revision()+1. No production change/new delivery needed.
 
 ## Runtime and delivery
 
@@ -104,7 +108,7 @@ claim93106preserved. Pack380901a now refuses missing clean receipt BEFORE restor
 
 ## Next work and tools
 
-Continue paid replenishment6/current transport supply4 or connected HARVEST24;
+Continue current transport supply4 or connected HARVEST24;
 then remainingT4/T5/T6/T8/T9/T10, whole inventory/semantic review/final run/metrics.
 Do not delete old ResourceSiteHarvestProcessTest wholesale: many remaining tests
 call its helpers. No fake global HumanPopulation; initialProfile static genesis
@@ -121,7 +125,7 @@ cut preserving actual current genesis, checksum and progressed-state refusal;
 do not blindly delete registrations/change formats/reset world. Existing terrain,
 layout,initial-field and forest codecs are leads. No implementation yet.
 
-CodebaseMemory refreshed5ff30f1fb;content_current=true,partial,refresh_required=false,
+CodebaseMemory refreshed5ff30f1fb before later test-only2627;partial,
 indexed1797378435;7partial nonJava/0unusable. Log context-5ff30f1fb.log. Serena JDT
 partial; no safe-delete by absent references. No live test/index/runtime handles.
 Java22 /home/rd/.gradle/jdks/eclipse_adoptium-22-amd64-linux.2;singleworker2Gdaemon/
@@ -131,5 +135,5 @@ Detached build property frontierV3GrayboxDisabledModsCatalog points to pack conf
 Task PGpm_test_cleanup_20261216 schema-only/fresh UUIDs; ignored0600owner-journal-
 disposable.conf via PM_OWNER_JOURNAL_TEST_CONFIG; no world rows copied/reset.
 Last78GiBfree,leave64GiB/rawproofcap64GiB. Last substantive report~23:44UTC; nearest
-milestone remaining paid-supply obligation closure; full ETA unknown until remaining
+milestone remaining transport-supply obligation closure; full ETA unknown until remaining
 legacy chains/T6seam mapped. Continue autonomously; full goal not complete.
