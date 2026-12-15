@@ -82,11 +82,22 @@ During stop observed uncaught CancellationException preparation runtime epoch cl
 ResidentEnvironment closed calculations before navigation readiness producers.
 88905bd2b reverses that shutdown order (pump/planner/workers first), no suppression.
 Existing meaningful pump/late completion and calculations suites11PASS/0SKIP.
-THIS shutdown correction still needs packaging/delivery and normal-stop verification.
+Shutdown88905 packaged/published/installed using t5-shutdown-deliver.py; same-world
+first verification too early: Minecraft Done then runtime_unavailable, main agent
+mistakenly sent stop5sec after Done before V3 registration. World saved; no runtime
+acceptance claimed. Original log t5-shutdown-early-stop.log. Re-launched same
+installed artifacts/hooks without republishing: active shell session3418 awaiting
+systemd-run result; retry epoch t5-shutdown-retry-start-epoch, log
+ t5-shutdown-retry-start.log. NOW wait for actual PMV3_PERSISTENT_WORLD_REGISTERED
+before verifier/RCON stop. Use deploy verifier --wait-seconds60 in yielded exec;
+read own actual Java PID/cwd/exe after registration, capture status, then native
+stop and saved/quiesced/exit proof plus absence of previous late cancellation.
+Packaging/source retirement852classes23jars verified with new embedded sourceTree
+e26a6ab02dd71f6c0ef102997d1b32910edee822; artifact hashes t5-shutdown-artifact-proof.json.
 Source7f delivery proof t5-station-artifact-proof.json/t5-station-deploy-verify.log/
 t5-station-process.json/t5-station-runtime-verified.json; stop race captured
  t5-station-shutdown-tail.txt; shutdown tests t5-navigation-shutdown-order-results.
-No live commands/tests/index handles now.
+Only live handle3418 (retry start); no tests/index active.
 
 NEXT: package/deliver88905 shutdown correction through same pack workflow, preserving
 world/DB; perform normal stop and inspect no late callback failure. Then continue
