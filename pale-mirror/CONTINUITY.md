@@ -60,24 +60,26 @@ Source commits:
 
 ## Current WIP and next action
 
-Source HEAD2336761c9; CARE test WIP now present (see below). T4ACTOR30baseline methods completed:DELETE23/
-MERGE4/REWRITE3,plus2current body negatives strengthened.3legacybody/ambientfiles
-removed;Identity4methods→2/3runs underactualproducer. Three unique gaps now pass:
-meal death before pickup;ambiguous fractional saved checkpoint→exact unload;
-RESIDENT/PACK_ANIMAL producer-kind lifecycle, profile/asset actor/home negatives.
-39frontier/component+architecturePASS (10ArchUnit),19NeoForgebodycomponentsPASS,
-finalproducer1+10ArchUnitPASS. No productchange/deployment.26/103fullyfailing
-classes source-disposition complete. Journal methods/progress updated.
-Next CAREgroup ClinicalCareTest10/MedicalEvacuationOperationTest18 underadviser
-read-only review; main mappingremainingResourceSiteHarvestProcessTest helperusers
-(21files, receipt build/test-cleanup-20261215/t5-harvest-fixture-consumers.txt).
-Do not move dead harvesttest fixture into testFixtures. Pure geometry consumers
-can use direct current bootstrap; forField old composition needs actualconsumer proof.
-
-Adviser final per-method mappings available in conversation/mailbox; no material
-product defect found. Exact retry is now idempotent: do not port old global duplicate
-rejection, current-activity equality on saved unload, or AmbientLease ownership.
-Body tests are component evidence, not asynchronous PostgreSQL/native body proof.
+Source HEADc4cd4e32d clean. ACTOR/CARE complete scoped slices as below.
+NAV14previous UNVERIFIED failures disposition complete:8REBASE/3REWRITE/
+2SIMPLIFY/1DELETE. Current owned body/profile inputs, no global fake residents.
+3geometry classes plus10architecture:55PASS/0SKIP,79s Gradle.1obsolete crowd
+composer removed; current journey traffic/revocation coverage mapped(not rerun).
+Quarry preserves exact storage UNKNOWN; positive observed partial chest departure,
+codec and reentry refusal reused from current owned test. Absent retainedBlocks
+is not AIR; transient synthetic halo discarded. Replacement storage keeps exact
+reachable socket/positive route/head obstruction/codec, removes old meal waiting
+assertions (global HumanPopulation; empty waiting area made old negative vacuous).
+No production defect found. Proof t9-navigation-final-results; earlier red/probe
+results retained. methods/observed-failures/additional/progress updated.
+Next STATION55 oldglobal-production methods:50DELETE/5MERGE proposed byadviser.
+Unique gaps: swapped INPUT/OUTPUT physical addresses keeping accountIDs; dead
+worker authority cancellation before effect vs pending AMBIGUOUS/APPLIED/Closed
+settlement once; unfinished operation cannot construct recipe effect. Keep shared
+ProductionProcessFixture and mixedlivecatalog/codecregistrations. Actual source
+filename ProductionProcessTestLifecycleTest.java declares ProductionProcessLifecycleTest.
+Last substantive report during current continuation; full ETA remains unknown
+until remaining contracts mapped. Continue without stage approval.
 
 Current population/engineering absence is source-proven: ComponentValidation
 rejects all nonempty HumanPopulation; bootstrap creates households/policies only;
