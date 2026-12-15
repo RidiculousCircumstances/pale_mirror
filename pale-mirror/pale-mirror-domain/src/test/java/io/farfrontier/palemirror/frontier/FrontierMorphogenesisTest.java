@@ -24,8 +24,8 @@ class FrontierMorphogenesisTest {
         assertTrue(started.accepted());
         assertTrue(started.events().stream().anyMatch(value -> value.type() == FrontierEvent.Type.MORPHOGENESIS_STARTED
                 && value.subjectId().equals(project.id())));
-        assertEquals(target, FrontierSnapshots.snapshot(state).morphogenesisProjects().getFirst().position(),
-                "the immutable projection must expose the exact growing location before a cube exists");
+        assertEquals(target, project.position(),
+                "the canonical project exposes the exact growing location before a cube exists");
 
         FrontierCommandOutcome finished = commands.execute(state,
                 new FrontierCommand.AdvanceDays(project.requiredDays(), "test:morphogenesis-finish"));

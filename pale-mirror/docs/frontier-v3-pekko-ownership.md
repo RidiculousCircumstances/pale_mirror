@@ -757,9 +757,10 @@ assertion (safety-negative-replay-before-corrected-fixture.log), then passes.
 
 The duel worker never reads a selected weapon technique. Its result is a
 MeleeDuelPolicy.Choice; the native owner selects/validates the actual technique,
-current cost, permissions and contact. MeleeDecisionAdvice therefore no longer
-captures or compares that unused technique. Body/target incarnation, exact
-weapon, range/motion, own combat and permission freshness checks remain.
+current cost, permissions and contact. The former MeleeDecisionAdvice capture
+was historical and is now retired. Current OwnedMeleeExecutor admission owns
+body/target incarnation, exact weapon and permission freshness; the existing
+owner/native operation boundaries retain range/motion and combat checks.
 The earlier different-prepared-technique test encoded an incorrect ownership
 assumption; replacement-weapon rejection remains explicitly covered instead.
 

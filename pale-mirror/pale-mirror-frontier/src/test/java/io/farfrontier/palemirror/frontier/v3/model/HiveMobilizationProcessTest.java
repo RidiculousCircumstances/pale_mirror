@@ -462,8 +462,6 @@ class HiveMobilizationProcessTest {
                 .get(HiveCocoonPlan.cocoonCell(firstHibernaculum, firstSlot));
         assertEquals(first, retainedCocoon.ownerId(), "task selection keeps the same physical cocoon until its release receipt");
         assertEquals(GrayboxSemanticPart.COCOON, retainedCocoon.semanticPart());
-        assertFalse(FrontierGrayboxPlan.structuralInput(fixture.state()).equals(FrontierGrayboxPlan.structuralInput(waking)),
-                "a waking cocoon changes the retained structural projection input so a naturally loaded projector cannot keep a stale plan");
         assertThrows(IllegalArgumentException.class, () -> AmbientActorProcess.nextLease(waking, first,
                 new io.farfrontier.palemirror.frontier.v3.api.SimInstant(201L)), "unconfirmed waking must not create an ambient body");
 

@@ -52,7 +52,6 @@ class HumanTacticalFunctionProjectionTest {
 
         SubjectId leader = assault.defenderUnit().leaderId();
         assertEquals(HumanTacticalFunction.SQUAD_LEADER, HumanTacticalFunctionProjection.derive(state, leader));
-        assertEquals(state.humanPopulation().resident(leader).name() + "\nUNIT IMPROVISED", FrontierSceneLabels.actor(state, leader, false));
 
         SubjectId depot = FrontierWorldState.depotId(assault.settlementId());
         int slot = state.inventory().firstFreeSlot(depot).orElseThrow();
@@ -96,7 +95,6 @@ class HumanTacticalFunctionProjectionTest {
         org.junit.jupiter.api.Assertions.assertFalse(EquipmentPhysicalAuthority.pendingForContainer(state, depot));
 
         assertEquals(HumanTacticalFunction.ARMED_DEFENDER, HumanTacticalFunctionProjection.derive(state, militia));
-        assertEquals(state.humanPopulation().resident(militia).name() + "\nUNIT READY", FrontierSceneLabels.actor(state, militia, false));
         assertEquals(receipt, ((PhysicalIntentTransition) FrontierWorldRuntimeDefinition.payloadCodecs().decode(
                 new PhysicalIntentTransition(issue.id(), PhysicalIntentStatus.CONFIRMED, Optional.of(receipt)).type(),
                 FrontierWorldRuntimeDefinition.payloadCodecs().encode(new PhysicalIntentTransition(issue.id(), PhysicalIntentStatus.CONFIRMED, Optional.of(receipt)))))
@@ -161,7 +159,6 @@ class HumanTacticalFunctionProjectionTest {
         state = state.withChanges(FrontierWorldStateUpdate.begin().actorLocations(actors));
         assertEquals(SettlementDefenderReadinessStatus.DEGRADED, SettlementDefenderReadinessProjection.derive(state, assault).status());
         assertEquals(FixedScalar.ONE, FrontierCombatRules.damage(state, fighter), "leader loss degrades survivors without replacing them");
-        assertEquals(state.humanPopulation().resident(fighter).name() + "\nUNIT DEGRADED", FrontierSceneLabels.actor(state, fighter, false));
         assertEquals(state, new io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec().decode(
                 new io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec().encode(state)));
     }

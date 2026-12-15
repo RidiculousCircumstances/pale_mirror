@@ -77,19 +77,6 @@ class FrontierWorldTest {
         assertEquals(left.events(), right.events());
     }
 
-    @Test
-    void snapshotIsImmutableAndCannotBecomeASecondSourceOfTruth() {
-        FrontierWorldState state = FrontierWorldFactory.create(FrontierProfile.GRAYBOX_10, 100L);
-        FrontierSnapshot before = FrontierSnapshots.snapshot(state);
-        FrontierResident resident = state.residents().iterator().next();
-        new FrontierCommandProcessor().execute(state, new FrontierCommand.ApplyObservation(
-                new FrontierPhysicalObservation.ResidentDeath("death:snapshot", resident.id(), resident.materializationId(),
-                        resident.revision(), "player:test")));
-
-        assertTrue(before.residents().stream().filter(value -> value.id().equals(resident.id())).findFirst().orElseThrow().alive());
-        assertFalse(FrontierSnapshots.snapshot(state).residents().stream().filter(value -> value.id().equals(resident.id()))
-                .findFirst().orElseThrow().alive());
-    }
 
     @Test
     void hydrationPreservesThePhysicalDeduplicationBoundaryAfterRestart() {
@@ -159,8 +146,8 @@ class FrontierWorldTest {
                 "the hive may not receive the same magic income from a scorched digestive cell");
         assertTrue(scorched.ecology().cell(digestive.position().x(), digestive.position().z()).organicMass() < damaged.organicMass(),
                 "digestive intake must remove actual local organic matter after the daily regeneration pass");
-        assertEquals(4_096, FrontierSnapshots.snapshot(scorched).ecology().size(),
-                "every graybox simulation cell must remain observable through the immutable snapshot");
+        assertEquals(4_096, scorched.ecology().cells().size(),
+                "canonical ecology retains every graybox simulation cell");
     }
 
     @Test
@@ -294,8 +281,7 @@ class FrontierWorldTest {
         FrontierAssault assault = state.assaults().iterator().next();
         assertEquals(FrontierAssault.State.ASSEMBLING, assault.state());
         assertEquals(3, assault.participantIds().size());
-        assertEquals(assault.id(), FrontierSnapshots.snapshot(state).assaults().stream()
-                .filter(value -> value.id().equals(assault.id())).findFirst().orElseThrow().id());
+        assertEquals(assault.id(), state.assault(assault.id()).orElseThrow().id());
 
         FrontierCommandOutcome finalDeath = null;
         for (String participantId : assault.participantIds()) {
@@ -322,10 +308,6 @@ class FrontierWorldTest {
         assertEquals(FrontierCivicState.EMERGENCY, target.civicState(),
                 "an assembling raid must create a settlement emergency before it can become a cosmetic zombie cluster");
         assertEquals(920, target.rationPermille(), "the emergency food issue must be an explicit policy output");
-        FrontierSnapshot.SettlementView emergency = FrontierSnapshots.snapshot(state).settlements().stream()
-                .filter(value -> value.id().equals(target.id())).findFirst().orElseThrow();
-        assertEquals(FrontierCivicState.EMERGENCY, emergency.civicState());
-        assertEquals(920, emergency.rationPermille());
 
         commands.execute(state, new FrontierCommand.AdvanceDays(assault.transitDays() + 1, "test:civic-siege"));
         assertEquals(FrontierCivicState.SIEGE, target.civicState(),
@@ -355,8 +337,7 @@ class FrontierWorldTest {
         assertTrue(state.fieldOperation(response.id()).orElseThrow().state() == FrontierFieldOperation.State.RETURNING
                         || state.fieldOperation(response.id()).orElseThrow().terminal(),
                 "the human response must return from the same canonical raid that drove it, not linger as visual debris");
-        assertTrue(FrontierSnapshots.snapshot(state).fieldOperations().stream().anyMatch(value -> value.id().equals(response.id())
-                && value.livingParticipants() == response.participantIds().size()));
+        assertEquals(response.participantIds().size(), state.livingFieldParticipants(response));
         assertTrue(state.assault(assault.id()).orElseThrow().state() == FrontierAssault.State.RETURNING
                 || state.assault(assault.id()).orElseThrow().terminal());
     }

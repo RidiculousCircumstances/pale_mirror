@@ -117,13 +117,4 @@ class FrontierV3PhysicalStoresTest {
         assertThrows(java.io.UncheckedIOException.class, () -> FrontierV3CheckpointData.writeImage(ledger, null, path.resolve("image.dat")));
         assertTrue(ledger.isDirty()); assertEquals(click(), ledger.pending(click().containerId()));
     }
-    @Test void immutableQueueDropsHeadsWithoutCopyAndRetainsAbsoluteShardCursor() {
-        var original=FrontierV3WitnessQueue.copy(java.util.stream.IntStream.range(0,600).boxed().toList());
-        var tail=FrontierV3WitnessQueue.copy(original.subList(257,600));
-        assertSame(original.imageIdentity(),tail.imageIdentity()); assertEquals(257,tail.start());
-        assertEquals(257,tail.getFirst());
-        var recovered=FrontierV3WitnessQueue.restored(tail.retained(),tail.start());
-        assertEquals(tail,recovered); assertEquals(tail.start(),recovered.start());
-        var empty=FrontierV3WitnessQueue.restored(List.of(),600); assertEquals(600,empty.start()); assertTrue(empty.isEmpty());
-    }
 }

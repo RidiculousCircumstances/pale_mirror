@@ -9,7 +9,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.Supplier;
 
 /**
  * Deterministic v3 graybox plan derived only from canonical state.
@@ -27,8 +26,6 @@ public final class FrontierGrayboxPlan {
     // Keep the few recurring seed/expanded views without recompiling their cells
     // on every colony validation or navigation query. Failed derivations never enter.
     private static final Map<List<HiveOrgan>, Set<BlockPosition>> ORGAN_OCCUPANCY = new LinkedHashMap<>();
-    /** Admission reads may only consume an already-published projection snapshot. */
-    private static final ThreadLocal<Integer> STRUCTURAL_DERIVATION_FORBIDDEN = ThreadLocal.withInitial(() -> 0);
     private final Map<BlockPosition, GrayboxCell> cells;
     private final Map<InfectionCell, FixedRatio> infection;
 
@@ -39,7 +36,6 @@ public final class FrontierGrayboxPlan {
     }
 
     public static FrontierGrayboxPlan compile(FrontierWorldState state) {
-        requireStructuralDerivationAllowed();
         return compile(state, true);
     }
 
@@ -51,7 +47,6 @@ public final class FrontierGrayboxPlan {
      * player must use {@link #compile(FrontierWorldState)}, which includes those losses.
      */
     public static FrontierGrayboxPlan compileStructuralBaseline(FrontierWorldState state) {
-        requireStructuralDerivationAllowed();
         return compile(state, false);
     }
 
@@ -64,13 +59,11 @@ public final class FrontierGrayboxPlan {
      * Initial installed machines are separately owned and are not part of this structural baseline.
      */
     public static FrontierGrayboxPlan compileStableStructuralBaseline(FrontierWorldState state) {
-        requireStructuralDerivationAllowed();
         return compile(state, false, false, false);
     }
 
     /** Initial settlement fabric including declared installed machines. No runtime jobs, losses, stock or growing overlays. */
     public static FrontierGrayboxPlan compileInitialSettlementFabric(FrontierBootstrap bootstrap) {
-        requireStructuralDerivationAllowed();
         Map<BlockPosition, GrayboxCell> cells = new LinkedHashMap<>();
         bootstrap.settlements().forEach(settlement -> settlement.structures().forEach(structure ->
                 addStructure(cells, bootstrap.terrain(), structure, StructureCondition.INTACT)));
@@ -90,28 +83,6 @@ public final class FrontierGrayboxPlan {
             }
         }
         return new FrontierGrayboxPlan(cells, Map.of());
-    }
-
-    /**
-     * The growing hive is an exact, small overlay over the immutable bootstrap silhouette.
-     * A newly committed organ must become materializable immediately, but it must not force the
-     * projector to rebuild and sort the whole settlement/route world on one server turn.
-     */
-    public static FrontierGrayboxPlan compileDynamicHiveOverlay(FrontierWorldState state) {
-        requireStructuralDerivationAllowed();
-        Objects.requireNonNull(state, "dynamic hive overlay state");
-        Map<BlockPosition, GrayboxCell> cells = new LinkedHashMap<>();
-        state.hiveColony().addedOrgans().values().forEach(organ -> addOrgan(cells, state.bootstrap().terrain(), organ));
-        addOccupiedCocoons(cells, state.bootstrap(), state.hiveColony());
-        return new FrontierGrayboxPlan(cells, Map.of());
-    }
-
-    /** Recombines the retained baseline and one current dynamic hive overlay without deriving either. */
-    public static FrontierGrayboxPlan withDynamicHiveOverlay(FrontierGrayboxPlan baseline, FrontierGrayboxPlan overlay) {
-        Objects.requireNonNull(baseline, "structural baseline"); Objects.requireNonNull(overlay, "dynamic hive overlay");
-        Map<BlockPosition, GrayboxCell> cells = new LinkedHashMap<>(baseline.cells);
-        cells.putAll(overlay.cells);
-        return new FrontierGrayboxPlan(cells, baseline.infection);
     }
 
     private static FrontierGrayboxPlan compile(FrontierWorldState state, boolean applyPhysicalLossMask) {
@@ -146,152 +117,6 @@ public final class FrontierGrayboxPlan {
     public Map<InfectionCell, FixedRatio> infection() { return infection; }
 
     /**
-     * Exact immutable inputs for the static structural baseline, deliberately excluding moving
-     * actors, inventory, active operations, infection and individual physical losses. Those
-     * domains have independent executors (or, for loss, a per-cell canonical mask) and must not
-     * make an unchanged settlement/hive/route silhouette allocate a new full graybox plan. The
-     * inputs are already immutable canonical values; this value object retains references only
-     * for read-only equality at the NeoForge projection boundary.
-     */
-    public static StructuralInput structuralInput(FrontierWorldState state) {
-        requireStructuralDerivationAllowed();
-        Objects.requireNonNull(state, "structural projection state");
-        return new StructuralInput(state.bootstrap(), state.structureConditions(), state.hiveColony().addedOrgans(),
-                state.hiveColony().bioformLifecycles(), retainedCocoonLifecycles(state.hiveColony()), state.routeTopology(),
-                state.routeConstructions(), activeWorksiteStaging(state));
-    }
-
-    /**
-     * Binds a read boundary which must not derive global geometry.  Projection admission uses
-     * this around its provider acquisition, making an accidental compiler/structural-input
-     * fallback fail closed instead of silently moving work before its first point query.
-     */
-    public static <T> T withoutStructuralDerivation(Supplier<T> read) {
-        Objects.requireNonNull(read, "projection read");
-        int previous = STRUCTURAL_DERIVATION_FORBIDDEN.get();
-        STRUCTURAL_DERIVATION_FORBIDDEN.set(previous + 1);
-        try { return read.get(); }
-        finally {
-            if (previous == 0) STRUCTURAL_DERIVATION_FORBIDDEN.remove();
-            else STRUCTURAL_DERIVATION_FORBIDDEN.set(previous);
-        }
-    }
-
-    private static void requireStructuralDerivationAllowed() {
-        if (STRUCTURAL_DERIVATION_FORBIDDEN.get() != 0) {
-            throw new StructuralDerivationForbiddenException();
-        }
-    }
-
-    /** Controlled fail-closed signal for a projection admission read boundary. */
-    public static final class StructuralDerivationForbiddenException extends IllegalStateException {
-        private StructuralDerivationForbiddenException() {
-            super("projection admission may not derive structural geometry");
-        }
-    }
-
-    private static Map<SubjectId, BioformLifecycle> retainedCocoonLifecycles(HiveColony colony) {
-        return colony.bioformLifecycles().entrySet().stream()
-                .filter(entry -> entry.getValue().phase().occupiesCocoon() || entry.getValue().phase() == BioformLifecyclePhase.WAKING)
-                .collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
-    }
-
-    public static final class StructuralInput {
-        private final FrontierBootstrap bootstrap;
-        private final Map<SubjectId, StructureCondition> structureConditions;
-        private final Map<SubjectId, HiveOrgan> addedOrgans;
-        private final Map<SubjectId, BioformLifecycle> bioformLifecycles;
-        private final Map<SubjectId, BioformLifecycle> retainedCocoonLifecycles;
-        private final RouteTopology routeTopology;
-        private final Map<SubjectId, RouteConstruction> routeConstructions;
-        private final Map<SubjectId, java.util.List<BlockPosition>> activeWorksiteStaging;
-
-        private StructuralInput(FrontierBootstrap bootstrap, Map<SubjectId, StructureCondition> structureConditions,
-                                Map<SubjectId, HiveOrgan> addedOrgans, Map<SubjectId, BioformLifecycle> bioformLifecycles,
-                                Map<SubjectId, BioformLifecycle> retainedCocoonLifecycles, RouteTopology routeTopology,
-                                Map<SubjectId, RouteConstruction> routeConstructions,
-                                Map<SubjectId, java.util.List<BlockPosition>> activeWorksiteStaging) {
-            this.bootstrap = bootstrap;
-            this.structureConditions = structureConditions;
-            this.addedOrgans = addedOrgans;
-            this.bioformLifecycles = bioformLifecycles;
-            this.retainedCocoonLifecycles = retainedCocoonLifecycles;
-            this.routeTopology = routeTopology;
-            this.routeConstructions = routeConstructions;
-            this.activeWorksiteStaging = activeWorksiteStaging;
-        }
-
-        /**
-         * Projection admission may ask only whether the immutable contributors retained by this
-         * cursor are still the current ones.  This is deliberately reference identity, not
-         * value equality: equality of a lifecycle or route map would enumerate the whole
-         * contributor before a single point query.  Canonical transitions retain untouched
-         * immutable indexes, so an unrelated replacement stays compatible in a fixed number of
-         * checks while any replaced contributor is fenced until the projector refreshes. The
-         * projector may then perform the one detailed structural comparison below and retain its
-         * plan when the changed contributor has no structural effect.
-         */
-        public boolean matches(FrontierWorldState state) {
-            Objects.requireNonNull(state, "structural projection state");
-            return bootstrap == state.bootstrap()
-                    && structureConditions == state.structureConditions()
-                    && addedOrgans == state.hiveColony().addedOrgans()
-                    && bioformLifecycles == state.hiveColony().bioformLifecycles()
-                    && routeTopology == state.routeTopology()
-                    && routeConstructions == state.routeConstructions();
-        }
-
-        /**
-         * True when the retained settlement/route/hive-bootstrap baseline remains valid.
-         * Dynamic organs and cocoons have their own projection overlay and must not force the
-         * complete world cursor through its structural compiler.
-         */
-        public boolean matchesStableBaseline(StructuralInput other) {
-            Objects.requireNonNull(other, "structural input");
-            return bootstrap.equals(other.bootstrap) && structureConditions.equals(other.structureConditions)
-                    && routeTopology.equals(other.routeTopology);
-        }
-
-        /** True when the separately materialized hive overlay can be retained. */
-        public boolean matchesDynamicHiveOverlay(StructuralInput other) {
-            Objects.requireNonNull(other, "structural input");
-            return addedOrgans.equals(other.addedOrgans) && retainedCocoonLifecycles.equals(other.retainedCocoonLifecycles);
-        }
-
-        /**
-         * A bounded diagnostic classification for the exceptional baseline replacement path.
-         * It deliberately compares only the five contributors that can alter the retained
-         * baseline; the high-frequency worksite overlay has its own replacement path.  This is
-         * not an admission predicate and must not become another structural derivation.
-         */
-        public String stableBaselineDifference(StructuralInput other) {
-            Objects.requireNonNull(other, "structural input");
-            if (!bootstrap.equals(other.bootstrap)) return "BOOTSTRAP";
-            if (!structureConditions.equals(other.structureConditions)) return "STRUCTURE_CONDITION";
-            if (!addedOrgans.equals(other.addedOrgans)) return "ADDED_ORGAN";
-            if (!retainedCocoonLifecycles.equals(other.retainedCocoonLifecycles)) return "RETAINED_COCOON_LIFECYCLE";
-            if (!routeTopology.equals(other.routeTopology)) return "ROUTE_TOPOLOGY";
-            return "NONE";
-        }
-
-        /** Exact owned worksite cells; this is a small overlay, not a global plan input. */
-        public Map<SubjectId, java.util.List<BlockPosition>> activeWorksiteStaging() { return activeWorksiteStaging; }
-
-        @Override public boolean equals(Object other) {
-            if (this == other) return true;
-            if (!(other instanceof StructuralInput input)) return false;
-            return bootstrap.equals(input.bootstrap) && structureConditions.equals(input.structureConditions)
-                    && addedOrgans.equals(input.addedOrgans) && retainedCocoonLifecycles.equals(input.retainedCocoonLifecycles)
-                    && routeTopology.equals(input.routeTopology)
-                    && activeWorksiteStaging.equals(input.activeWorksiteStaging);
-        }
-
-        @Override public int hashCode() {
-            return Objects.hash(bootstrap, structureConditions, addedOrgans, retainedCocoonLifecycles, routeTopology, activeWorksiteStaging);
-        }
-    }
-
-    /**
      * Exact current semantic body occupancy for pure COLD route planners.  Visible route and
      * public-access cells are deliberate floor support, not body geometry: an actor standing on
      * either needs the two cells above it clear.  This avoids compiling the whole render plan
@@ -312,47 +137,6 @@ public final class FrontierGrayboxPlan {
                 .filter(cell -> cell.semanticPart() != GrayboxSemanticPart.PUBLIC_ACCESS_SURFACE)
                 .map(GrayboxCell::position)
                 .collect(java.util.stream.Collectors.toUnmodifiableSet());
-    }
-
-    /**
-     * Current object-owned cells for local presentation rules.
-     *
-     * <p>This deliberately excludes the world-wide route grid, worksite staging and infection
-     * overlay.  Boards need to explain contamination on buildings and hive organs, not rebuild
-     * every road in order to answer that local question.  The same structure and organ
-     * compilers as graybox projection remain the sole definition of the included geometry.</p>
-     */
-    static Map<SubjectId, Set<BlockPosition>> currentObjectCellsByOwner(FrontierWorldState state) {
-        Objects.requireNonNull(state, "state");
-        Map<BlockPosition, GrayboxCell> cells = new LinkedHashMap<>();
-        state.bootstrap().settlements().forEach(settlement -> settlement.structures().forEach(structure ->
-                addStructure(cells, state.bootstrap().terrain(), structure, state.structureConditions().get(structure.id()))));
-        state.bootstrap().hive().organs().forEach(organ -> addOrgan(cells, state.bootstrap().terrain(), organ));
-        state.hiveColony().addedOrgans().values().forEach(organ -> addOrgan(cells, state.bootstrap().terrain(), organ));
-        state.physicalDeltas().keySet().forEach(cells::remove);
-        Map<SubjectId, Set<BlockPosition>> byOwner = new LinkedHashMap<>();
-        cells.values().forEach(cell -> byOwner.computeIfAbsent(cell.ownerId(), ignored -> new LinkedHashSet<>()).add(cell.position()));
-        Map<SubjectId, Set<BlockPosition>> immutable = new LinkedHashMap<>();
-        byOwner.forEach((owner, positions) -> immutable.put(owner, Set.copyOf(positions)));
-        return Map.copyOf(immutable);
-    }
-
-    /** Stable settlement and bootstrap-hive object cells, excluding the expandable hive overlay. */
-    static Map<SubjectId, Set<BlockPosition>> currentStableObjectCellsByOwner(FrontierWorldState state) {
-        var values = new LinkedHashMap<SubjectId, Set<BlockPosition>>();
-        stableObjectCellsByOwner(state).forEach((id, positions) -> values.put(id, positions.stream()
-                .filter(position -> !state.physicalDeltas().containsKey(position)).collect(java.util.stream.Collectors.toUnmodifiableSet())));
-        return Map.copyOf(values);
-    }
-
-    /** Condition-owned geometry before local observed scars; reusable by board renderers. */
-    static Map<SubjectId, Set<BlockPosition>> stableObjectCellsByOwner(FrontierWorldState state) {
-        Objects.requireNonNull(state, "state");
-        Map<BlockPosition, GrayboxCell> cells = new LinkedHashMap<>();
-        state.bootstrap().settlements().forEach(settlement -> settlement.structures().forEach(structure ->
-                addStructure(cells, state.bootstrap().terrain(), structure, state.structureConditions().get(structure.id()))));
-        state.bootstrap().hive().organs().forEach(organ -> addOrgan(cells, state.bootstrap().terrain(), organ));
-        return objectCellsByOwner(cells);
     }
 
     /** Exact local footprint from the shared structure grammar, without world compilation. */

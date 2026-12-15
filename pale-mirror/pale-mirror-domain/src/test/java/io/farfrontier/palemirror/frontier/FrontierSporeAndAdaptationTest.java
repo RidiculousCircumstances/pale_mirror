@@ -20,8 +20,8 @@ class FrontierSporeAndAdaptationTest {
                 carrier.id(), target, "test:spore-launch"));
         assertTrue(launched.accepted());
         FrontierPropagationRun run = state.propagationRuns().iterator().next();
-        assertEquals(carrier.id(), FrontierSnapshots.snapshot(state).propagationRuns().getFirst().bioformId(),
-                "the projection must retain the actual physical carrier, not an aggregate infection counter");
+        assertEquals(carrier.id(), run.bioformId(),
+                "the canonical run retains the actual physical carrier, not an aggregate infection counter");
 
         FrontierCommandOutcome deployed = commands.execute(state,
                 new FrontierCommand.AdvanceDays(run.transitDays(), "test:spore-deploy"));
@@ -33,7 +33,7 @@ class FrontierSporeAndAdaptationTest {
         assertTrue(deployed.events().stream().anyMatch(value -> value.type() == FrontierEvent.Type.PROPAGATION_RUN_DEPLOYED
                         && value.subjectId().equals(colony.id())),
                 "arrival must be an explicit materializable lifecycle event");
-        assertTrue(FrontierSnapshots.snapshot(state).latentColonies().stream().anyMatch(value -> value.id().equals(colony.id())),
+        assertTrue(state.latentColonies().stream().anyMatch(value -> value.id().equals(colony.id())),
                 "the exposed latent colony gives a tester one full simulation day to inspect or clear it");
 
         FrontierCommandOutcome matured = commands.execute(state, new FrontierCommand.AdvanceDays(1, "test:spore-mature"));

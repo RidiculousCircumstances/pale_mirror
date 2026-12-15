@@ -24,8 +24,8 @@ class FrontierHarvesterTest {
         assertTrue(launched.accepted());
         FrontierHarvesterRun run = state.harvesterRuns().iterator().next();
         assertEquals(FrontierHarvesterRun.State.OUTBOUND, run.state());
-        assertEquals(harvester.id(), FrontierSnapshots.snapshot(state).harvesterRuns().getFirst().bioformId(),
-                "the immutable projection must retain the real Zombie identity, not an aggregate forage counter");
+        assertEquals(harvester.id(), run.bioformId(),
+                "the canonical run retains the real Zombie identity, not an aggregate forage counter");
 
         commands.execute(state, new FrontierCommand.AdvanceDays(run.outboundDays() + 1, "test:harvester-forage"));
         assertEquals(FrontierHarvesterRun.State.RETURNING, run.state(),
