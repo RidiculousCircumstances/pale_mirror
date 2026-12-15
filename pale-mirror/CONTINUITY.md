@@ -2,50 +2,93 @@
 
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
-## Assignment
+## Authority and current assignment
 
-Goal1797168277 ACTIVE: viable autonomous geographic regional economy/trade using execution-owned neutral dependencies/continuations and causal graphs. [Plan](docs/economy-causality-migration.md): E0 inventory, E1 bakery allocation/supply/output, **CURRENT E2 recurrent fields/wood/tools/fuel/meals**, E3 remaining chains/trade, E4 sustained balance, E5 adoption/removal. One batch/helper is not completion. Hive excluded; NO PUSH. Only read-only Sol/high adviser `/root/db_retention_review` authorized, DONE/reusable. Canonical AGENTS/protocol apply. Current operations local; SSH source/config needs approved patch.
+User authorized architecture audit implementation, all59 cards and471 findings.
+Original matrix remains pinned to152fdf38e and unchanged. Progress is
+docs/analysis/architecture-audit-152fdf38e/handoff/progress.tsv.
+Latest requested slice is FIX-01 and ECO-03. Broad economy-development goal
+Goal1797168277 remains paused except audit-related work. No push.
+Remote SSH code/config edits require an explicitly approved local patch.
 
-## Actual source/runtime
+## Current source and result
 
-Source **79d6030f52ed5118e2415ed8506e85f7e3d78070**, clean/detached, tree782932695d1da91acb41681c00fddfdcbe53ec85. Previous a7cd/4f9/37e/4cee retained. Governance db68410a +this WIP; pack tracked clean with preexisting untracked `.f0v-baseline/`. NO PUSH.
+Implementation clean detached de1b33cb008823d848ca1d863fee50120522c165.
+650d03301 migrates seven obsolete staffing scenarios to independent resident,
+economy and cultivation owners, preserving availability, death-before-commit,
+exclusive retained job, current codec recovery, stale predecessor and foreign
+household rejection. Three identical registered-resident predicates now have
+one implementation SettlementEconomyState.requireResidents, used by Staff,
+Review and snapshot recovery. Four other staffing scenarios remain. Actual
+original file had11 scenarios, despite card wording21; nine stay there and two
+moved to current ownership test classes. Negative composition test remains.
 
-Verified live `far-frontier-v3-live.service`, runtime `/home/rd/far-frontier-server`. World **natural-mineral-admission-seed140-20261214**, DB **pm_main_mineral_admission_20261214**, namespace **668d90f7-607c-4702-88d5-6dcd6cca8ed1**, process **df3a631f-5036-400a-90be-f64b913d29fe**.330recovered/0failed/0bodyConflicts;0players/0HOT. Java22/RustABI6/GenZGC12GiBhard/8GiBsoft/cgroup20GiB. Resolve actual JVM before attach; service MainPID is wrapper. Schemas377/extraction9/resource35/economy14/cultivation13/forestry6/checkpoint7.
+de1b33cb0 adds the ECO-03 same-input comparison. On kitchen(false), both the
+unconstrained frame and bread>=2 frame choose bread32/grain32, final score256,
+all phases OPTIMAL. Material/value objective and bound512, release64.
+Existing interrupted FEASIBLE bread1→final32 check also passes. Synthetic
+grain1→bread1/no fuel fixture does not reproduce historical wheat3→bread1.
 
-Receipt `build/economy-causality-migration/e2-mineral-admission-fresh/fresh-deployment.json`, stage VERIFIED, notBefore1797222882. SHA256 **c911e40572b6e532cf0a762e692843f78ded5efef0f53dc0d299428ab7428d74**, SHA512e92190b69be86cddbb2e613a502f37849ffb632a1e5ba043d71640c0835a01e16155a2ea3f3ce1b9ce236b195a8770631419d62763aee467aa6e02df5f27fd37.56619 package/27499 fresh deploy PASS/collected. Empty matching-schema DB, ordinary geographic seed140, no old canonical state/gifts/jobs imported. Initial native paired save stop-1797222877-e77de4e6; access restored and verified restart. Images main-mineral-admission-checkpoints-20261214.
+Historical plan2173/resultKey calculation-result:3334672/1797269885295/402394
+already has wheat3/bread1 in accepted advice. Source selection copies that
+quantity, produced549→552 and remaining0. Full historic solver input, complete
+stock/releases/labour/services/incumbent and phase statuses/bounds are absent
+from related retained evidence. No matched JFR/protobuf found there. Exact
+constraint causing that historical choice is therefore unresolved with a
+specific missing-data blocker. No weights/quotas/worker forcing introduced.
 
-Previous world natural-material-continuation-seed140-20261214 /DB pm_main_material_continuation_20261214 /namespace35410c7d-6a8e-4be4-a5c8-8021113b9490 retains prior proof only, not current runtime. Next compatible update must expect c911e405..., adapt ignored deploy helper labels/assertions rather than rerunning old scripts blindly.
+Main report and obligation mapping:
+docs/analysis/architecture-audit-152fdf38e/handoff/fix01-eco03-20261215.md.
+Independent read-only reviewer /root/eco_independent_review reviewed the migration.
+Its two coverage gaps (foreign household and actual activeWorkers scope) were
+resolved before final grouped verification. Reviewer done.
 
-## Connected implementation
+## Verification and delivery
 
-[Detailed map](docs/analysis/material-flow-continuation-cut-20261214.md). Qualified chosen CP material/heat witness and stable invocation survive query expansion. Stock-owned bounded actual progress receipts are not inventory. SourceProductionPursuit exposes real productive execution/actualUse or real producer wait, no fake quota operation. Existing named shared preparation continuations handle waits. ProductionMaterialContinuation rechecks residual chosen edges through existing bounded JGraphT matching, actual free/local pools, positive conditional pursuits and retained cargo. No forecast grants stock. Partial fulfillment/actual bound inputs/current heat/expiry avoid repeated spending or old full-heat reuse. Same immutable observations feed execution, wake basis and graph.
+build/architecture-audit/fix01-eco03-final.log PASS43/43:
+StaffingPolicy9, EconomyOffer3, ResidentAuthorityRules12,
+CultivationStaffingScope6, PortfolioChoice3, FrontierArchitecture10.
+fix01-package.log package/verifyPackagedJar PASS. Native kernel unchanged,
+previous baseline-identical artifact reused with buildNativeNavigation excluded
+because cargo is unavailable. No fresh Rust-build claim.
 
-37e handles actual retained PLACE manifests from farmers/foresters/miners/couriers, exact current unclaimed cargo once, including attached/multistop custody. Shared owner resume predicates retain unpaid mining/tree cuts across unloading, not empty cleanup. Raw unready vs unbacked separate.
+Deployment PASS, fix01-deployment-verify.log and fix01-runtime-status.json.
+Installed SHA256 f6e8d9971eecf623a20c2efae029d4699327280f791a1b959374ba75801a7561.
+far-frontier-v3-live.service active, mainPID329165, process
+637a364d-100c-4264-a38a-29f38a1781ae. Runtime /home/rd/far-frontier-server,
+world natural-causal-handoff-seed140-20261214, DB pm_main_causal_handoff_20261214,
+worldInstance3b6f6706-4880-47a0-be14-44ab30f5b3d1. REGISTERED at tick79539,
+330 residents recovered, failed0/conflicted0. Normal20ticks/s,20GiB cgroup.
+Ordinary clean stop/save at79239, compatible resume; no rollback this delivery.
+C2ME normalized configuration back to original fingerprint1a56965e... from
+temporary pack profile d49639fd...; existing explicit compatibility flag bound
+this known transition. No runtime config edit in this slice. No task client,
+capture, test or monitoring process remains. Server stays active.
 
-4f9 uses admission's preserved-prefix proof for field support; extra crew/tool is opportunity, not lost source. Actual biological/work-window OwnerReviewDependency shares real scheduler deadline; actual Grow future waits on owner publication. CultivationGrowth.canGrowCell shared by growth/publication excludes missing saved images, protected execution and pending player break. Bare/unquoted cells cannot back old quota. Fresh state after Grow prevents duplicate command. Review keys/assessment expiry/graph connected; no schema/timer/workflow added.
+## Earlier audit checkpoints and retained limits
 
-a7cd fixes restart erasure: transient Home.choice absent was mistaken for bootstrap; first URGENT tool-only prefix wholly replaced canonical wheat plan. keepsCanonicalIncumbent preserves matching economy+stock accepted remainder against URGENT wholesale replacement. Includes actual station orders, unfulfilled canonical material events, and source remaining. UNKNOWN producer/tool publications are not exhaustion; no pursuit required before producer's first turn. Typed structural loss and confirmed exhaustion permit replacement, rate drift only refreshes forecast. COMPLETE/SUPPLY and same-invocation refinement retain ordinary paths. No union of quotas, replayed allowance or new grant. Same source loss helper reused for local renewal; trace null-Choice safe.
+DEL-01 a2a253c0f removed two unused private signatures. Missing MEDICAL fixture
+ports2161451bd preceded the completed migration.
+ECO-02 2dbf86bd7 aligns accepted economy/stock publications before execution and
+rejects changed known charge identity/cap. Its32 station tests+handoff case and
+package passed. Historical observe allowance crash exact order remains unknown.
+Pack0c414c7/a8b377c introduced explicit config compatibility for clean resume
+and recovery,11 pack boundary tests passed. Pack tracked clean with preexisting
+untracked .f0v-baseline preserved. Governance preexisting protocol/material-flow
+WIP remains outside scoped commits.
 
-Focused checks57828 PASS: recovered crop codec wait, mature WORK before first producer turn, absent owner/tool images, real broken hoe, fulfilled quota vs late pursuit, ordinary replacement; actual CP bread programme survives transient-choice loss after material availability. Earlier3345/29042 PASS; fixture declare corrected via actual bare→till→plant.4f9 checks frontier12+tool2+crop6 PASS; previous91278/90659/33376/29592 material/cargo/graph checks PASS. Full suite not claimed;4older crop failures reproduced baseline902 remain E3 (`e2-prefix-refinement-checks/baseline-finding.json`).
+Earlier field evidence remains in build/field-staffing-execution-20261214:
+map/result, staffing-delivery/native and prior deployment receipt. Previous
+production balance and sustained economic autonomy remain unproved. Other
+known economics fixture failures are retained in prior audit report
+handoff/implementation-20261215.md. No full-suite-green claim.
 
-## Decisive native result / next
+## Continuation
 
-Previous48550 diagnostic failed food:68039→80182/182s,COLD100target/20restored,9MATURE and100NO_ACCEPTED_SOURCE. `e2-crop-review-native/analysis.json`, trace d002e96b-fc61-45f8-a51d-dbf389d43feb. Exact restart/prefix root confirmed by reviewer, fixeda7cd. Long CP refinement separately remains observed (essential-service/events:2,19visits/182s).
-
-**73346 PASS/collected**, `e2-canonical-incumbent-native/{finding.json,samples.json,after-model.json,after-graph.json,after-actor.json}`. Trace **42ffddd5-4abf-4fe7-a869-65db901a5487**,99684→102895/56.02s,COLD100target/20restored. Same wheat Use **source-work:0432fca4-373e-360c-a1f2-702f419c5577**,quota319/captured92422 survived restart in all samples; wheat53→76 (**+23**),13actual transfers,1fuel receipt, **3bread from9wheat**,1actual meal/homeBread1. Recipe tick102171/production:station-station-structure-12-workshop-bakery-1. Actual meal ration2 matches intended model. No production-checkpoint DEFERRED event before probe stopped: native proves old-source progression while new calculation prepares, while urgent overwrite fence itself has focused regression proof. No regional balance/recurrence/trade claim.
-
-Current79d cut completes the mapped mineral boundary. Mining.constrain uses finite remaining, physical selection still only declared actual cuts. OwnedMining Task uses shared named preparation/native wait and actual OwnerReplyDependency (real calc origin +Pekko temporary reply address/phase, no counter/registry). Shared continuation supports precompleted/retired/failed replies; graph shows reply-ready as review, not acceptance. Timeout invokes existing Read, never re-Offer; reconcile exact submitted Pending or exact resulting site before interpreting refusal. Pending optional development marker matches selected opportunity after append/recovery; LandAnswered retains existing owner lifecycle. Pure yields/task creation explicitly wake own service. Fault needing restart cannot be retried by opportunity expiry. No new workflow/state registry.
-
-83090 compile PASS,10336 focused4classes/24tests PASS (mining contract/source owner/shared continuation/opportunity): precompleted, unchanged-state refusal, retired callback, timeout uncertainty, marker codec recovery, exact applied-site match and no undeclared physical cut. Adviser reviewed callback/project matching. Native result below remains narrower than these checks.
-
-**54698 collected**: e2-mineral-admission-native/finding.json, trace127626d9-a3e7-47ef-882a-feb1b88e346f,5215→7327/43.71s,COLD100/restored20. INVALID admission discriminator: chose home2 project already available1 before trace; later replacement is not an admission failure. Three EXTRACTED events were preparatory dirt, not target iron. No mining-admission events. Do not call it native bridge acceptance. Current regional snapshot at12534–12571 shows11homes with2–3field jobs, no first harvest yet; homes7/11 actually WAITING_PROJECT_ADMISSION available0.
-
-**65420 collected**: corrected e2-mineral-admission-pending probe selected actual pending home7 opening c4385f39 at12900 available0. Stop13545/8.4s on source-plan replacement; no admission events. Later same exact opening appears SELECTED/available1 (post-retirement-model.json). analysis.json distinguishes physical availability from unobserved reply/land lifecycle; replacement alone is not failed admission. Native full bridge trace remains unproved, no technical stall established here.
-
-**6840 RUNNING**: e2-first-cycle-native/observe.py uses existing food observer on fixed home7, actual crop Use as initial baseline, fresh namespace668d90f7. First autonomous crop wait→grain→bread question;120s/12000ticks bound, COLD100/finally20,16MiB trace; stops decisive source absence or actual grain+material bread. Collect before other runtime mutation. No resources/jobs/HOT added. Next E2 recurring tools/fuel/meal handoffs; E3/E4/full balance remains open. Reconciliation reason alone is not a defect if another recipe occupies station.
-
-## Tools/resources/report
-
-Codebase3323 content-currenta7cd at1797221134, now stale79d;7nonJava partial/0unusableJava. Refresh after coherent source cut when cross-component facts needed, not per edit. Serena retained; reference query omitted known NeoForge caller, current source authoritative. Server/release skills/maps read. Cleanup expired-checkpoint-cleanup-20261214.json records two retired image directories removed, current image untouched.78GiBfree(floor64),~20GiB RAMavailable/swapfull, retained proof~3GiB/64cap; unrelated services untouched.
-
-Last substantive report04:44UTC: E2 mineral deployment; corrected invalid observation, exact pending opening became physically available after plan replacement but complete reply/land timeline not captured.11/12homes have field jobs, no first harvest at12571. First food cycle observer6840 running; nearest result within120s, full ETA unknown until repeated reproduction/trade.
+Current requested FIX-01 is complete. ECO-03 investigation has a documented
+historic-data blocker; source/synthetic comparison is complete. Broader audit
+next cards include REC-01, HOST-01, NBT-01 and queued consolidation work with
+their dependencies. Full59-card/471-finding completion and re-inventory remain.
+Last substantive report15December~09:55UTC, delivered source/testing/server
+results and historic-input limitation. No new long game experiment authorized
+by a concrete hypothesis in this slice.
