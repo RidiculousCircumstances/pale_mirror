@@ -935,6 +935,10 @@ final class FrontierV3OwnedProductionAllocation {
             if (completion.active()) { bindings.economicCompletionReady(bindings.economies().get(home.id).owner); ready.run(); }
         });
     }
+    static boolean allocationPublished(SettlementEconomyState economy, ResourceStockState stock) {
+        return economy.production().map(SettlementProductionPlan::sequence).orElse(0L) == economy.productionAdmitted()
+                && economy.production().equals(stock.allocations().plan());
+    }
     private Snapshot capture(ServerLevel level, Home home) {
         var economy = bindings.economies().get(home.id); var stock = bindings.resources().get(home.id);
         var household = bindings.activities().get(home.id);
@@ -945,6 +949,10 @@ final class FrontierV3OwnedProductionAllocation {
         var stations = bindings.homeStations(home.id).stream().flatMap(station -> station.state().stream()).toList();
         var stores = stock.sources.values().stream().map(ResourceStockGenesis.Source::container).toList();
         var input = FrontierV3OwnedManufacturing.capture(bootstrap, bindings, home.id, state, stores, activity, stations, living, level.getGameTime(), residents);
+        // A reconciled economy receipt may overtake the stock publication.
+        // Retain completed preparation until the stock owner publishes this plan.
+        economic = input.economy();
+        if (!allocationPublished(economic, state)) return null;
         var sourcing = market.apply(home.id, level.getGameTime());
         var couriers = bindings.logistics().get(home.id).state().map(value -> List.copyOf(value.jobs().values())).orElse(List.of());
         var basis = new Basis(state.resources(), state.access(), state.pending(),

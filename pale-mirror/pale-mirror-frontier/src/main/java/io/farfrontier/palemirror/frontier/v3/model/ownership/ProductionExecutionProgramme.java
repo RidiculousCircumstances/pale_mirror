@@ -69,7 +69,13 @@ public record ProductionExecutionProgramme(CanonicalOwnerId owner, long generati
             var order = step.preparation().filter(plan::authorizesPreparation).orElse(null);
             if (order == null) continue;
             var id = OrderId.of(order);
-            if (existing.contains(id) || next.containsKey(id)) continue;
+            var charged = next.get(id);
+            if (charged != null) {
+                if (!charged.station().equals(order.producer().subject()) || !charged.recipe().equals(order.recipe().value())
+                        || charged.batches() != order.batches()) return Optional.empty();
+                continue;
+            }
+            if (existing.contains(id)) continue;
             if (next.size() == MAX_ORDERS || order.batches() > remaining.getOrDefault(order.recipe().value(), 0L)) return Optional.empty();
             remaining.merge(order.recipe().value(), -(long) order.batches(), Math::addExact);
             next.put(id, new Charge(order.producer().subject(), order.recipe().value(), order.batches(), false));

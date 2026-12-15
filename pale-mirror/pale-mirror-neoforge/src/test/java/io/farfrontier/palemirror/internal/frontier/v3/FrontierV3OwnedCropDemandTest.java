@@ -20,6 +20,29 @@ class FrontierV3OwnedCropDemandTest {
     private static CanonicalOwnerId owner(CanonicalOwnerId.Kind kind) { return new CanonicalOwnerId(BOOT.worldId(), kind, HOME); }
     private static final ResidentProfile PERSON = HumanPopulation.initialProfile(BOOT, BOOT.settlements().getFirst().residents().getFirst(), 0);
     private static final SettlementActivityState HOUSE = SettlementActivityState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY), List.of(PERSON.id()), RULES.residentLife());
+    @Test void economicReceiptWaitsForItsExactStockAllocationThenResumes() {
+        var base = input(0, 1);
+        var economy = SettlementEconomyState.fresh(base.economy().owner(), ResidentWorkPermissions.none());
+        var stock = base.stock();
+        assertTrue(FrontierV3OwnedProductionAllocation.allocationPublished(economy, stock));
+        var plan = new SettlementProductionPlan(economy.owner(), 1, Set.of(), Set.of(), List.of(), Map.of(),
+                List.of(), new SupplyPlanner.Plan(Map.of()), Map.of(), List.of());
+        var pending = new SettlementEconomyEvent.ProductionPlanned(0, plan).apply(economy);
+        var accepted = new SettlementEconomyEvent.ProductionAdmitted(1).apply(pending);
+        assertFalse(FrontierV3OwnedProductionAllocation.allocationPublished(accepted, stock),
+                "a reconciled economy receipt can arrive before its stock publication");
+        var allocated = stock.apply(new ResourceAllocationChanged(stock.owner(),
+                new OwnerOperationId(economy.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, 1), plan));
+        assertFalse(FrontierV3OwnedProductionAllocation.allocationPublished(pending, allocated));
+        assertTrue(FrontierV3OwnedProductionAllocation.allocationPublished(accepted, allocated),
+                "the ordinary publication makes the retained preparation eligible again");
+        var successor = new SettlementProductionPlan(economy.owner(), 2, Set.of(), Set.of(), List.of(), Map.of(),
+                List.of(), new SupplyPlanner.Plan(Map.of()), Map.of(), List.of());
+        var ahead = allocated.apply(new ResourceAllocationChanged(stock.owner(),
+                new OwnerOperationId(economy.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, 2), successor));
+        assertFalse(FrontierV3OwnedProductionAllocation.allocationPublished(accepted, ahead),
+                "a stock publication ahead of the economic receipt also needs reconciliation");
+    }
     @Test void recoveredAdmittedCropWaitCannotBeReplacedByAnUncomparedUrgentToolPrefix() {
         var base = input(0, 1); var producer = owner(CanonicalOwnerId.Kind.CULTIVATION);
         var site = new SubjectId("site:recovered-wheat"); var cell = new ResourceFieldLayout.CellId(1);

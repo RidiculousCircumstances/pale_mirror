@@ -242,6 +242,32 @@ class ProductionStationOwnerTest {
         assertEquals(replacement, replacement.observe(List.of(f.station()), RULES.production()), "old work cannot refund a new choice");
         assertTrue(bound.current(3, 999)); assertFalse(bound.current(3, 1000)); assertFalse(bound.current(4, 999));
     }
+    @Test void knownOrderCannotChangeItsBatchCapEvenWhenCanonicalWorkAlreadyExists() {
+        var f = fixture();
+        var station = f.station();
+        var owner = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME);
+        var output = new SubjectId("lot:allowance-repeat");
+        for (int chargedBatches : List.of(1, 2)) {
+            var id = new ProductionExecutionProgramme.OrderId(station.owner(), 2, output);
+            var programme = new ProductionExecutionProgramme(owner, 1, 1000, Map.of(BakeryRecipes.BREAD.value(), 4L),
+                    Map.of(id, new ProductionExecutionProgramme.Charge(station.station().id(), BakeryRecipes.BREAD.value(), chargedBatches, false)));
+            for (int batches : List.of(1, 2)) {
+                var order = new StationSupplyOrder(station.owner(), 2, BakeryRecipes.BREAD, batches,
+                        Map.of("minecraft:wheat", 3 * batches), Optional.empty(), output);
+                var step = new SettlementProductionPlan.Step(output, station.owner(), order.recipe(), SettlementProductionPlan.Phase.SUPPLY,
+                        station.station().custody(ActorContainerItemOrder.StationPort.INPUT), Optional.empty(), order.materials(), Optional.of(order),
+                        Map.of(), Optional.empty(), 0, 0, Map.of());
+                var plan = new SettlementProductionPlan(owner, 1, Set.of(), Set.of("minecraft:wheat"), List.of(step), Map.of(), List.of(),
+                        new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan(Map.of()), Map.of(),
+                        List.of(new SettlementProductionPlan.Allocation(output, true, Map.of(), Map.of())));
+                for (var existing : List.of(Set.<ProductionExecutionProgramme.OrderId>of(), Set.of(id))) {
+                    var result = programme.admit(plan, existing);
+                    if (chargedBatches == batches) assertEquals(Optional.of(programme), result);
+                    else assertTrue(result.isEmpty(), "a reused key cannot change its previously charged cap");
+                }
+            }
+        }
+    }
     @Test void repeatedRepairOfTheSameItemIsANewOrderAndCannotReuseSpentAllowance() {
         var f = repairFixture(); var station = f.world().station(); var target = f.target().item();
         var recipe = f.complete().recipeId();

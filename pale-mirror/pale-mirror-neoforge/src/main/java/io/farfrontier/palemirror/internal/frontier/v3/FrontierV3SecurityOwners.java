@@ -961,7 +961,7 @@ final class FrontierV3SecurityOwners {
         private final Map<SubjectId, CultivationHandle> cultivations = new LinkedHashMap<>();
         // Direct reply adoption may update a handle before its directory message.
         // Compare against delivered notifications, not that already updated projection.
-        private final Map<SubjectId, List<ResourceConsumptionCommitment>> notifiedStockConsumptions = new HashMap<>();
+        private final Map<SubjectId, Optional<SettlementProductionPlan>> notifiedStockPlans = new HashMap<>();
         private final Map<SubjectId, SettlementEconomyState> notifiedEconomies = new HashMap<>();
         private final Map<SubjectId, ProductionStationOwnerState> notifiedStations = new HashMap<>();
         private final Map<SubjectId, AcknowledgedPublicationQueue<PeerKey, PersistentSettlementSecurity.Command>> securityPeerDelivery = new HashMap<>();
@@ -1404,8 +1404,8 @@ final class FrontierV3SecurityOwners {
                 handle.published(publication);
                 // Compare the last notified image: native admission may already
                 // have published this state to the handle before this message.
-                var consumptionImage = state.allocations().plan().map(SettlementProductionPlan::consumptions).orElseGet(List::of);
-                if (!consumptionImage.equals(notifiedStockConsumptions.put(settlement, consumptionImage)))
+                var planImage = state.allocations().plan();
+                if (!planImage.equals(notifiedStockPlans.put(settlement, planImage)))
                     bindings.economicClientReady(state.owner());
                 if (publication.sharedStockChanged()) {
                     var after = bindings.stockActors(handle.read().orElseThrow()); bindings.stockActors(handle, before, after);
