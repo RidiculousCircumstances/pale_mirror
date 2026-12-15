@@ -17,38 +17,37 @@ obligations;no full-suite rewrite campaign. TEST-05/06 complete.
 
 ## Latest result
 
-Clean detached761918646b4babfcd5a8d5ee5996d1de98fa3dbb committed.
-CAP-01/SAT-01/ECO-05 completed, checked and deployed.
-Report handoff/wave4-capacity-heat-remainder-20261215.md.
-CAP two notification readers shared; previous publication reads/counters/export
-ordering unchanged,helper expansion exactly reproduces original methods.
-SAT CpSatHeatTransfers owns station heat inside SAME CpModel/serial;fuel Need
-order preserved.6frozen full/relaxed control models have identical ordered
-variables and constraint multisets. Text differs by existing IdentityHashMap
-outgoing/successor constraint order;no byte-identical solve/tie claim.
-ECO CanonicalProduction immutable view shares exact admission/source facts from
-one Input;URGENT andCOMPATIBLE policies remain separate,LOCAL_RENEWAL unchanged.
-Unknown producer protects work but cannot certify comparison;confirmed support
-loss permits repair without pretending fulfillment.Receipt-before-retirement
-unchanged. Historical foreign-owner asymmetry preserved;normal capture/handles
-reject foreign owners. No reachable mismatch found. See report decision table.
-6files181added/103deleted,net+78lines;one new heat module,not a deletion slice.
-Read-only reviewer no blockers;main performed all edits/checks/deployment.
+Clean detached626369a8dc51120681ad02a8edb68d7865f94d3c committed.
+TR-01/TR-02/TR-03 completed, checked and deployed.
+Report handoff/trade-continuation-20261215.md.
+Removed unreachable TradeReview.Input.offer,offerCurrent and primary admission;
+OwnedTrade opens allnewjobs viaGroupTradeReview including one-person trips.
+TradeJob/TradeOwnerCodec/PersistentTrade transitions unchanged. Retained review
+tail exact;candidate-init helper expansion matches original modulo whitespace.
+Explicit Journey.admitted factory codec-restores only6continuation fixtures;
+default Journey stays unadmitted. Consent tests now one-person group with real
+lane consent/economic coverage. Withdrawn/reduced/expired/wrongseller negative;
+low indicativebid positive with exact funded consent. Old refunds/cargo/recovery
+and TransportPurchase connected completion preserved. Read-only reviewer no
+blocker.28current addon hashesmatch original audit and no TradeReview FQCN
+reference including nestedJAR/class/resources. No concrete externalcontract.
+7files104added/58deleted,net+46;production net−15;nofile/type deletion.
 
 ## Checks and residuals
 
-120distinct scoped checks PASS:ProductionBatchScheduling10,ProductionChain37,
-ProductionContinuation3,OwnedForestry8,architecture10,OwnedCrop44,
-EconomicAssessment8.4assertions added to existing recovery scenario;new heat
-behavior case verifies same-station witness and denies two-station heat transfer.
-6model diagnostic inputs recorded;temporary probe removed from source/retained
-under ignoredbuild. Main/test/pilot compile,jar/verifyPackagedJar PASS.
-Evidence build/architecture-audit/wave5-{frontier,neoforge,station-heat,package}.log,
-wave5-tests-first.json,heat-probe-before/after,wave5-heat-equivalence.json and
-wave5-cap-equivalence.json. Probe setup initially needed full prices/native
-loader;candidate compile shadowing fixed. No assertion failures concealed.
-Prior ba2a213selected checks valid for unchanged upstream boundaries;report
-wave4-production-20261215.md retains demand/quotation fixes and TEST-06 decisions.
+Baseline36checksPASS;candidate55PASS:TradeJourney13,TransportPurchase6,Group1,
+Consent3,Exchange2,ProvisionFailure2,architecture10,Startup3,DeferredTradeCrew15.
+Temporary startup diagnostic additionally verified empty-market retry boundary,
+queue identity/ordinal reuse,sequence invalidation andquoteexpiry;removed from
+source,retainedbuild/architecture-audit/tr-startup-probe.java. Original permanent
+tests remain. Receipts tr-{baseline,frontier,neoforge}.log,tr-verification.json,
+tr-source-equivalence.json,tr-external-proof.json. Final main/test/pilot/package PASS,
+receipt tr-package.log. No failed assertions this series.
+Previous761918646 CAP/SAT/ECO05 delivered120checksPASS;report
+wave4-capacity-heat-remainder-20261215.md. Heat model mathematically unchanged,
+not bitwise tie-result identical due original IdentityHashMap ordering.
+Previousba2a213checksPASS,demand urgency/quoting fixes andTEST06 report
+wave4-production-20261215.md.
 GEO-02 projection mismatch(383,65,327),structure:12-workshop,initial vs stable
 baseline remains. Prior broad guardrail width/file-size failures remain.
 No full-suite/native physical-gameplay/performance/product acceptance claim.
@@ -57,25 +56,24 @@ fresh Rust unavailable/not claimed. Memory graph stale/partial;hints only.
 
 ## Live delivery and memory
 
-Stopped exact oldba2a runtime normally BEFORE allheavychecks;clean joint stop
-receipt created;23GiBhostavailable afterchecks. --max-workers=1 used.
-Prior22e4 runtime had GLOBALhostOOM duringparallelchecks;do not repeat heavy
-solver JVMs plus live server. Not a proven application leak. Previous paired
-rollback is documented in wave4-production report;no rollback/reset this slice.
-NewgameSHA25636a7097932864f133a1d64d9cd75c1135e7e34105330b39625af736b63d0c7b8.
-SHA512f045872ac8c43044f305c7219c71d99d2b81fd86e3fed31154aafc87f2f14bb114cdf447dbd27dbc4b6cb723bc2c9d0cd2678b5cb645d9645497be801171324e.
-Preflight183index/package/publish/install PASS;Visuals unchanged.
-Startedfar-frontier-v3-live.service MainPID1816232 at15December14:52:08UTC,
---resume-clean explicitly compatible with oldSHA256ed2ba124... .
-Fresh deployment verification PASS,notBefore1797346328,port25565.
-ActualJava1816257;process1d8c8155-a443-48a9-9296-5e9ca566adb6.
-At22311REGISTERED,recovered330/failed0/conflicted0,security12recovered/failed0.
-wave5-live-status.json and wave5-final-receipt.json retain exact receipt.
-Hostavailable11GiB,service13.16GBafterstartup.
+Stopped exact761918646 runtime normally BEFORE heavychecks;cleanjointstopreceipt.
+22GiBhostavailable after checks;165GiBdiskfree beforestaging.
+--max-workers=1 used. Prior22e4runtime GLOBALhostOOM duringparallelchecks means
+noheavy solver JVMs pluslive server. Not a provenapplicationleak.
 Runtime /home/rd/far-frontier-server,worldnatural-causal-handoff-seed140-20261214,
 DBpm_main_causal_handoff_20261214,worldInstance3b6f6706-4880-47a0-be14-44ab30f5b3d1.
+LivegameSHA2567c51ed29c33f098d2951a638074764183fbc37655bae62a3e75190adf6f91f04.
+SHA512d9c682175af0b1574a176568644c912ccf4f9d690a335b40313f3cb4c7ecd2d4e009baefce12d21b8a4079c1db674f46f694138030fe6c1a23d59e676f29fce4.
+Preflight183index/package/publish/install PASS;Visuals/nativeunchanged.
+Cleancompatible resume fromold36a709793...;noreset/rollback.
+FreshverifyPASS notBefore1797348294,serviceMainPID1971424,actualJava1971450,
+process7e5eb8d2-e9f1-4191-9719-9f979c55fe95. At51807REGISTERED,
+recovered330/failed0/conflicted0,security12recovered/failed0.
+tr-deployment-verify.log/tr-live-status.json/tr-final-receipt.json.
+RCON mayprepend playersrecord;selectkind=status. Hostavailable11GiB,
+service14.05GBafterstartup.
 Normal20tps/20GiBcap. No task client/display/capture or heavy tests remain.
-164GiBdiskfree before this series. No SSH/push/config/schema edit.
+No SSH/push/config/schema edit.
 
 ## Prior results and workspace
 
@@ -100,10 +98,10 @@ handoff/cumulative-metrics-20261215.md;not full architecture reinventory.
 ## Next
 
 Continue wave5
-TR-01/TR-02/TR-03/PUB-01/LOG-01/ACT-01/CYCLE-03. GEO-02 projection discrepancy
+PUB-01/LOG-01/ACT-01/CYCLE-03. TR-01/TR-02/TR-03 delivered626369a8d. GEO-02 projection discrepancy
 remains explicit. All59/471dispositions,discoveredissues,reinventory and final
 architecture comparison still open;no global completion claim.
-Last substantive report15December14:53UTC:threecards delivered,120checks pass,
-mathematical heat equivalence proven,fresh330resident/12security recovery.
-Next milestone is mapped trade continuation/admission slice;timing requires
-actual current consumer/codec investigation. Fullprogram timing remains unknown.
+Last substantive report15December15:27UTC:TRthreecards delivered,55checksPASS,
+old primaryadmission removed,retainedcompletion preserved;fresh330/12recovery.
+Next milestone PUB/LOG/ACT owner/publication decision mapping;remaining work and
+fullprogram timing require actual dependency investigations,no invented estimate.
