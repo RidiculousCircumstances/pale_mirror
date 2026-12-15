@@ -5,7 +5,8 @@ Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114
 ## Assignment and authority
 
 User authorized the architecture audit implementation, all59 original cards and
-471 findings, plus related discovered issues. Latest agreed five-card slice
+471 findings, plus related discovered issues. Latest requested TEST-05 slice examines the first two assertion failures.
+It is complete; remaining28 recorded failures stay open. Prior five-card slice
 ROUTE-01/ROUTE-02/NAV-02/SERVICE-01/FOR-01 is complete and deployed.
 Original matrix/queue remain the baseline152fdf38e. Active progress is
 `docs/analysis/architecture-audit-152fdf38e/handoff/progress.tsv`.
@@ -15,7 +16,24 @@ Preserve separate code/governance/pack histories and unrelated WIP.
 
 ## Current implementation and simplification
 
-Clean detached source5564717e0c93cc1a310a131ca2cc82d613282a2e.
+Clean detached source000ba40c5 (prior production delivery5564717e0).
+Latest cf79c6284/000ba40c5 alter tests only; production sources match deployment.
+Navigation full work was incorrectly compared with one region's BUILD_WORK2304.
+Now test checks unchanged region builds/increased hits and per-advance budget,
+retaining zero terrain reads and changed-region invalidation→NO_PATH.
+Sanitary test could not reach planning because legacy HumanPopulation is empty
+and validateResidentOwnership forbids ANY residents in it. That impossible
+positive scenario is removed, not weakened1→2. A reachable unstaffed negative
+case, unresolved supply statuses and retained clinical supply recovery cover
+actual current obligations. Clinical wound care is not infection decontamination.
+Report handoff/test05-first-failures-20261215.md.36 distinct checks PASS:
+13regional,6clinical,6supply,1sanitary-negative,10architecture. Initial compilation
+needed the test binding's checked-close signature; corrected frontier run passes.
+No runtime/artifact change required. Read-only live status at240370 remains
+REGISTERED/recovered330/failed0/conflicted0, same process and SHA below.
+
+Earlier production simplification:
+
 c70d41279 unifies route loss classification in PhysicalDelta and exact pre-load
 source evidence in package RouteMaterialSource. Model, single/batch observation,
 construction and maintenance consumers use these predicates. Cargo/debit/effect
@@ -30,7 +48,7 @@ Benefit is duplicate-rule/reflection removal, not a line-count claim.
 Report `handoff/routes-navigation-service-forestry-20261215.md`.
 Read-only reviewer /root/eco_independent_review found no production semantic drift.
 
-## Verification and known failures
+## Prior production verification and remaining failures
 
 Identical75 frontier tests against seven original active consumer implementations
 from a076c809a, then current source:48pass/27fail in both. New shared APIs/tests
@@ -39,12 +57,13 @@ failure messages. Evidence build/architecture-audit/local-series-{baseline,curre
 and retained XML/JSON. Twelve forestry cases and package/verifyPackagedJar PASS
 in local-series-package.log. New negative/boundary tests pass.
 
-Remaining27:15 route,11 service-work,1 regional invalidation.23 missing-element
+Earlier27:15 route,11 service-work,1 regional invalidation.23 missing-element
 exceptions,2 fairness-fixture admission failures,2 assertion mismatches. The latter
-are service pending-event count1vs2 and existing-region reuse cost. Do not call
-these assertions obsolete or change expectations without checking the contract.
-New TEST-05 card tracks these plus2 prior FencedRecoveryState and1 prior
-WorksiteWitness bootstrap failure. It is scoped maintenance, not a suite rewrite.
+were service pending-event count1vs2 and existing-region reuse cost. The two
+were investigated and resolved above, preserving source-supported current
+obligations. TEST-05 still tracks25 from this series plus2 prior
+FencedRecoveryState and1 WorksiteWitness bootstrap failure. It is scoped
+maintenance, not a suite rewrite.
 Baseline equality establishes no new regression, not correctness or full acceptance.
 
 Initial new source fixture lacked its second surface; corrected. Cargo is absent;
@@ -92,13 +111,16 @@ No pack config/code changes in latest series.
 
 ## Continuation
 
-Latest five cards complete. Next triage TEST-05 assertion mismatches before
-assuming fixture migration; continue remaining wave3 PRV-01/03/04/05 and other
-cards by dependencies/overlaps. Preserve negative/recovery obligations.
+Latest five cards complete. TEST-05 first two failures are resolved. Next review its remaining10 legacy
+service cases against the validated resident-ownership invariant, retaining
+unique current obligations before removing unreachable scenarios.28 recorded
+failures remain overall. Continue wave3 PRV-01/03/04/05 and other cards by
+dependencies/overlaps. Preserve negative/recovery obligations.
 Full59-card/471-finding disposition, discovered problems, reinventory and final
 architecture comparison remain open. Sustained autonomous economic balance is
 unproved; unrelated development stays paused.
-Last substantive report15December~11:12UTC covers implementation, identical
-baseline failures, verified delivery and remaining work. Nearest milestone is
-triage of two concrete assertion failures; full-program timing cannot be estimated
-until remaining ownership/dependency investigations establish scope.
+Last substantive report15December~12:13UTC covers these two dispositions,
+current-owner checks, unchanged production delivery and remaining28 failures.
+Nearest milestone is classification of the10 remaining legacy service cases.
+Full-program timing cannot be estimated until remaining ownership/dependency
+investigations establish scope.
