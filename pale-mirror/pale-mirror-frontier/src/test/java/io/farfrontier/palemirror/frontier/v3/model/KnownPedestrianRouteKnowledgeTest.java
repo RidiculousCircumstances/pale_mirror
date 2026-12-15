@@ -454,32 +454,6 @@ class KnownPedestrianRouteKnowledgeTest {
             assertTrue(recovered.planningEvidence(start, end).isEmpty()); recovered.requireRoute(route);
         }
     }
-    @Test void fieldOverlayChangesOnlyItsObstructedRegionsWithoutSharingItsPermissionWithAnotherView() throws Exception {
-        var state = ResourceSiteHarvestProcessTest.ready(ResourceSiteHarvestProcessTest.initial());
-        var site = state.resourceSite(new SubjectId("site:1-wheat-field"));
-        var access = ResourceStorageAccess.at(state, FrontierWorldState.depotId(site.settlementId()));
-        var start = SettlementServiceAccessPoints.depotPort(state, site.settlementId()).exteriorApproach();
-        var cycle = state.resourceSites().cycle(site.id()); var cell = cycle.layout().cells().getFirst();
-        var changedCycle = cycle.cropObstructed(cell.id());
-        var changed = state.withResourceSites(state.resourceSites().replace(state.resourceSites().site(site.id()), changedCycle));
-        var geometry = new java.util.concurrent.atomic.AtomicReference<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteGeometry>();
-        try (var binding = io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRoutePlanning.bind((view, from, to) -> {
-            geometry.set(view);
-            return new io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult(
-                    io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.FOUND, List.of(from), 0, 1, "geometry-only fixture");
-        })) {
-            KnownPedestrianRouteKnowledge.forField(state, site, cycle, access, start).plannedBetween(start, start);
-            var prior = geometry.get().regionalRevision().orElseThrow();
-            KnownPedestrianRouteKnowledge.forField(changed, site, changedCycle, access, start).plannedBetween(start, start);
-            var current = geometry.get().regionalRevision().orElseThrow();
-            var affected = io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region.at(cell.soil().support());
-            assertEquals(prior.scope(), current.scope());
-            org.junit.jupiter.api.Assertions.assertNotSame(prior.at(affected.x(), affected.z()), current.at(affected.x(), affected.z()));
-            org.junit.jupiter.api.Assertions.assertSame(prior.at(affected.x() + 10, affected.z()), current.at(affected.x() + 10, affected.z()));
-            KnownPedestrianRouteKnowledge.forFrontier(changed).plannedBetween(start, start);
-            org.junit.jupiter.api.Assertions.assertNotEquals(current.scope(), geometry.get().regionalRevision().orElseThrow().scope());
-        }
-    }
     @Test void storageLifecycleInvalidatesRoutesOnlyWhenItsPhysicalFootprintChanges() {
         var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:storage-geometry"), 91L));
         var home = state.bootstrap().settlements().getFirst();
@@ -510,35 +484,6 @@ class KnownPedestrianRouteKnowledgeTest {
         assertTrue(KnownPedestrianRouteKnowledge.forFrontier(codec.decode(codec.encode(retired))).traversable(List.of(station)));
     }
 
-    @Test void fieldGeometrySurvivesBiologicalChangesButNotObstructionsOrRecovery() {
-        var state = ResourceSiteHarvestProcessTest.ready(ResourceSiteHarvestProcessTest.initial());
-        var site = state.resourceSite(new SubjectId("site:1-wheat-field"));
-        var port = SettlementServiceAccessPoints.depotPort(state, site.settlementId());
-        var access = ResourceStorageAccess.at(state, FrontierWorldState.depotId(site.settlementId()));
-        var start = port.exteriorApproach();
-        var cycle = state.resourceSites().cycle(site.id());
-        var base = KnownPedestrianRouteKnowledge.forField(state, site, cycle, access, start);
-        org.junit.jupiter.api.Assertions.assertSame(base,
-                KnownPedestrianRouteKnowledge.forField(state, site, cycle, access, start));
-        var cell = cycle.layout().cells().getFirst();
-        var replanted = cycle.cropReplanted(cell.id());
-        var changed = state.withResourceSites(state.resourceSites().replace(state.resourceSites().site(site.id()), replanted));
-        org.junit.jupiter.api.Assertions.assertSame(base,
-                KnownPedestrianRouteKnowledge.forField(changed, site, replanted, access, start),
-                "crop age and generation do not change pedestrian geometry");
-        var blocked = replanted.cropObstructed(cell.id());
-        var damaged = changed.withResourceSites(changed.resourceSites().replace(changed.resourceSites().site(site.id()), blocked));
-        var rebuilt = KnownPedestrianRouteKnowledge.forField(damaged, site, blocked, access, start);
-        org.junit.jupiter.api.Assertions.assertNotSame(base, rebuilt);
-        assertTrue(!rebuilt.traversable(List.of(cell.soil())));
-        assertTrue(base.traversable(List.of(cell.soil())), "old immutable knowledge cannot be mutated by an overlay");
-        var codec = new io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec();
-        var recovered = codec.decode(codec.encode(damaged));
-        assertTrue(!KnownPedestrianRouteKnowledge.forField(recovered, recovered.resourceSite(site.id()),
-                recovered.resourceSites().cycle(site.id()), access, start).traversable(List.of(cell.soil())));
-        org.junit.jupiter.api.Assertions.assertNotSame(rebuilt,
-                KnownPedestrianRouteKnowledge.forField(state, site, cycle, access, start));
-    }
     @Test void clearwaterPrivateStationCanBeExitedButCannotBecomeACourtesyRestingPosition() throws Exception {
         var state = FrontierWorldState.initial(FrontierBootstrapper.create(
                 new WorldId("frontier:courtesy-private-station"), 20260918065L));

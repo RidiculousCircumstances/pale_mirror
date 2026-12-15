@@ -95,7 +95,8 @@ class KnownPedestrianGeometryScopesTest {
     }
 
     @Test void taskSupportExclusionsArePartOfSharedLocalGeometryFacts() {
-        var state = ResourceSiteHarvestProcessTest.initial();
+        var state = FrontierWorldState.initial(FrontierBootstrapper.create(
+                new io.farfrontier.palemirror.frontier.v3.api.WorldId("frontier:task-exclusions"), 125L));
         var knowledge = KnownPedestrianRouteKnowledge.forFrontier(state)
                 .forProfile(io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.VILLAGER);
         var geometry = knowledge.geometry(); var bounds = geometry.bounds();

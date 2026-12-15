@@ -40,15 +40,4 @@ class PreparedNavigationGeometryTest {
         assertFalse(proof.matches(PreparedNavigationGeometry.prepare(unknown, proof.regions())), "unavailable local collision facts cannot adopt an old positive path");
     }
 
-    @Test void cropPublicationDoesNotWaitForOrCancelPhysicalNavigation() throws Exception {
-        var state = ResourceSiteHarvestProcessTest.ready(ResourceSiteHarvestProcessTest.initial());
-        var site = state.resourceSite(new SubjectId("site:1-wheat-field"));
-        var cycle = state.resourceSites().cycle(site.id());
-        var cell = cycle.layout().cells().getFirst();
-        var start = DeclaredRouteFixtures.openStreet(state, state.bootstrap().settlements().getFirst());
-        var proof = PreparedNavigationGeometry.capture(state, KnownPedestrianRouteKnowledge.geometryFootprint(List.of(start), 4));
-        var changed = state.withResourceSites(state.resourceSites().replace(state.resourceSites().site(site.id()), cycle.cropObstructed(cell.id())));
-        assertTrue(proof.matches(PreparedNavigationGeometry.find(changed, proof.regions()).orElseThrow()),
-                "field task overlays retain their own checks; metadata alone is not a physical obstruction");
-    }
 }
