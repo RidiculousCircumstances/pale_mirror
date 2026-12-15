@@ -84,5 +84,4 @@ class RouteMaintenanceProcessTest {
                 "the closed process contract must admit the physical source decrement's infrastructure cargo binding");
     }
 
-    /** These cases start after ordinary equipment procurement, not an undeclared genesis grant. */
 }

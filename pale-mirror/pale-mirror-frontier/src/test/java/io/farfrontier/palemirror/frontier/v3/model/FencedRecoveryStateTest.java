@@ -19,8 +19,10 @@ class FencedRecoveryStateTest {
     private static final SubjectId OWNER = new SubjectId("operation:recovery-a");
 
     @Test void genericRecoveryCommandsCannotAdvanceOrRetireAnActorIncarnation() {
-        var base = FrontierWorldRuntimeDefinition.configuration(new WorldId("frontier:body-generic-recovery"), 91L);
-        var actor = base.initialState().humanPopulation().residents().keySet().stream().sorted().findFirst().orElseThrow();
+        // This existing fixture declares actual pack-animal actors without a legacy resident population.
+        var base = FrontierWorldRuntimeDefinition.configuration(new WorldId("frontier:body-generic-recovery"), 91L,
+                FrontierRulesets.installed("frontier-v3-expedition-candidate-r1"));
+        var actor = base.initialState().transportFleet().assets().values().stream().map(asset -> asset.actorId()).sorted().findFirst().orElseThrow();
         var state = ActorBodyAuthority.demand(base.initialState(), actor);
         var body = ActorBodyAuthority.current(state, actor);
         var binding = io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId.recoveryBindingId(actor);
@@ -118,8 +120,9 @@ class FencedRecoveryStateTest {
 
     @Test
     void allFourFamiliesRoundTripSnapshotAndWalReducerRejectsStaleEpochsBeforeMutation() {
-        FrontierWorldState baseline = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:fenced-recovery"), 91L));
-        var actor = baseline.humanPopulation().residents().keySet().stream().sorted().findFirst().orElseThrow();
+        FrontierWorldState baseline = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:fenced-recovery"), 91L,
+                FrontierRulesets.installed("frontier-v3-expedition-candidate-r1")));
+        var actor = baseline.transportFleet().assets().values().stream().map(asset -> asset.actorId()).sorted().findFirst().orElseThrow();
         baseline = ActorBodyAuthority.demand(baseline, actor);
         FencedRecoveryState recovery = baseline.fencedRecovery()
                 .prepare(binding(CARGO, FencedRecoveryAsset.CARGO, 1L, false))

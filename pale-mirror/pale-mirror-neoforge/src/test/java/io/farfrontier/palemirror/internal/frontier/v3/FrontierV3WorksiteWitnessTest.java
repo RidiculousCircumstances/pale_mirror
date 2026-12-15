@@ -165,7 +165,7 @@ class FrontierV3WorksiteWitnessTest {
                 FrontierV3WorksiteBlockWitness.Phase.SETTLED);
         assertFalse(FrontierV3WorksiteBlockWitness.permitsProjectionWithdrawal(future, cell));
     }
-    @Test void appendingRealAdjacentSourcesRefreshesPointIndexWithoutRenumberingOldPhysicalDeclarations() {
+    @Test void appendingDeclaredSourcesRefreshesPointIndexWithoutRenumberingOldPhysicalDeclarations() {
         var state = FrontierWorldState.initial(FrontierBootstrapper.create(
                 new io.farfrontier.palemirror.frontier.v3.api.WorldId("frontier:dynamic-worksite-index"), 20260918065L,
                 FrontierRulesets.installed("frontier-v3-quarry-graybox-r4")));
@@ -177,9 +177,23 @@ class FrontierV3WorksiteWitnessTest {
         for (long id : exhausted.cells().keySet()) exhausted = exhausted.extracted(id, 1, "fixture:index-history-" + id);
         var cleared = state.withChanges(FrontierWorldStateUpdate.begin().extractionSites(state.extractionSites().replace(exhausted)));
         assertSame(initialIndex, FrontierV3WorksiteRegistry.chunks(cleared), "depletion is not a declaration change");
-        var plan = ExtractionAreaPlanning.proposal(cleared, old.site().id(), 0L).orElseThrow();
-        var next = ExtractionAreaPlanning.apply(cleared, old.site().id(), plan, 1000);
-        var newPoint = plan.columns().getFirst().floor().support().offset(0, 2, 0);
+        // Indexing needs a valid declaration extension, not admission through the retired staffing planner.
+        var layout = old.site().layout();
+        var station = SurfaceAnchor.at(layout.horizontalExtent().maxX() + 2, layout.entrance().y(), layout.horizontalExtent().maxZ());
+        var newPoint = station.support().offset(1, 1, 0);
+        var cells = new ArrayList<>(layout.cells());
+        cells.add(new io.farfrontier.palemirror.frontier.v3.model.extraction.ExtractionLayout.Cell(
+                cells.stream().mapToLong(io.farfrontier.palemirror.frontier.v3.model.extraction.ExtractionLayout.Cell::id).max().orElseThrow() + 1,
+                newPoint, station, cells.getFirst().definition(), Set.of()));
+        var surfaces = new ArrayList<>(layout.accessSurfaces()); surfaces.add(station);
+        var terrain = new HashMap<>(layout.terrainSupports());
+        terrain.put(station.support(), new BlockExtraction.Block("minecraft:stone", Map.of()));
+        var terrainIds = new HashMap<>(layout.terrainIds());
+        terrainIds.put(station.support(), terrainIds.values().stream().mapToLong(Long::longValue).max().orElse(0) + 1);
+        var extension = new io.farfrontier.palemirror.frontier.v3.model.extraction.ExtractionLayout(cells, layout.fixedBlocks(), surfaces,
+                layout.entrance(), layout.storageSocket(), layout.storagePort(), layout.infrastructureIds(), terrain, terrainIds);
+        var successor = exhausted.extend(exhausted.development().revision(), extension);
+        var next = cleared.withChanges(FrontierWorldStateUpdate.begin().extractionSites(cleared.extractionSites().extend(exhausted, successor)));
         assertTrue(FrontierV3WorksiteRegistry.point(cleared, new net.minecraft.core.BlockPos(newPoint.x(), newPoint.y(), newPoint.z())).isEmpty());
         var nativePoint = FrontierV3WorksiteRegistry.point(next, new net.minecraft.core.BlockPos(newPoint.x(), newPoint.y(), newPoint.z())).orElseThrow();
         assertEquals(WorksiteBlock.Role.RESOURCE, nativePoint.key().role()); assertTrue(nativePoint.key().cell() > old.cells().keySet().stream().mapToLong(Long::longValue).max().orElseThrow());
@@ -187,14 +201,8 @@ class FrontierV3WorksiteWitnessTest {
         assertSame(FrontierV3WorksiteRegistry.chunks(next), FrontierV3WorksiteRegistry.chunks(next));
         var newKeys = ExtractionWorksiteBlocks.declared(next.extractionSites().deposits().get(old.site().id())).stream()
                 .collect(java.util.stream.Collectors.toMap(WorksiteBlock::position, WorksiteBlock::key));
-        var expanded = next.extractionSites().deposits().get(old.site().id());
-        for (var entry : priorKeys.entrySet()) {
-            if (entry.getValue().equals(newKeys.get(entry.getKey()))) continue;
-            var predecessor = ExtractionWorksiteBlocks.declaredAt(old, entry.getKey()).orElseThrow();
-            var successor = ExtractionWorksiteBlocks.declaredAt(expanded, entry.getKey()).orElseThrow();
-            assertTrue(ExtractionWorksiteBlocks.reclassification(expanded, predecessor, successor).isPresent(),
-                    "an old source keeps its exact key; natural ground may only become a source through the typed transition");
-        }
+        for (var entry : priorKeys.entrySet())
+            assertEquals(entry.getValue(), newKeys.get(entry.getKey()), "an append preserves every prior physical declaration");
     }
     @Test void sourceDeclarationIndexIsReusedAcrossTurnsAndDepletionButRefreshesForAnotherManifest() {
         var initial = FrontierWorldState.initial(FrontierBootstrapper.create(
