@@ -105,7 +105,12 @@ class TransportPurchaseJourneyTest {
         void finish() { for (int n = 0; n < 100 && state.job().orElseThrow().phase() == TransportJob.Phase.REPLENISHING; n++) step(); }
     }
     @Test void roadPurchaseRestoresBetweenOwnersAndPaysBeforePersonalFoodBecomesUsableWithoutReplacingPrimaryDeal() {
-        var journey = new Journey(); journey.finish();
+        var journey = new Journey();
+        var buyerBefore = journey.basis.finance.ledger().require(BUYER).balance();
+        var sellerBefore = journey.basis.finance.ledger().require(SELLER).balance();
+        journey.finish();
+        assertEquals(buyerBefore.minus(FixedScalar.whole(8)), journey.basis.finance.ledger().require(BUYER).balance());
+        assertEquals(sellerBefore.plus(FixedScalar.whole(8)), journey.basis.finance.ledger().require(SELLER).balance());
         assertTrue(journey.transferred); assertEquals(TransportJob.Phase.RESERVING, journey.state.job().orElseThrow().phase());
         assertEquals(TransportPurchase.Phase.COMPLETE, journey.state.job().orElseThrow().purchase().orElseThrow().phase());
         assertEquals(2, journey.basis.destination.resources().unclaimedQuantity(ACCOUNT, BUYER, FoodCatalog.BREAD));
@@ -119,6 +124,8 @@ class TransportPurchaseJourneyTest {
     }
     @Test void sourceClaimedBeforePickupRefundsOnlyRoadEscrowAndResumesTheOriginalMission() {
         var journey = new Journey(); journey.denyStock = true;
+        var accountsBefore = journey.basis.finance.ledger().accounts();
+        var holdsBefore = journey.basis.finance.ledger().reservations();
         var resources = journey.basis.source.resources().reserve(new ClaimAllocation(new SubjectId("claim:another-actual-purchase"), new SubjectId("test:other-consumer"), SELLER,
                 FoodCatalog.BREAD, 4, Map.of(BREAD, 4), ClaimPurpose.GOODS_TRADE), journey.offer.permit().sourceAccount());
         journey.basis.source = ResourceStockState.fresh(FROM_OWNER, resources, journey.basis.source.controllers(), journey.basis.source.sources());
@@ -128,6 +135,8 @@ class TransportPurchaseJourneyTest {
         assertEquals(4, journey.basis.source.resources().totalQuantity(SELLER, FoodCatalog.BREAD)); assertEquals(0, journey.basis.destination.resources().totalQuantity(BUYER, FoodCatalog.BREAD));
         assertEquals(0, journey.state.job().orElseThrow().purchase().orElseThrow().spent());
         assertInstanceOf(FinanceChange.Cancel.class, journey.basis.finance.receipts().get(TRANSPORT));
+        assertEquals(accountsBefore, journey.basis.finance.ledger().accounts(), "failed pickup cannot pay or invent a refund");
+        assertEquals(holdsBefore, journey.basis.finance.ledger().reservations(), "only the unrelated primary deal stays reserved");
         assertEquals(TradeSaleChange.Action.CANCEL, journey.basis.seller.sales().get(TRANSPORT).action());
     }
     @Test void lateHoldAndSaleAcknowledgementsAfterDeathCannotLeaveOrphanEscrowOrSellerConsent() {
