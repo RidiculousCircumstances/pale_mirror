@@ -756,29 +756,20 @@ final class FrontierV3OwnedLogistics {
             exactRejected.computeIfAbsent(actor, ignored -> new HashMap<>()).put(receiver,
                     level.getGameTime() + Math.max(1, bootstrap.ruleset().cadence().resourceHarvestRetryInterval()));
         }
-        private record ReceivingCapacity(FrontierV3FollowingApproach.Readiness readiness, LogisticsReview.Receiving waiting) { }
-        private ReceivingCapacity receivingCapacity(ActorContainerItemOrder place, long tick) {
+        private FrontierV3ReceivingCapacity.Result receivingCapacity(ActorContainerItemOrder place, long tick) {
             var portion = (ActorContainerItemOrder.Portion.Fungible) place.portion();
             var receiver = (ResourceCustody.Container) portion.destinationCustody();
             var read = stock.state().orElseThrow();
             var source = read.sources().containers().get(receiver.containerId());
-            if (source == null || source.phase() == ResourceStockSource.Phase.CONFLICT)
-                return new ReceivingCapacity(FrontierV3FollowingApproach.Readiness.UNAVAILABLE, LogisticsReview.Receiving.READY);
-            if (source.phase() == ResourceStockSource.Phase.HOT)
-                return new ReceivingCapacity(FrontierV3FollowingApproach.Readiness.REACHABLE, LogisticsReview.Receiving.READY);
-            if (!source.permitsCold()) return new ReceivingCapacity(FrontierV3FollowingApproach.Readiness.WAITING, LogisticsReview.Receiving.SOURCE_PUBLICATION);
-            var capacity = FrontierV3ColdStorageCapacity.capture(bindings, stock, source, portion.itemKind());
-            if (capacity.isEmpty()) return new ReceivingCapacity(FrontierV3FollowingApproach.Readiness.WAITING, LogisticsReview.Receiving.SOURCE_PUBLICATION);
-            if (capacity.orElseThrow().remaining(read.resources(), receiver, portion.itemKind()) >= portion.quantity())
-                return new ReceivingCapacity(FrontierV3FollowingApproach.Readiness.REACHABLE, LogisticsReview.Receiving.READY);
-            if (place.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation port) {
-                var station = bindings.stations().get(port.spec().id());
-                if (station != null && station.state().map(value -> StationFuelReceiving.decide(value, read.resources(), place,
-                        Optional.ofNullable(fuelRequirements.get(port.spec().id())), bootstrap.ruleset().production(), tick))
-                        .filter(value -> value == StationFuelReceiving.Decision.WAIT_FOR_CAPACITY).isPresent())
-                    return new ReceivingCapacity(FrontierV3FollowingApproach.Readiness.WAITING, LogisticsReview.Receiving.CAPACITY);
-            }
-            return new ReceivingCapacity(FrontierV3FollowingApproach.Readiness.UNAVAILABLE, LogisticsReview.Receiving.READY);
+            return FrontierV3ReceivingCapacity.decide(source, read.resources(), place,
+                    () -> FrontierV3ColdStorageCapacity.capture(bindings, stock, source, portion.itemKind()),
+                    () -> {
+                        if (!(place.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation port)) return false;
+                        var station = bindings.stations().get(port.spec().id());
+                        return station != null && station.state().map(value -> StationFuelReceiving.decide(value, read.resources(), place,
+                                Optional.ofNullable(fuelRequirements.get(port.spec().id())), bootstrap.ruleset().production(), tick))
+                                .filter(value -> value == StationFuelReceiving.Decision.WAIT_FOR_CAPACITY).isPresent();
+                    });
         }
         private record ReceivingApproach(FrontierV3FollowingApproach.Result route, LogisticsReview.Receiving waiting) { }
         private ReceivingApproach receivingApproach(FrontierWorldState geometry,
