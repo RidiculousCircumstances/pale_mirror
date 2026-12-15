@@ -95,6 +95,23 @@ class ResidentAuthorityRulesTest {
         assertFalse(RULES.admits(active, foreign), "late checkpoint cannot reopen a completed transfer");
     }
 
+    @Test void workerPreparedAdmissionRejectsDeathBeforeCommitAndAfterRecovery() throws Exception {
+        var initial = initial();
+        var preparation = new java.util.concurrent.FutureTask<ResidentAuthorityChange.Acquire>(() ->
+                acquire(initial, WORK, 1, ActorActivityKind.PRODUCTION, "prepared-work",
+                        Interruption.RETAIN_CONTINUATION, ResidentAuthorityChange.Admission.VACANT));
+        var thread = new Thread(preparation);
+        thread.start();
+        var request = preparation.get();
+        thread.join();
+        assertTrue(RULES.admits(initial, request));
+        var dead = initial.died(new ResidentDeathNotice(AUTHORITY, PHYSICAL, 1,
+                new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId(PERSON, 1)));
+        for (var state : java.util.List.of(dead, ResidentAuthorityCodec.snapshot(ResidentAuthorityCodec.snapshot(dead)))) {
+            assertFalse(RULES.admits(state, request));
+            assertThrows(IllegalArgumentException.class, () -> new ResidentAuthorityEvent.Opened(request).apply(state));
+        }
+    }
     @Test void deathWhileAwaitingCheckpointRetractsPermissionAndCannotResumeOldWork() {
         var working = working();
         var safety = acquire(working, COMBAT, 1, ActorActivityKind.SAFETY, "safety", Interruption.TERMINAL_ONLY,

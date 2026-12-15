@@ -20,6 +20,34 @@ class CultivationStaffingScopeTest {
                 .orElseGet(() -> CultivationWorkload.assess(boot, schedule, owner.fields(), owner.owner().subject(), List.of(worker),
                     need, ResidentWorkPermissions.none(), stores, Map.of()));
     }
+    @Test void isolatedFieldConflictRetainsItsWorkerAcrossRecoveryWithoutLendingIt() {
+        var f = fixture();
+        var person = cropSupply(f).person();
+        var site = f.fields().fields().site(f.job().site());
+        var position = f.fields().fields().cycle(f.job().site()).layout().cells().getFirst().crop();
+        var conflict = new ResourceSiteConflictObserved(f.job().site(), position, ResourceSiteDiagnosticProducer.SCENE_CARRIER_FENCE);
+        var disposition = ResourceSiteConflictDisposition.recovery(position, conflict.reason(), ResourceSiteConflictIncidents.first(site, conflict));
+        var fields = f.fields().fields().replace(site.conflicted(disposition));
+        var owner = new CultivationOwnerState.Changed(f.fields().revision(), fields, f.fields().grants(), Optional.empty(), 0).apply(f.fields());
+        var recovered = io.farfrontier.palemirror.frontier.v3.persistence.CultivationOwnerCodec.snapshot(
+                io.farfrontier.palemirror.frontier.v3.persistence.CultivationOwnerCodec.snapshot(owner));
+        for (var state : List.of(owner, recovered)) {
+            assertEquals(f.job(), state.jobs().get(person.id()));
+            assertEquals(ResourceSitePhase.CONFLICT, state.fields().site(f.job().site()).phase());
+            var scope = CultivationProductionRequests.staffingScope(bootstrap(f), state, f.stock(), Map.of());
+            assertTrue(scope.activeWorkers().contains(person.id()));
+            var yieldable = new HashSet<>(state.jobs().keySet());
+            yieldable.removeAll(scope.activeWorkers());
+            var target = work(f, state, person, Optional.of(scope)).staffing().targetWorkers();
+            var demand = new SettlementStaffingPort.Demand(ResidentWorkKind.AGRICULTURE, HumanCapability.AGRICULTURE,
+                    target, Math.min(target, 1), 1, state.jobs().keySet(), yieldable);
+            var competing = new SettlementStaffingPort.Demand(ResidentWorkKind.PRODUCTION, HumanCapability.INDUSTRY, 1, 1, 2, Set.of());
+            var workers = List.of(new SettlementStaffingPolicy.Worker(person, true, true, !state.jobs().containsKey(person.id()), false));
+            var next = SettlementStaffingPolicy.allocate(person.settlementId(), ResidentWorkPermissions.none(), workers, List.of(demand, competing));
+            assertEquals(Set.of(person.id()), next.workers(ResidentWorkKind.AGRICULTURE));
+            assertTrue(next.workers(ResidentWorkKind.PRODUCTION).isEmpty());
+        }
+    }
     @Test void unmetFoodDoesNotStaffUnselectedHarvestButPotentialCapacityAndAdmittedSowingSurvive() {
         var f = fixture(); var supply = cropSupply(f);
         var idle = new CultivationOwnerState.JobChanged(f.job().actor(), Optional.of(f.job()), Optional.empty()).apply(f.fields());

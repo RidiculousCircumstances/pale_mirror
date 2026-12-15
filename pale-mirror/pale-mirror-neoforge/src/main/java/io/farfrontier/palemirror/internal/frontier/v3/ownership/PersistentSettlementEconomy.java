@@ -76,10 +76,10 @@ public final class PersistentSettlementEconomy extends EventSourcedBehavior<Pers
                 })
                 .onCommand(Staff.class, (state, command) -> {
                     SettlementEconomyState next;
-                    try { next = command.decision().apply(state); }
-                    catch (IllegalArgumentException stale) { return Effect().reply(command.reply(), new Receipt(false, state)); }
-                    if (next.permissions().workers().values().stream().anyMatch(workers -> !residents.containsAll(workers)))
-                        return Effect().reply(command.reply(), new Receipt(false, state));
+                    try {
+                        next = command.decision().apply(state);
+                        next.requireResidents(residents);
+                    } catch (IllegalArgumentException stale) { return Effect().reply(command.reply(), new Receipt(false, state)); }
                     if (next.permissions().equals(state.permissions()) && next.guardTarget() == state.guardTarget())
                         return Effect().reply(command.reply(), new Receipt(true, state));
                     // Publishing new permissions must neither resend nor discard
@@ -90,8 +90,7 @@ public final class PersistentSettlementEconomy extends EventSourcedBehavior<Pers
                     SettlementEconomyState next;
                     try {
                         next = command.decision().apply(state);
-                        if (next.permissions().workers().values().stream().anyMatch(workers -> !residents.containsAll(workers)))
-                            return Effect().reply(command.reply(), new Receipt(false, state));
+                        next.requireResidents(residents);
                     }
                     catch (IllegalArgumentException refused) { return Effect().reply(command.reply(), new Receipt(false, state)); }
                     if (next.permissions().equals(state.permissions()) && next.guardTarget() == state.guardTarget() && next.pending().isEmpty())
@@ -177,8 +176,9 @@ public final class PersistentSettlementEconomy extends EventSourcedBehavior<Pers
             public SettlementEconomyState fromJournal(Object bytes) {
                 if (!(bytes instanceof byte[] data)) throw new IllegalArgumentException("invalid economic snapshot representation");
                 var state = SettlementEconomyCodec.snapshot(data);
-                if (!state.owner().equals(initial.owner())
-                        || state.permissions().workers().values().stream().anyMatch(workers -> !residents.containsAll(workers))) throw new IllegalArgumentException("foreign economic snapshot"); return state;
+                if (!state.owner().equals(initial.owner())) throw new IllegalArgumentException("foreign economic snapshot");
+                state.requireResidents(residents);
+                return state;
             }
         };
     }

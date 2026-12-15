@@ -31,6 +31,11 @@ public record SettlementEconomyState(CanonicalOwnerId owner, long revision, Resi
                 throw new IllegalArgumentException("foreign economic completion");
         });
     }
+    /** The persistent owner supplies its registered household on admission and recovery. */
+    public void requireResidents(Set<io.farfrontier.palemirror.frontier.v3.api.SubjectId> residents) {
+        if (permissions.workers().values().stream().anyMatch(workers -> !residents.containsAll(workers)))
+            throw new IllegalArgumentException("economic staffing contains an unregistered resident");
+    }
     /** Accepted quantity and cash limits from the shared settlement portfolio. */
     public record Purchase(long quantity, long spending) {
         public boolean covers(TradeAgreement agreement) {

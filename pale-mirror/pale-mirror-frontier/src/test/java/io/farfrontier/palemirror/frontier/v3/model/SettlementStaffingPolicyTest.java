@@ -3,7 +3,7 @@ package io.farfrontier.palemirror.frontier.v3.model;
 import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.persistence.*;
 import io.farfrontier.palemirror.frontier.v3.process.*;
-import io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -74,21 +74,6 @@ class SettlementStaffingPolicyTest {
         assertEquals(result, SettlementStaffingPolicy.allocate(town.id(), result, workers, List.of(fields, oven)));
     }
 
-    @Test void workerPreparedPolicyStillChecksChangedLivingWorkersOnCommit() throws Exception {
-        var initial = initial(); var home = initial.bootstrap().settlements().getFirst().id();
-        var state = initial.withStrategicPlans(initial.strategicPlans().withWorkPermissions(home, ResidentWorkPermissions.none()));
-        var prepared = new java.util.concurrent.FutureTask<SettlementWorkPolicyChanged>(() ->
-                SettlementStaffingComposition.change(state, home, 200).orElseThrow());
-        new Thread(prepared).start();
-        var event = prepared.get();
-        var accepted = SettlementStaffingComposition.reduce(state, home, event);
-        assertEquals(event.next(), SettlementWorkPolicy.permissions(accepted, home));
-        var locations = new LinkedHashMap<>(state.actorLocations());
-        for (var actor : event.next().workers(ResidentWorkKind.AGRICULTURE))
-            locations.put(actor, locations.get(actor).deadAt(locations.get(actor).body()));
-        var changed = state.withChanges(FrontierWorldStateUpdate.begin().actorLocations(locations));
-        assertThrows(IllegalArgumentException.class, () -> SettlementStaffingComposition.reduce(changed, home, event));
-    }
 
     @Test void reusedInitialAuthorityImageDoesNotShareCurrentDecisionsOrWeakenValidation() {
         var state = initial();
@@ -113,81 +98,72 @@ class SettlementStaffingPolicyTest {
         assertThrows(IllegalArgumentException.class, () -> state.withStrategicPlans(invalid));
     }
 
-    @Test void isolatedFieldConflictRetainsItsWorkerAndDoesNotQuarantineStaffingReview() {
-        var fixture = ResourceSiteHarvestProcessTest.coldHarvestAfterSteps(125L, 0);
-        var state = fixture.state();
-        var job = fixture.job();
-        var home = state.resourceSite(fixture.site()).settlementId();
-        var position = state.resourceSite(fixture.site()).cropSlots().getFirst();
-        state = ResourceSiteProcess.reduceConflict(state, fixture.site(), new ResourceSiteConflictObserved(
-                fixture.site(), position, ResourceSiteDiagnosticProducer.SCENE_CARRIER_FENCE), 0L);
-        assertEquals(ResourceSitePhase.CONFLICT, state.resourceSites().site(fixture.site()).phase());
-        assertEquals(job, state.resourceSites().site(fixture.site()).harvestJob(job.id()).orElseThrow());
-        var assignment = HumanAssignmentProjection.compile(state).assignment(job.workerId());
-        assertEquals(HumanAssignmentKind.FIELD_HARVEST, assignment.kind());
-        assertEquals(Optional.of(job.id()), assignment.ownerId());
-        var proposal = SettlementStaffingComposition.POLICY.propose(state, home, 200L);
-        assertTrue(proposal.permits(ResidentWorkKind.AGRICULTURE, job.workerId()));
-        var retained = state;
-        assertThrows(IllegalArgumentException.class, () -> SettlementWorkforce.requireAvailable(retained, home,
-                List.of(job.workerId())));
-        var codec = new FrontierWorldStateCodec(state.bootstrap());
-        var recovered = codec.decode(codec.encode(state));
-        assertEquals(assignment, HumanAssignmentProjection.compile(recovered).assignment(job.workerId()));
-        assertEquals(proposal, SettlementStaffingComposition.POLICY.propose(recovered, home, 200L));
-    }
 
     @Test void demandBuildsDisjointEssentialRostersAndRetainsOptionalOffers() {
-        var state = initial(); var home = state.bootstrap().settlements().getFirst().id();
-        var policy = fixedPolicy(3, 2).propose(state, home, 200L);
+        var old = ResidentWorkPermissions.none();
+        var workers = workers(Set.of());
+        var policy = allocate(old, workers, 3, 2);
         assertEquals(3, policy.workers(ResidentWorkKind.AGRICULTURE).size());
         assertEquals(2, policy.workers(ResidentWorkKind.PRODUCTION).size());
         assertTrue(Collections.disjoint(policy.workers(ResidentWorkKind.AGRICULTURE), policy.workers(ResidentWorkKind.PRODUCTION)));
         assertTrue(policy.workers(ResidentWorkKind.LOGISTICS).containsAll(policy.workers(ResidentWorkKind.AGRICULTURE)));
         assertTrue(policy.workers(ResidentWorkKind.LOGISTICS).containsAll(policy.workers(ResidentWorkKind.PRODUCTION)));
-        var changed = state.withStrategicPlans(state.strategicPlans().withWorkPermissions(home, policy));
-        assertEquals(policy, fixedPolicy(3, 2).propose(changed, home, 200L), "reassessment does not reshuffle a sufficient roster");
+        assertEquals(policy, allocate(policy, workers, 3, 2));
     }
+
     @Test void replacingMissingPermissionsUsesCapabilitiesNotPermanentRoleAssignments() {
-        var state = initial(); var home = state.bootstrap().settlements().getFirst().id();
-        state = state.withStrategicPlans(state.strategicPlans().withWorkPermissions(home, ResidentWorkPermissions.none()));
-        var policy = fixedPolicy(3, 2).propose(state, home, 200L);
+        var workers = workers(Set.of());
+        var policy = allocate(ResidentWorkPermissions.none(), workers, 3, 2);
         assertEquals(3, policy.workers(ResidentWorkKind.AGRICULTURE).size());
         assertEquals(2, policy.workers(ResidentWorkKind.PRODUCTION).size());
-        for (var actor : policy.workers(ResidentWorkKind.AGRICULTURE))
-            assertTrue(state.humanPopulation().resident(actor).capability(HumanCapability.AGRICULTURE) > 0);
-        for (var actor : policy.workers(ResidentWorkKind.PRODUCTION))
-            assertTrue(state.humanPopulation().resident(actor).capability(HumanCapability.INDUSTRY) > 0);
+        for (var worker : workers) {
+            if (policy.permits(ResidentWorkKind.AGRICULTURE, worker.resident().id()))
+                assertTrue(worker.resident().capability(HumanCapability.AGRICULTURE) > 0);
+            if (policy.permits(ResidentWorkKind.PRODUCTION, worker.resident().id()))
+                assertTrue(worker.resident().capability(HumanCapability.INDUSTRY) > 0);
+        }
     }
+
     @Test void demandReductionReleasesPermissionsWithoutCreatingAnAssignment() {
-        var state = initial(); var home = state.bootstrap().settlements().getFirst().id();
-        var old = fixedPolicy(3, 2).propose(state, home, 200L);
-        var projected = state.withStrategicPlans(state.strategicPlans().withWorkPermissions(home, old));
-        var next = fixedPolicy(1, 1).propose(projected, home, 200L);
+        var workers = workers(Set.of());
+        var old = allocate(ResidentWorkPermissions.none(), workers, 3, 2);
+        var next = allocate(old, workers, 1, 1);
         assertEquals(1, next.workers(ResidentWorkKind.AGRICULTURE).size());
         assertEquals(1, next.workers(ResidentWorkKind.PRODUCTION).size());
         assertEquals(1, next.localReserve(ResidentWorkKind.AGRICULTURE));
-        assertTrue(HumanAssignmentProjection.compile(projected).assignments().values().stream().noneMatch(HumanAssignment::active));
     }
-    @Test void actualRegisteredPolicyEventRoundTripsAndRejectsStaleOrForgedDecisions() {
-        var initial = initial(); var home = initial.bootstrap().settlements().getFirst().id();
-        var state = initial.withStrategicPlans(initial.strategicPlans().withWorkPermissions(home, ResidentWorkPermissions.none()));
-        var event = SettlementStaffingComposition.change(state, home, 200).orElseThrow();
-        var codecs = FrontierWorldRuntimeDefinition.payloadCodecs();
-        assertEquals(event, codecs.decode(event.type(), codecs.encode(event)));
-        var changed = SettlementStaffingComposition.reduce(state, home, event);
-        assertEquals(state.strategicPlans().requireDecisionAuthority(home).reconsiderationEpoch(),
-                changed.strategicPlans().requireDecisionAuthority(home).reconsiderationEpoch());
-        assertEquals(changed, new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(changed)));
-        assertThrows(IllegalArgumentException.class, () -> SettlementStaffingComposition.reduce(changed, home, event));
-        assertThrows(IllegalArgumentException.class, () -> SettlementStaffingComposition.reduce(state, initial.bootstrap().settlements().getLast().id(), event));
-        var forged = new SettlementWorkPolicyChanged(home, event.authorityEpoch() + 1, 200, event.expected(), event.next());
-        assertThrows(IllegalArgumentException.class, () -> SettlementStaffingComposition.reduce(state, home, forged));
-        var forgedRoster = new SettlementWorkPolicyChanged(home, event.authorityEpoch(), 200,
-                event.expected(), new ResidentWorkPermissions(Map.of(ResidentWorkKind.LOGISTICS,
-                        Map.of(initial.bootstrap().settlements().getFirst().residents().getFirst().id(), 1)), Map.of()));
-        assertThrows(IllegalArgumentException.class, () -> SettlementStaffingComposition.reduce(state, home, forgedRoster));
+
+    @Test void currentEconomicStaffingEventRoundTripsAndRejectsStalePredecessors() {
+        var bootstrap = initial().bootstrap();
+        var owner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY,
+                bootstrap.settlements().getFirst().id());
+        var state = SettlementEconomyState.fresh(owner, ResidentWorkPermissions.none());
+        var policy = allocate(state.permissions(), workers(Set.of()), 3, 2);
+        var event = new SettlementEconomyEvent.Staffed(state.permissions(), 0, 0, policy, 0);
+        assertEquals(event, SettlementEconomyCodec.event(SettlementEconomyCodec.event(event)));
+        var changed = event.apply(state);
+        assertEquals(policy, changed.permissions());
+        var recovered = SettlementEconomyCodec.snapshot(SettlementEconomyCodec.snapshot(changed));
+        assertEquals(changed, recovered);
+        var household = authorities().stream().map(person -> person.owner().subject()).collect(java.util.stream.Collectors.toSet());
+        assertDoesNotThrow(() -> changed.requireResidents(household));
+        assertDoesNotThrow(() -> recovered.requireResidents(household));
+        var foreignPolicy = new ResidentWorkPermissions(Map.of(ResidentWorkKind.LOGISTICS, Set.of(new SubjectId("resident:foreign"))));
+        var foreign = new SettlementEconomyEvent.Staffed(state.permissions(), 0, 0, foreignPolicy, 0).apply(state);
+        assertThrows(IllegalArgumentException.class, () -> foreign.requireResidents(household));
+        assertThrows(IllegalArgumentException.class, () -> SettlementEconomyCodec.snapshot(
+                SettlementEconomyCodec.snapshot(foreign)).requireResidents(household));
+        assertEquals(ResidentWorkPermissions.none(), state.permissions());
+        var otherHome = bootstrap.settlements().getLast().residents().stream().map(Resident::id)
+                .collect(java.util.stream.Collectors.toSet());
+        assertThrows(IllegalArgumentException.class, () -> recovered.requireResidents(otherHome));
+        assertThrows(IllegalArgumentException.class, () -> event.apply(recovered));
+        var wrongOffer = new SettlementEconomyEvent.Staffed(state.permissions(), 0, 1, policy, 0);
+        var wrongGuard = new SettlementEconomyEvent.Staffed(state.permissions(), 1, 0, policy, 0);
+        assertThrows(IllegalArgumentException.class, () -> wrongOffer.apply(state));
+        assertThrows(IllegalArgumentException.class, () -> wrongGuard.apply(state));
     }
+
     @Test void missingDuplicateOrMismatchedFamilyDeclarationsFailClosed() {
         assertThrows(IllegalArgumentException.class, () -> new SettlementStaffingPolicy(List.of()));
         var port = port(ResidentWorkKind.AGRICULTURE, HumanCapability.AGRICULTURE, 3, 1);
@@ -210,25 +186,43 @@ class SettlementStaffingPolicyTest {
         assertThrows(IllegalArgumentException.class, () -> policy.propose(state, state.bootstrap().settlements().getFirst().id(), 200L));
     }
     @Test void deadLocalWorkersAreReplacedByLivingCapableResidents() {
-        var state = initial(); var home = state.bootstrap().settlements().getFirst().id();
-        var farmers = SettlementWorkPolicy.permissions(state, home).workers(ResidentWorkKind.AGRICULTURE);
-        var locations = new LinkedHashMap<>(state.actorLocations());
-        for (var id : farmers) locations.put(id, locations.get(id).deadAt(locations.get(id).body()));
-        state = state.withChanges(FrontierWorldStateUpdate.begin().actorLocations(locations));
-        var next = fixedPolicy(3, 2).propose(state, home, 200L);
+        var old = allocate(ResidentWorkPermissions.none(), workers(Set.of()), 3, 2);
+        var farmers = old.workers(ResidentWorkKind.AGRICULTURE);
+        var next = allocate(old, workers(farmers), 3, 2);
         assertEquals(3, next.workers(ResidentWorkKind.AGRICULTURE).size());
         assertTrue(Collections.disjoint(farmers, next.workers(ResidentWorkKind.AGRICULTURE)));
         assertEquals(1, next.localReserve(ResidentWorkKind.AGRICULTURE));
     }
-    private static SettlementStaffingPolicy fixedPolicy(int farmers, int bakers) {
-        return new SettlementStaffingPolicy(List.of(
-                port(ResidentWorkKind.AGRICULTURE, HumanCapability.AGRICULTURE, farmers, 1),
-                port(ResidentWorkKind.PRODUCTION, HumanCapability.INDUSTRY, bakers, 1),
-                port(ResidentWorkKind.EXTRACTION, HumanCapability.EXTRACTION, 0, 0),
-                port(ResidentWorkKind.FORESTRY, HumanCapability.EXTRACTION, 0, 0),
-                port(ResidentWorkKind.GUARD, HumanCapability.SECURITY, 0, 0),
-                port(ResidentWorkKind.MEDICAL, HumanCapability.MEDICINE, 0, 0),
-                port(ResidentWorkKind.LOGISTICS, HumanCapability.LOGISTICS, 64, 0)));
+
+    private static List<ResidentAuthorityState> authorities() {
+        var bootstrap = initial().bootstrap();
+        var home = bootstrap.settlements().getFirst();
+        var people = new ArrayList<ResidentAuthorityState>();
+        for (int ordinal = 0; ordinal < home.residents().size(); ordinal++) {
+            var profile = HumanPopulation.initialProfile(bootstrap, home.residents().get(ordinal), ordinal);
+            var owner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, profile.id());
+            people.add(ResidentAuthorityState.vacant(owner, Map.of(
+                    new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, home.id()),
+                    Set.of(io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.PRODUCTION))).withInitialProfile(profile));
+        }
+        return List.copyOf(people);
+    }
+    private static List<SettlementStaffingPolicy.Worker> workers(Set<SubjectId> dead) {
+        return authorities().stream().map(person -> {
+            var actor = person.owner().subject();
+            var state = dead.contains(actor) ? person.died(new ResidentDeathNotice(person.owner(),
+                    new CanonicalOwnerId(person.owner().world(), CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, actor),
+                    1, new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId(actor, 1))) : person;
+            return new SettlementStaffingPolicy.Worker(state.profile().orElseThrow(), state.alive(), true, state.current().isEmpty(), false);
+        }).toList();
+    }
+    private static ResidentWorkPermissions allocate(ResidentWorkPermissions old, List<SettlementStaffingPolicy.Worker> workers,
+            int farmers, int bakers) {
+        var home = workers.getFirst().resident().settlementId();
+        return SettlementStaffingPolicy.allocate(home, old, workers, List.of(
+                new SettlementStaffingPort.Demand(ResidentWorkKind.AGRICULTURE, HumanCapability.AGRICULTURE, farmers, 1, 1, Set.of()),
+                new SettlementStaffingPort.Demand(ResidentWorkKind.PRODUCTION, HumanCapability.INDUSTRY, bakers, 1, 2, Set.of()),
+                new SettlementStaffingPort.Demand(ResidentWorkKind.LOGISTICS, HumanCapability.LOGISTICS, 64, 0, 4, Set.of())));
     }
     private static SettlementStaffingPort port(ResidentWorkKind kind, HumanCapability capability, int target, int reserve) {
         return new SettlementStaffingPort() {
