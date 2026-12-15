@@ -99,10 +99,26 @@ class ActorBodyOwnerStateTest {
         var other = new CanonicalOwnerId(new WorldId("test:other-world"), OWNER.kind(), PERSON);
         var foreign = new ActorBodyOwnerEvent(other, UUID.randomUUID(), state.sequence(), new ActorBodyOwnerEvent.Prepared(BODY));
         assertThrows(IllegalArgumentException.class, () -> state.apply(foreign, BOUNDS));
+        var prepared = fresh().apply(event(fresh(), new ActorBodyOwnerEvent.Prepared(BODY)), BOUNDS);
+        var uncreatedInspection = event(prepared, new ActorBodyOwnerEvent.Observed(inspection(prepared, BODY, prepared.body().location().body())));
+        assertThrows(IllegalArgumentException.class, () -> prepared.apply(uncreatedInspection, BOUNDS), "inspection cannot substitute for positive body admission");
         assertEquals(FencedRecoveryPhase.RUNNING, state.body().require(BODY).phase());
     }
     @Test void deathRetainsExactPublicationSourceAndLateLivingObservationCannotResurrectIt() {
         var state = running(); var at = state.body().location();
+        for (var invalid : List.of(
+                new ActorBodyDied(new ActorBodyId(PERSON, 2), at.body(), at.condition().health(), Optional.empty(), Optional.empty(), "test:foreign-epoch"),
+                new ActorBodyDied(BODY, at.body().offset(1, 0, 0), at.condition().health(), Optional.empty(), Optional.empty(), "test:stale-position"),
+                new ActorBodyDied(BODY, at.body(), FixedScalar.whole(7), Optional.empty(), Optional.empty(), "test:stale-health"))) {
+            var rejected = event(state, new ActorBodyOwnerEvent.Observed(invalid));
+            assertThrows(IllegalArgumentException.class, () -> state.apply(rejected, BOUNDS));
+            assertEquals(FencedRecoveryPhase.RUNNING, state.body().require(BODY).phase());
+            assertEquals(ActorLifeStatus.ALIVE, state.body().location().condition().status());
+        }
+        var prepared = fresh().apply(event(fresh(), new ActorBodyOwnerEvent.Prepared(BODY)), BOUNDS);
+        var uncreatedDeath = event(prepared, new ActorBodyOwnerEvent.Observed(new ActorBodyDied(BODY, prepared.body().location().body(),
+                prepared.body().location().condition().health(), Optional.empty(), Optional.empty(), "test:uncreated")));
+        assertThrows(IllegalArgumentException.class, () -> prepared.apply(uncreatedDeath, BOUNDS));
         var death = event(state, new ActorBodyOwnerEvent.Observed(new ActorBodyDied(BODY, at.body(), at.condition().health(),
                 Optional.empty(), Optional.empty(), "test-fatality")));
         var dead = ActorBodyOwnerCodec.snapshot(ActorBodyOwnerCodec.snapshot(state.apply(death, BOUNDS)));
@@ -114,6 +130,31 @@ class ActorBodyOwnerStateTest {
         assertThrows(IllegalArgumentException.class, () -> dead.apply(late, BOUNDS));
         assertThrows(IllegalArgumentException.class, () -> dead.apply(event(dead, new ActorBodyOwnerEvent.Prepared(new ActorBodyId(PERSON, 2))), BOUNDS));
         assertSame(dead, dead.apply(death, BOUNDS));
+    }
+    @Test void savedFractionalCheckpointKeepsAmbiguityUntilItsExactUnloadAndSurvivesRecovery() {
+        var live = running(); var original = live.body();
+        var uncertain = original.recovery().ambiguous(ActorBodyId.recoveryBindingId(PERSON), BODY.physicalEpoch(),
+                "test:needs-saved-inspection", FencedRecoveryDisposition.INSPECT);
+        var state = new ActorBodyOwnerState(new ActorBodyState(OWNER, original.location(), uncertain), live.lastAccepted());
+        var at = state.body().location(); var actual = at.body().offset(1, 0, 0);
+        var pose = Optional.of(new ActorDeparturePose(BODY, new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact(
+                actual.supportingSurface(), actual.x() + .925, actual.y(), actual.z() + .5)));
+        var checkpoint = event(state, new ActorBodyOwnerEvent.Observed(new ActorBodyInspected(BODY, ActorBodyInspected.Source.SAVED_DEPARTURE,
+                at.body(), at.condition().health(), actual, FixedScalar.whole(7), Optional.empty(), Optional.empty(), pose)));
+        var saved = state.apply(ActorBodyOwnerCodec.event(ActorBodyOwnerCodec.event(checkpoint)), BOUNDS);
+        saved = ActorBodyOwnerCodec.snapshot(ActorBodyOwnerCodec.snapshot(saved));
+        assertEquals(FencedRecoveryPhase.AMBIGUOUS, saved.body().require(BODY).phase());
+        assertEquals(actual, saved.body().location().body()); assertEquals(pose, saved.body().location().departurePose());
+        assertEquals(FixedScalar.whole(7), saved.body().location().condition().health());
+        var stale = event(saved, new ActorBodyOwnerEvent.Observed(new ActorBodyUnloaded(BODY, actual, FixedScalar.whole(7), actual,
+                FixedScalar.whole(7), Optional.empty(), Optional.empty(), pose)));
+        var recovered = saved; assertThrows(IllegalArgumentException.class, () -> recovered.apply(stale, BOUNDS));
+        var unload = event(saved, new ActorBodyOwnerEvent.Observed(new ActorBodyUnloaded(BODY, actual, FixedScalar.whole(7), actual,
+                FixedScalar.whole(7), Optional.empty(), pose, pose)));
+        var absent = ActorBodyOwnerCodec.snapshot(ActorBodyOwnerCodec.snapshot(saved.apply(ActorBodyOwnerCodec.event(ActorBodyOwnerCodec.event(unload)), BOUNDS)));
+        assertTrue(absent.body().recovery().current().isEmpty()); assertEquals(saved.body().location(), absent.body().location());
+        assertEquals(1, absent.body().recovery().tombstones().get(ActorBodyId.recoveryBindingId(PERSON)).retiredEpoch());
+        assertSame(absent, absent.apply(unload, BOUNDS));
     }
     @Test void truncatedOversizedAndOldFormatStorageFailsBeforeRecovery() {
         var bytes = ActorBodyOwnerCodec.snapshot(running());

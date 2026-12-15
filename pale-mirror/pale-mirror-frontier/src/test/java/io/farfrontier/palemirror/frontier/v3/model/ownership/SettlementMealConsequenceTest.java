@@ -372,6 +372,33 @@ class SettlementMealConsequenceTest {
             result.ifPresent(change -> assertEquals(SettlementActivityState.Stage.RELEASING, change.apply(clearing).people().get(actor).meal().orElseThrow().stage()));
         }
     }
+    @Test void deathBeforePickupClosesOnlyItsFoodLoanWithoutTakingOrCreditingTheMeal() {
+        var f = fixture(ResidentMeal.Phase.TAKE); var actor = f.authority().owner().subject();
+        var at = f.body().body().location(); var bodyId = new ActorBodyId(actor, 1);
+        var death = new ActorBodyDied(bodyId, at.body(), at.condition().health(), Optional.empty(),
+                f.authority().current().map(ResidentAuthorityState.Grant::execution), "test:before-meal-pickup");
+        var body = f.body().apply(new ActorBodyOwnerEvent(f.body().body().owner(), UUID.randomUUID(), f.body().sequence(),
+                new ActorBodyOwnerEvent.Observed(death)), BOOTSTRAP.bounds());
+        var authority = f.authority().died(new ResidentDeathNotice(f.authority().owner(), body.body().owner(), body.sequence(), bodyId));
+        var dead = new Fixture(f.home(), ResidentAuthorityCodec.snapshot(ResidentAuthorityCodec.snapshot(authority)),
+                ActorBodyOwnerCodec.snapshot(ActorBodyOwnerCodec.snapshot(body)), f.stock(), f.access(), f.binding());
+        var releasing = SettlementMealReview.review(f.home(), dead.input(f.home(), f.stock(), dead.authority(), false), LIFE).orElseThrow().apply(f.home());
+        var release = assertInstanceOf(ResourceStockChange.Release.class, releasing.stock().orElseThrow().request());
+        assertEquals(f.access(), release.access());
+        assertEquals(f.home().people().get(actor).meal(), releasing.people().get(actor).meal(), "retain the meal until its exact stock use is closed");
+        assertTrue(SettlementMealReview.review(releasing, dead.input(releasing, f.stock(), dead.authority(), false), LIFE).isEmpty(), "an unconfirmed release cannot erase the outstanding loan");
+        var stock = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(f.stock().apply(release)));
+        var confirmed = SettlementMealReview.review(releasing, dead.input(releasing, stock, dead.authority(), false), LIFE).orElseThrow().apply(releasing);
+        confirmed = SettlementActivityCodec.snapshot(SettlementActivityCodec.snapshot(confirmed));
+        assertTrue(confirmed.stock().isEmpty());
+        var finished = SettlementMealReview.review(confirmed, dead.input(confirmed, stock, dead.authority(), false), LIFE).orElseThrow().apply(confirmed);
+        finished = SettlementActivityCodec.snapshot(SettlementActivityCodec.snapshot(finished));
+        assertTrue(finished.people().get(actor).meal().isEmpty());
+        assertEquals(f.home().people().get(actor).nutrition(), finished.people().get(actor).nutrition());
+        assertEquals(f.home().people().get(actor).mealsConsumed(), finished.people().get(actor).mealsConsumed());
+        assertEquals(f.stock().resources(), stock.resources(), "death before pickup cannot spend food or create carried cargo");
+        assertTrue(stock.access().isEmpty()); assertSame(stock, stock.apply(release));
+    }
     @Test void disappearingSourceReleasesItsShortLoanWithoutFeedingOrDebitingStock() {
         var f = fixture(ResidentMeal.Phase.TAKE); var actor = f.authority().owner().subject();
         var cancelled = SettlementMealReview.review(f.home(), f.input(f.home(), f.stock(), f.authority(), true), LIFE).orElseThrow().apply(f.home());
