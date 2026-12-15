@@ -634,7 +634,6 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
         var appointment = appointments.get(dutyId); var request = equipment.observed().request();
         if (appointment == null || !death.target().world().equals(owner.world())
                 || !death.body().equals(request.death().body()) || !death.target().subject().equals(appointment.duty().execution().actorId())
-                || !request.death().expectedExecution().equals(Optional.of(appointment.duty().execution()))
                 || !request.target().equals(appointment.equipmentOwner()) || !request.reservation().equals(appointment.reservation())
                 || !request.reservation().producer().equals(owner))
             throw new IllegalArgumentException("guard fatality lost its actual resident death and released exact resource loan");

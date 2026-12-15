@@ -263,6 +263,133 @@ class CultivationOwnerContinuationTest {
         assertEquals(CultivationJob.Phase.WORK, started.phase());
         assertTrue(started.work().orElseThrow().progress().running(), "actual arrival must start paid work without another fair-turn wait");
         assertEquals(0, started.work().orElseThrow().progress().completedAt(0), "arrival cannot manufacture past labour");
+
+        var hot = liveBody(f); var bodyId = new ActorBodyId(job.actor(), 1);
+        var execution = authority.current().orElseThrow().execution();
+        var actuation = new ActorActuationId(bodyId, execution);
+        var witness = new ActorStationArrival(new ActorHotObservation(actuation, hot.sequence()), work.cell().workstation());
+        var staleExecution = new ActorExecutionId(execution.actorId(), execution.activityKind(), execution.activityOwnerId(), execution.generation() + 1);
+        var arrivals = List.of(Optional.<ActorStationArrival>empty(),
+                Optional.of(new ActorStationArrival(new ActorHotObservation(actuation, hot.sequence() - 1), witness.station())),
+                Optional.of(new ActorStationArrival(new ActorHotObservation(new ActorActuationId(new ActorBodyId(job.actor(), 2), execution), hot.sequence()), witness.station())),
+                Optional.of(new ActorStationArrival(new ActorHotObservation(new ActorActuationId(bodyId, staleExecution), hot.sequence()), witness.station())),
+                Optional.of(new ActorStationArrival(witness.observation(), witness.station().offset(1, 0, 0))), Optional.of(witness));
+        for (var blocked : List.of(Optional.<ResourceFieldWorkTarget>empty(), Optional.of(work.target()))) {
+            for (var arrival : arrivals) {
+                var hotInput = new CultivationWorkReview.Input(job.actor(), Optional.of(job), authority, hot, economy, f.resources().tool(), stock,
+                        arrival, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                        Optional.empty(), Optional.empty(), Optional.empty(), false, true, true, 64, 0, Optional.empty(), blocked);
+                var changed = CultivationWorkReview.review(state, rules, hotInput).map(value -> value.apply(state)).orElse(state);
+                var current = changed.jobs().get(job.actor());
+                if (arrival.equals(Optional.of(witness))) {
+                    assertEquals(CultivationJob.Phase.WORK, current.phase());
+                    assertTrue(current.work().orElseThrow().progress().running());
+                    assertEquals(0, current.work().orElseThrow().progress().completedAt(0));
+                } else {
+                    assertNotEquals(CultivationJob.Phase.WORK, current.phase(), "a matching pose without current arrival authority grants no labour");
+                    assertFalse(current.work().map(value -> value.progress().running()).orElse(false));
+                }
+                assertEquals(state.fields(), changed.fields());
+                assertEquals(state.produced(), changed.produced()); assertEquals(state.harvests(), changed.harvests());
+            }
+        }
+    }
+    @Test void retainedNativeHarvestSettlesAfterWorkerDeathBeforeReleasingItsOwners() {
+        for (boolean applied : List.of(false, true)) {
+            var f = fixture(); var original = f.job().work().orElseThrow(); var prepared = original.execution().orElseThrow();
+            var hot = liveBody(f); var bodyId = new ActorBodyId(f.job().actor(), 1);
+            var actor = new OwnedWorkEffect.NativeActor(new ActorActuationId(bodyId, prepared.worker().execution()));
+            var source = prepared.source();
+            var execution = new CultivationJob.Execution(prepared.worker(), actor, prepared.tool(), prepared.output(),
+                    new CultivationJob.Source(source.site(), source.layoutRevision(), source.column(), source.savedGeneration(), CultivationJob.Source.Access.NATIVE));
+            var work = new CultivationJob.CellWork(original.intent(), original.target(), original.cell(), original.before(), original.outcome(),
+                    original.progress(), Optional.of(execution), Optional.empty());
+            var job = f.job().transition(CultivationJob.Phase.EFFECT, Optional.empty(), Optional.of(work), f.job().stock(), Optional.empty(), Optional.empty(), 2);
+            var state = nativeField(f.fields(), job); var at = hot.body().location();
+            var fatality = new ActorBodyDied(bodyId, at.body(), at.condition().health(), Optional.of(at.body()), Optional.of(prepared.worker().execution()), "test:late-field-effect");
+            var dead = hot.apply(new ActorBodyOwnerEvent(hot.body().owner(), UUID.randomUUID(), hot.sequence(), new ActorBodyOwnerEvent.Observed(fatality)),
+                    new WorldBounds(-100, -100, 200, 200));
+            dead = ActorBodyOwnerCodec.snapshot(ActorBodyOwnerCodec.snapshot(dead));
+            var living = ResidentAuthorityState.vacant(job.admission().target(), Map.of(state.owner(), Set.of(ActorActivityKind.FIELD_HARVEST)))
+                    .opened(job.admission()).completed();
+            var authority = ResidentAuthorityCodec.snapshot(ResidentAuthorityCodec.snapshot(living.died(
+                    new ResidentDeathNotice(living.owner(), dead.body().owner(), dead.sequence(), bodyId))));
+            var rules = FrontierRulesets.installed("frontier-v3-clinical-care-r35");
+            var stock = f.stock(); var tool = f.resources().tool();
+            assertTrue(CultivationWorkReview.review(state, rules, inactiveInput(f, job, authority, dead, tool, stock, 3)).isEmpty(),
+                    "death cannot discard a prepared native outcome");
+            if (applied) {
+                var effect = new OwnedWorkEffect(work.intent(), prepared.worker(), actor,
+                        new OwnedWorkEffect.NativeResult(state.owner(), UUID.randomUUID(), "a".repeat(64), 1));
+                var used = f.completion().tool().orElseThrow(); var output = f.completion().output().orElseThrow();
+                var completion = new CultivationJob.Completion(effect,
+                        Optional.of(new ExactEquipmentChange.WorkUsed(used.target(), used.operation(), used.reservation(), used.use(), effect)),
+                        Optional.of(new ResourceExtractionAccrued(output.target(), output.operation(), output.access(), effect, output.output(), output.part(), output.account(), output.slot(),
+                                Optional.of(new FungiblePhysicalObservation.Stack(new PhysicalStackAddress.ActorPocket(job.actor(),
+                                        ActorBodyId.entityId(output.target().world(), job.actor()), ((ActorItemSlot.Pocket) output.slot()).index()), output.part().itemKind(), output.part().quantity())))));
+                var completed = job.transition(job.phase(), job.toolRequest(), Optional.of(work.finish(completion)), job.stock(), job.delivery(), job.release(), 3);
+                state = new CultivationOwnerState.JobChanged(job.actor(), Optional.of(job), Optional.of(completed)).apply(state);
+                state = CultivationOwnerCodec.snapshot(CultivationOwnerCodec.snapshot(state)); job = state.jobs().get(job.actor());
+                assertFalse(completion.result().observe(Optional.of(stock), Optional.of(tool)).ready());
+                tool = ExactEquipmentCodec.snapshot(ExactEquipmentCodec.snapshot(tool.apply(completion.tool().orElseThrow())));
+                assertFalse(completion.result().observe(Optional.of(stock), Optional.of(tool)).ready(), "wear alone is not material adoption");
+                stock = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(stock.apply(completion.output().orElseThrow())));
+                assertTrue(completion.result().observe(Optional.of(stock), Optional.of(tool)).ready());
+                assertEquals(tool, tool.apply(completion.tool().orElseThrow())); assertEquals(stock, stock.apply(completion.output().orElseThrow()));
+                var credited = new CultivationOwnerState.CellApplied(job, 4);
+                state = CultivationOwnerCodec.event(CultivationOwnerCodec.event(credited)).apply(state);
+                var adopted = state;
+                assertThrows(IllegalArgumentException.class, () -> credited.apply(adopted));
+                job = state.jobs().get(job.actor()); assertEquals(CultivationJob.Phase.ACKNOWLEDGE, job.phase());
+                assertTrue(CultivationWorkReview.review(state, rules, inactiveInput(f, job, authority, dead, tool, stock, 5)).isEmpty(),
+                        "even dead work retains its native acknowledgement");
+                var acknowledged = job.transition(CultivationJob.Phase.SELECT_CELL, Optional.empty(), Optional.empty(), job.stock(), job.delivery(), Optional.empty(), 5);
+                state = new CultivationOwnerState.JobChanged(job.actor(), Optional.of(job), Optional.of(acknowledged)).apply(state); job = acknowledged;
+            } else {
+                var unused = job.transition(CultivationJob.Phase.WORK, Optional.empty(), Optional.of(work.retryUnused()), job.stock(), job.delivery(), Optional.empty(), 3);
+                state = new CultivationOwnerState.JobChanged(job.actor(), Optional.of(job), Optional.of(unused)).apply(state);
+                state = CultivationOwnerCodec.snapshot(CultivationOwnerCodec.snapshot(state)); job = state.jobs().get(job.actor());
+                assertEquals(f.fields().fields(), state.fields()); assertEquals(f.fields().produced(), state.produced());
+            }
+            var releasing = CultivationWorkReview.review(state, rules, inactiveInput(f, job, authority, dead, tool, stock, 6))
+                    .orElseThrow(() -> new AssertionError("dead worker must release its settled resource loan"));
+            state = releasing.apply(state); job = state.jobs().get(job.actor());
+            var release = assertInstanceOf(ResourceStockChange.Release.class, job.stock().orElseThrow().request()); stock = stock.apply(release);
+            state = CultivationWorkReview.settlePeers(state, job, authority, tool, stock, 7).orElseThrow().apply(state); job = state.jobs().get(job.actor());
+            assertTrue(CultivationWorkReview.review(state, rules, inactiveInput(f, job, authority, dead, tool, stock, 8)).isEmpty(),
+                    "the retained exact tool must finish death disposal before job retirement");
+            var physical = dead.body().owner();
+            var disposal = new EquipmentDeath.Prepared(tool.owner(), new OwnerOperationId(physical, OwnerOperationId.Kind.EQUIPMENT_DEATH_PREPARE, 1),
+                    tool.revision(), tool.item(), tool.reservation().orElseThrow().operation(), fatality, UUID.randomUUID(), 1, UUID.randomUUID(), 1, fatality.expectedBody());
+            tool = tool.apply(disposal);
+            var observed = new EquipmentDeath.Observed(disposal, new OwnerOperationId(physical, OwnerOperationId.Kind.EQUIPMENT_DEATH_OUTCOME, 2), UUID.randomUUID(), "b".repeat(64));
+            tool = tool.apply(observed);
+            assertTrue(CultivationWorkReview.review(state, rules, inactiveInput(f, job, authority, dead, tool, stock, 9)).isEmpty());
+            tool = ExactEquipmentCodec.snapshot(ExactEquipmentCodec.snapshot(tool.apply(new EquipmentDeath.Closed(observed,
+                    new OwnerOperationId(physical, OwnerOperationId.Kind.EQUIPMENT_DEATH_CLOSED, 2)))));
+            state = CultivationWorkReview.review(state, rules, inactiveInput(f, job, authority, dead, tool, stock, 10)).orElseThrow().apply(state);
+            assertFalse(state.jobs().containsKey(job.actor())); assertTrue(stock.access().isEmpty());
+            assertEquals(applied ? 1 : 0, stock.resources().totalQuantity(f.fields().owner().subject(), "minecraft:wheat"));
+            assertEquals(f.resources().tool().item().condition().damage() + (applied ? 1 : 0), tool.item().condition().damage());
+            assertEquals(applied ? 1 : 0, state.fields().cycle(job.site()).harvestedCount());
+            assertEquals(ActorLifeStatus.DEAD, ActorBodyOwnerCodec.snapshot(ActorBodyOwnerCodec.snapshot(dead)).body().location().condition().status());
+        }
+    }
+    private static ActorBodyOwnerState liveBody(Fixture f) {
+        var body = f.resources().body(); var id = new ActorBodyId(f.job().actor(), 1); var bounds = new WorldBounds(-100, -100, 200, 200);
+        body = body.apply(new ActorBodyOwnerEvent(body.body().owner(), UUID.randomUUID(), body.sequence(), new ActorBodyOwnerEvent.Prepared(id)), bounds);
+        var at = body.body().location();
+        return body.apply(new ActorBodyOwnerEvent(body.body().owner(), UUID.randomUUID(), body.sequence(), new ActorBodyOwnerEvent.Observed(
+                new ActorBodyPresent(id, at.body(), at.condition().health(), f.job().work().orElseThrow().cell().workstation().standingBody(),
+                        at.condition().health(), Optional.empty(), Optional.empty()))), bounds);
+    }
+    private static CultivationWorkReview.Input inactiveInput(Fixture f, CultivationJob job, ResidentAuthorityState authority, ActorBodyOwnerState body,
+            ExactEquipmentState tool, ResourceStockState stock, long tick) {
+        var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(f.fields().owner().world(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY,
+                f.fields().owner().subject()), ResidentWorkPermissions.none());
+        return new CultivationWorkReview.Input(job.actor(), Optional.of(job), authority, body, economy, tool, stock, Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                false, false, false, 64, tick, Optional.empty(), Optional.empty());
     }
     @Test void aWithdrawnFieldAssignmentReleasesAnUncollectedHoeWithoutWalkingToIt() {
         var f = fixture();

@@ -25,7 +25,7 @@ contracts:
     owner: visuals
     paths: [pale-mirror-visuals/]
     canonical_refs: [architecture.yml]
-    critical_flows: [frontier-v3-authored-genesis]
+    critical_flows: []
     verification_families: [critical-code]
   - id: component-automodel-lab
     owner: automodel_lab

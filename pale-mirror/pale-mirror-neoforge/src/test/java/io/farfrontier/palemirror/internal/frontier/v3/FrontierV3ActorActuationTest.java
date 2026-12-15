@@ -4,7 +4,9 @@ import io.farfrontier.palemirror.frontier.v3.api.WorldId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
-import io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec;
+import io.farfrontier.palemirror.frontier.v3.persistence.ActorBodyOwnerCodec;
+import io.farfrontier.palemirror.frontier.v3.persistence.ResidentAuthorityCodec;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
 import org.junit.jupiter.api.Test;
 
 import java.util.Optional;
@@ -15,18 +17,116 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3ActorActuationTest {
     @Test void independentlyOwnedPermissionsFencePendingTransfersAndReplacementBodiesWithoutAWorldImage() {
+        var fixture = ownedActor(); var authority = fixture.authority(); var published = fixture.body();
+        var physical = published.body().owner(); var actor = physical.subject(); var world = physical.world(); var owner = authority.owner();
+        var body = new ActorBodyId(actor, 1); var location = published.body().location(); var binding = published.body().require(body);
+        var security = authority.current().orElseThrow().controller(); var combat = new CanonicalOwnerId(world, CanonicalOwnerId.Kind.COMBAT, actor);
+        var execution = authority.current().orElseThrow().execution();
+        var declaration = new FrontierV3ActorCarrierComposition.Declaration(actor, ActorKind.RESIDENT,
+                FrontierV3ActorCarrierComposition.Owner.ACTOR_BODY, ActorBodyId.entityId(world, actor),
+                FrontierV3ActorCarrierComposition.Representation.LIVE_BODY, 0, body.physicalEpoch());
+        var policy = (FrontierV3ActuationNavigation) java.lang.reflect.Proxy.newProxyInstance(
+                FrontierV3ActuationNavigation.class.getClassLoader(), new Class<?>[]{FrontierV3ActuationNavigation.class},
+                (proxy, method, arguments) -> { throw new AssertionError("authority fencing must not query navigation: " + method.getName()); });
+        var facts = ActorActuationFacts.owned(physical, location, Optional.of(binding), authority);
+        var current = new AtomicReference<>(Optional.of(new FrontierV3ActorActuation.Read(facts, policy)));
+        var captured = new FrontierV3ActorActuation(new ActorActuationId(body, execution), current::get);
+        assertTrue(captured.current(declaration));
+        assertFalse(captured.current(declaration.inactiveCarrier()));
+        assertFalse(captured.current(new FrontierV3ActorCarrierComposition.Declaration(actor, ActorKind.BIOFORM,
+                declaration.owner(), declaration.entityId(), declaration.representation(), 0, body.physicalEpoch())));
+        assertFalse(captured.current(new FrontierV3ActorCarrierComposition.Declaration(actor, ActorKind.RESIDENT,
+                declaration.owner(), UUID.randomUUID(), declaration.representation(), 0, body.physicalEpoch())));
+        assertFalse(captured.current(declaration.liveBody(declaration.owner(), 0, body.physicalEpoch() + 1)));
+        var interrupt = new ResidentAuthorityChange.Acquire(owner, new OwnerOperationId(combat, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1),
+                authority.generation(), Optional.of(execution), new ResidentAuthorityChange.Activity(ActorActivityKind.SAFETY, actor,
+                        ActorActivityCapability.Interruption.TERMINAL_ONLY), ResidentAuthorityChange.Admission.SUSPEND, Optional.empty());
+        var pending = authority.opened(interrupt);
+        current.set(Optional.of(new FrontierV3ActorActuation.Read(ActorActuationFacts.owned(physical, location, Optional.of(binding), pending), policy)));
+        assertFalse(captured.current(declaration), "a running body cannot authorize the old activity while its handoff is pending");
+        var successor = pending.checkpointed(new ResidentAuthorityChange.Checkpoint(interrupt, ResidentAuthorityChange.Party.ACTIVITY, security))
+                .checkpointed(new ResidentAuthorityChange.Checkpoint(interrupt, ResidentAuthorityChange.Party.PHYSICAL, physical)).completed();
+        successor = ResidentAuthorityCodec.snapshot(ResidentAuthorityCodec.snapshot(successor));
+        var recoveredBody = ActorBodyOwnerCodec.snapshot(ActorBodyOwnerCodec.snapshot(published));
+        current.set(Optional.of(new FrontierV3ActorActuation.Read(ActorActuationFacts.owned(physical, recoveredBody.body().location(),
+                Optional.of(recoveredBody.body().require(body)), successor), policy)));
+        assertFalse(captured.current(declaration), "a deferred command cannot acquire the successor's permission");
+        assertTrue(new FrontierV3ActorActuation(new ActorActuationId(body, successor.current().orElseThrow().execution()), current::get).current(declaration));
+        var dead = authority.died(new ResidentDeathNotice(owner, physical, 1, body));
+        current.set(Optional.of(new FrontierV3ActorActuation.Read(ActorActuationFacts.owned(physical, location, Optional.of(binding), dead), policy)));
+        assertFalse(captured.current(declaration), "an activity revocation fences even a delayed physical life projection");
+        var deadBody = published.apply(new ActorBodyOwnerEvent(physical, UUID.randomUUID(), published.sequence(),
+                new ActorBodyOwnerEvent.Observed(new ActorBodyDied(body, location.body(), location.condition().health(), Optional.empty(),
+                        Optional.of(execution), "test:confirmed-death"))), new WorldBounds(-10, -10, 20, 20));
+        current.set(Optional.of(new FrontierV3ActorActuation.Read(ActorActuationFacts.owned(physical,
+                deadBody.body().location(), Optional.empty(), authority), policy)));
+        assertFalse(captured.current(declaration), "physical death fences even a delayed activity projection");
+        var unloaded = published.apply(new ActorBodyOwnerEvent(physical, UUID.randomUUID(), published.sequence(),
+                new ActorBodyOwnerEvent.Observed(new ActorBodyUnloaded(body, location.body(), location.condition().health(), location.body(),
+                        location.condition().health(), Optional.empty(), Optional.empty(), Optional.empty()))), new WorldBounds(-10, -10, 20, 20));
+        var successorBody = presentBody(unloaded, 2); var nextBody = new ActorBodyId(actor, 2);
+        var nextBinding = successorBody.body().require(nextBody);
+        current.set(Optional.of(new FrontierV3ActorActuation.Read(ActorActuationFacts.owned(physical, location, Optional.of(nextBinding), authority), policy)));
+        assertFalse(captured.current(declaration), "same activity cannot bless another body incarnation");
+        var replacementPermit = new FrontierV3ActorActuation(new ActorActuationId(nextBody, execution), current::get);
+        var replacementDeclaration = declaration.liveBody(declaration.owner(), 0, nextBody.physicalEpoch());
+        assertTrue(replacementPermit.current(replacementDeclaration));
+        var foreignWorld = new CanonicalOwnerId(new WorldId("frontier:foreign-actuator"), CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, actor);
+        current.set(Optional.of(new FrontierV3ActorActuation.Read(ActorActuationFacts.owned(physical, location, Optional.empty(), authority), policy)));
+        assertFalse(replacementPermit.current(replacementDeclaration), "an absent running binding grants no physical command");
+        var active = authority;
+        assertThrows(IllegalArgumentException.class, () -> ActorActuationFacts.owned(foreignWorld, location, Optional.of(binding), active));
+        current.set(Optional.empty());
+        assertFalse(replacementPermit.current(replacementDeclaration), "an unavailable owner cannot be replaced by a retained cached permission");
+    }
+
+    @Test void retainedOwnerGoalIsReadAgainWithoutGrantingAnotherActorsOrOwnersMovement() {
+        var fixture = ownedActor(); var authority = fixture.authority(); var published = fixture.body();
+        var actor = authority.owner().subject(); var execution = authority.current().orElseThrow().execution(); var id = new ActorBodyId(actor, 1);
+        var original = new MovementOrder(execution.activityOwnerId(), actor, 1, 1, java.util.List.of(SurfaceAnchor.at(1, 64, 0)),
+                TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION);
+        var replacement = new MovementOrder(execution.activityOwnerId(), actor, 2, 2, java.util.List.of(SurfaceAnchor.at(2, 64, 0)),
+                TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION);
+        var goal = new AtomicReference<>(Optional.of(original));
+        var navigation = (FrontierV3ActuationNavigation) java.lang.reflect.Proxy.newProxyInstance(
+                FrontierV3ActuationNavigation.class.getClassLoader(), new Class<?>[]{FrontierV3ActuationNavigation.class},
+                (proxy, method, arguments) -> {
+                    if (!method.getName().equals("permitsActivityGoal")) throw new AssertionError("unexpected navigation read: " + method.getName());
+                    return goal.get().filter(arguments[0]::equals).isPresent();
+                });
+        var facts = ActorActuationFacts.owned(published.body().owner(), published.body().location(), Optional.of(published.body().require(id)), authority);
+        var current = new AtomicReference<>(Optional.of(new FrontierV3ActorActuation.Read(facts, navigation)));
+        var permit = new FrontierV3ActorActuation(new ActorActuationId(id, execution), current::get);
+        assertTrue(permit.currentActivityGoal(original));
+        goal.set(Optional.of(replacement)); assertFalse(permit.currentActivityGoal(original)); assertTrue(permit.currentActivityGoal(replacement));
+        goal.set(Optional.empty()); assertFalse(permit.currentActivityGoal(original)); assertFalse(permit.currentActivityGoal(replacement));
+        for (var foreign : java.util.List.of(new MovementOrder(original.ownerId(), new io.farfrontier.palemirror.frontier.v3.api.SubjectId("resident:foreign"),
+                1, 1, original.legalStations(), original.capability(), original.arrivalPolicy()),
+                new MovementOrder(new io.farfrontier.palemirror.frontier.v3.api.SubjectId("duty:foreign"), actor, 1, 1,
+                        original.legalStations(), original.capability(), original.arrivalPolicy()))) {
+            goal.set(Optional.of(foreign)); assertFalse(permit.currentActivityGoal(foreign), "a permissive owner policy cannot cross the captured actor or activity owner");
+        }
+        goal.set(Optional.of(original));
+        var dead = authority.died(new ResidentDeathNotice(authority.owner(), published.body().owner(), 1, id));
+        current.set(Optional.of(new FrontierV3ActorActuation.Read(ActorActuationFacts.owned(published.body().owner(), published.body().location(),
+                Optional.of(published.body().require(id)), dead), navigation)));
+        assertFalse(permit.currentActivityGoal(original));
+        current.set(Optional.empty()); assertFalse(permit.currentActivityGoal(original));
+    }
+
+    private record OwnedActor(ResidentAuthorityState authority, ActorBodyOwnerState body) { }
+    private static OwnedActor ownedActor() {
         var world = new WorldId("frontier:owned-actuator");
-        var state = FrontierWorldState.initial(FrontierBootstrapper.create(world, 71L));
-        var actor = state.humanPopulation().residents().keySet().stream().sorted().findFirst().orElseThrow();
-        state = ActorBodyAuthority.demand(state, actor);
-        var body = ActorBodyAuthority.current(state, actor);
-        state = ActorBodyAuthority.running(state, body);
-        var location = state.actorLocations().get(actor);
-        var binding = state.fencedRecovery().current().get(ActorBodyId.recoveryBindingId(actor));
+        var bootstrap = FrontierBootstrapper.create(world, 71L);
+        var profile = HumanPopulation.initialProfile(bootstrap, bootstrap.settlements().getFirst().residents().getFirst(), 0);
+        var actor = profile.id();
         var owner = new CanonicalOwnerId(world, CanonicalOwnerId.Kind.ACTOR_EXECUTION, actor);
         var physical = new CanonicalOwnerId(world, CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, actor);
-        var security = new CanonicalOwnerId(world, CanonicalOwnerId.Kind.SETTLEMENT_SECURITY,
-                state.humanPopulation().resident(actor).settlementId());
+        var initialBody = new ActorBodyOwnerState(new ActorBodyState(physical,
+                ActorLocation.standingOn(SurfaceAnchor.at(0, 64, 0), ActorKind.RESIDENT,
+                        io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
+        var published = presentBody(initialBody, 1);
+        var security = new CanonicalOwnerId(world, CanonicalOwnerId.Kind.SETTLEMENT_SECURITY, profile.settlementId());
         var combat = new CanonicalOwnerId(world, CanonicalOwnerId.Kind.COMBAT, actor);
         var authority = ResidentAuthorityState.vacant(owner, java.util.Map.of(security, java.util.Set.of(ActorActivityKind.GUARD),
                 combat, java.util.Set.of(ActorActivityKind.SAFETY)));
@@ -34,76 +134,16 @@ class FrontierV3ActorActuationTest {
                 0, Optional.empty(), new ResidentAuthorityChange.Activity(ActorActivityKind.GUARD,
                         new io.farfrontier.palemirror.frontier.v3.api.SubjectId("duty:owned-test"),
                         ActorActivityCapability.Interruption.RETAIN_CONTINUATION), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
-        authority = authority.opened(request).completed();
-        var execution = authority.current().orElseThrow().execution();
-        var declaration = FrontierV3ActorCarrierComposition.fromCanonical(state, actor, ActorKind.RESIDENT,
-                FrontierV3ActorCarrierComposition.Owner.ACTOR_BODY, ActorBodyId.entityId(world, actor),
-                FrontierV3ActorCarrierComposition.Representation.LIVE_BODY, 0, body.physicalEpoch());
-        // Only the legacy navigation policy is reused; the actuator's permission
-        // source below contains no WorldState or legacy activity authority.
-        var policy = new FrontierV3WorldActuationSource(execution, () -> Optional.empty()).read(state).orElseThrow().navigation();
-        var facts = ActorActuationFacts.owned(physical, location, Optional.of(binding), authority);
-        var current = new AtomicReference<>(Optional.of(new FrontierV3ActorActuation.Read(facts, policy)));
-        var captured = new FrontierV3ActorActuation(new ActorActuationId(body, execution), current::get);
-        assertTrue(captured.current(declaration));
-        var interrupt = new ResidentAuthorityChange.Acquire(owner, new OwnerOperationId(combat, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1),
-                authority.generation(), Optional.of(execution), new ResidentAuthorityChange.Activity(ActorActivityKind.SAFETY, actor,
-                        ActorActivityCapability.Interruption.TERMINAL_ONLY), ResidentAuthorityChange.Admission.SUSPEND, Optional.empty());
-        var pending = authority.opened(interrupt);
-        current.set(Optional.of(new FrontierV3ActorActuation.Read(ActorActuationFacts.owned(physical, location, Optional.of(binding), pending), policy)));
-        assertFalse(captured.current(declaration), "a running body cannot authorize the old activity while its handoff is pending");
-        var dead = authority.died(new ResidentDeathNotice(owner, physical, 1, body));
-        current.set(Optional.of(new FrontierV3ActorActuation.Read(ActorActuationFacts.owned(physical, location, Optional.of(binding), dead), policy)));
-        assertFalse(captured.current(declaration), "an activity revocation fences even a delayed physical life projection");
-        current.set(Optional.of(new FrontierV3ActorActuation.Read(ActorActuationFacts.owned(physical,
-                location.deadAt(location.body()), Optional.of(binding), authority), policy)));
-        assertFalse(captured.current(declaration), "physical death fences even a delayed activity projection");
-        var replacement = FencedRecoveryBinding.prepared(binding.bindingId(), FencedRecoveryAsset.BODY, actor, 0, body.physicalEpoch() + 1, true);
-        var nextBinding = FencedRecoveryState.empty().prepare(replacement).running(replacement.bindingId(), replacement.authorityEpoch())
-                .current().get(replacement.bindingId());
-        current.set(Optional.of(new FrontierV3ActorActuation.Read(ActorActuationFacts.owned(physical, location, Optional.of(nextBinding), authority), policy)));
-        assertFalse(captured.current(declaration), "same activity cannot bless another body incarnation");
-        var nextBody = new ActorBodyId(actor, replacement.authorityEpoch());
-        var replacementPermit = new FrontierV3ActorActuation(new ActorActuationId(nextBody, execution), current::get);
-        var replacementDeclaration = declaration.liveBody(declaration.owner(), 0, nextBody.physicalEpoch());
-        assertTrue(replacementPermit.current(replacementDeclaration));
-        var foreignWorld = new CanonicalOwnerId(new WorldId("frontier:foreign-actuator"), CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, actor);
-        var active = authority;
-        assertThrows(IllegalArgumentException.class, () -> ActorActuationFacts.owned(foreignWorld, location, Optional.of(binding), active));
-        current.set(Optional.empty());
-        assertFalse(replacementPermit.current(replacementDeclaration), "an unavailable owner cannot be replaced by a retained cached permission");
+        authority = authority.withInitialProfile(profile).opened(request).completed();
+        return new OwnedActor(authority, published);
     }
 
-    @Test void activityOwnerRetainsOnlyItsExactCurrentGoalWithoutRenewingBodyAuthority() {
-        var configuration = FrontierV3FixtureCatalog.resourceSiteHarvestConfiguration(
-                new WorldId("frontier:owner-retained-goal"), 421L);
-        var state = configuration.initialState();
-        var site = new io.farfrontier.palemirror.frontier.v3.api.SubjectId("site:1-wheat-field");
-        var job = state.resourceSites().site(site).harvestJobs().values().stream()
-                .reduce(HarvestFixtureOwners::rejectMultiple).orElseThrow();
-        state = ModeledActorBodyFacts.present(state, job.workerId());
-        var execution = state.actorExecutions().actors().get(job.workerId()).current().orElseThrow();
-        var source = new AtomicReference<>(Optional.of(state));
-        var permission = new FrontierV3ActorActuation(new ActorActuationId(
-                ActorBodyAuthority.current(state, job.workerId()), execution), FrontierV3ActorActuation.fromWorld(execution, source::get));
-        var original = ResourceSiteHarvestGoal.current(state, job).movementOrder();
-        assertTrue(permission.currentActivityGoal(original));
-        var cycle = state.resourceSites().cycle(site);
-        int next = (job.progress().nextCropSlotIndex() + 1) % cycle.layout().cells().size();
-        var changed = state.withResourceSites(state.resourceSites().replace(
-                state.resourceSites().site(site).retargetHarvestCell(job, next, cycle)));
-        source.set(Optional.of(changed));
-        var following = changed.resourceSites().site(site).harvestJob(job.id()).orElseThrow();
-        assertFalse(permission.currentActivityGoal(original), "same execution cannot retain yesterday's cell");
-        var followingOrder = ResourceSiteHarvestGoal.current(changed, following).movementOrder();
-        assertTrue(permission.currentActivityGoal(followingOrder));
-        var position = changed.resourceSite(site).cropSlots().getFirst();
-        var conflict = new ResourceSiteConflictObserved(site, position, ResourceSiteDiagnosticProducer.ORDINARY_OBSERVATION_MISMATCH);
-        var blocked = io.farfrontier.palemirror.frontier.v3.process.ResourceSiteProcess.reduceConflict(changed, site, conflict, 0L);
-        source.set(Optional.of(blocked));
-        assertFalse(permission.currentActivityGoal(followingOrder), "a retained causal job is not continuing motion permission");
-        source.set(Optional.empty());
-        assertFalse(permission.currentActivityGoal(original));
+    private static ActorBodyOwnerState presentBody(ActorBodyOwnerState state, long epoch) {
+        var owner = state.body().owner(); var id = new ActorBodyId(owner.subject(), epoch); var bounds = new WorldBounds(-10, -10, 20, 20);
+        state = state.apply(new ActorBodyOwnerEvent(owner, UUID.randomUUID(), state.sequence(), new ActorBodyOwnerEvent.Prepared(id)), bounds);
+        var at = state.body().location();
+        return state.apply(new ActorBodyOwnerEvent(owner, UUID.randomUUID(), state.sequence(), new ActorBodyOwnerEvent.Observed(
+                new ActorBodyPresent(id, at.body(), at.condition().health(), at.body(), at.condition().health(), Optional.empty(), Optional.empty()))), bounds);
     }
 
     @Test void canonicalOrIncompleteBodyMetadataCannotUseUnversionedNavigationBeforeItsFirstCapturedCommand() {
@@ -163,101 +203,4 @@ class FrontierV3ActorActuationTest {
                 null, null, null, null, null, null, true));
     }
 
-    @Test void retainedCommandCannotAcquireSuccessorExecutionOrNewBodyEpochAtTheDeferredTick() {
-        var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:actuation-fence"), 71L));
-        var actor = state.humanPopulation().residents().keySet().stream().sorted().findFirst().orElseThrow();
-        var execution = state.actorExecutions().next(actor, ActorActivityKind.PRESENCE, actor);
-        state = ActorExecutionComposition.LIFECYCLE.prepareVacant(state, execution)
-                .commit(state, FrontierWorldStateUpdate.begin());
-        state = ActorBodyAuthority.demand(state, actor);
-        var body = ActorBodyAuthority.current(state, actor);
-        state = ActorBodyAuthority.running(state, body);
-        var source = new AtomicReference<>(Optional.of(state));
-        var declaration = FrontierV3ActorCarrierComposition.fromCanonical(state, actor, ActorKind.RESIDENT,
-                FrontierV3ActorCarrierComposition.Owner.ACTOR_BODY,
-                ActorBodyId.entityId(state.bootstrap().worldId(), actor),
-                FrontierV3ActorCarrierComposition.Representation.LIVE_BODY, 0L, body.physicalEpoch());
-        var old = new FrontierV3ActorActuation(new ActorActuationId(body, execution), FrontierV3ActorActuation.fromWorld(execution, source::get));
-        assertTrue(old.current(declaration));
-        var successor = state.actorExecutions().next(actor, ActorActivityKind.PRESENCE, actor);
-        state = ActorExecutionComposition.LIFECYCLE.prepareBegin(state, successor, 1L)
-                .commit(state, FrontierWorldStateUpdate.begin());
-        source.set(Optional.of(state));
-        var next = new FrontierV3ActorActuation(new ActorActuationId(body, successor), FrontierV3ActorActuation.fromWorld(successor, source::get));
-        assertFalse(old.current(declaration), "cached path/STOP cannot be blessed by a fresh current-execution lookup");
-        assertTrue(next.current(declaration), "activity replacement preserves the same physical incarnation");
-        var codec = new FrontierWorldStateCodec();
-        source.set(Optional.of(codec.decode(codec.encode(state))));
-        assertFalse(old.current(declaration));
-        assertTrue(next.current(declaration));
-        state = ActorBodyAuthority.released(state, body);
-        source.set(Optional.of(state));
-        assertFalse(next.current(declaration), "unloaded representation cannot retain actuator permission");
-        state = ActorBodyAuthority.demand(state, actor);
-        var replacement = ActorBodyAuthority.current(state, actor);
-        state = ActorBodyAuthority.running(state, replacement);
-        source.set(Optional.of(state));
-        assertFalse(next.current(declaration), "same UUID at a new body epoch is not yesterday's actuator");
-        source.set(Optional.empty());
-        assertFalse(next.current(declaration), "stopped or quarantined runtime grants no motion");
-    }
-
-    @Test void retainedMovementAuthorityRejectsReplacedGoalAndRemovalWithoutReauthorizingTheBody() {
-        var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:retained-motion"), 71L));
-        var actor = state.humanPopulation().residents().keySet().stream().sorted().findFirst().orElseThrow();
-        var execution = state.actorExecutions().next(actor, ActorActivityKind.PRESENCE, actor);
-        state = ActorExecutionComposition.LIFECYCLE.prepareVacant(state, execution).commit(state, FrontierWorldStateUpdate.begin());
-        state = ActorBodyAuthority.demand(state, actor);
-        var body = ActorBodyAuthority.current(state, actor);
-        state = ActorBodyAuthority.running(state, body);
-        var owner = state.humanPopulation().residents().get(actor).settlementId();
-        var container = state.inventory().containers().values().stream()
-                .filter(value -> value.ownerId().equals(owner) && value.storage().isPresent()).findFirst().orElseThrow();
-        var point = ServiceBoundaryComposition.declaration(state, container.id()).identity();
-        var order = new io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder(actor, actor, 0, 1,
-                java.util.List.of(state.actorLocations().get(actor).supportingSurface()), TraversalCapability.PEDESTRIAN,
-                io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.EXACT_STATION);
-        var movement = new io.farfrontier.palemirror.frontier.v3.model.navigation.ActorMovement(order, 0,
-                new io.farfrontier.palemirror.frontier.v3.model.navigation.ActorMovementContext.ResourceAccessExit(point, actor), execution);
-        var source = new AtomicReference<>(Optional.of(state));
-        var permit = new FrontierV3ActorActuation(new ActorActuationId(body, execution), FrontierV3ActorActuation.fromWorld(execution, source::get));
-        assertFalse(permit.currentMovement(order));
-        state = state.withChanges(FrontierWorldStateUpdate.begin().actorMovements(java.util.Map.of(actor, movement)));
-        source.set(Optional.of(state));
-        assertTrue(permit.currentMovement(order));
-        var replacement = new io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder(actor, actor, 0, 2,
-                order.legalStations(), order.capability(), order.arrivalPolicy());
-        source.set(Optional.of(state.withChanges(FrontierWorldStateUpdate.begin().actorMovements(java.util.Map.of(actor,
-                new io.farfrontier.palemirror.frontier.v3.model.navigation.ActorMovement(replacement, 1, movement.context(), execution))))));
-        assertFalse(permit.currentMovement(order), "same owner, actor and target do not preserve a superseded order");
-        assertTrue(permit.currentMovement(replacement));
-        source.set(Optional.of(state.withChanges(FrontierWorldStateUpdate.begin().actorMovements(java.util.Map.of()))));
-        assertFalse(permit.currentMovement(order), "retirement revokes motion immediately without an elapsed-time timeout");
-        source.set(Optional.empty());
-        assertFalse(permit.currentMovement(order));
-    }
-
-    @Test void bodyDeclarationCannotSubstituteUuidKindRepresentationOrEpochForExactAuthority() {
-        var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:actuation-tuple"), 71L));
-        var actor = state.humanPopulation().residents().keySet().stream().sorted().findFirst().orElseThrow();
-        var execution = state.actorExecutions().next(actor, ActorActivityKind.PRESENCE, actor);
-        state = ActorExecutionComposition.LIFECYCLE.prepareVacant(state, execution)
-                .commit(state, FrontierWorldStateUpdate.begin());
-        state = ActorBodyAuthority.demand(state, actor);
-        var body = ActorBodyAuthority.current(state, actor);
-        state = ActorBodyAuthority.running(state, body);
-        var source = new AtomicReference<>(Optional.of(state));
-        var permit = new FrontierV3ActorActuation(new ActorActuationId(body, execution), FrontierV3ActorActuation.fromWorld(execution, source::get));
-        var valid = FrontierV3ActorCarrierComposition.fromCanonical(state, actor, ActorKind.RESIDENT,
-                FrontierV3ActorCarrierComposition.Owner.ACTOR_BODY,
-                ActorBodyId.entityId(state.bootstrap().worldId(), actor),
-                FrontierV3ActorCarrierComposition.Representation.LIVE_BODY, 0L, body.physicalEpoch());
-        assertTrue(permit.current(valid));
-        assertFalse(permit.current(valid.inactiveCarrier()));
-        assertFalse(permit.current(new FrontierV3ActorCarrierComposition.Declaration(actor, ActorKind.BIOFORM,
-                valid.owner(), valid.entityId(), valid.representation(), valid.authorityRevision(), valid.epoch())));
-        assertFalse(permit.current(new FrontierV3ActorCarrierComposition.Declaration(actor, valid.kind(),
-                valid.owner(), new UUID(0L, 1L), valid.representation(), valid.authorityRevision(), valid.epoch())));
-        assertFalse(permit.current(valid.liveBody(valid.owner(), valid.authorityRevision(), valid.epoch() + 1L)));
-    }
 }

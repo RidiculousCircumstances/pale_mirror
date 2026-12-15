@@ -9,6 +9,8 @@ import io.farfrontier.palemirror.frontier.v3.persistence.*;
 import java.util.*;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Business races and recovery boundaries. Native delivery and physical pickup require their own evidence. */
@@ -46,7 +48,8 @@ class GuardRecruitmentProtocolTest {
         assertFalse(GUARD_RULES.admits(disabled, POLICY.tools(), offer(1, 0, 0)));
         assertThrows(IllegalArgumentException.class, () -> disabled.opened(offer(1, 0, 0)));
     }
-    @Test void medicalHandoffClosesOldStockBeforeResumingTheSameArmedDuty() {
+    @ParameterizedTest @ValueSource(booleans = {false, true})
+    void medicalHandoffKeepsItsExactLoanThroughResumeOrDeath(boolean diesDuringCare) {
         var stockOwner = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.RESOURCE_CUSTODY, HOME);
         var clinic = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.CLINICAL, HOME);
         var base = offer(1, 0, 0);
@@ -87,6 +90,26 @@ class GuardRecruitmentProtocolTest {
         authority = authority.checkpointed(new ResidentAuthorityChange.Checkpoint(care, ResidentAuthorityChange.Party.ACTIVITY, SECURITY))
                 .checkpointed(new ResidentAuthorityChange.Checkpoint(care, ResidentAuthorityChange.Party.PHYSICAL,
                         new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, PERSON))).completed();
+        if (diesDuringCare) {
+            var physical = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, PERSON);
+            var death = new ActorBodyDied(new ActorBodyId(PERSON, 1), new BodyPosition(1, 74, 0), FixedScalar.whole(20),
+                    Optional.empty(), authority.current().map(ResidentAuthorityState.Grant::execution), "test:clinical-interruption-death");
+            var notice = new ResidentDeathNotice(RESIDENT, physical, 3, death.body());
+            authority = ResidentAuthorityCodec.snapshot(ResidentAuthorityCodec.snapshot(authority.died(notice)));
+            var drop = new EquipmentDeath.Prepared(EQUIPMENT, new OwnerOperationId(physical, OwnerOperationId.Kind.EQUIPMENT_DEATH_PREPARE, 1),
+                    weapon.revision(), weapon.item(), pending.reserve().operation(), death, UUID.randomUUID(), 1, UUID.randomUUID(), 1, death.expectedBody());
+            assertTrue(ITEM_RULES.admits(weapon, drop), "a clinical interruption cannot strand the original guard's borrowed weapon");
+            weapon = weapon.apply(drop);
+            var outcome = new EquipmentDeath.Observed(drop, new OwnerOperationId(physical, OwnerOperationId.Kind.EQUIPMENT_DEATH_OUTCOME, 2), UUID.randomUUID(), "a".repeat(64));
+            var closedDeath = new EquipmentDeath.Closed(outcome, new OwnerOperationId(physical, OwnerOperationId.Kind.EQUIPMENT_DEATH_CLOSED, 2));
+            weapon = ExactEquipmentCodec.snapshot(ExactEquipmentCodec.snapshot(weapon.apply(outcome).apply(closedDeath)));
+            assertEquals(ActorActivityKind.CLINICAL_CARE, weapon.death().lastClosed().orElseThrow().observed().request().death().expectedExecution().orElseThrow().activityKind());
+            var retired = GuardRecruitmentCodec.event(GuardRecruitmentCodec.event(new GuardRecruitmentEvent.Died(base.duty(), authority.death().orElseThrow(), closedDeath))).apply(home);
+            assertFalse(retired.appointments().containsKey(base.duty()));
+            assertEquals(new InventoryCustody.WorldCarrier(drop.carrier()), weapon.item().custody());
+            assertEquals(crossbow.condition(), weapon.item().condition());
+            return;
+        }
         authority = authority.opened(release).checkpointed(new ResidentAuthorityChange.Checkpoint(release, ResidentAuthorityChange.Party.ACTIVITY, clinic))
                 .checkpointed(new ResidentAuthorityChange.Checkpoint(release, ResidentAuthorityChange.Party.PHYSICAL,
                         new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, PERSON))).completed();

@@ -26,14 +26,12 @@ public final class EquipmentDeath {
                 throw new IllegalArgumentException("equipment death lost its declared resource, borrower, fatality or native endpoints");
         }
         public ExactItemStack successor() { return expectedItem.withCustody(new InventoryCustody.WorldCarrier(carrier)); }
+        /** A retained loan survives an interruption; the fatality records the actual current activity. */
         public boolean matches(ExactEquipmentState state) {
             return !state.retired() && !state.groundLoss().active() && state.containerMove().pending().isEmpty() && state.owner().equals(target) && state.item().equals(expectedItem) && state.revision() == expectedRevision
                     && state.transfer().isEmpty() && !state.combatPending() && state.death().pending().isEmpty()
                     && state.reservation().filter(loan -> loan.operation().equals(reservation)
-                        && loan.activity().target().subject().equals(death.body().actorId())
-                        && death.expectedExecution().filter(execution -> execution.actorId().equals(loan.activity().target().subject())
-                            && execution.activityKind() == loan.activity().activity().kind()
-                            && execution.activityOwnerId().equals(loan.activity().activity().owner())).isPresent()).isPresent();
+                        && loan.activity().target().subject().equals(death.body().actorId())).isPresent();
         }
     }
     /** Only a positive saved native drop receipt can move canonical custody. */

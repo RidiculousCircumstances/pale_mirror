@@ -103,46 +103,67 @@ final class FrontierV3ResidentDeathResources implements FrontierV3ResidentBodies
         if (person.bodyView().map(value -> value.state().body().location().condition().status() == ActorLifeStatus.DEAD).orElse(false)
                 && person.authorityView().flatMap(value -> value.state().death()).filter(value -> value.body().equals(death.body())).isPresent()) {
             if (!disposals.computeIfAbsent(owner, ignored -> new FrontierV3OwnedEquipmentDeath(resource, system, ()->actorReady.accept(death.body().actorId()))).advance(level, death, fatality)) return false;
-            var closed = resource.state().orElseThrow().death().lastClosed().orElseThrow();
-            var home = addresses.homes().get(closed.observed().request().reservation().producer().subject());
-            if (home == null || !home.owner().equals(closed.observed().request().reservation().producer()) || home.view().isEmpty()) return false;
-            var duty = death.expectedExecution().orElseThrow().activityOwnerId();
-            if (!home.view().orElseThrow().state().appointments().containsKey(duty)) {
-                disposals.remove(owner); retirements.remove(owner); return true;
-            }
-            var pending = retirements.get(owner);
-            if (pending != null) {
-                if (!pending.isDone()) return false;
-                retirements.remove(owner);
-                try {
-                    var reply = pending.join();
-                    if (reply.status() == io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentSettlementSecurity.Status.REFUSED)
-                        throw new IllegalStateException("security refused its released dead guard");
-                    home.published(new io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentSettlementSecurity.Projection(reply.state().revision(), reply.state()));
-                    var current=home.view().orElseThrow().state().appointments().get(duty);
-                    boolean retired = current==null;
-                    if (retired) disposals.remove(owner);
-                    else if(current.stock().filter(stock->!stock.closed()).isEmpty())
-                        actorReady.accept(death.body().actorId()); // Known next step, not an outstanding peer wait.
-                    return retired;
-                } catch (java.util.concurrent.CompletionException unavailable) { actorReady.accept(death.body().actorId());return false; }
-            }
-            var notice = person.authorityView().orElseThrow().state().death().orElseThrow();
-            var event = new GuardRecruitmentEvent.Died(duty, notice, closed);
-            var future = org.apache.pekko.actor.typed.javadsl.AskPattern.<io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentSettlementSecurity.Command,
-                    io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentSettlementSecurity.Receipt>ask(home.actor(),
-                        reply -> new io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentSettlementSecurity.RetireDead(event, reply),
-                        java.time.Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
-            retirements.put(owner, future); future.whenComplete((ignored, error) -> actorReady.accept(death.body().actorId())); return false;
+            return settleClosedEquipment(resource.state().orElseThrow(), death, fatality.ticket(),
+                    person.authorityView().orElseThrow().state().death().orElseThrow());
         }
         return false;
-    }    private boolean storedDeath(ServerLevel level, FrontierV3ResidentOwners.ResidentHandle person,
+    }
+    /** A closed item disposal is common to every borrower. Only security owns a guard retirement. */
+    boolean settleClosedEquipment(ExactEquipmentState item, ActorBodyDied death, UUID fatalityTicket, ResidentDeathNotice notice) {
+        var closed = item.death().lastClosed().filter(value -> value.target().equals(item.owner())
+                && value.observed().request().death().equals(death)
+                && value.observed().request().fatalityTicket().equals(fatalityTicket)).orElse(null);
+        if (closed == null || !notice.body().equals(death.body()) || !notice.target().world().equals(item.owner().world())) return false;
+        var owner = item.owner();
+        if (closed.observed().request().reservation().producer().kind() != CanonicalOwnerId.Kind.SETTLEMENT_SECURITY) {
+            disposals.remove(owner); retirements.remove(owner); return true;
+        }
+        var addresses = bindings.get(); if (addresses == null) return false;
+        var home = addresses.homes().get(closed.observed().request().reservation().producer().subject());
+        if (home == null || !home.owner().equals(closed.observed().request().reservation().producer()) || home.view().isEmpty()) return false;
+        var appointment = home.view().orElseThrow().state().appointments().values().stream()
+                .filter(value -> value.equipmentOwner().equals(owner) && value.reservation().equals(closed.observed().request().reservation())
+                        && value.duty().execution().actorId().equals(death.body().actorId())).findFirst().orElse(null);
+        if (appointment == null) {
+            disposals.remove(owner); retirements.remove(owner); return true;
+        }
+        var duty = appointment.duty().id();
+        var pending = retirements.get(owner);
+        if (pending != null) {
+            if (!pending.isDone()) return false;
+            retirements.remove(owner);
+            try {
+                var reply = pending.join();
+                if (reply.status() == io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentSettlementSecurity.Status.REFUSED)
+                    throw new IllegalStateException("security refused its released dead guard");
+                home.published(new io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentSettlementSecurity.Projection(reply.state().revision(), reply.state()));
+                var current=home.view().orElseThrow().state().appointments().get(duty);
+                boolean retired = current==null;
+                if (retired) disposals.remove(owner);
+                else if(current.stock().filter(stock->!stock.closed()).isEmpty())
+                    actorReady.accept(death.body().actorId()); // Known next step, not an outstanding peer wait.
+                return retired;
+            } catch (java.util.concurrent.CompletionException unavailable) { actorReady.accept(death.body().actorId());return false; }
+        }
+        var event = new GuardRecruitmentEvent.Died(duty, notice, closed);
+        var future = org.apache.pekko.actor.typed.javadsl.AskPattern.<io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentSettlementSecurity.Command,
+                io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentSettlementSecurity.Receipt>ask(home.actor(),
+                    reply -> new io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentSettlementSecurity.RetireDead(event, reply),
+                    java.time.Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
+        retirements.put(owner, future); future.whenComplete((ignored, error) -> actorReady.accept(death.body().actorId())); return false;
+    }
+    private boolean storedDeath(ServerLevel level, FrontierV3ResidentOwners.ResidentHandle person,
             FrontierV3SecurityOwners.EquipmentHandle resource, ActorBodyDied death) {
         var notice = person.authorityView().flatMap(value -> value.state().death()).filter(value -> value.body().equals(death.body())).orElse(null);
         if (notice == null) return false;
+        var item = resource.state().orElseThrow();
+        if (item.reservation().filter(loan -> loan.operation().producer().kind() != CanonicalOwnerId.Kind.SETTLEMENT_SECURITY).isPresent()) return true;
         var home = bindings.get().homes().get(person.declaration().settlementId()); if (home == null || home.view().isEmpty()) return false;
-        var duty = death.expectedExecution().orElseThrow().activityOwnerId(); var appointment = home.view().orElseThrow().state().appointments().get(duty);
+        var appointment = home.view().orElseThrow().state().appointments().values().stream()
+                .filter(value -> value.equipmentOwner().equals(resource.owner) && value.duty().execution().actorId().equals(death.body().actorId()))
+                .findFirst().orElse(null);
         if (appointment == null) { retirements.remove(resource.owner); return true; }
+        var duty = appointment.duty().id();
         if (appointment.equipmentTransfer().isPresent()) return false;
         var pending = retirements.get(resource.owner);
         if (pending != null) {
