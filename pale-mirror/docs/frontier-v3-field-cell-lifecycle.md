@@ -256,8 +256,18 @@ R192 implementation/acceptance status is maintained in CONTINUITY.
     `ResourceFieldLayout.revise` exists. A real layout-change transition must
     retain the accepted revision/retirement chain and become the sole geometry
     authority before field expansion is claimed.
-12. Historically, bread production selected one wheat lot of at least 64 units
-    and retained only that lot ID. The active production path now calls
+12. Historical aggregate production cutover (the `ProductionJob` /
+    `ProductionInputHold` lineage below): these retained revisions are evidence
+    about that implementation, not the current independent station owner.
+    The active physical recipe boundary is `FrontierV3StationStockOperation`,
+    dispatched by `FrontierV3OwnedStockNativeEffects`; confirmed flow events are
+    exported by `FrontierV3ObservatoryEvents`. Neither path uses the retired
+    `FungibleProductionLayout` or aggregate `FrontierV3EconomyFacts` helper.
+    The provenance and exact-allocation obligations remain with current station
+    and stock owners; historical codec numbers below do not assign a current schema.
+
+    Historically, bread production selected one wheat lot of at least 64 units
+    and retained only that lot ID. That aggregate implementation called
     `FungibleResourceCustodySupport.selectAtContainer` and pins an exact
     multi-lot allocation in one claim, job and input hold. Thus two co-located
     32-unit lots can supply one 64-unit recipe; a lone 63-unit harvest correctly

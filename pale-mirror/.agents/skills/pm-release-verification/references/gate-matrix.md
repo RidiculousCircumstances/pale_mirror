@@ -5,16 +5,27 @@ not an automatic test plan. The executor selects checks using the
 [protocol](../../../../docs/engineering-agent-protocol.md) and reuses valid evidence.
 Historical stages or filenames do not independently select a campaign.
 
-| Affected boundary | Evidence to consider |
-| --- | --- |
-| Domain/state/recovery | Focused behavior and meaningful wrong/stale/recovery cases; reject incompatible schemas under the no-save-migration policy |
-| NeoForge runtime | Relevant native slice, packaged JAR; real stop/recovery when changed |
-| Visuals/genesis/NBT | Relevant build/GameTests or integration harness; actual compiled/settled structure evidence where claimed |
-| Rail/Create | Affected integration harness and real control run for the promised behavior |
-| Threat adapter | Exact-version adapter, provenance/health and missing-adapter behavior |
-| Client UI | Real client/image at relevant resolution; server revalidation of submitted actions |
-| Performance | Whole-path work and correctness; measured before/after for claimed gains, JFR for unresolved attribution |
-| Formal product release | Applicable promised outcomes, graphical/player-comprehension/co-op evidence at its declared scope |
+| Changed boundary / question | Routed check | When it is required / evidence boundary |
+| --- | --- | --- |
+| Documentation or governance only | `git diff --check`, affected links/config validator | Validate the changed contract; no simulation or server deployment solely for prose |
+| Pure Java logic, source-set ownership, state/recovery | `./gradlew :<owning-module>:test --tests '<affected-class>'` | Preserve meaningful wrong/stale/recovery cases; compile all actual consumers after source moves |
+| Shared architecture / integration milestone | `./gradlew guardrails check` | Applicable broad integration check, not after every local edit; existing failures stay visible |
+| Main runtime artifact | `:pale-mirror-neoforge:jar :pale-mirror-neoforge:verifyPackagedJar` plus affected native slice | Package identity and actual runtime boundary; stop/recovery where changed |
+| Visuals, authored genesis or NBT | `:pale-mirror-visuals:test --tests '<affected-class>'`, `:pale-mirror-visuals:jar :pale-mirror-visuals:verifyVisualsJar`; relevant GameTest/harness | Compare authored output/order; use actual materialization evidence for a materialization claim; main/API and Visuals are delivered as a verified pair |
+| Native pilot / operational JavaScript | `node --test tools/frontier-v3-test-pilot/test/<affected>.test.mjs` | Pure transport/receipt/process tests first; actual native scenario only for the unresolved native premise |
+| Annual or scale behavior | `:pale-mirror-frontier:frontierV3AnnualAudit` / `:pale-mirror-frontier:frontierV3ScaleAudit` | Explicit `annual-audit` / `scale-audit` suites, excluded from ordinary frontier `test`; use for a specific long-horizon/pressure question |
+| Visual/model authoring toolchain | `./gradlew verifyVisualTooling` or the affected tool test | Separate experiments/tools route; not an ordinary Java/check dependency |
+| Rail/Create or threat integration | Affected integration/native scenario with the exact adapter/version | Actual control/health/provenance behavior and missing-adapter refusal where relevant |
+| Client UI / physical visual claim | Real client and inspected fresh image at the claimed scope | Server revalidation of user actions; component-only success does not prove rendering or comprehension |
+| Performance | Whole-path correctness and measured before/after; JFR for unresolved attribution | Same inputs/conditions; neither pure unit success nor an endpoint alone establishes a gain |
+| Formal product promotion | Applicable release criteria and exact-candidate evidence | Includes declared graphical/player/co-op outcomes; diagnostic deployment is a narrower claim |
+
+The main module graph is the seven projects explicitly included by `settings.gradle`.
+Builds under `tools/vibecraft/client-mod` and explicit tool init scripts remain
+separate entry points. Gradle executes a shared task dependency once per graph:
+a repeated `dependsOn` edge alone is not duplicated verification. Validator unit
+tests and validation of the actual repository use different inputs and are both
+retained. Module `check` keeps its packaging and architecture obligations.
 
 ## Private image-to-3D reference acceptance
 

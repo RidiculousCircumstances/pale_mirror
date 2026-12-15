@@ -63,7 +63,11 @@ Implementation is wired through the existing extraction event and effect path.
 Prior stock-demand work and all inherited WIP are preserved. The new general
 `ExcavationTerraces` Strategy owns geometric ordering and bench/depth policy;
 `ExtractionAreaPlanning` supplies exact site knowledge and admits the existing
-versioned event. `ExtractionTerraceView` is read-only diagnostic evidence.
+versioned event. `ExtractionTerraceView` was a read-only diagnostic in this historical aggregate
+implementation. It had no current production consumer and was retired during
+the architecture audit; current mining belongs to independent mining/stock owners.
+The retained kernel experiment below is evidence for that revision, not native
+acceptance of the current owner composition.
 
 Focused policy, connected preparation and recovery checks PASS. The real
 canonical engine mined the original64 sources and additional preparation,

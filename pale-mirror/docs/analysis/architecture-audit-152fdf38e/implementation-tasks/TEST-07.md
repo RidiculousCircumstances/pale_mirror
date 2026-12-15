@@ -28,3 +28,11 @@
 
 Evidence: build/architecture-audit/wave7-{base,candidate}-graybox.xml,
 wave7-graybox-baseline-comparison.json. No new failing case in stage7.
+
+## Решение этапа8
+
+Завершено80ddd8548 и развёрнуто. Разбор всех11старых падений, причины удалений,
+реальный infirmary grade fix и перенос многолотного обязательства на текущего
+владельца производства: [отчёт](../handoff/wave8-maintenance-20261215.md).
+10актуальных Graybox cases PASS;сводка477PASS/1configuredSKIP не является
+полностью зелёным suite или native player acceptance.

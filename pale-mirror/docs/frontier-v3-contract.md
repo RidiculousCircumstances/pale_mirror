@@ -627,7 +627,7 @@ through the lifecycle.
   canonical `BodyPosition` (the mob's feet-air cell) for every member.
   Current transport missions and formations retain `SurfaceAnchor` rendezvous
   and journey stations; resource owners retain exact cargo custody. The retired
-  cart-specific `TransportAnchor` wrapper is not a second placement authority.
+  cart-specific wrappers do not establish a second placement authority.
   A support surface is not a body position: the single explicit support-to-body
   conversion happens at admission, and materialization verifies the same
   two-cell-clear column rather than reinterpreting or offsetting either datum.
