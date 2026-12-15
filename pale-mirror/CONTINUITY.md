@@ -65,55 +65,34 @@ Source checkpoints (details and per-method replacements in journal):
 
 ## Current state and next work
 
-Source HEAD88905bd2b clean.37/103fully failing classes disposition complete.
-7f50124c4 completed related63:60DELETE/1MERGE/1KEEP/1FIX_PRODUCT.11files removed,
-net−60methods;testJava−3295lines/production+10,total−3285. Detailed decisions in
-station-related-review.tsv/station-input-loss.md. Input-loss guard cancels only
-untransformed lost pinned material before fuel/work; pending/transformed first.
-Repair drains fence→own reservation→activity release while maintenance metadata
-retained; no tool move/repair. New6real withdrawal cases and2complete repair cases.
-RED6failure before fix→76PASS;final62PASS/0SKIP incl actual source INPUT+FUEL
-handoff omission negatives/atomic codec COLD publication and kept finite geology.
-Consumer/pilot compilation, both JAR/architecture/contract/isolationPASS.
-Delivered7f verified same world: Java704950,process4b5d7ba6-c44c-412f-9d47-a84b43006e58,
-REGISTERED92644,330/330residents12/12security,0conflicts/failures,COLD/nativeBodies0.
-Native stop saved all dimensions, checkpoint/quiesced93106,pending0,inactive/PID0.
-During stop observed uncaught CancellationException preparation runtime epoch closed:
-ResidentEnvironment closed calculations before navigation readiness producers.
-88905bd2b reverses that shutdown order (pump/planner/workers first), no suppression.
-Existing meaningful pump/late completion and calculations suites11PASS/0SKIP.
-Shutdown88905 packaged/published/installed using t5-shutdown-deliver.py; same-world
-first verification too early: Minecraft Done then runtime_unavailable, main agent
-mistakenly sent stop5sec after Done before V3 registration. World saved; no runtime
-acceptance claimed. Original log t5-shutdown-early-stop.log. Re-launched same
-installed artifacts/hooks without republishing: systemd-run completed; verifier session20882 actively waiting up to60s for registration; retry epoch t5-shutdown-retry-start-epoch, log
- t5-shutdown-retry-start.log. NOW wait for actual PMV3_PERSISTENT_WORLD_REGISTERED
-before verifier/RCON stop. Use deploy verifier --wait-seconds60 in yielded exec;
-read own actual Java PID/cwd/exe after registration, capture status, then native
-stop and saved/quiesced/exit proof plus absence of previous late cancellation.
-Packaging/source retirement852classes23jars verified with new embedded sourceTree
-e26a6ab02dd71f6c0ef102997d1b32910edee822; artifact hashes t5-shutdown-artifact-proof.json.
-Source7f delivery proof t5-station-artifact-proof.json/t5-station-deploy-verify.log/
-t5-station-process.json/t5-station-runtime-verified.json; stop race captured
- t5-station-shutdown-tail.txt; shutdown tests t5-navigation-shutdown-order-results.
-Live handle20882 (actual deployment verifier); poll it before further actions. Server started; no tests/index active.
+Source HEADae1483414 clean. Shutdown88905 installed/registered verified via
+ t5-shutdown-retry-verify.log; actual Java747552/Temurin22/CWD verified,process
+111ac636-d138-484c-b04b-6d9c78183a8e,330/330residents12/12security,0conflicts.
+Native stop completed saved all dimensions/quiesced3944,pending0,unitinactive/PID0.
+No previous late callback exception in saved t5-shutdown-success-stop.log; existing
+pump/calculations11PASS. IMPORTANT: restored navigation checkpoint tick3538,
+0surveys/0overlays, unlike prior7f stop93106/1448/87308. Early firststop before
+registration was main agent error. Do not claim full navigation restoration.
+Investigate why native time/cache basis changed on retry, using retained logs and
+checkpoint hooks, without deleting/restoring data speculatively. Current checkpoint
+readImage deliberately exact-matches incarnation/bootstrap/tick; missing derived
+geometry resurvey is allowed, do not weaken guard. Runtime startup proof alone
+shows owners recovered, not navigation cache equivalence. No active test handles.
+Artifact proof t5-shutdown-artifact-proof.json; sourceTreee26a6ab02dd71f6c0ef102997d1b32910edee822.
 
-NEXT: package/deliver88905 shutdown correction through same pack workflow, preserving
-world/DB; perform normal stop and inspect no late callback failure. Then continue
-16remaining market/recipe methods,13DELETE/3MERGE; detailed pending plan at
-trade-policy-transfer-plan.md. Two current gaps must transfer before deleting3classes:
-GoodsParticipantFunding.immediateAlternative food versus inherited ingredient deadline;
-post-admission requote/codec must preserve committed agreement/funds/resources and
-settle old price in GroupTradeJourneyTest.consentedTwoParcelMissionRestoresBetweenOwnersAndClosesGoodsMoneyAndParticipants.
-Public market ACTIVE via OwnedTrade→TradeQuotePlanning→pricing/funding/policies→
-PersistentTrade/TradeOwnerState; do not delete shared helpers. Old integrated
-MarketPriceHistory absent from current chain, do not restore for obsolete tests.
-BakeryPartialBatchTest now contains only2shared fixture methods for those3classes;
-ProductionProcessFixture remains through them. Remove orphan helpers after transfers.
-Adviser /root/eco_independent_review currently read-only locating exact current
-insertion point/helper inputs for these two transfer gaps; pending final response.
-Do not restart audits. Full T4/T5/T6/T8/T9/T10 still incomplete; no full green claim.
-
+Trade16closure ae1483414:13DELETE/3MERGE;5files/net−739lines. Removed old
+GoodsMarketPolicy/ProductionStockDemand/BakeryRecipeRatio and now-orphaned
+BakeryPartialBatchTest/ProductionProcessFixture. Current public market preserved.
+New direct current GoodsParticipantView funding food versus inherited ingredient
+case; extended actual GroupTradeJourney with quote change only after finance hold,
+seller consent and nonempty source claims, codec retainsgroup/sales; final old-price
+settlement/money/resource checks preserved. Requote reached asserted.12PASS/0SKIP,
+postdeletion compilationPASS;source refs0forremovedfixtures. methods/progress/full
+class/additional journal updated; pending plan now implemented. Need commitgovernance.
+NEXT investigate navigation checkpoint time/cache discrepancy (source/hook proof),
+then continue remaining T4/T5/T6/T8/T9/T10. Full goal notcomplete. Previous37/103
+plus newly disposed classes count in fully-failing-progress.tsv authoritative.
+No advisers currently active; previous review mapping63/16 persisted in journal.
 Fresh AST inventory-e73fa77b1:4349JUnit/100mainGameTest/30pilot declarations,
 4570Java files,0parse errors. Parser widened by16non-test tool files; no change to
 annotation counts. Summary/raw ignored under build/test-cleanup-20261215/.
