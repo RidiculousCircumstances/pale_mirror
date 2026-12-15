@@ -17,63 +17,61 @@ obligations;no full-suite rewrite campaign. TEST-05/06 complete.
 
 ## Latest result
 
-Clean detached626369a8dc51120681ad02a8edb68d7865f94d3c committed.
-TR-01/TR-02/TR-03 completed, checked and deployed.
-Report handoff/trade-continuation-20261215.md.
-Removed unreachable TradeReview.Input.offer,offerCurrent and primary admission;
-OwnedTrade opens allnewjobs viaGroupTradeReview including one-person trips.
-TradeJob/TradeOwnerCodec/PersistentTrade transitions unchanged. Retained review
-tail exact;candidate-init helper expansion matches original modulo whitespace.
-Explicit Journey.admitted factory codec-restores only6continuation fixtures;
-default Journey stays unadmitted. Consent tests now one-person group with real
-lane consent/economic coverage. Withdrawn/reduced/expired/wrongseller negative;
-low indicativebid positive with exact funded consent. Old refunds/cargo/recovery
-and TransportPurchase connected completion preserved. Read-only reviewer no
-blocker.28current addon hashesmatch original audit and no TradeReview FQCN
-reference including nestedJAR/class/resources. No concrete externalcontract.
-7files104added/58deleted,net+46;production net−15;nofile/type deletion.
+Clean detachede72b3120d54c0198c30205a2d8d70574504cb404 committed.
+PUB-01/LOG-01 implemented;ACT-01 researched with justified RETAIN dispositions.
+Report handoff/publications-receiving-actuation-20261215.md.
+PUB two separate sameDirectory handlers use existing references;exact bodies
+match original callbacks except signature/return. Finance adopts before targeted
+party notifications;trade old/new consumption economies,native actors,trade and
+ready ordering retained. TransportPublished/notifiedMissions unchanged.
+LOG pureFrontierV3ReceivingCapacity with lazyCOLD capture/fueldecision;stock/source
+read position andREACHABLE→TAKE/Materials application unchanged;onward/wake stays.
+ACT H11 distinctvolatile readorders retained;D071 exact COLD body/grant/vacancy
+shortcircuit retained;D079 HOTthin adapters retained. Pureassembly already owned
+byActorActuationFacts.owned;no cache/helper/newread justified. Not anatomicityfix.
+5files271added/46deleted,mainnet+26/tests+199,nofiledeletion.
+Read-only reviewer no regressions;main made all edits/checks/delivery.
 
 ## Checks and residuals
 
-Baseline36checksPASS;candidate55PASS:TradeJourney13,TransportPurchase6,Group1,
-Consent3,Exchange2,ProvisionFailure2,architecture10,Startup3,DeferredTradeCrew15.
-Temporary startup diagnostic additionally verified empty-market retry boundary,
-queue identity/ordinal reuse,sequence invalidation andquoteexpiry;removed from
-source,retainedbuild/architecture-audit/tr-startup-probe.java. Original permanent
-tests remain. Receipts tr-{baseline,frontier,neoforge}.log,tr-verification.json,
-tr-source-equivalence.json,tr-external-proof.json. Final main/test/pilot/package PASS,
-receipt tr-package.log. No failed assertions this series.
-Previous761918646 CAP/SAT/ECO05 delivered120checksPASS;report
-wave4-capacity-heat-remainder-20261215.md. Heat model mathematically unchanged,
-not bitwise tie-result identical due original IdentityHashMap ordering.
-Previousba2a213checksPASS,demand urgency/quoting fixes andTEST06 report
-wave4-production-20261215.md.
-GEO-02 projection mismatch(383,65,327),structure:12-workshop,initial vs stable
-baseline remains. Prior broad guardrail width/file-size failures remain.
-No full-suite/native physical-gameplay/performance/product acceptance claim.
-Native kernel reused SHA256c3b8d3d1bde78133bdd7d05a80cd06c626f82ecaaa004df302b4157205995928;
-fresh Rust unavailable/not claimed. Memory graph stale/partial;hints only.
+64distinct selectedchecksPASS. First46had45PASS/1newfixturefailure;final3PUBtests
+PASS plus17frontier(GroupJourney1,StationSupply6,architecture10),overlap1so64.
+Earlierpasses include receivingdecision/laziness,receivingcontinuation,CargoRules,
+economygraph/deferredcrew. PUB tests realhandles/queues andstate-before-ready,
+newreceipts/dedup,first/repeat/stale,old→newconsumer andoldcourierclose nativewake.
+Queuecoalescing alone cannot proveattempted multiplicity;sourceequivalence does.
+Fixtureerrors corrected:reservationprefix,dispatcherbuyer/seller,realprovisions
+orders. Notweakenedproductionchecks. Main/test/pilot/JAR/packagePASS.
+Evidence build/architecture-audit/pub-log-act-{neoforge,corrected,package}.log,
+*-verification.json,*-corrected-results.json,pub-source-equivalence.json.
+ACT read-only source decision needs no new gameexperiment or unchangedtestsrun.
+Previous626369a8d TRseries55PASS;trade-continuation-20261215.md retains oldjob
+completion andone-person grouped admission. Previous761918646 CAP/SAT/ECO05
+120PASS;previousba2a production213PASS. Reports/progress retain details.
+GEO-02 projection mismatch(383,65,327),structure:12-workshop,initial vsstable
+baseline remains. Prior broad guardrail width/file-sizefailures remain.
+No full-suite/nativephysicalgameplay/performance/productacceptanceclaim.
+Nativekernel reused SHA256c3b8d3d1bde78133bdd7d05a80cd06c626f82ecaaa004df302b4157205995928;
+freshRust unavailable/notclaimed. Memorygraph stale/partial;hints only.
 
 ## Live delivery and memory
 
-Stopped exact761918646 runtime normally BEFORE heavychecks;cleanjointstopreceipt.
-22GiBhostavailable after checks;165GiBdiskfree beforestaging.
---max-workers=1 used. Prior22e4runtime GLOBALhostOOM duringparallelchecks means
-noheavy solver JVMs pluslive server. Not a provenapplicationleak.
-Runtime /home/rd/far-frontier-server,worldnatural-causal-handoff-seed140-20261214,
-DBpm_main_causal_handoff_20261214,worldInstance3b6f6706-4880-47a0-be14-44ab30f5b3d1.
-LivegameSHA2567c51ed29c33f098d2951a638074764183fbc37655bae62a3e75190adf6f91f04.
-SHA512d9c682175af0b1574a176568644c912ccf4f9d690a335b40313f3cb4c7ecd2d4e009baefce12d21b8a4079c1db674f46f694138030fe6c1a23d59e676f29fce4.
-Preflight183index/package/publish/install PASS;Visuals/nativeunchanged.
-Cleancompatible resume fromold36a709793...;noreset/rollback.
-FreshverifyPASS notBefore1797348294,serviceMainPID1971424,actualJava1971450,
-process7e5eb8d2-e9f1-4191-9719-9f979c55fe95. At51807REGISTERED,
-recovered330/failed0/conflicted0,security12recovered/failed0.
-tr-deployment-verify.log/tr-live-status.json/tr-final-receipt.json.
-RCON mayprepend playersrecord;selectkind=status. Hostavailable11GiB,
-service14.05GBafterstartup.
-Normal20tps/20GiBcap. No task client/display/capture or heavy tests remain.
-No SSH/push/config/schema edit.
+Stopped exact626369a8d runtime normally BEFORE heavychecks;cleanjointstopreceipt.
+--max-workers=1;22GiBhostavailable beforelaunch,165GiBdiskfree beforestaging.
+Prior22e4 GLOBALhostOOM duringparallelchecks means noheavysolverJVMs+live server;
+not a provenapplicationleak. Runtime /home/rd/far-frontier-server,
+worldnatural-causal-handoff-seed140-20261214,DBpm_main_causal_handoff_20261214,
+worldInstance3b6f6706-4880-47a0-be14-44ab30f5b3d1.
+NewinstalledSHA25669785330322d88f2b710ee3fdadd8b700d5610807f6913871301d78635d14ae7.
+SHA512b897a3db370da4d18b4c63e37da5218b16bd3137666f8251833aa94b324f3fb94f2d01524b91a8c5d53604b3339b8022998d4c14a3dca2a73f07e6e051bdbaba.
+Preflight183index/publish/installPASS. Compatiblecleanresume toold7c51ed29...;
+noreset/rollback. FreshverifyPASS notBefore1797349194,port25565,
+serviceMainPID2058072,actualJava2058105,processb0dad952-a16c-4b7d-aaa3-fb270b90467e.
+At56879REGISTERED,recovered330/failed0/conflicted0,security12recovered/failed0.
+pub-log-act-deployment-verify.log/*-live-status.json/*-final-receipt.json.
+Earlyverify preceded socketbinding andrefused;retained*-verify-early.log;fresh
+check afterstartupPASS. Selectkind=status ifRCONprepend playersrecord. Noheavychecks or taskclient/capture remains.
+Normal20tps/20GiBcap. NoSSH/push/config/schemaedit.
 
 ## Prior results and workspace
 
@@ -98,10 +96,11 @@ handoff/cumulative-metrics-20261215.md;not full architecture reinventory.
 ## Next
 
 Continue wave5
-PUB-01/LOG-01/ACT-01/CYCLE-03. TR-01/TR-02/TR-03 delivered626369a8d. GEO-02 projection discrepancy
+Continue CYCLE-03 andFIELD-01/FIELD-02;series e72b3120d deployed.
+PUB/LOG implemented,ACTretained afterresearch. GEO-02 projection discrepancy
 remains explicit. All59/471dispositions,discoveredissues,reinventory and final
 architecture comparison still open;no global completion claim.
-Last substantive report15December15:27UTC:TRthreecards delivered,55checksPASS,
-old primaryadmission removed,retainedcompletion preserved;fresh330/12recovery.
-Next milestone PUB/LOG/ACT owner/publication decision mapping;remaining work and
-fullprogram timing require actual dependency investigations,no invented estimate.
+Last substantive report15December15:41UTC:64checksPASS,PUB/LOGdeployed,
+ACTretained withguard/readorder proof,fresh330/12recovery withoutfailures.
+Nextmilestone CYCLE-03 dependencyanalysis thenFIELDseries. Fullprogram timing
+requires remainingdependencyinvestigations,no inventedestimate.
