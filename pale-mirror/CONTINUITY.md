@@ -60,7 +60,7 @@ Source commits:
 
 ## Current WIP and next action
 
-Source latest navigation checkpoint follows eae8db63c (see Git), clean. T4ACTOR30baseline methods completed:DELETE23/
+Source HEAD2336761c9; CARE test WIP now present (see below). T4ACTOR30baseline methods completed:DELETE23/
 MERGE4/REWRITE3,plus2current body negatives strengthened.3legacybody/ambientfiles
 removed;Identity4methods→2/3runs underactualproducer. Three unique gaps now pass:
 meal death before pickup;ambiguous fractional saved checkpoint→exact unload;
@@ -137,4 +137,26 @@ Do not hide byexclusion/deleteforFAIL. ReturnafterCARE. CurrentSourcecheckpointr
 knownfailures, notacceptance. CARE28methodreviewdone: preservepure woundmaths MOVE,
 currentbandagepolicyREBASE;addrecoveryack,exactHOTcontact,nativedebitdeathclosure
 beforedeletingoldClinicalCare/MedicalEvacuation. Adviserfinalmatrixavailable;idle.
-NoCAREeditsyet. Lastsubstantiveupdate~21:39UTC.
+CARE source53b765325 verified/clean:28legacy methods DELETE23/MERGE3/MOVE1/
+REWRITE1;ClinicalWoundTest preservesunique maths verbatim. ClinicalOwnerWork adds
+body recovery acknowledgement/HOT contact matrix/native Consume death2cases;
+Pending/AMBIGUOUS/APPLIED-before-Closed retain exact request; Closed permits one
+settlement then stock and survivor authority terminal release. Self-participant/
+role negatives,currentr43recipe/no initialbandagepolicy,actual genesis adapter
+finite-input bandage assertion retained.25PASS/0SKIP incl10ArchUnit;affected
+consumerscompilePASS. No newproductioncode/no nativeLOS claim. DefaultBOOT remains
+minimalr15identity/profile fixture;actualr43rules queriedseparately. Forcingr43
+bootstrap withoutowned3Dsurvey failed (11tests shareoneinitializer cause); prior
+recipewrongdefaultprofile failedonce. Rawreceipts t5-clinical-contact-recovery-results
+and t5-clinical-r43-red-results;final t5-clinical-results. These arecorrected fixture
+errors, not12productbugs. Adviser3gapreviewpositive;its one vacuoushealthassertion
+removed. Currentclassesdisposition countsee fully-failing-progress.tsv.
+Next NAV14failures in observed-failures.tsv underread-onlyadviserreview; main
+willrebasecurrent read-only ownedbody/profile inputs, notglobalresidents. Facts
+API ActorActuationFacts(world,actor,location,Optional.empty,Optional.empty,false)
+canexpressgeometryinput withoutgrantingactuation;forOwnedActor/forOwnedResident
+areactualconsumer adapters. forActor/state.withActorBody arelegacyresidentseams.
+KnownServiceExitNavigation stillneedsrealconsumer/methodproof beforedeletion.
+Do notdeletefailedtests beforecheckingtheiractualgenericgeometryobligation.
+T6default profile production()=r15 vsserverr43 requiresconsumer audit;no codefixyet.
+Lastsubstantiveupdate~21:53UTC.
