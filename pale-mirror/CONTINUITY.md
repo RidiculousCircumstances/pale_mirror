@@ -65,7 +65,7 @@ Source checkpoints (details and per-method replacements in journal):
 
 ## Current state and next work
 
-Source HEADfaeacef3a clean. Shutdown88905 installed/registered verified via
+Source HEAD4008f2e71 clean. Shutdown88905 installed/registered verified via
  t5-shutdown-retry-verify.log; actual Java747552/Temurin22/CWD verified,process
 111ac636-d138-484c-b04b-6d9c78183a8e,330/330residents12/12security,0conflicts.
 Native stop completed saved all dimensions/quiesced3944,pending0,unitinactive/PID0.
@@ -162,3 +162,13 @@ ServiceExitMovementProvider; do not delete by absent NeoForge references alone.
 Read-only adviser role tool currently unavailable; no unauthorized substitute.
 No live test/index/process handles. Server inactive at archived-pair3944; previous
 implicit archive restore documented above, no last93106-state recovery claim.
+
+Latest4008f2e71:8old service/harvest tests+4helpers/250lines removed,3current
+geometry/Identity KEEP.37PASS/0SKIP,77s; t5-service-reservation-retirement-results.
+T2156 baseline name endsWithoutCachingActors; actual prior rename endsAndRecovery,
+stable ID preserved. ServiceAccessDemand.Identity IS LIVE in owned equipment paths;
+keep its completeness check. ContainerReservation2remaining pure inbound cases
+pass but current producer/consumer status pendingT6, not KEEP merelyforPASS.
+No active handles/sourceclean. Next pending SCOUT cluster HumanTacticalFunctionProjectionTest15
+andHiveSettlementAssaultProcessTest12: require per-contract current guard/security/
+combat/world-survey mapping; no NeoForge direct refs alone proves nothing.
