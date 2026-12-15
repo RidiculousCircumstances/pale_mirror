@@ -1,0 +1,484 @@
+{
+  "test-depth-80ddd8548/actions.tsv": {
+    "rows": 9,
+    "fields": [
+      "group",
+      "files",
+      "methods",
+      "method_lines",
+      "pass",
+      "fail",
+      "mixed",
+      "unrun",
+      "fail_lines"
+    ]
+  },
+  "test-depth-80ddd8548/addons.tsv": {
+    "rows": 0,
+    "fields": []
+  },
+  "test-depth-80ddd8548/classes.tsv": {
+    "rows": 995,
+    "fields": [
+      "family",
+      "path",
+      "lines",
+      "methods",
+      "method_lines",
+      "pass",
+      "fail",
+      "mixed",
+      "unrun",
+      "fail_lines",
+      "action"
+    ],
+    "family": {
+      "domain": 18,
+      "Legacy Reference / SourceGraybox": 71,
+      "api": 1,
+      "architecture": 1,
+      "kernel": 20,
+      "Акторы и сцены": 22,
+      "Запасы и вещи": 48,
+      "Состояние мира и прочее": 74,
+      "Производство": 43,
+      "Торговля и перевозки": 50,
+      "Жители и услуги": 52,
+      "Охрана и улей": 33,
+      "Поля и добыча": 52,
+      "Мир и инфраструктура": 30,
+      "model/agriculture": 2,
+      "model/buildings": 4,
+      "model/economy": 4,
+      "model/execution": 1,
+      "model/expedition": 4,
+      "model/extraction": 1,
+      "model/geometry": 6,
+      "model/group": 4,
+      "model/market": 7,
+      "model/navigation": 59,
+      "model/navigation/travel": 5,
+      "model/ownership": 56,
+      "model/supply": 23,
+      "persistence": 39,
+      "time": 1,
+      "worldgen": 9,
+      "NeoForge / клиент": 21,
+      "NeoForge / прочее": 15,
+      "NeoForge / V3": 156,
+      "NeoForge / ownership": 43,
+      "runtime-libraries": 1,
+      "visuals": 19
+    },
+    "action": {
+      "UNVERIFIED": 663,
+      "ISOLATE": 71,
+      "HELPER": 22,
+      "REVIEW": 90,
+      "SPLIT": 48,
+      "TRACE": 32,
+      "KEEP": 69
+    }
+  },
+  "test-depth-80ddd8548/clusters.tsv": {
+    "rows": 11,
+    "fields": [
+      "group",
+      "files",
+      "methods",
+      "method_lines",
+      "pass",
+      "fail",
+      "mixed",
+      "unrun",
+      "fail_lines"
+    ]
+  },
+  "test-depth-80ddd8548/decisions.tsv": {
+    "rows": 5020,
+    "fields": [
+      "family",
+      "sample",
+      "path",
+      "line",
+      "method",
+      "lines",
+      "result",
+      "executions",
+      "cluster",
+      "action",
+      "priority",
+      "first_failure"
+    ],
+    "family": {
+      "domain": 98,
+      "Legacy Reference / SourceGraybox": 259,
+      "api": 3,
+      "kernel": 133,
+      "Акторы и сцены": 118,
+      "Запасы и вещи": 224,
+      "Состояние мира и прочее": 422,
+      "Производство": 194,
+      "Торговля и перевозки": 211,
+      "Жители и услуги": 269,
+      "Охрана и улей": 275,
+      "Поля и добыча": 278,
+      "Мир и инфраструктура": 209,
+      "model/agriculture": 6,
+      "model/buildings": 15,
+      "model/economy": 37,
+      "model/execution": 8,
+      "model/expedition": 8,
+      "model/extraction": 1,
+      "model/geometry": 17,
+      "model/group": 10,
+      "model/market": 33,
+      "model/navigation": 393,
+      "model/navigation/travel": 20,
+      "model/ownership": 401,
+      "model/supply": 168,
+      "persistence": 145,
+      "time": 5,
+      "worldgen": 36,
+      "NeoForge / клиент": 117,
+      "NeoForge / прочее": 38,
+      "NeoForge / V3": 603,
+      "NeoForge / ownership": 182,
+      "runtime-libraries": 2,
+      "visuals": 82
+    },
+    "action": {
+      "UNVERIFIED": 3165,
+      "ISOLATE": 259,
+      "OWNER": 117,
+      "KEEP": 717,
+      "CHECK": 356,
+      "REBASE": 235,
+      "TRACE": 156,
+      "RETIRE_SCENARIO": 14,
+      "REPAIR_ASSERTION": 1
+    },
+    "result": {
+      "NONE": 3424,
+      "FAIL": 879,
+      "PASS": 717
+    },
+    "cluster": {
+      "-": 4141,
+      "ROSTER": 103,
+      "OTHER": 358,
+      "HARVEST": 96,
+      "ACTOR": 14,
+      "STATION": 149,
+      "TEAM": 86,
+      "CARE": 24,
+      "HOUSING": 15,
+      "SCOUT": 27,
+      "AUTHORITY": 7
+    }
+  },
+  "test-depth-80ddd8548/duplicates.tsv": {
+    "rows": 23,
+    "fields": [
+      "group",
+      "path",
+      "line",
+      "method",
+      "kind",
+      "lines"
+    ]
+  },
+  "test-depth-80ddd8548/edges.tsv": {
+    "rows": 13763,
+    "fields": [
+      "target_area",
+      "target",
+      "consumer",
+      "scope"
+    ],
+    "scope": {
+      "embedded": 250,
+      "main": 13513
+    }
+  },
+  "test-depth-80ddd8548/events.tsv": {
+    "rows": 1641,
+    "fields": [
+      "sample",
+      "class",
+      "method",
+      "status",
+      "cause"
+    ],
+    "status": {
+      "SUCCESSFUL": 739,
+      "FAILED": 902
+    }
+  },
+  "test-depth-80ddd8548/experiment.tsv": {
+    "rows": 0,
+    "fields": []
+  },
+  "test-depth-80ddd8548/families.tsv": {
+    "rows": 36,
+    "fields": [
+      "family",
+      "files",
+      "lines",
+      "methods",
+      "method_lines",
+      "pass",
+      "fail",
+      "mixed",
+      "unrun",
+      "fail_lines"
+    ],
+    "family": {
+      "Legacy Reference / SourceGraybox": 1,
+      "NeoForge / V3": 1,
+      "NeoForge / ownership": 1,
+      "NeoForge / клиент": 1,
+      "NeoForge / прочее": 1,
+      "api": 1,
+      "architecture": 1,
+      "domain": 1,
+      "kernel": 1,
+      "model/agriculture": 1,
+      "model/buildings": 1,
+      "model/economy": 1,
+      "model/execution": 1,
+      "model/expedition": 1,
+      "model/extraction": 1,
+      "model/geometry": 1,
+      "model/group": 1,
+      "model/market": 1,
+      "model/navigation": 1,
+      "model/navigation/travel": 1,
+      "model/ownership": 1,
+      "model/supply": 1,
+      "persistence": 1,
+      "runtime-libraries": 1,
+      "time": 1,
+      "visuals": 1,
+      "worldgen": 1,
+      "Акторы и сцены": 1,
+      "Жители и услуги": 1,
+      "Запасы и вещи": 1,
+      "Мир и инфраструктура": 1,
+      "Охрана и улей": 1,
+      "Поля и добыча": 1,
+      "Производство": 1,
+      "Состояние мира и прочее": 1,
+      "Торговля и перевозки": 1
+    }
+  },
+  "test-depth-80ddd8548/first-wave.tsv": {
+    "rows": 21,
+    "fields": [
+      "path",
+      "file_lines",
+      "methods",
+      "failed_method_lines",
+      "clusters"
+    ]
+  },
+  "test-depth-80ddd8548/fully-failing.tsv": {
+    "rows": 103,
+    "fields": [
+      "path",
+      "file_lines",
+      "methods",
+      "failed_method_lines",
+      "clusters"
+    ]
+  },
+  "test-depth-80ddd8548/inherited.tsv": {
+    "rows": 30,
+    "fields": [
+      "class",
+      "method",
+      "status"
+    ],
+    "status": {
+      "FAILED": 30
+    }
+  },
+  "test-depth-80ddd8548/methods.tsv": {
+    "rows": 5357,
+    "fields": [
+      "path",
+      "line",
+      "method",
+      "kind",
+      "lines",
+      "flags"
+    ]
+  },
+  "test-depth-80ddd8548/priority.tsv": {
+    "rows": 81,
+    "fields": [
+      "path",
+      "line",
+      "method",
+      "kind",
+      "lines",
+      "flags"
+    ]
+  },
+  "test-depth-80ddd8548/review.tsv": {
+    "rows": 6,
+    "fields": [
+      "type",
+      "lines",
+      "consumer",
+      "line",
+      "method"
+    ]
+  },
+  "test-depth-80ddd8548/samples.tsv": {
+    "rows": 6,
+    "fields": [
+      "selection",
+      "files",
+      "methods",
+      "method_lines",
+      "pass",
+      "fail",
+      "mixed",
+      "unrun",
+      "fail_lines"
+    ]
+  },
+  "test-depth-80ddd8548/targets.tsv": {
+    "rows": 1991,
+    "fields": [
+      "area",
+      "path",
+      "lines",
+      "methods",
+      "method_lines",
+      "flags",
+      "jar",
+      "internal_users",
+      "external_users"
+    ],
+    "area": {
+      "reference": 202,
+      "model": 1522,
+      "process": 267
+    }
+  },
+  "test-depth-80ddd8548/tests.tsv": {
+    "rows": 1191,
+    "fields": [
+      "scope",
+      "path",
+      "lines",
+      "methods",
+      "method_lines",
+      "flags"
+    ],
+    "scope": {
+      "test": 995,
+      "testFixtures": 83,
+      "embedded": 82,
+      "pilot": 31
+    }
+  },
+  "architecture-depth-70b70d6f6/addons.tsv": {
+    "rows": 0,
+    "fields": []
+  },
+  "architecture-depth-70b70d6f6/duplicates.tsv": {
+    "rows": 23,
+    "fields": [
+      "group",
+      "path",
+      "line",
+      "method",
+      "kind",
+      "lines"
+    ]
+  },
+  "architecture-depth-70b70d6f6/edges.tsv": {
+    "rows": 13912,
+    "fields": [
+      "target_area",
+      "target",
+      "consumer",
+      "scope"
+    ],
+    "scope": {
+      "embedded": 250,
+      "main": 13662
+    }
+  },
+  "architecture-depth-70b70d6f6/methods.tsv": {
+    "rows": 5432,
+    "fields": [
+      "path",
+      "line",
+      "method",
+      "kind",
+      "lines",
+      "flags"
+    ]
+  },
+  "architecture-depth-70b70d6f6/priority.tsv": {
+    "rows": 81,
+    "fields": [
+      "path",
+      "line",
+      "method",
+      "kind",
+      "lines",
+      "flags"
+    ]
+  },
+  "architecture-depth-70b70d6f6/review.tsv": {
+    "rows": 62,
+    "fields": [
+      "type",
+      "lines",
+      "consumer",
+      "line",
+      "method"
+    ]
+  },
+  "architecture-depth-70b70d6f6/targets.tsv": {
+    "rows": 2003,
+    "fields": [
+      "area",
+      "path",
+      "lines",
+      "methods",
+      "method_lines",
+      "flags",
+      "jar",
+      "internal_users",
+      "external_users"
+    ],
+    "area": {
+      "reference": 205,
+      "model": 1529,
+      "process": 269
+    }
+  },
+  "architecture-depth-70b70d6f6/tests.tsv": {
+    "rows": 1204,
+    "fields": [
+      "scope",
+      "path",
+      "lines",
+      "methods",
+      "method_lines",
+      "flags"
+    ],
+    "scope": {
+      "test": 1009,
+      "testFixtures": 82,
+      "embedded": 82,
+      "pilot": 31
+    }
+  }
+}

@@ -9,8 +9,7 @@ source entry files redirect. Main implements; only authorized adviser is read-on
 /root/eco_independent_review (progress-reviewer GPT6.1-Sol/high). No push.
 Preserve independent source, governance and pack histories and unrelated WIP.
 SSH source mutations require approved patch; no SSH used. Economy-development
-Goal1797168277 remains paused except relevant audit work. No active goals-tool goal
-at final original-audit check; user explicitly requests creating next goal.
+Goal1797168277 remains paused except relevant audit work. Active goals-tool objective created1797359361:completeT1–T10 and fullReference/SourceGrayboxretirement. No tokenbudget.
 
 Original architecture audit152fdf38e execution is complete at8b25aeb67 with explicit
 limits below. User has now assigned a separate complete test cleanup T1–T10, after
@@ -69,7 +68,31 @@ Exact SHA512/process/check receipts in ignored build/architecture-audit/final-*.
 No task test/client/capture process remains; live server running. Last available
 RAM12GiB,projectfree133GiB; new staging only ignored build/ or pale-mirror-work.
 
-## Immediate next work
+## Active test-cleanup work
+
+Execution journal docs/analysis/test-cleanup-20261215/ pins62inputfiles and5020baseline
+methodIDs. Inputsfully read/TSVloaded;preliminaryactions are hypotheses. T1 committed
+sourcea6aee60a7(test-only),all55unique testbodies retained;JUnitdiscovery30+25=55,
+30inheritedduplicates removed. Shared test-only ProductionProcessFixture;17outsidehelper
+consumers migrated. Exactcargo originalstep5/nextstep0 corrected;14EconomicAllocation
+and10architecturePASS,allfrontier testconsumerscompile. No gamecodechange/redeployneeded.
+CurrentAST5006src/test methods (14prior8b25deletions),307embedded/30pilot. Journal
+marks55structurallysimplifiedcontracts stillpendingT2/T5;only1assertion finalREWRITE.
+
+Server stoppednormally forchecks/index;all dimensions saved,unitinactive/MainPID0,
+lastlivePIDsabove nowhistorical. CodebaseMemory refreshedafterT1 edits. No activejobs.
+T7mapping:274main candidates200Reference+74SourceGraybox,33295LOC. No currentV3imports.
+Keep internal/world GeneratedGeology/GeneratedTerrainBaseline/GeologyRegistration/
+PaleMirrorServerConfig andshared frontier_graybox dimension/resources. Readonlyadviser
+confirmed soleV3 requires transitive retirementof generalPaleMirrorRuntime asoldfallback;
+DistantHorizons alreadyowned FrontierV3SharedServerServices. Network mixed:keepcurrent
+context/resident/combat/work/previewpackets,removeoldAtlas branches. Addminimalstartup
+file-presence refusal inexistingV3Lifecycle(beforeanySavedData):rootdata pale_mirror.dat,
+pale_mirror_frontier.dat,oldsourcepresentation atroot+V3dimensiondata;no oldcodec/load/
+migration/deletion. PreserveV3namespace/genesis checks. Nextimplement coherentT7slice,
+thenreinventoryorphans andverifycompilation/boundaries/recovery/artifacts/deploy.
+
+## Full remaining work
 
 Finish scoped governance commit for original closure, then create explicit goals-tool
 goal and separate execution journal for entire T1–T10 assignment. Read fully both
