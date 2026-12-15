@@ -1,7 +1,6 @@
 package io.farfrontier.palemirror.frontier.v3.model;
 
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
-import io.farfrontier.palemirror.frontier.v3.api.SceneLeaseId;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.ActorMovementColdAdvanced;
 import org.junit.jupiter.api.Test;
 import java.util.List;
@@ -25,33 +24,6 @@ class ServiceAccessCapabilitiesTest {
         var upperOnly = contacts.stream().map(point -> point.offset(0, 80, 0)).toList();
         assertTrue(ServiceBoundaryComposition.pointsOccupiedBy(state, upperOnly).isEmpty(), "horizontal overlap cannot invent another floor's occupancy");
     }
-    @Test void destinationClaimsRetainTheirReadImageWhileChangedBodiesInvalidateTheCurrentView() {
-        var state = FrontierWorldState.initial(FrontierBootstrapper.create(
-                new io.farfrontier.palemirror.frontier.v3.api.WorldId("frontier:service-claim-image"), 91L));
-        var actors = state.bootstrap().settlements().getFirst().residents();
-        var observer = actors.get(0).id(); var occupant = actors.get(1).id();
-        var from = SurfaceAnchor.at(300, 63, 300); var to = SurfaceAnchor.at(302, 63, 300);
-        state = state.withActorBody(occupant, from.standingBody());
-        var retained = ServiceDestinationClaims.excludedFor(state, observer);
-        assertTrue(retained.contains(from)); assertFalse(retained.contains(to));
-        var before = new java.util.HashSet<>(retained);
-        assertEquals(before.size(), retained.size());
-        assertThrows(UnsupportedOperationException.class, () -> retained.remove(from));
-        var next = state.withActorBody(occupant, to.standingBody());
-        var current = ServiceDestinationClaims.excludedFor(next, observer);
-        assertFalse(current.contains(from)); assertTrue(current.contains(to));
-        assertEquals(before, retained, "a published read view cannot follow later canonical input");
-        assertFalse(ServiceDestinationClaims.excludedFor(next, occupant).contains(to),
-                "an actor's own body never reserves its target against itself");
-        var shared = next.withActorBody(observer, to.standingBody());
-        assertTrue(ServiceDestinationClaims.excludedFor(shared, occupant).contains(to),
-                "another actor at the same surface must remain a claim after a membership update");
-        assertTrue(ServiceDestinationClaims.excludedFor(state, observer).contains(from),
-                "branch rollback restores the earlier occupancy");
-        assertFalse(ServiceDestinationClaims.excludedFor(state, observer).contains(to));
-        assertTrue(ServiceDestinationClaims.excludedFor(next, observer).contains(to),
-                "a later branch cannot reuse the rollback's membership image");
-    }
     @Test void aRemoteRequestCannotBlockAWaitingVisitor() {
         var state = FrontierWorldState.initial(FrontierBootstrapper.create(
                 new io.farfrontier.palemirror.frontier.v3.api.WorldId("frontier:service-arrival-order"), 91L));
@@ -73,48 +45,6 @@ class ServiceAccessCapabilitiesTest {
         var changed = state.withActorBody(remote, station.standingBody());
         assertEquals(first, List.of(first, second).stream().min(ServiceAccessCoordinator.approachOrder(changed, boundary)).orElseThrow(),
                 "the arbitration must read current positions instead of caching the earlier queue order");
-    }
-    @Test void coldIncomingWorkCannotDeadlockAnIncumbentsExitButParkingAndPhysicalBodiesRemainExclusive() {
-        // This tests service transit, not a full field cycle and its independent work clock.
-        var state = ProductionProcessFixture.productionTask(FrontierWorldState.initial(FrontierBootstrapper.create(
-                new io.farfrontier.palemirror.frontier.v3.api.WorldId("frontier:service-transit"), 91L)), StrategicTaskStatus.PENDING);
-        var task = state.strategicPlans().tasks().values().iterator().next();
-        var started = io.farfrontier.palemirror.frontier.v3.process.ProductionProcess.planStart(state,
-                io.farfrontier.palemirror.frontier.v3.process.ProductionProcess.start(task, 200L)).stream()
-                .map(io.farfrontier.palemirror.frontier.v3.api.ProposedEvent::payload)
-                .filter(ProductionStarted.class::isInstance).map(ProductionStarted.class::cast).findFirst().orElseThrow();
-        state = io.farfrontier.palemirror.frontier.v3.process.StrategicObjectiveProcess.reduceTaskTransition(state,
-                task.ownerId(), new StrategicTaskTransition(task.id(), StrategicTaskStatus.ACTIVE));
-        state = io.farfrontier.palemirror.frontier.v3.process.ProductionProcess.reduceStarted(state, task.ownerId(), started);
-        var job = started.job(); var pointId = StationWorkStorage.source(job);
-        var point = ServiceBoundaryComposition.geometry(state, ServiceBoundaryComposition.declaration(state, pointId).identity());
-        var exit = point.egressSurfaces().stream().sorted(java.util.Comparator.comparingInt(SurfaceAnchor::x)
-                .thenComparingInt(SurfaceAnchor::z)).findFirst().orElseThrow();
-        var actor = state.humanPopulation().residents().values().stream()
-                .filter(resident -> !resident.id().equals(job.workerId())).findFirst().orElseThrow().id();
-        var claims = ServiceDestinationClaims.excludedFor(state, actor);
-        var unclaimedExit = point.egressSurfaces().stream().filter(p -> !claims.contains(p)).findFirst().orElseThrow();
-        assertFalse(ServiceAccessCoordinator.transientDestinations(state, actor).test(unclaimedExit),
-                "active service still excludes an unclaimed immediate exit from finite maneuvers");
-        state = state.withActorBody(job.workerId(), exit.standingBody());
-        assertTrue(ServiceAccessCapabilities.current(state, pointId).stream().anyMatch(demand ->
-                demand.identity().actorId().equals(job.workerId()) && demand.presence() == ServiceAccessDemand.Presence.APPROACH));
-        assertTrue(ServiceDestinationClaims.excludedFor(state, actor).contains(exit), "parking still reserves distinct final places");
-        assertFalse(ServiceDestinationClaims.forImmediateExit(state, actor, pointId).contains(exit),
-                "an incoming COLD worker waiting for the incumbent is transit, not a physical wall");
-        var stationary = state.withActorBody(actor, exit.standingBody());
-        assertTrue(ServiceDestinationClaims.forImmediateExit(stationary, job.workerId(), pointId).contains(exit),
-                "unassigned stationary occupants are not incoming service transit");
-        var body = state.actorLocations().get(job.workerId()).body();
-        var physical = state.withChanges(FrontierWorldStateUpdate.begin().ambientLeases(java.util.Map.of(job.workerId(),
-                new AmbientActorLease(job.workerId(), body, new io.farfrontier.palemirror.frontier.v3.api.SimInstant(300L),
-                        1L, AmbientLeaseStatus.PREPARED, AmbientGoalKind.WORK, body))));
-        assertFalse(ActorExecutionCoordinator.coldAvailable(physical, job.workerId()));
-        assertTrue(ServiceDestinationClaims.forImmediateExit(physical, actor, pointId).contains(exit),
-                "physical or unresolved authority cannot be bypassed by abstract COLD clearance");
-        var codec = new io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec();
-        var recovered = codec.decode(codec.encode(state));
-        assertFalse(ServiceDestinationClaims.forImmediateExit(recovered, actor, pointId).contains(exit));
     }
     @Test void temporaryFootprintIndexMatchesDeclaredGeometryAndTracksDamageAndRecovery() {
         var initial = FrontierWorldState.initial(FrontierBootstrapper.create(

@@ -34,6 +34,8 @@ class OwnedCourtesyGeometryTest {
         assertTrue(ServiceAreaDestinations.selectTransientClearance(clearance, actor, origin, committed.excludedFor(actor), target::equals, ignored -> true).isEmpty());
         var occupied = new ServiceDestinationClaims.Owned(Map.of(actor, origin, other, target), Map.of());
         assertTrue(occupied.excludedFor(actor).contains(target));
+        var shared = new ServiceDestinationClaims.Owned(Map.of(actor, target, other, target), Map.of());
+        assertTrue(shared.excludedFor(actor).contains(target), "removing one's own contact must retain another body at the same position");
         var area = new WorldBounds(origin.x() - 4, origin.z() - 4, 9, 9);
         var remote = origin.offset(100, 0, 100); var remoteActor = new SubjectId("resident:remote");
         var withRemote = new ServiceDestinationClaims.Owned(Map.of(actor, origin, other, target, remoteActor, remote), Map.of());
