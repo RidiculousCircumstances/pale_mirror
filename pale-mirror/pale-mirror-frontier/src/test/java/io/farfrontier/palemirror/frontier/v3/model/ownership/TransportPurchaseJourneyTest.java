@@ -24,7 +24,8 @@ class TransportPurchaseJourneyTest {
         TransportOwnerState state;
         TransportPurchase offer;
         Optional<ResourceStockChange> refused = Optional.empty();
-        boolean transferred, denyStock, deferMoney, deferSale;
+        boolean transferred, denyStock, deferMoney, deferSale, contactUnavailable;
+        SurfaceAnchor position = FROM;
         long tick;
         Journey() {
             primary = new FinanceChange.Hold(FINANCE, new OwnerOperationId(TRADE, OwnerOperationId.Kind.FINANCE_HOLD, 1), basis.offer.agreement().funds());
@@ -60,16 +61,17 @@ class TransportPurchaseJourneyTest {
             offer = new TransportPurchase(agreement, permit, take, TransportPurchase.Phase.FUNDING, 0, 1);
         }
         TransportReview.Input input() {
-            var body = new ActorBodyOwnerState(new ActorBodyState(BODY, ActorLocation.standingOn(FROM, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
+            var body = new ActorBodyOwnerState(new ActorBodyState(BODY, ActorLocation.standingOn(position, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
             var actor = new ResourceStockColdChange.Actor(body, new ActorBodyTravel.Vacancy(BODY, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
             var inventory = TransportReview.Inventory.waiting();
-            if (state.resource().orElse(null) instanceof ResourceStockChange.Borrow access && basis.source.accepted(access)) {
+            if (position.equals(FROM) && state.resource().orElse(null) instanceof ResourceStockChange.Borrow access && basis.source.accepted(access)) {
                 var order = state.job().orElseThrow().purchase().orElseThrow().take();
                 var change = new ResourceStockColdChange.Transfer(FROM_OWNER, new OwnerOperationId(TRANSPORT, OwnerOperationId.Kind.RESOURCE_TRANSFER,
                         basis.source.operationSequences().getOrDefault(new ResourceStockState.Requester(TRANSPORT, OwnerOperationId.Kind.RESOURCE_TRANSFER), 0L) + 1), access, actor, order,
                         basis.source.sources().containers().get(SOURCE), Optional.empty());
                 inventory = new TransportReview.Inventory(Optional.empty(), Optional.empty(), Optional.of(change), false);
             }
+            if (contactUnavailable) inventory = new TransportReview.Inventory(Optional.empty(), Optional.empty(), Optional.empty(), true);
             var candidate = state.job().orElseThrow().purchase().filter(value -> value.agreement().sequence() >= offer.agreement().sequence()).isEmpty() ? Optional.of(offer) : Optional.<TransportPurchase>empty();
             var commercial = new TransportPurchaseReview.Input(basis.finance, basis.seller, candidate, false,
                     Optional.empty(), Optional.empty(), FixedScalar.whole(20).raw());
@@ -101,6 +103,14 @@ class TransportPurchaseJourneyTest {
             var currentAccount = state.job().orElseThrow().purchase().map(value -> value.permit().cargoAccount()).orElse(ACCOUNT);
             if (basis.destination.resources().accounts().containsKey(currentAccount) && basis.destination.resources().unclaimedQuantity(currentAccount, BUYER, FoodCatalog.BREAD) > 0)
                 assertInstanceOf(FinanceChange.Settle.class, basis.finance.receipts().get(TRANSPORT));
+        }
+        void advanceToAccepted(Class<? extends ResourceStockChange> type) {
+            for (int n = 0; n < 100; n++) {
+                var request = state.resource().orElse(null);
+                if (type.isInstance(request) && basis.source.accepted(request)) return;
+                step();
+            }
+            fail("purchase never reached accepted " + type.getSimpleName());
         }
         void finish() { for (int n = 0; n < 100 && state.job().orElseThrow().phase() == TransportJob.Phase.REPLENISHING; n++) step(); }
     }
@@ -139,6 +149,68 @@ class TransportPurchaseJourneyTest {
         assertEquals(holdsBefore, journey.basis.finance.ledger().reservations(), "only the unrelated primary deal stays reserved");
         assertEquals(TradeSaleChange.Action.CANCEL, journey.basis.seller.sales().get(TRANSPORT).action());
     }
+    @Test void confirmedUnavailableSupplierRefundsTheUnperformedPurchaseWhilePendingContactRetainsIt() {
+        var journey = new Journey(); journey.position = TO;
+        for (int n = 0; n < 100 && journey.state.job().orElseThrow().purchase()
+                .filter(value -> value.phase() == TransportPurchase.Phase.TAKE).isEmpty(); n++) journey.step();
+        assertEquals(TransportPurchase.Phase.TAKE, journey.state.job().orElseThrow().purchase().orElseThrow().phase());
+        var accountsBefore = journey.basis.finance.ledger().accounts();
+        var held = journey.basis.finance.ledger().reservations();
+        assertTrue(held.containsKey(journey.offer.agreement().funds().id()));
+        assertFalse(journey.basis.source.resources().claims().isEmpty());
+        // Pending route preparation has no refusal witness and cannot revoke this purchase.
+        journey.step();
+        assertEquals(TransportPurchase.Phase.TAKE, journey.state.job().orElseThrow().purchase().orElseThrow().phase());
+        assertEquals(held, journey.basis.finance.ledger().reservations());
+        journey.contactUnavailable = true; journey.finish();
+        assertEquals(TransportPurchase.Phase.CANCELLED, journey.state.job().orElseThrow().purchase().orElseThrow().phase());
+        assertEquals(TransportJob.Phase.RESERVING, journey.state.job().orElseThrow().phase());
+        assertFalse(journey.transferred);
+        assertEquals(4, journey.basis.source.resources().totalQuantity(SELLER, FoodCatalog.BREAD));
+        assertEquals(0, journey.basis.destination.resources().totalQuantity(BUYER, FoodCatalog.BREAD));
+        assertTrue(journey.basis.source.resources().claims().isEmpty());
+        assertTrue(journey.basis.destination.resources().claims().isEmpty());
+        assertEquals(accountsBefore, journey.basis.finance.ledger().accounts());
+        assertEquals(Map.of(journey.primary.reservation().id(), journey.primary.reservation()), journey.basis.finance.ledger().reservations());
+        assertEquals(TradeSaleChange.Action.CANCEL, journey.basis.seller.sales().get(TRANSPORT).action());
+    }
+
+    @Test void acceptedStockBorrowIsReleasedBeforeTheUnavailablePurchaseCancels() {
+        var journey = new Journey(); journey.advanceToAccepted(ResourceStockChange.Borrow.class);
+        assertFalse(journey.basis.source.access().isEmpty());
+        journey.position = TO; journey.contactUnavailable = true;
+        journey.finish();
+        assertEquals(TransportPurchase.Phase.CANCELLED, journey.state.job().orElseThrow().purchase().orElseThrow().phase());
+        assertTrue(journey.state.resource().isEmpty());
+        assertTrue(journey.basis.source.access().isEmpty());
+        assertTrue(journey.basis.destination.access().isEmpty());
+        assertFalse(journey.transferred);
+        assertEquals(4, journey.basis.source.resources().totalQuantity(SELLER, FoodCatalog.BREAD));
+        assertEquals(0, journey.basis.destination.resources().totalQuantity(BUYER, FoodCatalog.BREAD));
+        assertTrue(journey.basis.source.resources().claims().isEmpty());
+        assertTrue(journey.basis.destination.resources().claims().isEmpty());
+        assertEquals(Map.of(journey.primary.reservation().id(), journey.primary.reservation()), journey.basis.finance.ledger().reservations());
+    }
+
+    @Test void appliedTakeStillExportsAndPaysWhenContactIsRejectedBeforeAcknowledgement() {
+        var journey = new Journey();
+        var buyerBefore = journey.basis.finance.ledger().require(BUYER).balance();
+        var sellerBefore = journey.basis.finance.ledger().require(SELLER).balance();
+        journey.advanceToAccepted(ResourceStockColdChange.Transfer.class);
+        assertTrue(journey.transferred, "the exact take has applied before its caller observes the receipt");
+        journey.position = TO; journey.contactUnavailable = true;
+        journey.finish();
+        assertEquals(TransportPurchase.Phase.COMPLETE, journey.state.job().orElseThrow().purchase().orElseThrow().phase());
+        assertEquals(buyerBefore.minus(FixedScalar.whole(8)), journey.basis.finance.ledger().require(BUYER).balance());
+        assertEquals(sellerBefore.plus(FixedScalar.whole(8)), journey.basis.finance.ledger().require(SELLER).balance());
+        assertEquals(2, journey.basis.source.resources().totalQuantity(SELLER, FoodCatalog.BREAD));
+        assertEquals(2, journey.basis.destination.resources().unclaimedQuantity(ACCOUNT, BUYER, FoodCatalog.BREAD));
+        assertTrue(journey.basis.source.access().isEmpty());
+        assertTrue(journey.basis.source.resources().claims().isEmpty());
+        assertTrue(journey.basis.destination.resources().claims().isEmpty());
+        assertEquals(Map.of(journey.primary.reservation().id(), journey.primary.reservation()), journey.basis.finance.ledger().reservations());
+    }
+
     @Test void lateHoldAndSaleAcknowledgementsAfterDeathCannotLeaveOrphanEscrowOrSellerConsent() {
         for (boolean delayHold : List.of(true, false)) {
             var journey = new Journey(); journey.deferMoney = delayHold; journey.deferSale = !delayHold;

@@ -207,6 +207,15 @@ final class FrontierV3OwnedTransport {
                 }
                 inventory = new TransportReview.Inventory(hot, step, cold, unavailable, mobile);
             }
+            // A refused contact can precede Borrow admission. Report the exact
+            // current proposal's refusal without treating route preparation as failure.
+            // Retained resource effects still drain first in TransportReview.
+            if (job.purchasing() && job.purchase().orElseThrow().phase() == TransportPurchase.Phase.TAKE) {
+                var order = job.purchase().orElseThrow().take();
+                if (!members.get(order.actorId()).arrived(order.station())
+                        && rejectedContact(job, order.actorId(), order.movementOrder(), environment.geometry()))
+                    inventory = new TransportReview.Inventory(inventory.actuation(), inventory.transfer(), inventory.cold(), true, inventory.mobile());
+            }
             var provision = Optional.<ActorContainerItemOrder>empty(); var receiving = Optional.<ShipmentEndpoint>empty();
             if (state.resource().isEmpty()) {
                 provision = replacementSupply(level, environment, job, base);

@@ -48,7 +48,11 @@ public final class TransportPurchaseReview {
                 if (received == null) return stock(state, job, new ResourceCargoChange.Admit(destination.owner(), operation(state, OwnerOperationId.Kind.CARGO_ADMIT), purchase.permit(), ResourceCargoChange.Role.DESTINATION, primaryReceipts(job)));
                 return phase(state, job, purchase, TransportPurchase.Phase.TAKE, physical.tick());
             }
-            case TAKE -> { return TransportReview.borrow(state, job, physical, purchase.take()); }
+            case TAKE -> {
+                if (physical.inventory().unavailable() && !member.arrived(purchase.take().station()))
+                    return phase(state, job, purchase, TransportPurchase.Phase.CANCELLING, physical.tick());
+                return TransportReview.borrow(state, job, physical, purchase.take());
+            }
             case EXPORTING -> {
                 if (sent != null && (sent.phase() == ResourceCargoState.Phase.EXPORTED || sent.phase() == ResourceCargoState.Phase.FINISHED))
                     return phase(state, job, purchase, TransportPurchase.Phase.IMPORTING, physical.tick());
