@@ -825,6 +825,17 @@ final class FrontierV3OwnedFieldWork {
                 home.navigation.computeIfAbsent(job.actor(), ignored -> new FrontierV3OwnedActivityNavigation(resident, state.owner(),
                     new FrontierV3ResidentBodyActivities(() -> bindings), addressed)).advance(level, environment);
     }
+    private static boolean requiresExclusiveReply(CultivationJob job) {
+        return job != null && (job.phase() == CultivationJob.Phase.EFFECT && job.work().orElseThrow().completed().isEmpty()
+                || job.phase() == CultivationJob.Phase.ACKNOWLEDGE && job.work().orElseThrow().execution().orElseThrow().source().access() == CultivationJob.Source.Access.NATIVE);
+    }
+    private static String missingWorkerObservation(FrontierV3ResidentOwners.ResidentHandle person) {
+        if (person == null) return "RESIDENT_NOT_OBSERVED";
+        if (person.authorityView().isEmpty()) return "AUTHORITY_NOT_OBSERVED";
+        if (person.bodyView().isEmpty()) return "BODY_NOT_OBSERVED";
+        if (person.actuationFacts().isEmpty()) return "ACTUATION_FACTS_NOT_OBSERVED";
+        return null;
+    }
     private void prepareWorker(ServerLevel level, FrontierV3ResidentEnvironment environment, FrontierV3SecurityOwners.CultivationHandle owner,
             Home home, CultivationOwnerState state, FrontierV3SecurityOwners.ResourceHandle resources, FrontierV3SecurityOwners.EconomyHandle economy,
             SubjectId actor, Optional<CultivationJob> offer, boolean admissionOpen, List<CultivationWorkReview.Input> inputs,
@@ -832,14 +843,13 @@ final class FrontierV3OwnedFieldWork {
         home.readyActors.remove(actor);
         var job = state.jobs().get(actor); var offered = offer.orElse(null); var retained = job == null ? offered : job;
         var boundary = job == null ? null : Home.boundary(job);
-        if (!inputs.isEmpty() && job != null && (job.phase() == CultivationJob.Phase.EFFECT && job.work().orElseThrow().completed().isEmpty()
-                || job.phase() == CultivationJob.Phase.ACKNOWLEDGE && job.work().orElseThrow().execution().orElseThrow().source().access() == CultivationJob.Source.Access.NATIVE)) {
+        if (!inputs.isEmpty() && requiresExclusiveReply(job)) {
             home.wake(actor); return; // A direct native consequence keeps its exclusive owner reply.
         }
         var person = residents.get(actor);
-        if (person == null || person.authorityView().isEmpty() || person.bodyView().isEmpty() || person.actuationFacts().isEmpty()) {
-            if (job == null) refuseOffer(home, owner, resources, person == null ? "RESIDENT_NOT_OBSERVED" : person.authorityView().isEmpty()
-                    ? "AUTHORITY_NOT_OBSERVED" : person.bodyView().isEmpty() ? "BODY_NOT_OBSERVED" : "ACTUATION_FACTS_NOT_OBSERVED", state);
+        var missing = missingWorkerObservation(person);
+        if (missing != null) {
+            if (job == null) refuseOffer(home, owner, resources, missing, state);
             return;
         }
         var authority = person.authorityView().orElseThrow().state(); var body = person.bodyView().orElseThrow().state(); var facts = person.actuationFacts().orElseThrow();

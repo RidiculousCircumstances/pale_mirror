@@ -301,38 +301,7 @@ public final class CultivationWorkReview {
             return borrow(state, input, job, grant);
         }
         if (job.phase() == CultivationJob.Phase.SELECT_STORE) return prepareDeposit(input, job);
-        if (job.phase() == CultivationJob.Phase.SELECT_CELL) {
-            if (job.work().filter(work -> work.execution().isEmpty() && work.completed().isEmpty() && !currentCell(state, work)).isPresent())
-                return change(input, Optional.of(job.transition(job.phase(), job.toolRequest(), Optional.empty(), job.stock(), job.delivery(), job.release(), tick)));
-            var next = fieldBoundary(rules, state, job, input.economy(), tool, input.stock(), input.ordinaryWork(),
-                    input.harvestDemand(), input.harvestDeliveryQuantity());
-            if (next == FieldBoundary.DELIVER) return prepareDeposit(input, job);
-            if (next == FieldBoundary.RETURN_TOOL) return returnTool(input, job);
-            if (next == FieldBoundary.WAIT_NEXT_SHIFT) return Optional.empty();
-            if (next == FieldBoundary.RESUME_CELL) return change(input, Optional.of(job.phase(CultivationJob.Phase.TO_CELL, tick)));
-            // A column capture may invalidate saved labour during unloading.
-            // Retire that cursor before requesting selection: the adapter
-            // deliberately does not prepare a second cell for retained work.
-            if (job.work().filter(work -> work.execution().isEmpty() && work.completed().isEmpty()).isPresent())
-                return change(input, Optional.of(job.transition(job.phase(), job.toolRequest(), Optional.empty(), job.stock(), job.delivery(), job.release(), tick)));
-            var target = input.selection().orElse(null); if (target == null || !target.siteId().equals(job.site())) return Optional.empty();
-            var cycle = state.fields().cycle(job.site());
-            if (!target.current(cycle) || !FieldWorkDemand.allowed(cycle, target.cellId(), input.harvestDemand()) || state.jobs().values().stream().filter(value -> !value.actor().equals(input.actor()))
-                    .flatMap(value -> value.work().stream()).anyMatch(value -> value.target().siteId().equals(target.siteId()) && value.target().cellId().equals(target.cellId()))) return Optional.empty();
-            var outcome = cycle.expectedWorkOutcome(target.cellId()); var before = cycle.cell(target.cellId());
-            if (!new CultivationToolSupport(state, input.stock(), rules, input.tools()).allows(tool.item().id(),
-                    state.fields().declarations().get(job.site()).kind(), before.soil(), outcome, input.selectedHarvestYield())) return Optional.empty();
-            var sourceUse = outcome == ResourceFieldCycle.WorkOutcome.HARVESTED
-                    ? input.authority().profile().flatMap(worker -> CultivationProductionRequests.admission(input.stock(), state, job.site(), worker, tool.item(), rules, input.tools())
-                            .forCell(target.cellId()).use())
-                    : Optional.<SourceProductionRequest.Use>empty();
-            if (outcome == ResourceFieldCycle.WorkOutcome.HARVESTED && (sourceUse.isEmpty() || input.selectedHarvestYield() == 0)) return Optional.empty();
-            var operation = operation(outcome, before); var definition = rules.workCatalog().require(state.fields().declarations().get(job.site()).kind().resourceKind(), operation);
-            long units = outcome == ResourceFieldCycle.WorkOutcome.TILLED ? ResourceFieldCycle.Soil.catalog().step(before.soil()).workUnits(definition.workUnits()) : definition.workUnits();
-            var work = new CultivationJob.CellWork(UUID.randomUUID(), target, cycle.layout().requireCell(target.cellId()), before, outcome, WorkProgress.pending(units, tick), Optional.empty(), Optional.empty(), sourceUse,
-                    outcome == ResourceFieldCycle.WorkOutcome.HARVESTED ? input.selectedHarvestYield() : 0);
-            return change(input, Optional.of(job.transition(CultivationJob.Phase.TO_CELL, Optional.empty(), Optional.of(work), job.stock(), Optional.empty(), Optional.empty(), tick)));
-        }
+        if (job.phase() == CultivationJob.Phase.SELECT_CELL) return selectCell(state, rules, input, job, tool, tick);
         if (job.phase() == CultivationJob.Phase.TO_CELL || job.phase() == CultivationJob.Phase.WORK) {
             var work = job.work().orElseThrow();
             // Ending the labour window prevents new work, not adoption of its
@@ -552,6 +521,39 @@ public final class CultivationWorkReview {
     private static Optional<CultivationOwnerState.JobChanged> returnTool(Input input, CultivationJob job) {
         return change(input, Optional.of(job.transition(CultivationJob.Phase.TO_RETURN_TOOL, Optional.empty(), Optional.empty(), job.stock(), Optional.empty(), Optional.empty(), input.tick())));
     }
+    private static Optional<CultivationOwnerState.JobChanged> selectCell(CultivationOwnerState state, FrontierRuleset rules,
+            Input input, CultivationJob job, ExactEquipmentState tool, long tick) {
+        if (job.work().filter(work -> work.execution().isEmpty() && work.completed().isEmpty() && !currentCell(state, work)).isPresent())
+            return change(input, Optional.of(job.transition(job.phase(), job.toolRequest(), Optional.empty(), job.stock(), job.delivery(), job.release(), tick)));
+        var next = fieldBoundary(rules, state, job, input.economy(), tool, input.stock(), input.ordinaryWork(),
+                input.harvestDemand(), input.harvestDeliveryQuantity());
+        if (next == FieldBoundary.DELIVER) return prepareDeposit(input, job);
+        if (next == FieldBoundary.RETURN_TOOL) return returnTool(input, job);
+        if (next == FieldBoundary.WAIT_NEXT_SHIFT) return Optional.empty();
+        if (next == FieldBoundary.RESUME_CELL) return change(input, Optional.of(job.phase(CultivationJob.Phase.TO_CELL, tick)));
+        // A column capture may invalidate saved labour during unloading.
+        // Retire that cursor before requesting selection: the adapter
+        // deliberately does not prepare a second cell for retained work.
+        if (job.work().filter(work -> work.execution().isEmpty() && work.completed().isEmpty()).isPresent())
+            return change(input, Optional.of(job.transition(job.phase(), job.toolRequest(), Optional.empty(), job.stock(), job.delivery(), job.release(), tick)));
+        var target = input.selection().orElse(null); if (target == null || !target.siteId().equals(job.site())) return Optional.empty();
+        var cycle = state.fields().cycle(job.site());
+        if (!target.current(cycle) || !FieldWorkDemand.allowed(cycle, target.cellId(), input.harvestDemand()) || state.jobs().values().stream().filter(value -> !value.actor().equals(input.actor()))
+                .flatMap(value -> value.work().stream()).anyMatch(value -> value.target().siteId().equals(target.siteId()) && value.target().cellId().equals(target.cellId()))) return Optional.empty();
+        var outcome = cycle.expectedWorkOutcome(target.cellId()); var before = cycle.cell(target.cellId());
+        if (!new CultivationToolSupport(state, input.stock(), rules, input.tools()).allows(tool.item().id(),
+                state.fields().declarations().get(job.site()).kind(), before.soil(), outcome, input.selectedHarvestYield())) return Optional.empty();
+        var sourceUse = outcome == ResourceFieldCycle.WorkOutcome.HARVESTED
+                ? input.authority().profile().flatMap(worker -> CultivationProductionRequests.admission(input.stock(), state, job.site(), worker, tool.item(), rules, input.tools())
+                        .forCell(target.cellId()).use())
+                : Optional.<SourceProductionRequest.Use>empty();
+        if (outcome == ResourceFieldCycle.WorkOutcome.HARVESTED && (sourceUse.isEmpty() || input.selectedHarvestYield() == 0)) return Optional.empty();
+        var operation = operation(outcome, before); var definition = rules.workCatalog().require(state.fields().declarations().get(job.site()).kind().resourceKind(), operation);
+        long units = outcome == ResourceFieldCycle.WorkOutcome.TILLED ? ResourceFieldCycle.Soil.catalog().step(before.soil()).workUnits(definition.workUnits()) : definition.workUnits();
+        var work = new CultivationJob.CellWork(UUID.randomUUID(), target, cycle.layout().requireCell(target.cellId()), before, outcome, WorkProgress.pending(units, tick), Optional.empty(), Optional.empty(), sourceUse,
+                outcome == ResourceFieldCycle.WorkOutcome.HARVESTED ? input.selectedHarvestYield() : 0);
+        return change(input, Optional.of(job.transition(CultivationJob.Phase.TO_CELL, Optional.empty(), Optional.of(work), job.stock(), Optional.empty(), Optional.empty(), tick)));
+        }
     private static Optional<CultivationOwnerState.JobChanged> change(Input input, Optional<CultivationJob> next) { return Optional.of(new CultivationOwnerState.JobChanged(input.actor(), input.expected(), next)); }
     private static boolean arrived(Input input, SurfaceAnchor target) {
         return input.body().travel().isEmpty() && input.body().body().location().supportingSurface().equals(target)
