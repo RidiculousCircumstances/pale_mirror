@@ -1,10 +1,10 @@
 path	baseline_methods	decided_methods	status	decisions
 pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/kernel/FrontierExecutionMetricsTest.java	2	0	PENDING	-
-pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ActorBodyAuthorityTest.java	6	0	PENDING	-
-pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ActorBodyProcessTest.java	13	0	PENDING	-
+pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ActorBodyAuthorityTest.java	6	6	DISPOSITION_COMPLETE	MERGE:1,DELETE:5
+pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ActorBodyProcessTest.java	13	13	DISPOSITION_COMPLETE	DELETE:9,REWRITE:2,MERGE:2
 pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ActorHandCustodyTest.java	3	3	DISPOSITION_COMPLETE	REWRITE:2,MERGE:1
-pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ActorIdentityDeclarationsTest.java	4	0	PENDING	-
-pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/AmbientActorProcessTest.java	7	0	PENDING	-
+pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ActorIdentityDeclarationsTest.java	4	4	DISPOSITION_COMPLETE	DELETE:2,MERGE:1,REWRITE:1
+pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/AmbientActorProcessTest.java	7	7	DISPOSITION_COMPLETE	DELETE:7
 pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/BakeryColdVerticalTest.java	9	0	PENDING	-
 pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/BakeryHotVerticalTest.java	4	0	PENDING	-
 pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/BakeryLabourIntegrationTest.java	5	0	PENDING	-
