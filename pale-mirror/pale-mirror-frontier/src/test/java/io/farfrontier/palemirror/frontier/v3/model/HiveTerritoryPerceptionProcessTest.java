@@ -16,6 +16,32 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class HiveTerritoryPerceptionProcessTest {
+    @Test void registeredObservationCodecsPreserveNegativeCoordinatesAndWireBytes() throws Exception {
+        var codecs = FrontierWorldRuntimeDefinition.payloadCodecs();
+        var observer = new SubjectId("hive:codec-observer");
+        var home = new SubjectId("settlement:codec-target");
+        var position = new BlockPosition(-9, -63, -27);
+        var territory = new HiveTerritoryObserved(new HiveTerritoryKnowledge.Belief(new InfectionCell(-2, -3),
+                new FixedRatio(new FixedScalar(250_000)), observer, position, 77));
+        var sighting = new HiveSettlementObserved(new HiveSettlementKnowledge.Sighting(home, observer, position, 88));
+        for (var event : List.of(territory, sighting)) {
+            var bytes = codecs.encode(event);
+            assertEquals(event, codecs.decode(event.type(), bytes));
+            var expected = new java.io.ByteArrayOutputStream();
+            try (var out = new java.io.DataOutputStream(expected)) {
+                if (event instanceof HiveTerritoryObserved) {
+                    out.writeInt(-2); out.writeInt(-3); out.writeLong(250_000);
+                    out.writeUTF(observer.value());
+                } else {
+                    out.writeUTF(home.value()); out.writeUTF(observer.value());
+                }
+                out.writeInt(-9); out.writeInt(-63); out.writeInt(-27);
+                out.writeLong(event instanceof HiveTerritoryObserved ? 77 : 88);
+            }
+            org.junit.jupiter.api.Assertions.assertArrayEquals(expected.toByteArray(), bytes);
+        }
+    }
+
     @Test
     void livingScoutPersistsOnlyItsLocallyObservedInfection() {
         FrontierWorldState state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:hive-territory-local"), 401L));

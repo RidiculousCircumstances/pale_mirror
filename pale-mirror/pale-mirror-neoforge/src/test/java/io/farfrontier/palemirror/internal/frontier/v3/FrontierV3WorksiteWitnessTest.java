@@ -8,6 +8,61 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3WorksiteWitnessTest {
+    @Test void allLedgerFamiliesRequireTypedAddressesAndRejectDuplicateRows() {
+        for (var family : List.of("claims", "worksiteCells", "structuralChanges")) {
+            var row = addressRow(family);
+            var image = ledgerImage(family, row);
+            assertEquals(image, FrontierV3GrayboxLedger.load(image, null).save(new net.minecraft.nbt.CompoundTag(), null),
+                    "an explicit long zero is a valid address with identical stored fields");
+            var missing = row.copy(); missing.remove("pos");
+            var string = row.copy(); string.putString("pos", "0");
+            var integer = row.copy(); integer.putInt("pos", 0);
+            for (var malformed : List.of(missing, string, integer)) {
+                assertThrows(IllegalStateException.class, () -> FrontierV3GrayboxLedger.load(ledgerImage(family, malformed), null),
+                        "every provenance table requires its explicit long address, family=" + family);
+            }
+            var duplicates = ledgerImage(family, row);
+            duplicates.getList(family, net.minecraft.nbt.Tag.TAG_COMPOUND).add(row.copy());
+            assertThrows(IllegalStateException.class, () -> FrontierV3GrayboxLedger.load(duplicates, null));
+            var moved = row.copy();
+            var elsewhere = new net.minecraft.core.BlockPos(-12, 64, 27);
+            moved.putLong("pos", elsewhere.asLong());
+            if (family.equals("worksiteCells")) {
+                assertThrows(IllegalStateException.class, () -> FrontierV3GrayboxLedger.load(ledgerImage(family, moved), null),
+                        "worksite address must also match its declared XYZ");
+            } else {
+                var relocated = ledgerImage(family, moved);
+                assertEquals(relocated, FrontierV3GrayboxLedger.load(relocated, null).save(new net.minecraft.nbt.CompoundTag(), null),
+                        "claim and structural records use pos as their sole physical address");
+            }
+        }
+    }
+    private static net.minecraft.nbt.CompoundTag ledgerImage(String family, net.minecraft.nbt.CompoundTag row) {
+        var image = FrontierV3GrayboxLedger.inMemory().save(new net.minecraft.nbt.CompoundTag(), null);
+        var rows = new net.minecraft.nbt.ListTag(); rows.add(row.copy()); image.put(family, rows);
+        return image;
+    }
+    private static net.minecraft.nbt.CompoundTag addressRow(String family) {
+        var row = new net.minecraft.nbt.CompoundTag();
+        if (family.equals("claims")) {
+            row.putString("owner", "structure:address-test");
+            row.putInt("targetTag", PhysicalDeltaSemanticTargetKind.values()[0].wireTag());
+            row.putString("material", "minecraft:stone");
+            row.putString("part", GrayboxSemanticPart.WORKSITE_STAGING.name());
+            row.putLong("revision", 0); row.putBoolean("deferred", false);
+        } else if (family.equals("worksiteCells")) {
+            var block = new BlockExtraction.Block("minecraft:stone", Map.of());
+            var declaration = new WorksiteBlock(new WorksiteBlock.Key(CellMutationKey.OwnerFamily.EXTRACTIVE_SITE,
+                    new SubjectId("extraction:address-test"), WorksiteBlock.Role.RESOURCE, 1), new BlockPosition(0, 0, 0), 1, block);
+            row = new FrontierV3WorksiteBlockWitness(declaration, block, FrontierV3WorksiteBlockWitness.Phase.SETTLED).write();
+        } else {
+            row.putString("captured", "retained-structural-fact");
+        }
+        row.putLong("pos", 0);
+        return row;
+    }
+
+
     @Test void externalFactsDispatchFromTheirRetainedOwnerAfterGeometryWithdrawalAndRecovery() {
         var ledger = FrontierV3GrayboxLedger.inMemory();
         var block = new BlockExtraction.Block("minecraft:oak_log", Map.of());

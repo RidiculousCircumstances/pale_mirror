@@ -105,12 +105,6 @@ final class StrategicPlanPayloadCodecs {
         @Override public FrontierPayload decode(byte[] bytes) { return FrontierWorldPayloadCodecs.decodeProduction(bytes, input ->
                 new ScoutPatrolStarted(ActorExecutionStateCodec.readId(input))); }
     }; }
-    private static void position(DataOutputStream output, BlockPosition position) throws IOException {
-        output.writeInt(position.x()); output.writeInt(position.y()); output.writeInt(position.z());
-    }
-    private static BlockPosition position(DataInputStream input) throws IOException {
-        return new BlockPosition(input.readInt(), input.readInt(), input.readInt());
-    }
     private static void writeObjective(DataOutputStream output, StrategicObjective value) throws IOException {
         subject(output, value.id()); subject(output, value.ownerId()); output.writeByte(value.kind().wireTag()); target(output, value.infectionTarget());
         optionalSubject(output, value.resourceSiteTarget());

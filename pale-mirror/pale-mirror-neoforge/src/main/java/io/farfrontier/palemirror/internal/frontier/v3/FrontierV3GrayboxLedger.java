@@ -259,8 +259,7 @@ final class FrontierV3GrayboxLedger extends FrontierV3CheckpointData {
         int format = tag.getInt("format"); if (format != FORMAT) throw new IllegalStateException("incompatible v3 graybox ledger; fresh current-schema world required");
         Map<Long, Claim> claims = new HashMap<>(); ListTag entries = tag.getList("claims", Tag.TAG_COMPOUND);
         for (Tag value : entries) { CompoundTag entry = (CompoundTag) value; long position = entry.getLong("pos");
-            Claim claim = new Claim(requireText(entry.getString("owner"), "owner"), requireTargetTag(entry.getInt("targetTag")), requireText(entry.getString("material"), "material"),
-                    requireText(entry.getString("part"), "semantic part"), entry.getLong("revision"), entry.getBoolean("deferred"));
+            Claim claim = decodeClaim(position, entry);
             if (claims.put(position, claim) != null) throw new IllegalStateException("duplicate v3 graybox claim"); }
         if (!tag.contains("worksiteCells", Tag.TAG_LIST)) throw new IllegalStateException("current block journal lacks its worksite provenance table");
         Map<Long, FrontierV3WorksiteBlockWitness> worksite = new HashMap<>();
@@ -268,10 +267,9 @@ final class FrontierV3GrayboxLedger extends FrontierV3CheckpointData {
         for (Tag value : cells) {
             CompoundTag entry = (CompoundTag) value;
             if (!entry.contains("pos", Tag.TAG_LONG)) throw new IllegalStateException("worksite cell lacks its physical address");
-            long address = entry.getLong("pos"); var witness = FrontierV3WorksiteBlockWitness.read(entry);
-            var position = witness.declaration().position();
-            if (address != new BlockPos(position.x(), position.y(), position.z()).asLong() || claims.containsKey(address)
-                    || worksite.put(address, witness) != null) throw new IllegalStateException("invalid/competing worksite block address");
+            long address = entry.getLong("pos"); var witness = decodeWorksite(address, entry);
+            if (claims.containsKey(address) || worksite.put(address, witness) != null)
+                throw new IllegalStateException("invalid/competing worksite block address");
         }
         Map<Long, CompoundTag> structural = new HashMap<>();
         if (!tag.contains("structuralChanges", Tag.TAG_LIST)) throw new IllegalStateException("missing structural captures");
@@ -295,17 +293,8 @@ final class FrontierV3GrayboxLedger extends FrontierV3CheckpointData {
 
     @Override public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
         tag.putInt("format", FORMAT); ListTag entries = new ListTag();
-        claims.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(entry -> {
-            CompoundTag value = new CompoundTag();
-            value.putLong("pos", entry.getKey());
-            value.putString("owner", entry.getValue().owner());
-            value.putInt("targetTag", entry.getValue().targetTag());
-            value.putString("material", entry.getValue().material());
-            value.putString("part", entry.getValue().semanticPart());
-            value.putLong("revision", entry.getValue().revision());
-            value.putBoolean("deferred", entry.getValue().deferred());
-            entries.add(value);
-        });
+        claims.entrySet().stream().sorted(Map.Entry.comparingByKey())
+                .forEach(entry -> entries.add(encodeClaim(entry.getKey(), entry.getValue())));
         tag.put("claims", entries);
         ListTag cells = new ListTag();
         worksiteCells.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(entry -> {
