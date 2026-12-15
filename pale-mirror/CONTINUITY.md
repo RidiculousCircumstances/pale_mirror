@@ -17,29 +17,45 @@ tests, retain meaningful negative/recovery checks. TEST-05 complete.
 
 ## Latest result
 
-Clean detached source ca0217f92f440bdacebd2bddf833e705c76f5436.
-PRV-01/03/04/05 completed and deployed. Removed25 audited private methods and
-one newly orphaned GrayboxCursorGameTests.target helper. Removed two orphan
-production classes CombatDecisions/WorksiteCustodyIndex and two exclusively
-internal test classes, DecisionEpoch and six private fields.24files,420deletions:
-288 production/132test lines; no additions. Actual worksite owners, resident
-combat preparation, interruption/recovery and GameTest entries preserved.
+Clean detached source43bb27fbbc88a670bbfccdccfd3ee16efc9d27af.
+API-01/LEG-01/LEG-02 completed and deployed. All24 original IDs have explicit
+decisions:23dead types removed,1v3.api.FrontierProjection retained with33compiled
+test/fixture consumers. Adapter api.FrontierProjection is a different active
+VisualProvider contract and remains. Two additional orphan types removed:
+ExplosionExecutionScope and BlockBreakProgress; real player destroyBlock wrapper
+preserved, unused mining observer/four shadows removed.25Java files/types,
+44packaged classfiles removed; production1added/1091deleted,net1090lines.
+No tests changed/added/deleted. Canonical/source contract correct TransportAnchor
+to current SurfaceAnchor mission/journey stations plus separate BodyPosition.
 
-PRV-04's old instruction to retain primitive helpers corrected: their only
-production consumers were unreachable methods; no registration/resource to
-transfer. Read-only reviewer supported removal. Exact JVM descriptors/private
-flags plus11308 pre-change classfiles prove no incoming method refs. Dynamic
-source/resource/pilot search found no caller;28 installed addon hashes unchanged.
-Postbuild11387classfiles prove all25 targets absent; helper types absent in JAR.
-Report handoff/prv-cleanup-20261215.md contains per-ID decisions and evidence.
+Most callers disappearedfdf1deca4 at persistent-resident cutover. Hive slots lost
+last caller287ead65b under explicit Hive.absent steering; bomber hook already
+removed. No former hive/scene gameplay equivalence claimed. Current resource/menu
+owner custody, exact native outcome, generation/epoch body recovery and player
+input fences retained. No codec/wire/schema/journal removed.
+Read-only reviewer supported23deletions and TransportAnchor contract correction.
+Report handoff/api-leg-cleanup-20261215.md; all IDs/current owners/negative limits
+in handoff/api-leg-dispositions.tsv. build/architecture-audit/api-leg-* retains
+source/history/bytecode/addon/pack/Visuals/check/package/deploy proof.
+
+PRV-01/03/04/05 previously ca0217f92:26private methods,2orphan helper classes,
+2testclasses,6fields removed;420deletions(288production/132tests).
+Report handoff/prv-cleanup-20261215.md. Actual worksite owners/combat preparation
+and GameTest entries preserved.
 
 ## Checks and open finding
 
-Selected tests98:97pass,one existing projection comparison fails line42.
-Passing:domain14,architecture10,NeoForge73. Main/test/pilot compilation and
-jar/verifyPackagedJar PASS. Unchanged native kernel reused SHA256
+Current API/LEG selected owner tests6/6PASS:departure1,ground1,exact hand1,
+ResourceStockNativeRules3. Domain/frontier tests and NeoForge main/test/pilot
+compile PASS;jar/verifyPackagedJar PASS.11343compiled classes with no deleted-type
+references;28addon hashes match original inventory,0target FQCN references;
+installed Visuals/pack references also absent. Codebase Memory stale/partial,
+used as hints only; Serena has incomplete import so independent source/compiled
+evidence used. No safe-delete inference from empty tool results.
+PRV preceding selected98:97pass,one existing projection comparison fails line42.
+No full-suite/product acceptance claim. Native kernel unchanged/reused SHA256
 c3b8d3d1bde78133bdd7d05a80cd06c626f82ecaaa004df302b4157205995928;
-fresh Rust unavailable/not claimed. No full-suite/product acceptance claim.
+fresh Rust unavailable/not claimed.
 
 The projection failure was rerun after temporarily restoring ten PRV-01 files
 from301f77071, with exact same message/line. First mismatch(383,65,327),
@@ -60,19 +76,19 @@ architecture/isolation/portability/workspace/debt pass. No regression hidden.
 
 ## Live delivery
 
-Deployed ca0217f92, gameSHA256
-1003e3e0fc424e6fa49d9418b7143331e5f6f0120923b3bedd92d957e3677d02.
-SHA512cc61d6dc06223012fe5e43b74830fe3390379ebd6f2ebdae78e5ae363e328aea39f0e36eb6a867d4db0b2e7339fc7ebf9f1b17b74137afdd6e0dd7f7fcf84e96.
-far-frontier-v3-live.service MainPID1332415, process
-c68f10d2-1da7-45ce-936c-a724a687bfd5. Runtime /home/rd/far-frontier-server,
-world natural-causal-handoff-seed140-20261214, DB pm_main_causal_handoff_20261214,
-worldInstance3b6f6706-4880-47a0-be14-44ab30f5b3d1. Fresh RCON at316542
-REGISTERED recovered330/failed0/conflicted0,security12recovered/failed0.
-prv-series-deployment-verify.log PASS notBefore1797340587.
-Pack preflight/publication183-index passed, native save then checksum install,
-compatible joint resume from07587e629... without reset. Visuals unchanged.
-Normal20tps/20GiB cap; no task client/capture/experiment remains.
-Source and pack tracked clean; pack preexisting .f0v-baseline retained.
+Deployed43bb27fbb,gameSHA256
+9d668e6df57e15c664b79a65d0c6c24cafd01cb5d03387d5872737094b905cf8.
+SHA5121b3ae014db601532212acd3f04eabc817316dc42a013ff1bb43a9ff0d3b67d8b8474e0d5017f8c3464e71f4f49892403f2e456ba7f3883a9f6c495d38aae395f.
+far-frontier-v3-live.service MainPID1378454,Java1378479,process
+d862aed7-da9e-4291-a6e6-cfe5bd1643ba. Runtime /home/rd/far-frontier-server,
+world natural-causal-handoff-seed140-20261214,DB pm_main_causal_handoff_20261214,
+worldInstance3b6f6706-4880-47a0-be14-44ab30f5b3d1. Fresh RCON at326289
+REGISTERED,recovered330/failed0/conflicted0,security12recovered/failed0.
+api-leg-deployment-verify.log PASS notBefore1797341108.
+Pack preflight/publication183-index passed;native save then checksum install,
+compatible joint resume from1003e3e0... without reset. Visuals unchanged.
+Normal20tps/20GiB cap;no task client/display/capture/experiment/monitor remains.
+Source/pack tracked clean;pack preexisting .f0v-baseline retained.
 Governance protocol/material-flow WIP and untracked original audit remain outside
 scoped commits. No pack config edit. New temp data under owning build only.
 
@@ -97,14 +113,14 @@ its initial BIOFORM assumption was corrected by actual tests/source inspection.
 
 ## Next
 
-PRV-01/03/04/05 complete. Continue API-01,LEG-01/02 consumer/ownership review,
-then remaining dependency queue. User authorizes implementation after evidence;
-old card's research-only/separate-assignment wording is superseded by user.
-Do not infer public type deletion merely from absence of main-JAR callers.
+API-01/LEG-01/LEG-02 complete. Continue wave4 DIAG-01/OBS-01 then dependent
+ECO-04, checking current ownership before consolidation. Other independent wave4
+candidates GRAPH-01/CYCLE-01/DEM-01/MKT-01/CAP-01/SAT-01; select coherent slices
+by actual overlap. Do not resume a full old-test rewrite campaign.
 Existing projection discrepancy retained for GEO-02.
 Full59-card/471-finding dispositions, discovered issues, reinventory and final
-architecture comparison remain open. Last substantive report15December13:17UTC:
-current four cards delivered,420lines/4files removed,97/98checks with baseline
-failure identified. Next milestone is a consumer/owner disposition for the API/
-legacy group; timing depends on external/dynamic usage proof. Full-program time
-cannot be estimated until remaining ownership/dependency investigations finish.
+architecture comparison remain open. Last substantive report15December13:27UTC:
+three cards delivered,25production types/net1090lines removed,6/6ownerchecks,
+fresh330residentrecovery. Nearest next milestone is wave4 diagnostics/physical
+stock wait ownership mapping; timing depends on current consumer review.
+Full-program time cannot be estimated until remaining dependency investigations.
