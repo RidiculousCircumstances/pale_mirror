@@ -85,8 +85,13 @@ handoff/implementation-20261215.md. No full-suite-green claim.
 
 ## Continuation
 
-Current requested FIX-01 is complete. ECO-03 investigation has a documented
-historic-data blocker; source/synthetic comparison is complete. Broader audit
+Current requested FIX-01 is complete. ECO-03 source/synthetic comparison is complete.
+User corrected the historical framing: missing old inputs do not block current
+work. Fresh settlement1 production_model at tick105483 has active plan1007,
+wheat254/bread89 (remaining254/87), so plan2173 is inactive and its one-loaf
+symptom is not reproduced in this current snapshot. Evidence is
+build/architecture-audit/eco03-current-model.json. Historical attribution is
+nonblocking; continue the audit using current evidence. Broader audit
 next cards include REC-01, HOST-01, NBT-01 and queued consolidation work with
 their dependencies. Full59-card/471-finding completion and re-inventory remain.
 Last substantive report15December~09:55UTC, delivered source/testing/server
