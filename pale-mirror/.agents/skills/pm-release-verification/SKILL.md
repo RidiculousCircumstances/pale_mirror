@@ -14,8 +14,8 @@ require an approval step or turn a private checkpoint into release acceptance.
 
 Trace the changed production boundary and its claimed result. Select only
 relevant rows from [gate-matrix.md](references/gate-matrix.md). For formal product
-acceptance consult the applicable criteria in
-`docs/living-frontier-0.3-release-audit.md` and the current task, not old stage names.
+acceptance consult the current assignment and its active V3 acceptance criteria.
+The retired campaign release audit is historical evidence, not a supported-profile gate.
 
 Available commands include:
 

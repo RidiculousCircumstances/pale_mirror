@@ -20,7 +20,9 @@ Historical stages or filenames do not independently select a campaign.
 | Performance | Whole-path correctness and measured before/after; JFR for unresolved attribution | Same inputs/conditions; neither pure unit success nor an endpoint alone establishes a gain |
 | Formal product promotion | Applicable release criteria and exact-candidate evidence | Includes declared graphical/player/co-op outcomes; diagnostic deployment is a narrower claim |
 
-The main module graph is the seven projects explicitly included by `settings.gradle`.
+The main module graph contains the five projects explicitly included by `settings.gradle`:
+frontier, neoforge, visuals, navigation-native and runtime-libraries. Visuals now
+supplies immutable assets; the historical Domain and root adapter API are retired.
 Builds under `tools/vibecraft/client-mod` and explicit tool init scripts remain
 separate entry points. Gradle executes a shared task dependency once per graph:
 a repeated `dependsOn` edge alone is not duplicated verification. Validator unit

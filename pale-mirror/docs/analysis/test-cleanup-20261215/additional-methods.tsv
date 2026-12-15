@@ -1,3 +1,5 @@
 class	method	decision	obligation	verification
 PersonalStockRecoveryTest	personalLayoutRequiresItsLiveBodyDeclaredSlotAndCurrentEpoch	REWRITE/MERGE	T3 replaces ActorHandCustodyTest.worldAcceptsOnlyItsNamedActorsDeterministicHandBody; parameterized3personal slots	4personal-case executions PASS;31owner+10architecture total;911512406
 PersonalStockRecoveryTest	savedBodyVacancyReleasesOnlyTheSelectedPersonalAccountAcrossRecovery	REWRITE/MERGE	T3 merges two old hand-release scenarios; named account/body vacancy/recovery	4personal-case executions PASS;31owner+10architecture total;911512406
+CultivationOwnerContinuationTest	retainedNativeHarvestSettlesAfterWorkerDeathBeforeReleasingItsOwners	REWRITE	T1251 real death; retained APPLIED/UNUSED native effects settle before owner retirement	1JUnit execution; both outcomes; PASS
+FrontierV3ResidentDeathAftermathTest	closedToolDisposalRequiresOnlyItsActualBorrowersRetirement	FIX_PRODUCT	Closed exact item/death/ticket/notice gates; nonsecurity needs no guard home; security still waits	4parameterized executions PASS;e0672ed00

@@ -125,4 +125,32 @@ T3remove17oldmethods in5first-wave classes (FungibleProductionLifecycle,Producti
 
 T10geometry oracle hoists declarations, deduplicates surfaces,cachesexactfootprintsets,mininsteadfullsort;allgeometrysamplesretained. Oldfakeactor mutation failedunknownactor after56.678s;removedunreachableoldactorfragment,keptdamage/repriority/recovery. Focusedmethodrenamed...AndRecoveryPASS41.438s plus10architecturecases;no original comparableperformanceclaim. Oldtestname baselineIDretainedSIMPLIFY. Specialized337declarations trackedseparately(307mainGT/30pilot),207retired130pending;notallhelpermethods. No fullsuitegreen.
 
-Next17first-waveHARVEST casesreviewedread-only:14DELETE withactualownercoverage;2FieldHotObservationAuthority MERGE into currentHOTarrivalmatrix;1HarvestRetiredEffect REWRITE currentdeath-between-prepared-effect-andconsequence chain (also unusedoutcome). FieldEquipment.requirements/requirement LIVE keep. Reviewerfinalmatrix availableinmailbox context. Main next editsCultivationOwnerContinuationTest: existing confirmedArrivalStarts... currentlyCOLDpositive;need HOTbodypublication+ActorStationArrival,missing/stalebody/execution/targetrefusal,noresource/cropcredit. Need realauthority/bodydeath andretainedEFFECT→peerconsequences→CellApplied/ACK→retirement, nodeadworkerresurrection/doubleyield/wear/nextgeneration. Inputrecord25fields,keepprivatehelpersminimal/no newprodports. Current sourceclassfull29executions receiptvalidbeforeupcomingedits. Do notdelete17untilgapscovered.
+Current completed source slice e0672ed00:8HARVEST files/17methods removed with
+14DELETE/2MERGE/1REWRITE decisions. HOT arrival witness matrix added to existing
+current owner test; new real death APPLIED/UNUSED retained effect closure test.
+First-wave total13/21files,34/79methods. Actuation8oldmethods to5currentowner cases:
+real Prepared/Present/Unloaded/Died and authority handoff/codec, no global residents.
+Two product defects fixed: nonsecurity closed equipment disposal must not wait for
+security home; retained guard loan survives clinical interruption/death, exact
+item/reservation/borrower fence replaces currentactivity comparison. Guard test now
+parameterized resume/death, original ITEM_RULES death failure reproduced then fixed.
+New ResidentDeathAftermath4cases guard matching closed death/ticket/notice and actual
+producer.49PASS/1existingconfiguredjournalSKIP connected death suite;9PASS actuation/
+selection;61PASS frontier replacements (10architecture). Broader initial replacement
+run35PASS/5oldfixtureFAIL/1SKIP recorded, all5actuation failures resolved. Source clean.
+Production packaging/root3guards PASS t3-death-package.log. Delivered e0672ed00
+on same world/DB at1797368587, mainSHA256
+1f00022c2185c39f6832e6bb72bfc77703289a08e86e5f207effcc1eb322b691;
+Visuals unchangeda25a3787.23recursiveJARs0of852retiredtypes. Build sourceTree
+6e4eb426ca65f1ad1ee2e772cf88714ed7330d30 (whole Git tree, not subtree).
+DeployverifyPASS, processa6589ee1-7330-4ccd-b432-b91d217251f7, tick91067,
+330/330residents12/12security recovery;0failed/conflicted/nativeBodies(COLD).
+First prestart rejected recovery pointer config mismatch: previous startup
+auto-pruned retired journeys and weightBudget; explicit priorconfig1a56965...
+accepted via native compatible resume flag, no guard bypass/world reset.
+RCON stop requested now to preserve RAM for next batched tests. No physical corpse-drop claim.
+Do not rerun nonidempotent t3-actuation-rebase.py/t7 scripts. Remaining first-wave8:
+EngineeringEquipmentVisit7,HeldHarvestSchedulingComposition3,MovementOrder3,
+PopulationMigrationProcess13,ResourceFieldIndependentGrowth2,ResourceSiteHarvestLabour7,
+ResourceSiteHarvestRouteReplay2,ResourceSiteHarvestSceneReconciliation8. Full T1–T10
+still incomplete, many T2/T5/T6/T8/T9 contracts pending. Last substantive update now.
