@@ -1,5 +1,5 @@
 path	baseline_methods	decided_methods	status	decisions
-pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/kernel/FrontierExecutionMetricsTest.java	2	0	PENDING	-
+pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/kernel/FrontierExecutionMetricsTest.java	2	2	DISPOSITION_COMPLETE	REWRITE:2
 pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ActorBodyAuthorityTest.java	6	6	DISPOSITION_COMPLETE	MERGE:1,DELETE:5
 pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ActorBodyProcessTest.java	13	13	DISPOSITION_COMPLETE	DELETE:9,REWRITE:2,MERGE:2
 pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ActorHandCustodyTest.java	3	3	DISPOSITION_COMPLETE	REWRITE:2,MERGE:1
@@ -50,7 +50,7 @@ pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/P
 pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ProductionProcessTest.java	30	30	DISPOSITION_COMPLETE	DELETE:27,MERGE:3
 pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/QuarryFrontFixtureTest.java	1	0	PENDING	-
 pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ReferenceProjectionStateSupportTest.java	1	1	DISPOSITION_COMPLETE	DELETE:1
-pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ResidentIdentityPresentationTest.java	2	0	PENDING	-
+pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ResidentIdentityPresentationTest.java	2	2	DISPOSITION_COMPLETE	REBASE:2
 pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ResidentLifeStateCodecTest.java	3	0	PENDING	-
 pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ResidentMealReferenceIndexTest.java	2	0	PENDING	-
 pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ResidentRoutineProcessTest.java	7	0	PENDING	-

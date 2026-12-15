@@ -65,7 +65,7 @@ Source checkpoints (details and per-method replacements in journal):
 
 ## Current state and next work
 
-Source HEAD4a80c5f09 clean. Shutdown88905 installed/registered verified via
+Source HEAD9b361f34a clean. Shutdown88905 installed/registered verified via
  t5-shutdown-retry-verify.log; actual Java747552/Temurin22/CWD verified,process
 111ac636-d138-484c-b04b-6d9c78183a8e,330/330residents12/12security,0conflicts.
 Native stop completed saved all dimensions/quiesced3944,pending0,unitinactive/PID0.
@@ -119,22 +119,14 @@ full ETA unknown until remaining contracts mapped. Continue without approval.
 
 ## Runtime and resources
 
-Test server /home/rd/far-frontier-server, far-frontier-v3-live.service STOPPED
-normally, inactive/PID0, quiesced tick93106/dimensions saved. World
-natural-causal-handoff-seed140-20261214; DB pm_main_causal_handoff_20261214;
+Test server /home/rd/far-frontier-server, far-frontier-v3-live.service inactive/PID0,
+saved/quiesced3944 on the automatically restored archive pair documented above.
+World natural-causal-handoff-seed140-20261214; DB pm_main_causal_handoff_20261214;
 container pm-persistent-owner-combined-20261112; namespace
-3b6f6706-4880-47a0-be14-44ab30f5b3d1. No reset/deletion. Delivered7f50124c4 mainSHA256
-e42082e11f83a54b6f329b59092e188b37196344bae1a417b0e6cf711bd50ed8;
-Visuals a25a3787e509c5b3e33ec65ff28dc88cab33d68e6829e426fb33a28b3567211f.
-Embedded source whole-tree1c30d525c10b561fcd6633fd6cf1f320c0f2d0b6.23recursive
-JARs/0of852retired types. Startup1797375044/process4b5d7ba6-c44c-412f-9d47-a84b43006e58,
-REGISTEREDtick92644,330/330residents12/12security recovered,0conflicts/failures,
-nativeBodies0COLD. No HOT corpse/gameplay claim. Prior startup pruned retired
-config; standard compatible resume accepted prior hash1a56965... . Receipt paths
-t3-death-artifact-proof.json/t3-death-deliver.py; scripts already run/nonidempotent.
-Pack3628f01 tracked clean,untracked .f0v-baseline preserved. New production delivery
-uses pack preflight/publish/shared installer/deployverify, paired clean artifacts,
-same-world resume. Hosted localhost8092/hosted/pale_mirror-current.jar,visuals-current.
+3b6f6706-4880-47a0-be14-44ab30f5b3d1. Installed shutdown88905 sourceTree
+ e26a6ab02dd71f6c0ef102997d1b32910edee822; paired artifact hashes retained in
+ t5-shutdown-artifact-proof.json. Pack380901a tracked clean; .f0v-baseline untracked
+preserved. No last93106-state continuity claim. No further restore/data operations.
 
 Task DB pm_test_cleanup_20261216: schema-only clone/fresh UUID test namespaces,
 no world rows copied/reset. Secret0600 ignored owner-journal-disposable.conf;
@@ -199,3 +191,20 @@ with actual current native genesis manifest and checksum/forbidden progressed-st
 checks, not a legacy simulator layer or speculative reset. No implementation yet.
 Incremental CodebaseMemory session88663 was started after4a80c5f09; collect result/
 check logcontext-4a80c5f09.log before use. Latest source unchanged after start.
+
+Latest9b361f34a reworks4baseline methods in2fully-failing classes, no method deletion,
+net−65test LOC. Metrics now test actual V3 safelyBegin attribution and separate
+opening/closing failures, removing testFixtures simulator/stale stage dependence.
+Identity now uses real bootstrap profile→ResidentAuthorityState→ResidentAuthorityCodec;
+name/affinity retained without granting work, repeat genesis rejected, four invalid
+name cases assert exact failure.22PASS/0SKIP/27s incl8current lifecycle+10architecture.
+Raw XML t6-identity-metrics-results; identity-metrics-rebase.md maps scope;40/103
+fully-failing classes now disposition complete. Source clean;no production/deploy.
+CodebaseMemory current at4a80 before this test-only slice;7partial nonJava/0unusable.
+HumanTacticalFunctionProjection still has multiple real source references, not
+orphaned merely because its old tests were removed; no production deletion yet.
+NEXT larger related trade/transport or harvest group: BuyerCollection/GoodsSpotPurchase/
+GoodsCourierMovement/GoodsDeliverySettlement inspected preliminarily, no decisions
+or edits; old mission semantics differ from current per-owner purchase/collection,
+so map actual money/cargo failures before deletion. Pending T4/T6/T8/T9/T10 and final
+fullsuite/metrics remain. No live tools/tests/runtime.
