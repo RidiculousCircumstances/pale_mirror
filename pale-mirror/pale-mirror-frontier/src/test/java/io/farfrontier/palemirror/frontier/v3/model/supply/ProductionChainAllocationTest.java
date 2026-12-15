@@ -5,6 +5,23 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ProductionChainAllocationTest {
+    @Test void selectedOutputKeepsItsReleaseDateAndPurchasesCannotEraseTheirOwnUrgency() {
+        var policy = new SupplyPolicy(1000, 1, 1, 100, 300, true);
+        var facts = Map.of("food", new SupplyPlanner.Stock(2, 0, 0, 20, 0, 1, 10, policy));
+        var purchase = new SourcingMarket.Selection("quote:food", "food", 8, 8, 150,
+                io.farfrontier.palemirror.frontier.v3.model.market.ProcurementSelection.Departure.READY, Optional.empty());
+        for (long release : List.of(5L, 200L)) {
+            var process = new SupplyPlanner.Process("source", "food", 10, Map.of(), 0, Map.of(), 0, release, release, 1);
+            var initial = new ProductionChainAllocation(List.of(process), Map.of("food", 2L), Map.of(), Map.of(), Map.of(), Map.of("food", 1L));
+            var selected = initial.allocateNewOutput("food", 10, 300, Set.of("source"));
+            assertEquals(10, selected.quantity());
+            var demand = SupplyPlanner.describeSelected(facts, List.of(process), selected.next(), Set.of(), List.of(purchase), Map.of()).require("food");
+            assertEquals(8, demand.purchase());
+            assertEquals(release == 5 ? 0 : 8, demand.urgentPurchase(), "late production and a proposed purchase cannot cure an earlier shortage");
+            assertEquals(release == 5 ? 8 : 0, demand.purchaseCapacityAt(150, 300));
+        }
+    }
+
     @Test void knownWorkPhaseAbsenceUnionAndOnHandStockHaveDistinctAvailability() {
         var worker = Map.of("worker", 160L); var empty = Map.of("grain", 0L);
         var source = new SupplyPlanner.Process("harvest", "grain", 1, Map.of(), 0, Map.of(), 0, 100, 100, 1, 100, worker);

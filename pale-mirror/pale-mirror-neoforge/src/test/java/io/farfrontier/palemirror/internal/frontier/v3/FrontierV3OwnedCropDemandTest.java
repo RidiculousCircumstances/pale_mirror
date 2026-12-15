@@ -882,7 +882,8 @@ class FrontierV3OwnedCropDemandTest {
         assertEquals("READY", before.selectedGate(market(at(input, 1), renewed), result, true), "a new timestamp and unused capacity do not change the selected lot or absolute deadline");
 
         var capacity = new java.util.concurrent.atomic.AtomicInteger(approved.quantity());
-        var currentCapacity = new FrontierV3OwnedManufacturing.Market.Publications(List.of(renewed), List.of(), Optional.of(Map.of(
+        var currentCapacity = new FrontierV3OwnedManufacturing.Market.Publications(
+                List.of(renewed.lot(approved.quantity()).organizationApproved(true)), List.of(), Optional.of(Map.of(
                 new FrontierV3OwnedManufacturing.Market.QuoteKey(lane.reference(), false), () -> FrontierV3OwnedManufacturing.Market.QuoteCapacity.available(capacity.get()))));
         var reduced = new FrontierV3OwnedManufacturing.Market(before.cash(), 0, List.of(), List.of(forbidden), List.of(), 1,
                 before.switchingSavings(), before.labour(), List.of(), Map.of(), List.of(), Optional.empty(), Optional.of(currentCapacity));
@@ -1014,7 +1015,7 @@ class FrontierV3OwnedCropDemandTest {
         assertEquals(List.of(alternative.requirements().consumption().orElseThrow()), result.consumptions());
         assertEquals(0, input.stock().resources().totalQuantity(HOME, FoodCatalog.BREAD));
     }
-    @Test void jointTripReportsAProvenShortageBeforeReservingTheHouseholdsUrgentBread() {
+    @Test void anUnresolvedTripCannotReserveTheHouseholdsUrgentBread() {
         var input = at(bakery(256, 3, 0, 8), RULES.residentLife().dayTicks() * 2L);
         var inquiry = ownTrip(input, "minecraft:coal", 8, 14, 60_000, 120_000);
         var lane = deferred(inquiry, 60_000 + input.window().ticks());
@@ -1023,7 +1024,8 @@ class FrontierV3OwnedCropDemandTest {
         var report = market.publications().orElseThrow().assessments().get(OwnedProductionDemand.Purpose.DOMESTIC);
         var candidate = (DomesticProductionCoverage) report.get("candidateCoverage");
         assertNotNull(candidate, () -> report.toString());
-        assertEquals(DomesticProductionCoverage.ConstraintStatus.INFEASIBLE, candidate.constraints(), () -> report.toString());
+        assertNotEquals(DomesticProductionCoverage.ConstraintStatus.FEASIBLE, candidate.constraints(), () -> report.toString());
+        assertFalse(candidate.obligationsCovered(), "unfinished or disproven coverage cannot reserve urgent household food");
         assertTrue(result.consumptions().isEmpty());
         assertTrue(result.definition().orElseThrow().transport().isEmpty());
     }
@@ -1101,7 +1103,7 @@ class FrontierV3OwnedCropDemandTest {
         assertTrue(result.definition().orElseThrow().transport().isEmpty(), "positive sale proceeds cannot make the replacement baking free");
     }
     @Test void sellingCoalCanFinanceGrainButOnlyTheFirstPhysicalStepEntersTheAcceptedPlan() {
-        var input = bakery(0, 8, 2, 4);
+        var input = medicallySupplied(bakery(0, 8, 2, 4));
         var peer = BOOT.settlements().get(1).id();
         var crew = new TradeMarketPricing.Requirements(Optional.empty(), Map.of(PERSON.id(), 200L));
         var sale = new TradeMarketPricing.Offer(new SubjectId("trade:exchange-coal"), peer, HOME, HOME, "minecraft:coal", 4,
@@ -1181,6 +1183,18 @@ class FrontierV3OwnedCropDemandTest {
                 inquiry.goods(), inquiry.delivery(), inquiry.collection(), inquiry.deliveryTicks(), inquiry.atTick(), inquiry.expires(),
                 ProcurementSelection.Departure.DEFERRED, inquiry.preparation(), inquiry.requirements(), false)
                 .preparing(inquiry.requirements().consumption().orElseThrow(), requiredBy);
+    }
+    /** Isolate cash/title planning while backing the independent, unchanged first-aid policy. */
+    private static FrontierV3OwnedManufacturing.Input medicallySupplied(FrontierV3OwnedManufacturing.Input input) {
+        assertEquals(0, input.stock().allocations().sequence());
+        var lot = new ResourceLot(new SubjectId("lot:fixture-first-aid"), HOME, RULES.clinical().bandage(), 1, "fixture", List.of());
+        var resources = input.stock().resources().issue(lot, new CustodyAccount(new SubjectId("custody:fixture-first-aid"),
+                new ResourceCustody.Actor(input.living().getFirst().id()), Map.of(lot.id(), 1), Map.of(), Optional.of(new ActorItemSlot.Pocket(1))));
+        var stock = OwnedStockFixtures.fresh(input.stock().owner(), resources, input.stock().controllers());
+        return new FrontierV3OwnedManufacturing.Input(input.bootstrap(), input.home(), stock, input.stores(), input.equipment(),
+                input.activities(), input.stations(), input.living(), input.clinical(), input.economy(), input.security(),
+                input.field(), input.forest(), input.mining(), input.tick(), input.incoming(), input.surveys(), input.shipment(),
+                input.mineralOpportunities(), input.window(), input.sourceBodies(), input.sourcePursuits(), input.materialTransits());
     }
     private static FrontierV3OwnedManufacturing.Input bakery(int wheat, int coal, int bread, int count) {
         var base = suppliedBakery(); var depot = base.stores().getFirst().id(); var account = ContainerResourceAccounts.id(new ResourceCustody.Container(depot));

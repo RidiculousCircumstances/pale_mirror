@@ -145,6 +145,12 @@ final class FrontierV3OwnedManufacturing {
             return new Publications(prices.stream().flatMap(value -> value.get().stream()).toList(),
                     prospective.stream().flatMap(value -> value.get().stream()).toList());
         }
+        /** Only the worker may qualify selected keys; published reads retain their old fallback. */
+        private Publications publicationsFor(Set<QuoteKey> selected, boolean qualify) {
+            return qualify ? publications.filter(value -> value.qualifications().isPresent())
+                    .map(value -> value.qualified(selected)).orElseGet(this::qualified)
+                    : publications.orElseGet(this::qualified);
+        }
         /** Validate only dependencies chosen by this proposal. Qualification runs
          * on the existing worker; the native drain reads immutable publications. */
         String selectedGate(Market current, OwnedProductionDemand.Result decision, boolean qualify) {
@@ -158,8 +164,7 @@ final class FrontierV3OwnedManufacturing {
                     .forEach(value -> keys.add(new QuoteKey(new SubjectId(value.offer()), false)));
             decision.exportOrders().forEach(value -> keys.add(new QuoteKey(value.order().lane().reference(), true)));
             transport.ifPresent(value -> { keys.add(new QuoteKey(value.reference(), false)); keys.add(new QuoteKey(value.reference(), true)); });
-            var now = qualify ? current.publications.filter(value -> value.qualifications().isPresent()).map(value -> value.qualified(keys)).orElseGet(current::qualified)
-                    : current.publications.orElseGet(current::qualified);
+            var now = current.publicationsFor(keys, qualify);
             long spending = 0;
             for (var selected : decision.sourcingSelections()) {
                 if (foreignIntent(selected, before)) continue;
@@ -204,8 +209,7 @@ final class FrontierV3OwnedManufacturing {
                     && value.preparationGroup().filter(home::equals).isEmpty()).map(value -> new QuoteKey(new SubjectId(value.offer()), false))
                     .collect(java.util.stream.Collectors.toSet());
             if (keys.isEmpty()) return decision;
-            var latest = qualify ? current.publications.filter(value -> value.qualifications().isPresent()).map(value -> value.qualified(keys)).orElseGet(current::qualified)
-                    : current.publications.orElseGet(current::qualified);
+            var latest = current.publicationsFor(keys, qualify);
             var refreshed = TradeMarketPricing.refreshForeignIntents(home, decision.sourcingSelections(), latest.purchases(), current.cash, current.tick);
             return refreshed.equals(decision.sourcingSelections()) ? decision : decision.withSources(refreshed).withPendingAssessment("FOREIGN_INTENT_REQUOTED");
         }
@@ -386,8 +390,10 @@ final class FrontierV3OwnedManufacturing {
             var quotes = TradeMarketPricing.preferredProspective(prospective.stream().flatMap(value -> value.get().stream()).toList(), labour, tick)
                     .stream().filter(value -> value.lane().seller().equals(captured.home())).toList();
             var offered = prices.stream().flatMap(value -> value.get().stream()).filter(value -> value.buyer().equals(captured.home())).toList();
-            if (quotes.isEmpty() || offered.isEmpty() || offered.stream().noneMatch(offer ->
-                    offer.affordableQuantity(offer.quantity(), cash) < Math.min(offer.quantity(), single.supply().require(offer.item()).purchase()))) return single;
+            if (quotes.isEmpty() || offered.isEmpty()) return single;
+            var inquiries = single.quotingSupply();
+            if (offered.stream().noneMatch(offer -> offer.affordableQuantity(offer.quantity(), cash)
+                    < Math.min(offer.quantity(), inquiries.require(offer.item()).purchase()))) return single;
             long travel = quotes.stream().mapToLong(quote -> Math.max(quote.lane().deliveryTicks() + quote.returnTicks(),
                     quote.lane().requirements().crewBusyTicks().values().stream().mapToLong(Long::longValue).max().orElse(0))).max().orElse(0);
             long onward = offered.stream().mapToLong(offer -> Math.max(offer.deliveryTicks(),
@@ -398,7 +404,7 @@ final class FrontierV3OwnedManufacturing {
             var best = calculateSingle(input, purpose, false);
             try {
                 var sales = input.exchangeSales(quotes, labour);
-                for (var cycle : EconomicExchangePlanning.cycles(input.home(), best.supply(), sales, offered, cash, tick)) {
+                for (var cycle : EconomicExchangePlanning.cycles(input.home(), best.quotingSupply(), sales, offered, cash, tick)) {
                     var sale = cycle.sale(); var lane = sale.order().lane();
                     long loading = sale.receiptTick().orElseThrow() - lane.deliveryTicks() - tick;
                     if (loading < 0 || cycle.arrivalTick() - tick >= horizon) continue;

@@ -22,7 +22,7 @@ public final class HouseholdFoodBuffer {
         var recipe = rules.production().require(BakeryRecipes.BREAD);
         if (food.breadMissing() == 0) return 0;
         var bakeries = stations.stream().filter(value -> value.home().equals(stock.owner().subject())
-                && value.owner().world().equals(stock.owner().world()) && OwnedProductionDemand.supports(rules.production(), value.station(), recipe))
+                && value.owner().world().equals(stock.owner().world()) && rules.production().supports(value.station(), recipe))
                 .sorted(Comparator.comparing(value -> value.station().id())).toList();
         var stores = containers.stream().filter(container -> ResourceStorageSelection.permitsWithdrawal(container, stock.owner().subject(),
                 Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))).map(ContainerRecord::id).collect(java.util.stream.Collectors.toSet());

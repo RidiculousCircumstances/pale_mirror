@@ -550,12 +550,12 @@ public final class OwnedProductionDemand {
         externalIncoming.forEach((kind, quantity) -> incoming.merge(kind, quantity, Math::addExact));
         recipes = input.rules().production().recipes().stream().filter(value -> !(value.outcome() instanceof ProductionRecipeOutcome.Repair))
                 .filter(value -> value.processingMode() == ProductionRecipe.ProcessingMode.AUTOMATIC || input.workers().stream().anyMatch(worker -> worker.capability(HumanCapability.INDUSTRY) > 0))
-                .filter(value -> input.stations().stream().anyMatch(station -> supports(input.rules().production(), station.station(), value)))
+                .filter(value -> input.stations().stream().anyMatch(station -> input.rules().production().supports(station.station(), value)))
                 .sorted(Comparator.comparing(value -> value.id().value())).toList();
         repairRecipes = input.rules().production().recipes().stream().filter(value -> value.outcome() instanceof ProductionRecipeOutcome.Repair)
                 .filter(value -> input.workers().stream().anyMatch(worker -> worker.capability(HumanCapability.INDUSTRY) > 0))
                 .filter(value -> input.stations().stream().anyMatch(station -> station.station().maintenanceSlot().isPresent()
-                    && supports(input.rules().production(), station.station(), value))).sorted(Comparator.comparing(value -> value.id().value())).toList();
+                    && input.rules().production().supports(station.station(), value))).sorted(Comparator.comparing(value -> value.id().value())).toList();
         if (compiled.isPresent()) {
             // Admission updates stock and obligations, not the chosen recipe
             // definition or its source valuation. Do not rebuild reachability,
@@ -835,7 +835,7 @@ public final class OwnedProductionDemand {
             var recipe = catalog.recipes().stream().filter(value -> value.id().value().equals(process.id())).findFirst();
             if (recipe.isEmpty()) { expanded.add(process); aliases.put(process.id(), process.id()); continue; }
             for (var station : input.stations().stream().sorted(Comparator.comparing(value -> value.station().id())).toList()) {
-                if (!supports(catalog, station.station(), recipe.orElseThrow())) continue;
+                if (!catalog.supports(station.station(), recipe.orElseThrow())) continue;
                 String id = process.id() + "@" + station.station().id().value();
                 expanded.add(new SupplyPlanner.Process(id, process.product(), process.outputPerBatch(), process.inputs(),
                         process.burnTicksPerBatch(), process.fuels(), 0, process.firstOutputDelayTicks(), process.operationTicks(),
@@ -1061,9 +1061,7 @@ public final class OwnedProductionDemand {
                     ? ProductionFuelPolicy.remainingBurnTicks(input.rules().workCatalog(), recipe, station.machine(),
                         StationSupplyPlanning.provisioningSpeed(input.rules(), recipe, input.workers()), input.tick()) : 0;
             boolean labour = remaining != 0 && base.labourTicksPerOperation() > 0;
-            var process = new SupplyPlanner.Process(id, key, 1, materials, burn, base.fuels(), 0, duration, duration, 1,
-                    labour ? duration : 0, labour ? base.labourCapacity() : Map.of(), 1, List.of(),
-                    Optional.of(new FiniteProductionCapacity(Map.of("repair-target:" + target.id().value(), 1L), List.of(new FiniteProductionCapacity.Limit(1, 1)))));
+            var process = repairProcess(request, true, station.station().id(), base, burn, duration, duration, labour ? duration : 0);
             var binding = new CompletionBinding(station, preparation, operation);
             var local = localStock(station);
             if (operation.isPresent()) local = new ProductionChainAllocation.ProcessStock(local.scope(), local.inputs(), local.fuels(),
@@ -1079,16 +1077,23 @@ public final class OwnedProductionDemand {
         var alternatives = new ArrayList<SupplyPlanner.Process>();
         var workplaces = new TreeMap<String, ProductionChainAllocation.ProcessStock>();
         for (var station : input.stations().stream().sorted(Comparator.comparing(valueStation -> valueStation.station().id())).toList()) {
-            if (!supports(input.rules().production(), station.station(), recipe)
+            if (!input.rules().production().supports(station.station(), recipe)
                     || !maintenanceStationAvailable(input.equipment(), station.station(), target)) continue;
             String id = key + "@" + station.station().id().value();
-            alternatives.add(new SupplyPlanner.Process(id, key, 1, materials, template.burnTicksPerBatch(), template.fuels(), 0,
-                    template.firstOutputDelayTicks(), template.operationTicks(), 1, template.labourTicksPerOperation(), template.labourCapacity(), 1,
-                    List.of(), Optional.of(new FiniteProductionCapacity(Map.of("repair-target:" + target.id().value(), 1L),
-                            List.of(new FiniteProductionCapacity.Limit(1, 1))))));
+            alternatives.add(repairProcess(request, false, station.station().id(), template, template.burnTicksPerBatch(),
+                    template.firstOutputDelayTicks(), template.operationTicks(), template.labourTicksPerOperation()));
             workplaces.put(id, localStock(station));
         }
         return new RepairService(request, new FiniteProductionService(key, alternatives, workplaces, input.window().ticks()));
+    }
+    /** Both new work and retained completions consume the same one-item repair service. */
+    private static SupplyPlanner.Process repairProcess(Request request, boolean completion, SubjectId station,
+            SupplyPlanner.Process template, long burn, long firstOutput, long duration, long labour) {
+        String key = repairServiceProduct(request, completion);
+        return new SupplyPlanner.Process(key + "@" + station.value(), key, 1, template.inputs(), burn, template.fuels(), 0,
+                firstOutput, duration, 1, labour, labour == 0 ? Map.of() : template.labourCapacity(), 1, List.of(),
+                Optional.of(new FiniteProductionCapacity(Map.of("repair-target:" + request.maintenance().orElseThrow().id().value(), 1L),
+                        List.of(new FiniteProductionCapacity.Limit(1, 1)))));
     }
     private static String repairServiceProduct(Request request, boolean completion) {
         var target = request.maintenance().orElseThrow();
@@ -1096,7 +1101,7 @@ public final class OwnedProductionDemand {
     }
     private long heat(ProductionRecipe recipe) {
         if (!recipe.requiresCombustion()) return 0;
-        return input.stations().stream().filter(station -> supports(input.rules().production(), station.station(), recipe)).mapToLong(station -> {
+        return input.stations().stream().filter(station -> input.rules().production().supports(station.station(), recipe)).mapToLong(station -> {
             long heat = station.machine().burnRemaining(input.tick());
             var fuel = ContainerResourceAccounts.id(station.station().custody(ActorContainerItemOrder.StationPort.FUEL));
             if (input.stock().resources().accounts().containsKey(fuel)) for (var kind : input.rules().production().fuels())
@@ -1404,7 +1409,7 @@ public final class OwnedProductionDemand {
                     var item = state.item();
                     if (!item.economicOwnerId().equals(input.home()) || !item.itemKind().equals(tool.itemKind()) || item.condition().damage() == 0
                             || !maintenanceCandidate(state, item, recipe, deficit.demand())) continue;
-                    if (input.stations().stream().noneMatch(station -> supports(input.rules().production(), station.station(), recipe)
+                    if (input.stations().stream().noneMatch(station -> input.rules().production().supports(station.station(), recipe)
                             && maintenanceStationAvailable(input.equipment(), station.station(), item))) continue;
                     long before = deficit.demand().usableWear(tool, item.condition());
                     long after = deficit.demand().usableWear(tool, ((ProductionRecipeOutcome.Repair) recipe.outcome()).repaired(item.condition()));
@@ -1956,7 +1961,7 @@ public final class OwnedProductionDemand {
         return input.stores().stream().anyMatch(store -> store.id().equals(slot.containerId())
                         && ResourceStorageSelection.permitsWithdrawal(store, input.home(), Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)))
                 || input.stations().stream().anyMatch(station -> station.station().containerId().equals(slot.containerId())
-                        && station.station().maintenanceSlot().orElse(-1) == slot.slot() && supports(input.rules().production(), station.station(), recipe));
+                        && station.station().maintenanceSlot().orElse(-1) == slot.slot() && input.rules().production().supports(station.station(), recipe));
     }
 
     public static boolean maintenanceStationAvailable(Collection<ExactEquipmentState> equipment, ProductionStationSpec station, ExactItemStack target) {
@@ -1985,7 +1990,7 @@ public final class OwnedProductionDemand {
     }
     private static boolean ready(FrontierRuleset rules, ResourceStockState stock, Collection<ContainerRecord> stores, ProductionStationOwnerState station,
             ProductionRecipe recipe, int batches, int speed, long tick, long futureHeat) {
-        if (!station.canPrepare() || station.machine().outputAdmission().isPresent() || !supports(rules.production(), station.station(), recipe)) return false;
+        if (!station.canPrepare() || station.machine().outputAdmission().isPresent() || !rules.production().supports(station.station(), recipe)) return false;
         var materials = recipe.allocate(materialsAt(stock, stores, station.station()), batches); if (materials.isEmpty()) return false;
         if (!recipe.requiresCombustion()) return true;
         var available = new TreeMap<>(OwnedStockAvailability.stored(stock, stores)); var resources = stock.resources(); var home = stock.owner().subject();
@@ -2003,9 +2008,5 @@ public final class OwnedProductionDemand {
         }
         long perBatch = Math.ceilDiv(Math.multiplyExact(rules.workCatalog().require(recipe.product().itemKind(), WorkOperation.PRODUCE).workUnits(), 1000L), speed);
         return Math.addExact(heat, futureHeat) >= Math.multiplyExact(perBatch, batches);
-    }
-    public static boolean supports(ProductionCatalog catalog, ProductionStationSpec station, ProductionRecipe recipe) {
-        var equipment = catalog.requireEquipment(station.equipmentType());
-        return station.capability() == recipe.capability() && equipment.capabilities().contains(recipe.capability()) && equipment.processingModes().contains(recipe.processingMode());
     }
 }

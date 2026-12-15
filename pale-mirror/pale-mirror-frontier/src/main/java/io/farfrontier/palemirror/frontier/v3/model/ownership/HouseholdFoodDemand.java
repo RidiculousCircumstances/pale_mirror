@@ -19,7 +19,7 @@ public final class HouseholdFoodDemand {
         var recipe = rules.production().require(BakeryRecipes.BREAD);
         if (recipe.processingMode() != ProductionRecipe.ProcessingMode.ATTENDED) return 0;
         return Math.toIntExact(stations.stream().map(ProductionStationOwnerState::station)
-                .filter(station -> OwnedProductionDemand.supports(rules.production(), station, recipe))
+                .filter(station -> rules.production().supports(station, recipe))
                 .map(ProductionStationSpec::id).distinct().count());
     }
     /** The same real metabolism rate drives reserve sizing and competition for

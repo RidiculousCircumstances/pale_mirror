@@ -339,6 +339,7 @@ public final class SupplyPlanner {
         var produced = new TreeMap<String, Long>(); var identities = new TreeMap<String, String>();
         var inputs = new TreeMap<String, Long>(); var fuelKinds = new HashSet<String>();
         var dates = new TreeMap<String, Long>();
+        var outputArrivals = new HashMap<String, List<Arrival>>();
         for (var step : selected.plannedProcesses()) {
             var process = Objects.requireNonNull(definitions.get(step.process()), "selected process lacks its captured definition");
             if (!serviceOutputs.contains(step.product())) {
@@ -350,6 +351,9 @@ public final class SupplyPlanner {
             step.fuels().forEach((item, quantity) -> { inputs.merge(item, quantity, Math::addExact); fuelKinds.add(item); });
         }
         for (var release : selected.releases()) {
+            var process = Objects.requireNonNull(definitions.get(release.process()));
+            if (!serviceOutputs.contains(process.product())) outputArrivals.computeIfAbsent(process.product(), ignored -> new ArrayList<>())
+                    .add(new Arrival(Math.multiplyExact(release.batches(), process.outputPerBatch()), release.releasedAt()));
             release.inputs().keySet().forEach(item -> dates.merge(item, release.startsAt(), Math::min));
             release.fuels().keySet().forEach(item -> dates.merge(item, release.startsAt(), Math::min));
         }
@@ -378,8 +382,13 @@ public final class SupplyPlanner {
             if (stock.consumptionUnits() > 0) {
                 deadline = Math.min(deadline, stock.deadline()); reasons.add(Reason.CONSUMPTION_DEADLINE);
             }
-            if (input > 0 && deadline <= stock.policy().leadTicks()) reasons.add(Reason.CRITICAL_PRODUCTION_DEADLINE);
-            long urgent = deadline <= stock.policy().leadTicks() ? purchase : 0;
+            // A consumption shortage does not move a later manufacturing input deadline.
+            boolean criticalInput = input > 0 && dates.getOrDefault(item, Long.MAX_VALUE) <= stock.policy().leadTicks();
+            if (criticalInput) reasons.add(Reason.CRITICAL_PRODUCTION_DEADLINE);
+            // Retain the existing hard bound for critical production inputs.
+            // Recurring replenishment instead keeps only its dated emergency portion.
+            long urgent = criticalInput ? purchase : Math.min(purchase,
+                    consumptionShortfall(stock, outputArrivals.getOrDefault(item, List.of())));
             long draw = balance.stockDraw().getOrDefault(item, 0L);
             demands.put(item, new Demand(purchase, output, 0, Math.max(input, draw), deadline, reasons,
                     Optional.ofNullable(identities.get(item)), urgent));
@@ -691,11 +700,15 @@ public final class SupplyPlanner {
         }
     }
     private static long consumptionShortfall(Stock stock, long produced) {
+        return Math.max(0, consumptionShortfall(stock, List.of()) - produced);
+    }
+    private static long consumptionShortfall(Stock stock, List<Arrival> output) {
         if (stock.consumptionUnits() == 0) return 0;
         var need = new SupplyReservePlanner.Need(
                 SupplyReservePlanner.Rate.of(stock.consumptionUnits(), stock.consumptionPeriodTicks()), 1);
-        return Math.max(0, DatedStockCoverage.assess(stock.available(), need, 0, stock.arrivals(),
-                Math.max(1, stock.policy().leadTicks())).maximumShortfall() - produced);
+        var arrivals = new ArrayList<>(stock.arrivals()); arrivals.addAll(output);
+        return DatedStockCoverage.assess(stock.available(), need, 0, arrivals,
+                Math.max(1, stock.policy().leadTicks())).maximumShortfall();
     }
     private void dependency(Map<String, Stock> stocks, List<Process> capacities, Map<String, Demand> demands, Map<String, Long> allocatedBatches, SupplyResources resources,
                             String item, long required, long protectedQuantity, long deadline, long urgentRequired, Set<Reason> reasons,

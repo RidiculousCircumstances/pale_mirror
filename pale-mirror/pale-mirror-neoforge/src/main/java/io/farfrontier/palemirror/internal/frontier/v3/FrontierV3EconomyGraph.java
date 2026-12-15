@@ -18,6 +18,8 @@ final class FrontierV3EconomyGraph {
     record Edge(String from, String to, String relation, long quantity, String unit) { }
     record Graph(Map<String, Object> metadata, List<Node> nodes, List<Edge> edges) { }
     private final FrontierV3EconomyGraphSnapshot snapshot;
+    // Exact request identity and one immutable snapshot; bounded by the two captured plans.
+    private final Map<SourceProductionRequest, SourceProductionView.Observation> sourceViews = new HashMap<>();
     private final Map<String, Node> nodes = new TreeMap<>();
     private final List<Edge> edges = new ArrayList<>();
     private record Retained(String consumer, OwnerWait condition, String phase, boolean reviewReady, boolean uncertain) { }
@@ -234,8 +236,9 @@ final class FrontierV3EconomyGraph {
         });
     }
     private SourceProductionView.Observation sourceView(SourceProductionRequest request) {
-        return SourceProductionView.describe(request, snapshot.stock(), snapshot.fields(), snapshot.forest(), snapshot.mining(),
-                snapshot.rules(), snapshot.equipment(), snapshot.living());
+        return sourceViews.computeIfAbsent(request, selected -> SourceProductionView.describe(selected,
+                snapshot.stock(), snapshot.fields(), snapshot.forest(), snapshot.mining(),
+                snapshot.rules(), snapshot.equipment(), snapshot.living()));
     }
     /** Completed source work is not an unlimited extraction permit. Relate the
      * exact admitted quota to the next decision/admission, not to station charges. */

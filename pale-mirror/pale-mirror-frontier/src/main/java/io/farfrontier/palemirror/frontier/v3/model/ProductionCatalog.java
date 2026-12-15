@@ -74,6 +74,12 @@ public record ProductionCatalog(List<ProductionRecipe> recipes, List<Fuel> fuels
         return equipment.stream().filter(value -> value.id().equals(id)).findFirst().orElseThrow(
                 () -> new IllegalArgumentException("unregistered production equipment " + id.value()));
     }
+    /** Recipe compatibility belongs to the catalogue, independent of demand planning. */
+    public boolean supports(ProductionStationSpec station, ProductionRecipe recipe) {
+        var equipment = requireEquipment(station.equipmentType());
+        return station.capability() == recipe.capability() && equipment.capabilities().contains(recipe.capability())
+                && equipment.processingModes().contains(recipe.processingMode());
+    }
     public String canonicalText() {
         return recipes.stream().sorted(Comparator.comparing(recipe -> recipe.id().value()))
                 .map(ProductionRecipe::canonicalText).collect(java.util.stream.Collectors.joining(";"))

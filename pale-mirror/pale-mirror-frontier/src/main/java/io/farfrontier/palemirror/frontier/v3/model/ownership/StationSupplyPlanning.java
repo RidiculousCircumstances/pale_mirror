@@ -335,7 +335,7 @@ public final class StationSupplyPlanning {
             // Aggregate warehouse readiness is only a hint: this station may
             // already hold all ingredients in its INPUT port. executableBatches
             // below checks its current materials and heat before admission.
-            if (!OwnedProductionDemand.supports(rules.production(), station.station(), recipe)) continue;
+            if (!rules.production().supports(station.station(), recipe)) continue;
             if (station.machine().operation().isPresent() && !(request.recipe().outcome() instanceof ProductionRecipeOutcome.Fungible)) continue;
             if (request.maintenance().filter(item -> !OwnedProductionDemand.maintenanceStationAvailable(equipment, station.station(), item)).isPresent()) continue;
             int speed = provisioningSpeed(rules, request.recipe(), workers); if (speed == 0) continue;

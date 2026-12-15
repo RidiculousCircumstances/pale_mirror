@@ -163,7 +163,7 @@ public final class ProductionMaterialContinuation {
                 else if (running && station.machine().operation().filter(value -> value.materialsPresent(input.stock().resources())).isEmpty())
                     failure = "CURRENT_COMPLETION_INPUT_LOST";
                 else if (input.rules().production().recipes().stream().noneMatch(recipe -> recipe.id().value().equals(binding.recipe())
-                        && OwnedProductionDemand.supports(input.rules().production(), station.station(), recipe))) failure = "STATION_RECIPE_CHANGED";
+                        && input.rules().production().supports(station.station(), recipe))) failure = "STATION_RECIPE_CHANGED";
             } else failure = "PRODUCER_UNKNOWN";
             if (failure == null && (completion.isPresent() || order.isPresent()) && producer instanceof ProductionMaterialProgramme.Station binding) {
                 var station = stations.get(binding.station()); var recipe = input.rules().production().require(new ProductionRecipe.Id(binding.recipe()));

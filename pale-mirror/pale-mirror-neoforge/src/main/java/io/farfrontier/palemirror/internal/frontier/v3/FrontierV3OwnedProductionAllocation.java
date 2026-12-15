@@ -634,7 +634,7 @@ final class FrontierV3OwnedProductionAllocation {
         boolean open = input.stations().stream().anyMatch(station -> station.canPrepare()
                 && StationSupplyPlanning.promisedOrder(station, input.stock()).isEmpty()
                 && choice.advice().demand().requests().stream().anyMatch(request -> remaining.getOrDefault(request.recipe().id().value(), 0L) > 0
-                    && OwnedProductionDemand.supports(bootstrap.ruleset().production(), station.station(), request.recipe())));
+                    && bootstrap.ruleset().production().supports(station.station(), request.recipe())));
         // Existing orders can lose their fuel/material backing without opening
         // another workplace. Their finite completion needs must still reach the
         // stock owner even when this pass starts no additional recipe.
@@ -756,7 +756,7 @@ final class FrontierV3OwnedProductionAllocation {
                 && targets.getOrDefault(recipe.product().itemKind(), 0L) > stock.getOrDefault(recipe.product().itemKind(), 0)
                 && input.stations().stream().anyMatch(station -> station.canPrepare()
                     && StationSupplyPlanning.promisedOrder(station, input.stock()).isEmpty()
-                    && OwnedProductionDemand.supports(input.rules().production(), station.station(), recipe)));
+                    && input.rules().production().supports(station.station(), recipe)));
     }
     static boolean hasUnbackedWork(FrontierV3OwnedManufacturing.Input input) {
         return hasUnbackedWork(input, Set.of());
