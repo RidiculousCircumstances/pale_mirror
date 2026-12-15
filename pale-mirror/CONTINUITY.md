@@ -176,3 +176,21 @@ ComponentValidation rejects nonemptyHumanPopulation. Keep validators, no fakepeo
 Old catalog/codec still currentNaturalGenesis geometry persistence seam;T6mustsplit
 coherently. No resource-consumption bug claimed from immutable unused local values.
 Last substantive update~21:14UTC;continueautonomously aftertest/journalcommit.
+
+T3 first-wave nowcomplete21files/79baseline methods. Last2firstwaveEngineering7/
+Migration13 plusHumanPopulationProcess10/PopulationBirthResource5 removed after
+independent method review: no active demographic/crewowner, globalpopulation
+forbidden;shared body/custody/authority/time/recovery kept underactualowners.
+No equivalent demographicfeatureclaim, no restoredpopulation, no productionchange.
+Source bddbc36c1 clean;proof19population/authorityboundaryPASS; t3-population-boundaries-results plus417owner+10ArchUnit
+PASS(t9-ownership-main-results),39realjournal/ownerPASS/0SKIP.22/103fullyfailingbaseline
+classes have complete source dispositions in fully-failing-progress.tsv. Ownership
+suite PASS doesnotimply blanketKEEP;399baselineowner semanticreviews pending.
+Currentadditional-methods.tsv15postbaseline declarations includes renamed/moved/
+merged tests, not15genuinely new obligations. AST at38fd:4492JUnit declarations,
+100embeddedGameTest +30pilot,0parseerrors;current35deletions notyetrecounted.
+Next T4ACTORgroup ActorBodyAuthority6/ActorBodyProcess13/AmbientActor7/
+ActorIdentityDeclarations4 read-only adviser review inprogress. Main nextinspect
+actualidentity declaration boundary and residual testson oldglobalbodyownership.
+Serverstoppedclean e067;no moredeployment for test-only38fd/nextcommits. Production
+catalog/codec seam remainsT6, not reason to revive demographic tests.
