@@ -186,3 +186,16 @@ real consumer/catalog/codec proof before production deletion. Current NativeGene
 still uses WorldProcessCatalog fingerprint; do not blindly delete registrations or
 reset runtime. User forbids deleting worlds/data/backups; last implicit recovery
 incident and new pack clean-resume guard remain documented. No live handles.
+
+T6 next seam source-confirmed: FrontierV3NaturalGenesis.encode268 wraps an entire
+FrontierWorldState.initial(bootstrap,forest) in its manifest;decode285 fully decodes
+it,then rejects progressed state via equality with initial. Only bootstrap+forest
+are needed afterward, but WorldStateCodec includes WorldProcessCatalog physical
+lifecycle fingerprint (encode71/decode123) plus all old model/registrations. This
+keeps legacy SCC reachable at class level and blocks blind production deletion.
+Existing TerrainSurfacePlanCodec/SettlementLayoutManifestCodec/InitialFieldLayoutManifestCodec/
+ForestStateCodec may provide minimal current data ownership; need compatibility
+with actual current native genesis manifest and checksum/forbidden progressed-state
+checks, not a legacy simulator layer or speculative reset. No implementation yet.
+Incremental CodebaseMemory session88663 was started after4a80c5f09; collect result/
+check logcontext-4a80c5f09.log before use. Latest source unchanged after start.
