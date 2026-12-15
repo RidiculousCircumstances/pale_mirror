@@ -222,7 +222,6 @@ final class GuardPatrolProcess {
         private GuardSearchSelection search; private PostSelection post;
         private PreparationSliceBudget budget=PreparationSliceBudget.inline();
         private PedestrianCalculationMemory reads=PedestrianCalculationMemory.empty();
-        private void take(){if(!budget.tryAcquire())throw CpuYield.INSTANCE;}
         PedestrianCalculationMemory reads(){return reads;}
         void reads(PedestrianCalculationMemory value){reads=value;}
         private void touch(SurfaceAnchor origin,int radius) {

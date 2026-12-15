@@ -51,9 +51,6 @@ public final class GoodsResourceValuation {
         return state.bootstrap().ruleset().goodsTrade().supplyPlanning().sourcing().isPresent()
                 ? SupplyCapacityComposition.forValuation(state, participant) : List.of();
     }
-    private static Map<String, FixedScalar> assess(FrontierWorldState state, GoodsParticipant participant) {
-        return assess(state, referencePrices(state, participant), capacities(state, participant));
-    }
     private static Map<String, FixedScalar> assess(FrontierWorldState state, Map<String, Long> references,
             List<io.farfrontier.palemirror.frontier.v3.model.supply.ProductionCost> capacities) {
         var rules = state.bootstrap().ruleset().goodsTrade();

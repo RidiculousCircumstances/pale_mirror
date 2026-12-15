@@ -2,7 +2,6 @@ package io.farfrontier.palemirror.frontier.reference;
 
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -308,7 +307,6 @@ public final class ReferenceGrayboxProjection {
         return List.copyOf(result);
     }
 
-
     private static Map<Integer, ReferenceGrayboxLayout.Rectangle> settlementAreas(ReferenceWorld world) {
         Map<Integer, ReferenceGrayboxLayout.Rectangle> result = new LinkedHashMap<>();
         for (ReferenceSettlement settlement : sorted(world.settlements().values(), ReferenceSettlement::id)) {
@@ -359,10 +357,6 @@ public final class ReferenceGrayboxProjection {
 
     private static double stockTotal(ReferenceSettlement settlement) {
         return settlement.stock().values().stream().mapToDouble(Double::doubleValue).sum();
-    }
-
-    private static int wholeBioforms(double value, int swarmId, ReferenceBioformKind kind) {
-        return whole(value, "swarm " + swarmId + " " + kind.id());
     }
 
     private static int wholePeople(double value, String owner, int id) {

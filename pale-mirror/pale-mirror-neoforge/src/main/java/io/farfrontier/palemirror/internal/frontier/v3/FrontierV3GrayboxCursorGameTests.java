@@ -2,8 +2,6 @@ package io.farfrontier.palemirror.internal.frontier.v3;
 
 import io.farfrontier.palemirror.PaleMirrorMod;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
-import io.farfrontier.palemirror.frontier.v3.model.BlockPosition;
-import io.farfrontier.palemirror.frontier.v3.model.GrayboxCell;
 import io.farfrontier.palemirror.frontier.v3.model.GrayboxMaterial;
 import io.farfrontier.palemirror.frontier.v3.model.GrayboxSemanticPart;
 import io.farfrontier.palemirror.frontier.v3.model.PhysicalDeltaSemanticTarget;
@@ -12,7 +10,6 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -60,20 +57,5 @@ public final class FrontierV3GrayboxCursorGameTests {
         helper.succeed();
     }
 
-    private static GrayboxCell cell(int x, int y, int z, String owner) {
-        return new GrayboxCell(new BlockPosition(x, y, z), target(PhysicalDeltaSemanticTargetKind.HIVE_ORGAN, owner), GrayboxMaterial.HIVE_STORE, GrayboxSemanticPart.HIVE_TISSUE);
-    }
 
-    private static GrayboxCell routeSurface(BlockPos position) {
-        return new GrayboxCell(new BlockPosition(position.getX(), position.getY(), position.getZ()),
-                target(PhysicalDeltaSemanticTargetKind.ROUTE_NETWORK, "route:frontier-network"), GrayboxMaterial.ROUTE, GrayboxSemanticPart.ROUTE_SURFACE);
-    }
-
-    private static GrayboxCell routeFoundation(BlockPos position) {
-        return new GrayboxCell(new BlockPosition(position.getX(), position.getY(), position.getZ()),
-                target(PhysicalDeltaSemanticTargetKind.ROUTE_NETWORK, "route:frontier-network"), GrayboxMaterial.ROUTE_FOUNDATION, GrayboxSemanticPart.ROUTE_FOUNDATION);
-    }
-    private static PhysicalDeltaSemanticTarget target(PhysicalDeltaSemanticTargetKind kind, String subject) {
-        return new PhysicalDeltaSemanticTarget(kind, new SubjectId(subject));
-    }
 }

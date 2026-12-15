@@ -379,14 +379,6 @@ public final class FrontierWorldPhysicalObservationProcess {
         return ProductionResourceCustody.release(state, released.accountId(), released.authorityEpoch());
     }
 
-    private static CustodyAccount expectedDestination(CustodyAccount current, FungibleResourceHandoffObserved observed) {
-        java.util.Map<SubjectId, Integer> lots = new java.util.HashMap<>(current.lotQuantities());
-        observed.lotQuantities().forEach((id, quantity) -> lots.merge(id, quantity, Integer::sum));
-        java.util.Map<SubjectId, Integer> claims = new java.util.HashMap<>(current.claimQuantities());
-        observed.claimQuantities().forEach((id, quantity) -> claims.merge(id, quantity, Integer::sum));
-        return new CustodyAccount(current.id(), current.custody(), lots, claims);
-    }
-
     private static SubjectId owner(FrontierWorldState state, CustodyAccount account) {
         if (account.custody() instanceof ResourceCustody.Container container) {
             ContainerRecord record = state.inventory().containers().get(container.containerId());

@@ -1,7 +1,5 @@
 package io.farfrontier.palemirror.frontier.v3.model;
 
-import io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId;
-
 import io.farfrontier.palemirror.frontier.v3.api.SceneLeaseId;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 
@@ -208,11 +206,6 @@ public final class FrontierSceneLeaseStateSupport {
                         ActorBodyAuthority.current(state, member.actorId())).phase() == FencedRecoveryPhase.PREPARED);
     }
 
-    private static FrontierWorldState copy(FrontierWorldState state, Map<SubjectId, ActorLocation> actors,
-                                           Map<SceneLeaseId, SceneLease> leases, Map<SubjectId, AmbientActorLease> ambient,
-                                           StrategicPlanState plans) {
-        return copy(state, actors, leases, ambient, plans, state.fencedRecovery());
-    }
     private static FrontierWorldState copy(FrontierWorldState state, Map<SubjectId, ActorLocation> actors,
                                            Map<SceneLeaseId, SceneLease> leases, Map<SubjectId, AmbientActorLease> ambient,
                                            StrategicPlanState plans, FencedRecoveryState recovery) {

@@ -17,14 +17,9 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.inventory.ClickType;
-import net.minecraft.world.inventory.Slot;
-import net.minecraft.world.item.ItemStack;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.ClientChatReceivedEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
@@ -32,11 +27,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
-import java.util.ArrayDeque;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
-import java.util.TreeSet;
 import static io.farfrontier.palemirror.internal.frontier.v3.client.FrontierV3PilotDiagnosticMatcher.containerContains;
 import static io.farfrontier.palemirror.internal.frontier.v3.client.FrontierV3PilotDiagnosticMatcher.harvestComplete;
 import static io.farfrontier.palemirror.internal.frontier.v3.client.FrontierV3PilotDiagnosticMatcher.increasedAtPath;
@@ -708,13 +700,6 @@ public final class FrontierV3TestPilotClient {
             return;
         }
         timeout(minecraft, action, "timed out attacking ordinary entity " + expectedType);
-    }
-    /** Walks only to the final locally rendered position of the already selected ordinary target. */
-    private static boolean approach(Minecraft minecraft, Vec3 target, double radius) {
-        Vec3 current = minecraft.player.position(); double dx = target.x - current.x, dz = target.z - current.z;
-        if (dx * dx + dz * dz <= radius * radius) { minecraft.options.keyUp.setDown(false); return false; }
-        minecraft.player.setYRot((float) (Mth.atan2(-dx, dz) * Mth.RAD_TO_DEG)); minecraft.options.keyUp.setDown(true);
-        return true;
     }
     /**
      * Polls the existing read-only diagnostic command until a fresh exact predicate arrives.

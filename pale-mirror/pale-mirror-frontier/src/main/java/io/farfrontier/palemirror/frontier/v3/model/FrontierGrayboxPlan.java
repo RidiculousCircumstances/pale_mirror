@@ -117,10 +117,6 @@ public final class FrontierGrayboxPlan {
         return compile(state, applyPhysicalLossMask, true, true);
     }
 
-    private static FrontierGrayboxPlan compile(FrontierWorldState state, boolean applyPhysicalLossMask, boolean includeWorksiteStaging) {
-        return compile(state, applyPhysicalLossMask, includeWorksiteStaging, true);
-    }
-
     private static FrontierGrayboxPlan compile(FrontierWorldState state, boolean applyPhysicalLossMask, boolean includeWorksiteStaging,
                                                boolean includeDynamicHive) {
         Objects.requireNonNull(state, "state");

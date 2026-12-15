@@ -11,18 +11,6 @@ import java.util.*;
 /** Role-independent native weapon/LOS facts and exact melee effects. Never owns locomotion. */
 public final class FrontierV3CombatExecutor {
     private static final String ATTEMPT="pm_v3_combat_attempt";
-    private static final int MAX_PER_PASS=32;
-    private static final Map<ServerLevel,Long> NEXT=new WeakHashMap<>();
-    private static final Map<ServerLevel,Integer> CURSOR=new WeakHashMap<>();
-    private record DecisionEpoch(java.lang.ref.WeakReference<Object> runtime,FrontierV3CombatDecisions decisions){}
-    private static final Map<ServerLevel,DecisionEpoch> DECISIONS=new WeakHashMap<>();
-    private static FrontierV3CombatDecisions decisions(ServerLevel level,Object runtime){
-        var prior=DECISIONS.get(level);
-        if(prior!=null && prior.runtime().get()==runtime)return prior.decisions();
-        if(prior!=null)prior.decisions().close();
-        var next=new FrontierV3CombatDecisions();DECISIONS.put(level,new DecisionEpoch(new java.lang.ref.WeakReference<>(runtime),next));
-        NEXT.remove(level);CURSOR.remove(level);return next;
-    }
 
     /** Shared native effect for legacy and independently persisted combat intents.
      * The caller owns permission and durable confirmation; these mechanics have one executor.
@@ -104,11 +92,6 @@ public final class FrontierV3CombatExecutor {
     private static void trace(MeleeStrike strike,String reason,Object detail){
         if(Boolean.getBoolean("pale_mirror.frontier_v3.combat_trace"))io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info(
                 "PMV3_MELEE actor={} owner={} ordinal={} reason={} detail={}",strike.attacker().execution().actorId().value(),strike.owner().value(),strike.attemptOrdinal(),reason,detail);
-    }
-    /** Opt-in bounded native diagnosis; never changes admission or persists another combat state. */
-    private static void trace(CombatOrder order,String reason,Object detail){
-        if(Boolean.getBoolean("pale_mirror.frontier_v3.combat_trace"))io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info(
-                "PMV3_MELEE actor={} owner={} reason={} detail={}",order.execution().actorId().value(),order.owner().value(),reason,detail);
     }
     record ObservedMotion(double x,double z,double separating,double lateral) { }
     static ObservedMotion observedMotion(Mob fighter,LivingEntity target,ActorActuationId observer,boolean visible,int interval){

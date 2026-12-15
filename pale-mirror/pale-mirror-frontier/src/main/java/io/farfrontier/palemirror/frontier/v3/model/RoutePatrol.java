@@ -214,13 +214,4 @@ public record RoutePatrol(SubjectId taskId, SubjectId settlementId, RouteUnitMan
         }
         return route;
     }
-    private static long revision(List<BlockPosition> route) {
-        long hash = 0xcbf29ce484222325L;
-        for (BlockPosition position : route) {
-            hash = (hash ^ Integer.toUnsignedLong(position.x())) * 0x100000001b3L;
-            hash = (hash ^ Integer.toUnsignedLong(position.y())) * 0x100000001b3L;
-            hash = (hash ^ Integer.toUnsignedLong(position.z())) * 0x100000001b3L;
-        }
-        return hash & Long.MAX_VALUE;
-    }
 }

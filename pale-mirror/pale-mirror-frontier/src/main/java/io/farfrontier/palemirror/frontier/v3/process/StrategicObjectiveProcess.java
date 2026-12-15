@@ -129,7 +129,6 @@ public final class StrategicObjectiveProcess {
      * The planner still reads only the durable perception register when it chooses a task.
      */
 
-
     /** One exact Scout settlement sighting wakes a one-shot assault admission check. */
     public static ScheduledAction assaultOpportunity(SubjectId hive, HiveSettlementKnowledge.Sighting sighting, long dueAt) {
         return new ScheduledAction(assaultOpportunityId(sighting), new SimInstant(dueAt), 0, hive, "frontier.objective.assault", 1);
@@ -175,7 +174,6 @@ public final class StrategicObjectiveProcess {
         events.add(new ProposedEvent(task.id(), new ScheduleEffect.Created(HiveSettlementAssaultProcess.start(task, sighting.orElseThrow(), action.dueAt().ticks() + 1L))));
         return List.copyOf(events);
     }
-
 
     /** A deferred policy admission records execution at commit time, never backdates it to the due hint. */
     public static List<ProposedEvent> plan(FrontierWorldState state, ScheduledAction action, long currentTick) {
@@ -256,7 +254,6 @@ public final class StrategicObjectiveProcess {
     private static List<ProposedEvent> plan(FrontierWorldState state, ScheduledAction action, boolean recurring, String eventIdentity) {
         return plan(state, action, recurring, eventIdentity, action.dueAt().ticks());
     }
-
 
     private static List<ProposedEvent> plan(FrontierWorldState state, ScheduledAction action, boolean recurring, String eventIdentity, long currentTick) {
         List<ProposedEvent> presence = List.of();
@@ -408,9 +405,6 @@ public final class StrategicObjectiveProcess {
                 && state.isHiveStore(container.containerId()) && account.lotQuantities().entrySet().stream().anyMatch(entry ->
                 state.inventory().fungibleResources().lots().get(entry.getKey()).itemKind().equals("minecraft:rotten_flesh") && entry.getValue() >= 64));
         return capacity && biomass ? Optional.of(new StrategicOperationProposal(StrategicObjectiveKind.HIVE_GROW_ORGANISM, Optional.empty(), FixedScalar.SCALE)) : Optional.empty();
-    }
-    private static StrategicObjective objective(FrontierWorldState state, SubjectId owner, StrategicOperationProposal candidate, int ordinal) {
-        return objective(state, owner, candidate, ordinal, null);
     }
     private static ScheduleId assaultOpportunityId(HiveSettlementKnowledge.Sighting sighting) {
         String suffix = sighting.settlementId().value().replace(':', '-') + "-" + sighting.scoutId().value().replace(':', '-')

@@ -2,11 +2,8 @@ package io.farfrontier.palemirror.internal.frontier.v3;
 
 import io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentId;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
-import io.farfrontier.palemirror.frontier.v3.model.BlockPosition;
 import io.farfrontier.palemirror.frontier.v3.model.CellMutationKey;
 import io.farfrontier.palemirror.frontier.v3.model.ResourceSiteState;
-import io.farfrontier.palemirror.frontier.v3.model.ExactItemStack;
-import io.farfrontier.palemirror.frontier.v3.model.InventoryCustody;
 import io.farfrontier.palemirror.frontier.v3.model.ResourceFieldCycle;
 import io.farfrontier.palemirror.frontier.v3.model.ResourceFieldLayout;
 import io.farfrontier.palemirror.frontier.v3.model.ResourceFieldPhysicalSurface;
@@ -16,8 +13,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.util.datafix.DataFixTypes;
-import net.minecraft.world.level.saveddata.SavedData;
 
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -103,9 +98,6 @@ final class FrontierV3ResourceSiteLedger extends FrontierV3CheckpointData {
         if (!fieldPlayerBreaks.containsKey(key) && !fieldWorldChanges.containsKey(key) && !fieldForeignChanges.containsKey(key)
                 && fieldPlayerBreaks.size() + fieldWorldChanges.size() + fieldForeignChanges.size() >= ResourceFieldLayout.MAX_CELLS)
             throw new IllegalStateException("cell mutation register capacity exceeded: " + key);
-    }
-    private static String mutationAddress(CellMutationKey key) {
-        return key.family().wireTag() + "|" + key.owner().value() + "|" + key.cell();
     }
     boolean hasPendingFieldMutation(SubjectId site) {
         return fieldPlayerBreaks.keySet().stream().anyMatch(key -> key.owner().equals(site))

@@ -525,11 +525,6 @@ public final class FrontierReadabilityPlan {
                 : "READY TO HARVEST · FARMERS NEEDED";
     }
 
-    /** Pure semantic contact: a live infection column intersects one current object cell. */
-    private static Map<SubjectId, InfectionOverlayStage> contamination(FrontierWorldState state) {
-        return contamination(state, FrontierGrayboxPlan.currentObjectCellsByOwner(state));
-    }
-
     private static Map<SubjectId, InfectionOverlayStage> contamination(FrontierWorldState state, Map<SubjectId, java.util.Set<BlockPosition>> objectCellsByOwner) {
         if (state.infection().isEmpty()) return Map.of();
         Map<SubjectId, InfectionOverlayStage> values = new LinkedHashMap<>();

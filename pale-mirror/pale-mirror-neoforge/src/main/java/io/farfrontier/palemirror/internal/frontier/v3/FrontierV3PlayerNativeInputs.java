@@ -93,10 +93,6 @@ public final class FrontierV3PlayerNativeInputs {
         execute(player,level,hand,writes,() -> {action.run();return true;},false,rejected);
     }
     private static <T> T execute(ServerPlayer player,ServerLevel level,InteractionHand hand,
-            List<FrontierV3ManagedBlockWrites.PlannedWrite> writes,Supplier<T> action,T waiting) {
-        return execute(player,level,hand,writes,action,waiting,() -> { });
-    }
-    private static <T> T execute(ServerPlayer player,ServerLevel level,InteractionHand hand,
             List<FrontierV3ManagedBlockWrites.PlannedWrite> writes,Supplier<T> action,T waiting,Runnable rejected) {
         return execute(player,level,hand,writes,action,waiting,rejected,false);
     }

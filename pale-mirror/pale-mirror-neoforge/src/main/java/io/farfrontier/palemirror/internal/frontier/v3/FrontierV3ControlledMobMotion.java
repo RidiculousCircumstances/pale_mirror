@@ -774,11 +774,6 @@ final class FrontierV3ControlledMobMotion {
 
     private static double walkingSpeed(Mob actor) { return actor instanceof Zombie ? BIOFORM_SPEED : RESIDENT_SPEED; }
 
-    private static double horizontalDistance(Vec3 left, Vec3 right) {
-        double x = left.x - right.x, z = left.z - right.z;
-        return Math.sqrt(x * x + z * z);
-    }
-
     private static boolean isPureLateral(Vec3 step, Vec3 direct) {
         return Math.abs(step.x * direct.x + step.z * direct.z) <= 1.0E-8D
                 && step.horizontalDistanceSqr() > 1.0E-8D;

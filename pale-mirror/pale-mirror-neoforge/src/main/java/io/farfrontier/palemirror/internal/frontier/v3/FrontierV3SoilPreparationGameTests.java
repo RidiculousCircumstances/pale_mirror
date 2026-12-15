@@ -79,9 +79,5 @@ public final class FrontierV3SoilPreparationGameTests {
         });
     }
 
-    private static ResourceFieldLayout.Cell fieldCell(long id, BlockPos soil) {
-        var support = SurfaceAnchor.at(soil.getX(), soil.getY(), soil.getZ());
-        return new ResourceFieldLayout.Cell(new ResourceFieldLayout.CellId(id), support.support().offset(0, 1, 0), support, support);
-    }
     private FrontierV3SoilPreparationGameTests() { }
 }

@@ -1,9 +1,7 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
-import io.farfrontier.palemirror.frontier.v3.api.CommandResult;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.extraction.*;
-import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import java.util.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region;
@@ -46,11 +44,6 @@ final class FrontierV3ExtractionWorksiteOwner implements FrontierV3WorksiteProje
         if (geometry == null || !geometry.matches(declared)) geometry = new ExtractionGeometryIndex(declared);
         geometryDeposits = deposits;
         return geometry;
-    }
-    private final FrontierV3WorksiteCustodyIndex<ExtractionRegion> custody = new FrontierV3WorksiteCustodyIndex<>();
-    private FrontierV3WorksiteCustodyIndex.Selection<ExtractionRegion> custody(FrontierWorldState state) {
-        var declared = geometry(state);
-        return custody.update(declared, declared::regions, ExtractionRegion::scopeId, state.replicaCustody().custodyByScope());
     }
     @Override public CellMutationKey.OwnerFamily family() { return CellMutationKey.OwnerFamily.EXTRACTIVE_SITE; }
 

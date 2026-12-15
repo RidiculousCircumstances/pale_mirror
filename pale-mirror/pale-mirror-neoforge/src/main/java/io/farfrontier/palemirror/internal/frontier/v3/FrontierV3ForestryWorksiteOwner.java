@@ -1,14 +1,11 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
-import io.farfrontier.palemirror.frontier.v3.api.CommandResult;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.forestry.*;
 import io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtraction;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region;
 import io.farfrontier.palemirror.internal.forestry.ForestRegistration;
-import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.level.chunk.LevelChunk;
 import java.util.*;
 
 /** Sparse forest adapter to the common native source journal and replica authority. */
@@ -21,12 +18,6 @@ final class FrontierV3ForestryWorksiteOwner implements FrontierV3WorksiteProject
     private Map<Region, List<List<WorksiteBlock>>> inputs = Map.of();
     private Map<Region, List<WorksiteBlock>> regions = Map.of();
     private List<WorksiteBlock> declarations = List.of();
-    private final FrontierV3WorksiteCustodyIndex<ForestTree> custody = new FrontierV3WorksiteCustodyIndex<>();
-    private FrontierV3WorksiteCustodyIndex.Selection<ForestTree> custody(FrontierWorldState state) {
-        return custody.update(state.forest().regions(), () -> state.forest().regions().values().stream()
-                .flatMap(part -> part.values().stream()).toList(), tree -> ForestrySourceCustody.scope(tree.reference()),
-                state.replicaCustody().custodyByScope());
-    }
     @Override public CellMutationKey.OwnerFamily family() { return CellMutationKey.OwnerFamily.FOREST_TREE; }
     @Override public List<WorksiteBlock> declarations(FrontierWorldState state) { currentRegions(state); return declarations; }
     @Override public Map<Region, List<WorksiteBlock>> currentRegions(FrontierWorldState state) {
@@ -91,12 +82,6 @@ final class FrontierV3ForestryWorksiteOwner implements FrontierV3WorksiteProject
                     .filter(ForestryPhysicalStep.Fell.class::isInstance).map(ForestryPhysicalStep.Fell.class::cast)
                     .anyMatch(step -> witness.effectOperation().equals(Optional.of(step.effect().operationId()))
                             && step.effect().target().equals(cell.position()) && actual.equals(witness.externalSuccessor().orElse(step.effect().definition().after())));
-    }
-
-    private static List<WorksiteBlock> cells(ForestTree tree) {
-        var cells = new ArrayList<WorksiteBlock>();
-        for (int log = 0; log < tree.declaration().logs().size(); log++) if (tree.present(log) || tree.extracted(log)) cells.add(ForestryWorksiteBlocks.cell(tree, log));
-        return cells;
     }
 
 }
