@@ -284,7 +284,12 @@ class CultivationOwnerContinuationTest {
                 if (arrival.equals(Optional.of(witness))) {
                     assertEquals(CultivationJob.Phase.WORK, current.phase());
                     assertTrue(current.work().orElseThrow().progress().running());
-                    assertEquals(0, current.work().orElseThrow().progress().completedAt(0));
+                    var recovered = CultivationOwnerCodec.snapshot(CultivationOwnerCodec.snapshot(changed));
+                    var hotClock = recovered.jobs().get(job.actor()).work().orElseThrow().progress();
+                    var coldClock = started.work().orElseThrow().progress();
+                    assertEquals(coldClock, hotClock, "the same work and arrival tick retain the same HOT/COLD labour interval");
+                    assertEquals(coldClock.completedAt(coldClock.activeUntilTick()), hotClock.completedAt(hotClock.activeUntilTick()));
+                    assertEquals(0, hotClock.completedAt(0));
                 } else {
                     assertNotEquals(CultivationJob.Phase.WORK, current.phase(), "a matching pose without current arrival authority grants no labour");
                     assertFalse(current.work().map(value -> value.progress().running()).orElse(false));
@@ -293,6 +298,54 @@ class CultivationOwnerContinuationTest {
                 assertEquals(state.produced(), changed.produced()); assertEquals(state.harvests(), changed.harvests());
             }
         }
+    }
+    @Test void anotherPlantsBiologyContinuesWhileCompletedHarvestAndCargoAwaitTheirOwnerAcknowledgement() {
+        var f = fixture(); var original = f.job().work().orElseThrow();
+        var job = f.job().transition(CultivationJob.Phase.EFFECT, Optional.empty(), Optional.of(original.finish(f.completion())),
+                f.job().stock(), Optional.empty(), Optional.empty(), 2);
+        var waiting = new CultivationOwnerState.JobChanged(job.actor(), Optional.of(f.job()), Optional.of(job)).apply(f.fields());
+        var site = new SubjectId("site:independent-plant"); var id = new ResourceFieldLayout.CellId(1);
+        var support = SurfaceAnchor.at(job.returnTo().x() + 4, job.returnTo().y(), job.returnTo().z());
+        var cell = new ResourceFieldLayout.Cell(id, support.support().offset(0, 1, 0), support, support);
+        var layout = new ResourceFieldLayout(1, 2, List.of(cell), List.of());
+        var declaration = new ResourceSiteDeclaration(site, waiting.owner().subject(), new SubjectId("structure:independent-plant"),
+                ResourceSiteKind.WHEAT_FIELD, new FieldLandOrigin(FieldLandOrigin.Kind.SURVEYED, Map.of(id, ResourceFieldCycle.Soil.DIRT)));
+        var bare = ResourceFieldCycle.restore(site, layout, 1, Map.of(id,
+                new ResourceFieldCycle.CellState(ResourceFieldCycle.Soil.DIRT, ResourceFieldCycle.Crop.ABSENT, 0, false, false)));
+        var fields = waiting.fields().declare(declaration, bare);
+        var cycle = bare.tilled(id).planted(id); fields = fields.replace(fields.site(site), cycle);
+        var rights = new HashMap<>(waiting.grants());
+        rights.put(new SiteUseState.Operation(SiteUseState.Kind.CULTIVATION, site),
+                Set.of(new SiteUseState.Grant(new SubjectId("land:independent-plant"), SiteUseState.Kind.CULTIVATION, waiting.owner().subject(), 1)));
+        var surfaces = new HashMap<>(waiting.surfaces());
+        surfaces.put(site, new CultivationSurface(1, layout.revision(), Map.of(id, ResourceFieldPhysicalSurface.Condition.of(cycle.cell(id))), Set.of(),
+                Map.of(ResourceFieldPhysicalSurface.chunkOf(cell), new CultivationSurface.Column(1, CultivationSurface.Residence.DETACHED)), Map.of(id, cycle.generation(id))));
+        waiting = new CultivationOwnerState(waiting.owner(), waiting.revision(), waiting.landRevision(), fields, rights, waiting.pending(), waiting.nextReviewTick(),
+                waiting.workSequence(), waiting.jobs(), surfaces, waiting.plantTick(), waiting.produced(), waiting.harvests());
+        var stock = f.stock().apply(f.completion().output().orElseThrow());
+        var tool = f.resources().tool().apply(f.completion().tool().orElseThrow());
+        var cargo = stock.resources().accounts().get(job.cargoAccount());
+        assertEquals(Map.of(f.completion().output().orElseThrow().part().id(), 1), cargo.lotQuantities());
+        var bootstrap = FrontierBootstrapper.create(waiting.owner().world(), 140, FrontierRulesets.installed("frontier-v3-clinical-care-r35"));
+        long boundary = Math.multiplyExact((long) FieldAgronomy.growthPeriods(bootstrap, cell.crop()), bootstrap.ruleset().cadence().resourceGrowthStageInterval());
+        var proposal = CultivationGrowth.advance(bootstrap, waiting, boundary).orElseThrow();
+        var grown = CultivationOwnerCodec.event(CultivationOwnerCodec.event(proposal)).apply(waiting);
+        grown = CultivationOwnerCodec.snapshot(CultivationOwnerCodec.snapshot(grown));
+        assertEquals(1, grown.fields().cycle(site).cell(id).growthStage());
+        assertEquals(waiting.jobs(), grown.jobs(), "biology cannot discard the completed effect or its outstanding resource access");
+        assertEquals(waiting.fields().cycle(job.site()), grown.fields().cycle(job.site()));
+        assertEquals(waiting.produced(), grown.produced()); assertEquals(waiting.harvests(), grown.harvests());
+        assertTrue(CultivationGrowth.advance(bootstrap, grown, boundary).isEmpty());
+        var recovered = grown; assertThrows(IllegalArgumentException.class, () -> proposal.apply(recovered));
+        var recoveredStock = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(stock));
+        var recoveredTool = ExactEquipmentCodec.snapshot(ExactEquipmentCodec.snapshot(tool));
+        var drained = new CultivationOwnerState.CellApplied(grown.jobs().get(job.actor()), boundary).apply(grown);
+        assertEquals(1, drained.produced(ResourceSiteKind.WHEAT_FIELD)); assertEquals(1, drained.harvests(ResourceSiteKind.WHEAT_FIELD));
+        assertEquals(1, drained.fields().cycle(site).cell(id).growthStage());
+        assertEquals(cargo, recoveredStock.resources().accounts().get(job.cargoAccount()));
+        assertSame(recoveredStock, recoveredStock.apply(f.completion().output().orElseThrow()));
+        assertSame(recoveredTool, recoveredTool.apply(f.completion().tool().orElseThrow()));
+        assertEquals(tool.item(), recoveredTool.item());
     }
     @Test void retainedNativeHarvestSettlesAfterWorkerDeathBeforeReleasingItsOwners() {
         for (boolean applied : List.of(false, true)) {
