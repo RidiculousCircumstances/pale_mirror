@@ -86,8 +86,7 @@ Shutdown88905 packaged/published/installed using t5-shutdown-deliver.py; same-wo
 first verification too early: Minecraft Done then runtime_unavailable, main agent
 mistakenly sent stop5sec after Done before V3 registration. World saved; no runtime
 acceptance claimed. Original log t5-shutdown-early-stop.log. Re-launched same
-installed artifacts/hooks without republishing: active shell session3418 awaiting
-systemd-run result; retry epoch t5-shutdown-retry-start-epoch, log
+installed artifacts/hooks without republishing: systemd-run completed; verifier session20882 actively waiting up to60s for registration; retry epoch t5-shutdown-retry-start-epoch, log
  t5-shutdown-retry-start.log. NOW wait for actual PMV3_PERSISTENT_WORLD_REGISTERED
 before verifier/RCON stop. Use deploy verifier --wait-seconds60 in yielded exec;
 read own actual Java PID/cwd/exe after registration, capture status, then native
@@ -97,7 +96,7 @@ e26a6ab02dd71f6c0ef102997d1b32910edee822; artifact hashes t5-shutdown-artifact-p
 Source7f delivery proof t5-station-artifact-proof.json/t5-station-deploy-verify.log/
 t5-station-process.json/t5-station-runtime-verified.json; stop race captured
  t5-station-shutdown-tail.txt; shutdown tests t5-navigation-shutdown-order-results.
-Only live handle3418 (retry start); no tests/index active.
+Live handle20882 (actual deployment verifier); poll it before further actions. Server started; no tests/index active.
 
 NEXT: package/deliver88905 shutdown correction through same pack workflow, preserving
 world/DB; perform normal stop and inspect no late callback failure. Then continue
