@@ -1,10 +1,7 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
-import io.farfrontier.palemirror.frontier.v3.api.WorldId;
-import io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition;
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -51,7 +48,6 @@ class FrontierV3LaunchOwnershipTest {
             var expected = FrontierV3WorldgenSettings.ruleset();
             System.setProperty(FIXTURE_PROFILE_PROPERTY, "settlement-assault");
             System.setProperty(FIXTURE_RUN_ID_PROPERTY, "an-arbitrary-live-jvm");
-            WorldId world = new WorldId("frontier:production-bootstrap");
             var actual = FrontierV3WorldgenSettings.ruleset();
             assertEquals(expected, actual);
         } finally {

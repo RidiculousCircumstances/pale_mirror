@@ -74,10 +74,9 @@ test('provider-native workflows use the repository-owned private Xvfb launcher',
     readFile(resolve(workflowRoot, 'f0va-native-correctness-sample.yml'), 'utf8'),
     readFile(resolve(project, 'scripts', 'with-private-xvfb.sh'), 'utf8')
   ]);
-  for (const content of [workflow, sample]) {
-    assert.match(content, /scripts\/with-private-xvfb\.sh/);
-    assert.doesNotMatch(content, /xvfb-run/);
-  }
+  assert.match(workflow, /uses: \.\/\.github\/workflows\/f0va-native-correctness-sample\.yml/);
+  assert.match(sample, /scripts\/with-private-xvfb\.sh/);
+  for (const content of [workflow, sample]) assert.doesNotMatch(content, /xvfb-run/);
   assert.match(launcher, /FRONTIER_V3_PILOT_PORT/);
   assert.match(launcher, /command -v Xvfb/);
   assert.match(launcher, /command -v bwrap/);
