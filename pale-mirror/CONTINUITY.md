@@ -4,93 +4,94 @@ Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114
 
 ## Authority and assignment
 
-User authorized all59 architecture cards/471 findings and related discoveries,
-including research-to-implementation with sufficient evidence and deployment.
-Economy-development Goal1797168277 paused except audit work. No push.
-Canonical governance here; source entry files redirect. Preserve three histories
-and unrelated WIP. SSH edits need explicitly approved local patch; no SSH used.
-Main implements; sole allowed reviewer /root/eco_independent_review read-only.
-Original matrix/queue152fdf38e unchanged; progress in
+User authorized all59 architecture cards/471findings and related discoveries,
+research-to-implementation and delivery without repeated approval. No push.
+Economy-development Goal1797168277 paused except audit work. Canonical governance
+here; source entry files redirect. Preserve source/governance/pack histories and
+unrelated WIP. SSH edits need approved local patch;no SSH used.
+Main implements;only reviewer /root/eco_independent_review read-only.
+Original matrix/queue152fdf38e unchanged;progress in
 docs/analysis/architecture-audit-152fdf38e/handoff/progress.tsv.
-User's latest test guidance: establish need first, remove unreachable/redundant
-tests, retain meaningful negative/recovery checks. TEST-05 complete.
+Test guidance: establish need,remove unreachable/redundant cases,retain unique
+negative/recovery obligations. TEST-05 complete;no full-suite rewrite campaign.
 
 ## Latest result
 
-Clean detached source43bb27fbbc88a670bbfccdccfd3ee16efc9d27af.
-API-01/LEG-01/LEG-02 completed and deployed. All24 original IDs have explicit
-decisions:23dead types removed,1v3.api.FrontierProjection retained with33compiled
-test/fixture consumers. Adapter api.FrontierProjection is a different active
-VisualProvider contract and remains. Two additional orphan types removed:
-ExplosionExecutionScope and BlockBreakProgress; real player destroyBlock wrapper
-preserved, unused mining observer/four shadows removed.25Java files/types,
-44packaged classfiles removed; production1added/1091deleted,net1090lines.
-No tests changed/added/deleted. Canonical/source contract correct TransportAnchor
-to current SurfaceAnchor mission/journey stations plus separate BodyPosition.
+Clean detached22e4fbab0c55fbd39f23fcc81c57917475ce2ee5 deployed.
+DIAG-01(H10)/OBS-01/ECO-04 completed together.
+Trade's four static renderer methods(298lines) now package-local TradeDiagnostic,
+one common source header/limit32 and separate job limit8. exchangeFacts stays
+with owner. No extra owner reads,forecast start or canonical mutation.
+Stock observation preserves predicate order and old primary reasons,adds exact
+body/source subreasons and bounded RECOVERED/RETIRED/EVICTED_UNKNOWN lifecycle.
+One retained label per existing channel turn checks already-read account keySet;
+no full scan/timer. CURRENT/REFUSED missing-account receipts are RETIRED.
+Crucial cache distinction:CURRENT still clears refused even when account gone;
+generic diagnostic retirement/eviction never touches suppression cache.
+New endpoint inspect stock_observation settlement:1 returns up to32wait rows.
 
-Most callers disappearedfdf1deca4 at persistent-resident cutover. Hive slots lost
-last caller287ead65b under explicit Hive.absent steering; bomber hook already
-removed. No former hive/scene gameplay equivalence claimed. Current resource/menu
-owner custody, exact native outcome, generation/epoch body recovery and player
-input fences retained. No codec/wire/schema/journal removed.
-Read-only reviewer supported23deletions and TransportAnchor contract correction.
-Report handoff/api-leg-cleanup-20261215.md; all IDs/current owners/negative limits
-in handoff/api-leg-dispositions.tsv. build/architecture-audit/api-leg-* retains
-source/history/bytecode/addon/pack/Visuals/check/package/deploy proof.
+ECO metadata:productionPlanKnown;programme remainingOrigin=
+ACCEPTED_PROGRAMME_LIMITS_MINUS_CHARGES,unit PROCESS_BATCHES;
+source remainingOutputItemsKnown/Origin(PRODUCER_PROGRESS_AGAINST_SELECTED_REQUEST)/
+Unit ITEMS. Unknown numeric remains absent. Old keys/limits retained.
+No extra charge or source arithmetic;owner revisions/stock plan sequence retained.
+Report handoff/diagnostics-20261215.md;build/architecture-audit/diagnostics-*.
 
-PRV-01/03/04/05 previously ca0217f92:26private methods,2orphan helper classes,
-2testclasses,6fields removed;420deletions(288production/132tests).
-Report handoff/prv-cleanup-20261215.md. Actual worksite owners/combat preparation
-and GameTest entries preserved.
+## Verification and unresolved findings
 
-## Checks and open finding
+87distinct retained checks:83pass/4preexisting crop assertion failures.
+Included observation3,budget5,logistics18,crop40of44,cold stock7,architecture10.
+New tests cover bounded diagnostic lifecycle/unknown eviction and actual JSON
+0/32/33bounds/unknown vs0/partial producer output independent of allowance.
+8focused new/current tests PASS. Main/test/pilot compilation and jar/package PASS.
+Temporary original-renderer probe compared10pairs of serialized JSON on identical
+frozen publications:both endpoints unknown/pending/0/32/33. Existing fields
+equal;new planKnown excluded;shared source metadata separately tested.
+Probe source removed;its reflection only installed frozen fixture publications,
+not new production API. Evidence diagnostic-json-probe/ and comparison log.
 
-Current API/LEG selected owner tests6/6PASS:departure1,ground1,exact hand1,
-ResourceStockNativeRules3. Domain/frontier tests and NeoForge main/test/pilot
-compile PASS;jar/verifyPackagedJar PASS.11343compiled classes with no deleted-type
-references;28addon hashes match original inventory,0target FQCN references;
-installed Visuals/pack references also absent. Codebase Memory stale/partial,
-used as hints only; Serena has incomplete import so independent source/compiled
-evidence used. No safe-delete inference from empty tool results.
-PRV preceding selected98:97pass,one existing projection comparison fails line42.
-No full-suite/product acceptance claim. Native kernel unchanged/reused SHA256
+All4crop failures recur after restoring the two affected calculation/sourceview
+files to43bb27fbb.2messages exact;2sameassert/type with different detailed planning
+payloads. Cause and numeric equivalence unknown. New bounded TEST-06 card lists
+the exact4cases,first assess necessity/fixture/cause;do not broaden to old suite
+or change assertions to green. Prior projection mismatch at(383,65,327),
+structure:12-workshop, initial versus stable baseline remains GEO-02;root unknown.
+No full-suite/product acceptance claim. Prior general guardrails retain line-width/
+file-size failures. Native kernel unchanged/reused SHA256
 c3b8d3d1bde78133bdd7d05a80cd06c626f82ecaaa004df302b4157205995928;
-fresh Rust unavailable/not claimed.
+fresh Rust unavailable/not claimed.190GiBfree before delivery.
+Memory graph correct root but stale/partial;hints only,source/Serena verified.
 
-The projection failure was rerun after temporarily restoring ten PRV-01 files
-from301f77071, with exact same message/line. First mismatch(383,65,327),
-structure:12-workshop, initial settlement versus stable structural baseline.
-Root cause unknown; retain for GEO-02 investigation. Do not alter assertion to
-hide it. Evidence in build/architecture-audit/prv-{current,baseline}-frontier-results,
-prv-baseline-projection.log,prv-series-checks.log,prv-bytecode-{before,after}.json.
+## Prior completed slices
 
-TEST-05 previously resolved all30 recorded failures:remaining25 unreachable
-removed/3 useful repaired, first2 handled earlier. Two extra misleading passing
-tests removed, one meaningful late-clinical-result recovery test added.
-389c2abfd/6fea84cd8/301f77071 net1140testlines removed,1testclass;81selected
-cases pass. HumanPopulation.residents must stay empty; do not restore legacy
-service/road staffing to green old tests. Clinical wound care is not infection
-cell clearing. Reports test05-necessity-20261215.md,test05-dispositions.tsv.
-General guardrails retain existing >250column/>1000line failures; prior
-architecture/isolation/portability/workspace/debt pass. No regression hidden.
+API-01/LEG-01/02 at43bb27fbb:23audited dead types plus2orphan types removed,
+1v3Projection retained with33fixture consumers;25files,44classfiles,net1090
+production lines. No codecs/schema removed. Hive explicitly absent in fork,
+old native hive/scene equivalence not claimed. Canonical/source TransportAnchor
+description corrected. handoff/api-leg-cleanup-20261215.md and dispositions.tsv.
+PRV-01/03/04/05 ca0217f92:26private methods,2helper/2testclasses,6fields removed;
+420lines(288production/132test).97/98checks,projection failure baseline-proven.
+TEST-05 389c2abfd/6fea84cd8/301f77071 resolved30failures;net1140testlines removed,
+81selected pass. HumanPopulation.residents remains empty;do not restore old
+service/road staffing. test05-necessity-20261215.md and dispositions.tsv.
 
 ## Live delivery
 
-Deployed43bb27fbb,gameSHA256
-9d668e6df57e15c664b79a65d0c6c24cafd01cb5d03387d5872737094b905cf8.
-SHA5121b3ae014db601532212acd3f04eabc817316dc42a013ff1bb43a9ff0d3b67d8b8474e0d5017f8c3464e71f4f49892403f2e456ba7f3883a9f6c495d38aae395f.
-far-frontier-v3-live.service MainPID1378454,Java1378479,process
-d862aed7-da9e-4291-a6e6-cfe5bd1643ba. Runtime /home/rd/far-frontier-server,
+Source22e4fbab0,gameSHA256
+76122645f903bdedf3e15f3b93688d0a8350886438a23940885c2bf9ca4ea288.
+SHA512afd582a0325d97bda657911222ef62961a4fd84d1e6e2a78c2cf12842119cc3622790291af5ca1a7ecb17ebbf7859a5a4b3ffcc6462320f84619c7127de1673f.
+far-frontier-v3-live.service MainPID1534525,Java1534568,process
+83c7bd5b-7074-4282-9d7f-596008be746c. Runtime /home/rd/far-frontier-server,
 world natural-causal-handoff-seed140-20261214,DB pm_main_causal_handoff_20261214,
-worldInstance3b6f6706-4880-47a0-be14-44ab30f5b3d1. Fresh RCON at326289
-REGISTERED,recovered330/failed0/conflicted0,security12recovered/failed0.
-api-leg-deployment-verify.log PASS notBefore1797341108.
-Pack preflight/publication183-index passed;native save then checksum install,
-compatible joint resume from1003e3e0... without reset. Visuals unchanged.
-Normal20tps/20GiB cap;no task client/display/capture/experiment/monitor remains.
-Source/pack tracked clean;pack preexisting .f0v-baseline retained.
-Governance protocol/material-flow WIP and untracked original audit remain outside
-scoped commits. No pack config edit. New temp data under owning build only.
+worldInstance3b6f6706-4880-47a0-be14-44ab30f5b3d1.
+Fresh status364704 REGISTERED,recovered330/failed0/conflicted0,security12/failed0.
+deploy-verify PASS notBefore1797343102. Fresh trade ok,model pending/published plan;
+source known0 with explicit provenance,stock_observation11active/5retired.
+Pack preflight/publication183-index PASS;normal native save/checksum install/
+compatible joint resume from9d668e6d...;no reset/config edit. Visuals unchanged.
+Normal20tps/20GiB cap;no task client/display/capture/experiment/monitor.
+Source/pack tracked clean;pack .f0v-baseline untracked preserved. Governance
+protocol/material-flow WIP/original untracked audit stay outside scoped commits.
 
 ## Earlier audit series
 
@@ -113,14 +114,12 @@ its initial BIOFORM assumption was corrected by actual tests/source inspection.
 
 ## Next
 
-API-01/LEG-01/LEG-02 complete. Continue wave4 DIAG-01/OBS-01 then dependent
-ECO-04, checking current ownership before consolidation. Other independent wave4
-candidates GRAPH-01/CYCLE-01/DEM-01/MKT-01/CAP-01/SAT-01; select coherent slices
-by actual overlap. Do not resume a full old-test rewrite campaign.
-Existing projection discrepancy retained for GEO-02.
-Full59-card/471-finding dispositions, discovered issues, reinventory and final
-architecture comparison remain open. Last substantive report15December13:27UTC:
-three cards delivered,25production types/net1090lines removed,6/6ownerchecks,
-fresh330residentrecovery. Nearest next milestone is wave4 diagnostics/physical
-stock wait ownership mapping; timing depends on current consumer review.
-Full-program time cannot be estimated until remaining dependency investigations.
+Wave4 remaining GRAPH-01/CYCLE-01/DEM-01/MKT-01/CAP-01/SAT-01, plus ECO-05.
+Select coherent owner/dependency slice by current references; no cosmetic split.
+TEST-06 four economic assertions and GEO-02 projection mismatch remain explicit
+open discoveries;classify before relying on their result. Full59/471dispositions,
+discovered issues,reinventory and final before/aftercomparison still open.
+Last substantive report15December14:00UTC:DIAG/OBS/ECO04 delivered,83/87checks,
+10JSONpairs equal,330residents recovered. Nearest next milestone needs current
+wave4ownership mapping;full-program time cannot be estimated before remaining
+dependency investigations. No new gameplay experiments running.
