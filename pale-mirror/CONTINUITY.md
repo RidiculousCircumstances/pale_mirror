@@ -104,6 +104,14 @@ earlier results retained in progress.tsv and their linked reports.
 Source/pack tracked clean;pack .f0v-baseline untracked preserved. Governance
 protocol/material-flow WIP/original untracked audit stay outside scoped commits.
 
+## Cumulative code metrics
+
+Measured152fdf38e→ba2a72e02 across19audit commits:main Java net−1297lines,
+test Java net−725,total−2022. Final diff3442deleted/1420added;34Java files
+deleted(31main/3test),4added,net30fewer. Includes comments/blank lines and
+main-source embedded GameTests;no documentation counted. See
+handoff/cumulative-metrics-20261215.md;not full architecture reinventory.
+
 ## Next
 
 Continue wave4 CAP-01/SAT-01/ECO-05 by actual ownership/overlap,then wave5
