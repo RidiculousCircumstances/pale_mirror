@@ -303,6 +303,37 @@ class ProductionPortfolioChoiceTest {
         assertEquals(ProductionPortfolioChoice.Feasibility.UNKNOWN, calculation.result().alternatives().getFirst().feasibility());
         assertTrue(calculation.result().alternatives().getFirst().witness().isEmpty());
     }
+    @ParameterizedTest @ValueSource(ints = {0, 2})
+    void identicalKitchenInputsCompareAnUnconstrainedChoiceWithATwoBreadFloor(int minimum) {
+        var local = kitchen(false);
+        var required = minimum == 0 ? List.<ProductionChainAllocation.Requirement>of()
+                : List.of(new ProductionChainAllocation.Requirement("meal-floor",
+                        new ProductionChainAllocation.Request("bread", minimum, 200, BAKE, 0), true));
+        var frame = new ProductionPortfolioChoice.Alternative(local.requiredPortfolio(NEED, required),
+                Map.of(), Map.of("bread", 32L), 0);
+        var solvers = new LinkedHashMap<String, List<com.google.ortools.sat.CpSolver>>();
+        var calculation = new CpSatProductionPlanning.PortfolioCalculation(
+                new ProductionPortfolioChoice.Query(List.of(frame), Map.of("bread", 10L)), phase -> {
+                    var solver = new com.google.ortools.sat.CpSolver();
+                    solver.getParameters().setNumSearchWorkers(1).setMaxTimeInSeconds(1).setRandomSeed(1);
+                    solvers.computeIfAbsent(phase, ignored -> new ArrayList<>()).add(solver);
+                    return solver;
+                }, true);
+        for (int visit = 0; visit < 64 && !calculation.complete(); visit++) calculation.advance();
+        assertTrue(calculation.complete());
+        var result = calculation.result();
+        var selected = result.alternatives().getFirst();
+        assertTrue(result.commonWitness());
+        assertEquals(32, selected.allocation().quantities().get("bread"));
+        assertEquals(32, selected.materials().get("grain").productionUse());
+        System.out.println("ECO03 minimum=" + minimum + " bread=" + selected.allocation().quantities().get("bread")
+                + " grain=" + selected.materials().get("grain").productionUse() + " score=" + selected.score()
+                + " early=" + selected.earlyService() + " essential=" + selected.essentialService()
+                + " optimal=" + result.optimal());
+        solvers.forEach((phase, values) -> values.forEach(solver -> System.out.println(
+                "ECO03 phase=" + phase + " status=" + solver.response().getStatus()
+                        + " objective=" + solver.objectiveValue() + " bound=" + solver.bestObjectiveBound())));
+    }
     @Test void aTruncatedFirstWitnessCannotEndEconomicSearchBeforeProfitableProductionIsConsidered() {
         var local = kitchen(false);
         var weak = local.allocateAll(List.of(new ProductionChainAllocation.Request("bread", 1, 200, BAKE, 0)));
