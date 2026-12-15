@@ -65,7 +65,7 @@ Source checkpoints (details and per-method replacements in journal):
 
 ## Current state and next work
 
-Source HEAD9b361f34a clean. Shutdown88905 installed/registered verified via
+Source HEAD581394282 clean. Shutdown88905 installed/registered verified via
  t5-shutdown-retry-verify.log; actual Java747552/Temurin22/CWD verified,process
 111ac636-d138-484c-b04b-6d9c78183a8e,330/330residents12/12security,0conflicts.
 Native stop completed saved all dimensions/quiesced3944,pending0,unitinactive/PID0.
@@ -208,3 +208,15 @@ GoodsCourierMovement/GoodsDeliverySettlement inspected preliminarily, no decisio
 or edits; old mission semantics differ from current per-owner purchase/collection,
 so map actual money/cargo failures before deletion. Pending T4/T6/T8/T9/T10 and final
 fullsuite/metrics remain. No live tools/tests/runtime.
+
+581394282 closes6old trade methods/4classes (2DELETE/4MERGE), net−399test LOC.
+31PASS/0SKIP/27s (14trade+6roadpurchase+1group+10architecture). Strengthens exact
+buyer−8/seller+8 and failed-pickup complete account/reservation equality; primary
+hold unchanged. Old freight cash invoice/history not current TradeAgreement price
+contract; actual pricing/landed-cost regression retained. Per-ID replacements in
+trade-receipt-retirement.md/methods.tsv.44/103fully-failing classes disposed.
+No production/deploy;sourceclean. NEXT remaining trade supply/expedition families
+or HARVEST24, plus pendingT6 genesis codec cut. ContainerReservation2stillpending:
+ContainerInboundCapacity/IncomingStock no direct owned/NeoForge consumer found;
+global inventory/process refs need complete reachability proof. No deletion/KEEP
+merely for passing. No live handles.
