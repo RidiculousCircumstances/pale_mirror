@@ -21,4 +21,13 @@ All are in FrontierV3OwnedCropDemandTest:
 
 Evidence: handoff/diagnostics-20261215.md and implementation ignored
 build/architecture-audit/diagnostics-{current,baseline}-results/,
-diagnostics-baseline-comparison.json. Status OPEN; no cause claimed yet.
+diagnostics-baseline-comparison.json. Status COMPLETE; see handoff/wave4-production-20261215.md and sourceba2a72e02.
+
+
+## Implemented disposition
+
+All four live obligations retained. Corrected describeSelected recurring urgency
+and linked exchange inquiry reads; isolated quote capacity from organizer consent;
+retained no-reservation without proven coverage. Two additional baseline assertion
+problems repaired under the same bounded investigation (query UUID equality and
+genuinely unspent warehouse stock). No cases deleted;213scoped checks pass.
