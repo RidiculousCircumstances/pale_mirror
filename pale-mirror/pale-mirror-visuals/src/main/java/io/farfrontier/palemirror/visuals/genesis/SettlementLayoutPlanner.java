@@ -424,7 +424,7 @@ final class SettlementLayoutPlanner {
         }
         return candidates.stream().distinct()
                 .filter(candidate -> containsHorizontal(master, candidate))
-                .filter(candidate -> touchesOrOverlaps(candidate, owner.parcel()))
+                .filter(candidate -> candidate.touchesOrOverlaps(owner.parcel()))
                 .filter(candidate -> buildings.stream().noneMatch(value -> !value.buildingId().equals(ownerId)
                         && overlaps(candidate, value.parcel())))
                 .filter(candidate -> openSpaces.stream().noneMatch(value -> overlaps(candidate, value.bounds())))
@@ -440,11 +440,6 @@ final class SettlementLayoutPlanner {
                                                   VisualBounds verticalSource) {
         return new VisualBounds(new VisualPoint(minX, verticalSource.min().y(), minZ),
                 new VisualPoint(minX + width - 1, verticalSource.max().y(), minZ + depth - 1));
-    }
-
-    private static boolean touchesOrOverlaps(VisualBounds first, VisualBounds second) {
-        return first.min().x() <= second.max().x() + 1 && first.max().x() + 1 >= second.min().x()
-                && first.min().z() <= second.max().z() + 1 && first.max().z() + 1 >= second.min().z();
     }
 
     private static VisualBounds translatedAnnex(VisualPoint anchor, int direction, LayoutTransform transform,

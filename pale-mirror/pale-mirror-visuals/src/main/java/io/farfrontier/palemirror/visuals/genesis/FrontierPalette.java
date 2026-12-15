@@ -5,6 +5,12 @@ import net.minecraft.world.level.block.state.BlockState;
 
 record FrontierPalette(BlockState log, BlockState planks, BlockState roof, BlockState foundation,
                        BlockState paving, BlockState pavingSlab, BlockState pavingStairs) {
+    BlockState fence() {
+        if (planks.is(Blocks.ACACIA_PLANKS)) return Blocks.ACACIA_FENCE.defaultBlockState();
+        if (planks.is(Blocks.OAK_PLANKS)) return Blocks.OAK_FENCE.defaultBlockState();
+        return Blocks.SPRUCE_FENCE.defaultBlockState();
+    }
+
     static FrontierPalette forClimate(FrontierClimate climate) {
         return switch (climate) {
             case COLD_TAIGA -> new FrontierPalette(Blocks.SPRUCE_LOG.defaultBlockState(), Blocks.SPRUCE_PLANKS.defaultBlockState(),

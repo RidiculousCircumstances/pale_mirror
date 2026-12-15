@@ -56,11 +56,11 @@ final class SettlementStreetNetworkPlanner {
                                                               List<LinearFeaturePlan> publicFeatures,
                                                               SettlementTerrainSnapshot snapshot) {
         Set<Long> publicCells = new HashSet<>();
-        publicFeatures.forEach(feature -> raster(feature).forEach(point -> publicCells.add(key(point))));
+        publicFeatures.forEach(feature -> SettlementLayoutGeometry.raster(feature).forEach(point -> publicCells.add(key(point))));
         Map<Long, DatumRange> ranges = new HashMap<>();
         for (LinearFeaturePlan feature : raw) {
             if (!feature.id().startsWith("access_")) continue;
-            List<VisualPoint> path = eraseLoops(raster(feature));
+            List<VisualPoint> path = eraseLoops(SettlementLayoutGeometry.raster(feature));
             int thresholdY = feature.nodes().getFirst().y();
             for (int index = 0; index < path.size(); index++) {
                 long coordinate = key(path.get(index));
@@ -115,7 +115,7 @@ final class SettlementStreetNetworkPlanner {
         Map<String, List<VisualPoint>> paths = new LinkedHashMap<>();
         Map<Long, Set<String>> owners = new HashMap<>();
         for (LinearFeaturePlan feature : raw) {
-            List<VisualPoint> path = raster(feature);
+            List<VisualPoint> path = SettlementLayoutGeometry.raster(feature);
             paths.put(feature.id(), path);
             path.forEach(point -> owners.computeIfAbsent(key(point), ignored -> new HashSet<>()).add(feature.id()));
         }
@@ -205,7 +205,7 @@ final class SettlementStreetNetworkPlanner {
 
     private static LinearFeaturePlan resolveAccess(LinearFeaturePlan feature, SettlementTerrainSnapshot snapshot,
                                                     Map<Long, Integer> publicDatums) {
-        List<VisualPoint> path = eraseLoops(raster(feature));
+        List<VisualPoint> path = eraseLoops(SettlementLayoutGeometry.raster(feature));
         int connection = path.size() - 1;
         int thresholdY = feature.nodes().getFirst().y();
         for (int index = 1; index < path.size(); index++) {
@@ -255,20 +255,6 @@ final class SettlementStreetNetworkPlanner {
                 indices.put(key(point), result.size());
                 result.add(point);
             }
-        }
-        return result;
-    }
-
-    private static List<VisualPoint> raster(LinearFeaturePlan feature) {
-        List<VisualPoint> result = new ArrayList<>();
-        for (int segment = 1; segment < feature.nodes().size(); segment++) {
-            VisualPoint from = feature.nodes().get(segment - 1);
-            VisualPoint to = feature.nodes().get(segment);
-            int steps = Math.max(1, Math.max(Math.abs(to.x() - from.x()), Math.abs(to.z() - from.z())));
-            for (int step = segment == 1 ? 0 : 1; step <= steps; step++) result.add(new VisualPoint(
-                    from.x() + (to.x() - from.x()) * step / steps,
-                    from.y() + (to.y() - from.y()) * step / steps,
-                    from.z() + (to.z() - from.z()) * step / steps));
         }
         return result;
     }

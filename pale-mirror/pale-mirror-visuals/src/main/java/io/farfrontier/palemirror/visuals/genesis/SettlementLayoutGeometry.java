@@ -166,7 +166,7 @@ final class SettlementLayoutGeometry {
         return Math.max(Math.abs(first.x() - second.x()), Math.abs(first.z() - second.z()));
     }
 
-    private static List<VisualPoint> raster(LinearFeaturePlan feature) {
+    static List<VisualPoint> raster(LinearFeaturePlan feature) {
         List<VisualPoint> result = new ArrayList<>();
         for (int segment = 1; segment < feature.nodes().size(); segment++) {
             List<VisualPoint> points = raster(feature.nodes().get(segment - 1), feature.nodes().get(segment));
@@ -175,7 +175,7 @@ final class SettlementLayoutGeometry {
         return result;
     }
 
-    private static List<VisualPoint> raster(VisualPoint from, VisualPoint to) {
+    static List<VisualPoint> raster(VisualPoint from, VisualPoint to) {
         int dx = to.x() - from.x();
         int dy = to.y() - from.y();
         int dz = to.z() - from.z();
@@ -359,6 +359,12 @@ final class SettlementLayoutGeometry {
     static VisualBounds around(VisualPoint point, int radius, int vertical) {
         return new VisualBounds(new VisualPoint(point.x() - radius, point.y() - 2, point.z() - radius),
                 new VisualPoint(point.x() + radius, point.y() + vertical, point.z() + radius));
+    }
+
+    static int distanceFrom(VisualBounds footprint, int x, int z) {
+        int dx = Math.max(footprint.min().x() - x, x - footprint.max().x());
+        int dz = Math.max(footprint.min().z() - z, z - footprint.max().z());
+        return Math.max(0, Math.max(dx, dz));
     }
 
     static VisualPoint local(VisualPoint anchor, int right, int inward, int up, int direction) {

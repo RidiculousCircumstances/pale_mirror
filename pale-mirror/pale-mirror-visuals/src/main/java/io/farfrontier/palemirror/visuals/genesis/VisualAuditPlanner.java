@@ -85,7 +85,7 @@ public final class VisualAuditPlanner {
                         .filter(value -> value.kind() == VisualPortKind.PUBLIC_ENTRANCE).findFirst())
                 .ifPresent(port -> {
                     VisualPoint entrance = port.position();
-                    VisualPoint camera = local(entrance, 0, 12, 3, port.outwardQuarterTurns());
+                    VisualPoint camera = SettlementLayoutGeometry.local(entrance, 0, 12, 3, port.outwardQuarterTurns());
                     add(result, region, id, "settlement", region.planId(), camera, raised(entrance, 3));
                 });
     }
@@ -96,13 +96,13 @@ public final class VisualAuditPlanner {
         add(result, region, prefix + "/aerial", "mine", mine.siteId(),
                 new VisualPoint(center.x(), mine.bounds().max().y() + 78, center.z()), center);
         add(result, region, prefix + "/arrival", "mine", mine.siteId(),
-                local(mine.loadingEndpoint(), 0, -18, 5, mine.inwardQuarterTurns()),
+                SettlementLayoutGeometry.local(mine.loadingEndpoint(), 0, -18, 5, mine.inwardQuarterTurns()),
                 raised(mine.loadingEndpoint(), 4));
         add(result, region, prefix + "/portal", "mine", mine.siteId(),
                 // Judge the walkable threshold and portal-house facade from
                 // player scale. The former high aim point framed only the
                 // roof and could hide a buried or suspended entrance.
-                local(mine.portal(), 0, -18, 3, mine.inwardQuarterTurns()), raised(mine.portal(), 2));
+                SettlementLayoutGeometry.local(mine.portal(), 0, -18, 3, mine.inwardQuarterTurns()), raised(mine.portal(), 2));
         mine.surfaceBuildings().stream().filter(value -> value.category() == SettlementBuildingCategory.INDUSTRY)
                 .findFirst().or(() -> mine.surfaceBuildings().stream().findFirst()).ifPresent(building ->
                         buildingView(region, mine, prefix + "/industrial_campus", building, result));
@@ -111,7 +111,7 @@ public final class VisualAuditPlanner {
                 // Module origins sit one block below their walkable floor. Keeping
                 // spectator feet at origin Y puts the audit camera inside stone and
                 // produces a misleading x-ray frame instead of the chamber.
-                local(controller, 0, -7, 2, mine.inwardQuarterTurns()), raised(controller, 3));
+                SettlementLayoutGeometry.local(controller, 0, -7, 2, mine.inwardQuarterTurns()), raised(controller, 3));
     }
 
     private static void buildingView(AuthoredRegionSeed region, AuthoredMineSitePlan mine, String id,
@@ -120,7 +120,7 @@ public final class VisualAuditPlanner {
                 .filter(value -> value.kind() == VisualPortKind.PUBLIC_ENTRANCE).findFirst().orElse(null);
         if (port == null) return;
         add(result, region, id, "mine", mine.siteId(),
-                local(port.position(), 0, 12, 3, port.outwardQuarterTurns()), raised(port.position(), 3));
+                SettlementLayoutGeometry.local(port.position(), 0, 12, 3, port.outwardQuarterTurns()), raised(port.position(), 3));
     }
 
     private static void buildingView(AuthoredRegionSeed region, String id, AuthoredBuildingPlan building,
@@ -131,7 +131,7 @@ public final class VisualAuditPlanner {
                 .findFirst().orElse(null);
         if (port == null) return;
         add(result, region, id, "settlement", region.planId(),
-                local(port.position(), 0, 12, 3, port.outwardQuarterTurns()), raised(port.position(), 3));
+                SettlementLayoutGeometry.local(port.position(), 0, 12, 3, port.outwardQuarterTurns()), raised(port.position(), 3));
     }
 
     private static void railway(AuthoredRegionSeed region, List<VisualAuditView> result) {
@@ -213,15 +213,6 @@ public final class VisualAuditPlanner {
                 (first.z() + second.z()) / 2);
     }
 
-    private static VisualPoint local(VisualPoint origin, int right, int inward, int up, int direction) {
-        int dx = switch (Math.floorMod(direction, 4)) {
-            case 0 -> inward; case 1 -> -right; case 2 -> -inward; default -> right;
-        };
-        int dz = switch (Math.floorMod(direction, 4)) {
-            case 0 -> right; case 1 -> inward; case 2 -> -right; default -> -inward;
-        };
-        return new VisualPoint(origin.x() + dx, origin.y() + up, origin.z() + dz);
-    }
 
     private static List<Segment> segments(LinearFeaturePlan feature) {
         List<Segment> result = new ArrayList<>();

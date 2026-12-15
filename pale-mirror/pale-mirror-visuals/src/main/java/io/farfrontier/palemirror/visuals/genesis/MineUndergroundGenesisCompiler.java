@@ -111,15 +111,8 @@ final class MineUndergroundGenesisCompiler {
     }
 
     static BlockPos local(VisualPoint origin, MineUndergroundLayout.Node node, int direction) {
-        int dx = switch (Math.floorMod(direction, 4)) {
-            case 0 -> node.inward(); case 1 -> -node.right();
-            case 2 -> -node.inward(); default -> node.right();
-        };
-        int dz = switch (Math.floorMod(direction, 4)) {
-            case 0 -> node.right(); case 1 -> node.inward();
-            case 2 -> -node.right(); default -> -node.inward();
-        };
-        return new BlockPos(origin.x() + dx, origin.y() + node.up(), origin.z() + dz);
+        VisualPoint point = SettlementLayoutGeometry.local(origin, node.right(), node.inward(), node.up(), direction);
+        return new BlockPos(point.x(), point.y(), point.z());
     }
 
     @FunctionalInterface

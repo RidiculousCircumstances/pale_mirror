@@ -69,7 +69,7 @@ final class SiteSurfacePlanner {
                 ? feature.nodes().stream().mapToInt(VisualPoint::y).max().orElseThrow() + 1 : null;
         Map<Long, FeatureColumn> featureClaims = new LinkedHashMap<>();
         for (int segment = 1; segment < feature.nodes().size(); segment++) {
-            for (VisualPoint point : raster(feature.nodes().get(segment - 1), feature.nodes().get(segment))) {
+            for (VisualPoint point : SettlementLayoutGeometry.raster(feature.nodes().get(segment - 1), feature.nodes().get(segment))) {
                 for (int dx = -radius; dx <= radius; dx++) for (int dz = -radius; dz <= radius; dz++) {
                     SiteSurfaceColumn column = new SiteSurfaceColumn(point.x() + dx, point.z() + dz,
                             gateGroundY == null ? point.y() + 1 : gateGroundY, use, owner);
@@ -121,17 +121,6 @@ final class SiteSurfacePlanner {
             case PLAZA -> SiteSurfaceUse.PLAZA;
             default -> SiteSurfaceUse.ROAD;
         };
-    }
-
-    private static List<VisualPoint> raster(VisualPoint from, VisualPoint to) {
-        int dx = to.x() - from.x();
-        int dy = to.y() - from.y();
-        int dz = to.z() - from.z();
-        int steps = Math.max(1, Math.max(Math.abs(dx), Math.abs(dz)));
-        java.util.ArrayList<VisualPoint> result = new java.util.ArrayList<>(steps + 1);
-        for (int step = 0; step <= steps; step++) result.add(new VisualPoint(from.x() + dx * step / steps,
-                from.y() + dy * step / steps, from.z() + dz * step / steps));
-        return result;
     }
 
     private record FeatureColumn(SiteSurfaceColumn column, int distance) { }

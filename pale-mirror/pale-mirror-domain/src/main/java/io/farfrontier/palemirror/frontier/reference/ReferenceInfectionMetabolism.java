@@ -99,7 +99,7 @@ final class ReferenceInfectionMetabolism {
             double moved = Math.min(consumption.mass(), NETWORK_CAPACITY / (1.0d + distance * 0.30d));
             double retained = moved * Math.max(0.12d, 1.0d - distance * NETWORK_LOSS_PER_CELL);
             double gain = retained * ASSIMILATION_EFFICIENCY * model.adaptationMultiplier("assimilation_multiplier");
-            target.biomass(Math.min(storage(target.kind()), target.biomass() + gain));
+            target.biomass(Math.min(target.kind().storage(), target.biomass() + gain));
             target.samples(target.samples() + consumption.geneticSignal());
             model.harvestedBiomass += retained;
             model.harvestedGeneticMaterial += consumption.geneticSignal();
@@ -114,13 +114,13 @@ final class ReferenceInfectionMetabolism {
         for (ReferenceHiveOrgan recipient : recipients) {
             ReferenceHiveOrgan donor = richest(donors);
             if (donor == null) break;
-            double available = Math.max(0.0d, donor.biomass() - storage(donor.kind()) * ORGAN_TRANSFER_RESERVE_FRACTION);
+            double available = Math.max(0.0d, donor.biomass() - donor.kind().storage() * ORGAN_TRANSFER_RESERVE_FRACTION);
             if (available <= 0.0d) continue;
             double distance = Math.hypot(donor.x() - recipient.x(), donor.y() - recipient.y());
             double moved = Math.min(available, ORGAN_TRANSFER_CAPACITY / (1.0d + distance * 0.25d));
             double retained = moved * Math.max(0.15d, 1.0d - distance * NETWORK_LOSS_PER_CELL);
             donor.biomass(donor.biomass() - moved);
-            recipient.biomass(Math.min(storage(recipient.kind()), recipient.biomass() + retained));
+            recipient.biomass(Math.min(recipient.kind().storage(), recipient.biomass() + retained));
             ReferenceHiveEconomyEntry ledger = model.nestEconomy.get(recipient.id());
             ledger.addSubstrateIn(moved); ledger.addBiomassIncome(retained);
             model.networkFlows.add(new ReferenceNetworkFlow(day, "organ", donor.id(), donor.x(), donor.y(), recipient.id(), moved, retained,
@@ -137,12 +137,12 @@ final class ReferenceInfectionMetabolism {
     }
     private static ReferenceHiveOrgan richest(List<ReferenceHiveOrgan> organs) {
         ReferenceHiveOrgan result = null; double available = Double.NEGATIVE_INFINITY;
-        for (ReferenceHiveOrgan organ : organs) { double candidate = organ.biomass() - storage(organ.kind()) * ORGAN_TRANSFER_RESERVE_FRACTION; if (candidate > available) { result = organ; available = candidate; } }
+        for (ReferenceHiveOrgan organ : organs) { double candidate = organ.biomass() - organ.kind().storage() * ORGAN_TRANSFER_RESERVE_FRACTION; if (candidate > available) { result = organ; available = candidate; } }
         return result;
     }
     private static int priority(ReferenceOrganKind kind) { return kind == ReferenceOrganKind.BROOD_SAC ? 0 : kind == ReferenceOrganKind.SPORULATOR ? 1 : kind == ReferenceOrganKind.SYNAPSE ? 2 : 3; }
     private static double maintenance(ReferenceOrganKind kind) { return switch (kind) { case CORE -> 0.55d; case SYNAPSE -> 0.32d; case DIGESTIVE_POOL -> 0.48d; case BROOD_SAC -> 0.62d; case SPORULATOR -> 0.44d; }; }
-    private static double storage(ReferenceOrganKind kind) { return switch (kind) { case CORE -> 220.0d; case SYNAPSE -> 100.0d; case DIGESTIVE_POOL -> 360.0d; case BROOD_SAC -> 170.0d; case SPORULATOR -> 130.0d; }; }
+
     private static double susceptibility(ReferenceBiome biome) { return switch (biome) { case PLAINS -> 1.0d; case FOREST -> 1.10d; case MOUNTAINS -> 0.70d; case WETLAND -> 1.25d; case BARREN -> 0.82d; }; }
     private static List<List<Double>> zeroes(int width, int height) {
         List<List<Double>> result = new ArrayList<>();

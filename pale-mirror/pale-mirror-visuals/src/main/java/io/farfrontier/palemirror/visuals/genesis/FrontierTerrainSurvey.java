@@ -231,19 +231,7 @@ public final class FrontierTerrainSurvey {
         }
 
         private static VisualPoint settlementLocal(VisualPoint anchor, int right, int inward, int direction) {
-            int dx = switch (Math.floorMod(direction, 4)) {
-                case 0 -> inward;
-                case 1 -> -right;
-                case 2 -> -inward;
-                default -> right;
-            };
-            int dz = switch (Math.floorMod(direction, 4)) {
-                case 0 -> right;
-                case 1 -> inward;
-                case 2 -> -right;
-                default -> -inward;
-            };
-            return new VisualPoint(anchor.x() + dx, anchor.y(), anchor.z() + dz);
+            return SettlementLayoutGeometry.local(anchor, right, inward, 0, direction);
         }
 
         private MountainFaceResolution mountainFace(VisualPoint candidate, int surface, SiteTerrainPolicy policy) {

@@ -11,6 +11,13 @@ public record VisualBounds(VisualPoint min, VisualPoint max) {
         }
     }
 
+    /** Horizontal footprints overlap or touch, including diagonally; elevation is ignored. */
+    public boolean touchesOrOverlaps(VisualBounds other) {
+        Objects.requireNonNull(other, "other");
+        return min.x() <= other.max.x() + 1 && max.x() + 1 >= other.min.x()
+                && min.z() <= other.max.z() + 1 && max.z() + 1 >= other.min.z();
+    }
+
     public boolean contains(VisualPoint point) {
         Objects.requireNonNull(point, "point");
         return point.x() >= min.x() && point.x() <= max.x()

@@ -38,15 +38,32 @@ class FrontierGrayboxPlanTest {
         var generated = FrontierGrayboxPlan.compileInitialSettlementFabric(state.bootstrap()).cells();
         var runtime = FrontierGrayboxPlan.compileStableStructuralBaseline(state).cells();
         assertTrue(generated.size() > 1000);
-        generated.forEach((position, cell) -> {
-            assertEquals(cell, runtime.get(position));
-            assertTrue(java.util.Set.of(PhysicalDeltaSemanticTargetKind.SETTLEMENT_STRUCTURE,
-                    PhysicalDeltaSemanticTargetKind.SETTLEMENT_INFRASTRUCTURE, PhysicalDeltaSemanticTargetKind.ROUTE_NETWORK)
-                    .contains(cell.semanticTarget().kind()));
-        });
+        var structural = new java.util.LinkedHashMap<>(generated);
+        var declaredMachines = new java.util.HashSet<BlockPosition>();
+        for (var container : state.inventory().containers().values()) {
+            if (container.productionStation().isEmpty()) continue;
+            var station = container.productionStation().orElseThrow();
+            var position = state.inventory().surfaces().get(container.id()).position();
+            assertTrue(declaredMachines.add(position), "initial machine positions must be exclusive");
+            var equipment = state.bootstrap().ruleset().production().requireEquipment(station.equipmentType());
+            assertEquals(new GrayboxCell(position,
+                    new PhysicalDeltaSemanticTarget(PhysicalDeltaSemanticTargetKind.SETTLEMENT_STRUCTURE, station.facilityId()),
+                    new StructureMaterial.Authored(ProductionEquipment.installation(station.equipmentType(), station.facing()),
+                            equipment.portableItemKind()), GrayboxSemanticPart.INSTALLED_EQUIPMENT), generated.get(position));
+            var prior = runtime.get(position);
+            assertTrue(prior == null || (prior.ownerId().equals(station.facilityId()) && prior.material().emptySpace()),
+                    "equipment can only replace its own structural clearance");
+            if (prior == null) structural.remove(position); else structural.put(position, prior);
+        }
+        assertFalse(declaredMachines.isEmpty());
         var targets = java.util.Set.of(PhysicalDeltaSemanticTargetKind.SETTLEMENT_STRUCTURE,
                 PhysicalDeltaSemanticTargetKind.SETTLEMENT_INFRASTRUCTURE, PhysicalDeltaSemanticTargetKind.ROUTE_NETWORK);
-        assertEquals(runtime.values().stream().filter(c -> targets.contains(c.semanticTarget().kind())).count(), generated.size());
+        generated.values().forEach(cell -> assertTrue(targets.contains(cell.semanticTarget().kind())));
+        var runtimeStructures = new java.util.LinkedHashMap<BlockPosition, GrayboxCell>();
+        runtime.forEach((position, cell) -> {
+            if (targets.contains(cell.semanticTarget().kind())) runtimeStructures.put(position, cell);
+        });
+        assertEquals(runtimeStructures, structural, "all non-machine fabric must exactly match the structural baseline");
     }
     @Test void freightEndpointsUseDeclaredExteriorStationsWithClearWideBodyFootprints() {
         var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:wide-freight-stations"), 41L));

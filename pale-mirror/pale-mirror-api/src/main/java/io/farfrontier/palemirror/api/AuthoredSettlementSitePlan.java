@@ -153,7 +153,7 @@ public record AuthoredSettlementSitePlan(String layoutId, SettlementDevelopmentS
                 AuthoredBuildingPlan owner = buildings.stream()
                         .filter(building -> building.buildingId().equals(reservation.ownerBuildingId()))
                         .findFirst().orElseThrow();
-                if (!touchesOrOverlaps(reservation.bounds(), owner.parcel())) {
+                if (!reservation.bounds().touchesOrOverlaps(owner.parcel())) {
                     throw new IllegalArgumentException("annex reservation is not adjacent to its owner building");
                 }
                 if (buildings.stream().anyMatch(building -> !building.buildingId().equals(owner.buildingId())
@@ -219,8 +219,4 @@ public record AuthoredSettlementSitePlan(String layoutId, SettlementDevelopmentS
                 && first.min().z() <= second.max().z() && first.max().z() >= second.min().z();
     }
 
-    private static boolean touchesOrOverlaps(VisualBounds first, VisualBounds second) {
-        return first.min().x() <= second.max().x() + 1 && first.max().x() + 1 >= second.min().x()
-                && first.min().z() <= second.max().z() + 1 && first.max().z() + 1 >= second.min().z();
-    }
 }

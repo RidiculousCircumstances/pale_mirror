@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import io.farfrontier.palemirror.internal.world.VanillaRailShapes;
 import io.farfrontier.palemirror.api.AdapterHealth;
 import io.farfrontier.palemirror.api.Capability;
 import io.farfrontier.palemirror.api.IntegrationAdapter;
@@ -267,29 +268,15 @@ public final class VanillaMinecartRailAdapter implements IntegrationAdapter {
                                    int nextRailY, int previousRailY) {
         boolean nextHigher = nextRailY > railY;
         boolean previousHigher = previousRailY > railY;
-        if (nextHigher) return ascending(nextDirection);
-        if (previousHigher) return ascending(previousDirection.getOpposite());
+        if (nextHigher) return VanillaRailShapes.ascending(nextDirection);
+        if (previousHigher) return VanillaRailShapes.ascending(previousDirection.getOpposite());
         if (previousDirection.getAxis() == nextDirection.getAxis()) return nextDirection.getAxis() == Direction.Axis.X
                 ? RailShape.EAST_WEST : RailShape.NORTH_SOUTH;
-        return curve(previousDirection.getOpposite(), nextDirection);
+        return VanillaRailShapes.curve(previousDirection.getOpposite(), nextDirection);
     }
 
-    private static RailShape ascending(Direction direction) {
-        return switch (direction) {
-            case NORTH -> RailShape.ASCENDING_NORTH;
-            case SOUTH -> RailShape.ASCENDING_SOUTH;
-            case EAST -> RailShape.ASCENDING_EAST;
-            case WEST -> RailShape.ASCENDING_WEST;
-            default -> throw new IllegalArgumentException("Rail direction must be horizontal");
-        };
-    }
-    private static RailShape curve(Direction first, Direction second) {
-        boolean north = first == Direction.NORTH || second == Direction.NORTH;
-        boolean south = first == Direction.SOUTH || second == Direction.SOUTH;
-        boolean east = first == Direction.EAST || second == Direction.EAST;
-        if (south && east) return RailShape.SOUTH_EAST; if (south) return RailShape.SOUTH_WEST;
-        if (north && east) return RailShape.NORTH_EAST; return RailShape.NORTH_WEST;
-    }
+
+
 
     /**
      * A deliberately modest receiving site: no container or stock is created

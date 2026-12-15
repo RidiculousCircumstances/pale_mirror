@@ -403,28 +403,14 @@ public final class VanillaMinecartRouteRecord {
         int railY = railPosition(index).getY();
         Direction next = direction(index);
         Direction previous = index == 0 ? next.getOpposite() : direction(index - 1).getOpposite();
-        if (nextRailY(index) > railY) return ascending(next);
-        if (previousRailY(index) > railY) return ascending(previous);
+        if (nextRailY(index) > railY) return VanillaRailShapes.ascending(next);
+        if (previousRailY(index) > railY) return VanillaRailShapes.ascending(previous);
         if (next.getAxis() == previous.getAxis()) return next.getAxis() == Direction.Axis.X
                 ? RailShape.EAST_WEST : RailShape.NORTH_SOUTH;
-        return curve(previous, next);
+        return VanillaRailShapes.curve(previous, next);
     }
-    private static RailShape ascending(Direction direction) {
-        return switch (direction) {
-            case NORTH -> RailShape.ASCENDING_NORTH;
-            case SOUTH -> RailShape.ASCENDING_SOUTH;
-            case EAST -> RailShape.ASCENDING_EAST;
-            case WEST -> RailShape.ASCENDING_WEST;
-            default -> throw new IllegalArgumentException("Rail direction must be horizontal");
-        };
-    }
-    private static RailShape curve(Direction first, Direction second) {
-        boolean north = first == Direction.NORTH || second == Direction.NORTH;
-        boolean south = first == Direction.SOUTH || second == Direction.SOUTH;
-        boolean east = first == Direction.EAST || second == Direction.EAST;
-        if (south && east) return RailShape.SOUTH_EAST; if (south) return RailShape.SOUTH_WEST;
-        if (north && east) return RailShape.NORTH_EAST; return RailShape.NORTH_WEST;
-    }
+
+
     private int minX() { return plannedPath.stream().mapToInt(BlockPos::getX).min().orElseThrow(); }
     private int maxX() { return plannedPath.stream().mapToInt(BlockPos::getX).max().orElseThrow(); }
     private int minY() { return plannedPath.stream().mapToInt(BlockPos::getY).min().orElseThrow(); }

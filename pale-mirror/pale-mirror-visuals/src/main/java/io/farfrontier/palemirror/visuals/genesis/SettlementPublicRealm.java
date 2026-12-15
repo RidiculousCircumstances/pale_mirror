@@ -39,7 +39,7 @@ final class SettlementPublicRealm {
 
     static void lowLamp(int x, int z, FrontierPalette palette, SettlementGenesisCompiler.Sink sink) {
         sink.surfaceBlock(x, z, 0, Blocks.COBBLESTONE_WALL.defaultBlockState());
-        sink.surfaceBlock(x, z, 1, SettlementGenesisCompiler.fence(palette));
+        sink.surfaceBlock(x, z, 1, palette.fence());
         sink.surfaceBlock(x, z, 2, Blocks.LANTERN.defaultBlockState());
     }
 
@@ -50,7 +50,7 @@ final class SettlementPublicRealm {
         sink.surfaceBlock(x, z, 2, palette.log());
         int bracketX = x - dz * side;
         int bracketZ = z + dx * side;
-        sink.surfaceBlock(bracketX, bracketZ, 2, SettlementGenesisCompiler.fence(palette));
+        sink.surfaceBlock(bracketX, bracketZ, 2, palette.fence());
         sink.surfaceBlock(bracketX, bracketZ, 1,
                 Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true));
     }

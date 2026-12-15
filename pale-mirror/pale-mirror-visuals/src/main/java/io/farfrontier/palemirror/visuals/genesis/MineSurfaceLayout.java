@@ -71,17 +71,7 @@ final class MineSurfaceLayout {
     }
 
     static VisualPoint center(Pad pad, VisualPoint portal, int direction, YardOffset yard) {
-        return local(portal, pad.right() + yard.right(), pad.inward() + yard.outward(), 0, direction);
-    }
-
-    static VisualPoint local(VisualPoint portal, int right, int inward, int up, int direction) {
-        int dx = switch (Math.floorMod(direction, 4)) {
-            case 0 -> inward; case 1 -> -right; case 2 -> -inward; default -> right;
-        };
-        int dz = switch (Math.floorMod(direction, 4)) {
-            case 0 -> right; case 1 -> inward; case 2 -> -right; default -> -inward;
-        };
-        return new VisualPoint(portal.x() + dx, portal.y() + up, portal.z() + dz);
+        return SettlementLayoutGeometry.local(portal, pad.right() + yard.right(), pad.inward() + yard.outward(), 0, direction);
     }
 
     record Pad(String id, int right, int inward, int width, int depth) {
@@ -92,7 +82,7 @@ final class MineSurfaceLayout {
         }
 
         VisualPoint center(VisualPoint portal, int direction, int y) {
-            VisualPoint horizontal = local(portal, right, inward, 0, direction);
+            VisualPoint horizontal = SettlementLayoutGeometry.local(portal, right, inward, 0, direction);
             return new VisualPoint(horizontal.x(), y, horizontal.z());
         }
 

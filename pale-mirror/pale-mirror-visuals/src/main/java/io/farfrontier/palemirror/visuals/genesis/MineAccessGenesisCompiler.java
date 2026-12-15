@@ -61,7 +61,7 @@ final class MineAccessGenesisCompiler {
         if (foundations.isEmpty()) throw new IllegalStateException("MineSite has no active surface foundations");
         int hubY = foundations.stream().mapToInt(MineFoundationPlan::targetY).sorted()
                 .skip(foundations.size() / 2).findFirst().orElseThrow();
-        VisualPoint desiredHub = MineSurfaceLayout.local(
+        VisualPoint desiredHub = SettlementLayoutGeometry.local(
                 mine.portal(), 0, -32, 0, mine.inwardQuarterTurns());
         Bounds search = Bounds.around(foundations, SEARCH_MARGIN);
         Set<Cell> blocked = blocked(foundations, ROAD_RADIUS);

@@ -228,7 +228,7 @@ public final class FrontierGenesisCompiler {
                 for (int z = foundation.footprint().min().z() - influence;
                      z <= foundation.footprint().max().z() + influence; z++) {
                     MutableGenesisSlice slice = slice(slices, x, z);
-                    int distance = distanceFrom(foundation, x, z);
+                    int distance = SettlementLayoutGeometry.distanceFrom(foundation.footprint(), x, z);
                     boolean building = distance == 0;
                     BlockState surface = (building ? Blocks.COBBLESTONE
                             : distance <= foundation.apron() ? Blocks.COARSE_DIRT : Blocks.GRASS_BLOCK)
@@ -240,12 +240,6 @@ public final class FrontierGenesisCompiler {
                 }
             }
         }
-    }
-
-    private static int distanceFrom(MineFoundationPlan foundation, int x, int z) {
-        int dx = Math.max(foundation.footprint().min().x() - x, x - foundation.footprint().max().x());
-        int dz = Math.max(foundation.footprint().min().z() - z, z - foundation.footprint().max().z());
-        return Math.max(0, Math.max(dx, dz));
     }
 
     private static BlockPos block(VisualPoint point) { return new BlockPos(point.x(), point.y(), point.z()); }

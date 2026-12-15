@@ -104,8 +104,8 @@ final class SettlementGenesisCompiler {
                 }
                 authored.surfaceBlock(centerX, centerZ, 0, Blocks.WATER_CAULDRON.defaultBlockState());
                 for (int dx : new int[]{-2, 2}) {
-                    authored.surfaceBlock(centerX + dx, centerZ, 0, fence(palette));
-                    authored.surfaceBlock(centerX + dx, centerZ, 1, fence(palette));
+                    authored.surfaceBlock(centerX + dx, centerZ, 0, palette.fence());
+                    authored.surfaceBlock(centerX + dx, centerZ, 1, palette.fence());
                     authored.surfaceBlock(centerX + dx, centerZ, 2, palette.planks());
                 }
                 for (int dx = -2; dx <= 2; dx++) {
@@ -214,7 +214,7 @@ final class SettlementGenesisCompiler {
              x <= foundation.footprint().max().x() + influence; x++) {
             for (int z = foundation.footprint().min().z() - influence;
                  z <= foundation.footprint().max().z() + influence; z++) {
-                int distance = distanceFrom(foundation, x, z);
+                int distance = SettlementLayoutGeometry.distanceFrom(foundation.footprint(), x, z);
                 boolean building = distance == 0;
                 BlockState surface = building ? palette.foundation()
                         : distance <= foundation.apron() && foundation.surface().equals("FREIGHT")
@@ -230,16 +230,10 @@ final class SettlementGenesisCompiler {
         }
     }
 
-    private static int distanceFrom(SettlementFoundationPlan foundation, int x, int z) {
-        int dx = Math.max(foundation.footprint().min().x() - x, x - foundation.footprint().max().x());
-        int dz = Math.max(foundation.footprint().min().z() - z, z - foundation.footprint().max().z());
-        return Math.max(0, Math.max(dx, dz));
-    }
-
     private static void linear(LinearFeaturePlan feature, Map<Long, SiteSurfaceColumn> surfaceIndex,
                                FrontierPalette palette,
                                SettlementFixtureOccupancy fixtures, Sink sink) {
-        List<VisualPoint> points = raster(feature);
+        List<VisualPoint> points = SettlementLayoutGeometry.raster(feature);
         if (feature.kind() == LinearFeatureKind.RETAINING_WALL) {
             retainingWall(points, palette, sink);
             return;
@@ -355,23 +349,6 @@ final class SettlementGenesisCompiler {
         }
     }
 
-    private static List<VisualPoint> raster(VisualPoint from, VisualPoint to) {
-        int dx = to.x() - from.x(); int dz = to.z() - from.z(); int dy = to.y() - from.y();
-        int steps = Math.max(1, Math.max(Math.abs(dx), Math.abs(dz)));
-        List<VisualPoint> result = new ArrayList<>(steps + 1);
-        for (int step = 0; step <= steps; step++) result.add(new VisualPoint(
-                from.x() + dx * step / steps, from.y() + dy * step / steps, from.z() + dz * step / steps));
-        return result;
-    }
-
-    private static List<VisualPoint> raster(LinearFeaturePlan feature) {
-        List<VisualPoint> result = new ArrayList<>();
-        for (int segment = 1; segment < feature.nodes().size(); segment++) {
-            List<VisualPoint> points = raster(feature.nodes().get(segment - 1), feature.nodes().get(segment));
-            result.addAll(segment == 1 ? points : points.subList(1, points.size()));
-        }
-        return result;
-    }
 
     private static SiteSurfaceColumn surface(Map<Long, SiteSurfaceColumn> surface, int x, int z) {
         SiteSurfaceColumn result = surface.get(coordinateKey(x, z));
@@ -427,12 +404,6 @@ final class SettlementGenesisCompiler {
                         ? Blocks.FLOWERING_AZALEA.defaultBlockState() : Blocks.AZALEA.defaultBlockState());
             } }
         }
-    }
-
-    static BlockState fence(FrontierPalette palette) {
-        if (palette.planks().is(Blocks.ACACIA_PLANKS)) return Blocks.ACACIA_FENCE.defaultBlockState();
-        if (palette.planks().is(Blocks.OAK_PLANKS)) return Blocks.OAK_FENCE.defaultBlockState();
-        return Blocks.SPRUCE_FENCE.defaultBlockState();
     }
 
     interface Sink {

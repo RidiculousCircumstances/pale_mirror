@@ -93,23 +93,10 @@ final class SettlementFixtureOccupancy {
 
     private void block(LinearFeaturePlan feature, int radius) {
         for (int segment = 1; segment < feature.nodes().size(); segment++) {
-            for (VisualPoint point : raster(feature.nodes().get(segment - 1), feature.nodes().get(segment))) {
+            for (VisualPoint point : SettlementLayoutGeometry.raster(feature.nodes().get(segment - 1), feature.nodes().get(segment))) {
                 block(point.x(), point.z(), radius);
             }
         }
-    }
-
-    private static java.util.List<VisualPoint> raster(VisualPoint from, VisualPoint to) {
-        int dx = to.x() - from.x();
-        int dz = to.z() - from.z();
-        int dy = to.y() - from.y();
-        int steps = Math.max(1, Math.max(Math.abs(dx), Math.abs(dz)));
-        java.util.List<VisualPoint> result = new java.util.ArrayList<>(steps + 1);
-        for (int step = 0; step <= steps; step++) {
-            result.add(new VisualPoint(from.x() + dx * step / steps,
-                    from.y() + dy * step / steps, from.z() + dz * step / steps));
-        }
-        return result;
     }
 
     private void block(int x, int z, int radius) {

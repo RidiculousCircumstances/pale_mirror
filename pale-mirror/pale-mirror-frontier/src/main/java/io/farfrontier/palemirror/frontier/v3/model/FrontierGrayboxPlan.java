@@ -61,13 +61,14 @@ public final class FrontierGrayboxPlan {
      * far more often than settlement, hive, or route topology.  Recompiling this complete map
      * for each one-cell worksite transition made ordinary COLD work able to monopolize a server
      * turn.  The projector owns the corresponding bounded overlay refresh.
+     * Initial installed machines are separately owned and are not part of this structural baseline.
      */
     public static FrontierGrayboxPlan compileStableStructuralBaseline(FrontierWorldState state) {
         requireStructuralDerivationAllowed();
         return compile(state, false, false, false);
     }
 
-    /** Initial settlement fabric only. No runtime jobs, losses, inventory or growing overlays. */
+    /** Initial settlement fabric including declared installed machines. No runtime jobs, losses, stock or growing overlays. */
     public static FrontierGrayboxPlan compileInitialSettlementFabric(FrontierBootstrap bootstrap) {
         requireStructuralDerivationAllowed();
         Map<BlockPosition, GrayboxCell> cells = new LinkedHashMap<>();

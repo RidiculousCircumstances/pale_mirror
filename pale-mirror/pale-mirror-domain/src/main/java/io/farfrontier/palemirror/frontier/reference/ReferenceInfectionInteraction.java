@@ -50,7 +50,7 @@ final class ReferenceInfectionInteraction {
         model.ecosystem.addDetritus(settlement.x(), settlement.y(), mass);
         ReferenceHiveOrgan nearest = closest(model.organs.values(), settlement.x(), settlement.y());
         if (nearest != null) {
-            nearest.biomass(Math.min(storage(nearest.kind()), nearest.biomass() + mass * ASSIMILATION_EFFICIENCY));
+            nearest.biomass(Math.min(nearest.kind().storage(), nearest.biomass() + mass * ASSIMILATION_EFFICIENCY));
             nearest.samples(nearest.samples() + genetic);
         }
         model.harvestedBiomass += mass;
@@ -169,7 +169,4 @@ final class ReferenceInfectionInteraction {
         return result;
     }
 
-    private static double storage(ReferenceOrganKind kind) { return switch (kind) {
-        case CORE -> 220.0d; case SYNAPSE -> 100.0d; case DIGESTIVE_POOL -> 360.0d; case BROOD_SAC -> 170.0d; case SPORULATOR -> 130.0d;
-    }; }
 }

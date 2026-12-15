@@ -68,7 +68,7 @@ final class MineSurfaceGenesisCompiler {
         }
         for (int side : new int[]{-5, 5}) for (int inward = -2; inward <= 2; inward++) sink.put(
                 local(loading, side, inward, 0, mine.inwardQuarterTurns()),
-                inward == 2 ? palette.log() : fence(palette));
+                inward == 2 ? palette.log() : palette.fence());
         for (int side : new int[]{-5, 5}) {
             for (int up = 0; up <= 4; up++) sink.put(local(loading, side, 2, up, mine.inwardQuarterTurns()),
                     palette.log());
@@ -144,19 +144,8 @@ final class MineSurfaceGenesisCompiler {
     }
 
     private static BlockPos local(VisualPoint origin, int right, int inward, int up, int direction) {
-        int dx = switch (Math.floorMod(direction, 4)) {
-            case 0 -> inward; case 1 -> -right; case 2 -> -inward; default -> right;
-        };
-        int dz = switch (Math.floorMod(direction, 4)) {
-            case 0 -> right; case 1 -> inward; case 2 -> -right; default -> -inward;
-        };
-        return new BlockPos(origin.x() + dx, origin.y() + up, origin.z() + dz);
-    }
-
-    private static BlockState fence(FrontierPalette palette) {
-        if (palette.planks().is(Blocks.ACACIA_PLANKS)) return Blocks.ACACIA_FENCE.defaultBlockState();
-        if (palette.planks().is(Blocks.OAK_PLANKS)) return Blocks.OAK_FENCE.defaultBlockState();
-        return Blocks.SPRUCE_FENCE.defaultBlockState();
+        VisualPoint point = SettlementLayoutGeometry.local(origin, right, inward, up, direction);
+        return new BlockPos(point.x(), point.y(), point.z());
     }
 
     private static BlockState wall(FrontierPalette palette) {

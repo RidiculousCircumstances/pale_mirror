@@ -34,7 +34,7 @@ final class SettlementPerimeterCompiler {
                     : Blocks.COBBLESTONE.defaultBlockState(), palette.foundation());
             sink.surfaceBlock(x, z, -1, post ? palette.foundation() : Blocks.COBBLESTONE.defaultBlockState());
             sink.surfaceBlock(x, z, 0, post ? palette.log() : Blocks.COBBLESTONE_WALL.defaultBlockState());
-            if (post) sink.surfaceBlock(x, z, 1, SettlementGenesisCompiler.fence(palette));
+            if (post) sink.surfaceBlock(x, z, 1, palette.fence());
         }
         int x = alongX(module, 0);
         int z = alongZ(module, 0);
@@ -67,7 +67,7 @@ final class SettlementPerimeterCompiler {
                 sink.surfaceBlock(x, z, 2, palette.log());
             } else {
                 sink.surfaceBlock(x, z, 0, Blocks.COBBLESTONE_WALL.defaultBlockState());
-                sink.surfaceBlock(x, z, 1, SettlementGenesisCompiler.fence(palette));
+                sink.surfaceBlock(x, z, 1, palette.fence());
             }
         }
         for (int offset = -jamb; offset <= jamb; offset++) {

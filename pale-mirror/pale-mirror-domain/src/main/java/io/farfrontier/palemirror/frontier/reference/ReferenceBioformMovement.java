@@ -81,7 +81,7 @@ final class ReferenceBioformMovement {
         ReferenceHiveOrgan receiver = harvesterReceiver(model, swarm);
         if (receiver == null) return leaveCargo(model, swarm);
         double retained = swarm.cargo() * RETURN_ASSIMILATION;
-        receiver.biomass(Math.min(storage(receiver.kind()), receiver.biomass() + retained));
+        receiver.biomass(Math.min(receiver.kind().storage(), receiver.biomass() + retained));
         receiver.samples(receiver.samples() + swarm.geneticCargo());
         model.harvestedBiomass += swarm.cargo();
         model.harvestedGeneticMaterial += swarm.geneticCargo();
@@ -125,5 +125,5 @@ final class ReferenceBioformMovement {
         return distance;
     }
     private static int round(double value) { return (int) Math.rint(value); }
-    private static double storage(ReferenceOrganKind kind) { return switch (kind) { case CORE -> 220.0d; case SYNAPSE -> 100.0d; case DIGESTIVE_POOL -> 360.0d; case BROOD_SAC -> 170.0d; case SPORULATOR -> 130.0d; }; }
+
 }

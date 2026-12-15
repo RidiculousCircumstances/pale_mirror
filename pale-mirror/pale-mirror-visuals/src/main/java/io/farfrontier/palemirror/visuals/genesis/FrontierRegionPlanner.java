@@ -176,7 +176,7 @@ public final class FrontierRegionPlanner {
         // The route terminates at the outward apron, not in the middle of the
         // freight building. This keeps rails, minecarts and the loading canopy
         // readable as one physical transfer point.
-        VisualPoint loading = local(loadingCenter, 0, -5, 1, direction);
+        VisualPoint loading = SettlementLayoutGeometry.local(loadingCenter, 0, -5, 1, direction);
         VisualBounds siteBounds = orientedBounds(portal, 96, 52, -22, 28, direction);
         VisualPoint machinery = anchor.surfaceCenter(role, "power");
         List<SemanticVisualVolume> volumes = List.of(
@@ -262,7 +262,7 @@ public final class FrontierRegionPlanner {
     }
 
     private static VisualPoint local(VisualPoint portal, MineUndergroundLayout.Node node, int direction) {
-        return local(portal, node.right(), node.inward(), node.up(), direction);
+        return SettlementLayoutGeometry.local(portal, node.right(), node.inward(), node.up(), direction);
     }
 
     private static VisualModulePlacement module(String template, String role, VisualPoint origin,
@@ -280,18 +280,12 @@ public final class FrontierRegionPlanner {
                 List.of(new VisualPort("public", VisualPortKind.PUBLIC_ENTRANCE, entrance, direction)));
     }
 
-    private static VisualPoint local(VisualPoint portal, int right, int inward, int up, int direction) {
-        int dx = switch (Math.floorMod(direction, 4)) { case 0 -> inward; case 1 -> -right; case 2 -> -inward; default -> right; };
-        int dz = switch (Math.floorMod(direction, 4)) { case 0 -> right; case 1 -> inward; case 2 -> -right; default -> -inward; };
-        return new VisualPoint(portal.x() + dx, portal.y() + up, portal.z() + dz);
-    }
-
     private static VisualBounds orientedBounds(VisualPoint portal, int horizontal, int inward, int down, int up,
                                                 int direction) {
-        List<VisualPoint> corners = List.of(local(portal, -horizontal, -horizontal, down, direction),
-                local(portal, horizontal, -horizontal, down, direction),
-                local(portal, -horizontal, inward, up, direction),
-                local(portal, horizontal, inward, up, direction));
+        List<VisualPoint> corners = List.of(SettlementLayoutGeometry.local(portal, -horizontal, -horizontal, down, direction),
+                SettlementLayoutGeometry.local(portal, horizontal, -horizontal, down, direction),
+                SettlementLayoutGeometry.local(portal, -horizontal, inward, up, direction),
+                SettlementLayoutGeometry.local(portal, horizontal, inward, up, direction));
         return new VisualBounds(new VisualPoint(corners.stream().mapToInt(VisualPoint::x).min().orElseThrow(),
                 portal.y() + down, corners.stream().mapToInt(VisualPoint::z).min().orElseThrow()),
                 new VisualPoint(corners.stream().mapToInt(VisualPoint::x).max().orElseThrow(),
