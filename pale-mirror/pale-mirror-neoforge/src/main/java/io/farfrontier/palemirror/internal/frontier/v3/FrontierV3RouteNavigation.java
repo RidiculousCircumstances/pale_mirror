@@ -268,10 +268,6 @@ final class FrontierV3RouteNavigation {
         if (step.observation().requests().isEmpty()) FrontierV3ResidentNavigation.retainNativeReads(lookahead.address.key(), step);
         else FrontierV3ResidentNavigation.awaitNative(lookahead.address.key(), step, () -> { });
     }
-    private static RouteAdvice routeAdvice(java.util.function.Supplier<List<SurfaceAnchor>> query) {
-        try { return new RouteAdvice(query.get(), Optional.empty(),Optional.empty()); }
-        catch (KnownPedestrianNavigation.RouteUnavailable unavailable) { return new RouteAdvice(List.of(), Optional.of(unavailable),Optional.empty()); }
-    }
     private static RouteAdvice routePlan(java.util.function.Supplier<PedestrianRouteResult> query){
         try{var result=query.get();return new RouteAdvice(result.route(),Optional.empty(),result.waterCrossing());}
         catch(KnownPedestrianNavigation.RouteUnavailable unavailable){return new RouteAdvice(List.of(),Optional.of(unavailable),Optional.empty());}

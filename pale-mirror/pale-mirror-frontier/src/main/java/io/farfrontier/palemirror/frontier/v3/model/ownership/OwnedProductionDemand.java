@@ -1931,7 +1931,6 @@ public final class OwnedProductionDemand {
     private Optional<LabourCalendar> labourCalendar() {
         return Optional.of(LabourCalendar.at(SettlementDailySchedule.from(input.rules().residentLife()), input.tick()));
     }
-    private Map<String, Long> labour() { return labour(processes); }
     private Map<String, Long> labour(List<SupplyPlanner.Process> processes) {
         var result = new TreeMap<String, Long>(); processes.forEach(process -> process.labourCapacity().forEach(result::putIfAbsent));
         return input.commitments().remainingLabour(result);
