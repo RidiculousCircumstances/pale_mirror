@@ -60,24 +60,33 @@ Source commits:
 
 ## Current WIP and next action
 
-Source HEADc4cd4e32d clean. ACTOR/CARE complete scoped slices as below.
-NAV14previous UNVERIFIED failures disposition complete:8REBASE/3REWRITE/
-2SIMPLIFY/1DELETE. Current owned body/profile inputs, no global fake residents.
-3geometry classes plus10architecture:55PASS/0SKIP,79s Gradle.1obsolete crowd
-composer removed; current journey traffic/revocation coverage mapped(not rerun).
-Quarry preserves exact storage UNKNOWN; positive observed partial chest departure,
-codec and reentry refusal reused from current owned test. Absent retainedBlocks
-is not AIR; transient synthetic halo discarded. Replacement storage keeps exact
-reachable socket/positive route/head obstruction/codec, removes old meal waiting
-assertions (global HumanPopulation; empty waiting area made old negative vacuous).
-No production defect found. Proof t9-navigation-final-results; earlier red/probe
-results retained. methods/observed-failures/additional/progress updated.
-Next STATION55 oldglobal-production methods:50DELETE/5MERGE proposed byadviser.
-Unique gaps: swapped INPUT/OUTPUT physical addresses keeping accountIDs; dead
-worker authority cancellation before effect vs pending AMBIGUOUS/APPLIED/Closed
-settlement once; unfinished operation cannot construct recipe effect. Keep shared
-ProductionProcessFixture and mixedlivecatalog/codecregistrations. Actual source
-filename ProductionProcessTestLifecycleTest.java declares ProductionProcessLifecycleTest.
+Source HEADe73fa77b1 clean. ACTOR/CARE complete scoped slices as below.
+NAV c4cd4e32d:14previous UNVERIFIED failures disposition complete:
+8REBASE/3REWRITE/2SIMPLIFY/1DELETE.3geometry classes+10architecture55PASS/0SKIP,
+79s Gradle. Current owned facts/profile, no global fake residents. Quarry preserves
+UNKNOWN for missing collision; positive partial chest departure/codec/reentry
+refusal already covered. Absent retainedBlocks is not AIR. Replacement keeps
+reachable socket/passage/obstruction/codec, removes obsolete meal waiting checks.
+Proof t9-navigation-final-results; earlier red/probes retained, no production bug.
+STATION e73fa77b1:55old global methods (53baselineFAIL/2PASS),50DELETE/5MERGE,
+2files/1659lines removed,64lines/one current owner method added;net−1595lines/
+54methods. Current ingress forbids unfinished/one-unit-short recipe, swapped
+INPUT/OUTPUT physical addresses preserving accountIDs; actual worker death via
+Prepared/Present/Died/ResidentDeathNotice cancels before effect, retains admitted/
+AMBIGUOUS/APPLIED-withoutClosed effect, adopts exact Closed once and clears pending
+after ACK without another transformation.52PASS/0SKIP related station/lifecycle/
+supply/architecture;11PASS/0SKIP subsequent ACK extension. Initial2failures were
+invalid missing-incarnation death setup, corrected without weakening guards.
+Independent adviser agreed. methods/progress/fully-failing updated, detailed
+station-global-retirement.md.27/103fullyfailing classes disposition complete.
+ProductionProcessFixture remains14files/28references; mixedlivecatalog/codecs
+remain. No production changes sincee067; no deployment for test-only slices.
+Next connected13classes under read-only adviser review: BakeryPartialBatch,
+BakeryColdVertical,BakeryHotVertical,BakeryLabourIntegration,BakerySourceRecovery,
+ProductionModeComposition,ProductionWorkClock,ProductionPhysicalRelease,
+BoundProductionAdmission,StationWorkMovement,StationWorkMultipleInputs,
+ProductionSpecialization,UpperStorageEquipment. Main handles source/inventory.
+Fresh AST scan running ignored inventory-e73fa77b1; update result when completed.
 Last substantive report during current continuation; full ETA remains unknown
 until remaining contracts mapped. Continue without stage approval.
 
