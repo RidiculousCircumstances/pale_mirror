@@ -65,7 +65,7 @@ Source checkpoints (details and per-method replacements in journal):
 
 ## Current state and next work
 
-Source HEAD581394282 clean. Shutdown88905 installed/registered verified via
+Source HEAD9dca9fe70 clean. Shutdown88905 installed/registered verified via
  t5-shutdown-retry-verify.log; actual Java747552/Temurin22/CWD verified,process
 111ac636-d138-484c-b04b-6d9c78183a8e,330/330residents12/12security,0conflicts.
 Native stop completed saved all dimensions/quiesced3944,pending0,unitinactive/PID0.
@@ -114,7 +114,7 @@ Mixed guard preference and WorldProcessCatalog/codec remain live NaturalGenesis
 initial geography seams; do not blindly delete registrations/change formats.
 Architecture-depth review62rows/15types already absent; targets remain to review.
 Default production()=r15 vs serverr43 needs consumer audit, no fix established.
-Last substantive report~22:55UTC; nearest milestone connected production corpus;
+Last substantive report~23:31UTC; nearest milestone connected production corpus;
 full ETA unknown until remaining contracts mapped. Continue without approval.
 
 ## Runtime and resources
@@ -220,3 +220,15 @@ or HARVEST24, plus pendingT6 genesis codec cut. ContainerReservation2stillpendin
 ContainerInboundCapacity/IncomingStock no direct owned/NeoForge consumer found;
 global inventory/process refs need complete reachability proof. No deletion/KEEP
 merely for passing. No live handles.
+
+9dca9fe70: expedition clock/budget/independent storage4oldmethods/3files retired
+(DELETE1/MERGE3,includes1UNVERIFIED),net−294test LOC. Three current procurement
+cases T3360/T3361/secondRoadPurchase now semantically KEEP, not blanket-pass.
+Same valid second purchase spent8+price8 refuses budget15 and admits16; then actual
+completion cost16 with primary escrow preserved.17PASS supply24s;16PASS budget22s,
+0SKIP;architecture10repeated,23uniquecases/33executions.46/103fully-failing classes
+disposed. New mapping expedition-food-budget-retirement.md. Source clean/no deploy.
+NEXT remaining ExpeditionPaidReplenishmentFlow6+SupplyFlow4 (149?do not guesscounts)
+or harvest group; no edits to them yet. Paid fixture comment references removed
+budget class only (no code dependency), update in next related slice. Last report
+~23:31UTC, full ETA unknown until remaining legacy chains and T6seam resolved.
