@@ -70,15 +70,18 @@ Source HEADae1483414 clean. Shutdown88905 installed/registered verified via
 111ac636-d138-484c-b04b-6d9c78183a8e,330/330residents12/12security,0conflicts.
 Native stop completed saved all dimensions/quiesced3944,pending0,unitinactive/PID0.
 No previous late callback exception in saved t5-shutdown-success-stop.log; existing
-pump/calculations11PASS. IMPORTANT: restored navigation checkpoint tick3538,
-0surveys/0overlays, unlike prior7f stop93106/1448/87308. Early firststop before
-registration was main agent error. Do not claim full navigation restoration.
-Investigate why native time/cache basis changed on retry, using retained logs and
-checkpoint hooks, without deleting/restoring data speculatively. Current checkpoint
-readImage deliberately exact-matches incarnation/bootstrap/tick; missing derived
-geometry resurvey is allowed, do not weaken guard. Runtime startup proof alone
-shows owners recovered, not navigation cache equivalence. No active test handles.
-Artifact proof t5-shutdown-artifact-proof.json; sourceTreee26a6ab02dd71f6c0ef102997d1b32910edee822.
+pump/calculations11PASS. Root cause of tick3538/zero surveys CONFIRMED: after main agent's premature
+firststop before V3 registration, hook had no clean owner receipt. Next before-start
+--resume-clean silently invoked joint archive RESTORE stop-1797240366-70600550,
+confirmed journal operation restore PASS. Thus current pair is older archive,
+not preserved93106 state; owner330 recovery does not prove last-state continuity.
+No speculative cache fix/restoration made. Pack380901a now rejects explicit
+--resume-clean without clean receipt, before any restore dispatch; existing separate
+ordinary archive route remains.6checkpoint testsPASS assert no restore during
+failed clean resume. Runtime hooks directly reference fixed pack script. Current
+restored pair saved/quiesced3944,serverinactive. No further data operations/restore.
+Logs t5-shutdown-success-stop.log/early-stop.log; provenance
+ t5-shutdown-artifact-proof.json, sourceTreee26a6ab02dd71f6c0ef102997d1b32910edee822.
 
 Trade16closure ae1483414:13DELETE/3MERGE;5files/net−739lines. Removed old
 GoodsMarketPolicy/ProductionStockDemand/BakeryRecipeRatio and now-orphaned
@@ -89,8 +92,11 @@ seller consent and nonempty source claims, codec retainsgroup/sales; final old-p
 settlement/money/resource checks preserved. Requote reached asserted.12PASS/0SKIP,
 postdeletion compilationPASS;source refs0forremovedfixtures. methods/progress/full
 class/additional journal updated; pending plan now implemented. Need commitgovernance.
-NEXT investigate navigation checkpoint time/cache discrepancy (source/hook proof),
-then continue remaining T4/T5/T6/T8/T9/T10. Full goal notcomplete. Previous37/103
+NEXT continue remaining T4/T5/T6/T8/T9/T10; checkpoint cause closed with pack fix.
+Review mixed service geometry/global access tests or next queued family; do not
+restore obsolete global residents. Current ServiceAreaDestinationPlanningTest has
+valid generic route obligations mixed with old fromService/ActorMovement adapters;
+current fromOwned/owned body and permission scopes are replacements. Full goal notcomplete. Previous37/103
 plus newly disposed classes count in fully-failing-progress.tsv authoritative.
 No advisers currently active; previous review mapping63/16 persisted in journal.
 Fresh AST inventory-e73fa77b1:4349JUnit/100mainGameTest/30pilot declarations,
