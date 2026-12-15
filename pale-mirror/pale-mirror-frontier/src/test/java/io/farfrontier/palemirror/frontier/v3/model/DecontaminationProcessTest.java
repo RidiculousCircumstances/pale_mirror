@@ -27,6 +27,30 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DecontaminationProcessTest {
+    @Test void sharedEligibilityKeepsTaskOrderAndIncludesTheResponseRadiusBoundary() {
+        var bootstrap = FrontierBootstrapper.create(new WorldId("frontier:decontamination-policy"), 101L);
+        var home = settlement(bootstrap, "settlement:9");
+        var state = stateWithTask(bootstrap, home, InfectionCell.at(infirmary(home).anchor()));
+        var original = state.strategicPlans().tasks().values().iterator().next();
+        var earlier = new StrategicTask(new SubjectId("task:000-first"), original.objectiveId(), home.id(), original.kind(),
+                original.infectionTarget(), original.requirements(), original.dependencies(), StrategicTaskStatus.PENDING);
+        assertTrue(DecontaminationPolicy.pendingTask(StrategicPlanState.empty()).isEmpty());
+        var plans = state.strategicPlans().addTask(earlier);
+        assertEquals(earlier, DecontaminationPolicy.pendingTask(plans).orElseThrow());
+        var reversed = StrategicPlanState.empty().addObjective(plans.objectives().get(original.objectiveId()))
+                .addTask(earlier).addTask(original);
+        assertEquals(earlier, DecontaminationPolicy.pendingTask(reversed).orElseThrow());
+        assertEquals(original, DecontaminationPolicy.pendingTask(plans.transitionTask(earlier.id(), StrategicTaskStatus.ACTIVE)).orElseThrow());
+        var rules = bootstrap.ruleset();
+        int radius = rules.spatial().decontaminationResponseRadius();
+        var sample = infirmary(home);
+        for (int offset : List.of(-1, 0, 1)) {
+            var facility = new SettlementStructure(sample.id(), home.id(), sample.kind(), new BlockPosition(radius + offset, 64, 0),
+                    sample.facing(), sample.building());
+            assertEquals(offset <= 0, DecontaminationPolicy.nearby(rules, facility, new InfectionCell(0, 0)));
+        }
+    }
+
     @Test
     void activeTaskConsumesOneExactReagentOnlyAfterObservedCellReduction() {
         FrontierBootstrap bootstrap = FrontierBootstrapper.create(new WorldId("frontier:decontamination"), 101L);

@@ -45,7 +45,7 @@ public final class SettlementServiceWorkProcess {
         if (state.serviceWorks().values().stream().anyMatch(work -> work.kind() == SettlementServiceWorkKind.DECONTAMINATION && work.phase().active())) {
             return List.of(next);
         }
-        Optional<StrategicTask> task = pendingTask(state);
+        Optional<StrategicTask> task = DecontaminationPolicy.pendingTask(state.strategicPlans());
         if (task.isEmpty()) return List.of(next);
         Optional<Candidate> candidate;
         try { candidate = candidate(state, task.orElseThrow(), ordinal); }
@@ -84,7 +84,7 @@ public final class SettlementServiceWorkProcess {
         SettlementWorkforce.requireAvailable(state, work.settlementId(), List.of(work.workerId()));
         if (facility.kind() != StructureKind.INFIRMARY || !FacilityFunctionAvailability.mayUse(state, facility.id())
                 || worker.capability(HumanCapability.MEDICINE) <= 0 || !state.infection().containsKey(infection.cell())
-                || !nearby(state.bootstrap().ruleset(), facility, infection.cell()) || material == null
+                || !DecontaminationPolicy.nearby(state.bootstrap().ruleset(), facility, infection.cell()) || material == null
                 || !material.itemKind().equals(DecontaminationPolicy.REAGENT) || !material.custody().equals(work.inputSource())
                 || !activeWarehouseMaterial(state, settlement, material)
                 || work.inputTraversalCursor() != 0 || work.workTraversalCursor() != 0 || work.completedWorkTicks() != 0
@@ -197,10 +197,6 @@ public final class SettlementServiceWorkProcess {
                 ? state.actorExecutions() : io.farfrontier.palemirror.frontier.v3.model.SettlementServiceExecutionAuthority.retired(state, current)));
     }
 
-    private static Optional<StrategicTask> pendingTask(FrontierWorldState state) {
-        return state.strategicPlans().tasks().values().stream().filter(task -> task.kind() == StrategicTaskKind.DECONTAMINATE_INFECTION_CELL
-                && task.status() == StrategicTaskStatus.PENDING).sorted(Comparator.comparing(StrategicTask::id)).findFirst();
-    }
 
     private static Optional<Candidate> candidate(FrontierWorldState state, StrategicTask task, int ordinal) {
         Settlement settlement = FrontierWorldStateSupport.settlement(state.bootstrap(), task.ownerId());
@@ -209,7 +205,7 @@ public final class SettlementServiceWorkProcess {
                 .filter(structure -> FacilityFunctionAvailability.mayUse(state, structure.id())).min(Comparator.comparing(SettlementStructure::id));
         Optional<ResidentProfile> worker = FrontierWorldStateSupport.availableFieldResident(state, settlement.id(), HumanCapability.MEDICINE);
         if (facility.isEmpty() || worker.isEmpty() || !state.infection().containsKey(cell)
-                || !nearby(state.bootstrap().ruleset(), facility.orElseThrow(), cell)) return Optional.empty();
+                || !DecontaminationPolicy.nearby(state.bootstrap().ruleset(), facility.orElseThrow(), cell)) return Optional.empty();
         SubjectId workId = new SubjectId("service:decontamination-" + ordinal);
         var actor = state.actorLocations().get(worker.orElseThrow().id());
         for (var material : ResourceStorageSelection.exactSources(state, settlement.id(), DecontaminationPolicy.REAGENT,
@@ -257,11 +253,6 @@ public final class SettlementServiceWorkProcess {
         return surface != null && surface.status() == ContainerSurfaceStatus.ACTIVE;
     }
 
-    private static boolean nearby(FrontierRuleset ruleset, SettlementStructure facility, InfectionCell cell) {
-        BlockPosition position = cell.originAtY(facility.anchor().y()); long dx = position.x() - facility.anchor().x(), dz = position.z() - facility.anchor().z();
-        int radius = ruleset.spatial().decontaminationResponseRadius();
-        return dx * dx + dz * dz <= (long) radius * radius;
-    }
 
     private static FixedPosition fixed(BlockPosition position) {
         return new FixedPosition(FixedScalar.whole(position.x()), FixedScalar.whole(position.y()), FixedScalar.whole(position.z()));

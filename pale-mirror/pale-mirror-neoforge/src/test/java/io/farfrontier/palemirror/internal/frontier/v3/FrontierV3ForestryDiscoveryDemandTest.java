@@ -16,18 +16,46 @@ class FrontierV3ForestryDiscoveryDemandTest {
     private static final CanonicalOwnerId OWNER = new CanonicalOwnerId(new WorldId("test:timber-discovery"),
             CanonicalOwnerId.Kind.FORESTRY, new SubjectId("settlement:1"));
 
-    @Test void unrequestedTimberIsNotAnExecutableSourceEvenWithAUsableTreeAndAxe() throws Exception {
+    @Test void equalCostTimberUsesTreeIdentityAndUnwitnessedSourcesRequireHotAdmission() {
+        var sources = new HashMap<TreeId, ForestryOwnerState.Source>(); add(sources, "oak", 2); add(sources, "oak", 2);
+        var ordered = sources.values().stream().sorted(Comparator.comparing(source -> source.tree().declaration().id())).toList();
+        var tool = new ExactItemStack(new SubjectId("item:ranking-axe"), OWNER.subject(), "minecraft:iron_axe", 1,
+                new InventoryCustody.ContainerSlot(new SubjectId("container:tools"), 0), new ItemCondition(250, 0));
+        var stock = ResourceStockState.fresh(new CanonicalOwnerId(OWNER.world(), CanonicalOwnerId.Kind.RESOURCE_CUSTODY, OWNER.subject()),
+                FungibleResourceLedger.empty(), Map.of(OWNER, Set.of(io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.FORESTRY)),
+                ResourceStockSources.fresh(List.of()));
+        var economy = new CanonicalOwnerId(OWNER.world(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, OWNER.subject());
+        var plan = new SettlementProductionPlan(economy, 1, Set.of(), Set.of("minecraft:oak_log"), List.of(),
+                Map.of("minecraft:oak_log", 4L), List.of(), new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan(Map.of()),
+                Map.of(), List.of());
+        stock = stock.apply(new ResourceAllocationChanged(stock.owner(),
+                new OwnerOperationId(economy, OwnerOperationId.Kind.RESOURCE_ALLOCATE, 1), plan));
+        var origin = SurfaceAnchor.at(6, 65, 0);
+        assertEquals(ordered, FrontierV3ForestryRanking.rankTrees(RULES, List.of(ordered.get(1), ordered.get(0)),
+                tool, true, origin, OWNER.subject(), stock, List.of()), "equal travel and yield use ascending TreeId");
+        assertTrue(FrontierV3ForestryRanking.rankTrees(RULES, ordered, tool, false, origin, OWNER.subject(), stock, List.of()).isEmpty());
+        var first = ordered.getFirst(); var tree = first.tree();
+        var saved = new HashMap<Integer, BlockExtraction.Block>();
+        for (int i = 0; i < tree.declaration().logs().size(); i++) saved.put(i, tree.declaration().logs().block(i));
+        var cold = first.changed(tree, new ForestrySurface(tree.reference(), 1, saved, Set.of(), true));
+        assertTrue(FrontierV3ForestryRanking.sourceUsable(cold, false));
+        assertTrue(FrontierV3ForestryRanking.sourceUsable(cold, true));
+        var unwitnessedCold = first.changed(tree, new ForestrySurface(tree.reference(), 1, Map.of(), Set.of(), true));
+        assertFalse(FrontierV3ForestryRanking.sourceUsable(unwitnessedCold, false));
+        assertFalse(FrontierV3ForestryRanking.sourceUsable(unwitnessedCold, true));
+        var loading = first.changed(tree, new ForestrySurface(tree.reference(), 1, Map.of(), tree.declaration().footprint(), false));
+        assertFalse(FrontierV3ForestryRanking.sourceUsable(loading, true));
+    }
+
+    @Test void unrequestedTimberIsNotAnExecutableSourceEvenWithAUsableTreeAndAxe() {
         var sources = new HashMap<TreeId, ForestryOwnerState.Source>(); add(sources, "oak", 2);
         var tool = new ExactItemStack(new SubjectId("item:axe"), OWNER.subject(), "minecraft:iron_axe", 1,
                 new InventoryCustody.ContainerSlot(new SubjectId("container:tools"), 0), new ItemCondition(250, 0));
         assertTrue(TreeFelling.affordableLogs(sources.values().iterator().next().tree(), tool, RULES) > 0);
         var stock = ResourceStockState.fresh(new CanonicalOwnerId(OWNER.world(), CanonicalOwnerId.Kind.RESOURCE_CUSTODY, OWNER.subject()),
                 FungibleResourceLedger.empty(), Map.of(OWNER, Set.of(io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.FORESTRY)), ResourceStockSources.fresh(List.of()));
-        var rank = FrontierV3OwnedForestryWork.class.getDeclaredMethod("rankTrees", FrontierRuleset.class, List.class,
-                ExactItemStack.class, boolean.class, SurfaceAnchor.class, SubjectId.class, ResourceStockState.class, List.class);
-        rank.setAccessible(true);
-        assertTrue(((List<?>) rank.invoke(null, RULES, List.copyOf(sources.values()), tool, true,
-                SurfaceAnchor.at(0, 64, 0), OWNER.subject(), stock, List.of())).isEmpty(),
+        assertTrue(FrontierV3ForestryRanking.rankTrees(RULES, List.copyOf(sources.values()), tool, true,
+                SurfaceAnchor.at(0, 64, 0), OWNER.subject(), stock, List.of()).isEmpty(),
                 "no raw timber need means no source to admit, rather than an axe pickup immediately followed by return");
     }
 

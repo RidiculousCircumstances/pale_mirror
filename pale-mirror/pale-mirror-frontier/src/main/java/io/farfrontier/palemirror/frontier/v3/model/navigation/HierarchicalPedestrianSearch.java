@@ -178,8 +178,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
                     if (!edges.hasNext()) { phase++; continue; }
                     var entry = edges.next(); var edge = entry.getValue();
                     children.computeIfAbsent(edge.previous(), ignored -> new ArrayList<>()).add(entry.getKey());
-                    if (edge.shortcut().map(proof -> proof.covered().stream().anyMatch(knowledgeRefresh.affected::contains)).orElse(false)
-                            || edge.shortcut().isEmpty() && !knowledgeRefresh.next.canTraverse(edge.exit(), edge.entrance())) invalidate(entry.getKey());
+                    if (damaged(edge, knowledgeRefresh)) invalidate(entry.getKey());
                 } else if (phase == 1) {
                     if (!seeds.hasNext()) { phase++; continue; }
                     var node = seeds.next(); if (knowledgeRefresh.affected.contains(node.tile())) invalidate(node);
@@ -489,6 +488,11 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
         return true;
     }
 
+    private static boolean damaged(Edge edge, PedestrianKnowledgeRefresh refresh) {
+        return edge.shortcut().map(proof -> proof.covered().stream().anyMatch(refresh.affected::contains)).orElse(false)
+                || edge.shortcut().isEmpty() && !refresh.next.canTraverse(edge.exit(), edge.entrance());
+    }
+
     /** All image/edge checks and queue repair run inside normal worker grants. */
     private boolean refreshKnowledge(long limit) {
         var refresh = knowledgeRefresh;
@@ -500,8 +504,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
         }
         while (!knowledgeApplied && work < limit && mayContinue.getAsBoolean() && knowledgeEdges.hasNext()) {
             var edge = knowledgeEdges.next(); work++;
-            boolean changed = edge.shortcut().map(proof -> proof.covered().stream().anyMatch(refresh.affected::contains)).orElse(false);
-            if (changed || edge.shortcut().isEmpty() && !refresh.next.canTraverse(edge.exit(), edge.entrance())) {
+            if (damaged(edge, refresh)) {
                 knowledgeDamaged = true;
             }
         }

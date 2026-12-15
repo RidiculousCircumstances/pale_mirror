@@ -37,7 +37,7 @@ public final class DecontaminationProcess {
                 + state.bootstrap().ruleset().cadence().decontaminationScanInterval())));
         if (state.physicalIntents().values().stream().anyMatch(intent -> intent.kind() == PhysicalIntentKind.DECONTAMINATION
                 && (intent.status() == PhysicalIntentStatus.PREPARED || intent.status() == PhysicalIntentStatus.RUNNING))) return List.of(next);
-        Optional<StrategicTask> task = pendingTask(state);
+        Optional<StrategicTask> task = DecontaminationPolicy.pendingTask(state.strategicPlans());
         if (task.isEmpty()) return List.of(next);
         Optional<Candidate> candidate = candidate(state, task.orElseThrow());
         if (candidate.isEmpty()) return List.of(new ProposedEvent(task.orElseThrow().ownerId(), new StrategicTaskTransition(task.orElseThrow().id(), StrategicTaskStatus.BLOCKED)), next);
@@ -80,10 +80,6 @@ public final class DecontaminationProcess {
                 .orElseThrow(() -> new IllegalArgumentException("decontamination intent has no active strategic task"));
     }
 
-    private static Optional<StrategicTask> pendingTask(FrontierWorldState state) {
-        return state.strategicPlans().tasks().values().stream().filter(task -> task.kind() == StrategicTaskKind.DECONTAMINATE_INFECTION_CELL
-                && task.status() == StrategicTaskStatus.PENDING).sorted(Comparator.comparing(StrategicTask::id)).findFirst();
-    }
     private static Optional<Candidate> candidate(FrontierWorldState state, StrategicTask task) {
         Settlement settlement = FrontierWorldStateSupport.settlement(state.bootstrap(), task.ownerId());
         Optional<SettlementStructure> facility = settlement.structures().stream().filter(structure -> structure.kind() == StructureKind.INFIRMARY)
@@ -91,7 +87,7 @@ public final class DecontaminationProcess {
         Optional<ExactItemStack> material = state.inventory().items().values().stream().filter(item -> item.itemKind().equals(DecontaminationPolicy.REAGENT))
                 .filter(item -> ownedActiveMaterial(state, settlement, item)).sorted(Comparator.comparing(ExactItemStack::id)).findFirst();
         InfectionCell cell = task.infectionTarget().orElseThrow();
-        return facility.isPresent() && material.isPresent() && state.infection().containsKey(cell) && nearby(state.bootstrap().ruleset(), facility.orElseThrow(), cell)
+        return facility.isPresent() && material.isPresent() && state.infection().containsKey(cell) && DecontaminationPolicy.nearby(state.bootstrap().ruleset(), facility.orElseThrow(), cell)
                 ? Optional.of(new Candidate(task, settlement, facility.orElseThrow(), material.orElseThrow(), cell)) : Optional.empty();
     }
 
@@ -102,11 +98,6 @@ public final class DecontaminationProcess {
         return container != null && container.ownerId().equals(settlement.id()) && surface != null && surface.status() == ContainerSurfaceStatus.ACTIVE;
     }
 
-    private static boolean nearby(FrontierRuleset ruleset, SettlementStructure facility, InfectionCell cell) {
-        BlockPosition position = cell.originAtY(facility.anchor().y()); long dx = position.x() - facility.anchor().x(), dz = position.z() - facility.anchor().z();
-        int radius = ruleset.spatial().decontaminationResponseRadius();
-        return dx * dx + dz * dz <= (long) radius * radius;
-    }
 
     public static Settlement owner(FrontierWorldState state, SubjectId facilityId) {
         return owner(state.bootstrap(), facilityId);

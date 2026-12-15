@@ -53,7 +53,8 @@ class RouteMaintenanceProcessTest {
         var shared = FrontierRouteNetwork.MAINTENANCE_CONTAINER;
         var owner = FrontierRouteNetwork.OWNER;
         var containers = Map.of(shared, new ContainerRecord(shared, owner, 4), other, new ContainerRecord(other, owner, 4));
-        var surfaces = Map.of(shared, new ContainerSurface(shared, new BlockPosition(0, 64, 0), ContainerSurfaceStatus.ACTIVE));
+        var surfaces = Map.of(shared, new ContainerSurface(shared, new BlockPosition(0, 64, 0), ContainerSurfaceStatus.ACTIVE),
+                other, new ContainerSurface(other, new BlockPosition(1, 64, 0), ContainerSurfaceStatus.ACTIVE));
         var empty = new ExactInventory(containers, Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), surfaces);
         assertTrue(RouteMaterialSource.matches(empty, id, 0));
         assertFalse(RouteMaterialSource.matches(empty, id, 1));
