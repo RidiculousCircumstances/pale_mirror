@@ -1,48 +1,52 @@
 package io.farfrontier.palemirror.frontier.v3.model;
 
-import io.farfrontier.palemirror.frontier.v3.model.combat.*;
-
-import io.farfrontier.palemirror.frontier.v3.model.combat.CombatSkillId;
 import io.farfrontier.palemirror.frontier.v3.api.WorldId;
-import io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec;
+import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.ResidentAuthorityState;
+import io.farfrontier.palemirror.frontier.v3.persistence.ResidentAuthorityCodec;
 import org.junit.jupiter.api.Test;
+
+import java.util.Map;
+import java.util.Set;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 class ResidentIdentityPresentationTest {
+    private static final FrontierBootstrap BOOT = FrontierBootstrapper.create(new WorldId("frontier:names"), 91L);
+    private static final ResidentProfile PERSON = HumanPopulation.initialProfile(BOOT,
+            BOOT.settlements().getFirst().residents().getFirst(), 0);
+
     @Test
     void explicitNamesSurviveRecoveryAndChangingBootstrapAffinityDoesNotAssignWork() {
-        var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:names"), 91L));
-        var person = state.humanPopulation().residents().values().iterator().next();
-        assertEquals(ResidentNames.create(91L, person.id()), person.name());
-        assertFalse(person.name().isBlank());
-        var renamedAffinity = person.withRole(ResidentRole.GUARD);
-        state = state.withHumanPopulation(state.humanPopulation().withProfile(renamedAffinity));
-        var recovered = new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(state));
-        assertEquals(state, recovered);
-        var view = ResidentPresentation.from(recovered, person.id());
-        assertEquals(person.name(), view.name());
-        assertEquals("None", view.task());
-        assertEquals("Unassigned", view.role());
-        assertEquals("Idle", view.activity());
-        var forgedName = new ResidentProfile(person.id(), person.householdId(), person.settlementId(), person.role(),
-                "Another Name", person.birthTick(), person.skills(), person.capabilities(),person.combatStyle(),combatProfile());
-        assertThrows(IllegalArgumentException.class, () -> recovered.humanPopulation().withProfile(forgedName));
+        assertEquals(ResidentNames.create(91L, PERSON.id()), PERSON.name());
+        assertFalse(PERSON.name().isBlank());
+        var owner = new CanonicalOwnerId(BOOT.worldId(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, PERSON.id());
+        var household = new CanonicalOwnerId(BOOT.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, PERSON.settlementId());
+        var authority = ResidentAuthorityState.vacant(owner, Map.of(household, Set.of(ActorActivityKind.MEAL)))
+                .withInitialProfile(PERSON.withRole(ResidentRole.GUARD));
+        var recovered = ResidentAuthorityCodec.snapshot(ResidentAuthorityCodec.snapshot(authority));
+        assertEquals(authority, recovered);
+        assertEquals(PERSON.name(), recovered.profile().orElseThrow().name());
+        assertEquals(ResidentRole.GUARD, recovered.profile().orElseThrow().role());
+        assertTrue(recovered.current().isEmpty(), "profile affinity grants no activity authority");
+        assertTrue(recovered.pending().isEmpty());
+        var renamed = withName("Another Name");
+        assertThrows(IllegalArgumentException.class, () -> recovered.withInitialProfile(renamed),
+                "a recovered identity cannot be replaced through genesis admission");
     }
 
     @Test
     void profileRejectsUnboundedOrControlCharacterNames() {
-        var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:names-invalid"), 91L));
-        var person = state.humanPopulation().residents().values().iterator().next();
         for (String invalid : new String[]{"", " leading", "line\nname", "a".repeat(49)}) {
-            assertThrows(IllegalArgumentException.class, () -> new ResidentProfile(person.id(), person.householdId(),
-                    person.settlementId(), person.role(), invalid, person.birthTick(), person.skills(), person.capabilities(),person.combatStyle(),combatProfile()));
+            var failure = assertThrows(IllegalArgumentException.class, () -> withName(invalid));
+            assertEquals("resident name must be 1..48 printable characters", failure.getMessage());
         }
     }
-    private static CombatProfile combatProfile(){
-        var attributes=new CombatAttributes(50,50,50,50,50);
-        return new CombatProfile(attributes,java.util.Map.of(
-            CombatSkillId.SWORD,100,
-            CombatSkillId.EVASION,100,
-            CombatSkillId.WEAPON_DEFENCE,100));
+
+    private static ResidentProfile withName(String name) {
+        return new ResidentProfile(PERSON.id(), PERSON.householdId(), PERSON.settlementId(), PERSON.role(), name,
+                PERSON.birthTick(), PERSON.skills(), PERSON.capabilities(), PERSON.characteristics(),
+                PERSON.combatStyle(), PERSON.combatProfile());
     }
 }
