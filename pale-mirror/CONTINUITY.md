@@ -5,8 +5,7 @@ Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114
 ## Assignment and authority
 
 User authorized the architecture audit implementation, all 59 cards and 471
-findings. Current requested slice REC-01 and HOST-01 is complete, with dependent
-DEL-02 removal. Original matrix stays pinned to 152fdf38e. Results are in
+findings. Current agreed slice REC-01, HOST-01, DEL-02, NBT-01 and PRV-02 is complete. Original matrix stays pinned to 152fdf38e. Results are in
 `docs/analysis/architecture-audit-152fdf38e/handoff/progress.tsv`.
 Broad economy-development Goal1797168277 remains paused except audit work.
 No push. Remote SSH source/config changes require an approved local patch.
@@ -14,7 +13,14 @@ Canonical governance controls technical contracts; preserve unrelated WIP.
 
 ## Current result
 
-Clean detached implementation 33baf9a5989b680a3b123ea81fa411d55c41bdd8.
+Clean detached implementation a076c809ae8d7c4423a956dd0032f98fec7722d9.
+NBT-01 now uses decodeClaim/decodeWorksite/encodeClaim, removing duplicate paths.
+Claim addresses require explicit LONG; malformed absent/STRING/INT values no
+longer alias or coerce to zero. Format7 and valid records unchanged. All three
+tables have zero/wrong-type/duplicate/address tests. PRV-02 removed two unused
+private position overloads; registered codecs preserve negative XYZ/raw bytes.
+Report handoff/nbt-prv-20261215.md. Earlier REC/HOST commit33baf9a59 follows.
+
 Removed four unused types ClosedProjectionFence, PhysicalService,
 FrontierPersistenceIo and StartupExposure, plus two unused stockObservation
 accessors. Actual stock observation field, creation and tick advance remain.
@@ -55,15 +61,22 @@ PedestrianTransitionKnowledgeTest:104. New test maximum width171. Bounds unchang
 previous verified baseline-identical artifact reused with buildNativeNavigation
 excluded because cargo is unavailable. No fresh Rust-build claim.
 
+Latest NBT/PRV checks: nbt-prv-series.log39 scenarios,38pass/1fail.
+Failure appendingRealAdjacentSourcesRefreshesPointIndexWithoutRenumberingOldPhysicalDeclarations
+at WorksiteWitnessTest:180 selects a missing bootstrap deposit before ledger use;
+nbt-prv-baseline.log reproduces it with HEAD ledger. New tests pass. Package PASS.
+Prior REC/HOST limits above still apply. Fresh native Rust build still unavailable.
+
 Delivery PASS. Installed SHA256
-aeacd4ead4b7f4b6e14fa780ece2c727b716d7bfa01b1935ae5d258043e58ea9.
-Service far-frontier-v3-live.service, PID569752, process
-36047007-2486-4ffc-a4e1-9a9c204d1f69. Runtime /home/rd/far-frontier-server,
+5b3911aafd94e00442b905e0ccf8470d869f7f4cb7b4b772ccd69c90f27561d5.
+Service far-frontier-v3-live.service, PID623028 (Java623071), process
+4b8a565c-5622-497a-ae6a-416a95dd6b4a. Runtime /home/rd/far-frontier-server,
 world natural-causal-handoff-seed140-20261214, DB pm_main_causal_handoff_20261214,
-worldInstance3b6f6706-4880-47a0-be14-44ab30f5b3d1. Clean stop at tick133068,
-compatible resume without rollback. REGISTERED at133622, residents330 recovered,
-failed0/conflicted0. Normal20ticks/s,20GiB cgroup. rec-host-deployment-verify.log
-and rec-host-runtime-status.json hold proof. No task client, capture, test or
+worldInstance3b6f6706-4880-47a0-be14-44ab30f5b3d1. Normal all-dimensions save,
+compatible resume without rollback. REGISTERED at143461, residents330 recovered,
+failed0/conflicted0. Normal20ticks/s,20GiB cgroup. nbt-prv-deployment-verify.log
+and nbt-prv-runtime-status.json hold latest proof. notBefore1797331797. First
+verification before TCP bind failed visibly; post-start check passed. No task client, capture, test or
 monitor process remains. Test server stays active.
 
 ## Earlier completed slices and limits
@@ -88,10 +101,12 @@ and original untracked audit artifacts remain outside scoped commits.
 
 ## Continuation
 
-REC-01, HOST-01 and DEL-02 are complete. Next queued work NBT-01 and PRV-02,
-then other cards according to dependencies. Preserve the two stale recovery
-tests for the test-maintenance work. Full 59-card/471-finding completion,
+REC-01, HOST-01, DEL-02, NBT-01 and PRV-02 are complete. Select the next
+connected cards from queue.tsv with dependencies/file overlaps. Preserve the
+two stale recovery tests and one stale quarry bootstrap fixture for later maintenance. Full 59-card/471-finding completion,
 re-inventory and final architecture comparison remain open. Previous economic
 balance and sustained autonomous production remain unproved; development stays
-paused. Last substantive report15December~10:42UTC covered actual deletion,
-verification limits and fresh deployment. No new game experiment is running.
+paused. Last substantive report15December~10:52UTC covers five-card completion,
+actual simplification, verification limits and fresh deployment. Next milestone
+is a selected connected audit slice; full-program duration cannot be estimated
+before remaining ownership/dependency investigations establish scope. No new game experiment is running.
