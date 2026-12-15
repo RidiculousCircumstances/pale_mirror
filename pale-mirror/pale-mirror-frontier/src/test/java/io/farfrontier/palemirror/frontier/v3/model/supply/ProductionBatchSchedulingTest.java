@@ -40,6 +40,20 @@ class ProductionBatchSchedulingTest {
         assertEquals(1, plan(List.of(p), Map.of("x", 0L, "coal", 0L, "wood", 1L), Map.of("p", port))
                 .allocate("x", 1, 10, Set.of("p")).quantity());
     }
+    @Test void residualHeatCannotCrossToAnotherStationEvenWhenItsProductCan() {
+        var a = process("a", "x", 1, Map.of(), 1, Map.of("coal", 2L), 1, 1, 1);
+        var b = process("b", "y", 1, Map.of("x", 1), 1, Map.of("coal", 2L), 1, 1, 1);
+        var station = new ProductionChainAllocation.ProcessStock("station", Map.of(), Map.of(), 0, 10);
+        var other = new ProductionChainAllocation.ProcessStock("other", Map.of(), Map.of(), 0, 10);
+        var stock = Map.of("x", 0L, "y", 0L, "coal", 1L);
+        var shared = plan(List.of(a, b), stock, Map.of("a", station, "b", station)).allocate("y", 1, 2, Set.of("b"));
+        assertEquals(1, shared.quantity());
+        var transfer = shared.next().materialWitness().orElseThrow().heat().getFirst();
+        assertEquals(Optional.of("a#0"), transfer.predecessor());
+        assertEquals("b#0", transfer.consumer()); assertEquals("station", transfer.scope());
+        assertEquals(0, plan(List.of(a, b), stock, Map.of("a", station, "b", other)).allocate("y", 1, 2, Set.of("b")).quantity(),
+                "material can move between stations, residual furnace heat cannot");
+    }
     @Test void aBufferedSurplusRetainsItsOriginWithoutBecomingFreeNewProduction() {
         var a = process("a", "x", 2, Map.of("input", 1), 0, Map.of(), 1, 1, 1);
         var b = process("b", "x", 1, Map.of("ore", 1), 0, Map.of(), 1, 1, 1);

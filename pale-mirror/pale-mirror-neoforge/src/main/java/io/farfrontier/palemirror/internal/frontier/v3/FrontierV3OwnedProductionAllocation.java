@@ -539,9 +539,8 @@ final class FrontierV3OwnedProductionAllocation {
         var prior = economy.independentFoodSupply(tick);
         if (food == null || !economy.foodCapacity(food, tick)) return;
         home.foodPublications++;
-        if (!prior.equals(food.supply())) preparationCapacityChanged.accept(home.id);
-        var trade = bindings.trades().get(home.id);
-        if (trade != null) bindings.economicClientReady(trade.owner);
+        foodCapacityChanged(home, prior, food.supply());
+        wakeTrade(home);
     }
     private void publishForecast(Home home, FrontierV3SecurityOwners.EconomyHandle economy,
             ProductionForecast next, long tick) {
@@ -549,12 +548,17 @@ final class FrontierV3OwnedProductionAllocation {
         var priorFood = economy.independentFoodSupply(tick);
         if (!economy.forecast(next, tick)) return;
         home.forecasts++;
-        if (!priorFood.equals(next.food()))
-            preparationCapacityChanged.accept(home.id);
+        foodCapacityChanged(home, priorFood, next.food());
         var oldCapacity = prior.map(ProductionForecast::sourceCapacity).orElse(Map.of());
         var changed = new HashSet<>(oldCapacity.keySet()); changed.addAll(next.sourceCapacity().keySet());
         changed.removeIf(item -> Objects.equals(oldCapacity.get(item), next.sourceCapacity().get(item)));
         if (!changed.isEmpty()) exportCapacityChanged.accept(home.id, changed);
+        wakeTrade(home);
+    }
+    private void foodCapacityChanged(Home home, IndependentFoodSupply prior, IndependentFoodSupply next) {
+        if (!prior.equals(next)) preparationCapacityChanged.accept(home.id);
+    }
+    private void wakeTrade(Home home) {
         var trade = bindings.trades().get(home.id);
         if (trade != null) bindings.economicClientReady(trade.owner);
     }
@@ -830,9 +834,9 @@ final class FrontierV3OwnedProductionAllocation {
      * Keep it intact; never union its quotas with a new bootstrap allowance. */
     static boolean keepsCanonicalIncumbent(DomesticCheckpoint checkpoint, FrontierV3OwnedManufacturing.Input input) {
         if (checkpoint != DomesticCheckpoint.URGENT) return false;
-        var plan = input.economy().production().orElse(null);
-        if (plan == null || input.economy().productionAdmitted() != plan.sequence()
-                || input.stock().allocations().plan().filter(plan::equals).isEmpty()) return false;
+        var canonical = input.canonicalProduction().orElse(null);
+        if (canonical == null) return false;
+        var plan = canonical.plan();
         // Rate drift calls for a fresh forecast, not erasure of work still
         // allowed to proceed at its actual rate. Only lost physical backing
         // bypasses protection before the ordinary comparison has completed.
@@ -854,11 +858,7 @@ final class FrontierV3OwnedProductionAllocation {
             if (material.witness().events().stream().anyMatch(event -> progress.fulfilled().getOrDefault(event.id(), 0L) < event.output())) return true;
         }
         for (var request : plan.sourceRequests()) {
-            Optional<Long> remaining = switch (request.witness()) {
-                case CultivationProductionWitness ignored -> input.field().map(field -> CultivationProductionRequests.remaining(request, field, input.stock()));
-                case TimberProductionWitness ignored -> input.forest().map(forest -> TimberProductionRequests.progress(request, input.stock(), forest).remaining());
-                case MiningProductionWitness ignored -> input.mining().map(mines -> MiningProductionRequests.progress(request, input.stock(), mines).remainingBatches());
-            };
+            var remaining = canonical.sourceProgress(request).remaining();
             // Before the first producer turn, no job/pursuit/publication may
             // exist yet. UNKNOWN is not exhaustion and grants nothing new.
             if (remaining.isEmpty() || remaining.orElseThrow() > 0) return true;

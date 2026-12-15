@@ -28,6 +28,34 @@ import io.farfrontier.palemirror.frontier.v3.model.forestry.TreeFelling;
 /** Composition of domain work needs, over immutable independent-owner publications.
  * Called by existing preparation slices, never by a native mutation callback. */
 final class FrontierV3OwnedManufacturing {
+    /** Derived facts of one immutable owner snapshot, never another allowance.
+     * Policies decide whether unknown progress protects work or prevents comparison. */
+    record CanonicalProduction(Input input, SettlementProductionPlan plan) {
+        record SourceProgress(boolean producerMatches, Optional<Long> remaining) { }
+        SourceProgress sourceProgress(SourceProductionRequest request) {
+            var producer = request.witness().producer(); var stock = input.stock();
+            return switch (request.witness()) {
+                case CultivationProductionWitness ignored -> new SourceProgress(
+                        input.field().filter(owner -> owner.owner().equals(producer)).isPresent(),
+                        input.field().map(owner -> CultivationProductionRequests.remaining(request, owner, stock)));
+                case TimberProductionWitness ignored -> new SourceProgress(
+                        input.forest().filter(owner -> owner.owner().equals(producer)).isPresent(),
+                        input.forest().map(owner -> TimberProductionRequests.progress(request, stock, owner).remaining()));
+                case MiningProductionWitness ignored -> new SourceProgress(
+                        input.mining().filter(owner -> owner.owner().equals(producer)).isPresent(),
+                        input.mining().map(owner -> MiningProductionRequests.progress(request, stock, owner).remainingBatches()));
+            };
+        }
+        Optional<ProductionRemainder> remainder() {
+            var remaining = new LinkedHashMap<SourceProductionRequest.Use, Long>();
+            for (var request : plan.sourceRequests()) {
+                var progress = sourceProgress(request);
+                if (!progress.producerMatches() || progress.remaining().isEmpty()) return Optional.empty();
+                remaining.put(request.use(), progress.remaining().orElseThrow());
+            }
+            return ProductionRemainder.capture(plan, input.stock(), remaining);
+        }
+    }
     static List<ResourceConsumptionCommitment> activeConsumptions(FrontierV3SecurityOwners.Bindings bindings, SubjectId home) {
         var transport = bindings.transports().get(home).state().flatMap(TransportOwnerState::job);
         if (transport.isPresent()) return switch (transport.orElseThrow().phase()) {
@@ -1539,24 +1567,13 @@ final class FrontierV3OwnedManufacturing {
                     living, tools, receivers, window(), tick, wearCosts, retainedTimber().visits());
             return capacity;
         }
+        Optional<CanonicalProduction> canonicalProduction() {
+            return economy.production().filter(plan -> economy.productionAdmitted() == plan.sequence()
+                    && stock.allocations().plan().filter(plan::equals).isPresent())
+                    .map(plan -> new CanonicalProduction(this, plan));
+        }
         Optional<ProductionRemainder> canonicalRemainder() {
-            var plan = economy.production().filter(value -> economy.productionAdmitted() == value.sequence()
-                    && stock.allocations().plan().filter(value::equals).isPresent()).orElse(null);
-            if (plan == null) return Optional.empty();
-            var remaining = new LinkedHashMap<SourceProductionRequest.Use, Long>();
-            for (var request : plan.sourceRequests()) {
-                Optional<Long> quantity = switch (request.witness()) {
-                    case CultivationProductionWitness ignored -> field.filter(owner -> owner.owner().equals(request.witness().producer()))
-                            .map(owner -> CultivationProductionRequests.remaining(request, owner, stock));
-                    case TimberProductionWitness ignored -> forest.filter(owner -> owner.owner().equals(request.witness().producer()))
-                            .map(owner -> TimberProductionRequests.progress(request, stock, owner).remaining());
-                    case MiningProductionWitness ignored -> mining.filter(owner -> owner.owner().equals(request.witness().producer()))
-                            .map(owner -> MiningProductionRequests.progress(request, stock, owner).remainingBatches());
-                };
-                if (quantity.isEmpty()) return Optional.empty();
-                remaining.put(request.use(), quantity.orElseThrow());
-            }
-            return ProductionRemainder.capture(plan, stock, remaining);
+            return canonicalProduction().flatMap(CanonicalProduction::remainder);
         }
         private ProductionCommitments planningCommitments(ProductionCommitments proposed) {
             var physical = retainedTimber().commitments();

@@ -84,6 +84,8 @@ class FrontierV3OwnedCropDemandTest {
         var urgent = FrontierV3OwnedManufacturing.Market.DomesticCheckpoint.URGENT;
         assertTrue(FrontierV3OwnedProductionAllocation.keepsCanonicalIncumbent(urgent, recovered),
                 "no transient Java choice/allowance survived recovery, but the admitted producer wait did");
+        assertEquals(3, recovered.canonicalRemainder().orElseThrow().sources().get(request.use()).batches(),
+                "compatible comparison must carry the same unfinished admitted harvest");
         assertTrue(CultivationProductionRequests.admission(stock, field, site, PERSON, item, RULES, List.of(tool)).use().isPresent());
         assertFalse(FrontierV3OwnedProductionAllocation.keepsCanonicalIncumbent(FrontierV3OwnedManufacturing.Market.DomesticCheckpoint.COMPLETE, recovered),
                 "normal economic comparison can still replace the canonical programme");
@@ -97,6 +99,8 @@ class FrontierV3OwnedCropDemandTest {
                 base.clinical(), economy, base.security(), Optional.of(field), Optional.empty(), Optional.empty(), 1, Map.of(), Map.of(),
                 base.shipment(), List.of(), base.window(), Map.of(), List.of(pursuit));
         assertFalse(FrontierV3OwnedProductionAllocation.keepsCanonicalIncumbent(urgent, impaired), "actual lost harvest wear permits urgent repair/replanning");
+        assertEquals(3, impaired.canonicalRemainder().orElseThrow().sources().get(request.use()).batches(),
+                "lost backing permits replacement without pretending that the harvest was fulfilled");
         var ripe = cycle;
         while (ripe.cell(cell).crop() != ResourceFieldCycle.Crop.MATURE) ripe = ripe.advanceGrowth(cell);
         var mature = new CultivationOwnerState(field.owner(), 2, field.landRevision(), fields.replace(fields.site(site), ripe), field.grants(), Optional.empty(), 0, 0,
@@ -111,12 +115,14 @@ class FrontierV3OwnedCropDemandTest {
                 base.clinical(), economy, base.security(), Optional.empty(), Optional.empty(), Optional.empty(), 1, Map.of(), Map.of(),
                 base.shipment(), List.of(), base.window(), Map.of(), List.of());
         assertTrue(FrontierV3OwnedProductionAllocation.keepsCanonicalIncumbent(urgent, unpublished), "an absent producer image is UNKNOWN, not remaining zero");
+        assertTrue(unpublished.canonicalRemainder().isEmpty(), "unknown progress protects urgent work but cannot certify compatible coverage");
         var finished = new CultivationOwnerState(field.owner(), 2, field.landRevision(), field.fields(), field.grants(), Optional.empty(), 0, 0, Map.of(), field.surfaces(),
                 field.plantTick(), Map.of(ResourceSiteKind.WHEAT_FIELD, 3L), Map.of(ResourceSiteKind.WHEAT_FIELD, 1L));
         var exhausted = new FrontierV3OwnedManufacturing.Input(BOOT, HOME, stock, List.of(), List.of(tool), HOUSE, List.of(), List.of(PERSON),
                 base.clinical(), economy, base.security(), Optional.of(finished), Optional.empty(), Optional.empty(), 1, Map.of(), Map.of(),
                 base.shipment(), List.of(), base.window(), Map.of(), List.of(pursuit));
         assertFalse(FrontierV3OwnedProductionAllocation.keepsCanonicalIncumbent(urgent, exhausted), "a late old pursuit cannot revive fulfilled source allowance");
+        assertTrue(exhausted.canonicalRemainder().orElseThrow().sources().isEmpty(), "known completion releases the source obligation");
         var readyBakery = bakery(12, 4, 0, 2); var fresh = readyBakery.stock();
         // The earlier recovery fixture deliberately has a future three-unit
         // promise. Here there is one physically ripe cell, hence one real unit.

@@ -24,9 +24,6 @@ final class CpSatProductionPlanning {
     private record Flow(Source source, Need need, IntVar quantity) { }
     private record Work(String id, SupplyPlanner.Process process, IntVar count, IntVar added, IntVar start, IntVar end,
             IntVar labour, IntVar service, BoolVar active, Map<String, IntVar> fuels) { }
-    private record HeatSource(String scope, String event, LinearArgument quantity, long maximum, LinearArgument date) { }
-    private record HeatNeed(Work work, String scope, IntVar input, IntVar remainder) { }
-    private record HeatFlow(HeatSource source, HeatNeed need, IntVar quantity) { }
     private final CpModel model;
     private final ProductionChainAllocation.Basis basis;
     private final List<SupplyPlanner.Process> processes;
@@ -38,14 +35,11 @@ final class CpSatProductionPlanning {
     private final Map<String, List<IntVar>> workerAllocations = new HashMap<>();
     private final LinearExprBuilder costs = LinearExpr.newBuilder();
     private final LinearExprBuilder inputExpense = LinearExpr.newBuilder(), labourExpense = LinearExpr.newBuilder(), operatingExpense = LinearExpr.newBuilder(), productiveTicks = LinearExpr.newBuilder();
-    private final List<HeatSource> heatSources = new ArrayList<>();
-    private final List<HeatNeed> heatNeeds = new ArrayList<>();
-    private final List<HeatFlow> heatFlows = new ArrayList<>();
+    private final CpSatHeatTransfers heat;
     private final Map<String, String> eventProcesses = new HashMap<>();
     private final boolean relaxed;
     private final CpSatLabourEnvelope labourEnvelope;
     private boolean completeExpansion = true;
-    private final Map<String, Long> initialHeat = new HashMap<>();
     private final Map<String, IntVar> counts = new HashMap<>();
     private final Map<String, IntVar> ranks = new HashMap<>();
     private final Map<String, List<IntervalVar>> intervals = new HashMap<>();
@@ -85,6 +79,7 @@ final class CpSatProductionPlanning {
             for (var p : basis.processes()) if (inputs.contains(p.product())) changed |= required.add(p.id());
         } while (changed);
         processes = basis.processes().stream().filter(p -> required.contains(p.id())).sorted(Comparator.comparing(SupplyPlanner.Process::id)).toList();
+        heat = new CpSatHeatTransfers(model, processes, basis.local(), relaxed, this::integer);
         long finite;
         if (roots.stream().allMatch(goal -> goal.deadline() != Long.MAX_VALUE)) {
             finite = roots.stream().mapToLong(ProductionChainAllocation.Goal::deadline).max().orElse(0);
@@ -124,7 +119,7 @@ final class CpSatProductionPlanning {
         scopes.forEach((scope, value) -> {
             value.inputs().forEach((item, amount) -> addLocalSource(scope, item, amount, false));
             value.fuels().forEach((item, amount) -> addLocalSource(scope, item, amount, true));
-            initialHeat.put(scope, value.heat());
+            heat.initial(scope, value.heat());
         });
         var slotCounts = new HashMap<String, Integer>(); long events = 0;
         for (var p : processes) {
@@ -137,7 +132,7 @@ final class CpSatProductionPlanning {
         if (events > MAX_BATCH_EVENTS) throw new ProductionPlanningIncomplete("production event model exceeds retained capacity");
         for (var p : processes) addWork(p, slotCounts.get(p.id()));
         constrainLabour(); constrainFinite(); constrainPredecessors(); if (!relaxed) constrainMachines();
-        connectHeat();
+        heat.connect();
     }
     private void addLocalSource(String scope, String item, long amount, boolean fuel) {
         if (amount > 0) sources.add(new Source(item, model.newConstant(amount), amount, model.newConstant(0), null, scope, fuel, false, false));
@@ -211,16 +206,6 @@ final class CpSatProductionPlanning {
         model.addEquality(result, 0).onlyEnforceIf(nonempty.not());
         return result;
     }
-    private long heatBound(String scope) {
-        long required = 0, largest = 0;
-        for (var process : processes) {
-            var local = basis.local().get(process.id());
-            if (!Objects.equals(scope, local == null ? process.id() : local.scope())) continue;
-            required = Math.addExact(required, Math.multiplyExact(process.maximumBatches(), process.burnTicksPerBatch()));
-            largest = Math.max(largest, process.fuels().values().stream().mapToLong(Long::longValue).max().orElse(0));
-        }
-        return Math.addExact(Math.addExact(required, initialHeat.getOrDefault(scope, 0L)), largest);
-    }
     private void addWork(SupplyPlanner.Process p, int slots) {
         long prior = basis.used().getOrDefault(p.id(), 0L);
         if (prior > p.maximumBatches()) throw new IllegalArgumentException("used production exceeds capacity");
@@ -285,59 +270,19 @@ final class CpSatProductionPlanning {
             sources.add(new Source(p.product(), output, Math.multiplyExact(maximum - prior, p.outputPerBatch()), end, id, null, false, false, false));
             p.inputs().forEach((item, quantity) -> needs.add(new Need(item, scaled(added, quantity, maximum - prior, "input"),
                     Math.multiplyExact(maximum - prior, quantity), start, id, scope, false, null, false, false)));
-            var fuels = new TreeMap<String, IntVar>();
-            var work = new Work(id, p, total, added, start, end, labour, service, on, fuels);
+            Map<String, IntVar> fuels = Map.of();
             if (p.burnTicksPerBatch() > 0) {
                 String heatScope = scope == null ? p.id() : scope;
-                initialHeat.putIfAbsent(heatScope, scope == null ? basis.heat().getOrDefault(p.id(), 0L) : stock.heat());
-                long required = Math.multiplyExact(maximum - prior, p.burnTicksPerBatch());
-                long heatMaximum = heatBound(heatScope);
-                var incoming = integer(heatMaximum, "heat-in"); var remainder = integer(heatMaximum, "heat-remainder");
-                var energy = LinearExpr.newBuilder().add(incoming);
-                p.fuels().forEach((item, burn) -> {
-                    long units = Math.ceilDiv(required, burn);
-                    var fuel = integer(units, "fuel"); fuels.put(item, fuel); energy.addTerm(fuel, burn);
-                    model.addLessOrEqual(fuel, LinearExpr.term(on, units));
-                    needs.add(new Need(item, fuel, units, start, id, scope, true, null, false, false));
-                });
-                model.addLessOrEqual(incoming, LinearExpr.term(on, heatMaximum));
-                model.addLessOrEqual(remainder, LinearExpr.term(on, heatMaximum));
-                model.addEquality(sum(List.of(scaled(added, p.burnTicksPerBatch(), maximum - prior, "heat-used"), remainder)), energy);
-                heatNeeds.add(new HeatNeed(work, heatScope, incoming, remainder));
-                heatSources.add(new HeatSource(heatScope, id, remainder, heatMaximum, end));
+                fuels = heat.add(p, heatScope, scope == null ? basis.heat().getOrDefault(p.id(), 0L) : stock.heat(),
+                        id, maximum - prior, added, on, start, end, ranks.get(id));
+                // Preserve the process catalogue's insertion order for material fuel needs.
+                for (var fuel : p.fuels().entrySet()) needs.add(new Need(fuel.getKey(), fuels.get(fuel.getKey()),
+                        Math.ceilDiv(Math.multiplyExact(maximum - prior, p.burnTicksPerBatch()), fuel.getValue()), start, id, scope, true, null, false, false));
             }
+            var work = new Work(id, p, total, added, start, end, labour, service, on, fuels);
             works.add(work); before = total; beforeCalendar = totalCalendar; previousEnd = end; previousActive = on;
         }
         counts.put(p.id(), before);
-    }
-    /** Heat follows one physical station timeline. A remainder expires during a
-     * gap; it is not perpetual stock and cannot fork into several successors. */
-    private void connectHeat() {
-        initialHeat.forEach((scope, amount) -> { if (amount > 0) heatSources.add(new HeatSource(scope, null, model.newConstant(amount), amount, model.newConstant(0))); });
-        var outgoing = new IdentityHashMap<HeatSource, List<IntVar>>();
-        var successors = new IdentityHashMap<HeatSource, List<Literal>>();
-        for (var need : heatNeeds) {
-            var incoming = new ArrayList<IntVar>(); var predecessors = new ArrayList<Literal>();
-            for (var source : heatSources) {
-                if (!source.scope().equals(need.scope()) || Objects.equals(source.event(), need.work().id())) continue;
-                var amount = integer(source.maximum(), "heat-flow"); var active = model.newBoolVar("heat-flow-active");
-                model.addGreaterOrEqual(amount, 1).onlyEnforceIf(active); model.addEquality(amount, 0).onlyEnforceIf(active.not());
-                model.addLessOrEqual(amount, source.quantity());
-                if (!relaxed) {
-                    model.addLessOrEqual(source.date(), need.work().start()).onlyEnforceIf(active);
-                    model.addLessOrEqual(sum(List.of(amount, difference(need.work().start(), source.date()))), source.quantity()).onlyEnforceIf(active);
-                    if (source.event() != null) model.addLessThan(ranks.get(source.event()), ranks.get(need.work().id())).onlyEnforceIf(active);
-                }
-                incoming.add(amount); predecessors.add(active);
-                heatFlows.add(new HeatFlow(source, need, amount));
-                outgoing.computeIfAbsent(source, ignored -> new ArrayList<>()).add(amount);
-                successors.computeIfAbsent(source, ignored -> new ArrayList<>()).add(active);
-            }
-            model.addEquality(sum(incoming), need.input());
-            if (!relaxed && !predecessors.isEmpty()) model.addAtMostOne(predecessors.toArray(Literal[]::new));
-        }
-        outgoing.forEach((source, amounts) -> model.addLessOrEqual(sum(amounts), source.quantity()));
-        if (!relaxed) successors.values().forEach(values -> model.addAtMostOne(values.toArray(Literal[]::new)));
     }
     private void constrainLabour() {
         for (var p : basis.processes()) {
@@ -1542,14 +1487,9 @@ final class CpSatProductionPlanning {
         // Residual usable supply matters to other obligations even when this
         // witness did not consume it. Never derive that fact from JFR recording.
         for (var source : sources) if (source.localScope() == null && solver.value(source.quantity()) > 0) sourceIds.computeIfAbsent(source, captureSource);
-        var heat = new ArrayList<ProductionMaterialWitness.HeatTransfer>();
-        for (var flow : heatFlows) {
-            long quantity = solver.value(flow.quantity()); if (quantity == 0) continue;
-            heat.add(new ProductionMaterialWitness.HeatTransfer(Optional.ofNullable(flow.source().event()), flow.need().work().id(), flow.need().scope(),
-                    solver.value(flow.source().quantity()), quantity, solver.value(flow.source().date()), solver.value(flow.need().work().start())));
-        }
-        return new ProductionMaterialWitness(invocation, events, supplies, requirements, transfers, heat);
+        return new ProductionMaterialWitness(invocation, events, supplies, requirements, transfers, heat.selected(solver));
     }
+
     private Optional<ProductionChainAllocation.Footprint> footprint(CpSolver solver, String query) {
         var event = new WitnessEvent();
         if (!event.isEnabled()) return Optional.empty();
