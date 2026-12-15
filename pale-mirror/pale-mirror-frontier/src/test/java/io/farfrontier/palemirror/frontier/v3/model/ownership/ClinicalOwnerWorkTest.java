@@ -8,6 +8,8 @@ import io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProf
 import io.farfrontier.palemirror.frontier.v3.persistence.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import static org.junit.jupiter.api.Assertions.*;
 import static io.farfrontier.palemirror.frontier.v3.model.ownership.ClinicalOwnerState.*;
 
@@ -61,6 +63,79 @@ class ClinicalOwnerWorkTest {
             ResidentAuthorityState.Grant(admission(CARER), admission(CARER).successor())); }
     private static ClinicalOwnerState review(ClinicalOwnerState state, ClinicalWorkReview.Input input) {
         return ClinicalWorkReview.review(state, RULES, input).map(change -> ClinicalOwnerCodec.event(ClinicalOwnerCodec.event(change)).apply(state)).orElse(state);
+    }
+    private static ClinicalWorkReview.Person hotPerson(SubjectId actor, SurfaceAnchor station) {
+        var source = person(actor, true, actor.equals(PATIENT) ? 12 : 20); var owner = source.body().body().owner();
+        var original = source.body().body();
+        var body = new ActorBodyOwnerState(new ActorBodyState(owner, original.location().withBody(station.standingBody()), original.recovery()), Optional.empty());
+        var id = new ActorBodyId(actor, 1);
+        body = body.apply(new ActorBodyOwnerEvent(owner, UUID.randomUUID(), body.sequence(), new ActorBodyOwnerEvent.Prepared(id)), BOOT.bounds());
+        var at = body.body().location();
+        body = body.apply(new ActorBodyOwnerEvent(owner, UUID.randomUUID(), body.sequence(), new ActorBodyOwnerEvent.Observed(
+                new ActorBodyPresent(id, at.body(), at.condition().health(), at.body(), at.condition().health(), Optional.empty(), Optional.empty()))), BOOT.bounds());
+        var permit = new ActorActuationId(id, source.authority().current().orElseThrow().execution());
+        return new ClinicalWorkReview.Person(source.authority(), body, Optional.of(new ActorStationArrival(new ActorHotObservation(permit, body.sequence()), station)), Optional.empty());
+    }
+    @Test void woundRecoveryAdvancesOnlyAfterItsExactBodyAcknowledgementAndCannotHealTwice() {
+        var patient = person(PATIENT, false, 12);
+        var initial = new ClinicalOwnerState(CLINIC, 1, Set.of(PATIENT, CARER),
+                Map.of(PATIENT, ClinicalWound.observed(PATIENT, FixedScalar.whole(12), FixedScalar.whole(20), 0)), Map.of(), Optional.empty(), 0, 0, 0);
+        var participants = Map.of(PATIENT, patient, CARER, person(CARER, false, 20));
+        var waiting = review(initial, input(stock(RULES.bandage()), participants, Optional.empty(), Set.of(), RULES.reviewTicks()));
+        var recovery = waiting.recovery().get(PATIENT); assertNotNull(recovery);
+        assertTrue(recovery.after().compareTo(recovery.before()) > 0);
+        assertEquals(initial.wounds(), waiting.wounds(), "a proposed health change cannot credit the wound clock");
+        waiting = ClinicalOwnerCodec.snapshot(ClinicalOwnerCodec.snapshot(waiting));
+        var event = new ActorBodyOwnerEvent(patient.body().body().owner(), BodyOperationIdentity.of(recovery.target(), recovery.operation()),
+                patient.body().sequence(), new ActorBodyOwnerEvent.ColdRecovered(recovery, patient.vacancy().orElseThrow()));
+        var body = patient.body().apply(ActorBodyOwnerCodec.event(ActorBodyOwnerCodec.event(event)), BOOT.bounds());
+        body = ActorBodyOwnerCodec.snapshot(ActorBodyOwnerCodec.snapshot(body));
+        assertEquals(recovery.after(), body.body().location().condition().health()); assertSame(body, body.apply(event, BOOT.bounds()));
+        var acknowledged = new ClinicalWorkReview.Person(patient.authority(), body, Optional.empty(), patient.vacancy());
+        var confirmedPeople = Map.of(PATIENT, acknowledged, CARER, participants.get(CARER));
+        var confirmed = review(waiting, input(stock(RULES.bandage()), confirmedPeople, Optional.empty(), Set.of(), recovery.throughTick()));
+        confirmed = ClinicalOwnerCodec.snapshot(ClinicalOwnerCodec.snapshot(confirmed));
+        assertTrue(confirmed.recovery().isEmpty()); assertEquals(recovery.throughTick(), confirmed.wounds().get(PATIENT).evaluatedAt());
+        assertEquals(recovery.after().raw(), confirmed.wounds().get(PATIENT).observedHealth());
+        var repeated = review(confirmed, input(stock(RULES.bandage()), confirmedPeople, Optional.empty(), Set.of(), recovery.throughTick()));
+        assertEquals(confirmed.wounds(), repeated.wounds()); assertTrue(repeated.recovery().isEmpty()); assertEquals(0, repeated.dressings());
+    }
+    @Test void hotCareNeedsBothExactArrivalWitnessesAndDistinctNearbyStationsBeforeAttendance() {
+        var patient = hotPerson(PATIENT, PATIENT_AT); var carer = hotPerson(CARER, CARER_AT);
+        var current = Map.of(PATIENT, patient, CARER, carer);
+        var session = session(Phase.TO_PATIENT, Optional.empty(), WorkProgress.pending(200, 0));
+        var original = state(session); var supplies = stock(RULES.bandage());
+        assertTrue(ClinicalWorkReview.contact(session, input(supplies, current, Optional.empty(), Set.of(), 0)));
+        var admitted = review(original, input(supplies, current, Optional.empty(), Set.of(), 0));
+        assertEquals(Phase.TREAT, admitted.session().orElseThrow().phase()); assertEquals(0, admitted.dressings());
+        var attending = review(admitted, input(supplies, current, Optional.empty(), Set.of(), 0));
+        assertTrue(attending.session().orElseThrow().work().running());
+        assertEquals(0, attending.session().orElseThrow().work().completedAt(0));
+        for (var actor : List.of(PATIENT, CARER)) {
+            var person = current.get(actor); var witness = person.arrival().orElseThrow(); var permit = witness.observation().actuation();
+            var execution = permit.execution();
+            var foreignExecution = new ActorActuationId(permit.body(), new ActorExecutionId(actor, execution.activityKind(), execution.activityOwnerId(), execution.generation() + 1));
+            var invalid = List.of(Optional.<ActorStationArrival>empty(),
+                    Optional.of(new ActorStationArrival(new ActorHotObservation(permit, person.body().sequence() - 1), witness.station())),
+                    Optional.of(new ActorStationArrival(new ActorHotObservation(new ActorActuationId(new ActorBodyId(actor, 2), execution), person.body().sequence()), witness.station())),
+                    Optional.of(new ActorStationArrival(new ActorHotObservation(foreignExecution, person.body().sequence()), witness.station())),
+                    Optional.of(new ActorStationArrival(witness.observation(), witness.station().offset(1, 0, 0))));
+            for (var arrival : invalid) {
+                var people = new HashMap<>(current); people.put(actor, new ClinicalWorkReview.Person(person.authority(), person.body(), arrival, Optional.empty()));
+                var input = input(supplies, people, Optional.empty(), Set.of(), 0);
+                assertFalse(ClinicalWorkReview.contact(session, input));
+                var refused = review(original, input); assertEquals(Phase.TO_PATIENT, refused.session().orElseThrow().phase());
+                assertFalse(refused.session().orElseThrow().work().running()); assertTrue(refused.session().orElseThrow().stock().isEmpty()); assertEquals(0, refused.dressings());
+            }
+        }
+        for (var station : List.of(PATIENT_AT, PATIENT_AT.offset(3, 0, 0))) {
+            var shifted = new Participant(Role.CARER, admission(CARER), station, station, Optional.empty());
+            var wrongContact = new Session(JOB, Map.of(PATIENT, session.participant(PATIENT), CARER, shifted), PATIENT, CARER,
+                    session.phase(), session.supply(), session.account(), session.lots(), session.stock(), session.work(), session.harmRevision(), 0);
+            var people = Map.of(PATIENT, patient, CARER, hotPerson(CARER, station));
+            assertFalse(ClinicalWorkReview.contact(wrongContact, input(supplies, people, Optional.empty(), Set.of(), 0)), "coincident or distant participants cannot prove care contact");
+            assertEquals(Phase.TO_PATIENT, review(state(wrongContact), input(supplies, people, Optional.empty(), Set.of(), 0)).session().orElseThrow().phase());
+        }
     }
     @Test void recoveredSupplyKeepsItsExactSourceWhenAnotherStockSourceAppears() {
         var container = new SubjectId("container:retained-dressing");
@@ -158,6 +233,68 @@ class ClinicalOwnerWorkTest {
         assertEquals(1, released.resources().totalQuantity(HOME, RULES.bandage()));
     }
 
+    @ParameterizedTest @EnumSource(Role.class)
+    void nativeDressingAfterParticipantDeathWaitsForItsExactClosedReceiptWithoutResurrection(Role killed) {
+        var access = borrow(); var patient = hotPerson(PATIENT, PATIENT_AT); var carer = hotPerson(CARER, CARER_AT);
+        var participants = Map.of(PATIENT, patient, CARER, carer);
+        var binding = new PhysicalStackBinding(new SubjectId("binding:native-bandages"), ACCOUNT,
+                new PhysicalStackAddress.ActorPocket(CARER, ActorBodyId.entityId(BOOT.worldId(), CARER), 0), 1,
+                RULES.bandage(), Map.of(LOT, 2), Map.of());
+        var resources = stock(RULES.bandage()).resources().rebind(ACCOUNT, 1, List.of(binding));
+        var stock = OwnedStockFixtures.fresh(STOCK, resources, Map.of(CLINIC, Set.of(ActorActivityKind.CLINICAL_CARE))).apply(access);
+        var consume = new ResourceStockChange.Consume(STOCK, new OwnerOperationId(CLINIC, OwnerOperationId.Kind.RESOURCE_CONSUME, 1),
+                access, carer.arrival().orElseThrow().observation().actuation(), binding, Map.of(LOT, 1));
+        var waiting = state(session(Phase.TREAT, Optional.of(new Stock(access)), new WorkProgress(1000, 1000, 0, 0, 0)));
+        waiting = review(waiting, input(stock, participants, Optional.of(consume), Set.of(), 1));
+        assertEquals(consume, waiting.session().orElseThrow().stock().orElseThrow().request());
+        stock = stock.apply(consume);
+        var victim = killed == Role.PATIENT ? PATIENT : CARER; var original = participants.get(victim); var at = original.body().body().location();
+        var death = new ActorBodyDied(new ActorBodyId(victim, 1), at.body(), at.condition().health(), Optional.empty(),
+                original.authority().current().map(ResidentAuthorityState.Grant::execution), "test:pending-native-dressing");
+        var body = original.body().apply(new ActorBodyOwnerEvent(original.body().body().owner(), UUID.randomUUID(), original.body().sequence(),
+                new ActorBodyOwnerEvent.Observed(death)), BOOT.bounds());
+        var authority = original.authority().died(new ResidentDeathNotice(original.authority().owner(), body.body().owner(), body.sequence(), death.body()));
+        var dead = new ClinicalWorkReview.Person(authority, body, Optional.empty(), Optional.empty());
+        var afterDeath = new HashMap<>(participants); afterDeath.put(victim, dead);
+        waiting = ClinicalOwnerCodec.snapshot(ClinicalOwnerCodec.snapshot(waiting));
+        var retained = review(waiting, input(stock, afterDeath, Optional.empty(), Set.of(), 2));
+        assertEquals(consume, retained.session().orElseThrow().stock().orElseThrow().request()); assertEquals(0, retained.dressings());
+        var publisher = consume.physicalPublisher(); var ticket = UUID.randomUUID(); var fingerprint = "c".repeat(64);
+        var outcomeId = new OwnerOperationId(publisher, OwnerOperationId.Kind.RESOURCE_OUTCOME, 1);
+        var uncertain = new ResourceStockChange.Observed(consume, outcomeId, ResourceStockChange.Outcome.AMBIGUOUS, List.of(), List.of(), ticket, fingerprint);
+        stock = stock.apply(uncertain);
+        retained = review(retained, input(stock, afterDeath, Optional.empty(), Set.of(), 2));
+        assertEquals(consume, retained.session().orElseThrow().stock().orElseThrow().request()); assertEquals(0, retained.dressings());
+        assertEquals(2, stock.resources().totalQuantity(HOME, RULES.bandage()));
+        var applied = new ResourceStockChange.Observed(consume, outcomeId, ResourceStockChange.Outcome.APPLIED, consume.remaining(), List.of(), ticket, fingerprint);
+        stock = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(stock.apply(applied)));
+        retained = ClinicalOwnerCodec.snapshot(ClinicalOwnerCodec.snapshot(review(retained, input(stock, afterDeath, Optional.empty(), Set.of(), 2))));
+        assertEquals(consume, retained.session().orElseThrow().stock().orElseThrow().request(), "a positive native debit is not its terminal closure");
+        assertEquals(0, retained.dressings()); assertEquals(1, stock.resources().totalQuantity(HOME, RULES.bandage()));
+        var closed = new ResourceStockChange.Closed(applied, new OwnerOperationId(publisher, OwnerOperationId.Kind.RESOURCE_CLOSED, 1));
+        stock = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(stock.apply(closed)));
+        var settled = review(retained, input(stock, afterDeath, Optional.empty(), Set.of(), 3));
+        assertEquals(Phase.CLEARING, settled.session().orElseThrow().phase());
+        assertEquals(killed == Role.PATIENT ? 0 : 1, settled.dressings());
+        if (killed == Role.PATIENT) { assertFalse(settled.wounds().containsKey(PATIENT)); assertFalse(settled.recovery().containsKey(PATIENT)); }
+        else assertEquals(RULES.coverageUnits(), settled.wounds().get(PATIENT).dressed());
+        var release = assertInstanceOf(ResourceStockChange.Release.class, settled.session().orElseThrow().stock().orElseThrow().request());
+        assertEquals(access, release.access()); stock = stock.apply(release);
+        var clearing = review(settled, input(stock, afterDeath, Optional.empty(), Set.of(), 4));
+        var finishing = review(clearing, input(stock, afterDeath, Optional.empty(), Set.of(), 5));
+        assertEquals(Phase.RELEASING, finishing.session().orElseThrow().phase());
+        var survivor = killed == Role.PATIENT ? CARER : PATIENT; var living = afterDeath.get(survivor);
+        var relinquish = finishing.session().orElseThrow().participant(survivor).release().orElseThrow();
+        var relinquishing = living.authority().opened(relinquish)
+                .checkpointed(new ResidentAuthorityChange.Checkpoint(relinquish, ResidentAuthorityChange.Party.ACTIVITY, CLINIC))
+                .checkpointed(new ResidentAuthorityChange.Checkpoint(relinquish, ResidentAuthorityChange.Party.PHYSICAL, living.body().body().owner())).completed();
+        afterDeath.put(survivor, new ClinicalWorkReview.Person(relinquishing, living.body(), living.arrival(), living.vacancy()));
+        var complete = review(finishing, input(stock, afterDeath, Optional.of(consume), Set.of(), 6));
+        assertTrue(complete.session().isEmpty()); assertEquals(settled.dressings(), complete.dressings());
+        assertSame(stock, stock.apply(consume)); assertEquals(1, stock.resources().totalQuantity(HOME, RULES.bandage()));
+        assertFalse(dead.alive()); assertTrue(dead.authority().current().isEmpty());
+        assertEquals(ActorLifeStatus.DEAD, dead.body().body().location().condition().status());
+    }
     @Test void newInjuryOrDeathBeforeTheDebitReleasesTheLoanWithoutApplyingAnOldDressing() {
         var access = borrow(); var stock = stock(RULES.bandage()).apply(access);
         var state = state(session(Phase.TREAT, Optional.of(new Stock(access)), new WorkProgress(1000, 1000, 0, 0, 0)));
@@ -187,6 +324,13 @@ class ClinicalOwnerWorkTest {
     @Test void reserveDemandSubtractsRealPersonalStockAndForgedRoleDeclarationsAreRejected() {
         var state = state(session(Phase.TREAT, Optional.empty(), WorkProgress.pending(200, 0)));
         assertEquals(1, OwnedClinicalDemand.bandages(RULES, state, PEOPLE, stock(RULES.bandage())), "two wound dressings plus one buffer less two carried bandages");
+        var currentRules = FrontierRulesets.installed("frontier-v3-natural-twelve-r43");
+        var recipe = currentRules.production().require(new ProductionRecipe.Id("pale_mirror:bandages"));
+        assertTrue(currentRules.initialSettlementStocks().stream().noneMatch(value -> value.itemKind().equals(currentRules.clinical().bandage())));
+        assertEquals(4, recipe.product().quantity()); assertEquals(1, recipe.ingredients().getFirst().quantity()); assertFalse(recipe.requiresCombustion());
+        var one = state.session().orElseThrow().participant(PATIENT);
+        assertThrows(IllegalArgumentException.class, () -> new Session(JOB, Map.of(PATIENT, one), PATIENT, PATIENT,
+                Phase.TREAT, Optional.empty(), ACCOUNT, Map.of(LOT, 1), Optional.empty(), state.session().orElseThrow().work(), 1, 0));
         var invalid = new Participant(Role.PATIENT, admission(CARER), CARER_AT, CARER_AT, Optional.empty());
         var valid = state.session().orElseThrow();
         assertThrows(IllegalArgumentException.class, () -> new Session(JOB, Map.of(PATIENT, valid.participant(PATIENT), CARER, invalid), PATIENT, CARER,
