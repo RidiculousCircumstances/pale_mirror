@@ -86,6 +86,8 @@ final class FrontierV3ResidentEnvironment implements AutoCloseable {
     @Override public void close() {
         FrontierV3BodyStoredRecovery.forgetIndependent(this);
         if (geographicTravel != null) geographicTravel.close();
-        calculations.close(); FrontierV3ResidentNavigation.forget(this);
+        // Stop readiness producers before retiring their preparation service.
+        FrontierV3ResidentNavigation.forget(this);
+        calculations.close();
     }
 }
