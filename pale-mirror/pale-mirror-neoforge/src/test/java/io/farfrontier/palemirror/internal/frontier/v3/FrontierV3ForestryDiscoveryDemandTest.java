@@ -33,6 +33,13 @@ class FrontierV3ForestryDiscoveryDemandTest {
         var origin = SurfaceAnchor.at(6, 65, 0);
         assertEquals(ordered, FrontierV3ForestryRanking.rankTrees(RULES, List.of(ordered.get(1), ordered.get(0)),
                 tool, true, origin, OWNER.subject(), stock, List.of()), "equal travel and yield use ascending TreeId");
+        var storeId = new SubjectId("container:unavailable-timber-store");
+        var station = SurfaceAnchor.at(8, 65, 0);
+        var endpoint = new ShipmentEndpoint.Storage(OWNER.subject(), storeId, station, Optional.empty(), station);
+        var store = ContainerRecord.storage(storeId, OWNER.subject(), 27, StorageBlockKind.CHEST,
+                new ResourceStoragePolicy(endpoint, ResourceStorageFilter.all(), 0, ResourceStorageRole.WAREHOUSE));
+        assertEquals(ordered, FrontierV3ForestryRanking.rankTrees(RULES, ordered, tool, true, origin, OWNER.subject(), stock, List.of(store)),
+                "a store without available stock-source authority must not change candidate travel costs");
         assertTrue(FrontierV3ForestryRanking.rankTrees(RULES, ordered, tool, false, origin, OWNER.subject(), stock, List.of()).isEmpty());
         var first = ordered.getFirst(); var tree = first.tree();
         var saved = new HashMap<Integer, BlockExtraction.Block>();
