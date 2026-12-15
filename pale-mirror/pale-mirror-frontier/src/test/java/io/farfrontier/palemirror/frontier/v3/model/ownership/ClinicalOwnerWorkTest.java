@@ -116,6 +116,48 @@ class ClinicalOwnerWorkTest {
         assertEquals(after, review(after, input(consumed, people(12), Optional.of(consume), Set.of(), 12)));
         assertEquals(1, consumed.apply(consume).resources().totalQuantity(HOME, RULES.bandage()), "replayed input must never debit another bandage");
     }
+    @Test void appliedDebitSettlesAfterCarerDeathAndRecoveryWithoutSpendingAgainOrRestartingWork() {
+        var access = borrow(); var stock = stock(RULES.bandage()).apply(access);
+        var carer = person(CARER, true, 20);
+        var consume = new ResourceStockColdChange.Consume(STOCK, new OwnerOperationId(CLINIC, OwnerOperationId.Kind.RESOURCE_CONSUME, 1),
+                access, new ResourceStockColdChange.Actor(carer.body(), carer.vacancy().orElseThrow()),
+                stock.resources().accounts().get(ACCOUNT), Map.of(LOT, 1));
+        var waiting = state(session(Phase.TREAT, Optional.of(new Stock(access)), new WorkProgress(1000, 1000, 0, 0, 0)));
+        waiting = review(waiting, input(stock, people(12), Optional.of(consume), Set.of(), 1));
+        assertEquals(consume, waiting.session().orElseThrow().stock().orElseThrow().request());
+        var charged = stock.apply(consume); // Resource owner committed before the clinical owner saw its result.
+        var deadBody = person(CARER, true, 0);
+        var deadAuthority = deadBody.authority().died(new ResidentDeathNotice(deadBody.authority().owner(), deadBody.body().body().owner(),
+                1, new ActorBodyId(CARER, 1)));
+        var deadCarer = new ClinicalWorkReview.Person(deadAuthority, deadBody.body(), Optional.empty(), Optional.empty());
+        var afterDeath = Map.of(PATIENT, person(PATIENT, true, 12), CARER, deadCarer);
+        var restored = ClinicalOwnerCodec.snapshot(ClinicalOwnerCodec.snapshot(waiting));
+        var settled = review(restored, input(charged, afterDeath, Optional.empty(), Set.of(), 2));
+        assertEquals(Phase.CLEARING, settled.session().orElseThrow().phase());
+        assertEquals(1, settled.dressings());
+        var release = assertInstanceOf(ResourceStockChange.Release.class, settled.session().orElseThrow().stock().orElseThrow().request());
+        assertEquals(1, charged.resources().totalQuantity(HOME, RULES.bandage()));
+        var repeated = review(settled, input(charged, afterDeath, Optional.of(consume), Set.of(), 3));
+        assertEquals(1, repeated.dressings());
+        assertEquals(1, charged.apply(consume).resources().totalQuantity(HOME, RULES.bandage()));
+        var released = charged.apply(release);
+        var clearing = review(repeated, input(released, afterDeath, Optional.empty(), Set.of(), 4));
+        var finishing = review(clearing, input(released, afterDeath, Optional.empty(), Set.of(), 5));
+        assertEquals(Phase.RELEASING, finishing.session().orElseThrow().phase());
+        var patient = afterDeath.get(PATIENT);
+        var patientRelease = assertInstanceOf(ResidentAuthorityChange.Release.class,
+                finishing.session().orElseThrow().participant(PATIENT).release().orElseThrow());
+        var relinquishing = patient.authority().opened(patientRelease)
+                .checkpointed(new ResidentAuthorityChange.Checkpoint(patientRelease, ResidentAuthorityChange.Party.ACTIVITY, CLINIC))
+                .checkpointed(new ResidentAuthorityChange.Checkpoint(patientRelease, ResidentAuthorityChange.Party.PHYSICAL, patient.body().body().owner()));
+        var detached = new ClinicalWorkReview.Person(relinquishing.completed(), patient.body(), patient.arrival(), patient.vacancy());
+        var complete = review(finishing, input(released, Map.of(PATIENT, detached, CARER, deadCarer), Optional.empty(), Set.of(), 6));
+        assertTrue(complete.session().isEmpty()); assertEquals(1, complete.dressings());
+        assertFalse(deadCarer.alive()); assertTrue(deadAuthority.current().isEmpty());
+        assertEquals(ActorLifeStatus.DEAD, deadCarer.body().body().location().condition().status());
+        assertEquals(1, released.resources().totalQuantity(HOME, RULES.bandage()));
+    }
+
     @Test void newInjuryOrDeathBeforeTheDebitReleasesTheLoanWithoutApplyingAnOldDressing() {
         var access = borrow(); var stock = stock(RULES.bandage()).apply(access);
         var state = state(session(Phase.TREAT, Optional.of(new Stock(access)), new WorkProgress(1000, 1000, 0, 0, 0)));
