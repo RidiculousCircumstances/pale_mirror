@@ -1,0 +1,11 @@
+# T2 station selection: method-level reachability
+
+ProductionStationSelection.usable rejects competing machines of one facility. The audit149failures arise from old global production admission; no current server runtime call to the throwing branch was found. Do not change it to arbitrary first and do not classify every failed assertion as obsolete.
+
+Current path: PersistentHost → SecurityOwners.spawn(ResourceStockGenesis) creates ProductionStationOwnerState/PersistentProductionStation for each exact station spec → ResidentEconomy/OwnedProductionPlanning. Shared warehouse stock is allocated among exact owner publications. Same-facility case rebased in the existing parallel-ovens test, with distinct positions/containers and shared registration.
+
+Old path: StationWorkOrders/BakeryJobAdmission, BakeryBatchSelection, AttendedStockProduction, BakeryProcessingForecast and BakeryStationInstallation, upstream via global process catalog/strategic tasks/assessments. Current GuardEmployment still invokes ResidentWorkComposition, but its production port returns a real negative read at the absent pending task gate: the current geometry carrier has empty strategic tasks. OwnedTrade constructs GoodsParticipantView directly rather than the old planned assessment. NaturalGenesis really serializes FrontierWorldStateCodec and the registered physical lifecycle fingerprint. Therefore retain shared catalog/codec/state and mixed availability code until a coherent T5/T6 split; do not substitute false/empty ports or delete a class SCC.
+
+128 current-owner executions passed: OwnedProductionDemand91, ProductionStationOwner32, ResourceStockRecovery5. Multi-lot preimage/lineage/leftover/ambiguous/ACK/repeated/foreign coverage already exists in nativeRecipeKeepsUnconsumedInputAndRequiresItsCompleteActualPortBeforeImage. Generic station/spec/directory/machine/fuel/resource checks remain.
+
+BakerySupplyRecoveryTest3methods removed individually: old global forecast and admission contracts are not current entries. Current owned tests protect full remaining work, finite heat, exclusive resource backing, supply loss/refusal, interruption and recovery. No production fix is asserted. Remaining147STATION failure records and other related scenarios still require individual decisions; T2 remains in progress.

@@ -59,13 +59,16 @@ explicitly deferred T5/T6 after code proof. Source README/Visuals docs now curre
 
 Journal463new source decisions/114baseline files:458DELETE,2MOVE,3MERGE_MOVE
 (admission3→2currentcases); plus14prior deletions,1cargoREWRITE,55structure updates.
-4487baseline methods still PENDING. New tests/specialized methods need final
+4465baseline methods still PENDING. Source latest911512406 test-only followup. New tests/specialized methods need final
 inventory; source decisions do not imply all retired obligations transferred.
 
 Verification: final boundaries21NeoForge+1VisualsPASS;root3architecture/source
 guards PASS; current main+pilot compile; main/Visuals packaging+exact scene-resource
-provenance PASS. Node selector/runner17PASS;expanded23cases22PASS/1FAIL: unchanged
-monorepo CI workflow fails existing private-Xvfb text assertion. Not hidden or green.
+provenance PASS. Node selector/runner17PASS; expanded23cases initially22PASS/1FAIL. Rewritten
+wrong-owner workflow assertion now checks actual root delegation and private launcher
+in the reusable native job, keeping xvfb-run forbidden in both.23/23nowPASS. Latest
+source follow-up test/build-property-only commit (see Git) removes unconsumed old
+integration pins and unused launch-test imports; production delivery remains52fc.
 Independent+main installed addon scan27root/79recursive jars,0API or780removed-type
 hits. Need final recursive packaged absence and new artifact/current-server proof.
 Native kernel reused verifiedc3b8d3d1bde78133bdd7d05a80cd06c626f82ecaaa004df302b4157205995928;
@@ -73,18 +76,27 @@ Rust unavailable. Single Gradle worker, main/test heaps2G/4G, skip native rebuil
 
 ## Runtime and tools
 
-Server clean stopped before heavy tests/index; far-frontier-v3-live.service inactive.
+Server verified52fc7c81b paired artifacts, then stopped normally through RCON
+for continued test cleanup; all dimensions saved, unitinactive/MainPID0. Last live: Service far-frontier-v3-live,
+wrapper3831312/java3831337 actual Temurin22 exe/CWD confirmed; start1797365093,
+process028103c7-8eeb-4519-99c5-79c7e6b87e2c. Pack deployverifyPASS, port25565.
 Runtime /home/rd/far-frontier-server; world natural-causal-handoff-seed140-20261214;
 DB pm_main_causal_handoff_20261214; container pm-persistent-owner-combined-20261112.
-Namespace3b6f6706-4880-47a0-be14-44ab30f5b3d1. Last8b COLD recovery330residents,
-12security,0failed/0conflicts/nativeBodies0. No HOT gameplay claim. Current world
-has none of10retired markers. No world/DB/backup changed. Last process297d6cbd-dce6-4c0e-b21e-0505eaa1af67.
-Pack3628f01 tracked clean; untracked .f0v-baseline preserved. Need coherent delivery
-of paired new main/Visuals (network10→11 means clientmain update). Same-world joint
-clean resume with previous main/Visuals SHA flags. Hosted URLs end
-/hosted/pale_mirror-current.jar and /hosted/pale_mirror_visuals-current.jar, not
-*-hosted.jar. Use pack preflight/publish/shared installer and exact Java process,
-startup time, hashes, level/DB/status proof. RCON `pale_mirror v3 inspect status`.
+Namespace3b6f6706-4880-47a0-be14-44ab30f5b3d1 unchanged. Fresh REGISTERED tick83356,
+330/330resident recovery,12/12security recovery,0failed/0source/bodyconflicts,
+nativeBodies0(COLD). No HOT gameplay claim. No world/DB/backup deleted or reset.
+Old sandbox datapack warnings on startup after retiring packs; server starts and
+recovers. Transient players diagnostic before namespace-ready recorded, not hidden.
+MainSHA256fa10532857ac4a38f391b7a927bdf2188f27655bac2ee5cfe4640fffdfa85a7f;
+VisualsSHA256a25a3787e509c5b3e33ec65ff28dc88cab33d68e6829e426fb33a28b3567211f.
+Artifact proof23recursiveJARs/852deletedmain types/0hits. NewmainsourceTreee01d3a08c152ff4a7b7664b412021121eaecca32.
+Paired clean-checkpoint resume accepted both previous artifact hashes; old main
+archived in fresh task installer-cache, previous Visuals retained exactproofcopy.
+Pack3628f01 tracked clean;.f0v-baseline untracked preserved. Protocol11 requires
+paired current clientmain too. Hosted URLs/hosted/pale_mirror-current.jar and
+/hosted/pale_mirror_visuals-current.jar. No SSH/push. Before further heavy tests,
+stop this exact runtime through RCON and retain clean save; don't repeat heavy
+server+suite coexecution. RCON `pale_mirror v3 inspect status`.
 
 Diagnostics ignored implementation build/test-cleanup-20261215 (19MiB) and previous
 build/architecture-audit. Do NOT rerun destructive t7-*.py scripts. Last Codebase
@@ -94,9 +106,23 @@ absence alone not proof. Python subprocess rg must have explicit search paths.
 Filesystem last79GiB free, must leave64GiB; host25GiBavailable, serverstopped.
 Don't touch unrelated host services/data. Rawproof budget64GiB.
 
-Next: finish recursive artifact checks/build clean52fc ref, delivery SAMEworldDB,
-T7 residual docs/transitive reinventory; then station149failures mapping and all
-remaining cleanup stages. Last substantive update~20:06UTC. Nearest milestone
-packaged/server verification; full ETA unknown until remaining contract branches
-mapped. Unrelated governance protocol/material-flow dirty files and untracked
+Next: T7 residual documentation/transitive fixpoint overlaps T2/T6. Station149failures
+trace finds no current NeoForge callers of usable/6consumers; upstream old composition
+ProductionPlanningComposition/FrontierEconomyProcessModule/WorldProcessCatalog.
+Live SecurityOwners creates ProductionStationOwnerState.fresh+PersistentProductionStation.
+Adviser checking complete old composition and useful test transfers. Do not arbitrary
+first-station or delete live geometry/model code. Main conservative lexical closure
+probe build/test-cleanup-20261215/t2-native-closure-candidates.json only candidate hints.
+Last substantive update~20:24UTC. Nearest milestone station/composition decisions;
+full ETA unknown until remaining contract branches mapped. Unrelated governance protocol/material-flow dirty files and untracked
 original audit/depth packages preserved; stage only owned files.
+
+## Latest T2/T3/T10 slice
+
+Source911512406 verified/clean:remove BakerySupplyRecoveryTest3obsolete forecast/admission cases;current parallel ovens now samefacility+distinctcontainers/positions+sharedregistration.128owner executionsPASS (plus10architecture);not all149STATION resolved. No usableProductFix;retain sharedcatalog/codec/mixedguardport untilT5/T6 coherent persisted-format split. Conservative classclosure2893/2894reachable provesclass-SCC cannot safelydecide method reachability.
+
+T3remove17oldmethods in5first-wave classes (FungibleProductionLifecycle,ProductionBodyContinuation,ReferenceProjectionStateSupport,ActorHandCustody,SceneHandContinuity). Detailed per-method coverage inmethods.tsv. Two new PersonalStockRecoveryTest methods/4runs useactual Prepared/Present/Unloaded body events (epoch2 follows real epoch1 retirement),hands+ pocket/foreignUUID/actor/slot/prepared/dead/staleepoch negatives, exactsaved vacancy+onlyselectedaccount release andstock/bodycodecs. ExistingnativeRecipe testaddsforgedproductnegative preservingidentity/lineage.31owner+10architecturePASS,NeoForgeCultivationOwnerContinuation28PASS/1existing PM_OWNER_JOURNAL_TEST_CONFIG-dependentSKIP. RawXML retainedt3-owner-results/t3-cultivation-results.
+
+T10geometry oracle hoists declarations, deduplicates surfaces,cachesexactfootprintsets,mininsteadfullsort;allgeometrysamplesretained. Oldfakeactor mutation failedunknownactor after56.678s;removedunreachableoldactorfragment,keptdamage/repriority/recovery. Focusedmethodrenamed...AndRecoveryPASS41.438s plus10architecturecases;no original comparableperformanceclaim. Oldtestname baselineIDretainedSIMPLIFY. Specialized337declarations trackedseparately(307mainGT/30pilot),207retired130pending;notallhelpermethods. No fullsuitegreen.
+
+Next17first-waveHARVEST casesreviewedread-only:14DELETE withactualownercoverage;2FieldHotObservationAuthority MERGE into currentHOTarrivalmatrix;1HarvestRetiredEffect REWRITE currentdeath-between-prepared-effect-andconsequence chain (also unusedoutcome). FieldEquipment.requirements/requirement LIVE keep. Reviewerfinalmatrix availableinmailbox context. Main next editsCultivationOwnerContinuationTest: existing confirmedArrivalStarts... currentlyCOLDpositive;need HOTbodypublication+ActorStationArrival,missing/stalebody/execution/targetrefusal,noresource/cropcredit. Need realauthority/bodydeath andretainedEFFECT→peerconsequences→CellApplied/ACK→retirement, nodeadworkerresurrection/doubleyield/wear/nextgeneration. Inputrecord25fields,keepprivatehelpersminimal/no newprodports. Current sourceclassfull29executions receiptvalidbeforeupcomingedits. Do notdelete17untilgapscovered.

@@ -16,6 +16,8 @@ The user explicitly discontinued Reference/SourceGraybox and all exclusively sup
 
 ## Verification and remaining work
 
-Current compile and pilotClasses pass without Domain/API. Root architecture/source guards, main/Visuals JAR checks and exact scene-resource provenance pass. Targeted NeoForge21 + Visuals1 pass; selector/runner17 pass. Expanded current Node batch22 pass/1 failure: existing workflow assertion requires the private Xvfb launcher in an unchanged root workflow that does not invoke it. This is recorded for the remaining test review, not hidden or reclassified as green.
+Current compile and pilotClasses pass without Domain/API. Root architecture/source guards, main/Visuals JAR checks and exact scene-resource provenance pass. Targeted NeoForge21 + Visuals1 pass; selector/runner17 pass. Expanded Node batch initially22 pass/1 failure: assertion required a launcher in the delegating root workflow. REWRITE checks actual root delegation and the reusable native workflow launcher, retaining the ban on xvfb-run in both. Corrected batch23/23 pass. No CI behavior or requirement weakened.
 
 Raw receipts are in implementation build/test-cleanup-20261215/t7-*. Source method decisions are in methods.tsv, with MOVE/MERGE_MOVE recorded individually. T7 remains open until recursive artifact absence, documentation/configuration and transitive reinventory, clean commit and same-world server delivery are verified. Remaining stages T2–T6/T8–T10 retain their full scope.
+
+Delivery: source52fc7c81b paired main/Visuals passed pack preflight/install/start verification at1797365093 on unchanged world/DB/namespace. REGISTERED330resident and12security recovered,0failures/conflicts.23recursive artifact JARs contain none of852deleted main types. Subsequent test/build-property-only commit follows separately.

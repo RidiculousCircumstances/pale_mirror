@@ -1,0 +1,3 @@
+class	method	decision	obligation	verification
+PersonalStockRecoveryTest	personalLayoutRequiresItsLiveBodyDeclaredSlotAndCurrentEpoch	REWRITE/MERGE	T3 replaces ActorHandCustodyTest.worldAcceptsOnlyItsNamedActorsDeterministicHandBody; parameterized3personal slots	4personal-case executions PASS;31owner+10architecture total;911512406
+PersonalStockRecoveryTest	savedBodyVacancyReleasesOnlyTheSelectedPersonalAccountAcrossRecovery	REWRITE/MERGE	T3 merges two old hand-release scenarios; named account/body vacancy/recovery	4personal-case executions PASS;31owner+10architecture total;911512406

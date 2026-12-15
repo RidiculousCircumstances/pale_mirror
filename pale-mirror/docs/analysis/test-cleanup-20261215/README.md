@@ -63,3 +63,9 @@ adviser remains eco_independent_review. No retrospective quota of deleted lines.
 T1 edits: shared test-only ProductionProcessFixture(no@Test),both suites independent,
 all30+25declarations unchanged and17other helper consumers migrated. Economic cargo
 assertion now originalstep5/nextstep0,full unload/conservation checks retained. Verified/committeda6aee60a7:JUnit actual discovery30+25=55,14EconomicAllocation+10architecturePASS,allfrontier testconsumerscompile.14prior-method deletions at8b25 accounted separately;5006current src/test declarations plus307embedded/30pilot. No new production change yet. Server delivered8b25 stoppednormally,all dimensions saved;unitinactive/MainPID0. CodebaseMemory refreshed afterT1 edits. New diagnostics build/test-cleanup-20261215.
+
+## Current checkpoint
+
+T7 delivered52fc7c81b paired assets on the same world/database; retirement details in t7-retirement.md. Source test followups425e128d6 and911512406 are recorded separately. 485baseline methods have new source dispositions,14prior deletions,1T1 assertion rewrite,55structure-only updates still awaiting contract review,4465PENDING. Specialized-methods.tsv separately covers307embedded GameTest declarations and30pilot declarations/generator:207retired,130still pending review. These are declarations, not generated actual execution counts. Additional-methods.tsv records newly added current-owner tests. Full T1–T10 is still active.
+
+Current explicit negative/recovery replacements: PersonalStockRecoveryTest2methods/4runs; forged-product guard in existing ProductionStationOwnerTest.31owner+10architecture executionsPASS, cultivation28PASS/1existing configured journalSKIP. Service geometry focused checkPASS41.438s after removing invalid unknown-actor fragment; all declared contacts retained. Remaining HOT-arrival and post-death harvest consequence gaps are next.
