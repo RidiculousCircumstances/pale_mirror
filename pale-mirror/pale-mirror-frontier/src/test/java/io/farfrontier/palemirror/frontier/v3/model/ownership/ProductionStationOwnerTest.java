@@ -971,6 +971,11 @@ class ProductionStationOwnerTest {
         var outputBinding = new PhysicalStackBinding(new SubjectId("binding:previous-output"), outputAccount.id(), outputAddress, 1, FoodCatalog.BREAD, Map.of(previous, 2), Map.of());
         var bound = priorLedger.rebind(input.id(), 1, List.of(binding)).rebind(outputAccount.id(), 1, List.of(outputBinding));
         var effect = new StationStockNative(use, new ResourceStockLayout.Container(f.stock().owner(), (ResourceCustody.Container) input.custody(), f.installed().custody()), List.of(binding, outputBinding));
+        var forgedOutput = new ResourceLot(output.id(), output.economicOwnerId(), "minecraft:cobblestone",
+                output.quantity(), output.provenance(), output.lineage());
+        var forgedUse = new StationStockUse.Recipe(use.producer(), use.station(), use.expected(), use.operation(), forgedOutput);
+        assertThrows(IllegalArgumentException.class, () -> forgedUse.validate(RULES.production(), RULES.workCatalog(), bound),
+                "the same completed operation and lineage cannot authorize another product");
         use.validate(RULES.production(), RULES.workCatalog(), bound);
         assertEquals(Set.of(new FungiblePhysicalObservation.Stack(address, "minecraft:wheat", 3), new FungiblePhysicalObservation.Stack(
                 new PhysicalStackAddress.ContainerSlot(new InventoryCustody.ContainerSlot(f.station().station().containerId(), 1)), FoodCatalog.BREAD, 3)), Set.copyOf(effect.after()));

@@ -1403,6 +1403,13 @@ class OwnedProductionDemandTest {
         var food = new HouseholdFoodDemand.Demand(100, 100, 300, 300, SupplyReservePlanner.Rate.ZERO, 0);
         var first = station("a_oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
         var second = station("z_oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var spec = second.station();
+        var adjacent = new ProductionStationSpec(spec.id(), first.station().facilityId(), spec.containerId(),
+                spec.equipmentType(), spec.capability(), spec.workplaceId(), spec.workerStation().offset(4, 0, 0),
+                spec.socketSurface().offset(4, 0, 0), spec.facing(), spec.inputSlots(), spec.outputSlot(),
+                spec.fuelSlot(), spec.maintenanceSlot());
+        var registration = ((ProductionOutputAuthority.Independent) first.machine().outputAuthority()).world();
+        second = ProductionStationOwnerState.fresh(registration, HOME, adjacent);
         first = first.prepared(new StationSupplyOrder(first.owner(), 1, recipe.id(), 1, Map.of("minecraft:wheat", 3), Optional.empty(), new SubjectId("lot:first"))).apply(first);
         second = second.prepared(new StationSupplyOrder(second.owner(), 1, recipe.id(), 1, Map.of("minecraft:wheat", 3), Optional.empty(), new SubjectId("lot:second"))).apply(second);
         var f = batchStock(Map.of("minecraft:wheat", 129));

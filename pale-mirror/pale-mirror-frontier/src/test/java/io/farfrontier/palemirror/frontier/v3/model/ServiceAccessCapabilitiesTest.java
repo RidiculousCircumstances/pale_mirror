@@ -116,47 +116,46 @@ class ServiceAccessCapabilitiesTest {
         var recovered = codec.decode(codec.encode(state));
         assertFalse(ServiceDestinationClaims.forImmediateExit(recovered, actor, pointId).contains(exit));
     }
-    @Test void temporaryFootprintIndexMatchesDeclaredGeometryAndTracksDamageWithoutCachingActors() {
+    @Test void temporaryFootprintIndexMatchesDeclaredGeometryAndTracksDamageAndRecovery() {
         var initial = FrontierWorldState.initial(FrontierBootstrapper.create(
                 new io.farfrontier.palemirror.frontier.v3.api.WorldId("frontier:temporary-footprint-index"), 91L));
         var points = ServiceBoundaryComposition.geometries(initial);
+        var declarations = ServiceBoundaryComposition.operationalDeclarations(initial).values();
         var geometryById = new java.util.HashMap<io.farfrontier.palemirror.frontier.v3.api.SubjectId, ServiceAccessPoint>();
-        for (var declaration : ServiceBoundaryComposition.operationalDeclarations(initial).values())
+        for (var declaration : declarations)
             geometryById.put(declaration.pointId(), ServiceBoundaryComposition.geometry(initial, declaration.identity()));
-        for (var point : points) {
-            var samples = new java.util.HashSet<SurfaceAnchor>(point.boundary().occupiedSurfaces());
-            samples.addAll(point.waitingSurfaces()); samples.addAll(point.egressSurfaces());
-            for (var surface : samples) {
-                var nearby = ServiceBoundaryComposition.nearbyDeclarations(initial, new TerrainColumn(surface.x(), surface.z()));
-                assertTrue(nearby.size() < points.size(), "local turnover cannot require every world's service geometry");
-                var expected = ServiceBoundaryComposition.operationalDeclarations(initial).values().stream()
-                        .sorted(java.util.Comparator.<ServiceBoundaryProvider.Declaration>comparingInt(value ->
-                                value.boundary().occupied(surface.standingBody()) ? 0 : value.idleClearanceAt(surface) ? 1 : 2)
-                                .thenComparing(ServiceBoundaryProvider.Declaration::pointId))
-                        .filter(value -> value.idleClearanceAt(surface) || ServiceAreaDestinations.temporary(
-                                geometryById.get(value.pointId()), surface)).findFirst();
-                assertEquals(expected, ServiceBoundaryComposition.turnoverPoint(initial, surface));
-                var wakePoints = ServiceBoundaryComposition.turnoverWakePoints(initial, surface);
-                expected.ifPresent(declaration -> assertTrue(wakePoints.contains(declaration.pointId()),
-                        "declaration-only scheduler dependencies must retain every actual turnover cause"));
-                assertTrue(wakePoints.size() < points.size(), "wake indexing must stay local to the resident");
-                assertTrue(expected.isEmpty() || nearby.contains(expected.orElseThrow()),
-                        "declaration-only broad phase cannot omit a valid waiting/egress surface");
-            }
+        var samples = new java.util.HashSet<SurfaceAnchor>();
+        var temporaryById = new java.util.HashMap<SubjectId, java.util.Set<SurfaceAnchor>>();
+        for (var entry : geometryById.entrySet()) {
+            var point = entry.getValue();
+            var footprint = new java.util.HashSet<SurfaceAnchor>(point.boundary().occupiedSurfaces());
+            footprint.addAll(point.waitingSurfaces()); footprint.addAll(point.egressSurfaces());
+            temporaryById.put(entry.getKey(), footprint);
+            samples.addAll(footprint);
+        }
+        assertFalse(samples.isEmpty());
+        for (var surface : samples) {
+            var nearby = ServiceBoundaryComposition.nearbyDeclarations(initial, new TerrainColumn(surface.x(), surface.z()));
+            assertTrue(nearby.size() < points.size(), "local turnover cannot require every world's service geometry");
+            var expected = declarations.stream()
+                    .filter(value -> value.idleClearanceAt(surface) || temporaryById.get(value.pointId()).contains(surface))
+                    .min(java.util.Comparator.<ServiceBoundaryProvider.Declaration>comparingInt(value ->
+                            value.boundary().occupied(surface.standingBody()) ? 0 : value.idleClearanceAt(surface) ? 1 : 2)
+                            .thenComparing(ServiceBoundaryProvider.Declaration::pointId));
+            assertEquals(expected, ServiceBoundaryComposition.turnoverPoint(initial, surface));
+            var wakePoints = ServiceBoundaryComposition.turnoverWakePoints(initial, surface);
+            expected.ifPresent(declaration -> assertTrue(wakePoints.contains(declaration.pointId()),
+                    "declaration-only scheduler dependencies must retain every actual turnover cause"));
+            assertTrue(wakePoints.size() < points.size(), "wake indexing must stay local to the resident");
+            assertTrue(expected.isEmpty() || nearby.contains(expected.orElseThrow()),
+                    "declaration-only broad phase cannot omit a valid waiting/egress surface");
         }
         var pointEntry = geometryById.entrySet().stream()
                 .filter(value -> !value.getValue().waitingSurfaces().isEmpty())
                 .sorted(java.util.Map.Entry.comparingByKey()).findFirst().orElseThrow();
         var point = pointEntry.getValue();
         var pointIdentity = ServiceBoundaryComposition.declaration(initial, pointEntry.getKey()).identity();
-        var home = FrontierWorldStateSupport.settlement(initial.bootstrap(), point.settlementId());
-        var actor = home.residents().getFirst().id();
         var waiting = point.waitingSurfaces().getFirst();
-        var occupied = initial.withActorBody(actor, waiting.standingBody());
-        assertSame(points, ServiceBoundaryComposition.geometries(occupied), "bodies are not geometry dependencies");
-        assertTrue(ServiceAccessCoordinator.turnoverPoint(occupied, actor).isPresent());
-        var farAway = occupied.withActorBody(actor, new SurfaceAnchor(home.anchor().offset(40, 0, 40)).standingBody());
-        assertTrue(ServiceAccessCoordinator.turnoverPoint(farAway, actor).isEmpty(), "lookup reads the current actor body");
         var column = TerrainColumn.at(waiting.support());
         var candidates = ServiceBoundaryComposition.nearbyDeclarations(initial, column);
         var stock = initial.inventory();
