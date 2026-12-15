@@ -69,16 +69,20 @@ final class FrontierV3ServerDiagnostic {
                 queue.add("connectivity", JSON.toJsonTree(java.util.Map.of("state", "OMITTED_BYTE_LIMIT")));
                 result = head + ",\"status\":\"ok\",\"scope\":\"resident_navigation_queue\",\"queue\":" + queue + "}";
             }
+        } else if (view.equals("stock_observation")) {
+            var value = com.google.gson.JsonParser.parseString(head + "}").getAsJsonObject();
+            host.stockObservationDiagnostic(new SubjectId(id)).forEach((key, row) -> value.add(key, JSON.toJsonTree(row)));
+            result = JSON.toJson(value);
         } else if (view.equals("trade") || view.equals("production_model")) {
             var owners = host.diagnosticOwners().orElse(null);
             if (owners == null) result = head + ",\"status\":\"pending\"}";
             else {
                 var facts = view.equals("production_model")
-                        ? FrontierV3OwnedTrade.productionModel(owners, new SubjectId(id), host.diagnosticRules(), host.residents().values().stream()
+                        ? FrontierV3TradeDiagnostic.productionModel(owners, new SubjectId(id), host.diagnosticRules(), host.residents().values().stream()
                                 .flatMap(person -> person.authorityView().stream()).map(value -> value.state())
                                 .filter(ResidentAuthorityState::alive).flatMap(value -> value.profile().stream())
                                 .filter(person -> person.settlementId().equals(new SubjectId(id))).toList())
-                        : FrontierV3OwnedTrade.diagnostic(owners, new SubjectId(id), level.getGameTime(), host.diagnosticRules());
+                        : FrontierV3TradeDiagnostic.diagnostic(owners, new SubjectId(id), level.getGameTime(), host.diagnosticRules());
                 var value = com.google.gson.JsonParser.parseString(head + "}").getAsJsonObject(); facts.entrySet().forEach(entry -> value.add(entry.getKey(), entry.getValue()));
                 result = view.equals("trade") ? encodeTrade(value) : JSON.toJson(value);
             }

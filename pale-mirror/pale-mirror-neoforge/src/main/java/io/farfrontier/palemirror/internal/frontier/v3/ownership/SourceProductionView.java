@@ -79,7 +79,11 @@ public final class SourceProductionView {
                 }
             }
         }
-        remaining.ifPresent(value -> facts.put("remainingOutputItems", value)); facts.put("status", state.name());
+        remaining.ifPresent(value -> facts.put("remainingOutputItems", value));
+        facts.put("remainingOutputItemsKnown", remaining.isPresent());
+        facts.put("remainingOutputItemsOrigin", "PRODUCER_PROGRESS_AGAINST_SELECTED_REQUEST");
+        facts.put("remainingOutputItemsUnit", "ITEMS");
+        facts.put("status", state.name());
         return new Observation(state, remaining, facts);
     }
     private static void performance(Map<String, Object> facts, List<SourceWorkPerformance> observations, Collection<ResidentProfile> workers) {

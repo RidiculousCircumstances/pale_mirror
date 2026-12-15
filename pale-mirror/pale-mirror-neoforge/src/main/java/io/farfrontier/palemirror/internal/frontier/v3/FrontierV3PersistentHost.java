@@ -312,6 +312,9 @@ final class FrontierV3PersistentHost implements AutoCloseable {
         if (environment != null) environment.geographicTravel().ifPresent(value -> result.put("geographicTravel", value.diagnostic()));
         return Map.copyOf(result);
     }
+    Map<String, Object> stockObservationDiagnostic(SubjectId home) {
+        return stockObservation == null ? Map.of("status", "PENDING_STOCK_OBSERVER") : stockObservation.diagnostic(home);
+    }
     void signalNativeReady() { nativeReady.signal(); }
     void blockChanged(net.minecraft.core.BlockPos position) {
         if (content != null && environment != null) { content.changed(environment, position); nativeReady.signal(); }

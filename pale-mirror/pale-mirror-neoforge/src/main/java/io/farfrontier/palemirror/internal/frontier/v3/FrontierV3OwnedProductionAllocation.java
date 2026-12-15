@@ -1002,6 +1002,7 @@ final class FrontierV3OwnedProductionAllocation {
                 Map.entry("generation", home.choice.programme().generation()), Map.entry("expiresAt", home.choice.programme().expiresAt()),
                 Map.entry("processes", home.choice.advice().demand().chain()), Map.entry("limits", home.choice.programme().limits()),
                 Map.entry("charges", home.choice.programme().charges()), Map.entry("remaining", home.choice.programme().remaining()),
+                Map.entry("remainingOrigin", "ACCEPTED_PROGRAMME_LIMITS_MINUS_CHARGES"), Map.entry("remainingUnit", "PROCESS_BATCHES"),
                 Map.entry("checkpoint", home.choice.advice().checkpoint().name()), Map.entry("pendingAssessments", home.choice.advice().demand().pendingAssessments()),
                 Map.entry("unreadyProcesses", home.unreadyProcesses),
                 Map.entry("unbackedProcesses", unsupported(home.unreadyProcesses, home.materialContinuation, home.projectedAtTick)), Map.entry("projectedAtTick", home.projectedAtTick));

@@ -20,10 +20,64 @@ import org.apache.pekko.actor.typed.javadsl.AskPattern;
 /** Read-only native evidence, with at most one outstanding observation per stock owner.
  * Does not project stock, repair player edits or join an I/O future on the server thread. */
 final class FrontierV3OwnedResourceObservation {
-    private enum Problem { OWNER_UNAVAILABLE, SOURCE_UNAVAILABLE, BODY_UNAVAILABLE, FOREIGN_STACK, STOCK_MISMATCH, OBSERVATION_REFUSED, OBSERVATION_FAILED }
+    enum Reason { OWNER_UNAVAILABLE, SOURCE_UNAVAILABLE, BODY_UNAVAILABLE, FOREIGN_STACK, STOCK_MISMATCH, OBSERVATION_REFUSED, OBSERVATION_FAILED }
+    enum Problem {
+        OWNER_UNAVAILABLE(Reason.OWNER_UNAVAILABLE),
+        SOURCE_NOT_READY(Reason.SOURCE_UNAVAILABLE), SOURCE_NOT_DECLARED(Reason.SOURCE_UNAVAILABLE),
+        PHYSICAL_SOURCE_UNAVAILABLE(Reason.SOURCE_UNAVAILABLE), UNSUPPORTED_CUSTODY(Reason.SOURCE_UNAVAILABLE),
+        BODY_OWNER_UNAVAILABLE(Reason.BODY_UNAVAILABLE), BODY_ENTITY_UNAVAILABLE(Reason.BODY_UNAVAILABLE),
+        BODY_NOT_RECOGNIZED(Reason.BODY_UNAVAILABLE), ACTOR_PRESENTATION_MISSING(Reason.BODY_UNAVAILABLE),
+        BODY_BINDING_MISSING(Reason.BODY_UNAVAILABLE), BODY_NOT_RUNNING(Reason.BODY_UNAVAILABLE),
+        COLD_AUTHORITY(Reason.BODY_UNAVAILABLE), SLOT_UNSUPPORTED(Reason.BODY_UNAVAILABLE),
+        FOREIGN_STACK(Reason.FOREIGN_STACK), STOCK_MISMATCH(Reason.STOCK_MISMATCH),
+        OBSERVATION_REFUSED(Reason.OBSERVATION_REFUSED), OBSERVATION_FAILED(Reason.OBSERVATION_FAILED);
+        final Reason reason;
+        Problem(Reason reason) { this.reason = reason; }
+    }
+    /** Bounded diagnostic retention only; never a source of admission or owner state. */
+    static final class Waits {
+        private final int limit;
+        private final LinkedHashMap<SubjectId, Problem> active = new LinkedHashMap<>();
+        private long recovered, retired, evicted;
+        Waits(int limit) {
+            if (limit < 1) throw new IllegalArgumentException("positive diagnostic retention required");
+            this.limit = limit;
+        }
+        record Change(boolean changed, Optional<SubjectId> evicted) { }
+        Change problem(SubjectId account, Problem problem) {
+            var prior = active.put(account, problem);
+            SubjectId lost = null;
+            if (active.size() > limit) { lost = active.keySet().iterator().next(); active.remove(lost); evicted++; }
+            return new Change(prior != problem, Optional.ofNullable(lost));
+        }
+        boolean healthy(SubjectId account) {
+            if (active.remove(account) == null) return false;
+            recovered++; return true;
+        }
+        boolean retired(SubjectId account) {
+            if (active.remove(account) == null) return false;
+            retired++; return true;
+        }
+        Optional<SubjectId> retireOne(Set<SubjectId> accounts, SubjectId owner) {
+            if (active.isEmpty()) return Optional.empty();
+            var first = active.entrySet().iterator().next();
+            var account = first.getKey(); var problem = first.getValue();
+            if (!account.equals(owner) && !accounts.contains(account)) {
+                retired(account); return Optional.of(account);
+            }
+            // Rotate one retained label per existing observation turn, without scanning accounts.
+            active.remove(account); active.put(account, problem); return Optional.empty();
+        }
+        Map<String, Object> diagnostic() {
+            return Map.of("status", "ok", "active", active.size(), "recovered", recovered, "retired", retired,
+                    "evictedOutcomeUnknown", evicted, "waitsTruncated", active.size() > 32,
+                    "waits", active.entrySet().stream().limit(32).map(entry -> Map.of(
+                            "account", entry.getKey().value(), "reason", entry.getValue().reason.name(), "detail", entry.getValue().name())).toList());
+        }
+    }
     private static final class Channel {
         final FrontierV3SecurityOwners.ResourceHandle handle;
-        final LinkedHashMap<SubjectId,Problem> problems=new LinkedHashMap<>();
+        final Waits waits=new Waits(FungibleResourceLedger.MAX_ACCOUNTS);
         int cursor;
         CompletableFuture<PersistentResourceStock.Receipt> pending;
         SubjectId pendingAccount;
@@ -58,14 +112,23 @@ final class FrontierV3OwnedResourceObservation {
                 else if(channel.pending.join().status()!=PersistentResourceStock.Status.CURRENT) {
                     channel.refused.put(account,new Refusal(channel.pending.join().state().revision(),channel.pendingLayout));
                     if(channel.refused.size()>FungibleResourceLedger.MAX_ACCOUNTS)channel.refused.remove(channel.refused.keySet().iterator().next());
-                    problem(channel,account,Problem.OBSERVATION_REFUSED);
+                    if (!channel.pending.join().state().resources().accounts().containsKey(account)) retired(channel, account);
+                    else problem(channel,account,Problem.OBSERVATION_REFUSED);
                 }
-                else healthy(channel,account);
+                else {
+                    channel.refused.remove(account); // Preserve the original CURRENT suppression-cache update.
+                    if (!channel.pending.join().state().resources().accounts().containsKey(account)) retired(channel, account);
+                    else recovered(channel,account);
+                }
                 channel.pending=null;channel.pendingAccount=null;channel.pendingLayout=null;
             }
             if(channel.handle.failed()) { problem(channel,channel.handle.owner.subject(),Problem.OWNER_UNAVAILABLE);continue; }
             var read=channel.handle.read().orElse(null);
-            if(read==null || read.accounts().isEmpty())continue;
+            if(read==null)continue;
+            recovered(channel, channel.handle.owner.subject());
+            channel.waits.retireOne(read.state().resources().accounts().keySet(), channel.handle.owner.subject())
+                    .ifPresent(account -> logRetired(channel, account));
+            if(read.accounts().isEmpty())continue;
             var account=read.accounts().get(Math.floorMod(channel.cursor++,read.accounts().size()));
             var stock=read.state();
             // An unresolved physical effect owns its full footprint. Its own
@@ -94,13 +157,13 @@ final class FrontierV3OwnedResourceObservation {
             case ResourceCustody.Container container -> {
                 if (owners.attachedContainer(container.containerId()).isPresent())
                     yield FrontierV3OwnedAttachedStock.observe(level, owners, people, account, before);
-                if (!sourceReady.test(container.containerId())) { problem(channel,account.id(),Problem.SOURCE_UNAVAILABLE); yield null; }
+                if (!sourceReady.test(container.containerId())) { problem(channel,account.id(),Problem.SOURCE_NOT_READY); yield null; }
                 var declared=channel.handle.sources.get(container.containerId());
-                if(declared==null) {problem(channel,account.id(),Problem.SOURCE_UNAVAILABLE);yield null;}
+                if(declared==null) {problem(channel,account.id(),Problem.SOURCE_NOT_DECLARED);yield null;}
                 var p=declared.surface().position();var pos=new BlockPos(p.x(),p.y(),p.z());
                 var physical=FrontierV3FixedContainerProviders.inspect(level,pos,declared.container())
                         .filter(FrontierV3PhysicalContainer::declared).orElse(null);
-                if(physical==null) {problem(channel,account.id(),Problem.SOURCE_UNAVAILABLE);yield null;}
+                if(physical==null) {problem(channel,account.id(),Problem.PHYSICAL_SOURCE_UNAVAILABLE);yield null;}
                 var stacks=new ArrayList<FungiblePhysicalObservation.Stack>();boolean valid=true;
                 for(int slot:declared.container().compartmentLayout().slots(container.section())) {
                     var actual=physical.inventory().getItem(slot);if(actual.isEmpty())continue;
@@ -119,35 +182,52 @@ final class FrontierV3OwnedResourceObservation {
                 var person=people.get(actor.actorId());
                 var current=person==null || person.failed()?null:person.bodyView().map(value->value.state()).orElse(null);
                 var entity=level.getEntity(ActorBodyId.entityId(channel.handle.owner.world(),actor.actorId()));
-                if(current==null || !(entity instanceof Mob body) || !FrontierV3ActorBodyRecognition.recorded(level,current.body(),body)
-                        || account.actorPresentation().isEmpty()) {problem(channel,account.id(),Problem.BODY_UNAVAILABLE);yield null;}
+                if(current==null) {problem(channel,account.id(),Problem.BODY_OWNER_UNAVAILABLE);yield null;}
+                if(!(entity instanceof Mob body)) {problem(channel,account.id(),Problem.BODY_ENTITY_UNAVAILABLE);yield null;}
+                if(!FrontierV3ActorBodyRecognition.recorded(level,current.body(),body)) {problem(channel,account.id(),Problem.BODY_NOT_RECOGNIZED);yield null;}
+                if(account.actorPresentation().isEmpty()) {problem(channel,account.id(),Problem.ACTOR_PRESENTATION_MISSING);yield null;}
                 var binding=current.body().recovery().current().get(ActorBodyId.recoveryBindingId(actor.actorId()));
-                if(binding==null || binding.phase()!=FencedRecoveryPhase.RUNNING || current.travel().filter(value->value.coldAuthority().isPresent()).isPresent()) {
-                    problem(channel,account.id(),Problem.BODY_UNAVAILABLE);yield null;
+                if(binding==null) {problem(channel,account.id(),Problem.BODY_BINDING_MISSING);yield null;}
+                if(binding.phase()!=FencedRecoveryPhase.RUNNING) {problem(channel,account.id(),Problem.BODY_NOT_RUNNING);yield null;}
+                if(current.travel().filter(value->value.coldAuthority().isPresent()).isPresent()) {
+                    problem(channel,account.id(),Problem.COLD_AUTHORITY);yield null;
                 }
                 var slot=account.actorPresentation().orElseThrow();
-                if(!FrontierV3ActorResourceSlots.supportedSlots(body).contains(slot)) {problem(channel,account.id(),Problem.BODY_UNAVAILABLE);yield null;}
+                if(!FrontierV3ActorResourceSlots.supportedSlots(body).contains(slot)) {problem(channel,account.id(),Problem.SLOT_UNSUPPORTED);yield null;}
                 var actual=FrontierV3ActorResourceSlots.get(body,slot);
                 if(!plain(actual)) {problem(channel,account.id(),Problem.FOREIGN_STACK);yield null;}
                 yield new ResourceStockLayout(account,before,new ResourceStockLayout.Actor(new ActorBodyId(actor.actorId(),binding.authorityEpoch()),current),
                         actual.isEmpty()?List.of():List.of(stack(FrontierV3ActorResourceSlots.address(actor.actorId(),body,slot),actual)));
             }
-            default -> {problem(channel,account.id(),Problem.SOURCE_UNAVAILABLE);yield null;}
+            default -> {problem(channel,account.id(),Problem.UNSUPPORTED_CUSTODY);yield null;}
         };
     }
     private static boolean plain(ItemStack stack){return stack.isEmpty() || ItemStack.isSameItemSameComponents(stack,new ItemStack(stack.getItem(),stack.getCount()));}
     private static FungiblePhysicalObservation.Stack stack(PhysicalStackAddress address,ItemStack actual) {
         return new FungiblePhysicalObservation.Stack(address,BuiltInRegistries.ITEM.getKey(actual.getItem()).toString(),actual.getCount());
     }
+    Map<String, Object> diagnostic(SubjectId home) {
+        return channels.stream().filter(channel -> channel.handle.owner.subject().equals(home)).findFirst()
+                .map(channel -> channel.waits.diagnostic()).orElse(Map.of("status", "PENDING_STOCK_OWNER"));
+    }
     private static void healthy(Channel channel,SubjectId account) {
         channel.refused.remove(account);
-        if(channel.problems.remove(account)!=null)PaleMirrorMod.LOGGER.info("PMV3_OWNED_STOCK_OBSERVATION_RECOVERED owner={} account={}",channel.handle.owner,account);
+        recovered(channel, account);
+    }
+    private static void recovered(Channel channel, SubjectId account) {
+        if(channel.waits.healthy(account))PaleMirrorMod.LOGGER.info("PMV3_OWNED_STOCK_OBSERVATION_RECOVERED owner={} account={}",channel.handle.owner,account);
+    }
+    private static void retired(Channel channel, SubjectId account) {
+        if (channel.waits.retired(account)) logRetired(channel, account);
+    }
+    private static void logRetired(Channel channel, SubjectId account) {
+        PaleMirrorMod.LOGGER.info("PMV3_OWNED_STOCK_OBSERVATION_RETIRED owner={} account={} outcome=ACCOUNT_REMOVED",channel.handle.owner,account);
     }
     private static void problem(Channel channel,SubjectId account,Problem problem) {
-        var prior=channel.problems.put(account,problem);
-        // Diagnostic retention is bounded independently of accounts that may be
-        // emptied and removed; these labels never authorize a canonical change.
-        if(channel.problems.size()>FungibleResourceLedger.MAX_ACCOUNTS)channel.problems.remove(channel.problems.keySet().iterator().next());
-        if(prior!=problem)PaleMirrorMod.LOGGER.warn("PMV3_OWNED_STOCK_OBSERVATION_WAIT owner={} account={} reason={}",channel.handle.owner,account,problem);
+        var change = channel.waits.problem(account,problem);
+        change.evicted().ifPresent(lost -> PaleMirrorMod.LOGGER.info(
+                "PMV3_OWNED_STOCK_OBSERVATION_EVICTED owner={} account={} outcome=UNKNOWN",channel.handle.owner,lost));
+        if(change.changed())PaleMirrorMod.LOGGER.warn("PMV3_OWNED_STOCK_OBSERVATION_WAIT owner={} account={} reason={} detail={}",
+                channel.handle.owner,account,problem.reason,problem);
     }
 }
