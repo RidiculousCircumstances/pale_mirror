@@ -1,0 +1,15 @@
+metric	baseline_152fdf38e	final_8b25aeb67	delta	scope
+production_java_files	4522	4440	-82	Original unchanged Scan.java/audit.py; main source includes Visuals, artifact membership is hosted main JAR only
+production_java_lines	415490	410340	-5150	Original unchanged Scan.java/audit.py; main source includes Visuals, artifact membership is hosted main JAR only
+main_artifact_matched_java_files	4406	4324	-82	Original unchanged Scan.java/audit.py; main source includes Visuals, artifact membership is hosted main JAR only
+main_artifact_classes_including_nested	9513	9351	-162	Original unchanged Scan.java/audit.py; main source includes Visuals, artifact membership is hosted main JAR only
+ast_branch_score	105185	104064	-1121	Original unchanged Scan.java/audit.py; main source includes Visuals, artifact membership is hosted main JAR only
+duplicate_AST_body_groups	96	82	-14	Original unchanged Scan.java/audit.py; main source includes Visuals, artifact membership is hosted main JAR only
+duplicate_AST_body_declarations	251	219	-32	Original unchanged Scan.java/audit.py; main source includes Visuals, artifact membership is hosted main JAR only
+private_no_direct_methodref_candidates	110	77	-33	Original unchanged Scan.java/audit.py; main source includes Visuals, artifact membership is hosted main JAR only
+zero_inbound_artifact_file_candidates	209	139	-70	Original unchanged Scan.java/audit.py; main source includes Visuals, artifact membership is hosted main JAR only
+source_dependency_edges	58536	57833	-703	Original unchanged Scan.java/audit.py; main source includes Visuals, artifact membership is hosted main JAR only
+largest_SCC_files	1856	1859	3	Original unchanged Scan.java/audit.py; main source includes Visuals, artifact membership is hosted main JAR only
+second_SCC_files	422	424	2	Original unchanged Scan.java/audit.py; main source includes Visuals, artifact membership is hosted main JAR only
+third_SCC_files	217	217	0	Original unchanged Scan.java/audit.py; main source includes Visuals, artifact membership is hosted main JAR only
+max_condensation_DAG_depth	23	23	0	Original unchanged Scan.java/audit.py; main source includes Visuals, artifact membership is hosted main JAR only

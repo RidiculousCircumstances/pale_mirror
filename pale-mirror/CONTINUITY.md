@@ -4,109 +4,93 @@ Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114
 
 ## Authority and assignment
 
-User authorized all59architecture cards/471findings and related discoveries,
-research→implementation and delivery without repeated approvals. No push.
-Economy-development Goal1797168277 paused except audit work. Latest explicit
-assignment: whole stage8 TEST-01/02/03/04,DOC-01,TOOL-01,FLOW-01 plus TEST-07,
-now completed and delivered. No claim that the entire audit is finished.
-Governance here is canonical;source entry files redirect. Preserve source,
-governance and pack histories/unrelatedWIP. SSH requires approved patch;none used.
-Main implements;only authorized read-only adviser/root/eco_independent_review.
-Originalmatrix/queue/overlap152fdf38e unchanged. Append progress dispositions in
-`docs/analysis/architecture-audit-152fdf38e/handoff/progress.tsv`.
+Canonical governance is this checkout. Read AGENTS.md and execution protocol;
+source entry files redirect. Main implements; only authorized adviser is read-only
+/root/eco_independent_review (progress-reviewer GPT6.1-Sol/high). No push.
+Preserve independent source, governance and pack histories and unrelated WIP.
+SSH source mutations require approved patch; no SSH used. Economy-development
+Goal1797168277 remains paused except relevant audit work. No active goals-tool goal
+at final original-audit check; user explicitly requests creating next goal.
 
-## Latest result — stage8
+Original architecture audit152fdf38e execution is complete at8b25aeb67 with explicit
+limits below. User has now assigned a separate complete test cleanup T1–T10, after
+this closure, and explicitly revised T7 to full Reference/SourceGraybox retirement.
+Proceed immediately without another approval, do not restart audits or undo work.
+Do not delete real worlds, user data or backups under the new retirement assignment.
 
-Clean detached80ddd8548172c8d7efcd23a4fbd330642a89b051 from70b70d6f6.
-Pack unchanged3628f01. Report `handoff/wave8-maintenance-20261215.md` underaudit.
-44types:40unused policies/adapters/diagnostics deleted,2pure reference helpers
-movedtest,AdvisoryStatusDTO movedexistingtestFixtures,1realpilothelper retained.
-Currentowners/nativePass/PhysicalTransitionBudget/OperationLedger unchanged.
-Mixed movement/codec/missing-field/semantic-tag/idle/recovery negatives retained.
-27actualaddonmods/79withnestedJAR0refs to44types;additional changedpublicinfirmary
-recorddescriptor also0refs. All43removed/moved types absent from22nestedJAR
-artifact tree. Source main/test/testFixtures/pilot compilePASS.
+## Delivered original-audit result
 
-TEST01 79reflection sites retainedbyguarded invariant (noequal cheapexternal seam,
-no productionAPI expansion),43Neo baselinePASS. TEST02 onReady semaphore and
-ReferenceQueue replace sleeps,realasync/GC/bounds preserved,5casesPASS. Twoold
-cachecounterassertions nowexistingbuildsStarted rather thanvalidationreadcount.
-TEST04 one3wayreferencefixturemerged;10groupsretained with distincttypes/packages/
-independentrecoveryassertions orno demonstratedbenefit. TOOL162+FLOW16entries
-classified;CLI/discovery/vendor/history retained,not deleted bynamerefcounts.
-Canonicalgate-matrix routes updated;historicaldocstatus/retirednames corrected.
+Source clean detached8b25aeb67feb0a3bd21bac4dd4a3285c91f738cd; pack tracked clean
+3628f01, untracked .f0v-baseline preserved. Final cleanup removed15 orphan types,
+unused Graybox StructuralInput/memo/ThreadLocalguard/overlay helpers, retaining
+actual geometry/readability consumers.28files,+15/−1230lines.79recursive addonJARs
+checked;58removed/moved stage8+final types absent across23paired artifactJARs.
+No new unclassified lexical orphan candidates in checked hosted-main artifact scope.
 
-TEST07 all11oldfailures decided:5activechecks repaired inclactualinfirmarygrade
-loss,6unreachable/unusedpositives retired;2vacuous+1oldsocketgreen retired.
-10currentgrayboxcasesPASS. Infirmary retains fullimmutable authoredapproach,not
-reconstructedmiddleheight;flatfactory unchanged. Freightlegacyendpointinvalid
-forauthoredstorage;actualsource/profile/arrival/journey checks retained.
-Additional oldcompany2lotfixture unreachable;obligation transferred tocurrent
-ProductionStationOwner nativeRecipe (twoinputlots,exact2+1consumption/remainder3,
-lineage,preimage,codec/application/ack/refusal). PASS. Stationreplacement nowexact
-machineID,notwrongsole-machine premise;negatives/recovery retained,PASS.
+Original audit catalog docs/analysis/architecture-audit-152fdf38e remains unchanged.
+Execution handoff: final-report-20261215.md, final-findings.tsv(471unique IDs),
+final-tasks.tsv(59original cards), final-metrics.tsv, final-orphan-dispositions.tsv,
+progress.tsv. Five additional cards OPS01/TEST05/TEST06/TEST07/DEL03 recorded.
+Current residual columns refreshed; historical risk strings separately preserved.
+Original retained Reference support is superseded by the user's next T7 decision.
 
-## Verification and limitations
+Comparable reinventory: main files4522→4440,LOC415490→410340, hosted-main bytecode
+classes9513→9351,ASTclonegroups96→82,edges58536→57833,branchscore105185→104064.
+Private candidates110→77:30exact original descriptors removed,3NBT codecs now used.
+SCC1856→1859/422→424/217same,DAGdepth23same: no global decoupling claim.
+Cumulative Git Java net−7097lines/97files (main−5150/82,test−1957/16,
+testFixtures+10lines/1file); --no-renames includes actual source moves.
 
-477PASS/1configuredSKIP,478unique selectedcases across deduplicatedvalidslices;
-notonefullsuite run. Initialreference222PASS reusedwhereunchanged;targetedrepairs
-rechecked. CultivationSurface11PASS;CultivationOwnerContinuation28PASS/1SKIP.
-Skipped consumerRepliesDoNotReleaseTheFieldBeforeBothDirectoryPublications needs
-PM_OWNER_JOURNAL_TEST_CONFIG. Operationledger/checkpoint/currentstock/native
-boundaries checked;no nativevisual/fullproduct/performance acceptance claim.
-Architecturedebt ratchet35→23,oldroute allowance consolidatedwithsource;
-19unit/negativecases+actualvalidatorPASS. Rootguardrails stillred on preexisting
-250-column andlarge-file limits. No ceilingsincreased/cosmeticownersplit.
-NativeRust unavailable;verifiedkernelreusedSHA256
-c3b8d3d1bde78133bdd7d05a80cd06c626f82ecaaa004df302b4157205995928.
-MainJAR/verifyPackagedJar andVisualsJAR/verifyVisualsJarPASS;Visualsbytesunchanged.
+Final checks101PASS/16FAIL, not fullsuite. Baseline compiler/test comparison31cases
+reproduced exact16failures/messages,0differences. OldReadability population/Hive/
+maintenance-board and HiveMobilization scout fixtures invalid. No disabling or
+restored old composition. Stage8 valid477PASS/1configured journalSKIP evidence
+retained. All11oldGrayboxfailures adjudicated TEST07. Main/Visuals packaging,
+actual architecture debt ratchet PASS. Rust unavailable; unchanged native kernel
+SHA256c3b8d3d1bde78133bdd7d05a80cd06c626f82ecaaa004df302b4157205995928 reused.
+Root250-column/largefile guardrails still fail; ceilings not raised. Host-global
+OOM risk OPS01 remains; stop exact server before heavy checks/index, single worker.
+No fullsuite/nativephysicalgameplay/performance acceptance claim.
 
-95changedfiles inclrenames. MainJava16added/2835deleted,net−2819;
-test328/1703,net−1375;testFixtures+10;totalnet−4184. Main43filesremoved
-(40deletedtypes+3moves),tests18removed/4added,testFixtures1added;net56fewerJava
-files. Oldsceneexecutorfilename renamed;twoactualmovementcases remain.
-Figuresincludecomments/blanklines;not a line-counttarget orfull reinventory.
+## Current live delivery
 
-## Live delivery
+Runtime /home/rd/far-frontier-server;unit far-frontier-v3-live.service;normal clean
+resume same world natural-causal-handoff-seed140-20261214 and PostgreSQL
+pm_main_causal_handoff_20261214 (probe/container pm-persistent-owner-combined-20261112).
+WorldInstance3b6f6706-4880-47a0-be14-44ab30f5b3d1;process297d6cbd-dce6-4c0e-b21e-0505eaa1af67.
+Fresh start1797358946,wrapper3111804,actualJava3111830,Java22exe/CWD verified,port25565.
+At tick74088 REGISTERED,330residents recovered/0failed,12security recovered/0failed,
+0source/body conflicts,nativeBodies0(COLD). No reset/rollback/newOOM.
+MainSHA25646c52a9c7c6dbca49a572f6690e9c1074a0ab0e9f9b1be61adeba1ba08385e1f;
+VisualsSHA2568df635cc2734364ce18bde2c2a12aec0d5f6df2a01676393847bf8ad5a351dc6 unchanged.
+Pack183indexfiles/preflight/publish/sharedinstaller/freshverify PASS. Initial404 URL
+corrected to hosted pale_mirror-current.jar before installation/start; resolved.
+Exact SHA512/process/check receipts in ignored build/architecture-audit/final-*.json/log.
+No task test/client/capture process remains; live server running. Last available
+RAM12GiB,projectfree133GiB; new staging only ignored build/ or pale-mirror-work.
 
-Runtime/home/rd/far-frontier-server,unitfar-frontier-v3-live.service.
-Worldnatural-causal-handoff-seed140-20261214,DBpm_main_causal_handoff_20261214,
-worldInstance3b6f6706-4880-47a0-be14-44ab30f5b3d1. NormalRCONstop beforeheavychecks;
-Gradledaemonsstoppedbeforestartup. NoOOM/reset/rollback thisseries.
-183filepackvalidation/preflight/publish/sharedinstaller/freshverifyPASS.
-MainSHA256c263744602f8b14bc33fdfc0feb46477aa63ba9fbae891d08a82e1fd78371ab9;
-VisualsSHA2568df635cc2734364ce18bde2c2a12aec0d5f6df2a01676393847bf8ad5a351dc6.
-FullSHA512/sourcepaths:build/architecture-audit/wave8-artifacts.json.
-Cleanresume from70b70d6f6,sameworld/DB. notBefore1797356002,port25565,
-MainPID2839934,actualJava2839959,Java22exe/CWDverified. Process
- a141356e-00d6-4f30-8a76-d612a87afa45. AtworldTick43098REGISTERED,
-residents330/recovered330/failed0,security12recovered/failed0,sourceconflicts0.
-Coldscope/nativebodies0,not physicalgameplayproof.20tps/20GiBcap;hostavailable13GiB.
-No heavytests/taskclient/capture remains. PreviousglobalhostOOM riskOPS-01 remains.
+## Immediate next work
 
-## Evidence and workspace
+Finish scoped governance commit for original closure, then create explicit goals-tool
+goal and separate execution journal for entire T1–T10 assignment. Read fully both
+architecture-depth-70b70d6f6 and primary test-depth-80ddd8548 packages, including all
+user-named TSV/diff/probe materials. Keep original audits immutable. Record overlaps
+with source8b25aeb67 and earlier audit commits; no repeated completed cleanup.
+Prioritize authorized full Reference/SourceGraybox retirement early, then T1 inheritance
+30duplicate runs/economy-check,T2station149failures,allfirst-wave/103fullyfailing/879known
+failures and all5020baseline methods plus GameTest/pilot/testFixtures. Preserve real
+resource/money/identity/receipt/recovery/refusal/concurrency invariants. No fictitious
+HumanPopulation, weakened validation, empty assertions, @Disabled/ignoreFailures or
+mechanical relocation of dead simulator to fixtures. Only V3 remains supported;
+preserve live GrayboxPlan/ReferenceContainerCustody/reference-mutation protocols and
+safe unsupported-save refusal. No world/data/backup deletion. Reinventory transitively
+orphaned source/dependencies/resources/mode switches; full final test verification.
 
-Ignoredimplementation build/architecture-audit/wave8-* receipts include source/
-addon/descriptor refs, initialfailures,first/main/terminal/recipe results,
-verification.json,debt metrics/final,package/artifacts,code/filemetrics,
-publish/install/start/deployverify/live-status/final-receipt. Canonical audit
-handoff has44type/79reflection/30clone/178toolroute dispositionrows and report.
-RCON includes PMV3_DIAG prefix;use existingparseServerDiagnostic,notplainJSON.
-Source/pack trackedclean;untrackedpack.f0v-baseline preserved. Governance unrelated
-engineering-agent-protocol/material-flow WIP and originaluntracked audit stay
-outside scopedcommits. NoSSH/push/config/schema changes. No activeGradle job.
-CodebaseMemory indexed70b70d6f6 atentry;nowstale aftercoherentsourcechanges.
-Refreshwhenupdatedcrosscomponentfactsneeded,preferwithserverstoppedforRAM.
-Serenamanual retained;JDTpartial;current exactsource authoritative.
-
-## Remaining program
-
-55/59originalcards final. Four oldnonfinalstatuses DEL-01/ECO-01/ECO-02/ECO-03
-need finalverified disposition against retainedproof. Then reconcile471findings,
-reinventory (including neworphans afterretirements),comparearchitecturemetrics,
-resolve accessible remainingissues andwritefinalreport. Do not treat59checkmarks
-asfullcompletion. Earlierstage reports/metrics retained;oldernet−2022 stoppedat
-ba2a72e02 andisnotcurrentcumulative. Recomputeaggregateatfinal.
-Lastsubstantive report15December17:12UTC;17:35deliveryupdate confirmed477PASS/
-1SKIP,330/12recovery,sameworld. Nearestmilestone isremaining4status/evidence review;
-fullprogram timing depends on reinventory/neworphans,not yet defensiblyestimated.
+CodebaseMemory refreshed80ddd8548; stale after final15typecleanup. Refresh incremental
+when updated facts needed, with server stopped for memory. Serena manual retained;
+JDTpartial, absence alone not proof. Tool outputs parse RCON via parseServerDiagnostic
+with exact command 'pale_mirror v3 inspect status'.
+Unrelated governance protocol/material-flow WIP and original untracked audit/depth
+packages preserved. Do not stage whole audit directories. Last substantive user
+update18:27UTC: original delivery/reinventory done; next broad T1–T10 authorized,
+ETA only after new audit inputs/mapped dependencies establish remaining scope.
