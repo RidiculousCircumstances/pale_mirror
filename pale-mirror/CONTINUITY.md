@@ -65,38 +65,44 @@ Source checkpoints (details and per-method replacements in journal):
 
 ## Current state and next work
 
-Source3edf0a4ff clean. Governance ledger/journal refresh in progress.
-28/103fully failing classes disposition complete; most T4/T5/T6/T8/T9/T10 remain.
-No production changes after e067; later slices test-only, no delivery needed.
-Adviser completed13related production classes:63methods,60DELETE/1KEEP/
-1MERGE/1REWRITE proposed. Final response in conversation. Do not delete these
-before preserving two gaps: source handoff requires all INPUT+FUEL compartments
-(strengthen ResourceStockColdRecoveryTest.storedProjectionClosesDirectlyToColdWithCompleteLayoutsAndNoLiveBinding);
-actual ingredient loss before station effect crashes review (FIX_PRODUCT next).
-Main completed5additional old service methods at3edf0a4ff:4DELETE/1MERGE,
-net−265lines. OwnedCourtesyGeometryTest now retains another body at own same
-position.18PASS/0SKIP. ServiceApproachProgressTest removed; ContainerReservation
-and ServiceAccessCapabilities remain mixed/partially pending. Shared production
-fixture still used; do not delete yet.
+Source HEAD88905bd2b clean.37/103fully failing classes disposition complete.
+7f50124c4 completed related63:60DELETE/1MERGE/1KEEP/1FIX_PRODUCT.11files removed,
+net−60methods;testJava−3295lines/production+10,total−3285. Detailed decisions in
+station-related-review.tsv/station-input-loss.md. Input-loss guard cancels only
+untransformed lost pinned material before fuel/work; pending/transformed first.
+Repair drains fence→own reservation→activity release while maintenance metadata
+retained; no tool move/repair. New6real withdrawal cases and2complete repair cases.
+RED6failure before fix→76PASS;final62PASS/0SKIP incl actual source INPUT+FUEL
+handoff omission negatives/atomic codec COLD publication and kept finite geology.
+Consumer/pilot compilation, both JAR/architecture/contract/isolationPASS.
+Delivered7f verified same world: Java704950,process4b5d7ba6-c44c-412f-9d47-a84b43006e58,
+REGISTERED92644,330/330residents12/12security,0conflicts/failures,COLD/nativeBodies0.
+Native stop saved all dimensions, checkpoint/quiesced93106,pending0,inactive/PID0.
+During stop observed uncaught CancellationException preparation runtime epoch closed:
+ResidentEnvironment closed calculations before navigation readiness producers.
+88905bd2b reverses that shutdown order (pump/planner/workers first), no suppression.
+Existing meaningful pump/late completion and calculations suites11PASS/0SKIP.
+THIS shutdown correction still needs packaging/delivery and normal-stop verification.
+Source7f delivery proof t5-station-artifact-proof.json/t5-station-deploy-verify.log/
+t5-station-process.json/t5-station-runtime-verified.json; stop race captured
+ t5-station-shutdown-tail.txt; shutdown tests t5-navigation-shutdown-order-results.
+No live commands/tests/index handles now.
 
-NEXT: map/fix actual station input loss. Operator withdrawal accepts station COLD
-unclaimed INPUT with no pending/native effect, removes input account/lot, then
-ProductionStationReview on completed work throws missing exact input account or
-recipe validation. Pending effect is already processed before cancellation; keep
-that fence. Choose coherent cancellation when exact operation ingredients lost,
-without restoring resources or consuming surviving ones. New regression must use
-actual ResourceStockOperatorWithdrawal for one/all ingredients and codec/review,
-then no exception/product/resource resurrection. Read-only adviser confirms chain:
-FrontierV3StockPreparationCommands38–48 → ResourceStockOperatorWithdrawal →
-ProductionStationReview133–137 → PersistentProductionStation.Review.
-Do not reuse ProductionOperationInputs.validateMaterials blindly: legacy claims
-coverage differs from current unclaimed independent stock. Review current
-StationStockUse and existing validation helpers before creating duplicate logic.
-Adviser mapping63: only KEEP ProductionSpecializationTest.finiteMixedFacesAndDifferentFieldsUseOnePinnedRecoverableDeclaration;
-MERGE ProductionPhysicalReleaseTest.allStationCompartmentsLeaveHotInOneTransactionAndRecoverWithoutChangingStock;
-REWRITE/FIX_PRODUCT StationWorkMultipleInputsTest.processingInputLossCancelsOnceAndReleasesSurvivingIngredients.
-Other60old methods DELETE after gaps verified; exact per-class mapping in adviser
-final message. Native delivery required after production fix, follow skills.
+NEXT: package/deliver88905 shutdown correction through same pack workflow, preserving
+world/DB; perform normal stop and inspect no late callback failure. Then continue
+16remaining market/recipe methods,13DELETE/3MERGE; detailed pending plan at
+trade-policy-transfer-plan.md. Two current gaps must transfer before deleting3classes:
+GoodsParticipantFunding.immediateAlternative food versus inherited ingredient deadline;
+post-admission requote/codec must preserve committed agreement/funds/resources and
+settle old price in GroupTradeJourneyTest.consentedTwoParcelMissionRestoresBetweenOwnersAndClosesGoodsMoneyAndParticipants.
+Public market ACTIVE via OwnedTrade→TradeQuotePlanning→pricing/funding/policies→
+PersistentTrade/TradeOwnerState; do not delete shared helpers. Old integrated
+MarketPriceHistory absent from current chain, do not restore for obsolete tests.
+BakeryPartialBatchTest now contains only2shared fixture methods for those3classes;
+ProductionProcessFixture remains through them. Remove orphan helpers after transfers.
+Adviser /root/eco_independent_review currently read-only locating exact current
+insertion point/helper inputs for these two transfer gaps; pending final response.
+Do not restart audits. Full T4/T5/T6/T8/T9/T10 still incomplete; no full green claim.
 
 Fresh AST inventory-e73fa77b1:4349JUnit/100mainGameTest/30pilot declarations,
 4570Java files,0parse errors. Parser widened by16non-test tool files; no change to
@@ -113,21 +119,21 @@ Mixed guard preference and WorldProcessCatalog/codec remain live NaturalGenesis
 initial geography seams; do not blindly delete registrations/change formats.
 Architecture-depth review62rows/15types already absent; targets remain to review.
 Default production()=r15 vs serverr43 needs consumer audit, no fix established.
-Last substantive report~22:38UTC; nearest milestone connected production corpus;
+Last substantive report~22:55UTC; nearest milestone connected production corpus;
 full ETA unknown until remaining contracts mapped. Continue without approval.
 
 ## Runtime and resources
 
 Test server /home/rd/far-frontier-server, far-frontier-v3-live.service STOPPED
-normally, inactive/PID0, quiesced tick91673/dimensions saved. World
+normally, inactive/PID0, quiesced tick93106/dimensions saved. World
 natural-causal-handoff-seed140-20261214; DB pm_main_causal_handoff_20261214;
 container pm-persistent-owner-combined-20261112; namespace
-3b6f6706-4880-47a0-be14-44ab30f5b3d1. No reset/deletion. Delivered e067 mainSHA256
-1f00022c2185c39f6832e6bb72bfc77703289a08e86e5f207effcc1eb322b691;
+3b6f6706-4880-47a0-be14-44ab30f5b3d1. No reset/deletion. Delivered7f50124c4 mainSHA256
+e42082e11f83a54b6f329b59092e188b37196344bae1a417b0e6cf711bd50ed8;
 Visuals a25a3787e509c5b3e33ec65ff28dc88cab33d68e6829e426fb33a28b3567211f.
-Embedded source whole-tree6e4eb426ca65f1ad1ee2e772cf88714ed7330d30.23recursive
-JARs/0of852retired types. Startup1797368587/processa6589ee1-7330-4ccd-b432-b91d217251f7,
-REGISTEREDtick91067,330/330residents12/12security recovered,0conflicts/failures,
+Embedded source whole-tree1c30d525c10b561fcd6633fd6cf1f320c0f2d0b6.23recursive
+JARs/0of852retired types. Startup1797375044/process4b5d7ba6-c44c-412f-9d47-a84b43006e58,
+REGISTEREDtick92644,330/330residents12/12security recovered,0conflicts/failures,
 nativeBodies0COLD. No HOT corpse/gameplay claim. Prior startup pruned retired
 config; standard compatible resume accepted prior hash1a56965... . Receipt paths
 t3-death-artifact-proof.json/t3-death-deliver.py; scripts already run/nonidempotent.
