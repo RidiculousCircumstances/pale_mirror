@@ -2,125 +2,118 @@
 
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
-## Assignment and authority
+## Authority and assignment
 
-User authorized the architecture audit implementation, all59 original cards and
-471 findings, plus related discovered issues. Latest requested TEST-05 slice examines the first two assertion failures.
-It is complete; remaining28 recorded failures stay open. Prior five-card slice
-ROUTE-01/ROUTE-02/NAV-02/SERVICE-01/FOR-01 is complete and deployed.
-Original matrix/queue remain the baseline152fdf38e. Active progress is
-`docs/analysis/architecture-audit-152fdf38e/handoff/progress.tsv`.
-Economy-development Goal1797168277 stays paused except audit work. No push.
-SSH source/config changes need an explicitly approved local patch; none used.
-Preserve separate code/governance/pack histories and unrelated WIP.
+User authorized the architecture audit, all59 original cards/471 findings and
+related discoveries. Latest steering: first establish whether failed tests are
+needed; remove unreachable/redundant cases, retain unique current obligations.
+Added TEST-05 is now complete. Original matrix/queue152fdf38e unchanged; active
+progress docs/analysis/architecture-audit-152fdf38e/handoff/progress.tsv.
+Economy-development Goal1797168277 paused except audit work. No push. SSH changes
+need an explicitly approved local patch; no SSH used. Preserve source/governance/
+pack histories and unrelated WIP. Governance is canonical for contracts.
 
-## Current implementation and simplification
+## Latest result
 
-Clean detached source000ba40c5 (prior production delivery5564717e0).
-Latest cf79c6284/000ba40c5 alter tests only; production sources match deployment.
-Navigation full work was incorrectly compared with one region's BUILD_WORK2304.
-Now test checks unchanged region builds/increased hits and per-advance budget,
-retaining zero terrain reads and changed-region invalidation→NO_PATH.
-Sanitary test could not reach planning because legacy HumanPopulation is empty
-and validateResidentOwnership forbids ANY residents in it. That impossible
-positive scenario is removed, not weakened1→2. A reachable unstaffed negative
-case, unresolved supply statuses and retained clinical supply recovery cover
-actual current obligations. Clinical wound care is not infection decontamination.
-Report handoff/test05-first-failures-20261215.md.36 distinct checks PASS:
-13regional,6clinical,6supply,1sanitary-negative,10architecture. Initial compilation
-needed the test binding's checked-close signature; corrected frontier run passes.
-No runtime/artifact change required. Read-only live status at240370 remains
-REGISTERED/recovered330/failed0/conflicted0, same process and SHA below.
+Clean detached implementation301f77071. Latest three commits alter tests only;
+production remains identical to deployed5564717e0.
+389c2abfd removes10 unreachable sanitary positives,1 misleading passing reagent
+case,3 private methods/2 records. One new clinical owner test covers a committed
+stock debit delivered after medic death/recovery, through release and session
+completion without repeat spend/resurrection. Existing owner boundaries retained.
+6fea84cd8 removes14 maintenance positives and1 patrol→repair integration plus
+1 misleading passing negative and2 private helpers. Four pure route contracts
+remain. No road repair is claimed as implemented by current navigation.
+301f77071 preserves two BODY firewall/four-family snapshot/stale-WAL tests with
+the existing expedition-candidate-r1 pack-animal fixture. Preserves worksite index
+append/depletion checks with a valid explicit declaration extension, independent
+of old staffing admission. No new producer, API, validator exception or runtime rule.
 
-Earlier production simplification:
+Current slice:71added/1211deleted, net−1140 test lines;6 test files changed,
+including1 removed test file/class;27 old tests removed,1 meaningful owner test
+added,7 private fixture elements removed. No production deletion/change here.
+Report handoff/test05-necessity-20261215.md and per-case
+handoff/test05-dispositions.tsv. TEST-05 all30 original failures have decisions:
+previous2 resolved, remaining25 unreachable removed/3 useful repaired. Two extra
+passing tests removed because they could not reach the condition named in them.
 
-c70d41279 unifies route loss classification in PhysicalDelta and exact pre-load
-source evidence in package RouteMaterialSource. Model, single/batch observation,
-construction and maintenance consumers use these predicates. Cargo/debit/effect
-and recovery ownership remain separate.
-fb7229f0c unifies damaged-edge checking while retaining both directed scans,
-budgets/refused handling/cursors; existing DecontaminationPolicy owns task/radius
-queries; package ForestryRanking holds unchanged pure ordering with two real
-callers. Reflection removed.5564717e0 adds unavailable receiver coverage.
-No new mutable state, queues, caches, timers or schema changes.
-Production diff109added/101deleted, net+8; tests113added/6deleted, net+107.
-Benefit is duplicate-rule/reflection removal, not a line-count claim.
-Report `handoff/routes-navigation-service-forestry-20261215.md`.
-Read-only reviewer /root/eco_independent_review found no production semantic drift.
+The canonical population invariant forbids ANY HumanPopulation.residents.
+Service/road admission reads that empty population; road team hydration also
+requires its missing members. Reconstituting residents would be invalid even at
+snapshot decode. Clinical wound care is not infection-cell decontamination.
+The removed road/sanitary gameplay is not claimed as current supported behavior.
 
-## Prior production verification and remaining failures
+## Checks and limits
 
-Identical75 frontier tests against seven original active consumer implementations
-from a076c809a, then current source:48pass/27fail in both. New shared APIs/tests
-remained in both runs. local-series-comparison.json is empty, including exact
-failure messages. Evidence build/architecture-audit/local-series-{baseline,current}.log
-and retained XML/JSON. Twelve forestry cases and package/verifyPackagedJar PASS
-in local-series-package.log. New negative/boundary tests pass.
+81 distinct selected cases PASS across bounded batches:
+service2,clinical7,stockRecovery5,bodyOwner7,coldTravel10,residentRules12,
+stockRules3,route4,fencedRecovery11,worksiteWitness10,architecture10 counted once.
+Evidence build/architecture-audit/test05-service-cleanup.log (new fixture initially
+missed release acknowledgements), test05-clinical-late-result.log (corrected7/7),
+test05-route-cleanup.log, test05-recovery-worksite-final.log (final35/35).
+New clinical test now follows both real activity and physical acknowledgements.
+Initial BIOFORM fixture assumption failed because bootstrap uses Hive.absent;
+final recovery tests use an existing declared animal producer and pass.
+NativeMiningBlueprint append correctly rejects authored infrastructure; the final
+worksite fixture uses its public authored-declaration extension contract.
+Earlier NBT note was wrong about a missing deposit: WorksiteWitness:180 failed at
+proposal staffing gate, after the deposit was found. Corrected in retained report.
+git diff --check PASS. No full-suite/product-acceptance claim.
 
-Earlier27:15 route,11 service-work,1 regional invalidation.23 missing-element
-exceptions,2 fairness-fixture admission failures,2 assertion mismatches. The latter
-were service pending-event count1vs2 and existing-region reuse cost. The two
-were investigated and resolved above, preserving source-supported current
-obligations. TEST-05 still tracks25 from this series plus2 prior
-FencedRecoveryState and1 WorksiteWitness bootstrap failure. It is scoped
-maintenance, not a suite rewrite.
-Baseline equality establishes no new regression, not correctness or full acceptance.
+Previously cf79c6284/000ba40c5 resolved the first2 TEST-05 cases. Region reuse now
+checks direct cache counters and per-advance budget instead of full route work
+against one region BUILD_WORK. Impossible sanitary route-wait scenario removed,
+current supply statuses and retained clinical source recovery tested;36 unique
+checks passed then. handoff/test05-first-failures-20261215.md.
 
-Initial new source fixture lacked its second surface; corrected. Cargo is absent;
-an accidental native build attempt removed expected output, restored from deployed
-JAR, matching retained release output exactly. Kernel SHA256
-c3b8d3d1bde78133bdd7d05a80cd06c626f82ecaaa004df302b4157205995928,582016bytes.
-Final comparison/package include this kernel. Native sources unchanged, fresh
-Rust build not claimed. Earlier generic guardrails still fail preexisting >250
-column lines and >1000line files; architecture/isolation/portability/workspace/debt
-checks passed in rec-host-guardrails.log. No full-suite-green claim.
+Prior general guardrails fail existing >250column and >1000line files. Prior
+architecture/isolation/portability/workspace/debt checks pass, see rec-host report.
+Cargo unavailable; unchanged verified native kernel reused, fresh Rust not claimed.
+Kernel SHA256c3b8d3d1bde78133bdd7d05a80cd06c626f82ecaaa004df302b4157205995928.
 
-## Actual delivery
+## Live delivery unchanged
 
-Pack preflight/index183files/publication/install and fresh deploy verify PASS.
-Installed SHA25607587e629e295207f1af6988c6469690607c9c5c61a2d50316cfc13a562299b1.
+Latest work is test-only; no new game artifact or restart required.
+Deployed5564717e0, SHA25607587e629e295207f1af6988c6469690607c9c5c61a2d50316cfc13a562299b1.
 far-frontier-v3-live.service MainPID734422, Java734447, process
 b6c179c3-fd70-4132-9072-d212496882f4. Runtime /home/rd/far-frontier-server,
 world natural-causal-handoff-seed140-20261214, DB pm_main_causal_handoff_20261214,
-worldInstance3b6f6706-4880-47a0-be14-44ab30f5b3d1 unchanged. Normal all-dimension
-save16:10:31 local, compatible resume from prior5b3911aafd... without rollback.
-notBefore1797333055, REGISTERED at167344,330residents recovered/failed0/conflicted0,
-12security owners recovered/failed0. local-series-deployment-verify.log and
-local-series-runtime-status.json retain actual proof. Normal20tps/20GiB cap.
-No task client/capture/test/monitor or game experiment remains. Server stays active.
-Visuals unchanged. Pack tracked clean, preexisting .f0v-baseline preserved.
+worldInstance3b6f6706-4880-47a0-be14-44ab30f5b3d1. Last read-only status REGISTERED
+at240370,330residents recovered/failed0/conflicted0; same process/artifact.
+Actual deployment proof local-series-deployment-verify.log, notBefore1797333055,
+normal save/compatible resume without rollback. Latest status test05-live-status.json.
+Normal20tps/20GiB cap; no task client/capture/experiment/monitor remains.
+Source/pack tracked clean; existing pack .f0v-baseline untracked preserved.
 Governance unrelated protocol/material-flow WIP and original untracked audit
-artifacts remain outside scoped commits.
+artifacts remain outside scoped commits. No source/pack config changes here.
 
-## Earlier results
+## Earlier audit series
 
 DEL-01 a2a253c0f removed2private overloads. FIX-01 650d03301 migrated7staffing
-scenarios to current independent owners, consolidated resident validation,43/43pass.
-ECO-02 2dbf86bd7 aligns economy/stock plans and checks known charge before skip.
-ECO-03 de1b33cb0 compares identical portfolio inputs, both select bread32/grain32
-OPTIMAL; current settlement1 plan1007 selected wheat254/bread89. Historic plan2173
-input absence limits historical attribution only and is nonblocking.
+cases to current owners, consolidated resident validation,43/43pass. ECO-02
+2dbf86bd7 aligns economy/stock plans and validates known charge before skip.
+ECO-03 de1b33cb0 same-input comparisons choose bread32/grain32; current plan1007
+wheat254/bread89. Missing inactive historical plan2173 input is nonblocking.
 See handoff/fix01-eco03-20261215.md and implementation-20261215.md.
-33baf9a59 REC/HOST/DEL02 removed4unused types and2accessors, validated active
-body/source admission and PG owner persistence plus joint native checkpoint.
-Canonical/checkout architecture contract corrected. See handoff/rec-host-20261215.md.
-a076c809a NBT/PRV consolidated ledger decode/encode, rejects malformed claim pos,
-valid format7 unchanged; removed2unused position methods. See handoff/nbt-prv-20261215.md.
-Pack0c414c7/a8b377c added explicit compatible checkpoint settings,11checks pass.
-No pack config/code changes in latest series.
+33baf9a59 REC/HOST/DEL02 removed4unused types/2accessors, validated active
+body/source fences and PG owner persistence plus joint checkpoint; canonical
+and checkout architecture contract corrected. handoff/rec-host-20261215.md.
+a076c809a NBT/PRV consolidated ledger codecs, rejects malformed claim pos,
+valid format7 unchanged; removed2unused position overloads. handoff/nbt-prv-20261215.md.
+c70d41279/fb7229f0c/5564717e0 completed ROUTE01/02,NAV02,SERVICE01,FOR01
+consolidation without semantic drift. handoff/routes-navigation-service-forestry-20261215.md.
+Pack0c414c7/a8b377c compatible checkpoint settings,11boundary checks pass.
+Read-only reviewer /root/eco_independent_review supported scoped source analysis;
+its initial BIOFORM assumption was corrected by actual tests/source inspection.
 
-## Continuation
+## Next
 
-Latest five cards complete. TEST-05 first two failures are resolved. Next review its remaining10 legacy
-service cases against the validated resident-ownership invariant, retaining
-unique current obligations before removing unreachable scenarios.28 recorded
-failures remain overall. Continue wave3 PRV-01/03/04/05 and other cards by
-dependencies/overlaps. Preserve negative/recovery obligations.
-Full59-card/471-finding disposition, discovered problems, reinventory and final
-architecture comparison remain open. Sustained autonomous economic balance is
-unproved; unrelated development stays paused.
-Last substantive report15December~12:13UTC covers these two dispositions,
-current-owner checks, unchanged production delivery and remaining28 failures.
-Nearest milestone is classification of the10 remaining legacy service cases.
-Full-program timing cannot be estimated until remaining ownership/dependency
-investigations establish scope.
+TEST-05 complete; return to original architecture queue, remaining
+PRV-01/03/04/05 helper/cache cleanup with current reference/dependency checks.
+Do not resume fixing all old tests merely to make a suite green. No further test
+rewrite campaign is implied. Full59-card/471-finding dispositions, discovered
+issues, reinventory and final architecture comparison remain open.
+Last substantive report15December~12:58UTC covers necessity decisions, net test
+cleanup and81passing checks. Nearest milestone is one connected private-helper
+cleanup slice; timing requires its current reference review. Full-program timing
+cannot be estimated until remaining ownership/dependency investigations finish.
