@@ -2,172 +2,146 @@
 
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
-## Authority and assignment
+## Assignment and authority
 
-Canonical governance is this checkout. Read AGENTS.md and execution protocol.
-Main implements; sole read-only adviser /root/eco_independent_review is
-progress-reviewer GPT6.1-Sol/high. No push or SSH. Remote edits require an approved
-local patch; none attempted. Preserve separate source/governance/pack histories
-and unrelated WIP. Economy goal1797168277 paused. Active goal1797359361: complete
-all test cleanup T1–T10 plus explicitly authorized full retirement of historical
-Reference/SourceGraybox. No stage approval. Do not delete real worlds, user data,
-or backups. Frozen audit inputs must remain unchanged.
+Read canonical AGENTS.md and docs/engineering-agent-protocol.md after context loss.
+Active goal1797359361: finish test cleanup T1–T10, including full retirement of
+Reference/SourceGraybox and exclusive infrastructure. Cover5020baseline methods,
+103fully failing classes/879known failures, unverified families, testFixtures,
+GameTest/pilot, related unused production, final run/metrics/artifacts/runtime.
+Do not stop after slices or ask stage approval. Economy goal1797168277 paused.
+Main implements; sole read-only adviser /root/eco_independent_review is authorized
+progress-reviewer GPT6.1-Sol/high. No push or SSH. Remote edits require approved
+local patch; none attempted. Do not delete real worlds/user data/backups.
+Preserve separate histories, frozen audits and unrelated WIP.
 
-## Completed work and journal
+## Journal and completed slices
 
-Original59tasks/471findings closed at source8b25aeb67/governancef54ec6ee6;
-reports in docs/analysis/architecture-audit-152fdf38e/handoff/final-*. Original
-Java net−7097lines/97files;101PASS/16baseline-reproducedFAIL, not full suite green.
-Its retained Reference support superseded by current retirement decision.
+Execution journal: docs/analysis/test-cleanup-20261215/. methods.tsv has5020stable
+baseline IDs; original columns immutable. progress.tsv/additional-methods.tsv,
+specialized-methods.tsv/fully-failing-progress.tsv/observed-failures.tsv retain
+execution facts. Original audits unchanged. Baseline995test files/147933lines,
+5020unique methods;1596checked717PASS879FAIL,3424unrun;1641executions included
+30inherited repeats. Specialized337:307mainGameTest+30pilot;207retired/130pending.
+Original59task/471finding audit closed at8b25aeb67/f54ec6ee6, Java net−7097lines/
+97files;101PASS/16baselineFAIL, not full green. Reference retention superseded.
 
-Both frozen depth audits read. Separate execution journal:
-`docs/analysis/test-cleanup-20261215/`. methods.tsv covers5020 stable baseline IDs;
-audit-inputs.tsv62hashes; progress.tsv; additional-methods.tsv; specialized-methods.tsv;
-fully-failing-progress.tsv. Never overwrite source audits. Baseline995test files,
-147933LOC,5020unique methods;1596checked717PASS879FAIL;3424unrun. Actual executions
-1641 included30 inherited repeats. Specialized baseline337 declarations include
-307embedded GameTest/30pilot;207retired,130remain for review.
+Source checkpoints (details and per-method replacements in journal):
+- a6aee60a7 T1 removes30 inherited executions, keeps55unique bodies, fixes exact
+  cargo step;24PASS, compilationPASS.
+- 171e6b624/52fc7c81b T7 retirement:1118files,+589/−105229 then53files,+8/−1545;
+  actual V3 custody/mutation/world/native assets preserved. Five old save markers
+  fail closed at root/current dimension.21NeoForge+1asset/3root/23NodePASS.
+  425e128d6 removes unused build pins/fixes delegated CI assertion.
+- 911512406 bakery/custody/service geometry cleanup;128owner+10architecturePASS,
+  personal custody31+10PASS;focused service geometry41.438sPASS (no original timing).
+- e0672ed00:17old HARVEST methods replaced/removed, actuation8→5. Two product
+  fixes: generic dead equipment disposal no longer waits security home; retained
+  guard loan closes after clinical death with exact borrower/item/reservation.
+  49PASS/1configuredSKIP death;9actuation;61frontier replacementPASS.
+- 38fd0222d:22old HARVEST methods→one current retained effect/cargo biology case,
+  HOT/COLD clock equality, MovementOrder3REBASE. Actual PostgreSQL39PASS/0SKIP;
+  81frontier replacementsPASS.
+- bddbc36c1:35old engineering/migration/birth/population methods removed.
+  T3first-wave complete21files/79methods;19population boundariesPASS. Entire
+  current frontier ownership417+10architecturePASS/0SKIP, not blanket KEEP.
+- eae8db63c ACTOR30:23DELETE/4MERGE/3REWRITE;2current body negatives strengthened.
+  Meal death before pickup, ambiguous saved pose unload and actual producer kinds
+  preserved;39frontier/19NeoForge/finalproducer1+10architecturePASS.
+- 53b765325 CARE28:23DELETE/3MERGE/1MOVE/1REWRITE. Pure wound maths preserved;
+  recovery ack, exact HOT contacts, pending native consume across death/Closed
+  once/stock release preserved.25PASS/0SKIP. Red default-r15recipe/forced-r43
+  bootstrap fixtures corrected; r43 requires owned3Dsurvey. No product bug.
+- c4cd4e32d NAV14previously unverified failures:8REBASE/3REWRITE/2SIMPLIFY/1DELETE.
+  Owned facts/profile, positive/negative geometry and codec retained. Quarry
+  declaration cannot infer missing collision; absent retainedBlocks is not AIR.
+  Old meal waiting/crowd composer removed; current coverage mapped.55PASS/0SKIP.
+- e73fa77b1 STATION55:50DELETE/5MERGE;2files/1659lines removed,64lines/one current
+  method added;net−1595lines/54methods. Unfinished cycle/physical port swap/death
+  before effect vs pending PREPARED/AMBIGUOUS/APPLIED-beforeClosed/one adoption/ACK
+  retained under real owners.52PASS/0SKIP, final ACK extension11PASS/0SKIP.
+  Initial missing-incarnation fixture refused correctly; Prepared→Present→Died
+  fixed setup. Adviser agreed. station-global-retirement.md maps55methods.
 
-Source commits:
-- a6aee60a7 T1: remove30 inherited repeat executions, retain55unique bodies;
-  exact cargo step corrected.14economy+10architecturePASS; remaining legacy
-  production setup review belongs to T2/T5.
-- 171e6b624/52fc7c81b T7: historical Domain/Reference/SourceGraybox/campaign/runtime
-  API/Visuals simulation removed;1118files,+589/−105229 then53files,+8/−1545.
-  MainJava net−83721;testJava−12565 first series. V3 custody/reference mutation,
-  generation/materialization, native protocols/assets preserved. Visuals asset-only.
-  Five old save markers×root/currentdimension fail closed without hydration/change.
- 21NeoForge+1assetPASS;3rootguardsPASS;packaging/provenancePASS;Node23PASS.
-  425e128d6 fixes delegated workflow assertion/removes unused build pins.
-- 911512406 T2/T3/T10: obsolete bakery3methods removed; same-facility current ovens
-  exercise shared registration.128owner+10architecturePASS. Personal custody
-  replacements31owner+10architecturePASS;service geometry focusedPASS41.438s,
-  no comparable original performance claim.
-- e0672ed00:17legacy HARVEST methods replaced/merged/deleted; owned actuation
- 8methods→5. Two product fixes: generic closed equipment disposal no longer waits
- for security home; retained guard weapon loan closes after clinical death using
- exact item/reservation/borrower rather than current activity.49PASS/1configured
- SKIP connected death suite;9actuation/selectionPASS;61frontier replacementsPASS.
-- 38fd0222d:22old HARVEST methods→one current retained-effect/cargo biology case
- and stronger HOT/COLD clock equality; MovementOrder3 REBASE. Actual PostgreSQL
- batch39PASS/0SKIP (Cultivation31,ColdEquipment3,Forestry3,ExactEquipmentJournal1,
- ResourceStockJournal1).81frontier replacementsPASS.
-- bddbc36c1: remove20last first-wave engineering/migration +15birth/population
- methods. First-wave T3 complete21files/79methods;19population/authority checksPASS.
- Entire current frontier model/ownership:417executions+10architecturePASS/0SKIP;
- this does not automatically classify passing tests KEEP.22/103fullyfailing
- classes have completed dispositions; most T4/T5/T6/T8/T9/T10 remain.
+## Current state and next work
 
-## Current WIP and next action
+Source3edf0a4ff clean. Governance ledger/journal refresh in progress.
+28/103fully failing classes disposition complete; most T4/T5/T6/T8/T9/T10 remain.
+No production changes after e067; later slices test-only, no delivery needed.
+Adviser completed13related production classes:63methods,60DELETE/1KEEP/
+1MERGE/1REWRITE proposed. Final response in conversation. Do not delete these
+before preserving two gaps: source handoff requires all INPUT+FUEL compartments
+(strengthen ResourceStockColdRecoveryTest.storedProjectionClosesDirectlyToColdWithCompleteLayoutsAndNoLiveBinding);
+actual ingredient loss before station effect crashes review (FIX_PRODUCT next).
+Main completed5additional old service methods at3edf0a4ff:4DELETE/1MERGE,
+net−265lines. OwnedCourtesyGeometryTest now retains another body at own same
+position.18PASS/0SKIP. ServiceApproachProgressTest removed; ContainerReservation
+and ServiceAccessCapabilities remain mixed/partially pending. Shared production
+fixture still used; do not delete yet.
 
-Source HEADe73fa77b1 clean. ACTOR/CARE complete scoped slices as below.
-NAV c4cd4e32d:14previous UNVERIFIED failures disposition complete:
-8REBASE/3REWRITE/2SIMPLIFY/1DELETE.3geometry classes+10architecture55PASS/0SKIP,
-79s Gradle. Current owned facts/profile, no global fake residents. Quarry preserves
-UNKNOWN for missing collision; positive partial chest departure/codec/reentry
-refusal already covered. Absent retainedBlocks is not AIR. Replacement keeps
-reachable socket/passage/obstruction/codec, removes obsolete meal waiting checks.
-Proof t9-navigation-final-results; earlier red/probes retained, no production bug.
-STATION e73fa77b1:55old global methods (53baselineFAIL/2PASS),50DELETE/5MERGE,
-2files/1659lines removed,64lines/one current owner method added;net−1595lines/
-54methods. Current ingress forbids unfinished/one-unit-short recipe, swapped
-INPUT/OUTPUT physical addresses preserving accountIDs; actual worker death via
-Prepared/Present/Died/ResidentDeathNotice cancels before effect, retains admitted/
-AMBIGUOUS/APPLIED-withoutClosed effect, adopts exact Closed once and clears pending
-after ACK without another transformation.52PASS/0SKIP related station/lifecycle/
-supply/architecture;11PASS/0SKIP subsequent ACK extension. Initial2failures were
-invalid missing-incarnation death setup, corrected without weakening guards.
-Independent adviser agreed. methods/progress/fully-failing updated, detailed
-station-global-retirement.md.27/103fullyfailing classes disposition complete.
-ProductionProcessFixture remains14files/28references; mixedlivecatalog/codecs
-remain. No production changes sincee067; no deployment for test-only slices.
-Next connected13classes under read-only adviser review: BakeryPartialBatch,
-BakeryColdVertical,BakeryHotVertical,BakeryLabourIntegration,BakerySourceRecovery,
-ProductionModeComposition,ProductionWorkClock,ProductionPhysicalRelease,
-BoundProductionAdmission,StationWorkMovement,StationWorkMultipleInputs,
-ProductionSpecialization,UpperStorageEquipment. Main handles source/inventory.
-Fresh AST scan running ignored inventory-e73fa77b1; update result when completed.
-Last substantive report during current continuation; full ETA remains unknown
-until remaining contracts mapped. Continue without stage approval.
+NEXT: map/fix actual station input loss. Operator withdrawal accepts station COLD
+unclaimed INPUT with no pending/native effect, removes input account/lot, then
+ProductionStationReview on completed work throws missing exact input account or
+recipe validation. Pending effect is already processed before cancellation; keep
+that fence. Choose coherent cancellation when exact operation ingredients lost,
+without restoring resources or consuming surviving ones. New regression must use
+actual ResourceStockOperatorWithdrawal for one/all ingredients and codec/review,
+then no exception/product/resource resurrection. Read-only adviser confirms chain:
+FrontierV3StockPreparationCommands38–48 → ResourceStockOperatorWithdrawal →
+ProductionStationReview133–137 → PersistentProductionStation.Review.
+Do not reuse ProductionOperationInputs.validateMaterials blindly: legacy claims
+coverage differs from current unclaimed independent stock. Review current
+StationStockUse and existing validation helpers before creating duplicate logic.
+Adviser mapping63: only KEEP ProductionSpecializationTest.finiteMixedFacesAndDifferentFieldsUseOnePinnedRecoverableDeclaration;
+MERGE ProductionPhysicalReleaseTest.allStationCompartmentsLeaveHotInOneTransactionAndRecoverWithoutChangingStock;
+REWRITE/FIX_PRODUCT StationWorkMultipleInputsTest.processingInputLossCancelsOnceAndReleasesSurvivingIngredients.
+Other60old methods DELETE after gaps verified; exact per-class mapping in adviser
+final message. Native delivery required after production fix, follow skills.
 
-Current population/engineering absence is source-proven: ComponentValidation
-rejects all nonempty HumanPopulation; bootstrap creates households/policies only;
-OwnedActorDeclaration produces independent residents. No active birth/migration/
-engineering controller. Immutable old birth consumption before refused start
-cannot partially publish spend. Do not restore fake population to satisfy tests.
-T2 usable149failures belong to old global station admission; current exact stations
-work. Mixed guard port and WorldProcessCatalog/codec remain T5/T6 seam: actual
-NaturalGenesis stores initial FrontierWorldState with its fingerprint. Do not
-blindly delete registrations or change saved formats; preserve current geography.
-Architecture-depth review.tsv62rows/15types all absent already (prior audit/T7);
-targets remaining1520model/267process types need consumer-level decisions.
+Fresh AST inventory-e73fa77b1:4349JUnit/100mainGameTest/30pilot declarations,
+4570Java files,0parse errors. Parser widened by16non-test tool files; no change to
+annotation counts. Summary/raw ignored under build/test-cleanup-20261215/.
+Native CodebaseMemory refreshed at e73, log context-e73fa77b1.log,7partial nonJava/0unusable.
+Later service-only changes stale navigation hints; Serena JDT
+partial, no safe-delete by absence. Source remains authoritative.
 
-## Runtime, tools and resources
+Current nonempty HumanPopulation is forbidden; no active birth/migration/
+engineering controller. Old immutable birth consume cannot publish partial spend
+when start throws. Do not restore fake residents or APIs for old tests.
+T2 usable149failures concern old station admission; actual exact station works.
+Mixed guard preference and WorldProcessCatalog/codec remain live NaturalGenesis
+initial geography seams; do not blindly delete registrations/change formats.
+Architecture-depth review62rows/15types already absent; targets remain to review.
+Default production()=r15 vs serverr43 needs consumer audit, no fix established.
+Last substantive report~22:38UTC; nearest milestone connected production corpus;
+full ETA unknown until remaining contracts mapped. Continue without approval.
 
-Server /home/rd/far-frontier-server, far-frontier-v3-live.service currently STOPPED
-normally after e067 verification; quiesced tick91673, saved dimensions, inactive/PID0.
-World natural-causal-handoff-seed140-20261214; DB pm_main_causal_handoff_20261214;
+## Runtime and resources
+
+Test server /home/rd/far-frontier-server, far-frontier-v3-live.service STOPPED
+normally, inactive/PID0, quiesced tick91673/dimensions saved. World
+natural-causal-handoff-seed140-20261214; DB pm_main_causal_handoff_20261214;
 container pm-persistent-owner-combined-20261112; namespace
-3b6f6706-4880-47a0-be14-44ab30f5b3d1 preserved. No world/DB/backups reset/deleted.
-Delivered e067 mainSHA2561f00022c2185c39f6832e6bb72bfc77703289a08e86e5f207effcc1eb322b691;
-VisualsSHA256a25a3787e509c5b3e33ec65ff28dc88cab33d68e6829e426fb33a28b3567211f.
-Source whole-Git-tree6e4eb426ca65f1ad1ee2e772cf88714ed7330d30.23recursiveJARs,
-0of852retired types. Start1797368587;actual Java4127780/Temurin22/CWDverified;
-processa6589ee1-7330-4ccd-b432-b91d217251f7,REGISTERED tick91067,
-330/330residents12/12security recovered,0failures/conflicts,nativeBodies0(COLD).
-No physical corpse-drop/gameplay claim. Prior startup auto-pruned journeys/weightBudget;
-compatible resume explicitly accepted prior config hash1a56965... via native hook.
-Pack3628f01 tracked clean;untracked .f0v-baseline preserved. Hosted /hosted/pale_mirror-current.jar
-and visuals-current.jar. Use pack preflight/publish/shared installer/deployverify;
-new production slice needs clean source identity, paired artifacts, same-world resume.
+3b6f6706-4880-47a0-be14-44ab30f5b3d1. No reset/deletion. Delivered e067 mainSHA256
+1f00022c2185c39f6832e6bb72bfc77703289a08e86e5f207effcc1eb322b691;
+Visuals a25a3787e509c5b3e33ec65ff28dc88cab33d68e6829e426fb33a28b3567211f.
+Embedded source whole-tree6e4eb426ca65f1ad1ee2e772cf88714ed7330d30.23recursive
+JARs/0of852retired types. Startup1797368587/processa6589ee1-7330-4ccd-b432-b91d217251f7,
+REGISTEREDtick91067,330/330residents12/12security recovered,0conflicts/failures,
+nativeBodies0COLD. No HOT corpse/gameplay claim. Prior startup pruned retired
+config; standard compatible resume accepted prior hash1a56965... . Receipt paths
+t3-death-artifact-proof.json/t3-death-deliver.py; scripts already run/nonidempotent.
+Pack3628f01 tracked clean,untracked .f0v-baseline preserved. New production delivery
+uses pack preflight/publish/shared installer/deployverify, paired clean artifacts,
+same-world resume. Hosted localhost8092/hosted/pale_mirror-current.jar,visuals-current.
 
-Dedicated task DB pm_test_cleanup_20261216 contains schema-only clone and fresh
-UUID test namespaces, no copied world rows. Secret config ignored0600 at
-build/test-cleanup-20261215/owner-journal-disposable.conf; env PM_OWNER_JOURNAL_TEST_CONFIG.
-No separate service created. Keep runtime stopped during heavy tests/index.
-Java22 /home/rd/.gradle/jdks/eclipse_adoptium-22-amd64-linux.2;singleworker daemon2G/tests4G.
-Rust unavailable: always -x :pale-mirror-navigation-native:buildNativeNavigation.
-Verified nativec3b8d3d1bde78133bdd7d05a80cd06c626f82ecaaa004df302b4157205995928
-restored from installed e067 into build/cargo/release after unavailable cargo removed
-its output; source unchanged. Last78GiB free, leave64GiB;rawproof cap64GiB.
-Diagnostics ignored build/test-cleanup-20261215. Nonidempotent t7/t3scripts already run.
-CodebaseMemory incremental refreshed after Movement edit; later changes stale hints,
-7partialnonJava/0unusable. Serena manual read/JDTpartial; absence alone not proof.
-AST inventory-current at38fd:4492JUnit/100mainGameTest/30pilot declarations,0parse errors;
-35later deletions not included. Update inventory after coherent batches, not per edit.
-Unrelated governance protocol/material-flow dirty and frozen untracked audits preserved.
-Last substantive report~21:29UTC. Full ETA unknown until remaining contracts mapped;
-continue independent groups without approval or claiming whole suite green.
-
-Navigation checkpoint:3old forField tests DELETE,1generic task-exclusion fixtureREBASE.
-ActualNeoForgeOwnedFieldWork usesforOwnedResident, notforField (onlyoldharvest helpers).
-Broad priorUNVERIFIED geometry run42PASS/14FAIL of56,t9-navigation-initial-results.
-14OPEN records observed-failures.tsv (KnownPedestrianRouteKnowledgeTest):mostly
-missingcanonicalresident/forActor/withActorBody;alsoauthoreddeparture/courtesy facts.
-Do not hide byexclusion/deleteforFAIL. ReturnafterCARE. CurrentSourcecheckpointrecords
-knownfailures, notacceptance. CARE28methodreviewdone: preservepure woundmaths MOVE,
-currentbandagepolicyREBASE;addrecoveryack,exactHOTcontact,nativedebitdeathclosure
-beforedeletingoldClinicalCare/MedicalEvacuation. Adviserfinalmatrixavailable;idle.
-CARE source53b765325 verified/clean:28legacy methods DELETE23/MERGE3/MOVE1/
-REWRITE1;ClinicalWoundTest preservesunique maths verbatim. ClinicalOwnerWork adds
-body recovery acknowledgement/HOT contact matrix/native Consume death2cases;
-Pending/AMBIGUOUS/APPLIED-before-Closed retain exact request; Closed permits one
-settlement then stock and survivor authority terminal release. Self-participant/
-role negatives,currentr43recipe/no initialbandagepolicy,actual genesis adapter
-finite-input bandage assertion retained.25PASS/0SKIP incl10ArchUnit;affected
-consumerscompilePASS. No newproductioncode/no nativeLOS claim. DefaultBOOT remains
-minimalr15identity/profile fixture;actualr43rules queriedseparately. Forcingr43
-bootstrap withoutowned3Dsurvey failed (11tests shareoneinitializer cause); prior
-recipewrongdefaultprofile failedonce. Rawreceipts t5-clinical-contact-recovery-results
-and t5-clinical-r43-red-results;final t5-clinical-results. These arecorrected fixture
-errors, not12productbugs. Adviser3gapreviewpositive;its one vacuoushealthassertion
-removed. Currentclassesdisposition countsee fully-failing-progress.tsv.
-Next NAV14failures in observed-failures.tsv underread-onlyadviserreview; main
-willrebasecurrent read-only ownedbody/profile inputs, notglobalresidents. Facts
-API ActorActuationFacts(world,actor,location,Optional.empty,Optional.empty,false)
-canexpressgeometryinput withoutgrantingactuation;forOwnedActor/forOwnedResident
-areactualconsumer adapters. forActor/state.withActorBody arelegacyresidentseams.
-KnownServiceExitNavigation stillneedsrealconsumer/methodproof beforedeletion.
-Do notdeletefailedtests beforecheckingtheiractualgenericgeometryobligation.
-T6default profile production()=r15 vsserverr43 requiresconsumer audit;no codefixyet.
-Lastsubstantiveupdate~21:53UTC.
+Task DB pm_test_cleanup_20261216: schema-only clone/fresh UUID test namespaces,
+no world rows copied/reset. Secret0600 ignored owner-journal-disposable.conf;
+env PM_OWNER_JOURNAL_TEST_CONFIG enables actual PostgreSQL checks.
+Java22 /home/rd/.gradle/jdks/eclipse_adoptium-22-amd64-linux.2;singleworker2Gdaemon/
+4Gtests; keep server stopped for heavy checks. Rust unavailable: always exclude
+:pale-mirror-navigation-native:buildNativeNavigation. Verified reused nativeSHA256
+c3b8d3d1bde78133bdd7d05a80cd06c626f82ecaaa004df302b4157205995928 restored from e067
+JAR into native build/cargo/release; source unchanged. Last78GiB free,leave64GiB,
+rawproof cap64GiB. Unrelated governance protocol/material-flow WIP/frozen untracked
+inputs preserved. Full suite/final metrics/repeated runtime acceptance still pending.
