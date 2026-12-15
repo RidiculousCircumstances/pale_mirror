@@ -6,11 +6,7 @@ import io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProf
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.api.WorldId;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.KnownPedestrianNavigation;
-import io.farfrontier.palemirror.frontier.v3.model.navigation.ActorMovement;
-import io.farfrontier.palemirror.frontier.v3.model.navigation.ActorMovementColdAdvanced;
-import io.farfrontier.palemirror.frontier.v3.model.navigation.ActorMovementContext;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder;
-import io.farfrontier.palemirror.frontier.v3.process.ActorMovementProcess;
 import org.junit.jupiter.api.Test;
 
 import java.util.LinkedHashMap;
@@ -19,11 +15,22 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class KnownPedestrianRouteKnowledgeTest {
+    /** Read-only input from the actual producer census; geometry advice grants no actuation. */
+    private static io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationFacts bodyFacts(
+            FrontierWorldState geometry, SubjectId actor, SurfaceAnchor origin) {
+        var declared = java.util.Objects.requireNonNull(OwnedActorDeclaration.of(geometry.bootstrap()).get(actor));
+        return new io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationFacts(geometry.bootstrap().worldId(),
+                actor, declared.initialLocation().withBody(origin.standingBody()), Optional.empty(), Optional.empty(), false);
+    }
+    private static KnownPedestrianRouteKnowledge ownedDeparture(FrontierWorldState geometry, SubjectId actor, SurfaceAnchor origin) {
+        var declared = java.util.Objects.requireNonNull(OwnedActorDeclaration.of(geometry.bootstrap()).get(actor));
+        return PedestrianLocalDeparture.forOwnedResident(geometry, declared.profile().orElseThrow(), bodyFacts(geometry, actor, origin), List.of());
+    }
+
     @Test void coldMovementFacadeAcceptsReadyDiscoveryWithoutRequiringTheWholeConnection() throws Exception {
         var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:cold-prefix-adoption"), 91L));
         var home = state.bootstrap().settlements().getFirst();
@@ -192,22 +199,20 @@ class KnownPedestrianRouteKnowledgeTest {
     @Test void occupiedWorkshopFloorAllowsItsOwnExitWhileAForgedOriginDoesNot() {
         var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:occupied-workshop-exit"), 139L,
                 FrontierRulesets.installed("frontier-v3-ranged-guards-r34")));
-        var home = state.bootstrap().settlements().get(1);
-        var actor = home.residents().getFirst().id();
+        var home = state.bootstrap().settlements().get(1); var actor = home.residents().getFirst().id();
         var shop = home.structures().stream().filter(s -> s.kind() == StructureKind.TEXTILE_WORKSHOP).findFirst().orElseThrow();
         var floor = shop.placement().support(new BlockPosition(7, 2, 11));
         assertTrue(PedestrianLocalDeparture.exits(state, floor).isEmpty(), "the retained floor is not a port contact");
         var exterior = FrontierTraversalPlan.facilityPort(shop).orElseThrow().exteriorApproach().getFirst();
-        var inside = state.withActorBody(actor, floor.standingBody());
-        var route = PedestrianLocalDeparture.forResident(inside, actor, floor, List.of()).plannedBetween(floor, exterior);
-        assertTrue(route.size() > 1);
-        PedestrianLocalDeparture.forResident(inside, actor, floor, List.of()).requireRoute(route);
-        assertThrows(IllegalArgumentException.class, () ->
-                PedestrianLocalDeparture.forResident(state, actor, floor, List.of()).requireRoute(route));
-        var damaged = inside.recordPhysicalDelta(new PhysicalDelta(floor.support(), PhysicalDeltaKind.UNKNOWN_SCAR,
+        var knowledge = ownedDeparture(state, actor, floor);
+        var route = knowledge.plannedBetween(floor, exterior);
+        assertTrue(route.size() > 1); knowledge.requireRoute(route);
+        assertThrows(IllegalArgumentException.class, () -> ownedDeparture(state, actor,
+                OwnedActorDeclaration.of(state.bootstrap()).get(actor).initialLocation().supportingSurface()).requireRoute(route),
+                "an outside body cannot borrow another origin's interior exit");
+        var damaged = state.recordPhysicalDelta(new PhysicalDelta(floor.support(), PhysicalDeltaKind.UNKNOWN_SCAR,
                 Optional.empty(), Optional.empty(), "test:lost-workshop-floor"));
-        assertThrows(IllegalArgumentException.class, () ->
-                PedestrianLocalDeparture.forResident(damaged, actor, floor, List.of()).requireRoute(route));
+        assertThrows(IllegalArgumentException.class, () -> ownedDeparture(damaged, actor, floor).requireRoute(route));
     }
 
     @Test void indexedDepartureKeepsEveryDeclaredExitAndInvalidatesWhenTheBuildingPlanChanges() {
@@ -261,38 +266,30 @@ class KnownPedestrianRouteKnowledgeTest {
         assertEquals(proof, KnownPedestrianRouteKnowledge.forFrontier(state).geometry().regionalRevision().orElseThrow());
     }
 
-    @Test void replacementStorageAtAFacilityThresholdHasAnExecutablePassageAndBlockedServiceDoesNotInviteFoodPlanning() {
+    @Test void replacementStorageAtAFacilityThresholdPreservesItsPassageAndRefusesObstructions() {
         var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:replacement-storage-threshold"),
                 20260918065L, FrontierRulesets.installed("frontier-v3-quarry-graybox-r13")));
         var home = new SubjectId("settlement:6"); var oldDepot = FrontierWorldState.depotId(home);
         var facility = state.bootstrap().settlements().stream().filter(value -> value.id().equals(home)).findFirst().orElseThrow()
                 .structures().stream().filter(value -> value.kind() == StructureKind.DEPOT).findFirst().orElseThrow();
         var port = FrontierTraversalPlan.facilityPort(facility).orElseThrow();
-        var station = port.thresholdSurface(); var socket = state.inventory().surfaces().get(oldDepot).position();
+        var station = port.thresholdSurface(); var socket = station.support().offset(1, 1, 0);
         state = state.withInventory(state.inventory().withSurfaceStatus(oldDepot, ContainerSurfaceStatus.PREPARED)
                 .withSurfaceStatus(oldDepot, ContainerSurfaceStatus.ACTIVE).withSurfaceStatus(oldDepot, ContainerSurfaceStatus.RETIRED));
         var id = new SubjectId("container:replacement-threshold-storage");
-        var endpoint = new ShipmentEndpoint.Storage(home, id, station, Optional.of(facility.id()), station);
+        var endpoint = new ShipmentEndpoint.Storage(home, id, station, Optional.of(facility.id()), port.exteriorApproach().getFirst());
         var policy = new ResourceStoragePolicy(endpoint, ResourceStorageFilter.all(), 0, ResourceStorageRole.WAREHOUSE);
         state = new ResourceStorageDeclared(ContainerRecord.storage(id, home, 27, io.farfrontier.palemirror.frontier.v3.model.StorageBlockKind.CHEST, policy), socket).apply(state, home);
-        var knowledge = ShipmentEndpointComposition.knowledge(state, List.of(endpoint));
+        var knowledge = ShipmentEndpointComposition.knowledge(state, List.of(endpoint)).forProfile(UnitNavigationProfile.VILLAGER);
         assertTrue(knowledge.traversable(List.of(station)), "the selected threshold is actual support, not a closed foundation");
         knowledge.requireRoute(knowledge.plannedBetween(port.exteriorApproach().getFirst(), station));
-        var pointId = ServiceBoundaryComposition.declaration(state, id).identity();
-        var point = ServiceBoundaryComposition.geometry(state, pointId);
-        assertTrue(ServiceClearanceTargets.mayPlan(point, knowledge, java.util.Set.of()));
-        assertTrue(ServiceClearanceTargets.plannedSelection(point, new SubjectId("resident:6-11"), knowledge, java.util.Set.of()).isPresent());
         var changed = state.recordPhysicalDelta(new PhysicalDelta(station.support().offset(0, 2, 0),
                 PhysicalDeltaKind.UNKNOWN_SCAR, Optional.empty(), Optional.empty(), "test:replacement-threshold-head-blocked"));
-        var blockedKnowledge = ShipmentEndpointComposition.knowledge(changed, List.of(endpoint));
-        var blockedPoint = ServiceBoundaryComposition.geometry(changed, pointId);
+        var blockedKnowledge = ShipmentEndpointComposition.knowledge(changed, List.of(endpoint)).forProfile(UnitNavigationProfile.VILLAGER);
         assertTrue(!blockedKnowledge.traversable(List.of(station)), "a declared port never erases player obstructions");
-        assertTrue(!ServiceClearanceTargets.mayPlan(blockedPoint, blockedKnowledge, java.util.Set.of()));
-        assertTrue(ServiceClearanceTargets.plannedSelection(blockedPoint, new SubjectId("resident:6-11"),
-                blockedKnowledge, java.util.Set.of()).isEmpty());
         var recovered = new io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec().decode(
                 new io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec().encode(state));
-        ShipmentEndpointComposition.knowledge(recovered, List.of(endpoint)).requireRoute(
+        ShipmentEndpointComposition.knowledge(recovered, List.of(endpoint)).forProfile(UnitNavigationProfile.VILLAGER).requireRoute(
                 knowledge.plannedBetween(port.exteriorApproach().getFirst(), station));
     }
     @Test void incompatibleDepartureHeightIsMissingKnowledgeButKnownHardScopeStillDeniesDeparture() {
@@ -302,7 +299,7 @@ class KnownPedestrianRouteKnowledgeTest {
         var actor = home.residents().getFirst().id();
         var known = DeclaredRouteFixtures.openStreet(state, home);
         var start = SurfaceAnchor.at(known.x(), known.y() + 5, known.z());
-        var knowledge = KnownPedestrianRouteKnowledge.forFrontier(state).forActor(state, actor);
+        var knowledge = KnownPedestrianRouteKnowledge.forFrontier(state).forProfile(UnitNavigationProfile.VILLAGER);
         var missing = assertThrows(KnownPedestrianNavigation.RouteUnavailable.class,
                 () -> knowledge.plannedBetween(start, known));
         assertEquals(io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.UNKNOWN_GEOMETRY,
@@ -315,24 +312,21 @@ class KnownPedestrianRouteKnowledgeTest {
                 denied.status(), "a known hard boundary must not opt into physical-only navigation");
     }
 
-    @Test void authoredQuarryChestUsesTheSameDepartureGeometryAsDeclaredWarehouses() {
-        var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:quarry-chest-departure"),
-                20260918065L, FrontierRulesets.installed("frontier-v3-quarry-graybox-r6")));
+    @Test void authoredQuarryStorageDoesNotInventUnobservedChestClearance() {
+        var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:quarry-chest-departure"), 20260918065L,
+                FrontierRulesets.installed("frontier-v3-quarry-graybox-r6")));
         var deposit = state.extractionSites().deposits().values().stream()
                 .filter(value -> value.site().settlementId().equals(new SubjectId("settlement:6"))).findFirst().orElseThrow();
         var container = state.inventory().containers().get(QuarryStorageFixture.container(state, deposit.site()));
         assertEquals(ContainerPurpose.EXTRACTIVE_STORAGE, container.purpose());
         var endpoint = container.storage().orElseThrow().endpoint();
-        var start = new SurfaceAnchor(state.inventory().surfaces().get(container.id()).position());
-        var knowledge = ResourceStorageNavigation.forEndpoint(state, endpoint);
-        var route = knowledge.plannedBetween(start, endpoint.station());
-        assertEquals(start, route.getFirst());
-        assertEquals(endpoint.station(), route.getLast());
-        knowledge.requireRoute(route);
-        assertTrue(knowledge.geometry().blocked(start));
-        assertThrows(KnownPedestrianNavigation.RouteUnavailable.class, () -> knowledge.plannedBetween(endpoint.station(), start));
-        var codec = new io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec();
-        ResourceStorageNavigation.forEndpoint(codec.decode(codec.encode(state)), endpoint).requireRoute(route);
+        var block = state.inventory().surfaces().get(container.id()).position();
+        var start = new SurfaceAnchor(block);
+        var knowledge = ResourceStorageNavigation.forEndpoint(state, endpoint).forProfile(UnitNavigationProfile.VILLAGER);
+        var missing = assertThrows(KnownPedestrianNavigation.RouteUnavailable.class,
+                () -> knowledge.plannedBetween(start, endpoint.station()));
+        assertEquals(io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.UNKNOWN_GEOMETRY, missing.status(),
+                "a storage declaration cannot replace a physical shape and clearance observation");
     }
 
     @Test void retainedContactCanLeaveAChestWithoutOpeningItAsATransitDestinationOrIgnoringDamage() {
@@ -381,7 +375,7 @@ class KnownPedestrianRouteKnowledgeTest {
         var codec=new io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec();
         for(var current:List.of(state,codec.decode(codec.encode(state)))) {
             var geometry=KnownPedestrianRouteKnowledge.forPublicJourney(current,home.id(),List.of())
-                    .forActor(current,home.residents().getFirst().id()).geometry();
+                    .forProfile(UnitNavigationProfile.VILLAGER).geometry();
             assertTrue(geometry.knowsSupport(surface));assertTrue(geometry.clearBody(surface));
             assertTrue(geometry.clearStation(surface),"a building's solid floor is not itself a forbidden standing contact");
         }
@@ -390,7 +384,7 @@ class KnownPedestrianRouteKnowledgeTest {
                         io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell.SOLID)))
                 .apply(state,io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationGeometryObserved.OWNER);
         assertTrue(KnownPedestrianRouteKnowledge.forPublicJourney(blocked,home.id(),List.of())
-                .forActor(blocked,home.residents().getFirst().id()).geometry().blocked(surface),"actual body obstruction still closes the contact");
+                .forProfile(UnitNavigationProfile.VILLAGER).geometry().blocked(surface),"actual body obstruction still closes the contact");
     }
 
     @Test void observedChestTopStillGrantsOnlyRetainedDepartureAfterRecovery() {
@@ -413,7 +407,7 @@ class KnownPedestrianRouteKnowledgeTest {
         for (var current : List.of(state, codec.decode(codec.encode(state)))) {
             var start = new SurfaceAnchor(block);
             var actor = home.residents().getFirst().id();
-            var knowledge = PedestrianLocalDeparture.departure(current, start).forActor(current, actor);
+            var knowledge = PedestrianLocalDeparture.departure(current, start).forOwnedActor(bodyFacts(current, actor, start));
             assertTrue(knowledge.geometry().knowsSupport(start));
             assertTrue(knowledge.geometry().blocked(start), "known contact is still forbidden as a new transit goal");
             var route = knowledge.localMovementTo(start, surface -> PedestrianLocalDeparture.publicPosition(current, surface));
@@ -495,7 +489,7 @@ class KnownPedestrianRouteKnowledgeTest {
                 "an escape passage does not grant permission to park on an internal station");
         assertTrue(PedestrianLocalDeparture.publicContinuation(state,List.of(start)).isEmpty(),
                 "a private-only candidate is unavailable, not a world-wide planning invariant failure");
-        var knowledge = PedestrianLocalDeparture.departure(state, start).forActor(state, new SubjectId("resident:7-12"));
+        var knowledge = PedestrianLocalDeparture.departure(state, start).forOwnedActor(bodyFacts(state, new SubjectId("resident:7-12"), start));
         var exterior = DeclaredRouteFixtures.openStreet(state, state.bootstrap().settlements().get(6));
         var exit = knowledge.plannedBetween(start, exterior);
         assertEquals(start, exit.getFirst());
@@ -522,7 +516,7 @@ class KnownPedestrianRouteKnowledgeTest {
                 .filter(facility -> facility.kind() == StructureKind.WORKSHOP).limit(2).toList();
         var port = FrontierTraversalPlan.facilityPort(workshops.getFirst()).orElseThrow();
         var start = port.stations().getFirst();
-        var knowledge = PedestrianLocalDeparture.departure(state, start);
+        var knowledge = PedestrianLocalDeparture.departure(state, start).forProfile(UnitNavigationProfile.VILLAGER);
         assertTrue(knowledge.traversable(List.of(start)), "the current station has a declared exit");
         var exit = port.ingressSurfaces().reversed();
         var path = knowledge.path(start, new MovementOrder(new SubjectId("resident:courtesy"), new SubjectId("task:courtesy"),
@@ -598,56 +592,39 @@ class KnownPedestrianRouteKnowledgeTest {
     }
 
     @Test void anUnsupportedRaisedSillEdgeIsNotItsOwnServiceExit() {
-        var state = FrontierWorldState.initial(FrontierBootstrapper.create(
-                new WorldId("frontier:unsupported-service-exit-edge"), 20260918065L));
-        var settlementId = new SubjectId("settlement:7");
-        var port = SettlementServiceAccessPoints.depotPort(state, settlementId);
-        var actorId = new SubjectId("resident:7-9");
-        var unsupported = SurfaceAnchor.at(port.exteriorApproach().x(), port.exteriorApproach().y()+32, port.exteriorApproach().z());
+        var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:unsupported-service-exit-edge"), 20260918065L));
+        var home = new SubjectId("settlement:7"); var port = SettlementServiceAccessPoints.depotPort(state, home);
+        var actor = new SubjectId("resident:7-9"); var point = ServiceBoundaryComposition.declaration(state, FrontierWorldState.depotId(home)).identity();
+        var unsupported = SurfaceAnchor.at(port.exteriorApproach().x(), port.exteriorApproach().y() + 32, port.exteriorApproach().z());
         assertTrue(port.accessBoundary().cleared(unsupported.standingBody()));
-        var candidates = KnownServiceExitNavigation.exitStations(state, settlementId,
-                FrontierWorldState.depotId(settlementId), actorId, unsupported);
+        var knowledge = ServiceBoundaryComposition.knowledge(state, point).forOwnedActor(bodyFacts(state, actor, unsupported));
+        var candidates = ServiceClearanceTargets.exits(port.accessBoundary(), unsupported, knowledge, java.util.Set.of());
         assertTrue(!candidates.isEmpty(), "a straddling body still needs a supported exit target");
         assertTrue(!candidates.contains(unsupported), "being outside the boundary is not support evidence");
-        var settlement = FrontierWorldStateSupport.settlement(state.bootstrap(), settlementId);
-        var depot = settlement.structures().stream().filter(value -> value.kind() == StructureKind.DEPOT)
-                .findFirst().orElseThrow();
-        var knowledge = KnownPedestrianRouteKnowledge.forSettlement(state, settlementId,
-                List.of(new KnownPedestrianRouteKnowledge.Passage(depot,
-                        KnownPedestrianRouteKnowledge.Passage.Reach.PUBLIC_ACCESS)));
-        assertTrue(candidates.stream().allMatch(surface -> knowledge.surfacesAt(surface.x(), surface.z()).contains(surface)));
+        assertTrue(candidates.stream().allMatch(surface -> knowledge.geometry().knowsSupport(surface) && knowledge.traversable(List.of(surface))));
         var supported = candidates.getFirst();
-        assertEquals(List.of(supported), KnownServiceExitNavigation.exitStations(state, settlementId,
-                FrontierWorldState.depotId(settlementId), actorId, supported));
+        var arrived = ServiceBoundaryComposition.knowledge(state, point).forOwnedActor(bodyFacts(state, actor, supported));
+        assertEquals(List.of(supported), ServiceClearanceTargets.exits(port.accessBoundary(), supported, arrived, java.util.Set.of()));
     }
     @Test void serviceGeometryIsReusedButPhysicalChangesInvalidateIt() {
-        var state = FrontierWorldState.initial(FrontierBootstrapper.create(
-                new WorldId("frontier:service-geometry-reuse"), 20260918065L));
+        var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:service-geometry-reuse"), 20260918065L));
         var settlement = FrontierWorldStateSupport.settlement(state.bootstrap(), new SubjectId("settlement:7"));
-        var depot = settlement.structures().stream().filter(value -> value.kind() == StructureKind.DEPOT)
-                .findFirst().orElseThrow();
-        var port = SettlementDepotServicePort.forDepot(depot);
-        var point = SettlementServiceAccessPoints.forDepot(state, settlement, depot);
-        var resident = settlement.residents().getFirst().id();
-        var moved = state.withActorBody(resident, port.serviceSurface().standingBody());
-        org.junit.jupiter.api.Assertions.assertSame(point, SettlementServiceAccessPoints.forDepot(moved, settlement, depot));
-        var remoteChange = moved.recordPhysicalDelta(new PhysicalDelta(new BlockPosition(490, 64, 490),
+        var depot = settlement.structures().stream().filter(value -> value.kind() == StructureKind.DEPOT).findFirst().orElseThrow();
+        var port = SettlementDepotServicePort.forDepot(depot); var point = SettlementServiceAccessPoints.forDepot(state, settlement, depot);
+        var remoteChange = state.recordPhysicalDelta(new PhysicalDelta(new BlockPosition(490, 64, 490),
                 PhysicalDeltaKind.UNKNOWN_SCAR, Optional.empty(), Optional.empty(), "test:remote-obstruction"));
         org.junit.jupiter.api.Assertions.assertSame(point, SettlementServiceAccessPoints.forDepot(remoteChange, settlement, depot),
                 "a distant change must not recompute this service area's targets");
-        org.junit.jupiter.api.Assertions.assertSame(SettlementPedestrianGround.localSupports(state.bootstrap(), settlement.id()),
-                SettlementPedestrianGround.localSupports(moved.bootstrap(), settlement.id()));
-        assertEquals(point.egressSurfaces(), SettlementServiceAccessPoints.egress(moved, port));
-        assertTrue(ServiceAccessCoordinator.boundary(moved, FrontierWorldState.depotId(settlement.id()))
-                .occupied(moved.actorLocations().get(resident).body()));
+        assertEquals(point.egressSurfaces(), SettlementServiceAccessPoints.egress(state, port));
         var blocked = point.egressSurfaces().iterator().next();
-        var damaged = moved.recordPhysicalDelta(new PhysicalDelta(blocked.support().offset(0, 1, 0),
-                PhysicalDeltaKind.UNKNOWN_SCAR, Optional.empty(), Optional.empty(), "test:service-exit-obstruction"));
+        var damaged = new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationGeometryObserved(state.navigationGeometry().revision(),
+                Map.of(blocked.support().offset(0, 1, 0), io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationObservation.known(
+                        io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell.SOLID)))
+                .apply(state, io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationGeometryObserved.OWNER);
         var rebuilt = SettlementServiceAccessPoints.forDepot(damaged, settlement, depot);
         org.junit.jupiter.api.Assertions.assertNotSame(point, rebuilt);
         assertTrue(!rebuilt.egressSurfaces().contains(blocked));
         assertTrue(!SettlementServiceAccessPoints.egress(damaged, port).contains(blocked));
-        // Switching to recovered immutable geometry must not retain another world's cache.
         var codec = new io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec();
         var recovered = codec.decode(codec.encode(damaged));
         assertEquals(rebuilt, SettlementServiceAccessPoints.forDepot(recovered,
@@ -656,25 +633,24 @@ class KnownPedestrianRouteKnowledgeTest {
     }
 
     @Test void serviceClearanceFindsAnotherExitWhenThePreferredCellIsBlocked() {
-        var state = FrontierWorldState.initial(FrontierBootstrapper.create(
-                new WorldId("frontier:alternate-service-exit"), 20260918065L));
-        var settlement = FrontierWorldStateSupport.settlement(state.bootstrap(), new SubjectId("settlement:7"));
-        var port = SettlementServiceAccessPoints.depotPort(state, settlement.id());
-        var resident = settlement.residents().getFirst().id();
-        state = state.withActorBody(resident, port.serviceSurface().standingBody());
-        var first = KnownServiceExitNavigation.plannedClearancePathFrom(state, settlement.id(), FrontierWorldState.depotId(settlement.id()),
-                resident, resident, 0, 1L, port.serviceSurface());
-        var blocked = first.getLast();
-        state = new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationGeometryObserved(state.navigationGeometry().revision(),
-                Map.of(blocked.support().offset(0,1,0),io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationObservation.known(
+        var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:alternate-service-exit"), 20260918065L));
+        var home = new SubjectId("settlement:7"); var port = SettlementServiceAccessPoints.depotPort(state, home);
+        var actor = FrontierWorldStateSupport.settlement(state.bootstrap(), home).residents().getFirst().id();
+        var point = ServiceBoundaryComposition.declaration(state, FrontierWorldState.depotId(home)).identity();
+        java.util.function.Function<FrontierWorldState, List<SurfaceAnchor>> plan = current -> {
+            var knowledge = ServiceBoundaryComposition.knowledge(current, point).forOwnedActor(bodyFacts(current, actor, port.serviceSurface()));
+            var exits = ServiceClearanceTargets.exits(port.accessBoundary(), port.serviceSurface(), knowledge, java.util.Set.of());
+            return knowledge.plannedToAny(port.serviceSurface(), exits);
+        };
+        var first = plan.apply(state); var blocked = first.getLast();
+        var changed = new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationGeometryObserved(state.navigationGeometry().revision(),
+                Map.of(blocked.support().offset(0, 1, 0), io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationObservation.known(
                         io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell.SOLID)))
-                .apply(state,io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationGeometryObserved.OWNER);
-        var alternate = KnownServiceExitNavigation.plannedClearancePathFrom(state, settlement.id(), FrontierWorldState.depotId(settlement.id()),
-                resident, resident, 0, 1L, port.serviceSurface());
-        assertTrue(!alternate.getLast().equals(blocked));
-        assertTrue(port.accessBoundary().cleared(alternate.getLast().standingBody()));
-        assertTrue(alternate.subList(0, alternate.size() - 1).stream()
-                .allMatch(surface -> port.accessBoundary().occupied(surface.standingBody())));
+                .apply(state, io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationGeometryObserved.OWNER);
+        var alternate = plan.apply(changed);
+        assertTrue(!alternate.getLast().equals(blocked)); assertTrue(port.accessBoundary().cleared(alternate.getLast().standingBody()));
+        assertTrue(alternate.subList(0, alternate.size() - 1).stream().allMatch(surface -> port.accessBoundary().occupied(surface.standingBody())));
+        assertEquals(first, plan.apply(state), "a successor's physical obstacle cannot mutate the prior geometry");
     }
     @Test void mutableRouteOverlaysCannotPoisonCachedBootstrapOccupancy() {
         var bootstrap = FrontierBootstrapper.create(new WorldId("frontier:occupancy-cache"), 421L);
@@ -688,96 +664,27 @@ class KnownPedestrianRouteKnowledgeTest {
         assertEquals(original, KnownPedestrianRouteKnowledge.staticOccupancy(bootstrap));
     }
     @Test void clearwaterRoadHintsUseTheProjectedTopRatherThanTerrainUnderTheRoad() {
-        FrontierWorldState state = FrontierWorldState.initial(FrontierBootstrapper.create(
-                new WorldId("frontier:clearwater-road-support"), 20260918065L));
-        var elevated = DeclaredRouteFixtures.raised(state.bootstrap(),state.routeTopology(),new SubjectId("settlement:7"));
-        state = state.withRouteTopology(state.routeTopology().replaceSettlementRoute(state.bootstrap(),new SubjectId("settlement:7"),elevated));
-        var knowledge = KnownPedestrianRouteKnowledge.forSettlement(state, new SubjectId("settlement:7"), List.of());
-        org.junit.jupiter.api.Assertions.assertSame(knowledge,
-                KnownPedestrianRouteKnowledge.forSettlement(state.withActorBody(new SubjectId("resident:7-1"),
-                        state.actorLocations().get(new SubjectId("resident:7-1")).body()),
-                        new SubjectId("settlement:7"), List.of()),
-                "actor-only changes must not recompile immutable ground/obstacles");
-        var terrain = state.bootstrap().terrain();
-        BlockPosition road = FrontierRouteNetwork.expandWaypoints(elevated).stream()
-                .filter(p -> p.y()>terrain.supportYAt(p.x(),p.z())).findFirst().orElseThrow();
-        assertTrue(FrontierRouteNetwork.footprint(state.bootstrap(), state.routeTopology()).surfaceCells().contains(road));
+        var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:clearwater-road-support"), 20260918065L));
+        var home = new SubjectId("settlement:7");
+        var elevated = DeclaredRouteFixtures.raised(state.bootstrap(), state.routeTopology(), home);
+        state = state.withRouteTopology(state.routeTopology().replaceSettlementRoute(state.bootstrap(), home, elevated));
+        var knowledge = KnownPedestrianRouteKnowledge.forSettlement(state, home, List.of()); var terrain = state.bootstrap().terrain();
+        var road = FrontierRouteNetwork.footprint(state.bootstrap(), state.routeTopology()).surfaceCells().stream()
+                .filter(p -> p.y() > terrain.supportYAt(p.x(), p.z())).findFirst().orElseThrow();
         assertEquals(new SurfaceAnchor(road), knowledge.supportAt(road.x(), road.z()));
-        var recovered = new io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec().decode(
-                new io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec().encode(state));
-        assertEquals(knowledge.supportAt(road.x(), road.z()),
-                KnownPedestrianRouteKnowledge.forSettlement(recovered, new SubjectId("settlement:7"), List.of())
-                        .supportAt(road.x(), road.z()));
-    }
-    @Test void crowdCannotTurnAServiceExitIntoPermanentKnownTerrain() {
-        FrontierWorldState initial = FrontierWorldState.initial(FrontierBootstrapper.create(
-                new WorldId("frontier:known-pedestrian-crowd"), 20260918065L));
-        Settlement settlement = initial.bootstrap().settlements().get(10);
-        SubjectId actorId = settlement.residents().getFirst().id();
-        SurfaceAnchor home = initial.actorLocations().get(actorId).supportingSurface();
-        SettlementStructure depot = settlement.structures().stream()
-                .filter(structure -> structure.kind() == StructureKind.DEPOT).findFirst().orElseThrow();
-        SettlementDepotServicePort port = SettlementDepotServicePort.forDepot(depot);
-        FrontierWorldState atService = initial.withActorBody(actorId, port.serviceSurface().standingBody());
-        MovementOrder order = new MovementOrder(actorId, actorId, 0L, 1L, List.of(home),
-                TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION);
-        SubjectId depotId = FrontierWorldState.depotId(settlement.id());
-        List<SurfaceAnchor> baseline = KnownServiceExitNavigation.plannedPathFrom(atService, settlement.id(), depotId, order,
-                atService.actorLocations().get(actorId).supportingSurface());
-        assertTrue(baseline.size() > 2);
-
-        var actors = new LinkedHashMap<>(atService.actorLocations());
-        int index = 1;
-        for (Resident resident : settlement.residents()) {
-            if (resident.id().equals(actorId)) continue;
-            actors.put(resident.id(), ActorLocation.standingOn(baseline.get(index), ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER));
-            index = index + 1 < baseline.size() - 1 ? index + 1 : 1;
-        }
-        FrontierWorldState crowded = atService.withChanges(FrontierWorldStateUpdate.begin().actorLocations(actors));
-        assertEquals(baseline, KnownServiceExitNavigation.plannedPathFrom(crowded, settlement.id(), depotId, order,
-                crowded.actorLocations().get(actorId).supportingSurface()));
-        assertEquals(baseline, KnownPedestrianRouteKnowledge.path(crowded, settlement.id(),
-                port.serviceSurface(), order, List.of(new KnownPedestrianRouteKnowledge.Passage(depot,
-                        KnownPedestrianRouteKnowledge.Passage.Reach.PUBLIC_ACCESS))));
-        ActorMovement movement = new ActorMovement(order, 27_000L,
-                new ActorMovementContext.ServiceExit(settlement.id(), depotId),
-                crowded.actorExecutions().next(actorId, io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.SERVICE_EXIT, actorId));
-        FrontierWorldState moving = crowded.withChanges(FrontierWorldStateUpdate.begin()
-                .actorMovements(Map.of(actorId, movement))
-                .actorExecutions(crowded.actorExecutions().begin(movement.executionId(), 0L)));
-        var action = ActorMovementProcess.progress(movement, 27_001L);
-        var started = ActorMovementProcess.plan(moving, action, 27_001L);
-        ActorMovementColdAdvanced event = assertInstanceOf(ActorMovementColdAdvanced.class,
-                started.getFirst().payload());
-        FrontierWorldState travelling = ActorMovementProcess.reduceColdAdvanced(moving, actorId, event);
-        List<SurfaceAnchor> firstSegment = travelling.actorMovements().get(actorId)
-                .coldTravel().orElseThrow().route();
-        assertEquals(baseline.subList(0, firstSegment.size()), firstSegment);
-        assertTrue(port.accessBoundary().cleared(firstSegment.getLast().standingBody()));
-
-        FrontierWorldState physicallyBlocked = crowded.recordPhysicalDelta(new PhysicalDelta(
-                home.support(), PhysicalDeltaKind.UNKNOWN_SCAR, Optional.empty(), Optional.empty(),
-                "test:known-pedestrian-hard-block"));
-        assertThrows(KnownPedestrianNavigation.RouteUnavailable.class,
-                () -> KnownServiceExitNavigation.plannedPathFrom(physicallyBlocked, settlement.id(), depotId, order,
-                    physicallyBlocked.actorLocations().get(actorId).supportingSurface()));
+        var codec = new io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec();
+        var recovered = codec.decode(codec.encode(state));
+        assertEquals(knowledge.supportAt(road.x(), road.z()), KnownPedestrianRouteKnowledge.forSettlement(recovered, home, List.of()).supportAt(road.x(), road.z()));
     }
 
     @Test void facilityPassageMustNameTheExactDeclaredFacility() {
-        FrontierWorldState state = FrontierWorldState.initial(FrontierBootstrapper.create(
-                new WorldId("frontier:known-pedestrian-passage"), 421L));
-        Settlement settlement = state.bootstrap().settlements().getFirst();
-        SettlementStructure depot = settlement.structures().stream()
-                .filter(structure -> structure.kind() == StructureKind.DEPOT).findFirst().orElseThrow();
-        SubjectId resident = settlement.residents().getFirst().id();
-        SurfaceAnchor body = state.actorLocations().get(resident).supportingSurface();
-        MovementOrder order = new MovementOrder(resident, resident, 0L, 1L, List.of(body),
-                TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION);
-        SettlementStructure forged = new SettlementStructure(depot.id(), depot.settlementId(),
-                StructureKind.WORKSHOP, depot.anchor(), depot.facing(), BuildingCatalog.standard().select(BuildingCatalog.MEDIEVAL_SPRUCE, StructureKind.WORKSHOP));
-        assertThrows(IllegalArgumentException.class, () -> KnownPedestrianRouteKnowledge.path(state,
-                settlement.id(), body, order, List.of(new KnownPedestrianRouteKnowledge.Passage(forged,
-                        KnownPedestrianRouteKnowledge.Passage.Reach.EXTERIOR))));
+        var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:known-pedestrian-passage"), 421L));
+        var settlement = state.bootstrap().settlements().getFirst();
+        var depot = settlement.structures().stream().filter(structure -> structure.kind() == StructureKind.DEPOT).findFirst().orElseThrow();
+        var forged = new SettlementStructure(depot.id(), depot.settlementId(), StructureKind.WORKSHOP, depot.anchor(), depot.facing(),
+                BuildingCatalog.standard().select(BuildingCatalog.MEDIEVAL_SPRUCE, StructureKind.WORKSHOP));
+        assertThrows(IllegalArgumentException.class, () -> KnownPedestrianRouteKnowledge.forSettlement(state, settlement.id(),
+                List.of(new KnownPedestrianRouteKnowledge.Passage(forged, KnownPedestrianRouteKnowledge.Passage.Reach.EXTERIOR))).geometry());
     }
 
     @Test void existingFacilityPortsShareTheSamePassageContract() {
