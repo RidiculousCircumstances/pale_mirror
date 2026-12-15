@@ -169,6 +169,56 @@ class ResourceStockNativeRecoveryTest {
         assertThrows(IllegalArgumentException.class,()->current.prepareNative(request.intentId(),effect,request.fingerprint(),0));
         assertEquals(4,quantity(state));assertEquals(source.binding(),state.resources().bindings().get(source.binding().id()));
     }
+    @Test void playerMayTakeOnlyTheFreeRemainderOfAnAcceptedCargoClaim() {
+        var basis = new TradeJourneyTest.Journey(); var state = basis.source;
+        var owner = state.owner(); var box = TradeJourneyTest.SOURCE;
+        var physical = new CanonicalOwnerId(owner.world(), CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, owner.subject());
+        state = persist(state, ResourceStockOperatorWithdrawal.prepare(state, box, "minecraft:coal", 2).orElseThrow());
+        var permit = basis.offer.cargo();
+        state = persist(state, new ResourceCargoChange.Admit(owner,
+                new OwnerOperationId(TradeJourneyTest.TRADE, OwnerOperationId.Kind.CARGO_ADMIT, 1), permit, ResourceCargoChange.Role.SOURCE));
+        var source = state.sources().containers().get(box);
+        state = persist(state, new ResourceStockSourceChange.BeginLoad(source,
+                new OwnerOperationId(physical, OwnerOperationId.Kind.RESOURCE_SOURCE_LOAD, state.revision() + 1), ContainerExactImage.empty(owner, box)));
+        var loading = state.sources().containers().get(box);
+        var account = state.resources().accounts().get(permit.sourceAccount());
+        var lease = new PhysicalCustodyLease(new SubjectId("scope:claimed-player-stock"), box, new SubjectId("provider:stock"), 1, 0, 0, PhysicalCustodyLeaseStatus.ACQUIRED, null);
+        var layout = new ResourceStockLayout.Container(owner, (ResourceCustody.Container) account.custody(), lease);
+        var address = new PhysicalStackAddress.ContainerSlot(new InventoryCustody.ContainerSlot(box, 0));
+        state = persist(state, new ResourceStockSourceChange.Loaded(loading,
+                new OwnerOperationId(physical, OwnerOperationId.Kind.RESOURCE_SOURCE_LOADED, loading.generation()),
+                List.of(new ResourceStockLayout(account, List.of(), layout,
+                        List.of(new FungiblePhysicalObservation.Stack(address, "minecraft:coal", 4))))));
+        account = state.resources().accounts().get(permit.sourceAccount());
+        var bindings = state.resources().bindingsAtAccount(account.id()); var player = UUID.randomUUID();
+        var denied = new PlayerStockContainerMove(layout, Optional.of(account), bindings,
+                List.of(new FungiblePhysicalObservation.Stack(address, "minecraft:coal", 1)), player, UUID.randomUUID(),
+                1, 1, 1, 1, 0, 0, "b".repeat(64), "c".repeat(64));
+        var before = state;
+        var refusal = assertThrows(IllegalArgumentException.class, () -> denied.apply(owner, before.resources()));
+        assertEquals("stock departure touches a claim without a source-loss replan", refusal.getMessage());
+        assertEquals(4, state.resources().totalQuantity(owner.subject(), "minecraft:coal"));
+        assertEquals(permit.claim(), state.resources().claims().get(permit.claim().id()));
+        var allowed = new PlayerStockContainerMove(layout, Optional.of(account), bindings,
+                List.of(new FungiblePhysicalObservation.Stack(address, "minecraft:coal", 2)), player, UUID.randomUUID(),
+                1, 1, 1, 1, 0, 0, "b".repeat(64), "c".repeat(64));
+        var request = new ResourceStockNativeChange.Prepared(owner,
+                new OwnerOperationId(owner, OwnerOperationId.Kind.RESOURCE_NATIVE_PREPARE, 1), allowed, UUID.randomUUID(), "a".repeat(64));
+        state = persist(state, request);
+        assertEquals(4, state.resources().totalQuantity(owner.subject(), "minecraft:coal"), "preview does not move stock");
+        var applied = new ResourceStockNativeChange.Observed(request,
+                new OwnerOperationId(physical, OwnerOperationId.Kind.RESOURCE_NATIVE_OUTCOME, 1), ResourceStockChange.Outcome.APPLIED, request.intentId(), "a".repeat(64));
+        state = persist(state, applied);
+        var closed = new ResourceStockNativeChange.Closed(applied,
+                new OwnerOperationId(physical, OwnerOperationId.Kind.RESOURCE_NATIVE_CLOSED, 1));
+        state = persist(state, closed); state = persist(state, acknowledge(closed));
+        assertEquals(2, state.resources().totalQuantity(owner.subject(), "minecraft:coal"));
+        assertEquals(permit.claim(), state.resources().claims().get(permit.claim().id()));
+        assertEquals(Map.of(permit.claim().id(), 2), state.resources().accounts().get(account.id()).claimQuantities());
+        assertEquals(ResourceCargoState.Phase.RESERVED, state.cargo().entry(TradeJourneyTest.TRADE, permit.delivery()).phase());
+        assertTrue(state.nativeEffects().available(allowed.accounts()));
+    }
+
     @Test void firstPlayerGiftIsPreviewedWithoutCreditAndItsRecoveredObservationCreditsExactlyOnce() {
         var container=new SubjectId("container:first-player-gift");
         var holder=new ResourceCustody.Container(container);

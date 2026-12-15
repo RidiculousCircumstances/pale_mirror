@@ -35,7 +35,7 @@ class TransportPurchaseJourneyTest {
             var original = basis.offer; var acquire = new ResidentAuthorityChange.Acquire(basis.authority.owner(), new OwnerOperationId(TRANSPORT, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1),
                     0, Optional.empty(), new ResidentAuthorityChange.Activity(ActorActivityKind.GROUP_MEMBER, original.id(), ActorActivityCapability.Interruption.RETAIN_CONTINUATION),
                     ResidentAuthorityChange.Admission.VACANT, Optional.empty());
-            authority = ResidentAuthorityState.vacant(acquire.target(), Map.of(TRANSPORT, Set.of(ActorActivityKind.GROUP_MEMBER))).withInitialProfile(PERSON).opened(acquire).completed();
+            authority = ResidentAuthorityState.vacant(acquire.target(), Map.of(TRANSPORT, Set.of(ActorActivityKind.GROUP_MEMBER), HOUSE, Set.of(ActorActivityKind.MEAL))).withInitialProfile(PERSON).opened(acquire).completed();
             var grant = new ResidentAuthorityState.Grant(acquire, acquire.successor());
             var main = new ResourceCargoPermit(original.id(), FROM_OWNER, TO_OWNER, grant, original.cargo().sourceAccount(), original.cargo().cargoAccount(), original.cargo().claim(),
                     original.cargo().pickup(), original.cargo().receiving(), original.cargo().splitLots());
@@ -149,6 +149,45 @@ class TransportPurchaseJourneyTest {
         assertEquals(holdsBefore, journey.basis.finance.ledger().reservations(), "only the unrelated primary deal stays reserved");
         assertEquals(TradeSaleChange.Action.CANCEL, journey.basis.seller.sales().get(TRANSPORT).action());
     }
+    @Test void suspendedPaidPickupReleasesAccessAndResumesItsExactClaimUnderTheNewGrant() {
+        var journey = new Journey(); journey.advanceToAccepted(ResourceStockChange.Borrow.class);
+        var original = journey.authority.current().orElseThrow();
+        var claim = journey.state.job().orElseThrow().purchase().orElseThrow().permit().claim();
+        var held = journey.basis.finance.ledger().reservations();
+        var meal = new ResidentAuthorityChange.Acquire(journey.authority.owner(), new OwnerOperationId(HOUSE, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1),
+                journey.authority.generation(), Optional.of(original.execution()), new ResidentAuthorityChange.Activity(ActorActivityKind.MEAL,
+                    new SubjectId("meal:paused-paid-pickup"), ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.MEAL).interruption()),
+                ResidentAuthorityChange.Admission.SUSPEND, Optional.empty());
+        journey.authority = ResidentAuthorityCodec.snapshot(ResidentAuthorityCodec.snapshot(journey.authority.opened(meal)));
+        journey.step(); journey.step();
+        assertTrue(journey.basis.source.access().isEmpty(), "suspension must release its short service loan before granting another activity");
+        assertFalse(journey.transferred);
+        assertEquals(held, journey.basis.finance.ledger().reservations());
+        assertEquals(claim, journey.basis.source.resources().claims().get(claim.id()));
+        journey.authority = journey.authority.checkpointed(new ResidentAuthorityChange.Checkpoint(meal, ResidentAuthorityChange.Party.ACTIVITY, TRANSPORT))
+                .checkpointed(new ResidentAuthorityChange.Checkpoint(meal, ResidentAuthorityChange.Party.PHYSICAL, BODY)).completed();
+        journey.step();
+        assertEquals(TransportPurchase.Phase.TAKE, journey.state.job().orElseThrow().purchase().orElseThrow().phase());
+        assertTrue(journey.basis.source.access().isEmpty());
+        var release = new ResidentAuthorityChange.Release(journey.authority.owner(), new OwnerOperationId(HOUSE, OwnerOperationId.Kind.ACTIVITY_RELEASE, 2),
+                journey.authority.generation(), journey.authority.current().orElseThrow().execution());
+        journey.authority = journey.authority.opened(release).checkpointed(new ResidentAuthorityChange.Checkpoint(release, ResidentAuthorityChange.Party.ACTIVITY, HOUSE))
+                .checkpointed(new ResidentAuthorityChange.Checkpoint(release, ResidentAuthorityChange.Party.PHYSICAL, BODY)).completed();
+        var resume = journey.authority.resumption(TRANSPORT, original.execution()).orElseThrow();
+        journey.authority = ResidentAuthorityCodec.snapshot(ResidentAuthorityCodec.snapshot(journey.authority.opened(resume)
+                .checkpointed(new ResidentAuthorityChange.Checkpoint(resume, ResidentAuthorityChange.Party.RESUMING_ACTIVITY, TRANSPORT)).completed()));
+        assertFalse(journey.authority.permitsActuation(original.execution()));
+        journey.finish();
+        var purchase = journey.state.job().orElseThrow().purchase().orElseThrow();
+        assertEquals(TransportPurchase.Phase.COMPLETE, purchase.phase());
+        assertEquals(claim, purchase.permit().claim());
+        assertEquals(journey.authority.current().orElseThrow().execution(), purchase.permit().carrier().execution());
+        assertTrue(purchase.permit().carrier().execution().generation() > original.execution().generation());
+        assertEquals(2, journey.basis.source.resources().totalQuantity(SELLER, FoodCatalog.BREAD));
+        assertEquals(2, journey.basis.destination.resources().unclaimedQuantity(ACCOUNT, BUYER, FoodCatalog.BREAD));
+        assertEquals(Map.of(journey.primary.reservation().id(), journey.primary.reservation()), journey.basis.finance.ledger().reservations());
+    }
+
     @Test void confirmedUnavailableSupplierRefundsTheUnperformedPurchaseWhilePendingContactRetainsIt() {
         var journey = new Journey(); journey.position = TO;
         for (int n = 0; n < 100 && journey.state.job().orElseThrow().purchase()
