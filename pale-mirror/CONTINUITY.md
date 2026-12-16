@@ -13,8 +13,8 @@ No push/SSH/real worlds/user data/backups deletion. Main implements; only read-o
 adviser /root/eco_independent_review GPT6.1-Sol/high, reusefollowup_task.
 
 Execution [test-cleanup-20261215](docs/analysis/test-cleanup-20261215/README.md):
-5020stable baseline rows,3818PENDING;77/103fully-failing dispositions complete,
-25pending+1partial. Specialized337baseline+2new. Full main suite NOT run.
+5020stable baseline rows,3817PENDING;78/103fully-failing dispositions complete,
+24pending+1partial. Specialized337baseline+7new. Full main suite NOT run.
 T1inheritance30repeat launches removed;T7simulator/runtime/API retired
 171e6b624/52fc7c81b;first-wave21files79methodscomplete. Source changes are not
 full audit coverage/gameplay acceptance. Frozen audits remain unchanged.
@@ -47,35 +47,47 @@ processd7e48dad-28f3-427c-a674-1d1ede5edeed,same namespace and6576restored;
 7521/surveys6/pending0/all dimensions saved/JVMexit. No world/DBreset/restore.
 MainSHA256264e1f691c4529a4ce9c3b220efe442374e41ad791e60140498880f1a9dc15c5;
 mainSHA512a3b6ba227fde1e72283b92c7823ec05accc3c31d5bed705d94e91e55c652cebf07db74c28215e10833e3621a1f6b4f36e0ff2f9975876d4756fe4c3fa23f6a9a.
-Last substantive report10:47local:seat series delivered;nearest milestone DINING
-integration/current exclusion guards;fullETAunknown pending semantic inventory,
-3818methods/26classes/current dining+repair-yield/finalmain.
+Last substantive report07:12UTC:64JUnit+7native/planner PASS;DINING source complete,
+fresh schema-only runtime prepared. Nearest milestone delivery/stop ~10–15min if
+world bootstrap proceeds normally;fullETAunknown pending3817rows/25classes,
+remaining families and finalmain. No reliable full estimate from current coverage.
 
-## Next action and remaining gaps
+## Current DINING result and next action
 
-DINING: restored FurnishedMealTurnover shared-chair method stillPENDING/FIX_PRODUCT.
-Current OwnedMealPlanning/SettlementMealReview chooses DiningArea, no SeatUse.
-Adviser proved separate per-home authorities sufficient: BuildingSeat has one
-zoneId;BuildingDefinition unique seatID/chair cell and single DINING/REST ZoneUse;
-bootstrap buildingIDs globallyunique;layout validates fabric. REST selector
-ResidentRoutines.authoredSeats vsDINING ResidentDiningPlaces structurallydisjoint.
-Need exact canonical authored-place/purpose validation at admission/recovery;
-SeatPlace DTO itself and current Behaviour owner do not enforcepurpose.
-Household atomically excludes DINING exactseatID,not sharedapproach. Preserve
-portion/claim, approach-beforeENTER,one-shot/recovery/EXIT andresource settlement.
-Use existing SeatUse/common native protocol;no globalboard/compatibility layer.
-HOT corpse fence does not license COLDentry over physical passenger.
-Native rest current Person/Job progress remains domain-specific; share only proven
-neutral body/contact logic when actual second consumer needs it.
+Clean source5c1f52f45/tree7718effbb073afd95f0dcbff18464c0693eb26bc,NOT yet delivered;
+includes private a77ffafce/8f99d3c47. Current HH owns exact DINING SeatUse and
+routeRevision,strictFORMAT13 rejects12;authored REST/DINING sets validated. Neutral
+physical contact shared,only fresh accepted receipt allows once-only mutation,
+fresh body/authority rechecked at callback. No-stock-loan seat waits,confirmed
+current seat before CONSUME,receipt settlement/EXIT/saved-body fence/reselection
+retain portion/claim. Actual assigned cursor invalidates published chair;DINING
+inputs exclude irrelevant stock/nutrition. Arrived diner enters before courtesy.
+Details [dining-owner-integration.md](docs/analysis/test-cleanup-20261215/dining-owner-integration.md).
+64JUnitPASS0SKIP49s incl actualPG;4boundariesPASS;6nativecontactPASS996.5ms/40s;
+actual assigned planner+HH1PASS8.589s/39s. First planner run passed core outcomes
+but failed incorrect final all-actors-empty assertion (hive/transport are valid);
+fixed to no aggregate residents,failed log retained. Two prior actual contact
+producer bugs corrected: stable seated must not mask EXIT, settled RESERVED
+must not request EXIT again. New no-effect/revoked-grant physical checks pass.
+T1099MOVE/REWRITE+FIX_PRODUCT;old one-method file71LOCremoved;T3307REBASEclock.
+8newJUnit+5native/pilot registered.78/103fully-failing dispositions complete,
+24pending+1partial;3817baselinePENDING. Full geographic two-diner NativeHome E2E
+notrun/notclaimed. Other10SeatedLeisure methods remain pending.
 
-Hungry repair-worker StationEquipmentWorkerTest stillPENDING: traveller meal not
-proof; inspect production/maintenance itinerary safe yield vsfinite completion.
-PureResidentStarvationTest diseaseTransition stilloldhealthdependencyPENDING.
-Remaining26T4classes/T5/T8/T9 broad review and T10/fullmain/metrics open. Do not
-keep production solely for historical tests. Native no fullWorldStateCodec/full
-payloadregistry consumers;aggregategeometrystillused,trace actual roots.
-Potential ActorExecutionComposition registry/callback legacy cuts require actual
-consumer/serialization/addon and distinct test-obligation mapping.
+Both artifact verifiersPASS;23recursiveJARs0/859retiredtypes;nativeSHAunchanged.
+Delivery script t5-dining-owner-deliver.py running (session42652), new isolated
+runtime /home/rd/proj/pale-mirror-work/test-cleanup-dining-runtime-20261216;
+worldtest-cleanup-dining-seed140-20261216/DBpm_test_cleanup_dining_20261216.
+Schema-only DB2527bytes;no old world/rows copied/deleted. Existing owner-life7521
+and original12450 preserved. NEXT inspect delivery/preflight/start logs; prove
+fresh Java/artifact/namespace/330+12REGISTERED, then native stop/pair/quiescence.
+Do not rerun one-off preparation/delivery scripts blindly.
+
+After delivery continue remaining25T4classes/T5/T6/T8/T9 and fullmain/metrics.
+Hungry repair-worker StationEquipmentWorkerTest remains PENDING: traveller meal
+is not proof of maintenance itinerary yield. PureResidentStarvationTest disease
+transition still old health dependency. No full-suite green claim;3817 rows open.
+Fresh graph context indexe03 is stale,refresh once needed for next coherent cut.
 
 ## Retained evidence
 
@@ -125,7 +137,7 @@ forkEvery32/singleworker. ALWAYS -x:pale-mirror-navigation-native:buildNativeNav
 (Rustunavailable);nativeSHA256c3b8d3d1bde78133bdd7d05a80cd06c626f82ecaaa004df302b4157205995928.
 DetachedpropertyfrontierV3GrayboxDisabledModsCatalog=/home/rd/proj/minecraft/config/graybox-disabled-mods.txt.
 DisposabletestPGpm_test_cleanup_20261216/configignored0600owner-journal-disposable.conf,
-PM_OWNER_JOURNAL_TEST_CONFIG;no worldrowscopied/reset.82GiBfree;leave64GiB.
+PM_OWNER_JOURNAL_TEST_CONFIG;no worldrowscopied/reset.69GiBfree after new staging;leave64GiB.
 Proofs inowningignored build/test-cleanup-20261215/;rawcap64GiB. Release/server/engine
 skills read/applied. ModLensstaleunavailable;exactcachedMinecraft1.21.1/NeoForge21.1.248
-sources fallback. All task-owned server/GameTest Java stopped.
+sources fallback. GameTests stopped;fresh dining server delivery/start in progress,inspect service.
