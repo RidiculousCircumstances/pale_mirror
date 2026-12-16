@@ -92,6 +92,17 @@ class TransportJourneyTest {
         assertEquals("transport admission lacks its actual free asset",
                 assertThrows(IllegalArgumentException.class, () -> available.admit(forged, 1)).getMessage());
         assertEquals(declared, available.assets().get(PACK), "a refused proposal cannot reserve or enlarge the declared asset");
+        java.util.function.BiFunction<UnitGroup, Map<SubjectId, ResidentAuthorityChange.Acquire>, TransportJob> candidate = (group, admissions) ->
+                new TransportJob(offer.id(), offer.requester(), offer.requestId(), offer.itinerary(), group, admissions, offer.releases(), offer.asset(),
+                        offer.home(), offer.source(), offer.destination(), offer.provisions(), offer.supplyOrders(), offer.cargo(), offer.cargoSlots(), offer.phase(), offer.item(), offer.transition());
+        var group = offer.group();
+        var foreignMission = new UnitGroup(group.id(), new UnitGroup.Mission(UnitGroup.MissionKind.TRANSPORT, new SubjectId("test:foreign-mission")),
+                group.members(), group.formation(), group.phase(), group.revision(), group.goalOrdinal(), group.journey());
+        assertThrows(IllegalArgumentException.class, () -> candidate.apply(foreignMission, offer.admissions()));
+        assertThrows(IllegalArgumentException.class, () -> candidate.apply(group, Map.of(PACK, offer.admissions().get(PACK))), "every actual participant needs its admission");
+        assertThrows(IllegalArgumentException.class, () -> candidate.apply(group, Map.of(PACK, offer.admissions().get(PACK), GUIDE, acquire(OTHER))),
+                "a foreign participant cannot occupy the named guide's admission");
+        assertEquals(declared, available.assets().get(PACK));
     }
     @Test void assemblyRechecksCurrentProvisionsInsteadOfDepartingOnTheOldForecast() {
         var f = new Fixture();
@@ -253,6 +264,49 @@ class TransportJourneyTest {
         assertTrue(GroupTravelCohesion.assess(group, PACK, ActorPositionView.TravelPoint.at(route.get(26).standingBody()), cohesionPositions(25, 25),
                 MovementPermission.allow(), policy, group.members(), UnitNavigationProfile.DONKEY.width(), index).allowed(),
                 "the same step must use the current peer observation, not a stale durable position");
+    }
+
+    @Test void uBendKeepsItsLeaderBehindTheLaggingMemberWithoutUsingDistanceToDestinationAsProgress() {
+        var route = new ArrayList<SurfaceAnchor>();
+        for (int x = 0; x <= 20; x++) route.add(SurfaceAnchor.at(x, 64, 0));
+        for (int z = 1; z <= 20; z++) route.add(SurfaceAnchor.at(20, 64, z));
+        for (int x = 19; x >= 0; x--) route.add(SurfaceAnchor.at(x, 64, 20));
+        var group = new Fixture().offer.group().start(1, new UnitGroup.Journey(route.getLast(), route, route.size() - 1,
+                Map.of(PACK, route.getLast(), GUIDE, route.get(route.size() - 4))));
+        var index = new RouteSpatialIndex(route);
+        ActorPositionView positions = actor -> route.get(actor.equals(PACK) ? 20 : 0).standingBody();
+        var leader = cohortStep(group, PACK, route.get(20), positions, index);
+        assertFalse(leader.allowed()); assertEquals(Optional.of(GUIDE), leader.waitingFor());
+        assertTrue(cohortStep(group, GUIDE, route.getFirst(), positions, index).allowed(), "the follower may close the route gap around a bend");
+    }
+    @Test void lateralClosingAtEqualRankProgressesWithoutJumpingBetweenFoldedRouteBranches() {
+        var route = java.util.stream.IntStream.rangeClosed(0, 40).mapToObj(x -> SurfaceAnchor.at(x, 64, 0)).toList();
+        var group = new Fixture().offer.group().start(1, new UnitGroup.Journey(route.getLast(), route, route.size() - 1,
+                Map.of(PACK, route.getLast(), GUIDE, route.get(37))));
+        var index = new RouteSpatialIndex(route); int spacing = 3;
+        var lead = SurfaceAnchor.at(10, 64, 16); var follower = SurfaceAnchor.at(10 - spacing, 64, 0);
+        ActorPositionView positions = actor -> (actor.equals(PACK) ? lead : follower).standingBody();
+        assertFalse(cohortStep(group, PACK, lead, positions, index).allowed());
+        assertTrue(cohortStep(group, GUIDE, follower, positions, index).allowed());
+        assertTrue(cohortStep(group, GUIDE, follower.offset(1, 0, 0), positions, index).allowed());
+        assertFalse(cohortStep(group, PACK, lead.offset(1, 0, 0), positions, index).allowed());
+        assertFalse(cohortStep(group, GUIDE, SurfaceAnchor.at(40, 64, 16), positions, index).allowed(), "lateral correction cannot waive along-route progress");
+        ActorPositionView aligned = actor -> (actor.equals(PACK) ? lead : SurfaceAnchor.at(10, 64, 0)).standingBody();
+        assertTrue(cohortStep(group, PACK, lead.offset(1, 0, 0), aligned, index).allowed());
+        assertFalse(cohortStep(group, GUIDE, SurfaceAnchor.at(11, 64, 0), aligned, index).allowed());
+        var bend = new ArrayList<SurfaceAnchor>();
+        for (int x = 0; x <= 20; x++) bend.add(SurfaceAnchor.at(x, 64, 0));
+        for (int z = 1; z <= 10; z++) bend.add(SurfaceAnchor.at(20, 64, z));
+        for (int x = 19; x >= 0; x--) bend.add(SurfaceAnchor.at(x, 64, 10));
+        var folded = new Fixture().offer.group().start(1, new UnitGroup.Journey(bend.getLast(), bend, bend.size() - 1,
+                Map.of(PACK, bend.getLast(), GUIDE, bend.get(bend.size() - 4))));
+        ActorPositionView between = actor -> (actor.equals(PACK) ? SurfaceAnchor.at(10, 64, 0) : SurfaceAnchor.at(10 - spacing, 64, 5)).standingBody();
+        assertTrue(cohortStep(folded, GUIDE, SurfaceAnchor.at(10 - spacing, 64, 6), between, new RouteSpatialIndex(bend)).allowed(),
+                "one physical step toward the shared route cannot count as jumping across the bend");
+    }
+    private static MovementPermission cohortStep(UnitGroup group, SubjectId actor, SurfaceAnchor next, ActorPositionView positions, RouteSpatialIndex route) {
+        return GroupTravelCohesion.assess(group, actor, ActorPositionView.TravelPoint.at(next.standingBody()), positions,
+                MovementPermission.allow(), new GroupTravelPolicy(3, 10, 6), group.members(), UnitNavigationProfile.DONKEY.width(), route);
     }
 
     @Test void aSeparatedMemberKeepsItsHoldUntilReunitedAndElasticPaceHasNoCellBoundaryJump() {

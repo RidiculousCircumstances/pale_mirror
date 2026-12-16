@@ -3,6 +3,8 @@ package io.farfrontier.palemirror.frontier.v3.model;
 import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationFacts;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.*;
+import io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -85,6 +87,46 @@ class OwnedCourtesyGeometryTest {
         assertTrue(ServiceAreaDestinations.selectTransientClearance(blocked, actor, origin, Set.of(), target::equals, ignored -> true).isEmpty(),
                 "current physical support evidence overrides an authored upper floor");
         assertFalse(state.actorLocations().containsKey(actor), "owned route preparation must not create a global resident body");
+    }
+
+    @Test void currentEgressSearchUsesTheResidentEnvelopeBesidePartialShapesAndRejectsNewObstructionsAndClaims() {
+        var initial = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:owned-partial-egress"), 41));
+        var home = initial.bootstrap().settlements().getFirst();
+        int x = initial.bootstrap().bounds().minX() + 16, z = initial.bootstrap().bounds().minZ() + 16;
+        var start = SurfaceAnchor.at(x, initial.bootstrap().terrain().supportYAt(x, z), z); var exit = start.offset(2, 0, 0);
+        var id = new SubjectId("container:upper-partial-egress");
+        var endpoint = new ShipmentEndpoint.Storage(home.id(), id, start.offset(0, 5, 0), Optional.empty(), start);
+        var state = new ResourceStorageDeclared(ContainerRecord.storage(id, home.id(), 27, StorageBlockKind.RACK,
+                new ResourceStoragePolicy(endpoint, ResourceStorageFilter.all(), 0, ResourceStorageRole.WAREHOUSE)),
+                start.support().offset(0, 6, 0)).apply(initial, home.id());
+        var post = new NavigationCell(new NavigationShape(List.of(new NavigationShape.Box(0, 0, 0, 1, 1, .25))), true);
+        var floor = new NavigationCell(new NavigationShape(List.of(new NavigationShape.Box(0, 0, 0, 1, .5, 1))), true);
+        var observations = new HashMap<BlockPosition, NavigationObservation>();
+        for (int dx = -5; dx <= 5; dx++) for (int dz = -5; dz <= 5; dz++) {
+            observations.put(start.support().offset(dx, 0, dz), NavigationObservation.known(floor));
+            observations.put(start.support().offset(dx, 1, dz), NavigationObservation.known(NavigationCell.AIR));
+            observations.put(start.support().offset(dx, 2, dz), NavigationObservation.known(NavigationCell.AIR));
+        }
+        for (int dx = -5; dx <= 5; dx++) {
+            observations.put(start.support().offset(dx, 1, 0), NavigationObservation.known(post));
+            observations.put(start.support().offset(dx, 2, 0), NavigationObservation.known(post));
+        }
+        state = new NavigationGeometryObserved(state.navigationGeometry().revision(), observations).apply(state, NavigationGeometryObserved.OWNER);
+        var boundary = ServiceBoundaryComposition.declaration(state, id).boundary();
+        var publicKnowledge = KnownPedestrianRouteKnowledge.forPublicJourney(state, home.id(), List.of());
+        assertTrue(boundary.occupied(start.standingBody())); assertTrue(boundary.cleared(exit.standingBody()));
+        assertFalse(new ServiceClearanceTargets.EgressSearch(boundary, publicKnowledge).advance(PreparationSliceBudget.inline()).orElseThrow().contains(exit));
+        var profiled = publicKnowledge.forProfile(UnitNavigationProfile.VILLAGER);
+        var region = new ServiceClearanceTargets.EgressSearch(boundary, profiled).advance(PreparationSliceBudget.inline()).orElseThrow();
+        assertTrue(region.contains(exit), "the current body envelope fits beside the narrow post on its partial floor");
+        assertFalse(ServiceClearanceTargets.exits(boundary, start, profiled, Set.of(exit)).contains(exit), "a fresh claim excludes its destination");
+        var blocked = state.recordPhysicalDelta(new PhysicalDelta(exit.support().offset(0, 1, 0), PhysicalDeltaKind.UNKNOWN_SCAR,
+                Optional.empty(), Optional.empty(), "test:partial-egress-unknown"));
+        var changed = KnownPedestrianRouteKnowledge.forPublicJourney(blocked, home.id(), List.of()).forProfile(UnitNavigationProfile.VILLAGER);
+        assertFalse(new ServiceClearanceTargets.EgressSearch(boundary, changed).advance(PreparationSliceBudget.inline()).orElseThrow().contains(exit),
+                "old derived geometry cannot authorize newly unknown physical clearance");
+        var actors = state.actorLocations();
+        assertTrue(home.residents().stream().noneMatch(person -> actors.containsKey(person.id())), "the geometry check has no aggregate resident authority");
     }
 
 }

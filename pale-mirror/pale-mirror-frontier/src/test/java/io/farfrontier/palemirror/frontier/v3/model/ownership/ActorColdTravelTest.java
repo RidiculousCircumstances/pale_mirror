@@ -303,6 +303,10 @@ class ActorColdTravelTest {
         var last = new ActorBodyTravel(authority.grant(), new TimedKnownRoute(ActorMovement.segmentOrder(goal, destination),
                 rest, leg.journey().arrivalTick(), 4, authority.grant().execution().generation()), authority.vacancy());
         var continued = stopped.apply(event(stopped, new ActorBodyOwnerEvent.TravelStarted(last)), bounds);
+        var oldLegAtNewSequence = event(continued, new ActorBodyOwnerEvent.TravelCheckpointed(leg, leg.journey().arrivalTick(), first.size() - 1));
+        assertThrows(IllegalArgumentException.class, () -> continued.apply(oldLegAtNewSequence, bounds),
+                "a fresh envelope cannot authorize completion of the preceding trajectory");
+        assertEquals(Optional.of(last), continued.travel()); assertEquals(stopped.body().location(), continued.body().location());
         var arrived = continued.apply(event(continued, new ActorBodyOwnerEvent.TravelCheckpointed(
                 last, last.journey().arrivalTick(), rest.size() - 1)), bounds);
         assertTrue(goal.arrivedAt(arrived.body().location().supportingSurface()));
