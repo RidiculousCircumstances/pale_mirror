@@ -171,3 +171,10 @@ removed; two docs explicitly historical.4current primitives KEEP with14PASS
 Engine/factories/queue still have old test/tool consumers; no blind deletion.
 Adviser reviewing7small fully-failing account/equipment/extraction/quarry/
 retirement/shipment/crew classes;no running process. Current full task ongoing.
+
+Current CpuServiceScheduler9methods source-reviewed KEEP; live Pekko resource
+ledgers, distinct fairness/wake/lease/capacity obligations.19PASS0SKIP19s
+(incl10architecture);cpu-service-semantic-review.md. No production edits.
+CodebaseMemory refreshed6eeb7f853 at00:51UTC then subsequent test-only deletion
+made metadata stale;7partialnonJava/0unusable. Budget graph hits source-confirmed;
+refresh only before next relevant cross-component query. No live tool handles.
