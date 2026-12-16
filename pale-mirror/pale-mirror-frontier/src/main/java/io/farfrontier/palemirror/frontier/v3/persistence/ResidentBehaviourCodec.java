@@ -64,8 +64,8 @@ public final class ResidentBehaviourCodec {
         var route = in.readBoolean() ? Optional.of(PedestrianPathProofCodec.read(in)) : Optional.<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPathProof>empty();
         return new Job(purpose, routine, admission, target, origin, phase, started, at, goal, seat, release, route);
     }
-    private static void surface(DataOutputStream out, SurfaceAnchor point) throws IOException { FrontierWorldStateCodec.writePosition(out, point.support()); }
-    private static SurfaceAnchor surface(DataInputStream in) throws IOException { return new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)); }
+    private static void surface(DataOutputStream out, SurfaceAnchor point) throws IOException { FrontierValueCodec.writePosition(out, point.support()); }
+    private static SurfaceAnchor surface(DataInputStream in) throws IOException { return new SurfaceAnchor(FrontierValueCodec.readPosition(in)); }
     private static int count(DataInputStream in) throws IOException { return UnitGroupStateCodec.count(in, SimulationCapacity.MAX_RESIDENTS); }
     @FunctionalInterface private interface Writer { void write(DataOutputStream out) throws IOException; }
     @FunctionalInterface private interface Reader<T> { T read(DataInputStream in) throws IOException; }

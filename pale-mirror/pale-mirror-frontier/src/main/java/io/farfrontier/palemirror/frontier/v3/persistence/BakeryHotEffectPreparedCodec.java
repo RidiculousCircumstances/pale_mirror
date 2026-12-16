@@ -12,7 +12,7 @@ final class BakeryHotEffectPreparedCodec implements PayloadCodec {
         BakeryHotEffectPrepared value = (BakeryHotEffectPrepared) payload;
         return FrontierWorldPayloadCodecs.encodeProduction(output -> {
             FrontierWorldPayloadCodecs.writeSubject(output, value.jobId());
-            FrontierWorldStateCodec.writeString(output, value.leaseId().value());
+            FrontierValueCodec.writeString(output, value.leaseId().value());
             output.writeByte(value.phase().wireTag());
             output.writeByte(value.destinationSlot()); output.writeLong(value.workflowOrdinal());
         });
@@ -20,7 +20,7 @@ final class BakeryHotEffectPreparedCodec implements PayloadCodec {
     @Override public FrontierPayload decode(byte[] bytes) {
         return FrontierWorldPayloadCodecs.decodeProduction(bytes, input -> new BakeryHotEffectPrepared(
                 FrontierWorldPayloadCodecs.readSubject(input).value(),
-                new SceneLeaseId(FrontierWorldStateCodec.readString(input)),
+                new SceneLeaseId(FrontierValueCodec.readString(input)),
                 StationWorkState.Phase.fromWireTag(input.readUnsignedByte()), input.readByte(), input.readLong()));
     }
 }

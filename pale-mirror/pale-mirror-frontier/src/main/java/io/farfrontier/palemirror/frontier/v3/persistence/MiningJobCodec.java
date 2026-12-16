@@ -26,7 +26,7 @@ public final class MiningJobCodec {
         out.writeBoolean(job.work().isPresent()); if (job.work().isPresent()) work(out, job.work().orElseThrow());
         out.writeBoolean(job.stock().isPresent()); if (job.stock().isPresent()) ResourceStockCodec.change(out, job.stock().orElseThrow());
         out.writeBoolean(job.delivery().isPresent()); if (job.delivery().isPresent()) ResourceItemOrderCodec.write(out, job.delivery().orElseThrow());
-        FrontierWorldStateCodec.writePosition(out, job.returnTo().support()); out.writeBoolean(job.release().isPresent());
+        FrontierValueCodec.writePosition(out, job.returnTo().support()); out.writeBoolean(job.release().isPresent());
         if (job.release().isPresent()) ResidentAuthorityCodec.change(out, job.release().orElseThrow()); out.writeLong(job.movementRevision()); out.writeLong(job.changedAt());
     }
     static MiningJob read(DataInputStream in) throws IOException {
@@ -39,13 +39,13 @@ public final class MiningJobCodec {
         var stock = in.readBoolean() ? Optional.of(ResourceStockCodec.change(in, 0)) : Optional.<ResourceStockChange>empty();
         var delivery = Optional.<ActorContainerItemOrder>empty();
         if (in.readBoolean()) { if (!(ResourceItemOrderCodec.read(in) instanceof ActorContainerItemOrder order)) throw new IOException("mining lost its personal cargo order"); delivery = Optional.of(order); }
-        var home = new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)); var release = Optional.<ResidentAuthorityChange.Release>empty();
+        var home = new SurfaceAnchor(FrontierValueCodec.readPosition(in)); var release = Optional.<ResidentAuthorityChange.Release>empty();
         if (in.readBoolean()) { if (!(ResidentAuthorityCodec.change(in) instanceof ResidentAuthorityChange.Release value)) throw new IOException("mining lost its release"); release = Optional.of(value); }
         return new MiningJob(admission, phase, claim, endpoint, slot, tool, work, stock, delivery, home, release, in.readLong(), in.readLong());
     }
     private static void work(DataOutputStream out, MiningJob.Work value) throws IOException {
         CombatWire.id(out, value.site()); out.writeLong(value.cell()); out.writeLong(value.targetCell()); out.writeLong(value.sourceRevision());
-        FrontierWorldStateCodec.writePosition(out, value.station().support()); BlockExtractionStateCodec.write(out, value.extraction()); WorkStateCodec.writeProgress(out, Optional.of(value.progress()));
+        FrontierValueCodec.writePosition(out, value.station().support()); BlockExtractionStateCodec.write(out, value.extraction()); WorkStateCodec.writeProgress(out, Optional.of(value.progress()));
         out.writeBoolean(value.execution().isPresent()); if (value.execution().isPresent()) execution(out, value.execution().orElseThrow());
         out.writeBoolean(value.completed().isPresent()); if (value.completed().isPresent()) {
             var completed = value.completed().orElseThrow(); OwnedWorkEffectCodec.write(out, completed.effect());
@@ -56,7 +56,7 @@ public final class MiningJobCodec {
     }
     private static MiningJob.Work work(DataInputStream in) throws IOException {
         var site = CombatWire.id(in); long cell = in.readLong(), target = in.readLong(), revision = in.readLong();
-        var station = new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)); var extraction = BlockExtractionStateCodec.read(in); var progress = WorkStateCodec.readProgress(in).orElseThrow(() -> new IOException("mining lost its paid work"));
+        var station = new SurfaceAnchor(FrontierValueCodec.readPosition(in)); var extraction = BlockExtractionStateCodec.read(in); var progress = WorkStateCodec.readProgress(in).orElseThrow(() -> new IOException("mining lost its paid work"));
         var execution = in.readBoolean() ? Optional.of(execution(in)) : Optional.<MiningJob.Execution>empty();
         var completed = Optional.<MiningJob.Completion>empty();
         if (in.readBoolean()) {

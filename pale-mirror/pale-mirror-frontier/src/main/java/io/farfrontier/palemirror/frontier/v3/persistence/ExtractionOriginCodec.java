@@ -30,14 +30,14 @@ final class ExtractionOriginCodec {
         };
     }
     static void writeTarget(DataOutputStream out,NativeMineralTarget target) throws IOException {
-        out.writeUTF(target.areaId().value());out.writeUTF(target.materialId());FrontierWorldStateCodec.writePosition(out,target.source());
+        out.writeUTF(target.areaId().value());out.writeUTF(target.materialId());FrontierValueCodec.writePosition(out,target.source());
         out.writeByte(switch(target.outward()) {case NORTH -> 1;case EAST -> 2;case SOUTH -> 3;case WEST -> 4;});
-        FrontierWorldStateCodec.writePosition(out,target.entrance().support());
+        FrontierValueCodec.writePosition(out,target.entrance().support());
     }
     static NativeMineralTarget readTarget(DataInputStream in) throws IOException {
-        var area=new SubjectId(in.readUTF());var material=in.readUTF();var source=FrontierWorldStateCodec.readPosition(in);
+        var area=new SubjectId(in.readUTF());var material=in.readUTF();var source=FrontierValueCodec.readPosition(in);
         var direction=switch(in.readUnsignedByte()) {case 1 -> FacilityFacing.NORTH;case 2 -> FacilityFacing.EAST;
             case 3 -> FacilityFacing.SOUTH;case 4 -> FacilityFacing.WEST;default -> throw new IllegalArgumentException("unknown native mineral approach");};
-        return new NativeMineralTarget(area,material,source,direction,new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)));
+        return new NativeMineralTarget(area,material,source,direction,new SurfaceAnchor(FrontierValueCodec.readPosition(in)));
     }
 }

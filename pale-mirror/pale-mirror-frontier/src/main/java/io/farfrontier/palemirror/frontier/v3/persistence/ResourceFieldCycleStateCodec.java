@@ -21,7 +21,7 @@ final class ResourceFieldCycleStateCodec {
 
     static void write(DataOutputStream output, ResourceFieldCycle cycle) throws IOException {
         ResourceFieldLayout layout = cycle.layout();
-        FrontierWorldStateCodec.writeString(output, cycle.siteId().value());
+        FrontierValueCodec.writeString(output, cycle.siteId().value());
         output.writeLong(layout.revision()); output.writeLong(layout.nextCellId()); output.writeLong(cycle.epoch());
         output.writeLong(cycle.sowing().revision());
         output.writeInt(layout.cells().size());
@@ -40,7 +40,7 @@ final class ResourceFieldCycleStateCodec {
             if (pending != null) {
                 output.writeLong(pending.playerId().getMostSignificantBits());
                 output.writeLong(pending.playerId().getLeastSignificantBits());
-                FrontierWorldStateCodec.writeString(output, pending.actionId());
+                FrontierValueCodec.writeString(output, pending.actionId());
                 output.writeByte(soilTag(pending.before().soil())); output.writeByte(cropTag(pending.before().crop()));
                 output.writeByte(pending.before().growthStage());
             }
@@ -51,7 +51,7 @@ final class ResourceFieldCycleStateCodec {
         for (var extension : layout.extensions()) {
             output.writeLong(extension.predecessorRevision()); output.writeLong(extension.predecessorNextCellId());
             output.writeInt(extension.predecessorCellCount());
-            FrontierWorldStateCodec.writeString(output, extension.predecessorFingerprint());
+            FrontierValueCodec.writeString(output, extension.predecessorFingerprint());
             output.writeInt(extension.ground().size());
             for (var entry : extension.ground().entrySet().stream().sorted(java.util.Comparator.comparingLong(e -> e.getKey().value())).toList()) {
                 output.writeLong(entry.getKey().value()); output.writeByte(soilTag(entry.getValue()));
@@ -60,7 +60,7 @@ final class ResourceFieldCycleStateCodec {
     }
 
     static ResourceFieldCycle read(DataInputStream input) throws IOException {
-        SubjectId siteId = new SubjectId(FrontierWorldStateCodec.readString(input));
+        SubjectId siteId = new SubjectId(FrontierValueCodec.readString(input));
         long revision = input.readLong(), nextCellId = input.readLong(), epoch = input.readLong();
         long sowingRevision = input.readLong();
         var sowing = new java.util.HashSet<ResourceFieldLayout.CellId>();
@@ -84,7 +84,7 @@ final class ResourceFieldCycleStateCodec {
                     input.readBoolean(), input.readBoolean(), input.readBoolean());
             if (input.readBoolean()) {
                 var player = new java.util.UUID(input.readLong(), input.readLong());
-                String action = FrontierWorldStateCodec.readString(input);
+                String action = FrontierValueCodec.readString(input);
                 var before = new ResourceFieldPhysicalSurface.Condition(
                         soil(input.readUnsignedByte()), crop(input.readUnsignedByte()), input.readUnsignedByte());
                 pending.put(id, new ResourceFieldCycle.PendingPlayerBreak(player, action, before));
@@ -103,7 +103,7 @@ final class ResourceFieldCycleStateCodec {
         int addedCount = 0;
         for (int index = 0; index < extensionCount; index++) {
             long previousRevision = input.readLong(), previousNextId = input.readLong();
-            int previousCount = input.readInt(); String previousFingerprint = FrontierWorldStateCodec.readString(input);
+            int previousCount = input.readInt(); String previousFingerprint = FrontierValueCodec.readString(input);
             int groundCount = input.readInt();
             if (groundCount < 1 || groundCount > count - addedCount) throw new IllegalArgumentException("unbounded admitted field ground");
             addedCount += groundCount;

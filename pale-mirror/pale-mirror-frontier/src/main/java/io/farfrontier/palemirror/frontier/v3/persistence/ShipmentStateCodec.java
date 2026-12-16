@@ -114,7 +114,7 @@ final class ShipmentStateCodec {
             case ShipmentEndpoint.Storage storage -> {
                 out.writeBoolean(storage.facilityId().isPresent());
                 if (storage.facilityId().isPresent()) id(out, storage.facilityId().orElseThrow());
-                FrontierWorldStateCodec.writePosition(out, storage.exteriorApproach().support());
+                FrontierValueCodec.writePosition(out, storage.exteriorApproach().support());
             }
             case ShipmentEndpoint.ProductionPort machine -> {
                 ProductionStationSpecCodec.write(out, machine.spec());
@@ -122,11 +122,11 @@ final class ShipmentStateCodec {
                     case INPUT -> 1; case FUEL -> 2; case OUTPUT -> 3;
                     case MAINTENANCE_TARGET -> 4;
                 });
-                FrontierWorldStateCodec.writePosition(out, machine.exteriorApproach().support());
+                FrontierValueCodec.writePosition(out, machine.exteriorApproach().support());
             }
         }
         id(out, endpoint.containerId());
-        FrontierWorldStateCodec.writePosition(out, endpoint.station().support());
+        FrontierValueCodec.writePosition(out, endpoint.station().support());
     }
     static void source(DataOutputStream out, ResourceSourceEndpoint source) throws IOException {
         switch (source.sourceKind()) {
@@ -135,8 +135,8 @@ final class ShipmentStateCodec {
                 if (!(source instanceof ResourceSourceEndpoint.Ground ground)) throw new IllegalArgumentException("foreign ground source schema");
                 out.writeByte(2); id(out, ground.settlementId());
                 out.writeLong(ground.custody().entityId().getMostSignificantBits()); out.writeLong(ground.custody().entityId().getLeastSignificantBits());
-                FrontierWorldStateCodec.writePosition(out, ground.custody().position());
-                FrontierWorldStateCodec.writePosition(out, ground.station().support()); out.writeLong(ground.epoch());
+                FrontierValueCodec.writePosition(out, ground.custody().position());
+                FrontierValueCodec.writePosition(out, ground.station().support()); out.writeLong(ground.epoch());
             }
         }
     }
@@ -144,7 +144,7 @@ final class ShipmentStateCodec {
         return switch (in.readUnsignedByte()) {
             case 1 -> endpoint(in);
             case 2 -> new ResourceSourceEndpoint.Ground(id(in), new ResourceCustody.Ground(new java.util.UUID(in.readLong(), in.readLong()),
-                    FrontierWorldStateCodec.readPosition(in)), new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)), in.readLong());
+                    FrontierValueCodec.readPosition(in)), new SurfaceAnchor(FrontierValueCodec.readPosition(in)), in.readLong());
             default -> throw new IllegalArgumentException("unknown resource source endpoint tag");
         };
     }
@@ -159,19 +159,19 @@ final class ShipmentStateCodec {
                 case 3 -> ActorContainerItemOrder.StationPort.OUTPUT; case 4 -> ActorContainerItemOrder.StationPort.MAINTENANCE_TARGET;
                 default -> throw new IllegalArgumentException("unknown shipment machine port tag");
             };
-            var exterior = new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in));
-            var container = id(in); var station = new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in));
+            var exterior = new SurfaceAnchor(FrontierValueCodec.readPosition(in));
+            var container = id(in); var station = new SurfaceAnchor(FrontierValueCodec.readPosition(in));
             if (!spec.containerId().equals(container) || !spec.workerStation().equals(station))
                 throw new IllegalArgumentException("shipment machine endpoint contradicts its retained declaration");
             return new ShipmentEndpoint.ProductionPort(home, spec, port, exterior);
         }
         if (tag == 3) {
             var facility = in.readBoolean() ? java.util.Optional.of(id(in)) : java.util.Optional.<SubjectId>empty();
-            var exterior = new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in));
-            return new ShipmentEndpoint.Storage(home, id(in), new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)), facility, exterior);
+            var exterior = new SurfaceAnchor(FrontierValueCodec.readPosition(in));
+            return new ShipmentEndpoint.Storage(home, id(in), new SurfaceAnchor(FrontierValueCodec.readPosition(in)), facility, exterior);
         }
         var declared = id(in); var container = id(in);
-        var station = new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in));
+        var station = new SurfaceAnchor(FrontierValueCodec.readPosition(in));
         return switch (tag) {
             case 1 -> new ShipmentEndpoint.Depot(home, declared, container, station);
             case 2 -> new ShipmentEndpoint.ExtractiveSite(home, declared, container, station);

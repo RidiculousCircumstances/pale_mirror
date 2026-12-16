@@ -102,7 +102,7 @@ final class HumanPopulationPayloadCodecs {
 
     private static void writeCharacteristics(DataOutputStream output, ResidentCharacteristics characteristics) throws IOException {
         output.writeByte(characteristics.version()); output.writeInt(characteristics.baseMetabolismPermille());
-        FrontierWorldStateCodec.writeCount(output, characteristics.metabolismModifiers().size());
+        FrontierValueCodec.writeCount(output, characteristics.metabolismModifiers().size());
         for (var entry : characteristics.metabolismModifiers().entrySet().stream().sorted(java.util.Map.Entry.comparingByKey()).toList()) {
             FrontierWorldPayloadCodecs.writeSubject(output, entry.getKey());
             output.writeInt(entry.getValue().deltaPermille());
@@ -113,7 +113,7 @@ final class HumanPopulationPayloadCodecs {
     private static ResidentCharacteristics readCharacteristics(DataInputStream input) throws IOException {
         int version = input.readUnsignedByte(); int base = input.readInt();
         java.util.Map<io.farfrontier.palemirror.frontier.v3.api.SubjectId, ResidentCharacteristics.MetabolismModifier> modifiers = new java.util.LinkedHashMap<>();
-        for (int index = 0, count = FrontierWorldStateCodec.readCount(input); index < count; index++) {
+        for (int index = 0, count = FrontierValueCodec.readCount(input); index < count; index++) {
             var source = FrontierWorldPayloadCodecs.readSubject(input).value();
             var modifier = new ResidentCharacteristics.MetabolismModifier(source, input.readInt());
             if (modifiers.put(source, modifier) != null) throw new IllegalArgumentException("duplicate metabolism modifier");
@@ -530,13 +530,13 @@ final class HumanPopulationPayloadCodecs {
             @Override public String type() { return "frontier.resident_migration_advanced"; }
             @Override public byte[] encode(FrontierPayload payload) { return FrontierWorldPayloadCodecs.encodeProduction(output -> {
                 ResidentMigrationAdvanced advanced = (ResidentMigrationAdvanced) payload;
-                FrontierWorldPayloadCodecs.writeSubject(output, advanced.residentId()); FrontierWorldStateCodec.writeCount(output, advanced.nextRouteIndex());
+                FrontierWorldPayloadCodecs.writeSubject(output, advanced.residentId()); FrontierValueCodec.writeCount(output, advanced.nextRouteIndex());
                 ActorExecutionStateCodec.writeId(output, advanced.executionId());
                 output.writeLong(advanced.routeRevision());
             }); }
             @Override public FrontierPayload decode(byte[] bytes) { return FrontierWorldPayloadCodecs.decodeProduction(bytes,
                     input -> {
-                        var resident = FrontierWorldPayloadCodecs.readSubject(input).value(); int next = FrontierWorldStateCodec.readCount(input);
+                        var resident = FrontierWorldPayloadCodecs.readSubject(input).value(); int next = FrontierValueCodec.readCount(input);
                         var execution = ActorExecutionStateCodec.readId(input);
                         return new ResidentMigrationAdvanced(resident, next, input.readLong(), execution);
                     }); }
@@ -550,13 +550,13 @@ final class HumanPopulationPayloadCodecs {
                 var value = (ResidentMigrationRejoinAdvanced) payload;
                 return FrontierWorldPayloadCodecs.encodeProduction(out -> {
                     FrontierWorldPayloadCodecs.writeSubject(out, value.residentId()); out.writeLong(value.routeRevision());
-                    FrontierWorldStateCodec.writeCount(out, value.nextRejoinCursor()); ActorExecutionStateCodec.writeId(out, value.executionId());
+                    FrontierValueCodec.writeCount(out, value.nextRejoinCursor()); ActorExecutionStateCodec.writeId(out, value.executionId());
                     TraversalRejoinCodec.write(out, java.util.Optional.of(value.approach()));
                 });
             }
             @Override public FrontierPayload decode(byte[] bytes) {
                 return FrontierWorldPayloadCodecs.decodeProduction(bytes, in -> new ResidentMigrationRejoinAdvanced(
-                        FrontierWorldPayloadCodecs.readSubject(in).value(), in.readLong(), FrontierWorldStateCodec.readCount(in),
+                        FrontierWorldPayloadCodecs.readSubject(in).value(), in.readLong(), FrontierValueCodec.readCount(in),
                         ActorExecutionStateCodec.readId(in), TraversalRejoinCodec.read(in).orElseThrow()));
             }
         };
@@ -567,14 +567,14 @@ final class HumanPopulationPayloadCodecs {
             @Override public String type() { return "frontier.resident_transit_advanced"; }
             @Override public byte[] encode(FrontierPayload payload) { return FrontierWorldPayloadCodecs.encodeProduction(output -> {
                 ResidentTransitAdvanced advanced = (ResidentTransitAdvanced) payload;
-                FrontierWorldPayloadCodecs.writeSubject(output, advanced.residentId()); FrontierWorldStateCodec.writeCount(output, advanced.nextRouteIndex());
+                FrontierWorldPayloadCodecs.writeSubject(output, advanced.residentId()); FrontierValueCodec.writeCount(output, advanced.nextRouteIndex());
                 ActorExecutionStateCodec.writeId(output, advanced.executionId());
                 output.writeLong(advanced.routeRevision()); output.writeLong(advanced.leaseRevision());
                 FrontierWorldPayloadCodecs.writeSubject(output, advanced.bodyId().actorId()); output.writeLong(advanced.bodyId().physicalEpoch());
             }); }
             @Override public FrontierPayload decode(byte[] bytes) { return FrontierWorldPayloadCodecs.decodeProduction(bytes,
                     input -> {
-                        var resident = FrontierWorldPayloadCodecs.readSubject(input).value(); int next = FrontierWorldStateCodec.readCount(input);
+                        var resident = FrontierWorldPayloadCodecs.readSubject(input).value(); int next = FrontierValueCodec.readCount(input);
                         var execution = ActorExecutionStateCodec.readId(input); long routeRevision = input.readLong(), leaseRevision = input.readLong();
                         var body = new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId(
                                 FrontierWorldPayloadCodecs.readSubject(input).value(), input.readLong());
@@ -651,8 +651,8 @@ final class HumanPopulationPayloadCodecs {
     private static void writeJourney(DataOutputStream output, ResidentMigrationJourney journey) throws IOException {
         FrontierWorldPayloadCodecs.writeSubject(output, journey.residentId()); FrontierWorldPayloadCodecs.writeSubject(output, journey.originSettlementId());
         FrontierWorldPayloadCodecs.writeSubject(output, journey.destinationHouseholdId()); FrontierWorldPayloadCodecs.writeSubject(output, journey.destinationSettlementId());
-        FrontierWorldStateCodec.writeCount(output, journey.route().size()); for (BlockPosition position : journey.route()) FrontierWorldPayloadCodecs.writePosition(output, position);
-        FrontierWorldStateCodec.writeCount(output, journey.routeIndex()); output.writeByte(journey.status().wireTag()); output.writeBoolean(journey.blockReason().isPresent());
+        FrontierValueCodec.writeCount(output, journey.route().size()); for (BlockPosition position : journey.route()) FrontierWorldPayloadCodecs.writePosition(output, position);
+        FrontierValueCodec.writeCount(output, journey.routeIndex()); output.writeByte(journey.status().wireTag()); output.writeBoolean(journey.blockReason().isPresent());
         if (journey.blockReason().isPresent()) output.writeByte(journey.blockReason().orElseThrow().wireTag());
         ActorExecutionStateCodec.writeId(output, journey.executionId());
         StationApproachStateCodec.write(output, journey.spatial());
@@ -662,8 +662,8 @@ final class HumanPopulationPayloadCodecs {
         var resident = FrontierWorldPayloadCodecs.readSubject(input); var origin = FrontierWorldPayloadCodecs.readSubject(input);
         var household = FrontierWorldPayloadCodecs.readSubject(input); var destination = FrontierWorldPayloadCodecs.readSubject(input);
         java.util.List<BlockPosition> route = new java.util.ArrayList<>();
-        for (int index = 0, count = FrontierWorldStateCodec.readCount(input); index < count; index++) route.add(FrontierWorldPayloadCodecs.readPosition(input));
-        int routeIndex = FrontierWorldStateCodec.readCount(input); int status = input.readUnsignedByte(); boolean blocked = input.readBoolean();
+        for (int index = 0, count = FrontierValueCodec.readCount(input); index < count; index++) route.add(FrontierWorldPayloadCodecs.readPosition(input));
+        int routeIndex = FrontierValueCodec.readCount(input); int status = input.readUnsignedByte(); boolean blocked = input.readBoolean();
         if (status >= ResidentMigrationStatus.values().length) throw new IllegalArgumentException("unknown resident migration status");
         java.util.Optional<ResidentMigrationBlockReason> reason = java.util.Optional.empty();
         if (blocked) {

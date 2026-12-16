@@ -8,12 +8,12 @@ import java.util.ArrayList;
 final class TravelCorridorCodec {
     private TravelCorridorCodec() { }
     static void write(DataOutputStream out, TravelCorridor corridor) throws IOException {
-        FrontierWorldStateCodec.writeString(out, corridor.geography()); out.writeInt(corridor.points().size());
+        FrontierValueCodec.writeString(out, corridor.geography()); out.writeInt(corridor.points().size());
         for (var point : corridor.points()) { out.writeDouble(point.x()); out.writeDouble(point.y()); out.writeDouble(point.z()); }
         for (double cost : corridor.costs()) out.writeDouble(cost);
     }
     static TravelCorridor read(DataInputStream in) throws IOException {
-        var geography = FrontierWorldStateCodec.readString(in); int count = in.readInt();
+        var geography = FrontierValueCodec.readString(in); int count = in.readInt();
         if (count < 1 || count > TravelCorridor.MAX_POINTS || (long) count * 24 + Math.max(0, count - 1L) * 8 > in.available())
             throw new IOException("invalid geographic corridor length");
         var points = new ArrayList<TravelCorridor.Point>(count); var costs = new ArrayList<Double>(count - 1);

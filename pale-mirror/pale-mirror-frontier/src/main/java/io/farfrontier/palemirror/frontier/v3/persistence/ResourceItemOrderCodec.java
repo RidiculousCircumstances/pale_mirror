@@ -32,7 +32,7 @@ final class ResourceItemOrderCodec {
                 }
             }
         }
-        FrontierWorldStateCodec.writePosition(out, order.station().support()); ActorItemSlotCodec.write(out, order.actorSlot());
+        FrontierValueCodec.writePosition(out, order.station().support()); ActorItemSlotCodec.write(out, order.actorSlot());
         out.writeLong(order.goalOrdinal()); out.writeLong(order.goalRevision());
     }
     static ActorResourceItemOrder read(DataInputStream in) throws IOException { return read(in, false); }
@@ -55,7 +55,7 @@ final class ResourceItemOrderCodec {
             case 3 -> { entity = uuid(in); epoch = in.readLong(); }
             default -> throw new IOException("unknown material endpoint");
         }
-        var station = new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)); var slot = ActorItemSlotCodec.read(in); long ordinal = in.readLong(), revision = in.readLong();
+        var station = new SurfaceAnchor(FrontierValueCodec.readPosition(in)); var slot = ActorItemSlotCodec.read(in); long ordinal = in.readLong(), revision = in.readLong();
         if (kind == 3) {
             if (direction != ActorContainerItemOrder.Direction.TAKE) throw new IOException("ground material is not a deposit port");
             return new ActorGroundItemOrder(owner, actor, portion, entity, epoch, station, slot, ordinal, revision);

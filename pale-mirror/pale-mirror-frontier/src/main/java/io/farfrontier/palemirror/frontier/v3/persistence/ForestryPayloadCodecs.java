@@ -143,12 +143,12 @@ final class ForestryPayloadCodecs {
     private static void route(DataOutputStream out, Optional<PedestrianRouteReceipt> receipt) throws IOException {
         out.writeBoolean(receipt.isPresent()); if (receipt.isEmpty()) return;
         var route = receipt.orElseThrow().route(); out.writeInt(route.size());
-        for (var point : route) FrontierWorldStateCodec.writePosition(out, point.support());
+        for (var point : route) FrontierValueCodec.writePosition(out, point.support());
     }
     private static Optional<PedestrianRouteReceipt> route(DataInputStream in) throws IOException {
         if (!in.readBoolean()) return Optional.empty();
         int n = count(in, 65536); var points = new ArrayList<SurfaceAnchor>(n);
-        for (int i = 0; i < n; i++) points.add(new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)));
+        for (int i = 0; i < n; i++) points.add(new SurfaceAnchor(FrontierValueCodec.readPosition(in)));
         return Optional.of(new PedestrianRouteReceipt(points));
     }
 }

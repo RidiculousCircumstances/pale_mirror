@@ -14,9 +14,9 @@ import java.util.Optional;
 final class ActorExecutionStateCodec {
     private ActorExecutionStateCodec() { }
     static void write(DataOutputStream out, ActorExecutionState state) throws IOException {
-        FrontierWorldStateCodec.writeCount(out, state.actors().size());
+        FrontierValueCodec.writeCount(out, state.actors().size());
         for (ActorExecution actor : state.actors().values().stream().sorted(Comparator.comparing(ActorExecution::actorId)).toList()) {
-            FrontierWorldStateCodec.writeString(out, actor.actorId().value());
+            FrontierValueCodec.writeString(out, actor.actorId().value());
             out.writeLong(actor.generation());
             writeOptional(out, actor.current());
             out.writeByte(actor.continuations().size());
@@ -24,11 +24,11 @@ final class ActorExecutionStateCodec {
         }
     }
     static ActorExecutionState read(DataInputStream in) throws IOException {
-        int count = FrontierWorldStateCodec.readCount(in);
+        int count = FrontierValueCodec.readCount(in);
         if (count > ActorExecutionState.MAX_ACTORS) throw new IllegalArgumentException("execution count exceeds retention bound");
         var actors = new LinkedHashMap<SubjectId, ActorExecution>();
         for (int index = 0; index < count; index++) {
-            SubjectId actor = new SubjectId(FrontierWorldStateCodec.readString(in));
+            SubjectId actor = new SubjectId(FrontierValueCodec.readString(in));
             long generation=in.readLong();var current=readOptional(in);int depth=in.readUnsignedByte();
             if(depth>ActorExecution.MAX_CONTINUATIONS)throw new IOException("execution continuation bound");
             var chain=new java.util.ArrayList<ActorExecutionId>();for(int j=0;j<depth;j++)chain.add(readId(in));
@@ -38,15 +38,15 @@ final class ActorExecutionStateCodec {
         return new ActorExecutionState(actors);
     }
     static void writeId(DataOutputStream out, ActorExecutionId id) throws IOException {
-        FrontierWorldStateCodec.writeString(out, id.actorId().value());
+        FrontierValueCodec.writeString(out, id.actorId().value());
         out.writeByte(FrontierWireTags.tag(id.activityKind()));
-        FrontierWorldStateCodec.writeString(out, id.activityOwnerId().value());
+        FrontierValueCodec.writeString(out, id.activityOwnerId().value());
         out.writeLong(id.generation());
     }
     static ActorExecutionId readId(DataInputStream in) throws IOException {
-        return new ActorExecutionId(new SubjectId(FrontierWorldStateCodec.readString(in)),
+        return new ActorExecutionId(new SubjectId(FrontierValueCodec.readString(in)),
                 FrontierWireTags.require(ActorActivityKind.class, in.readUnsignedByte()),
-                new SubjectId(FrontierWorldStateCodec.readString(in)), in.readLong());
+                new SubjectId(FrontierValueCodec.readString(in)), in.readLong());
     }
     private static void writeOptional(DataOutputStream out, Optional<ActorExecutionId> id) throws IOException {
         out.writeBoolean(id.isPresent());
@@ -73,7 +73,7 @@ final class ActorExecutionStateCodec {
     static void writeActuations(DataOutputStream out, ActorActuationGroup group) throws IOException {
         out.writeShort(group.members().size());
         for (var member : group.members()) {
-            FrontierWorldStateCodec.writeString(out, member.body().actorId().value());
+            FrontierValueCodec.writeString(out, member.body().actorId().value());
             out.writeLong(member.body().physicalEpoch());
             writeId(out, member.execution());
         }
@@ -83,7 +83,7 @@ final class ActorExecutionStateCodec {
         if (count < 1 || count > ActorExecutionState.MAX_ACTORS) throw new IOException("invalid actuation group bound");
         var members = new java.util.ArrayList<ActorActuationId>(count);
         for (int index = 0; index < count; index++) {
-            var body = new ActorBodyId(new SubjectId(FrontierWorldStateCodec.readString(in)), in.readLong());
+            var body = new ActorBodyId(new SubjectId(FrontierValueCodec.readString(in)), in.readLong());
             members.add(new ActorActuationId(body, readId(in)));
         }
         return new ActorActuationGroup(members);

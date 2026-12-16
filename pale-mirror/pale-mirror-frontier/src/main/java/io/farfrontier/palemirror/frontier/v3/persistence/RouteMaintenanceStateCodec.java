@@ -27,13 +27,13 @@ final class RouteMaintenanceStateCodec {
         }
         output.writeByte(maintenances.size());
         for (RouteMaintenance maintenance : maintenances.values().stream().sorted(java.util.Comparator.comparing(RouteMaintenance::id)).toList()) {
-            FrontierWorldStateCodec.writeString(output, maintenance.id().value());
-            FrontierWorldStateCodec.writeString(output, maintenance.settlementId().value());
-            FrontierWorldStateCodec.writePosition(output, maintenance.repairCell());
+            FrontierValueCodec.writeString(output, maintenance.id().value());
+            FrontierValueCodec.writeString(output, maintenance.settlementId().value());
+            FrontierValueCodec.writePosition(output, maintenance.repairCell());
             output.writeByte(maintenance.semanticPart().wireTag());
             output.writeByte(maintenance.status().wireTag());
             output.writeBoolean(maintenance.cargoId().isPresent());
-            if (maintenance.cargoId().isPresent()) FrontierWorldStateCodec.writeString(output, maintenance.cargoId().orElseThrow().value());
+            if (maintenance.cargoId().isPresent()) FrontierValueCodec.writeString(output, maintenance.cargoId().orElseThrow().value());
             RouteConstructionStateCodec.writeTeam(output, maintenance.team());
             output.writeBoolean(maintenance.assembly().isPresent());
             if (maintenance.assembly().isPresent()) RouteConstructionStateCodec.writeAssembly(output, maintenance.assembly().orElseThrow());
@@ -45,12 +45,12 @@ final class RouteMaintenanceStateCodec {
         if (count > RouteMaintenanceStateSupport.MAX_MAINTENANCE) throw new IllegalArgumentException("route maintenance count is out of bounds");
         Map<SubjectId, RouteMaintenance> maintenances = new LinkedHashMap<>();
         for (int index = 0; index < count; index++) {
-            SubjectId id = new SubjectId(FrontierWorldStateCodec.readString(input));
-            SubjectId settlementId = new SubjectId(FrontierWorldStateCodec.readString(input));
-            BlockPosition repairCell = FrontierWorldStateCodec.readPosition(input);
+            SubjectId id = new SubjectId(FrontierValueCodec.readString(input));
+            SubjectId settlementId = new SubjectId(FrontierValueCodec.readString(input));
+            BlockPosition repairCell = FrontierValueCodec.readPosition(input);
             GrayboxSemanticPart part = FrontierWireTags.require(GrayboxSemanticPart.class, input.readUnsignedByte());
             RouteMaintenanceStatus status = FrontierWireTags.require(RouteMaintenanceStatus.class, input.readUnsignedByte());
-            Optional<SubjectId> cargo = input.readBoolean() ? Optional.of(new SubjectId(FrontierWorldStateCodec.readString(input))) : Optional.empty();
+            Optional<SubjectId> cargo = input.readBoolean() ? Optional.of(new SubjectId(FrontierValueCodec.readString(input))) : Optional.empty();
             EngineeringRecoveryTeam team = RouteConstructionStateCodec.readTeam(input);
             Optional<EngineeringWorkAssembly> assembly = input.readBoolean() ? Optional.of(RouteConstructionStateCodec.readAssembly(input)) : Optional.empty();
             RouteMaintenance maintenance = new RouteMaintenance(id, settlementId, repairCell, part, status, cargo, team, assembly);

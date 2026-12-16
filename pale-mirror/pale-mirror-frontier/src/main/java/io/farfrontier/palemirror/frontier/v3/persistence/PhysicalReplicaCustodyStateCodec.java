@@ -7,7 +7,7 @@ import java.io.DataOutputStream;
 import java.io.IOException;
 import java.util.*;
 
-import static io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec.*;
+import static io.farfrontier.palemirror.frontier.v3.persistence.FrontierValueCodec.*;
 
 /** Exact replica/custody snapshot grammar; extraction preserves current wire order and tags. */
 final class PhysicalReplicaCustodyStateCodec {

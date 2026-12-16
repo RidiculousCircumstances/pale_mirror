@@ -11,17 +11,17 @@ import java.io.IOException;
 final class ExactItemStateCodec {
     private ExactItemStateCodec() { }
     static void write(DataOutputStream output, ExactItemStack item) throws IOException {
-        FrontierWorldStateCodec.writeString(output, item.id().value());
-        FrontierWorldStateCodec.writeString(output, item.economicOwnerId().value());
-        FrontierWorldStateCodec.writeString(output, item.itemKind());
+        FrontierValueCodec.writeString(output, item.id().value());
+        FrontierValueCodec.writeString(output, item.economicOwnerId().value());
+        FrontierValueCodec.writeString(output, item.itemKind());
         output.writeByte(item.count());
-        FrontierWorldStateCodec.writeCustody(output, item.custody());
+        FrontierValueCodec.writeCustody(output, item.custody());
         output.writeInt(item.condition().maximumDamage()); output.writeInt(item.condition().damage());
     }
     static ExactItemStack read(DataInputStream input) throws IOException {
-        return new ExactItemStack(new SubjectId(FrontierWorldStateCodec.readString(input)),
-                new SubjectId(FrontierWorldStateCodec.readString(input)), FrontierWorldStateCodec.readString(input),
-                input.readUnsignedByte(), FrontierWorldStateCodec.readCustody(input),
+        return new ExactItemStack(new SubjectId(FrontierValueCodec.readString(input)),
+                new SubjectId(FrontierValueCodec.readString(input)), FrontierValueCodec.readString(input),
+                input.readUnsignedByte(), FrontierValueCodec.readCustody(input),
                 new ItemCondition(input.readInt(), input.readInt()));
     }
 }

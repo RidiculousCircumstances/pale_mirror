@@ -3,7 +3,7 @@ package io.farfrontier.palemirror.frontier.v3.persistence;
 import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.kernel.PayloadCodec;
 import io.farfrontier.palemirror.frontier.v3.model.*;
-import static io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec.*;
+import static io.farfrontier.palemirror.frontier.v3.persistence.FrontierValueCodec.*;
 
 final class ProductionStationAutomaticCodec implements PayloadCodec {
     @Override public String type() { return ProductionStationAutomaticStarted.TYPE; }

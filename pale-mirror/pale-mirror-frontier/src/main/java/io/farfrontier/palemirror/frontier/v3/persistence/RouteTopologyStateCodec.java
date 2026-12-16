@@ -18,16 +18,16 @@ public final class RouteTopologyStateCodec {
         List<Map.Entry<SubjectId, List<BlockPosition>>> routes = topology.replacementRoutes().entrySet().stream().sorted(Map.Entry.comparingByKey()).toList();
         output.writeByte(routes.size());
         for (Map.Entry<SubjectId, List<BlockPosition>> route : routes) {
-            FrontierWorldStateCodec.writeString(output, route.getKey().value()); output.writeByte(route.getValue().size());
-            for (BlockPosition point : route.getValue()) FrontierWorldStateCodec.writePosition(output, point);
+            FrontierValueCodec.writeString(output, route.getKey().value()); output.writeByte(route.getValue().size());
+            for (BlockPosition point : route.getValue()) FrontierValueCodec.writePosition(output, point);
         }
         List<Map.Entry<SubjectId, Map<TraversalEdgeId, TraversalAvailability>>> availability = topology.routeAvailability().entrySet().stream()
                 .sorted(Map.Entry.comparingByKey()).toList();
         output.writeByte(availability.size());
         for (Map.Entry<SubjectId, Map<TraversalEdgeId, TraversalAvailability>> entry : availability) {
-            FrontierWorldStateCodec.writeString(output, entry.getKey().value()); output.writeShort(entry.getValue().size());
+            FrontierValueCodec.writeString(output, entry.getKey().value()); output.writeShort(entry.getValue().size());
             for (Map.Entry<TraversalEdgeId, TraversalAvailability> edge : entry.getValue().entrySet().stream().sorted(Map.Entry.comparingByKey(java.util.Comparator.comparing(TraversalEdgeId::value))).toList()) {
-                FrontierWorldStateCodec.writeString(output, edge.getKey().value()); output.writeByte(FrontierWireTags.tag(edge.getValue()));
+                FrontierValueCodec.writeString(output, edge.getKey().value()); output.writeByte(FrontierWireTags.tag(edge.getValue()));
             }
         }
     }
@@ -35,12 +35,12 @@ public final class RouteTopologyStateCodec {
         Map<SubjectId, List<BlockPosition>> routes = new LinkedHashMap<>(); int count = input.readUnsignedByte();
         if (count > RouteTopology.MAX_REPLACEMENTS) throw new IllegalArgumentException("route replacement count is out of bounds");
         for (int index = 0; index < count; index++) {
-            SubjectId settlement = new SubjectId(FrontierWorldStateCodec.readString(input)); int length = input.readUnsignedByte();
+            SubjectId settlement = new SubjectId(FrontierValueCodec.readString(input)); int length = input.readUnsignedByte();
             if (length < RouteTopology.MIN_WAYPOINTS || length > RouteTopology.MAX_WAYPOINTS) {
                 throw new IllegalArgumentException("route replacement path size is out of bounds");
             }
             java.util.ArrayList<BlockPosition> route = new java.util.ArrayList<>();
-            for (int point = 0; point < length; point++) route.add(FrontierWorldStateCodec.readPosition(input));
+            for (int point = 0; point < length; point++) route.add(FrontierValueCodec.readPosition(input));
             FrontierRouteNetwork.validateSettlementWaypoints(bootstrap, settlement, route);
             if (routes.put(settlement, List.copyOf(route)) != null) throw new IllegalArgumentException("duplicate replacement route settlement");
         }
@@ -48,11 +48,11 @@ public final class RouteTopologyStateCodec {
         int availabilityOwners = input.readUnsignedByte();
         if (availabilityOwners > RouteTopology.MAX_REPLACEMENTS) throw new IllegalArgumentException("route availability owner count is out of bounds");
         for (int owner = 0; owner < availabilityOwners; owner++) {
-            SubjectId settlement = new SubjectId(FrontierWorldStateCodec.readString(input)); int edgeCount = input.readUnsignedShort();
+            SubjectId settlement = new SubjectId(FrontierValueCodec.readString(input)); int edgeCount = input.readUnsignedShort();
             if (edgeCount > TraversalTopology.MAX_EDGES || availability.containsKey(settlement)) throw new IllegalArgumentException("route availability edge count is invalid");
             Map<TraversalEdgeId, TraversalAvailability> edges = new LinkedHashMap<>();
             for (int edge = 0; edge < edgeCount; edge++) {
-                TraversalEdgeId edgeId = new TraversalEdgeId(FrontierWorldStateCodec.readString(input));
+                TraversalEdgeId edgeId = new TraversalEdgeId(FrontierValueCodec.readString(input));
                 if (edges.put(edgeId, FrontierWireTags.require(TraversalAvailability.class, input.readUnsignedByte())) != null) {
                     throw new IllegalArgumentException("duplicate route availability edge");
                 }

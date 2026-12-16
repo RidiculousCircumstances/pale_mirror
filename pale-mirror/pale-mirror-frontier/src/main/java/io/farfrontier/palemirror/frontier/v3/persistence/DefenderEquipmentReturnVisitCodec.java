@@ -15,15 +15,15 @@ final class DefenderEquipmentReturnVisitCodec {
         output.writeBoolean(visit.isPresent());
         if (visit.isEmpty()) return;
         var selected = visit.orElseThrow();
-        FrontierWorldStateCodec.writeString(output, selected.transferId().value());
+        FrontierValueCodec.writeString(output, selected.transferId().value());
         output.writeByte(selected.roles().schema().wireTag());
         output.writeByte(selected.roles().namedRoles().size());
         for (var entry : selected.roles().namedRoles().entrySet().stream().sorted(java.util.Map.Entry.comparingByKey(
                 java.util.Comparator.comparingInt(PhysicalIntentSubjectRole::wireTag))).toList()) {
-            output.writeByte(entry.getKey().wireTag()); FrontierWorldStateCodec.writeString(output, entry.getValue().value());
+            output.writeByte(entry.getKey().wireTag()); FrontierValueCodec.writeString(output, entry.getValue().value());
         }
         ResourceStorageAccessCodec.write(output, selected.access());
-        FrontierWorldStateCodec.writeString(output, selected.targetSlot().containerId().value()); output.writeByte(selected.targetSlot().slot());
+        FrontierValueCodec.writeString(output, selected.targetSlot().containerId().value()); output.writeByte(selected.targetSlot().slot());
         EquipmentServiceRequestCodec.write(output, Optional.of(selected.request()));
         output.writeByte(FrontierWireTags.tag(selected.phase()));
         output.writeBoolean(selected.execution().isPresent());
@@ -33,16 +33,16 @@ final class DefenderEquipmentReturnVisitCodec {
     }
     static Optional<DefenderEquipmentReturnVisit> read(DataInputStream input) throws IOException {
         if (!input.readBoolean()) return Optional.empty();
-        var transfer = new PhysicalIntentId(FrontierWorldStateCodec.readString(input));
+        var transfer = new PhysicalIntentId(FrontierValueCodec.readString(input));
         var schema = PhysicalIntentRoleSchema.fromWire(input.readUnsignedByte());
         var roles = new EnumMap<PhysicalIntentSubjectRole, SubjectId>(PhysicalIntentSubjectRole.class);
         int count = input.readUnsignedByte();
         if (count != schema.roles().size()) throw new IllegalArgumentException("equipment visit has an incomplete nominal declaration");
         for (int index = 0; index < count; index++)
-            if (roles.put(PhysicalIntentSubjectRole.fromWire(input.readUnsignedByte()), new SubjectId(FrontierWorldStateCodec.readString(input))) != null)
+            if (roles.put(PhysicalIntentSubjectRole.fromWire(input.readUnsignedByte()), new SubjectId(FrontierValueCodec.readString(input))) != null)
                 throw new IllegalArgumentException("equipment visit repeats a nominal role");
         var access = ResourceStorageAccessCodec.read(input);
-        var slot = new PhysicalContainerSlot(new SubjectId(FrontierWorldStateCodec.readString(input)), input.readUnsignedByte());
+        var slot = new PhysicalContainerSlot(new SubjectId(FrontierValueCodec.readString(input)), input.readUnsignedByte());
         var request = EquipmentServiceRequestCodec.read(input).orElseThrow(() -> new IllegalArgumentException("equipment visit lacks its service declaration"));
         var phase = FrontierWireTags.require(DefenderEquipmentReturnVisit.Phase.class, input.readUnsignedByte());
         var execution = input.readBoolean() ? Optional.of(ActorExecutionStateCodec.readId(input))

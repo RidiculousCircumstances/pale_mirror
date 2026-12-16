@@ -11,18 +11,18 @@ final class ColdResourceConsumptionCodec {
     private ColdResourceConsumptionCodec() { }
     static void write(DataOutputStream out, ColdResourceConsumption selected) throws IOException {
         out.writeByte(switch (selected) { case ColdResourceConsumption.Exact ignored -> 1; case ColdResourceConsumption.Fungible ignored -> 2; });
-        FrontierWorldStateCodec.writeString(out, selected.ownerId().value());
-        FrontierWorldStateCodec.writeString(out, selected.containerId().value());
-        FrontierWorldStateCodec.writeString(out, selected.itemKind());
+        FrontierValueCodec.writeString(out, selected.ownerId().value());
+        FrontierValueCodec.writeString(out, selected.containerId().value());
+        FrontierValueCodec.writeString(out, selected.itemKind());
         switch (selected) {
             case ColdResourceConsumption.Exact exact -> {
-                FrontierWorldStateCodec.writeString(out, exact.itemId().value()); out.writeByte(exact.quantity());
+                FrontierValueCodec.writeString(out, exact.itemId().value()); out.writeByte(exact.quantity());
             }
             case ColdResourceConsumption.Fungible fungible -> {
-                FrontierWorldStateCodec.writeString(out, fungible.lots().accountId().value());
-                FrontierWorldStateCodec.writeCount(out, fungible.lots().lotQuantities().size());
+                FrontierValueCodec.writeString(out, fungible.lots().accountId().value());
+                FrontierValueCodec.writeCount(out, fungible.lots().lotQuantities().size());
                 for (var entry : fungible.lots().lotQuantities().entrySet().stream().sorted(Map.Entry.comparingByKey()).toList()) {
-                    FrontierWorldStateCodec.writeString(out, entry.getKey().value()); out.writeByte(entry.getValue());
+                    FrontierValueCodec.writeString(out, entry.getKey().value()); out.writeByte(entry.getValue());
                 }
             }
         }
@@ -30,17 +30,17 @@ final class ColdResourceConsumptionCodec {
     static ColdResourceConsumption read(DataInputStream in) throws IOException {
         int tag = in.readUnsignedByte();
         if (tag != 1 && tag != 2) throw new IllegalArgumentException("unknown COLD resource consumption tag");
-        var owner = new SubjectId(FrontierWorldStateCodec.readString(in));
-        var container = new SubjectId(FrontierWorldStateCodec.readString(in));
-        var itemKind = FrontierWorldStateCodec.readString(in);
+        var owner = new SubjectId(FrontierValueCodec.readString(in));
+        var container = new SubjectId(FrontierValueCodec.readString(in));
+        var itemKind = FrontierValueCodec.readString(in);
         if (tag == 1) return new ColdResourceConsumption.Exact(owner, container, itemKind,
-                new SubjectId(FrontierWorldStateCodec.readString(in)), in.readUnsignedByte());
-        var account = new SubjectId(FrontierWorldStateCodec.readString(in));
-        int count = FrontierWorldStateCodec.readCount(in);
+                new SubjectId(FrontierValueCodec.readString(in)), in.readUnsignedByte());
+        var account = new SubjectId(FrontierValueCodec.readString(in));
+        int count = FrontierValueCodec.readCount(in);
         if (count < 1 || count > 64) throw new IllegalArgumentException("invalid COLD resource portion count");
         Map<SubjectId, Integer> portions = new LinkedHashMap<>();
         for (int index = 0; index < count; index++) {
-            if (portions.put(new SubjectId(FrontierWorldStateCodec.readString(in)), in.readUnsignedByte()) != null)
+            if (portions.put(new SubjectId(FrontierValueCodec.readString(in)), in.readUnsignedByte()) != null)
                 throw new IllegalArgumentException("duplicate COLD resource portion");
         }
         return new ColdResourceConsumption.Fungible(owner, container, itemKind,

@@ -4,7 +4,7 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import java.io.*;
 import java.util.*;
-import static io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec.*;
+import static io.farfrontier.palemirror.frontier.v3.persistence.FrontierValueCodec.*;
 
 /** Current-format installed instance and station-owned operation; no historical inference. */
 final class ProductionStationsCodec {

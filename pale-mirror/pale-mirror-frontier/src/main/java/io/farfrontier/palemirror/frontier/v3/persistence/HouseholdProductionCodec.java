@@ -12,7 +12,7 @@ final class HouseholdProductionCodec {
             case HouseholdProductionJob.Processing value -> ProductionOperationCodec.write(out, value.operation());
             // An empty operation identity is reserved for an appointment with
             // no operation; valid operation identities are never empty.
-            case HouseholdProductionJob.AwaitingSupply value -> { FrontierWorldStateCodec.writeString(out, ""); ProductionStationOwnerCodec.supply(out, value.order()); }
+            case HouseholdProductionJob.AwaitingSupply value -> { FrontierValueCodec.writeString(out, ""); ProductionStationOwnerCodec.supply(out, value.order()); }
         }
         out.writeByte(job.materials().size()); for (var trip : job.materials()) trip(out, trip); switch (job.output()) {
             case HouseholdProductionJob.StationOutput output -> { out.writeByte(3); CombatWire.id(out, output.item()); }
@@ -23,7 +23,7 @@ final class HouseholdProductionCodec {
                 out.writeBoolean(delivery.request().isPresent()); if (delivery.request().isPresent()) ExactEquipmentCodec.change(out, delivery.request().orElseThrow());
             }
         }
-        out.writeUTF(job.stage().name()); out.writeByte(job.trip()); out.writeUTF(job.phase().name()); FrontierWorldStateCodec.writePosition(out, job.returnTo().support());
+        out.writeUTF(job.stage().name()); out.writeByte(job.trip()); out.writeUTF(job.phase().name()); FrontierValueCodec.writePosition(out, job.returnTo().support());
         out.writeBoolean(job.release().isPresent()); if (job.release().isPresent()) ResidentAuthorityCodec.change(out, job.release().orElseThrow()); out.writeLong(job.changedAt());
         out.writeLong(job.transitionSequence()); out.writeBoolean(job.refuelling().isPresent()); if (job.refuelling().isPresent()) trip(out, job.refuelling().orElseThrow());
         out.writeBoolean(job.maintenance().isPresent());
@@ -31,7 +31,7 @@ final class HouseholdProductionCodec {
     }
     static HouseholdProductionJob read(DataInputStream in) throws IOException {
         if (!(ResidentAuthorityCodec.change(in) instanceof ResidentAuthorityChange.Acquire admission)) throw new IOException("production has no activity admission");
-        var station = ProductionStationSpecCodec.read(in); var identity = FrontierWorldStateCodec.readString(in);
+        var station = ProductionStationSpecCodec.read(in); var identity = FrontierValueCodec.readString(in);
         HouseholdProductionJob.Work work = identity.isEmpty() ? new HouseholdProductionJob.AwaitingSupply(ProductionStationOwnerCodec.supply(in))
                 : new HouseholdProductionJob.Processing(ProductionOperationCodec.read(in, identity)); int size = in.readUnsignedByte();
         if (size > 10) throw new IOException("production material trip bound");
@@ -42,7 +42,7 @@ final class HouseholdProductionCodec {
             default -> throw new IOException("unknown production output delivery");
         };
         var stage = SettlementActivityState.Stage.valueOf(in.readUTF()); int index = in.readUnsignedByte(); var phase = HouseholdProductionJob.Phase.valueOf(in.readUTF());
-        var returnTo = new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)); var release = Optional.<ResidentAuthorityChange.Release>empty();
+        var returnTo = new SurfaceAnchor(FrontierValueCodec.readPosition(in)); var release = Optional.<ResidentAuthorityChange.Release>empty();
         if (in.readBoolean()) { if (!(ResidentAuthorityCodec.change(in) instanceof ResidentAuthorityChange.Release value)) throw new IOException("production lost its activity release"); release = Optional.of(value); }
         long changed = in.readLong(), sequence = in.readLong(); var fuel = in.readBoolean() ? Optional.of(trip(in)) : Optional.<HouseholdProductionJob.Trip>empty();
         var maintenance = in.readBoolean() ? Optional.of(new HouseholdProductionJob.Maintenance(equipment(in), in.readBoolean())) : Optional.<HouseholdProductionJob.Maintenance>empty();

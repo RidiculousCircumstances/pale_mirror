@@ -19,10 +19,10 @@ final class BakeryHotHandReleaseCodec implements PayloadCodec {
             FrontierWorldPayloadCodecs.writeSubject(output, value.actorAccountId());
             output.writeLong(value.actorEpoch());
             FrontierWorldPayloadCodecs.writeSubject(output, address.actorId());
-            FrontierWorldStateCodec.writeString(output, address.entityId().toString());
-            FrontierWorldStateCodec.writeString(output, value.observedHand().itemKind());
+            FrontierValueCodec.writeString(output, address.entityId().toString());
+            FrontierValueCodec.writeString(output, value.observedHand().itemKind());
             output.writeByte(value.observedHand().quantity());
-            FrontierWorldStateCodec.writeString(output, value.sceneRelease().leaseId().value());
+            FrontierValueCodec.writeString(output, value.sceneRelease().leaseId().value());
             if (value.sceneRelease().members().size() != 1) throw new IllegalArgumentException("bakery release needs one observed baker");
             SceneMemberPosition member = value.sceneRelease().members().getFirst();
             FrontierWorldPayloadCodecs.writeSubject(output, member.actorId());
@@ -37,9 +37,9 @@ final class BakeryHotHandReleaseCodec implements PayloadCodec {
             long epoch = input.readLong();
             var hand = new FungiblePhysicalObservation.Stack(new PhysicalStackAddress.ActorHand(
                     FrontierWorldPayloadCodecs.readSubject(input).value(),
-                    UUID.fromString(FrontierWorldStateCodec.readString(input)), ActorContainerItemOrder.Hand.MAIN),
-                    FrontierWorldStateCodec.readString(input), input.readUnsignedByte());
-            var scene = new SceneLeaseId(FrontierWorldStateCodec.readString(input));
+                    UUID.fromString(FrontierValueCodec.readString(input)), ActorContainerItemOrder.Hand.MAIN),
+                    FrontierValueCodec.readString(input), input.readUnsignedByte());
+            var scene = new SceneLeaseId(FrontierValueCodec.readString(input));
             var actor = FrontierWorldPayloadCodecs.readSubject(input).value();
             var body = new BodyPosition(input.readInt(), input.readInt(), input.readInt());
             var member = new SceneMemberPosition(actor, body, new FixedScalar(input.readLong()));

@@ -21,7 +21,7 @@ final class MedicalTreatmentPayloadCodecs {
                 FrontierWorldPayloadCodecs.writeSubject(output, operation.id()); FrontierWorldPayloadCodecs.writeSubject(output, operation.settlementId());
                 FrontierWorldPayloadCodecs.writeSubject(output, operation.patientId()); FrontierWorldPayloadCodecs.writeSubject(output, operation.infirmaryId());
                 FrontierWorldPayloadCodecs.writeSubject(output, operation.team().id()); FrontierWorldPayloadCodecs.writeSubject(output, operation.team().leaderId());
-                FrontierWorldStateCodec.writeCount(output, operation.team().memberIds().size());
+                FrontierValueCodec.writeCount(output, operation.team().memberIds().size());
                 for (SubjectId member : operation.team().memberIds()) FrontierWorldPayloadCodecs.writeSubject(output, member);
                 FrontierWorldPayloadCodecs.writeSubject(output, operation.supplyItemId());
                 FrontierWorldPayloadCodecs.writeSubject(output, operation.supplyContainerId());
@@ -34,7 +34,7 @@ final class MedicalTreatmentPayloadCodecs {
                 SubjectId patient = FrontierWorldPayloadCodecs.readSubject(input).value(); SubjectId infirmary = FrontierWorldPayloadCodecs.readSubject(input).value();
                 SubjectId teamId = FrontierWorldPayloadCodecs.readSubject(input).value(); SubjectId leader = FrontierWorldPayloadCodecs.readSubject(input).value();
                 List<SubjectId> members = new ArrayList<>();
-                for (int index = 0, count = FrontierWorldStateCodec.readCount(input); index < count; index++) members.add(FrontierWorldPayloadCodecs.readSubject(input).value());
+                for (int index = 0, count = FrontierValueCodec.readCount(input); index < count; index++) members.add(FrontierWorldPayloadCodecs.readSubject(input).value());
                 SubjectId supply = FrontierWorldPayloadCodecs.readSubject(input).value();
                 SubjectId supplyContainer = FrontierWorldPayloadCodecs.readSubject(input).value();
                 PhysicalIntentId intent = new PhysicalIntentId(FrontierWorldPayloadCodecs.readString(input));

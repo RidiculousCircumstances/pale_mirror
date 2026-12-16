@@ -22,19 +22,19 @@ final class WorkStateCodec {
                 in.readInt(), in.readLong())) : Optional.empty();
     }
     static void writeModifiers(DataOutputStream out, ResidentWorkModifiers value) throws IOException {
-        FrontierWorldStateCodec.writeCount(out, value.modifiers().size());
+        FrontierValueCodec.writeCount(out, value.modifiers().size());
         for (var modifier : value.modifiers().values().stream()
                 .sorted(java.util.Comparator.comparing(ResidentWorkModifiers.Modifier::sourceId)).toList()) {
-            FrontierWorldStateCodec.writeString(out, modifier.sourceId().value());
+            FrontierValueCodec.writeString(out, modifier.sourceId().value());
             out.writeByte(modifier.capability().wireTag()); out.writeInt(modifier.factorPermille());
         }
     }
     static ResidentWorkModifiers readModifiers(DataInputStream in) throws IOException {
-        int count = FrontierWorldStateCodec.readCount(in);
+        int count = FrontierValueCodec.readCount(in);
         if (count > 16) throw new IllegalArgumentException("work modifier bound exceeded");
         var values = new java.util.LinkedHashMap<SubjectId, ResidentWorkModifiers.Modifier>();
         for (int index = 0; index < count; index++) {
-            var source = new SubjectId(FrontierWorldStateCodec.readString(in));
+            var source = new SubjectId(FrontierValueCodec.readString(in));
             var capability = FrontierWireTags.require(HumanCapability.class, in.readUnsignedByte());
             var modifier = new ResidentWorkModifiers.Modifier(source, capability, in.readInt());
             if (values.putIfAbsent(source, modifier) != null) throw new IllegalArgumentException("duplicate work modifier source");

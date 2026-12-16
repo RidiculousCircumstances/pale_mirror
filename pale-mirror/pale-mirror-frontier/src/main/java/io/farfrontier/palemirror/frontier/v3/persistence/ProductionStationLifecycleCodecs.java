@@ -4,7 +4,7 @@ import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.kernel.PayloadCodec;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import java.util.*;
-import static io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec.*;
+import static io.farfrontier.palemirror.frontier.v3.persistence.FrontierValueCodec.*;
 
 final class ProductionStationLifecycleCodecs {
     static List<PayloadCodec> codecs() { return List.of(new Installed(), new Retired()); }

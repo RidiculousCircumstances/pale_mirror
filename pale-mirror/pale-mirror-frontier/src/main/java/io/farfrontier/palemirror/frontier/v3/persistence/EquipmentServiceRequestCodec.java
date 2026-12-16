@@ -17,16 +17,16 @@ final class EquipmentServiceRequestCodec {
         if (request.isEmpty()) return;
         var value = request.orElseThrow();
         output.writeByte(FrontierWireTags.tag(value.identity().kind()));
-        FrontierWorldStateCodec.writeString(output, value.identity().ownerId().value());
-        FrontierWorldStateCodec.writeString(output, value.identity().actorId().value());
-        FrontierWorldStateCodec.writeString(output, value.identity().pointId().value());
+        FrontierValueCodec.writeString(output, value.identity().ownerId().value());
+        FrontierValueCodec.writeString(output, value.identity().actorId().value());
+        FrontierValueCodec.writeString(output, value.identity().pointId().value());
         output.writeLong(value.requestedAtTick());
     }
     static Optional<EquipmentServiceRequest> read(DataInputStream input) throws IOException {
         if (!input.readBoolean()) return Optional.empty();
         var identity = new ServiceAccessDemand.Identity(FrontierWireTags.require(ServiceAccessDemand.Kind.class, input.readUnsignedByte()),
-                new SubjectId(FrontierWorldStateCodec.readString(input)), new SubjectId(FrontierWorldStateCodec.readString(input)),
-                new SubjectId(FrontierWorldStateCodec.readString(input)));
+                new SubjectId(FrontierValueCodec.readString(input)), new SubjectId(FrontierValueCodec.readString(input)),
+                new SubjectId(FrontierValueCodec.readString(input)));
         return Optional.of(new EquipmentServiceRequest(identity, input.readLong()));
     }
 }

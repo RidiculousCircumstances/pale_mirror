@@ -29,7 +29,7 @@ final class ProductionOutputCodec {
         authority(out,value.authority());ProductionOperationCodec.write(out,value.operation());
         bytes(out,new ProductionStationRecipeCodec().encode(value.completion()));
         ContainerRecordStateCodec.write(out,Map.of(value.container().id(),value.container()));
-        FrontierWorldStateCodec.writePosition(out,value.surface().position());out.writeByte(value.surface().status().wireTag());
+        FrontierValueCodec.writePosition(out,value.surface().position());out.writeByte(value.surface().status().wireTag());
         out.writeBoolean(value.physicalCustody().isPresent());if(value.physicalCustody().isPresent())PhysicalReplicaCustodyPayloadCodecs.writeLease(out,value.physicalCustody().orElseThrow());
     }
     static ManufacturedEquipmentOrigin manufactured(DataInputStream in)throws IOException {
@@ -37,7 +37,7 @@ final class ProductionOutputCodec {
         if(!(authority instanceof ProductionOutputAuthority.Independent independent))throw new IOException("manufactured item has no independent output authority");
         var operation=ProductionOperationCodec.read(in);var completion=(ProductionStationRecipeChanged)new ProductionStationRecipeCodec().decode(bytes(in));
         var containers=ContainerRecordStateCodec.read(in);if(containers.size()!=1)throw new IOException("manufactured item has no exact single provider");
-        var provider=containers.values().iterator().next();var surface=new ContainerSurface(provider.id(),FrontierWorldStateCodec.readPosition(in),
+        var provider=containers.values().iterator().next();var surface=new ContainerSurface(provider.id(),FrontierValueCodec.readPosition(in),
                 FrontierWireTags.require(ContainerSurfaceStatus.class,in.readUnsignedByte()));
         var custody=in.readBoolean()?Optional.of(PhysicalReplicaCustodyPayloadCodecs.readLease(in)):Optional.<PhysicalCustodyLease>empty();
         return new ManufacturedEquipmentOrigin(independent,operation,completion,provider,surface,custody);
@@ -45,7 +45,7 @@ final class ProductionOutputCodec {
     static void station(DataOutputStream out, StationEquipmentOrigin value) throws IOException {
         authority(out, value.authority()); ProductionOperationCodec.write(out, value.operation()); StationStockCodec.use(out, value.completion());
         ContainerRecordStateCodec.write(out, Map.of(value.container().id(), value.container()));
-        FrontierWorldStateCodec.writePosition(out, value.surface().position()); out.writeByte(value.surface().status().wireTag());
+        FrontierValueCodec.writePosition(out, value.surface().position()); out.writeByte(value.surface().status().wireTag());
         out.writeBoolean(value.physicalCustody().isPresent());
         if (value.physicalCustody().isPresent()) PhysicalReplicaCustodyPayloadCodecs.writeLease(out, value.physicalCustody().orElseThrow());
     }
@@ -55,7 +55,7 @@ final class ProductionOutputCodec {
             throw new IOException("station equipment lacks its owned output assignment or exact manufacture");
         var containers = ContainerRecordStateCodec.read(in); if (containers.size() != 1) throw new IOException("station equipment provider count");
         var provider = containers.values().iterator().next();
-        var surface = new ContainerSurface(provider.id(), FrontierWorldStateCodec.readPosition(in), FrontierWireTags.require(ContainerSurfaceStatus.class, in.readUnsignedByte()));
+        var surface = new ContainerSurface(provider.id(), FrontierValueCodec.readPosition(in), FrontierWireTags.require(ContainerSurfaceStatus.class, in.readUnsignedByte()));
         var custody = in.readBoolean() ? Optional.of(PhysicalReplicaCustodyPayloadCodecs.readLease(in)) : Optional.<PhysicalCustodyLease>empty();
         return new StationEquipmentOrigin(independent, operation, manufacture, provider, surface, custody);
     }

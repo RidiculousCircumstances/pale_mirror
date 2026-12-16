@@ -42,12 +42,12 @@ final class ForestryWorkCodec {
         return new TreeReference(new TreeId(new UUID(in.readLong(), in.readLong())), in.readLong(), new ForestRegion(in.readInt(), in.readInt()));
     }
     static void writeTarget(DataOutputStream out, ForestryWork.Target target) throws IOException {
-        reference(out, target.tree()); out.writeLong(target.sourceRevision()); FrontierWorldStateCodec.writePosition(out, target.station().support());
+        reference(out, target.tree()); out.writeLong(target.sourceRevision()); FrontierValueCodec.writePosition(out, target.station().support());
         out.writeInt(target.expectedLogs());out.writeByte(target.operation().kind().wireTag());out.writeUTF(target.operation().id().value());
         var use=target.use();out.writeUTF(use.area().value());out.writeByte(use.kind().wireTag());out.writeUTF(use.holder().value());out.writeLong(use.generation());
     }
     static ForestryWork.Target readTarget(DataInputStream in) throws IOException {
-        return new ForestryWork.Target(reference(in), in.readLong(), new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)), in.readInt(),
+        return new ForestryWork.Target(reference(in), in.readLong(), new SurfaceAnchor(FrontierValueCodec.readPosition(in)), in.readInt(),
                 new io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Operation(io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Kind.require(in.readUnsignedByte()),new SubjectId(in.readUTF())),
                 new io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Grant(new SubjectId(in.readUTF()),io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Kind.require(in.readUnsignedByte()),
             new SubjectId(in.readUTF()),in.readLong()));
@@ -55,13 +55,13 @@ final class ForestryWorkCodec {
     static void writeFelling(DataOutputStream out, TreeFelling felling) throws IOException {
         reference(out, felling.tree()); out.writeLong(felling.sourceRevision()); var batch = felling.batch();
         out.writeUTF(batch.operationId()); ActorExecutionStateCodec.writeId(out, batch.execution());
-        FrontierWorldStateCodec.writePosition(out, batch.workStation().support()); FrontierWorldStateCodec.writePosition(out, batch.contact());
+        FrontierValueCodec.writePosition(out, batch.workStation().support()); FrontierValueCodec.writePosition(out, batch.contact());
         out.writeInt(batch.effects().size()); for (var effect : batch.effects()) BlockExtractionStateCodec.write(out, effect);
     }
     static TreeFelling readFelling(DataInputStream in) throws IOException {
         var tree = reference(in); long revision = in.readLong(); String operation = in.readUTF();
-        var execution = ActorExecutionStateCodec.readId(in); var station = new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in));
-        var contact = FrontierWorldStateCodec.readPosition(in); int count = in.readInt();
+        var execution = ActorExecutionStateCodec.readId(in); var station = new SurfaceAnchor(FrontierValueCodec.readPosition(in));
+        var contact = FrontierValueCodec.readPosition(in); int count = in.readInt();
         if (count < 1 || count > BlockExtractionBatch.MAX_BLOCKS) throw new IllegalArgumentException("unbounded felling consequence batch");
         var effects = new ArrayList<BlockExtraction>(); for (int i = 0; i < count; i++) effects.add(BlockExtractionStateCodec.read(in));
         return new TreeFelling(tree, revision, new BlockExtractionBatch(operation, execution, station, contact, effects));

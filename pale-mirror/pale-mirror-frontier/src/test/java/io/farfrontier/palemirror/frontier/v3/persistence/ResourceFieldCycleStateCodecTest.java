@@ -97,12 +97,12 @@ class ResourceFieldCycleStateCodecTest {
         var bytes = new ByteArrayOutputStream();
         var output = new DataOutputStream(bytes);
         output.writeInt(1);
-        FrontierWorldStateCodec.writeString(output, "settlement:1");
-        FrontierWorldStateCodec.writeString(output, "structure:1-farm");
+        FrontierValueCodec.writeString(output, "settlement:1");
+        FrontierValueCodec.writeString(output, "structure:1-farm");
         output.writeByte(io.farfrontier.palemirror.frontier.v3.model.ResourceSiteKind.WHEAT_FIELD.wireTag());
         output.writeByte(io.farfrontier.palemirror.frontier.v3.model.FieldLandOrigin.Kind.AUTHORED.wireTag());
         output.writeInt(0);
-        FrontierWorldStateCodec.writeString(output, outerSite.value());
+        FrontierValueCodec.writeString(output, outerSite.value());
         output.writeByte(ResourceSitePhase.UNPREPARED.wireTag());
         output.writeLong(0L);
         output.writeByte(0);

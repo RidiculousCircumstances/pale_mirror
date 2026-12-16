@@ -16,7 +16,7 @@ final class TransportFleetStateCodec {
             out.writeUTF(asset.actorId().value()); out.writeUTF(asset.homeSettlementId().value());
             switch (asset.kind()) { case CHEST_DONKEY -> out.writeByte(1); }
             out.writeUTF(asset.containerId().value()); out.writeByte(asset.stackSlots());
-            FrontierWorldStateCodec.writePosition(out, asset.homeStation().support());
+            FrontierValueCodec.writePosition(out, asset.homeStation().support());
             out.writeBoolean(asset.missionId().isPresent());
             if (asset.missionId().isPresent()) out.writeUTF(asset.missionId().orElseThrow().value());
         }
@@ -30,7 +30,7 @@ final class TransportFleetStateCodec {
             var kind = switch (in.readUnsignedByte()) { case 1 -> TransportAsset.Kind.CHEST_DONKEY;
                 default -> throw new IllegalArgumentException("unknown transport asset kind"); };
             var container = new SubjectId(in.readUTF()); int slots = in.readUnsignedByte();
-            var station = new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in));
+            var station = new SurfaceAnchor(FrontierValueCodec.readPosition(in));
             var mission = in.readBoolean() ? Optional.of(new SubjectId(in.readUTF())) : Optional.<SubjectId>empty();
             if (assets.putIfAbsent(actor, new TransportAsset(actor, home, kind, container, slots, station, mission)) != null)
                 throw new IllegalArgumentException("duplicate transport asset");

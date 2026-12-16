@@ -33,7 +33,7 @@ final class ResidentRoutinePayloadCodecs {
                 case RoutineEvent.Requested e -> {
                   CombatWire.actuation(out, e.actor());
                   out.writeByte(e.kind().wireTag());
-                  FrontierWorldStateCodec.writePosition(out, e.goal().support());
+                  FrontierValueCodec.writePosition(out, e.goal().support());
                   ResidentRoutineStateCodec.seat(out, e.seat());
                 }
                 case RoutineEvent.Started e -> ResidentRoutineStateCodec.row(out, e.routine());
@@ -63,7 +63,7 @@ final class ResidentRoutinePayloadCodecs {
                       new RoutineEvent.Requested(
                           CombatWire.actuation(in),
                           ResidentRoutine.Kind.fromWireTag(in.readUnsignedByte()),
-                          new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)),
+                          new SurfaceAnchor(FrontierValueCodec.readPosition(in)),
                           ResidentRoutineStateCodec.seat(in));
                   case RoutineEvent.Started.TYPE ->
                       new RoutineEvent.Started(ResidentRoutineStateCodec.row(in));

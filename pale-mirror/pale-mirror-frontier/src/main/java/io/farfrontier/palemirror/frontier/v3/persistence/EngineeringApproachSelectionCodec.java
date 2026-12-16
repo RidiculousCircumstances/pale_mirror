@@ -9,12 +9,12 @@ import java.util.Optional;
 final class EngineeringApproachSelectionCodec {
     private EngineeringApproachSelectionCodec() { }
     static void write(DataOutputStream output, EngineeringApproachSelection selected) throws IOException {
-        FrontierWorldStateCodec.writeString(output, selected.actorId().value());
+        FrontierValueCodec.writeString(output, selected.actorId().value());
         StationApproachStateCodec.write(output, selected.predecessor());
         TraversalRejoinCodec.write(output, Optional.of(selected.approach()));
     }
     static EngineeringApproachSelection read(DataInputStream input) throws IOException {
-        var actor = new SubjectId(FrontierWorldStateCodec.readString(input));
+        var actor = new SubjectId(FrontierValueCodec.readString(input));
         var predecessor = StationApproachStateCodec.read(input);
         var selected = TraversalRejoinCodec.read(input).orElseThrow(() -> new IllegalArgumentException("engineering approach payload omitted its selected route"));
         return new EngineeringApproachSelection(actor, predecessor, selected);

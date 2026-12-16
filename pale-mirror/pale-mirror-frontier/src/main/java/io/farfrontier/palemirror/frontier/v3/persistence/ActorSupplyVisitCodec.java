@@ -22,7 +22,7 @@ final class ActorSupplyVisitCodec {
             }
             case ActorGroundItemOrder g->{out.writeByte(2);uuid(out,g.entityId());out.writeLong(g.sourceEpoch());}
         }
-        FrontierWorldStateCodec.writePosition(out,order.station().support());ActorItemSlotCodec.write(out,order.actorSlot());out.writeLong(order.goalOrdinal());out.writeLong(order.goalRevision());
+        FrontierValueCodec.writePosition(out,order.station().support());ActorItemSlotCodec.write(out,order.actorSlot());out.writeLong(order.goalOrdinal());out.writeLong(order.goalRevision());
         out.writeBoolean(visit.pending().isPresent());if(visit.pending().isPresent())ActorItemTransferStepCodec.write(out,visit.pending().orElseThrow());
     }
     static ActorSupplyVisit read(DataInputStream in)throws IOException{
@@ -31,7 +31,7 @@ final class ActorSupplyVisitCodec {
         var portion=new ActorContainerItemOrder.Portion.Fungible(from,fc,to,tc,Optional.empty(),kind,lots);
         int tag=in.readUnsignedByte();var container=tag==1?id(in):null;var entity=tag==2?uuid(in):null;long epoch=tag==2?in.readLong():0;
         var output=tag==3?ProductionStationSpecCodec.read(in):null;
-        var station=new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in));var slot=ActorItemSlotCodec.read(in);long ordinal=in.readLong(),revision=in.readLong();
+        var station=new SurfaceAnchor(FrontierValueCodec.readPosition(in));var slot=ActorItemSlotCodec.read(in);long ordinal=in.readLong(),revision=in.readLong();
         ActorResourceItemOrder order=switch(tag){
             case 1->new ActorContainerItemOrder(owner,actor,ActorContainerItemOrder.Direction.TAKE,portion,new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(container),station,slot,ordinal,revision);
             case 3->new ActorContainerItemOrder(owner,actor,ActorContainerItemOrder.Direction.TAKE,portion,new ActorContainerItemOrder.ContainerEndpoint.FungibleStation(output,ActorContainerItemOrder.StationPort.OUTPUT),station,slot,ordinal,revision);

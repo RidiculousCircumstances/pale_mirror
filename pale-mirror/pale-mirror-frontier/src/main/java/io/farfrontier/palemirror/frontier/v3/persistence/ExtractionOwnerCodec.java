@@ -44,7 +44,7 @@ public final class ExtractionOwnerCodec {
                 case ExtractionOwnerState.SourceCaptured value -> { out.writeByte(3); source(out, value.expected()); image(out, value.observed()); positions(out, value.foreignFabric()); }
                 case ExtractionOwnerState.SourceLoading value -> { out.writeByte(4); source(out, value.expected()); region(out, value.region()); }
                 case ExtractionOwnerState.SourcePresented value -> { out.writeByte(5); source(out, value.expected()); region(out, value.region()); image(out, value.presented()); image(out, value.conflicts()); }
-                case ExtractionOwnerState.BlockObserved value -> { out.writeByte(6); source(out, value.expected()); FrontierWorldStateCodec.writePosition(out, value.position()); ExtractionSiteStateCodec.writeBlock(out, value.actual()); }
+                case ExtractionOwnerState.BlockObserved value -> { out.writeByte(6); source(out, value.expected()); FrontierValueCodec.writePosition(out, value.position()); ExtractionSiteStateCodec.writeBlock(out, value.actual()); }
                 case ExtractionOwnerState.JobChanged value -> { out.writeByte(7); CombatWire.id(out, value.actor()); MiningJobCodec.optional(out, value.expected()); MiningJobCodec.optional(out, value.next()); }
                 case ExtractionOwnerState.ChildApplied value -> { out.writeByte(8); MiningJobCodec.write(out, value.expected()); out.writeLong(value.tick()); }
                 case ExtractionOwnerState.SoilReclassified value -> { out.writeByte(9); source(out, value.expected()); out.writeLong(value.cell()); ExtractionSiteStateCodec.writeDefinition(out, value.replacement()); }
@@ -62,7 +62,7 @@ public final class ExtractionOwnerCodec {
             case 3 -> new ExtractionOwnerState.SourceCaptured(source(in), image(in), positions(in));
             case 4 -> new ExtractionOwnerState.SourceLoading(source(in), region(in));
             case 5 -> new ExtractionOwnerState.SourcePresented(source(in), region(in), image(in), image(in));
-            case 6 -> new ExtractionOwnerState.BlockObserved(source(in), FrontierWorldStateCodec.readPosition(in), ExtractionSiteStateCodec.readBlock(in));
+            case 6 -> new ExtractionOwnerState.BlockObserved(source(in), FrontierValueCodec.readPosition(in), ExtractionSiteStateCodec.readBlock(in));
             case 7 -> new ExtractionOwnerState.JobChanged(CombatWire.id(in), MiningJobCodec.optional(in), MiningJobCodec.optional(in));
             case 8 -> new ExtractionOwnerState.ChildApplied(MiningJobCodec.read(in), in.readLong());
             case 9 -> new ExtractionOwnerState.SoilReclassified(source(in), in.readLong(), ExtractionSiteStateCodec.readDefinition(in));
@@ -112,20 +112,20 @@ public final class ExtractionOwnerCodec {
     private static ExtractionRegion region(DataInputStream in) throws IOException { return new ExtractionRegion(CombatWire.id(in), in.readInt(), in.readInt()); }
     private static final Comparator<BlockPosition> ORDER = Comparator.comparingInt(BlockPosition::x).thenComparingInt(BlockPosition::y).thenComparingInt(BlockPosition::z);
     private static void positions(DataOutputStream out, Set<BlockPosition> points) throws IOException {
-        out.writeInt(points.size()); for (var position : points.stream().sorted(ORDER).toList()) FrontierWorldStateCodec.writePosition(out, position);
+        out.writeInt(points.size()); for (var position : points.stream().sorted(ORDER).toList()) FrontierValueCodec.writePosition(out, position);
     }
     private static Set<BlockPosition> positions(DataInputStream in) throws IOException {
         var result = new HashSet<BlockPosition>(); for (int i = 0, count = count(in, MiningSurface.MAX_POSITIONS); i < count; i++)
-            if (!result.add(FrontierWorldStateCodec.readPosition(in))) throw new IOException("duplicate mining position"); return result;
+            if (!result.add(FrontierValueCodec.readPosition(in))) throw new IOException("duplicate mining position"); return result;
     }
     private static void image(DataOutputStream out, Map<BlockPosition, BlockExtraction.Block> image) throws IOException {
         out.writeInt(image.size()); for (var entry : image.entrySet().stream().sorted(Map.Entry.comparingByKey(ORDER)).toList()) {
-            FrontierWorldStateCodec.writePosition(out, entry.getKey()); ExtractionSiteStateCodec.writeBlock(out, entry.getValue());
+            FrontierValueCodec.writePosition(out, entry.getKey()); ExtractionSiteStateCodec.writeBlock(out, entry.getValue());
         }
     }
     private static Map<BlockPosition, BlockExtraction.Block> image(DataInputStream in) throws IOException {
         var result = new HashMap<BlockPosition, BlockExtraction.Block>(); for (int i = 0, count = count(in, MiningSurface.MAX_POSITIONS); i < count; i++)
-            if (result.putIfAbsent(FrontierWorldStateCodec.readPosition(in), ExtractionSiteStateCodec.readBlock(in)) != null) throw new IOException("duplicate mining image position"); return result;
+            if (result.putIfAbsent(FrontierValueCodec.readPosition(in), ExtractionSiteStateCodec.readBlock(in)) != null) throw new IOException("duplicate mining image position"); return result;
     }
     private static int count(DataInputStream in, int maximum) throws IOException { return UnitGroupStateCodec.count(in, maximum); }
     private interface Writer { void write(DataOutputStream out) throws IOException; }

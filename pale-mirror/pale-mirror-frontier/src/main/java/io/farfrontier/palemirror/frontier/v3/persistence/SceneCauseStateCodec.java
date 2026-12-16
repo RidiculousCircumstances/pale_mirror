@@ -22,32 +22,32 @@ final class SceneCauseStateCodec {
 
     static void write(DataOutputStream output, SceneCause cause) throws IOException {
         if (cause instanceof SettlementAssaultSceneCause assault) {
-            output.writeByte(1); FrontierWorldStateCodec.writeString(output, assault.assaultId().value());
-            FrontierWorldStateCodec.writeString(output, assault.settlementId().value()); return;
+            output.writeByte(1); FrontierValueCodec.writeString(output, assault.assaultId().value());
+            FrontierValueCodec.writeString(output, assault.settlementId().value()); return;
         }
         if (cause instanceof EngineeringWorkSceneCause engineering) {
-            output.writeByte(2); FrontierWorldStateCodec.writeString(output, engineering.projectId().value()); output.writeInt(engineering.workCellIndex()); return;
+            output.writeByte(2); FrontierValueCodec.writeString(output, engineering.projectId().value()); output.writeInt(engineering.workCellIndex()); return;
         }
-        if (cause instanceof MedicalTreatmentSceneCause medical) { output.writeByte(3); FrontierWorldStateCodec.writeString(output, medical.operationId().value()); return; }
+        if (cause instanceof MedicalTreatmentSceneCause medical) { output.writeByte(3); FrontierValueCodec.writeString(output, medical.operationId().value()); return; }
         if (cause instanceof ResourceSiteHarvestSceneCause harvest) { output.writeByte(4);
-            FrontierWorldStateCodec.writeString(output, harvest.siteId().value());
-            FrontierWorldStateCodec.writeString(output, harvest.jobId().value()); return; }
-        if (cause instanceof ProductionWorkSceneCause production) { output.writeByte(5); FrontierWorldStateCodec.writeString(output, production.jobId().value()); return; }
-        if (cause instanceof SettlementServiceWorkSceneCause service) { output.writeByte(6); FrontierWorldStateCodec.writeString(output, service.workId().value()); return; }
-        if (cause instanceof RoutePatrolSceneCause patrol) { output.writeByte(7); FrontierWorldStateCodec.writeString(output, patrol.taskId().value()); return; }
+            FrontierValueCodec.writeString(output, harvest.siteId().value());
+            FrontierValueCodec.writeString(output, harvest.jobId().value()); return; }
+        if (cause instanceof ProductionWorkSceneCause production) { output.writeByte(5); FrontierValueCodec.writeString(output, production.jobId().value()); return; }
+        if (cause instanceof SettlementServiceWorkSceneCause service) { output.writeByte(6); FrontierValueCodec.writeString(output, service.workId().value()); return; }
+        if (cause instanceof RoutePatrolSceneCause patrol) { output.writeByte(7); FrontierValueCodec.writeString(output, patrol.taskId().value()); return; }
         throw new IllegalArgumentException("unknown scene cause: " + cause.getClass().getName());
     }
 
     static SceneCause read(DataInputStream input) throws IOException {
         return switch (input.readUnsignedByte()) {
-            case 1 -> new SettlementAssaultSceneCause(new SubjectId(FrontierWorldStateCodec.readString(input)), new SubjectId(FrontierWorldStateCodec.readString(input)));
-            case 2 -> new EngineeringWorkSceneCause(new SubjectId(FrontierWorldStateCodec.readString(input)), input.readInt());
-            case 3 -> new MedicalTreatmentSceneCause(new SubjectId(FrontierWorldStateCodec.readString(input)));
-            case 4 -> new ResourceSiteHarvestSceneCause(new SubjectId(FrontierWorldStateCodec.readString(input)),
-                    new SubjectId(FrontierWorldStateCodec.readString(input)));
-            case 5 -> new ProductionWorkSceneCause(new SubjectId(FrontierWorldStateCodec.readString(input)));
-            case 6 -> new SettlementServiceWorkSceneCause(new SubjectId(FrontierWorldStateCodec.readString(input)));
-            case 7 -> new RoutePatrolSceneCause(new SubjectId(FrontierWorldStateCodec.readString(input)));
+            case 1 -> new SettlementAssaultSceneCause(new SubjectId(FrontierValueCodec.readString(input)), new SubjectId(FrontierValueCodec.readString(input)));
+            case 2 -> new EngineeringWorkSceneCause(new SubjectId(FrontierValueCodec.readString(input)), input.readInt());
+            case 3 -> new MedicalTreatmentSceneCause(new SubjectId(FrontierValueCodec.readString(input)));
+            case 4 -> new ResourceSiteHarvestSceneCause(new SubjectId(FrontierValueCodec.readString(input)),
+                    new SubjectId(FrontierValueCodec.readString(input)));
+            case 5 -> new ProductionWorkSceneCause(new SubjectId(FrontierValueCodec.readString(input)));
+            case 6 -> new SettlementServiceWorkSceneCause(new SubjectId(FrontierValueCodec.readString(input)));
+            case 7 -> new RoutePatrolSceneCause(new SubjectId(FrontierValueCodec.readString(input)));
             default -> throw new IllegalArgumentException("unknown scene cause kind");
         };
     }

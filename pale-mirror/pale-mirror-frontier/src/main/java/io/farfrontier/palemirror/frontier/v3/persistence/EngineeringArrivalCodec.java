@@ -15,7 +15,7 @@ final class EngineeringArrivalCodec {
         out.writeBoolean(arrival.isPresent());
         if (arrival.isEmpty()) return;
         var hot = arrival.orElseThrow();
-        FrontierWorldStateCodec.writeString(out, hot.actuation().body().actorId().value());
+        FrontierValueCodec.writeString(out, hot.actuation().body().actorId().value());
         out.writeLong(hot.actuation().body().physicalEpoch());
         ActorExecutionStateCodec.writeId(out, hot.actuation().execution());
         out.writeLong(hot.leaseRevision());
@@ -23,7 +23,7 @@ final class EngineeringArrivalCodec {
     static Optional<EngineeringHotArrival> read(DataInputStream in) throws IOException {
         if (!in.readBoolean()) return Optional.empty();
         var body = new ActorBodyId(new io.farfrontier.palemirror.frontier.v3.api.SubjectId(
-                FrontierWorldStateCodec.readString(in)), in.readLong());
+                FrontierValueCodec.readString(in)), in.readLong());
         return Optional.of(new EngineeringHotArrival(new ActorActuationId(body, ActorExecutionStateCodec.readId(in)), in.readLong()));
     }
     static void requireAbsent(Optional<EngineeringHotArrival> arrival) {

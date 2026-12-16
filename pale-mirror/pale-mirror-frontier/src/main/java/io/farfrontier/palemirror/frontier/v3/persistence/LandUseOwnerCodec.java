@@ -100,8 +100,8 @@ public final class LandUseOwnerCodec {
             CombatWire.id(out, event.home());
             CombatWire.id(out, event.area().id());
             out.writeByte(event.area().kind().wireTag());
-            FrontierWorldStateCodec.writePosition(out, event.area().extent().min());
-            FrontierWorldStateCodec.writePosition(out, event.area().extent().max());
+            FrontierValueCodec.writePosition(out, event.area().extent().min());
+            FrontierValueCodec.writePosition(out, event.area().extent().max());
             if (event.terrain().isPresent()) writeTerrain(out, event.terrain().orElseThrow());
         });
     }
@@ -128,7 +128,7 @@ public final class LandUseOwnerCodec {
         var id = CombatWire.id(in);
         var kind = SiteUseState.Kind.require(in.readUnsignedByte());
         var extent = new io.farfrontier.palemirror.frontier.v3.model.geometry.BlockVolume(
-                FrontierWorldStateCodec.readPosition(in), FrontierWorldStateCodec.readPosition(in));
+                FrontierValueCodec.readPosition(in), FrontierValueCodec.readPosition(in));
         var terrain = in.available() == 0 ? Optional.<SurveyedTerrain>empty() : Optional.of(readTerrain(in));
         return new LandUseOwnerState.Discover(home, new SiteUseState.Area(id, kind, extent, Set.of(home)), terrain);
     }

@@ -38,7 +38,7 @@ public final class ClinicalOwnerCodec {
         id(out, s.id()); out.writeInt(s.participants().size());
         for (var person : new TreeMap<>(s.participants()).values()) {
             out.writeByte(person.role().wireTag()); ResidentAuthorityCodec.change(out, person.admission());
-            FrontierWorldStateCodec.writePosition(out, person.station().support()); FrontierWorldStateCodec.writePosition(out, person.returnTo().support());
+            FrontierValueCodec.writePosition(out, person.station().support()); FrontierValueCodec.writePosition(out, person.returnTo().support());
             out.writeBoolean(person.release().isPresent()); if (person.release().isPresent()) ResidentAuthorityCodec.change(out, person.release().orElseThrow());
         }
         id(out, s.patient()); id(out, s.carer()); out.writeByte(s.phase().wireTag()); out.writeBoolean(s.supply().isPresent());
@@ -52,7 +52,7 @@ public final class ClinicalOwnerCodec {
         for (int i = 0; i < size; i++) {
             var role = ClinicalOwnerState.Role.require(in.readUnsignedByte());
             if (!(ResidentAuthorityCodec.change(in) instanceof ResidentAuthorityChange.Acquire admission)) throw new IOException("clinical participant requires admission");
-            var station = new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)); var returning = new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in));
+            var station = new SurfaceAnchor(FrontierValueCodec.readPosition(in)); var returning = new SurfaceAnchor(FrontierValueCodec.readPosition(in));
             Optional<ResidentAuthorityChange> release = Optional.empty();
             if (in.readBoolean()) {
                 var value = ResidentAuthorityCodec.change(in);

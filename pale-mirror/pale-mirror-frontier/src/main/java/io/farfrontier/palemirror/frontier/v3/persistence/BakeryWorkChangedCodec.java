@@ -10,7 +10,7 @@ final class BakeryWorkChangedCodec implements PayloadCodec {
         var value = (BakeryWorkChanged) payload;
         return FrontierWorldPayloadCodecs.encodeProduction(out -> {
             FrontierWorldPayloadCodecs.writeSubject(out, value.jobId());
-            FrontierWorldStateCodec.writeString(out, value.leaseId().value());
+            FrontierValueCodec.writeString(out, value.leaseId().value());
             ActorExecutionStateCodec.writeId(out, value.executionId());
             FrontierWorldPayloadCodecs.writeBody(out, value.observedWorker());
             BakeryLabourChangeCodec.write(out, value.change());
@@ -19,7 +19,7 @@ final class BakeryWorkChangedCodec implements PayloadCodec {
     @Override public FrontierPayload decode(byte[] bytes) {
         return FrontierWorldPayloadCodecs.decodeProduction(bytes, in -> new BakeryWorkChanged(
                 FrontierWorldPayloadCodecs.readSubject(in).value(),
-                new SceneLeaseId(FrontierWorldStateCodec.readString(in)), ActorExecutionStateCodec.readId(in),
+                new SceneLeaseId(FrontierValueCodec.readString(in)), ActorExecutionStateCodec.readId(in),
                 FrontierWorldPayloadCodecs.readBody(in), BakeryLabourChangeCodec.read(in)));
     }
 }

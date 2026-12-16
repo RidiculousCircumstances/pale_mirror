@@ -7,9 +7,9 @@ import java.util.*;
 import static io.farfrontier.palemirror.frontier.v3.persistence.CombatWire.*;
 final class SecurityStateCodec {
     static void contact(DataOutputStream out,SecurityState.Contact value)throws IOException{
-        id(out,value.home());target(out,value.target());FrontierWorldStateCodec.writePosition(out,value.position());out.writeLong(value.atTick());out.writeLong(value.revision());
+        id(out,value.home());target(out,value.target());FrontierValueCodec.writePosition(out,value.position());out.writeLong(value.atTick());out.writeLong(value.revision());
     }
-    static SecurityState.Contact contact(DataInputStream in)throws IOException{return new SecurityState.Contact(id(in),target(in),FrontierWorldStateCodec.readPosition(in),in.readLong(),in.readLong());}
+    static SecurityState.Contact contact(DataInputStream in)throws IOException{return new SecurityState.Contact(id(in),target(in),FrontierValueCodec.readPosition(in),in.readLong(),in.readLong());}
     static void response(DataOutputStream out,SecurityState.Response response)throws IOException {
         id(out,response.duty());id(out,response.contact().home());target(out,response.contact().target());out.writeLong(response.assignedAt());engagement(out,response.engagement());
         out.writeBoolean(response.investigation().isPresent());

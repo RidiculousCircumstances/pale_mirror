@@ -113,7 +113,7 @@ final class SettlementServiceWorkPayloadCodecs {
         if (!(lease.cause() instanceof SettlementServiceWorkSceneCause cause)) throw new IllegalArgumentException("service-work payload requires its typed cause");
         FrontierWorldPayloadCodecs.writeString(output, lease.id().value()); FrontierWorldPayloadCodecs.writeString(output, lease.worldId().value());
         FrontierWorldPayloadCodecs.writeSubject(output, cause.workId());
-        FrontierWorldStateCodec.writePosition(output, lease.handoffPosition());
+        FrontierValueCodec.writePosition(output, lease.handoffPosition());
         output.writeLong(lease.handoffInstant().ticks()); output.writeLong(lease.revision());
         output.writeByte(lease.status().wireTag());
         output.writeByte(lease.members().size());
@@ -128,7 +128,7 @@ final class SettlementServiceWorkPayloadCodecs {
             throw new IllegalArgumentException("service-work payload requires current participant-only envelope");
         SceneLeaseId id = new SceneLeaseId(FrontierWorldPayloadCodecs.readString(input)); WorldId world = new WorldId(FrontierWorldPayloadCodecs.readString(input));
         SettlementServiceWorkSceneCause cause = new SettlementServiceWorkSceneCause(FrontierWorldPayloadCodecs.readSubject(input).value());
-        BlockPosition handoff = FrontierWorldStateCodec.readPosition(input); long instant = input.readLong(), revision = input.readLong();
+        BlockPosition handoff = FrontierValueCodec.readPosition(input); long instant = input.readLong(), revision = input.readLong();
         SceneLeaseStatus status = FrontierWireTags.require(SceneLeaseStatus.class, input.readUnsignedByte());
         List<SceneMember> members = new ArrayList<>();
         for (int index = 0, count = input.readUnsignedByte(); index < count; index++) {

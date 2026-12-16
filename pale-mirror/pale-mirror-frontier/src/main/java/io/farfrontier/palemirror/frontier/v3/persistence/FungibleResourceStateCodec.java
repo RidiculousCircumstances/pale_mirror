@@ -12,7 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
-import static io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec.*;
+import static io.farfrontier.palemirror.frontier.v3.persistence.FrontierValueCodec.*;
 
 /** Fresh-schema persistence for F0.3 lots, claims, custody accounts and transient HOT bindings. */
 final class FungibleResourceStateCodec {
@@ -138,7 +138,7 @@ final class FungibleResourceStateCodec {
             case ResourceCustody.Actor actor -> { output.writeByte(4); writeString(output, actor.actorId().value()); }
             case ResourceCustody.Ground ground -> {
                 output.writeByte(5); writeString(output, ground.entityId().toString());
-                FrontierWorldStateCodec.writePosition(output, ground.position());
+                FrontierValueCodec.writePosition(output, ground.position());
             }
         }
     }
@@ -149,7 +149,7 @@ final class FungibleResourceStateCodec {
             case 1 -> new ResourceCustody.Player(UUID.fromString(readString(input)));
             case 2 -> new ResourceCustody.Cargo(new SubjectId(readString(input)));
             case 3 -> new ResourceCustody.WorldCarrier(UUID.fromString(readString(input)));
-            case 5 -> new ResourceCustody.Ground(UUID.fromString(readString(input)), FrontierWorldStateCodec.readPosition(input));
+            case 5 -> new ResourceCustody.Ground(UUID.fromString(readString(input)), FrontierValueCodec.readPosition(input));
             case 4 -> new ResourceCustody.Actor(new SubjectId(readString(input)));
             default -> throw new IllegalArgumentException("unknown resource custody");
         };

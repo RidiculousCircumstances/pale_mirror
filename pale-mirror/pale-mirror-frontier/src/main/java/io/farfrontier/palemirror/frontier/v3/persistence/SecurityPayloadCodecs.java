@@ -26,9 +26,9 @@ final class SecurityPayloadCodecs {
             try{var bytes=new ByteArrayOutputStream();var out=new DataOutputStream(bytes);
                 switch((SecurityEvent)payload){
                     case SecurityEvent.Incident v->{CombatWire.id(out,v.home());CombatWire.body(out,v.victim());CombatWire.target(out,v.attacker());
-                        FrontierWorldStateCodec.writePosition(out,v.victimPosition());out.writeBoolean(v.visibleAttackerPosition().isPresent());
-                        if(v.visibleAttackerPosition().isPresent())FrontierWorldStateCodec.writePosition(out,v.visibleAttackerPosition().orElseThrow());out.writeDouble(v.observedDamage());}
-                    case SecurityEvent.Seen v->{CombatWire.actuation(out,v.observer());SecurityStateCodec.contact(out,v.contact());FrontierWorldStateCodec.writePosition(out,v.observerPosition());}
+                        FrontierValueCodec.writePosition(out,v.victimPosition());out.writeBoolean(v.visibleAttackerPosition().isPresent());
+                        if(v.visibleAttackerPosition().isPresent())FrontierValueCodec.writePosition(out,v.visibleAttackerPosition().orElseThrow());out.writeDouble(v.observedDamage());}
+                    case SecurityEvent.Seen v->{CombatWire.actuation(out,v.observer());SecurityStateCodec.contact(out,v.contact());FrontierValueCodec.writePosition(out,v.observerPosition());}
                     case SecurityEvent.ContactEnded v->{CombatWire.actuation(out,v.observer());CombatWire.id(out,v.home());CombatWire.target(out,v.target());out.writeLong(v.expectedRevision());}
                 }return bytes.toByteArray();
             }catch(IOException error){throw new IllegalArgumentException("cannot encode security payload",error);}
@@ -36,8 +36,8 @@ final class SecurityPayloadCodecs {
         public FrontierPayload decode(byte[] bytes){try{var in=new DataInputStream(new ByteArrayInputStream(bytes));
             FrontierPayload result=switch(type){
                 case SecurityEvent.Incident.TYPE->new SecurityEvent.Incident(CombatWire.id(in),CombatWire.body(in),CombatWire.target(in),
-                        FrontierWorldStateCodec.readPosition(in),in.readBoolean()?Optional.of(FrontierWorldStateCodec.readPosition(in)):Optional.empty(),in.readDouble());
-                case SecurityEvent.Seen.TYPE->new SecurityEvent.Seen(CombatWire.actuation(in),SecurityStateCodec.contact(in),FrontierWorldStateCodec.readPosition(in));
+                        FrontierValueCodec.readPosition(in),in.readBoolean()?Optional.of(FrontierValueCodec.readPosition(in)):Optional.empty(),in.readDouble());
+                case SecurityEvent.Seen.TYPE->new SecurityEvent.Seen(CombatWire.actuation(in),SecurityStateCodec.contact(in),FrontierValueCodec.readPosition(in));
                 case SecurityEvent.ContactEnded.TYPE->new SecurityEvent.ContactEnded(CombatWire.actuation(in),CombatWire.id(in),CombatWire.target(in),in.readLong());
                 default->throw new IllegalArgumentException("unknown security payload");};
             if(in.available()!=0)throw new IllegalArgumentException("trailing security payload");return result;

@@ -15,17 +15,17 @@ final class TraversalRejoinCodec {
         output.writeBoolean(value.isPresent());
         if (value.isEmpty()) return;
         var approach = value.orElseThrow();
-        FrontierWorldStateCodec.writeCount(output, approach.path().size());
-        for (var surface : approach.path()) FrontierWorldStateCodec.writePosition(output, surface.support());
-        FrontierWorldStateCodec.writeCount(output, approach.cursor());
+        FrontierValueCodec.writeCount(output, approach.path().size());
+        for (var surface : approach.path()) FrontierValueCodec.writePosition(output, surface.support());
+        FrontierValueCodec.writeCount(output, approach.cursor());
     }
     static Optional<TraversalRejoin> read(DataInputStream input) throws IOException {
         if (!input.readBoolean()) return Optional.empty();
-        int size = FrontierWorldStateCodec.readCount(input);
+        int size = FrontierValueCodec.readCount(input);
         if (size < 1 || size > TraversalRejoin.MAX_SURFACES)
             throw new IllegalArgumentException("recovered rejoin exceeds its bounded path");
         var path = new ArrayList<SurfaceAnchor>(size);
-        for (int i = 0; i < size; i++) path.add(new SurfaceAnchor(FrontierWorldStateCodec.readPosition(input)));
-        return Optional.of(new TraversalRejoin(path, FrontierWorldStateCodec.readCount(input)));
+        for (int i = 0; i < size; i++) path.add(new SurfaceAnchor(FrontierValueCodec.readPosition(input)));
+        return Optional.of(new TraversalRejoin(path, FrontierValueCodec.readCount(input)));
     }
 }

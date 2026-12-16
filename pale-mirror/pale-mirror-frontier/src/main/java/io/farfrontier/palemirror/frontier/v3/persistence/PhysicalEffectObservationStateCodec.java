@@ -20,13 +20,13 @@ final class PhysicalEffectObservationStateCodec {
     private PhysicalEffectObservationStateCodec() { }
 
     static void write(DataOutputStream output, Map<PhysicalObservationId, PhysicalEffectObservation> observations) throws IOException {
-        FrontierWorldStateCodec.writeCount(output, observations.size());
+        FrontierValueCodec.writeCount(output, observations.size());
         for (PhysicalEffectObservation observation : observations.values().stream().sorted(Comparator.comparing(PhysicalEffectObservation::id)).toList()) {
             if (observation instanceof StructuralRepairObservation repair) {
-                output.writeByte(1); string(output, repair.id().value()); string(output, repair.intentId().value()); string(output, repair.itemId().value()); FrontierWorldStateCodec.writePosition(output, repair.position());
+                output.writeByte(1); string(output, repair.id().value()); string(output, repair.intentId().value()); string(output, repair.itemId().value()); FrontierValueCodec.writePosition(output, repair.position());
             } else if (observation instanceof RouteConstructionObservation construction) {
                 output.writeByte(2); string(output, construction.id().value()); string(output, construction.intentId().value()); string(output, construction.projectId().value());
-                string(output, construction.itemId().value()); FrontierWorldStateCodec.writePosition(output, construction.position());
+                string(output, construction.itemId().value()); FrontierValueCodec.writePosition(output, construction.position());
             } else if (observation instanceof DecontaminationObservation decontamination) {
                 output.writeByte(3); string(output, decontamination.id().value()); string(output, decontamination.intentId().value()); string(output, decontamination.itemId().value());
                 output.writeInt(decontamination.cell().x()); output.writeInt(decontamination.cell().z()); output.writeLong(decontamination.priorRaw()); output.writeLong(decontamination.remainingRaw());
@@ -37,12 +37,12 @@ final class PhysicalEffectObservationStateCodec {
                 output.writeByte(5); string(output, explosion.id().value()); string(output, explosion.intentId().value()); output.writeLong(explosion.origin().x().raw());
                 output.writeLong(explosion.origin().y().raw()); output.writeLong(explosion.origin().z().raw()); output.writeByte(explosion.radiusBlocks());
                 output.writeInt(explosion.affectedBlockCount()); output.writeInt(explosion.changedBlockCount());
-                FrontierWorldStateCodec.writeCount(output, explosion.entityImpacts().size());
+                FrontierValueCodec.writeCount(output, explosion.entityImpacts().size());
                 for (ExplosionEntityImpact impact : explosion.entityImpacts()) {
                     output.writeLong(impact.entityId().getMostSignificantBits()); output.writeLong(impact.entityId().getLeastSignificantBits()); string(output, impact.entityType());
                     output.writeBoolean(impact.frontierActorId().isPresent()); if (impact.frontierActorId().isPresent()) string(output, impact.frontierActorId().orElseThrow().value()); output.writeBoolean(impact.removed());
                 }
-                FrontierWorldStateCodec.writeCount(output, explosion.itemImpacts().size());
+                FrontierValueCodec.writeCount(output, explosion.itemImpacts().size());
                 for (ExplosionItemImpact impact : explosion.itemImpacts()) { string(output, impact.itemId().value()); output.writeByte(impact.outcome().wireTag()); }
                 output.writeInt(explosion.affectedInfectionOverlayCount()); output.writeInt(explosion.changedInfectionOverlayCount());
             } else if (observation instanceof ExactItemConsumedObservation consumed) {
@@ -69,41 +69,41 @@ final class PhysicalEffectObservationStateCodec {
                 string(output, arrival.cargoId().value()); string(output, arrival.itemId().value()); output.writeByte(arrival.itemCount());
             } else if (observation instanceof EquipmentIssueObservation issue) {
                 output.writeByte(15); string(output, issue.id().value()); string(output, issue.intentId().value()); string(output, issue.assaultId().value());
-                string(output, issue.residentId().value()); string(output, issue.itemId().value()); FrontierWorldStateCodec.writeCustody(output, issue.sourceSlot());
+                string(output, issue.residentId().value()); string(output, issue.itemId().value()); FrontierValueCodec.writeCustody(output, issue.sourceSlot());
             } else if (observation instanceof EquipmentReturnObservation returned) {
                 output.writeByte(16); string(output, returned.id().value()); string(output, returned.intentId().value()); string(output, returned.assaultId().value());
-                string(output, returned.residentId().value()); string(output, returned.itemId().value()); FrontierWorldStateCodec.writeCustody(output, returned.targetSlot());
+                string(output, returned.residentId().value()); string(output, returned.itemId().value()); FrontierValueCodec.writeCustody(output, returned.targetSlot());
             } else if (observation instanceof RouteMaintenanceObservation repair) {
                 output.writeByte(17); string(output, repair.id().value()); string(output, repair.intentId().value()); string(output, repair.maintenanceId().value());
-                string(output, repair.itemId().value()); FrontierWorldStateCodec.writePosition(output, repair.position());
+                string(output, repair.itemId().value()); FrontierValueCodec.writePosition(output, repair.position());
             } else if (observation instanceof RouteMaintenanceMaterialLoadObservation loading) {
                 output.writeByte(18); string(output, loading.id().value()); string(output, loading.intentId().value()); string(output, loading.maintenanceId().value());
                 string(output, loading.cargoId().value()); string(output, loading.sourceItemId().value()); string(output, loading.cargoItemId().value()); output.writeByte(loading.sourceRemainingCount());
             } else if (observation instanceof SettlementServiceInputIssueObservation issue) {
                 output.writeByte(19); string(output, issue.id().value()); string(output, issue.intentId().value()); string(output, issue.workId().value());
-                string(output, issue.workerId().value()); string(output, issue.itemId().value()); FrontierWorldStateCodec.writeCustody(output, issue.sourceSlot());
+                string(output, issue.workerId().value()); string(output, issue.itemId().value()); FrontierValueCodec.writeCustody(output, issue.sourceSlot());
             } else if (observation instanceof FungibleCargoHandoffObservation cargo) {
                 output.writeByte(20); string(output, cargo.id().value()); string(output, cargo.intentId().value()); string(output, cargo.cargoId().value()); output.writeLong(cargo.authorityEpoch());
-                FrontierWorldStateCodec.writeCount(output, cargo.stacks().size());
+                FrontierValueCodec.writeCount(output, cargo.stacks().size());
                 for (FungiblePhysicalObservation.Stack stack : cargo.stacks()) {
                     if (!(stack.address() instanceof PhysicalStackAddress.ContainerSlot slot)) throw new IllegalArgumentException("fungible cargo receipt has no container slot");
-                    FrontierWorldStateCodec.writeCustody(output, slot.slot()); string(output, stack.itemKind()); output.writeByte(stack.quantity());
+                    FrontierValueCodec.writeCustody(output, slot.slot()); string(output, stack.itemKind()); output.writeByte(stack.quantity());
                 }
             } else if (observation instanceof FungibleResourceConsumedObservation consumed) {
                 output.writeByte(21); string(output, consumed.id().value()); string(output, consumed.intentId().value()); string(output, consumed.accountId().value());
                 string(output, consumed.lotId().value()); string(output, consumed.claimId().value()); output.writeShort(consumed.consumedCount()); output.writeLong(consumed.authorityEpoch());
-                FrontierWorldStateCodec.writeCount(output, consumed.remainingStacks().size());
+                FrontierValueCodec.writeCount(output, consumed.remainingStacks().size());
                 for (FungiblePhysicalObservation.Stack stack : consumed.remainingStacks()) {
                     if (!(stack.address() instanceof PhysicalStackAddress.ContainerSlot slot)) throw new IllegalArgumentException("fungible consumption receipt has no container slot");
-                    FrontierWorldStateCodec.writeCustody(output, slot.slot()); string(output, stack.itemKind()); output.writeByte(stack.quantity());
+                    FrontierValueCodec.writeCustody(output, slot.slot()); string(output, stack.itemKind()); output.writeByte(stack.quantity());
                 }
             } else if (observation instanceof FungibleNutrientDepartureObservation departure) {
                 output.writeByte(22); string(output, departure.id().value()); string(output, departure.intentId().value()); string(output, departure.transferId().value());
                 string(output, departure.cargoId().value()); string(output, departure.sourceAccountId().value()); string(output, departure.lotId().value());
-                output.writeShort(departure.quantity()); output.writeLong(departure.authorityEpoch()); FrontierWorldStateCodec.writeCount(output, departure.remainingStacks().size());
+                output.writeShort(departure.quantity()); output.writeLong(departure.authorityEpoch()); FrontierValueCodec.writeCount(output, departure.remainingStacks().size());
                 for (FungiblePhysicalObservation.Stack stack : departure.remainingStacks()) {
                     if (!(stack.address() instanceof PhysicalStackAddress.ContainerSlot slot)) throw new IllegalArgumentException("fungible nutrient departure receipt has no container slot");
-                    FrontierWorldStateCodec.writeCustody(output, slot.slot()); string(output, stack.itemKind()); output.writeByte(stack.quantity());
+                    FrontierValueCodec.writeCustody(output, slot.slot()); string(output, stack.itemKind()); output.writeByte(stack.quantity());
                 }
             } else if (observation instanceof FungibleProductionObservation production) {
                 output.writeByte(production.inputLots().size() == 1 ? 23 : 24); string(output, production.id().value()); string(output, production.intentId().value());
@@ -120,11 +120,11 @@ final class PhysicalEffectObservationStateCodec {
 
     static Map<PhysicalObservationId, PhysicalEffectObservation> read(DataInputStream input) throws IOException {
         Map<PhysicalObservationId, PhysicalEffectObservation> observations = new LinkedHashMap<>();
-        for (int index = 0, count = FrontierWorldStateCodec.readCount(input); index < count; index++) {
+        for (int index = 0, count = FrontierValueCodec.readCount(input); index < count; index++) {
             int kind = input.readUnsignedByte(); PhysicalObservationId id = new PhysicalObservationId(text(input)); PhysicalIntentId intentId = new PhysicalIntentId(text(input));
             PhysicalEffectObservation observation = switch (kind) {
-                case 1 -> new StructuralRepairObservation(id, intentId, new SubjectId(text(input)), FrontierWorldStateCodec.readPosition(input));
-                case 2 -> new RouteConstructionObservation(id, intentId, new SubjectId(text(input)), new SubjectId(text(input)), FrontierWorldStateCodec.readPosition(input));
+                case 1 -> new StructuralRepairObservation(id, intentId, new SubjectId(text(input)), FrontierValueCodec.readPosition(input));
+                case 2 -> new RouteConstructionObservation(id, intentId, new SubjectId(text(input)), new SubjectId(text(input)), FrontierValueCodec.readPosition(input));
                 case 3 -> new DecontaminationObservation(id, intentId, new SubjectId(text(input)), new InfectionCell(input.readInt(), input.readInt()), input.readLong(), input.readLong());
                 case 4 -> new SceneStrikeObservation(id, intentId, new SubjectId(text(input)), new SubjectId(text(input)), new FixedScalar(input.readLong()), new FixedScalar(input.readLong()));
                 case 5 -> explosion(input, id, intentId);
@@ -140,7 +140,7 @@ final class PhysicalEffectObservationStateCodec {
                 case 14 -> new HiveNutrientArrivalObservation(id, intentId, new SubjectId(text(input)), new SubjectId(text(input)), new SubjectId(text(input)), input.readUnsignedByte());
                 case 15 -> equipmentIssue(input, id, intentId);
                 case 16 -> equipmentReturn(input, id, intentId);
-                case 17 -> new RouteMaintenanceObservation(id, intentId, new SubjectId(text(input)), new SubjectId(text(input)), FrontierWorldStateCodec.readPosition(input));
+                case 17 -> new RouteMaintenanceObservation(id, intentId, new SubjectId(text(input)), new SubjectId(text(input)), FrontierValueCodec.readPosition(input));
                 case 18 -> new RouteMaintenanceMaterialLoadObservation(id, intentId, new SubjectId(text(input)), new SubjectId(text(input)),
                         new SubjectId(text(input)), new SubjectId(text(input)), input.readUnsignedByte());
                 case 19 -> serviceInputIssue(input, id, intentId);
@@ -160,8 +160,8 @@ final class PhysicalEffectObservationStateCodec {
 
     private static FungibleCargoHandoffObservation fungibleCargo(DataInputStream input, PhysicalObservationId id, PhysicalIntentId intentId) throws IOException {
         SubjectId cargoId = new SubjectId(text(input)); long epoch = input.readLong(); java.util.ArrayList<FungiblePhysicalObservation.Stack> stacks = new java.util.ArrayList<>();
-        for (int stack = 0, count = FrontierWorldStateCodec.readCount(input); stack < count; stack++) {
-            InventoryCustody custody = FrontierWorldStateCodec.readCustody(input);
+        for (int stack = 0, count = FrontierValueCodec.readCount(input); stack < count; stack++) {
+            InventoryCustody custody = FrontierValueCodec.readCustody(input);
             if (!(custody instanceof InventoryCustody.ContainerSlot slot)) throw new IllegalArgumentException("fungible cargo stack must target a container slot");
             stacks.add(new FungiblePhysicalObservation.Stack(new PhysicalStackAddress.ContainerSlot(slot), text(input), input.readUnsignedByte()));
         }
@@ -170,8 +170,8 @@ final class PhysicalEffectObservationStateCodec {
     private static FungibleResourceConsumedObservation fungibleConsumed(DataInputStream input, PhysicalObservationId id, PhysicalIntentId intentId) throws IOException {
         SubjectId account = new SubjectId(text(input)); SubjectId lot = new SubjectId(text(input)); SubjectId claim = new SubjectId(text(input));
         int count = input.readUnsignedShort(); long epoch = input.readLong(); java.util.ArrayList<FungiblePhysicalObservation.Stack> remaining = new java.util.ArrayList<>();
-        for (int index = 0, size = FrontierWorldStateCodec.readCount(input); index < size; index++) {
-            InventoryCustody custody = FrontierWorldStateCodec.readCustody(input);
+        for (int index = 0, size = FrontierValueCodec.readCount(input); index < size; index++) {
+            InventoryCustody custody = FrontierValueCodec.readCustody(input);
             if (!(custody instanceof InventoryCustody.ContainerSlot slot)) throw new IllegalArgumentException("fungible consumption stack must target a container slot");
             remaining.add(new FungiblePhysicalObservation.Stack(new PhysicalStackAddress.ContainerSlot(slot), text(input), input.readUnsignedByte()));
         }
@@ -180,8 +180,8 @@ final class PhysicalEffectObservationStateCodec {
     private static FungibleNutrientDepartureObservation fungibleNutrientDeparture(DataInputStream input, PhysicalObservationId id, PhysicalIntentId intentId) throws IOException {
         SubjectId transfer = new SubjectId(text(input)); SubjectId cargo = new SubjectId(text(input)); SubjectId source = new SubjectId(text(input)); SubjectId lot = new SubjectId(text(input));
         int quantity = input.readUnsignedShort(); long epoch = input.readLong(); java.util.ArrayList<FungiblePhysicalObservation.Stack> remaining = new java.util.ArrayList<>();
-        for (int index = 0, size = FrontierWorldStateCodec.readCount(input); index < size; index++) {
-            InventoryCustody custody = FrontierWorldStateCodec.readCustody(input);
+        for (int index = 0, size = FrontierValueCodec.readCount(input); index < size; index++) {
+            InventoryCustody custody = FrontierValueCodec.readCustody(input);
             if (!(custody instanceof InventoryCustody.ContainerSlot slot)) throw new IllegalArgumentException("fungible nutrient departure stack must target a container slot");
             remaining.add(new FungiblePhysicalObservation.Stack(new PhysicalStackAddress.ContainerSlot(slot), text(input), input.readUnsignedByte()));
         }
@@ -191,13 +191,13 @@ final class PhysicalEffectObservationStateCodec {
         FixedPosition origin = new FixedPosition(new FixedScalar(input.readLong()), new FixedScalar(input.readLong()), new FixedScalar(input.readLong()));
         int radius = input.readUnsignedByte(), affected = input.readInt(), changed = input.readInt();
         java.util.ArrayList<ExplosionEntityImpact> entities = new java.util.ArrayList<>();
-        for (int index = 0, count = FrontierWorldStateCodec.readCount(input); index < count; index++) {
+        for (int index = 0, count = FrontierValueCodec.readCount(input); index < count; index++) {
             java.util.UUID entity = new java.util.UUID(input.readLong(), input.readLong()); String type = text(input);
             java.util.Optional<SubjectId> actor = input.readBoolean() ? java.util.Optional.of(new SubjectId(text(input))) : java.util.Optional.empty();
             entities.add(new ExplosionEntityImpact(entity, type, actor, input.readBoolean()));
         }
         java.util.ArrayList<ExplosionItemImpact> items = new java.util.ArrayList<>();
-        for (int index = 0, count = FrontierWorldStateCodec.readCount(input); index < count; index++) {
+        for (int index = 0, count = FrontierValueCodec.readCount(input); index < count; index++) {
             SubjectId item = new SubjectId(text(input)); int outcome = input.readUnsignedByte();
             if (outcome >= ExplosionItemImpact.Outcome.values().length) throw new IllegalArgumentException("invalid explosion item outcome");
             items.add(new ExplosionItemImpact(item, FrontierWireTags.require(ExplosionItemImpact.Outcome.class, outcome)));
@@ -210,23 +210,23 @@ final class PhysicalEffectObservationStateCodec {
     }
     private static EquipmentIssueObservation equipmentIssue(DataInputStream input, PhysicalObservationId id, PhysicalIntentId intentId) throws IOException {
         SubjectId assault = new SubjectId(text(input)), resident = new SubjectId(text(input)), item = new SubjectId(text(input));
-        InventoryCustody custody = FrontierWorldStateCodec.readCustody(input);
+        InventoryCustody custody = FrontierValueCodec.readCustody(input);
         if (!(custody instanceof InventoryCustody.ContainerSlot source)) throw new IllegalArgumentException("equipment issue source must be a container slot");
         return new EquipmentIssueObservation(id, intentId, assault, resident, item, source);
     }
     private static EquipmentReturnObservation equipmentReturn(DataInputStream input, PhysicalObservationId id, PhysicalIntentId intentId) throws IOException {
         SubjectId assault = new SubjectId(text(input)), resident = new SubjectId(text(input)), item = new SubjectId(text(input));
-        InventoryCustody custody = FrontierWorldStateCodec.readCustody(input);
+        InventoryCustody custody = FrontierValueCodec.readCustody(input);
         if (!(custody instanceof InventoryCustody.ContainerSlot target)) throw new IllegalArgumentException("equipment return target must be a container slot");
         return new EquipmentReturnObservation(id, intentId, assault, resident, item, target);
     }
     private static SettlementServiceInputIssueObservation serviceInputIssue(DataInputStream input, PhysicalObservationId id, PhysicalIntentId intentId) throws IOException {
         SubjectId work = new SubjectId(text(input)), worker = new SubjectId(text(input)), item = new SubjectId(text(input));
-        InventoryCustody custody = FrontierWorldStateCodec.readCustody(input);
+        InventoryCustody custody = FrontierValueCodec.readCustody(input);
         if (!(custody instanceof InventoryCustody.ContainerSlot source)) throw new IllegalArgumentException("service input issue source must be a container slot");
         return new SettlementServiceInputIssueObservation(id, intentId, work, worker, item, source);
     }
 
-    private static void string(DataOutputStream output, String value) throws IOException { FrontierWorldStateCodec.writeString(output, value); }
-    private static String text(DataInputStream input) throws IOException { return FrontierWorldStateCodec.readString(input); }
+    private static void string(DataOutputStream output, String value) throws IOException { FrontierValueCodec.writeString(output, value); }
+    private static String text(DataInputStream input) throws IOException { return FrontierValueCodec.readString(input); }
 }

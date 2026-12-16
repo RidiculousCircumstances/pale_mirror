@@ -23,7 +23,7 @@ final class ExpeditionMarchCodec {
         if (march.issue().isPresent()) {
             var issue = march.issue().orElseThrow();
             out.writeByte(FrontierWireTags.tag(issue.kind())); subject(out, issue.memberId());
-            FrontierWorldStateCodec.writeString(out, issue.edgeId().value()); out.writeInt(issue.expectedCursor());
+            FrontierValueCodec.writeString(out, issue.edgeId().value()); out.writeInt(issue.expectedCursor());
         }
     }
     static ExpeditionMarch read(DataInputStream in) throws IOException {
@@ -38,14 +38,14 @@ final class ExpeditionMarchCodec {
         }
         var issue = in.readBoolean() ? Optional.of(new ExpeditionMarchIssue(
                 FrontierWireTags.require(ExpeditionMarchIssueKind.class, in.readUnsignedByte()), subject(in),
-                new TraversalEdgeId(FrontierWorldStateCodec.readString(in)), in.readInt())) : Optional.<ExpeditionMarchIssue>empty();
+                new TraversalEdgeId(FrontierValueCodec.readString(in)), in.readInt())) : Optional.<ExpeditionMarchIssue>empty();
         return new ExpeditionMarch(overseer, cursor, topologies, issue, revision, rejoins);
     }
     static void writeStep(DataOutputStream out, ExpeditionMarchStep step) throws IOException {
         out.writeInt(step.cursor()); out.writeLong(step.spatialRevision()); out.writeShort(step.members().size());
         for (var actor : step.members().keySet().stream().sorted().toList()) {
             subject(out, actor); var member = step.members().get(actor);
-            FrontierWorldStateCodec.writeString(out, member.topologyId().value()); out.writeLong(member.topologyRevision());
+            FrontierValueCodec.writeString(out, member.topologyId().value()); out.writeLong(member.topologyRevision());
             out.writeInt(member.approachCursor());
         }
     }
@@ -53,7 +53,7 @@ final class ExpeditionMarchCodec {
         int cursor = in.readInt(); long revision = in.readLong(); var members = new LinkedHashMap<SubjectId, ExpeditionMarchStep.Member>();
         for (int index = 0, count = count(in); index < count; index++) {
             var actor = subject(in);
-            var member = new ExpeditionMarchStep.Member(new TraversalTopologyId(FrontierWorldStateCodec.readString(in)), in.readLong(), in.readInt());
+            var member = new ExpeditionMarchStep.Member(new TraversalTopologyId(FrontierValueCodec.readString(in)), in.readLong(), in.readInt());
             if (members.putIfAbsent(actor, member) != null) throw new IOException("duplicate expedition predecessor member");
         }
         return new ExpeditionMarchStep(cursor, revision, members);
@@ -63,6 +63,6 @@ final class ExpeditionMarchCodec {
         if (count < 1 || count > ExpeditionMarch.MAX_MEMBERS) throw new IOException("expedition cohort exceeds retention bound");
         return count;
     }
-    private static void subject(DataOutputStream out, SubjectId actor) throws IOException { FrontierWorldStateCodec.writeString(out, actor.value()); }
-    private static SubjectId subject(DataInputStream in) throws IOException { return new SubjectId(FrontierWorldStateCodec.readString(in)); }
+    private static void subject(DataOutputStream out, SubjectId actor) throws IOException { FrontierValueCodec.writeString(out, actor.value()); }
+    private static SubjectId subject(DataInputStream in) throws IOException { return new SubjectId(FrontierValueCodec.readString(in)); }
 }

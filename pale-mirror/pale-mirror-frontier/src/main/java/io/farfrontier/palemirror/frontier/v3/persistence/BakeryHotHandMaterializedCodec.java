@@ -16,24 +16,24 @@ final class BakeryHotHandMaterializedCodec implements PayloadCodec {
         PhysicalStackAddress.ActorHand hand = (PhysicalStackAddress.ActorHand) value.observedHand().address();
         return FrontierWorldPayloadCodecs.encodeProduction(output -> {
             FrontierWorldPayloadCodecs.writeSubject(output, value.jobId());
-            FrontierWorldStateCodec.writeString(output, value.leaseId().value());
+            FrontierValueCodec.writeString(output, value.leaseId().value());
             FrontierWorldPayloadCodecs.writeSubject(output, value.actorAccountId());
             output.writeLong(value.actorEpoch());
             FrontierWorldPayloadCodecs.writeSubject(output, hand.actorId());
-            FrontierWorldStateCodec.writeString(output, hand.entityId().toString());
-            FrontierWorldStateCodec.writeString(output, value.observedHand().itemKind());
+            FrontierValueCodec.writeString(output, hand.entityId().toString());
+            FrontierValueCodec.writeString(output, value.observedHand().itemKind());
             output.writeByte(value.observedHand().quantity());
         });
     }
     @Override public FrontierPayload decode(byte[] bytes) {
         return FrontierWorldPayloadCodecs.decodeProduction(bytes, input -> new BakeryHotHandMaterialized(
                 FrontierWorldPayloadCodecs.readSubject(input).value(),
-                new SceneLeaseId(FrontierWorldStateCodec.readString(input)),
+                new SceneLeaseId(FrontierValueCodec.readString(input)),
                 FrontierWorldPayloadCodecs.readSubject(input).value(), input.readLong(),
                 new FungiblePhysicalObservation.Stack(new PhysicalStackAddress.ActorHand(
                         FrontierWorldPayloadCodecs.readSubject(input).value(),
-                        UUID.fromString(FrontierWorldStateCodec.readString(input)),
+                        UUID.fromString(FrontierValueCodec.readString(input)),
                         io.farfrontier.palemirror.frontier.v3.model.ActorContainerItemOrder.Hand.MAIN),
-                        FrontierWorldStateCodec.readString(input), input.readUnsignedByte())));
+                        FrontierValueCodec.readString(input), input.readUnsignedByte())));
     }
 }

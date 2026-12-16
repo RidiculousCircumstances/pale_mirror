@@ -109,7 +109,7 @@ public final class TradeOwnerCodec {
     private static void job(DataOutputStream out, TradeJob value) throws IOException {
         agreement(out, value.agreement()); ResidentAuthorityCodec.change(out, value.admission()); ResourceCargoCodec.permit(out, value.cargo()); ResourceItemOrderCodec.writeClaimed(out, value.take());
         out.writeBoolean(value.place().isPresent()); if (value.place().isPresent()) ResourceItemOrderCodec.writeClaimed(out, value.place().orElseThrow());
-        FrontierWorldStateCodec.writePosition(out, value.returnTo().support()); out.writeByte(value.phase().tag()); out.writeBoolean(value.release().isPresent());
+        FrontierValueCodec.writePosition(out, value.returnTo().support()); out.writeByte(value.phase().tag()); out.writeBoolean(value.release().isPresent());
         if (value.release().isPresent()) ResidentAuthorityCodec.change(out, value.release().orElseThrow()); out.writeBoolean(value.cancelled()); out.writeLong(value.sequence()); out.writeLong(value.transition());
     }
     private static ActorContainerItemOrder container(DataInputStream in) throws IOException {
@@ -118,7 +118,7 @@ public final class TradeOwnerCodec {
     private static TradeJob job(DataInputStream in) throws IOException {
         var agreement = agreement(in); if (!(ResidentAuthorityCodec.change(in) instanceof ResidentAuthorityChange.Acquire admission)) throw new IOException("trade lacks admission");
         var cargo = ResourceCargoCodec.permit(in); var take = container(in); var place = in.readBoolean() ? Optional.of(container(in)) : Optional.<ActorContainerItemOrder>empty();
-        var returnTo = new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)); var phase = TradeJob.Phase.require(in.readUnsignedByte()); var release = Optional.<ResidentAuthorityChange>empty();
+        var returnTo = new SurfaceAnchor(FrontierValueCodec.readPosition(in)); var phase = TradeJob.Phase.require(in.readUnsignedByte()); var release = Optional.<ResidentAuthorityChange>empty();
         if (in.readBoolean()) { var value = ResidentAuthorityCodec.change(in); if (!(value instanceof ResidentAuthorityChange.Release || value instanceof ResidentAuthorityChange.Retire)) throw new IOException("trade lacks release/retirement"); release = Optional.of(value); }
         return new TradeJob(agreement, admission, cargo, take, place, returnTo, phase, release, in.readBoolean(), in.readLong(), in.readLong());
     }

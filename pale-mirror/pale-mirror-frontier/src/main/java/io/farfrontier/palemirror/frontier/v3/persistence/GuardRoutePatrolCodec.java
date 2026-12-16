@@ -16,7 +16,7 @@ final class GuardRoutePatrolCodec {
         if (state.declaredRoute().isPresent()) TraversalTopologyStateCodec.write(out, state.declaredRoute().orElseThrow());
         out.writeInt(state.losses().size());
         for (var entry : state.losses().values().stream().sorted(Comparator.comparing(value -> value.cause().id())).toList()) {
-            CombatWire.id(out, entry.cause().id()); FrontierWorldStateCodec.writePosition(out, entry.cause().surface());
+            CombatWire.id(out, entry.cause().id()); FrontierValueCodec.writePosition(out, entry.cause().surface());
             out.writeLong(entry.cause().tick()); out.writeBoolean(entry.inspected());
         }
         out.writeBoolean(state.patrol().isPresent()); if (state.patrol().isPresent()) mission(out, state.patrol().orElseThrow());
@@ -29,7 +29,7 @@ final class GuardRoutePatrolCodec {
         var losses = new LinkedHashMap<BlockPosition, GuardRoutePatrolState.Loss>();
         for (int i = 0; i < count; i++) {
             if (route.isEmpty()) throw new IOException("route observation lost its complete route declaration");
-            var cause = new GuardRoutePatrol.Cause(owner, CombatWire.id(in), route.orElseThrow(), FrontierWorldStateCodec.readPosition(in), in.readLong());
+            var cause = new GuardRoutePatrol.Cause(owner, CombatWire.id(in), route.orElseThrow(), FrontierValueCodec.readPosition(in), in.readLong());
             var loss = new GuardRoutePatrolState.Loss(cause, in.readBoolean());
             if (losses.putIfAbsent(cause.surface(), loss) != null) throw new IOException("duplicate route surface observation");
         }
@@ -38,11 +38,11 @@ final class GuardRoutePatrolCodec {
     }
     private static void cause(DataOutputStream out, GuardRoutePatrol.Cause cause) throws IOException {
         ResidentAuthorityCodec.owner(out, cause.owner()); CombatWire.id(out, cause.id()); TraversalTopologyStateCodec.write(out, cause.route());
-        FrontierWorldStateCodec.writePosition(out, cause.surface()); out.writeLong(cause.tick());
+        FrontierValueCodec.writePosition(out, cause.surface()); out.writeLong(cause.tick());
     }
     private static GuardRoutePatrol.Cause cause(DataInputStream in) throws IOException {
         return new GuardRoutePatrol.Cause(ResidentAuthorityCodec.owner(in), CombatWire.id(in), TraversalTopologyStateCodec.read(in),
-                FrontierWorldStateCodec.readPosition(in), in.readLong());
+                FrontierValueCodec.readPosition(in), in.readLong());
     }
     static void selection(DataOutputStream out, GuardPatrolSelection value) throws IOException {
         cause(out, value.cause()); RouteUnitManifestCodec.write(out, value.unit()); out.writeInt(value.members().size());
@@ -72,7 +72,7 @@ final class GuardRoutePatrolCodec {
         RouteUnitManifestCodec.write(out, patrol.unit()); TraversalTopologyStateCodec.write(out, patrol.inspectionRoute());
         PatrolStateCodec.writeAssembly(out, patrol.assembly()); PatrolStateCodec.writeTravel(out, patrol.travel()); TacticalPlanStateCodec.write(out, patrol.tacticalPlan());
         out.writeByte(patrol.status().wireTag()); out.writeBoolean(patrol.obstruction().isPresent());
-        if (patrol.obstruction().isPresent()) FrontierWorldStateCodec.writePosition(out, patrol.obstruction().orElseThrow());
+        if (patrol.obstruction().isPresent()) FrontierValueCodec.writePosition(out, patrol.obstruction().orElseThrow());
         out.writeBoolean(patrol.blockReason().isPresent()); if (patrol.blockReason().isPresent()) out.writeByte(patrol.blockReason().orElseThrow().wireTag());
     }
     static GuardRoutePatrol mission(DataInputStream in) throws IOException {
@@ -83,7 +83,7 @@ final class GuardRoutePatrolCodec {
         var task = CombatWire.id(in); var home = CombatWire.id(in); var unit = RouteUnitManifestCodec.read(in);
         var route = TraversalTopologyStateCodec.read(in); var assembly = PatrolStateCodec.readAssembly(in); var travel = PatrolStateCodec.readTravel(in);
         var tactic = TacticalPlanStateCodec.read(in); var status = FrontierWireTags.require(RoutePatrolStatus.class, in.readUnsignedByte());
-        var obstruction = in.readBoolean() ? Optional.of(FrontierWorldStateCodec.readPosition(in)) : Optional.<BlockPosition>empty();
+        var obstruction = in.readBoolean() ? Optional.of(FrontierValueCodec.readPosition(in)) : Optional.<BlockPosition>empty();
         var blocked = in.readBoolean() ? Optional.of(FrontierWireTags.require(RoutePatrolBlockReason.class, in.readUnsignedByte())) : Optional.<RoutePatrolBlockReason>empty();
         return new GuardRoutePatrol(cause, new RoutePatrol(task, home, unit, route, assembly, travel, tactic, status, obstruction, blocked), people, revision, mode);
     }

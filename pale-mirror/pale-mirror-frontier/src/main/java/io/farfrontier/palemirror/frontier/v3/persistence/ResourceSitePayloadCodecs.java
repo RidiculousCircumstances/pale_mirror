@@ -19,7 +19,7 @@ final class ResourceSitePayloadCodecs {
             return FrontierWorldPayloadCodecs.encodeProduction(out -> {
                 FrontierWorldPayloadCodecs.writeSubject(out, value.siteId()); FrontierWorldPayloadCodecs.writeSubject(out, value.jobId());
                 FrontierWorldPayloadCodecs.writeSubject(out, value.workerId()); out.writeLong(value.expectedRevision());
-                FrontierWorldStateCodec.writeCustody(out, value.destination());
+                FrontierValueCodec.writeCustody(out, value.destination());
                 FrontierWorldPayloadCodecs.writeString(out, value.replacementIntent().value());
                 ActorExecutionStateCodec.writeId(out, value.executionId());
                 PedestrianRouteReceiptCodec.write(out, value.plannedRoute());
@@ -29,7 +29,7 @@ final class ResourceSitePayloadCodecs {
             return FrontierWorldPayloadCodecs.decodeProduction(bytes, in -> {
                 var site = FrontierWorldPayloadCodecs.readSubject(in).value(); var job = FrontierWorldPayloadCodecs.readSubject(in).value();
                 var worker = FrontierWorldPayloadCodecs.readSubject(in).value(); long revision = in.readLong();
-                var custody = FrontierWorldStateCodec.readCustody(in);
+                var custody = FrontierValueCodec.readCustody(in);
                 if (!(custody instanceof InventoryCustody.ContainerSlot slot)) throw new IllegalArgumentException("field storage replacement requires its declared container slot");
                 return new ResourceSiteHarvestStorageRetargeted(site, job, worker, revision, slot,
                         new PhysicalIntentId(FrontierWorldPayloadCodecs.readString(in)),

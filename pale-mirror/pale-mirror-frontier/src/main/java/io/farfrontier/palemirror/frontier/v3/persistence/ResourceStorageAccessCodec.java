@@ -16,22 +16,22 @@ final class ResourceStorageAccessCodec {
     static void write(DataOutputStream output, ResourceStorageAccess access) throws IOException {
         ShipmentStateCodec.endpoint(output, access.endpoint());
         output.writeByte(access.stations().size());
-        for (var station : access.stations()) FrontierWorldStateCodec.writePosition(output, station.support());
+        for (var station : access.stations()) FrontierValueCodec.writePosition(output, station.support());
         var boundary = access.ownedAccessSurfaces();
         if (boundary.size() > MAX_BOUNDARY_SURFACES) throw new IllegalArgumentException("storage access boundary exceeds its safety bound");
         output.writeShort(boundary.size());
-        for (var surface : boundary) FrontierWorldStateCodec.writePosition(output, surface.support());
+        for (var surface : boundary) FrontierValueCodec.writePosition(output, surface.support());
     }
     static ResourceStorageAccess read(DataInputStream input) throws IOException {
         var endpoint = ShipmentStateCodec.endpoint(input);
         int count = input.readUnsignedByte();
         if (count < 1 || count > 8) throw new IllegalArgumentException("selected storage stations exceed their bound");
         var stations = new ArrayList<SurfaceAnchor>();
-        for (int index = 0; index < count; index++) stations.add(new SurfaceAnchor(FrontierWorldStateCodec.readPosition(input)));
+        for (int index = 0; index < count; index++) stations.add(new SurfaceAnchor(FrontierValueCodec.readPosition(input)));
         count = input.readUnsignedShort();
         if (count < 1 || count > MAX_BOUNDARY_SURFACES) throw new IllegalArgumentException("selected storage boundary exceeds its bound");
         var boundary = new LinkedHashSet<SurfaceAnchor>();
-        for (int index = 0; index < count; index++) if (!boundary.add(new SurfaceAnchor(FrontierWorldStateCodec.readPosition(input))))
+        for (int index = 0; index < count; index++) if (!boundary.add(new SurfaceAnchor(FrontierValueCodec.readPosition(input))))
             throw new IllegalArgumentException("selected storage boundary repeats a surface");
         return new ResourceStorageAccess(endpoint, stations, new ServiceAccessBoundary(boundary));
     }

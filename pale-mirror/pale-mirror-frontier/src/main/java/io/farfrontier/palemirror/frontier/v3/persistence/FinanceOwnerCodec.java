@@ -29,14 +29,14 @@ public final class FinanceOwnerCodec {
     }
     public static byte[] snapshot(FinanceOwnerState value) {
         return write(out -> {
-            ResidentAuthorityCodec.owner(out, value.owner()); out.writeLong(value.revision()); FrontierWorldStateCodec.writeEconomicLedger(out, value.ledger());
+            ResidentAuthorityCodec.owner(out, value.owner()); out.writeLong(value.revision()); EconomicLedgerCodec.writeEconomicLedger(out, value.ledger());
             out.writeInt(value.receipts().size());
             for (var entry : value.receipts().values().stream().sorted(Comparator.comparingInt((FinanceChange c) -> c.operation().producer().kind().wireTag()).thenComparing(c -> c.operation().producer().subject())).toList()) change(out, entry);
         });
     }
     public static FinanceOwnerState snapshot(byte[] bytes) {
         return read(bytes, in -> {
-            var owner = ResidentAuthorityCodec.owner(in); long revision = in.readLong(); var ledger = FrontierWorldStateCodec.readEconomicLedger(in, true);
+            var owner = ResidentAuthorityCodec.owner(in); long revision = in.readLong(); var ledger = EconomicLedgerCodec.readEconomicLedger(in, true);
             var receipts = new HashMap<CanonicalOwnerId, FinanceChange>(); int n = UnitGroupStateCodec.count(in, 2 * SimulationCapacity.MAX_SETTLEMENTS);
             for (int i = 0; i < n; i++) { var change = change(in); if (receipts.putIfAbsent(change.operation().producer(), change) != null) throw new IOException("duplicate finance consumer"); }
             return new FinanceOwnerState(owner, revision, ledger, receipts);

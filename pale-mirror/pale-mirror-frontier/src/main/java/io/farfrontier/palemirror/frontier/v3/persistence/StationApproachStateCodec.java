@@ -14,12 +14,12 @@ final class StationApproachStateCodec {
         output.writeLong(state.revision()); TraversalRejoinCodec.write(output, state.approach());
         output.writeBoolean(state.waitingOrigin().isPresent());
         if (state.waitingOrigin().isPresent())
-            FrontierWorldStateCodec.writePosition(output, state.waitingOrigin().orElseThrow().support());
+            FrontierValueCodec.writePosition(output, state.waitingOrigin().orElseThrow().support());
     }
     static StationApproachState read(DataInputStream input) throws IOException {
         long revision = input.readLong(); var approach = TraversalRejoinCodec.read(input);
         Optional<SurfaceAnchor> waiting = input.readBoolean()
-                ? Optional.of(new SurfaceAnchor(FrontierWorldStateCodec.readPosition(input))) : Optional.empty();
+                ? Optional.of(new SurfaceAnchor(FrontierValueCodec.readPosition(input))) : Optional.empty();
         return new StationApproachState(revision, approach, waiting);
     }
 }

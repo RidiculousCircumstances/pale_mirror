@@ -66,7 +66,7 @@ public final class StrategicPlanStateCodec {
         writeCount(output, plans.decisionAuthorities().authorities().size());
         for (DecisionAuthority authority : plans.decisionAuthorities().authorities().values().stream().sorted(Comparator.comparing(DecisionAuthority::ownerId)).toList()) {
             writeSubject(output, authority.ownerId()); output.writeByte(FrontierWireTags.tag(authority.kind()));
-            FrontierWorldStateCodec.writeString(output, authority.policy().id()); output.writeInt(authority.policy().version());
+            FrontierValueCodec.writeString(output, authority.policy().id()); output.writeInt(authority.policy().version());
             output.writeLong(authority.reconsiderationEpoch()); writeSubjects(output, authority.commitmentIds()); writeSubjects(output, authority.provenanceIds());
             ResidentWorkPermissionsCodec.write(output, authority.workPermissions());
         }
@@ -185,7 +185,7 @@ public final class StrategicPlanStateCodec {
         for (int index = 0, count = readCount(input); index < count; index++) {
             SubjectId owner = readSubject(input); int kind = input.readUnsignedByte();
             DecisionAuthorityKind authorityKind = FrontierWireTags.require(DecisionAuthorityKind.class, kind);
-            DecisionPolicyDescriptor policy = new DecisionPolicyDescriptor(FrontierWorldStateCodec.readString(input), input.readInt());
+            DecisionPolicyDescriptor policy = new DecisionPolicyDescriptor(FrontierValueCodec.readString(input), input.readInt());
             long epoch = input.readLong(); var commitments = readSubjects(input); var provenance = readSubjects(input);
             ResidentWorkPermissions permissions = ResidentWorkPermissionsCodec.read(input);
             DecisionAuthority authority = new DecisionAuthority(owner, authorityKind, policy, epoch, commitments, provenance,
@@ -278,8 +278,8 @@ public final class StrategicPlanStateCodec {
     }
     private static void writePosition(DataOutputStream output, BlockPosition position) throws IOException { output.writeInt(position.x()); output.writeInt(position.y()); output.writeInt(position.z()); }
     private static BlockPosition readPosition(DataInputStream input) throws IOException { return new BlockPosition(input.readInt(), input.readInt(), input.readInt()); }
-    private static void writeSubject(DataOutputStream output, SubjectId id) throws IOException { FrontierWorldStateCodec.writeString(output, id.value()); }
-    private static SubjectId readSubject(DataInputStream input) throws IOException { return new SubjectId(FrontierWorldStateCodec.readString(input)); }
+    private static void writeSubject(DataOutputStream output, SubjectId id) throws IOException { FrontierValueCodec.writeString(output, id.value()); }
+    private static SubjectId readSubject(DataInputStream input) throws IOException { return new SubjectId(FrontierValueCodec.readString(input)); }
     private static void writeCount(DataOutputStream output, int count) throws IOException { if (count > StrategicPlanState.MAX_TASKS) throw new IllegalArgumentException("too many strategic plan entries"); output.writeShort(count); }
     private static int readCount(DataInputStream input) throws IOException { int count = input.readUnsignedShort(); if (count > StrategicPlanState.MAX_TASKS) throw new IllegalArgumentException("too many strategic plan entries"); return count; }
 }

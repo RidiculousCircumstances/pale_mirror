@@ -16,7 +16,7 @@ final class ResidentRoutineStateCodec {
     out.writeBoolean(r.execution().isPresent());
     if (r.execution().isPresent())
       ActorExecutionStateCodec.writeId(out, r.execution().orElseThrow());
-    FrontierWorldStateCodec.writePosition(out, r.goal().support());
+    FrontierValueCodec.writePosition(out, r.goal().support());
     seat(out, r.seat());
     out.writeLong(r.startedAt());
     out.writeLong(r.phaseAt());
@@ -42,7 +42,7 @@ final class ResidentRoutineStateCodec {
         kind,
         phase,
         execution,
-        new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)),
+        new SurfaceAnchor(FrontierValueCodec.readPosition(in)),
         seat(in),
         in.readLong(),
         in.readLong(),

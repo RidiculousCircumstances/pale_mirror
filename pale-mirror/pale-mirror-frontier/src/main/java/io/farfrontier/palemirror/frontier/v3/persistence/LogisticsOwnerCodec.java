@@ -53,7 +53,7 @@ public final class LogisticsOwnerCodec {
                 out.writeBoolean(item.pending().isPresent()); if (item.pending().isPresent()) ExactEquipmentCodec.change(out, item.pending().orElseThrow());
             }
         }
-        out.writeByte(job.phase().tag()); FrontierWorldStateCodec.writePosition(out, job.returnTo().support());
+        out.writeByte(job.phase().tag()); FrontierValueCodec.writePosition(out, job.returnTo().support());
         out.writeBoolean(job.release().isPresent()); if (job.release().isPresent()) ResidentAuthorityCodec.change(out, job.release().orElseThrow()); out.writeLong(job.transition());
         out.writeBoolean(job.economicUse().isPresent()); if (job.economicUse().isPresent()) SettlementProductionPlanCodec.use(out, job.economicUse().orElseThrow());
         OwnerIntentCodec.obligation(out, job.obligation());
@@ -90,7 +90,7 @@ public final class LogisticsOwnerCodec {
             }
             default -> throw new IOException("unknown cargo kind");
         };
-        var phase = LogisticsJob.Phase.require(in.readUnsignedByte()); var returnTo = new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in));
+        var phase = LogisticsJob.Phase.require(in.readUnsignedByte()); var returnTo = new SurfaceAnchor(FrontierValueCodec.readPosition(in));
         var release = Optional.<ResidentAuthorityChange.Release>empty();
         if (in.readBoolean()) {
             if (!(ResidentAuthorityCodec.change(in) instanceof ResidentAuthorityChange.Release value)) throw new IOException("courier lacks activity release"); release = Optional.of(value);

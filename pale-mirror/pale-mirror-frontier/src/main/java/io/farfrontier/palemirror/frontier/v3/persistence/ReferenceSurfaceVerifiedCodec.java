@@ -12,13 +12,13 @@ final class ReferenceSurfaceVerifiedCodec implements PayloadCodec {
             FrontierWorldPayloadCodecs.writeSubject(output, value.containerId());
             output.writeLong(value.expectedCanonicalRevision()); output.writeLong(value.expectedReplicaRevision());
             output.writeLong(value.expectedSurfaceEpoch());
-            FrontierWorldStateCodec.writeString(output, value.fingerprint());
-            FrontierWorldStateCodec.writeString(output, value.provenance());
+            FrontierValueCodec.writeString(output, value.fingerprint());
+            FrontierValueCodec.writeString(output, value.provenance());
         });
     }
     @Override public FrontierPayload decode(byte[] bytes) {
         return FrontierWorldPayloadCodecs.decodeProduction(bytes, input -> new ReferenceSurfaceVerified(
                 FrontierWorldPayloadCodecs.readSubject(input).value(), input.readLong(), input.readLong(), input.readLong(),
-                FrontierWorldStateCodec.readString(input), FrontierWorldStateCodec.readString(input)));
+                FrontierValueCodec.readString(input), FrontierValueCodec.readString(input)));
     }
 }

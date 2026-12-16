@@ -46,7 +46,7 @@ final class ResourceStoragePayloadCodecs {
                 if (declaration) {
                     var value = (ResourceStorageDeclared) payload;
                     ContainerRecordStateCodec.write(out, Map.of(value.container().id(), value.container()));
-                    FrontierWorldStateCodec.writePosition(out, value.position());
+                    FrontierValueCodec.writePosition(out, value.position());
                 } else {
                     var value = (ResourceStoragePolicyChanged) payload; out.writeUTF(value.containerId().value());
                     ResourceStoragePolicyCodec.write(out, value.expected()); ResourceStoragePolicyCodec.write(out, value.replacement());
@@ -60,7 +60,7 @@ final class ResourceStoragePayloadCodecs {
                 if (declaration) {
                     var records = ContainerRecordStateCodec.read(in);
                     if (records.size() != 1) throw new IllegalArgumentException("storage event declares exactly one container");
-                    value = new ResourceStorageDeclared(records.values().iterator().next(), FrontierWorldStateCodec.readPosition(in));
+                    value = new ResourceStorageDeclared(records.values().iterator().next(), FrontierValueCodec.readPosition(in));
                 } else value = new ResourceStoragePolicyChanged(new SubjectId(in.readUTF()), ResourceStoragePolicyCodec.read(in), ResourceStoragePolicyCodec.read(in));
                 if (in.available() != 0) throw new IllegalArgumentException("trailing storage capability payload"); return value;
             } catch (IOException error) { throw new IllegalArgumentException("malformed storage capability payload", error); }

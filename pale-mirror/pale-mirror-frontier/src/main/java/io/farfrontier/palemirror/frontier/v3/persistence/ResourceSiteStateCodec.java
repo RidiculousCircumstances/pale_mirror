@@ -23,14 +23,14 @@ final class ResourceSiteStateCodec {
         output.writeInt(state.sites().size());
         for (ResourceSiteLifecycle lifecycle : state.sites().values().stream().sorted(Comparator.comparing(ResourceSiteLifecycle::siteId)).toList()) {
             var declaration = state.declarations().get(lifecycle.siteId());
-            FrontierWorldStateCodec.writeString(output, declaration.settlementId().value());
-            FrontierWorldStateCodec.writeString(output, declaration.facilityId().value());
+            FrontierValueCodec.writeString(output, declaration.settlementId().value());
+            FrontierValueCodec.writeString(output, declaration.facilityId().value());
             output.writeByte(declaration.kind().wireTag());
             output.writeByte(declaration.land().kind().wireTag()); output.writeInt(declaration.land().ground().size());
             for (var entry : declaration.land().ground().entrySet().stream().sorted(Comparator.comparingLong(e -> e.getKey().value())).toList()) {
                 output.writeLong(entry.getKey().value()); output.writeByte(ResourceFieldCycleStateCodec.soilTag(entry.getValue()));
             }
-            FrontierWorldStateCodec.writeString(output, lifecycle.siteId().value()); output.writeByte(lifecycle.phase().wireTag());
+            FrontierValueCodec.writeString(output, lifecycle.siteId().value()); output.writeByte(lifecycle.phase().wireTag());
             output.writeLong(lifecycle.growthEpoch()); output.writeByte(lifecycle.growthStage());
             output.writeBoolean(lifecycle.preparationWork().isPresent());
             if (lifecycle.preparationWork().isPresent()) writeWork(output, lifecycle.preparationWork().orElseThrow());
@@ -69,7 +69,7 @@ final class ResourceSiteStateCodec {
         }
         output.writeInt(state.cultivation().size());
         for (var entry : state.cultivation().entrySet().stream().sorted(Map.Entry.comparingByKey()).toList()) {
-            FrontierWorldStateCodec.writeString(output, entry.getKey().value());
+            FrontierValueCodec.writeString(output, entry.getKey().value());
             CultivationReviewStateCodec.write(output, entry.getValue());
         }
     }
@@ -82,8 +82,8 @@ final class ResourceSiteStateCodec {
         Map<CellMutationKey, ResourceFieldCellObserved> heldWorldChanges = new LinkedHashMap<>();
         Map<CellMutationKey, ResourceFieldForeignChangeHeld> heldForeignChanges = new LinkedHashMap<>();
         for (int index = 0; index < count; index++) {
-            var settlement = new SubjectId(FrontierWorldStateCodec.readString(input));
-            var facility = new SubjectId(FrontierWorldStateCodec.readString(input));
+            var settlement = new SubjectId(FrontierValueCodec.readString(input));
+            var facility = new SubjectId(FrontierValueCodec.readString(input));
             var kind = ResourceSiteKind.fromWireTag(input.readUnsignedByte());
             var origin = FieldLandOrigin.Kind.decode(input.readUnsignedByte());
             int groundCount = input.readInt();
@@ -92,7 +92,7 @@ final class ResourceSiteStateCodec {
             for (int cell = 0; cell < groundCount; cell++)
                 if (ground.put(new ResourceFieldLayout.CellId(input.readLong()), ResourceFieldCycleStateCodec.soil(input.readUnsignedByte())) != null)
                     throw new IllegalArgumentException("duplicate initial land cell");
-            SubjectId siteId = new SubjectId(FrontierWorldStateCodec.readString(input)); int phase = input.readUnsignedByte();
+            SubjectId siteId = new SubjectId(FrontierValueCodec.readString(input)); int phase = input.readUnsignedByte();
             declarations.put(siteId, new ResourceSiteDeclaration(siteId, settlement, facility, kind, new FieldLandOrigin(origin, ground)));
             long epoch = input.readLong(); int stage = input.readUnsignedByte(); boolean hasWork = input.readBoolean();
             if (phase >= ResourceSitePhase.values().length) throw new IllegalArgumentException("unknown resource-site phase");
@@ -165,68 +165,68 @@ final class ResourceSiteStateCodec {
         if (reviews < 0 || reviews > ResourceSiteState.MAX_SITES) throw new IllegalArgumentException("unbounded cultivation reviews");
         var cultivation = new LinkedHashMap<SubjectId, CultivationReview>();
         for (int i = 0; i < reviews; i++) {
-            var home = new SubjectId(FrontierWorldStateCodec.readString(input));
+            var home = new SubjectId(FrontierValueCodec.readString(input));
             if (cultivation.put(home, CultivationReviewStateCodec.read(input)) != null) throw new IllegalArgumentException("duplicate cultivation home");
         }
         return new ResourceSiteState(declarations, sites, cycles, heldWorldChanges, heldForeignChanges, cultivation);
     }
 
     private static void writeHarvestLineage(DataOutputStream output, ResourceSiteHarvestLineage lineage) throws IOException {
-        FrontierWorldStateCodec.writeString(output, lineage.predecessorJobId().value());
-        FrontierWorldStateCodec.writeString(output, lineage.predecessorTaskId().value());
-        FrontierWorldStateCodec.writeString(output, lineage.workerId().value());
-        FrontierWorldStateCodec.writeString(output, lineage.actorAccountId().value());
-        FrontierWorldStateCodec.writeString(output, lineage.depotAccountId().value());
-        FrontierWorldStateCodec.writeString(output, lineage.outputItemId().value());
+        FrontierValueCodec.writeString(output, lineage.predecessorJobId().value());
+        FrontierValueCodec.writeString(output, lineage.predecessorTaskId().value());
+        FrontierValueCodec.writeString(output, lineage.workerId().value());
+        FrontierValueCodec.writeString(output, lineage.actorAccountId().value());
+        FrontierValueCodec.writeString(output, lineage.depotAccountId().value());
+        FrontierValueCodec.writeString(output, lineage.outputItemId().value());
         output.writeLong(lineage.completedGrowthEpoch());
         output.writeInt(lineage.terminalBody().x()); output.writeInt(lineage.terminalBody().y()); output.writeInt(lineage.terminalBody().z());
-        FrontierWorldStateCodec.writeString(output, lineage.predecessorIntentId().value());
-        FrontierWorldStateCodec.writeCustody(output, lineage.outputSlot());
+        FrontierValueCodec.writeString(output, lineage.predecessorIntentId().value());
+        FrontierValueCodec.writeCustody(output, lineage.outputSlot());
         output.writeBoolean(lineage.outputReceiptResolved());
         output.writeBoolean(lineage.successorTaskId().isPresent());
         if (lineage.successorTaskId().isPresent()) {
-            FrontierWorldStateCodec.writeString(output, lineage.successorTaskId().orElseThrow().value());
-            FrontierWorldStateCodec.writeString(output, lineage.successorJobId().orElseThrow().value());
+            FrontierValueCodec.writeString(output, lineage.successorTaskId().orElseThrow().value());
+            FrontierValueCodec.writeString(output, lineage.successorJobId().orElseThrow().value());
         }
         ResourceSiteHarvestCausality causality = lineage.causality();
-        FrontierWorldStateCodec.writeString(output, causality.coldScheduleId()); output.writeLong(causality.coldDueAt());
+        FrontierValueCodec.writeString(output, causality.coldScheduleId()); output.writeLong(causality.coldDueAt());
         output.writeByte(causality.hotLeaseIds().size());
-        for (var lease : causality.hotLeaseIds()) FrontierWorldStateCodec.writeString(output, lease.value());
-        FrontierWorldStateCodec.writeString(output, causality.expectedPhysical());
-        FrontierWorldStateCodec.writeString(output, causality.observedPhysical());
-        FrontierWorldStateCodec.writeString(output, causality.reconciliation());
+        for (var lease : causality.hotLeaseIds()) FrontierValueCodec.writeString(output, lease.value());
+        FrontierValueCodec.writeString(output, causality.expectedPhysical());
+        FrontierValueCodec.writeString(output, causality.observedPhysical());
+        FrontierValueCodec.writeString(output, causality.reconciliation());
         RetainedDiagnosticTrace trace = causality.trace();
-        FrontierWorldStateCodec.writeString(output, trace.correlation()); FrontierWorldStateCodec.writeString(output, trace.driver());
-        FrontierWorldStateCodec.writeString(output, trace.coldCommandId()); FrontierWorldStateCodec.writeString(output, trace.coldEventId());
-        output.writeLong(trace.coldRevision()); output.writeLong(trace.coldInstant()); FrontierWorldStateCodec.writeString(output, trace.observationId());
-        FrontierWorldStateCodec.writeString(output, trace.observationCommandId()); FrontierWorldStateCodec.writeString(output, trace.observationEventId());
+        FrontierValueCodec.writeString(output, trace.correlation()); FrontierValueCodec.writeString(output, trace.driver());
+        FrontierValueCodec.writeString(output, trace.coldCommandId()); FrontierValueCodec.writeString(output, trace.coldEventId());
+        output.writeLong(trace.coldRevision()); output.writeLong(trace.coldInstant()); FrontierValueCodec.writeString(output, trace.observationId());
+        FrontierValueCodec.writeString(output, trace.observationCommandId()); FrontierValueCodec.writeString(output, trace.observationEventId());
         output.writeLong(trace.observationRevision()); output.writeLong(trace.observationInstant());
     }
 
     private static ResourceSiteHarvestLineage readHarvestLineage(DataInputStream input) throws IOException {
-        SubjectId predecessorJob = new SubjectId(FrontierWorldStateCodec.readString(input));
-        SubjectId predecessorTask = new SubjectId(FrontierWorldStateCodec.readString(input));
-        SubjectId worker = new SubjectId(FrontierWorldStateCodec.readString(input));
-        SubjectId actorAccount = new SubjectId(FrontierWorldStateCodec.readString(input));
-        SubjectId depotAccount = new SubjectId(FrontierWorldStateCodec.readString(input));
-        SubjectId output = new SubjectId(FrontierWorldStateCodec.readString(input));
+        SubjectId predecessorJob = new SubjectId(FrontierValueCodec.readString(input));
+        SubjectId predecessorTask = new SubjectId(FrontierValueCodec.readString(input));
+        SubjectId worker = new SubjectId(FrontierValueCodec.readString(input));
+        SubjectId actorAccount = new SubjectId(FrontierValueCodec.readString(input));
+        SubjectId depotAccount = new SubjectId(FrontierValueCodec.readString(input));
+        SubjectId output = new SubjectId(FrontierValueCodec.readString(input));
         long epoch = input.readLong();
         BodyPosition terminal = new BodyPosition(input.readInt(), input.readInt(), input.readInt());
-        PhysicalIntentId intent = new PhysicalIntentId(FrontierWorldStateCodec.readString(input));
+        PhysicalIntentId intent = new PhysicalIntentId(FrontierValueCodec.readString(input));
         InventoryCustody.ContainerSlot slot = readOutputSlot(input); boolean confirmed = input.readBoolean();
         Optional<SubjectId> successorTask = Optional.empty(); Optional<SubjectId> successorJob = Optional.empty();
         if (input.readBoolean()) {
-            successorTask = Optional.of(new SubjectId(FrontierWorldStateCodec.readString(input)));
-            successorJob = Optional.of(new SubjectId(FrontierWorldStateCodec.readString(input)));
+            successorTask = Optional.of(new SubjectId(FrontierValueCodec.readString(input)));
+            successorJob = Optional.of(new SubjectId(FrontierValueCodec.readString(input)));
         }
-        String schedule = FrontierWorldStateCodec.readString(input); long due = input.readLong(); int leaseCount = input.readUnsignedByte();
+        String schedule = FrontierValueCodec.readString(input); long due = input.readLong(); int leaseCount = input.readUnsignedByte();
         if (leaseCount > 32) throw new IllegalArgumentException("resource-site harvest HOT lease retention limit exceeded");
         java.util.List<io.farfrontier.palemirror.frontier.v3.api.SceneLeaseId> leases = new java.util.ArrayList<>();
-        for (int index = 0; index < leaseCount; index++) leases.add(new io.farfrontier.palemirror.frontier.v3.api.SceneLeaseId(FrontierWorldStateCodec.readString(input)));
-        String expected = FrontierWorldStateCodec.readString(input), observed = FrontierWorldStateCodec.readString(input), reconciliation = FrontierWorldStateCodec.readString(input);
-        RetainedDiagnosticTrace trace = new RetainedDiagnosticTrace(FrontierWorldStateCodec.readString(input), FrontierWorldStateCodec.readString(input),
-                FrontierWorldStateCodec.readString(input), FrontierWorldStateCodec.readString(input), input.readLong(), input.readLong(),
-                FrontierWorldStateCodec.readString(input), FrontierWorldStateCodec.readString(input), FrontierWorldStateCodec.readString(input), input.readLong(), input.readLong());
+        for (int index = 0; index < leaseCount; index++) leases.add(new io.farfrontier.palemirror.frontier.v3.api.SceneLeaseId(FrontierValueCodec.readString(input)));
+        String expected = FrontierValueCodec.readString(input), observed = FrontierValueCodec.readString(input), reconciliation = FrontierValueCodec.readString(input);
+        RetainedDiagnosticTrace trace = new RetainedDiagnosticTrace(FrontierValueCodec.readString(input), FrontierValueCodec.readString(input),
+                FrontierValueCodec.readString(input), FrontierValueCodec.readString(input), input.readLong(), input.readLong(),
+                FrontierValueCodec.readString(input), FrontierValueCodec.readString(input), FrontierValueCodec.readString(input), input.readLong(), input.readLong());
         ResourceSiteHarvestCausality causality = new ResourceSiteHarvestCausality(schedule, due, leases, intent, expected, observed, reconciliation, trace);
         return new ResourceSiteHarvestLineage(predecessorJob, predecessorTask, worker, actorAccount, depotAccount,
                 output, epoch, terminal, intent, slot, confirmed,
@@ -234,26 +234,26 @@ final class ResourceSiteStateCodec {
     }
 
     private static void writeIncident(DataOutputStream output, ConflictIncident incident) throws IOException {
-        FrontierWorldStateCodec.writeString(output, incident.id());
+        FrontierValueCodec.writeString(output, incident.id());
         output.writeShort(incident.diagnostic().reason().wireTag()); output.writeByte(incident.diagnostic().category().wireTag());
-        output.writeByte(DiagnosticWireTags.ownerTag(incident.diagnostic().owner().kind())); FrontierWorldStateCodec.writeString(output, incident.ownerId().value());
-        output.writeByte(DiagnosticWireTags.subjectTag(incident.diagnostic().subject().kind())); FrontierWorldStateCodec.writeString(output, incident.subjectId().value());
-        output.writeByte(incident.diagnostic().disposition().wireTag()); FrontierWorldStateCodec.writeString(output, incident.source());
-        FrontierWorldStateCodec.writeString(output, incident.expectedFact()); FrontierWorldStateCodec.writeString(output, incident.observedFact());
-        FrontierWorldStateCodec.writeString(output, incident.preCanonicalFact()); FrontierWorldStateCodec.writeString(output, incident.postCanonicalFact());
-        FrontierWorldStateCodec.writeString(output, incident.traceCorrelation());
+        output.writeByte(DiagnosticWireTags.ownerTag(incident.diagnostic().owner().kind())); FrontierValueCodec.writeString(output, incident.ownerId().value());
+        output.writeByte(DiagnosticWireTags.subjectTag(incident.diagnostic().subject().kind())); FrontierValueCodec.writeString(output, incident.subjectId().value());
+        output.writeByte(incident.diagnostic().disposition().wireTag()); FrontierValueCodec.writeString(output, incident.source());
+        FrontierValueCodec.writeString(output, incident.expectedFact()); FrontierValueCodec.writeString(output, incident.observedFact());
+        FrontierValueCodec.writeString(output, incident.preCanonicalFact()); FrontierValueCodec.writeString(output, incident.postCanonicalFact());
+        FrontierValueCodec.writeString(output, incident.traceCorrelation());
     }
 
     private static ConflictIncident readIncident(DataInputStream input) throws IOException {
-        String id = FrontierWorldStateCodec.readString(input);
+        String id = FrontierValueCodec.readString(input);
         DiagnosticReason reason = DiagnosticWireTags.reason(input.readUnsignedShort());
         DiagnosticCategory category = DiagnosticWireTags.category(input.readUnsignedByte());
-        DiagnosticOwner owner = new DiagnosticOwner(DiagnosticWireTags.ownerKind(input.readUnsignedByte()), new SubjectId(FrontierWorldStateCodec.readString(input)));
-        DiagnosticSubject subject = new DiagnosticSubject(DiagnosticWireTags.subjectKind(input.readUnsignedByte()), new SubjectId(FrontierWorldStateCodec.readString(input)));
+        DiagnosticOwner owner = new DiagnosticOwner(DiagnosticWireTags.ownerKind(input.readUnsignedByte()), new SubjectId(FrontierValueCodec.readString(input)));
+        DiagnosticSubject subject = new DiagnosticSubject(DiagnosticWireTags.subjectKind(input.readUnsignedByte()), new SubjectId(FrontierValueCodec.readString(input)));
         DiagnosticDisposition disposition = DiagnosticWireTags.disposition(input.readUnsignedByte());
-        return new ConflictIncident(id, new DiagnosticTuple(reason, category, owner, subject, disposition), FrontierWorldStateCodec.readString(input),
-                FrontierWorldStateCodec.readString(input), FrontierWorldStateCodec.readString(input), FrontierWorldStateCodec.readString(input),
-                FrontierWorldStateCodec.readString(input), FrontierWorldStateCodec.readString(input));
+        return new ConflictIncident(id, new DiagnosticTuple(reason, category, owner, subject, disposition), FrontierValueCodec.readString(input),
+                FrontierValueCodec.readString(input), FrontierValueCodec.readString(input), FrontierValueCodec.readString(input),
+                FrontierValueCodec.readString(input), FrontierValueCodec.readString(input));
     }
 
     private static void writeWork(DataOutputStream output, ResourceSiteWork work) throws IOException {
@@ -261,11 +261,11 @@ final class ResourceSiteStateCodec {
             output.writeByte(0); writeIdentity(output, preparation); return;
         }
         if (work instanceof ResourceSiteHarvestJob harvest) {
-            output.writeByte(1); writeIdentity(output, harvest); FrontierWorldStateCodec.writeString(output, harvest.taskId().value());
-            FrontierWorldStateCodec.writeString(output, harvest.workerId().value());
-            FrontierWorldStateCodec.writeString(output, harvest.actorAccountId().value());
-            FrontierWorldStateCodec.writeString(output, harvest.depotAccountId().value());
-            FrontierWorldStateCodec.writeString(output, harvest.outputItemId().value()); FrontierWorldStateCodec.writeCustody(output, harvest.outputSlot());
+            output.writeByte(1); writeIdentity(output, harvest); FrontierValueCodec.writeString(output, harvest.taskId().value());
+            FrontierValueCodec.writeString(output, harvest.workerId().value());
+            FrontierValueCodec.writeString(output, harvest.actorAccountId().value());
+            FrontierValueCodec.writeString(output, harvest.depotAccountId().value());
+            FrontierValueCodec.writeString(output, harvest.outputItemId().value()); FrontierValueCodec.writeCustody(output, harvest.outputSlot());
             output.writeInt(harvest.progress().totalCropSlots()); output.writeInt(harvest.progress().completedCropSlots());
             output.writeInt(harvest.progress().pendingCropSlotIndex());
             output.writeInt(harvest.progress().selectedCropSlotIndex());
@@ -282,7 +282,7 @@ final class ResourceSiteStateCodec {
             output.writeBoolean(harvest.returningForBatch());
             output.writeBoolean(harvest.batchSuccessorSlot().isPresent());
             if (harvest.batchSuccessorSlot().isPresent())
-                FrontierWorldStateCodec.writeCustody(output, harvest.batchSuccessorSlot().orElseThrow());
+                FrontierValueCodec.writeCustody(output, harvest.batchSuccessorSlot().orElseThrow());
             output.writeBoolean(harvest.lastConfirmedBatch().isPresent());
             if (harvest.lastConfirmedBatch().isPresent()) {
                 ResourceSiteHarvestBatchDelivered batch = harvest.lastConfirmedBatch().orElseThrow();
@@ -302,8 +302,8 @@ final class ResourceSiteStateCodec {
     }
 
     private static ResourceSiteWork readWork(DataInputStream input) throws IOException {
-        int kind = input.readUnsignedByte(); SubjectId id = new SubjectId(FrontierWorldStateCodec.readString(input));
-        SubjectId site = new SubjectId(FrontierWorldStateCodec.readString(input)); PhysicalIntentId intent = new PhysicalIntentId(FrontierWorldStateCodec.readString(input));
+        int kind = input.readUnsignedByte(); SubjectId id = new SubjectId(FrontierValueCodec.readString(input));
+        SubjectId site = new SubjectId(FrontierValueCodec.readString(input)); PhysicalIntentId intent = new PhysicalIntentId(FrontierValueCodec.readString(input));
         return switch (kind) {
             case 0 -> new ResourceSitePreparationJob(id, site, intent);
             case 1 -> readHarvestWork(input, id, site, intent);
@@ -313,11 +313,11 @@ final class ResourceSiteStateCodec {
 
     private static ResourceSiteHarvestJob readHarvestWork(DataInputStream input, SubjectId id, SubjectId site,
                                                           PhysicalIntentId intent) throws IOException {
-        SubjectId task = new SubjectId(FrontierWorldStateCodec.readString(input));
-        SubjectId worker = new SubjectId(FrontierWorldStateCodec.readString(input));
-        SubjectId actor = new SubjectId(FrontierWorldStateCodec.readString(input));
-        SubjectId depot = new SubjectId(FrontierWorldStateCodec.readString(input));
-        SubjectId output = new SubjectId(FrontierWorldStateCodec.readString(input));
+        SubjectId task = new SubjectId(FrontierValueCodec.readString(input));
+        SubjectId worker = new SubjectId(FrontierValueCodec.readString(input));
+        SubjectId actor = new SubjectId(FrontierValueCodec.readString(input));
+        SubjectId depot = new SubjectId(FrontierValueCodec.readString(input));
+        SubjectId output = new SubjectId(FrontierValueCodec.readString(input));
         InventoryCustody.ContainerSlot slot = readOutputSlot(input);
         ResourceSiteHarvestProgress progress = new ResourceSiteHarvestProgress(input.readInt(), input.readInt(), input.readInt(),
                 input.readInt(), input.readInt(), WorkStateCodec.readProgress(input), ResourceSiteHarvestAcceptanceCodec.readOptional(input));
@@ -347,13 +347,13 @@ final class ResourceSiteStateCodec {
     }
 
     private static InventoryCustody.ContainerSlot readOutputSlot(DataInputStream input) throws IOException {
-        InventoryCustody custody = FrontierWorldStateCodec.readCustody(input);
+        InventoryCustody custody = FrontierValueCodec.readCustody(input);
         if (custody instanceof InventoryCustody.ContainerSlot slot) return slot;
         throw new IllegalArgumentException("resource-site harvest output must target a container slot");
     }
 
     private static void writeIdentity(DataOutputStream output, ResourceSiteWork work) throws IOException {
-        FrontierWorldStateCodec.writeString(output, work.id().value()); FrontierWorldStateCodec.writeString(output, work.siteId().value());
-        FrontierWorldStateCodec.writeString(output, work.intentId().value());
+        FrontierValueCodec.writeString(output, work.id().value()); FrontierValueCodec.writeString(output, work.siteId().value());
+        FrontierValueCodec.writeString(output, work.intentId().value());
     }
 }

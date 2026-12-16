@@ -13,13 +13,13 @@ final class RangedWire {
         id(out,o.ownerId());id(out,o.actorId());id(out,f.sourceAccountId());FungibleResourceStateCodec.writeResourceCustody(out,f.sourceCustody());
         id(out,f.destinationAccountId());FungibleResourceStateCodec.writeResourceCustody(out,f.destinationCustody());
         out.writeUTF(f.itemKind());ShipmentStateCodec.lots(out,f.lotQuantities());id(out,o.containerEndpoint().containerId());
-        FrontierWorldStateCodec.writePosition(out,o.station().support());ActorItemSlotCodec.write(out,o.actorSlot());out.writeLong(o.goalOrdinal());out.writeLong(o.goalRevision());
+        FrontierValueCodec.writePosition(out,o.station().support());ActorItemSlotCodec.write(out,o.actorSlot());out.writeLong(o.goalOrdinal());out.writeLong(o.goalRevision());
         out.writeBoolean(s.pending().isPresent());if(s.pending().isPresent())ActorItemTransferStepCodec.write(out,s.pending().orElseThrow());
     }
     static RangedSupply supply(DataInputStream in)throws IOException{
         var e=ActorExecutionStateCodec.readId(in);var method=CombatMethod.require(in.readUnsignedByte());var home=id(in);var owner=id(in);var actor=id(in);
         var from=id(in);var fc=FungibleResourceStateCodec.readResourceCustody(in);var to=id(in);var tc=FungibleResourceStateCodec.readResourceCustody(in);
-        var kind=in.readUTF();var lots=ShipmentStateCodec.lots(in);var container=id(in);var station=new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in));var slot=ActorItemSlotCodec.read(in);
+        var kind=in.readUTF();var lots=ShipmentStateCodec.lots(in);var container=id(in);var station=new SurfaceAnchor(FrontierValueCodec.readPosition(in));var slot=ActorItemSlotCodec.read(in);
         var order=new ActorContainerItemOrder(owner,actor,ActorContainerItemOrder.Direction.TAKE,new ActorContainerItemOrder.Portion.Fungible(from,fc,to,tc,Optional.empty(),kind,lots),
                 new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(container),station,slot,in.readLong(),in.readLong());
         return new RangedSupply(e,method,home,order,in.readBoolean()?Optional.of(ActorItemTransferStepCodec.read(in)):Optional.empty());
@@ -28,24 +28,24 @@ final class RangedWire {
         actuation(out,s.attacker());out.writeByte(s.method().wireTag());out.writeLong(s.ownerRevision());id(out,s.weapon());condition(out,s.before());
         target(out,s.target());out.writeLong(s.targetIncarnation());id(out,s.ammunitionAccount());id(out,s.ammunitionLot());out.writeUTF(s.ammunition());
         PhysicalStackBindingCodec.write(out,s.binding());out.writeLong(s.attemptOrdinal());out.writeLong(s.preparedAt());CombatProfileCodec.write(out,
-                s.actorProfile());out.writeByte(s.technique().tag());FrontierWorldStateCodec.writePosition(out,s.origin().support());
+                s.actorProfile());out.writeByte(s.technique().tag());FrontierValueCodec.writePosition(out,s.origin().support());
     }
     static RangedShot shot(DataInputStream in)throws IOException{
         var a=actuation(in);var method=CombatMethod.require(in.readUnsignedByte());long rev=in.readLong();var w=id(in);var condition=condition(in);var target=target(in);
         long incarnation=in.readLong();var account=id(in);var lot=id(in);String kind=in.readUTF();
         var b=PhysicalStackBindingCodec.read(in);
         return new RangedShot(a,method,rev,w,condition,target,incarnation,account,lot,kind,b,in.readLong(),in.readLong(),CombatProfileCodec.read(in),RangedTechnique.require(in.readUnsignedByte()),
-                new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)));
+                new SurfaceAnchor(FrontierValueCodec.readPosition(in)));
     }
-    static void stance(DataOutputStream out,RangedStance s)throws IOException{actuation(out,s.observer());target(out,s.target());FrontierWorldStateCodec.writePosition(out,s.targetPosition().support());out.writeBoolean(s.visible());
+    static void stance(DataOutputStream out,RangedStance s)throws IOException{actuation(out,s.observer());target(out,s.target());FrontierValueCodec.writePosition(out,s.targetPosition().support());out.writeBoolean(s.visible());
             out.writeBoolean(s.clearShot());out.writeBoolean(s.withinRange());out.writeBoolean(s.approaching());out.writeBoolean(s.moving());out.writeBoolean(s.attacking());out.writeLong(s.openingAt());out.writeLong(s.atTick());}
-    static RangedStance stance(DataInputStream in)throws IOException{return new RangedStance(actuation(in),target(in),new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)),in.readBoolean(),in.readBoolean(),
+    static RangedStance stance(DataInputStream in)throws IOException{return new RangedStance(actuation(in),target(in),new SurfaceAnchor(FrontierValueCodec.readPosition(in)),in.readBoolean(),in.readBoolean(),
             in.readBoolean(),in.readBoolean(),in.readBoolean(),in.readBoolean(),in.readLong(),in.readLong());}
     static void followup(DataOutputStream out,RangedFollowup v)throws IOException{
-        ActorExecutionStateCodec.writeId(out,v.execution());id(out,v.weapon());target(out,v.target());FrontierWorldStateCodec.writePosition(out,v.origin().support());out.writeByte(v.technique().tag());out.writeLong(v.atTick());
+        ActorExecutionStateCodec.writeId(out,v.execution());id(out,v.weapon());target(out,v.target());FrontierValueCodec.writePosition(out,v.origin().support());out.writeByte(v.technique().tag());out.writeLong(v.atTick());
     }
     static RangedFollowup followup(DataInputStream in)throws IOException{return new RangedFollowup(ActorExecutionStateCodec.readId(in),id(in),target(in),
-            new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)),RangedTechnique.require(in.readUnsignedByte()),in.readLong());}
+            new SurfaceAnchor(FrontierValueCodec.readPosition(in)),RangedTechnique.require(in.readUnsignedByte()),in.readLong());}
     static void write(DataOutputStream out,RangedState s)throws IOException{
         out.writeInt(s.supplies().size());for(var v:s.supplies().values().stream().sorted(Comparator.comparing(RangedSupply::owner)).toList())supply(out,v);
         out.writeInt(s.pending().size());for(var v:s.pending().values().stream().sorted(Comparator.comparing(RangedShot::owner)).toList())shot(out,v);

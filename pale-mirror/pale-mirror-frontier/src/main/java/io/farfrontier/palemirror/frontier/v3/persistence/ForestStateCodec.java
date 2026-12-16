@@ -54,13 +54,13 @@ final class ForestStateCodec {
     static void writeTree(DataOutputStream out, TreeDescriptor tree) throws IOException {
         out.writeLong(tree.id().value().getMostSignificantBits()); out.writeLong(tree.id().value().getLeastSignificantBits());
         out.writeLong(tree.generation()); out.writeUTF(tree.provider()); out.writeUTF(tree.species());
-        FrontierWorldStateCodec.writePosition(out, tree.origin()); out.writeInt(tree.logs().palette().size());
+        FrontierValueCodec.writePosition(out, tree.origin()); out.writeInt(tree.logs().palette().size());
         for (var block : tree.logs().palette()) ExtractionSiteStateCodec.writeBlock(out, block);
         int[] logs = tree.logs().packed(); out.writeInt(logs.length); for (int log : logs) out.writeInt(log);
     }
     static TreeDescriptor readTree(DataInputStream in) throws IOException {
         var id = new TreeId(new UUID(in.readLong(), in.readLong())); long generation = in.readLong();
-        String provider = in.readUTF(), species = in.readUTF(); var origin = FrontierWorldStateCodec.readPosition(in);
+        String provider = in.readUTF(), species = in.readUTF(); var origin = FrontierValueCodec.readPosition(in);
         var palette = new ArrayList<BlockExtraction.Block>();
         for (int i = 0, n = count(in, 256); i < n; i++) palette.add(ExtractionSiteStateCodec.readBlock(in));
         int length = count(in, TreeBlocks.MAX_LOGS); var entries = new int[length];

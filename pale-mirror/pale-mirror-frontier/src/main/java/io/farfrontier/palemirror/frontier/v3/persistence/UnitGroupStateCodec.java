@@ -65,7 +65,7 @@ final class UnitGroupStateCodec {
     }
     static void id(DataOutputStream out, SubjectId id) throws IOException { out.writeUTF(id.value()); }
     static SubjectId id(DataInputStream in) throws IOException { return new SubjectId(in.readUTF()); }
-    static void surface(DataOutputStream out, SurfaceAnchor surface) throws IOException { FrontierWorldStateCodec.writePosition(out, surface.support()); }
-    static SurfaceAnchor surface(DataInputStream in) throws IOException { return new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)); }
+    static void surface(DataOutputStream out, SurfaceAnchor surface) throws IOException { FrontierValueCodec.writePosition(out, surface.support()); }
+    static SurfaceAnchor surface(DataInputStream in) throws IOException { return new SurfaceAnchor(FrontierValueCodec.readPosition(in)); }
     static int count(DataInputStream in, int max) throws IOException { int n = in.readInt(); if (n < 0 || n > max) throw new IllegalArgumentException("invalid bounded group collection count"); return n; }
 }

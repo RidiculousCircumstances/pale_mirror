@@ -35,10 +35,10 @@ class TraversalTopologyStateCodecTest {
     void rejectsAnEmptyTopologyBeforeAnyStateCanBeHydrated() throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (DataOutputStream output = new DataOutputStream(bytes)) {
-            FrontierWorldStateCodec.writeString(output, "topology:empty");
+            FrontierValueCodec.writeString(output, "topology:empty");
             output.writeLong(0L);
-            FrontierWorldStateCodec.writeString(output, "operation:empty");
-            FrontierWorldStateCodec.writeCount(output, 0);
+            FrontierValueCodec.writeString(output, "operation:empty");
+            FrontierValueCodec.writeCount(output, 0);
         }
 
         assertThrows(IllegalArgumentException.class, () -> TraversalTopologyStateCodec.read(new DataInputStream(new ByteArrayInputStream(bytes.toByteArray()))));

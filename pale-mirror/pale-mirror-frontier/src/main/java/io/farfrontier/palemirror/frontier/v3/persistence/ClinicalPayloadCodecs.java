@@ -21,7 +21,7 @@ final class ClinicalPayloadCodecs {
             switch(value){
                 case ClinicalEvent.Vitality v->{id(out,v.actor());out.writeBoolean(v.expected().isPresent());if(v.expected().isPresent())ClinicalStateCodec.wound(out,v.expected().orElseThrow());out.writeLong(v.atTick());}
                 case ClinicalEvent.Started v->ClinicalStateCodec.task(out,v.task());
-                case ClinicalEvent.Destination v->{id(out,v.task());out.writeLong(v.revision());out.writeByte(v.phase().wireTag());FrontierWorldStateCodec.writePosition(out,v.station().support());}
+                case ClinicalEvent.Destination v->{id(out,v.task());out.writeLong(v.revision());out.writeByte(v.phase().wireTag());FrontierValueCodec.writePosition(out,v.station().support());}
                 case ClinicalEvent.Ended v->{id(out,v.task());out.writeLong(v.revision());}
                 case ClinicalEvent.SourceSelected v->{id(out,v.task());out.writeLong(v.revision());ActorSupplyVisitCodec.write(out,v.visit());}
                 case ClinicalEvent.SupplyPrepared v->{id(out,v.task());out.writeLong(v.revision());ActorItemTransferStepCodec.write(out,v.step());}
@@ -46,7 +46,7 @@ final class ClinicalPayloadCodecs {
         public FrontierPayload decode(byte[] data){try{var in=new DataInputStream(new ByteArrayInputStream(data));FrontierPayload v=switch(type){
             case ClinicalEvent.Vitality.TYPE->new ClinicalEvent.Vitality(id(in),in.readBoolean()?Optional.of(ClinicalStateCodec.wound(in)):Optional.empty(),in.readLong());
             case ClinicalEvent.Started.TYPE->new ClinicalEvent.Started(ClinicalStateCodec.task(in));
-            case ClinicalEvent.Destination.TYPE->new ClinicalEvent.Destination(id(in),in.readLong(),ClinicalTask.Phase.fromWireTag(in.readUnsignedByte()),new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)));
+            case ClinicalEvent.Destination.TYPE->new ClinicalEvent.Destination(id(in),in.readLong(),ClinicalTask.Phase.fromWireTag(in.readUnsignedByte()),new SurfaceAnchor(FrontierValueCodec.readPosition(in)));
             case ClinicalEvent.Ended.TYPE->new ClinicalEvent.Ended(id(in),in.readLong());
             case ClinicalEvent.SourceSelected.TYPE->new ClinicalEvent.SourceSelected(id(in),in.readLong(),ActorSupplyVisitCodec.read(in));
             case ClinicalEvent.SupplyPrepared.TYPE->new ClinicalEvent.SupplyPrepared(id(in),in.readLong(),ActorItemTransferStepCodec.read(in));

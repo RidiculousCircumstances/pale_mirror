@@ -14,24 +14,24 @@ final class ResourceSiteHarvestDeferredObservationCodec {
     private ResourceSiteHarvestDeferredObservationCodec() { }
 
     static void write(DataOutputStream output, ResourceSiteHarvestDeferredObservation value) throws IOException {
-        FrontierWorldStateCodec.writeString(output, value.siteId().value());
-        FrontierWorldStateCodec.writeString(output, value.jobId().value());
-        FrontierWorldStateCodec.writeString(output, value.containerId().value());
+        FrontierValueCodec.writeString(output, value.siteId().value());
+        FrontierValueCodec.writeString(output, value.jobId().value());
+        FrontierValueCodec.writeString(output, value.containerId().value());
         output.writeLong(value.completedGrowthEpoch());
         output.writeLong(value.custodyEpoch());
         output.writeLong(value.emittedCanonicalRevision());
         output.writeLong(value.replicaRevision());
-        FrontierWorldStateCodec.writeString(output, value.depotFingerprint());
-        FrontierWorldStateCodec.writeString(output, value.depotProvenance());
+        FrontierValueCodec.writeString(output, value.depotFingerprint());
+        FrontierValueCodec.writeString(output, value.depotProvenance());
     }
 
     static ResourceSiteHarvestDeferredObservation read(DataInputStream input, PhysicalObservationId id,
                                                        PhysicalIntentId intent) throws IOException {
         return new ResourceSiteHarvestDeferredObservation(id, intent,
-                new SubjectId(FrontierWorldStateCodec.readString(input)),
-                new SubjectId(FrontierWorldStateCodec.readString(input)),
-                new SubjectId(FrontierWorldStateCodec.readString(input)),
+                new SubjectId(FrontierValueCodec.readString(input)),
+                new SubjectId(FrontierValueCodec.readString(input)),
+                new SubjectId(FrontierValueCodec.readString(input)),
                 input.readLong(), input.readLong(), input.readLong(), input.readLong(),
-                FrontierWorldStateCodec.readString(input), FrontierWorldStateCodec.readString(input));
+                FrontierValueCodec.readString(input), FrontierValueCodec.readString(input));
     }
 }

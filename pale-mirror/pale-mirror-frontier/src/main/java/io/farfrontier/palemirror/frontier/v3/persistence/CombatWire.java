@@ -33,21 +33,21 @@ final class CombatWire {
         return new MeleeStrike(duty,revision,attacker,target,weapon,before,profile,attack,in.readLong(),in.readLong(),in.readLong(),CombatProfileCodec.read(in),victims(in));
     }
     static void engagement(DataOutputStream out,CombatEnvelope value)throws IOException {
-        target(out,value.target());out.writeByte(value.kind().wireTag());FrontierWorldStateCodec.writePosition(out,value.anchor().support());out.writeInt(value.radius());
+        target(out,value.target());out.writeByte(value.kind().wireTag());FrontierValueCodec.writePosition(out,value.anchor().support());out.writeInt(value.radius());
     }
     static CombatEnvelope engagement(DataInputStream in)throws IOException {
-        return new CombatEnvelope(target(in),CombatEnvelope.Kind.require(in.readUnsignedByte()),new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)),in.readInt());
+        return new CombatEnvelope(target(in),CombatEnvelope.Kind.require(in.readUnsignedByte()),new SurfaceAnchor(FrontierValueCodec.readPosition(in)),in.readInt());
     }
     static void profile(DataOutputStream out,WeaponProfile p)throws IOException{out.writeUTF(p.itemKind());out.writeDouble(p.damage());out.writeLong(p.attackIntervalTicks());out.writeDouble(p.reach());
             out.writeInt(p.wear());out.writeUTF(p.skill().value());}
     static WeaponProfile profile(DataInputStream in)throws IOException{return new WeaponProfile(in.readUTF(),in.readDouble(),in.readLong(),in.readDouble(),in.readInt(),new CombatSkillId(in.readUTF()));}
     static void maneuver(DataOutputStream out,MeleeManeuver v)throws IOException{
         actuation(out,v.actor());id(out,v.weapon());target(out,v.target());out.writeByte(v.kind().wireTag());out.writeLong(v.attemptOrdinal());
-        FrontierWorldStateCodec.writePosition(out,v.origin().support());FrontierWorldStateCodec.writePosition(out,v.station().support());
+        FrontierValueCodec.writePosition(out,v.origin().support());FrontierValueCodec.writePosition(out,v.station().support());
         out.writeLong(v.selectedAt());out.writeLong(v.launchedAt());out.writeLong(v.closedAt());out.writeLong(v.burstReadyAt());out.writeLong(v.retreatReadyAt());out.writeLong(v.anyReadyAt());out.writeLong(v.runReadyAt());
     }
     static MeleeManeuver maneuver(DataInputStream in)throws IOException{return new MeleeManeuver(actuation(in),id(in),target(in),MeleeManeuver.Kind.require(in.readUnsignedByte()),in.readLong(),
-        new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)),new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)),in.readLong(),in.readLong(),in.readLong(),in.readLong(),in.readLong(),in.readLong(),in.readLong());}
+        new SurfaceAnchor(FrontierValueCodec.readPosition(in)),new SurfaceAnchor(FrontierValueCodec.readPosition(in)),in.readLong(),in.readLong(),in.readLong(),in.readLong(),in.readLong(),in.readLong(),in.readLong());}
     static void facing(DataOutputStream out,java.util.Optional<CombatFacing> value)throws IOException{
         out.writeBoolean(value.isPresent());if(value.isPresent()){out.writeInt(value.orElseThrow().x());out.writeInt(value.orElseThrow().z());}
     }

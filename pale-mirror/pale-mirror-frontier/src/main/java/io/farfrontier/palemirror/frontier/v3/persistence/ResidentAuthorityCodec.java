@@ -174,10 +174,10 @@ public final class ResidentAuthorityCodec {
         return new OwnerOperationId(owner(in), OwnerOperationId.Kind.require(in.readUnsignedByte()), in.readLong());
     }
     static void owner(DataOutputStream out, CanonicalOwnerId owner) throws IOException {
-        FrontierWorldStateCodec.writeString(out, owner.world().value()); out.writeByte(owner.kind().wireTag()); subject(out, owner.subject());
+        FrontierValueCodec.writeString(out, owner.world().value()); out.writeByte(owner.kind().wireTag()); subject(out, owner.subject());
     }
     static CanonicalOwnerId owner(DataInputStream in) throws IOException {
-        return new CanonicalOwnerId(new WorldId(FrontierWorldStateCodec.readString(in)),
+        return new CanonicalOwnerId(new WorldId(FrontierValueCodec.readString(in)),
                 CanonicalOwnerId.Kind.require(in.readUnsignedByte()), subject(in));
     }
     static void death(DataOutputStream out, ResidentDeathNotice notice) throws IOException {
@@ -188,8 +188,8 @@ public final class ResidentAuthorityCodec {
         return new ResidentDeathNotice(owner(in), owner(in), in.readLong(),
                 new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId(subject(in), in.readLong()));
     }
-    private static void subject(DataOutputStream out, SubjectId subject) throws IOException { FrontierWorldStateCodec.writeString(out, subject.value()); }
-    private static SubjectId subject(DataInputStream in) throws IOException { return new SubjectId(FrontierWorldStateCodec.readString(in)); }
+    private static void subject(DataOutputStream out, SubjectId subject) throws IOException { FrontierValueCodec.writeString(out, subject.value()); }
+    private static SubjectId subject(DataInputStream in) throws IOException { return new SubjectId(FrontierValueCodec.readString(in)); }
     private static void requireFormat(DataInputStream in) throws IOException {
         if (in.readUnsignedByte() != FORMAT) throw new IOException("unsupported resident authority format; create a fresh world");
     }

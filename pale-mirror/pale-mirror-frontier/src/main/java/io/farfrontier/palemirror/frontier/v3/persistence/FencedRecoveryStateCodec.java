@@ -19,15 +19,15 @@ final class FencedRecoveryStateCodec {
 
     static void write(DataOutputStream output, FencedRecoveryState state) throws IOException {
         output.writeLong(state.retiredEpochFloor());
-        FrontierWorldStateCodec.writeCount(output, state.current().size());
+        FrontierValueCodec.writeCount(output, state.current().size());
         for (FencedRecoveryBinding binding : state.current().values().stream().sorted(Comparator.comparing(FencedRecoveryBinding::bindingId)).toList()) {
             writeBinding(output, binding);
         }
-        FrontierWorldStateCodec.writeCount(output, state.tombstones().size());
+        FrontierValueCodec.writeCount(output, state.tombstones().size());
         for (FencedRecoveryTombstone tombstone : state.tombstones().values().stream().sorted(Comparator.comparing(FencedRecoveryTombstone::bindingId)).toList()) {
-            FrontierWorldStateCodec.writeString(output, tombstone.bindingId().value()); output.writeByte(tombstone.asset().wireTag());
-            FrontierWorldStateCodec.writeString(output, tombstone.ownerId().value()); output.writeLong(tombstone.ownerRevision()); output.writeLong(tombstone.retiredEpoch());
-            output.writeByte(tombstone.disposition().wireTag()); FrontierWorldStateCodec.writeString(output, tombstone.reason());
+            FrontierValueCodec.writeString(output, tombstone.bindingId().value()); output.writeByte(tombstone.asset().wireTag());
+            FrontierValueCodec.writeString(output, tombstone.ownerId().value()); output.writeLong(tombstone.ownerRevision()); output.writeLong(tombstone.retiredEpoch());
+            output.writeByte(tombstone.disposition().wireTag()); FrontierValueCodec.writeString(output, tombstone.reason());
         }
     }
 
@@ -35,16 +35,16 @@ final class FencedRecoveryStateCodec {
     static FencedRecoveryState read(DataInputStream input) throws IOException {
         long retiredEpochFloor = input.readLong();
         Map<SubjectId, FencedRecoveryBinding> current = new LinkedHashMap<>();
-        for (int index = 0, count = FrontierWorldStateCodec.readCount(input); index < count; index++) {
+        for (int index = 0, count = FrontierValueCodec.readCount(input); index < count; index++) {
             FencedRecoveryBinding binding = readBinding(input);
             if (current.put(binding.bindingId(), binding) != null) throw new IllegalArgumentException("duplicate fenced recovery binding");
         }
         Map<SubjectId, FencedRecoveryTombstone> tombstones = new LinkedHashMap<>();
-        for (int index = 0, count = FrontierWorldStateCodec.readCount(input); index < count; index++) {
-            SubjectId id = new SubjectId(FrontierWorldStateCodec.readString(input)); FencedRecoveryAsset asset = asset(input.readUnsignedByte());
-            SubjectId owner = new SubjectId(FrontierWorldStateCodec.readString(input)); long revision = input.readLong(); long epoch = input.readLong();
+        for (int index = 0, count = FrontierValueCodec.readCount(input); index < count; index++) {
+            SubjectId id = new SubjectId(FrontierValueCodec.readString(input)); FencedRecoveryAsset asset = asset(input.readUnsignedByte());
+            SubjectId owner = new SubjectId(FrontierValueCodec.readString(input)); long revision = input.readLong(); long epoch = input.readLong();
             FencedRecoveryTombstone tombstone = new FencedRecoveryTombstone(id, asset, owner, revision, epoch,
-                    disposition(input.readUnsignedByte()), FrontierWorldStateCodec.readString(input));
+                    disposition(input.readUnsignedByte()), FrontierValueCodec.readString(input));
             if (tombstones.put(id, tombstone) != null) throw new IllegalArgumentException("duplicate fenced recovery tombstone");
         }
         return new FencedRecoveryState(current, tombstones, retiredEpochFloor);
@@ -52,15 +52,15 @@ final class FencedRecoveryStateCodec {
 
 
     private static void writeBinding(DataOutputStream output, FencedRecoveryBinding binding) throws IOException {
-        FrontierWorldStateCodec.writeString(output, binding.bindingId().value()); output.writeByte(binding.asset().wireTag());
-        FrontierWorldStateCodec.writeString(output, binding.ownerId().value()); output.writeLong(binding.ownerRevision()); output.writeLong(binding.authorityEpoch());
+        FrontierValueCodec.writeString(output, binding.bindingId().value()); output.writeByte(binding.asset().wireTag());
+        FrontierValueCodec.writeString(output, binding.ownerId().value()); output.writeLong(binding.ownerRevision()); output.writeLong(binding.authorityEpoch());
         output.writeByte(binding.phase().wireTag()); output.writeBoolean(binding.reversibleCheckpoint()); output.writeByte(binding.recoveryAttempts());
-        output.writeByte(binding.nextAction().wireTag()); FrontierWorldStateCodec.writeString(output, binding.reason());
+        output.writeByte(binding.nextAction().wireTag()); FrontierValueCodec.writeString(output, binding.reason());
     }
     private static FencedRecoveryBinding readBinding(DataInputStream input) throws IOException {
-        return new FencedRecoveryBinding(new SubjectId(FrontierWorldStateCodec.readString(input)), asset(input.readUnsignedByte()),
-                new SubjectId(FrontierWorldStateCodec.readString(input)), input.readLong(), input.readLong(), phase(input.readUnsignedByte()),
-                input.readBoolean(), input.readUnsignedByte(), disposition(input.readUnsignedByte()), FrontierWorldStateCodec.readString(input));
+        return new FencedRecoveryBinding(new SubjectId(FrontierValueCodec.readString(input)), asset(input.readUnsignedByte()),
+                new SubjectId(FrontierValueCodec.readString(input)), input.readLong(), input.readLong(), phase(input.readUnsignedByte()),
+                input.readBoolean(), input.readUnsignedByte(), disposition(input.readUnsignedByte()), FrontierValueCodec.readString(input));
     }
     private static FencedRecoveryAsset asset(int tag) {
         return switch (tag) {

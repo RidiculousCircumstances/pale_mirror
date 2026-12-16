@@ -15,11 +15,11 @@ final class GroundDispositionCodec {
         if (ground.isEmpty()) return;
         var value = ground.orElseThrow();
         out.writeLong(value.entityId().getMostSignificantBits()); out.writeLong(value.entityId().getLeastSignificantBits());
-        FrontierWorldStateCodec.writePosition(out, value.position());
+        FrontierValueCodec.writePosition(out, value.position());
     }
     static Optional<ResourceCustody.Ground> read(DataInputStream in) throws IOException {
         if (in.readUnsignedByte() != 2) throw new IllegalArgumentException("unsupported ground disposition format");
         return in.readBoolean() ? Optional.of(new ResourceCustody.Ground(new UUID(in.readLong(), in.readLong()),
-                FrontierWorldStateCodec.readPosition(in))) : Optional.empty();
+                FrontierValueCodec.readPosition(in))) : Optional.empty();
     }
 }

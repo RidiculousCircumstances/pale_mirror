@@ -9,7 +9,7 @@ final class SiteUseStateCodec {
         out.writeLong(state.revision()); out.writeInt(state.areas().size());
         for (var area : state.areas().values().stream().sorted(Comparator.comparing(SiteUseState.Area::id)).toList()) {
             out.writeUTF(area.id().value()); out.writeByte(area.kind().wireTag());
-            FrontierWorldStateCodec.writePosition(out, area.extent().min()); FrontierWorldStateCodec.writePosition(out, area.extent().max());
+            FrontierValueCodec.writePosition(out, area.extent().min()); FrontierValueCodec.writePosition(out, area.extent().max());
             out.writeInt(area.knownBy().size()); for (var home : area.knownBy().stream().sorted().toList()) out.writeUTF(home.value());
         }
         out.writeInt(state.grants().size());
@@ -29,7 +29,7 @@ final class SiteUseStateCodec {
         var areas = new LinkedHashMap<SubjectId, SiteUseState.Area>();
         for (int i=0; i<count; i++) {
             var id = new SubjectId(in.readUTF()); var kind = SiteUseState.Kind.require(in.readUnsignedByte());
-            var extent = new BlockVolume(FrontierWorldStateCodec.readPosition(in), FrontierWorldStateCodec.readPosition(in));
+            var extent = new BlockVolume(FrontierValueCodec.readPosition(in), FrontierValueCodec.readPosition(in));
             int homes = UnitGroupStateCodec.count(in, io.farfrontier.palemirror.frontier.v3.model.SimulationCapacity.MAX_SETTLEMENTS);
             var known = new HashSet<SubjectId>();
             for (int j=0; j<homes; j++) if (!known.add(new SubjectId(in.readUTF()))) throw new IllegalArgumentException("duplicate site knowledge");

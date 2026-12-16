@@ -33,14 +33,14 @@ final class GuardDutyCodec {
         out.writeByte(mission.stage().wireTag());
         out.writeBoolean(mission.search().isPresent());if(mission.search().isPresent()) {
             var search=mission.search().orElseThrow();out.writeLong(search.sightingRevision());out.writeInt(search.probe());out.writeLong(search.pauseUntil());
-            out.writeInt(search.visited().size());for(var surface:search.visited())FrontierWorldStateCodec.writePosition(out,surface.support());
+            out.writeInt(search.visited().size());for(var surface:search.visited())FrontierValueCodec.writePosition(out,surface.support());
         }
         out.writeByte(mission.targetKind().wireTag()); out.writeUTF(mission.target().value());
-        FrontierWorldStateCodec.writePosition(out, mission.station().support()); out.writeLong(mission.visitOrdinal()); out.writeLong(mission.watchUntil());
+        FrontierValueCodec.writePosition(out, mission.station().support()); out.writeLong(mission.visitOrdinal()); out.writeLong(mission.watchUntil());
         out.writeBoolean(mission.response().isPresent()); if(mission.response().isPresent()) CombatWire.target(out,mission.response().orElseThrow());
         out.writeBoolean(mission.resume().isPresent()); if(mission.resume().isPresent()) {
             var post=mission.resume().orElseThrow();out.writeByte(post.kind().wireTag());out.writeUTF(post.target().value());
-            FrontierWorldStateCodec.writePosition(out,post.station().support());out.writeLong(post.visitOrdinal());
+            FrontierValueCodec.writePosition(out,post.station().support());out.writeLong(post.visitOrdinal());
         }
     }
     static io.farfrontier.palemirror.frontier.v3.model.security.GuardMission mission(DataInputStream in) throws IOException {
@@ -48,16 +48,16 @@ final class GuardDutyCodec {
         var search=Optional.<io.farfrontier.palemirror.frontier.v3.model.security.GuardMission.Search>empty();
         if(in.readBoolean()) {
             long revision=in.readLong();int probe=in.readInt();long until=in.readLong();int n=UnitGroupStateCodec.count(in,9);var visited=new ArrayList<SurfaceAnchor>();
-            for(int i=0;i<n;i++)visited.add(new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)));
+            for(int i=0;i<n;i++)visited.add(new SurfaceAnchor(FrontierValueCodec.readPosition(in)));
             search=Optional.of(new io.farfrontier.palemirror.frontier.v3.model.security.GuardMission.Search(revision,probe,until,visited));
         }
         return new io.farfrontier.palemirror.frontier.v3.model.security.GuardMission(
                 io.farfrontier.palemirror.frontier.v3.model.security.ProtectedTarget.Kind.require(in.readUnsignedByte()), new SubjectId(in.readUTF()),
-                new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)), in.readLong(), in.readLong(),
+                new SurfaceAnchor(FrontierValueCodec.readPosition(in)), in.readLong(), in.readLong(),
                 in.readBoolean()?Optional.of(CombatWire.target(in)):Optional.empty(),
                 in.readBoolean()?Optional.of(new io.farfrontier.palemirror.frontier.v3.model.security.GuardMission.Post(
                     io.farfrontier.palemirror.frontier.v3.model.security.ProtectedTarget.Kind.require(in.readUnsignedByte()),new SubjectId(in.readUTF()),
-                    new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)),in.readLong())):Optional.empty(),stage,search);
+                    new SurfaceAnchor(FrontierValueCodec.readPosition(in)),in.readLong())):Optional.empty(),stage,search);
     }
     private GuardDutyCodec() { }
 }

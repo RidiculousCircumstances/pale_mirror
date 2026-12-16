@@ -26,7 +26,7 @@ public final class ForestryJobCodec {
         out.writeBoolean(job.work().isPresent()); if (job.work().isPresent()) work(out, job.work().orElseThrow());
         out.writeBoolean(job.stock().isPresent()); if (job.stock().isPresent()) ResourceStockCodec.change(out, job.stock().orElseThrow());
         out.writeBoolean(job.delivery().isPresent()); if (job.delivery().isPresent()) ResourceItemOrderCodec.write(out, job.delivery().orElseThrow());
-        FrontierWorldStateCodec.writePosition(out, job.returnTo().support()); out.writeBoolean(job.release().isPresent());
+        FrontierValueCodec.writePosition(out, job.returnTo().support()); out.writeBoolean(job.release().isPresent());
         if (job.release().isPresent()) ResidentAuthorityCodec.change(out, job.release().orElseThrow()); out.writeLong(job.movementRevision()); out.writeLong(job.changedAt());
         out.writeBoolean(job.sourceUse().isPresent()); if (job.sourceUse().isPresent()) SourceProductionRequestCodec.use(out, job.sourceUse().orElseThrow());
     }
@@ -40,7 +40,7 @@ public final class ForestryJobCodec {
         var stock = in.readBoolean() ? Optional.of(ResourceStockCodec.change(in, 0)) : Optional.<ResourceStockChange>empty();
         var delivery = Optional.<ActorContainerItemOrder>empty();
         if (in.readBoolean()) { if (!(ResourceItemOrderCodec.read(in) instanceof ActorContainerItemOrder order)) throw new IOException("forestry lost its personal cargo order"); delivery = Optional.of(order); }
-        var home = new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)); var release = Optional.<ResidentAuthorityChange.Release>empty();
+        var home = new SurfaceAnchor(FrontierValueCodec.readPosition(in)); var release = Optional.<ResidentAuthorityChange.Release>empty();
         if (in.readBoolean()) { if (!(ResidentAuthorityCodec.change(in) instanceof ResidentAuthorityChange.Release value)) throw new IOException("forestry lost its release"); release = Optional.of(value); }
         long movement = in.readLong(), changedAt = in.readLong();
         var source = in.readBoolean() ? Optional.of(SourceProductionRequestCodec.use(in)) : Optional.<SourceProductionRequest.Use>empty();

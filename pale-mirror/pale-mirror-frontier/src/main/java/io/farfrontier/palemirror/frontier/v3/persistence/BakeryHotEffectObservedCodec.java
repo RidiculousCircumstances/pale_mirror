@@ -14,7 +14,7 @@ final class BakeryHotEffectObservedCodec implements PayloadCodec {
     }
     static void write(java.io.DataOutputStream output, BakeryHotEffectObserved value) throws java.io.IOException {
         FrontierWorldPayloadCodecs.writeSubject(output, value.jobId());
-        FrontierWorldStateCodec.writeString(output, value.leaseId().value());
+        FrontierValueCodec.writeString(output, value.leaseId().value());
         output.writeByte(value.phase().wireTag());
         output.writeInt(value.observedWorker().x()); output.writeInt(value.observedWorker().y()); output.writeInt(value.observedWorker().z());
         output.writeLong(value.sourceEpoch()); output.writeLong(value.destinationEpoch());
@@ -26,7 +26,7 @@ final class BakeryHotEffectObservedCodec implements PayloadCodec {
     static BakeryHotEffectObserved read(java.io.DataInputStream input) throws java.io.IOException {
         return new BakeryHotEffectObserved(
                 FrontierWorldPayloadCodecs.readSubject(input).value(),
-                new SceneLeaseId(FrontierWorldStateCodec.readString(input)),
+                new SceneLeaseId(FrontierValueCodec.readString(input)),
                 StationWorkState.Phase.fromWireTag(input.readUnsignedByte()),
                 new BodyPosition(input.readInt(), input.readInt(), input.readInt()),
                 input.readLong(), input.readLong(), PhysicalObservationStackCodec.readStacks(input), PhysicalObservationStackCodec.readStacks(input), input.readLong());

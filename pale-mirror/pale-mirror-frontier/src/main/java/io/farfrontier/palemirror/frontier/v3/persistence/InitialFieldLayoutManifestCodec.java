@@ -23,7 +23,7 @@ final class InitialFieldLayoutManifestCodec {
         if (manifest.size() > MAX_SITES) throw new IllegalArgumentException("too many initial field layouts");
         output.writeInt(manifest.size());
         for (var entry : manifest.entrySet().stream().sorted(Map.Entry.comparingByKey()).toList()) {
-            FrontierWorldStateCodec.writeString(output, entry.getKey().value());
+            FrontierValueCodec.writeString(output, entry.getKey().value());
             ResourceFieldLayout layout = entry.getValue();
             output.writeLong(layout.revision()); output.writeLong(layout.nextCellId());
             output.writeInt(layout.cells().size());
@@ -41,7 +41,7 @@ final class InitialFieldLayoutManifestCodec {
         if (count < 0 || count > MAX_SITES) throw new IllegalArgumentException("initial field manifest count is invalid");
         Map<SubjectId, ResourceFieldLayout> manifest = new LinkedHashMap<>();
         for (int index = 0; index < count; index++) {
-            SubjectId siteId = new SubjectId(FrontierWorldStateCodec.readString(input));
+            SubjectId siteId = new SubjectId(FrontierValueCodec.readString(input));
             long revision = input.readLong(), nextId = input.readLong();
             int cellsCount = boundedCount(input);
             List<ResourceFieldLayout.Cell> cells = new ArrayList<>(cellsCount);

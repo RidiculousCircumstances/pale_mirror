@@ -47,29 +47,29 @@ public final class ActorBodyOwnerCodec {
             } else if (event.change() instanceof ActorBodyOwnerEvent.ColdSettled settled) {
                 out.writeByte(8); var vacancy = settled.vacancy(); owner(out, vacancy.owner()); out.writeByte(vacancy.kind().wireTag());
                 out.writeLong(vacancy.physicalEpoch()); out.writeLong(vacancy.admissionGeneration()); out.writeLong(vacancy.residenceGeneration());
-                FrontierWorldStateCodec.writePosition(out, settled.from().supportingSurface().support());
-                FrontierWorldStateCodec.writePosition(out, settled.landing().support());
+                FrontierValueCodec.writePosition(out, settled.from().supportingSurface().support());
+                FrontierValueCodec.writePosition(out, settled.landing().support());
                 out.writeBoolean(settled.contact().isPresent());if(settled.contact().isPresent())NavigationContactCodec.write(out,settled.contact().orElseThrow());
             } else if (event.change() instanceof ActorBodyOwnerEvent.SeatExited exited) {
                 out.writeByte(7); var value = exited.contact(); ResidentAuthorityCodec.grant(out, value.grant()); SeatStateCodec.use(out, value.seat());
                 var vacancy = value.vacancy(); owner(out, vacancy.owner()); out.writeByte(vacancy.kind().wireTag());
                 out.writeLong(vacancy.physicalEpoch()); out.writeLong(vacancy.admissionGeneration()); out.writeLong(vacancy.residenceGeneration());
-                FrontierWorldStateCodec.writePosition(out, value.origin().support()); FrontierWorldStateCodec.writePosition(out, value.destination().support());
+                FrontierValueCodec.writePosition(out, value.origin().support()); FrontierValueCodec.writePosition(out, value.destination().support());
             } else if (event.change() instanceof ActorBodyOwnerEvent.ColdRecovered recovered) {
                 out.writeByte(6); VitalityRecoveryCodec.readWrite(out, recovered.request());
                 var vacancy = recovered.vacancy(); owner(out, vacancy.owner()); out.writeByte(vacancy.kind().wireTag());
                 out.writeLong(vacancy.physicalEpoch()); out.writeLong(vacancy.admissionGeneration()); out.writeLong(vacancy.residenceGeneration());
             } else if (event.change() instanceof ActorBodyOwnerEvent.Prepared prepared) {
-                out.writeByte(1); FrontierWorldStateCodec.writeString(out, prepared.body().actorId().value()); out.writeLong(prepared.body().physicalEpoch());
+                out.writeByte(1); FrontierValueCodec.writeString(out, prepared.body().actorId().value()); out.writeLong(prepared.body().physicalEpoch());
             } else if (event.change() instanceof ActorBodyOwnerEvent.PreparationCancelled cancelled) {
-                out.writeByte(5); FrontierWorldStateCodec.writeString(out, cancelled.body().actorId().value()); out.writeLong(cancelled.body().physicalEpoch());
+                out.writeByte(5); FrontierValueCodec.writeString(out, cancelled.body().actorId().value()); out.writeLong(cancelled.body().physicalEpoch());
             } else if (event.change() instanceof ActorBodyOwnerEvent.TravelStarted started) {
                 out.writeByte(3); travel(out, started.travel());
             } else if (event.change() instanceof ActorBodyOwnerEvent.TravelCheckpointed checkpoint) {
                 out.writeByte(4); travel(out, checkpoint.expected()); out.writeLong(checkpoint.atTick()); out.writeInt(checkpoint.routeIndex());
             } else {
                 var observation = ((ActorBodyOwnerEvent.Observed) event.change()).observation();
-                out.writeByte(2); FrontierWorldStateCodec.writeString(out, observation.type());
+                out.writeByte(2); FrontierValueCodec.writeString(out, observation.type());
                 var bytes = PAYLOADS.encode(observation); out.writeInt(bytes.length); out.write(bytes);
             }
         });
@@ -97,21 +97,21 @@ public final class ActorBodyOwnerCodec {
                 case 10 -> new ActorBodyOwnerEvent(owner, operation, predecessor, new ActorBodyOwnerEvent.GeographicLanded(travel(in), NavigationContactCodec.read(in)));
                 case 8 -> new ActorBodyOwnerEvent(owner, operation, predecessor, new ActorBodyOwnerEvent.ColdSettled(
                         new ActorBodyTravel.Vacancy(owner(in), ActorBodyTravel.Vacancy.Kind.require(in.readUnsignedByte()), in.readLong(), in.readLong(), in.readLong()),
-                        new io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)).standingBody(),
-                        new io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)),in.readBoolean()?java.util.Optional.of(NavigationContactCodec.read(in)):java.util.Optional.empty()));
+                        new io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor(FrontierValueCodec.readPosition(in)).standingBody(),
+                        new io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor(FrontierValueCodec.readPosition(in)),in.readBoolean()?java.util.Optional.of(NavigationContactCodec.read(in)):java.util.Optional.empty()));
                 case 7 -> new ActorBodyOwnerEvent(owner, operation, predecessor, new ActorBodyOwnerEvent.SeatExited(
                         new io.farfrontier.palemirror.frontier.v3.model.ownership.ActorSeatExit(ResidentAuthorityCodec.grant(in), SeatStateCodec.use(in),
                             new ActorBodyTravel.Vacancy(owner(in), ActorBodyTravel.Vacancy.Kind.require(in.readUnsignedByte()), in.readLong(), in.readLong(), in.readLong()),
-                            new io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)),
-                            new io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)))));
+                            new io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor(FrontierValueCodec.readPosition(in)),
+                            new io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor(FrontierValueCodec.readPosition(in)))));
                 case 6 -> new ActorBodyOwnerEvent(owner, operation, predecessor, new ActorBodyOwnerEvent.ColdRecovered(VitalityRecoveryCodec.readWrite(in),
                         new ActorBodyTravel.Vacancy(owner(in), ActorBodyTravel.Vacancy.Kind.require(in.readUnsignedByte()), in.readLong(), in.readLong(), in.readLong())));
                 case 1 -> new ActorBodyOwnerEvent(owner, operation, predecessor, new ActorBodyOwnerEvent.Prepared(new ActorBodyId(
-                        new SubjectId(FrontierWorldStateCodec.readString(in)), in.readLong())));
+                        new SubjectId(FrontierValueCodec.readString(in)), in.readLong())));
                 case 5 -> new ActorBodyOwnerEvent(owner, operation, predecessor, new ActorBodyOwnerEvent.PreparationCancelled(new ActorBodyId(
-                        new SubjectId(FrontierWorldStateCodec.readString(in)), in.readLong())));
+                        new SubjectId(FrontierValueCodec.readString(in)), in.readLong())));
                 case 2 -> {
-                    var type = FrontierWorldStateCodec.readString(in); int length = in.readInt();
+                    var type = FrontierValueCodec.readString(in); int length = in.readInt();
                     if (length < 0 || length > MAX_BYTES || length > in.available()) throw new IOException("invalid body event size");
                     yield new ActorBodyOwnerEvent(owner, operation, predecessor, new ActorBodyOwnerEvent.Observed(PAYLOADS.decode(type, in.readNBytes(length))));
                 }
@@ -125,7 +125,7 @@ public final class ActorBodyOwnerCodec {
         return write(out -> {
             var body = state.body();
             out.writeByte(FORMAT); owner(out, body.owner());
-            FrontierWorldStateCodec.writeActors(out, Map.of(body.owner().subject(), body.location()));
+            ActorLocationCodec.writeActors(out, Map.of(body.owner().subject(), body.location()));
             FencedRecoveryStateCodec.write(out, body.recovery());
             out.writeBoolean(state.travel().isPresent()); if (state.travel().isPresent()) travel(out, state.travel().orElseThrow());
             out.writeBoolean(state.lastAccepted().isPresent());
@@ -136,7 +136,7 @@ public final class ActorBodyOwnerCodec {
     }
     public static ActorBodyOwnerState snapshot(byte[] bytes) {
         return read(bytes, in -> {
-            format(in); var owner = owner(in); var locations = FrontierWorldStateCodec.readActors(in);
+            format(in); var owner = owner(in); var locations = ActorLocationCodec.readActors(in);
             if (locations.size() != 1 || !locations.containsKey(owner.subject())) throw new IOException("body snapshot names another actor");
             var body = new ActorBodyState(owner, locations.get(owner.subject()), FencedRecoveryStateCodec.read(in));
             var journey = in.readBoolean() ? java.util.Optional.of(travel(in)) : java.util.Optional.<ActorBodyTravel>empty();
@@ -180,7 +180,7 @@ public final class ActorBodyOwnerCodec {
             int count = in.readInt();
             if (count < 1 || count > io.farfrontier.palemirror.frontier.v3.model.navigation.TimedKnownRoute.MAX_SURFACES) throw new IOException("invalid body travel length");
             var route = new java.util.ArrayList<io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor>();
-            for (int index = 0; index < count; index++) route.add(new io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)));
+            for (int index = 0; index < count; index++) route.add(new io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor(FrontierValueCodec.readPosition(in)));
             journey = new io.farfrontier.palemirror.frontier.v3.model.navigation.TimedKnownRoute(order, route, in.readLong(), in.readLong(), in.readLong());
         } else if (kind == 3) {
             var proof = PedestrianPathProofCodec.read(in);
@@ -205,12 +205,12 @@ public final class ActorBodyOwnerCodec {
         return new ActorBodyTravel.Vacancy(owner(in),ActorBodyTravel.Vacancy.Kind.require(in.readUnsignedByte()),in.readLong(),in.readLong(),in.readLong());
     }
     private static void owner(DataOutputStream out, CanonicalOwnerId owner) throws IOException {
-        FrontierWorldStateCodec.writeString(out, owner.world().value()); out.writeByte(owner.kind().wireTag());
-        FrontierWorldStateCodec.writeString(out, owner.subject().value());
+        FrontierValueCodec.writeString(out, owner.world().value()); out.writeByte(owner.kind().wireTag());
+        FrontierValueCodec.writeString(out, owner.subject().value());
     }
     private static CanonicalOwnerId owner(DataInputStream in) throws IOException {
-        return new CanonicalOwnerId(new WorldId(FrontierWorldStateCodec.readString(in)), CanonicalOwnerId.Kind.require(in.readUnsignedByte()),
-                new SubjectId(FrontierWorldStateCodec.readString(in)));
+        return new CanonicalOwnerId(new WorldId(FrontierValueCodec.readString(in)), CanonicalOwnerId.Kind.require(in.readUnsignedByte()),
+                new SubjectId(FrontierValueCodec.readString(in)));
     }
     private static void format(DataInputStream in) throws IOException {
         if (in.readUnsignedByte() != FORMAT) throw new IOException("unsupported body owner format; create a fresh world");

@@ -26,28 +26,28 @@ final class ClinicalStateCodec {
     static ClinicalHealing healing(DataInputStream in)throws IOException{return new ClinicalHealing(actuation(in),in.readLong(),in.readLong(),in.readLong(),in.readLong(),in.readLong());}
     static void task(DataOutputStream out,ClinicalTask v)throws IOException{
         id(out,v.id());id(out,v.home());id(out,v.patient());ActorExecutionStateCodec.writeId(out,v.execution());out.writeByte(v.role().wireTag());out.writeByte(v.phase().wireTag());out.writeLong(v.revision());
-        FrontierWorldStateCodec.writePosition(out,v.station().support());out.writeBoolean(v.supply().isPresent());if(v.supply().isPresent())ActorSupplyVisitCodec.write(out,v.supply().orElseThrow());
+        FrontierValueCodec.writePosition(out,v.station().support());out.writeBoolean(v.supply().isPresent());if(v.supply().isPresent())ActorSupplyVisitCodec.write(out,v.supply().orElseThrow());
         out.writeBoolean(v.tend().isPresent());if(v.tend().isPresent())tend(out,v.tend().orElseThrow());out.writeLong(v.startedAt());
     }
     static ClinicalTask task(DataInputStream in)throws IOException{
         var id=id(in);var home=id(in);var patient=id(in);var execution=ActorExecutionStateCodec.readId(in);var role=ClinicalTask.Role.fromWireTag(in.readUnsignedByte());
-        var phase=ClinicalTask.Phase.fromWireTag(in.readUnsignedByte());long revision=in.readLong();var station=new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in));
+        var phase=ClinicalTask.Phase.fromWireTag(in.readUnsignedByte());long revision=in.readLong();var station=new SurfaceAnchor(FrontierValueCodec.readPosition(in));
         var supply=in.readBoolean()?Optional.of(ActorSupplyVisitCodec.read(in)):Optional.<ActorSupplyVisit>empty();var tend=in.readBoolean()?Optional.of(tend(in)):Optional.<ClinicalTend>empty();
         return new ClinicalTask(id,home,patient,execution,role,phase,revision,station,supply,tend,in.readLong());
     }
     static void place(DataOutputStream out,RestPlace v)throws IOException{
-        id(out,v.id().buildingId());out.writeUTF(v.id().localId());id(out,v.home());FrontierWorldStateCodec.writePosition(out,v.head());FrontierWorldStateCodec.writePosition(out,v.foot());
+        id(out,v.id().buildingId());out.writeUTF(v.id().localId());id(out,v.home());FrontierValueCodec.writePosition(out,v.head());FrontierValueCodec.writePosition(out,v.foot());
         out.writeByte(v.profile().purpose().wireTag());out.writeInt(v.profile().recoveryPermille());out.writeBoolean(v.present());
     }
-    static RestPlace place(DataInputStream in)throws IOException{return new RestPlace(new SettlementBeds.Id(id(in),in.readUTF()),id(in),FrontierWorldStateCodec.readPosition(in),FrontierWorldStateCodec.readPosition(in),
+    static RestPlace place(DataInputStream in)throws IOException{return new RestPlace(new SettlementBeds.Id(id(in),in.readUTF()),id(in),FrontierValueCodec.readPosition(in),FrontierValueCodec.readPosition(in),
             new RestPlaceProfile(RestPlaceProfile.Purpose.fromWireTag(in.readUnsignedByte()),in.readInt()),in.readBoolean());}
     static void rest(DataOutputStream out,RestUse v)throws IOException{
-        ActorExecutionStateCodec.writeId(out,v.execution());place(out,v.place());FrontierWorldStateCodec.writePosition(out,v.approach().support());out.writeByte(v.phase().wireTag());out.writeLong(v.revision());out.writeLong(v.changedAt());
+        ActorExecutionStateCodec.writeId(out,v.execution());place(out,v.place());FrontierValueCodec.writePosition(out,v.approach().support());out.writeByte(v.phase().wireTag());out.writeLong(v.revision());out.writeLong(v.changedAt());
         out.writeBoolean(v.pendingBody().isPresent());if(v.pendingBody().isPresent()){actuation(out,v.pendingBody().orElseThrow());out.writeByte(v.pendingAction().orElseThrow().wireTag());}
         out.writeBoolean(v.completed().isPresent());if(v.completed().isPresent()){out.writeLong(v.completed().orElseThrow().start());out.writeLong(v.completed().orElseThrow().end());}
     }
     static RestUse rest(DataInputStream in)throws IOException{
-        var execution=ActorExecutionStateCodec.readId(in);var place=place(in);var approach=new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in));var phase=RestUse.Phase.fromWireTag(in.readUnsignedByte());
+        var execution=ActorExecutionStateCodec.readId(in);var place=place(in);var approach=new SurfaceAnchor(FrontierValueCodec.readPosition(in));var phase=RestUse.Phase.fromWireTag(in.readUnsignedByte());
         long revision=in.readLong(),at=in.readLong();boolean pending=in.readBoolean();
         var body=pending?Optional.of(actuation(in)):Optional.<io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationId>empty();
         var action=pending?Optional.of(RestUse.Action.fromWireTag(in.readUnsignedByte())):Optional.<RestUse.Action>empty();return new RestUse(execution,place,approach,phase,revision,at,body,action,in.readBoolean()?Optional.of(new

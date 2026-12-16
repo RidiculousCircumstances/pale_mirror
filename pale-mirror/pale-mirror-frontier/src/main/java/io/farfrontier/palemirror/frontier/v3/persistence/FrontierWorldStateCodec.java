@@ -1,9 +1,5 @@
 package io.farfrontier.palemirror.frontier.v3.persistence;
 
-import io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile;
-
-import io.farfrontier.palemirror.frontier.v3.model.ActorKind;
-
 import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.kernel.StateCodec;
 import io.farfrontier.palemirror.frontier.v3.model.*;
@@ -11,8 +7,10 @@ import io.farfrontier.palemirror.frontier.v3.process.FrontierDurationProcessDriv
 import io.farfrontier.palemirror.frontier.v3.process.FrontierWorldProcessCatalog;
 
 import java.io.*;
-import java.nio.charset.StandardCharsets;
 import java.util.*;
+import static io.farfrontier.palemirror.frontier.v3.persistence.FrontierValueCodec.*;
+import static io.farfrontier.palemirror.frontier.v3.persistence.ActorLocationCodec.*;
+import static io.farfrontier.palemirror.frontier.v3.persistence.EconomicLedgerCodec.*;
 /** Versioned exact state codec. Snapshot checksumming is owned by the persistence envelope. */
 public final class FrontierWorldStateCodec implements StateCodec<FrontierWorldState> {
     // Version 180 requires cargo storage footprints from physical birth. Version 179
@@ -53,7 +51,7 @@ public final class FrontierWorldStateCodec implements StateCodec<FrontierWorldSt
     // Version 247 retains migration waiting origins rather than throwing when a departure has no known path.
     // Version 248 retains exact physical work acceptance until durable adapter retirement.
     // Version 249 adds independently authorized goods orders, commercial obligations and partial acceptance.
-    static final int VERSION = FrontierStateSchema.VERSION; private static final int MAX_ENTRIES = 65_535;
+    static final int VERSION = FrontierStateSchema.VERSION;
     private final FrontierBootstrap pinnedBootstrap;
     /** Generic codec for independent snapshots and cross-world test fixtures. */
     public FrontierWorldStateCodec() { this.pinnedBootstrap = null; }
@@ -205,54 +203,6 @@ public final class FrontierWorldStateCodec implements StateCodec<FrontierWorldSt
     private static FrontierRuleset readRuleset(DataInputStream input) throws IOException {
         return FrontierRulesets.require(readString(input), input.readInt(), readString(input));
     }
-    static void writeActors(DataOutputStream output, Map<SubjectId, ActorLocation> values) throws IOException {
-        writeCount(output, values.size());
-        for (Map.Entry<SubjectId, ActorLocation> entry : values.entrySet().stream().sorted(Map.Entry.comparingByKey()).toList()) {
-            writeString(output, entry.getKey().value()); output.writeByte(entry.getValue().kind().wireTag()); writeBody(output, entry.getValue().body());
-            output.writeByte(entry.getValue().condition().status().wireTag()); output.writeLong(entry.getValue().condition().health().raw());
-            writeNavigationProfile(output,entry.getValue().navigationProfile());
-            ActorDeparturePoseCodec.write(output,entry.getValue().departurePose());
-            output.writeBoolean(entry.getValue().coldContact().isPresent());
-            if (entry.getValue().coldContact().isPresent()) NavigationContactCodec.write(output,entry.getValue().coldContact().orElseThrow());
-            output.writeBoolean(entry.getValue().coldTransitPoint().isPresent());
-            if(entry.getValue().coldTransitPoint().isPresent()){var at=entry.getValue().coldTransitPoint().orElseThrow();output.writeDouble(at.x());output.writeDouble(at.y());output.writeDouble(at.z());}
-        }
-    }
-    static Map<SubjectId, ActorLocation> readActors(DataInputStream input) throws IOException {
-        Map<SubjectId, ActorLocation> values = new LinkedHashMap<>();
-        for (int index = 0, count = readCount(input); index < count; index++) {
-            SubjectId id = new SubjectId(readString(input));
-            ActorKind kind = FrontierWireTags.require(ActorKind.class, input.readUnsignedByte());
-            BodyPosition body = readBody(input); int status = input.readUnsignedByte();
-            ActorCondition condition = new ActorCondition(FrontierWireTags.require(ActorLifeStatus.class, status), new FixedScalar(input.readLong()));
-            var profile=readNavigationProfile(input);
-            var pose=ActorDeparturePoseCodec.read(input);
-            var contact = input.readBoolean() ? java.util.Optional.of(NavigationContactCodec.read(input))
-                    : java.util.Optional.<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact>empty();
-            var transit=input.readBoolean()?Optional.of(new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.Point(input.readDouble(),input.readDouble(),input.readDouble()))
-                    :Optional.<io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.Point>empty();
-            if(pose.filter(value->!value.body().actorId().equals(id)).isPresent())throw new IllegalArgumentException("foreign actor departure pose");
-            if (status >= ActorLifeStatus.values().length
-                    || values.put(id, new ActorLocation(body, condition, kind, profile,pose,contact,transit)) != null) {
-                throw new IllegalArgumentException("invalid or duplicate actor state id: " + id.value());
-            }
-        }
-        return values;
-    }
-    static void writeNavigationProfile(DataOutputStream output,UnitNavigationProfile profile)throws IOException {
-        output.writeBoolean(profile.operatesPassages());output.writeInt(profile.widthMicros());output.writeInt(profile.heightMicros());
-        output.writeByte(profile.stepUpBlocks());output.writeByte(profile.dropBlocks());output.writeByte(profile.capabilities().size());
-        for(var capability:profile.capabilities().stream().sorted(Comparator.comparingInt(FrontierWireTags::tag)).toList())output.writeByte(FrontierWireTags.tag(capability));
-    }
-    static UnitNavigationProfile readNavigationProfile(DataInputStream input)throws IOException {
-        boolean passages=input.readBoolean();int width=input.readInt(),height=input.readInt(),step=input.readUnsignedByte(),drop=input.readUnsignedByte(),size=input.readUnsignedByte();
-        if(size<1||size>TraversalCapability.values().length)throw new IOException("invalid navigation capabilities");
-        var capabilities=EnumSet.noneOf(TraversalCapability.class);
-        for(int i=0;i<size;i++)if(!capabilities.add(FrontierWireTags.require(TraversalCapability.class,input.readUnsignedByte())))throw new IOException("duplicate navigation capability");
-        return new UnitNavigationProfile(width,height,step,drop,capabilities,passages);
-    }
-    private static void writeBody(DataOutputStream output, BodyPosition body) throws IOException { output.writeInt(body.x()); output.writeInt(body.y()); output.writeInt(body.z()); }
-    private static BodyPosition readBody(DataInputStream input) throws IOException { return new BodyPosition(input.readInt(), input.readInt(), input.readInt()); }
     private static void writeStructures(DataOutputStream output, Map<SubjectId, StructureCondition> values) throws IOException {
         writeCount(output, values.size());
         for (Map.Entry<SubjectId, StructureCondition> entry : values.entrySet().stream().sorted(Map.Entry.comparingByKey()).toList()) {
@@ -460,59 +410,6 @@ public final class FrontierWorldStateCodec implements StateCodec<FrontierWorldSt
             default -> throw new IllegalArgumentException("unknown hive growth input hold");
         };
     }
-    static void writeEconomicLedger(DataOutputStream output, EconomicLedger ledger) throws IOException {
-        writeCount(output, ledger.accounts().size());
-        for (EconomicAccount account : ledger.accounts().values().stream().sorted(Comparator.comparing(EconomicAccount::ownerId)).toList()) {
-            writeString(output, account.ownerId().value()); output.writeByte(account.ownerKind().wireTag()); output.writeByte(account.status().wireTag());
-            output.writeLong(account.balance().raw()); output.writeLong(account.creditLimit().raw());
-            output.writeLong(account.turnover().openingBalance().raw());
-            output.writeLong(account.turnover().received().raw()); output.writeLong(account.turnover().paid().raw());
-        }
-        writeCount(output, ledger.reservations().size());
-        for (FinancialReservation reservation : ledger.reservations().values().stream().sorted(Comparator.comparing(FinancialReservation::id)).toList()) {
-            writeString(output, reservation.id().value()); writeString(output, reservation.payerId().value()); writeString(output, reservation.payeeId().value());
-            writeString(output, reservation.reasonId().value()); output.writeLong(reservation.amount().raw());
-            output.writeBoolean(reservation.budgetId().isPresent());
-            if (reservation.budgetId().isPresent()) writeString(output, reservation.budgetId().orElseThrow().value());
-        }
-        writeCount(output, ledger.budgets().size());
-        for (var budget : ledger.budgets().values().stream().sorted(Comparator.comparing(FinancialBudget::id)).toList()) {
-            writeString(output, budget.id().value()); writeString(output, budget.payerId().value());
-            output.writeByte(switch (budget.ownerKind()) { case TRANSPORT_MISSION -> 1; });
-            writeString(output, budget.ownerId().value()); output.writeLong(budget.remaining().raw());
-        }
-    }
-    static EconomicLedger readEconomicLedger(DataInputStream input, boolean reservationsPresent) throws IOException {
-        Map<SubjectId, EconomicAccount> accounts = new LinkedHashMap<>();
-        for (int index = 0, count = readCount(input); index < count; index++) {
-            SubjectId owner = new SubjectId(readString(input)); int kind = input.readUnsignedByte(); int status = input.readUnsignedByte();
-            if (kind >= EconomicOwnerKind.values().length || status >= EconomicAccountStatus.values().length
-                    || accounts.put(owner, new EconomicAccount(owner, FrontierWireTags.require(EconomicOwnerKind.class, kind), FrontierWireTags.require(EconomicAccountStatus.class, status),
-                    new FixedScalar(input.readLong()), new FixedScalar(input.readLong()),
-                    new FinancialTurnover(new FixedScalar(input.readLong()), new FixedScalar(input.readLong()),
-                            new FixedScalar(input.readLong())))) != null) {
-                throw new IllegalArgumentException("invalid or duplicate economic account");
-            }
-        }
-        Map<SubjectId, FinancialReservation> reservations = new LinkedHashMap<>();
-        if (reservationsPresent) {
-            for (int index = 0, count = readCount(input); index < count; index++) {
-                SubjectId id = new SubjectId(readString(input)); FinancialReservation reservation = new FinancialReservation(id,
-                        new SubjectId(readString(input)), new SubjectId(readString(input)), new SubjectId(readString(input)), new FixedScalar(input.readLong()),
-                        input.readBoolean() ? Optional.of(new SubjectId(readString(input))) : Optional.empty());
-                if (reservations.put(id, reservation) != null) throw new IllegalArgumentException("duplicate financial reservation");
-            }
-        }
-        Map<SubjectId, FinancialBudget> budgets = new LinkedHashMap<>();
-        for (int index = 0, count = readCount(input); index < count; index++) {
-            var id = new SubjectId(readString(input)); var payer = new SubjectId(readString(input));
-            var ownerKind = switch (input.readUnsignedByte()) { case 1 -> FinancialBudget.OwnerKind.TRANSPORT_MISSION;
-                default -> throw new IllegalArgumentException("unknown financial budget owner tag"); };
-            var budget = new FinancialBudget(id, payer, ownerKind, new SubjectId(readString(input)), new FixedScalar(input.readLong()));
-            if (budgets.putIfAbsent(id, budget) != null) throw new IllegalArgumentException("duplicate financial budget");
-        }
-        return new EconomicLedger(accounts, reservations, budgets);
-    }
     private static void writeCompanyRegistry(DataOutputStream output, CompanyRegistry registry) throws IOException {
         writeCount(output, registry.companies().size());
         for (Company company : registry.companies().values().stream().sorted(Comparator.comparing(Company::id)).toList()) {
@@ -692,49 +589,5 @@ public final class FrontierWorldStateCodec implements StateCodec<FrontierWorldSt
             }
         }
         return new ExactInventory(containers, items, cargo, players, carriers, conflicts, surfaces, economics, FungibleResourceStateCodec.read(input));
-    }
-    static void writeDiagnosticTuple(DataOutputStream output, DiagnosticTuple diagnostic) throws IOException {
-        output.writeShort(diagnostic.reason().wireTag()); output.writeByte(diagnostic.category().wireTag());
-        output.writeByte(DiagnosticWireTags.ownerTag(diagnostic.owner().kind())); writeString(output, diagnostic.owner().id().value());
-        output.writeByte(DiagnosticWireTags.subjectTag(diagnostic.subject().kind())); writeString(output, diagnostic.subject().id().value());
-        output.writeByte(diagnostic.disposition().wireTag());
-    }
-    static DiagnosticTuple readDiagnosticTuple(DataInputStream input) throws IOException {
-        return new DiagnosticTuple(DiagnosticWireTags.reason(input.readUnsignedShort()), DiagnosticWireTags.category(input.readUnsignedByte()),
-                new DiagnosticOwner(DiagnosticWireTags.ownerKind(input.readUnsignedByte()), new SubjectId(readString(input))),
-                new DiagnosticSubject(DiagnosticWireTags.subjectKind(input.readUnsignedByte()), new SubjectId(readString(input))),
-                DiagnosticWireTags.disposition(input.readUnsignedByte()));
-    }
-    static void writeCustody(DataOutputStream output, InventoryCustody custody) throws IOException {
-        if (custody instanceof InventoryCustody.ContainerSlot slot) { output.writeByte(0); writeString(output, slot.containerId().value()); output.writeByte(slot.slot()); }
-        else if (custody instanceof InventoryCustody.Cargo cargo) { output.writeByte(1); writeString(output, cargo.cargoId().value()); }
-        else if (custody instanceof InventoryCustody.Player player) { output.writeByte(2); writeString(output, player.playerId().toString()); }
-        else if (custody instanceof InventoryCustody.WorldCarrier carrier) { output.writeByte(3); writeString(output, carrier.carrierId().toString()); }
-        else { output.writeByte(4); writeString(output, ((InventoryCustody.Actor) custody).actorId().value()); }
-    } static InventoryCustody readCustody(DataInputStream input) throws IOException {
-        return switch (input.readUnsignedByte()) {
-            case 0 -> new InventoryCustody.ContainerSlot(new SubjectId(readString(input)), input.readUnsignedByte());
-            case 1 -> new InventoryCustody.Cargo(new SubjectId(readString(input)));
-            case 2 -> new InventoryCustody.Player(UUID.fromString(readString(input)));
-            case 3 -> new InventoryCustody.WorldCarrier(UUID.fromString(readString(input))); case 4 -> new InventoryCustody.Actor(new SubjectId(readString(input)));
-            default -> throw new IllegalArgumentException("unknown inventory custody");
-        };
-    } static void writePosition(DataOutputStream output, BlockPosition position) throws IOException {
-        output.writeInt(position.x()); output.writeInt(position.y()); output.writeInt(position.z());
-    }
-    static BlockPosition readPosition(DataInputStream input) throws IOException { return new BlockPosition(input.readInt(), input.readInt(), input.readInt()); }
-    static void writeCount(DataOutputStream output, int count) throws IOException {
-        if (count > MAX_ENTRIES) throw new IllegalArgumentException("too many Frontier v3 state entries");
-        output.writeShort(count);
-    }
-    static int readCount(DataInputStream input) throws IOException { return input.readUnsignedShort(); }
-    static void writeString(DataOutputStream output, String value) throws IOException {
-        byte[] bytes = value.getBytes(StandardCharsets.UTF_8); if (bytes.length > 256) throw new IllegalArgumentException("state identifier is too long");
-        output.writeShort(bytes.length); output.write(bytes);
-    }
-    static String readString(DataInputStream input) throws IOException {
-        int length = input.readUnsignedShort(); if (length > 256) throw new IllegalArgumentException("state identifier is too long");
-        byte[] bytes = input.readNBytes(length); if (bytes.length != length) throw new IOException("truncated state identifier");
-        return new String(bytes, StandardCharsets.UTF_8);
     }
 }

@@ -15,7 +15,7 @@ public final class ResourceStockGenesisCodec {
                 CombatWire.id(out,seed.settlement());FungibleResourceStateCodec.write(out,seed.resources());out.writeInt(seed.sources().size());
                 for(var source:seed.sources().stream().sorted(Comparator.comparing(value->value.container().id())).toList()) {
                     ContainerRecordStateCodec.write(out,Map.of(source.container().id(),source.container()));
-                    FrontierWorldStateCodec.writePosition(out,source.surface().position());out.writeByte(source.surface().status().wireTag());
+                    FrontierValueCodec.writePosition(out,source.surface().position());out.writeByte(source.surface().status().wireTag());
                     PhysicalReplicaCustodyPayloadCodecs.writeLease(out,source.custody());
                 }
             }

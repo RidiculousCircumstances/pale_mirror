@@ -40,7 +40,7 @@ final class ScoutPatrolCodec {
         out.writeBoolean(advance.hotArrival().isPresent());
         if (advance.hotArrival().isPresent()) {
             var hot = advance.hotArrival().orElseThrow();
-            FrontierWorldStateCodec.writeString(out, hot.actuation().body().actorId().value());
+            FrontierValueCodec.writeString(out, hot.actuation().body().actorId().value());
             out.writeLong(hot.actuation().body().physicalEpoch());
             ActorExecutionStateCodec.writeId(out, hot.actuation().execution());
             out.writeLong(hot.scopeRevision());
@@ -51,7 +51,7 @@ final class ScoutPatrolCodec {
         long revision = in.readLong(), phase = in.readLong();
         var target = position(in); var prior = position(in);
         var hot = in.readBoolean() ? Optional.of(new ScoutPatrolAdvanced.HotArrival(new ActorActuationId(
-                new ActorBodyId(new io.farfrontier.palemirror.frontier.v3.api.SubjectId(FrontierWorldStateCodec.readString(in)),
+                new ActorBodyId(new io.farfrontier.palemirror.frontier.v3.api.SubjectId(FrontierValueCodec.readString(in)),
                         in.readLong()), ActorExecutionStateCodec.readId(in)), in.readLong()))
                 : Optional.<ScoutPatrolAdvanced.HotArrival>empty();
         return new ScoutPatrolAdvanced(execution, revision, phase, target, prior, hot);

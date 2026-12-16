@@ -50,7 +50,7 @@ public final class NavigationGeometryCodec {
             var profile = value.observedProfile(); out.writeInt(profile.widthMicros()); out.writeInt(profile.heightMicros());
             out.writeInt(profile.stepUpBlocks()); out.writeInt(profile.dropBlocks()); out.writeBoolean(profile.operatesPassages());
             out.writeInt(profile.capabilities().size()); for (var capability : profile.capabilities().stream().sorted().toList()) out.writeByte(FrontierWireTags.tag(capability));
-            FrontierWorldStateCodec.writePosition(out, value.attemptedFrom().support()); FrontierWorldStateCodec.writePosition(out, value.attemptedTo().support()); out.writeLong(value.learnedAtTick());
+            FrontierValueCodec.writePosition(out, value.attemptedFrom().support()); FrontierValueCodec.writePosition(out, value.attemptedTo().support()); out.writeLong(value.learnedAtTick());
         }
     }
     private static Set<io.farfrontier.palemirror.frontier.v3.model.navigation.travel.PassageRefinementArea> readPassages(DataInputStream in) throws IOException {
@@ -65,7 +65,7 @@ public final class NavigationGeometryCodec {
             for (int kind = 0; kind < kinds; kind++) if (!capabilities.add(FrontierWireTags.require(TraversalCapability.class, in.readUnsignedByte()))) throw new IOException("duplicate passage capability");
             var profile = new io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile(width, height, up, down, capabilities, doors);
             if (!passages.add(new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.PassageRefinementArea(geography, area, profile,
-                    new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)), new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)), in.readLong()))) throw new IOException("duplicate passage refinement");
+                    new SurfaceAnchor(FrontierValueCodec.readPosition(in)), new SurfaceAnchor(FrontierValueCodec.readPosition(in)), in.readLong()))) throw new IOException("duplicate passage refinement");
         }
         return Set.copyOf(passages);
     }
@@ -73,7 +73,7 @@ public final class NavigationGeometryCodec {
         out.writeInt(cells.size());
         for (var position : cells.keySet().stream().sorted(Comparator.comparingInt(BlockPosition::x)
                 .thenComparingInt(BlockPosition::y).thenComparingInt(BlockPosition::z)).toList()) {
-            FrontierWorldStateCodec.writePosition(out, position);
+            FrontierValueCodec.writePosition(out, position);
             writeObservation(out, cells.get(position));
         }
     }
@@ -82,7 +82,7 @@ public final class NavigationGeometryCodec {
         out.writeInt(value.dependencies().size());
         for (var position : value.dependencies().keySet().stream().sorted(Comparator.comparingInt(BlockPosition::x)
                 .thenComparingInt(BlockPosition::y).thenComparingInt(BlockPosition::z)).toList()) {
-            FrontierWorldStateCodec.writePosition(out, position);
+            FrontierValueCodec.writePosition(out, position);
             var block = value.dependencies().get(position); out.writeBoolean(block.isPresent());
             if (block.isPresent()) writeBlock(out, block.orElseThrow());
         }
@@ -94,7 +94,7 @@ public final class NavigationGeometryCodec {
             throw new IllegalArgumentException("unbounded navigation dependencies");
         var dependencies = new HashMap<BlockPosition, Optional<NavigationBlockState>>();
         for (int i = 0; i < count; i++) {
-            var position = FrontierWorldStateCodec.readPosition(in);
+            var position = FrontierValueCodec.readPosition(in);
             var block = in.readBoolean() ? Optional.of(readBlock(in)) : Optional.<NavigationBlockState>empty();
             if (dependencies.put(position, block) != null) throw new IllegalArgumentException("duplicate navigation dependency");
         }
@@ -151,7 +151,7 @@ public final class NavigationGeometryCodec {
             throw new IllegalArgumentException("unbounded geometry cells");
         var cells = new LinkedHashMap<BlockPosition, NavigationObservation>();
         for (int i = 0; i < count; i++) {
-            var position = FrontierWorldStateCodec.readPosition(in);
+            var position = FrontierValueCodec.readPosition(in);
             if (cells.put(position, readObservation(in, Optional.of(position))) != null) throw new IllegalArgumentException("duplicate navigation cell");
         }
         // Keep clustered coordinates in the existing spatial representation;

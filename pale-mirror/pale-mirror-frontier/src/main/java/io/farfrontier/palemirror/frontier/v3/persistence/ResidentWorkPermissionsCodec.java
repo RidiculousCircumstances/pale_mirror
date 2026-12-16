@@ -14,7 +14,7 @@ final class ResidentWorkPermissionsCodec {
             out.writeByte(entry.getKey().wireTag()); out.writeByte(value.localReserve(entry.getKey()));
             out.writeInt(entry.getValue().size());
             for (var worker : entry.getValue().entrySet().stream().sorted(Map.Entry.comparingByKey()).toList()) {
-                FrontierWorldStateCodec.writeString(out, worker.getKey().value()); out.writeByte(worker.getValue());
+                FrontierValueCodec.writeString(out, worker.getKey().value()); out.writeByte(worker.getValue());
             }
         }
     }
@@ -27,7 +27,7 @@ final class ResidentWorkPermissionsCodec {
             var kind = ResidentWorkKind.fromWireTag(in.readUnsignedByte()); int reserve = in.readUnsignedByte();
             int count = in.readInt(); var workers = new LinkedHashMap<SubjectId, Integer>();
             if (count < 0 || count > ResidentWorkPermissions.MAX_WORKERS_PER_KIND) throw new IllegalArgumentException("invalid work roster count");
-            for (int j = 0; j < count; j++) if (workers.put(new SubjectId(FrontierWorldStateCodec.readString(in)), in.readUnsignedByte()) != null)
+            for (int j = 0; j < count; j++) if (workers.put(new SubjectId(FrontierValueCodec.readString(in)), in.readUnsignedByte()) != null)
                 throw new IllegalArgumentException("duplicate work permission");
             if (permissions.put(kind, workers) != null) throw new IllegalArgumentException("duplicate work kind");
             reserves.put(kind, reserve);

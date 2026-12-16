@@ -40,7 +40,7 @@ final class ResourceSiteHarvestDeliveryObservationCodec {
                                                        PhysicalIntentId intent) throws IOException {
         SubjectId site = subject(input), job = subject(input), worker = subject(input);
         SubjectId actorAccount = subject(input), depotAccount = subject(input);
-        SceneLeaseId lease = new SceneLeaseId(FrontierWorldStateCodec.readString(input));
+        SceneLeaseId lease = new SceneLeaseId(FrontierValueCodec.readString(input));
         UUID entity = new UUID(input.readLong(), input.readLong());
         long actorEpoch = input.readLong(); int quantity = input.readUnsignedByte(); long depotEpoch = input.readLong();
         int count = input.readUnsignedByte();
@@ -49,17 +49,17 @@ final class ResourceSiteHarvestDeliveryObservationCodec {
         for (int index = 0; index < count; index++) {
             InventoryCustody.ContainerSlot slot = new InventoryCustody.ContainerSlot(subject(input), input.readUnsignedByte());
             stacks.add(new FungiblePhysicalObservation.Stack(new PhysicalStackAddress.ContainerSlot(slot),
-                    FrontierWorldStateCodec.readString(input), input.readUnsignedByte()));
+                    FrontierValueCodec.readString(input), input.readUnsignedByte()));
         }
         return new ResourceSiteHarvestDeliveryObservation(id, intent, site, job, worker, actorAccount,
                 depotAccount, lease, entity, actorEpoch, quantity, depotEpoch, stacks,
-                FrontierWorldStateCodec.readString(input), input.readLong(), FrontierWorldStateCodec.readString(input));
+                FrontierValueCodec.readString(input), input.readLong(), FrontierValueCodec.readString(input));
     }
 
     private static void string(DataOutputStream output, String value) throws IOException {
-        FrontierWorldStateCodec.writeString(output, value);
+        FrontierValueCodec.writeString(output, value);
     }
     private static SubjectId subject(DataInputStream input) throws IOException {
-        return new SubjectId(FrontierWorldStateCodec.readString(input));
+        return new SubjectId(FrontierValueCodec.readString(input));
     }
 }

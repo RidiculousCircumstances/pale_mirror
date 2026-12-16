@@ -11,8 +11,8 @@ import java.io.DataOutputStream;
 import java.io.IOException;
 import java.util.Optional;
 
-import static io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec.readString;
-import static io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec.writeString;
+import static io.farfrontier.palemirror.frontier.v3.persistence.FrontierValueCodec.readString;
+import static io.farfrontier.palemirror.frontier.v3.persistence.FrontierValueCodec.writeString;
 
 /** One closed, versioned bakery phase encoding shared by job snapshots and start events. */
 final class BakeryWorkStateCodec {

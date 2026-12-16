@@ -15,8 +15,8 @@ final class PatrolFormationStepCodec {
         out.writeByte(step.members().size());
         for (var actor : step.members().keySet().stream().sorted().toList()) {
             var member = step.members().get(actor);
-            FrontierWorldStateCodec.writeString(out, actor.value());
-            FrontierWorldStateCodec.writeString(out, member.topologyId().value());
+            FrontierValueCodec.writeString(out, actor.value());
+            FrontierValueCodec.writeString(out, member.topologyId().value());
             out.writeLong(member.topologyRevision()); out.writeLong(member.routeRevision());
             out.writeInt(member.cursor()); out.writeInt(member.approachCursor());
         }
@@ -27,8 +27,8 @@ final class PatrolFormationStepCodec {
         if (count < 2 || count > PatrolTravel.MAX_MEMBERS) throw new IOException("invalid patrol predecessor cohort");
         var members = new LinkedHashMap<SubjectId, PatrolFormationStep.Member>();
         for (int index = 0; index < count; index++) {
-            var actor = new SubjectId(FrontierWorldStateCodec.readString(in));
-            var member = new PatrolFormationStep.Member(new TraversalTopologyId(FrontierWorldStateCodec.readString(in)),
+            var actor = new SubjectId(FrontierValueCodec.readString(in));
+            var member = new PatrolFormationStep.Member(new TraversalTopologyId(FrontierValueCodec.readString(in)),
                     in.readLong(), in.readLong(), in.readInt(), in.readInt());
             if (members.putIfAbsent(actor, member) != null) throw new IOException("duplicate patrol predecessor member");
         }

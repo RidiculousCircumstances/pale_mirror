@@ -103,12 +103,12 @@ public final class ForestryOwnerCodec {
     }
     private static void right(DataOutputStream out, SiteUseState.Operation operation, SiteUseState.Area area) throws IOException {
         out.writeByte(operation.kind().wireTag()); out.writeUTF(operation.id().value()); out.writeUTF(area.id().value()); out.writeByte(area.kind().wireTag());
-        FrontierWorldStateCodec.writePosition(out, area.extent().min()); FrontierWorldStateCodec.writePosition(out, area.extent().max()); out.writeInt(area.knownBy().size());
+        FrontierValueCodec.writePosition(out, area.extent().min()); FrontierValueCodec.writePosition(out, area.extent().max()); out.writeInt(area.knownBy().size());
         for (var home : area.knownBy().stream().sorted().toList()) out.writeUTF(home.value());
     }
     private static SiteUseState.Operation operation(DataInputStream in) throws IOException { return new SiteUseState.Operation(SiteUseState.Kind.require(in.readUnsignedByte()), new SubjectId(in.readUTF())); }
     private static SiteUseState.Area area(DataInputStream in) throws IOException {
-        var id = new SubjectId(in.readUTF()); var kind = SiteUseState.Kind.require(in.readUnsignedByte()); var extent = new BlockVolume(FrontierWorldStateCodec.readPosition(in), FrontierWorldStateCodec.readPosition(in));
+        var id = new SubjectId(in.readUTF()); var kind = SiteUseState.Kind.require(in.readUnsignedByte()); var extent = new BlockVolume(FrontierValueCodec.readPosition(in), FrontierValueCodec.readPosition(in));
         var known = new HashSet<SubjectId>();
         for (int i = 0, count = count(in, io.farfrontier.palemirror.frontier.v3.model.SimulationCapacity.MAX_SETTLEMENTS); i < count; i++) if (!known.add(new SubjectId(in.readUTF()))) throw new IOException("duplicate forest knowledge");
         return new SiteUseState.Area(id, kind, extent, known);

@@ -54,7 +54,7 @@ public final class ExactEquipmentCodec {
         out.writeByte(switch(storage){case EquipmentContainerMove.Storage ignored->1;case EquipmentContainerMove.StationOutput ignored->2;});
         out.writeByte(storage.capacityAuthority()==EquipmentContainerMove.CapacityAuthority.KERNEL_PROVIDER?1:2);
         out.writeUTF(storage.container().id().value());ContainerRecordStateCodec.write(out,Map.of(storage.container().id(),storage.container()));
-        out.writeUTF(storage.surface().containerId().value());FrontierWorldStateCodec.writePosition(out,storage.surface().position());
+        out.writeUTF(storage.surface().containerId().value());FrontierValueCodec.writePosition(out,storage.surface().position());
         out.writeByte(storage.surface().status().wireTag());PhysicalReplicaCustodyPayloadCodecs.writeLease(out,storage.custody());
     }
     static EquipmentContainerMove.Source menuStorage(DataInputStream in) throws IOException {
@@ -68,7 +68,7 @@ public final class ExactEquipmentCodec {
         var id=new io.farfrontier.palemirror.frontier.v3.api.SubjectId(in.readUTF());var containers=ContainerRecordStateCodec.read(in);
         if(containers.size()!=1 || !containers.containsKey(id))throw new IOException("exact menu storage lost its declared container");
         var surfaceId=new io.farfrontier.palemirror.frontier.v3.api.SubjectId(in.readUTF());
-        var position=FrontierWorldStateCodec.readPosition(in);
+        var position=FrontierValueCodec.readPosition(in);
         var status=FrontierWireTags.require(io.farfrontier.palemirror.frontier.v3.model.ContainerSurfaceStatus.class,in.readUnsignedByte());
         var surface=new io.farfrontier.palemirror.frontier.v3.model.ContainerSurface(surfaceId,position,status);
         var lease=PhysicalReplicaCustodyPayloadCodecs.readLease(in);
@@ -235,7 +235,7 @@ public final class ExactEquipmentCodec {
                 out.writeLong(request.expectedRevision());ExactItemStateCodec.write(out,request.expectedItem());menuStorage(out,request.storage());
                 out.writeLong(request.storageIncarnation());out.writeBoolean(request.expectedReservation().isPresent());
                 if(request.expectedReservation().isPresent())change(out,request.expectedReservation().orElseThrow());
-                CombatWire.uuid(out,request.carrier());out.writeLong(request.carrierIncarnation());FrontierWorldStateCodec.writePosition(out,request.position());
+                CombatWire.uuid(out,request.carrier());out.writeLong(request.carrierIncarnation());FrontierValueCodec.writePosition(out,request.position());
                 providerRemoval(out,request.removal());
             }
             case EquipmentContainerMove.Observed observed -> {
@@ -472,7 +472,7 @@ public final class ExactEquipmentCodec {
                     if(!(change(in,depth+1) instanceof ExactEquipmentChange.Reserve value))throw new IOException("untyped storage drop claim");
                     reservation=Optional.of(value);
                 }
-                var carrier=CombatWire.uuid(in);long carrierEpoch=in.readLong();var position=FrontierWorldStateCodec.readPosition(in);
+                var carrier=CombatWire.uuid(in);long carrierEpoch=in.readLong();var position=FrontierValueCodec.readPosition(in);
                 var removal=providerRemoval(in);
                 yield new EquipmentContainerMove.DropPrepared(target,operation,revision,item,storage,incarnation,reservation,carrier,carrierEpoch,position,removal);
             }

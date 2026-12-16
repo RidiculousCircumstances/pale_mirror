@@ -14,7 +14,7 @@ final class MineralGeologyCodec {
         for (var deposit : geology.deposits().values().stream().sorted(Comparator.comparing(MineralDeposit::id)).toList()) {
             out.writeUTF(deposit.id().value()); out.writeLong(deposit.revision()); out.writeInt(deposit.sections().size());
             for (var section : deposit.sections()) {
-                FrontierWorldStateCodec.writePosition(out, section.volume().min()); FrontierWorldStateCodec.writePosition(out, section.volume().max());
+                FrontierValueCodec.writePosition(out, section.volume().min()); FrontierValueCodec.writePosition(out, section.volume().max());
                 ExtractionSiteStateCodec.writeBlock(out, section.material());
             }
         }
@@ -32,8 +32,8 @@ final class MineralGeologyCodec {
         for (int i = 0, n = count(in, MineralGeology.MAX_DEPOSITS); i < n; i++) {
             var id = new SubjectId(in.readUTF()); long revision = in.readLong(); var sections = new ArrayList<MineralDeposit.Section>();
             for (int j = 0, size = count(in, MineralDeposit.MAX_SECTIONS); j < size; j++)
-                sections.add(new MineralDeposit.Section(new BlockVolume(FrontierWorldStateCodec.readPosition(in),
-                        FrontierWorldStateCodec.readPosition(in)), ExtractionSiteStateCodec.readBlock(in)));
+                sections.add(new MineralDeposit.Section(new BlockVolume(FrontierValueCodec.readPosition(in),
+                        FrontierValueCodec.readPosition(in)), ExtractionSiteStateCodec.readBlock(in)));
             if (deposits.putIfAbsent(id, new MineralDeposit(id, revision, sections)) != null)
                 throw new IllegalArgumentException("duplicate mineral deposit");
         }

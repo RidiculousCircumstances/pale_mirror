@@ -28,7 +28,7 @@ public final class CultivationJobCodec {
         out.writeBoolean(job.work().isPresent()); if (job.work().isPresent()) work(out, job.work().orElseThrow());
         out.writeBoolean(job.stock().isPresent()); if (job.stock().isPresent()) ResourceStockCodec.change(out, job.stock().orElseThrow().request());
         out.writeBoolean(job.delivery().isPresent()); if (job.delivery().isPresent()) ResourceItemOrderCodec.write(out, job.delivery().orElseThrow());
-        FrontierWorldStateCodec.writePosition(out, job.returnTo().support()); out.writeBoolean(job.release().isPresent());
+        FrontierValueCodec.writePosition(out, job.returnTo().support()); out.writeBoolean(job.release().isPresent());
         if (job.release().isPresent()) ResidentAuthorityCodec.change(out, job.release().orElseThrow()); out.writeLong(job.changedAt());
     }
     static CultivationJob read(DataInputStream in) throws IOException {
@@ -41,7 +41,7 @@ public final class CultivationJobCodec {
         var stock = in.readBoolean() ? Optional.of(new CultivationJob.Stock(ResourceStockCodec.change(in, 0))) : Optional.<CultivationJob.Stock>empty();
         var delivery = Optional.<ActorContainerItemOrder>empty();
         if (in.readBoolean()) { if (!(ResourceItemOrderCodec.read(in) instanceof ActorContainerItemOrder order)) throw new IOException("farmer lost its personal delivery order"); delivery = Optional.of(order); }
-        var home = new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)); var release = Optional.<ResidentAuthorityChange.Release>empty();
+        var home = new SurfaceAnchor(FrontierValueCodec.readPosition(in)); var release = Optional.<ResidentAuthorityChange.Release>empty();
         if (in.readBoolean()) { if (!(ResidentAuthorityCodec.change(in) instanceof ResidentAuthorityChange.Release request)) throw new IOException("farmer lost its typed release"); release = Optional.of(request); }
         return new CultivationJob(admission, site, phase, claim, returning, tool, work, stock, delivery, home, release, in.readLong());
     }
@@ -56,8 +56,8 @@ public final class CultivationJobCodec {
     private static InventoryCustody.ContainerSlot slot(DataInputStream in) throws IOException { return new InventoryCustody.ContainerSlot(CombatWire.id(in), in.readInt()); }
     private static void work(DataOutputStream out, CultivationJob.CellWork work) throws IOException {
         CombatWire.uuid(out, work.intent()); var target = work.target(); CombatWire.id(out, target.siteId()); out.writeLong(target.layoutRevision()); out.writeLong(target.cellId().value()); out.writeLong(target.generation());
-        var cell = work.cell(); out.writeLong(cell.id().value()); FrontierWorldStateCodec.writePosition(out, cell.crop());
-        FrontierWorldStateCodec.writePosition(out, cell.soil().support()); FrontierWorldStateCodec.writePosition(out, cell.workstation().support());
+        var cell = work.cell(); out.writeLong(cell.id().value()); FrontierValueCodec.writePosition(out, cell.crop());
+        FrontierValueCodec.writePosition(out, cell.soil().support()); FrontierValueCodec.writePosition(out, cell.workstation().support());
         var before = work.before(); out.writeByte(ResourceFieldCycleStateCodec.soilTag(before.soil())); out.writeByte(ResourceFieldCycleStateCodec.cropTag(before.crop()));
         out.writeInt(before.growthStage()); out.writeBoolean(before.accounted()); out.writeBoolean(before.yielded()); out.writeBoolean(before.workAccessBlocked());
         out.writeUTF(work.outcome().name()); WorkStateCodec.writeProgress(out, Optional.of(work.progress()));
@@ -68,8 +68,8 @@ public final class CultivationJobCodec {
     }
     private static CultivationJob.CellWork work(DataInputStream in) throws IOException {
         var intent = CombatWire.uuid(in); var target = new ResourceFieldWorkTarget(CombatWire.id(in), in.readLong(), new ResourceFieldLayout.CellId(in.readLong()), in.readLong());
-        var cell = new ResourceFieldLayout.Cell(new ResourceFieldLayout.CellId(in.readLong()), FrontierWorldStateCodec.readPosition(in),
-                new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)), new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)));
+        var cell = new ResourceFieldLayout.Cell(new ResourceFieldLayout.CellId(in.readLong()), FrontierValueCodec.readPosition(in),
+                new SurfaceAnchor(FrontierValueCodec.readPosition(in)), new SurfaceAnchor(FrontierValueCodec.readPosition(in)));
         var before = new ResourceFieldCycle.CellState(ResourceFieldCycleStateCodec.soil(in.readUnsignedByte()), ResourceFieldCycleStateCodec.crop(in.readUnsignedByte()),
                 in.readInt(), in.readBoolean(), in.readBoolean(), in.readBoolean());
         var outcome = ResourceFieldCycle.WorkOutcome.valueOf(in.readUTF()); var progress = WorkStateCodec.readProgress(in).orElseThrow(() -> new IOException("farmer lost its labour clock"));

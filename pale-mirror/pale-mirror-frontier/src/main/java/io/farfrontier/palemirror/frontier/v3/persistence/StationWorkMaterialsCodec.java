@@ -4,7 +4,7 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.StationWorkMaterials;
 import java.io.*;
 import java.util.*;
-import static io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec.*;
+import static io.farfrontier.palemirror.frontier.v3.persistence.FrontierValueCodec.*;
 
 final class StationWorkMaterialsCodec {
     static void write(DataOutputStream out, StationWorkMaterials materials) throws IOException {

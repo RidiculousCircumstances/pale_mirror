@@ -75,7 +75,7 @@ final class ResourceStockNativeCodec {
                 var bytes = BODIES.encode(value.death()); out.writeInt(bytes.length); out.write(bytes);
                 CombatWire.uuid(out, value.fatalityTicket()); out.writeLong(value.fatalitySequence()); out.writeByte(value.portions().size());
                 for (var part : value.portions()) {
-                    out.writeInt(part.slot()); out.writeInt(part.quantity()); CombatWire.uuid(out, part.carrier()); out.writeLong(part.incarnation()); FrontierWorldStateCodec.writePosition(out, part.position());
+                    out.writeInt(part.slot()); out.writeInt(part.quantity()); CombatWire.uuid(out, part.carrier()); out.writeLong(part.incarnation()); FrontierValueCodec.writePosition(out, part.position());
                 }
             }
             case StationStockNative station -> StationStockCodec.hot(out, station);
@@ -83,7 +83,7 @@ final class ResourceStockNativeCodec {
                 source(out,value.expected(),value.binding(),value.sourceIncarnation());bindings(out,value.bindings());ExactEquipmentCodec.menuStorage(out,value.storage());
                 ExactEquipmentCodec.providerRemoval(out,value.removal());
                 out.writeInt(value.portions().size());for(var part:value.portions()) {
-                    out.writeInt(part.slot());out.writeInt(part.quantity());CombatWire.uuid(out,part.carrier());out.writeLong(part.incarnation());FrontierWorldStateCodec.writePosition(out,part.position());
+                    out.writeInt(part.slot());out.writeInt(part.quantity());CombatWire.uuid(out,part.carrier());out.writeLong(part.incarnation());FrontierValueCodec.writePosition(out,part.position());
                 }
             }
             case ResourceStockNativeEffect.CorpseDrop value -> {
@@ -142,7 +142,7 @@ final class ResourceStockNativeCodec {
                 if (count < 1 || count > 15 || fleet.assets().size() != 1 || !fleet.assets().containsKey(death.body().actorId())
                         || bindings.isEmpty() || !bindings.getFirst().equals(source.binding())) throw new IOException("attached fatality lost its declared finite inventory");
                 var portions = new ArrayList<ResourceStockNativeEffect.DropPortion>();
-                for (int i = 0; i < count; i++) portions.add(new ResourceStockNativeEffect.DropPortion(in.readInt(), in.readInt(), CombatWire.uuid(in), in.readLong(), FrontierWorldStateCodec.readPosition(in)));
+                for (int i = 0; i < count; i++) portions.add(new ResourceStockNativeEffect.DropPortion(in.readInt(), in.readInt(), CombatWire.uuid(in), in.readLong(), FrontierValueCodec.readPosition(in)));
                 yield new ResourceStockNativeEffect.AttachedCorpseDrop(source.account(), bindings, fleet.assets().get(death.body().actorId()), death, ticket, sequence, source.incarnation(), portions);
             }
             case 4 -> {
@@ -152,7 +152,7 @@ final class ResourceStockNativeCodec {
                 int size=in.readInt();
                 if(size<1 || size>256 || bindings.isEmpty() || !bindings.getFirst().equals(source.binding()))throw new IOException("native storage drop portion/preimage bound");
                 var portions=new ArrayList<ResourceStockNativeEffect.DropPortion>();
-                for(int i=0;i<size;i++)portions.add(new ResourceStockNativeEffect.DropPortion(in.readInt(),in.readInt(),CombatWire.uuid(in),in.readLong(),FrontierWorldStateCodec.readPosition(in)));
+                for(int i=0;i<size;i++)portions.add(new ResourceStockNativeEffect.DropPortion(in.readInt(),in.readInt(),CombatWire.uuid(in),in.readLong(),FrontierValueCodec.readPosition(in)));
                 yield new ResourceStockNativeEffect.ContainerDrop(source.account(),bindings,storage,source.incarnation(),portions,removal);
             }
             case 1 -> {
