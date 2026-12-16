@@ -17,11 +17,11 @@ accepted immutable genesis seam/transition constraints; no automatic re-review.
 
 ## Current state and next action
 
-SourceHEAD0e144cb82 clean (tests-only);product788f33965 delivered. Governance execution journal
+SourceHEAD27c2f07e1 clean (tests-only);product788f33965 delivered. Governance execution journal
  docs/analysis/test-cleanup-20261215/:stable5020methods.tsv, additional/specialized
 registries, fully-failing-progress.tsv, observed-failures.tsv, progress.tsv and
-causal reports. Frozen audits unchanged.72/103fully-failing classes disposed,
-31remain;3906baseline methodsPENDING. Full main suite NOT run.
+causal reports. Frozen audits unchanged.74/103fully-failing classes disposed,
+29remain;3872baseline methodsPENDING. Full main suite NOT run.
 
 Latest coherent T6 slice788f33965: native journals compose18current physical event
 types rather than410aggregate/process inventory. FrontierPayloadIO/existing value/
@@ -52,13 +52,24 @@ MERGEs3useful obligations into2current profile/nutrition checks;net-144testLOC.
 remainPENDING/FIX_PRODUCT_OPEN: normative bounded separate health condition has no
 current independent owner/integration (confirmed by reviewer); old global pathway
 is unreachable. Preserve obligation,do not restore HumanPopulation or claim fixed.
-Next: current native has zero fullstate/fullpayload registry consumers. Updated
+Latest916751210/27c2f07e1 dining geometry/meal-key consolidation31PASS32s,4old
+methods removed/3current checks,net-105testLOC. Shared-chair meal scenario restored
+after normative contract review: current meal SeatUse integration absent; retain
+PENDING/FIX_PRODUCT_OPEN rather than delete unique obligation. Concurrent multi-
+diner completion also still open.819dd725e HumanRoleAssignment5oldcases removed,
+3obligationsMERGEdinto1current staffing/profile snapshot case;23PASS33s,net-136LOC.
+See person-and-dining-owner-cut.md. No product changes/deployment due.
+Next: six EvasionReviewAdviceTest scenarios mapped by reviewer. Move positive
+addressed route-wake progress into actual FrontierV3OwnedBehaviourPlanning check;
+add fresh threat/scope/expiry guards to existing ResidentBehaviourLifecycleTest,
+then retire old aggregate group. Adviser currently reading meal/seat contract gap.
+Current native has zero fullstate/fullpayload registry consumers. Updated
 Codebase Memory788f33965 confirms FrontierWorldStateCodec main roots only own
 codec/validation; runtime/configuration now testFixtures. Examine remaining
 aggregate process/model roots and old test obligations; delete proven orphans,
 preserve/minimize useful code with actual independent owner consumers. Continue
-31T4classes/T5/T8/T9 and finalmainrun/metrics. No completion claim. Last substantive
-report03:36UTC;nearest milestone next coherent old-model cleanup;full ETA unknown
+29T4classes/T5/T8/T9 and finalmainrun/metrics. No completion claim. Last substantive
+report03:45UTC;nearest milestone next coherent old-model cleanup;full ETA unknown
 until remaining dependency/semantic inventory resolved. No running processes.
 
 ## Earlier evidence and open leads
