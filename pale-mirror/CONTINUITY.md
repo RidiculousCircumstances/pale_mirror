@@ -55,7 +55,7 @@ Source series and detailed proof in journal:
 
 ## Latest live correction
 
-Source HEAD2627c8672 clean; game code remains delivered5ff30f1fb. Current road purchase could retain escrow/seller/stock
+Source HEAD17bf5fc30 clean and delivered. Current road purchase could retain escrow/seller/stock
 forever after its exact supplier contact/proposal was rejected before arrival.
 Borrow itself requires arrival; native refusal was only propagated inside accepted
 Borrow preparation. Adapter now reports current rejected TAKE contact independently
@@ -76,6 +76,14 @@ net−246test LOC. paid-replenishment-retirement.md maps all6;47/103classes comp
 Initial source-load fixture admission1 correctly rejected after prior mutations;
 fixed to actual state.revision()+1. No production change/new delivery needed.
 
+17bf5fc30 fixes second live transport bug found in next supply review: distinct
+home staging + completed Carried road purchase crashed native port lookup before
+route try/catch. TransportJob.cargoAt keeps pickup/Stored receipt discriminated;
+completed purchase retained. Existing billable-return test extended,RED exact
+Carried receiving exception→28PASS/0SKIP30s;releasePASS16s. return-cargo-port.md.
+Ancillary startup players diagnostic race (host exists before namespace stamp)
+observed pre-registration,queuedT9;do not claim no warnings. No fix yet.
+
 ## Runtime and delivery
 
 Pack HEAD6e03932: ordinary packwiz refresh fixes stale index after prior380901a
@@ -83,26 +91,26 @@ clean-resume guard;183files validate. Pack tracked clean, .f0v-baseline untracke
 preserved. Governance unrelated protocol/material-flow WIP/frozen packages preserved.
 Source and pack histories separate; no push/remote changes.
 
-Delivered5ff30f1fb through pack preflight/publish/shared installer/normal hook.
-MainSHA256865380081c8ef5b1a33d47f7b2b4f20c3aadc117ba023154d4453a5ef438a83a;
+Delivered17bf5fc30 through pack preflight/publish/shared installer/normal hook.
+MainSHA256500fb5afd8b6a74c5472b7c47993327a7bb6957eed829ffccb70de846afedae2;
 VisualsSHA256a25a3787e509c5b3e33ec65ff28dc88cab33d68e6829e426fb33a28b3567211f.
-SourceTree02dbc35ef2e9edbfb071ed98e06234f620e1c48c.23recursiveJARs0/852actualGit
-retired types; unchanged verified native. Proof t6-paid-contact-artifact-proof.json.
+SourceTree8c2fe39ee5363c4db07e2cefdffa1828d72f7946.23recursiveJARs0/852actualGit
+retired types; unchanged verified native. Proof t6-return-cargo-port-artifact-proof.json.
 Runtime /home/rd/far-frontier-server,far-frontier-v3-live.service,world
 natural-causal-handoff-seed140-20261214; DBpm_main_causal_handoff_20261214; container
 pm-persistent-owner-combined-20261112;namespace3b6f6706-4880-47a0-be14-44ab30f5b3d1.
-Start1797378210;actualJava988616/Temurin22/CWD verified; process
-76d9b488-f7ce-4549-b215-141e39e9bdd2. REGISTERED330/330residents12/12security,
-0failures/conflicts,inspecttick5459/nativeBodies0. Deploy verifierPASS.
-Native RCON stop saved all dimensions; checkpoint5658/surveys3/overlays0,
+Start1797379819;actualJava1124356/Temurin22/CWD verified; process
+7e425d12-94e0-4148-a2a5-6d4bc9bc8898. REGISTERED330/330residents12/12security,
+0failures/conflicts,inspecttick6310/nativeBodies0. Deploy verifierPASS.
+Native RCON stop saved all dimensions; checkpoint6414/surveys5/overlays0,
 quiescedpending0; unitinactive/PID0. New clean receipt binds new artifact. Proofs
- t6-paid-contact-process.json/runtime-status.json/stop.log/clean-stop-proof.json.
+ t6-return-cargo-port-process.json/runtime-status.json/stop.log/clean-stop-proof.json.
 No HOT blocked-caravan acceptance claim.
 
 Earlier incident: main prematurely stopped first88905start before registration.
 Next old before-start --resume-clean silently restored archive stop-1797240366-
 70600550 (journal operation restore PASS), losing93106-state continuity. Current
-pair descended from that older archive, then clean3944→5658 resume above. Do not
+pair descended from that older archive, then clean3944→5658→6414 resumes above. Do not
 claim93106preserved. Pack380901a now refuses missing clean receipt BEFORE restore;
 6checkpoint tests prove no restore dispatch. No further restore/data deletion.
 
@@ -125,7 +133,7 @@ cut preserving actual current genesis, checksum and progressed-state refusal;
 do not blindly delete registrations/change formats/reset world. Existing terrain,
 layout,initial-field and forest codecs are leads. No implementation yet.
 
-CodebaseMemory refreshed5ff30f1fb before later test-only2627;partial,
+CodebaseMemory last refreshed5ff30f1fb;now source17bf means refresh before relevant new graph use;partial,
 indexed1797378435;7partial nonJava/0unusable. Log context-5ff30f1fb.log. Serena JDT
 partial; no safe-delete by absent references. No live test/index/runtime handles.
 Java22 /home/rd/.gradle/jdks/eclipse_adoptium-22-amd64-linux.2;singleworker2Gdaemon/
@@ -134,6 +142,6 @@ unavailable); reused nativeSHA256c3b8d3d1bde78133bdd7d05a80cd06c626f82ecaaa004df
 Detached build property frontierV3GrayboxDisabledModsCatalog points to pack config.
 Task PGpm_test_cleanup_20261216 schema-only/fresh UUIDs; ignored0600owner-journal-
 disposable.conf via PM_OWNER_JOURNAL_TEST_CONFIG; no world rows copied/reset.
-Last78GiBfree,leave64GiB/rawproofcap64GiB. Last substantive report~23:44UTC; nearest
+Last78GiBfree,leave64GiB/rawproofcap64GiB. Last substantive report~00:11UTC; nearest
 milestone remaining transport-supply obligation closure; full ETA unknown until remaining
 legacy chains/T6seam mapped. Continue autonomously; full goal not complete.
