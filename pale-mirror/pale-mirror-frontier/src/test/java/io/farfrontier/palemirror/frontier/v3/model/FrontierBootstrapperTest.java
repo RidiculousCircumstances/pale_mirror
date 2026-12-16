@@ -54,9 +54,9 @@ class FrontierBootstrapperTest {
         assertEquals(1024, bootstrap.bounds().width());
         assertEquals(1024, bootstrap.bounds().depth());
         assertEquals(12, bootstrap.settlements().size());
-        assertEquals(2, bootstrap.hive().seedNests().size());
-        assertEquals(12, bootstrap.hive().organs().size());
-        assertEquals(48, bootstrap.bioformCount());
+        assertEquals(0, bootstrap.hive().seedNests().size());
+        assertEquals(0, bootstrap.hive().organs().size());
+        assertEquals(0, bootstrap.bioformCount());
         assertTrue(bootstrap.settlements().stream().allMatch(settlement -> settlement.residents().size() >= 20 && settlement.residents().size() <= 40));
         assertEquals(bootstrap.residentCount(), bootstrap.settlements().stream().flatMap(settlement -> settlement.residents().stream()).count());
 

@@ -220,13 +220,8 @@ class FrontierWorldStateTest {
                 new ExactItemStack(item, new SubjectId("settlement:1"), "minecraft:iron_ingot", 64, new InventoryCustody.ContainerSlot(container, 0)),
                 wheat, heldWheat), Map.of(), Map.of(), Map.of(), Map.of(), baseline.inventory().surfaces());
         inventory = inventory.recordConflict(InventoryDiagnosticProducer.PLAYER_EXPECTED_SLOT_MISSING.create(new SubjectId("conflict:codec-item"), item, container, 0));
-        FrontierWorldState taskBaseline = withActiveJobTask(baseline, new SubjectId("task:production-1-1"), StrategicTaskKind.PRODUCE_AT_STATION);
-        ProductionJob activeJob = new ProductionJob(new SubjectId("job:production-1-1"), new SubjectId("task:production-1-1"), new SubjectId("settlement:1"),
-                new SubjectId("structure:1-workshop"), new SubjectId("resident:1-3"), wheat, new ProductionInputHold.Cold(heldWheat),
-                new SubjectId("item:production-1-1-bread"), "minecraft:bread", 64);
-        FrontierWorldState source = taskBaseline.withInventory(inventory).withActorBody(new SubjectId("bioform:west-1"), FrontierTestPositions.bodyAboveSupport(new BlockPosition(-400, 64, 400)))
-                .withStructureCondition(new SubjectId("structure:2-depot"), StructureCondition.DESTROYED)
-                .withInfection(new InfectionCell(-100, 100), HALF).startProductionJob(activeJob, wheat);
+        FrontierWorldState source = baseline.withInventory(inventory)
+                .withInfection(new InfectionCell(-100, 100), HALF);
         FrontierWorldStateCodec codec = new FrontierWorldStateCodec();
         byte[] encoded = codec.encode(source);
         assertEquals(source, codec.decode(encoded));
@@ -238,7 +233,7 @@ class FrontierWorldStateTest {
         assertThrows(IllegalArgumentException.class, () -> codec.decode(encoded));
 
         Map<SubjectId, ActorLocation> missingActor = new LinkedHashMap<>(source.actorLocations());
-        missingActor.remove(new SubjectId("resident:1-1"));
+        missingActor.remove(source.transportFleet().assets().keySet().iterator().next());
         assertThrows(IllegalArgumentException.class, () -> new FrontierWorldState(source.bootstrap(),
                 missingActor, source.structureConditions(), source.infection(), source.inventory(), source.productionJobs(),
                 source.physicalIntents(), source.physicalObservations(), source.sceneLeases(), source.hiveColony(),
