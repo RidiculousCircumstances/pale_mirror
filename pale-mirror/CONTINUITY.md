@@ -26,7 +26,7 @@ specialized-methods.tsv,fully-failing-progress.tsv,observed-failures.tsv retain
 actual dispositions/evidence. Baseline995test files/147933LOC/5020unique methods;
 1596checked717PASS879FAIL,3424unrun;1641executions included30inherited repeats.
 Specialized337:307mainGameTest+30pilot;207retired/130reviewpending.
-Current48/103fully-failing classes disposition complete, not whole-suite green.
+Current55/103fully-failing classes disposition complete, not whole-suite green.
 
 Source series and detailed proof in journal:
 - a6aee60a7 T1 removes30inherited executions, preserves55unique bodies, exact cargo.
@@ -55,7 +55,7 @@ Source series and detailed proof in journal:
 
 ## Latest live correction
 
-Source HEADa0682e9e2 clean; game code remains delivered17bf5fc30. Current road purchase could retain escrow/seller/stock
+Source HEAD51a173e4f clean; game code remains delivered17bf5fc30. Current road purchase could retain escrow/seller/stock
 forever after its exact supplier contact/proposal was rejected before arrival.
 Borrow itself requires arrival; native refusal was only propagated inside accepted
 Borrow preparation. Adapter now reports current rejected TAKE contact independently
@@ -178,3 +178,13 @@ ledgers, distinct fairness/wake/lease/capacity obligations.19PASS0SKIP19s
 CodebaseMemory refreshed6eeb7f853 at00:51UTC then subsequent test-only deletion
 made metadata stale;7partialnonJava/0unusable. Budget graph hits source-confirmed;
 refresh only before next relevant cross-component query. No live tool handles.
+
+188b26642 retires5annual aggregate simulator methods/303lines+exclusive26line
+task/options/tag;compilePASS946ms. No current annual autonomy claim.
+51a173e4f closes7small fully-failing classes:MOVE1/MERGE2/DELETE4,7oldmethods,
+6files/net−374test LOC,2new actual ownership/food isolation tests.
+152PASS0SKIP44s including production/mining/stock/trade/architecture.55/103complete.
+ShipmentDeathEffectsTest retains helper used byGoodsTradeTest;not whole file gone.
+Adviser now checks quarry fixture/profile/scenario runtime reachability(read-only).
+Last substantive report01:02UTC;nearest milestone quarry dependency closure;
+whole ETA still unknown until remaining legacy chains/genesis codec seam mapped.
