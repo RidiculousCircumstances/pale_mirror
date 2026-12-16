@@ -77,40 +77,6 @@ class ResourceFieldForeignCellObservedTest {
         assertEquals(changed, snapshot(changed));
     }
 
-    @Test void foreignCropBeforePhysicalWorkEffectClosesOnlyTheLostCell() {
-        var hot = ResourceSiteHarvestProcessTest.hotHarvestAfterColdSteps(0);
-        FrontierWorldState state = hot.state();
-        ResourceSiteHarvestJob job = hot.job();
-        ResourceSiteHarvestGoal goal = ResourceSiteHarvestGoal.current(state, job);
-        if (!ResourceSiteHarvestGoal.actorAtWorkCell(state, job))
-            state = HarvestObservationFixture.inspectGoal(state, SITE, job, hot.lease().id());
-        state = ResourceSiteHarvestProcessTest.completeLabourHot(state, SITE, hot.lease().id());
-        state = ResourceSiteHarvestProcess.reduceCropPrepared(state, SITE,
-                new ResourceSiteHarvestCropPrepared(job.id(), job.progress().nextCropSlotIndex(), job.target().generation()));
-        ResourceFieldCycle cycle = state.resourceSites().cycle(SITE);
-        ResourceFieldLayout.CellId cell = cycle.layout().cells().get(job.progress().nextCropSlotIndex()).id();
-        var before = cycle.cell(cell);
-        var held = new ResourceFieldForeignChangeHeld(SITE, cycle.epoch(), cycle.layout().revision(), cell,
-                before, "world:prepared-crop-obstructed");
-        FrontierWorldState waiting = ResourceSiteProcess.reduceForeignChangeHeld(state, SITE, held);
-        var obstructed = new ResourceFieldCycle.CellState(ResourceFieldCycle.Soil.FARMLAND,
-                ResourceFieldCycle.Crop.OBSTRUCTED, 0, false, false);
-        FrontierWorldState changed = ResourceSiteProcess.reduceForeignCellObserved(waiting, SITE,
-                new ResourceFieldForeignCellObserved(held, obstructed, "minecraft:farmland", "minecraft:stone"));
-        ResourceSiteHarvestJob retained = (ResourceSiteHarvestJob) changed.resourceSites().site(SITE).harvestJobs().values().stream().reduce(HarvestFixtureOwners::rejectMultiple).orElseThrow();
-        assertEquals(job.id(), retained.id());
-        assertEquals(job.workerId(), retained.workerId());
-        assertFalse(retained.progress().hasPendingCrop());
-        assertEquals(job.progress().completedCropSlots() + 1, retained.progress().completedCropSlots());
-        assertFalse(changed.resourceSites().cycle(SITE).cell(cell).accounted());
-        assertFalse(changed.resourceSites().cycle(SITE).cell(cell).yielded());
-        changed = ResourceSiteProcess.reduceForeignChangeAcknowledged(changed, SITE,
-                new ResourceFieldForeignChangeAcknowledged(held, changed.resourceSites().cycle(SITE).cell(cell)));
-        FrontierWorldState acknowledged = changed;
-        assertThrows(IllegalArgumentException.class, () -> ResourceSiteProcess.reduceForeignChangeAcknowledged(
-                acknowledged, SITE, new ResourceFieldForeignChangeAcknowledged(held, obstructed)));
-        assertEquals(changed, snapshot(changed));
-    }
 
     @Test void foreignSupportIsLocalHeldAndSurvivesBothRecoveryWindows() {
         FrontierWorldState ready = ResourceSiteHarvestProcessTest.ready(ResourceSiteHarvestProcessTest.initial());

@@ -76,7 +76,7 @@ class ReferenceContainerCustodyTest {
     void onlyTheReferenceDepotAndNestStoreCanGrantOneCurrentExactLease() {
         FrontierWorldState baseline = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:reference-custody"), 91L));
         SubjectId depot = FrontierWorldState.depotId(new SubjectId("settlement:1"));
-        SubjectId store = baseline.bootstrap().hive().organs().stream().flatMap(organ -> organ.containerId().stream()).findFirst().orElseThrow();
+        SubjectId store = FrontierWorldState.depotId(new SubjectId("settlement:2"));
         assertTrue(ReferenceContainerCustody.isReferenceContainer(baseline, depot));
         assertTrue(ReferenceContainerCustody.isReferenceContainer(baseline, store));
         assertFalse(ReferenceContainerCustody.isReferenceContainer(baseline, FrontierRouteNetwork.MAINTENANCE_CONTAINER));
@@ -90,7 +90,7 @@ class ReferenceContainerCustodyTest {
                         1L, 7L, 2L, PhysicalCustodyLeaseStatus.ACQUIRED, null));
         FrontierWorldState held = baseline.withChanges(FrontierWorldStateUpdate.begin().replicaCustody(custody));
         assertTrue(ReferenceContainerCustody.hasLiveCustody(held, depot));
-        assertFalse(ReferenceContainerCustody.hasLiveCustody(held, store), "one depot lease cannot grant the hive store authority");
+        assertFalse(ReferenceContainerCustody.hasLiveCustody(held, store), "one depot lease cannot grant another depot authority");
         assertTrue(ReferenceContainerCustody.hasOperationalCustody(held, depot));
         var draining = held.withChanges(FrontierWorldStateUpdate.begin().replicaCustody(
                 custody.checkpoint(ReferenceContainerCustody.scopeId(depot), 1L, 7L, 2L)));

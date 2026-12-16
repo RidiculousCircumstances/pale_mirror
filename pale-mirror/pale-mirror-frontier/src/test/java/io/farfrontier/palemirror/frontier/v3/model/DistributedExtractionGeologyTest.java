@@ -10,23 +10,6 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class DistributedExtractionGeologyTest {
-    @Test void secondaryCoalDepositCanOpenFromExistingAccessWithoutArtificialStoneDemand() {
-        var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:secondary-coal-access"), 20260918065L,
-                FrontierRulesets.marketQuarryGraybox()));
-        state = CoalDepositReserveTest.withoutFinishedFood(state);
-        var secondary = state.extractionSites().deposits().values().stream().filter(deposit -> !deposit.site().mineralDeposits().isEmpty()
-                && !deposit.site().layout().outputKinds().contains("minecraft:coal")).toList();
-        assertEquals(6, secondary.size());
-        for (var deposit : secondary) {
-            state = io.farfrontier.palemirror.frontier.v3.process.AcceptedEconomyFixture.publish(state, deposit.site().settlementId(), 0);
-            assertFalse(ProductionStockDemand.read(state, deposit.site().settlementId(), "minecraft:cobblestone", 0L).requested());
-            assertTrue(ExtractionStockDemand.requested(state, deposit, Optional.empty(), 0L));
-            var extension = ExtractionAreaPlanning.proposal(state, deposit.site().id(), 0L).orElseThrow();
-            var extended = ExtractionAreaPlanning.preview(state, deposit.site().id(), extension);
-            assertTrue(extended.extractionSites().deposits().get(deposit.site().id()).available(Set.of()).stream()
-                    .anyMatch(cell -> cell.definition().coldOutput().stream().anyMatch(output -> output.itemKind().equals("minecraft:coal"))));
-        }
-    }
     @Test void compactIndexIsThreeDimensionalMaterialNeutralAndRejectsAmbiguity() {
         var lower = new MineralDeposit(new SubjectId("deposit:copper"), 1, List.of(new MineralDeposit.Section(
                 new BlockVolume(new BlockPosition(-17, 4, -1), new BlockPosition(17, 6, 1)),

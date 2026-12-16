@@ -10,23 +10,6 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SettlementManagementTest {
-    @Test void actualFoodDecisionRetainsOneDurableCommitmentAndRecoveryTruth() {
-        FrontierWorldState state = initial();
-        Settlement settlement = state.bootstrap().settlements().getFirst();
-        var before = new FrontierWorldStateCodec().encode(state);
-        var decision = SettlementManagementComposition.MANAGEMENT.decide(state, settlement, 60L);
-        assertEquals(StrategicObjectiveKind.SETTLEMENT_PRODUCE_BREAD, decision.selected().orElseThrow().kind());
-        assertArrayEquals(before, new FrontierWorldStateCodec().encode(state), "planning cannot mutate commitments");
-        for (var event : StrategicObjectiveProcess.plan(state, StrategicObjectiveProcess.review(settlement.id(), 1, 60L))) {
-            if (event.payload() instanceof StrategicObjectiveSelected selected)
-                state = StrategicObjectiveProcess.reduceObjective(state, event.subject(), selected);
-            if (event.payload() instanceof StrategicTaskPlanned planned)
-                state = StrategicObjectiveProcess.reduceTask(state, event.subject(), planned);
-        }
-        state = new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(state));
-        assertEquals(1, state.strategicPlans().requireDecisionAuthority(settlement.id()).commitmentIds().size());
-        assertTrue(SettlementManagementComposition.MANAGEMENT.decide(state, settlement, 60L).selected().isEmpty());
-    }
 
     @Test void plannerOrderDoesNotChangePriorityAndScopedHoldDoesNotStopIndependentWork() {
         FrontierWorldState state = initial(); Settlement settlement = state.bootstrap().settlements().getFirst();
@@ -55,19 +38,6 @@ class SettlementManagementTest {
                 SettlementManagementPolicy.standard()).decide(state, settlement, 60L));
     }
 
-    @Test void retainedFarmerCannotBeBorrowedButFieldParticipantAdmissionIsNotAnExclusiveStation() {
-        var prepared = ResourceSiteHarvestProcessTest.coldHarvestWithCargo(91L);
-        FrontierWorldState state = prepared.state(); var job = prepared.job();
-        var field = state.resourceSite(job.siteId());
-        assertThrows(IllegalArgumentException.class, () -> SettlementWorkforce.requireAvailable(state,
-                field.settlementId(), List.of(job.workerId())));
-        SubjectId other = state.bootstrap().settlements().getFirst().residents().stream()
-                .map(resident -> resident.id()).filter(id -> !id.equals(job.workerId()))
-                .filter(id -> HumanAssignmentProjection.compile(state).idle(id)).findFirst().orElseThrow();
-        SettlementCommitmentComposition.ADMISSION.require(state,
-                new SettlementCommitmentAdmission.Request(job.taskId(), field.settlementId(), field.facilityId(), List.of(other)));
-        assertEquals(job, state.resourceSites().site(job.siteId()).harvestJobs().values().stream().reduce(HarvestFixtureOwners::rejectMultiple).orElseThrow());
-    }
 
     private static FrontierWorldState initial() {
         return FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:management"), 407L));

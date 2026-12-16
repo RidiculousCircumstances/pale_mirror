@@ -21,7 +21,7 @@ class WorldGenesisSpecTest {
         assertThrows(NullPointerException.class,()->new WorldGenesisSpec(null,WorldGenesisSpec.Worksites.ECONOMIC_DEVELOPMENT,HIVES,Optional.of(PREPARATION)));
     }
     @Test void invalidBoundsAndMissingDuplicateOrVerticalAnchorsDoNotBecomeGenerationAuthority() {
-        assertThrows(IllegalArgumentException.class,()->new WorldGenesisSpec.NaturalPreparation(140L,192,48,32,4097,8));
+        assertThrows(IllegalArgumentException.class,()->new WorldGenesisSpec.NaturalPreparation(140L,192,48,32,SurveyedTerrain.MAX_TILES + 1,8));
         assertThrows(IllegalArgumentException.class,()->new WorldGenesisSpec(WorldGenesisSpec.Provider.NATURAL_NOISE,
                 WorldGenesisSpec.Worksites.ECONOMIC_DEVELOPMENT,List.of(HIVES.getFirst(),HIVES.getFirst()),Optional.of(PREPARATION)));
         assertThrows(IllegalArgumentException.class,()->new WorldGenesisSpec(WorldGenesisSpec.Provider.NATURAL_NOISE,

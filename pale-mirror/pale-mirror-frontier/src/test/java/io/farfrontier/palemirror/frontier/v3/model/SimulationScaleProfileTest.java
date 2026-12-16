@@ -13,7 +13,8 @@ class SimulationScaleProfileTest {
         assertTrue(bootstrap.residentCount() >= 2_000 && bootstrap.residentCount() <= 4_000);
         assertEquals(100, bootstrap.settlements().stream().map(Settlement::displayName).distinct().count());
         var population = HumanPopulation.bootstrap(bootstrap);
-        assertEquals(bootstrap.residentCount(), population.residents().size());
+        assertEquals(bootstrap.residentCount(), bootstrap.independentlyOwnedResidents().size());
+        assertTrue(population.residents().isEmpty(), "mutable residents belong to independent owners");
         var roads = FrontierRouteNetwork.surfaceCells(bootstrap);
         assertTrue(roads.size() < 100_000, "local content must not pre-expand distant paths into millions of road blocks");
         for (var settlement : bootstrap.settlements()) {
@@ -30,7 +31,8 @@ class SimulationScaleProfileTest {
         var bootstrap = FrontierBootstrapper.create(new WorldId("frontier:scale-state"), 126L, rules);
         var state = FrontierWorldState.initial(bootstrap);
         assertEquals(100, state.bootstrap().settlements().size());
-        assertEquals(bootstrap.residentCount(), state.humanPopulation().residents().size());
+        assertEquals(bootstrap.residentCount(), state.bootstrap().independentlyOwnedResidents().size());
+        assertTrue(state.humanPopulation().residents().isEmpty(), "world recovery cannot manufacture resident owner state");
         assertTrue(state.extractionSites().deposits().size() > 64, "the former registry bound cannot serve this content");
         assertEquals(100, state.companies().goodsTrade().participants().participants().size());
         var codec = new io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec();
@@ -62,7 +64,8 @@ class SimulationScaleProfileTest {
         assertTrue(positions.stream().anyMatch(p -> p.z() > 19_000));
         var state = FrontierWorldState.initial(bootstrap);
         assertEquals(50, state.companies().goodsTrade().participants().participants().size());
-        assertEquals(bootstrap.residentCount(), state.humanPopulation().residents().size());
+        assertEquals(bootstrap.residentCount(), state.bootstrap().independentlyOwnedResidents().size());
+        assertTrue(state.humanPopulation().residents().isEmpty(), "world recovery cannot manufacture resident owner state");
         var codec = new io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec();
         assertEquals(state, codec.decode(codec.encode(state)));
     }

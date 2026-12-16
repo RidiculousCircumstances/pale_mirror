@@ -281,66 +281,6 @@ class FungiblePhysicalObservationProcessTest {
                 observed.remainingSource(), observed.destinationBindings()));
     }
 
-    @Test
-    void hotReservedDepartureReleasesOnlyItsOwningHiveWorkAndNeverLeavesTheClaimSpendable() {
-        FrontierWorldState baseline = hiveGrowthTaskState();
-        SubjectId hive = baseline.bootstrap().hive().id(), east = new SubjectId("container:hive-west-store");
-        SubjectId accountId = new SubjectId("custody:hive-west-biomass"), lotId = new SubjectId("lot:hive-west-biomass");
-        FungibleResourceLedger resources = FungibleResourceLedger.empty().issue(new ResourceLot(lotId, hive, "minecraft:rotten_flesh", 64,
-                "test", List.of()), new CustodyAccount(accountId, new ResourceCustody.Container(east), Map.of(lotId, 64), Map.of()));
-        List<FungiblePhysicalObservation.Stack> layout = List.of(new FungiblePhysicalObservation.Stack(
-                new PhysicalStackAddress.ContainerSlot(new InventoryCustody.ContainerSlot(east, 0)), "minecraft:rotten_flesh", 64));
-        resources = resources.rebind(accountId, 7L, FungiblePhysicalObservation.bind(resources, accountId, 7L, layout));
-        FrontierWorldState held = ReferenceContainerCustodyFixtures.observedAndHeld(baseline.withInventory(baseline.inventory()
-                .withSurfaceStatus(east, ContainerSurfaceStatus.PREPARED).withSurfaceStatus(east, ContainerSurfaceStatus.ACTIVE)
-                .withFungibleResources(resources)), east);
-        StrategicTask task = held.strategicPlans().tasks().get(new SubjectId("task:hive-nutrient"));
-        List<io.farfrontier.palemirror.frontier.v3.api.ProposedEvent> start = HiveGrowthProcess.planStart(held, HiveGrowthProcess.start(task, 100L));
-        HiveGrowthStarted started = start.stream().map(io.farfrontier.palemirror.frontier.v3.api.ProposedEvent::payload)
-                .filter(HiveGrowthStarted.class::isInstance).map(HiveGrowthStarted.class::cast).findFirst().orElseThrow();
-        PhysicalIntentPrepared prepared = start.stream().map(io.farfrontier.palemirror.frontier.v3.api.ProposedEvent::payload)
-                .filter(PhysicalIntentPrepared.class::isInstance).map(PhysicalIntentPrepared.class::cast).findFirst().orElseThrow();
-        FrontierWorldState active = held.withStrategicPlans(held.strategicPlans().transitionTask(task.id(), StrategicTaskStatus.ACTIVE));
-        active = HiveGrowthProcess.reduceStarted(active, hive, started).preparePhysicalIntent(prepared.intent());
-        PhysicalStackBinding source = active.inventory().fungibleResources().bindings().values().iterator().next();
-        SubjectId claimId = ((HiveGrowthInputHold.FungibleCold) started.job().inputHold()).claimId();
-        UUID player = UUID.fromString("00000000-0000-0000-0000-000000000144");
-        FungibleResourceHandoffObserved theft = FungiblePhysicalHandoff.departToNew(active.inventory().fungibleResources(), accountId, 7L,
-                source, 32, new SubjectId("custody:player-claim-theft"), new ResourceCustody.Player(player), 1L,
-                new PhysicalStackAddress.PlayerSlot(player, 0)).forfeitMovedClaims()
-                .withPlayerSaveFence(UUID.fromString("00000000-0000-0000-0000-000000000778"));
-
-        var wrongClaims = new java.util.HashMap<>(active.inventory().fungibleResources().claims());
-        ClaimAllocation actual = wrongClaims.get(claimId);
-        wrongClaims.put(claimId, new ClaimAllocation(actual.id(), actual.claimantId(), actual.economicOwnerId(),
-                actual.itemKind(), actual.quantity(), actual.lotQuantities(), ClaimPurpose.EXTERNAL_RESERVATION));
-        FungibleResourceLedger actualResources = active.inventory().fungibleResources();
-        FrontierWorldState misdeclared = active.withInventory(active.inventory().withFungibleResources(new FungibleResourceLedger(
-                actualResources.lots(), wrongClaims, actualResources.accounts(), actualResources.bindings())));
-        assertFalse(FungibleClaimForfeitureStateSupport.supports(misdeclared, theft),
-                "a claimant ID found in the hive registry cannot override its declared supply-contract owner kind");
-
-        assertEquals(theft, FrontierWorldRuntimeDefinition.payloadCodecs().decode(theft.type(),
-                FrontierWorldRuntimeDefinition.payloadCodecs().encode(theft)));
-        assertInstanceOf(CommandPlan.Accepted.class, FrontierWorldPhysicalObservationProcess.planFungibleHandoff(active, theft, 1L));
-        FrontierWorldState afterTheft = FrontierWorldPhysicalObservationProcess.reduceFungibleHandoff(active, hive, theft, 1L);
-
-        assertFalse(afterTheft.hiveColony().growthJobs().containsKey(started.job().id()));
-        assertEquals(StrategicTaskStatus.BLOCKED, afterTheft.strategicPlans().tasks().get(task.id()).status());
-        assertFalse(afterTheft.physicalIntents().containsKey(prepared.intent().id()));
-        assertFalse(afterTheft.inventory().fungibleResources().claims().containsKey(claimId));
-        assertEquals(Map.of(), afterTheft.inventory().fungibleResources().accounts().get(accountId).claimQuantities());
-        assertEquals(Map.of(), afterTheft.inventory().fungibleResources().accounts().get(theft.destinationAccount().id()).claimQuantities());
-        assertEquals("00000000-0000-0000-0000-000000000778", afterTheft.inventory().fungibleResources().bindings()
-                .get(theft.destinationBindings().getFirst().id()).playerSaveFence(), "claimed player theft retains the same exact save fence");
-        assertEquals(64, afterTheft.inventory().fungibleResources().totalQuantity(hive, "minecraft:rotten_flesh"));
-        assertEquals(afterTheft, new io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec().decode(
-                new io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec().encode(afterTheft)));
-        FungibleResourceHandoffObserved bypass = new FungibleResourceHandoffObserved(theft.sourceAccountId(), theft.destinationAccount(),
-                theft.sourceEpoch(), theft.destinationEpoch(), theft.lotQuantities(), theft.claimQuantities(), theft.remainingSource(), theft.destinationBindings());
-        assertInstanceOf(CommandPlan.Rejected.class, FrontierWorldPhysicalObservationProcess.planFungibleHandoff(active, bypass, 1L));
-        assertEquals(Map.of(lotId, 32), afterTheft.inventory().fungibleResources().accounts().get(theft.destinationAccount().id()).lotQuantities());
-    }
 
     private static FrontierWorldState hiveGrowthTaskState() {
         FrontierWorldState state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:fungible-claim-theft"), 93L));

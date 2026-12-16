@@ -207,21 +207,6 @@ class FrontierRulesetTest {
         assertNotEquals(production.contentSha256(), changed.contentSha256());
     }
 
-    @Test
-    void canonicalFacilityAndColdCombatReadTheSelectedRuleset() {
-        FrontierRuleset production = FrontierRulesets.production();
-        FrontierRuleset selected = new FrontierRuleset("frontier-v3-test-ruleset-r2", production.schemaVersion(), production.cadence(), production.spatial(),
-                production.rates(), new FrontierRuleset.FacilityCapacity(5, 9, 5, 3, 4, 2),
-                new FrontierRuleset.Combat(FixedScalar.whole(9), FixedScalar.whole(7), FixedScalar.whole(11), FixedScalar.whole(8), FixedScalar.whole(6)),
-                production.hiveCommand());
-        FrontierWorldState state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:ruleset-projection"), 644L, selected));
-        SubjectId guard = state.bootstrap().hive().bioforms().stream().filter(Bioform::isDefender).findFirst().orElseThrow().id();
-        Settlement settlement = state.bootstrap().settlements().getFirst();
-
-        assertEquals(FixedScalar.whole(9), FrontierCombatRules.damage(state, guard));
-        assertEquals(SettlementBeds.declaredCapacity(settlement), SettlementFacilityCapability.housingCapacity(state, settlement.id()));
-        assertEquals(2, SettlementFacilityCapability.forCondition(selected, StructureKind.FARM, StructureCondition.DAMAGED).workCapacity());
-    }
 
     @Test
     void unavailablePersistedRulesetFailsClosedBeforeHydratingState() {

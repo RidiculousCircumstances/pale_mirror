@@ -56,7 +56,7 @@ class LandUseExclusionsTest {
         var input = new HashSet<>(Set.of(first)); var boundary = new ServiceAccessBoundary(input); input.clear();
         assertEquals(Set.of(first), boundary.occupiedSurfaces());
         assertEquals(new ServiceAccessBoundary(Set.of(first)), boundary);
-        assertEquals(Set.of(first).hashCode(), boundary.hashCode());
+        assertEquals(new ServiceAccessBoundary(Set.of(first)).hashCode(), boundary.hashCode());
         assertNotEquals(new ServiceAccessBoundary(Set.of(colliding)), boundary);
         assertThrows(UnsupportedOperationException.class, () -> boundary.occupiedSurfaces().clear());
     }
