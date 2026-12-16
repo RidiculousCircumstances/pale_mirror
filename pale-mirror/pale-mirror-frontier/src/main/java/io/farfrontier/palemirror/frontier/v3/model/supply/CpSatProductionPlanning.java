@@ -322,7 +322,13 @@ final class CpSatProductionPlanning {
         if (!relaxed) labourEnvelope.seed(horizon);
     }
     private boolean refineLabour(CpSolver solver, CpSolverStatus status) {
-        return !relaxed && (status == CpSolverStatus.OPTIMAL || status == CpSolverStatus.FEASIBLE) && labourEnvelope.refine(solver);
+        if (relaxed || status != CpSolverStatus.OPTIMAL && status != CpSolverStatus.FEASIBLE
+                || !labourEnvelope.refine(solver)) return false;
+        // A cut rejects this candidate, but its assignments can guide the next
+        // bounded search. A hint is never a witness or a constraint; newly added
+        // variables have no response values yet and remain unhinted.
+        hint(solver);
+        return true;
     }
     private void constrainFinite() {
         var capacity = new TreeMap<String, Long>(); var allocations = new HashMap<String, List<IntVar>>();

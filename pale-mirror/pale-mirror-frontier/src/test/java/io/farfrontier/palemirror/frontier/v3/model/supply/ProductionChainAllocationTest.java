@@ -5,6 +5,32 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ProductionChainAllocationTest {
+    @Test void correctedLabourCandidatesCannotBorrowTheNextWorkWindowForAnEarlierDeadline() {
+        var worker = Map.of("worker", 200L);
+        var first = new SupplyPlanner.Process("first", "first", 1, Map.of(), 0, Map.of(), 0, 50, 50, 2, 50, worker);
+        var second = new SupplyPlanner.Process("second", "second", 1, Map.of(), 0, Map.of(), 0, 50, 50, 2, 50, worker);
+        var marker = new SupplyPlanner.Process("marker", "marker", 1, Map.of(), 0, Map.of(), 0, 1, 1, 1);
+        var schedule = new io.farfrontier.palemirror.frontier.v3.model.SettlementDailySchedule(200, List.of(
+                new io.farfrontier.palemirror.frontier.v3.model.SettlementDailySchedule.Segment(0, 100,
+                        io.farfrontier.palemirror.frontier.v3.model.SettlementDailySchedule.Window.WORK),
+                new io.farfrontier.palemirror.frontier.v3.model.SettlementDailySchedule.Segment(100, 200,
+                        io.farfrontier.palemirror.frontier.v3.model.SettlementDailySchedule.Window.FREE)));
+        for (long deadline : List.of(200L, 300L)) {
+            var plan = new ProductionChainAllocation(List.of(first, second, marker),
+                    Map.of("first", 0L, "second", 0L, "marker", 0L), Map.of(), worker, Map.of(),
+                    Map.of("first", 1L, "second", 1L, "marker", 1L))
+                    .withLabourCalendar(Optional.of(LabourCalendar.at(schedule, 0)));
+            var result = plan.allocateAll(List.of(
+                    new ProductionChainAllocation.Request("first", 2, 100, Set.of("first"), 0),
+                    new ProductionChainAllocation.Request("second", 2, deadline, Set.of("second"), 1),
+                    new ProductionChainAllocation.Request("marker", 1, 300, Set.of("marker"), 2)));
+            assertEquals(2L, result.quantities().get("first"));
+            assertEquals(deadline == 200 ? 0L : 2L, result.quantities().getOrDefault("second", 0L),
+                    "a candidate hint cannot turn future WORK ticks into capacity before its deadline");
+            assertEquals(1L, result.quantities().get("marker"));
+        }
+    }
+
     @Test void selectedOutputKeepsItsReleaseDateAndPurchasesCannotEraseTheirOwnUrgency() {
         var policy = new SupplyPolicy(1000, 1, 1, 100, 300, true);
         var facts = Map.of("food", new SupplyPlanner.Stock(2, 0, 0, 20, 0, 1, 10, policy));
