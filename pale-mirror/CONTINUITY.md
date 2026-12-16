@@ -2,6 +2,10 @@
 
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
+## Active labour-formulation investigation
+
+User said Приступай: examine intrinsic labour phase cost and reduce repeated solves if supported, preserving eligibility/budgets/reservations/JVM and foreign WIP, no push. Main maps owning CpSatLabourEnvelope, tests raw-only maximal observed violation selection vs first violation; same constrain semantics/calendar/absence/cap, at most1cut per worker per round. Need compare whole CPU, quality, terms/model growth; max observed excess is not globally dominating. Read-only Sol adviser reviewed premise and cautions. No production edits yet. Raw /home/rd/proj/pale-mirror-work/labour-formulation-20261216/experiment.json, two sequential offline replays max120wall/60CPU/2GiBRSS each, same captured12model+companion. Native server remains stopped. New report docs/analysis/labour-formulation-20261216/README.md. Decision after A/B, not an automatic long run.
+
 ## Latest follow-up completed
 
 User approved bounded CP-phase discriminator after P1. Report continuation: docs/analysis/simulation-performance-20261216/README.md#продолжение-выполненная-проверка-одной-cp-фазы. Raw /home/rd/proj/pale-mirror-work/simulation-phase-20261216 (28.2MB,82-file manifest). Same8149/runtime/world/DB, no game source/config/JVM changes. Pre-run scoped checkpoint00036d47e.
