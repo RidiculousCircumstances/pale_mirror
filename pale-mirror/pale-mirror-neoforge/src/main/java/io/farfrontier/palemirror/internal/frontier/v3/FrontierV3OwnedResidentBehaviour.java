@@ -82,9 +82,10 @@ final class FrontierV3OwnedResidentBehaviour {
                     if (owner.state().filter(value -> value.jobs().containsKey(actor)).isPresent()) wake(actor);
                 });
                 resident.onAuthorityChange(owner.owner, () -> {
+                    if (resident.authorityView().filter(value -> !value.state().alive()).isPresent()) seatAttempts.remove(actor);
                     if (owner.state().filter(state -> Optional.ofNullable(state.threats().get(actor))
                                     .filter(threat -> observedTick < threat.quietUntil()).isPresent()
-                            || Optional.ofNullable(state.jobs().get(actor)).filter(job -> job.purpose() == Purpose.SAFETY).isPresent())
+                            || state.jobs().containsKey(actor))
                             .isPresent()) wake(actor);
                 });
             });
@@ -114,7 +115,8 @@ final class FrontierV3OwnedResidentBehaviour {
                 var delivery = entry.getValue();
                 if (!delivery.receipt().isDone()) return false;
                 var receipt = reviewReceipt(delivery.receipt());
-                delivery.seat().ifPresent(preparation -> receipt.flatMap(value -> FrontierV3SeatAttempt.accepted(
+                delivery.seat().filter(ignored -> residents.get(entry.getKey()).authorityView()
+                        .filter(value -> value.state().alive()).isPresent()).ifPresent(preparation -> receipt.flatMap(value -> FrontierV3SeatAttempt.accepted(
                         preparation.expected(), preparation.next(), value.accepted(),
                         Optional.ofNullable(value.state().jobs().get(entry.getKey())).flatMap(Job::seat)))
                         .ifPresent(attempt -> seatAttempts.putIfAbsent(entry.getKey(), attempt)));

@@ -176,6 +176,32 @@ class ResidentBehaviourLifecycleTest {
         state = review(state, person(authority, body, Optional.empty()), Optional.empty(), Optional.of(new ResidentSeatProgress(exit, exit.changed(SeatUse.Action.EXIT, true, 1005), Optional.of(proof(body, job)), ResidentSeatProgress.Pose.STANDING)), true, 1005);
         assertEquals(Phase.CLEARING, state.jobs().get(PERSON).phase()); assertTrue(state.jobs().get(PERSON).seat().orElseThrow().pendingBody().isEmpty());
     }
+    @Test void deathRetiresItsSeatIntentWithoutReplayingOrRevivingTheOldBody() {
+        for (int stage = 0; stage < 4; stage++) {
+            var vacant = authority(); var request = request(vacant, BEHAVIOUR, ActorActivityKind.LEISURE, 1, ResidentAuthorityChange.Admission.VACANT);
+            var authority = complete(vacant, request); var job = job(request, Purpose.LEISURE, Phase.SEATING);
+            var body = inspect(live(), authority, stage < 2 ? PLACE.approach() : PLACE.contact());
+            var use = job.seat().orElseThrow();
+            if (stage >= 2) use = use.changed(SeatUse.Action.ENTER, true, 1000);
+            if (stage == 1 || stage == 3) use = use.prepared(proof(body, job).actuation(),
+                    stage == 1 ? SeatUse.Action.ENTER : SeatUse.Action.EXIT, SeatUse.ExecutionMode.LOCAL);
+            var waiting = state(job.seat(use, stage == 3 ? Phase.EXITING : Phase.SEATING, 1001));
+            var bodyId = new ActorBodyId(PERSON, 1); var at = body.body().location();
+            var dead = change(body, new ActorBodyOwnerEvent.Observed(new ActorBodyDied(bodyId, at.body(), at.condition().health(),
+                    Optional.empty(), Optional.of(request.successor()), "test:seated-death")));
+            var retired = ResidentAuthorityCodec.snapshot(ResidentAuthorityCodec.snapshot(
+                    authority.died(new ResidentDeathNotice(AUTHORITY, BODY_OWNER, dead.sequence(), bodyId))));
+            assertFalse(retired.permitsActuation(request.successor()));
+            waiting = ResidentBehaviourCodec.snapshot(ResidentBehaviourCodec.snapshot(waiting));
+            var after = review(waiting, person(retired, dead, Optional.empty()), Optional.empty(), Optional.empty(), false, 1002);
+            assertTrue(after.jobs().isEmpty(), "dead activity has no remaining right to enter or reserve a chair");
+            after = ResidentBehaviourCodec.snapshot(ResidentBehaviourCodec.snapshot(after));
+            assertEquals(after, review(after, person(retired, dead, Optional.empty()), Optional.empty(), Optional.empty(), false, 1003));
+            assertEquals(ActorLifeStatus.DEAD, dead.body().location().condition().status());
+            assertTrue(dead.body().recovery().current().isEmpty());
+        }
+    }
+
     @Test void recoveredEntryCanBeAbandonedByAnExactStandingObservationWithoutRemountingOrTrustingAForeignCarrier() {
         var vacant = authority(); var request = request(vacant, BEHAVIOUR, ActorActivityKind.LEISURE, 1, ResidentAuthorityChange.Admission.VACANT);
         var authority = complete(vacant, request); var job = job(request, Purpose.LEISURE, Phase.SEATING); var body = live();

@@ -223,23 +223,6 @@ class SeatedLeisureProcessTest {
     assertFalse(s.humanPopulation().seats().uses().containsKey(ACTOR));
     assertEquals(absent,s.navigationGeometry().cells().get(use.place().chair()));
   }
-  @Test void pendingNativeEntryFencesYieldAndRetainsItsExactDeathObligationAcrossRecovery() {
-    var s=arrived(departed(started()));var row=s.routines().rows().get(ACTOR);long tick=row.phaseAt()+1;
-    var lease=AmbientActorProcess.nextLease(s,ACTOR,new SimInstant(tick));
-    s=AmbientLeaseStateProcess.transition(ModeledActorBodyFacts.present(AmbientLeaseStateProcess.prepare(s,lease),ACTOR),ACTOR,AmbientLeaseStatus.HOT);
-    var use=ResidentRoutines.use(s,row);var authority=new ActorActuationId(ActorBodyAuthority.current(s,ACTOR),row.execution().orElseThrow());
-    s=SeatContacts.apply(s,ACTOR,new SeatEvent.Prepared(ACTOR,use.revision(),authority,SeatUse.Action.ENTER,SeatUse.ExecutionMode.LOCAL),tick);
-    var pending=s;var capability=ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.LEISURE);
-    assertFalse(capability.checkpoint(pending,row.execution().orElseThrow()).ready());
-    assertThrows(IllegalArgumentException.class,()->capability.release(pending,row.execution().orElseThrow()));
-    s=ModeledActorBodyFacts.died(s,ACTOR,s.actorLocations().get(ACTOR).body(),"pending-seat-death",tick+1);
-    assertFalse(s.routines().rows().containsKey(ACTOR));
-    s=new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(s));
-    assertEquals(Optional.of(authority),s.humanPopulation().seats().uses().get(ACTOR).pendingBody());
-    s=SeatContacts.apply(s,ACTOR,new SeatEvent.Changed(ACTOR,use.revision(),Optional.of(authority),SeatUse.Action.ENTER,SeatUse.ExecutionMode.LOCAL,false,s.actorLocations().get(ACTOR).body()),tick+2);
-    assertFalse(s.humanPopulation().seats().uses().containsKey(ACTOR));
-    assertNotEquals(ActorLifeStatus.ALIVE,s.actorLocations().get(ACTOR).condition().status());
-  }
   @Test void unusedReservationTimesOutAndDeathRetiresExactRoutineSeatAndMovement() {
     var s=started();var row=s.routines().rows().get(ACTOR);var use=ResidentRoutines.use(s,row);
     var dead=ModeledActorBodyFacts.died(s,ACTOR,s.actorLocations().get(ACTOR).body(),"leisure-test",NOW+1);
