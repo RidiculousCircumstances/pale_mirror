@@ -2,9 +2,15 @@
 
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
-## Active labour-formulation investigation
+## Active labour improvement delivery
 
-User said Приступай: examine intrinsic labour phase cost and reduce repeated solves if supported, preserving eligibility/budgets/reservations/JVM and foreign WIP, no push. Main maps owning CpSatLabourEnvelope, tests raw-only maximal observed violation selection vs first violation; same constrain semantics/calendar/absence/cap, at most1cut per worker per round. Need compare whole CPU, quality, terms/model growth; max observed excess is not globally dominating. Read-only Sol adviser reviewed premise and cautions. No production edits yet. Raw /home/rd/proj/pale-mirror-work/labour-formulation-20261216/experiment.json, two sequential offline replays max120wall/60CPU/2GiBRSS each, same captured12model+companion. Native server remains stopped. New report docs/analysis/labour-formulation-20261216/README.md. Decision after A/B, not an automatic long run.
+User authorized labour formulation/phase-cost work. Source7944dc0f2425c4cd624149787083919bbcd77d47 clean/detached, one owner change CpSatProductionPlanning.refineLabour→existing nonbinding hint(solver) after a newcut; sameconstraints/statusguard/budgets/pool/JVM/witnessfallback/admission. Added dated-labour safety case, focused99+continuation18checks PASS. jar/verifyPackagedJar PASS. Sol reviewed source/diff. Raw /home/rd/proj/pale-mirror-work/labour-formulation-20261216; report docs/analysis/labour-formulation-20261216/README.md.
+
+Offline evidence: maximal-excess rejected as mixed3-input performance. Original vs hint essentialphase12:22calls38.4sFEASIBLE→9calls12.07sOPTIMAL;10:14calls21.38sFEASIBLE→9calls2.43sOPTIMAL;3:5calls3.45sUNKNOWN→12calls4.20sOPTIMAL. Same frozen inputs/companion, solver policy, cuts. Wallcapvariability means no globalfactor; prior12baseline14calls23.8s. Nonbindinghint does not retain learnedclauses; invalidcandidate is notpublished, priorvalidwitness staysseparate.
+
+Preflight/publish/install PASS, installed SHA256f8e751b56dd9c90edd513136b740c7331551a13f1c8b6472f4a234a707d5caca; SHA512 inraw/artifact.json. Pack-owned helper fromstatic8092, Visuals unchanged. Old8149jar preservedraw/baseline-8149.jar. Server STILL STOPPED before nativecheck. Native contractraw/native-check/experiment.json: sameworld/DB, up to120s READY observation, memoryfloor2GiB/failureearlystop, JFR+native stopfinally; compatibility rebind `--resume-clean --compatible-previous-sha256 72f18fa7...`. No resource/worker/clock/HOT changes. No multidayrun/push. Next: run bounded native integration, stop/verifyallprocesses, finalreport/ledger scopedcommit. No sourceedits expectedunlessnewfailure.
+
+Codebase Memory nativeincremental17:41UTC current7944,7non-Javapartialfiles retained. Serena currentimplementation/LSP. Existing foreign governance protocol/materialflow WIP andfrozenaudits preserved; packtrackedclean.f0v-baseline/. Task offline sessionscollected; no experimentrunning atthis checkpoint. Lastsubstantiveupdate17:41UTC:117checks/packagePASS, installingverifiedartifact, nearestnativecheck+report~5min barringstartupfailure.
 
 ## Latest follow-up completed
 
@@ -20,28 +26,8 @@ Decision: substantial intrinsic labour-separation cost is directly evidenced wit
 
 Final UTC17:24:23: service inactive/dead Resultsuccess/exit0; JVM399763/wrapper399726 absent,25565/25575closed. Clean save tick118334, native owner receipt/clean marker retained. Linux collectors399794/399963 stopped; replay419369 finished; sessions15451/71376/91555/68438 collected, all exit0. No task-owned processes left. DB/foreign services untouched. Free~79GiB>64GiB reserve. Source clean; pack tracked clean with preexisting.f0v-baseline/. Governance foreign WIP preserved. Only report/ledger delivery, no push.
 
-## Current result
+## Prior P1 / P0 evidence
 
-2026-12-16 P1 attribution completed. Report: docs/analysis/simulation-performance-20261216/README.md. No code/config/JVM changes, new build/deploy or push. Verified existing clean/detached source8149ac3a6d816883dbf3ff7bebcdf16a07adb658 and installed SHA25672f18fa7c95f68b3b133887707e2de97b80d90c40cb457d450582d966cba99c4.
+P1 report docs/analysis/simulation-performance-20261216/README.md (governanceb2ee8f6d6/f37be273e). Historicalbc7 had BOTH CPUcontention (sar idle4–18%, PSI15–37%) and fullheap allocationstalls (server max2.075s), no provenleak/retainerowner. Current8149 prior12min median20TPS but oldlive4.0–4.3GiB, forecast tasks~650s old; notlongstabilityproof. Raw simulation-performance-20261216 and simulation-phase-20261216 preserved. Previous read-only state/status above is historical; new artifactdelivery in active section.
 
-Historicalbc7 slowdown involved both host CPU contention and direct JVM allocation stalls. Found sysstat: idle4–18%, CPU PSI15–37%, guest8–30%, runq20–48 on16logical CPUs. Old GC tail: full6128M, Server thread stall max2.075s. Relative contributions and retaining owner remain unknown; leak is not established. Deduplicating cached performance by JVM uptime gives reliable late4–6TPS with heap around6GiB.
-
-Current8149:60s stopped baseline, then720s READY UTC16:52:34–17:04:35 on the same world/DB, ordinary background. No HOT/player/acceleration; heap2/6GiB and cgroup12high/16max unchanged. Median19.997TPS, min14.93; no3–7TPS collapse. Mean JVM7.45cores, last5min6.13. Foreign QEMU1.21cores and aggregate stream-miner-co1.59 in last5min. Last6min host idle around32%, while two forecast threads each consumed99% of one core. No CPU quota/throttling or memory events; MemAvailable min4.85GiB, disk not saturated. Kernel sched_schedstats=0 makes pidstat %wait unavailable. Old-generation live set grew again to4.0–4.3GiB; stable plateau not established. Server allocation stalls max267ms, total12.84s over boot.12minutes do not establish long stability.
-
-Internal economic service limitation is separate: PORTFOLIO tasks7/8/10 around650s old,620–632s queued,24–27s CPU, not ready; slices progress. DOMESTIC8 has68slices/78s CPU/566s queued. Other paths accepted continuations: sequences7:472→510,10:319→356,11:460→555. Economy is not wholly frozen. Source confirms queuedNanos measures between slices, not dependency/result-adoption wait. Two fixed FORECAST workers, settlement serialization, Finished→pump; native CP-SAT phases take0.2–2s before yield. JFR60s:182solves,91FEASIBLE/84OPTIMAL/7UNKNOWN, total107.94s wall across two threads, max2.048s. This explains queueing despite spare host cores. No lost wake or concrete correctness defect established; do not enlarge pool/budgets as a workaround.
-
-## Earlier decision / evidence limits
-
-P1 originally proposed bounded capture/replay of8; approved follow-up above found diagnostic quota blocker and narrower intrinsic-cost evidence. Do not reopen a long run or call one phase a whole continuation/retainer replay. Read-only Sol adviser reviewed both attribution and follow-up claim boundaries. Main checked actual source, exact task/model linkage and process lifecycle.
-
-## Evidence / runtime / delivery
-
-Raw: /home/rd/proj/pale-mirror-work/simulation-performance-20261216 (~170–180MB): historical sysstat/GC copies, baseline/run Linux stats, performance/economy JSONL, JFR/tables, production-solves JSON, thread dump, final GC/clean-stop receipts. analyze.py generates analysis.json; SHA256 manifest retained. Original prior economy/Mossbrook evidence preserved. Exclude own JFR analysis interference conservatively UTC16:54:11–16:55:10 from causal comparisons; last6min unaffected.
-
-Runtime /home/rd/far-frontier-server, world economy-observation-current-seed140-20261216, incarnation0203ae44-2db0-4025-bb6e-ed3ca6dfe92a, DBpm_economy_observation_20261216. At prior17:08UTC service far-frontier-v3-live.service inactive/dead, Result=success/exit0; JVM244243 and wrapper244218 absent, ports25565/25575 closed. Prior clean checkpoint tick117215 retained in P1 raw; latest state is tick118334 above. All task-owned finite collectors, JFR, analysis and capture completed; sessions collected. No experiment remains running. Existing DB container and foreign services left alone. Free around79GiB exceeds64GiB reserve.
-
-P0 retained in docs/analysis/mossbrook-recovery-20261216/README.md (governance27998fcb4): next6bread/18wheat effect102277 confirmed; exact historical mining revocation predicate unknown, capture implemented. P1 did not reopen this task.
-
-Implementation clean. Pack tracked clean with preexisting untracked.f0v-baseline/. Governance preexisting docs/engineering-agent-protocol.md, docs/analysis/material-flow-continuation-cut-20261214.md and frozen untracked audits preserved. P1 pre-run checkpoint9979acc29; final delivery is a scoped docs commit containing this ledger and report. No push.
-
-Last substantive update17:24UTC: bounded follow-up finished, server/collectors/replay stopped, intrinsic phase cost measured with exact8 capture limitation. Report and ledger updated; scoped docs commit next, no further live run needed.
+P0 docs/analysis/mossbrook-recovery-20261216/README.md:8149 recovery/nextbreadbatch confirmed102277. Exacthistoricalminingrevocationpredicateunknown, first-failurecaptureimplemented. No reopen ofP0 or manual resources/assignments. World economy-observation-current-seed140-20261216, incarnation0203ae44-2db0-4025-bb6e-ed3ca6dfe92a, DBpm_economy_observation_20261216. Native runtime /home/rd/far-frontier-server. Foreign DBcontainer/services not touched.
