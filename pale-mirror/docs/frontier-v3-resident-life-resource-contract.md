@@ -665,38 +665,41 @@ No new native acceptance or live behaviour is claimed. Variable portions,
 leaving source access before eating and removal of the meal
 owner's optional home-route creation remain planned work, not completed here.
 
-### Independent starvation condition — 2026-10-01
+### Independent starvation condition — current household owner
 
-The accepted minimal condition records severity and fractional exposure/recovery
-in `ResidentHealth.starvation`, separately from disease and bounded satiety.
-It imposes no speed, work, damage or death consequence. `ActorCondition` remains
-the sole vitality owner. A dedicated `ResidentStarvationProcess` owns its exact
-health fact and mutation. Need, meal and metabolism producers depend on the
-`NutritionIntervalEffects` port; only `ResidentPhysiologyComposition` binds its
-concrete owner. Nutrition supplies the elapsed interval and threshold
-crossings, not navigation, food allocation or a health side effect.
+`SettlementActivityState.Person` owns nutrition and a separate `ResidentStarvation`
+condition. `ActorCondition` remains the sole physical vitality owner. Starvation
+has no speed, work, damage or death consequence. The historical global
+`HumanPopulation`/`ResidentStarvationProcess` composition is not the active owner.
 
-The current persisted policy bounds severity at1000 units, gains one unit per240
-canonical ticks at zero satiety, and recovers one unit per120 ticks while satiety
-is at least668. Low positive satiety stops exposure but does not recover severity.
-An interval is split at sufficient-nutrition and empty-stomach boundaries. Eating
-restores nutrition only; the health condition recovers over subsequent fed time.
-There is no independent due-time queue, population scan or HOT-specific clock.
+Severity is bounded at1000 units, gains one unit per240 canonical ticks at zero
+satiety, and recovers one unit per120 ticks while satiety is at least668. Low
+positive satiety stops exposure without recovery. Split intervals retain fractional
+exposure/recovery and respect sufficient-nutrition/empty-stomach boundaries.
+Eating adds nutrition; recovery needs subsequent fed time.
 
-Need reviews, confirmed HOT/COLD consumption and metabolism changes propose any
-changed health fact before retiring that nutrition interval in the same engine
-transaction. Unchanged conditions emit no health event. The fact retains exact
-resident, nutrition predecessor instant and old/new condition; foreign, stale,
-forged or repeated effects fail before mutation. Disease transitions preserve
-starvation. Diagnostics calculate current severity read-only from the same
-retained interval, and show both effective and stored severity. Neither arrival,
-taking food, health integration nor a diagnostic query counts as eating.
+`SettlementMealReview` calculates condition from the OLD nutrition interval before
+accruing or feeding. Admission/semantic-threshold closes and confirmed COLD or
+closed APPLIED native consumption persist both values in the same household
+`Changed`. Exact expectedPerson includes the condition; another resident, a stale
+interval or repeated event cannot integrate it again. Other meal/production updates
+preserve it. Resource debit/loan closure and consumed receipts remain authoritative;
+preparation, taking food or diagnostics never count as eating.
 
-Ruleset R9/schema11 and state schema218 explicitly adopt this representation;
-earlier disposable test-world formats are rejected, not migrated. This is source
-implementation and focused canonical/recovery evidence, not new live acceptance.
-Variable portions, pre-consumption access clearance and remaining meal/activity
-ownership extraction are still the next product work.
+There is no independent queue, starvation actor, population scan or HOT clock.
+Existing nutrition/activity scheduling drives reviews. Diagnostics show stored
+severity, fractional remainder and read-only effective severity from the same
+retained interval. Both current resident authority and body life facts gate
+integration. Death notices currently carry no canonical tick: after confirmed
+death the last accepted condition freezes; notification delivery is not treated
+as the death instant. Already-applied resource receipts still close normally.
+
+Household schema12 stores condition in each event and snapshot. Schema11 contains
+no reconstructible prior condition history and is rejected rather than filled with
+implicit NONE. Fresh test-world persistence namespaces explicitly start condition
+NONE; existing worlds and backup images are preserved, with their old artifacts.
+This is a current owner correction; actual verification and deployment evidence
+belong to the execution journal, not a blanket live/gameplay acceptance claim.
 
 ### Registered foods and retained portions — 2026-10-01
 

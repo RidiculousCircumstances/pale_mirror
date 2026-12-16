@@ -99,6 +99,6 @@ pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process
 pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/ResidentMetabolismProcessTest.java	2	2	DISPOSITION_COMPLETE	MERGE:2
 pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/ResidentNeedProcessTest.java	3	3	DISPOSITION_COMPLETE	DELETE:2;MERGE:1
 pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/ResidentPortableMealTest.java	2	2	DISPOSITION_COMPLETE	DELETE:2
-pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/ResidentStarvationProcessTest.java	2	0	PENDING	-
+pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/ResidentStarvationProcessTest.java	2	2	DISPOSITION_COMPLETE	MERGE:1;MOVE:1
 pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/ResourceHaulingTest.java	2	0	PENDING	-
 pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/SettlementExtractionAdmissionTest.java	7	0	PENDING	-
