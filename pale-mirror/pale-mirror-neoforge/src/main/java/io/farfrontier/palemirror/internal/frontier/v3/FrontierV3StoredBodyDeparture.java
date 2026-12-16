@@ -110,7 +110,7 @@ final class FrontierV3StoredBodyDeparture {
                 || !ledger.permitsRecordedOwner(FrontierV3ActorOwnerBinding.body(receipt.identity().liveBody(
                     FrontierV3ActorCarrierComposition.Owner.ACTOR_BODY, 0L, id.physicalEpoch())))
                 || !ledger.recordBodyDeparture(receipt)) return false;
-        ledger.publishSavedDepartures(List.of(receipt), List.of(), List.of(),
+        ledger.publishSavedDepartures(List.of(receipt),
                 () -> ledger.setDirty());
         // The existing prepareActorDurable fence must finish this exact journal
         // prefix before body retirement or COLD custody.

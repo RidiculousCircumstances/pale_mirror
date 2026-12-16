@@ -57,11 +57,6 @@ final class FrontierV3StoredEntityInspection {
             present = Set.copyOf(present); actors = Map.copyOf(actors);
         }
 
-        boolean matches(FrontierV3SceneDeparture receipt) {
-            var id = receipt.carrier().identity().entityId();
-            var body = actors.get(id);
-            return present.contains(id) && body != null && body.matches(receipt);
-        }
 
     }
 

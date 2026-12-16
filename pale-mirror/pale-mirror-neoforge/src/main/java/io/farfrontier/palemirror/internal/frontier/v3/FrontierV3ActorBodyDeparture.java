@@ -140,19 +140,7 @@ record FrontierV3ActorBodyDeparture(FrontierV3ActorCarrierComposition.Declaratio
                     new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId(identity.actorId(), identity.epoch()));
     }
 
-    boolean matches(FrontierV3SceneDeparture receipt) {
-        return residenceGeneration == receipt.residenceGeneration()
-                && identity.equals(receipt.carrier().identity()) && observed.equals(receipt.observed())
-                && canonicalHealth.equals(receipt.canonicalHealthAtCapture())
-                && offhand.equals(receipt.offhand()) && mainhand.equals(receipt.mainhand());
-    }
 
-    boolean matches(FrontierV3AmbientDeparture receipt) {
-        return residenceGeneration == receipt.residenceGeneration()
-                && identity.equals(receipt.carrier().identity()) && observed.equals(receipt.observed())
-                && canonicalBody.equals(receipt.canonicalBodyAtCapture())
-                && canonicalHealth.equals(receipt.canonicalHealthAtCapture());
-    }
 
     CompoundTag save() {
         var tag = new CompoundTag();

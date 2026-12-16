@@ -103,16 +103,6 @@ record FrontierV3StoredBodyImage(UUID id, String type, String actor, String kind
                                 new io.farfrontier.palemirror.frontier.v3.api.SubjectId(actor),tag.getLong(FrontierV3ActorCarrierComposition.EPOCH_KEY)),x,y,z),pockets));
     }
 
-    boolean matches(FrontierV3SceneDeparture receipt) {
-        var declaration = receipt.carrier().identity();
-        return matchesCore(declaration, receipt.residenceGeneration(), receipt.observed())
-                && (receipt.offhand().isEmpty() || receipt.offhand().equals(offhand))
-                && (receipt.mainhand().isEmpty() || receipt.mainhand().equals(mainhand));
-    }
-    boolean matches(FrontierV3AmbientDeparture receipt) {
-        var declaration = receipt.carrier().identity();
-        return matchesCore(declaration, receipt.residenceGeneration(), receipt.observed());
-    }
     boolean matches(FrontierV3ActorBodyDeparture receipt) {
         var declaration = receipt.identity();
         return matchesCore(declaration, receipt.residenceGeneration(), receipt.observed())

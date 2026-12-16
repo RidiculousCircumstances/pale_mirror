@@ -3,7 +3,6 @@ package io.farfrontier.palemirror.internal.frontier.v3;
 import io.farfrontier.palemirror.frontier.v3.model.ActorKind;
 
 import io.farfrontier.palemirror.frontier.v3.api.FixedScalar;
-import io.farfrontier.palemirror.frontier.v3.api.SceneLeaseId;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.BodyPosition;
 import io.farfrontier.palemirror.frontier.v3.model.SceneMemberPosition;
@@ -29,7 +28,7 @@ class FrontierV3StoredBodyImageTest {
                 surface.standingBody(), java.util.Optional.of(surface)), x, y, z);
         entity.put(FrontierV3BodyObservationSave.KEY, historical);
         var original = FrontierV3StoredBodyImage.from(entity).orElseThrow();
-        var receipt = new FrontierV3ActorBodyDeparture(receipt(9).carrier().identity(), 1,
+        var receipt = new FrontierV3ActorBodyDeparture(receipt(9).identity(), 1,
                 new SceneMemberPosition(ACTOR, original.body(), original.health()), original.body(), FixedScalar.whole(20),
                 java.util.Optional.empty(), original.offhand(), original.mainhand(), original.attachedStorage(), original.departurePose(), original.pockets());
         var loaded = new FrontierV3BodyObservationSave.LoadedPose(x, y, z, original.body(), original.departurePose().map(value -> value.contact()), historical);
@@ -64,7 +63,7 @@ class FrontierV3StoredBodyImageTest {
         var saved = FrontierV3StoredBodyImage.from(entity).orElseThrow();
         assertEquals(new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId(ACTOR, 2), saved.departurePose().orElseThrow().body());
         assertEquals(contact, saved.departurePose().orElseThrow().contact());
-        var retained = new FrontierV3ActorBodyDeparture(receipt(9).carrier().identity(), 1,
+        var retained = new FrontierV3ActorBodyDeparture(receipt(9).identity(), 1,
                 new SceneMemberPosition(ACTOR, surface.standingBody(), FixedScalar.whole(9)), surface.standingBody(), FixedScalar.whole(20),
                 java.util.Optional.empty(), java.util.Optional.empty(), java.util.Optional.empty(), java.util.Optional.empty(), saved.departurePose(), saved.pockets());
         assertEquals(retained, FrontierV3ActorBodyDeparture.load(retained.save()));
@@ -106,16 +105,19 @@ class FrontierV3StoredBodyImageTest {
     }
     private static final SubjectId ACTOR = new SubjectId("resident:save-proof");
     private static final UUID ID = UUID.fromString("a520b5ba-7c35-36b7-845c-689ed5f4c697");
-    private static final SceneLeaseId LEASE = new SceneLeaseId("lease:save-proof");
 
-    private static FrontierV3SceneDeparture receipt(long health) {
+    private static FrontierV3ActorBodyDeparture receipt(long health) {
         var declaration = new FrontierV3ActorCarrierComposition.Declaration(ACTOR,
                 ActorKind.RESIDENT,
                 FrontierV3ActorCarrierComposition.Owner.ACTOR_BODY, ID,
                 FrontierV3ActorCarrierComposition.Representation.INACTIVE_CARRIER, 0L, 2);
-        return new FrontierV3SceneDeparture(new FrontierV3AmbientCarrierLedger.Carrier(declaration, 7, 3), 1L,
-                LEASE, 7, new SceneMemberPosition(ACTOR, new BodyPosition(12, 65, 10), FixedScalar.whole(health)),
-                FixedScalar.whole(20));
+        var position = new BodyPosition(12, 65, 10);
+        var pose = new io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose(
+                new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId(ACTOR, 2),
+                new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact(position.supportingSurface(), 12.5, 65, 10.5));
+        return new FrontierV3ActorBodyDeparture(declaration, 1L, new SceneMemberPosition(ACTOR, position, FixedScalar.whole(health)),
+                position, FixedScalar.whole(20), java.util.Optional.empty(), java.util.Optional.empty(), java.util.Optional.empty(),
+                java.util.Optional.empty(), java.util.Optional.of(pose), new FrontierV3ActorPocketEvidence.Pockets(8, java.util.Map.of()));
     }
 
     private static CompoundTag storedChunk(long health) {
@@ -125,7 +127,9 @@ class FrontierV3StoredBodyImageTest {
         position.add(DoubleTag.valueOf(10.5D)); body.put("Pos", position);
         body.put(FrontierV3BodyObservationSave.KEY, FrontierV3BodyObservationSave.encode(
                 new FrontierV3BodyObservation.Observation(new BodyPosition(12, 65, 10),
-                        java.util.Optional.of(io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor.at(12, 64, 10))),
+                        java.util.Optional.of(io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor.at(12, 64, 10)),
+                        java.util.Optional.of(new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact(
+                                io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor.at(12, 64, 10), 12.5, 65, 10.5))),
                 12.5D, 65.0D, 10.5D));
         var owner = new CompoundTag();
         owner.putString(FrontierV3ActorCarrierComposition.ACTOR_KEY, ACTOR.value());
@@ -177,8 +181,15 @@ class FrontierV3StoredBodyImageTest {
         entity.put(FrontierV3BodyObservationSave.KEY, FrontierV3BodyObservationSave.encode(observation, 12.5D, 65.0D, 10.5D));
         assertEquals(2, entity.getCompound(FrontierV3BodyObservationSave.KEY).getInt("kind"));
         assertEquals(observation.position(), FrontierV3StoredBodyImage.from(entity).orElseThrow().body());
-        assertTrue(FrontierV3StoredBodyImage.from(entity).orElseThrow().matches(receipt(9)),
-                "exact serialized pose can prove custody departure, not semantic arrival");
+        var base = receipt(9);
+        var transit = io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose.transit(
+                new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId(ACTOR, 2),
+                new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.Point(12.5, 65, 10.5));
+        var expected = new FrontierV3ActorBodyDeparture(base.identity(), base.residenceGeneration(), base.observed(), base.canonicalBody(), base.canonicalHealth(),
+                base.executionAtCapture(), base.offhand(), base.mainhand(), base.attachedStorage(), java.util.Optional.of(transit), base.pockets());
+        assertTrue(FrontierV3StoredBodyImage.from(entity).orElseThrow().matches(expected),
+                "the exact transit receipt proves custody departure without inventing supported arrival");
+        assertFalse(FrontierV3StoredBodyImage.from(entity).orElseThrow().matches(base), "transit is not the previous supported contact");
         entity.getList("Pos", net.minecraft.nbt.Tag.TAG_DOUBLE).set(1, DoubleTag.valueOf(65.01D));
         assertTrue(FrontierV3StoredBodyImage.from(entity).isEmpty(), "even airborne evidence is exact-pose bound");
     }
@@ -194,7 +205,7 @@ class FrontierV3StoredBodyImageTest {
         var pose = io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose.transit(
                 new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId(ACTOR, 2),
                 new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.Point(x, y, z));
-        var receipt = new FrontierV3ActorBodyDeparture(receipt(9).carrier().identity(), 1,
+        var receipt = new FrontierV3ActorBodyDeparture(receipt(9).identity(), 1,
                 new SceneMemberPosition(ACTOR, position, FixedScalar.whole(9)), position, FixedScalar.whole(20),
                 java.util.Optional.empty(), java.util.Optional.empty(), java.util.Optional.empty(), java.util.Optional.empty(),
                 java.util.Optional.of(pose), new FrontierV3ActorPocketEvidence.Pockets(8, java.util.Map.of()));
@@ -211,28 +222,35 @@ class FrontierV3StoredBodyImageTest {
         var entity = chunk.getList("Entities", net.minecraft.nbt.Tag.TAG_COMPOUND).getCompound(0);
         entity.getList("Pos", net.minecraft.nbt.Tag.TAG_DOUBLE).set(1, DoubleTag.valueOf(64.9375D));
         assertTrue(FrontierV3StoredBodyImage.from(entity).isEmpty(), "stale pose witness rejected");
+        var contact = new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact(
+                io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor.at(12, 64, 10), 12.5, 64.9375, 10.5);
         entity.put(FrontierV3BodyObservationSave.KEY, FrontierV3BodyObservationSave.encode(
-                new FrontierV3BodyObservation.Observation(new BodyPosition(12, 65, 10),
-                        java.util.Optional.of(io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor.at(12, 64, 10))),
+                new FrontierV3BodyObservation.Observation(new BodyPosition(12, 65, 10), java.util.Optional.of(contact.support()), java.util.Optional.of(contact)),
                 12.5D, 64.9375D, 10.5D));
-        assertTrue(FrontierV3StoredBodyImage.from(entity).orElseThrow().matches(receipt(9)));
+        var base = receipt(9);
+        var pose = new io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose(
+                new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId(ACTOR, 2), contact);
+        var expected = new FrontierV3ActorBodyDeparture(base.identity(), base.residenceGeneration(), base.observed(), base.canonicalBody(), base.canonicalHealth(),
+                base.executionAtCapture(), base.offhand(), base.mainhand(), base.attachedStorage(), java.util.Optional.of(pose), base.pockets());
+        assertTrue(FrontierV3StoredBodyImage.from(entity).orElseThrow().matches(expected));
+        assertFalse(FrontierV3StoredBodyImage.from(entity).orElseThrow().matches(base), "the integer feet cell cannot replace the exact retained contact");
         entity.remove(FrontierV3BodyObservationSave.KEY);
         assertTrue(FrontierV3StoredBodyImage.from(entity).isEmpty(), "old unclassified save is not inferred");
     }
 
     @Test void savedWheatHandMustMatchTheUnloadReceiptBeforeRelease() {
         var base = receipt(9);
-        var withWheat = new FrontierV3SceneDeparture(base.carrier(), base.residenceGeneration(), base.leaseId(), base.sceneRevision(),
-                base.observed(), base.canonicalHealthAtCapture(),
-                java.util.Optional.of(new FrontierV3ActorBodyDeparture.HandStack("minecraft:wheat", 4)));
-        assertEquals(withWheat, FrontierV3SceneDeparture.load(withWheat.save()));
+        var withWheat = new FrontierV3ActorBodyDeparture(base.identity(), base.residenceGeneration(), base.observed(), base.canonicalBody(), base.canonicalHealth(),
+                base.executionAtCapture(),
+                java.util.Optional.of(new FrontierV3ActorBodyDeparture.HandStack("minecraft:wheat", 4)), java.util.Optional.empty(), base.attachedStorage(), base.departurePose(), base.pockets());
+        assertEquals(withWheat, FrontierV3ActorBodyDeparture.load(withWheat.save()));
         var wrong = storedChunkWithWheat(3).getList("Entities", Tag.TAG_COMPOUND).getCompound(0);
         assertFalse(FrontierV3StoredBodyImage.from(wrong).orElseThrow().matches(withWheat));
         var correct = storedChunkWithWheat(4).getList("Entities", Tag.TAG_COMPOUND).getCompound(0);
         assertTrue(FrontierV3StoredBodyImage.from(correct).orElseThrow().matches(withWheat));
         var image = FrontierV3StoredBodyImage.from(correct).orElseThrow();
-        assertTrue(image.matches(base), "an unspecified scene hand imposes no item obligation");
-        var emptyHands = new FrontierV3ActorBodyDeparture(base.carrier().identity(), base.residenceGeneration(), base.observed(), image.body(), image.health(),
+        assertFalse(image.matches(base), "an exact body receipt with empty hands cannot accept carried wheat");
+        var emptyHands = new FrontierV3ActorBodyDeparture(base.identity(), base.residenceGeneration(), base.observed(), image.body(), image.health(),
                 java.util.Optional.empty(), java.util.Optional.empty(), java.util.Optional.empty(), image.attachedStorage(), image.departurePose(), image.pockets());
         assertFalse(image.matches(emptyHands), "an actor receipt with empty hands requires actually empty hands");
         assertTrue(FrontierV3StoredBodyImage.from(storedChunk(9).getList("Entities", Tag.TAG_COMPOUND).getCompound(0)).orElseThrow().matches(emptyHands));
@@ -241,10 +259,10 @@ class FrontierV3StoredBodyImageTest {
 
     @Test void savedBakeryMainHandRequiresExactKindQuantityAndComponentsBeforeRelease() {
         var base = receipt(9);
-        var bakery = new FrontierV3SceneDeparture(base.carrier(), base.residenceGeneration(), base.leaseId(), base.sceneRevision(),
-                base.observed(), base.canonicalHealthAtCapture(), java.util.Optional.empty(),
-                java.util.Optional.of(new FrontierV3ActorBodyDeparture.HandStack("minecraft:bread", 4)));
-        assertEquals(bakery, FrontierV3SceneDeparture.load(bakery.save()));
+        var bakery = new FrontierV3ActorBodyDeparture(base.identity(), base.residenceGeneration(), base.observed(), base.canonicalBody(), base.canonicalHealth(),
+                base.executionAtCapture(), java.util.Optional.empty(),
+                java.util.Optional.of(new FrontierV3ActorBodyDeparture.HandStack("minecraft:bread", 4)), base.attachedStorage(), base.departurePose(), base.pockets());
+        assertEquals(bakery, FrontierV3ActorBodyDeparture.load(bakery.save()));
         var chunk = storedChunkWithWheat(4);
         var entity = chunk.getList("Entities", net.minecraft.nbt.Tag.TAG_COMPOUND).getCompound(0);
         var hands = entity.getList("HandItems", net.minecraft.nbt.Tag.TAG_COMPOUND);
@@ -262,9 +280,9 @@ class FrontierV3StoredBodyImageTest {
     @Test void savedExactEquipmentRetainsIdentityRatherThanRejectingAllComponentBearingHands() {
         var base = receipt(9); var toolId = new SubjectId("item:starter-pick");
         var held = new FrontierV3ActorBodyDeparture.HandStack("minecraft:stone_pickaxe", 1, java.util.Optional.of(toolId));
-        var equipped = new FrontierV3SceneDeparture(base.carrier(), base.residenceGeneration(), base.leaseId(), base.sceneRevision(),
-                base.observed(), base.canonicalHealthAtCapture(), java.util.Optional.empty(), java.util.Optional.of(held));
-        assertEquals(equipped, FrontierV3SceneDeparture.load(equipped.save()));
+        var equipped = new FrontierV3ActorBodyDeparture(base.identity(), base.residenceGeneration(), base.observed(), base.canonicalBody(), base.canonicalHealth(),
+                base.executionAtCapture(), java.util.Optional.empty(), java.util.Optional.of(held), base.attachedStorage(), base.departurePose(), base.pockets());
+        assertEquals(equipped, FrontierV3ActorBodyDeparture.load(equipped.save()));
         var entity = storedChunkWithWheat(4).getList("Entities", net.minecraft.nbt.Tag.TAG_COMPOUND).getCompound(0);
         var hands = entity.getList("HandItems", net.minecraft.nbt.Tag.TAG_COMPOUND);
         var tool = new CompoundTag(); tool.putString("id", held.itemKind()); tool.putInt("count", 1);
@@ -278,9 +296,9 @@ class FrontierV3StoredBodyImageTest {
         components.putInt("minecraft:damage", 6);
         var damaged = new FrontierV3ActorBodyDeparture.HandStack(held.itemKind(), 1, held.exactItemId(),
                 java.util.Map.of("minecraft:damage", 6));
-        var used = new FrontierV3SceneDeparture(base.carrier(), base.residenceGeneration(), base.leaseId(), base.sceneRevision(),
-                base.observed(), base.canonicalHealthAtCapture(), java.util.Optional.empty(), java.util.Optional.of(damaged));
-        assertEquals(used, FrontierV3SceneDeparture.load(used.save()));
+        var used = new FrontierV3ActorBodyDeparture(base.identity(), base.residenceGeneration(), base.observed(), base.canonicalBody(), base.canonicalHealth(),
+                base.executionAtCapture(), java.util.Optional.empty(), java.util.Optional.of(damaged), base.attachedStorage(), base.departurePose(), base.pockets());
+        assertEquals(used, FrontierV3ActorBodyDeparture.load(used.save()));
         assertTrue(FrontierV3StoredBodyImage.from(entity).orElseThrow().matches(used));
         components.putInt("minecraft:damage", 7);
         assertFalse(FrontierV3StoredBodyImage.from(entity).orElseThrow().matches(used));

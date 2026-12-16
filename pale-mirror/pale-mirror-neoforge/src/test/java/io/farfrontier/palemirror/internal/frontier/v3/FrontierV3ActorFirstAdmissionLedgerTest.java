@@ -149,8 +149,8 @@ class FrontierV3ActorFirstAdmissionLedgerTest {
         assertFalse(ledger.registerFirstAdmission(permit()));
         assertFalse(ledger.rejectUncreatedFirstAdmission(pending));
         var old = ledger.save(new CompoundTag(), null); old.remove("firstAdmissions");
-        assertTrue(FrontierV3AmbientCarrierLedger.load(old, null).firstAdmission(BODY.actorId()).isEmpty());
-        assertFalse(FrontierV3AmbientCarrierLedger.load(old, null).beginFirstAdmission(TARGET));
+        assertThrows(IllegalStateException.class, () -> FrontierV3AmbientCarrierLedger.load(old, null),
+                "missing lifetime history is corruption, never an empty fresh-body registry");
     }
     @Test void explicitNoCreationRestoresPermitForNextLeaseNotTheOldAttempt() {
         var ledger = FrontierV3AmbientCarrierLedger.emptyForTest(); ledger.registerFirstAdmission(permit());

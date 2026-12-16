@@ -104,14 +104,9 @@ final class FrontierV3DepartureReturnReadFence {
 
     static boolean fenceStoredInventory(ChunkPos chunk, CompoundTag raw,
                                           FrontierV3AmbientCarrierLedger actors) {
-        var actorReceipts = actors.departures().stream().filter(receipt ->
-                inChunk(receipt.observed().body().x(), receipt.observed().body().z(), chunk)).toList();
         var bodyReceipts = actors.bodyDepartures().stream().filter(receipt ->
                 inChunk(receipt.observed().body().x(), receipt.observed().body().z(), chunk)).toList();
-        var ambientReceipts = actors.ambientDepartures().stream().filter(receipt ->
-                inChunk(receipt.observed().body().x(), receipt.observed().body().z(), chunk)).toList();
-        if (actorReceipts.isEmpty() && bodyReceipts.isEmpty() && ambientReceipts.isEmpty())
-            return false;
+        if (bodyReceipts.isEmpty()) return false;
         if (!FrontierV3StoredEntityInventory.matchesStoredChunk(raw, chunk))
             throw new IllegalStateException("misplaced stored entity chunk during return fencing");
         var entities = FrontierV3StoredEntityInventory.serializedEntityIds(raw)
@@ -119,13 +114,6 @@ final class FrontierV3DepartureReturnReadFence {
         boolean actorReturn = false;
         for (var receipt : bodyReceipts) {
             if (entities.contains(receipt.identity().entityId())) actorReturn |= actors.markBodyReturnRead(receipt);
-        }
-        for (var receipt : ambientReceipts) {
-            if (entities.contains(receipt.carrier().identity().entityId())) actorReturn |= actors.markAmbientReturnRead(receipt);
-        }
-        for (var receipt : actorReceipts) {
-            if (entities.contains(receipt.carrier().identity().entityId()))
-                actorReturn |= actors.markReturnRead(receipt);
         }
         return actorReturn;
     }

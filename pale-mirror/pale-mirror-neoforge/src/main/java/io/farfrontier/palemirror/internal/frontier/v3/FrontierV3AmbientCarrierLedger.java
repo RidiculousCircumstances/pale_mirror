@@ -25,7 +25,7 @@ import java.util.Map;
 /** Bounded inactive-body evidence; canonical actors and rosters remain domain-owned. */
 final class FrontierV3AmbientCarrierLedger extends SavedData {
     private static final String NAME = "pale_mirror_frontier_v3_ambient_carriers";
-    static final int FORMAT = 12;
+    static final int FORMAT = 13;
     private static final int MAX_CARRIERS = 4_096;
     private final Map<SubjectId, Carrier> carriers;
     // EntityStorage's deserializer must fence returned bodies even while the
@@ -35,17 +35,8 @@ final class FrontierV3AmbientCarrierLedger extends SavedData {
     private final Map<SubjectId, FrontierV3ActorAdoption> pendingAdoptions = new LinkedHashMap<>();
     /** Separately bounded lifetime markers; successful save never makes an actor fresh again. */
     private final Map<SubjectId, FrontierV3ActorFirstAdmission> firstAdmissions = new LinkedHashMap<>();
-    private final Map<SubjectId, FrontierV3SceneDeparture> departures = new LinkedHashMap<>();
-    /** Only an exact completed entity-region write plus storage sync may add this marker. */
-    private final java.util.Set<SubjectId> savedDepartures = new java.util.HashSet<>();
-    /** Only receipts recorded while the pre-load return fence exists qualify for no-load recovery. */
-    private final java.util.Set<SubjectId> readFencedDepartures = new java.util.HashSet<>();
     /** A stored body was requested for vanilla loading after this departure. */
     private final java.util.Set<SubjectId> returnReads = new java.util.HashSet<>();
-    private final Map<SubjectId, FrontierV3SceneDeparture> departureConflicts = new LinkedHashMap<>();
-    private final Map<SubjectId, FrontierV3AmbientDeparture> ambientDepartures = new LinkedHashMap<>();
-    private final java.util.Set<SubjectId> savedAmbientDepartures = new java.util.HashSet<>();
-    private final Map<SubjectId, FrontierV3AmbientDeparture> ambientDepartureConflicts = new LinkedHashMap<>();
     private final Map<SubjectId, FrontierV3ActorBodyDeparture> bodyDepartures = new LinkedHashMap<>();
     private final Map<SubjectId, FrontierV3ActorBodyDeparture> bodyDepartureConflicts = new LinkedHashMap<>();
     private final Map<SubjectId, Long> savedBodyDepartures = new LinkedHashMap<>();
@@ -95,7 +86,7 @@ final class FrontierV3AmbientCarrierLedger extends SavedData {
         return java.util.Optional.ofNullable(bodyDepartures.get(actor));
     }
     synchronized boolean hasBodyDeparture(SubjectId actor) {
-        return bodyDepartures.containsKey(actor) || departures.containsKey(actor) || ambientDepartures.containsKey(actor);
+        return bodyDepartures.containsKey(actor);
     }
     synchronized List<FrontierV3ActorBodyDeparture> bodyDepartures() {
         return bodyDepartures.values().stream().sorted(Comparator.comparing(value -> value.identity().actorId())).toList();
@@ -154,32 +145,18 @@ final class FrontierV3AmbientCarrierLedger extends SavedData {
 
 
     /** One durable publication for one positively saved batch, never one whole-ledger write per body. */
-    synchronized void publishSavedDepartures(List<FrontierV3ActorBodyDeparture> bodies,
-                               List<FrontierV3SceneDeparture> scenes,
-                               List<FrontierV3AmbientDeparture> ambient, Runnable persist) {
+    synchronized void publishSavedDepartures(List<FrontierV3ActorBodyDeparture> bodies, Runnable persist) {
         java.util.Objects.requireNonNull(persist, "departure publication");
-        if (bodies.size() > MAX_CARRIERS || scenes.size() > MAX_CARRIERS || ambient.size() > MAX_CARRIERS)
-            throw new IllegalArgumentException("departure publication exceeds receipt capacity");
-        if (bodies.isEmpty() && scenes.isEmpty() && ambient.isEmpty()) return;
-        var previousBodies = new java.util.HashMap<>(savedBodyDepartures);
-        var previousScenes = new java.util.HashSet<>(savedDepartures);
-        var previousAmbient = new java.util.HashSet<>(savedAmbientDepartures);
+        if (bodies.size() > MAX_CARRIERS) throw new IllegalArgumentException("departure publication exceeds receipt capacity");
+        if (bodies.isEmpty()) return;
+        var previous = new java.util.HashMap<>(savedBodyDepartures);
         try {
             bodies.forEach(this::confirmSavedBodyDeparture);
-            scenes.forEach(this::confirmSavedDeparture);
-            ambient.forEach(this::confirmSavedAmbientDeparture);
-            if (!previousBodies.equals(savedBodyDepartures) || !previousScenes.equals(savedDepartures)
-                    || !previousAmbient.equals(savedAmbientDepartures)) persist.run();
+            if (!previous.equals(savedBodyDepartures)) persist.run();
         } catch (RuntimeException | Error failedPublication) {
-            // No server-thread consumer may see a new saved proof after its publication failed.
-            // Disk may already contain the positive batch; withholding the in-memory permission
-            // is conservative until a later successful publication or recovery re-proves it.
-            savedBodyDepartures.clear(); savedBodyDepartures.putAll(previousBodies);
-            savedDepartures.clear(); savedDepartures.addAll(previousScenes);
-            savedAmbientDepartures.clear(); savedAmbientDepartures.addAll(previousAmbient);
+            // A failed publication cannot grant a new saved-body permission in memory.
+            savedBodyDepartures.clear(); savedBodyDepartures.putAll(previous);
             bodies.forEach(value -> markDirty(value.identity().actorId()));
-            scenes.forEach(value -> markDirty(value.carrier().identity().actorId()));
-            ambient.forEach(value -> markDirty(value.carrier().identity().actorId()));
             throw failedPublication;
         }
     }
@@ -232,7 +209,7 @@ final class FrontierV3AmbientCarrierLedger extends SavedData {
             if (!actors.add(actor) || !entities.add(id)
                     || permit.phase() != FrontierV3ActorFirstAdmission.Phase.NEVER_CREATED || permit.attemptGeneration() != 0L
                     || carriers.containsKey(actor) || pendingAdoptions.containsKey(actor)
-                    || departures.containsKey(actor) || ambientDepartures.containsKey(actor) || hasDepartureConflict(actor)) return false;
+                    || hasDepartureConflict(actor)) return false;
             var previous = firstAdmissions.get(actor);
             if (previous != null) {
                 if (!previous.equals(permit)) return false;
@@ -257,7 +234,7 @@ final class FrontierV3AmbientCarrierLedger extends SavedData {
                     && permit.phase() != FrontierV3ActorFirstAdmission.Phase.PROVEN_ABSENT
                 || inventorySize() >= MAX_CARRIERS
                 || carriers.containsKey(actor) || pendingAdoptions.containsKey(actor)
-                || departures.containsKey(actor) || ambientDepartures.containsKey(actor) || hasDepartureConflict(actor)) return false;
+                || hasDepartureConflict(actor)) return false;
         final FrontierV3ActorFirstAdmission pending;
         try { pending = permit.begin(target); } catch (IllegalArgumentException invalid) { return false; }
         firstAdmissions.put(actor, pending); markDirty(actor); return true;
@@ -268,7 +245,7 @@ final class FrontierV3AmbientCarrierLedger extends SavedData {
         if (expected.phase() != FrontierV3ActorFirstAdmission.Phase.PENDING
                 || !expected.equals(firstAdmissions.get(actor)) || receipt == null
                 || carriers.containsKey(actor) || pendingAdoptions.containsKey(actor)
-                || departures.containsKey(actor) || ambientDepartures.containsKey(actor) || hasDepartureConflict(actor)) return false;
+                || hasDepartureConflict(actor)) return false;
         firstAdmissions.put(actor, expected.rearmAfterProvenAbsence(expected.attempt().orElseThrow(), receipt));
         markDirty(actor); return true;
     }
@@ -301,14 +278,14 @@ final class FrontierV3AmbientCarrierLedger extends SavedData {
                 || !expected.identity().entityId().equals(io.farfrontier.palemirror.frontier.v3.model.SceneLease
                     .deterministicEntityId(recovered.bootstrap().worldId(), actor))
                 || carriers.containsKey(actor) || pendingAdoptions.containsKey(actor)
-                || departures.containsKey(actor) || ambientDepartures.containsKey(actor) || hasDepartureConflict(actor)) return false;
+                || hasDepartureConflict(actor)) return false;
         return true;
     }
     synchronized boolean rejectUncreatedFirstAdmission(FrontierV3ActorFirstAdmission expected) {
         var actor = expected.identity().actorId();
         if (expected.phase() != FrontierV3ActorFirstAdmission.Phase.PENDING || !expected.equals(firstAdmissions.get(actor))
                 || carriers.containsKey(actor) || pendingAdoptions.containsKey(actor)
-                || departures.containsKey(actor) || ambientDepartures.containsKey(actor) || hasDepartureConflict(actor)) return false;
+                || hasDepartureConflict(actor)) return false;
         var next = expected.rejectedBeforeCreation(expected.attempt().orElseThrow());
         if (!next.equals(expected)) { firstAdmissions.put(actor, next); markDirty(actor); }
         return true;
@@ -442,121 +419,8 @@ final class FrontierV3AmbientCarrierLedger extends SavedData {
         }
         return true;
     }
-    /** A receipt is evidence only; recording it does not install an inactive carrier. */
-    synchronized boolean recordDeparture(FrontierV3SceneDeparture departure) {
-        SubjectId actor = departure.carrier().identity().actorId();
-        if (ambientDepartures.containsKey(actor)) return false;
-        var previous = departures.get(actor);
-        if (previous != null) {
-            if (!previous.equals(departure) && departureConflicts.putIfAbsent(actor, departure) == null) markDirty(actor);
-            return previous.equals(departure) && !hasDepartureConflict(actor);
-        }
-        if (departures.size() >= MAX_CARRIERS) return false;
-        if (departures.values().stream().anyMatch(value -> value.carrier().identity().entityId().equals(departure.carrier().identity().entityId()))) return false;
-        departures.put(actor, departure);
-        readFencedDepartures.add(actor);
-        markDirty(actor);
-        return true;
-    }
-    synchronized java.util.Optional<FrontierV3SceneDeparture> departure(SubjectId actor) {
-        return java.util.Optional.ofNullable(departures.get(actor));
-    }
-    synchronized List<FrontierV3SceneDeparture> departures() {
-        return departures.values().stream().sorted(Comparator.comparing(value -> value.carrier().identity().actorId())).toList();
-    }
-    synchronized boolean savedDeparture(FrontierV3SceneDeparture expected) {
-        var actor = expected.carrier().identity().actorId();
-        var physical = bodyDepartures.get(actor);
-        if (physical != null) return physical.matches(expected) && savedBodyDeparture(physical);
-        return expected.equals(departures.get(actor)) && savedDepartures.contains(actor)
-                && !returnReads.contains(actor) && !hasDepartureConflict(actor);
-    }
-    synchronized boolean noLoadRecoverableDeparture(FrontierV3SceneDeparture expected) {
-        return savedDeparture(expected) && (bodyDeparture(expected.carrier().identity().actorId()).filter(value -> value.matches(expected)).isPresent()
-                || readFencedDepartures.contains(expected.carrier().identity().actorId()));
-    }
-    /**
-     * A read-fenced unload may enter an independent no-load disk proof even if the ordinary
-     * write callback did not publish its saved marker. This is not a release witness: the
-     * caller must prove the exact unique serialized body and fresh write/read fences before
-     * publishing the marker and releasing any canonical custody.
-     */
-    synchronized boolean noLoadProofCandidate(FrontierV3SceneDeparture expected) {
-        var actor = expected.carrier().identity().actorId();
-        var physical = bodyDepartures.get(actor);
-        if (physical != null) return physical.matches(expected) && !returnReads.contains(actor) && !hasDepartureConflict(actor);
-        return expected.equals(departures.get(actor)) && readFencedDepartures.contains(actor)
-                && !returnReads.contains(actor) && !hasDepartureConflict(actor);
-    }
-    synchronized boolean confirmSavedDeparture(FrontierV3SceneDeparture expected) {
-        var actor = expected.carrier().identity().actorId();
-        var physical = bodyDepartures.get(actor);
-        if (physical != null) return physical.matches(expected) && confirmSavedBodyDeparture(physical);
-        if (!expected.equals(departures.get(actor)) || returnReads.contains(actor) || hasDepartureConflict(actor)) return false;
-        if (savedDepartures.add(actor)) markDirty(actor);
-        return true;
-    }
-    synchronized boolean markReturnRead(FrontierV3SceneDeparture receipt) {
-        var actor = receipt.carrier().identity().actorId();
-        if (!receipt.equals(departures.get(actor)) && bodyDeparture(actor).filter(value -> value.matches(receipt)).isEmpty()) return false;
-        if (returnReads.add(actor)) {
-            savedBodyDepartures.remove(actor); markDirty(actor);
-        }
-        return true;
-    }
     synchronized boolean returnRead(SubjectId actor) { return returnReads.contains(actor); }
-    synchronized boolean recordAmbientDeparture(FrontierV3AmbientDeparture receipt) {
-        SubjectId actor = receipt.carrier().identity().actorId();
-        var previous = ambientDepartures.get(actor);
-        if (previous != null) {
-            if (!previous.equals(receipt) && ambientDepartureConflicts.putIfAbsent(actor, receipt) == null) markDirty(actor);
-            return previous.equals(receipt) && !hasDepartureConflict(actor);
-        }
-        if (ambientDepartures.size() >= MAX_CARRIERS || departures.containsKey(actor)
-                || ambientDepartures.values().stream().anyMatch(value -> value.carrier().identity().entityId()
-                    .equals(receipt.carrier().identity().entityId()))) return false;
-        ambientDepartures.put(actor, receipt); markDirty(actor); return true;
-    }
-    synchronized java.util.Optional<FrontierV3AmbientDeparture> ambientDeparture(SubjectId actor) {
-        return java.util.Optional.ofNullable(ambientDepartures.get(actor));
-    }
-    synchronized List<FrontierV3AmbientDeparture> ambientDepartures() { return List.copyOf(ambientDepartures.values()); }
-    synchronized boolean savedAmbientDeparture(FrontierV3AmbientDeparture expected) {
-        var actor = expected.carrier().identity().actorId();
-        var physical = bodyDepartures.get(actor);
-        if (physical != null) return physical.matches(expected) && savedBodyDeparture(physical);
-        return expected.equals(ambientDepartures.get(actor)) && savedAmbientDepartures.contains(actor)
-                && !returnReads.contains(actor) && !hasDepartureConflict(actor);
-    }
-    synchronized boolean confirmSavedAmbientDeparture(FrontierV3AmbientDeparture expected) {
-        var actor = expected.carrier().identity().actorId();
-        var physical = bodyDepartures.get(actor);
-        if (physical != null) return physical.matches(expected) && confirmSavedBodyDeparture(physical);
-        if (!expected.equals(ambientDepartures.get(actor)) || returnReads.contains(actor) || hasDepartureConflict(actor)) return false;
-        if (savedAmbientDepartures.add(actor)) markDirty(actor);
-        return true;
-    }
-    synchronized boolean resumeAmbientDeparture(FrontierV3AmbientDeparture receipt) {
-        SubjectId actor = receipt.carrier().identity().actorId();
-        var physical = bodyDepartures.get(actor);
-        if (physical != null) return physical.matches(receipt) && resumeBodyDeparture(physical);
-        if (hasDepartureConflict(actor) || !receipt.equals(ambientDepartures.get(actor))) return false;
-        Carrier fenced = carriers.get(actor);
-        if (fenced != null && !fenced.equals(receipt.carrier())) return false;
-        carriers.remove(actor); forgetDeparture(actor); return true;
-    }
-    synchronized boolean markAmbientReturnRead(FrontierV3AmbientDeparture receipt) {
-        var actor = receipt.carrier().identity().actorId();
-        var physical = bodyDepartures.get(actor);
-        if (physical != null) return physical.matches(receipt) && markBodyReturnRead(physical);
-        if (!receipt.equals(ambientDepartures.get(actor))) return false;
-        if (returnReads.add(actor)) { savedAmbientDepartures.remove(actor); markDirty(actor); }
-        return true;
-    }
-    synchronized boolean hasDepartureConflict(SubjectId actor) {
-        return departureConflicts.containsKey(actor) || ambientDepartureConflicts.containsKey(actor)
-                || bodyDepartureConflicts.containsKey(actor);
-    }
+    synchronized boolean hasDepartureConflict(SubjectId actor) { return bodyDepartureConflicts.containsKey(actor); }
     synchronized boolean retireDeadActor(io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState state, SubjectId actor) {
         var location = state.actorLocations().get(actor);
         if (location == null || location.condition().status() != io.farfrontier.palemirror.frontier.v3.model.ActorLifeStatus.DEAD
@@ -571,30 +435,11 @@ final class FrontierV3AmbientCarrierLedger extends SavedData {
     }
     /** Explicit resolved cleanup; mere reappearance must not discard contradictory evidence. */
     synchronized void forgetDeparture(SubjectId actor) {
-        boolean changed = departures.remove(actor) != null;
-        changed |= bodyDepartures.remove(actor) != null;
+        boolean changed = bodyDepartures.remove(actor) != null;
         changed |= bodyDepartureConflicts.remove(actor) != null;
         changed |= savedBodyDepartures.remove(actor) != null;
-        changed |= savedDepartures.remove(actor);
-        changed |= readFencedDepartures.remove(actor);
         changed |= returnReads.remove(actor);
-        changed |= departureConflicts.remove(actor) != null;
-        changed |= ambientDepartures.remove(actor) != null;
-        changed |= savedAmbientDepartures.remove(actor);
-        changed |= ambientDepartureConflicts.remove(actor) != null;
         if (changed) markDirty(actor);
-    }
-    /** Withdraw only this exact provisional fence when the same scene body returns before release. */
-    synchronized boolean resumeDeparture(FrontierV3SceneDeparture receipt) {
-        SubjectId actor = receipt.carrier().identity().actorId();
-        var physical = bodyDepartures.get(actor);
-        if (physical != null) return physical.matches(receipt) && resumeBodyDeparture(physical);
-        if (hasDepartureConflict(actor) || !receipt.equals(departures.get(actor))) return false;
-        Carrier fenced = carriers.get(actor);
-        if (fenced != null && !fenced.equals(receipt.carrier())) return false;
-        carriers.remove(actor);
-        forgetDeparture(actor);
-        return true;
     }
     synchronized long reconstructionEpoch(SubjectId actorId) { Carrier carrier = carriers.get(actorId); if (carrier == null) throw new IllegalStateException("missing v3 ambient carrier"); return Math.addExact(carrier.identity.epoch(), 1L); }
     synchronized boolean adopt(FrontierV3ActorOwnerBinding binding) {
@@ -651,9 +496,10 @@ final class FrontierV3AmbientCarrierLedger extends SavedData {
                 new FrontierDomainRelationships.CarrierEvidence(value.identity.actorId(), "carrier:" + value.identity.entityId(), "carrier-revision:" + value.physicalRevision)).toList();
     }
     static FrontierV3AmbientCarrierLedger load(CompoundTag tag, HolderLookup.Provider registries) {
-        if (tag.contains("journalVersion")) throw new IllegalStateException("carrier recovery requires checkpoint AND journal; use readFile");
-        int format = tag.getInt("format");
-        if (tag.contains("pendingHandoffs") || format != FORMAT) throw new IllegalStateException("incompatible v3 ambient carrier ledger; UAE requires a fresh world");
+        if (!tag.contains("format", Tag.TAG_INT) || tag.getInt("format") != FORMAT
+                || !tag.getAllKeys().equals(java.util.Set.of("format", "bodyResidences", "bodyDepartures", "bodyDepartureConflicts",
+                    "savedBodyDepartures", "carriers", "pendingAdoptions", "firstAdmissions", "returnReads", "bodyOperations")))
+            throw new IllegalStateException("incompatible v3 actor carrier ledger");
         ListTag values = inventory(tag, "carriers");
         Map<SubjectId, Carrier> restored = new LinkedHashMap<>();
         for (Tag raw : values) {
@@ -664,7 +510,6 @@ final class FrontierV3AmbientCarrierLedger extends SavedData {
                 throw new IllegalStateException("duplicate v3 ambient carrier evidence");
             }
         }
-        ListTag departures = inventory(tag, "departures");
         var ledger = new FrontierV3AmbientCarrierLedger(restored);
         for (Tag raw : inventory(tag, "bodyOperations")) {
             var value = FrontierV3BodyAdmissionOperation.load((CompoundTag) raw);
@@ -735,76 +580,11 @@ final class FrontierV3AmbientCarrierLedger extends SavedData {
                     throw new IllegalStateException("first-admission history contradicts current custody");
             }
         }
-        for (Tag raw : departures) {
-            var departure = FrontierV3SceneDeparture.load((CompoundTag) raw);
-            if (ledger.departures.containsKey(departure.carrier().identity().actorId()) || !ledger.recordDeparture(departure)) {
-                throw new IllegalStateException("duplicate scene departure evidence");
-            }
-        }
-        // Loading old data must not manufacture coverage from today's code path.
-        ledger.readFencedDepartures.clear();
-        for (Tag raw : inventory(tag, "departureConflicts")) {
-            var conflict = FrontierV3SceneDeparture.load((CompoundTag) raw);
-            var actor = conflict.carrier().identity().actorId();
-            var first = ledger.departures.get(actor);
-            if (first == null || first.equals(conflict) || ledger.departureConflicts.putIfAbsent(actor, conflict) != null)
-                throw new IllegalStateException("invalid scene departure conflict evidence");
-        }
-        if (format >= 6) {
-            for (Tag raw : inventory(tag, "savedDepartures")) {
-                var row = (CompoundTag) raw;
-                if (!row.contains("actor", Tag.TAG_STRING) || row.size() != 1)
-                    throw new IllegalStateException("invalid saved scene-departure marker");
-                var actor = new SubjectId(row.getString("actor"));
-                if (!ledger.departures.containsKey(actor) || ledger.hasDepartureConflict(actor)
-                        || !ledger.savedDepartures.add(actor))
-                    throw new IllegalStateException("orphan or duplicate saved scene-departure marker");
-            }
-        }
-        if (format == FORMAT) {
-            for (Tag raw : inventory(tag, "readFencedDepartures")) {
-                var row = (CompoundTag) raw;
-                if (!row.contains("actor", Tag.TAG_STRING) || row.size() != 1)
-                    throw new IllegalStateException("invalid scene read-fence coverage");
-                var actor = new SubjectId(row.getString("actor"));
-                if (!ledger.departures.containsKey(actor) || !ledger.readFencedDepartures.add(actor))
-                    throw new IllegalStateException("orphan or duplicate scene read-fence coverage");
-            }
-            for (Tag raw : inventory(tag, "returnReads")) {
-                var row = (CompoundTag) raw;
-                if (!row.contains("actor", Tag.TAG_STRING) || row.size() != 1)
-                    throw new IllegalStateException("invalid scene return-read marker");
-                var actor = new SubjectId(row.getString("actor"));
-                if (!ledger.returnReads.add(actor))
-                    throw new IllegalStateException("orphan or duplicate scene return-read marker");
-            }
-        }
-        // Format5 worlds predating ambient witnesses have no such observations. Absence is
-        // preserved as absence, never upgraded into proof that an actor left safely.
-        if (tag.contains("ambientDepartures")) {
-            for (Tag raw : inventory(tag, "ambientDepartures")) {
-                var receipt = FrontierV3AmbientDeparture.load((CompoundTag) raw);
-                if (ledger.ambientDepartures.containsKey(receipt.carrier().identity().actorId())
-                        || !ledger.recordAmbientDeparture(receipt)) throw new IllegalStateException("duplicate ambient departure evidence");
-            }
-        }
-        if (tag.contains("ambientDepartureConflicts")) {
-            for (Tag raw : inventory(tag, "ambientDepartureConflicts")) {
-                var receipt = FrontierV3AmbientDeparture.load((CompoundTag) raw);
-                var actor = receipt.carrier().identity().actorId();
-                var first = ledger.ambientDepartures.get(actor);
-                if (first == null || first.equals(receipt) || ledger.ambientDepartureConflicts.putIfAbsent(actor, receipt) != null)
-                    throw new IllegalStateException("invalid ambient departure conflict evidence");
-            }
-        }
-        for (Tag raw : inventory(tag, "savedAmbientDepartures")) {
+        for (Tag raw : inventory(tag, "returnReads")) {
             var row = (CompoundTag) raw;
-            if (!row.contains("actor", Tag.TAG_STRING) || row.size() != 1)
-                throw new IllegalStateException("invalid saved ambient-departure marker");
+            if (!row.contains("actor", Tag.TAG_STRING) || row.size() != 1) throw new IllegalStateException("invalid body return-read marker");
             var actor = new SubjectId(row.getString("actor"));
-            if (!ledger.ambientDepartures.containsKey(actor) || ledger.hasDepartureConflict(actor)
-                    || !ledger.savedAmbientDepartures.add(actor))
-                throw new IllegalStateException("orphan or duplicate saved ambient-departure marker");
+            if (!ledger.returnReads.add(actor)) throw new IllegalStateException("duplicate body return-read marker");
         }
         for (var actor : ledger.savedBodyDepartures.keySet()) {
             if (ledger.hasDepartureConflict(actor) || ledger.returnReads.contains(actor))
@@ -857,42 +637,11 @@ final class FrontierV3AmbientCarrierLedger extends SavedData {
         pendingAdoptions().forEach(value -> adoptions.add(value.save()));
         tag.put("pendingAdoptions", adoptions);
         var first = new ListTag(); firstAdmissions().forEach(value -> first.add(value.save())); tag.put("firstAdmissions", first);
-        ListTag departureTags = new ListTag();
-        departures.values().stream().sorted(Comparator.comparing(value -> value.carrier().identity().actorId()))
-                .forEach(value -> departureTags.add(value.save()));
-        tag.put("departures", departureTags);
-        ListTag saved = new ListTag();
-        savedDepartures.stream().sorted().forEach(actor -> {
-            var row = new CompoundTag(); row.putString("actor", actor.value()); saved.add(row);
-        });
-        tag.put("savedDepartures", saved);
-        ListTag guarded = new ListTag();
-        readFencedDepartures.stream().sorted().forEach(actor -> {
-            var row = new CompoundTag(); row.putString("actor", actor.value()); guarded.add(row);
-        });
-        tag.put("readFencedDepartures", guarded);
         ListTag returns = new ListTag();
         returnReads.stream().sorted().forEach(actor -> {
             var row = new CompoundTag(); row.putString("actor", actor.value()); returns.add(row);
         });
         tag.put("returnReads", returns);
-        ListTag conflicts = new ListTag();
-        departureConflicts.values().stream().sorted(Comparator.comparing(value -> value.carrier().identity().actorId()))
-                .forEach(value -> conflicts.add(value.save()));
-        tag.put("departureConflicts", conflicts);
-        var ambient = new ListTag();
-        ambientDepartures.values().stream().sorted(Comparator.comparing(value -> value.carrier().identity().actorId()))
-                .forEach(value -> ambient.add(value.save()));
-        tag.put("ambientDepartures", ambient);
-        var savedAmbient = new ListTag();
-        savedAmbientDepartures.stream().sorted().forEach(actor -> {
-            var row = new CompoundTag(); row.putString("actor", actor.value()); savedAmbient.add(row);
-        });
-        tag.put("savedAmbientDepartures", savedAmbient);
-        var ambientConflicts = new ListTag();
-        ambientDepartureConflicts.values().stream().sorted(Comparator.comparing(value -> value.carrier().identity().actorId()))
-                .forEach(value -> ambientConflicts.add(value.save()));
-        tag.put("ambientDepartureConflicts", ambientConflicts);
         return tag;
     }
     enum Reconciliation {

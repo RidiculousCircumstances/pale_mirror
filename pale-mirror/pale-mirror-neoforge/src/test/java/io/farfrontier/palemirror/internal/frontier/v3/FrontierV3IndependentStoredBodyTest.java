@@ -11,6 +11,51 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3IndependentStoredBodyTest {
+    @Test void contradictoryBodyDepartureSurvivesRecoveryAndBlocksCustodyWithoutOverwritingTheFirstReceipt() {
+        var actor = new SubjectId("resident:departure-conflict"); var world = new WorldId("test:departure-conflict");
+        var live = new FrontierV3ActorCarrierComposition.Declaration(actor, ActorKind.RESIDENT,
+                FrontierV3ActorCarrierComposition.Owner.ACTOR_BODY, ActorBodyId.entityId(world, actor),
+                FrontierV3ActorCarrierComposition.Representation.LIVE_BODY, 0, 1);
+        var ledger = FrontierV3AmbientCarrierLedger.emptyForTest();
+        FrontierV3ActorAdoptionFixture.establishPhysicalHistory(ledger, live);
+        long residence = ledger.beginBodyResidence(live); var position = BodyPosition.above(SurfaceAnchor.at(2, 63, 4));
+        var first = new FrontierV3ActorBodyDeparture(live.inactiveCarrier(), residence,
+                new SceneMemberPosition(actor, position, FixedScalar.whole(20)), position, FixedScalar.whole(20), Optional.empty(), Optional.empty(), Optional.empty());
+        assertTrue(ledger.recordBodyDeparture(first));
+        assertTrue(ledger.fence(first.identity(), 1, 0));
+        var failure = new IllegalStateException("saved marker publication failed");
+        assertSame(failure, assertThrows(IllegalStateException.class, () -> ledger.publishSavedDepartures(List.of(first), () -> { throw failure; })));
+        assertFalse(ledger.savedBodyDeparture(first), "failed publication must roll back the new in-memory saved permission");
+        var writes = new java.util.concurrent.atomic.AtomicInteger();
+        ledger.publishSavedDepartures(List.of(first), writes::incrementAndGet);
+        ledger.publishSavedDepartures(List.of(first), writes::incrementAndGet);
+        assertEquals(1, writes.get(), "the same saved receipt does not write another publication");
+        assertTrue(ledger.retainedSavedBodyCustody(first));
+        assertTrue(ledger.recordBodyDeparture(first));
+        var changed = new FrontierV3ActorBodyDeparture(first.identity(), residence,
+                new SceneMemberPosition(actor, position, FixedScalar.whole(19)), position, first.canonicalHealth(), Optional.empty(), Optional.empty(), Optional.empty());
+        assertFalse(ledger.recordBodyDeparture(changed));
+        var encoded = ledger.save(new net.minecraft.nbt.CompoundTag(), null);
+        var recovered = FrontierV3AmbientCarrierLedger.load(encoded, null);
+        assertEquals(first, recovered.bodyDeparture(actor).orElseThrow());
+        assertTrue(recovered.hasDepartureConflict(actor));
+        assertFalse(recovered.savedBodyDeparture(first));
+        assertFalse(recovered.retainedSavedBodyCustody(first));
+        assertFalse(recovered.resumeBodyDeparture(first));
+        assertFalse(recovered.adopt(FrontierV3ActorOwnerBinding.body(live.liveBody(live.owner(), 0, 2))));
+        var duplicate = encoded.copy(); var conflicts = duplicate.getList("bodyDepartureConflicts", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        conflicts.add(conflicts.getCompound(0).copy());
+        assertThrows(IllegalStateException.class, () -> FrontierV3AmbientCarrierLedger.load(duplicate, null));
+        var orphan = encoded.copy(); orphan.getList("bodyDepartures", net.minecraft.nbt.Tag.TAG_COMPOUND).clear();
+        assertThrows(IllegalStateException.class, () -> FrontierV3AmbientCarrierLedger.load(orphan, null));
+        var oldFormat = encoded.copy(); oldFormat.putInt("format", 12);
+        assertThrows(IllegalStateException.class, () -> FrontierV3AmbientCarrierLedger.load(oldFormat, null));
+        for (var field : List.of("observedY", "canonicalHealth")) {
+            var incomplete = first.save(); incomplete.remove(field);
+            assertThrows(IllegalStateException.class, () -> FrontierV3ActorBodyDeparture.load(incomplete));
+        }
+    }
+
     @Test void refusedReconstructionRestoresSavedColdCustodyWithoutReusingItsResidence() {
         var actor = new SubjectId("resident:cancelled-reconstruction"); var world = new WorldId("test:reconstruction");
         var live = new FrontierV3ActorCarrierComposition.Declaration(actor, ActorKind.RESIDENT,
