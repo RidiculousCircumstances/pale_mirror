@@ -2,148 +2,124 @@
 
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
-## Assignment and authority
+## Assignment
 
-Active goal1797359361: autonomous full T1–T10 test and related production cleanup,
-including explicit Reference/SourceGraybox retirement. Cover5020baseline methods,
-103fully-failing classes/879known failures, all families/fixtures/GameTest/pilot,
-unused production, final available main run and comparative metrics. Economy
-goal1797168277 paused. Original59task/471finding audit closed8b25aeb67/f54ec6ee6.
-No push,SSH,real worlds/user data/backups deletion. Preserve independent Git repos
-and unrelated WIP. User explicitly authorizes retrospective test cleanup.
-Read canonicalAGENTS.md/protocol after context loss. Main implements; sole read-only
-adviser /root/eco_independent_review (GPT6.1-Sol/high),reusefollowup_task. Adviser
-accepted immutable genesis seam/transition constraints; no automatic re-review.
+Active goal1797359361: autonomous full T1–T10 test/related production cleanup,
+explicit Reference/SourceGraybox retirement. Cover5020baseline methods,
+103fully-failing classes/879known failures, remaining families/fixtures/GameTest/
+pilot, unused production, final main run and comparative metrics. No stage approval.
+Economy goal1797168277 paused. Original59task/471finding audit closed8b25aeb67/f54ec6ee6.
+No push,SSH,real worlds/user data/backups deletion. Preserve independent repos,
+unrelated WIP and frozen audits. Explicit retrospective cleanup authorization.
+Main implements; sole read-only adviser /root/eco_independent_review
+(GPT6.1-Sol/high), reusefollowup_task. No automatic re-review.
 
-## Current state and next action
+## Current result and next action
 
-SourceHEADb98f7531f clean (tests/pilot-only);product788f33965 delivered. Governance execution journal
- docs/analysis/test-cleanup-20261215/:stable5020methods.tsv, additional/specialized
-registries, fully-failing-progress.tsv, observed-failures.tsv, progress.tsv and
-causal reports. Frozen audits unchanged.75/103fully-failing classes disposed,
-28remain;3858baseline methodsPENDING. Full main suite NOT run.
+Source HEAD6f1a70e5c clean, delivered and clean stopped11391. Execution journal
+[docs/analysis/test-cleanup-20261215](docs/analysis/test-cleanup-20261215/README.md):
+5020 stable baseline rows,3831PENDING;75/103fully-failing dispositions complete,
+28remain. Specialized337baseline+1newpilot. Full main suite NOT run. Source changes
+must not be confused with complete audit coverage or full gameplay acceptance.
 
-Latest coherent T6 slice788f33965: native journals compose18current physical event
-types rather than410aggregate/process inventory. FrontierPayloadIO/existing value/
-body codecs share unchanged framing; distinct custody grammars preserved. Eight
-meaningful wire samples exactly match installed1d6 bytes/fingerprints. Immutable
-checkpoint NBT has0operation/command/cancellation/result rows,nohandoff/click files;
-exact hashes/absences match stopped7451world. Empty rows are inventory only.
-Deleted producerless EntityResourceDropTransaction and its ledger/index/schema/
-protocol/test chain; current owned corpse effects retained. Handoff format11
-strict declared tables fixes corruption silently read as empty. Source-proven
-Native observation outbox leak fixed: durable accepted closed records reach producer
-ACK/forget through existing bounded index. Explicit aftermath effects rejected by
-that helper. No timer/store/global full scan. Adviser accepted actual security path.
-Removed test-only Canonical/generic recovery/API conveniences/FIELD_EQUIPMENT;
-confirmation fixtures use current body/container facts and recovered-instance
-callbacks. Pilot uses real owned-equipment key; known live no-op refusal/ACK avoids
-artificial unknown-operation shutdown. Production safety unchanged.
-Evidence native-payload-cut.md; ignored build/test-cleanup-20261215/:
-465Frontier executionsPASS0SKIP (notunique methodcount),22Neo journalPASS0SKIP8s;
-final foreign-producer denial/compilePilotPASS8s;native pilot1PASS239ms,total28s,
-quiescedpending0;clean paired artifacts/3guardsPASS8s.23baseline rows classified
-(22liveKEEP/REBASE+1DELETE);1newmethodrecorded. Meal pilot cleanup compiled,notrun.
-Historical raw-byte fixtures rebased but wider oldcontracts still underreview.
+Latest [carrier-receipt-cut.md](docs/analysis/test-cleanup-20261215/carrier-receipt-cut.md):
+6f1a70e5c removes producerless Scene/Ambient native receipts and7ledger facets;
+current body/residence/returnRead/adoption/firstAdmission preserved. StrictFORMAT13
+requires9current tables. Net−696JavaLOC.12oldmethods DELETE7/MERGE5;10REBASE,
+1MOVE,3KEEP,1admissionREWRITE;1new durable-conflict/rollback/recovery test.
+67executionsPASS0SKIP(30in4s+37in5s),3guards,compilePilot/paired artifactsPASS.
+Old wildcard pose fixtures corrected to exact supported/fractional/transit pose
+and8pockets;missinghistory now rejected, production validation not weakened.
+23recursiveJARs0/855retired types;27root/79recursiveaddonJARs0/3latestorphans.
+One-off stopped8366carrier projection removes only7emptyfacets;342firstAdmissions
+and outermetadata exact. Selected carrier13 pair retains ORIGINAL8366world,
+old788f artifacts/sameDBdump. Exactly ONE nativefile changed;noDBwrite/restore.
+Post-native11391probeFORMAT13/342admissions,other8tables0. Paired image/native
+original/restoreidentity/pg_restorelist verified;no actual restore executed.
 
-Latest tests-only0e144cb82 retires6old need/metabolism/schedule methods/3classes,
-MERGEs3useful obligations into2current profile/nutrition checks;net-144testLOC.
-44scoped executionsPASS0SKIP44s. See nutrition-clock-cut.md. Two starvation tests
-remainPENDING/FIX_PRODUCT_OPEN: normative bounded separate health condition has no
-current independent owner/integration (confirmed by reviewer); old global pathway
-is unreachable. Preserve obligation,do not restore HumanPopulation or claim fixed.
-Latest916751210/27c2f07e1 dining geometry/meal-key consolidation31PASS32s,4old
-methods removed/3current checks,net-105testLOC. Shared-chair meal scenario restored
-after normative contract review: current meal SeatUse integration absent; retain
-PENDING/FIX_PRODUCT_OPEN rather than delete unique obligation. Concurrent multi-
-diner completion also still open.819dd725e HumanRoleAssignment5oldcases removed,
-3obligationsMERGEdinto1current staffing/profile snapshot case;23PASS33s,net-136LOC.
-See person-and-dining-owner-cut.md. No product changes/deployment due.
-3bdedda70/b98f7531f transfer6oldEvasionReviewAdvice methods to current owner:
-18lifecycle/archPASS22s;actual owned-planner/calculation/navigation nativepilot1PASS
-4.671s/27s,save/JVMexit. Scope/freshthreat/lateoffer checks strengthened;current grant
-advances after addressed route ready. Old aggregate protocol removed;net-39test/
-pilotLOC. Initial JUnit setup/recursive Runnable native fixture failed;exact engine
-source showed rescheduling sameRunnable gets removed from map;onEachTick corrected
-withoutraisingtimeout. See safety-owner-cut.md.337specializedbaseline+1newpilot.
-Next T6 lead: FrontierV3AmbientDeparture has no actual constructor/producer after
-legacy retirement,only ledger/save readers and tests; SceneDeparture may share
-that orphan chain. Need inspect actual carrier-ledger producers/consumers,restore/
-serialization/addons and actual saved tables before deleting. ActorBodyDeparture,
-StoredBodyImage,current actor custody/read/unstarted evidence must remain. Native
-SecurityExecutor is a live damage ingress but retains3unused fields and imports.
-No source edits for this lead yet;tests-only currentcheckpoint clean.
-Current native has zero fullstate/fullpayload registry consumers. Updated
-Codebase Memory788f33965 confirms FrontierWorldStateCodec main roots only own
-codec/validation; runtime/configuration now testFixtures. Examine remaining
-aggregate process/model roots and old test obligations; delete proven orphans,
-preserve/minimize useful code with actual independent owner consumers. Continue
-28T4classes/T5/T8/T9 and finalmainrun/metrics. No completion claim. Last substantive
-report03:54UTC;nearest milestone next coherent old-model cleanup;full ETA unknown
-until remaining dependency/semantic inventory resolved. All task-owned GameTest/runtime processes stopped.
+Next: repeat transitive carrier/model inventory, remaining28T4classes/T5/T8/T9,
+resolve current starvation/seated-meal gaps, T10/fullmain/metrics. Current native
+has no fullWorldStateCodec/fullpayload registry consumers; codec main roots own
+codec/validation, runtime/configuration testFixtures. Trace remaining aggregate
+process/model roots and actual current obligations before deleting. Do not retain
+production solely for historical tests. No new schema transition needed.
+Last substantive report04:24UTC:current receipt slice delivered;nearest milestone
+next coherent old-model cut; full ETA unknown until remaining semantic/dependency
+inventory and two product gaps resolved. No running task-owned Java/runtime.
 
-## Earlier evidence and open leads
+## Current contract gaps
 
-07d510ddb removes13old globalmeal methods/8files/net-668testLOC;compile4s;
-current stock/authority/body/meal/courtesy obligations retained by named owners.
-Prior c85215579harvest24(22DELETE/2MERGE),net-1532testLOC;42PASS11s including
-actual journalpublication.0aa343486extraction/forest19DELETE/3files/746lines.
-a8f8b048c/c99b5066b/fb074f716 fix current HOT/COLD peer support removal:atomic
-pending/durable source targets,guard prospective body before send,acknowledged/
-pending and future route/realwater shores,geometrylag/recovery,DEADvirtual releases
-but actualcorpse protects.42componentPASS48s,Native1PASS2.961s/27s,final18PASS;
-delivered6414->6917. Physical-only blockers use existingadvance,no addressedwake
-claim. See extraction-support-safety.md. No observed worlddamage.
-Earlier T1 inherited30executions removed;T7 actual historical simulator/runtime/API
-retired171e6b624/52fc7c81b;firstwave21files/79methods complete. Other real fixes:
-equipmentdeath/guardloan,pinnedINPUT/FUELcancel-beforedebit,navigation shutdown,
-paidcontact rejection,currentCarriedreturn-port. Do not resurrect globalresidents.
+Two ResidentStarvationProcessTest checks remain PENDING/FIX_PRODUCT_OPEN.
+architecture.yml frontier-v3-bounded-satiety and resident-life-resource contract
+require separate bounded starvation condition, fractional exposure/recovery,
+exact health fact before closing nutrition interval and joint recovery. Current
+SettlementMealReview/Activity.Person lacks integration. No damage/speed/work/death
+consequence required;ActorCondition owns vitality. Never restore global population.
 
-Interim9c83inventory(before latest slices):production3603Java/329646LOC vs4470/
-414297;tests805/116794vs995/147933;fixtures81/7485vs83/7629;pilot31/2834. TotalJava
-net-115934LOC/1059files,4105JUnit+130GameTest source methods,not executions. Final
-counts pending. T10geometry40.871->40.227s no meaningful speedup,editreverted.
-ServiceAccessDemand.Identity has equipmentconsumer;ContainerReservation2cases
-still needcurrentproducerproof;HumanTacticalFunctionProjection has liveconsumers.
-Startupplayersdiagnostic before namespace stamp stillthrows;queuedT9explicit
-NOT_READY,nofakeemptydata/suppression. Pure starvation/old need clocks still under
-review;do not assume current health integration or delete unique invariant blindly.
+FurnishedMealTurnoverTest shared-chair scenario restored27c2f07e1 and remains
+PENDING/FIX_PRODUCT_OPEN: resident_furniture_boundary requires exact DINING seat
+reservation/approach/fallback preserving portion. Current OwnedMealPlanning /
+SettlementMealReview lacks SeatUse ENTER/EXIT;behaviour seats REST/leisure only.
+ConcurrentMealAccess completion remains distinct open obligation.
 
-## Runtime and repositories
+## Retained coherent slices
 
-Runtime/home/rd/far-frontier-server,far-frontier-v3-live.service inactive/PID0,
-normal native save8366/surveys7/pending0/all dimensions;actualJava2086284exited.
-Worldnatural-causal-handoff-seed140-20261214,DBpm_main_causal_handoff_20261214,
+T7 historical simulator/runtime/API retired171e6b624/52fc7c81b;firstwave21files/
+79methods complete. Earlier real fixes:equipmentdeath/guardloan,pinnedINPUT/FUEL
+cancel-before-debit,navigation shutdown,paidcontact rejection,Carried returnport.
+07d510ddb meal13oldmethods/8files−668testLOC;c85215579harvest24methods−1532LOC;
+0aa343486 extraction/forest19methods3files746lines. Corresponding journal reports.
+
+fb074f716 current HOT/COLD peer support safety:atomic pending/durable targets,
+prospective body guard, future routes/water shores, geometrylag/recovery, DEAD
+virtual release with physical corpse protection.42componentPASS48s/native1PASS
+2.961s27s/final18PASS,delivered6414→6917. See extraction-support-safety.md.
+f1aa1afd3 value codecs detach1047references from full aggregate grammar;454PASS42s.
+1d6e6cb86 immutablegenesisFORMAT3,16726trees/outer/bootstrap exact;21PASS42s;
+sourcebootstrap73ffed…5d;genesis89b0d95c480f5f5af11d924d6ace96738baa5c128483d8de12c49c7d593ecc63.
+788f33965 native payload inventory410→18types, unchanged wire samples;orphan
+EntityResourceDrop chain removed;handoffFORMAT11 strict, Native observation terminal
+ACK leak fixed.465Frontier executions/22Neo journals/1native PASS,pending0.
+See native-payload-cut.md. Meal pilot cleanup compiled,notrun.
+0e144cb82 nutrition clocks−144testLOC,44PASS44s;916751210/27c2f07e1 dining
+geometry/exactmealkeys−105testLOC,31PASS32s;819dd725e personcapabilities−136LOC,
+23PASS33s. 3bdedda70/b98f7531f safety advice transfer−39test/pilotLOC,18PASS22s,
+actual owned routepilot1PASS4.671s27s/save/exit. Initial recursive sameRunnable
+fixture timeout corrected using engine-proven onEachTick, no raisedtimeout.
+
+Interim9c83metrics(before latest):production3603Java/329646LOC vs4470/414297;
+tests805/116794vs995/147933;fixtures81/7485vs83/7629;pilot31/2834. TotalJava
+−1059files/115934LOC;4105JUnit+130GameTest source methods,notexecutions. Finalpending.
+T10geometry40.871→40.227s no meaningful speedup,editreverted. ServiceAccessDemand
+Identity liveequipment;ContainerReservation2cases needproducerproof;HumanTactical
+projection liveconsumers. Startupplayersdiagnostic before namespace stillthrows:
+T9explicitNOT_READY queued;no empty-data/suppression workaround.
+
+## Runtime, repositories and tools
+
+/home/rd/far-frontier-server;far-frontier-v3-live.service inactive/PID0.
+Worldnatural-causal-handoff-seed140-20261214;DBpm_main_causal_handoff_20261214;
 containerpm-persistent-owner-combined-20261112;namespace3b6f6706-4880-47a0-be14-44ab30f5b3d1.
-Delivered788f339658f458fa848af7f59ef32bfc0d48df86/treed1494040e2a2fef0c1295c3e854a7cd19a80587c.
-MainSHA25675423dba8f4c68cc51ba1a55f38f234e8b1a20c983551675b45045b397f1debf;
-VisualsSHA256a25a3787e509c5b3e33ec65ff28dc88cab33d68e6829e426fb33a28b3567211f.
-FreshREGISTERED330/330+12/12,0failed/conflicted,inspect8172,
-process0f21f557-d89f-4e9e-83ed-044787d18f17.23recursiveJARs0/852actualGitretiredtypes,
-nativeunchanged. Raw t6-native-payload-{artifact-proof,process,runtime-status,
-clean-stop-proof}.json,verify/stoplogs. Startup/recovery proof,not full gameplay.
-Current selectedpair main-causal-handoff-checkpoints-20261214/genesis3-1797388440-1d6e6cb8
-retains full native-world and oldartifacts;pairidentity/tree/pg_restorelist verified,
-no DBrestore execution. Previous selected archive missing configcompat flag;
-kept verifiedunderhistoricalidentity,newpair fixes currentrecoverybinding. Earlier
-93106lost via oldprematurestop/archivefallback;do not claim preservation. Later
-3944->5658->6414->6917->7451->8366 normal. Pack380901a rejects missingcleanreceipt.
-PackHEAD6e03932 trackedclean,untracked.f0v-baseline preserved;validatePASS.
-Governance unrelated protocol/materialflow WIP and frozen packages preserved.
+Source6f1a70e5c9f33b271d6ed04ef01f75c54f88d3ea/tree8c39a055305cf90521314b447d2f256bb4cd7455.
+MainSHA256b843b7140379967110be00ba74069d239ea6f268ce235917ed28bc90721f9f11;
+visualsa25a3787e509c5b3e33ec65ff28dc88cab33d68e6829e426fb33a28b3567211f.
+Fresh330+12REGISTERED;Java2324537/processd04e1f46-826e-45ce-920d-1d2e5ce1d20a;
+normal save11391/pending0/all dimensions/JVMexit. Raw t6-body-only-carrier-*.json/log.
+Selected main-causal-handoff-checkpoints-20261214/carrier13-1797394800-6f1a70e5;
+previousgenesis3 retained. Earlier93106loss via oldprematurestop/archivefallback
+NOTpreserved;later3944→5658→6414→6917→7451→8366→11391normal.
+Pack6e03932 trackedclean/validatePASS;untracked.f0v-baseline preserved. Governance
+unrelated protocol/materialflow WIP/frozen untracked audits preserved.
 
-## Execution tools
-
-No running runtime. Context index788f33965 completed/current;log
-build/test-cleanup-20261215/t6-native-payload-context-index.json.
-7partialnonJava/0unusable,SerenaJDTpartial/no safe-delete by absent hits.
-Java22/home/rd/.gradle/jdks/eclipse_adoptium-22-amd64-linux.2;singleworker2Gdaemon,
-4Gtests/forkEvery32. ALWAYS exclude:pale-mirror-navigation-native:buildNativeNavigation
+Context indexb98f7531f,stale since6f;7partialnonJava/0unusable;SerenaJDTpartial,
+no safe-delete by absent hits. Refresh once coherent newgraph needed.
+Java22/home/rd/.gradle/jdks/eclipse_adoptium-22-amd64-linux.2;2Gdaemon/4Gtests,
+forkEvery32/singleworker. ALWAYS -x:pale-mirror-navigation-native:buildNativeNavigation
 (Rustunavailable);nativeSHA256c3b8d3d1bde78133bdd7d05a80cd06c626f82ecaaa004df302b4157205995928.
 DetachedpropertyfrontierV3GrayboxDisabledModsCatalog=/home/rd/proj/minecraft/config/graybox-disabled-mods.txt.
-DisposablePGpm_test_cleanup_20261216/freshUUIDs viaignored0600owner-journal-disposable.conf,
-PM_OWNER_JOURNAL_TEST_CONFIG;no worldrowscopied/reset.75GiBfree,leave64GiB.
-New diagnostics under owning ignored build/test-cleanup-20261215/;retentioncap64GiB.
-Release/server/engine skills read/applied. ModLens unavailable stale deletedkeypath;
-used current cached Minecraft1.21.1/NeoForge21.1.248 source fallback,keysnotprinted.
-One-off converter/transition/delivery scripts ALREADY RUN,notidempotent;retain proof,
-do not blindlyrerun. Pack transition script lives packignored build/test-cleanup-20261215/.
+DisposablePGpm_test_cleanup_20261216/freshUUID,ignored0600owner-journal-disposable.conf,
+PM_OWNER_JOURNAL_TEST_CONFIG;no worldrowscopied/reset.73GiBfree,leave64GiB.
+Proofs in owning ignored build/test-cleanup-20261215/;rawproofcap64GiB. Release/server/
+engine skills read/applied. ModLens stale unavailable;cached exactMinecraft1.21.1/
+NeoForge21.1.248 source fallback. All one-off edits/converters/transitions/delivery
+scripts ALREADY RUN/non-idempotent. Do not blindly repeat them or world transitions.
