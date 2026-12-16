@@ -18,7 +18,7 @@ record FrontierV3OperationReceipt(Declaration declaration, UUID ticket, long seq
         EXTRACTION_CARGO("extraction-cargo-v1"), EXPEDITION_SUPPLY("expedition-supply-v1"),
         EXPEDITION_REPLENISHMENT("expedition-replenishment-v1"), FIELD_DELIVERY("field-delivery-v1"), FIELD_WORK("field-work-v1"),
         SHIPMENT_TRANSFER("shipment-transfer-v1"), FIELD_PROJECTION("field-projection-v1"),
-        FIELD_HAND_PROJECTION("field-hand-projection-v1"), FIELD_EQUIPMENT("field-equipment-v1"), EQUIPMENT_TRANSFER("equipment-transfer-v1"),
+        FIELD_HAND_PROJECTION("field-hand-projection-v1"), EQUIPMENT_TRANSFER("equipment-transfer-v1"),
         OWNED_MENU_MOVE("owned-menu-move-v1"), OWNED_EQUIPMENT_TRANSFER("owned-equipment-transfer-v1"),
         OWNED_MELEE_ATTACK("owned-melee-attack-v1"), OWNED_RANGED_SHOT("owned-ranged-shot-v1"),
         OWNED_BODY_FATALITY("owned-body-fatality-v1"), OWNED_EQUIPMENT_DEATH("owned-equipment-death-v1"),
@@ -28,7 +28,7 @@ record FrontierV3OperationReceipt(Declaration declaration, UUID ticket, long seq
         CONTAINER_REMOVAL("container-removal-v1"),
         OWNED_ACTOR_EQUIPMENT_DROP("owned-actor-equipment-drop-v1"),
         OWNED_CONTAINER_DROP("owned-container-drop-v1"), OWNED_CONTAINER_REMOVAL("owned-container-removal-v1"),
-        ENTITY_RESOURCE_DROP("entity-resource-drop-v1"), NATIVE_INVENTORY_TRANSFER("native-inventory-transfer-v1"),
+        NATIVE_INVENTORY_TRANSFER("native-inventory-transfer-v1"),
         NATIVE_OBSERVATION("native-observation-v1"), MELEE_ATTACK("melee-attack-v1"), RANGED_SHOT("ranged-shot-v1"), GUARD_AMMUNITION("guard-ammunition-v1"), BODY_ADMISSION("body-admission-v1"), BODY_FATALITY("body-fatality-v1"),
                 BODY_DEPARTURE("body-departure-v1"), CLINICAL_SUPPLY("clinical-supply-v1"), CLINICAL_TEND("clinical-tend-v1"), CLINICAL_HEAL("clinical-heal-v1"), REST_PLACE("rest-place-v1"), SEAT_CONTACT("seat-contact-v1");
         private final String wire;

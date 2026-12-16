@@ -14,24 +14,24 @@ final class BakeryHotHandMaterializedCodec implements PayloadCodec {
     @Override public byte[] encode(FrontierPayload payload) {
         BakeryHotHandMaterialized value = (BakeryHotHandMaterialized) payload;
         PhysicalStackAddress.ActorHand hand = (PhysicalStackAddress.ActorHand) value.observedHand().address();
-        return FrontierWorldPayloadCodecs.encodeProduction(output -> {
-            FrontierWorldPayloadCodecs.writeSubject(output, value.jobId());
+        return FrontierPayloadIO.encodePayload(output -> {
+            FrontierValueCodec.writeSubject(output, value.jobId());
             FrontierValueCodec.writeString(output, value.leaseId().value());
-            FrontierWorldPayloadCodecs.writeSubject(output, value.actorAccountId());
+            FrontierValueCodec.writeSubject(output, value.actorAccountId());
             output.writeLong(value.actorEpoch());
-            FrontierWorldPayloadCodecs.writeSubject(output, hand.actorId());
+            FrontierValueCodec.writeSubject(output, hand.actorId());
             FrontierValueCodec.writeString(output, hand.entityId().toString());
             FrontierValueCodec.writeString(output, value.observedHand().itemKind());
             output.writeByte(value.observedHand().quantity());
         });
     }
     @Override public FrontierPayload decode(byte[] bytes) {
-        return FrontierWorldPayloadCodecs.decodeProduction(bytes, input -> new BakeryHotHandMaterialized(
-                FrontierWorldPayloadCodecs.readSubject(input).value(),
+        return FrontierPayloadIO.decodePayload(bytes, input -> new BakeryHotHandMaterialized(
+                FrontierValueCodec.readSubject(input).value(),
                 new SceneLeaseId(FrontierValueCodec.readString(input)),
-                FrontierWorldPayloadCodecs.readSubject(input).value(), input.readLong(),
+                FrontierValueCodec.readSubject(input).value(), input.readLong(),
                 new FungiblePhysicalObservation.Stack(new PhysicalStackAddress.ActorHand(
-                        FrontierWorldPayloadCodecs.readSubject(input).value(),
+                        FrontierValueCodec.readSubject(input).value(),
                         UUID.fromString(FrontierValueCodec.readString(input)),
                         io.farfrontier.palemirror.frontier.v3.model.ActorContainerItemOrder.Hand.MAIN),
                         FrontierValueCodec.readString(input), input.readUnsignedByte())));

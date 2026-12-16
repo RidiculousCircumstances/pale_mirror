@@ -36,7 +36,7 @@ final class SeatStateCodec {
         out.writeLong(value.revision()); out.writeLong(value.changedAt()); out.writeLong(value.carrierEpoch()); out.writeBoolean(value.pendingBody().isPresent());
         if (value.pendingBody().isPresent()) { actuation(out, value.pendingBody().orElseThrow()); out.writeByte(value.pendingAction().orElseThrow().wireTag()); out.writeByte(value.pendingMode().orElseThrow().wireTag()); }
         out.writeBoolean(value.pendingObservation().isPresent());
-        if (value.pendingObservation().isPresent()) FrontierWorldPayloadCodecs.writeBody(out, value.pendingObservation().orElseThrow());
+        if (value.pendingObservation().isPresent()) ActorLocationCodec.writeBody(out, value.pendingObservation().orElseThrow());
     }
     static SeatUse use(DataInputStream in) throws IOException {
         var execution = ActorExecutionStateCodec.readId(in); var place = place(in); var phase = SeatUse.Phase.fromWireTag(in.readUnsignedByte());
@@ -44,7 +44,7 @@ final class SeatStateCodec {
         var body = pending ? Optional.of(actuation(in)) : Optional.<ActorActuationId>empty();
         var action = pending ? Optional.of(SeatUse.Action.fromWireTag(in.readUnsignedByte())) : Optional.<SeatUse.Action>empty();
         var mode = pending ? Optional.of(SeatUse.ExecutionMode.fromWireTag(in.readUnsignedByte())) : Optional.<SeatUse.ExecutionMode>empty();
-        var observation = in.readBoolean() ? Optional.of(FrontierWorldPayloadCodecs.readBody(in)) : Optional.<BodyPosition>empty();
+        var observation = in.readBoolean() ? Optional.of(ActorLocationCodec.readBody(in)) : Optional.<BodyPosition>empty();
         return new SeatUse(execution, place, phase, revision, tick, carrierEpoch, body, action, mode, observation);
     }
     static void write(DataOutputStream out, SeatState value) throws IOException {

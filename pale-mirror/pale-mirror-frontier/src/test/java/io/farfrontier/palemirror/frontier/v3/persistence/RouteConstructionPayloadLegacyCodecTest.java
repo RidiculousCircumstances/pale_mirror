@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class RouteConstructionPayloadLegacyCodecTest {
     @Test
     void rejectsHistoricalAutonomousConstructionWalWithoutInventingPeople() throws Exception {
-        byte[] historical = FrontierWorldPayloadCodecs.encodeProduction(output -> {
+        byte[] historical = FrontierPayloadIO.encodePayload(output -> {
             output.writeUTF("construction:route-reroute-settlement-1--380-64--304");
             output.writeUTF("settlement:1");
             output.writeByte(RouteConstructionStatus.BUILDING.wireTag());

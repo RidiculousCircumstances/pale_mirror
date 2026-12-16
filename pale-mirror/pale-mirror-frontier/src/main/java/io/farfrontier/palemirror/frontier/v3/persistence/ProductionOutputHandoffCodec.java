@@ -8,13 +8,13 @@ final class ProductionOutputHandoffCodec implements PayloadCodec {
     @Override public String type(){return ProductionOutputHandoffChanged.TYPE;}
     @Override public byte[] encode(FrontierPayload payload) {
         var value=(ProductionOutputHandoffChanged)payload;
-        return FrontierWorldPayloadCodecs.encodeProduction(out->{
+        return FrontierPayloadIO.encodePayload(out->{
             ProductionOutputCodec.produced(out,value.request());out.writeByte(switch(value.stage()){case ACKNOWLEDGED->1;case DEPARTED->2;});
             ResidentAuthorityCodec.owner(out,value.receiver());out.writeLong(value.equipmentRevision());
         });
     }
     @Override public FrontierPayload decode(byte[] bytes) {
-        return FrontierWorldPayloadCodecs.decodeProduction(bytes,in->new ProductionOutputHandoffChanged(ProductionOutputCodec.produced(in),
+        return FrontierPayloadIO.decodePayload(bytes,in->new ProductionOutputHandoffChanged(ProductionOutputCodec.produced(in),
                 switch(in.readUnsignedByte()){case 1->ProductionOutputHandoffChanged.Stage.ACKNOWLEDGED;case 2->ProductionOutputHandoffChanged.Stage.DEPARTED;
                     default->throw new IllegalArgumentException("unknown production output handoff stage");},ResidentAuthorityCodec.owner(in),in.readLong()));
     }

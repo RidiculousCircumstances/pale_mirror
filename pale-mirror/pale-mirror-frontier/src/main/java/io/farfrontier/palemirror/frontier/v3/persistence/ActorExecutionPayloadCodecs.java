@@ -13,7 +13,7 @@ final class ActorExecutionPayloadCodecs {
         @Override public String type() { return "frontier.actor_execution_resumed"; }
         @Override public byte[] encode(FrontierPayload payload) {
             var resumed = (ActorExecutionResumed) payload;
-            return FrontierWorldPayloadCodecs.encodeProduction(out -> {
+            return FrontierPayloadIO.encodePayload(out -> {
                 ActorExecutionStateCodec.writeId(out, resumed.suspended());
                 ActorExecutionStateCodec.writeId(out, resumed.successor()); out.writeLong(resumed.atTick());
                 out.writeBoolean(resumed.releasing().isPresent());
@@ -21,7 +21,7 @@ final class ActorExecutionPayloadCodecs {
             });
         }
         @Override public FrontierPayload decode(byte[] bytes) {
-            return FrontierWorldPayloadCodecs.decodeProduction(bytes, in -> {
+            return FrontierPayloadIO.decodePayload(bytes, in -> {
                 var suspended = ActorExecutionStateCodec.readId(in);
                 var successor = ActorExecutionStateCodec.readId(in);
                 long atTick = in.readLong();
@@ -34,12 +34,12 @@ final class ActorExecutionPayloadCodecs {
         @Override public String type() { return "frontier.actor_presence_started"; }
         @Override public byte[] encode(FrontierPayload payload) {
             var presence = (ActorPresenceStarted) payload;
-            return FrontierWorldPayloadCodecs.encodeProduction(out -> {
+            return FrontierPayloadIO.encodePayload(out -> {
                 ActorExecutionStateCodec.writeId(out, presence.execution()); out.writeLong(presence.atTick());
             });
         }
         @Override public FrontierPayload decode(byte[] bytes) {
-            return FrontierWorldPayloadCodecs.decodeProduction(bytes, in -> new ActorPresenceStarted(
+            return FrontierPayloadIO.decodePayload(bytes, in -> new ActorPresenceStarted(
                     ActorExecutionStateCodec.readId(in), in.readLong()));
         }
     })); }

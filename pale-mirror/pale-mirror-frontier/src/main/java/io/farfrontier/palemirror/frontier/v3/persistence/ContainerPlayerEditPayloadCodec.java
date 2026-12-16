@@ -5,11 +5,13 @@ import io.farfrontier.palemirror.frontier.v3.kernel.PayloadCodec;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import java.util.*;
 import java.io.*;
-import static io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldPayloadCodecs.*;
+import static io.farfrontier.palemirror.frontier.v3.persistence.FrontierPayloadIO.*;
+import static io.farfrontier.palemirror.frontier.v3.persistence.FrontierValueCodec.*;
+import static io.farfrontier.palemirror.frontier.v3.persistence.ActorLocationCodec.*;
 
 final class ContainerPlayerEditPayloadCodec implements PayloadCodec {
     @Override public String type() { return "frontier.container_player_edit_observed"; }
-    @Override public byte[] encode(FrontierPayload payload) { return encodeProduction(out -> {
+    @Override public byte[] encode(FrontierPayload payload) { return encodePayload(out -> {
         var edit = (ContainerPlayerEditObserved) payload;
         out.writeByte(4);
         writeString(out, edit.playerId().toString()); writeString(out, edit.interactionId().toString());
@@ -38,7 +40,7 @@ final class ContainerPlayerEditPayloadCodec implements PayloadCodec {
             }
         }
     }); }
-    @Override public FrontierPayload decode(byte[] bytes) { return decodeProduction(bytes, in -> {
+    @Override public FrontierPayload decode(byte[] bytes) { return decodePayload(bytes, in -> {
         if (in.readUnsignedByte() != 4) throw new IllegalArgumentException("incompatible player interaction payload format");
         var player = UUID.fromString(readString(in)); var interaction = UUID.fromString(readString(in));
         int count = in.readUnsignedByte(); if (count < 1 || count > 54) throw new IllegalArgumentException("invalid composed member count");

@@ -13,8 +13,8 @@ final class BakeryColdStepCodec implements PayloadCodec {
 
     @Override public byte[] encode(FrontierPayload payload) {
         BakeryColdStep step = (BakeryColdStep) payload;
-        return FrontierWorldPayloadCodecs.encodeProduction(output -> {
-            FrontierWorldPayloadCodecs.writeSubject(output, step.jobId());
+        return FrontierPayloadIO.encodePayload(output -> {
+            FrontierValueCodec.writeSubject(output, step.jobId());
             output.writeByte(step.expectedPhase().wireTag());
             output.writeByte(step.action().wireTag());
             output.writeInt(step.nextSurface().x());
@@ -27,8 +27,8 @@ final class BakeryColdStepCodec implements PayloadCodec {
     }
 
     @Override public FrontierPayload decode(byte[] bytes) {
-        return FrontierWorldPayloadCodecs.decodeProduction(bytes, input -> new BakeryColdStep(
-                FrontierWorldPayloadCodecs.readSubject(input).value(),
+        return FrontierPayloadIO.decodePayload(bytes, input -> new BakeryColdStep(
+                FrontierValueCodec.readSubject(input).value(),
                 StationWorkState.Phase.fromWireTag(input.readUnsignedByte()),
                 BakeryColdStep.Action.fromWireTag(input.readUnsignedByte()),
                 new SurfaceAnchor(new BlockPosition(input.readInt(), input.readInt(), input.readInt())),

@@ -34,7 +34,7 @@ class ResourceSiteHarvestRefusalCodecTest {
         int detailStart = bytes.length - "short-detail".length();
         assertEquals(0, bytes[detailStart - 2]);
         assertEquals("short-detail".length(), Byte.toUnsignedInt(bytes[detailStart - 1]));
-        assertThrows(IllegalArgumentException.class, () -> FrontierWorldPayloadCodecs.writeString(
+        assertThrows(IllegalArgumentException.class, () -> FrontierValueCodec.writeString(
                 new java.io.DataOutputStream(new java.io.ByteArrayOutputStream()), "a".repeat(257)));
     }
 

@@ -168,7 +168,7 @@ public final class ExactEquipmentCodec {
                 out.writeLong(request.expectedRevision()); ExactItemStateCodec.write(out, request.expectedItem()); ResidentAuthorityCodec.operation(out, request.reservation());
                 var death = BODIES.encode(request.death()); out.writeInt(death.length); out.write(death);
                 CombatWire.uuid(out, request.fatalityTicket()); out.writeLong(request.sourceIncarnation()); CombatWire.uuid(out, request.carrier());
-                out.writeLong(request.carrierIncarnation()); FrontierWorldPayloadCodecs.writeBody(out, request.position());
+                out.writeLong(request.carrierIncarnation()); ActorLocationCodec.writeBody(out, request.position());
             }
             case EquipmentDeath.Observed observed -> { change(out, observed.request()); CombatWire.uuid(out, observed.nativeTicket()); out.writeUTF(observed.nativeFingerprint()); }
             case EquipmentDeath.Closed closed -> change(out, closed.observed());
@@ -216,7 +216,7 @@ public final class ExactEquipmentCodec {
             case EquipmentActorDrop.Prepared request -> {
                 out.writeLong(request.expectedRevision()); ExactItemStateCodec.write(out,request.expectedItem()); ResidentAuthorityCodec.operation(out,request.reservation());
                 CombatWire.actuation(out,request.actuation());out.writeLong(request.sourceIncarnation());CombatWire.uuid(out,request.carrier());
-                out.writeLong(request.carrierIncarnation());FrontierWorldPayloadCodecs.writeBody(out,request.position());
+                out.writeLong(request.carrierIncarnation());ActorLocationCodec.writeBody(out,request.position());
             }
             case EquipmentActorDrop.Observed observed -> {
                 change(out,observed.request());out.writeByte(switch(observed.outcome()){case APPLIED->1;case UNUSED->2;case AMBIGUOUS->3;});
@@ -364,7 +364,7 @@ public final class ExactEquipmentCodec {
                 int size = in.readInt(); if (size < 1 || size > 32768 || size > in.available()) throw new IOException("equipment fatality size bound");
                 var death = (io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyDied) BODIES.decode("frontier.actor_body_died", in.readNBytes(size));
                 yield new EquipmentDeath.Prepared(target, operation, revision, item, loan, death, CombatWire.uuid(in), in.readLong(), CombatWire.uuid(in),
-                        in.readLong(), FrontierWorldPayloadCodecs.readBody(in));
+                        in.readLong(), ActorLocationCodec.readBody(in));
             }
             case 10 -> {
                 if (!(change(in, depth + 1) instanceof EquipmentDeath.Prepared request) || !target.equals(request.target())) throw new IOException("equipment death outcome lost its intention");
@@ -442,7 +442,7 @@ public final class ExactEquipmentCodec {
                 yield new EquipmentGroundLoss.Closed(observed,operation);
             }
             case 28 -> new EquipmentActorDrop.Prepared(target,operation,in.readLong(),ExactItemStateCodec.read(in),ResidentAuthorityCodec.operation(in),
-                    CombatWire.actuation(in),in.readLong(),CombatWire.uuid(in),in.readLong(),FrontierWorldPayloadCodecs.readBody(in));
+                    CombatWire.actuation(in),in.readLong(),CombatWire.uuid(in),in.readLong(),ActorLocationCodec.readBody(in));
             case 29 -> {
                 if(!(change(in,depth+1) instanceof EquipmentActorDrop.Prepared request) || !target.equals(request.target()))throw new IOException("foreign actor drop preparation");
                 var outcome=switch(in.readUnsignedByte()){case 1->ExactEquipmentChange.Outcome.APPLIED;case 2->ExactEquipmentChange.Outcome.UNUSED;case 3->ExactEquipmentChange.Outcome.AMBIGUOUS;

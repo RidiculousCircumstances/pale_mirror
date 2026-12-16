@@ -64,10 +64,10 @@ final class TacticalPlanStateCodec {
                 position(input), position(input), position(input));
     }
 
-    private static void subject(DataOutputStream output, SubjectId id) throws IOException { FrontierWorldPayloadCodecs.writeSubject(output, id); }
-    private static SubjectId subject(DataInputStream input) throws IOException { return FrontierWorldPayloadCodecs.readSubject(input).value(); }
-    private static void string(DataOutputStream output, String value) throws IOException { FrontierWorldPayloadCodecs.writeString(output, value); }
-    private static String string(DataInputStream input) throws IOException { return FrontierWorldPayloadCodecs.readString(input); }
-    private static void position(DataOutputStream output, BlockPosition value) throws IOException { FrontierWorldPayloadCodecs.writePosition(output, value); }
-    private static BlockPosition position(DataInputStream input) throws IOException { return FrontierWorldPayloadCodecs.readPosition(input); }
+    private static void subject(DataOutputStream output, SubjectId id) throws IOException { FrontierValueCodec.writeSubject(output, id); }
+    private static SubjectId subject(DataInputStream input) throws IOException { return FrontierValueCodec.readSubject(input).value(); }
+    private static void string(DataOutputStream output, String value) throws IOException { FrontierValueCodec.writeString(output, value); }
+    private static String string(DataInputStream input) throws IOException { return FrontierValueCodec.readString(input); }
+    private static void position(DataOutputStream output, BlockPosition value) throws IOException { FrontierValueCodec.writePosition(output, value); }
+    private static BlockPosition position(DataInputStream input) throws IOException { return FrontierValueCodec.readPosition(input); }
 }

@@ -26,8 +26,8 @@ public final class FrontierV3WorldGenesis {
                     try {
                         // Build the immutable serializer registry on the existing
                         // preparation lane, before native bodies/player admission.
-                        // First physical confirmation must not transform every
-                        // process codec class during an ordinary server tick.
+                        // First physical confirmation must not initialize the
+                        // physical serializer inventory during an ordinary server tick.
                         FrontierV3OperationConfirmation.payloadCodecs();
                         result.complete(FrontierV3NaturalGenesis.prepare(level,rules));
                     }catch(Throwable error){result.completeExceptionally(error);}

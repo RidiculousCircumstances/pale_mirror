@@ -3,6 +3,11 @@ import io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentId; import io.far
 import io.farfrontier.palemirror.frontier.v3.kernel.PayloadCodec; import io.farfrontier.palemirror.frontier.v3.kernel.PayloadCodecs;
 import io.farfrontier.palemirror.frontier.v3.model.*; import java.io.ByteArrayInputStream; import java.io.ByteArrayOutputStream; import java.io.DataInputStream; import java.io.DataOutputStream;
         import java.io.IOException; import java.nio.ByteBuffer; import java.util.List;
+import static io.farfrontier.palemirror.frontier.v3.persistence.FrontierPayloadIO.*;
+import static io.farfrontier.palemirror.frontier.v3.persistence.FrontierValueCodec.*;
+import static io.farfrontier.palemirror.frontier.v3.persistence.ActorLocationCodec.*;
+import static io.farfrontier.palemirror.frontier.v3.persistence.PhysicalInventoryTransfersPayloadCodec.writeObservedCustody;
+import static io.farfrontier.palemirror.frontier.v3.persistence.PhysicalInventoryTransfersPayloadCodec.readObservedCustody;
 /** Complete payload registry for the currently installed v3 world processes. */
 public final class FrontierWorldPayloadCodecs { private FrontierWorldPayloadCodecs() { }
     public static PayloadCodecs create() { return FrontierWorldProcessCodecs.create(); }
@@ -90,11 +95,11 @@ public final class FrontierWorldPayloadCodecs { private FrontierWorldPayloadCode
             StrategicPlanPayloadCodecs.workPolicyChanged())); }
     private static final class KernelQuarantineCodec implements PayloadCodec {
         @Override public String type() { return "frontier.kernel_quarantine_observed"; }
-        @Override public byte[] encode(FrontierPayload payload) { return encodeProduction(output -> {
+        @Override public byte[] encode(FrontierPayload payload) { return encodePayload(output -> {
             KernelQuarantineObserved value = (KernelQuarantineObserved) payload; writeSubject(output, value.frontierId());
             output.writeByte(value.producer().wireTag()); writeString(output, value.failureIdentity());
         }); }
-        @Override public FrontierPayload decode(byte[] bytes) { return decodeProduction(bytes, input -> {
+        @Override public FrontierPayload decode(byte[] bytes) { return decodePayload(bytes, input -> {
             var frontier = readSubject(input).value();
             int producer = input.readUnsignedByte();
             return new KernelQuarantineObserved(frontier, KernelQuarantineObserved.Producer.fromWireTag(producer), readString(input));
@@ -112,13 +117,13 @@ public final class FrontierWorldPayloadCodecs { private FrontierWorldPayloadCode
     }
     private static final class PhysicalIntentPreparedCodec implements PayloadCodec {
         @Override public String type() { return "frontier.physical_intent_prepared"; }
-        @Override public byte[] encode(FrontierPayload payload) { return encodeProduction(output -> PhysicalIntentPayloadCodec.write(output, ((PhysicalIntentPrepared) payload).intent())); }
-        @Override public FrontierPayload decode(byte[] bytes) { return decodeProduction(bytes, input -> new PhysicalIntentPrepared(PhysicalIntentPayloadCodec.read(input))); }
+        @Override public byte[] encode(FrontierPayload payload) { return encodePayload(output -> PhysicalIntentPayloadCodec.write(output, ((PhysicalIntentPrepared) payload).intent())); }
+        @Override public FrontierPayload decode(byte[] bytes) { return decodePayload(bytes, input -> new PhysicalIntentPrepared(PhysicalIntentPayloadCodec.read(input))); }
     }
     private static final class PhysicalIntentTransitionCodec implements PayloadCodec {
         @Override public String type() { return "frontier.physical_intent_transition"; } @Override public byte[] encode(FrontierPayload payload) {
             PhysicalIntentTransition transition = (PhysicalIntentTransition) payload;
-            return encodeProduction(output -> { writeString(output, transition.intentId().value()); output.writeByte(transition.status().wireTag());
+            return encodePayload(output -> { writeString(output, transition.intentId().value()); output.writeByte(transition.status().wireTag());
                 output.writeBoolean(transition.observation().isPresent());
                 if (transition.observation().isPresent()) PhysicalEffectObservationPayloadCodec.write(output, transition.observation().orElseThrow());
                 output.writeBoolean(transition.retirementProof().isPresent());
@@ -126,7 +131,7 @@ public final class FrontierWorldPayloadCodecs { private FrontierWorldPayloadCode
                 output.writeBoolean(transition.diagnostic().isPresent());
                 if (transition.diagnostic().isPresent()) writeDiagnosticTuple(output, transition.diagnostic().orElseThrow()); });
         }
-        @Override public FrontierPayload decode(byte[] bytes) { return decodeProduction(bytes, input -> {
+        @Override public FrontierPayload decode(byte[] bytes) { return decodePayload(bytes, input -> {
             var id = new io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentId(readString(input)); int status = input.readUnsignedByte(); boolean observed = input.readBoolean();
             var observation = observed ? java.util.Optional.of(PhysicalEffectObservationPayloadCodec.read(input)) : java.util.Optional.<PhysicalEffectObservation>empty();
             var proof = input.readBoolean() ? java.util.Optional.of(readRetirementProof(input)) : java.util.Optional.<PhysicalIntentRetirementProof>empty();
@@ -138,23 +143,23 @@ public final class FrontierWorldPayloadCodecs { private FrontierWorldPayloadCode
     }
     private static final class SettlementAssaultSceneLeasePreparedCodec implements PayloadCodec {
         @Override public String type() { return "frontier.settlement_assault_scene_lease_prepared"; }
-        @Override public byte[] encode(FrontierPayload payload) { return encodeProduction(output -> writeAssaultSceneLease(output, ((SettlementAssaultSceneLeasePrepared) payload).lease())); }
-        @Override public FrontierPayload decode(byte[] bytes) { return decodeProduction(bytes,
+        @Override public byte[] encode(FrontierPayload payload) { return encodePayload(output -> writeAssaultSceneLease(output, ((SettlementAssaultSceneLeasePrepared) payload).lease())); }
+        @Override public FrontierPayload decode(byte[] bytes) { return decodePayload(bytes,
                 input -> new SettlementAssaultSceneLeasePrepared(readAssaultSceneLease(input))); }
     }
     private static final class SettlementAssaultSceneLeaseHandoffCodec implements PayloadCodec {
         @Override public String type() { return "frontier.settlement_assault_scene_lease_handoff"; }
-        @Override public byte[] encode(FrontierPayload payload) { return encodeProduction(output -> {
+        @Override public byte[] encode(FrontierPayload payload) { return encodePayload(output -> {
             SettlementAssaultSceneLeaseHandoff handoff = (SettlementAssaultSceneLeaseHandoff) payload;
             writeAssaultSceneLease(output, handoff.lease()); writeMemberPositions(output, handoff.ambientMembers());
         }); }
-        @Override public FrontierPayload decode(byte[] bytes) { return decodeProduction(bytes,
+        @Override public FrontierPayload decode(byte[] bytes) { return decodePayload(bytes,
                 input -> new SettlementAssaultSceneLeaseHandoff(readAssaultSceneLease(input), readMemberPositions(input))); }
     }
     private static final class SceneLeaseTransitionCodec implements PayloadCodec {
-        @Override public String type() { return "frontier.scene_lease_transition"; } @Override public byte[] encode(FrontierPayload payload) { return encodeProduction(output -> { SceneLeaseTransition transition = (SceneLeaseTransition) payload;
+        @Override public String type() { return "frontier.scene_lease_transition"; } @Override public byte[] encode(FrontierPayload payload) { return encodePayload(output -> { SceneLeaseTransition transition = (SceneLeaseTransition) payload;
             writeString(output, transition.leaseId().value()); output.writeByte(transition.status().wireTag()); }); }
-        @Override public FrontierPayload decode(byte[] bytes) { return decodeProduction(bytes, input -> {
+        @Override public FrontierPayload decode(byte[] bytes) { return decodePayload(bytes, input -> {
             var id = new io.farfrontier.palemirror.frontier.v3.api.SceneLeaseId(readString(input)); int status = input.readUnsignedByte();
             if (status >= SceneLeaseStatus.values().length) throw new IllegalArgumentException("unknown scene lease status");
             return new SceneLeaseTransition(id, FrontierWireTags.require(SceneLeaseStatus.class, status));
@@ -162,7 +167,7 @@ public final class FrontierWorldPayloadCodecs { private FrontierWorldPayloadCode
     }
     private static final class SceneLeaseReleasedCodec implements PayloadCodec {
         @Override public String type() { return "frontier.scene_lease_released_v2"; }
-        @Override public byte[] encode(FrontierPayload payload) { return encodeProduction(output -> {
+        @Override public byte[] encode(FrontierPayload payload) { return encodePayload(output -> {
             SceneLeaseReleased released = (SceneLeaseReleased) payload; writeString(output, released.leaseId().value()); output.writeByte(released.members().size());
             for (SceneMemberPosition member : released.members()) {
                 writeSubject(output, member.actorId());
@@ -170,7 +175,7 @@ public final class FrontierWorldPayloadCodecs { private FrontierWorldPayloadCode
                 output.writeLong(member.health().raw());
             }
         }); }
-        @Override public FrontierPayload decode(byte[] bytes) { return decodeProduction(bytes, input -> {
+        @Override public FrontierPayload decode(byte[] bytes) { return decodePayload(bytes, input -> {
             var id = new io.farfrontier.palemirror.frontier.v3.api.SceneLeaseId(readString(input)); java.util.ArrayList<SceneMemberPosition> members = new java.util.ArrayList<>();
             for (int index = 0, count = input.readUnsignedByte(); index < count; index++) {
                 var actor = readSubject(input).value();
@@ -184,13 +189,13 @@ public final class FrontierWorldPayloadCodecs { private FrontierWorldPayloadCode
         @Override public String type() { return "frontier.structure_damaged"; }
         @Override public byte[] encode(FrontierPayload payload) {
             StructureDamaged damage = (StructureDamaged) payload;
-            return encodeProduction(output -> {
+            return encodePayload(output -> {
                 writeSubject(output, damage.structureId()); writePosition(output, damage.position());
                 output.writeByte(damage.semanticPart().wireTag()); writeString(output, damage.cause());
             });
         }
         @Override public FrontierPayload decode(byte[] bytes) {
-            return decodeProduction(bytes, input -> {
+            return decodePayload(bytes, input -> {
                 SubjectIdHolder structure = readSubject(input); BlockPosition position = readPosition(input); int part = input.readUnsignedByte();
                 if (part >= GrayboxSemanticPart.values().length) throw new IllegalArgumentException("unknown structure damage semantic part");
                 return new StructureDamaged(structure.value(), position, FrontierWireTags.require(GrayboxSemanticPart.class, part), readString(input));
@@ -199,123 +204,97 @@ public final class FrontierWorldPayloadCodecs { private FrontierWorldPayloadCode
     }
     private static final class ExactItemCustodyChangedCodec implements PayloadCodec {
         @Override public String type() { return "frontier.exact_item_custody_changed"; }
-        @Override public byte[] encode(FrontierPayload payload) { return encodeProduction(output -> {
+        @Override public byte[] encode(FrontierPayload payload) { return encodePayload(output -> {
             ExactItemCustodyChanged changed = (ExactItemCustodyChanged) payload;
-            writeSubject(output, changed.itemId()); writeCustody(output, changed.from()); writeCustody(output, changed.to());
+            writeSubject(output, changed.itemId()); writeObservedCustody(output, changed.from()); writeObservedCustody(output, changed.to());
         }); }
-        @Override public FrontierPayload decode(byte[] bytes) { return decodeProduction(bytes, input -> new ExactItemCustodyChanged(
-                readSubject(input).value(), readCustody(input), readCustody(input))); }
+        @Override public FrontierPayload decode(byte[] bytes) { return decodePayload(bytes, input -> new ExactItemCustodyChanged(
+                readSubject(input).value(), readObservedCustody(input), readObservedCustody(input))); }
     }
     private static final class ExactItemDestroyedCodec implements PayloadCodec {
         @Override public String type() { return "frontier.exact_item_destroyed"; }
-        @Override public byte[] encode(FrontierPayload payload) { return encodeProduction(output -> {
+        @Override public byte[] encode(FrontierPayload payload) { return encodePayload(output -> {
             ExactItemDestroyed destroyed = (ExactItemDestroyed) payload;
-            writeSubject(output, destroyed.itemId()); writeCustody(output, destroyed.source()); writeString(output, destroyed.cause());
+            writeSubject(output, destroyed.itemId()); writeObservedCustody(output, destroyed.source()); writeString(output, destroyed.cause());
         }); }
-        @Override public FrontierPayload decode(byte[] bytes) { return decodeProduction(bytes, input -> new ExactItemDestroyed(
-                readSubject(input).value(), readCustody(input), readString(input))); }
+        @Override public FrontierPayload decode(byte[] bytes) { return decodePayload(bytes, input -> new ExactItemDestroyed(
+                readSubject(input).value(), readObservedCustody(input), readString(input))); }
     }
     private static final class InventoryConflictObservedCodec implements PayloadCodec {
         @Override public String type() { return "frontier.inventory_conflict_observed"; }
-        @Override public byte[] encode(FrontierPayload payload) { return encodeProduction(output -> {
+        @Override public byte[] encode(FrontierPayload payload) { return encodePayload(output -> {
             InventoryConflict conflict = ((InventoryConflictObserved) payload).conflict();
             writeSubject(output, conflict.id()); writeSubject(output, conflict.subjectId()); writeSubject(output, conflict.containerId());
             output.writeByte(conflict.slot()); output.writeByte(conflict.kind().wireTag()); writeDiagnosticTuple(output, conflict.diagnostic());
         }); }
-        @Override public FrontierPayload decode(byte[] bytes) { return decodeProduction(bytes, input -> {
+        @Override public FrontierPayload decode(byte[] bytes) { return decodePayload(bytes, input -> {
             var id = readSubject(input).value(); var item = readSubject(input).value(); var container = readSubject(input).value();
             int slot = input.readUnsignedByte(); int kind = input.readUnsignedByte();
             if (kind >= InventoryConflictKind.values().length) throw new IllegalArgumentException("unknown inventory conflict kind");
             return new InventoryConflictObserved(new InventoryConflict(id, item, container, slot, FrontierWireTags.require(InventoryConflictKind.class, kind), readDiagnosticTuple(input)));
         }); }
     }
-    private static final class ContainerSurfaceTransitionCodec implements PayloadCodec {
-        @Override public String type() { return "frontier.container_surface_transition"; }
-        @Override public byte[] encode(FrontierPayload payload) { return encodeProduction(output -> {
-            ContainerSurfaceTransition transition = (ContainerSurfaceTransition) payload;
-            writeSubject(output, transition.containerId()); output.writeByte(transition.status().wireTag());
-        }); }
-        @Override public FrontierPayload decode(byte[] bytes) { return decodeProduction(bytes, input -> {
-            var container = readSubject(input).value(); int status = input.readUnsignedByte();
-            if (status >= ContainerSurfaceStatus.values().length) throw new IllegalArgumentException("unknown container surface status");
-            return new ContainerSurfaceTransition(container, FrontierWireTags.require(ContainerSurfaceStatus.class, status));
-        }); }
-    }
+
     private static final class HiveGrowthStartedCodec implements PayloadCodec {
         @Override public String type() { return "frontier.hive_growth_started"; }
-        @Override public byte[] encode(FrontierPayload payload) { return encodeProduction(output -> writeHiveGrowthJob(output, ((HiveGrowthStarted) payload).job())); }
-        @Override public FrontierPayload decode(byte[] bytes) { return decodeProduction(bytes, input -> new HiveGrowthStarted(readHiveGrowthJob(input))); }
+        @Override public byte[] encode(FrontierPayload payload) { return encodePayload(output -> writeHiveGrowthJob(output, ((HiveGrowthStarted) payload).job())); }
+        @Override public FrontierPayload decode(byte[] bytes) { return decodePayload(bytes, input -> new HiveGrowthStarted(readHiveGrowthJob(input))); }
     }
     private static final class HiveGrowthBiomassConsumedCodec implements PayloadCodec {
         @Override public String type() { return "frontier.hive_growth_biomass_consumed"; }
-        @Override public byte[] encode(FrontierPayload payload) { return encodeProduction(output -> {
+        @Override public byte[] encode(FrontierPayload payload) { return encodePayload(output -> {
             HiveGrowthBiomassConsumed consumed = (HiveGrowthBiomassConsumed) payload;
             writeSubject(output, consumed.jobId()); writeSubject(output, consumed.itemId());
         }); }
-        @Override public FrontierPayload decode(byte[] bytes) { return decodeProduction(bytes, input -> {
+        @Override public FrontierPayload decode(byte[] bytes) { return decodePayload(bytes, input -> {
             SubjectIdHolder job = readSubject(input); SubjectIdHolder item = readSubject(input);
             return new HiveGrowthBiomassConsumed(job.value(), item.value());
         }); }
     }
     private static final class HiveGrowthCompletedCodec implements PayloadCodec {
         @Override public String type() { return "frontier.hive_growth_completed"; }
-        @Override public byte[] encode(FrontierPayload payload) { return encodeProduction(output -> {
+        @Override public byte[] encode(FrontierPayload payload) { return encodePayload(output -> {
             var completed = (HiveGrowthCompleted) payload;
             ActorBirthIdentityCodec.write(output, completed.birth()); writeSubject(output, completed.jobId());
         }); }
-        @Override public FrontierPayload decode(byte[] bytes) { return decodeProduction(bytes, input -> {
+        @Override public FrontierPayload decode(byte[] bytes) { return decodePayload(bytes, input -> {
             var birth = ActorBirthIdentityCodec.read(input);
             return new HiveGrowthCompleted(readSubject(input).value(), birth);
         }); }
     } private static final class HiveGrowthBlockedCodec implements PayloadCodec {
         @Override public String type() { return "frontier.hive_growth_blocked"; }
-        @Override public byte[] encode(FrontierPayload payload) { return encodeProduction(output -> { HiveGrowthBlocked blocked = (HiveGrowthBlocked) payload;
+        @Override public byte[] encode(FrontierPayload payload) { return encodePayload(output -> { HiveGrowthBlocked blocked = (HiveGrowthBlocked) payload;
             writeSubject(output, blocked.hiveId()); writeSubject(output, blocked.nestId()); writeSubject(output, blocked.workId()); output.writeByte(blocked.reason().wireTag()); writeDiagnosticTuple(output, blocked.diagnostic()); }); }
-        @Override public FrontierPayload decode(byte[] bytes) { return decodeProduction(bytes, input -> {
+        @Override public FrontierPayload decode(byte[] bytes) { return decodePayload(bytes, input -> {
             SubjectIdHolder hive = readSubject(input); SubjectIdHolder nest = readSubject(input); SubjectIdHolder work = readSubject(input); int reason = input.readUnsignedByte();
             if (reason >= HiveGrowthBlockReason.values().length) throw new IllegalArgumentException("unknown hive growth block reason");
             return new HiveGrowthBlocked(hive.value(), nest.value(), work.value(), FrontierWireTags.require(HiveGrowthBlockReason.class, reason), readDiagnosticTuple(input));
         }); }
     } private static final class HiveNutrientTransferStartedCodec implements PayloadCodec {
         @Override public String type() { return "frontier.hive_nutrient_transfer_started"; }
-        @Override public byte[] encode(FrontierPayload payload) { return encodeProduction(output -> writeHiveNutrientTransfer(output, ((HiveNutrientTransferStarted) payload).transfer())); }
-        @Override public FrontierPayload decode(byte[] bytes) { return decodeProduction(bytes, input -> new HiveNutrientTransferStarted(readHiveNutrientTransfer(input))); }
+        @Override public byte[] encode(FrontierPayload payload) { return encodePayload(output -> writeHiveNutrientTransfer(output, ((HiveNutrientTransferStarted) payload).transfer())); }
+        @Override public FrontierPayload decode(byte[] bytes) { return decodePayload(bytes, input -> new HiveNutrientTransferStarted(readHiveNutrientTransfer(input))); }
     } private static final class HiveNutrientTransferAdvancedCodec implements PayloadCodec {
         @Override public String type() { return "frontier.hive_nutrient_transfer_advanced"; }
-        @Override public byte[] encode(FrontierPayload payload) { return encodeProduction(output -> { HiveNutrientTransferAdvanced advanced = (HiveNutrientTransferAdvanced) payload;
+        @Override public byte[] encode(FrontierPayload payload) { return encodePayload(output -> { HiveNutrientTransferAdvanced advanced = (HiveNutrientTransferAdvanced) payload;
             writeSubject(output, advanced.transferId()); output.writeShort(advanced.cursor()); }); }
-        @Override public FrontierPayload decode(byte[] bytes) { return decodeProduction(bytes, input -> new HiveNutrientTransferAdvanced(readSubject(input).value(), input.readUnsignedShort())); }
+        @Override public FrontierPayload decode(byte[] bytes) { return decodePayload(bytes, input -> new HiveNutrientTransferAdvanced(readSubject(input).value(), input.readUnsignedShort())); }
     } private static final class HiveNutrientTransferCompletedCodec implements PayloadCodec {
         @Override public String type() { return "frontier.hive_nutrient_transfer_completed"; }
-        @Override public byte[] encode(FrontierPayload payload) { return encodeProduction(output -> writeHiveNutrientReceipt(output, ((HiveNutrientTransferCompleted) payload).receipt())); }
-        @Override public FrontierPayload decode(byte[] bytes) { return decodeProduction(bytes, input -> new HiveNutrientTransferCompleted(readHiveNutrientReceipt(input))); }
+        @Override public byte[] encode(FrontierPayload payload) { return encodePayload(output -> writeHiveNutrientReceipt(output, ((HiveNutrientTransferCompleted) payload).receipt())); }
+        @Override public FrontierPayload decode(byte[] bytes) { return decodePayload(bytes, input -> new HiveNutrientTransferCompleted(readHiveNutrientReceipt(input))); }
     } private static final class HiveNutrientTransferBlockedCodec implements PayloadCodec {
         @Override public String type() { return "frontier.hive_nutrient_transfer_blocked"; }
-        @Override public byte[] encode(FrontierPayload payload) { return encodeProduction(output -> { HiveNutrientTransferBlocked blocked = (HiveNutrientTransferBlocked) payload;
+        @Override public byte[] encode(FrontierPayload payload) { return encodePayload(output -> { HiveNutrientTransferBlocked blocked = (HiveNutrientTransferBlocked) payload;
             writeSubject(output, blocked.transferId()); output.writeByte(blocked.reason().wireTag()); writeDiagnosticTuple(output, blocked.diagnostic()); }); }
-        @Override public FrontierPayload decode(byte[] bytes) { return decodeProduction(bytes, input -> { SubjectId transfer = readSubject(input).value(); int reason = input.readUnsignedByte();
+        @Override public FrontierPayload decode(byte[] bytes) { return decodePayload(bytes, input -> { SubjectId transfer = readSubject(input).value(); int reason = input.readUnsignedByte();
             if (reason >= HiveNutrientTransferBlockReason.values().length) throw new IllegalArgumentException("unknown hive nutrient transfer block reason");
             return new HiveNutrientTransferBlocked(transfer, FrontierWireTags.require(HiveNutrientTransferBlockReason.class, reason), readDiagnosticTuple(input)); }); }
     } private static final class HiveNutrientTransferEndpointPreparedCodec implements PayloadCodec {
         @Override public String type() { return "frontier.hive_nutrient_transfer_endpoint_prepared"; }
-        @Override public byte[] encode(FrontierPayload payload) { return encodeProduction(output -> writeHiveNutrientTransfer(output, ((HiveNutrientTransferEndpointPrepared) payload).transfer())); }
-        @Override public FrontierPayload decode(byte[] bytes) { return decodeProduction(bytes, input -> new HiveNutrientTransferEndpointPrepared(readHiveNutrientTransfer(input))); }
-    } @FunctionalInterface public interface ProductionEncoder { void write(DataOutputStream output) throws IOException; } @FunctionalInterface interface ProductionDecoder { FrontierPayload read(DataInputStream input) throws IOException; }
-    record SubjectIdHolder(io.farfrontier.palemirror.frontier.v3.api.SubjectId value) { } public static byte[] encodeProduction(ProductionEncoder encoder) {
-        try {
-            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-            try (DataOutputStream output = new DataOutputStream(bytes)) { encoder.write(output); }
-            return bytes.toByteArray();
-        } catch (IOException error) { throw new IllegalStateException("in-memory production payload encoding failed", error); }
-    }
-    static FrontierPayload decodeProduction(byte[] bytes, ProductionDecoder decoder) {
-        try (DataInputStream input = new DataInputStream(new ByteArrayInputStream(bytes))) {
-            FrontierPayload payload = decoder.read(input);
-            if (input.available() != 0) throw new IllegalArgumentException("trailing production payload bytes");
-            return payload;
-        } catch (IOException error) { throw new IllegalArgumentException("truncated production payload", error); }
-    }
-    private static void writeHiveGrowthJob(DataOutputStream output, HiveGrowthJob job) throws IOException {
+        @Override public byte[] encode(FrontierPayload payload) { return encodePayload(output -> writeHiveNutrientTransfer(output, ((HiveNutrientTransferEndpointPrepared) payload).transfer())); }
+        @Override public FrontierPayload decode(byte[] bytes) { return decodePayload(bytes, input -> new HiveNutrientTransferEndpointPrepared(readHiveNutrientTransfer(input))); }
+    }     private static void writeHiveGrowthJob(DataOutputStream output, HiveGrowthJob job) throws IOException {
         writeSubject(output, job.id()); writeSubject(output, job.taskId()); writeSubject(output, job.hiveId()); writeSubject(output, job.nestId());
         writeSubject(output, job.consumedItemId()); writeHiveGrowthInputHold(output, job.inputHold());
         writeString(output, job.consumptionIntentId().value());
@@ -376,12 +355,6 @@ public final class FrontierWorldPayloadCodecs { private FrontierWorldPayloadCode
         SubjectId source = readSubject(input).value(); int sourceSlot = input.readUnsignedByte(); SubjectId target = readSubject(input).value(); int targetSlot = input.readUnsignedByte();
         return new HiveNutrientReceipt(transfer, hive, cargo, item, new InventoryCustody.ContainerSlot(source, sourceSlot), new InventoryCustody.ContainerSlot(target, targetSlot));
     }
-    static void writePosition(DataOutputStream output, BlockPosition position) throws IOException {
-        output.writeInt(position.x()); output.writeInt(position.y()); output.writeInt(position.z());
-    }
-    static BlockPosition readPosition(DataInputStream input) throws IOException { return new BlockPosition(input.readInt(), input.readInt(), input.readInt()); }
-    static void writeBody(DataOutputStream output, BodyPosition body) throws IOException { output.writeInt(body.x()); output.writeInt(body.y()); output.writeInt(body.z()); }
-    static BodyPosition readBody(DataInputStream input) throws IOException { return new BodyPosition(input.readInt(), input.readInt(), input.readInt()); }
     private static final int PARTICIPANT_LEASE_MARKER = 0xffe2;
     private static final int CARGO_PARTICIPANT_LEASE_MARKER = 0xffe1;
     private static void writeAssaultSceneLease(DataOutputStream output, SceneLease lease) throws IOException {
@@ -420,18 +393,7 @@ public final class FrontierWorldPayloadCodecs { private FrontierWorldPayloadCode
         java.util.ArrayList<SceneMemberPosition> values = new java.util.ArrayList<>();
         for (int index = 0, count = input.readUnsignedByte(); index < count; index++) values.add(new SceneMemberPosition(readSubject(input).value(),
                 new BodyPosition(input.readInt(), input.readInt(), input.readInt()), new io.farfrontier.palemirror.frontier.v3.api.FixedScalar(input.readLong())));
-        return values; } static void writeCustody(DataOutputStream output, InventoryCustody custody) throws IOException {
-        if (custody instanceof InventoryCustody.ContainerSlot slot) { output.writeByte(0); writeSubject(output, slot.containerId()); output.writeByte(slot.slot()); }
-        else if (custody instanceof InventoryCustody.Player player) { output.writeByte(1); writeString(output, player.playerId().toString()); }
-        else if (custody instanceof InventoryCustody.WorldCarrier carrier) { output.writeByte(2); writeString(output, carrier.carrierId().toString()); }
-        else if (custody instanceof InventoryCustody.Actor actor) { output.writeByte(3); writeSubject(output, actor.actorId()); }
-        else throw new IllegalArgumentException("observed item custody payload cannot encode cargo custody"); } static InventoryCustody readCustody(DataInputStream input) throws IOException {
-        return switch (input.readUnsignedByte()) { case 0 -> new InventoryCustody.ContainerSlot(readSubject(input).value(), input.readUnsignedByte());
-            case 1 -> new InventoryCustody.Player(java.util.UUID.fromString(readString(input)));
-            case 2 -> new InventoryCustody.WorldCarrier(java.util.UUID.fromString(readString(input))); case 3 -> new InventoryCustody.Actor(readSubject(input).value());
-            default -> throw new IllegalArgumentException("unknown observed item custody kind"); };
-    }
-    private static void writeRetirementProof(DataOutputStream output, PhysicalIntentRetirementProof proof) throws IOException {
+        return values; }     private static void writeRetirementProof(DataOutputStream output, PhysicalIntentRetirementProof proof) throws IOException {
         output.writeByte(1); writeString(output, proof.owner().stableId()); writeString(output, proof.intentId().value());
         if (proof.relations() instanceof PhysicalIntentRetirementProof.ExactRelations exact) {
             output.writeByte(1); output.writeByte(exact.value().size()); for (FrontierDomainRelationships.Edge edge : exact.value()) writeRelationshipEdge(output, edge);
@@ -457,18 +419,6 @@ public final class FrontierWorldPayloadCodecs { private FrontierWorldPayloadCode
             case 2 -> PhysicalIntentRetirementProof.LateDisposition.RETAIN_AMBIGUOUS_RECOVERY; case 3 -> PhysicalIntentRetirementProof.LateDisposition.NO_PHYSICAL_INPUT;
             default -> throw new IllegalArgumentException("unknown physical retirement-proof late disposition"); };
         return new PhysicalIntentRetirementProof(owner, intent, relations, continuation, lease, commitment, late);
-    }
-    static void writeDiagnosticTuple(DataOutputStream output, DiagnosticTuple diagnostic) throws IOException {
-        output.writeShort(diagnostic.reason().wireTag()); output.writeByte(diagnostic.category().wireTag());
-        output.writeByte(DiagnosticWireTags.ownerTag(diagnostic.owner().kind())); writeSubject(output, diagnostic.owner().id());
-        output.writeByte(DiagnosticWireTags.subjectTag(diagnostic.subject().kind())); writeSubject(output, diagnostic.subject().id());
-        output.writeByte(diagnostic.disposition().wireTag());
-    }
-    static DiagnosticTuple readDiagnosticTuple(DataInputStream input) throws IOException {
-        return new DiagnosticTuple(DiagnosticWireTags.reason(input.readUnsignedShort()), DiagnosticWireTags.category(input.readUnsignedByte()),
-                new DiagnosticOwner(DiagnosticWireTags.ownerKind(input.readUnsignedByte()), readSubject(input).value()),
-                new DiagnosticSubject(DiagnosticWireTags.subjectKind(input.readUnsignedByte()), readSubject(input).value()),
-                DiagnosticWireTags.disposition(input.readUnsignedByte()));
     }
     private static void writeProofSubject(DataOutputStream output, PhysicalIntentRetirementProof.SubjectObligation obligation) throws IOException {
         if (obligation instanceof PhysicalIntentRetirementProof.ExactSubject exact) { output.writeByte(1); writeSubject(output, exact.value()); } else output.writeByte(0);
@@ -503,15 +453,4 @@ public final class FrontierWorldPayloadCodecs { private FrontierWorldPayloadCode
             default -> throw new IllegalArgumentException("unknown retirement relationship endpoint tag");
         };
     }
-    public static void writeSubject(DataOutputStream output, io.farfrontier.palemirror.frontier.v3.api.SubjectId value) throws IOException { writeString(output, value.value()); }
-    static SubjectIdHolder readSubject(DataInputStream input) throws IOException { return new SubjectIdHolder(new io.farfrontier.palemirror.frontier.v3.api.SubjectId(readString(input))); }
-    public static void writeString(DataOutputStream output, String value) throws IOException {
-        byte[] encoded = value.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        if (encoded.length > 256) throw new IllegalArgumentException("production payload field is too long");
-        output.writeShort(encoded.length); output.write(encoded); }
-    static String readString(DataInputStream input) throws IOException { return readString(input, input.readUnsignedShort()); }
-    static String readString(DataInputStream input, int length) throws IOException {
-        if (length > 256) throw new IllegalArgumentException("production payload field is too long");
-        byte[] encoded = input.readNBytes(length); if (encoded.length != length) throw new IOException("truncated production payload field");
-        return new String(encoded, java.nio.charset.StandardCharsets.UTF_8); }
 }

@@ -9,7 +9,7 @@ final class ProductionStationAutomaticCodec implements PayloadCodec {
     @Override public String type() { return ProductionStationAutomaticStarted.TYPE; }
     @Override public byte[] encode(FrontierPayload payload) {
         var event = (ProductionStationAutomaticStarted) payload;
-        return FrontierWorldPayloadCodecs.encodeProduction(out -> {
+        return FrontierPayloadIO.encodePayload(out -> {
             writeString(out, event.stationId().value()); out.writeLong(event.machineRevision());
             ProductionOperationCodec.write(out, event.selected().operation());
             out.writeLong(event.selected().epoch()); writeCount(out, event.selected().claims().size());
@@ -18,7 +18,7 @@ final class ProductionStationAutomaticCodec implements PayloadCodec {
         });
     }
     @Override public FrontierPayload decode(byte[] bytes) {
-        return FrontierWorldPayloadCodecs.decodeProduction(bytes, in -> {
+        return FrontierPayloadIO.decodePayload(bytes, in -> {
             var station = new SubjectId(readString(in)); long revision = in.readLong();
             var operation = ProductionOperationCodec.read(in); long epoch = in.readLong();
             int count = readCount(in); if (count < 1 || count > 64) throw new IllegalArgumentException("automatic input allocation bound exceeded");

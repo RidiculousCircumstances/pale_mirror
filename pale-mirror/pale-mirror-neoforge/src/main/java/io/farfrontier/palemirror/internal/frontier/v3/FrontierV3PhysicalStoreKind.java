@@ -13,7 +13,7 @@ enum FrontierV3PhysicalStoreKind {
     OBSERVATIONS(6, "pale_mirror_frontier_v3_physical_observations", List.of(new Table(1,"pending"))),
     ACTORS(9, "pale_mirror_frontier_v3_ambient_carriers", List.of()),
     RESOURCE_HANDOFFS(11, "pale_mirror_frontier_v3_resource_handoffs", List.of(new Table(1,"pending"), new Table(2,"actorPickups"), new Table(3,"groundLosses"),
-            new Table(4,"containerRemovals"), new Table(6,"lossOperations"), new Table(7,"handoffOperations"), new Table(8,"containerDrops"), new Table(9,"entityDrops"))),
+            new Table(4,"containerRemovals"), new Table(6,"lossOperations"), new Table(7,"handoffOperations"), new Table(8,"containerDrops"))),
     INFECTION(8, "pale_mirror_frontier_v3_infection_overlay", List.of(new Table(1,"claims"))),
     OPERATIONS(12, "pale_mirror_frontier_v3_operations", List.of(new Table(1,"operations"), new Table(3,"ownerCommands"), new Table(5,"cancellationParents"), new Table(6,"checkpointResults"))),
     WORLD_NAMESPACE(13, "pale_mirror_frontier_v3_world_namespace", List.of(new Table(1, "namespace"))),

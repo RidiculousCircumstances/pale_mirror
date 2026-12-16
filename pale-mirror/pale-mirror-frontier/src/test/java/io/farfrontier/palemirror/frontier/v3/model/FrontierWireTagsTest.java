@@ -45,17 +45,20 @@ class FrontierWireTagsTest {
     }
 
     @Test
-    void historicCompanyPayloadBytesDecodeWithTheirOriginalTags() {
+    void historicCompanyPayloadBytesDecodeWithTheirOriginalTags() throws Exception {
         Company company = new Company(new SubjectId("company:legacy"), new SubjectId("settlement:legacy"),
                 new SubjectId("resident:legacy"), CompanyPurpose.WORKS, CompanyStatus.DISSOLVED, 42L);
-        byte[] historic = FrontierWorldPayloadCodecs.encodeProduction(output -> {
-            FrontierWorldPayloadCodecs.writeSubject(output, company.id());
-            FrontierWorldPayloadCodecs.writeSubject(output, company.settlementId());
-            FrontierWorldPayloadCodecs.writeSubject(output, company.founderId());
+        // These historical fixture fields are ASCII: writeUTF preserves their exact length and bytes.
+        var buffer = new java.io.ByteArrayOutputStream();
+        try (var output = new java.io.DataOutputStream(buffer)) {
+            output.writeUTF(company.id().value());
+            output.writeUTF(company.settlementId().value());
+            output.writeUTF(company.founderId().value());
             output.writeByte(0); // historic CompanyPurpose.WORKS tag
             output.writeByte(2); // historic CompanyStatus.DISSOLVED tag
             output.writeLong(company.registeredAtTick());
-        });
+        }
+        byte[] historic = buffer.toByteArray();
 
         assertEquals(new CompanyRegistered(company), FrontierWorldRuntimeDefinition.payloadCodecs().decode(
                 "frontier.company_registered", historic));

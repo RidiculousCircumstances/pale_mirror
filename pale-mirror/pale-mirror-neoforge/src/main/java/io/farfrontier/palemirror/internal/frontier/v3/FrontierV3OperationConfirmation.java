@@ -2,7 +2,7 @@ package io.farfrontier.palemirror.internal.frontier.v3;
 
 import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.kernel.PayloadCodecs;
-import io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldPayloadCodecs;
+import io.farfrontier.palemirror.frontier.v3.persistence.NativePhysicalPayloadCodecs;
 import net.minecraft.server.level.ServerLevel;
 import java.util.UUID;
 
@@ -10,7 +10,7 @@ import java.util.UUID;
  * recovery use one world checkpoint; ordinary owner acceptance remains durable. */
 final class FrontierV3OperationConfirmation {
     // Serialization has no world engine, process scheduler or recovery lifecycle.
-    private static final PayloadCodecs PAYLOAD_CODECS = FrontierWorldPayloadCodecs.create();
+    private static final PayloadCodecs PAYLOAD_CODECS = NativePhysicalPayloadCodecs.create();
     static PayloadCodecs payloadCodecs() { return PAYLOAD_CODECS; }
     enum Outcome { CONFIRMED, AWAITING_NATIVE_EVIDENCE, AWAITING_CANONICAL_COMMIT, REJECTED }
     /** The coordinator needs exact durable acceptance, not a legacy WAL receipt shape. */
@@ -22,10 +22,6 @@ final class FrontierV3OperationConfirmation {
         default void afterCommit(CommandResult result, Runnable continuation) {
             if (result instanceof CommandResult.Accepted) continuation.run();
         }
-    }
-    interface Canonical extends ReceiptBoundary {
-        java.util.Optional<CommandReceipt> receipt(CommandId id);
-        @Override default boolean accepted(CommandId id) { return receipt(id).isPresent(); }
     }
     private FrontierV3OperationConfirmation() { }
     /** Same native coordinator for an independently persisted canonical owner. */
@@ -117,20 +113,6 @@ final class FrontierV3OperationConfirmation {
         return true;
     }
 
-    static void recover(FrontierV3OperationLedger ledger, ReceiptBoundary canonical) {
-        recover(ledger, canonical, ignored -> true);
-    }
-    private static void recover(FrontierV3OperationLedger ledger, ReceiptBoundary canonical,
-            java.util.function.Predicate<FrontierV3OperationReceipt> owned) {
-        for (var entry : ledger.ownerCommands().entrySet()) {
-            if (!owned.test(ledger.require(entry.getKey()))) continue;
-            var command = entry.getValue(); canonical.pin(command.id());
-            if (ledger.require(entry.getKey()).ownerClosed() || canonical.accepted(command.id())
-                    && command.closure() == FrontierV3OperationLedger.OwnerCommand.Closure.AUTOMATIC)
-                close(ledger, canonical, entry.getKey(), command);
-            else if (!canonical.accepted(command.id())) canonical.release(command.id());
-        }
-    }
     private static void close(FrontierV3OperationLedger ledger, ReceiptBoundary canonical,
             UUID ticket, FrontierV3OperationLedger.OwnerCommand command) {
         if (ledger.require(ticket).declaration().protocol() == FrontierV3OperationReceipt.Protocol.NATIVE_OBSERVATION)

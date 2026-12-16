@@ -52,15 +52,9 @@ final class FrontierV3MinecraftOperation {
         var operation = ledger.prepare(declaration);
         return ledger.sealUnattemptedCancellation(operation.ticket()) ? Optional.of(ledger.require(operation.ticket())) : Optional.empty();
     }
-    /** A durable owner preparation without an operation entry could never have mutated
-     * Minecraft through this sole executor. Existing entries need a positive unused-attempt
-     * cancellation; matching preimages never authorize cancellation after an attempt. */
+    /** No native entry means no issued effect; an existing entry needs a positive
+     * unused-attempt cancellation, never merely a matching current preimage. */
     record UnusedPreparation(Optional<UUID> cancelledTicket) { }
-    static Optional<UnusedPreparation> cancelUnusedPreparation(ServerLevel level, FrontierV3OperationReceipt.Protocol protocol,
-            io.farfrontier.palemirror.frontier.v3.api.SubjectId owner,
-            io.farfrontier.palemirror.frontier.v3.api.FrontierPayload preparation) {
-        return cancelUnusedOperation(level, protocol, owner, FrontierV3OperationConfirmation.fingerprint(preparation));
-    }
     /** The producer supplies the same complete operation key used at native admission.
      * A joint activity may deliberately key its effect independently of its preparation payload. */
     static Optional<UnusedPreparation> cancelUnusedOperation(ServerLevel level, FrontierV3OperationReceipt.Protocol protocol,
@@ -92,13 +86,6 @@ final class FrontierV3MinecraftOperation {
                 : retained.cancelled() ? Status.NOT_APPLIED
                 : retained.applied().equals(declaration.participants()) ? Status.OBSERVED : Status.AMBIGUOUS;
         return Optional.of(FrontierV3OperationDiagnostics.result(level, retained, status));
-    }
-    static FrontierV3OperationReceipt.Declaration declaration(FrontierV3OperationReceipt.Protocol protocol,
-            io.farfrontier.palemirror.frontier.v3.api.SubjectId owner,
-            io.farfrontier.palemirror.frontier.v3.api.FrontierPayload prepared, List<Participant> participants) {
-        String fingerprint = FrontierV3OperationConfirmation.fingerprint(prepared);
-        return new FrontierV3OperationReceipt.Declaration(protocol, owner, fingerprint, fingerprint,
-                participants.stream().map(Participant::identity).collect(java.util.stream.Collectors.toSet()));
     }
     /** Already-admitted intent, executed once in this process. A joint checkpoint retains
      * the outcome until its domain accepts it; no independent native-file proof is needed. */

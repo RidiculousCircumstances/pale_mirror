@@ -323,13 +323,13 @@ public final class GuardRecruitmentCodec {
     }
     private static void nativeFact(DataOutputStream out, GuardRecruitmentState.NativeFact observation) throws IOException {
         out.writeUTF(observation.id().value()); out.writeLong(observation.tick()); out.writeUTF(observation.fact().type());
-        var payload = SecurityPayloadCodecs.create().encode(observation.fact()); out.writeInt(payload.length); out.write(payload);
+        var payload = SecurityPayloadCodecs.observations().encode(observation.fact()); out.writeInt(payload.length); out.write(payload);
     }
     private static GuardRecruitmentState.NativeFact nativeFact(DataInputStream in) throws IOException {
         var id = new io.farfrontier.palemirror.frontier.v3.api.CommandId(in.readUTF()); long tick = in.readLong(); var type = in.readUTF(); int size = in.readInt();
         if (size < 0 || size > 65536) throw new IOException("native security fact bound");
         var payload = in.readNBytes(size); if (payload.length != size) throw new EOFException("truncated native security fact");
-        var event = SecurityPayloadCodecs.create().decode(type, payload);
+        var event = SecurityPayloadCodecs.observations().decode(type, payload);
         if (!(event instanceof io.farfrontier.palemirror.frontier.v3.model.security.SecurityEvent security)) throw new IOException("foreign native security fact");
         return new GuardRecruitmentState.NativeFact(id, security, tick);
     }

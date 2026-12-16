@@ -9,7 +9,7 @@ final class HarvestDeathSettledCodec implements PayloadCodec {
     @Override public String type() { return "frontier.harvest_death_settled"; }
     @Override public byte[] encode(FrontierPayload payload) {
         var value = (HarvestDeathSettled) payload;
-        return FrontierWorldPayloadCodecs.encodeProduction(out -> {
+        return FrontierPayloadIO.encodePayload(out -> {
             out.writeUTF(value.siteId().value()); out.writeUTF(value.identity().body().actorId().value());
             out.writeLong(value.identity().body().physicalEpoch()); ActorExecutionStateCodec.writeId(out, value.identity().execution());
             out.writeInt(value.completedCells()); out.writeInt(value.harvestedQuantity()); out.writeInt(value.deliveredQuantity());
@@ -17,7 +17,7 @@ final class HarvestDeathSettledCodec implements PayloadCodec {
         });
     }
     @Override public FrontierPayload decode(byte[] bytes) {
-        return FrontierWorldPayloadCodecs.decodeProduction(bytes, in -> {
+        return FrontierPayloadIO.decodePayload(bytes, in -> {
             var site = new SubjectId(in.readUTF()); var body = new ActorBodyId(new SubjectId(in.readUTF()), in.readLong());
             return new HarvestDeathSettled(site, new ActorActuationId(body, ActorExecutionStateCodec.readId(in)),
                     in.readInt(), in.readInt(), in.readInt(), in.readLong(), GroundDispositionCodec.read(in));

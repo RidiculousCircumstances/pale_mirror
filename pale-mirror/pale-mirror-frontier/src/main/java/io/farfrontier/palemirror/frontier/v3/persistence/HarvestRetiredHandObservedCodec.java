@@ -9,7 +9,7 @@ final class HarvestRetiredHandObservedCodec implements PayloadCodec {
     @Override public String type() { return "frontier.harvest_retired_hand_observed"; }
     @Override public byte[] encode(FrontierPayload payload) {
         var value = (HarvestRetiredHandObserved) payload;
-        return FrontierWorldPayloadCodecs.encodeProduction(out -> {
+        return FrontierPayloadIO.encodePayload(out -> {
             out.writeUTF(value.identity().body().actorId().value()); out.writeLong(value.identity().body().physicalEpoch());
             ActorExecutionStateCodec.writeId(out, value.identity().execution()); out.writeInt(value.completedCells());
             out.writeUTF(value.siteId().value()); out.writeUTF(value.accountId().value()); out.writeLong(value.resourceEpoch());
@@ -18,7 +18,7 @@ final class HarvestRetiredHandObservedCodec implements PayloadCodec {
         });
     }
     @Override public FrontierPayload decode(byte[] bytes) {
-        return FrontierWorldPayloadCodecs.decodeProduction(bytes, in -> {
+        return FrontierPayloadIO.decodePayload(bytes, in -> {
             var body = new ActorBodyId(new SubjectId(in.readUTF()), in.readLong());
             var identity = new ActorActuationId(body, ActorExecutionStateCodec.readId(in));
             int completed = in.readInt(); var site = new SubjectId(in.readUTF()); var account = new SubjectId(in.readUTF());

@@ -39,10 +39,12 @@ public final class FrontierV3OperationStorageGameTests {
             var declaration = new FrontierV3OperationReceipt.Declaration(protocol, owner, key, "exact-food", Set.of(port.identity()));
             var operation = ledger.prepare(declaration); ledger.setDirty();
             helper.assertTrue(ledger.beginAttempt(operation.ticket()), "consume the one admitted attempt");
-            ledger.finishAttempt(operation.ticket());
             helper.assertTrue(FrontierV3MinecraftOperation.cancelUnusedOperation(level, protocol, owner, key).isEmpty(),
                     "an attempted food operation is retained, never mistaken for an unissued preparation");
             helper.assertFalse(ledger.require(operation.ticket()).cancelled(), "departure cannot erase an attempted effect");
+            // This test issued no mutation: the still-live callback can positively refuse.
+            helper.assertTrue(ledger.rejectCurrentAttempt(operation.ticket()), "the known no-op callback refuses its own attempt");
+            ledger.finishAttempt(operation.ticket()); ledger.acknowledgeOwner(operation.ticket());
         }
         helper.assertTrue(chest.getItem(0).getCount() == 7, "recovery never replays or fabricates consumption");
         helper.succeed();
@@ -54,28 +56,30 @@ public final class FrontierV3OperationStorageGameTests {
         var chest = (ChestBlockEntity) level.getBlockEntity(point); chest.setItem(0, new ItemStack(Items.STONE_HOE));
         var port = FrontierV3OperationBlockEntityParticipant.current(chest);
         var owner = new SubjectId("test:unused-equipment");
-        var preparation = new io.farfrontier.palemirror.frontier.v3.model.FieldEquipmentChanged(
-                new SubjectId("site:unused-equipment"), owner,
-                io.farfrontier.palemirror.frontier.v3.model.WorkToolAssignment.Stage.ACQUIRING,
-                io.farfrontier.palemirror.frontier.v3.model.FieldEquipmentChanged.Action.COLD_TRANSFER, Optional.empty());
-        var protocol = FrontierV3OperationReceipt.Protocol.FIELD_EQUIPMENT;
-        var unissued = FrontierV3MinecraftOperation.cancelUnusedPreparation(level, protocol, owner, preparation);
+        var operationKey = UUID.randomUUID().toString();
+        var protocol = FrontierV3OperationReceipt.Protocol.OWNED_EQUIPMENT_TRANSFER;
+        var unissued = FrontierV3MinecraftOperation.cancelUnusedOperation(level, protocol, owner, operationKey);
         helper.assertTrue(unissued.isPresent() && unissued.orElseThrow().cancelledTicket().isEmpty(),
                 "a domain-only preparation has no issued physical action to replay or discard");
         var ledger = FrontierV3OperationLedger.get(level);
-        var declaration = FrontierV3MinecraftOperation.declaration(protocol, owner, preparation, List.of(port));
+        var declaration = new FrontierV3OperationReceipt.Declaration(protocol, owner, operationKey, "fixture:unchanged-tool", Set.of(port.identity()));
         var operation = ledger.prepare(declaration); ledger.setDirty();
-        var cancelled = FrontierV3MinecraftOperation.cancelUnusedPreparation(level, protocol, owner, preparation);
+        var cancelled = FrontierV3MinecraftOperation.cancelUnusedOperation(level, protocol, owner, operationKey);
         helper.assertTrue(cancelled.isPresent() && cancelled.orElseThrow().cancelledTicket().equals(Optional.of(operation.ticket()))
                         && ledger.require(operation.ticket()).cancelled(), "an issued unused action retains its exact cancellation ticket");
         var attemptedOwner = new SubjectId("test:attempted-equipment");
-        var attempted = ledger.prepare(FrontierV3MinecraftOperation.declaration(protocol, attemptedOwner, preparation, List.of(port)));
+        var attempted = ledger.prepare(new FrontierV3OperationReceipt.Declaration(protocol, attemptedOwner, operationKey, "fixture:unchanged-tool", Set.of(port.identity())));
         ledger.setDirty(); helper.assertTrue(ledger.beginAttempt(attempted.ticket()), "consume the one physical attempt");
-        ledger.finishAttempt(attempted.ticket());
-        helper.assertTrue(FrontierV3MinecraftOperation.cancelUnusedPreparation(level, protocol, attemptedOwner, preparation).isEmpty(),
+        helper.assertTrue(FrontierV3MinecraftOperation.cancelUnusedOperation(level, protocol, attemptedOwner, operationKey).isEmpty(),
                 "matching original inventory is never evidence that a recovered/attempted effect did not happen");
         helper.assertTrue(chest.getItem(0).is(Items.STONE_HOE) && !ledger.require(attempted.ticket()).cancelled(),
                 "negative recovery neither mutates inventory nor forgets an ambiguous operation");
+        // No inventory callback ran in this fixture. Finish that known live refusal;
+        // recovery is never allowed to invent the same evidence after a crash.
+        helper.assertTrue(ledger.rejectCurrentAttempt(attempted.ticket()), "the live no-op attempt supplies its positive refusal");
+        ledger.finishAttempt(attempted.ticket());
+        ledger.acknowledgeOwner(attempted.ticket()); ledger.acknowledgeOwner(operation.ticket());
+        helper.assertTrue(ledger.pendingCount() == 0, "both exact fixture operations reach terminal acknowledgement");
         helper.succeed();
     }
     @GameTest(batch = "pm-frontier-v3-player-withdrawal", templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 40)

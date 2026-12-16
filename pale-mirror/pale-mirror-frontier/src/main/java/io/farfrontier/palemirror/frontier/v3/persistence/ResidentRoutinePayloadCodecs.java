@@ -27,7 +27,7 @@ final class ResidentRoutinePayloadCodecs {
       }
 
       public byte[] encode(FrontierPayload value) {
-        return FrontierWorldPayloadCodecs.encodeProduction(
+        return FrontierPayloadIO.encodePayload(
             out -> {
               switch (value) {
                 case RoutineEvent.Requested e -> {
@@ -55,7 +55,7 @@ final class ResidentRoutinePayloadCodecs {
       }
 
       public FrontierPayload decode(byte[] bytes) {
-        return FrontierWorldPayloadCodecs.decodeProduction(
+        return FrontierPayloadIO.decodePayload(
             bytes,
             in ->
                 switch (type) {

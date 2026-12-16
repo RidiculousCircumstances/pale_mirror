@@ -9,11 +9,11 @@ import io.farfrontier.palemirror.frontier.v3.model.SceneLeaseRecoveryRevoked;
 final class SceneRecoveryRevokedPayloadCodec implements PayloadCodec {
     @Override public String type() { return "frontier.scene_lease_recovery_revoked"; }
     @Override public byte[] encode(FrontierPayload payload) {
-        return FrontierWorldPayloadCodecs.encodeProduction(output ->
-                FrontierWorldPayloadCodecs.writeString(output, ((SceneLeaseRecoveryRevoked) payload).leaseId().value()));
+        return FrontierPayloadIO.encodePayload(output ->
+                FrontierValueCodec.writeString(output, ((SceneLeaseRecoveryRevoked) payload).leaseId().value()));
     }
     @Override public FrontierPayload decode(byte[] bytes) {
-        return FrontierWorldPayloadCodecs.decodeProduction(bytes,
-                input -> new SceneLeaseRecoveryRevoked(new SceneLeaseId(FrontierWorldPayloadCodecs.readString(input))));
+        return FrontierPayloadIO.decodePayload(bytes,
+                input -> new SceneLeaseRecoveryRevoked(new SceneLeaseId(FrontierValueCodec.readString(input))));
     }
 }

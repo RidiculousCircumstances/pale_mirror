@@ -20,9 +20,9 @@ class FrontierV3ConfirmedNativeEventTest {
         var ledger=FrontierV3OperationLedger.inMemory();var operation=FrontierV3ConfirmedNativeEvent.record(ledger,home,fact);
         var before=ledger.save(new CompoundTag(),null);var ready=new AtomicBoolean();var submissions=new AtomicInteger();
         var receipts=new HashMap<CommandId,CommandReceipt>();var pins=new HashSet<CommandId>();
-        var canonical=new FrontierV3OperationConfirmation.Canonical(){
+        var canonical=new FrontierV3OperationConfirmation.ReceiptBoundary(){
             public void pin(CommandId id){pins.add(id);} public void release(CommandId id){pins.remove(id);}
-            public Optional<CommandReceipt> receipt(CommandId id){return Optional.ofNullable(receipts.get(id));}
+            public boolean accepted(CommandId id){return receipts.containsKey(id);}
             public CommandResult submit(CommandId id,SubjectId owner,FrontierPayload payload){
                 assertEquals(home,owner);assertEquals(fact,payload);
                 if(!ready.get())return new CommandResult.Pending(id,Revision.ZERO,CommandResult.Pending.Reason.PREDECESSOR);
@@ -30,16 +30,23 @@ class FrontierV3ConfirmedNativeEventTest {
                 receipts.put(id,new CommandReceipt(id,SimInstant.ZERO,result.transactionId(),result.revision()));return result;
             }
         };
-        assertEquals(FrontierV3OperationConfirmation.Outcome.AWAITING_CANONICAL_COMMIT,
-                FrontierV3OperationConfirmation.submitOutcome(ledger,canonical,operation.ticket(),fact));
+        assertFalse(FrontierV3ConfirmedNativeEvent.confirm(ledger,canonical,operation.ticket()));
         assertTrue(pins.isEmpty());assertEquals(0,submissions.get());assertTrue(ledger.find(operation.ticket()).isPresent());
         var recovered=FrontierV3OperationLedger.load(before,null);ready.set(true);
         assertEquals(fact,recovered.ownerCommand(operation.ticket()).orElseThrow().consequence());
-        assertEquals(FrontierV3OperationConfirmation.Outcome.CONFIRMED,
-                FrontierV3OperationConfirmation.submitOutcome(recovered,canonical,operation.ticket(),fact));
+        assertTrue(FrontierV3ConfirmedNativeEvent.confirm(recovered,canonical,operation.ticket()));
         assertEquals(1,submissions.get());assertTrue(recovered.find(operation.ticket()).isEmpty());assertTrue(pins.isEmpty());
-        var repeat=FrontierV3OperationLedger.load(before,null);FrontierV3OperationConfirmation.recover(repeat,canonical);
+        var repeat=FrontierV3OperationLedger.load(before,null);
+        assertTrue(FrontierV3ConfirmedNativeEvent.confirm(repeat,canonical,operation.ticket()));
         assertEquals(1,submissions.get());assertTrue(repeat.find(operation.ticket()).isEmpty());
+        // A crash after common closure must not hide the producer's final ACK.
+        var between=FrontierV3OperationLedger.load(before,null);
+        assertTrue(FrontierV3OperationConfirmation.submitRecovery(between,canonical,operation.ticket(),fact));
+        var closed=FrontierV3OperationLedger.load(between.save(new CompoundTag(),null),null);
+        assertTrue(closed.probe(FrontierV3OperationReceipt.Protocol.NATIVE_OBSERVATION,16).isEmpty());
+        assertEquals(List.of(closed.require(operation.ticket())),closed.retained(FrontierV3OperationReceipt.Protocol.NATIVE_OBSERVATION,16));
+        assertTrue(FrontierV3ConfirmedNativeEvent.confirm(closed,canonical,operation.ticket()));
+        assertTrue(closed.find(operation.ticket()).isEmpty());assertEquals(1,submissions.get());
     }
     @Test void eventEvidenceCannotBecomeANativeMutationPermission() {
         var owner=new SubjectId("settlement:test");

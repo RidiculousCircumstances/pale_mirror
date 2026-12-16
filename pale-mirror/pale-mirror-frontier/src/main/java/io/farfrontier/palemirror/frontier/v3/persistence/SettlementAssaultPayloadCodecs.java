@@ -25,13 +25,13 @@ final class SettlementAssaultPayloadCodecs {
         @Override public String type() { return "frontier.defender_equipment_return_visit_changed"; }
         @Override public byte[] encode(FrontierPayload payload) {
             var value = (DefenderEquipmentReturnVisitChanged) payload;
-            return FrontierWorldPayloadCodecs.encodeProduction(output -> {
+            return FrontierPayloadIO.encodePayload(output -> {
                 subject(output, value.assaultId()); DefenderEquipmentReturnVisitCodec.write(output, value.predecessor());
                 DefenderEquipmentReturnVisitCodec.write(output, value.selected());
             });
         }
         @Override public FrontierPayload decode(byte[] bytes) {
-            return FrontierWorldPayloadCodecs.decodeProduction(bytes, input -> new DefenderEquipmentReturnVisitChanged(subject(input),
+            return FrontierPayloadIO.decodePayload(bytes, input -> new DefenderEquipmentReturnVisitChanged(subject(input),
                     DefenderEquipmentReturnVisitCodec.read(input), DefenderEquipmentReturnVisitCodec.read(input)));
         }
     }; }
@@ -39,24 +39,24 @@ final class SettlementAssaultPayloadCodecs {
     static PayloadCodec started() { return new PayloadCodec() {
         @Override public String type() { return "frontier.settlement_assault_started"; }
         @Override public byte[] encode(FrontierPayload payload) {
-            return FrontierWorldPayloadCodecs.encodeProduction(output -> { var value = (SettlementAssaultStarted) payload; write(output, value.assault()); ActorExecutionStateCodec.writeGroup(output, value.executions()); });
+            return FrontierPayloadIO.encodePayload(output -> { var value = (SettlementAssaultStarted) payload; write(output, value.assault()); ActorExecutionStateCodec.writeGroup(output, value.executions()); });
         }
         @Override public FrontierPayload decode(byte[] bytes) {
-            return FrontierWorldPayloadCodecs.decodeProduction(bytes, input -> new SettlementAssaultStarted(read(input), ActorExecutionStateCodec.readGroup(input)));
+            return FrontierPayloadIO.decodePayload(bytes, input -> new SettlementAssaultStarted(read(input), ActorExecutionStateCodec.readGroup(input)));
         }
     }; }
 
     static PayloadCodec advanced() { return new PayloadCodec() {
         @Override public String type() { return "frontier.settlement_assault_attacker_advanced"; }
         @Override public byte[] encode(FrontierPayload payload) {
-            return FrontierWorldPayloadCodecs.encodeProduction(output -> {
+            return FrontierPayloadIO.encodePayload(output -> {
                 SettlementAssaultAttackerAdvanced value = (SettlementAssaultAttackerAdvanced) payload;
                 subject(output, value.assaultId()); subject(output, value.attackerId());
                 ExpeditionMarchCodec.writeStep(output, value.predecessor()); ActorExecutionStateCodec.writeGroup(output, value.executions());
             });
         }
         @Override public FrontierPayload decode(byte[] bytes) {
-            return FrontierWorldPayloadCodecs.decodeProduction(bytes,
+            return FrontierPayloadIO.decodePayload(bytes,
                     input -> new SettlementAssaultAttackerAdvanced(subject(input), subject(input), ExpeditionMarchCodec.readStep(input), ActorExecutionStateCodec.readGroup(input)));
         }
     }; }
@@ -64,18 +64,18 @@ final class SettlementAssaultPayloadCodecs {
     static PayloadCodec transition() { return new PayloadCodec() {
         @Override public String type() { return "frontier.settlement_assault_transition"; }
         @Override public byte[] encode(FrontierPayload payload) {
-            return FrontierWorldPayloadCodecs.encodeProduction(output -> {
+            return FrontierPayloadIO.encodePayload(output -> {
                 SettlementAssaultTransition value = (SettlementAssaultTransition) payload;
                 subject(output, value.assaultId()); output.writeByte(value.status().wireTag()); output.writeBoolean(value.diagnostic().isPresent()); if (value.diagnostic().isPresent())
-                        FrontierWorldPayloadCodecs.writeDiagnosticTuple(output, value.diagnostic().orElseThrow());
+                        FrontierValueCodec.writeDiagnosticTuple(output, value.diagnostic().orElseThrow());
                 ActorExecutionStateCodec.writeGroup(output, value.executions());
             });
         }
         @Override public FrontierPayload decode(byte[] bytes) {
-            return FrontierWorldPayloadCodecs.decodeProduction(bytes, input -> {
+            return FrontierPayloadIO.decodePayload(bytes, input -> {
                 SubjectId assault = subject(input); int status = input.readUnsignedByte();
                 return new SettlementAssaultTransition(assault, FrontierWireTags.require(SettlementAssaultStatus.class, status), input.readBoolean() ?
-                        java.util.Optional.of(FrontierWorldPayloadCodecs.readDiagnosticTuple(input)) : java.util.Optional.empty(), ActorExecutionStateCodec.readGroup(input));
+                        java.util.Optional.of(FrontierValueCodec.readDiagnosticTuple(input)) : java.util.Optional.empty(), ActorExecutionStateCodec.readGroup(input));
             });
         }
     }; }
@@ -83,9 +83,9 @@ final class SettlementAssaultPayloadCodecs {
     static PayloadCodec formationObserved() { return new PayloadCodec() {
         @Override public String type() { return "frontier.settlement_assault_formation_observed"; }
         @Override public byte[] encode(FrontierPayload payload) {
-            return FrontierWorldPayloadCodecs.encodeProduction(output -> {
+            return FrontierPayloadIO.encodePayload(output -> {
                 SettlementAssaultFormationObserved value = (SettlementAssaultFormationObserved) payload;
-                subject(output, value.assaultId()); FrontierWorldPayloadCodecs.writeString(output, value.leaseId().value());
+                subject(output, value.assaultId()); FrontierValueCodec.writeString(output, value.leaseId().value());
                 output.writeLong(value.leaseRevision()); ExpeditionMarchCodec.writeStep(output, value.predecessor());
                 ActorExecutionStateCodec.writeActuations(output, value.actuations());
                 output.writeByte(value.bodies().size());
@@ -96,8 +96,8 @@ final class SettlementAssaultPayloadCodecs {
             });
         }
         @Override public FrontierPayload decode(byte[] bytes) {
-            return FrontierWorldPayloadCodecs.decodeProduction(bytes, input -> {
-                SubjectId assault = subject(input); io.farfrontier.palemirror.frontier.v3.api.SceneLeaseId lease = new io.farfrontier.palemirror.frontier.v3.api.SceneLeaseId(FrontierWorldPayloadCodecs.readString(input));
+            return FrontierPayloadIO.decodePayload(bytes, input -> {
+                SubjectId assault = subject(input); io.farfrontier.palemirror.frontier.v3.api.SceneLeaseId lease = new io.farfrontier.palemirror.frontier.v3.api.SceneLeaseId(FrontierValueCodec.readString(input));
                 long revision = input.readLong(); var predecessor = ExpeditionMarchCodec.readStep(input);
                 var actuations = ActorExecutionStateCodec.readActuations(input);
                 int count = input.readUnsignedByte();
@@ -115,22 +115,22 @@ final class SettlementAssaultPayloadCodecs {
     static PayloadCodec marchIssueObserved() { return new PayloadCodec() {
         @Override public String type() { return "frontier.settlement_assault_march_issue_observed"; }
         @Override public byte[] encode(FrontierPayload payload) {
-            return FrontierWorldPayloadCodecs.encodeProduction(output -> {
+            return FrontierPayloadIO.encodePayload(output -> {
                 SettlementAssaultMarchIssueObserved value = (SettlementAssaultMarchIssueObserved) payload;
-                subject(output, value.assaultId()); FrontierWorldPayloadCodecs.writeString(output, value.leaseId().value());
+                subject(output, value.assaultId()); FrontierValueCodec.writeString(output, value.leaseId().value());
                 output.writeLong(value.leaseRevision()); ExpeditionMarchCodec.writeStep(output, value.predecessor());
                 ActorExecutionStateCodec.writeActuations(output, value.actuations());
                 output.writeByte(FrontierWireTags.tag(value.issue().kind())); subject(output, value.issue().memberId());
-                FrontierWorldPayloadCodecs.writeString(output, value.issue().edgeId().value()); output.writeShort(value.issue().expectedCursor()); ActorExecutionStateCodec.writeGroup(output, value.executions());
+                FrontierValueCodec.writeString(output, value.issue().edgeId().value()); output.writeShort(value.issue().expectedCursor()); ActorExecutionStateCodec.writeGroup(output, value.executions());
             });
         }
         @Override public FrontierPayload decode(byte[] bytes) {
-            return FrontierWorldPayloadCodecs.decodeProduction(bytes, input -> {
-                SubjectId assault = subject(input); var lease = new io.farfrontier.palemirror.frontier.v3.api.SceneLeaseId(FrontierWorldPayloadCodecs.readString(input));
+            return FrontierPayloadIO.decodePayload(bytes, input -> {
+                SubjectId assault = subject(input); var lease = new io.farfrontier.palemirror.frontier.v3.api.SceneLeaseId(FrontierValueCodec.readString(input));
                 long revision = input.readLong(); var predecessor = ExpeditionMarchCodec.readStep(input);
                 var actuations = ActorExecutionStateCodec.readActuations(input);
                 ExpeditionMarchIssue issue = new ExpeditionMarchIssue(FrontierWireTags.require(ExpeditionMarchIssueKind.class, input.readUnsignedByte()), subject(input),
-                        new TraversalEdgeId(FrontierWorldPayloadCodecs.readString(input)), input.readUnsignedShort());
+                        new TraversalEdgeId(FrontierValueCodec.readString(input)), input.readUnsignedShort());
                 return new SettlementAssaultMarchIssueObserved(assault, lease, revision, predecessor, actuations, issue, ActorExecutionStateCodec.readGroup(input));
             });
         }
@@ -139,14 +139,14 @@ final class SettlementAssaultPayloadCodecs {
     static PayloadCodec strike() { return new PayloadCodec() {
         @Override public String type() { return "frontier.settlement_assault_strike"; }
         @Override public byte[] encode(FrontierPayload payload) {
-            return FrontierWorldPayloadCodecs.encodeProduction(output -> {
+            return FrontierPayloadIO.encodePayload(output -> {
                 SettlementAssaultStrike value = (SettlementAssaultStrike) payload;
                 subject(output, value.assaultId()); subject(output, value.attackerId()); subject(output, value.targetId());
                 output.writeInt(value.epoch()); output.writeLong(value.damage().raw()); ActorExecutionStateCodec.writeGroup(output, value.executions());
             });
         }
         @Override public FrontierPayload decode(byte[] bytes) {
-            return FrontierWorldPayloadCodecs.decodeProduction(bytes, input -> new SettlementAssaultStrike(subject(input), subject(input), subject(input),
+            return FrontierPayloadIO.decodePayload(bytes, input -> new SettlementAssaultStrike(subject(input), subject(input), subject(input),
                     input.readInt(), new io.farfrontier.palemirror.frontier.v3.api.FixedScalar(input.readLong()), ActorExecutionStateCodec.readGroup(input)));
         }
     }; }
@@ -154,14 +154,14 @@ final class SettlementAssaultPayloadCodecs {
     static PayloadCodec resolved() { return new PayloadCodec() {
         @Override public String type() { return "frontier.settlement_assault_resolved"; }
         @Override public byte[] encode(FrontierPayload payload) {
-            return FrontierWorldPayloadCodecs.encodeProduction(output -> {
+            return FrontierPayloadIO.encodePayload(output -> {
                 SettlementAssaultResolved value = (SettlementAssaultResolved) payload;
                 subject(output, value.assaultId()); output.writeByte(value.outcome().wireTag());
                 HiveReturnAdmissionCodec.write(output, value.returnAdmission()); ActorExecutionStateCodec.writeGroup(output, value.executions());
             });
         }
         @Override public FrontierPayload decode(byte[] bytes) {
-            return FrontierWorldPayloadCodecs.decodeProduction(bytes, input -> {
+            return FrontierPayloadIO.decodePayload(bytes, input -> {
                 SubjectId assault = subject(input); int outcome = input.readUnsignedByte();
                 return new SettlementAssaultResolved(assault, FrontierWireTags.require(SettlementAssaultOutcome.class, outcome), HiveReturnAdmissionCodec.read(input), ActorExecutionStateCodec.readGroup(input));
             });
@@ -217,8 +217,8 @@ final class SettlementAssaultPayloadCodecs {
         return ExpeditionMarchCodec.read(input);
     }
 
-    private static void subject(DataOutputStream output, SubjectId value) throws IOException { FrontierWorldPayloadCodecs.writeSubject(output, value); }
-    private static SubjectId subject(DataInputStream input) throws IOException { return FrontierWorldPayloadCodecs.readSubject(input).value(); }
+    private static void subject(DataOutputStream output, SubjectId value) throws IOException { FrontierValueCodec.writeSubject(output, value); }
+    private static SubjectId subject(DataInputStream input) throws IOException { return FrontierValueCodec.readSubject(input).value(); }
     private static void position(DataOutputStream output, BlockPosition value) throws IOException { output.writeInt(value.x()); output.writeInt(value.y()); output.writeInt(value.z()); }
     private static BlockPosition position(DataInputStream input) throws IOException { return new BlockPosition(input.readInt(), input.readInt(), input.readInt()); }
 }

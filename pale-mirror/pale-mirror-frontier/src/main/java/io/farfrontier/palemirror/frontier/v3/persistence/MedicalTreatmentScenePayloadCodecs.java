@@ -32,23 +32,23 @@ final class MedicalTreatmentScenePayloadCodecs {
     private static final class PreparedCodec implements PayloadCodec {
         @Override public String type() { return "frontier.medical_treatment_scene_lease_prepared"; }
         @Override public byte[] encode(FrontierPayload payload) {
-            return FrontierWorldPayloadCodecs.encodeProduction(output -> writeLease(output, ((MedicalTreatmentSceneLeasePrepared) payload).lease()));
+            return FrontierPayloadIO.encodePayload(output -> writeLease(output, ((MedicalTreatmentSceneLeasePrepared) payload).lease()));
         }
         @Override public FrontierPayload decode(byte[] bytes) {
-            return FrontierWorldPayloadCodecs.decodeProduction(bytes, input -> new MedicalTreatmentSceneLeasePrepared(readLease(input)));
+            return FrontierPayloadIO.decodePayload(bytes, input -> new MedicalTreatmentSceneLeasePrepared(readLease(input)));
         }
     }
 
     private static final class HandoffCodec implements PayloadCodec {
         @Override public String type() { return "frontier.medical_treatment_scene_lease_handoff"; }
         @Override public byte[] encode(FrontierPayload payload) {
-            return FrontierWorldPayloadCodecs.encodeProduction(output -> {
+            return FrontierPayloadIO.encodePayload(output -> {
                 MedicalTreatmentSceneLeaseHandoff handoff = (MedicalTreatmentSceneLeaseHandoff) payload;
                 writeLease(output, handoff.lease()); writeMembers(output, handoff.ambientMembers());
             });
         }
         @Override public FrontierPayload decode(byte[] bytes) {
-            return FrontierWorldPayloadCodecs.decodeProduction(bytes,
+            return FrontierPayloadIO.decodePayload(bytes,
                     input -> new MedicalTreatmentSceneLeaseHandoff(readLease(input), readMembers(input)));
         }
     }
@@ -58,35 +58,35 @@ final class MedicalTreatmentScenePayloadCodecs {
             throw new IllegalArgumentException("medical scene WAL payload requires its typed cause");
         }
         output.writeShort(PARTICIPANT_LEASE_MARKER);
-        FrontierWorldPayloadCodecs.writeString(output, lease.id().value());
-        FrontierWorldPayloadCodecs.writeString(output, lease.worldId().value());
-        FrontierWorldPayloadCodecs.writeSubject(output, cause.operationId());
+        FrontierValueCodec.writeString(output, lease.id().value());
+        FrontierValueCodec.writeString(output, lease.worldId().value());
+        FrontierValueCodec.writeSubject(output, cause.operationId());
         writePosition(output, lease.handoffPosition()); output.writeLong(lease.handoffInstant().ticks());
         output.writeLong(lease.revision()); output.writeByte(lease.status().wireTag()); output.writeByte(lease.members().size());
         for (SceneMember member : lease.members()) {
-            FrontierWorldPayloadCodecs.writeSubject(output, member.actorId());
-            FrontierWorldPayloadCodecs.writeString(output, member.entityId().toString());
+            FrontierValueCodec.writeSubject(output, member.actorId());
+            FrontierValueCodec.writeString(output, member.entityId().toString());
         }
         output.writeByte(lease.ambientHandoffActorIds().size());
-        for (SubjectId actor : lease.ambientHandoffActorIds().stream().sorted().toList()) FrontierWorldPayloadCodecs.writeSubject(output, actor);
+        for (SubjectId actor : lease.ambientHandoffActorIds().stream().sorted().toList()) FrontierValueCodec.writeSubject(output, actor);
     }
 
     private static SceneLease readLease(DataInputStream input) throws IOException {
         if (input.readUnsignedShort() != PARTICIPANT_LEASE_MARKER) {
             throw new IllegalArgumentException("medical scene payload requires the current participant-only envelope");
         }
-        SceneLeaseId id = new SceneLeaseId(FrontierWorldPayloadCodecs.readString(input));
-        WorldId world = new WorldId(FrontierWorldPayloadCodecs.readString(input));
-        MedicalTreatmentSceneCause cause = new MedicalTreatmentSceneCause(FrontierWorldPayloadCodecs.readSubject(input).value());
+        SceneLeaseId id = new SceneLeaseId(FrontierValueCodec.readString(input));
+        WorldId world = new WorldId(FrontierValueCodec.readString(input));
+        MedicalTreatmentSceneCause cause = new MedicalTreatmentSceneCause(FrontierValueCodec.readSubject(input).value());
         BlockPosition handoff = readPosition(input); long instant = input.readLong(); long revision = input.readLong();
         int status = input.readUnsignedByte();
         List<SceneMember> members = new ArrayList<>();
         for (int index = 0, count = input.readUnsignedByte(); index < count; index++) {
-            SubjectId actor = FrontierWorldPayloadCodecs.readSubject(input).value();
-            members.add(new SceneMember(actor, UUID.fromString(FrontierWorldPayloadCodecs.readString(input))));
+            SubjectId actor = FrontierValueCodec.readSubject(input).value();
+            members.add(new SceneMember(actor, UUID.fromString(FrontierValueCodec.readString(input))));
         }
         Set<SubjectId> ambient = new LinkedHashSet<>();
-        for (int index = 0, count = input.readUnsignedByte(); index < count; index++) ambient.add(FrontierWorldPayloadCodecs.readSubject(input).value());
+        for (int index = 0, count = input.readUnsignedByte(); index < count; index++) ambient.add(FrontierValueCodec.readSubject(input).value());
         return SceneLease.forCause(id, world, cause, handoff, new SimInstant(instant), revision,
                 FrontierWireTags.require(SceneLeaseStatus.class, status), members, ambient, Optional.empty());
     }
@@ -94,7 +94,7 @@ final class MedicalTreatmentScenePayloadCodecs {
     private static void writeMembers(DataOutputStream output, List<SceneMemberPosition> members) throws IOException {
         output.writeByte(members.size());
         for (SceneMemberPosition member : members) {
-            FrontierWorldPayloadCodecs.writeSubject(output, member.actorId()); writeBody(output, member.body());
+            FrontierValueCodec.writeSubject(output, member.actorId()); writeBody(output, member.body());
             output.writeLong(member.health().raw());
         }
     }
@@ -102,7 +102,7 @@ final class MedicalTreatmentScenePayloadCodecs {
     private static List<SceneMemberPosition> readMembers(DataInputStream input) throws IOException {
         List<SceneMemberPosition> members = new ArrayList<>();
         for (int index = 0, count = input.readUnsignedByte(); index < count; index++) {
-            members.add(new SceneMemberPosition(FrontierWorldPayloadCodecs.readSubject(input).value(), readBody(input),
+            members.add(new SceneMemberPosition(FrontierValueCodec.readSubject(input).value(), readBody(input),
                     new FixedScalar(input.readLong())));
         }
         return members;

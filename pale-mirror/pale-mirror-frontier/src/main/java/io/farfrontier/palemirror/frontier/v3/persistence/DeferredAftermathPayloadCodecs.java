@@ -19,42 +19,42 @@ final class DeferredAftermathPayloadCodecs {
     static PayloadCodecs codecs() { return new PayloadCodecs(List.of(prepared(), resolved())); }
     private static PayloadCodec prepared() { return new PayloadCodec() {
         @Override public String type() { return "frontier.deferred_aftermath_prepared"; }
-        @Override public byte[] encode(FrontierPayload payload) { return FrontierWorldPayloadCodecs.encodeProduction(output -> write(output, ((DeferredAftermathPrepared) payload).aftermath())); }
-        @Override public FrontierPayload decode(byte[] bytes) { return FrontierWorldPayloadCodecs.decodeProduction(bytes, input -> new DeferredAftermathPrepared(read(input))); }
+        @Override public byte[] encode(FrontierPayload payload) { return FrontierPayloadIO.encodePayload(output -> write(output, ((DeferredAftermathPrepared) payload).aftermath())); }
+        @Override public FrontierPayload decode(byte[] bytes) { return FrontierPayloadIO.decodePayload(bytes, input -> new DeferredAftermathPrepared(read(input))); }
     }; }
     private static PayloadCodec resolved() { return new PayloadCodec() {
         @Override public String type() { return "frontier.deferred_aftermath_resolved"; }
-        @Override public byte[] encode(FrontierPayload payload) { return FrontierWorldPayloadCodecs.encodeProduction(output -> {
+        @Override public byte[] encode(FrontierPayload payload) { return FrontierPayloadIO.encodePayload(output -> {
             DeferredAftermathResolved value = (DeferredAftermathResolved) payload; subject(output, value.aftermathId()); output.writeLong(value.expectedEpoch()); output.writeLong(value.observationAt());
             output.writeByte(value.expectedCursor()); output.writeLong(value.authorityRevision()); output.writeByte(FrontierWireTags.tag(value.result()));
         }); }
-        @Override public FrontierPayload decode(byte[] bytes) { return FrontierWorldPayloadCodecs.decodeProduction(bytes, input -> new DeferredAftermathResolved(
+        @Override public FrontierPayload decode(byte[] bytes) { return FrontierPayloadIO.decodePayload(bytes, input -> new DeferredAftermathResolved(
                 subject(input), input.readLong(), input.readLong(), input.readUnsignedByte(), input.readLong(), FrontierWireTags.require(DeferredAftermathCellStatus.class, input.readUnsignedByte()))); }
     }; }
     private static void write(DataOutputStream output, DeferredAftermath value) throws IOException {
         subject(output, value.id()); subject(output, value.ownerId()); subject(output, value.causeId()); output.writeLong(value.eventAt());
         output.writeBoolean(value.observedAt().isPresent()); if (value.observedAt().isPresent()) output.writeLong(value.observedAt().getAsLong());
-        FrontierWorldPayloadCodecs.writeString(output, value.provenance()); output.writeByte(FrontierWireTags.tag(value.knowledge())); output.writeLong(value.expectedEpoch());
+        FrontierValueCodec.writeString(output, value.provenance()); output.writeByte(FrontierWireTags.tag(value.knowledge())); output.writeLong(value.expectedEpoch());
         output.writeByte(value.cells().size()); output.writeByte(value.resolutionCursor());
         for (DeferredAftermathCell cell : value.cells()) {
             output.writeInt(cell.position().x()); output.writeInt(cell.position().y()); output.writeInt(cell.position().z());
-            PhysicalDeltaPayloadCodecs.writeTarget(output, cell.semanticTarget()); FrontierWorldPayloadCodecs.writeString(output, cell.expectedMaterial().wireIdentity());
+            PhysicalDeltaPayloadCodecs.writeTarget(output, cell.semanticTarget()); FrontierValueCodec.writeString(output, cell.expectedMaterial().wireIdentity());
                     output.writeByte(FrontierWireTags.tag(cell.expectedPart())); output.writeLong(cell.authorityRevision());
             output.writeByte(FrontierWireTags.tag(cell.status()));
         }
     }
     private static DeferredAftermath read(DataInputStream input) throws IOException {
         SubjectId id = subject(input), owner = subject(input), cause = subject(input); long eventAt = input.readLong();
-        OptionalLong observed = input.readBoolean() ? OptionalLong.of(input.readLong()) : OptionalLong.empty(); String provenance = FrontierWorldPayloadCodecs.readString(input);
+        OptionalLong observed = input.readBoolean() ? OptionalLong.of(input.readLong()) : OptionalLong.empty(); String provenance = FrontierValueCodec.readString(input);
         DeferredAftermathKnowledge knowledge = FrontierWireTags.require(DeferredAftermathKnowledge.class, input.readUnsignedByte()); long epoch = input.readLong();
         int count = input.readUnsignedByte(), cursor = input.readUnsignedByte(); ArrayList<DeferredAftermathCell> cells = new ArrayList<>();
         for (int index = 0; index < count; index++) cells.add(new DeferredAftermathCell(
                 new BlockPosition(input.readInt(), input.readInt(), input.readInt()), PhysicalDeltaPayloadCodecs.readTarget(input),
-                StructureMaterial.require(FrontierWorldPayloadCodecs.readString(input)),
+                StructureMaterial.require(FrontierValueCodec.readString(input)),
                 FrontierWireTags.require(GrayboxSemanticPart.class, input.readUnsignedByte()), input.readLong(),
                 FrontierWireTags.require(DeferredAftermathCellStatus.class, input.readUnsignedByte())));
         return new DeferredAftermath(id, owner, cause, eventAt, observed, provenance, knowledge, epoch, cells, cursor);
     }
-    private static void subject(DataOutputStream output, SubjectId value) throws IOException { FrontierWorldPayloadCodecs.writeSubject(output, value); }
-    private static SubjectId subject(DataInputStream input) throws IOException { return FrontierWorldPayloadCodecs.readSubject(input).value(); }
+    private static void subject(DataOutputStream output, SubjectId value) throws IOException { FrontierValueCodec.writeSubject(output, value); }
+    private static SubjectId subject(DataInputStream input) throws IOException { return FrontierValueCodec.readSubject(input).value(); }
 }

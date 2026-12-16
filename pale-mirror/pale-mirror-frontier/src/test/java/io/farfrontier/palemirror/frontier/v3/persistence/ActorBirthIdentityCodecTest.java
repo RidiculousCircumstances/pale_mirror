@@ -42,8 +42,8 @@ class ActorBirthIdentityCodecTest {
         assertThrows(IllegalArgumentException.class, () -> new HiveGrowthCompleted(hive.jobId(), human.birth()));
     }
     @Test void oldHivePayloadWithoutBirthDeclarationIsRejected() {
-        byte[] legacy = FrontierWorldPayloadCodecs.encodeProduction(output ->
-                FrontierWorldPayloadCodecs.writeSubject(output, new SubjectId("job:old")));
+        byte[] legacy = FrontierPayloadIO.encodePayload(output ->
+                FrontierValueCodec.writeSubject(output, new SubjectId("job:old")));
         assertThrows(RuntimeException.class, () -> FrontierWorldRuntimeDefinition.payloadCodecs()
                 .decode("frontier.hive_growth_completed", legacy));
         assertThrows(IllegalArgumentException.class, () -> ActorBirthIdentity.Kind.fromWire("unknown"));

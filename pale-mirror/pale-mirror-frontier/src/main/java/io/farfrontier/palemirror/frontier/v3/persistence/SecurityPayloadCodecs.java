@@ -6,7 +6,8 @@ import io.farfrontier.palemirror.frontier.v3.kernel.*;
 import java.io.*;
 import java.util.*;
 final class SecurityPayloadCodecs {
-    static PayloadCodecs create(){return new PayloadCodecs(List.of(codec(SecurityEvent.Incident.TYPE),codec(SecurityEvent.Seen.TYPE),codec(SecurityEvent.ContactEnded.TYPE),allocation()));}
+    static PayloadCodecs observations(){return new PayloadCodecs(List.of(codec(SecurityEvent.Incident.TYPE),codec(SecurityEvent.Seen.TYPE),codec(SecurityEvent.ContactEnded.TYPE)));}
+    static PayloadCodecs create(){return PayloadCodecs.merge(observations(),new PayloadCodecs(List.of(allocation())));}
     private static PayloadCodec allocation(){return new PayloadCodec(){
         public String type(){return SecurityResponsesAllocated.TYPE;}
         public byte[] encode(FrontierPayload payload){

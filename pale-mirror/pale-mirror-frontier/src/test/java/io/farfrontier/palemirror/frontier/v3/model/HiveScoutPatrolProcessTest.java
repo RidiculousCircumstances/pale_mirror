@@ -305,13 +305,14 @@ class HiveScoutPatrolProcessTest {
         assertThrows(IllegalArgumentException.class, () -> HiveScoutPatrolProcess.reduce(moved, moved.bootstrap().hive().id(), advance));
     }
 
-    @Test void predecessorLessHistoricalPatrolPayloadIsExplicitlyRejected() {
-        var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:scout-patrol-legacy"), 91L));
-        var scout = scout(state);
-        byte[] old = FrontierWorldPayloadCodecs.encodeProduction(output -> {
-            FrontierWorldPayloadCodecs.writeSubject(output, scout.id()); output.writeLong(2_400L);
+    @Test void predecessorLessHistoricalPatrolPayloadIsExplicitlyRejected() throws Exception {
+        // These historical fixture fields are ASCII: writeUTF preserves their exact length and bytes.
+        var buffer = new java.io.ByteArrayOutputStream();
+        try (var output = new java.io.DataOutputStream(buffer)) {
+            output.writeUTF("bioform:legacy-scout-patrol"); output.writeLong(2_400L);
             output.writeInt(1); output.writeInt(64); output.writeInt(1);
-        });
+        }
+        byte[] old = buffer.toByteArray();
         assertThrows(IllegalArgumentException.class, () ->
                 FrontierWorldRuntimeDefinition.payloadCodecs().decode("frontier.scout_patrol_advanced", old));
     }

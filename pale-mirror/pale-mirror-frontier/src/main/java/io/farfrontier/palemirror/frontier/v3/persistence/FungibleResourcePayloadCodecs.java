@@ -16,7 +16,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import static io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldPayloadCodecs.*;
+import static io.farfrontier.palemirror.frontier.v3.persistence.FrontierPayloadIO.*;
+import static io.farfrontier.palemirror.frontier.v3.persistence.FrontierValueCodec.*;
+import static io.farfrontier.palemirror.frontier.v3.persistence.ActorLocationCodec.*;
 
 /** F0.3 persistence registry for fungible lots, claims, HOT layouts and observed handoffs. */
 final class FungibleResourcePayloadCodecs {
@@ -30,7 +32,7 @@ final class FungibleResourcePayloadCodecs {
     }
     private static final class GroundResourcePlayerWithdrawalCodec implements PayloadCodec {
         @Override public String type() { return "frontier.ground_resource_player_withdrawal"; }
-        @Override public byte[] encode(FrontierPayload payload) { return encodeProduction(output -> {
+        @Override public byte[] encode(FrontierPayload payload) { return encodePayload(output -> {
             var loss = (GroundResourcePlayerWithdrawal) payload;
             writeSubject(output, loss.sourceAccountId()); writeString(output, loss.source().entityId().toString());
             FrontierValueCodec.writePosition(output, loss.source().position()); output.writeLong(loss.epoch()); writeSubject(output, loss.economicOwner());
@@ -39,7 +41,7 @@ final class FungibleResourcePayloadCodecs {
             writeSubjects(output, loss.forfeitedClaims()); output.writeByte(loss.remaining().size());
             for (var stack : loss.remaining()) { writeString(output, stack.itemKind()); output.writeByte(stack.quantity()); }
         }); }
-        @Override public FrontierPayload decode(byte[] bytes) { return decodeProduction(bytes, input -> {
+        @Override public FrontierPayload decode(byte[] bytes) { return decodePayload(bytes, input -> {
             var account = readSubject(input).value();
             var source = new ResourceCustody.Ground(java.util.UUID.fromString(readString(input)), FrontierValueCodec.readPosition(input));
             long epoch = input.readLong(); var owner = readSubject(input).value();
@@ -53,14 +55,14 @@ final class FungibleResourcePayloadCodecs {
     }
     private static final class GroundResourceDestroyedCodec implements PayloadCodec {
         @Override public String type() { return "frontier.ground_resource_destroyed"; }
-        @Override public byte[] encode(FrontierPayload payload) { return encodeProduction(output -> {
+        @Override public byte[] encode(FrontierPayload payload) { return encodePayload(output -> {
             var loss = (GroundResourceDestroyed) payload;
             writeSubject(output, loss.sourceAccountId()); writeString(output, loss.source().entityId().toString());
             FrontierValueCodec.writePosition(output, loss.source().position()); output.writeLong(loss.epoch()); writeSubject(output, loss.economicOwner());
             writeString(output, loss.witnessId().toString()); writeString(output, loss.nativeReason());
             writeFungibleQuantities(output, loss.lots()); writeSubjects(output, loss.forfeitedClaims());
         }); }
-        @Override public FrontierPayload decode(byte[] bytes) { return decodeProduction(bytes, input ->
+        @Override public FrontierPayload decode(byte[] bytes) { return decodePayload(bytes, input ->
             new GroundResourceDestroyed(readSubject(input).value(), new ResourceCustody.Ground(java.util.UUID.fromString(readString(input)), FrontierValueCodec.readPosition(input)),
                     input.readLong(), readSubject(input).value(), java.util.UUID.fromString(readString(input)), readString(input),
                     readFungibleQuantities(input), readSubjects(input))); }
@@ -70,13 +72,13 @@ final class FungibleResourcePayloadCodecs {
 
     private static final class FungibleProductionCompletedCodec implements PayloadCodec {
         @Override public String type() { return "frontier.fungible_production_completed"; }
-        @Override public byte[] encode(FrontierPayload payload) { return encodeProduction(output -> {
+        @Override public byte[] encode(FrontierPayload payload) { return encodePayload(output -> {
             FungibleProductionCompleted completed = (FungibleProductionCompleted) payload; ResourceLot lot = completed.output();
             writeSubject(output, completed.jobId()); writeSubject(output, lot.id()); writeSubject(output, lot.economicOwnerId()); writeString(output, lot.itemKind());
             output.writeShort(lot.quantity()); writeString(output, lot.provenance()); output.writeByte(lot.lineage().size());
             for (SubjectId lineage : lot.lineage()) writeSubject(output, lineage);
         }); }
-        @Override public FrontierPayload decode(byte[] bytes) { return decodeProduction(bytes, input -> {
+        @Override public FrontierPayload decode(byte[] bytes) { return decodePayload(bytes, input -> {
             SubjectId jobId = readSubject(input).value(); SubjectId id = readSubject(input).value(); SubjectId owner = readSubject(input).value();
             String kind = readString(input); int quantity = input.readUnsignedShort(); String provenance = readString(input); int count = input.readUnsignedByte();
             List<SubjectId> lineage = new ArrayList<>(); for (int index = 0; index < count; index++) lineage.add(readSubject(input).value());
@@ -86,14 +88,14 @@ final class FungibleResourcePayloadCodecs {
 
     private static final class FungibleStackLayoutObservedCodec implements PayloadCodec {
         @Override public String type() { return "frontier.fungible_stack_layout_observed"; }
-        @Override public byte[] encode(FrontierPayload payload) { return encodeProduction(output -> {
+        @Override public byte[] encode(FrontierPayload payload) { return encodePayload(output -> {
             FungibleStackLayoutObserved observed = (FungibleStackLayoutObserved) payload;
             writeSubject(output, observed.accountId()); output.writeLong(observed.authorityEpoch()); output.writeShort(observed.stacks().size());
             for (FungiblePhysicalObservation.Stack stack : observed.stacks()) {
                 writePhysicalStackAddress(output, stack.address()); writeString(output, stack.itemKind()); output.writeByte(stack.quantity());
             }
         }); }
-        @Override public FrontierPayload decode(byte[] bytes) { return decodeProduction(bytes, input -> {
+        @Override public FrontierPayload decode(byte[] bytes) { return decodePayload(bytes, input -> {
             SubjectId account = readSubject(input).value(); long epoch = input.readLong(); int count = input.readUnsignedShort();
             if (count == 0 || count > 16_384) throw new IllegalArgumentException("invalid fungible stack observation count");
             List<FungiblePhysicalObservation.Stack> stacks = new ArrayList<>();
@@ -104,7 +106,7 @@ final class FungibleResourcePayloadCodecs {
 
     private static final class FungibleResourceHandoffObservedCodec implements PayloadCodec {
         @Override public String type() { return "frontier.fungible_resource_handoff_observed"; }
-        @Override public byte[] encode(FrontierPayload payload) { return encodeProduction(output -> {
+        @Override public byte[] encode(FrontierPayload payload) { return encodePayload(output -> {
             FungibleResourceHandoffObserved observed = (FungibleResourceHandoffObserved) payload;
             writeSubject(output, observed.sourceAccountId()); writeFungibleAccount(output, observed.destinationAccount());
             output.writeLong(observed.sourceEpoch()); output.writeLong(observed.destinationEpoch()); writeFungibleQuantities(output, observed.lotQuantities());
@@ -113,7 +115,7 @@ final class FungibleResourcePayloadCodecs {
             output.writeBoolean(observed.retirementDiagnostic().isPresent());
             if (observed.retirementDiagnostic().isPresent()) writeDiagnosticTuple(output, observed.retirementDiagnostic().orElseThrow());
         }); }
-        @Override public FrontierPayload decode(byte[] bytes) { return decodeProduction(bytes, input -> new FungibleResourceHandoffObserved(readSubject(input).value(),
+        @Override public FrontierPayload decode(byte[] bytes) { return decodePayload(bytes, input -> new FungibleResourceHandoffObserved(readSubject(input).value(),
                 readFungibleAccount(input), input.readLong(), input.readLong(), readFungibleQuantities(input), readFungibleQuantities(input),
                 readFungibleBindings(input), readFungibleBindings(input), readSubjects(input), readString(input),
                 input.readBoolean() ? java.util.Optional.of(readDiagnosticTuple(input)) : java.util.Optional.empty())); }
@@ -121,7 +123,7 @@ final class FungibleResourcePayloadCodecs {
 
     private static final class FungibleStockDepartureObservedCodec implements PayloadCodec {
         @Override public String type() { return "frontier.fungible_stock_departure_observed"; }
-        @Override public byte[] encode(FrontierPayload payload) { return encodeProduction(output -> {
+        @Override public byte[] encode(FrontierPayload payload) { return encodePayload(output -> {
             FungibleStockDepartureObserved observed = (FungibleStockDepartureObserved) payload;
             writeSubject(output, observed.sourceAccountId()); writeSubject(output, observed.containerId());
             writeSubject(output, observed.economicOwnerId()); output.writeLong(observed.authorityEpoch());
@@ -134,7 +136,7 @@ final class FungibleResourcePayloadCodecs {
                 writePhysicalStackAddress(output, stack.address()); writeString(output, stack.itemKind()); output.writeByte(stack.quantity());
             }
         }); }
-        @Override public FrontierPayload decode(byte[] bytes) { return decodeProduction(bytes, input -> {
+        @Override public FrontierPayload decode(byte[] bytes) { return decodePayload(bytes, input -> {
             SubjectId account = readSubject(input).value(); SubjectId container = readSubject(input).value();
             SubjectId owner = readSubject(input).value(); long epoch = input.readLong();
             java.util.UUID player = java.util.UUID.fromString(readString(input));
@@ -157,7 +159,7 @@ final class FungibleResourcePayloadCodecs {
 
     private static final class FungibleStockContributionObservedCodec implements PayloadCodec {
         @Override public String type() { return "frontier.fungible_stock_contribution_observed"; }
-        @Override public byte[] encode(FrontierPayload payload) { return encodeProduction(output -> {
+        @Override public byte[] encode(FrontierPayload payload) { return encodePayload(output -> {
             FungibleStockContributionObserved observed = (FungibleStockContributionObserved) payload;
             ResourceLot lot = observed.contribution();
             writeSubject(output, observed.accountId()); writeSubject(output, observed.containerId()); writeString(output, observed.section().value());
@@ -173,7 +175,7 @@ final class FungibleResourcePayloadCodecs {
                 output.writeByte(stack.quantity());
             }
         }); }
-        @Override public FrontierPayload decode(byte[] bytes) { return decodeProduction(bytes, input -> {
+        @Override public FrontierPayload decode(byte[] bytes) { return decodePayload(bytes, input -> {
             SubjectId account = readSubject(input).value(); SubjectId container = readSubject(input).value(); var section = new ContainerSectionId(readString(input));
             long epoch = input.readLong(); java.util.UUID player = java.util.UUID.fromString(readString(input));
             java.util.UUID interaction = java.util.UUID.fromString(readString(input));
@@ -194,11 +196,11 @@ final class FungibleResourcePayloadCodecs {
 
     private static final class FungibleStackBindingsReleasedCodec implements PayloadCodec {
         @Override public String type() { return "frontier.fungible_stack_bindings_released"; }
-        @Override public byte[] encode(FrontierPayload payload) { return encodeProduction(output -> {
+        @Override public byte[] encode(FrontierPayload payload) { return encodePayload(output -> {
             FungibleStackBindingsReleased released = (FungibleStackBindingsReleased) payload;
             writeSubject(output, released.accountId()); output.writeLong(released.authorityEpoch());
         }); }
-        @Override public FrontierPayload decode(byte[] bytes) { return decodeProduction(bytes, input -> new FungibleStackBindingsReleased(readSubject(input).value(), input.readLong())); }
+        @Override public FrontierPayload decode(byte[] bytes) { return decodePayload(bytes, input -> new FungibleStackBindingsReleased(readSubject(input).value(), input.readLong())); }
     }
 
     private static void writePhysicalStackAddress(DataOutputStream output, PhysicalStackAddress address) throws IOException {

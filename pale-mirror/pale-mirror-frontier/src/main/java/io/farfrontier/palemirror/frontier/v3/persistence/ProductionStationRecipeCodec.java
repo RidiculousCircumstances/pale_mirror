@@ -10,14 +10,14 @@ final class ProductionStationRecipeCodec implements PayloadCodec {
     @Override public String type() { return ProductionStationRecipeChanged.TYPE; }
     @Override public byte[] encode(FrontierPayload payload) {
         var event = (ProductionStationRecipeChanged) payload;
-        return FrontierWorldPayloadCodecs.encodeProduction(out -> {
+        return FrontierPayloadIO.encodePayload(out -> {
             out.writeByte(switch (event.stage()) { case COLD_COMPLETED -> 1; case HOT_PREPARED -> 2; case HOT_COMPLETED -> 3; });
             writeBoundary(out, event.boundary()); PhysicalObservationStackCodec.writeStacks(out, event.observed());
             writeExact(out, event.observedExact());
         });
     }
     @Override public FrontierPayload decode(byte[] bytes) {
-        return FrontierWorldPayloadCodecs.decodeProduction(bytes, in -> new ProductionStationRecipeChanged(
+        return FrontierPayloadIO.decodePayload(bytes, in -> new ProductionStationRecipeChanged(
                 switch (in.readUnsignedByte()) { case 1 -> ProductionStationRecipeChanged.Stage.COLD_COMPLETED;
                     case 2 -> ProductionStationRecipeChanged.Stage.HOT_PREPARED; case 3 -> ProductionStationRecipeChanged.Stage.HOT_COMPLETED;
                     default -> throw new IllegalArgumentException("unknown station recipe boundary"); }, readBoundary(in), PhysicalObservationStackCodec.readStacks(in), readExact(in)));

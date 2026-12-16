@@ -32,9 +32,9 @@ class PhysicalSceneBindingCodecTest {
         PhysicalIntentPayloadCodec.write(new DataOutputStream(output), intent);
         byte[] bytes = output.toByteArray();
         var input = new DataInputStream(new ByteArrayInputStream(bytes));
-        FrontierWorldPayloadCodecs.readString(input);
+        FrontierValueCodec.readString(input);
         input.readUnsignedByte(); input.readUnsignedByte();
-        FrontierWorldPayloadCodecs.readSubject(input);
+        FrontierValueCodec.readSubject(input);
         int schemaOffset = bytes.length - input.available();
         bytes[schemaOffset] = 7;
         assertThrows(IllegalArgumentException.class, () -> PhysicalIntentPayloadCodec.read(new DataInputStream(new ByteArrayInputStream(bytes))));

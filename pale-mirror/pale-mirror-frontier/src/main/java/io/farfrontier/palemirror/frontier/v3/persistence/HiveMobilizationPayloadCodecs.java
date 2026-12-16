@@ -77,9 +77,9 @@ final class HiveMobilizationPayloadCodecs {
         @Override public String type() { return "frontier.hive_mobilization_conflicted"; }
         @Override public byte[] encode(FrontierPayload payload) { return encodeValue(output -> { HiveMobilizationConflicted conflicted = (HiveMobilizationConflicted) payload;
             writeSubject(output, conflicted.mobilizationId()); output.writeByte(conflicted.reason().wireTag()); writeBlockage(output, conflicted.assemblyBlockage());
-                    FrontierWorldPayloadCodecs.writeDiagnosticTuple(output, conflicted.diagnostic()); }); }
+                    FrontierValueCodec.writeDiagnosticTuple(output, conflicted.diagnostic()); }); }
         @Override public FrontierPayload decode(byte[] bytes) { return decodeValue(bytes, input -> new HiveMobilizationConflicted(readSubject(input),
-                FrontierWireTags.require(HiveMobilizationConflictReason.class, input.readUnsignedByte()), readBlockage(input), FrontierWorldPayloadCodecs.readDiagnosticTuple(input))); }
+                FrontierWireTags.require(HiveMobilizationConflictReason.class, input.readUnsignedByte()), readBlockage(input), FrontierValueCodec.readDiagnosticTuple(input))); }
     }
 
     private static void write(DataOutputStream output, HiveMobilization value) throws IOException {
@@ -151,8 +151,8 @@ final class HiveMobilizationPayloadCodecs {
     private static io.farfrontier.palemirror.frontier.v3.model.BlockPosition readPosition(DataInputStream input) throws IOException {
         return new io.farfrontier.palemirror.frontier.v3.model.BlockPosition(input.readInt(), input.readInt(), input.readInt());
     }
-    private static void writeSubject(DataOutputStream output, SubjectId value) throws IOException { FrontierWorldPayloadCodecs.writeSubject(output, value); }
-    private static SubjectId readSubject(DataInputStream input) throws IOException { return FrontierWorldPayloadCodecs.readSubject(input).value(); }
+    private static void writeSubject(DataOutputStream output, SubjectId value) throws IOException { FrontierValueCodec.writeSubject(output, value); }
+    private static SubjectId readSubject(DataInputStream input) throws IOException { return FrontierValueCodec.readSubject(input).value(); }
     private static byte[] encodeValue(Writer writer) {
         try { ByteArrayOutputStream bytes = new ByteArrayOutputStream(); try (DataOutputStream output = new DataOutputStream(bytes)) { writer.write(output); } return bytes.toByteArray(); }
         catch (IOException impossible) { throw new IllegalStateException("in-memory hive mobilization payload encoding failed", impossible); }

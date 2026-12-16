@@ -12,10 +12,10 @@ final class HiveReturnAdmissionCodec {
         switch (admission) {
             case HiveReturnAdmission.Independent ignored -> output.writeByte(0);
             case HiveReturnAdmission.Completed completed -> {
-                output.writeByte(1); FrontierWorldPayloadCodecs.writeSubject(output, completed.mobilizationId());
+                output.writeByte(1); FrontierValueCodec.writeSubject(output, completed.mobilizationId());
             }
             case HiveReturnAdmission.Returning returning -> {
-                output.writeByte(2); FrontierWorldPayloadCodecs.writeSubject(output, returning.mobilizationId());
+                output.writeByte(2); FrontierValueCodec.writeSubject(output, returning.mobilizationId());
                 HiveMobilizationStateCodec.writeReturnAssembly(output, returning.assembly());
                 ActorExecutionStateCodec.writeGroup(output, returning.executions());
             }
@@ -24,8 +24,8 @@ final class HiveReturnAdmissionCodec {
     static HiveReturnAdmission read(DataInputStream input) throws IOException {
         return switch (input.readUnsignedByte()) {
             case 0 -> new HiveReturnAdmission.Independent();
-            case 1 -> new HiveReturnAdmission.Completed(FrontierWorldPayloadCodecs.readSubject(input).value());
-            case 2 -> new HiveReturnAdmission.Returning(FrontierWorldPayloadCodecs.readSubject(input).value(),
+            case 1 -> new HiveReturnAdmission.Completed(FrontierValueCodec.readSubject(input).value());
+            case 2 -> new HiveReturnAdmission.Returning(FrontierValueCodec.readSubject(input).value(),
                     HiveMobilizationStateCodec.readReturnAssembly(input), ActorExecutionStateCodec.readGroup(input));
             default -> throw new IllegalArgumentException("unknown hive return admission tag");
         };

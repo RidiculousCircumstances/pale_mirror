@@ -24,14 +24,14 @@ final class HiveTraversalCodec {
         output.writeBoolean(step.hotArrival().isPresent());
         if (step.hotArrival().isPresent()) {
             var arrival = step.hotArrival().orElseThrow();
-            FrontierWorldPayloadCodecs.writeSubject(output, arrival.body().actorId());
+            FrontierValueCodec.writeSubject(output, arrival.body().actorId());
             output.writeLong(arrival.body().physicalEpoch()); output.writeLong(arrival.leaseRevision());
         }
     }
     static HiveTraversalStep readStep(DataInputStream input) throws IOException {
         int cursor = input.readUnsignedShort(); long revision = input.readLong(); int approach = input.readShort();
         Optional<HiveTraversalStep.HotArrival> hot = input.readBoolean()
-                ? Optional.of(new HiveTraversalStep.HotArrival(new ActorBodyId(FrontierWorldPayloadCodecs.readSubject(input).value(),
+                ? Optional.of(new HiveTraversalStep.HotArrival(new ActorBodyId(FrontierValueCodec.readSubject(input).value(),
                 input.readLong()), input.readLong())) : Optional.empty();
         return new HiveTraversalStep(cursor, revision, approach, hot);
     }

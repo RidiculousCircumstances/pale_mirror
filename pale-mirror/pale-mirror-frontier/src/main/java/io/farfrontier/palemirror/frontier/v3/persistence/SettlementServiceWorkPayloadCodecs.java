@@ -34,8 +34,8 @@ final class SettlementServiceWorkPayloadCodecs {
 
         @Override public byte[] encode(FrontierPayload payload) {
             SettlementServiceWorkStarted started = (SettlementServiceWorkStarted) payload;
-            return FrontierWorldPayloadCodecs.encodeProduction(output -> {
-                FrontierWorldPayloadCodecs.writeSubject(output, started.taskId());
+            return FrontierPayloadIO.encodePayload(output -> {
+                FrontierValueCodec.writeSubject(output, started.taskId());
                 SettlementServiceWorkStateCodec.writeOne(output, started.work());
                 PhysicalIntentPayloadCodec.write(output, started.inputIssueIntent());
                 PhysicalIntentPayloadCodec.write(output, started.endpointIntent());
@@ -44,8 +44,8 @@ final class SettlementServiceWorkPayloadCodecs {
         }
 
         @Override public FrontierPayload decode(byte[] bytes) {
-            return FrontierWorldPayloadCodecs.decodeProduction(bytes, input -> {
-                SubjectId task = FrontierWorldPayloadCodecs.readSubject(input).value();
+            return FrontierPayloadIO.decodePayload(bytes, input -> {
+                SubjectId task = FrontierValueCodec.readSubject(input).value();
                 SettlementServiceWork work = SettlementServiceWorkStateCodec.readOne(input);
                 PhysicalIntent inputIssue = PhysicalIntentPayloadCodec.read(input);
                 PhysicalIntent endpoint = PhysicalIntentPayloadCodec.read(input);
@@ -56,97 +56,97 @@ final class SettlementServiceWorkPayloadCodecs {
 
     private static final class Prepared implements PayloadCodec {
         @Override public String type() { return "frontier.settlement_service_work_scene_lease_prepared"; }
-        @Override public byte[] encode(FrontierPayload payload) { return FrontierWorldPayloadCodecs.encodeProduction(output ->
+        @Override public byte[] encode(FrontierPayload payload) { return FrontierPayloadIO.encodePayload(output ->
                 writeLease(output, ((SettlementServiceWorkSceneLeasePrepared) payload).lease())); }
-        @Override public FrontierPayload decode(byte[] bytes) { return FrontierWorldPayloadCodecs.decodeProduction(bytes, input ->
+        @Override public FrontierPayload decode(byte[] bytes) { return FrontierPayloadIO.decodePayload(bytes, input ->
                 new SettlementServiceWorkSceneLeasePrepared(readLease(input))); }
     }
 
     private static final class Handoff implements PayloadCodec {
         @Override public String type() { return "frontier.settlement_service_work_scene_lease_handoff"; }
-        @Override public byte[] encode(FrontierPayload payload) { return FrontierWorldPayloadCodecs.encodeProduction(output -> {
+        @Override public byte[] encode(FrontierPayload payload) { return FrontierPayloadIO.encodePayload(output -> {
             SettlementServiceWorkSceneLeaseHandoff handoff = (SettlementServiceWorkSceneLeaseHandoff) payload;
             writeLease(output, handoff.lease()); writeMembers(output, handoff.ambientMembers());
         }); }
-        @Override public FrontierPayload decode(byte[] bytes) { return FrontierWorldPayloadCodecs.decodeProduction(bytes, input ->
+        @Override public FrontierPayload decode(byte[] bytes) { return FrontierPayloadIO.decodePayload(bytes, input ->
                 new SettlementServiceWorkSceneLeaseHandoff(readLease(input), readMembers(input))); }
     }
 
     private static final class TraversalAdvanced implements PayloadCodec {
         @Override public String type() { return "frontier.settlement_service_work_traversal_advanced"; }
         @Override public byte[] encode(FrontierPayload payload) { SettlementServiceWorkTraversalAdvanced advanced = (SettlementServiceWorkTraversalAdvanced) payload;
-            return FrontierWorldPayloadCodecs.encodeProduction(output -> { writeIdLeaseBody(output, advanced.workId(), advanced.leaseId(), advanced.observedWorker()); output.writeShort(advanced.nextCursor());
+            return FrontierPayloadIO.encodePayload(output -> { writeIdLeaseBody(output, advanced.workId(), advanced.leaseId(), advanced.observedWorker()); output.writeShort(advanced.nextCursor());
                     WorkObservationCodecs.writeService(output, advanced.observation()); }); }
-        @Override public FrontierPayload decode(byte[] bytes) { return FrontierWorldPayloadCodecs.decodeProduction(bytes, input -> {
+        @Override public FrontierPayload decode(byte[] bytes) { return FrontierPayloadIO.decodePayload(bytes, input -> {
             IdLeaseBody value = readIdLeaseBody(input); return new SettlementServiceWorkTraversalAdvanced(value.workId(), value.leaseId(), value.body(), input.readUnsignedShort(), WorkObservationCodecs.readService(input)); }); }
     }
 
     private static final class TraversalBlocked implements PayloadCodec {
         @Override public String type() { return "frontier.settlement_service_work_traversal_blocked"; }
         @Override public byte[] encode(FrontierPayload payload) { SettlementServiceWorkTraversalBlocked blocked = (SettlementServiceWorkTraversalBlocked) payload;
-            return FrontierWorldPayloadCodecs.encodeProduction(output -> { writeIdLeaseBody(output, blocked.workId(), blocked.leaseId(), blocked.observedWorker()); output.writeShort(blocked.blockedNextCursor());
+            return FrontierPayloadIO.encodePayload(output -> { writeIdLeaseBody(output, blocked.workId(), blocked.leaseId(), blocked.observedWorker()); output.writeShort(blocked.blockedNextCursor());
                     WorkObservationCodecs.writeService(output, blocked.observation()); }); }
-        @Override public FrontierPayload decode(byte[] bytes) { return FrontierWorldPayloadCodecs.decodeProduction(bytes, input -> {
+        @Override public FrontierPayload decode(byte[] bytes) { return FrontierPayloadIO.decodePayload(bytes, input -> {
             IdLeaseBody value = readIdLeaseBody(input); return new SettlementServiceWorkTraversalBlocked(value.workId(), value.leaseId(), value.body(), input.readUnsignedShort(), WorkObservationCodecs.readService(input)); }); }
     }
 
     private static final class Progressed implements PayloadCodec {
         @Override public String type() { return "frontier.settlement_service_work_progressed"; }
         @Override public byte[] encode(FrontierPayload payload) { SettlementServiceWorkProgressed progressed = (SettlementServiceWorkProgressed) payload;
-            return FrontierWorldPayloadCodecs.encodeProduction(output -> { writeIdLeaseBody(output, progressed.workId(), progressed.leaseId(), progressed.observedWorker());
+            return FrontierPayloadIO.encodePayload(output -> { writeIdLeaseBody(output, progressed.workId(), progressed.leaseId(), progressed.observedWorker());
                 output.writeByte(progressed.nextPhase().wireTag()); output.writeByte(progressed.completedWorkTicks()); WorkObservationCodecs.writeService(output, progressed.observation()); }); }
-        @Override public FrontierPayload decode(byte[] bytes) { return FrontierWorldPayloadCodecs.decodeProduction(bytes, input -> {
+        @Override public FrontierPayload decode(byte[] bytes) { return FrontierPayloadIO.decodePayload(bytes, input -> {
             IdLeaseBody value = readIdLeaseBody(input);
             return new SettlementServiceWorkProgressed(value.workId(), value.leaseId(), value.body(),
                     SettlementServiceWorkPhase.fromWireTag(input.readUnsignedByte()), input.readUnsignedByte(), WorkObservationCodecs.readService(input)); }); }
     }
 
     private static void writeIdLeaseBody(DataOutputStream output, SubjectId work, SceneLeaseId lease, BodyPosition body) throws IOException {
-        FrontierWorldPayloadCodecs.writeSubject(output, work); FrontierWorldPayloadCodecs.writeString(output, lease.value()); FrontierWorldPayloadCodecs.writeBody(output, body);
+        FrontierValueCodec.writeSubject(output, work); FrontierValueCodec.writeString(output, lease.value()); ActorLocationCodec.writeBody(output, body);
     }
     private static IdLeaseBody readIdLeaseBody(DataInputStream input) throws IOException {
-        return new IdLeaseBody(FrontierWorldPayloadCodecs.readSubject(input).value(), new SceneLeaseId(FrontierWorldPayloadCodecs.readString(input)), FrontierWorldPayloadCodecs.readBody(input));
+        return new IdLeaseBody(FrontierValueCodec.readSubject(input).value(), new SceneLeaseId(FrontierValueCodec.readString(input)), ActorLocationCodec.readBody(input));
     }
     private static final int PARTICIPANT_LEASE_MARKER = 0xffe0;
     private static void writeLease(DataOutputStream output, SceneLease lease) throws IOException {
         output.writeShort(PARTICIPANT_LEASE_MARKER);
         if (!(lease.cause() instanceof SettlementServiceWorkSceneCause cause)) throw new IllegalArgumentException("service-work payload requires its typed cause");
-        FrontierWorldPayloadCodecs.writeString(output, lease.id().value()); FrontierWorldPayloadCodecs.writeString(output, lease.worldId().value());
-        FrontierWorldPayloadCodecs.writeSubject(output, cause.workId());
+        FrontierValueCodec.writeString(output, lease.id().value()); FrontierValueCodec.writeString(output, lease.worldId().value());
+        FrontierValueCodec.writeSubject(output, cause.workId());
         FrontierValueCodec.writePosition(output, lease.handoffPosition());
         output.writeLong(lease.handoffInstant().ticks()); output.writeLong(lease.revision());
         output.writeByte(lease.status().wireTag());
         output.writeByte(lease.members().size());
         for (SceneMember member : lease.members()) {
-            FrontierWorldPayloadCodecs.writeSubject(output, member.actorId()); FrontierWorldPayloadCodecs.writeString(output, member.entityId().toString());
+            FrontierValueCodec.writeSubject(output, member.actorId()); FrontierValueCodec.writeString(output, member.entityId().toString());
         }
         output.writeByte(lease.ambientHandoffActorIds().size());
-        for (SubjectId actor : lease.ambientHandoffActorIds().stream().sorted().toList()) FrontierWorldPayloadCodecs.writeSubject(output, actor);
+        for (SubjectId actor : lease.ambientHandoffActorIds().stream().sorted().toList()) FrontierValueCodec.writeSubject(output, actor);
     }
     private static SceneLease readLease(DataInputStream input) throws IOException {
         if (input.readUnsignedShort() != PARTICIPANT_LEASE_MARKER)
             throw new IllegalArgumentException("service-work payload requires current participant-only envelope");
-        SceneLeaseId id = new SceneLeaseId(FrontierWorldPayloadCodecs.readString(input)); WorldId world = new WorldId(FrontierWorldPayloadCodecs.readString(input));
-        SettlementServiceWorkSceneCause cause = new SettlementServiceWorkSceneCause(FrontierWorldPayloadCodecs.readSubject(input).value());
+        SceneLeaseId id = new SceneLeaseId(FrontierValueCodec.readString(input)); WorldId world = new WorldId(FrontierValueCodec.readString(input));
+        SettlementServiceWorkSceneCause cause = new SettlementServiceWorkSceneCause(FrontierValueCodec.readSubject(input).value());
         BlockPosition handoff = FrontierValueCodec.readPosition(input); long instant = input.readLong(), revision = input.readLong();
         SceneLeaseStatus status = FrontierWireTags.require(SceneLeaseStatus.class, input.readUnsignedByte());
         List<SceneMember> members = new ArrayList<>();
         for (int index = 0, count = input.readUnsignedByte(); index < count; index++) {
-            SubjectId actor = FrontierWorldPayloadCodecs.readSubject(input).value(); members.add(new SceneMember(actor, UUID.fromString(FrontierWorldPayloadCodecs.readString(input))));
+            SubjectId actor = FrontierValueCodec.readSubject(input).value(); members.add(new SceneMember(actor, UUID.fromString(FrontierValueCodec.readString(input))));
         }
         Set<SubjectId> ambient = new LinkedHashSet<>();
-        for (int index = 0, count = input.readUnsignedByte(); index < count; index++) ambient.add(FrontierWorldPayloadCodecs.readSubject(input).value());
+        for (int index = 0, count = input.readUnsignedByte(); index < count; index++) ambient.add(FrontierValueCodec.readSubject(input).value());
         return SceneLease.forCause(id, world, cause, handoff, new SimInstant(instant), revision, status, members, ambient, Optional.empty());
     }
     private static void writeMembers(DataOutputStream output, List<SceneMemberPosition> members) throws IOException {
         output.writeByte(members.size());
-        for (SceneMemberPosition member : members) { FrontierWorldPayloadCodecs.writeSubject(output, member.actorId()); FrontierWorldPayloadCodecs.writeBody(output, member.body()); output.writeLong(member.health().raw()); }
+        for (SceneMemberPosition member : members) { FrontierValueCodec.writeSubject(output, member.actorId()); ActorLocationCodec.writeBody(output, member.body()); output.writeLong(member.health().raw()); }
     }
     private static List<SceneMemberPosition> readMembers(DataInputStream input) throws IOException {
         List<SceneMemberPosition> members = new ArrayList<>();
         for (int index = 0, count = input.readUnsignedByte(); index < count; index++) {
-            SubjectId actor = FrontierWorldPayloadCodecs.readSubject(input).value();
-            BodyPosition body = FrontierWorldPayloadCodecs.readBody(input);
+            SubjectId actor = FrontierValueCodec.readSubject(input).value();
+            BodyPosition body = ActorLocationCodec.readBody(input);
             members.add(new SceneMemberPosition(actor, body, new io.farfrontier.palemirror.frontier.v3.api.FixedScalar(input.readLong())));
         }
         return members;

@@ -8,18 +8,18 @@ final class BakeryWorkChangedCodec implements PayloadCodec {
     @Override public String type() { return "frontier.bakery_work_changed"; }
     @Override public byte[] encode(FrontierPayload payload) {
         var value = (BakeryWorkChanged) payload;
-        return FrontierWorldPayloadCodecs.encodeProduction(out -> {
-            FrontierWorldPayloadCodecs.writeSubject(out, value.jobId());
+        return FrontierPayloadIO.encodePayload(out -> {
+            FrontierValueCodec.writeSubject(out, value.jobId());
             FrontierValueCodec.writeString(out, value.leaseId().value());
             ActorExecutionStateCodec.writeId(out, value.executionId());
-            FrontierWorldPayloadCodecs.writeBody(out, value.observedWorker());
+            ActorLocationCodec.writeBody(out, value.observedWorker());
             BakeryLabourChangeCodec.write(out, value.change());
         });
     }
     @Override public FrontierPayload decode(byte[] bytes) {
-        return FrontierWorldPayloadCodecs.decodeProduction(bytes, in -> new BakeryWorkChanged(
-                FrontierWorldPayloadCodecs.readSubject(in).value(),
+        return FrontierPayloadIO.decodePayload(bytes, in -> new BakeryWorkChanged(
+                FrontierValueCodec.readSubject(in).value(),
                 new SceneLeaseId(FrontierValueCodec.readString(in)), ActorExecutionStateCodec.readId(in),
-                FrontierWorldPayloadCodecs.readBody(in), BakeryLabourChangeCodec.read(in)));
+                ActorLocationCodec.readBody(in), BakeryLabourChangeCodec.read(in)));
     }
 }

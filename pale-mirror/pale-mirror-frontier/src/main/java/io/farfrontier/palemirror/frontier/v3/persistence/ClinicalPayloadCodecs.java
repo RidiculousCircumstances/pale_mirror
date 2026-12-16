@@ -38,7 +38,7 @@ final class ClinicalPayloadCodecs {
                 case RestEvent.Reserved v->ClinicalStateCodec.rest(out,v.use());
                 case RestEvent.Prepared v->{id(out,v.actor());out.writeLong(v.revision());actuation(out,v.body());out.writeByte(v.action().wireTag());}
                 case RestEvent.Changed v->{id(out,v.actor());out.writeLong(v.revision());out.writeBoolean(v.body().isPresent());if(v.body().isPresent())actuation(out,v.body().orElseThrow());out.writeByte(v.action().wireTag());
-                    out.writeBoolean(v.applied());FrontierWorldPayloadCodecs.writeBody(out,v.observed());}
+                    out.writeBoolean(v.applied());ActorLocationCodec.writeBody(out,v.observed());}
                 case RestEvent.Released v->{id(out,v.actor());out.writeLong(v.revision());}
                 default->throw new IllegalArgumentException("unsupported clinical/rest schema");
             }return bytes.toByteArray();
@@ -62,7 +62,7 @@ final class ClinicalPayloadCodecs {
             case RestEvent.Reserved.TYPE->new RestEvent.Reserved(ClinicalStateCodec.rest(in));
             case RestEvent.Prepared.TYPE->new RestEvent.Prepared(id(in),in.readLong(),actuation(in),RestUse.Action.fromWireTag(in.readUnsignedByte()));
             case RestEvent.Changed.TYPE->new RestEvent.Changed(id(in),in.readLong(),in.readBoolean()?Optional.of(actuation(in)):Optional.empty(),RestUse.Action.fromWireTag(in.readUnsignedByte()),in.readBoolean(),
-                FrontierWorldPayloadCodecs.readBody(in));
+                ActorLocationCodec.readBody(in));
             case RestEvent.Released.TYPE->new RestEvent.Released(id(in),in.readLong());
             default->throw new IllegalArgumentException("unknown clinical/rest codec");};
             if(in.available()!=0)throw new IllegalArgumentException("trailing clinical/rest data");return v;

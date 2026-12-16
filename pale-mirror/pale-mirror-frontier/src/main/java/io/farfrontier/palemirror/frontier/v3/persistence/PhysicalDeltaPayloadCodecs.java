@@ -29,21 +29,21 @@ final class PhysicalDeltaPayloadCodecs {
         public String type() { return "frontier.structure_cell_observed"; }
         public byte[] encode(FrontierPayload payload) {
             var value = (io.farfrontier.palemirror.frontier.v3.model.StructureCellObserved) payload;
-            return FrontierWorldPayloadCodecs.encodeProduction(out -> {
-                FrontierWorldPayloadCodecs.writeSubject(out, value.structureId());
-                FrontierWorldPayloadCodecs.writePosition(out, value.position()); out.writeByte(value.part().wireTag());
+            return FrontierPayloadIO.encodePayload(out -> {
+                FrontierValueCodec.writeSubject(out, value.structureId());
+                FrontierValueCodec.writePosition(out, value.position()); out.writeByte(value.part().wireTag());
                 NavigationGeometryCodec.writeObservation(out, value.observation()); out.writeBoolean(value.originalMaterial());
-                FrontierWorldPayloadCodecs.writeString(out, value.cause());
+                FrontierValueCodec.writeString(out, value.cause());
             });
         }
         public FrontierPayload decode(byte[] bytes) {
-            return FrontierWorldPayloadCodecs.decodeProduction(bytes, in -> {
-                var owner = FrontierWorldPayloadCodecs.readSubject(in).value();
-                var pos = FrontierWorldPayloadCodecs.readPosition(in);
+            return FrontierPayloadIO.decodePayload(bytes, in -> {
+                var owner = FrontierValueCodec.readSubject(in).value();
+                var pos = FrontierValueCodec.readPosition(in);
                 var part = FrontierWireTags.require(GrayboxSemanticPart.class, in.readUnsignedByte());
                 var observation = NavigationGeometryCodec.readObservation(in, Optional.of(pos));
                 return new io.farfrontier.palemirror.frontier.v3.model.StructureCellObserved(owner, pos, part,
-                        observation, in.readBoolean(), FrontierWorldPayloadCodecs.readString(in));
+                        observation, in.readBoolean(), FrontierValueCodec.readString(in));
             });
         }
     }; }
@@ -51,10 +51,10 @@ final class PhysicalDeltaPayloadCodecs {
     private static final class SingleCodec implements PayloadCodec {
         @Override public String type() { return "frontier.physical_delta_observed"; }
         @Override public byte[] encode(FrontierPayload payload) {
-            return FrontierWorldPayloadCodecs.encodeProduction(output -> write(output, ((PhysicalDeltaObserved) payload).delta()));
+            return FrontierPayloadIO.encodePayload(output -> write(output, ((PhysicalDeltaObserved) payload).delta()));
         }
         @Override public FrontierPayload decode(byte[] bytes) {
-            return FrontierWorldPayloadCodecs.decodeProduction(bytes, input -> new PhysicalDeltaObserved(read(input)));
+            return FrontierPayloadIO.decodePayload(bytes, input -> new PhysicalDeltaObserved(read(input)));
         }
     }
 
@@ -62,13 +62,13 @@ final class PhysicalDeltaPayloadCodecs {
         @Override public String type() { return "frontier.physical_deltas_observed"; }
         @Override public byte[] encode(FrontierPayload payload) {
             PhysicalDeltasObserved observed = (PhysicalDeltasObserved) payload;
-            return FrontierWorldPayloadCodecs.encodeProduction(output -> {
+            return FrontierPayloadIO.encodePayload(output -> {
                 output.writeByte(observed.deltas().size());
                 for (PhysicalDelta delta : observed.deltas()) write(output, delta);
             });
         }
         @Override public FrontierPayload decode(byte[] bytes) {
-            return FrontierWorldPayloadCodecs.decodeProduction(bytes, input -> {
+            return FrontierPayloadIO.decodePayload(bytes, input -> {
                 int count = input.readUnsignedByte();
                 if (count < 1 || count > PhysicalDeltasObserved.MAX_ATOMIC_DELTAS) {
                     throw new IllegalArgumentException("physical delta observation count is out of bounds");
@@ -81,16 +81,16 @@ final class PhysicalDeltaPayloadCodecs {
     }
 
     private static void write(DataOutputStream output, PhysicalDelta delta) throws IOException {
-        FrontierWorldPayloadCodecs.writePosition(output, delta.position()); output.writeByte(delta.kind().wireTag());
-        FrontierWorldPayloadCodecs.writeString(output, delta.cause()); output.writeBoolean(delta.semanticTarget().isPresent());
+        FrontierValueCodec.writePosition(output, delta.position()); output.writeByte(delta.kind().wireTag());
+        FrontierValueCodec.writeString(output, delta.cause()); output.writeBoolean(delta.semanticTarget().isPresent());
         if (delta.semanticTarget().isPresent()) writeTarget(output, delta.semanticTarget().orElseThrow());
         output.writeBoolean(delta.semanticPart().isPresent());
         if (delta.semanticPart().isPresent()) output.writeByte(delta.semanticPart().orElseThrow().wireTag());
     }
 
     private static PhysicalDelta read(DataInputStream input) throws IOException {
-        BlockPosition position = FrontierWorldPayloadCodecs.readPosition(input); int kind = input.readUnsignedByte();
-        String cause = FrontierWorldPayloadCodecs.readString(input);
+        BlockPosition position = FrontierValueCodec.readPosition(input); int kind = input.readUnsignedByte();
+        String cause = FrontierValueCodec.readString(input);
         Optional<PhysicalDeltaSemanticTarget> target = input.readBoolean() ? Optional.of(readTarget(input)) : Optional.empty();
         int part = input.readBoolean() ? input.readUnsignedByte() : -1;
         if (kind >= PhysicalDeltaKind.values().length || part >= GrayboxSemanticPart.values().length) {
@@ -102,10 +102,10 @@ final class PhysicalDeltaPayloadCodecs {
     }
 
     static void writeTarget(DataOutputStream output, PhysicalDeltaSemanticTarget target) throws IOException {
-        output.writeByte(target.kind().wireTag()); FrontierWorldPayloadCodecs.writeSubject(output, target.subjectId());
+        output.writeByte(target.kind().wireTag()); FrontierValueCodec.writeSubject(output, target.subjectId());
     }
     static PhysicalDeltaSemanticTarget readTarget(DataInputStream input) throws IOException {
         return new PhysicalDeltaSemanticTarget(PhysicalDeltaSemanticTargetKind.fromWireTag(input.readUnsignedByte()),
-                FrontierWorldPayloadCodecs.readSubject(input).value());
+                FrontierValueCodec.readSubject(input).value());
     }
 }

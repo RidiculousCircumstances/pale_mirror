@@ -61,7 +61,5 @@ final class FrontierV3ResourceHandoffIndex {
         for (var item : drop.exactItems()) entities.add(((InventoryCustody.WorldCarrier) item.to()).carrierId());
         return new Footprint(entities, accounts, false, Optional.of(new InventoryCustody.ContainerSlot(drop.container(), drop.slot())));
     }
-    static Footprint entityDrop(FrontierV3EntityResourceDropTransaction drop) {
-        return new Footprint(Set.of(drop.entity()), Set.of(), false, Optional.empty());
-    }
+
 }

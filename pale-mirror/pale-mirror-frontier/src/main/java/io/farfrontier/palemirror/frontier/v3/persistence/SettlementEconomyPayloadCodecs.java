@@ -5,7 +5,7 @@ import io.farfrontier.palemirror.frontier.v3.api.FixedScalar;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.kernel.PayloadCodec;
 import io.farfrontier.palemirror.frontier.v3.model.*;
-import io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldPayloadCodecs.SubjectIdHolder;
+import io.farfrontier.palemirror.frontier.v3.persistence.FrontierValueCodec.SubjectIdHolder;
 
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
@@ -13,7 +13,9 @@ import java.io.IOException;
 import java.util.Map;
 import java.util.Optional;
 
-import static io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldPayloadCodecs.*;
+import static io.farfrontier.palemirror.frontier.v3.persistence.FrontierPayloadIO.*;
+import static io.farfrontier.palemirror.frontier.v3.persistence.FrontierValueCodec.*;
+import static io.farfrontier.palemirror.frontier.v3.persistence.ActorLocationCodec.*;
 
 /** Settlement stock, company, employment and production event wire codecs. */
 final class SettlementEconomyPayloadCodecs {
@@ -29,11 +31,11 @@ final class SettlementEconomyPayloadCodecs {
 
     private static final class CompanyRegisteredCodec implements PayloadCodec {
         @Override public String type() { return "frontier.company_registered"; }
-        @Override public byte[] encode(FrontierPayload payload) { return encodeProduction(output -> {
+        @Override public byte[] encode(FrontierPayload payload) { return encodePayload(output -> {
             Company company = ((CompanyRegistered) payload).company(); writeSubject(output, company.id()); writeSubject(output, company.settlementId());
             writeSubject(output, company.founderId()); output.writeByte(company.purpose().wireTag()); output.writeByte(company.status().wireTag()); output.writeLong(company.registeredAtTick());
         }); }
-        @Override public FrontierPayload decode(byte[] bytes) { return decodeProduction(bytes, input -> {
+        @Override public FrontierPayload decode(byte[] bytes) { return decodePayload(bytes, input -> {
             SubjectId id = readSubject(input).value(); SubjectId settlement = readSubject(input).value(); SubjectId founder = readSubject(input).value();
             int purpose = input.readUnsignedByte(); int status = input.readUnsignedByte(); long registeredAt = input.readLong();
             if (purpose >= CompanyPurpose.values().length || status >= CompanyStatus.values().length) throw new IllegalArgumentException("invalid company registration payload");
@@ -41,12 +43,12 @@ final class SettlementEconomyPayloadCodecs {
         }); }
     } private static final class EmploymentContractOpenedCodec implements PayloadCodec {
         @Override public String type() { return "frontier.employment_contract_opened"; }
-        @Override public byte[] encode(FrontierPayload payload) { return encodeProduction(output -> {
+        @Override public byte[] encode(FrontierPayload payload) { return encodePayload(output -> {
             EmploymentContract contract = ((EmploymentContractOpened) payload).contract(); writeSubject(output, contract.id()); WorkEmployerCodec.write(output, contract.employer());
             writeSubject(output, contract.residentId()); output.writeLong(contract.invoicePerCompletedJob().raw());
             output.writeByte(contract.status().wireTag()); output.writeLong(contract.openedAtTick()); output.writeLong(contract.completedJobs());
         }); }
-        @Override public FrontierPayload decode(byte[] bytes) { return decodeProduction(bytes, input -> {
+        @Override public FrontierPayload decode(byte[] bytes) { return decodePayload(bytes, input -> {
             SubjectId id = readSubject(input).value(); WorkEmployer employer = WorkEmployerCodec.read(input); SubjectId resident = readSubject(input).value();
             long invoice = input.readLong(); int status = input.readUnsignedByte(); long openedAt = input.readLong();
             long completed = input.readLong();
@@ -56,11 +58,11 @@ final class SettlementEconomyPayloadCodecs {
         }); }
     } private static final class EmploymentContractTerminatedCodec implements PayloadCodec {
         @Override public String type() { return "frontier.employment_contract_terminated"; }
-        @Override public byte[] encode(FrontierPayload payload) { return encodeProduction(output -> {
+        @Override public byte[] encode(FrontierPayload payload) { return encodePayload(output -> {
             EmploymentContractTerminated terminated = (EmploymentContractTerminated) payload;
             writeSubject(output, terminated.contractId()); writeSubject(output, terminated.residentId()); output.writeByte(terminated.reason().wireTag());
         }); }
-        @Override public FrontierPayload decode(byte[] bytes) { return decodeProduction(bytes, input -> {
+        @Override public FrontierPayload decode(byte[] bytes) { return decodePayload(bytes, input -> {
             SubjectId contract = readSubject(input).value(); SubjectId resident = readSubject(input).value(); int reason = input.readUnsignedByte();
             if (reason >= EmploymentTerminationReason.values().length) throw new IllegalArgumentException("invalid employment termination reason");
             return new EmploymentContractTerminated(contract, resident, FrontierWireTags.require(EmploymentTerminationReason.class, reason));
@@ -68,7 +70,7 @@ final class SettlementEconomyPayloadCodecs {
     } private static final class ResourceDepositedCodec implements PayloadCodec {
         @Override public String type() { return "frontier.resource_deposited"; } @Override public byte[] encode(FrontierPayload payload) {
             ResourceDeposited deposited = (ResourceDeposited) payload;
-            return encodeProduction(output -> {
+            return encodePayload(output -> {
                 ExactItemStack item = deposited.item();
                 if (!(item.custody() instanceof InventoryCustody.ContainerSlot slot)) {
                     throw new IllegalArgumentException("resource deposit must have container custody");
@@ -77,21 +79,21 @@ final class SettlementEconomyPayloadCodecs {
             });
         }
         @Override public FrontierPayload decode(byte[] bytes) {
-            return decodeProduction(bytes, input -> {
+            return decodePayload(bytes, input -> {
                 return new ResourceDeposited(ExactItemStateCodec.read(input));
             });
         }
     } private static final class ProductionStartedCodec implements PayloadCodec {
         @Override public String type() { return "frontier.production_started"; } @Override public byte[] encode(FrontierPayload payload) {
             ProductionStarted started = (ProductionStarted) payload;
-            return encodeProduction(output -> {
+            return encodePayload(output -> {
                 writeJob(output, started.job()); writeSubject(output, started.inputItemId()); writeProductionInputHold(output, started.job().inputHold());
                 output.writeBoolean(started.access().isPresent());
                 if (started.access().isPresent()) PedestrianAccessReceiptCodec.write(output, started.access().orElseThrow());
             });
         }
         @Override public FrontierPayload decode(byte[] bytes) {
-            return decodeProduction(bytes, input -> {
+            return decodePayload(bytes, input -> {
                 ProductionJob job = readJob(input); SubjectIdHolder item = readSubject(input);
                 job = job.withInputHold(readProductionInputHold(input, job.consumedItemId()));
                 var access = input.readBoolean() ? Optional.of(PedestrianAccessReceiptCodec.read(input)) : Optional.<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianAccessReceipt>empty();
@@ -101,25 +103,25 @@ final class SettlementEconomyPayloadCodecs {
     } private static final class ProductionCompletedCodec implements PayloadCodec {
         @Override public String type() { return "frontier.production_completed"; } @Override public byte[] encode(FrontierPayload payload) {
             ProductionCompleted completed = (ProductionCompleted) payload;
-            return encodeProduction(output -> {
+            return encodePayload(output -> {
                 writeSubject(output, completed.jobId());
                 if (!(completed.output().custody() instanceof InventoryCustody.ContainerSlot slot)) throw new IllegalArgumentException("production output must have container custody");
                 ExactItemStateCodec.write(output, completed.output());
             });
         }
         @Override public FrontierPayload decode(byte[] bytes) {
-            return decodeProduction(bytes, input -> {
+            return decodePayload(bytes, input -> {
                 return new ProductionCompleted(readSubject(input).value(), ExactItemStateCodec.read(input));
             });
         }
     } private static final class ProductionBlockedCodec implements PayloadCodec {
         @Override public String type() { return "frontier.production_blocked"; } @Override public byte[] encode(FrontierPayload payload) {
             ProductionBlocked blocked = (ProductionBlocked) payload;
-            return encodeProduction(output -> { writeSubject(output, blocked.settlementId()); writeSubject(output, blocked.facilityId()); writeSubject(output, blocked.workId()); writeSubject(output, blocked.taskId());
+            return encodePayload(output -> { writeSubject(output, blocked.settlementId()); writeSubject(output, blocked.facilityId()); writeSubject(output, blocked.workId()); writeSubject(output, blocked.taskId());
                     output.writeByte(blocked.reason().wireTag()); writeDiagnosticTuple(output, blocked.diagnostic()); });
         }
         @Override public FrontierPayload decode(byte[] bytes) {
-            return decodeProduction(bytes, input -> {
+            return decodePayload(bytes, input -> {
                 SubjectIdHolder settlement = readSubject(input); SubjectIdHolder facility = readSubject(input); SubjectIdHolder work = readSubject(input); SubjectIdHolder task = readSubject(input);
                 int ordinal = input.readUnsignedByte();
                 if (ordinal >= ProductionBlockReason.values().length) throw new IllegalArgumentException("unknown production block reason");

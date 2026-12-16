@@ -17,17 +17,17 @@ final class PhysicalObservationStackCodec {
         for (var stack : stacks) {
             switch (stack.address()) {
                 case PhysicalStackAddress.ContainerSlot slot -> {
-                    output.writeByte(0); FrontierWorldPayloadCodecs.writeSubject(output, slot.slot().containerId());
+                    output.writeByte(0); FrontierValueCodec.writeSubject(output, slot.slot().containerId());
                     output.writeByte(slot.slot().slot());
                 }
                 case PhysicalStackAddress.ActorHand hand -> {
                     // Tags 0/1 retain their existing container/OFF-hand meaning.
                     output.writeByte(hand.hand() == ActorContainerItemOrder.Hand.OFF ? 1 : 2);
-                    FrontierWorldPayloadCodecs.writeSubject(output, hand.actorId());
+                    FrontierValueCodec.writeSubject(output, hand.actorId());
                     FrontierValueCodec.writeString(output, hand.entityId().toString());
                 }
                 case PhysicalStackAddress.ActorPocket pocket -> {
-                    output.writeByte(3); FrontierWorldPayloadCodecs.writeSubject(output, pocket.actorId());
+                    output.writeByte(3); FrontierValueCodec.writeSubject(output, pocket.actorId());
                     FrontierValueCodec.writeString(output, pocket.entityId().toString()); output.writeByte(pocket.slot());
                 }
                 default -> throw new IllegalArgumentException("operation witness requires a container or declared actor slot");
@@ -42,12 +42,12 @@ final class PhysicalObservationStackCodec {
         for (int index = 0; index < count; index++) {
             PhysicalStackAddress address = switch (input.readUnsignedByte()) {
                 case 0 -> new PhysicalStackAddress.ContainerSlot(new InventoryCustody.ContainerSlot(
-                        FrontierWorldPayloadCodecs.readSubject(input).value(), input.readUnsignedByte()));
-                case 1 -> new PhysicalStackAddress.ActorHand(FrontierWorldPayloadCodecs.readSubject(input).value(),
+                        FrontierValueCodec.readSubject(input).value(), input.readUnsignedByte()));
+                case 1 -> new PhysicalStackAddress.ActorHand(FrontierValueCodec.readSubject(input).value(),
                         UUID.fromString(FrontierValueCodec.readString(input)), ActorContainerItemOrder.Hand.OFF);
-                case 2 -> new PhysicalStackAddress.ActorHand(FrontierWorldPayloadCodecs.readSubject(input).value(),
+                case 2 -> new PhysicalStackAddress.ActorHand(FrontierValueCodec.readSubject(input).value(),
                         UUID.fromString(FrontierValueCodec.readString(input)), ActorContainerItemOrder.Hand.MAIN);
-                case 3 -> new PhysicalStackAddress.ActorPocket(FrontierWorldPayloadCodecs.readSubject(input).value(),
+                case 3 -> new PhysicalStackAddress.ActorPocket(FrontierValueCodec.readSubject(input).value(),
                         UUID.fromString(FrontierValueCodec.readString(input)), input.readUnsignedByte());
                 default -> throw new IllegalArgumentException("unknown operation witness address");
             };

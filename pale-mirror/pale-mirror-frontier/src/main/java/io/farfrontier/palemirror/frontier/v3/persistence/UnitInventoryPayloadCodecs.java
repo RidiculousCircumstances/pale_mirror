@@ -12,7 +12,7 @@ final class UnitInventoryPayloadCodecs {
         @Override public String type() { return "frontier.unit_inventory_disposition_observed"; }
         @Override public byte[] encode(FrontierPayload payload) {
             var receipt = (UnitInventoryDispositionObserved) payload;
-            return FrontierWorldPayloadCodecs.encodeProduction(out -> {
+            return FrontierPayloadIO.encodePayload(out -> {
                 UnitGroupStateCodec.id(out, receipt.body().actorId()); out.writeLong(receipt.body().physicalEpoch());
                 UnitGroupStateCodec.id(out, receipt.accountId()); out.writeLong(receipt.sourceEpoch());
                 out.writeByte(switch (receipt.outcome()) { case WORLD_DROP -> 1; case MISSING_BEFORE_LOOT -> 2; });
@@ -20,7 +20,7 @@ final class UnitInventoryPayloadCodecs {
             });
         }
         @Override public FrontierPayload decode(byte[] bytes) {
-            return FrontierWorldPayloadCodecs.decodeProduction(bytes, in -> new UnitInventoryDispositionObserved(
+            return FrontierPayloadIO.decodePayload(bytes, in -> new UnitInventoryDispositionObserved(
                     new ActorBodyId(UnitGroupStateCodec.id(in), in.readLong()), UnitGroupStateCodec.id(in), in.readLong(),
                     switch (in.readUnsignedByte()) {
                         case 1 -> UnitInventoryDispositionObserved.Outcome.WORLD_DROP;
@@ -32,13 +32,13 @@ final class UnitInventoryPayloadCodecs {
         @Override public String type() { return "frontier.unit_inventory_bound_observed"; }
         @Override public byte[] encode(FrontierPayload payload) {
             var receipt = (UnitInventoryBoundObserved) payload;
-            return FrontierWorldPayloadCodecs.encodeProduction(out -> {
+            return FrontierPayloadIO.encodePayload(out -> {
                 UnitGroupStateCodec.id(out, receipt.body().actorId()); out.writeLong(receipt.body().physicalEpoch());
                 UnitGroupStateCodec.id(out, receipt.accountId()); PhysicalObservationStackCodec.writeStacks(out, List.of(receipt.stack()));
             });
         }
         @Override public FrontierPayload decode(byte[] bytes) {
-            return FrontierWorldPayloadCodecs.decodeProduction(bytes, in -> {
+            return FrontierPayloadIO.decodePayload(bytes, in -> {
                 var body = new ActorBodyId(UnitGroupStateCodec.id(in), in.readLong()); var account = UnitGroupStateCodec.id(in);
                 var stacks = PhysicalObservationStackCodec.readStacks(in);
                 if (stacks.size() != 1) throw new IllegalArgumentException("personal binding requires one observed stack");

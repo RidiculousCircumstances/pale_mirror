@@ -239,6 +239,10 @@ final class FrontierV3OperationLedger extends FrontierV3CheckpointData {
     Optional<FrontierV3OperationReceipt> find(UUID ticket) { return Optional.ofNullable(operations.get(ticket)); }
     /** Fair bounded probes. Unresolved evidence cannot starve a later operation. */
     List<FrontierV3OperationReceipt> probe(FrontierV3OperationReceipt.Protocol protocol, int limit) {
+        return retained(protocol, limit).stream().filter(value -> !value.ownerClosed()).toList();
+    }
+    /** A producer's terminal acknowledgement may still own a closed receipt. */
+    List<FrontierV3OperationReceipt> retained(FrontierV3OperationReceipt.Protocol protocol, int limit) {
         if (limit < 1 || limit > 64) throw new IllegalArgumentException("invalid operation recovery budget");
         var index = byProtocol.get(protocol);
         if (index == null || index.isEmpty()) return List.of();
@@ -246,12 +250,10 @@ final class FrontierV3OperationLedger extends FrontierV3CheckpointData {
         var result = new ArrayList<FrontierV3OperationReceipt>();
         for (var ticket : tickets) {
             index.remove(ticket); index.add(ticket);
-            var operation = require(ticket);
-            if (!operation.ownerClosed()) result.add(operation);
+            result.add(require(ticket));
         }
         return List.copyOf(result);
     }
-    Map<UUID, OwnerCommand> ownerCommands() { return Map.copyOf(ownerCommands); }
     Optional<OwnerCommand> ownerCommand(UUID ticket) { require(ticket); return Optional.ofNullable(ownerCommands.get(ticket)); }
     /** Only the confirmation coordinator may supersede an unaccepted, pinned command.
      * The physical effect and its ticket remain unchanged. */

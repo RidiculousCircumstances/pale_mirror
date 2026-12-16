@@ -19,11 +19,11 @@ final class DeferredAftermathStateCodec {
         for (DeferredAftermath value : state.entries().values().stream().sorted(java.util.Comparator.comparing(DeferredAftermath::id)).toList()) {
             subject(output, value.id()); subject(output, value.ownerId()); subject(output, value.causeId()); output.writeLong(value.eventAt());
             output.writeBoolean(value.observedAt().isPresent()); if (value.observedAt().isPresent()) output.writeLong(value.observedAt().getAsLong());
-            FrontierWorldPayloadCodecs.writeString(output, value.provenance()); output.writeByte(FrontierWireTags.tag(value.knowledge()));
+            FrontierValueCodec.writeString(output, value.provenance()); output.writeByte(FrontierWireTags.tag(value.knowledge()));
             output.writeLong(value.expectedEpoch()); output.writeByte(value.cells().size()); output.writeByte(value.resolutionCursor());
             for (DeferredAftermathCell cell : value.cells()) {
                 output.writeInt(cell.position().x()); output.writeInt(cell.position().y()); output.writeInt(cell.position().z());
-                PhysicalDeltaPayloadCodecs.writeTarget(output, cell.semanticTarget()); FrontierWorldPayloadCodecs.writeString(output, cell.expectedMaterial().wireIdentity());
+                PhysicalDeltaPayloadCodecs.writeTarget(output, cell.semanticTarget()); FrontierValueCodec.writeString(output, cell.expectedMaterial().wireIdentity());
                         output.writeByte(FrontierWireTags.tag(cell.expectedPart())); output.writeLong(cell.authorityRevision());
                 output.writeByte(FrontierWireTags.tag(cell.status()));
             }
@@ -34,12 +34,12 @@ final class DeferredAftermathStateCodec {
         Map<SubjectId, DeferredAftermath> values = new LinkedHashMap<>();
         for (int index = 0; index < count; index++) {
             SubjectId id = subject(input), owner = subject(input), cause = subject(input); long eventAt = input.readLong();
-            OptionalLong observedAt = input.readBoolean() ? OptionalLong.of(input.readLong()) : OptionalLong.empty(); String provenance = FrontierWorldPayloadCodecs.readString(input);
+            OptionalLong observedAt = input.readBoolean() ? OptionalLong.of(input.readLong()) : OptionalLong.empty(); String provenance = FrontierValueCodec.readString(input);
             DeferredAftermathKnowledge knowledge = FrontierWireTags.require(DeferredAftermathKnowledge.class, input.readUnsignedByte());
             long epoch = input.readLong(); int cells = input.readUnsignedByte(), cursor = input.readUnsignedByte(); ArrayList<DeferredAftermathCell> footprint = new ArrayList<>();
             for (int cell = 0; cell < cells; cell++) footprint.add(new DeferredAftermathCell(
                     new BlockPosition(input.readInt(), input.readInt(), input.readInt()), PhysicalDeltaPayloadCodecs.readTarget(input),
-                    StructureMaterial.require(FrontierWorldPayloadCodecs.readString(input)),
+                    StructureMaterial.require(FrontierValueCodec.readString(input)),
                     FrontierWireTags.require(GrayboxSemanticPart.class, input.readUnsignedByte()), input.readLong(),
                     FrontierWireTags.require(DeferredAftermathCellStatus.class, input.readUnsignedByte())));
             DeferredAftermath aftermath = new DeferredAftermath(id, owner, cause, eventAt, observedAt, provenance, knowledge, epoch, footprint, cursor);
@@ -47,6 +47,6 @@ final class DeferredAftermathStateCodec {
         }
         return new DeferredAftermathState(values);
     }
-    private static void subject(DataOutputStream output, SubjectId value) throws IOException { FrontierWorldPayloadCodecs.writeSubject(output, value); }
-    private static SubjectId subject(DataInputStream input) throws IOException { return FrontierWorldPayloadCodecs.readSubject(input).value(); }
+    private static void subject(DataOutputStream output, SubjectId value) throws IOException { FrontierValueCodec.writeSubject(output, value); }
+    private static SubjectId subject(DataInputStream input) throws IOException { return FrontierValueCodec.readSubject(input).value(); }
 }

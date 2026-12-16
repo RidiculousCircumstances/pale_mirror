@@ -37,8 +37,12 @@ final class FrontierValueCodec {
         byte[] bytes = value.getBytes(StandardCharsets.UTF_8); if (bytes.length > 256) throw new IllegalArgumentException("state identifier is too long");
         output.writeShort(bytes.length); output.write(bytes);
     }
-    static String readString(DataInputStream input) throws IOException {
-        int length = input.readUnsignedShort(); if (length > 256) throw new IllegalArgumentException("state identifier is too long");
+    record SubjectIdHolder(SubjectId value) { }
+    static void writeSubject(DataOutputStream output, SubjectId value) throws IOException { writeString(output, value.value()); }
+    static SubjectIdHolder readSubject(DataInputStream input) throws IOException { return new SubjectIdHolder(new SubjectId(readString(input))); }
+    static String readString(DataInputStream input) throws IOException { return readString(input, input.readUnsignedShort()); }
+    static String readString(DataInputStream input, int length) throws IOException {
+        if (length > 256) throw new IllegalArgumentException("state identifier is too long");
         byte[] bytes = input.readNBytes(length); if (bytes.length != length) throw new IOException("truncated state identifier");
         return new String(bytes, StandardCharsets.UTF_8);
     }

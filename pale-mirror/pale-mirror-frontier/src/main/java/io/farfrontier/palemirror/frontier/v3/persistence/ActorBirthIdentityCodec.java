@@ -11,12 +11,12 @@ final class ActorBirthIdentityCodec {
     private ActorBirthIdentityCodec() { }
     static void write(DataOutputStream output, ActorBirthIdentity birth) throws IOException {
         output.writeInt(FORMAT);
-        FrontierWorldPayloadCodecs.writeSubject(output, birth.actorId());
-        FrontierWorldPayloadCodecs.writeString(output, birth.kind().wire());
+        FrontierValueCodec.writeSubject(output, birth.actorId());
+        FrontierValueCodec.writeString(output, birth.kind().wire());
     }
     static ActorBirthIdentity read(DataInputStream input) throws IOException {
         if (input.readInt() != FORMAT) throw new IOException("unsupported actor birth declaration format");
-        return new ActorBirthIdentity(FrontierWorldPayloadCodecs.readSubject(input).value(),
-                ActorBirthIdentity.Kind.fromWire(FrontierWorldPayloadCodecs.readString(input)));
+        return new ActorBirthIdentity(FrontierValueCodec.readSubject(input).value(),
+                ActorBirthIdentity.Kind.fromWire(FrontierValueCodec.readString(input)));
     }
 }

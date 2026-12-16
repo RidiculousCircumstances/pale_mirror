@@ -11,8 +11,8 @@ final class BakeryHotBlockChangedCodec implements PayloadCodec {
     @Override public String type() { return "frontier.bakery_hot_block_changed"; }
     @Override public byte[] encode(FrontierPayload payload) {
         BakeryHotBlockChanged value = (BakeryHotBlockChanged) payload;
-        return FrontierWorldPayloadCodecs.encodeProduction(output -> {
-            FrontierWorldPayloadCodecs.writeSubject(output, value.jobId());
+        return FrontierPayloadIO.encodePayload(output -> {
+            FrontierValueCodec.writeSubject(output, value.jobId());
             FrontierValueCodec.writeString(output, value.leaseId().value());
             output.writeByte(value.phase().wireTag());
             output.writeBoolean(value.block().isPresent());
@@ -20,8 +20,8 @@ final class BakeryHotBlockChangedCodec implements PayloadCodec {
         });
     }
     @Override public FrontierPayload decode(byte[] bytes) {
-        return FrontierWorldPayloadCodecs.decodeProduction(bytes, input -> new BakeryHotBlockChanged(
-                FrontierWorldPayloadCodecs.readSubject(input).value(),
+        return FrontierPayloadIO.decodePayload(bytes, input -> new BakeryHotBlockChanged(
+                FrontierValueCodec.readSubject(input).value(),
                 new SceneLeaseId(FrontierValueCodec.readString(input)),
                 StationWorkState.Phase.fromWireTag(input.readUnsignedByte()),
                 input.readBoolean() ? Optional.of(BakeryWorkStateCodec.readBlock(input)) : Optional.empty()));

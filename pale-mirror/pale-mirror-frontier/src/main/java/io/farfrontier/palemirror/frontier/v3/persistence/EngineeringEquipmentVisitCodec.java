@@ -16,21 +16,21 @@ final class EngineeringEquipmentVisitCodec {
         output.writeBoolean(retained.isPresent());
         if (retained.isEmpty()) return;
         var visit = retained.orElseThrow();
-        FrontierWorldPayloadCodecs.writeSubject(output, visit.actorId()); FrontierWorldPayloadCodecs.writeSubject(output, visit.itemId());
+        FrontierValueCodec.writeSubject(output, visit.actorId()); FrontierValueCodec.writeSubject(output, visit.itemId());
         ResourceStorageAccessCodec.write(output, visit.access());
         output.writeByte(visit.operation().wireTag());
         output.writeBoolean(visit.returnSlot().isPresent());
         if (visit.returnSlot().isPresent()) {
-            var slot = visit.returnSlot().orElseThrow(); FrontierWorldPayloadCodecs.writeSubject(output, slot.containerId()); output.writeShort(slot.slot());
+            var slot = visit.returnSlot().orElseThrow(); FrontierValueCodec.writeSubject(output, slot.containerId()); output.writeShort(slot.slot());
         }
         output.writeByte(visit.phase().wireTag()); output.writeLong(visit.requestedAtTick());
     }
     static Optional<EngineeringEquipmentVisit> read(DataInputStream input) throws IOException {
         if (!input.readBoolean()) return Optional.empty();
-        var actor = FrontierWorldPayloadCodecs.readSubject(input).value(); var item = FrontierWorldPayloadCodecs.readSubject(input).value();
+        var actor = FrontierValueCodec.readSubject(input).value(); var item = FrontierValueCodec.readSubject(input).value();
         var access = ResourceStorageAccessCodec.read(input);
         var operation = FrontierWireTags.require(PhysicalIntentKind.class, input.readUnsignedByte());
-        var slot = input.readBoolean() ? Optional.of(new PhysicalContainerSlot(FrontierWorldPayloadCodecs.readSubject(input).value(), input.readUnsignedShort()))
+        var slot = input.readBoolean() ? Optional.of(new PhysicalContainerSlot(FrontierValueCodec.readSubject(input).value(), input.readUnsignedShort()))
                 : Optional.<PhysicalContainerSlot>empty();
         return Optional.of(new EngineeringEquipmentVisit(actor, item, access, operation, slot,
                 EngineeringEquipmentVisit.Phase.requireWireTag(input.readUnsignedByte()), input.readLong()));

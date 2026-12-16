@@ -97,9 +97,10 @@ final class FrontierV3ResidentSecurity {
         };
         var confirmation = home == null ? null : confirmations.get(home);
         if (confirmation == null) return Optional.empty();
-        var command = FrontierV3OperationLedger.get(level).ownerCommand(ticket).orElseThrow();
-        if (!confirmation.available(command.id())) return Optional.of(false);
-        return Optional.of(FrontierV3OperationConfirmation.submitRecovery(level, confirmation, ticket, fact, ready));
+        var ledger = FrontierV3OperationLedger.get(level);
+        var command = ledger.ownerCommand(ticket).orElseThrow();
+        if (!ledger.require(ticket).ownerClosed() && !confirmation.available(command.id())) return Optional.of(false);
+        return Optional.of(FrontierV3ConfirmedNativeEvent.confirm(ledger, confirmation, ticket));
     }
     void tick(ServerLevel level, FrontierV3ResidentEnvironment environment) {
         employment.advance(level, environment);

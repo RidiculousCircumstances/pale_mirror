@@ -13,22 +13,22 @@ final class RouteMaintenancePayloadCodecs {
     private RouteMaintenancePayloadCodecs() { }
     static PayloadCodec approachPlanned() { return new PayloadCodec() {
         @Override public String type() { return "frontier.route_maintenance_assembly_approach_planned"; }
-        @Override public byte[] encode(FrontierPayload payload) { return FrontierWorldPayloadCodecs.encodeProduction(output -> {
+        @Override public byte[] encode(FrontierPayload payload) { return FrontierPayloadIO.encodePayload(output -> {
             var value = (RouteMaintenanceAssemblyApproachPlanned) payload;
-            FrontierWorldPayloadCodecs.writeSubject(output, value.maintenanceId()); ActorExecutionStateCodec.writeGroup(output, value.executions());
+            FrontierValueCodec.writeSubject(output, value.maintenanceId()); ActorExecutionStateCodec.writeGroup(output, value.executions());
             EngineeringApproachSelectionCodec.write(output, value.selection());
         }); }
-        @Override public FrontierPayload decode(byte[] bytes) { return FrontierWorldPayloadCodecs.decodeProduction(bytes, input ->
-                new RouteMaintenanceAssemblyApproachPlanned(FrontierWorldPayloadCodecs.readSubject(input).value(),
+        @Override public FrontierPayload decode(byte[] bytes) { return FrontierPayloadIO.decodePayload(bytes, input ->
+                new RouteMaintenanceAssemblyApproachPlanned(FrontierValueCodec.readSubject(input).value(),
                         ActorExecutionStateCodec.readGroup(input), EngineeringApproachSelectionCodec.read(input))); }
     }; }
     static PayloadCodec started() { return new PayloadCodec() {
         @Override public String type() { return "frontier.route_maintenance_started"; }
-        @Override public byte[] encode(FrontierPayload payload) { return FrontierWorldPayloadCodecs.encodeProduction(output -> {
+        @Override public byte[] encode(FrontierPayload payload) { return FrontierPayloadIO.encodePayload(output -> {
             RouteMaintenance maintenance = ((RouteMaintenanceStarted) payload).maintenance(); RouteMaintenanceStateCodec.write(output, Map.of(maintenance.id(), maintenance)); ActorExecutionStateCodec.writeGroup(output,
                     ((RouteMaintenanceStarted) payload).executions());
         }); }
-        @Override public FrontierPayload decode(byte[] bytes) { return FrontierWorldPayloadCodecs.decodeProduction(bytes, input -> {
+        @Override public FrontierPayload decode(byte[] bytes) { return FrontierPayloadIO.decodePayload(bytes, input -> {
             Map<SubjectId, RouteMaintenance> values = RouteMaintenanceStateCodec.read(input);
             if (values.size() != 1) throw new IllegalArgumentException("route maintenance start payload requires one operation");
             return new RouteMaintenanceStarted(values.values().iterator().next(), ActorExecutionStateCodec.readGroup(input));
@@ -36,14 +36,14 @@ final class RouteMaintenancePayloadCodecs {
     }; }
     static PayloadCodec materialLoaded() { return new PayloadCodec() {
         @Override public String type() { return "frontier.route_maintenance_material_loaded"; }
-        @Override public byte[] encode(FrontierPayload payload) { return FrontierWorldPayloadCodecs.encodeProduction(output -> {
+        @Override public byte[] encode(FrontierPayload payload) { return FrontierPayloadIO.encodePayload(output -> {
             RouteMaintenanceMaterialLoaded loaded = (RouteMaintenanceMaterialLoaded) payload;
-            FrontierWorldPayloadCodecs.writeSubject(output, loaded.maintenanceId()); FrontierWorldPayloadCodecs.writeSubject(output, loaded.cargo().id());
-            FrontierWorldPayloadCodecs.writeSubject(output, loaded.cargo().ownerId()); FrontierWorldPayloadCodecs.writeSubject(output, loaded.cargo().itemIds().getFirst());
+            FrontierValueCodec.writeSubject(output, loaded.maintenanceId()); FrontierValueCodec.writeSubject(output, loaded.cargo().id());
+            FrontierValueCodec.writeSubject(output, loaded.cargo().ownerId()); FrontierValueCodec.writeSubject(output, loaded.cargo().itemIds().getFirst());
         }); }
-        @Override public FrontierPayload decode(byte[] bytes) { return FrontierWorldPayloadCodecs.decodeProduction(bytes, input -> new RouteMaintenanceMaterialLoaded(
-                FrontierWorldPayloadCodecs.readSubject(input).value(), new CargoBatch(FrontierWorldPayloadCodecs.readSubject(input).value(),
-                FrontierWorldPayloadCodecs.readSubject(input).value(), java.util.List.of(FrontierWorldPayloadCodecs.readSubject(input).value())))); }
+        @Override public FrontierPayload decode(byte[] bytes) { return FrontierPayloadIO.decodePayload(bytes, input -> new RouteMaintenanceMaterialLoaded(
+                FrontierValueCodec.readSubject(input).value(), new CargoBatch(FrontierValueCodec.readSubject(input).value(),
+                FrontierValueCodec.readSubject(input).value(), java.util.List.of(FrontierValueCodec.readSubject(input).value())))); }
     }; }
     static PayloadCodec assemblyStarted() { return assembly("frontier.route_maintenance_assembly_started", (id, assembly, executions, work, arrival) -> {
         EngineeringArrivalCodec.requireAbsent(arrival);
@@ -52,26 +52,26 @@ final class RouteMaintenancePayloadCodecs {
     static PayloadCodec assemblyAdvanced() { return assembly("frontier.route_maintenance_assembly_advanced", RouteMaintenanceAssemblyAdvanced::new); }
     static PayloadCodec closed() { return new PayloadCodec() {
         @Override public String type() { return "frontier.route_maintenance_closed"; }
-        @Override public byte[] encode(FrontierPayload payload) { return FrontierWorldPayloadCodecs.encodeProduction(output -> { var value = (RouteMaintenanceClosed) payload;
-                FrontierWorldPayloadCodecs.writeSubject(output, value.maintenanceId()); ActorExecutionStateCodec.writeGroup(output, value.executions()); }); }
-        @Override public FrontierPayload decode(byte[] bytes) { return FrontierWorldPayloadCodecs.decodeProduction(bytes, input ->
-                new RouteMaintenanceClosed(FrontierWorldPayloadCodecs.readSubject(input).value(), ActorExecutionStateCodec.readGroup(input))); }
+        @Override public byte[] encode(FrontierPayload payload) { return FrontierPayloadIO.encodePayload(output -> { var value = (RouteMaintenanceClosed) payload;
+                FrontierValueCodec.writeSubject(output, value.maintenanceId()); ActorExecutionStateCodec.writeGroup(output, value.executions()); }); }
+        @Override public FrontierPayload decode(byte[] bytes) { return FrontierPayloadIO.decodePayload(bytes, input ->
+                new RouteMaintenanceClosed(FrontierValueCodec.readSubject(input).value(), ActorExecutionStateCodec.readGroup(input))); }
     }; }
     private interface AssemblyFactory { FrontierPayload apply(SubjectId id, EngineeringWorkAssembly assembly, io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionGroup executions,
             java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionGroup> workExecutions,
             java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.EngineeringHotArrival> arrival); }
     private static PayloadCodec assembly(String type, AssemblyFactory factory) { return new PayloadCodec() {
         @Override public String type() { return type; }
-        @Override public byte[] encode(FrontierPayload payload) { return FrontierWorldPayloadCodecs.encodeProduction(output -> {
+        @Override public byte[] encode(FrontierPayload payload) { return FrontierPayloadIO.encodePayload(output -> {
             SubjectId id; EngineeringWorkAssembly assembly; io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionGroup executions; java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionGroup> work;
             if (payload instanceof RouteMaintenanceAssemblyStarted started) { id = started.maintenanceId(); assembly = started.assembly(); executions = started.executions(); work = started.workExecutions(); }
             else if (payload instanceof RouteMaintenanceAssemblyAdvanced advanced) { id = advanced.maintenanceId(); assembly = advanced.assembly(); executions = advanced.executions(); work = advanced.workExecutions(); }
             else throw new IllegalArgumentException("route maintenance assembly codec received foreign payload");
-            FrontierWorldPayloadCodecs.writeSubject(output, id); RouteConstructionPayloadCodecs.writeAssembly(output, assembly); ActorExecutionStateCodec.writeGroup(output, executions); ActorExecutionStateCodec.writeOptionalGroup(output, work);
+            FrontierValueCodec.writeSubject(output, id); RouteConstructionPayloadCodecs.writeAssembly(output, assembly); ActorExecutionStateCodec.writeGroup(output, executions); ActorExecutionStateCodec.writeOptionalGroup(output, work);
             EngineeringArrivalCodec.write(output, payload instanceof RouteMaintenanceAssemblyAdvanced advanced ? advanced.hotArrival() : java.util.Optional.empty());
         }); }
-        @Override public FrontierPayload decode(byte[] bytes) { return FrontierWorldPayloadCodecs.decodeProduction(bytes, input -> factory.apply(
-                FrontierWorldPayloadCodecs.readSubject(input).value(), RouteConstructionPayloadCodecs.readAssembly(input), ActorExecutionStateCodec.readGroup(input),
+        @Override public FrontierPayload decode(byte[] bytes) { return FrontierPayloadIO.decodePayload(bytes, input -> factory.apply(
+                FrontierValueCodec.readSubject(input).value(), RouteConstructionPayloadCodecs.readAssembly(input), ActorExecutionStateCodec.readGroup(input),
                 ActorExecutionStateCodec.readOptionalGroup(input), EngineeringArrivalCodec.read(input))); }
     }; }
 }

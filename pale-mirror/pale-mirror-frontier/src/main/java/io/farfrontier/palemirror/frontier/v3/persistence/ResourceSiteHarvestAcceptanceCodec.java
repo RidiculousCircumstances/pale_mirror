@@ -17,10 +17,10 @@ public final class ResourceSiteHarvestAcceptanceCodec implements PayloadCodec {
         return new ResourceSiteHarvestWorkAcknowledged(decodeAcceptance(bytes));
     }
     public static byte[] encodeAcceptance(ResourceSiteHarvestWorkAcceptance acceptance) {
-        return FrontierWorldPayloadCodecs.encodeProduction(output -> write(output, acceptance));
+        return FrontierPayloadIO.encodePayload(output -> write(output, acceptance));
     }
     public static ResourceSiteHarvestWorkAcceptance decodeAcceptance(byte[] bytes) {
-        return ((ResourceSiteHarvestWorkAcknowledged) FrontierWorldPayloadCodecs.decodeProduction(bytes,
+        return ((ResourceSiteHarvestWorkAcknowledged) FrontierPayloadIO.decodePayload(bytes,
                 input -> new ResourceSiteHarvestWorkAcknowledged(read(input)))).acceptance();
     }
     static void writeOptional(DataOutputStream output, Optional<ResourceSiteHarvestWorkAcceptance> value) throws IOException {

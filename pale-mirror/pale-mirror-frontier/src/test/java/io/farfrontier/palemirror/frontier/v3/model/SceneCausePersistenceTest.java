@@ -38,26 +38,29 @@ class SceneCausePersistenceTest {
                 .decode(payload.type(), oldMarker), "the old job-only WAL body cannot be reinterpreted as a site declaration");
     }
 
-    @Test void preTypedLogisticsLeaseWalIsRejectedForFreshWorlds() {
+    @Test void preTypedLogisticsLeaseWalIsRejectedForFreshWorlds() throws Exception {
         WorldId world = new WorldId("frontier:legacy-scene-wal");
         SubjectId operation = new SubjectId("operation:legacy-scene-wal");
         SubjectId cargo = new SubjectId("cargo:legacy-scene-wal");
         SubjectId actor = new SubjectId("resident:legacy-scene-wal");
         BlockPosition support = new BlockPosition(8, 64, 8);
-        byte[] legacy = FrontierWorldPayloadCodecs.encodeProduction(output -> {
-            FrontierWorldPayloadCodecs.writeString(output, "lease:legacy-scene-wal");
-            FrontierWorldPayloadCodecs.writeString(output, world.value());
-            FrontierWorldPayloadCodecs.writeSubject(output, operation); FrontierWorldPayloadCodecs.writeSubject(output, cargo);
+        // These historical fixture fields are ASCII: writeUTF preserves their exact length and bytes.
+        var buffer = new java.io.ByteArrayOutputStream();
+        try (var output = new java.io.DataOutputStream(buffer)) {
+            output.writeUTF("lease:legacy-scene-wal");
+            output.writeUTF(world.value());
+            output.writeUTF(operation.value()); output.writeUTF(cargo.value());
             output.writeBoolean(false);
             for (BlockPosition position : List.of(new BlockPosition(8, 64, 7), new BlockPosition(8, 64, 6))) {
                 output.writeInt(position.x()); output.writeInt(position.y()); output.writeInt(position.z());
             }
             output.writeLong(10L); output.writeLong(1L); output.writeByte(SceneLeaseStatus.PREPARED.wireTag()); output.writeByte(1);
-            FrontierWorldPayloadCodecs.writeSubject(output, actor);
-            FrontierWorldPayloadCodecs.writeString(output, SceneLease.deterministicEntityId(world, actor).toString());
+            output.writeUTF(actor.value());
+            output.writeUTF(SceneLease.deterministicEntityId(world, actor).toString());
             output.writeInt(support.x()); output.writeInt(support.y()); output.writeInt(support.z());
             output.writeByte(0);
-        });
+        }
+        byte[] legacy = buffer.toByteArray();
 
         assertThrows(IllegalArgumentException.class, () -> FrontierWorldRuntimeDefinition.payloadCodecs()
                 .decode("frontier.scene_lease_prepared", legacy));

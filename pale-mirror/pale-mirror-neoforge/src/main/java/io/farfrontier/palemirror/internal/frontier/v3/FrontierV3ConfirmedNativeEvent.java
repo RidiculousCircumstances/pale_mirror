@@ -28,10 +28,23 @@ final class FrontierV3ConfirmedNativeEvent {
                 operation.ticket(),owner.value(),fact.type(),level.getGameTime());
         return operation.ticket();
     }
+    /** A confirmed observation has no subsequent physical/domain aftermath.
+     * Its producer acknowledges only durable canonical acceptance, including a
+     * restart between common closure and this acknowledgement. */
+    static boolean confirm(FrontierV3OperationLedger ledger, FrontierV3OperationConfirmation.ReceiptBoundary canonical, UUID ticket) {
+        var operation = ledger.require(ticket);
+        var command = ledger.ownerCommand(ticket).orElseThrow();
+        if (operation.declaration().protocol() != FrontierV3OperationReceipt.Protocol.NATIVE_OBSERVATION
+                || command.closure() != FrontierV3OperationLedger.OwnerCommand.Closure.AUTOMATIC)
+            throw new IllegalArgumentException("not a self-contained native observation");
+        if (!FrontierV3OperationConfirmation.submitRecovery(ledger, canonical, ticket, command.consequence())) return false;
+        ledger.forgetCheckpoint(ticket);
+        return true;
+    }
     static void tickIndependent(ServerLevel level) {
         var security = FrontierV3PersistentHosts.security(level); if (security == null) return;
         var ledger = FrontierV3OperationLedger.get(level);
-        for (var operation : ledger.probe(FrontierV3OperationReceipt.Protocol.NATIVE_OBSERVATION, 16)) {
+        for (var operation : ledger.retained(FrontierV3OperationReceipt.Protocol.NATIVE_OBSERVATION, 16)) {
             var command = ledger.ownerCommand(operation.ticket()).orElseThrow(); security.confirm(level, operation.ticket(), command.consequence());
         }
     }

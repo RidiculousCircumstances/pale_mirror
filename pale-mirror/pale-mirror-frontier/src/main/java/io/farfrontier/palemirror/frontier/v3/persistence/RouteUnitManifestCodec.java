@@ -35,6 +35,6 @@ final class RouteUnitManifestCodec {
         return new RouteUnitManifest(id, owner, FrontierWireTags.require(RouteUnitKind.class, kind), members, subject(input), input.readBoolean());
     }
 
-    private static void subject(DataOutputStream output, SubjectId id) throws IOException { FrontierWorldPayloadCodecs.writeSubject(output, id); }
-    private static SubjectId subject(DataInputStream input) throws IOException { return FrontierWorldPayloadCodecs.readSubject(input).value(); }
+    private static void subject(DataOutputStream output, SubjectId id) throws IOException { FrontierValueCodec.writeSubject(output, id); }
+    private static SubjectId subject(DataInputStream input) throws IOException { return FrontierValueCodec.readSubject(input).value(); }
 }

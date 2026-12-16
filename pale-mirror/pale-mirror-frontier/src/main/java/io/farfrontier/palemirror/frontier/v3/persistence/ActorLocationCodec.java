@@ -56,6 +56,6 @@ final class ActorLocationCodec {
         for(int i=0;i<size;i++)if(!capabilities.add(FrontierWireTags.require(TraversalCapability.class,input.readUnsignedByte())))throw new IOException("duplicate navigation capability");
         return new UnitNavigationProfile(width,height,step,drop,capabilities,passages);
     }
-    private static void writeBody(DataOutputStream output, BodyPosition body) throws IOException { output.writeInt(body.x()); output.writeInt(body.y()); output.writeInt(body.z()); }
-    private static BodyPosition readBody(DataInputStream input) throws IOException { return new BodyPosition(input.readInt(), input.readInt(), input.readInt()); }
+    static void writeBody(DataOutputStream output, BodyPosition body) throws IOException { output.writeInt(body.x()); output.writeInt(body.y()); output.writeInt(body.z()); }
+    static BodyPosition readBody(DataInputStream input) throws IOException { return new BodyPosition(input.readInt(), input.readInt(), input.readInt()); }
 }

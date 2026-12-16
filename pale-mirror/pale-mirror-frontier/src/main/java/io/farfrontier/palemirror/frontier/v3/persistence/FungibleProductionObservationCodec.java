@@ -17,23 +17,23 @@ final class FungibleProductionObservationCodec {
     private FungibleProductionObservationCodec() { }
 
     static void write(DataOutputStream output, FungibleProductionObservation receipt) throws IOException {
-        FrontierWorldPayloadCodecs.writeSubject(output, receipt.accountId());
-        FrontierWorldPayloadCodecs.writeSubject(output, receipt.containerId());
-        FrontierWorldPayloadCodecs.writeSubject(output, receipt.inputLotId());
-        FrontierWorldPayloadCodecs.writeSubject(output, receipt.claimId());
-        FrontierWorldPayloadCodecs.writeSubject(output, receipt.outputLotId());
+        FrontierValueCodec.writeSubject(output, receipt.accountId());
+        FrontierValueCodec.writeSubject(output, receipt.containerId());
+        FrontierValueCodec.writeSubject(output, receipt.inputLotId());
+        FrontierValueCodec.writeSubject(output, receipt.claimId());
+        FrontierValueCodec.writeSubject(output, receipt.outputLotId());
         output.writeByte(receipt.quantity()); output.writeLong(receipt.authorityEpoch());
         if (receipt.inputLots().size() > 1) {
             output.writeByte(receipt.inputLots().size());
             for (var entry : receipt.inputLots().entrySet().stream().sorted(Map.Entry.comparingByKey()).toList()) {
-                FrontierWorldPayloadCodecs.writeSubject(output, entry.getKey()); output.writeByte(entry.getValue());
+                FrontierValueCodec.writeSubject(output, entry.getKey()); output.writeByte(entry.getValue());
             }
         }
         output.writeByte(receipt.observedStacks().size());
         for (var stack : receipt.observedStacks()) {
             var slot = (PhysicalStackAddress.ContainerSlot) stack.address();
             output.writeByte(slot.slot().slot());
-            FrontierWorldPayloadCodecs.writeString(output, stack.itemKind()); output.writeByte(stack.quantity());
+            FrontierValueCodec.writeString(output, stack.itemKind()); output.writeByte(stack.quantity());
         }
     }
 
@@ -59,10 +59,10 @@ final class FungibleProductionObservationCodec {
         for (int index = 0; index < size; index++) {
             int slot = input.readUnsignedByte();
             stacks.add(new FungiblePhysicalObservation.Stack(new PhysicalStackAddress.ContainerSlot(
-                    new InventoryCustody.ContainerSlot(container, slot)), FrontierWorldPayloadCodecs.readString(input), input.readUnsignedByte()));
+                    new InventoryCustody.ContainerSlot(container, slot)), FrontierValueCodec.readString(input), input.readUnsignedByte()));
         }
         return new FungibleProductionObservation(id, intent, account, container, lot, lots, claim, result, quantity, epoch, stacks);
     }
 
-    private static SubjectId subject(DataInputStream input) throws IOException { return FrontierWorldPayloadCodecs.readSubject(input).value(); }
+    private static SubjectId subject(DataInputStream input) throws IOException { return FrontierValueCodec.readSubject(input).value(); }
 }

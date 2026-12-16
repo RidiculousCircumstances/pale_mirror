@@ -12,14 +12,14 @@ public final class ActorDeparturePoseCodec {
     public static void write(DataOutputStream out,Optional<ActorDeparturePose> value) throws IOException {
         out.writeBoolean(value.isPresent());if(value.isEmpty())return;
         var pose=value.orElseThrow();
-        FrontierWorldPayloadCodecs.writeSubject(out,pose.body().actorId());out.writeLong(pose.body().physicalEpoch());
+        FrontierValueCodec.writeSubject(out,pose.body().actorId());out.writeLong(pose.body().physicalEpoch());
         out.writeByte(pose.supported()?1:2);
         if(pose.supported())NavigationContactCodec.write(out,pose.contact());
         else{var at=pose.point();out.writeDouble(at.x());out.writeDouble(at.y());out.writeDouble(at.z());out.writeBoolean(((io.farfrontier.palemirror.frontier.v3.model.ownership.ActorBodyPose.Transit)pose.pose()).paused());}
     }
     public static Optional<ActorDeparturePose> read(DataInputStream in) throws IOException {
         if(!in.readBoolean())return Optional.empty();
-        var body=new ActorBodyId(FrontierWorldPayloadCodecs.readSubject(in).value(),in.readLong());
+        var body=new ActorBodyId(FrontierValueCodec.readSubject(in).value(),in.readLong());
         return Optional.of(switch(in.readUnsignedByte()){
             case 1->new ActorDeparturePose(body,NavigationContactCodec.read(in));
             case 2->new ActorDeparturePose(body,new io.farfrontier.palemirror.frontier.v3.model.ownership.ActorBodyPose.Transit(

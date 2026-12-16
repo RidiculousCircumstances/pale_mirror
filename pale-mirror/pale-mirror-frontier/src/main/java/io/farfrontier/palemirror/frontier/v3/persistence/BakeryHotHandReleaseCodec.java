@@ -14,33 +14,33 @@ final class BakeryHotHandReleaseCodec implements PayloadCodec {
     @Override public byte[] encode(FrontierPayload payload) {
         BakeryHotHandRelease value = (BakeryHotHandRelease) payload;
         PhysicalStackAddress.ActorHand address = (PhysicalStackAddress.ActorHand) value.observedHand().address();
-        return FrontierWorldPayloadCodecs.encodeProduction(output -> {
-            FrontierWorldPayloadCodecs.writeSubject(output, value.jobId());
-            FrontierWorldPayloadCodecs.writeSubject(output, value.actorAccountId());
+        return FrontierPayloadIO.encodePayload(output -> {
+            FrontierValueCodec.writeSubject(output, value.jobId());
+            FrontierValueCodec.writeSubject(output, value.actorAccountId());
             output.writeLong(value.actorEpoch());
-            FrontierWorldPayloadCodecs.writeSubject(output, address.actorId());
+            FrontierValueCodec.writeSubject(output, address.actorId());
             FrontierValueCodec.writeString(output, address.entityId().toString());
             FrontierValueCodec.writeString(output, value.observedHand().itemKind());
             output.writeByte(value.observedHand().quantity());
             FrontierValueCodec.writeString(output, value.sceneRelease().leaseId().value());
             if (value.sceneRelease().members().size() != 1) throw new IllegalArgumentException("bakery release needs one observed baker");
             SceneMemberPosition member = value.sceneRelease().members().getFirst();
-            FrontierWorldPayloadCodecs.writeSubject(output, member.actorId());
+            FrontierValueCodec.writeSubject(output, member.actorId());
             output.writeInt(member.body().x()); output.writeInt(member.body().y()); output.writeInt(member.body().z());
             output.writeLong(member.health().raw());
         });
     }
     @Override public FrontierPayload decode(byte[] bytes) {
-        return FrontierWorldPayloadCodecs.decodeProduction(bytes, input -> {
-            var job = FrontierWorldPayloadCodecs.readSubject(input).value();
-            var account = FrontierWorldPayloadCodecs.readSubject(input).value();
+        return FrontierPayloadIO.decodePayload(bytes, input -> {
+            var job = FrontierValueCodec.readSubject(input).value();
+            var account = FrontierValueCodec.readSubject(input).value();
             long epoch = input.readLong();
             var hand = new FungiblePhysicalObservation.Stack(new PhysicalStackAddress.ActorHand(
-                    FrontierWorldPayloadCodecs.readSubject(input).value(),
+                    FrontierValueCodec.readSubject(input).value(),
                     UUID.fromString(FrontierValueCodec.readString(input)), ActorContainerItemOrder.Hand.MAIN),
                     FrontierValueCodec.readString(input), input.readUnsignedByte());
             var scene = new SceneLeaseId(FrontierValueCodec.readString(input));
-            var actor = FrontierWorldPayloadCodecs.readSubject(input).value();
+            var actor = FrontierValueCodec.readSubject(input).value();
             var body = new BodyPosition(input.readInt(), input.readInt(), input.readInt());
             var member = new SceneMemberPosition(actor, body, new FixedScalar(input.readLong()));
             return new BakeryHotHandRelease(job, account, epoch, hand, new SceneLeaseReleased(scene, List.of(member)));

@@ -53,13 +53,13 @@ final class ResourceSiteHarvestScenePayloadCodecs {
         @Override public String type() { return "frontier.resource_site_harvest_effect_reconciled"; }
         @Override public byte[] encode(FrontierPayload payload) {
             var receipt = (ResourceSiteHarvestEffectReconciled) payload;
-            return FrontierWorldPayloadCodecs.encodeProduction(out -> {
+            return FrontierPayloadIO.encodePayload(out -> {
                 write(out, recovery.encode(receipt.recovery()));
                 write(out, applied.encode(receipt.applied()));
             });
         }
         @Override public FrontierPayload decode(byte[] bytes) {
-            return FrontierWorldPayloadCodecs.decodeProduction(bytes, in -> new ResourceSiteHarvestEffectReconciled(
+            return FrontierPayloadIO.decodePayload(bytes, in -> new ResourceSiteHarvestEffectReconciled(
                     (ResourceSiteHarvestSceneReconciled) recovery.decode(read(in)),
                     (ResourceSiteHarvestProgressed) applied.decode(read(in))));
         }
@@ -80,26 +80,26 @@ final class ResourceSiteHarvestScenePayloadCodecs {
         @Override public String type() { return "frontier.resource_site_harvest_scene_reconciled"; }
         @Override public byte[] encode(FrontierPayload payload) {
             var receipt = (ResourceSiteHarvestSceneReconciled) payload;
-            return FrontierWorldPayloadCodecs.encodeProduction(output -> {
-                FrontierWorldPayloadCodecs.writeSubject(output, receipt.siteId());
-                FrontierWorldPayloadCodecs.writeSubject(output, receipt.jobId());
-                FrontierWorldPayloadCodecs.writeString(output, receipt.leaseId().value());
+            return FrontierPayloadIO.encodePayload(output -> {
+                FrontierValueCodec.writeSubject(output, receipt.siteId());
+                FrontierValueCodec.writeSubject(output, receipt.jobId());
+                FrontierValueCodec.writeString(output, receipt.leaseId().value());
                 output.writeLong(receipt.leaseRevision()); output.writeLong(receipt.recoveryEpoch());
                 writeBody(output, receipt.observedBody());
                 var address = (PhysicalStackAddress.ActorHand) receipt.observedHand().address();
-                FrontierWorldPayloadCodecs.writeSubject(output, address.actorId());
-                FrontierWorldPayloadCodecs.writeString(output, address.entityId().toString());
-                FrontierWorldPayloadCodecs.writeString(output, receipt.observedHand().itemKind());
+                FrontierValueCodec.writeSubject(output, address.actorId());
+                FrontierValueCodec.writeString(output, address.entityId().toString());
+                FrontierValueCodec.writeString(output, receipt.observedHand().itemKind());
                 output.writeInt(receipt.observedHand().quantity());
             });
         }
         @Override public FrontierPayload decode(byte[] bytes) {
-            return FrontierWorldPayloadCodecs.decodeProduction(bytes, input -> new ResourceSiteHarvestSceneReconciled(
-                    FrontierWorldPayloadCodecs.readSubject(input).value(), FrontierWorldPayloadCodecs.readSubject(input).value(),
-                    new SceneLeaseId(FrontierWorldPayloadCodecs.readString(input)), input.readLong(), input.readLong(), readBody(input),
+            return FrontierPayloadIO.decodePayload(bytes, input -> new ResourceSiteHarvestSceneReconciled(
+                    FrontierValueCodec.readSubject(input).value(), FrontierValueCodec.readSubject(input).value(),
+                    new SceneLeaseId(FrontierValueCodec.readString(input)), input.readLong(), input.readLong(), readBody(input),
                     new FungiblePhysicalObservation.Stack(new PhysicalStackAddress.ActorHand(
-                            FrontierWorldPayloadCodecs.readSubject(input).value(), UUID.fromString(FrontierWorldPayloadCodecs.readString(input))),
-                            FrontierWorldPayloadCodecs.readString(input), input.readInt())));
+                            FrontierValueCodec.readSubject(input).value(), UUID.fromString(FrontierValueCodec.readString(input))),
+                            FrontierValueCodec.readString(input), input.readInt())));
         }
     }
 
@@ -107,104 +107,104 @@ final class ResourceSiteHarvestScenePayloadCodecs {
         @Override public String type() { return "frontier.resource_site_harvest_scene_preparation_aborted"; }
         @Override public byte[] encode(FrontierPayload payload) {
             ResourceSiteHarvestScenePreparationAborted aborted = (ResourceSiteHarvestScenePreparationAborted) payload;
-            return FrontierWorldPayloadCodecs.encodeProduction(output -> {
-                FrontierWorldPayloadCodecs.writeString(output, aborted.leaseId().value());
-                FrontierWorldPayloadCodecs.writeSubject(output, aborted.siteId());
-                FrontierWorldPayloadCodecs.writeSubject(output, aborted.jobId());
-                FrontierWorldPayloadCodecs.writeSubject(output, aborted.body().actorId());
+            return FrontierPayloadIO.encodePayload(output -> {
+                FrontierValueCodec.writeString(output, aborted.leaseId().value());
+                FrontierValueCodec.writeSubject(output, aborted.siteId());
+                FrontierValueCodec.writeSubject(output, aborted.jobId());
+                FrontierValueCodec.writeSubject(output, aborted.body().actorId());
                 output.writeLong(aborted.body().physicalEpoch());
             });
         }
         @Override public FrontierPayload decode(byte[] bytes) {
-            return FrontierWorldPayloadCodecs.decodeProduction(bytes, input -> new ResourceSiteHarvestScenePreparationAborted(
-                    new SceneLeaseId(FrontierWorldPayloadCodecs.readString(input)),
-                    FrontierWorldPayloadCodecs.readSubject(input).value(),
-                    FrontierWorldPayloadCodecs.readSubject(input).value(),
+            return FrontierPayloadIO.decodePayload(bytes, input -> new ResourceSiteHarvestScenePreparationAborted(
+                    new SceneLeaseId(FrontierValueCodec.readString(input)),
+                    FrontierValueCodec.readSubject(input).value(),
+                    FrontierValueCodec.readSubject(input).value(),
                     new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId(
-                            FrontierWorldPayloadCodecs.readSubject(input).value(), input.readLong())));
+                            FrontierValueCodec.readSubject(input).value(), input.readLong())));
         }
     }
 
     private static final class HandReleaseCodec implements PayloadCodec {
         @Override public String type() { return "frontier.resource_site_harvest_hand_release"; }
         @Override public byte[] encode(FrontierPayload payload) {
-            return FrontierWorldPayloadCodecs.encodeProduction(output -> {
+            return FrontierPayloadIO.encodePayload(output -> {
                 ResourceSiteHarvestHandRelease released = (ResourceSiteHarvestHandRelease) payload;
                 PhysicalStackAddress.ActorHand address = (PhysicalStackAddress.ActorHand) released.observedHand().address();
-                FrontierWorldPayloadCodecs.writeSubject(output, released.siteId());
-                FrontierWorldPayloadCodecs.writeSubject(output, released.jobId());
-                FrontierWorldPayloadCodecs.writeSubject(output, released.actorAccountId());
+                FrontierValueCodec.writeSubject(output, released.siteId());
+                FrontierValueCodec.writeSubject(output, released.jobId());
+                FrontierValueCodec.writeSubject(output, released.actorAccountId());
                 output.writeLong(released.actorEpoch());
-                FrontierWorldPayloadCodecs.writeSubject(output, address.actorId());
-                FrontierWorldPayloadCodecs.writeString(output, address.entityId().toString());
-                FrontierWorldPayloadCodecs.writeString(output, released.observedHand().itemKind());
+                FrontierValueCodec.writeSubject(output, address.actorId());
+                FrontierValueCodec.writeString(output, address.entityId().toString());
+                FrontierValueCodec.writeString(output, released.observedHand().itemKind());
                 output.writeInt(released.observedHand().quantity());
-                FrontierWorldPayloadCodecs.writeString(output, released.sceneRelease().leaseId().value());
+                FrontierValueCodec.writeString(output, released.sceneRelease().leaseId().value());
                 writeMembers(output, released.sceneRelease().members());
             });
         }
         @Override public FrontierPayload decode(byte[] bytes) {
-            return FrontierWorldPayloadCodecs.decodeProduction(bytes, input -> new ResourceSiteHarvestHandRelease(
-                    FrontierWorldPayloadCodecs.readSubject(input).value(),
-                    FrontierWorldPayloadCodecs.readSubject(input).value(),
-                    FrontierWorldPayloadCodecs.readSubject(input).value(), input.readLong(),
+            return FrontierPayloadIO.decodePayload(bytes, input -> new ResourceSiteHarvestHandRelease(
+                    FrontierValueCodec.readSubject(input).value(),
+                    FrontierValueCodec.readSubject(input).value(),
+                    FrontierValueCodec.readSubject(input).value(), input.readLong(),
                     new FungiblePhysicalObservation.Stack(new PhysicalStackAddress.ActorHand(
-                            FrontierWorldPayloadCodecs.readSubject(input).value(),
-                            UUID.fromString(FrontierWorldPayloadCodecs.readString(input))),
-                            FrontierWorldPayloadCodecs.readString(input), input.readInt()),
-                    new SceneLeaseReleased(new SceneLeaseId(FrontierWorldPayloadCodecs.readString(input)), readMembers(input))));
+                            FrontierValueCodec.readSubject(input).value(),
+                            UUID.fromString(FrontierValueCodec.readString(input))),
+                            FrontierValueCodec.readString(input), input.readInt()),
+                    new SceneLeaseReleased(new SceneLeaseId(FrontierValueCodec.readString(input)), readMembers(input))));
         }
     }
 
     private static final class HandProjectedCodec implements PayloadCodec {
         @Override public String type() { return "frontier.resource_site_harvest_hand_projected"; }
         @Override public byte[] encode(FrontierPayload payload) {
-            return FrontierWorldPayloadCodecs.encodeProduction(output -> {
+            return FrontierPayloadIO.encodePayload(output -> {
                 ResourceSiteHarvestHandProjected projected = (ResourceSiteHarvestHandProjected) payload;
                 PhysicalStackAddress.ActorHand address = (PhysicalStackAddress.ActorHand) projected.hand().address();
-                FrontierWorldPayloadCodecs.writeSubject(output, projected.siteId());
-                FrontierWorldPayloadCodecs.writeSubject(output, projected.jobId());
-                FrontierWorldPayloadCodecs.writeSubject(output, projected.actorAccountId());
-                FrontierWorldPayloadCodecs.writeString(output, projected.leaseId().value());
+                FrontierValueCodec.writeSubject(output, projected.siteId());
+                FrontierValueCodec.writeSubject(output, projected.jobId());
+                FrontierValueCodec.writeSubject(output, projected.actorAccountId());
+                FrontierValueCodec.writeString(output, projected.leaseId().value());
                 output.writeLong(projected.actorEpoch());
-                FrontierWorldPayloadCodecs.writeSubject(output, address.actorId());
-                FrontierWorldPayloadCodecs.writeString(output, address.entityId().toString());
-                FrontierWorldPayloadCodecs.writeString(output, projected.hand().itemKind());
+                FrontierValueCodec.writeSubject(output, address.actorId());
+                FrontierValueCodec.writeString(output, address.entityId().toString());
+                FrontierValueCodec.writeString(output, projected.hand().itemKind());
                 output.writeInt(projected.hand().quantity());
             });
         }
         @Override public FrontierPayload decode(byte[] bytes) {
-            return FrontierWorldPayloadCodecs.decodeProduction(bytes, input -> new ResourceSiteHarvestHandProjected(
-                    FrontierWorldPayloadCodecs.readSubject(input).value(), FrontierWorldPayloadCodecs.readSubject(input).value(),
-                    FrontierWorldPayloadCodecs.readSubject(input).value(),
-                    new SceneLeaseId(FrontierWorldPayloadCodecs.readString(input)), input.readLong(),
+            return FrontierPayloadIO.decodePayload(bytes, input -> new ResourceSiteHarvestHandProjected(
+                    FrontierValueCodec.readSubject(input).value(), FrontierValueCodec.readSubject(input).value(),
+                    FrontierValueCodec.readSubject(input).value(),
+                    new SceneLeaseId(FrontierValueCodec.readString(input)), input.readLong(),
                     new FungiblePhysicalObservation.Stack(new PhysicalStackAddress.ActorHand(
-                            FrontierWorldPayloadCodecs.readSubject(input).value(),
-                            UUID.fromString(FrontierWorldPayloadCodecs.readString(input))),
-                            FrontierWorldPayloadCodecs.readString(input), input.readInt())));
+                            FrontierValueCodec.readSubject(input).value(),
+                            UUID.fromString(FrontierValueCodec.readString(input))),
+                            FrontierValueCodec.readString(input), input.readInt())));
         }
     }
 
     private static final class PreparedCodec implements PayloadCodec {
         @Override public String type() { return "frontier.resource_site_harvest_scene_lease_prepared"; }
         @Override public byte[] encode(FrontierPayload payload) {
-            return FrontierWorldPayloadCodecs.encodeProduction(output -> writeLease(output, ((ResourceSiteHarvestSceneLeasePrepared) payload).lease()));
+            return FrontierPayloadIO.encodePayload(output -> writeLease(output, ((ResourceSiteHarvestSceneLeasePrepared) payload).lease()));
         }
         @Override public FrontierPayload decode(byte[] bytes) {
-            return FrontierWorldPayloadCodecs.decodeProduction(bytes, input -> new ResourceSiteHarvestSceneLeasePrepared(readLease(input)));
+            return FrontierPayloadIO.decodePayload(bytes, input -> new ResourceSiteHarvestSceneLeasePrepared(readLease(input)));
         }
     }
 
     private static final class HandoffCodec implements PayloadCodec {
         @Override public String type() { return "frontier.resource_site_harvest_scene_lease_handoff"; }
         @Override public byte[] encode(FrontierPayload payload) {
-            return FrontierWorldPayloadCodecs.encodeProduction(output -> {
+            return FrontierPayloadIO.encodePayload(output -> {
                 ResourceSiteHarvestSceneLeaseHandoff handoff = (ResourceSiteHarvestSceneLeaseHandoff) payload;
                 writeLease(output, handoff.lease()); writeMembers(output, handoff.ambientMembers());
             });
         }
         @Override public FrontierPayload decode(byte[] bytes) {
-            return FrontierWorldPayloadCodecs.decodeProduction(bytes,
+            return FrontierPayloadIO.decodePayload(bytes,
                     input -> new ResourceSiteHarvestSceneLeaseHandoff(readLease(input), readMembers(input)));
         }
     }
@@ -214,33 +214,33 @@ final class ResourceSiteHarvestScenePayloadCodecs {
             throw new IllegalArgumentException("resource-site harvest scene WAL payload requires its typed cause");
         }
         output.writeShort(PARTICIPANT_LEASE_MARKER);
-        FrontierWorldPayloadCodecs.writeString(output, lease.id().value()); FrontierWorldPayloadCodecs.writeString(output, lease.worldId().value());
-        FrontierWorldPayloadCodecs.writeSubject(output, cause.siteId());
-        FrontierWorldPayloadCodecs.writeSubject(output, cause.jobId()); writePosition(output, lease.handoffPosition());
+        FrontierValueCodec.writeString(output, lease.id().value()); FrontierValueCodec.writeString(output, lease.worldId().value());
+        FrontierValueCodec.writeSubject(output, cause.siteId());
+        FrontierValueCodec.writeSubject(output, cause.jobId()); writePosition(output, lease.handoffPosition());
         output.writeLong(lease.handoffInstant().ticks()); output.writeLong(lease.revision()); output.writeByte(lease.status().wireTag());
         output.writeByte(lease.members().size());
         for (SceneMember member : lease.members()) {
-            FrontierWorldPayloadCodecs.writeSubject(output, member.actorId()); FrontierWorldPayloadCodecs.writeString(output, member.entityId().toString());
+            FrontierValueCodec.writeSubject(output, member.actorId()); FrontierValueCodec.writeString(output, member.entityId().toString());
         }
         output.writeByte(lease.ambientHandoffActorIds().size());
-        for (SubjectId actor : lease.ambientHandoffActorIds().stream().sorted().toList()) FrontierWorldPayloadCodecs.writeSubject(output, actor);
+        for (SubjectId actor : lease.ambientHandoffActorIds().stream().sorted().toList()) FrontierValueCodec.writeSubject(output, actor);
     }
 
     private static SceneLease readLease(DataInputStream input) throws IOException {
         if (input.readUnsignedShort() != PARTICIPANT_LEASE_MARKER) {
             throw new IllegalArgumentException("resource-site harvest scene payload requires the current participant-only envelope");
         }
-        SceneLeaseId id = new SceneLeaseId(FrontierWorldPayloadCodecs.readString(input)); WorldId world = new WorldId(FrontierWorldPayloadCodecs.readString(input));
+        SceneLeaseId id = new SceneLeaseId(FrontierValueCodec.readString(input)); WorldId world = new WorldId(FrontierValueCodec.readString(input));
         ResourceSiteHarvestSceneCause cause = new ResourceSiteHarvestSceneCause(
-                FrontierWorldPayloadCodecs.readSubject(input).value(), FrontierWorldPayloadCodecs.readSubject(input).value());
+                FrontierValueCodec.readSubject(input).value(), FrontierValueCodec.readSubject(input).value());
         BlockPosition handoff = readPosition(input); long instant = input.readLong(); long revision = input.readLong(); int status = input.readUnsignedByte();
         if (status >= SceneLeaseStatus.values().length) throw new IllegalArgumentException("unknown scene lease status");
         List<SceneMember> members = new ArrayList<>();
         for (int index = 0, count = input.readUnsignedByte(); index < count; index++) {
-            SubjectId actor = FrontierWorldPayloadCodecs.readSubject(input).value(); members.add(new SceneMember(actor, UUID.fromString(FrontierWorldPayloadCodecs.readString(input))));
+            SubjectId actor = FrontierValueCodec.readSubject(input).value(); members.add(new SceneMember(actor, UUID.fromString(FrontierValueCodec.readString(input))));
         }
         Set<SubjectId> ambient = new LinkedHashSet<>();
-        for (int index = 0, count = input.readUnsignedByte(); index < count; index++) ambient.add(FrontierWorldPayloadCodecs.readSubject(input).value());
+        for (int index = 0, count = input.readUnsignedByte(); index < count; index++) ambient.add(FrontierValueCodec.readSubject(input).value());
         return SceneLease.forCause(id, world, cause, handoff, new SimInstant(instant), revision, FrontierWireTags.require(SceneLeaseStatus.class, status),
                 members, ambient, Optional.empty());
     }
@@ -248,7 +248,7 @@ final class ResourceSiteHarvestScenePayloadCodecs {
     private static void writeMembers(DataOutputStream output, List<SceneMemberPosition> members) throws IOException {
         output.writeByte(members.size());
         for (SceneMemberPosition member : members) {
-            FrontierWorldPayloadCodecs.writeSubject(output, member.actorId()); writeBody(output, member.body());
+            FrontierValueCodec.writeSubject(output, member.actorId()); writeBody(output, member.body());
             output.writeLong(member.health().raw());
         }
     }
@@ -256,7 +256,7 @@ final class ResourceSiteHarvestScenePayloadCodecs {
     private static List<SceneMemberPosition> readMembers(DataInputStream input) throws IOException {
         List<SceneMemberPosition> members = new ArrayList<>();
         for (int index = 0, count = input.readUnsignedByte(); index < count; index++) {
-            members.add(new SceneMemberPosition(FrontierWorldPayloadCodecs.readSubject(input).value(), readBody(input),
+            members.add(new SceneMemberPosition(FrontierValueCodec.readSubject(input).value(), readBody(input),
                     new FixedScalar(input.readLong())));
         }
         return members;
