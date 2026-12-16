@@ -9,6 +9,40 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SettlementStaffingPolicyTest {
+    @Test void exactSkillsAndRetrainedCapabilitiesWinBeforeIdentityWithoutReplacingThePerson() {
+        var declarations = authorities().stream().filter(person -> person.profile().orElseThrow().role() != ResidentRole.GUARD).limit(2).toList();
+        assertEquals(2, declarations.size(), "selection must compare two real declared non-guard residents");
+        var profiles = new ArrayList<ResidentProfile>();
+        for (int index = 0; index < declarations.size(); index++) {
+            var person = declarations.get(index).profile().orElseThrow();
+            var skills = new EnumMap<ResidentSkill, Integer>(ResidentSkill.class); skills.putAll(person.skills());
+            skills.put(ResidentSkill.SECURITY, index == 0 ? 50 : 90);
+            var profile = new ResidentProfile(person.id(), person.householdId(), person.settlementId(), person.role(), person.name(), person.birthTick(),
+                    skills, person.combatStyle(), person.combatProfile()).withCharacteristics(person.characteristics());
+            assertEquals(profile.skill(ResidentSkill.CRAFTING), profile.capability(HumanCapability.INDUSTRY));
+            profiles.add(profile);
+        }
+        var lower = profiles.getFirst(); var higher = profiles.getLast();
+        assertTrue(lower.id().compareTo(higher.id()) < 0, "the lower-ranked identity must not win over a higher capability");
+        var demand = List.of(new SettlementStaffingPort.Demand(ResidentWorkKind.GUARD, HumanCapability.SECURITY, 1, 1, 1, Set.of()));
+        var workers = profiles.stream().map(person -> new SettlementStaffingPolicy.Worker(person, true, true, true, false)).toList();
+        var chosen = SettlementStaffingPolicy.allocate(lower.settlementId(), ResidentWorkPermissions.none(), workers, demand);
+        assertEquals(Set.of(higher.id()), chosen.workers(ResidentWorkKind.GUARD));
+        var capabilities = new EnumMap<HumanCapability, Integer>(HumanCapability.class); capabilities.putAll(lower.capabilities());
+        capabilities.put(HumanCapability.SECURITY, 100);
+        var retrained = new ResidentProfile(lower.id(), lower.householdId(), lower.settlementId(), lower.role(), lower.name(), lower.birthTick(),
+                lower.skills(), capabilities, lower.characteristics(), lower.combatStyle(), lower.combatProfile());
+        var declaration = declarations.getFirst();
+        var owner = ResidentAuthorityState.vacant(declaration.owner(), declaration.permittedActivities()).withInitialProfile(retrained);
+        var recovered = ResidentAuthorityCodec.snapshot(ResidentAuthorityCodec.snapshot(owner));
+        assertEquals(retrained, recovered.profile().orElseThrow());
+        assertEquals(lower.name(), recovered.profile().orElseThrow().name());
+        assertEquals(lower.skills(), recovered.profile().orElseThrow().skills());
+        var retrainedWorkers = List.of(new SettlementStaffingPolicy.Worker(recovered.profile().orElseThrow(), true, true, true, false), workers.getLast());
+        assertEquals(Set.of(lower.id()), SettlementStaffingPolicy.allocate(lower.settlementId(), ResidentWorkPermissions.none(), retrainedWorkers, demand)
+                .workers(ResidentWorkKind.GUARD));
+    }
+
     @Test void expandedWorkloadCannotTakeTheCoreWorkersOfSuppliedStationsAndDelivery() {
         var state = initial(); var home = state.bootstrap().settlements().getFirst().id();
         var people = state.bootstrap().settlements().getFirst().residents().stream().limit(12)
