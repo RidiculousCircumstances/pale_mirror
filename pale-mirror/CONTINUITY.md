@@ -55,7 +55,7 @@ Source series and detailed proof in journal:
 
 ## Latest live correction
 
-Source HEAD6eeb7f853 clean; game code remains delivered17bf5fc30. Current road purchase could retain escrow/seller/stock
+Source HEADa0682e9e2 clean; game code remains delivered17bf5fc30. Current road purchase could retain escrow/seller/stock
 forever after its exact supplier contact/proposal was rejected before arrival.
 Borrow itself requires arrival; native refusal was only propagated inside accepted
 Borrow preparation. Adapter now reports current rejected TAKE contact independently
@@ -163,3 +163,11 @@ compileTestJavaPASS1s;exact refs/diffcheckPASS;counter-engine-retirement.md.
 Adviser now reviewing remaining aggregate kernel tests(read-only);main continues.
 Do NOT remove engine/factory fixtures yet: remaining test consumers and
 architecture-debt tool read them. Current CPU scheduler/codecs remain.
+
+a0682e9e2 removes next66aggregate scheduling/queue/receipts/scale methods,
+9test classes+exclusive StagePlan fixture=2130Java lines. Scale Gradle task/tag
+removed; two docs explicitly historical.4current primitives KEEP with14PASS
+(incl10architecture)0SKIP21s;finalcompilePASS1s. aggregate-kernel-closure.md.
+Engine/factories/queue still have old test/tool consumers; no blind deletion.
+Adviser reviewing7small fully-failing account/equipment/extraction/quarry/
+retirement/shipment/crew classes;no running process. Current full task ongoing.
