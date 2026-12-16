@@ -134,7 +134,7 @@ class GuardDutyTest {
                 .map(ActorExecutionResumed.class::cast).findFirst().orElseThrow();
         assertEquals(task.execution(), resumed.suspended());
         assertEquals(Optional.of(presence), resumed.releasing());
-        var following = ResidentRoutineProcessTest.apply(state, plan, now);
+        var following = new ModelEventDriver().apply(state, plan, now);
         assertTrue(ClinicalAuthority.current(following, following.humanPopulation().clinical().tasks().get(task.id())));
         assertEquals(state.actorLocations(), following.actorLocations());
         assertEquals(state.inventory(), following.inventory());

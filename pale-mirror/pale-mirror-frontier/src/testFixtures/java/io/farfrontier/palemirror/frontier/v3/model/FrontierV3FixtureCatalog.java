@@ -46,8 +46,6 @@ public final class FrontierV3FixtureCatalog {
   private static final Map<String, FrontierRuleset> RULESETS = Map.ofEntries(
           Map.entry("ranged-r34", FrontierRulesets.installed("frontier-v3-ranged-guards-r34")),
           Map.entry("restaurant-r38", FrontierRulesets.installed("frontier-v3-furnished-restaurant-r38")),
-          Map.entry("leisure-r37", FrontierRulesets.installed("frontier-v3-leisure-seats-r37")),
-          Map.entry("living-r36", FrontierRulesets.installed("frontier-v3-living-residents-r36")),
           Map.entry("clinical-r35", FrontierRulesets.installed("frontier-v3-clinical-care-r35")),Map.entry("wood-production-r29",
         FrontierRulesets.installed("frontier-v3-wood-production-graybox-r29")),
             Map.entry("textiles-r32", FrontierRulesets.installed("frontier-v3-textiles-terrain-r32")),
@@ -67,14 +65,10 @@ public final class FrontierV3FixtureCatalog {
             Map.entry("rangedGuardWorld", (world, seed) -> FrontierWorldRuntimeDefinition.configuration(world, seed, RULESETS.get("ranged-r34"))),
             Map.entry("northwatchStationWork", (world, seed) -> fungibleProductionWorkConfiguration(world, seed, false, true, RULESETS.get("clinical-r35"))),
             Map.entry("northwatchRestaurant", NorthwatchRestaurantFixture::configuration),
-            Map.entry("northwatchLeisure", NorthwatchLeisureFixture::configuration),
             Map.entry("northwatchWorld", (world, seed) -> FrontierWorldRuntimeDefinition.configuration(world, seed, RULESETS.get("clinical-r35"))),
             Map.entry("world", FrontierWorldRuntimeDefinition::configuration),
             Map.entry("northwatchAccess", NorthwatchAccessFixture::configuration),
               Map.entry("northwatchDining", NorthwatchDiningFixture::configuration),
-              Map.entry(
-                  "northwatchRoutines",
-                  (world, seed) -> NorthwatchDiningFixture.configuration(world, seed, true)),
             Map.entry("clinicalCare", ClinicalCareFixture::configuration),
             Map.entry("authoredBuildingsWorld", (world, seed) -> FrontierWorldRuntimeDefinition.configuration(world, seed, RULESETS.get("simulation-terrain-r31"))),
             Map.entry("peacefulGuards", PeacefulGuardFixture::configuration),

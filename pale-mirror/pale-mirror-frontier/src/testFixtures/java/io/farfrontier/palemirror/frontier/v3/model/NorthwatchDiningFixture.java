@@ -9,10 +9,7 @@ import java.util.*;
 /** Three nearby unassigned visitors with ordinary hunger clocks. No seat, meal, route or food outcome. */
 final class NorthwatchDiningFixture {
     static FrontierEngineConfiguration<FrontierWorldState, FrontierWorldProjection> configuration(WorldId world, long seed) {
-        return configuration(world,seed,false);
-    }
-    static FrontierEngineConfiguration<FrontierWorldState, FrontierWorldProjection> configuration(WorldId world,long seed,boolean routines) {
-        var base = FrontierWorldRuntimeDefinition.configuration(world, seed, FrontierRulesets.installed(routines?"frontier-v3-living-residents-r36":"frontier-v3-clinical-care-r35"));
+        var base = FrontierWorldRuntimeDefinition.configuration(world, seed, FrontierRulesets.installed("frontier-v3-clinical-care-r35"));
         var state = base.initialState(); var home = state.bootstrap().settlements().getFirst();
         var pantry = CommunalDiningPlan.initialFoodStorage(state.bootstrap(), home.id());
         var boundary = ServiceBoundaryComposition.geometry(state, ServiceBoundaryComposition.declaration(state, pantry).identity());
@@ -22,8 +19,7 @@ final class NorthwatchDiningFixture {
         io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingSpatialPlan.of(kitchen).publicEntrances()
                 .forEach(port -> initialPlaces.addAll(port.exteriorApproach()));
         var waiting = List.copyOf(initialPlaces);
-        var actors = routines?List.of(new SubjectId("resident:1-11"),new SubjectId("resident:1-12"),new SubjectId("resident:1-14"),new SubjectId("resident:1-17"))
-                :List.of(new SubjectId("resident:1-11"), new SubjectId("resident:1-14"), new SubjectId("resident:1-17"));
+        var actors = List.of(new SubjectId("resident:1-11"), new SubjectId("resident:1-14"), new SubjectId("resident:1-17"));
         var permissions = SettlementWorkPolicy.permissions(state, home.id());
         for (int index = 0; index < actors.size(); index++) {
             var actor = actors.get(index); state = state.withActorBody(actor, waiting.get(index).standingBody());

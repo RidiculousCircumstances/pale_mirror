@@ -177,6 +177,53 @@ class ResidentBehaviourLifecycleTest {
         state = review(state, person(authority, body, Optional.empty()), Optional.empty(), Optional.of(new ResidentSeatProgress(exit, exit.changed(SeatUse.Action.EXIT, true, 1005), Optional.of(proof(body, job)), ResidentSeatProgress.Pose.STANDING)), true, 1005);
         assertEquals(Phase.CLEARING, state.jobs().get(PERSON).phase()); assertTrue(state.jobs().get(PERSON).seat().orElseThrow().pendingBody().isEmpty());
     }
+    @Test void seatedRestWaitsItsFullPauseAcrossRecoveryThenExitsAndReleasesExactlyOnce() {
+        var request = request(authority(), BEHAVIOUR, ActorActivityKind.LEISURE, 1, ResidentAuthorityChange.Admission.VACANT);
+        var authority = complete(authority(), request); var job = job(request, Purpose.LEISURE, Phase.SEATING);
+        var body = inspect(live(), authority, PLACE.approach()); var state = state(job);
+        var reserved = job.seat().orElseThrow();
+        var prepared = reserved.prepared(proof(body, job).actuation(), SeatUse.Action.ENTER, SeatUse.ExecutionMode.LOCAL);
+        state = review(state, person(authority, body, Optional.empty()), Optional.empty(),
+                Optional.of(new ResidentSeatProgress(reserved, prepared, Optional.of(proof(body, job)), ResidentSeatProgress.Pose.STANDING)), false, 1001);
+        body = inspect(body, authority, PLACE.contact()); var seated = prepared.changed(SeatUse.Action.ENTER, true, 1002);
+        state = review(state, person(authority, body, Optional.empty()), Optional.empty(),
+                Optional.of(new ResidentSeatProgress(prepared, seated, Optional.of(proof(body, job)), ResidentSeatProgress.Pose.SEATED)), false, 1002);
+        state = ResidentBehaviourCodec.snapshot(ResidentBehaviourCodec.snapshot(state));
+        assertEquals(Phase.PAUSING, state.jobs().get(PERSON).phase());
+        long due = 1002 + ROUTINES.pauseTicks();
+        var waiting = review(state, person(authority, body, Optional.empty()), Optional.empty(), Optional.empty(), false, due - 1);
+        assertEquals(state, waiting); assertEquals(seated, waiting.jobs().get(PERSON).seat().orElseThrow());
+        state = review(waiting, person(authority, body, Optional.empty()), Optional.empty(), Optional.empty(), false, due);
+        job = state.jobs().get(PERSON); assertEquals(Phase.EXITING, job.phase()); assertTrue(job.release().isEmpty());
+        assertEquals(request.successor(), authority.current().orElseThrow().execution());
+        var exit = seated.prepared(proof(body, job).actuation(), SeatUse.Action.EXIT, SeatUse.ExecutionMode.LOCAL);
+        state = review(state, person(authority, body, Optional.empty()), Optional.empty(),
+                Optional.of(new ResidentSeatProgress(seated, exit, Optional.of(proof(body, job)), ResidentSeatProgress.Pose.SEATED)), false, due + 1);
+        state = ResidentBehaviourCodec.snapshot(ResidentBehaviourCodec.snapshot(state));
+        assertEquals(Phase.EXITING, state.jobs().get(PERSON).phase());
+        body = inspect(body, authority, PLACE.egress()); job = state.jobs().get(PERSON);
+        state = review(state, person(authority, body, Optional.empty()), Optional.empty(),
+                Optional.of(new ResidentSeatProgress(exit, exit.changed(SeatUse.Action.EXIT, true, due + 2), Optional.of(proof(body, job)), ResidentSeatProgress.Pose.STANDING)), false, due + 2);
+        job = state.jobs().get(PERSON); assertEquals(Phase.RELEASING, job.phase()); assertTrue(job.seat().orElseThrow().pendingBody().isEmpty());
+        authority = complete(authority, job.release().orElseThrow());
+        state = review(state, person(authority, body, Optional.empty()), Optional.empty(), Optional.empty(), false, due + 3);
+        assertTrue(state.jobs().isEmpty()); assertTrue(authority.current().isEmpty()); assertEquals(1, state.cooldowns().get(PERSON).completedSequence());
+        assertEquals(state, review(state, person(authority, body, Optional.empty()), Optional.empty(), Optional.empty(), false, due + 4));
+        state = ResidentBehaviourCodec.snapshot(ResidentBehaviourCodec.snapshot(state));
+        long eligible = state.cooldowns().get(PERSON).eligibleAt();
+        assertEquals(due + 3 + ROUTINES.cooldownTicks(), eligible);
+        var next = request(authority, BEHAVIOUR, ActorActivityKind.LEISURE, state.sequence() + 1, ResidentAuthorityChange.Admission.VACANT);
+        var offered = new Job(Purpose.LEISURE, Optional.of(ResidentRoutine.Kind.SIT), next, ORIGIN, ORIGIN, Phase.ADMITTING,
+                eligible - 1, eligible - 1, 1, Optional.of(SeatUse.reserve(next.successor(), PLACE, eligible - 1)), Optional.empty());
+        var free = person(authority, body, Optional.empty());
+        assertTrue(ResidentBehaviourReview.review(state, ROUTINES, EvasionRules.initial(), new ResidentBehaviourReview.Input(free, Optional.of(offered),
+                Optional.empty(), false, Optional.empty(), Optional.empty(), Set.of(), eligible - 1)).isEmpty(), "recovery cannot shorten the actual cooldown");
+        var admitted = ResidentBehaviourReview.review(state, ROUTINES, EvasionRules.initial(), new ResidentBehaviourReview.Input(free, Optional.of(offered),
+                Optional.empty(), false, Optional.empty(), Optional.empty(), Set.of(), eligible)).orElseThrow();
+        state = ResidentBehaviourCodec.event(ResidentBehaviourCodec.event(admitted)).apply(state);
+        assertEquals(next, state.jobs().get(PERSON).admission());
+        assertEquals(1, state.cooldowns().get(PERSON).completedSequence());
+    }
     @Test void deathRetiresItsSeatIntentWithoutReplayingOrRevivingTheOldBody() {
         for (int stage = 0; stage < 4; stage++) {
             var vacant = authority(); var request = request(vacant, BEHAVIOUR, ActorActivityKind.LEISURE, 1, ResidentAuthorityChange.Admission.VACANT);
