@@ -26,7 +26,7 @@ specialized-methods.tsv,fully-failing-progress.tsv,observed-failures.tsv retain
 actual dispositions/evidence. Baseline995test files/147933LOC/5020unique methods;
 1596checked717PASS879FAIL,3424unrun;1641executions included30inherited repeats.
 Specialized337:307mainGameTest+30pilot;207retired/130reviewpending.
-Current47/103fully-failing classes disposition complete, not whole-suite green.
+Current48/103fully-failing classes disposition complete, not whole-suite green.
 
 Source series and detailed proof in journal:
 - a6aee60a7 T1 removes30inherited executions, preserves55unique bodies, exact cargo.
@@ -55,7 +55,7 @@ Source series and detailed proof in journal:
 
 ## Latest live correction
 
-Source HEAD17bf5fc30 clean and delivered. Current road purchase could retain escrow/seller/stock
+Source HEAD17625df79 clean; game code remains delivered17bf5fc30. Current road purchase could retain escrow/seller/stock
 forever after its exact supplier contact/proposal was rejected before arrival.
 Borrow itself requires arrival; native refusal was only propagated inside accepted
 Borrow preparation. Adapter now reports current rejected TAKE contact independently
@@ -83,6 +83,16 @@ completed purchase retained. Existing billable-return test extended,RED exact
 Carried receiving exception→28PASS/0SKIP30s;releasePASS16s. return-cargo-port.md.
 Ancillary startup players diagnostic race (host exists before namespace stamp)
 observed pre-registration,queuedT9;do not claim no warnings. No fix yet.
+
+9afaf63e9/587e99949/17625df79 close remaining aggregate supply4/598lines,
+MERGE3/REWRITE1;48/103fully-failing classes complete. Current pure provisioning9
+semantically reviewed7KEEP/1REBASE/1REWRITE (Native false walking/explicit asset,
+not virtual availability). Adds3current transport cases: roster spacing/hysteresis/
+continuous pace2 and actual asset admission/exclusive scope1. Current group trade
+now tests cashless supplier after capped real finance Hold/Settle history and exact
+payment.45PASS related34s;final bounded cashless setup11PASS22s,0SKIP. Combined
+9af+587net−497test LOC;new active proof maps in expedition-owner-consolidation.md.
+No production change/deploy. Current core9tests classified by contract,not green.
 
 ## Runtime and delivery
 
@@ -116,7 +126,7 @@ claim93106preserved. Pack380901a now refuses missing clean receipt BEFORE restor
 
 ## Next work and tools
 
-Continue current transport supply4 or connected HARVEST24;
+Continue next related old transport/fleet or connected HARVEST24;
 then remainingT4/T5/T6/T8/T9/T10, whole inventory/semantic review/final run/metrics.
 Do not delete old ResourceSiteHarvestProcessTest wholesale: many remaining tests
 call its helpers. No fake global HumanPopulation; initialProfile static genesis
@@ -143,5 +153,14 @@ Detached build property frontierV3GrayboxDisabledModsCatalog points to pack conf
 Task PGpm_test_cleanup_20261216 schema-only/fresh UUIDs; ignored0600owner-journal-
 disposable.conf via PM_OWNER_JOURNAL_TEST_CONFIG; no world rows copied/reset.
 Last78GiBfree,leave64GiB/rawproofcap64GiB. Last substantive report~00:11UTC; nearest
-milestone remaining transport-supply obligation closure; full ETA unknown until remaining
+milestone next connected legacy test group; full ETA unknown until remaining
 legacy chains/T6seam mapped. Continue autonomously; full goal not complete.
+
+Next bounded read-only adviser packet: InMemoryFrontierEngineTest38methods,
+DeterminismProcessTest1 +DeterminismFixture can retire as unsupported aggregate
+counter-engine/global transcript. Adviser found no production/pilot/addon delivery
+consumer; main must confirm exact paths/references then remove three files with
+compile/static checks. Do NOT delete engine/factory fixtures yet: other legacy
+tests plus tools/engineering/frontier_v3_architecture_debt.py50/56 still read them.
+Do NOT blanket delete kernel: CPU scheduler, codecs and descriptor fingerprints
+may be live. Adviser finished;reuse followup_task. No live processes/tools.
