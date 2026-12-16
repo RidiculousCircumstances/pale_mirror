@@ -9,8 +9,9 @@ import java.util.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
-/** COLD composition; real native food debit is covered by the unchanged
- * SettlementMealConsequenceTest. No native movement or packet claim here. */
+/** COLD composition with current stock and activity owners.
+ * SettlementMealConsequenceTest covers the retained debit/receipt protocol;
+ * neither pure model suite establishes native movement or packet behavior. */
 class PortableMealJourneyTest {
     private static final FrontierBootstrap BOOTSTRAP = FrontierBootstrapper.create(new WorldId("test:portable-meals"), 140);
     private static final Settlement HOME = BOOTSTRAP.settlements().getFirst();
