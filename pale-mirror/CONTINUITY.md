@@ -55,7 +55,7 @@ Source series and detailed proof in journal:
 
 ## Latest live correction
 
-Source HEAD51a173e4f clean; game code remains delivered17bf5fc30. Current road purchase could retain escrow/seller/stock
+Source HEAD9c83eefc2 clean; game code remains delivered17bf5fc30. Current road purchase could retain escrow/seller/stock
 forever after its exact supplier contact/proposal was rejected before arrival.
 Borrow itself requires arrival; native refusal was only propagated inside accepted
 Borrow preparation. Adapter now reports current rejected TAKE contact independently
@@ -188,3 +188,10 @@ ShipmentDeathEffectsTest retains helper used byGoodsTradeTest;not whole file gon
 Adviser now checks quarry fixture/profile/scenario runtime reachability(read-only).
 Last substantive report01:02UTC;nearest milestone quarry dependency closure;
 whole ETA still unknown until remaining legacy chains/genesis codec seam mapped.
+
+9c83eefc2 closes quarry50line fixture+52line scenario/provider/alias/profile.
+63NodePASS0SKIP282ms;compilePASS2s;only negative profile reference remains.
+Catalog mixes current selector metadata with old aggregate factories;not blanket
+obsolete. Actual native pilot neverappliedVera-specific factory. Ruleset r7kept.
+Adviser now reviews remaining HARVEST18+6 old methods/read-only. Reinventory AST
+running via exec session;report next status before any context loss.
