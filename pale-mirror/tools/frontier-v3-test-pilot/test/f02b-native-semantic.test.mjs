@@ -686,6 +686,8 @@ test('F0.2B recovery semantic milestones remain stable when an unrelated evidenc
   const before = scenario.actions.filter(action => action.causalMilestone).map(action => action.causalMilestone);
   const inserted = structuredClone(scenario);
   inserted.actions.splice(12, 0, { type: 'inspect', view: 'summary', id: '' });
+  for (const assertion of inserted.assertions ?? []) if (assertion.after >= 12) assertion.after++;
+  if (inserted.restart?.afterAction >= 12) inserted.restart.afterAction++;
   validateScenario(inserted);
   assert.deepEqual(inserted.actions.filter(action => action.causalMilestone).map(action => action.causalMilestone), before,
     'a transport-only action insertion cannot rebind the retained causal facts to another semantic milestone');

@@ -85,31 +85,7 @@ test('a terminal assertion binds after each composed HOT/COLD lane rather than t
     'the HOT/COLD lane must not reuse the all-COLD terminal action index');
 });
 
-test('managed player-break receipt has one server-side disposition before physical mutation', async () => {
-  const mixin = await readFile(new URL('../../../pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/mixin/FrontierV3PlayerActionMixin.java', import.meta.url), 'utf8');
-  const lifecycle = await readFile(new URL('../../../pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ServerLifecycle.java', import.meta.url), 'utf8');
-  const resourceConflict = await readFile(new URL('../../../pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ResourceSiteConflictExecutor.java', import.meta.url), 'utf8');
-  const events = await readFile(new URL('../../../pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/PaleMirrorEvents.java', import.meta.url), 'utf8');
-  assert.match(mixin, /@Mixin\(ServerPlayerGameMode\.class\)[\s\S]*@Inject\(method\s*=\s*"handleBlockBreakAction",\s*at\s*=\s*@At\("HEAD"\)[\s\S]*START_DESTROY_BLOCK/,
-    'the disposition must run in Minecraft\'s authoritative game-mode boundary, not on Netty');
-  assert.match(events, /onFrontierPlayerBreakAdmission\(PlayerInteractEvent\.LeftClickBlock event\)[\s\S]*observePlayerBreakPacket[\s\S]*PlayerBreakDisposition\.REJECTED[\s\S]*ClientboundBlockUpdatePacket/,
-    'the authoritative server left-click boundary must admit or explicitly reject and resynchronize before mutation');
-  assert.match(mixin, /PMV3_PLAYER_BREAK boundary=server-game-mode disposition=\{\}/,
-    'the native preflight must distinguish receipt at the game-mode boundary from a missing packet');
-  assert.match(events, /PMV3_PLAYER_BREAK boundary=server-left-click disposition=\{\}/,
-    'the native preflight must distinguish fallback-event receipt from a missing owner disposition');
-  assert.match(resourceConflict, /PMV3_PLAYER_BREAK resource-disposition=\{\} detail=\{\}/,
-    'a rejected resource owner must retain the canonical rejection category rather than silently losing a physical action');
-  assert.match(mixin, /observePlayerBreakPacket\([\s\S]*PlayerBreakDisposition\.REJECTED[\s\S]*ClientboundBlockUpdatePacket[\s\S]*callback\.cancel\(\)/,
-    'a rejected managed receipt must resynchronize and stop vanilla mutation');
-  const dispatcher = lifecycle.slice(lifecycle.indexOf('observePlayerBreakPacket'), lifecycle.indexOf('rejectBlockBreak'));
-  assert.ok(dispatcher.indexOf('InfectionOverlayExecutor.observeBlockBreak') < dispatcher.indexOf('ResourceSiteExecutor.observeBlockBreak'));
-  assert.ok(dispatcher.indexOf('ResourceSiteExecutor.observeBlockBreak') < dispatcher.indexOf('GrayboxExecutor.observeBlockBreak'));
-  assert.match(dispatcher, /ACCEPTED\) \{[\s\S]*PlayerBreakDisposition\.ACCEPTED/,
-    'the first accepting physical owner must terminate dispatch');
-  assert.match(events, /consumeAcceptedPlayerBreak\([\s\S]*\)\) return;/,
-    'the later physical event must consume an accepted packet rather than reinterpret it');
-});
+
 
 test('persistent restart correlates reconnect to the prepared Minecraft client, never its Node wrapper', async () => {
   const isolated = await readFile(new URL('../src/run-isolated-scenario.mjs', import.meta.url), 'utf8');

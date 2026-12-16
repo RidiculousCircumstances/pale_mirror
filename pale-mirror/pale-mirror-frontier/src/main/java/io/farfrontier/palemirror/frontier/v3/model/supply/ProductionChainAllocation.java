@@ -224,13 +224,15 @@ public final class ProductionChainAllocation {
         var locals = new HashMap<String, ProcessStock>();
         basis.local().forEach((id, value) -> locals.put(id, stations.contains(value.scope())
                 ? new ProcessStock(value.scope(), value.inputs(), value.fuels(), Math.addExact(value.heat(), ticks), value.operatingTicks(), value.predecessors()) : value));
-        return new ProductionChainAllocation(new Basis(basis.processes(), basis.stock(), basis.used(), basis.labour(), basis.heat(), basis.prices(), locals, basis.absences(),basis.costing(), basis.purchases(), basis.serviceCaps(), basis.labourCalendar()),
+        return new ProductionChainAllocation(new Basis(basis.processes(), basis.stock(), basis.used(), basis.labour(), basis.heat(), basis.prices(), locals, basis.absences(),basis.costing(), basis.purchases(), basis.serviceCaps(),
+            basis.labourCalendar()),
                 goals, arrivals, labourReservations, outcome);
     }
     public Map<String, Long> additionalProduction() { return outcome.produced(); }
     public ProductionChainAllocation costing(Costing costing) {
         if(!goals.isEmpty()) throw new IllegalStateException("costing must precede batch selection");
-        return new ProductionChainAllocation(new Basis(basis.processes(),basis.stock(),basis.used(),basis.labour(),basis.heat(),basis.prices(),basis.local(),basis.absences(),Optional.of(costing), basis.purchases(), basis.serviceCaps(), basis.labourCalendar()),goals,arrivals,labourReservations,outcome);
+        return new ProductionChainAllocation(new Basis(basis.processes(),basis.stock(),basis.used(),basis.labour(),basis.heat(),basis.prices(),basis.local(),basis.absences(),Optional.of(costing), basis.purchases(),
+            basis.serviceCaps(), basis.labourCalendar()),goals,arrivals,labourReservations,outcome);
     }
     /** Cost of this feasible selected branch, not stock, payment or a production grant. */
     public long monetaryCost() {

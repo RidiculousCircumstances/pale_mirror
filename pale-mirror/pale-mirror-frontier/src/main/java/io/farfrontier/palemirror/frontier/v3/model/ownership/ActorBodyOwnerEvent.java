@@ -8,7 +8,8 @@ import java.util.Objects;
 
 /** Body-only canonical facts. Native operation witnesses remain with the physical executor. */
 public record ActorBodyOwnerEvent(CanonicalOwnerId owner, java.util.UUID operation, long predecessorSequence, Change change) {
-    public sealed interface Change permits Prepared, PreparationCancelled, Observed, TravelStarted, TravelCheckpointed, ColdRecovered, SeatExited, ColdSettled, GeographicPaused, GeographicLanded, GeographicApproached, GeographicInvalidated, GeographicContinued,WaterPaused,WaterResumed,WaterLanded,WaterRetreated { }
+    public sealed interface Change permits Prepared, PreparationCancelled, Observed, TravelStarted, TravelCheckpointed, ColdRecovered, SeatExited, ColdSettled, GeographicPaused, GeographicLanded, GeographicApproached,
+        GeographicInvalidated, GeographicContinued,WaterPaused,WaterResumed,WaterLanded,WaterRetreated { }
     public record WaterRetreated(ActorBodyTravel expected,long atTick) implements Change {
         public WaterRetreated {
             if(!(expected.journey() instanceof io.farfrontier.palemirror.frontier.v3.model.navigation.WaterJourney water)

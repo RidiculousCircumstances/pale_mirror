@@ -669,7 +669,8 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
     }
     synchronized Map<String, Object> diagnostic() {
         var facts = new LinkedHashMap<String, Object>(Map.of("status", image == null ? "NOT_REQUESTED" : !image.isDone() ? "PREPARING" : image.isCompletedExceptionally() ? "FAILED" : "READY",
-                "cells", build.size, "cellSize", build.cellSize, "sampled", build.sample, "fields", fields.size(), "fieldReads", Map.of("builds", fields.builds, "evictions", fields.evictions, "retained", retainedFieldReads, "retainedAfterEviction", retainedAfterEviction), "passages", passages.size(), "excludedWetArcs", excludedArcs.size(), "sampledPassageColumns", sampledPassageColumns));
+                "cells", build.size, "cellSize", build.cellSize, "sampled", build.sample, "fields", fields.size(), "fieldReads", Map.of("builds", fields.builds, "evictions", fields.evictions, "retained", retainedFieldReads,
+                    "retainedAfterEviction", retainedAfterEviction), "passages", passages.size(), "excludedWetArcs", excludedArcs.size(), "sampledPassageColumns", sampledPassageColumns));
         facts.put("fundedCrossings", fundedCrossings.size());
         facts.put("recentRejectedTransitions", List.copyOf(rejectedTransitions));
         facts.put("publishedPassageColumns", publishedPassageColumns);

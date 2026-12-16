@@ -92,7 +92,8 @@ public record SettlementProductionPlan(CanonicalOwnerId owner, long sequence,
                 || !value.stockOwner().subject().equals(owner.subject())).isPresent()) throw new IllegalArgumentException("foreign material programme");
         sourceRequests = List.copyOf(sourceRequests); minimumUrgent = List.copyOf(minimumUrgent);
         consumptions = List.copyOf(consumptions);
-        targets = Map.copyOf(targets); Objects.requireNonNull(supply); Objects.requireNonNull(owner); stores = Set.copyOf(stores); managedItems = Set.copyOf(managedItems); steps = List.copyOf(steps); shortfalls = Map.copyOf(shortfalls); chain = List.copyOf(chain); allocations = List.copyOf(allocations);
+        targets = Map.copyOf(targets); Objects.requireNonNull(supply); Objects.requireNonNull(owner); stores = Set.copyOf(stores); managedItems = Set.copyOf(managedItems); steps = List.copyOf(steps); shortfalls =
+            Map.copyOf(shortfalls); chain = List.copyOf(chain); allocations = List.copyOf(allocations);
         if (owner.kind() != CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY || sequence < 1 || steps.size() > 4096 || managedItems.size() > 256 || stores.size() > 4096
                 || targets.size() > 256 || targets.values().stream().anyMatch(value -> value < 0) || chain.size() > 256 || shortfalls.size() > 256 || shortfalls.values().stream().anyMatch(value -> value < 0)
                 || steps.stream().map(Step::id).distinct().count() != steps.size()

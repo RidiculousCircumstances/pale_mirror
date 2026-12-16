@@ -119,7 +119,8 @@ public final class TradeOwnerCodec {
         var agreement = agreement(in); if (!(ResidentAuthorityCodec.change(in) instanceof ResidentAuthorityChange.Acquire admission)) throw new IOException("trade lacks admission");
         var cargo = ResourceCargoCodec.permit(in); var take = container(in); var place = in.readBoolean() ? Optional.of(container(in)) : Optional.<ActorContainerItemOrder>empty();
         var returnTo = new SurfaceAnchor(FrontierValueCodec.readPosition(in)); var phase = TradeJob.Phase.require(in.readUnsignedByte()); var release = Optional.<ResidentAuthorityChange>empty();
-        if (in.readBoolean()) { var value = ResidentAuthorityCodec.change(in); if (!(value instanceof ResidentAuthorityChange.Release || value instanceof ResidentAuthorityChange.Retire)) throw new IOException("trade lacks release/retirement"); release = Optional.of(value); }
+        if (in.readBoolean()) { var value = ResidentAuthorityCodec.change(in); if (!(value instanceof ResidentAuthorityChange.Release || value instanceof ResidentAuthorityChange.Retire)) throw new
+            IOException("trade lacks release/retirement"); release = Optional.of(value); }
         return new TradeJob(agreement, admission, cargo, take, place, returnTo, phase, release, in.readBoolean(), in.readLong(), in.readLong());
     }
     @FunctionalInterface private interface Writer { void write(DataOutputStream out) throws IOException; }

@@ -114,7 +114,8 @@ public final class TradeMarketPricing {
         }
         public Offer preparing(ResourceConsumptionCommitment consumption, long deadline) {
             return new Offer(reference, buyer, seller, organizer, item, quantity, goods, delivery, collection, deliveryTicks, atTick, expires, departure,
-                    Optional.of(new Preparation(consumption, deadline)), new Requirements(Optional.of(consumption), requirements.crewBusyTicks(), requirements.personalLoads(), requirements.sharedAccount(), requirements.sharedLoad()), organizerApproved);
+                    Optional.of(new Preparation(consumption, deadline)), new Requirements(Optional.of(consumption), requirements.crewBusyTicks(), requirements.personalLoads(), requirements.sharedAccount(),
+                        requirements.sharedLoad()), organizerApproved);
         }
         /** Remaining local preparation before the quoted transit starts. This
          * is a conservative loading date, not the quote's admission expiry. */

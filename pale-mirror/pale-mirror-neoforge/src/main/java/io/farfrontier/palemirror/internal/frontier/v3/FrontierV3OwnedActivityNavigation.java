@@ -167,7 +167,8 @@ final class FrontierV3OwnedActivityNavigation {
             knowledge = preparing.join(); knowledgeGeometry = preparingGoal.geometry(); preparing = null; preparingGoal = null;
         }
         if (preparing == null && (knowledgeGeometry == null || !KnownPedestrianRouteKnowledge.sameGeometryInputs(knowledgeGeometry, current.geometry())))
-            environment.<KnownPedestrianRouteKnowledge>prepareAssignedSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, resident.declaration().settlementId()), FrontierV3ResidentEnvironment.actionCommand("hot-knowledge", current.grant().execution()), current.urgency(),
+            environment.<KnownPedestrianRouteKnowledge>prepareAssignedSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, resident.declaration().settlementId()),
+                FrontierV3ResidentEnvironment.actionCommand("hot-knowledge", current.grant().execution()), current.urgency(),
                     () -> Optional.of(current.knowledge().get())).ifPresent(value -> { preparing = value; preparingGoal = current; value.whenComplete((ignored, error) -> ready.run()); });
         if (knowledge == null) { gate = preparing == null ? "KNOWLEDGE_ADMISSION" : "KNOWLEDGE_WAIT"; return; }
         gate = "LOCAL_CORRECTION";

@@ -20,7 +20,8 @@ final class FrontierV3ResidentStaffing {
             List<ProductionStationOwnerState> stations, List<ContainerRecord> containers,
             FrontierV3OwnedManufacturing.Input manufacturing, List<LogisticsJob> arrivedSupplies, List<StationSupplyPlanning.Delivery> approaching) { }
     private record Input(FrontierWorldState geometry, SettlementEconomyState economy, GuardRecruitmentState security,
-            List<Person> people, List<GuardStaffingAvailability.Weapon> weapons, Optional<Production> production, Optional<CultivationOwnerState> cultivation, Optional<ForestryOwnerState> forestry, Optional<ExtractionOwnerState> extraction, LogisticsOwnerState logistics, List<CargoDeliveryNeed> deliveries, TradeOwnerState trade, boolean tradeOpportunity, TransportOwnerState transport, int proposedCrew, long tick) { }
+            List<Person> people, List<GuardStaffingAvailability.Weapon> weapons, Optional<Production> production, Optional<CultivationOwnerState> cultivation, Optional<ForestryOwnerState> forestry, Optional<ExtractionOwnerState>
+                extraction, LogisticsOwnerState logistics, List<CargoDeliveryNeed> deliveries, TradeOwnerState trade, boolean tradeOpportunity, TransportOwnerState transport, int proposedCrew, long tick) { }
     private static final class Preparation {
         private final Input input;
         private ProtectionObligations.Calculation coverage;

@@ -13,7 +13,8 @@ class ResourceStockOperatorWithdrawalTest {
     private static ResourceStockState fresh() {
         var account=new CustodyAccount(ACCOUNT,new ResourceCustody.Container(BOX),Map.of(LOT,64),Map.of());
         return ResourceStockState.fresh(OWNER,new FungibleResourceLedger(Map.of(LOT,new ResourceLot(LOT,HOME,FoodCatalog.BREAD,64,"starting stock",List.of())),
-                Map.of(),Map.of(ACCOUNT,account),Map.of()),Map.of(new CanonicalOwnerId(OWNER.world(),CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY,HOME),Set.of(io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.MEAL)),ResourceStockSources.fresh(List.of(ResourceStockSource.fresh(OWNER,BOX))));
+                Map.of(),Map.of(ACCOUNT,account),Map.of()),Map.of(new CanonicalOwnerId(OWNER.world(),CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY,HOME),
+                    Set.of(io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.MEAL)),ResourceStockSources.fresh(List.of(ResourceStockSource.fresh(OWNER,BOX))));
     }
     private static ResourceStockOperatorWithdrawal withdrawal(ResourceStockState state,int quantity) {
         return new ResourceStockOperatorWithdrawal(OWNER,new OwnerOperationId(OWNER,OwnerOperationId.Kind.RESOURCE_CONSUME,state.revision()+1),

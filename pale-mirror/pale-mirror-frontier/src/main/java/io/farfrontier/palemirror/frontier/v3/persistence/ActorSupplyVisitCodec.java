@@ -34,7 +34,8 @@ final class ActorSupplyVisitCodec {
         var station=new SurfaceAnchor(FrontierValueCodec.readPosition(in));var slot=ActorItemSlotCodec.read(in);long ordinal=in.readLong(),revision=in.readLong();
         ActorResourceItemOrder order=switch(tag){
             case 1->new ActorContainerItemOrder(owner,actor,ActorContainerItemOrder.Direction.TAKE,portion,new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(container),station,slot,ordinal,revision);
-            case 3->new ActorContainerItemOrder(owner,actor,ActorContainerItemOrder.Direction.TAKE,portion,new ActorContainerItemOrder.ContainerEndpoint.FungibleStation(output,ActorContainerItemOrder.StationPort.OUTPUT),station,slot,ordinal,revision);
+            case 3->new ActorContainerItemOrder(owner,actor,ActorContainerItemOrder.Direction.TAKE,portion,new ActorContainerItemOrder.ContainerEndpoint.FungibleStation(output,ActorContainerItemOrder.StationPort.OUTPUT),station,
+                slot,ordinal,revision);
             case 2->new ActorGroundItemOrder(owner,actor,portion,entity,epoch,station,slot,ordinal,revision);
             default->throw new IllegalArgumentException("unknown personal supply endpoint");
         };

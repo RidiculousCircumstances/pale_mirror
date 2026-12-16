@@ -554,7 +554,8 @@ class FrontierV3LogisticsPlanningDemandTest {
                 new CargoDeliveryNeed.Supply(new ShipmentEndpoint.Storage(HOME, DESTINATION, TO, Optional.empty(), TO)), new CargoDeliveryNeed.Material("minecraft:wheat", quantity));
     }
     private static LogisticsJob offer(int quantity) {
-        var work = new SubjectId("work:courier"); var cargo = new SubjectId("custody:courier"); var source = new ResourceCustody.Container(SOURCE); var target = new ResourceCustody.Container(DESTINATION); var personal = new ResourceCustody.Actor(ACTOR);
+        var work = new SubjectId("work:courier"); var cargo = new SubjectId("custody:courier"); var source = new ResourceCustody.Container(SOURCE); var target = new ResourceCustody.Container(DESTINATION); var personal = new
+            ResourceCustody.Actor(ACTOR);
         var lots = quantity > 40 ? Map.of(new SubjectId("lot:first"), 40, new SubjectId("lot:second"), quantity - 40) : Map.of(new SubjectId("lot:first"), quantity);
         var take = new ActorContainerItemOrder(work, ACTOR, ActorContainerItemOrder.Direction.TAKE,
                 new ActorContainerItemOrder.Portion.Fungible(ContainerResourceAccounts.id(source), source, cargo, personal, Optional.empty(), "minecraft:wheat", lots),

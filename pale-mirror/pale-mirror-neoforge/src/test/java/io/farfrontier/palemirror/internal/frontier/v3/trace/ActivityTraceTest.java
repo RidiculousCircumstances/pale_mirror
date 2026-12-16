@@ -42,7 +42,8 @@ class ActivityTraceTest {
     @Test void repeatedWorkOnOneSubjectCannotEraseAnotherOrderGeneration(@TempDir Path dir) throws Exception {
         var producer = new CanonicalOwnerId(SCOPE.world(), CanonicalOwnerId.Kind.PRODUCTION_STATION, new SubjectId("station:forge"));
         var stockOwner = new CanonicalOwnerId(SCOPE.world(), CanonicalOwnerId.Kind.RESOURCE_CUSTODY, SCOPE.settlement());
-        var stock = ResourceStockState.fresh(stockOwner, FungibleResourceLedger.empty(), Map.of(new CanonicalOwnerId(SCOPE.world(), CanonicalOwnerId.Kind.LOGISTICS, SCOPE.settlement()), Set.of(ActorActivityKind.COURIER)), ResourceStockSources.fresh(List.of()));
+        var stock = ResourceStockState.fresh(stockOwner, FungibleResourceLedger.empty(), Map.of(new CanonicalOwnerId(SCOPE.world(), CanonicalOwnerId.Kind.LOGISTICS, SCOPE.settlement()), Set.of(ActorActivityKind.COURIER)),
+            ResourceStockSources.fresh(List.of()));
         var output = new SubjectId("item:same-repaired-axe");
         var first = new StationSupplyOrder(producer, 1, BakeryRecipes.BREAD, 1, Map.of("minecraft:wheat", 3), Optional.empty(), output);
         var next = new StationSupplyOrder(producer, 3, first.recipe(), 1, first.materials(), Optional.empty(), output);

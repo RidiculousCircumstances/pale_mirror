@@ -253,7 +253,8 @@ final class FrontierV3OwnedGroupTrade {
         }
         var job = prepared; var seller = bindings.trades().get(job.agreement().seller().subject()).state().orElseThrow(); var publication = owner.view().orElseThrow();
         send(level, state, new GroupTradeReview.Input(dispatch.state().orElseThrow(), bindings.finance().state().orElseThrow(), seller,
-                bindings.resources().get(owner.owner.subject()).state().orElseThrow(), economy, buyingEconomy().orElseThrow(), Optional.of(job), publication.refusedMoney(), publication.refusedSale(), false, level.getGameTime(), planning.selectedConsent(acceptedSources())));
+                bindings.resources().get(owner.owner.subject()).state().orElseThrow(), economy, buyingEconomy().orElseThrow(), Optional.of(job), publication.refusedMoney(), publication.refusedSale(), false, level.getGameTime(),
+                    planning.selectedConsent(acceptedSources())));
         return true;
     }
     private Optional<SettlementEconomyState> buyingEconomy() {

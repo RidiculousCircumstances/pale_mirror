@@ -59,7 +59,8 @@ final class FrontierV3OwnedTrade {
         return new FrontierV3OwnedManufacturing.Market(cash, receivables, homes.stream().map(value -> value.group.productionPriceRevision(home, tick)).toList(),
                 homes.stream().map(value -> value.group.pricing(tick)).toList(),
                 homes.stream().map(value -> value.group.prospectiveExports(tick)).toList(), tick, policy.switchingSavingsPermille(), policy.labourValuePerTick(),
-                FrontierV3OwnedManufacturing.activeConsumptions(bindings, home), FrontierV3OwnedManufacturing.peerSelections(bindings, home, publications.stream().flatMap(value -> value.purchases().stream()).toList(), tick), FrontierV3OwnedManufacturing.activeOperations(bindings, home), bindings.trades().get(home).state().flatMap(TradeOwnerState::exchange),
+                FrontierV3OwnedManufacturing.activeConsumptions(bindings, home), FrontierV3OwnedManufacturing.peerSelections(bindings, home, publications.stream().flatMap(value -> value.purchases().stream()).toList(), tick),
+                    FrontierV3OwnedManufacturing.activeOperations(bindings, home), bindings.trades().get(home).state().flatMap(TradeOwnerState::exchange),
                 Optional.of(new FrontierV3OwnedManufacturing.Market.Publications(publications.stream().flatMap(value -> value.purchases().stream()).toList(),
                         publications.stream().flatMap(value -> value.exports().stream()).toList(), Optional.of(qualifications))));
     }

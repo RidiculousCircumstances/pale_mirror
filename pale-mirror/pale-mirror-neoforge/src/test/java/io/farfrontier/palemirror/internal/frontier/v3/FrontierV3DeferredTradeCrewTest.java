@@ -550,17 +550,21 @@ class FrontierV3DeferredTradeCrewTest {
         final GoodsParticipantPolicy.Intent bid = new GoodsParticipantPolicy.Intent("minecraft:wheat", GoodsTradeOrder.Side.BUY, 20, FixedScalar.whole(10));
         final GoodsParticipantPolicy.Intent ask = new GoodsParticipantPolicy.Intent("minecraft:wheat", GoodsTradeOrder.Side.SELL, 20, FixedScalar.whole(1));
         final Map<SubjectId, GoodsParticipant> participants = GoodsParticipantDeclarations.initial(boot).participants();
-        final TradeOwnerState buyer = TradeOwnerState.fresh(new CanonicalOwnerId(boot.worldId(), CanonicalOwnerId.Kind.TRADE, town.id()), Set.of(town.residents().getFirst().id()), participants.get(town.id())).quoted(participants.get(town.id()), List.of(bid), 1000);
-        final TradeOwnerState seller = TradeOwnerState.fresh(new CanonicalOwnerId(boot.worldId(), CanonicalOwnerId.Kind.TRADE, neighbour.id()), Set.of(neighbour.residents().getFirst().id()), participants.get(neighbour.id())).quoted(participants.get(neighbour.id()), List.of(ask), 1000);
+        final TradeOwnerState buyer = TradeOwnerState.fresh(new CanonicalOwnerId(boot.worldId(), CanonicalOwnerId.Kind.TRADE, town.id()), Set.of(town.residents().getFirst().id()),
+            participants.get(town.id())).quoted(participants.get(town.id()), List.of(bid), 1000);
+        final TradeOwnerState seller = TradeOwnerState.fresh(new CanonicalOwnerId(boot.worldId(), CanonicalOwnerId.Kind.TRADE, neighbour.id()), Set.of(neighbour.residents().getFirst().id()),
+            participants.get(neighbour.id())).quoted(participants.get(neighbour.id()), List.of(ask), 1000);
         final FrontierV3OwnedGroupTradePlanning.Participant original = person(town.residents().getFirst().id()), replacement = person(town.residents().get(1).id());
         FrontierV3OwnedGroupTradePlanning.Participant person(SubjectId id) {
             var authority = ResidentAuthorityState.vacant(new CanonicalOwnerId(boot.worldId(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, id), Map.of(transport, Set.of(ActorActivityKind.TRADE_TRANSPORT)))
                     .withInitialProfile(OwnedActorDeclaration.of(boot).get(id).profile().orElseThrow());
             return new FrontierV3OwnedGroupTradePlanning.Participant(authority,
-                    new ActorActuationFacts(boot.worldId(), id, ActorLocation.standingOn(new SurfaceAnchor(town.anchor()), ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), Optional.empty(), Optional.empty(), false), Optional.of(ResidentNutrition.nourishedAtTick(0)));
+                    new ActorActuationFacts(boot.worldId(), id, ActorLocation.standingOn(new SurfaceAnchor(town.anchor()), ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), Optional.empty(), Optional.empty(), false),
+                        Optional.of(ResidentNutrition.nourishedAtTick(0)));
         }
         FrontierV3OwnedGroupTradePlanning.Input input(List<FrontierV3OwnedGroupTradePlanning.Participant> people, ResourceStockState stock) {
-            var home = new FrontierV3OwnedGroupTradePlanning.Home(TransportOwnerState.fresh(transport, Set.of(original.authority().owner().subject(), replacement.authority().owner().subject()), Map.of()), null, stock, stores, people, Map.of(), false, FixedScalar.whole(4), IndependentFoodSupply.EMPTY);
+            var home = new FrontierV3OwnedGroupTradePlanning.Home(TransportOwnerState.fresh(transport, Set.of(original.authority().owner().subject(), replacement.authority().owner().subject()), Map.of()), null, stock, stores,
+                people, Map.of(), false, FixedScalar.whole(4), IndependentFoodSupply.EMPTY);
             return new FrontierV3OwnedGroupTradePlanning.Input(geometry, buyer, stock, stores, null, null, List.of(new FrontierV3OwnedTrade.Seller(seller, sellerStock, sources, Map.of(), List.of())), 0, List.of(home), 0, List.of());
         }
         FrontierV3OwnedGroupTradePlanning.Input priceInput(long grain,long tick) {
@@ -570,15 +574,18 @@ class FrontierV3DeferredTradeCrewTest {
             var finance=new FinanceOwnerState(new CanonicalOwnerId(boot.worldId(),CanonicalOwnerId.Kind.FINANCE,new SubjectId("world:finance")),0,EconomicLedger.bootstrap(boot),Map.of());
             var hungry=new FrontierV3OwnedGroupTradePlanning.Participant(original.authority(),original.body(),Optional.of(new ResidentNutrition(ResidentNutritionStatus.STARVING,0,0,0)));
             var bake=new SupplyPlanner.Process("bake","minecraft:bread",1,Map.of("minecraft:wheat",1),0,Map.of(),0,1,1,100,1,Map.of("worker",1000L));
-            var basis=new ProductionBatchValuation.Basis(List.of(bake),Map.of("minecraft:wheat",grain,"minecraft:bread",0L),Map.of("minecraft:wheat",2L,"minecraft:bread",100L),Map.of("worker",1000L),1000,new ProductionChainAllocation.Costing(1,Map.of()));
-            var home=new FrontierV3OwnedGroupTradePlanning.Home(TransportOwnerState.fresh(transport,Set.of(original.authority().owner().subject()),Map.of()),economy,stock,stores,List.of(hungry),Map.of(),false,FixedScalar.whole(4+tick),IndependentFoodSupply.EMPTY,Optional.empty(),grain%2==0?Optional.of(basis):Optional.empty());
+            var basis=new ProductionBatchValuation.Basis(List.of(bake),Map.of("minecraft:wheat",grain,"minecraft:bread",0L),Map.of("minecraft:wheat",2L,"minecraft:bread",100L),Map.of("worker",1000L),1000,new
+                ProductionChainAllocation.Costing(1,Map.of()));
+            var home=new FrontierV3OwnedGroupTradePlanning.Home(TransportOwnerState.fresh(transport,Set.of(original.authority().owner().subject()),Map.of()),economy,stock,stores,List.of(hungry),Map.of(),false,
+                FixedScalar.whole(4+tick),IndependentFoodSupply.EMPTY,Optional.empty(),grain%2==0?Optional.of(basis):Optional.empty());
             var expensive=seller.quoted(seller.participant(),List.of(new GoodsParticipantPolicy.Intent("minecraft:wheat",GoodsTradeOrder.Side.SELL,20,FixedScalar.whole(101))),1000+tick);
             var currentBuyer=buyer.quoted(buyer.participant(),buyer.intents(),1000+tick);
             return new FrontierV3OwnedGroupTradePlanning.Input(geometry,currentBuyer,stock,stores,finance,manufacturing,List.of(new FrontierV3OwnedTrade.Seller(expensive,sellerStock,sources,Map.of(),List.of())),tick,List.of(home),0,List.of());
         }
         FrontierV3OwnedGroupTradePlanning.Priced quote(ProcurementSelection.Departure departure) {
             var offer = new TradeMarketPricing.Offer(new SubjectId("test:quote"), town.id(), neighbour.id(), town.id(), "minecraft:wheat", 20, ask.limit(), new DeliveryCost(FixedScalar.ZERO, 100), true, 100, 0, 1000, departure);
-            return new FrontierV3OwnedGroupTradePlanning.Priced(offer, ask, bid, List.of(original.authority().owner().subject()), Optional.empty(), account, receiver, List.of(), buyer.sequence(), false, pickup, Optional.empty(), UnitNavigationProfile.VILLAGER, 100, 100, Long.MAX_VALUE, FixedScalar.whole(4),Optional.empty());
+            return new FrontierV3OwnedGroupTradePlanning.Priced(offer, ask, bid, List.of(original.authority().owner().subject()), Optional.empty(), account, receiver, List.of(), buyer.sequence(), false, pickup, Optional.empty(),
+                UnitNavigationProfile.VILLAGER, 100, 100, Long.MAX_VALUE, FixedScalar.whole(4),Optional.empty());
         }
         static Map<SubjectId, ResourceStockGenesis.Source> index(ResourceStockGenesis seed) {
             var out = new HashMap<SubjectId, ResourceStockGenesis.Source>(); for (var source : seed.sources()) out.put(source.container().id(), source); return Map.copyOf(out);

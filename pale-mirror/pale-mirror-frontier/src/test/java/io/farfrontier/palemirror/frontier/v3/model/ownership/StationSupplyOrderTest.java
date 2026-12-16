@@ -123,7 +123,8 @@ class StationSupplyOrderTest {
         var afterLastSourceTake = new FungibleResourceLedger(ledger.lots(), ledger.claims(), accountsAfterTake, ledger.bindings());
         assertEquals(StationFuelReceiving.Decision.WAIT_FOR_CAPACITY, StationFuelReceiving.decide(station, afterLastSourceTake, place, Optional.of(requirement), RULES.production(), 0),
                 "taking the last warehouse fuel does not withdraw the real producer obligation");
-        assertEquals(StationFuelReceiving.Decision.SELECT_STORAGE, StationFuelReceiving.decide(station, ledger, place, Optional.of(new StationFuelReceiving.Requirement(StationFuelReceiving.Plan.read(station), 0)), RULES.production(), 0), "withdrawn need retains ordinary fallback");
+        assertEquals(StationFuelReceiving.Decision.SELECT_STORAGE, StationFuelReceiving.decide(station, ledger, place, Optional.of(new StationFuelReceiving.Requirement(StationFuelReceiving.Plan.read(station), 0)),
+            RULES.production(), 0), "withdrawn need retains ordinary fallback");
         var emptyFuel = new HashMap<>(ledger.accounts());
         var fuelAccount = ContainerResourceAccounts.id(port.custody()); var removed = emptyFuel.remove(fuelAccount);
         var withoutOldFuel = new HashMap<>(ledger.lots()); removed.lotQuantities().keySet().forEach(withoutOldFuel::remove);

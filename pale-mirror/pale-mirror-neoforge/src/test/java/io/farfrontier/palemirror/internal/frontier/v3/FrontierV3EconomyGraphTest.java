@@ -464,7 +464,8 @@ class FrontierV3EconomyGraphTest {
             var economicPlan = stage == 4 ? imported : stage == 0 || stage == 3 || stage == 5 ? first : next;
             var living = stage == 4 ? BOOTSTRAP.settlements().getFirst().residents().stream().map(person -> HumanPopulation.initialProfile(BOOTSTRAP, person, 0)).toList() : input.living();
             var household = stage == 4 ? Optional.of(new SettlementActivityState(HOUSE, 0, living.stream().collect(java.util.stream.Collectors.toMap(
-                    ResidentProfile::id, person -> new SettlementActivityState.Person(ResidentNutrition.nourishedAtTick(30, RULES.residentLife()), ResidentStarvation.NONE, Optional.empty(), 0, Optional.empty()))), Optional.empty())) : input.household();
+                    ResidentProfile::id, person -> new SettlementActivityState.Person(ResidentNutrition.nourishedAtTick(30, RULES.residentLife()), ResidentStarvation.NONE, Optional.empty(), 0, Optional.empty()))), Optional.empty()))
+                        : input.household();
             if (stage == 4) {
                 var need = HouseholdFoodDemand.calculate(RULES, living, household.orElseThrow(), stock, 30);
                 assertTrue(need.wheatMissing() > 0); assertEquals(0, need.wheatSafety(), "reserve import does not replace an immediate food safety need");

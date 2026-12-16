@@ -191,7 +191,8 @@ final class FrontierV3OwnedCultivation {
             var demand = HouseholdFoodDemand.calculate(bootstrap.ruleset(), living, household, stock, tick);
             var input = FieldDevelopmentLand.Input.owned(geometry, current.fields(), rights, layouts, landSurveys);
             var needed = OwnedCropDemand.read(bootstrap.ruleset(), demand, production.shortfalls(), production.supply());
-            return new CultivationLandPlanning(input, current, crop, needed.getOrDefault(crop, 0L), OwnedCropDemand.consumption(bootstrap.ruleset(), demand, production.supply()).get(crop), workers, SettlementDailySchedule.from(bootstrap.ruleset().residentLife()), stores);
+            return new CultivationLandPlanning(input, current, crop, needed.getOrDefault(crop, 0L), OwnedCropDemand.consumption(bootstrap.ruleset(), demand, production.supply()).get(crop), workers,
+                SettlementDailySchedule.from(bootstrap.ruleset().residentLife()), stores);
         });
         cropCursors.put(id, cropIndex + 1);
         tasks.put(id, task); reviews.put(id, new Review(stock.revision(), household.revision(), decision, level.getGameTime() + bootstrap.ruleset().cadence().strategicReviewInterval()));

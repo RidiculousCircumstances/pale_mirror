@@ -90,8 +90,10 @@ final class FrontierV3PersistentHosts {
             var chain = CompletableFuture.completedFuture(raw.map(net.minecraft.nbt.CompoundTag::copy).orElse(null));
             for (var declaration : declarations) chain = chain.thenCompose(image -> port.restore(level, declaration, image));
             // Independent native source domains share only this before-exposure stage.
-            return chain.thenCompose(image -> !possibleField ? CompletableFuture.completedFuture(image) : host.fieldSources().thenComposeAsync(fields -> fields.restore(level, column, image, edits), FrontierV3StoredTerrainInspection.loadExecutor(level)))
-                    .thenCompose(image -> !possibleForest ? CompletableFuture.completedFuture(image) : host.forestrySources().thenComposeAsync(forest -> forest.restore(level, column, image, edits), FrontierV3StoredTerrainInspection.loadExecutor(level)))
+            return chain.thenCompose(image -> !possibleField ? CompletableFuture.completedFuture(image) : host.fieldSources().thenComposeAsync(fields -> fields.restore(level, column, image, edits),
+                FrontierV3StoredTerrainInspection.loadExecutor(level)))
+                    .thenCompose(image -> !possibleForest ? CompletableFuture.completedFuture(image) : host.forestrySources().thenComposeAsync(forest -> forest.restore(level, column, image, edits),
+                        FrontierV3StoredTerrainInspection.loadExecutor(level)))
                     .thenCompose(image -> !possibleMining ? CompletableFuture.completedFuture(image) : host.miningSources().thenComposeAsync(mines -> mines.restore(level, column, image, edits), FrontierV3StoredTerrainInspection.loadExecutor(level)))
                     .thenComposeAsync(image -> FrontierV3StoredSourcePresentation.persistBeforeExposure(raw, image,
                             saved -> level.getChunkSource().chunkMap.write(column, saved)), FrontierV3StoredTerrainInspection.loadExecutor(level));

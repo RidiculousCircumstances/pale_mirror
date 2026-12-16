@@ -1455,7 +1455,8 @@ final class FrontierV3SecurityOwners {
                 if (publication.sharedStockChanged()) for (var station : homeStations.getOrDefault(settlement, List.of())) {
                     station.actor.tell(new PersistentProductionStation.StockChanged(state)); bindings.economicClientReady(station.owner);
                 }
-                var cultivation = cultivations.get(settlement); if (cultivation != null && publication.concerns(cultivation.owner)) { cultivation.actor.tell(new PersistentCultivation.StockChanged(state)); bindings.economicClientReady(cultivation.owner); }
+                var cultivation = cultivations.get(settlement); if (cultivation != null && publication.concerns(cultivation.owner)) { cultivation.actor.tell(new PersistentCultivation.StockChanged(state));
+                    bindings.economicClientReady(cultivation.owner); }
                 var mine = extractions.get(settlement); if (mine != null && publication.concerns(mine.owner)) { mine.actor.tell(new PersistentExtraction.StockChanged(state)); bindings.economicClientReady(mine.owner); }
                 var courier = logistics.get(settlement); if (courier != null && publication.concerns(courier.owner)) { courier.actor.tell(new PersistentLogistics.StockChanged(state)); bindings.economicClientReady(courier.owner); }
                 var clinical = clinicals.get(settlement); if (clinical != null && publication.concerns(clinical.owner)) { clinical.actor.tell(new PersistentClinical.StockChanged(state)); bindings.economicClientReady(clinical.owner); }
@@ -1738,7 +1739,8 @@ final class FrontierV3SecurityOwners {
             var behaviourOwner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.RESIDENT_BEHAVIOUR, home.id());
             var personal = getContext().spawn(PersistentResidentBehaviour.create(incarnation, ResidentBehaviourState.fresh(behaviourOwner, medicalPeople.keySet()),
                     Set.copyOf(io.farfrontier.palemirror.frontier.v3.model.seating.SeatPlace.authored(bootstrap, home.id(),
-                            io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingDefinition.ZoneUse.REST)), bootstrap.ruleset().residentLife().routines(), bootstrap.ruleset().evasion(), medicalPeople, behaviourPublications), "behaviour-" + key(home.id()));
+                            io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingDefinition.ZoneUse.REST)), bootstrap.ruleset().residentLife().routines(), bootstrap.ruleset().evasion(), medicalPeople,
+                                behaviourPublications), "behaviour-" + key(home.id()));
             behaviours.put(home.id(), new BehaviourHandle(behaviourOwner, personal)); getContext().watchWith(personal, new Stopped(behaviourOwner));
             home.residents().stream().flatMap(person -> residents.get(person.id()).authorityView().stream()).forEach(view -> personal.tell(new PersistentResidentBehaviour.AuthorityChanged(view)));
             var transportOwner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.TRANSPORT, home.id());

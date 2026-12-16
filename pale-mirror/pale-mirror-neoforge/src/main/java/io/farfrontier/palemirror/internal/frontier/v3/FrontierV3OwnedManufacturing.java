@@ -159,7 +159,8 @@ final class FrontierV3OwnedManufacturing {
                 List<ResourceConsumptionCommitment> activeConsumptions, Map<SubjectId, List<SourcingMarket.Selection>> peerSelections) {
             this(cash, receivables, revisions, prices, prospective, tick, switchingSavings, labour, activeConsumptions, peerSelections, List.of());
         }
-        Market { Objects.requireNonNull(exchange); Objects.requireNonNull(publications); activeOperations = List.copyOf(activeOperations); peerSelections = Map.copyOf(peerSelections); revisions = List.copyOf(revisions); prices = List.copyOf(prices); prospective = List.copyOf(prospective); activeConsumptions = List.copyOf(activeConsumptions); }
+        Market { Objects.requireNonNull(exchange); Objects.requireNonNull(publications); activeOperations = List.copyOf(activeOperations); peerSelections = Map.copyOf(peerSelections); revisions = List.copyOf(revisions); prices =
+            List.copyOf(prices); prospective = List.copyOf(prospective); activeConsumptions = List.copyOf(activeConsumptions); }
         private Object operationBasis() { return activeOperations.stream().map(job -> List.of(job.id(), job.provisions(), job.asset(), job.consumption())).toList(); }
         Object basis() { return List.of(cash, receivables, revisions, activeConsumptions, peerSelections, exchange, operationBasis()); }
         private Publications qualified() {
@@ -1441,7 +1442,8 @@ final class FrontierV3OwnedManufacturing {
             var rules = rules();
             return rules.forestry().harvests().stream().mapToLong(profile -> result.rawShortfalls().getOrDefault(profile.outputItem(), 0L)).sum();
         }
-        private OwnedProductionDemand.Result plan(Prepared prepared, Map<String, ProductionSourceWitness> witnesses, long breadTarget, List<EquipmentDemand> needs, List<SupplyPlanner.Process> sources, Map<String, Long> expenses, SourcingMarket market,
+        private OwnedProductionDemand.Result plan(Prepared prepared, Map<String, ProductionSourceWitness> witnesses, long breadTarget, List<EquipmentDemand> needs, List<SupplyPlanner.Process> sources, Map<String, Long> expenses,
+            SourcingMarket market,
                 List<TradeMarketPricing.ProspectiveExport> exports, OptionalLong portfolioReceivables, OwnedProductionDemand.Purpose purpose, ProductionCommitments commitments,
                 OwnedProductionDemand.TimedSupply conditional, boolean comparisonFrame) {
             var rules = rules();
@@ -1500,7 +1502,8 @@ final class FrontierV3OwnedManufacturing {
             var definition = decision.definition().orElseThrow(() -> new IllegalArgumentException("execution proposal has no compiled definition"));
             var food = HouseholdFoodDemand.calculate(rules(), living, activities, stock, tick);
             var current = new OwnedProductionDemand.Input(rules(), home, stock, stores, decision.equipmentNeeds(), equipment, activities,
-                    stations, living, consumableTargets(breadTarget(food, provisions)), definition.sources(), tick, window(), definition.sourceExpenses(), planningCommitments(commitments)).withSourcePursuits(sourcePursuits).withMaterialTransits(materialTransits);
+                    stations, living, consumableTargets(breadTarget(food, provisions)), definition.sources(), tick, window(), definition.sourceExpenses(),
+                        planningCommitments(commitments)).withSourcePursuits(sourcePursuits).withMaterialTransits(materialTransits);
             var supplies = supplies();
             var sourceRemainder = forest.map(value -> TimberProductionRequests.constrain(definition.sourceRequests(), stock, value, remainingBatches))
                     .orElse(remainingBatches);

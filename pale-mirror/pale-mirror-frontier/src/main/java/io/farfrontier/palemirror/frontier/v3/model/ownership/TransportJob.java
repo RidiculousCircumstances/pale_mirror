@@ -13,7 +13,8 @@ public record TransportJob(SubjectId id, CanonicalOwnerId requester, SubjectId r
         UnitGroup group, Map<SubjectId, ResidentAuthorityChange.Acquire> admissions, Map<SubjectId, ResidentAuthorityChange.Release> releases,
         Optional<TransportAsset> asset, SurfaceAnchor home, SurfaceAnchor source, SurfaceAnchor destination,
         ExpeditionProvisioning.Plan provisions, List<ActorContainerItemOrder> supplyOrders, List<ResourceCargoPermit> cargo, Map<SubjectId, ActorItemSlot> cargoSlots,
-        Phase phase, int item, long transition, Map<Integer, ActorContainerItemOrder> provisionUpdates, Map<SubjectId, ShipmentEndpoint> receivers, Optional<TransportRest> rest, Optional<TransportPurchase> purchase, Optional<ResourceConsumptionCommitment> consumption) {
+        Phase phase, int item, long transition, Map<Integer, ActorContainerItemOrder> provisionUpdates, Map<SubjectId, ShipmentEndpoint> receivers, Optional<TransportRest> rest, Optional<TransportPurchase> purchase,
+            Optional<ResourceConsumptionCommitment> consumption) {
     public TransportJob(SubjectId id, CanonicalOwnerId requester, SubjectId requestId, TransportOrganization.Itinerary itinerary,
             UnitGroup group, Map<SubjectId, ResidentAuthorityChange.Acquire> admissions, Map<SubjectId, ResidentAuthorityChange.Release> releases,
             Optional<TransportAsset> asset, SurfaceAnchor home, SurfaceAnchor source, SurfaceAnchor destination,
@@ -211,7 +212,8 @@ public record TransportJob(SubjectId id, CanonicalOwnerId requester, SubjectId r
         if (!id.equals(proposed.id()) || !requester.equals(proposed.requester()) || !requestId.equals(proposed.requestId()) || itinerary != proposed.itinerary()
                 || !group.id().equals(proposed.group().id()) || !group.members().equals(proposed.group().members()) || !admissions.keySet().equals(proposed.admissions().keySet())
                 || !asset.equals(proposed.asset()) || !home.equals(proposed.home()) || !source.equals(proposed.source()) || !destination.equals(proposed.destination())
-                || !consumption.equals(proposed.consumption()) || !provisions.equals(proposed.provisions()) || !supplyOrders.equals(proposed.declaredSupplies()) || !cargoSlots.equals(proposed.cargoSlots()) || cargo.size() != proposed.cargo().size()) return false;
+                || !consumption.equals(proposed.consumption()) || !provisions.equals(proposed.provisions()) || !supplyOrders.equals(proposed.declaredSupplies()) || !cargoSlots.equals(proposed.cargoSlots()) || cargo.size() !=
+                    proposed.cargo().size()) return false;
         for (int index = 0; index < cargo.size(); index++) {
             var old = cargo.get(index); var next = proposed.declaredCargo().get(index);
             if (!old.actor().equals(next.actor()) || !old.carrier().controller().equals(next.carrier().controller()) || !old.withCarrier(next.carrier()).equals(next)) return false;

@@ -24,7 +24,8 @@ public final class CultivationActivityTrace {
             ActivityTrace.record(scope, job.admission().successor(), "job", ActivityTrace.Kind.STATE, job.phase().name(), "", "job", tick, state.revision(), "", facts);
             job.work().ifPresent(value -> ActivityTrace.record(scope, job.admission().successor(), "labour", ActivityTrace.Kind.SAMPLE,
                     value.progress().running() ? "RUNNING" : "WAITING", "", "work", tick, state.revision(), "",
-                    Map.of("required", value.progress().requiredMilliWork(), "completed", value.progress().completedMilliWork(), "activeUntil", value.progress().activeUntilTick(), "evaluatedAt", value.progress().evaluatedAtTick(), "rate", value.progress().ratePermille())));
+                    Map.of("required", value.progress().requiredMilliWork(), "completed", value.progress().completedMilliWork(), "activeUntil", value.progress().activeUntilTick(), "evaluatedAt", value.progress().evaluatedAtTick(),
+                        "rate", value.progress().ratePermille())));
         }
     }
     public static void decision(ActivityTrace.Scope scope, CultivationOwnerState state, CultivationWorkReview.Input input, String result, java.util.Optional<OwnerAdmissionDecision> admission, Optional<OwnerPreparationOrigin> origin) {

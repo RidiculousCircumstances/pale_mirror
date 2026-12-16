@@ -135,7 +135,8 @@ final class FrontierV3OwnedMining {
             }
             if (task.planning == null) {
                 var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(task.key);
-                environment.<PedestrianRoutePlanning.Prepared<Optional<Optional<ExtractionOwnerState.Pending>>>>prepareAssignedSlices(task.key.owner(), task.key.command(), task.cursor.preview ? ScheduledExecutionUrgency.BACKGROUND : ScheduledExecutionUrgency.ORDINARY,
+                environment.<PedestrianRoutePlanning.Prepared<Optional<Optional<ExtractionOwnerState.Pending>>>>prepareAssignedSlices(task.key.owner(), task.key.command(), task.cursor.preview ? ScheduledExecutionUrgency.BACKGROUND :
+                    ScheduledExecutionUrgency.ORDINARY,
                         () -> FrontierV3ResidentNavigation.captureStep(view, reads, () -> ImmutablePlanningScope.within(task.cursor::advance)))
                         .ifPresent(future -> { task.planning = future; task.preparation.submitted(future, "MINERAL_SOURCE_SELECTION", tick, () -> bindings.signalEconomicReady(home.owner, ready)); });
                 return;

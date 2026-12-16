@@ -105,7 +105,8 @@ class LandUseOwnerTest {
         assertThrows(IllegalArgumentException.class, () -> chosen.select(bare, bare, 100), "newer sowing invalidates the old land decision");
         var pending = progressed.propose(bare, selected, request, 100).apply(progressed);
         var planted = pending.fields().replace(pending.fields().site(field), pending.fields().cycle(field).planted(cell));
-        pending = new CultivationOwnerState(pending.owner(), pending.revision() + 1, pending.landRevision(), planted, pending.grants(), pending.pending(), pending.nextReviewTick(), pending.workSequence(), pending.jobs(), pending.surfaces(), 0, pending.produced(), pending.harvests());
+        pending = new CultivationOwnerState(pending.owner(), pending.revision() + 1, pending.landRevision(), planted, pending.grants(), pending.pending(), pending.nextReviewTick(), pending.workSequence(), pending.jobs(),
+            pending.surfaces(), 0, pending.produced(), pending.harvests());
         pending = CultivationOwnerCodec.snapshot(CultivationOwnerCodec.snapshot(pending));
         var answered = pending.landAnswered(true, land).apply(pending);
         assertEquals(planted.cycle(field).cell(cell), answered.fields().cycle(field).cell(cell));

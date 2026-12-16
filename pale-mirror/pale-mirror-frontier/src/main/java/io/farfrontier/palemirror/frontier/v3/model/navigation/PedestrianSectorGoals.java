@@ -137,6 +137,7 @@ final class PedestrianSectorGoals {
     synchronized void clear() {entries.clear();hits.reset();builds.reset();work.reset();checks.reset();memoHits.reset();checkedKeys.reset();}
     synchronized void forget(Object scope) {entries.keySet().removeIf(entry->entry.proof.stream().anyMatch(key->key.scope().equals(scope)));}
     synchronized Map<String,Long> diagnostic() {
-        return Map.of("sectorGoalFields",(long)entries.size(),"sectorGoalHits",hits.sum(),"sectorGoalBuilds",builds.sum(),"sectorGoalWork",work.sum(),"sectorValidationChecks",checks.sum(),"sectorValidationMemoHits",memoHits.sum(),"sectorValidatedKeys",checkedKeys.sum());
+        return Map.of("sectorGoalFields",(long)entries.size(),"sectorGoalHits",hits.sum(),"sectorGoalBuilds",builds.sum(),"sectorGoalWork",work.sum(),"sectorValidationChecks",checks.sum(),"sectorValidationMemoHits",memoHits.sum(),
+            "sectorValidatedKeys",checkedKeys.sum());
     }
 }

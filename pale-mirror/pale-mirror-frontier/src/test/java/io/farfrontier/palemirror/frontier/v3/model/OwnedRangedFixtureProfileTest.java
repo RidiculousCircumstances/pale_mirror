@@ -8,8 +8,8 @@ import static org.junit.jupiter.api.Assertions.*;
 class OwnedRangedFixtureProfileTest {
     @Test void nativeWorldgenSelectorAndOrdinarySimulationShareAnActuallyUsableRangedPolicy() {
         var rules = FrontierV3FixtureCatalog.ruleset("owned-ranged-guards");
-        var configured = FrontierV3FixtureCatalog.configuration("owned-ranged-guards", new WorldId("test:owned-ranged-profile"), 139);
-        assertEquals(rules, configured.initialState().bootstrap().ruleset(), "worldgen and simulation cannot select independent profiles");
+        var configured = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("test:owned-ranged-profile"), 139, rules));
+        assertEquals(rules, configured.bootstrap().ruleset(), "worldgen and simulation cannot select independent profiles");
         assertTrue(GuardEquipment.rangedTarget(rules.security().rangedGuardPercent(), 6) > 0, "a finite crossbow does not enable a disabled staffing policy");
         var item = new ExactItemStack(new SubjectId("item:profile-crossbow"), new SubjectId("settlement:1"), "minecraft:crossbow", 1,
                 new InventoryCustody.ContainerSlot(new SubjectId("container:profile-input"), 0), new ItemCondition(465, 0));

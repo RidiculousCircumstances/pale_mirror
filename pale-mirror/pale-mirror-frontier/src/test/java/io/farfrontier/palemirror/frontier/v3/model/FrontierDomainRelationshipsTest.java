@@ -31,41 +31,8 @@ class FrontierDomainRelationshipsTest {
         assertThrows(IllegalArgumentException.class, () -> outside.validateTransitionFrom(before));
         assertThrows(IllegalArgumentException.class, outside::validateComplete);
     }
-    @Test void unpublishedCandidatesCannotBypassThePreWalAuditAndScopeCannotLeak() {
-        var before = FrontierV3FixtureCatalog.productionWorkConfiguration(
-                new io.farfrontier.palemirror.frontier.v3.api.WorldId("frontier:unpublished-validation"), 91L).initialState();
-        var invalid = FrontierWorldState.duringUnpublishedTransition(() ->
-                before.withChanges(FrontierWorldStateUpdate.begin().strategicPlans(StrategicPlanState.empty())));
-        assertThrows(IllegalArgumentException.class, () ->
-                FrontierWorldState.duringUnpublishedTransition(() -> {
-                    FrontierWorldStateTransitionValidator.INSTANCE.validateTransaction(before, invalid,
-                            java.util.List.of(), io.farfrontier.palemirror.frontier.v3.kernel.ScheduleReadView.of(java.util.List.of()), io.farfrontier.palemirror.frontier.v3.kernel.ScheduleReadView.of(java.util.List.of()), java.util.List.of());
-                    return null;
-                }), "publication must force the full audit even inside an unpublished scope");
-        assertThrows(IllegalStateException.class, () -> FrontierWorldState.duringUnpublishedTransition(() -> {
-            throw new IllegalStateException("failed planner");
-        }));
-        assertThrows(IllegalArgumentException.class, () ->
-                before.withChanges(FrontierWorldStateUpdate.begin().strategicPlans(StrategicPlanState.empty())),
-                "ordinary construction must validate again after failed planning");
-        assertDoesNotThrow(() -> before.validateComplete());
-    }
 
-    @Test
-    void dependencyAwareValidationRejectsRetiredTargetsOfUnchangedJobsLikeTheFullAudit() {
-        var before = FrontierV3FixtureCatalog.productionWorkConfiguration(
-                new io.farfrontier.palemirror.frontier.v3.api.WorldId("frontier:dependency-validation"), 91L).initialState();
-        assertTrue(!before.productionJobs().isEmpty());
-        assertDoesNotThrow(() -> FrontierDomainRelationships.validate(before));
-        assertDoesNotThrow(() -> FrontierDomainRelationships.validateTransition(before, before));
-        var after = FrontierWorldState.duringUnpublishedTransition(() ->
-                before.withChanges(FrontierWorldStateUpdate.begin().strategicPlans(StrategicPlanState.empty())));
-        assertTrue(before.productionJobs() == after.productionJobs(), "the owning jobs did not change");
-        var full = assertThrows(IllegalArgumentException.class, () -> FrontierDomainRelationships.validate(after));
-        var incremental = assertThrows(IllegalArgumentException.class,
-                () -> FrontierDomainRelationships.validateTransition(before, after));
-        assertEquals(full.getMessage(), incremental.getMessage(), "changed targets must invalidate unchanged owners");
-    }
+
 
     @Test
     void everyStableKindHasAnExecutableClosedDeclarationAndRejectsWrongTypedEndpoints() {

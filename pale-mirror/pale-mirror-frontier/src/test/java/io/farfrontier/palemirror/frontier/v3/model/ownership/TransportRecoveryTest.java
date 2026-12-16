@@ -72,7 +72,8 @@ class TransportRecoveryTest {
             }
             state = step(state, input(f, stocks, inventory, Optional.empty(), Optional.empty(), Optional.empty()));
             if (state.resource().isPresent()) {
-                var request = state.resource().orElseThrow(); if (request instanceof ResourceCargoChange.Admit) break; home = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(home.apply(request))); assertSame(home, home.apply(request)); stocks.put(home.owner(), home);
+                var request = state.resource().orElseThrow(); if (request instanceof ResourceCargoChange.Admit) break; home = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(home.apply(request))); assertSame(home,
+                    home.apply(request)); stocks.put(home.owner(), home);
             }
         }
         assertEquals(TransportJob.Phase.ASSEMBLING, state.job().orElseThrow().phase());

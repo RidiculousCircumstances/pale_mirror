@@ -69,7 +69,8 @@ final class FrontierV3OwnedSupplyPlanning {
                     : FungibleResourceCustodySupport.selectAtAccount(stock().resources(), source, home, itemKind, quantity, unavailable.getOrDefault(source, Map.of()));
         }
         boolean usable(FungibleResourceCustodySupport.LotSelection selection) {
-            return consumption().isPresent() ? ResourceConsumptionPlanning.select(stock().resources(), consumption().orElseThrow().use(), selection.accountId(), itemKind, selection.quantity(), unavailable.getOrDefault(selection.accountId(), Map.of()))
+            return consumption().isPresent() ? ResourceConsumptionPlanning.select(stock().resources(), consumption().orElseThrow().use(), selection.accountId(), itemKind, selection.quantity(),
+                unavailable.getOrDefault(selection.accountId(), Map.of()))
                     .filter(selection::equals).isPresent() : FungibleResourceCustodySupport.canUseUnclaimed(stock().resources(), selection, unavailable.getOrDefault(selection.accountId(), Map.of()));
         }
     }
@@ -361,7 +362,8 @@ final class FrontierV3OwnedSupplyPlanning {
                                 + portion.quantity() <= ActorCarriedResources.MAX_STACK_ITEMS));
     }
     private static boolean sameIntent(Input a, Input b) {
-        return a.productionOutput() == b.productionOutput() && a.refillExisting() == b.refillExisting() && a.home().equals(b.home()) && a.execution().equals(b.execution()) && a.goalOrdinal() == b.goalOrdinal() && a.goalRevision() == b.goalRevision() && a.account().equals(b.account())
+        return a.productionOutput() == b.productionOutput() && a.refillExisting() == b.refillExisting() && a.home().equals(b.home()) && a.execution().equals(b.execution()) && a.goalOrdinal() == b.goalOrdinal() && a.goalRevision() ==
+            b.goalRevision() && a.account().equals(b.account())
                 && a.geometry().bootstrap() == b.geometry().bootstrap() && a.itemKind().equals(b.itemKind()) && a.body().equals(b.body())
                 && a.read().actors().getOrDefault(a.body().actorId(),List.of()).equals(b.read().actors().getOrDefault(b.body().actorId(),List.of()))
                 && a.attached().equals(b.attached()) && a.onward().equals(b.onward()) && a.loadSize() == b.loadSize() && a.minimumLoad() == b.minimumLoad() && a.excludedStations().equals(b.excludedStations());

@@ -82,12 +82,14 @@ class FrontierV3PublicationNotificationsTest {
         var template = group(boot, buyer, buyer.owner().subject()); var prior = template.proposal().admissions().values().iterator().next();
         var id = template.agreement().id();
         var acquire = new ResidentAuthorityChange.Acquire(prior.target(), new OwnerOperationId(buyer.owner(), OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
-                new ResidentAuthorityChange.Activity(ActorActivityKind.TRADE_TRANSPORT, id, ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.TRADE_TRANSPORT).interruption()), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+                new ResidentAuthorityChange.Activity(ActorActivityKind.TRADE_TRANSPORT, id, ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.TRADE_TRANSPORT).interruption()), ResidentAuthorityChange.Admission.VACANT,
+                    Optional.empty());
         var priorParcel = template.proposal().cargo().getFirst();
         var parcel = new ResourceCargoPermit(id, priorParcel.source(), priorParcel.destination(), new ResidentAuthorityState.Grant(acquire, acquire.successor()), priorParcel.sourceAccount(), priorParcel.cargoAccount(),
                 priorParcel.claim(), priorParcel.pickup(), priorParcel.receiving(), priorParcel.splitLots());
         var take = new ActorContainerItemOrder(id, acquire.target().subject(), ActorContainerItemOrder.Direction.TAKE,
-                new ActorContainerItemOrder.Portion.Fungible(parcel.sourceAccount(), parcel.pickup().custody(), parcel.cargoAccount(), new ResourceCustody.Actor(acquire.target().subject()), Optional.of(parcel.claim().id()), "minecraft:coal", parcel.claim().lotQuantities()),
+                new ActorContainerItemOrder.Portion.Fungible(parcel.sourceAccount(), parcel.pickup().custody(), parcel.cargoAccount(), new ResourceCustody.Actor(acquire.target().subject()), Optional.of(parcel.claim().id()),
+                    "minecraft:coal", parcel.claim().lotQuantities()),
                 parcel.pickup().pickupPort(), parcel.pickup().station(), new ActorItemSlot.Pocket(0), 1, 1);
         var deal = template.agreement();
         var agreement = new TradeAgreement(id, deal.buyer(), deal.buyingParty(), deal.seller(), deal.sellingParty(), deal.item(), deal.quantity(), deal.unitPrice(), deal.transportCost(), 1, 1, 10000);

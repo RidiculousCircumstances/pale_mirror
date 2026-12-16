@@ -55,6 +55,7 @@ class FrontierV3FieldCaptureContinuityTest {
     }
 
     private static CultivationOwnerState copy(CultivationOwnerState state, long revision, ResourceSiteState fields, Map<SubjectId, CultivationSurface> surfaces) {
-        return new CultivationOwnerState(state.owner(), revision, state.landRevision(), fields, state.grants(), state.pending(), state.nextReviewTick(), state.workSequence(), state.jobs(), surfaces, state.plantTick(), state.produced(), state.harvests());
+        return new CultivationOwnerState(state.owner(), revision, state.landRevision(), fields, state.grants(), state.pending(), state.nextReviewTick(), state.workSequence(), state.jobs(), surfaces, state.plantTick(),
+            state.produced(), state.harvests());
     }
 }

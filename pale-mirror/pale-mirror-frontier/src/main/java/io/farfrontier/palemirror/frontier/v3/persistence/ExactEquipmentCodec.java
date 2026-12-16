@@ -91,7 +91,8 @@ public final class ExactEquipmentCodec {
         out.writeByte(switch (change) {
             case EquipmentMaintenance.Prepared ignored -> 35; case EquipmentMaintenance.Applied ignored -> 36; case EquipmentMaintenance.Cancelled ignored -> 37;
             case ExactEquipmentChange.WorkUsed ignored -> 34; case ExactEquipmentChange.Reserve ignored -> 1; case ExactEquipmentChange.Release ignored -> 2;
-            case ExactEquipmentChange.Unattempted ignored -> 39; case ExactEquipmentChange.SourceTransfer ignored -> 38; case ExactEquipmentChange.Transfer ignored -> 3; case ExactEquipmentChange.Observed ignored -> 4; case ExactEquipmentChange.Closed ignored -> 5;
+            case ExactEquipmentChange.Unattempted ignored -> 39; case ExactEquipmentChange.SourceTransfer ignored -> 38; case ExactEquipmentChange.Transfer ignored -> 3; case ExactEquipmentChange.Observed ignored -> 4; case
+                ExactEquipmentChange.Closed ignored -> 5;
             case MeleeEquipmentUse.Prepared ignored -> 6; case MeleeEquipmentUse.Observed ignored -> 7; case MeleeEquipmentUse.Closed ignored -> 8;
             case EquipmentDeath.Prepared ignored -> 9; case EquipmentDeath.Observed ignored -> 10; case EquipmentDeath.Closed ignored -> 11;
             case RangedEquipmentUse.Prepared ignored -> 12; case RangedEquipmentUse.Observed ignored -> 13; case RangedEquipmentUse.Closed ignored -> 14;

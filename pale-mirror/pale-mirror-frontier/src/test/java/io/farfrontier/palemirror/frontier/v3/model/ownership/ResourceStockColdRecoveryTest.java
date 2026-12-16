@@ -66,7 +66,8 @@ class ResourceStockColdRecoveryTest {
         assertEquals(13,state.resources().bindingsAtAccount(ACCOUNT).stream().mapToInt(PhysicalStackBinding::quantity).sum());assertSame(state,state.apply(observed));
         state=persisted(state,new ResourceStockChange.Release(STOCK,new OwnerOperationId(HOUSEHOLD,OwnerOperationId.Kind.RESOURCE_RELEASE,2),loan()));
         var work=new ResidentAuthorityChange.Acquire(loan().activity().request().target(),new OwnerOperationId(fieldOwner,OwnerOperationId.Kind.ACTIVITY_ACQUIRE,1),0,Optional.empty(),
-                new ResidentAuthorityChange.Activity(ActorActivityKind.FIELD_HARVEST,new SubjectId("field:deposit"),ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.FIELD_HARVEST).interruption()),ResidentAuthorityChange.Admission.VACANT,Optional.empty());
+                new ResidentAuthorityChange.Activity(ActorActivityKind.FIELD_HARVEST,new SubjectId("field:deposit"),ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.FIELD_HARVEST).interruption()),
+                    ResidentAuthorityChange.Admission.VACANT,Optional.empty());
         state=persisted(state,new ResourceStockChange.Borrow(STOCK,new OwnerOperationId(fieldOwner,OwnerOperationId.Kind.RESOURCE_BORROW,1),fieldOwner,new ResidentAuthorityState.Grant(work,work.successor())));
         var returned=new ActorContainerItemOrder(work.successor().activityOwnerId(),ACTOR,ActorContainerItemOrder.Direction.PLACE,
                 new ActorContainerItemOrder.Portion.Fungible(CARRIED,new ResourceCustody.Actor(ACTOR),ACCOUNT,new ResourceCustody.Container(SOURCE),Optional.empty(),FoodCatalog.BREAD,Map.of(LOT,3)),

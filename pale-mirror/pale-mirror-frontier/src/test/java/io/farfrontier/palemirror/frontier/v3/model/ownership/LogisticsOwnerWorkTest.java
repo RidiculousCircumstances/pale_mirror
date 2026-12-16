@@ -29,7 +29,8 @@ class LogisticsOwnerWorkTest {
         var exact = new ContainerExactImage(STOCK, SOURCE, Map.of(0, new ContainerExactImage.Entry(item.owner(), item.item())));
         var capacity = new ColdContainerCapacity(owner(CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, HOME), source, ContainerCompartmentLayout.stock(27), Set.of(0));
         var use = new ContainerColdLease.Claim(source, new OwnerOperationId(item.owner(), OwnerOperationId.Kind.CONTAINER_COLD_USE, 2), ACTOR, item.item(), ActorContainerItemOrder.Direction.TAKE, 0, capacity, exact, pickup);
-        var take = new ColdEquipmentUse.Prepared(item.owner(), new OwnerOperationId(LOGISTICS, OwnerOperationId.Kind.EQUIPMENT_COLD_TRANSFER, 2), item.revision(), claim.operation(), job.grant(), atSource.body(), atSource.coldActor().orElseThrow().vacancy(), use);
+        var take = new ColdEquipmentUse.Prepared(item.owner(), new OwnerOperationId(LOGISTICS, OwnerOperationId.Kind.EQUIPMENT_COLD_TRANSFER, 2), item.revision(), claim.operation(), job.grant(), atSource.body(),
+            atSource.coldActor().orElseThrow().vacancy(), use);
         item = item.apply(take).apply(new ColdEquipmentUse.Applied(take, new ContainerColdLease(use, 1))).apply(new ColdEquipmentUse.Closed(take, true));
         var cargo = new LogisticsJob.Equipment(item.owner(), pickup, full, Optional.of(claim), Optional.empty());
         job = job.cargo(cargo, LogisticsJob.Phase.TO_DESTINATION);
@@ -81,7 +82,8 @@ class LogisticsOwnerWorkTest {
                 courier.grant().execution().generation()), at.coldActor().orElseThrow().vacancy());
         var started = at.body().apply(new ActorBodyOwnerEvent(at.body().body().owner(), new UUID(0, 1), at.body().sequence(), new ActorBodyOwnerEvent.TravelStarted(travel)), BOOT.bounds());
         var moving = new LogisticsReview.Input(at.authority(), started, at.resources(), at.economy(), Optional.empty(), Optional.empty(), Optional.empty(),
-                at.coldAction(), Optional.empty(), at.transfer(), at.rejectedStock(), at.offer(), at.rerouting(), at.equipment(), at.equipmentAction(), at.equipmentRejected(), Optional.of(route.get(1)), false, Optional.empty(), 11, LogisticsReview.Receiving.READY);
+                at.coldAction(), Optional.empty(), at.transfer(), at.rejectedStock(), at.offer(), at.rerouting(), at.equipment(), at.equipmentAction(), at.equipmentRejected(), Optional.of(route.get(1)), false, Optional.empty(), 11,
+                    LogisticsReview.Receiving.READY);
         assertEquals(state, review(state, moving), "a due route index alone is not an observed body position");
         var checkpointed = started.apply(new ActorBodyOwnerEvent(started.body().owner(), new UUID(0, 2), started.sequence(), new ActorBodyOwnerEvent.TravelCheckpointed(travel, 11, 1)), BOOT.bounds());
         var stopped = new LogisticsReview.Input(at.authority(), checkpointed, at.resources(), at.economy(), Optional.empty(), Optional.empty(),
@@ -110,11 +112,13 @@ class LogisticsOwnerWorkTest {
         var actuation = new ActorActuationId(id, courier.grant().execution());
         var witness = new ActorStationArrival(new ActorHotObservation(actuation, body.sequence()), TO);
         var current = new LogisticsReview.Input(at.authority(), body, at.resources(), at.economy(), Optional.of(actuation), Optional.of(witness), Optional.empty(),
-                at.coldAction(), Optional.empty(), at.transfer(), at.rejectedStock(), at.offer(), at.rerouting(), at.equipment(), at.equipmentAction(), at.equipmentRejected(), Optional.of(TO), at.unavailable(), Optional.empty(), at.tick(), LogisticsReview.Receiving.READY);
+                at.coldAction(), Optional.empty(), at.transfer(), at.rejectedStock(), at.offer(), at.rerouting(), at.equipment(), at.equipmentAction(), at.equipmentRejected(), Optional.of(TO), at.unavailable(), Optional.empty(),
+                    at.tick(), LogisticsReview.Receiving.READY);
         assertTrue(review(state, current).jobs().get(ACTOR).release().isPresent());
         var stale = new ActorStationArrival(new ActorHotObservation(actuation, body.sequence() + 1), TO);
         var wrong = new LogisticsReview.Input(at.authority(), body, at.resources(), at.economy(), Optional.of(actuation), Optional.of(stale), Optional.empty(),
-                at.coldAction(), Optional.empty(), at.transfer(), at.rejectedStock(), at.offer(), at.rerouting(), at.equipment(), at.equipmentAction(), at.equipmentRejected(), Optional.of(TO), at.unavailable(), Optional.empty(), at.tick(), LogisticsReview.Receiving.READY);
+                at.coldAction(), Optional.empty(), at.transfer(), at.rejectedStock(), at.offer(), at.rerouting(), at.equipment(), at.equipmentAction(), at.equipmentRejected(), Optional.of(TO), at.unavailable(), Optional.empty(),
+                    at.tick(), LogisticsReview.Receiving.READY);
         assertEquals(state, review(state, wrong));
         var access = new ResourceStockChange.Borrow(STOCK, new OwnerOperationId(LOGISTICS, OwnerOperationId.Kind.RESOURCE_BORROW, 1), LOGISTICS, courier.grant());
         var outstanding = state.changed(courier, Optional.of(access));
@@ -257,7 +261,8 @@ class LogisticsOwnerWorkTest {
     }
     private static LogisticsReview.Input withClearance(LogisticsReview.Input input, Optional<SurfaceAnchor> clearance) {
         return new LogisticsReview.Input(input.authority(), input.body(), input.resources(), input.economy(), input.actuation(), input.arrival(), input.coldActor(),
-                input.coldAction(), Optional.empty(), input.transfer(), input.rejectedStock(), input.offer(), input.rerouting(), input.equipment(), input.equipmentAction(), input.equipmentRejected(), clearance, input.unavailable(), input.materialNeed(), input.tick(), LogisticsReview.Receiving.READY);
+                input.coldAction(), Optional.empty(), input.transfer(), input.rejectedStock(), input.offer(), input.rerouting(), input.equipment(), input.equipmentAction(), input.equipmentRejected(), clearance, input.unavailable(),
+                    input.materialNeed(), input.tick(), LogisticsReview.Receiving.READY);
     }
     @Test void machineOutputTripUsesCanonicalStockWhileNativeSlotsAreCheckedAtExecution() {
         var original = job(ACTOR, LogisticsJob.Phase.ADMITTING, new SubjectId("delivery:cold-machine-output"));
@@ -452,7 +457,8 @@ class LogisticsOwnerWorkTest {
         var nextTake = new ActorContainerItemOrder(trip.take().ownerId(), OTHER, ActorContainerItemOrder.Direction.TAKE,
                 new ActorContainerItemOrder.Portion.Fungible(ContainerResourceAccounts.id(custody), custody, take.destinationAccountId(), take.destinationCustody(), Optional.empty(), take.itemKind(), Map.of(otherLot, 2)),
                 new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(otherSource), FROM, trip.take().actorSlot(), 2, 1);
-        var nextPlace = trip.place().withPortion(new ActorContainerItemOrder.Portion.Fungible(place.sourceAccountId(), place.sourceCustody(), place.destinationAccountId(), place.destinationCustody(), Optional.empty(), place.itemKind(), Map.of(otherLot, 2)));
+        var nextPlace = trip.place().withPortion(new ActorContainerItemOrder.Portion.Fungible(place.sourceAccountId(), place.sourceCustody(), place.destinationAccountId(), place.destinationCustody(), Optional.empty(),
+            place.itemKind(), Map.of(otherLot, 2)));
         second = second.cargo(new LogisticsJob.Materials(new CargoTrip(nextTake, nextPlace)), second.phase());
         var stock = stock();
         var ledger = stock.resources().issue(new ResourceLot(otherLot, HOME, "minecraft:iron_ingot", 2, "independent-current-source", List.of()),
@@ -510,7 +516,8 @@ class LogisticsOwnerWorkTest {
         var place = (ActorContainerItemOrder.Portion.Fungible) trip.place().portion();
         second = second.cargo(new LogisticsJob.Materials(new CargoTrip(
                 trip.take().withPortion(new ActorContainerItemOrder.Portion.Fungible(take.sourceAccountId(), take.sourceCustody(), take.destinationAccountId(), take.destinationCustody(), take.claimId(), take.itemKind(), selection.lotQuantities())),
-                trip.place().withPortion(new ActorContainerItemOrder.Portion.Fungible(place.sourceAccountId(), place.sourceCustody(), place.destinationAccountId(), place.destinationCustody(), place.claimId(), place.itemKind(), selection.lotQuantities())))), second.phase());
+                trip.place().withPortion(new ActorContainerItemOrder.Portion.Fungible(place.sourceAccountId(), place.sourceCustody(), place.destinationAccountId(), place.destinationCustody(), place.claimId(), place.itemKind(),
+                    selection.lotQuantities())))), second.phase());
         var spec = ((ActorContainerItemOrder.ContainerEndpoint.FungibleStation) trip.place().containerEndpoint()).spec();
         var need = new CargoDeliveryNeed(second.requester(), second.request(), new CargoDeliveryNeed.Supply(
                 new ShipmentEndpoint.ProductionPort(HOME, spec, ActorContainerItemOrder.StationPort.INPUT, TO)), new CargoDeliveryNeed.Material("minecraft:iron_ingot", 4));
@@ -872,7 +879,8 @@ class LogisticsOwnerWorkTest {
         var port = machine.custody(ActorContainerItemOrder.StationPort.INPUT);
         var refused = new ActorContainerItemOrder(job.id(), ACTOR, ActorContainerItemOrder.Direction.PLACE,
                 new ActorContainerItemOrder.Portion.Fungible(carried.sourceAccountId(), carried.sourceCustody(), ContainerResourceAccounts.id(port), port,
-                        Optional.empty(), carried.itemKind(), carried.lotQuantities()), new ActorContainerItemOrder.ContainerEndpoint.FungibleStation(machine, ActorContainerItemOrder.StationPort.INPUT), machine.workerStation(), trip.place().actorSlot(), 4, 1);
+                        Optional.empty(), carried.itemKind(), carried.lotQuantities()), new ActorContainerItemOrder.ContainerEndpoint.FungibleStation(machine, ActorContainerItemOrder.StationPort.INPUT), machine.workerStation(),
+                            trip.place().actorSlot(), 4, 1);
         job = job.cargo(new LogisticsJob.Materials(new CargoTrip(trip.take(), refused)), LogisticsJob.Phase.TO_DESTINATION);
         var state = new LogisticsOwnerState(LOGISTICS, 1, Set.of(ACTOR, OTHER), Map.of(ACTOR, job), Optional.empty(), 1);
         var atRefusedPort = input(ACTOR, authority(ACTOR, true), stock, machine.workerStation(),

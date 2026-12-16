@@ -26,7 +26,8 @@ public final class MiningActivityTrace {
                 Map.of("sources", state.sources().size(), "jobs", state.jobs().size(), "coldSources", state.sources().values().stream().filter(source -> source.surface().filter(MiningSurface::cold).isPresent()).count()));
         for (var job : state.jobs().values()) {
             var facts = new TreeMap<String, Object>(); job.goal().ifPresent(value -> facts.put("goal", value.toString()));
-            job.work().ifPresent(work -> { facts.put("source", work.site().value()); facts.put("cell", work.cell()); facts.put("targetCell", work.targetCell()); facts.put("generation", work.sourceRevision()); facts.put("block", work.extraction().definition().before().kind()); });
+            job.work().ifPresent(work -> { facts.put("source", work.site().value()); facts.put("cell", work.cell()); facts.put("targetCell", work.targetCell()); facts.put("generation", work.sourceRevision()); facts.put("block",
+                work.extraction().definition().before().kind()); });
             job.work().flatMap(MiningJob.Work::sourceUse).ifPresent(use -> { facts.put("sourceRequest", use.id().value()); facts.put("sourceProcess", use.process()); });
             ActivityTrace.record(scope, job.admission().successor(), "job", ActivityTrace.Kind.STATE, job.phase().name(), "", "job", tick, state.revision(), "", facts);
             job.work().ifPresent(work -> ActivityTrace.record(scope, job.admission().successor(), "labour", ActivityTrace.Kind.SAMPLE,
@@ -42,7 +43,8 @@ public final class MiningActivityTrace {
         facts.put("source", work.site().value()); facts.put("cell", work.cell()); facts.put("targetCell", work.targetCell()); facts.put("generation", work.sourceRevision());
         facts.put("position", work.extraction().target().toString());
         work.sourceUse().ifPresent(use -> { facts.put("sourceRequest", use.id().value()); facts.put("sourceProcess", use.process()); });
-        completion.output().ifPresent(output -> { facts.put("item", output.output().itemKind()); facts.put("quantity", output.output().quantity()); facts.put("resourceOperation", output.operation().toString()); facts.put("lot", output.part().id().toString()); });
+        completion.output().ifPresent(output -> { facts.put("item", output.output().itemKind()); facts.put("quantity", output.output().quantity()); facts.put("resourceOperation", output.operation().toString()); facts.put("lot",
+            output.part().id().toString()); });
         ActivityTrace.record(scope, job.admission().successor(), "mining-effect", ActivityTrace.Kind.EVENT,
                 completion.output().isPresent() ? "EXTRACTED" : "CLEARED", "OWNER_APPLIED", completion.effect().intent().toString(), job.changedAt(), revision,
                 io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTraceOwners.workMode(completion.effect()), facts);

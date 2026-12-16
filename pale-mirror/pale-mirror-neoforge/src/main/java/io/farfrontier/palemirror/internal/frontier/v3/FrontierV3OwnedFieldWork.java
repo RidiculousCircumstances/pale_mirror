@@ -128,7 +128,8 @@ final class FrontierV3OwnedFieldWork {
                 cropDeadlines = input.demand().deadlines();
                 people = input.people().stream().filter(value -> eligible(personReason(value), value.authority().owner(), value.authorityRevision(),
                         Map.of("generation", "" + value.authority().generation(), "bodySequence", "" + value.body().sequence(),
-                                "hot", "" + value.hot(), "coldVacancy", "" + value.cold().isPresent(), "bodyTravel", "" + value.body().travel().isPresent(), "currentActivity", value.authority().current().map(grant -> grant.execution().activityKind().name()).orElse("NONE"))))
+                                "hot", "" + value.hot(), "coldVacancy", "" + value.cold().isPresent(), "bodyTravel", "" + value.body().travel().isPresent(), "currentActivity", value.authority().current().map(grant ->
+                                    grant.execution().activityKind().name()).orElse("NONE"))))
                         .sorted(Comparator.comparing(value -> value.authority().owner().subject())).toList();
                 var ordered = new ArrayList<>(input.field().fields().declarations().keySet().stream().sorted().toList());
                 // Every admitted job advances this existing owner sequence. Rotate
@@ -1113,7 +1114,8 @@ final class FrontierV3OwnedFieldWork {
             dispatchBatch = dispatch.quantity();
             if (traceScope != null) ActivityTrace.record(traceScope, retained.admission().successor(), "field-dispatch", ActivityTrace.Kind.DECISION,
                     job.phase().name(), "CURRENT_CONSUMER_BUFFER", retained.id().value(), level.getGameTime(), state.revision(), "",
-                    Map.of("crop", cropKind.name(), "consumerBatch", consumerBatch.minimum(), "desiredBuffer", dispatch.desiredBuffer(), "committed", dispatch.committed(), "stored", dispatch.stored(), "downstream", dispatch.downstream(), "producerCargo", dispatch.producerCargo(), "dispatchBatch", dispatchBatch));
+                    Map.of("crop", cropKind.name(), "consumerBatch", consumerBatch.minimum(), "desiredBuffer", dispatch.desiredBuffer(), "committed", dispatch.committed(), "stored", dispatch.stored(), "downstream",
+                        dispatch.downstream(), "producerCargo", dispatch.producerCargo(), "dispatchBatch", dispatchBatch));
         }
         var unreachable = Optional.<ResourceFieldWorkTarget>empty();
         if (job != null && job.phase() == CultivationJob.Phase.TO_CELL && navigator != null

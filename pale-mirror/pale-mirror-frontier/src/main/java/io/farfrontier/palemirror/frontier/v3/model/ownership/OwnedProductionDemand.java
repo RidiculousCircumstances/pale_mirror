@@ -68,10 +68,12 @@ public final class OwnedProductionDemand {
             this(rules, home, stock, stores, equipmentNeeds, equipment, activities, stations, workers, consumableTargets, sources, tick, window, Map.of());
         }
         public Input {
-            Objects.requireNonNull(window); Objects.requireNonNull(commitments); sourceExpenses = Map.copyOf(sourceExpenses); sourceWitnesses = Map.copyOf(sourceWitnesses); sourcePursuits = List.copyOf(sourcePursuits); materialTransits = List.copyOf(materialTransits);
+            Objects.requireNonNull(window); Objects.requireNonNull(commitments); sourceExpenses = Map.copyOf(sourceExpenses); sourceWitnesses = Map.copyOf(sourceWitnesses); sourcePursuits = List.copyOf(sourcePursuits);
+                materialTransits = List.copyOf(materialTransits);
             stores = List.copyOf(stores); equipmentNeeds = List.copyOf(equipmentNeeds); equipment = List.copyOf(equipment);
             stations = List.copyOf(stations); workers = List.copyOf(workers); consumableTargets = Map.copyOf(consumableTargets); sources = List.copyOf(sources);
-            if (tick < 0 || sourceExpenses.values().stream().anyMatch(value -> value < 0) || !stock.owner().subject().equals(home) || !activities.owner().equals(new CanonicalOwnerId(stock.owner().world(), CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, home))
+            if (tick < 0 || sourceExpenses.values().stream().anyMatch(value -> value < 0) || !stock.owner().subject().equals(home) || !activities.owner().equals(new CanonicalOwnerId(stock.owner().world(),
+                CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, home))
                     || stations.stream().anyMatch(value -> !value.home().equals(home) || !value.owner().world().equals(stock.owner().world()))
                     || workers.stream().anyMatch(value -> !value.settlementId().equals(home)) || consumableTargets.values().stream().anyMatch(value -> value < 0))
                 throw new IllegalArgumentException("production demand has foreign or negative facts");
@@ -272,13 +274,17 @@ public final class OwnedProductionDemand {
             return projection.project(selected, Optional.of(retained), true)
                     .withPortfolio(new PortfolioAdvice(captured, projection, retained, credits, limits, essentialServices, serviceDemands, capabilityCredit, continuityCredit, earlyServices, earlyCredits));
         }
-        @Override public boolean equals(Object other) { return other instanceof PortfolioAdvice advice && problem.equals(advice.problem) && credits.equals(advice.credits) && limits.equals(advice.limits) && essentialServices.equals(advice.essentialServices) && serviceDemands.equals(advice.serviceDemands) && capabilityCredit == advice.capabilityCredit && continuityCredit == advice.continuityCredit && earlyServices.equals(advice.earlyServices) && earlyCredits.equals(advice.earlyCredits); }
+        @Override public boolean equals(Object other) { return other instanceof PortfolioAdvice advice && problem.equals(advice.problem) && credits.equals(advice.credits) && limits.equals(advice.limits) &&
+            essentialServices.equals(advice.essentialServices) && serviceDemands.equals(advice.serviceDemands) && capabilityCredit == advice.capabilityCredit && continuityCredit == advice.continuityCredit &&
+            earlyServices.equals(advice.earlyServices) && earlyCredits.equals(advice.earlyCredits); }
         @Override public int hashCode() { return Objects.hash(problem, credits, limits, essentialServices, serviceDemands, capabilityCredit, continuityCredit, earlyServices, earlyCredits); }
     }
     public record Result(List<Request> requests, Map<String, Long> rawShortfalls, Map<String, String> blocked,
             List<EquipmentStockProjection.Deficit> toolDeficits, SupplyPlanner.Plan supply, GoodsProductionPricing.Assessment valuation,
             List<ProductionChainAllocation.PlannedProcess> chain, Map<String, Long> targets,
-            Map<String, Set<String>> capacityRestoration, List<ResourceConsumptionCommitment> consumptions, List<SourcingMarket.Selection> sourcingSelections, IndependentFoodSupply independentFoodSupply, Map<String, Integer> sourceCapacity, List<EconomicExportPlanning.SourceSale> exportOrders, Optional<FoodOutlook> foodOutlook, List<ProductionWorkplace> workplaces, Set<String> pendingAssessments, List<EquipmentDemand> equipmentNeeds, Optional<Definition> definition,
+            Map<String, Set<String>> capacityRestoration, List<ResourceConsumptionCommitment> consumptions, List<SourcingMarket.Selection> sourcingSelections, IndependentFoodSupply independentFoodSupply, Map<String, Integer>
+                sourceCapacity, List<EconomicExportPlanning.SourceSale> exportOrders, Optional<FoodOutlook> foodOutlook, List<ProductionWorkplace> workplaces, Set<String> pendingAssessments, List<EquipmentDemand> equipmentNeeds,
+                Optional<Definition> definition,
             Optional<DomesticProductionCoverage> coverage, Optional<PortfolioAdvice> portfolio, Map<String, SupplyPlanner.Demand> quoteNeeds) {
         /** Nonbinding make-or-buy inquiries. Discovery never supplies execution
          * priorities, stock protection, invoices or manufacturing grants. */
@@ -342,7 +348,8 @@ public final class OwnedProductionDemand {
         public Result(List<Request> requests, Map<String, Long> rawShortfalls, Map<String, String> blocked,
             List<EquipmentStockProjection.Deficit> toolDeficits, SupplyPlanner.Plan supply, GoodsProductionPricing.Assessment valuation,
             List<ProductionChainAllocation.PlannedProcess> chain, Map<String, Long> targets,
-            Map<String, Set<String>> capacityRestoration, List<ResourceConsumptionCommitment> consumptions, List<SourcingMarket.Selection> sourcingSelections, IndependentFoodSupply independentFoodSupply, Map<String, Integer> sourceCapacity, List<EconomicExportPlanning.SourceSale> exportOrders, Optional<FoodOutlook> foodOutlook, List<ProductionWorkplace> workplaces, Set<String> pendingAssessments, List<EquipmentDemand> equipmentNeeds) {
+            Map<String, Set<String>> capacityRestoration, List<ResourceConsumptionCommitment> consumptions, List<SourcingMarket.Selection> sourcingSelections, IndependentFoodSupply independentFoodSupply, Map<String, Integer>
+                sourceCapacity, List<EconomicExportPlanning.SourceSale> exportOrders, Optional<FoodOutlook> foodOutlook, List<ProductionWorkplace> workplaces, Set<String> pendingAssessments, List<EquipmentDemand> equipmentNeeds) {
             this(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets, capacityRestoration,
                     consumptions, sourcingSelections, independentFoodSupply, sourceCapacity, exportOrders, foodOutlook,
                     workplaces, pendingAssessments, equipmentNeeds, Optional.empty());
@@ -350,7 +357,8 @@ public final class OwnedProductionDemand {
         public Result(List<Request> requests, Map<String, Long> rawShortfalls, Map<String, String> blocked,
             List<EquipmentStockProjection.Deficit> toolDeficits, SupplyPlanner.Plan supply, GoodsProductionPricing.Assessment valuation,
             List<ProductionChainAllocation.PlannedProcess> chain, Map<String, Long> targets,
-            Map<String, Set<String>> capacityRestoration, List<ResourceConsumptionCommitment> consumptions, List<SourcingMarket.Selection> sourcingSelections, IndependentFoodSupply independentFoodSupply, Map<String, Integer> sourceCapacity, List<EconomicExportPlanning.SourceSale> exportOrders, Optional<FoodOutlook> foodOutlook, List<ProductionWorkplace> workplaces, Set<String> pendingAssessments) {
+            Map<String, Set<String>> capacityRestoration, List<ResourceConsumptionCommitment> consumptions, List<SourcingMarket.Selection> sourcingSelections, IndependentFoodSupply independentFoodSupply, Map<String, Integer>
+                sourceCapacity, List<EconomicExportPlanning.SourceSale> exportOrders, Optional<FoodOutlook> foodOutlook, List<ProductionWorkplace> workplaces, Set<String> pendingAssessments) {
             this(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets, capacityRestoration,
                     consumptions, sourcingSelections, independentFoodSupply, sourceCapacity, exportOrders, foodOutlook,
                     workplaces, pendingAssessments, toolDeficits.stream().map(EquipmentStockProjection.Deficit::demand).toList());
@@ -394,10 +402,12 @@ public final class OwnedProductionDemand {
                             old.commitments(), old.transport(), Optional.of(cycle), old.sourceRequests(), old.completions(), old.observedProduction(), old.stage(), old.labourCalendar(), old.materialProgramme())), coverage, portfolio, quoteNeeds);
         }
         public Result consumptions(List<ResourceConsumptionCommitment> values) {
-            return new Result(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets, capacityRestoration, values, sourcingSelections, independentFoodSupply, sourceCapacity, exportOrders, foodOutlook, workplaces, pendingAssessments, equipmentNeeds, definition, coverage, portfolio, quoteNeeds);
+            return new Result(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets, capacityRestoration, values, sourcingSelections, independentFoodSupply, sourceCapacity, exportOrders, foodOutlook,
+                workplaces, pendingAssessments, equipmentNeeds, definition, coverage, portfolio, quoteNeeds);
         }
         public Result withSources(List<SourcingMarket.Selection> values) {
-            return new Result(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets, capacityRestoration, consumptions, values, independentFoodSupply, sourceCapacity, exportOrders, foodOutlook, workplaces, pendingAssessments, equipmentNeeds, definition, coverage, portfolio, quoteNeeds);
+            return new Result(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets, capacityRestoration, consumptions, values, independentFoodSupply, sourceCapacity, exportOrders, foodOutlook,
+                workplaces, pendingAssessments, equipmentNeeds, definition, coverage, portfolio, quoteNeeds);
         }
         public Result withPendingAssessment(String purpose) {
             var pending = new TreeSet<>(pendingAssessments); pending.add(purpose);
@@ -453,7 +463,8 @@ public final class OwnedProductionDemand {
             quoteNeeds = Map.copyOf(quoteNeeds);
             equipmentNeeds = List.copyOf(equipmentNeeds);
             workplaces = List.copyOf(workplaces); pendingAssessments = Set.copyOf(pendingAssessments);
-            Objects.requireNonNull(foodOutlook); exportOrders = List.copyOf(exportOrders); sourceCapacity = Map.copyOf(sourceCapacity); Objects.requireNonNull(independentFoodSupply); sourcingSelections = List.copyOf(sourcingSelections); consumptions = List.copyOf(consumptions);
+            Objects.requireNonNull(foodOutlook); exportOrders = List.copyOf(exportOrders); sourceCapacity = Map.copyOf(sourceCapacity); Objects.requireNonNull(independentFoodSupply); sourcingSelections =
+                List.copyOf(sourcingSelections); consumptions = List.copyOf(consumptions);
             capacityRestoration = Map.copyOf(capacityRestoration); targets = Map.copyOf(targets); Objects.requireNonNull(valuation);
             requests = List.copyOf(requests); rawShortfalls = Map.copyOf(rawShortfalls); blocked = Map.copyOf(blocked);
             toolDeficits = List.copyOf(toolDeficits); chain = List.copyOf(chain);
@@ -1252,8 +1263,10 @@ public final class OwnedProductionDemand {
         workplaces.addAll(repairWorkplaces);
         return new Execution(new Result(requests, raw, proposal.blocked(), currentDeficits, plan, proposal.valuation(), chain, roots,
                 proposal.capacityRestoration(), proposal.consumptions(), proposal.sourcingSelections(), IndependentFoodSupply.EMPTY,
-                Map.of(), proposal.definition().flatMap(Definition::exchange).isPresent() ? proposal.exportOrders() : List.of(), Optional.empty(), workplaces, pending, proposal.equipmentNeeds(), proposal.definition().map(old -> new Definition(input.sources(), input.sourceExpenses(),
-                        processes, costs, input.window(), input.commitments(), old.transport(), old.exchange(), old.sourceRequests(), currentCompletions, old.observedProduction(), ProgrammeStage.EXECUTION, labourCalendar(), old.materialProgramme()))), continuing, completionFuels, ProductionMaterialContinuation.assess(input, proposal, remainingBatches, physicalCompletions));
+                Map.of(), proposal.definition().flatMap(Definition::exchange).isPresent() ? proposal.exportOrders() : List.of(), Optional.empty(), workplaces, pending, proposal.equipmentNeeds(), proposal.definition().map(old -> new
+                    Definition(input.sources(), input.sourceExpenses(),
+                        processes, costs, input.window(), input.commitments(), old.transport(), old.exchange(), old.sourceRequests(), currentCompletions, old.observedProduction(), ProgrammeStage.EXECUTION, labourCalendar(),
+                            old.materialProgramme()))), continuing, completionFuels, ProductionMaterialContinuation.assess(input, proposal, remainingBatches, physicalCompletions));
     }
     /** Missing inputs of admitted work use the existing supply dependency path.
      * Port contents stay local; neither an output promise nor its ingredients
@@ -1656,7 +1669,8 @@ public final class OwnedProductionDemand {
                 if (plan.economy().isPresent()) publishedPlan = plan.withEconomy(plan.economy().orElseThrow().withExportOutlook(retained.orElseThrow().sales()));
             } else if (witnessed && !exports.isEmpty()) {
                 final var base = shared;
-                var outlook = optionalAssessment("EXPORT_EXTENSION", () -> EconomicExportPlanning.extendSources(base, scoped.processes(), scoped.market(sourcing).processUnitCosts(), exports, reserve, exportLimits, input.tick(), input.window().ticks(),
+                var outlook = optionalAssessment("EXPORT_EXTENSION", () -> EconomicExportPlanning.extendSources(base, scoped.processes(), scoped.market(sourcing).processUnitCosts(), exports, reserve, exportLimits, input.tick(),
+                    input.window().ticks(),
                         maximum, policy.sourcing().orElseThrow().labourValuePerTick()));
                 if (outlook.isPresent()) {
                     shared = outlook.orElseThrow().allocation(); exportOrders = outlook.orElseThrow().orders();
@@ -1753,7 +1767,8 @@ public final class OwnedProductionDemand {
                     : Optional.<ProductionMaterialProgramme>empty();
             return new Result(requests, raw, blocked, deficits, publishedPlan,
                     GoodsProductionPricing.assess(valuations, processes, plan, costs), selectedChain, executionRoots, restores, List.of(), selectedPurchases,
-                    independent, sourceCapacity, exportOrders, outlook, scoped.workplaces(shared, input.tick()), pendingAssessments, input.equipmentNeeds(), Optional.of(new Definition(input.sources(), input.sourceExpenses(), processes, costs, input.window(), input.commitments(), Optional.empty(), Optional.empty(),
+                    independent, sourceCapacity, exportOrders, outlook, scoped.workplaces(shared, input.tick()), pendingAssessments, input.equipmentNeeds(), Optional.of(new Definition(input.sources(), input.sourceExpenses(),
+                        processes, costs, input.window(), input.commitments(), Optional.empty(), Optional.empty(),
                             selectedSourceRequests, witnessed ? scoped.selectedCompletions(shared) : List.of(), observedProduction(), ProgrammeStage.FORECAST, labourCalendar(), materialProgramme)), Optional.of(coverage))
                     .withQuoteNeeds(new SupplyPlanner.Plan(discovery))
                     .withPortfolio(new PortfolioAdvice(problem, this, retainedExports, serviceCredits, serviceLimits, essential, equipmentServices, capabilityCredit, continuityCredit, earlyServices, earlyCredits));

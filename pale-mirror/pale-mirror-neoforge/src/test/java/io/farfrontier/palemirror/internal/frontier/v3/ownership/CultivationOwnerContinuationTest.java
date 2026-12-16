@@ -178,7 +178,8 @@ class CultivationOwnerContinuationTest {
         var job=f.job().transition(CultivationJob.Phase.EFFECT,Optional.empty(),Optional.of(work.finish(completion)),f.job().stock(),Optional.empty(),Optional.empty(),2);
         var state=new CultivationOwnerState(f.fields().owner(),f.fields().revision(),f.fields().landRevision(),f.fields().fields(),f.fields().grants(),f.fields().pending(),
                 f.fields().nextReviewTick(),f.fields().workSequence(),Map.of(job.actor(),job),Map.of(job.site(),new CultivationSurface(1,source.layoutRevision(),
-                    f.fields().surfaces().get(job.site()).saved(),Set.of(),Map.of(source.column(),new CultivationSurface.Column(1,CultivationSurface.Residence.NATIVE)),f.fields().surfaces().get(job.site()).savedGenerations())),0, f.fields().produced(), f.fields().harvests());
+                    f.fields().surfaces().get(job.site()).saved(),Set.of(),Map.of(source.column(),new CultivationSurface.Column(1,CultivationSurface.Residence.NATIVE)),f.fields().surfaces().get(job.site()).savedGenerations())),0,
+                        f.fields().produced(), f.fields().harvests());
         var next=new CultivationOwnerState.CellApplied(job,2).apply(state);var cycle=next.fields().cycle(job.site());
         assertEquals(ResourceFieldCycle.Crop.ABSENT,cycle.cell(work.target().cellId()).crop());
         assertEquals(ResourceFieldPhysicalSurface.Condition.of(cycle.cell(work.target().cellId())),next.surfaces().get(job.site()).saved().get(work.target().cellId()));
@@ -556,13 +557,15 @@ class CultivationOwnerContinuationTest {
         var work = new CultivationJob.CellWork(intent, cycle.target(cellId), cell, cycle.cell(cellId), ResourceFieldCycle.WorkOutcome.HARVESTED,
                 WorkProgress.pending(1, 0).resume(0, 1000, 2).pause(1),
                 Optional.of(new CultivationJob.Execution(f.grant(),effect.actor(),Optional.of(new CultivationJob.Tool(f.tool().owner(), f.claim().operation(), tool)),
-                    Optional.of(new CultivationJob.Output(loan, part, account, new ActorItemSlot.Pocket(0), extraction)), new CultivationJob.Source(site,layout.revision(),ResourceFieldPhysicalSurface.chunkOf(cell),1,CultivationJob.Source.Access.DETACHED))), Optional.empty());
+                    Optional.of(new CultivationJob.Output(loan, part, account, new ActorItemSlot.Pocket(0), extraction)), new CultivationJob.Source(site,layout.revision(),ResourceFieldPhysicalSurface.chunkOf(cell),1,
+                        CultivationJob.Source.Access.DETACHED))), Optional.empty());
         var job = new CultivationJob(f.grant().request(), site, CultivationJob.Phase.EFFECT, f.claim(),
                 new CultivationJob.ToolReturn(f.claim().source(), (InventoryCustody.ContainerSlot) f.claim().expectedItem().custody()),
                 Optional.empty(), Optional.of(work), Optional.of(new CultivationJob.Stock(loan)), Optional.empty(), support, Optional.empty(), 1);
         var grant = new SiteUseState.Grant(new SubjectId("land:field"), SiteUseState.Kind.CULTIVATION, controller.subject(), 1);
         var state = new CultivationOwnerState(controller, 1, 1, fields, Map.of(new SiteUseState.Operation(SiteUseState.Kind.CULTIVATION, site), Set.of(grant)), Optional.empty(), 0, 1, Map.of(job.actor(), job), Map.of(site,
-                new CultivationSurface(1,layout.revision(),Map.of(cellId,ResourceFieldPhysicalSurface.Condition.of(cycle.cell(cellId))),Set.of(),Map.of(ResourceFieldPhysicalSurface.chunkOf(cell),new CultivationSurface.Column(1,CultivationSurface.Residence.DETACHED)),Map.of(cellId,cycle.generation(cellId)))), 0, Map.of(), Map.of());
+                new CultivationSurface(1,layout.revision(),Map.of(cellId,ResourceFieldPhysicalSurface.Condition.of(cycle.cell(cellId))),Set.of(),Map.of(ResourceFieldPhysicalSurface.chunkOf(cell),new CultivationSurface.Column(1,
+                    CultivationSurface.Residence.DETACHED)),Map.of(cellId,cycle.generation(cellId)))), 0, Map.of(), Map.of());
         var completed = new CultivationJob.Completion(effect, Optional.of(new ExactEquipmentChange.WorkUsed(f.tool().owner(), new OwnerOperationId(controller, OwnerOperationId.Kind.EQUIPMENT_WORK_USED, 3),
                 f.claim().operation(), tool, effect)), Optional.of(new ResourceExtractionAccrued(stock.owner(), new OwnerOperationId(controller, OwnerOperationId.Kind.RESOURCE_EXTRACTION_ACCRUED, 1),
                     loan, effect, extraction.output().getFirst(), part, account, new ActorItemSlot.Pocket(0), Optional.empty())));
@@ -911,7 +914,8 @@ class CultivationOwnerContinuationTest {
         var selected = prior.transition(CultivationJob.Phase.SELECT_CELL, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), 2);
         var state = new CultivationOwnerState.JobChanged(prior.actor(), Optional.of(prior), Optional.of(selected)).apply(f.fields());
         var authority = new ResidentAuthorityState(prior.admission().target(), Optional.empty(), Map.of(state.owner(), prior.admission().operation().sequence()),
-                Map.of(state.owner(), Set.of(ActorActivityKind.FIELD_HARVEST)), prior.admission().successor().generation(), Optional.of(f.resources().grant()), List.of(), Optional.empty(), Optional.of(prior.admission()), Optional.of(supply.person()));
+                Map.of(state.owner(), Set.of(ActorActivityKind.FIELD_HARVEST)), prior.admission().successor().generation(), Optional.of(f.resources().grant()), List.of(), Optional.empty(), Optional.of(prior.admission()),
+                    Optional.of(supply.person()));
         var permittedEconomy = SettlementEconomyState.fresh(new CanonicalOwnerId(state.owner().world(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, state.owner().subject()),
                 new ResidentWorkPermissions(Map.of(ResidentWorkKind.AGRICULTURE, Set.of(prior.actor()))));
         var rules = FrontierRulesets.installed("frontier-v3-clinical-care-r35");
@@ -934,7 +938,8 @@ class CultivationOwnerContinuationTest {
         var acknowledged = applied.jobs().get(completed.actor());
         var job = acknowledged.transition(CultivationJob.Phase.SELECT_CELL, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), 3);
         var fields = applied.fields().planSowing(job.site(), Set.of(work.target().cellId()));
-        var state = new CultivationOwnerState(applied.owner(), applied.revision(), applied.landRevision(), fields, applied.grants(), applied.pending(), applied.nextReviewTick(), applied.workSequence(), Map.of(job.actor(), job), applied.surfaces(), applied.plantTick(), applied.produced(), applied.harvests());
+        var state = new CultivationOwnerState(applied.owner(), applied.revision(), applied.landRevision(), fields, applied.grants(), applied.pending(), applied.nextReviewTick(), applied.workSequence(), Map.of(job.actor(), job),
+            applied.surfaces(), applied.plantTick(), applied.produced(), applied.harvests());
         assertTrue(fields.cycle(job.site()).hasAvailableWork(), "the consumer, not exhaustion of field work, triggers this trip");
         var stock = f.stock().apply(f.completion().output().orElseThrow()); var cargo = stock.resources().accounts().get(job.cargoAccount());
         var destination = new ResourceCustody.Container(job.toolReturn().endpoint().containerId());
@@ -1091,7 +1096,8 @@ class CultivationOwnerContinuationTest {
                 WorkProgress.pending(1, 2), Optional.empty(), Optional.empty());
         var job = f.job().transition(CultivationJob.Phase.TO_CELL, Optional.empty(), Optional.of(next), Optional.empty(), Optional.empty(), Optional.empty(), 2);
         var fields = f.fields().fields().replace(f.fields().fields().site(job.site()), cycle); var surface = f.fields().surfaces().get(job.site()).changed(cycle, next.target().cellId(), false);
-        var state = new CultivationOwnerState(f.fields().owner(), 2, f.fields().landRevision(), fields, f.fields().grants(), Optional.empty(), 0, 1, Map.of(job.actor(), job), Map.of(job.site(), surface), 0, f.fields().produced(), f.fields().harvests());
+        var state = new CultivationOwnerState(f.fields().owner(), 2, f.fields().landRevision(), fields, f.fields().grants(), Optional.empty(), 0, 1, Map.of(job.actor(), job), Map.of(job.site(), surface), 0, f.fields().produced(),
+            f.fields().harvests());
         var stock = f.stock().apply(f.completion().output().orElseThrow()); var access = f.job().stock().orElseThrow().access();
         stock = stock.apply(new ResourceStockChange.Release(stock.owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.RESOURCE_RELEASE, access.operation().sequence() + 1), access));
         var authority = new ResidentAuthorityState(job.admission().target(), Optional.empty(), Map.of(state.owner(), job.admission().operation().sequence()),
@@ -1100,7 +1106,8 @@ class CultivationOwnerContinuationTest {
                 new ResidentWorkPermissions(Map.of(ResidentWorkKind.AGRICULTURE, Set.of(job.actor()))));
         var tool = f.resources().tool().apply(f.completion().tool().orElseThrow()); var rules = FrontierRulesets.installed("frontier-v3-clinical-care-r35");
         var input = new CultivationWorkReview.Input(job.actor(), Optional.of(job), authority, f.resources().body(), economy, tool, stock, Optional.empty(),
-                Optional.of(new OwnedWorkEffect.ColdResult(f.resources().body(), f.resources().vacancy())), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false,
+                Optional.of(new OwnedWorkEffect.ColdResult(f.resources().body(), f.resources().vacancy())), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                    Optional.empty(), Optional.empty(), false,
                         false, true, 64, 3, Optional.empty(), Optional.empty());
         var cleared = CultivationWorkReview.review(state, rules, input).orElseThrow().apply(state); var retained = cleared.jobs().get(job.actor());
         assertEquals(CultivationJob.Phase.SELECT_CELL, retained.phase()); assertEquals(1, stock.resources().accounts().get(job.cargoAccount()).lotQuantities().values().stream().mapToInt(Integer::intValue).sum());

@@ -418,7 +418,8 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
         decisions.forEach(value -> value.admission().ifPresent(admission -> admissions.put(value.input().actor(), admission)));
         decisions.forEach(value -> accepted.put(value.input().actor(), value.disposition() == CultivationWorkReview.Disposition.ACCEPTED));
         var changes = decisions.stream().flatMap(value -> value.change().stream()).map(value -> (CultivationOwnerState.Change) value).toList();
-        Runnable trace = () -> decisions.forEach(value -> CultivationActivityTrace.decision(traceScope, value.before(), value.input(), value.disposition().name(), value.admission(), value.input().offer().map(job -> origins.get(job.admission().successor()))));
+        Runnable trace = () -> decisions.forEach(value -> CultivationActivityTrace.decision(traceScope, value.before(), value.input(), value.disposition().name(), value.admission(), value.input().offer().map(job ->
+            origins.get(job.admission().successor()))));
         if (changes.isEmpty()) { trace.run(); resume(state); return Effect().reply(reply, new Receipt(false, state, accepted, admissions)); }
         return Effect().persist(changes).thenRun(next -> { trace.run(); publishAndResume(next); })
                 .thenReply(reply, next -> new Receipt(true, next, accepted, admissions));

@@ -268,5 +268,6 @@ final class PedestrianPlanningFairness {
         }
     }
     void remove(PedestrianRouteRequest request) { admit(request); lanes.remove(request); arrivalOrder.remove(request); }
-    void clear() { nearDepartures.clear(); oldestMovementNext.clear(); lastGrant.clear(); lastAdmission.clear(); oldestEstimateNext.clear(); lanes.clear(); arrivalOrder.clear(); waitingOrder.clear(); served.clear(); returnedWork.clear(); waiting.values().forEach(Map::clear); localWaiting.values().forEach(Map::clear); nextOrder = 0; cursor = 0; }
+    void clear() { nearDepartures.clear(); oldestMovementNext.clear(); lastGrant.clear(); lastAdmission.clear(); oldestEstimateNext.clear(); lanes.clear(); arrivalOrder.clear(); waitingOrder.clear(); served.clear();
+        returnedWork.clear(); waiting.values().forEach(Map::clear); localWaiting.values().forEach(Map::clear); nextOrder = 0; cursor = 0; }
 }

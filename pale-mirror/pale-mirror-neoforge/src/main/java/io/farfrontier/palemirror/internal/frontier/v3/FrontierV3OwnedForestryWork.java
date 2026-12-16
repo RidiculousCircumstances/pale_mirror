@@ -25,7 +25,8 @@ import org.apache.pekko.actor.typed.javadsl.AskPattern;
 final class FrontierV3OwnedForestryWork {
     private record Person(ResidentAuthorityState authority, ActorBodyOwnerState body, ActorActuationFacts facts, boolean hot, Optional<OwnedWorkEffect.ColdResult> cold) { }
     private record Tool(ExactEquipmentState state, EquipmentContainerMove.Source storage, EquipmentContainerMove.Storage returning, boolean hot, boolean cold) { }
-    private record Input(FrontierWorldState geometry, ForestryOwnerState forest, SettlementEconomyState economy, List<Person> people, List<Tool> tools, SettlementActivityState household, ResourceStockState stock, List<ContainerRecord> stores, Set<TreeContact> rejected, Set<TreeId> exhausted, long tick) { }
+    private record Input(FrontierWorldState geometry, ForestryOwnerState forest, SettlementEconomyState economy, List<Person> people, List<Tool> tools, SettlementActivityState household, ResourceStockState stock,
+        List<ContainerRecord> stores, Set<TreeContact> rejected, Set<TreeId> exhausted, long tick) { }
     private record TreeContact(TreeId tree, SurfaceAnchor station) { }
     private record TriedApproaches(SubjectId job, TreeId tree, long day, Set<SurfaceAnchor> stations) { }
     private record AlternateApproach(ForestryJob expected, RouteWork<SurfaceAnchor> preparation) { }
@@ -777,7 +778,8 @@ final class FrontierV3OwnedForestryWork {
                 });
                 home.rejected.values().removeIf(rejection -> rejection.expired(currentGeometry, reviewTick));
                 tools.sort(Comparator.comparing(tool -> tool.state().item(), TreeFelling.toolPreference(bootstrap.ruleset())));
-                home.preparation = new Preparation(new Input(environment.geometry(), state, economy.state().orElseThrow(), List.copyOf(people), List.copyOf(tools), householdState, resources.state().orElseThrow(), storageContainers, Set.copyOf(home.rejected.keySet()), Set.copyOf(home.exhausted.keySet()), level.getGameTime()));
+                home.preparation = new Preparation(new Input(environment.geometry(), state, economy.state().orElseThrow(), List.copyOf(people), List.copyOf(tools), householdState, resources.state().orElseThrow(), storageContainers,
+                    Set.copyOf(home.rejected.keySet()), Set.copyOf(home.exhausted.keySet()), level.getGameTime()));
             }
             var preparation = home.preparation;
             preparation.traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());

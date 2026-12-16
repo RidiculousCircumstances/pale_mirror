@@ -115,8 +115,12 @@ class FrontierWorldStateTest {
 
     @Test
     void dependentPhysicalLossesCommitAtomicallyOrLeaveTheWholeTopologyUntouched() {
-        FrontierWorldState baseline = FrontierV3FixtureCatalog.steppedRouteConfiguration(
-                new WorldId("frontier:atomic-dependent-loss"), 91L).initialState();
+        FrontierWorldState initial = FrontierWorldState.initial(FrontierBootstrapper.create(
+                new WorldId("frontier:atomic-dependent-loss"), 91L));
+        SubjectId home = initial.bootstrap().settlements().getFirst().id();
+        var raised = DeclaredRouteFixtures.raised(initial.bootstrap(), initial.routeTopology(), home);
+        FrontierWorldState baseline = initial.withRouteTopology(initial.routeTopology()
+                .replaceSettlementRoute(initial.bootstrap(), home, raised));
         var plan = FrontierGrayboxPlan.compile(baseline);
         GrayboxCell foundation = plan.cells().values().stream()
                 .filter(cell -> cell.semanticPart() == GrayboxSemanticPart.ROUTE_FOUNDATION)

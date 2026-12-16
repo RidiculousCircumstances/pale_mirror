@@ -9,7 +9,8 @@ import java.util.*;
 final class CpSatProductionPlanning {
     private static final int MAX_BATCH_EVENTS = 512, MAX_MATERIAL_FLOWS = 32768;
     record Outcome(long quantity, long existingStock, long requestReady, Map<String, Long> produced,
-            List<ProductionChainAllocation.PlannedProcess> planned, boolean coverageOptimal, Map<String, List<ProductionChainAllocation.Carry>> carry, Map<String, Integer> events,long monetaryCost, List<ProductionChainAllocation.Release> releases, Optional<ProductionChainAllocation.Footprint> footprint,
+            List<ProductionChainAllocation.PlannedProcess> planned, boolean coverageOptimal, Map<String, List<ProductionChainAllocation.Carry>> carry, Map<String, Integer> events,long monetaryCost,
+                List<ProductionChainAllocation.Release> releases, Optional<ProductionChainAllocation.Footprint> footprint,
             Optional<ProductionChainAllocation.Expenditure> expenditure, Optional<ProductionMaterialWitness> materialWitness) {
         static final Outcome EMPTY = new Outcome(0, 0, 0, Map.of(), List.of(), true, Map.of(), Map.of(),0, List.of(), Optional.empty(), Optional.empty(), Optional.empty());
         Outcome { produced = Map.copyOf(produced); planned = List.copyOf(planned); carry = Map.copyOf(carry); events = Map.copyOf(events); releases = List.copyOf(releases); }
@@ -19,7 +20,8 @@ final class CpSatProductionPlanning {
             String process, String localScope, boolean fuelOnly, boolean existing, boolean purchased) { }
     private record Need(String item, LinearArgument quantity, long maximum, LinearArgument date,
             String process, String scope, boolean fuel, Set<String> allowed, boolean fresh, boolean root, List<ProductionChainAllocation.Carry> carry) {
-        Need(String item, LinearArgument quantity, long maximum, LinearArgument date, String process, String scope, boolean fuel, Set<String> allowed, boolean fresh, boolean root) { this(item, quantity, maximum, date, process, scope, fuel, allowed, fresh, root, List.of()); }
+        Need(String item, LinearArgument quantity, long maximum, LinearArgument date, String process, String scope, boolean fuel, Set<String> allowed, boolean fresh, boolean root) { this(item, quantity, maximum, date, process,
+            scope, fuel, allowed, fresh, root, List.of()); }
     }
     private record Flow(Source source, Need need, IntVar quantity) { }
     private record Work(String id, SupplyPlanner.Process process, IntVar count, IntVar added, IntVar start, IntVar end,
@@ -621,7 +623,8 @@ final class CpSatProductionPlanning {
         }
         private static JointOutcome unfinished(JointOutcome value) {
             var outcome = value.outcome();
-            return new JointOutcome(new Outcome(outcome.quantity(), outcome.existingStock(), outcome.requestReady(), outcome.produced(), outcome.planned(), false, outcome.carry(), outcome.events(),outcome.monetaryCost(), outcome.releases(), outcome.footprint(), outcome.expenditure(), outcome.materialWitness()), value.quantities(), value.query());
+            return new JointOutcome(new Outcome(outcome.quantity(), outcome.existingStock(), outcome.requestReady(), outcome.produced(), outcome.planned(), false, outcome.carry(), outcome.events(),outcome.monetaryCost(),
+                outcome.releases(), outcome.footprint(), outcome.expenditure(), outcome.materialWitness()), value.quantities(), value.query());
         }
         private boolean expand() {
             int next = Math.multiplyExact(slots, 2);
@@ -966,7 +969,8 @@ final class CpSatProductionPlanning {
         /** More essential service may cost more money. At the same service
          * level the complete incumbent must still remain available. */
         private void retain(LinearArgument essential, LinearArgument score, ProductionPortfolioChoice.Evaluation incumbent) {
-            long minimum = Math.addExact(Math.multiplyExact(earlyScale, incumbent.earlyService()), Math.addExact(Math.multiplyExact(foodScale, incumbent.essentialService()), Math.addExact(Math.multiplyExact(availabilityScale, incumbent.capabilityService()), incumbent.continuityService())));
+            long minimum = Math.addExact(Math.multiplyExact(earlyScale, incumbent.earlyService()), Math.addExact(Math.multiplyExact(foodScale, incumbent.essentialService()), Math.addExact(Math.multiplyExact(availabilityScale,
+                incumbent.capabilityService()), incumbent.continuityService())));
             model.addGreaterOrEqual(essential, minimum);
             var improved = model.newBoolVar("essential-improved");
             model.addGreaterOrEqual(essential, Math.addExact(minimum, 1)).onlyEnforceIf(improved);
@@ -1127,7 +1131,8 @@ final class CpSatProductionPlanning {
                         && selected.tariff() == variable.tariff()).mapToLong(ProductionPurchaseOptions.Choice::quantity).sum();
                 model.addHint(variable.quantity(), quantity);
             }
-            return new Frame(alternative, draft, List.copyOf(roots), service.build(), useExpense.build(), LinearExpr.newBuilder().addTerm(early, earlyScale).addTerm(essential, foodScale).addTerm(capability, availabilityScale).add(continuity).build(), capability.build(), continuity.build(), score, model.newConstant(0), Map.copyOf(assignments), purchases, Map.copyOf(timely));
+            return new Frame(alternative, draft, List.copyOf(roots), service.build(), useExpense.build(), LinearExpr.newBuilder().addTerm(early, earlyScale).addTerm(essential, foodScale).addTerm(capability,
+                availabilityScale).add(continuity).build(), capability.build(), continuity.build(), score, model.newConstant(0), Map.copyOf(assignments), purchases, Map.copyOf(timely));
         }
         private Purchases purchases(CpSatProductionPlanning draft, ProductionPurchaseOptions options) {
             var variables = new ArrayList<PurchaseVariables>();

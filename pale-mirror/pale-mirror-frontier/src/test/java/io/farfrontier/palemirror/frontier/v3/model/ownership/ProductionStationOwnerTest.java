@@ -636,8 +636,10 @@ class ProductionStationOwnerTest {
         var completion = new ProductionCompletion(f.station().owner(), operation.recipeId(), operation.outputId(), Optional.empty(), Optional.of(operation.id()), 1, 1, Map.of());
         var witness = new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionMaterialWitness(invocation,
                 List.of(new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionMaterialWitness.Event(eventId, operation.recipeId().value(), Optional.of(spec.id().value()), Optional.empty(), FoodCatalog.BREAD, 2, 2, 1, 0, 1280)),
-                List.of(new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionMaterialWitness.Supply(io.farfrontier.palemirror.frontier.v3.model.supply.ProductionMaterialWitness.Origin.LOCAL_INPUT, "minecraft:wheat", 6, 0, Optional.empty(), Optional.of(spec.id().value()))),
-                List.of(new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionMaterialWitness.Requirement(io.farfrontier.palemirror.frontier.v3.model.supply.ProductionMaterialWitness.Use.INPUT, "minecraft:wheat", 6, 0, Optional.of(eventId), Optional.of(spec.id().value()))),
+                List.of(new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionMaterialWitness.Supply(io.farfrontier.palemirror.frontier.v3.model.supply.ProductionMaterialWitness.Origin.LOCAL_INPUT, "minecraft:wheat", 6,
+                    0, Optional.empty(), Optional.of(spec.id().value()))),
+                List.of(new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionMaterialWitness.Requirement(io.farfrontier.palemirror.frontier.v3.model.supply.ProductionMaterialWitness.Use.INPUT, "minecraft:wheat", 6, 0,
+                    Optional.of(eventId), Optional.of(spec.id().value()))),
                 List.of(new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionMaterialWitness.Transfer(0, 0, 6)), List.of());
         var programme = new ProductionMaterialProgramme(f.stock().owner(), 0, Optional.of(query), witness,
                 Map.of(eventId, new ProductionMaterialProgramme.Station(spec.id(), operation.recipeId().value(), Optional.empty(), Optional.of(completion))));

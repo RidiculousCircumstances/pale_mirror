@@ -89,7 +89,8 @@ public final class ResourceStockCodec {
     static ResourceStockChange change(DataInputStream in,int depth)throws IOException {
         if(depth>2)throw new IOException("resource event nesting bound");
         return switch(in.readUnsignedByte()) {
-            case 16 -> new ResourceStockOperatorWithdrawal(ResidentAuthorityCodec.owner(in),ResidentAuthorityCodec.operation(in),in.readLong(),ResourceStockSourceCodec.source(in),FungibleResourceStateCodec.readAccount(in),ShipmentStateCodec.lots(in));
+            case 16 -> new ResourceStockOperatorWithdrawal(ResidentAuthorityCodec.owner(in),ResidentAuthorityCodec.operation(in),in.readLong(),ResourceStockSourceCodec.source(in),FungibleResourceStateCodec.readAccount(in),
+                ShipmentStateCodec.lots(in));
             case 15 -> ResourceStockSourceTransferCodec.read(in);
             case 9 -> {
                 if (!(change(in, depth + 1) instanceof ResourceStockChange.Prepared request)) throw new IOException("unused interaction lost its preparation");

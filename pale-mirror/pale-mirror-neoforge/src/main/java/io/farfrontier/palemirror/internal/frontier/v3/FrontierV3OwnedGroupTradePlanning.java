@@ -268,7 +268,8 @@ final class FrontierV3OwnedGroupTradePlanning {
                         offer.requirements().consumption().map(ResourceConsumptionCommitment::use), entry.getKey().account(), offer.organizer(), entry.getKey().kind());
                 if (available < entry.getValue()) return FrontierV3OwnedManufacturing.Market.QuoteCapacity.refused("PROVISION_STOCK_SHORTFALL");
                 if (held.custody() instanceof ResourceCustody.Container container
-                        && !Optional.ofNullable(home.stock().sources().containers().get(container.containerId())).filter(ResourceStockSource::available).isPresent()) return FrontierV3OwnedManufacturing.Market.QuoteCapacity.refused("PROVISION_SOURCE_UNAVAILABLE");
+                        && !Optional.ofNullable(home.stock().sources().containers().get(container.containerId())).filter(ResourceStockSource::available).isPresent()) return
+                            FrontierV3OwnedManufacturing.Market.QuoteCapacity.refused("PROVISION_SOURCE_UNAVAILABLE");
             }
             int sharedFood = offer.organizer().equals(offer.seller()) ? food.getOrDefault(new Food(account, offer.item()), 0) : 0;
             if (!prospective) {
@@ -390,7 +391,8 @@ final class FrontierV3OwnedGroupTradePlanning {
     private static ExpeditionProvisioning.Plan forecast(Input input, Candidate choice, ProvisioningFacts facts, long outbound, long returning, int supplies) {
         var rules = input.geometry().bootstrap().ruleset(); var life = rules.residentLife(); var policy = rules.expedition();
         var food = life.foods().foods().values().stream().min(Comparator.comparing(FoodCatalog.Food::itemKind)).orElseThrow();
-        return choice.asset().isPresent() ? ExpeditionProvisioning.planWithAsset(facts.roster(), outbound, returning, 0, supplies, choice.asset().orElseThrow().stackSlots(), facts.preparing() ? 0 : sharedFood(choice, food.itemKind()), food, life, policy)
+        return choice.asset().isPresent() ? ExpeditionProvisioning.planWithAsset(facts.roster(), outbound, returning, 0, supplies, choice.asset().orElseThrow().stackSlots(), facts.preparing() ? 0 : sharedFood(choice,
+            food.itemKind()), food, life, policy)
                 : ExpeditionProvisioning.plan(facts.roster(), outbound, returning, 0, supplies, false, food, life, policy);
     }
 
@@ -1249,7 +1251,8 @@ final class FrontierV3OwnedGroupTradePlanning {
             rationQuote.ifPresent(quote->{pricedFacts.put("rationAsOfTick",quote.asOfTick());pricedFacts.put("rationValidUntilTick",quote.validUntilTick());});
             valuation=Map.copyOf(pricedFacts);
             advice = new Priced(market, choice.ask(), choice.bid(), choice.crew().stream().map(person -> person.authority().owner().subject()).toList(),
-                    choice.asset().map(TransportAsset::actorId), sourceAccount, endpoint.containerId(), supplies, input.buyer().sequence(), choice.prospective(), pickup.containerId(), market.preparation(), groupProfile(choice), outbound, returning, requiredBy, foodPrice,rationQuote).requalifyPreparation(input);
+                    choice.asset().map(TransportAsset::actorId), sourceAccount, endpoint.containerId(), supplies, input.buyer().sequence(), choice.prospective(), pickup.containerId(), market.preparation(), groupProfile(choice),
+                        outbound, returning, requiredBy, foodPrice,rationQuote).requalifyPreparation(input);
             if (!provisioned) {
                 return refuse("PROVISIONING_" + forecast.refusal());
             }
@@ -1354,7 +1357,8 @@ final class FrontierV3OwnedGroupTradePlanning {
                     .mapToInt(account -> Math.ceilDiv(account.lotQuantities().values().stream().mapToInt(Integer::intValue).sum(), 64)).sum()
                     - Math.max(0, ExpeditionSupplyPlanning.stackSlots(supplies, asset.actorId()) - Math.ceilDiv(initialForecast.sharedFoodItems(), 64))).orElse(0);
             if (choice.asset().isPresent() && assetSlots < 1) return refuse("NO_PACK_CARGO_CAPACITY");
-            forecast = choice.asset().isPresent() ? ExpeditionProvisioning.planWithAsset(finalRoster, outbound, returning, cargo.size(), facts.foodAvailable(), assetSlots, facts.preparing() ? 0 : sharedFood(choice, food.itemKind()), food, life, policy)
+            forecast = choice.asset().isPresent() ? ExpeditionProvisioning.planWithAsset(finalRoster, outbound, returning, cargo.size(), facts.foodAvailable(), assetSlots, facts.preparing() ? 0 : sharedFood(choice, food.itemKind()),
+                food, life, policy)
                     : ExpeditionProvisioning.plan(finalRoster, outbound, returning, cargo.size(), facts.foodAvailable(), false, food, life, policy);
             if (!forecast.feasible()) {
                 observeProvisioning(facts, forecast);
@@ -1484,7 +1488,9 @@ final class FrontierV3OwnedGroupTradePlanning {
             return loads;
         }
         private static boolean supported(SurfaceAnchor point, KnownPedestrianRouteKnowledge knowledge) { return knowledge.surfacesAt(point.x(), point.z()).contains(point) && knowledge.clearStation(point); }
-        void next() { rationQuote=Optional.empty(); rationChangedInputs=Set.of(); rationAsOfTick=0; rationValidUntilTick=0; rationPreparation=null; rationOwner=null; rationCostBasis="NOT_VALUED"; inquiryCapturedTick=-1; inquiryRequiredByTick=0; geographicReads = new io.farfrontier.palemirror.frontier.v3.model.BoundedValueMemo<>(4); PedestrianRoutePlanning.retireCompletedReadPhase(); candidate++; minimumFreightTicks = 0; source = 0; sourcePoint = 0; receiving = 0; receivingPoint = 0; sources = null; receivers = null; sourcePoints = null; receivingPoints = null; pickup = null; receivingContact = null; departure = null; }
+        void next() { rationQuote=Optional.empty(); rationChangedInputs=Set.of(); rationAsOfTick=0; rationValidUntilTick=0; rationPreparation=null; rationOwner=null; rationCostBasis="NOT_VALUED"; inquiryCapturedTick=-1;
+            inquiryRequiredByTick=0; geographicReads = new io.farfrontier.palemirror.frontier.v3.model.BoundedValueMemo<>(4); PedestrianRoutePlanning.retireCompletedReadPhase(); candidate++; minimumFreightTicks = 0; source = 0;
+            sourcePoint = 0; receiving = 0; receivingPoint = 0; sources = null; receivers = null; sourcePoints = null; receivingPoints = null; pickup = null; receivingContact = null; departure = null; }
         Optional<Step> empty() { return Optional.of(new Step(Optional.empty(), false)); }
     }
     private final Runnable ready;

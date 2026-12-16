@@ -291,7 +291,8 @@ public final class ForestryWorkReview {
         }
         var phase = job.phase() == ForestryJob.Phase.RELEASING ? ForestryJob.Phase.CLEARING
                 : job.work().isPresent() && work.isEmpty() ? ForestryJob.Phase.DRAIN : job.phase();
-        var next = new ForestryJob(grant.request(), phase, job.toolClaim(), job.toolReturn(), job.returnSlot(), job.toolRequest(), work, job.stock(), job.delivery(), job.returnTo(), Optional.empty(), job.movementRevision() + 1, input.tick(), job.sourceUse());
+        var next = new ForestryJob(grant.request(), phase, job.toolClaim(), job.toolReturn(), job.returnSlot(), job.toolRequest(), work, job.stock(), job.delivery(), job.returnTo(), Optional.empty(), job.movementRevision() + 1,
+            input.tick(), job.sourceUse());
         return change(input, next);
     }
     private static Optional<ForestryOwnerState.JobChanged> toolFinished(ForestryOwnerState state, FrontierRuleset rules, Input input, ForestryJob job, ActorContainerItemOrder.Direction direction, boolean applied) {

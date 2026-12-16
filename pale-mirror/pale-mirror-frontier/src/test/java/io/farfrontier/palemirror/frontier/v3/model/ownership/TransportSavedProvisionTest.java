@@ -136,7 +136,8 @@ class TransportSavedProvisionTest {
                 var household = owner(CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, HOME);
                 var authority = owner(CanonicalOwnerId.Kind.ACTOR_EXECUTION, GUIDE);
                 var admission = new ResidentAuthorityChange.Acquire(authority, new OwnerOperationId(household, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
-                        new ResidentAuthorityChange.Activity(ActorActivityKind.MEAL, new SubjectId("test:personal-meal"), ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.MEAL).interruption()), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+                        new ResidentAuthorityChange.Activity(ActorActivityKind.MEAL, new SubjectId("test:personal-meal"), ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.MEAL).interruption()),
+                            ResidentAuthorityChange.Admission.VACANT, Optional.empty());
                 var mealAccess = new ResourceStockChange.Borrow(stockOwner, new OwnerOperationId(household, OwnerOperationId.Kind.RESOURCE_BORROW, 1), household, new ResidentAuthorityState.Grant(admission, admission.successor()));
                 stock = stock.apply(mealAccess);
                 stock = stock.apply(new ResourceStockColdChange.Consume(stockOwner, new OwnerOperationId(household, OwnerOperationId.Kind.RESOURCE_CONSUME, 1), mealAccess,

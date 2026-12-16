@@ -143,7 +143,8 @@ class TradeJourneyTest {
         assertTrue(purchase.limit().compareTo(commodity.minimumSellPrice()) > 0,
                 "a real unbacked input shortage must reach the existing price policy; a zero raw-material reserve must not hide it");
         demands.put(ore, new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Demand(0, 0, 0, Long.MAX_VALUE, Set.of(), Optional.empty()));
-        var covered = new OwnedProductionDemand.Result(List.of(), Map.of(), Map.of(), List.of(), new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan(demands), new GoodsProductionPricing.Assessment(Map.of(), Map.of(), List.of()), List.of(), Map.of());
+        var covered = new OwnedProductionDemand.Result(List.of(), Map.of(), Map.of(), List.of(), new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan(demands), new GoodsProductionPricing.Assessment(Map.of(),
+            Map.of(), List.of()), List.of(), Map.of());
         assertTrue(TradeQuotePlanning.calculate(rules, f.buyer, f.destination, List.of(), f.finance, covered, 1).intents().stream()
                 .noneMatch(value -> value.itemKind().equals(ore)), "a cleared shortage cannot create another purchase");
     }

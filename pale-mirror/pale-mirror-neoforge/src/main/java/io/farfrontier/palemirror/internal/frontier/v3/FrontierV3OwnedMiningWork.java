@@ -474,7 +474,8 @@ final class FrontierV3OwnedMiningWork {
         var effect = Optional.<MiningJob.Execution>empty();
         if (job != null && job.phase() == MiningJob.Phase.WORK && job.work().orElseThrow().progress().complete()
                 && hot.isPresent() && arrival.isPresent() && grant != null)
-            effect = entity instanceof Villager nativeBody ? FrontierV3OwnedMiningEffect.prepare(level, bootstrap.ruleset(), state, job, grant, hot.orElseThrow(), item, resources.state().orElseThrow(), nativeBody, navigator, home.ready) : Optional.empty();
+            effect = entity instanceof Villager nativeBody ? FrontierV3OwnedMiningEffect.prepare(level, bootstrap.ruleset(), state, job, grant, hot.orElseThrow(), item, resources.state().orElseThrow(), nativeBody, navigator,
+                home.ready) : Optional.empty();
         if (job != null && job.phase() == MiningJob.Phase.WORK && job.work().orElseThrow().progress().complete() && coldActor.isPresent() && grant != null
                 && FrontierV3OwnedMiningEffect.supportAvailable(level, job.work().orElseThrow().extraction().target(), state.owner(), home.ready))
             effect = OwnedMiningWork.cold(bootstrap.ruleset(), state, job, grant, item, resources.state().orElseThrow(), coldActor.orElseThrow());

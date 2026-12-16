@@ -95,7 +95,8 @@ public record CultivationOwnerState(CanonicalOwnerId owner, long revision, long 
                             throw new IllegalArgumentException("COLD work lost its captured saved field before admission");
                     });
             var jobs = new HashMap<>(state.jobs()); if (next.isPresent()) jobs.put(actor, next.orElseThrow()); else jobs.remove(actor);
-            return new CultivationOwnerState(state.owner(), Math.incrementExact(state.revision()), state.landRevision(), state.fields(), state.grants(), state.pending(), state.nextReviewTick(), sequence, jobs, state.surfaces(), state.plantTick(), state.produced(), state.harvests());
+            return new CultivationOwnerState(state.owner(), Math.incrementExact(state.revision()), state.landRevision(), state.fields(), state.grants(), state.pending(), state.nextReviewTick(), sequence, jobs, state.surfaces(),
+                state.plantTick(), state.produced(), state.harvests());
         }
     }
     /** Actual native interference retires unprepared work without harvest or
