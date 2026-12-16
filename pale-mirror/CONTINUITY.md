@@ -195,3 +195,14 @@ Catalog mixes current selector metadata with old aggregate factories;not blanket
 obsolete. Actual native pilot neverappliedVera-specific factory. Ruleset r7kept.
 Adviser now reviews remaining HARVEST18+6 old methods/read-only. Reinventory AST
 running via exec session;report next status before any context loss.
+
+Interim9c83inventory: productionJava3603files/329646lines vs4470/414297baseline;
+testJava805/116794vs995/147933;fixtures81/7485vs83/7629;pilot31/2834unchanged.
+TotalJava net−115934lines/1059files. AST4105JUnit +130GameTest inclgenerator/pilot,
+4521Java/0parseerrors. inventory-9c83eefc2.md/tsv;not execution/pass counts.
+T10geometryprobe same complete test40.871s→40.227s (both11PASS);no meaningful
+speedup established,trial exactlyreverted. service-footprint-cost-probe.md.
+Harvest24 WIP currentlyremoved,1currentpocketreplacementPASS5s after initial
+lambda compile error corrected (idempotent replay contract also confirmed).
+RelatedNeoForge cultivation/selection/harvest group running session94433 with
+explicit disposable owner journal config;do not claim result before collection.

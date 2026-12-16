@@ -1,0 +1,11 @@
+scope	metric	80ddd8548	9c83eefc2	change
+production Java	files	4470	3603	-867
+production Java	lines	414297	329646	-84651
+tests Java	files	995	805	-190
+tests Java	lines	147933	116794	-31139
+testFixtures Java	files	83	81	-2
+testFixtures Java	lines	7629	7485	-144
+pilot Java	files	31	31	0
+pilot Java	lines	2834	2834	0
+JUnit annotations	unique source methods	5020	4105	-915
+all main/pilot GameTest annotations incl generator	unique source methods	337	130	-207
