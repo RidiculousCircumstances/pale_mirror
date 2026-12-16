@@ -13,8 +13,8 @@ No push/SSH/real worlds/user data/backups deletion. Main implements; only read-o
 adviser /root/eco_independent_review GPT6.1-Sol/high, reusefollowup_task.
 
 Execution [test-cleanup-20261215](docs/analysis/test-cleanup-20261215/README.md):
-5020stable baseline rows,3782PENDING;82/103fully-failing dispositions complete,
-19pending+2partial. Specialized337baseline+7new. Full main suite NOT run.
+5020stable baseline rows,3763PENDING;85/103fully-failing dispositions complete,
+18pending. Specialized337baseline+7new. Full main suite NOT run.
 T1inheritance30repeat launches removed;T7simulator/runtime/API retired
 171e6b624/52fc7c81b;first-wave21files79methodscomplete. Source changes are not
 full audit coverage/gameplay acceptance. Frozen audits remain unchanged.
@@ -55,7 +55,7 @@ Visuals unchangeda25a3787e509c5b3e33ec65ff28dc88cab33d68e6829e426fb33a28b3567211
 Delivery proofs owningbuild/test-cleanup-20261215/t5-dining-owner-*.
 Do not rerun one-off preparation/delivery scripts;no oldworld/DB/backups deleted.
 
-SourceHEADd8ca38fb5 clean:test-only continuation,current delivered game5c1f52f45.
+SourceHEAD02a18e9a9 clean:test-only continuation,current delivered game5c1f52f45.
 [current-meal-obligations.md](docs/analysis/test-cleanup-20261215/current-meal-obligations.md):
 34oldmethods/4classes+2exclusivehelpers removed AFTERcurrent resource transfers;
 13DELETE18MERGE3MOVE/REWRITE. Net2056testLOCremoved;production unchanged.
@@ -67,21 +67,30 @@ bodydeath retainsheldfood or settlespendingAPPLIED/UNUSED beforeexactrelease.
 Firstdraftcompile2wrongaccessors,then48PASS2newfixtureFAILwrongclosureproducer;
 correctedactual physical producer,no productvalidationrelaxed;failedlogsretained.
 T1870purewireREWRITE:MOVE_TO_DINING5valid,retiredRETURN3refused.
-NEXT:currentREST positive normal pauseTicks boundary,then remaining10oldSeatedLeisure
-methods plus7ResidentRoutine methods (adviser read-only mappingpending) and2old
-ResidentLifeStateCodec ownerfixtures. NeedremoveRoutineconsumerofSeatedLeisure.initial
-coherently;do not deleteSeatedLeisure helperwhileitstillhasconsumer. NewRESTtest
-must proveENTER→PAUSING/replay,exactpauseTicks-1wait,exactboundaryEXITING,
-confirmedEXIT andauthorityrelease once. No blanketoldscenario deletion.
+[current-rest-retirement.md](docs/analysis/test-cleanup-20261215/current-rest-retirement.md):
+19moreoldmethods (10SeatedLeisure+7Routine+2Codec) processed;13MERGE4DELETE2MOVE.
+CurrentLifecycle positivecase provesENTER/PAUSING/replay,pauseTicks-1wait/exact
+EXITING,confirmedEXIT/releaseonce,cooldowneligible-1denied/exacteligible admitted.
+26JUnitPASS0SKIP30s;allconsumerscompilePASS4s;Node63PASS0SKIP362ms.
+2oldtestfiles+1fixture+4JSONremoved;private2profile/provider/ruleset aliases
+retired;NorthwatchDining booleanroutinevariant removed. GuardDutyexternalhelper
+usesexistingModelEventDriver;GuardDuty oldscenarios NOT run/notgreenclaimed.
+Actual NativeResidentRoutines selectKind/authoredSeats/Kind retained. Net1952lines
+(707testJava/41fixtureJava/10profile/1194JSON). Production unchanged after5c.
+NEXT soleadviser read-only mapping36movement/bodymethods +5ServiceExitAdvice +3
+ResourceAccessClearance acrosscurrentbody/travel/group/authority/courtesy owners.
+Inspect findings;transfer concrete livegaps beforeoldharness removal. Thenremaining
+18T4classes,T5/T6/T8/T9 and fullmain/metrics;do not stopforstageapproval.
 Hungryrepairworker remainsPENDING: current HH Person forbids simultaneous
 meal/production,producer meals only at finite safe attendance boundary;mustjudge
 actual maintenance completion/yield contract,not traveller test. DiseaseTransition
-oldhealthdependency remainsPENDING. Remaining21T4classes/T5/T6/T8/T9/fullmain/
-metrics open.3782baselinePENDING. FullETAunknown untilsemanticremainingreview.
-Last substantive report07:27UTC:34oldmethods/6files/net2056LOC testcleanup;50PASS;
-82/103classescomplete;21classes and3782rowsremainopen. Nearestmilestone RESTnormalpause transfer/
-oldroutinecut~15–30min if no concreteproductdefect;fullETAunknown untilremaining
-family review andfinalmain. Delivery/normalrestart/native stopcomplete.
+oldhealthdependency remainsPENDING. Remaining18T4classes/T5/T6/T8/T9/fullmain/
+metrics open.3763baselinePENDING. FullETAunknown untilsemanticremainingreview.
+Last substantive report07:36UTC:RESTpause/cooldown transferred;19oldmethods/net1952
+lines removed;85/103class dispositionscomplete,3763rowsopen. Nearestmilestone
+movement/bodysemanticcut~20–40min ifsmallownertransfers;fullETAunknown until
+remainingfamilies andfinalmain. No full-suitegreen claim.
+
 
 ## Retained evidence
 
@@ -128,4 +137,4 @@ c3b8d3d1bde78133bdd7d05a80cd06c626f82ecaaa004df302b4157205995928 unchanged.
 DetachedpropertyfrontierV3GrayboxDisabledModsCatalog=/home/rd/proj/minecraft/config/graybox-disabled-mods.txt.
 84GiBfree/leave64GiB/rawproofcap64GiB;newtaskruntime~1.6GiB. Proofs inownignored
 build/test-cleanup-20261215. Release/server/engine skills read/applied. Exactcached
-MC1.21.1/NeoForge21.1.248sources fallbackwhenModLensunavailable. All taskJava stopped.
+MC1.21.1/NeoForge21.1.248sources fallbackwhenModLensunavailable. All taskserver/GameTest JVMs stopped;Gradle daemon may remain during active work.
