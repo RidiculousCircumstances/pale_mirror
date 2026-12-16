@@ -41,30 +41,4 @@ tasks.withType(Test).configureEach {
     maxHeapSize = '4g'
     forkEvery = 32
     useJUnitPlatform()
-    if (name != 'frontierV3AnnualAudit') {
-        useJUnitPlatform {
-            excludeTags 'annual-audit'
-        }
-    }
-}
-
-tasks.register('frontierV3AnnualAudit', Test) {
-    group = 'verification'
-    description = 'Runs the deterministic four-seed Frontier v3 annual COLD-autonomy audit.'
-    testClassesDirs = sourceSets.test.output.classesDirs
-    classpath = sourceSets.test.runtimeClasspath
-    useJUnitPlatform { includeTags 'annual-audit' }
-    include '**/FrontierV3AnnualAutonomyAuditTest.class'
-    ['seed', 'ticks', 'snapshot', 'ruleset'].each { key ->
-        def value = providers.systemProperty("pale_mirror.frontier_v3.economy.${key}").orNull
-        if (value != null) systemProperty "pale_mirror.frontier_v3.economy.${key}", value
-    }
-    def selectedSeeds = providers.systemProperty('pale_mirror.frontier_v3.annual_audit.seeds').orNull
-    if (selectedSeeds != null && !selectedSeeds.isBlank()) {
-        systemProperty 'pale_mirror.frontier_v3.annual_audit.seeds', selectedSeeds
-    }
-    testLogging {
-        events 'passed', 'failed'
-        showStandardStreams = true
-    }
 }
