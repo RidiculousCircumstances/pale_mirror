@@ -2,105 +2,30 @@
 
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
-## Assignment and outcome
+## Current user assignment and correction
 
-User16December: T1–T10 architecture/test cleanup first; gameplay development
-paused. Historical orders to implement every product gap superseded. Only cleanup
-regressions or demonstrated critical save/resource/ownership/startup/recovery
-failures justify immediate production fixes. Other gaps recorded separately.
-No push, no SSH source/config edits without explicitly approved local patch;
-no server deployment for test-only changes.
+Economy diagnostics12settlements, brief docs/analysis/economy-diagnostics-12-settlements.txt. User then explicitly corrected scope: latest current build including all completed game logic; verify installed JAR versus current source; build/deploy authorized; prefer main server bound to observatory; new natural12world allowed after preserving previous; analytics bound to new experiment; do not mix versions/worlds. Still NO mechanics/defect fixes/balance changes/resource grants/forced production/new test complex. Record buildID,sourcecommit,JARSHA,worldID and working telemetry BEFORE long experiment. No push.
 
-Source cleanup/revision pass finished. Final source **bc7eeee51**, clean private
-checkpoint. [Final report](docs/analysis/test-cleanup-20261215/final-report-20261216.md)
-and [journal](docs/analysis/test-cleanup-20261215/README.md) contain evidence and limits.
-`methods.tsv` is current source truth; maps/progress are chronological evidence,
-with superseded rows marked. **5020/5020 original decisions,0PENDING;879/879
-historical FAIL and103/103fully-failing classes classified**, not all tests passed.
-73genuinely additional JUnit methods,344specialized records (337original+7new),
-136live GameTest/pilot declarations,63fixture files and70Node test files reviewed.
-All62frozen audit input hashes unchanged; stable original path/method IDs checked.
+Report docs/analysis/economy-diagnostics-20261216/. Raw root /home/rd/proj/pale-mirror-work/economy-diagnostics-20261216/, CURRENT experiment subdir current-bc7eeee51/. Earlier cleanup complete sourcebc7eeee51/governanceeff3e93e0; previous ledger archived report/previous-continuity.md. Preserve unrelated protocol/material-flow WIP/frozen untracked audits and root.f0v-baseline. No source edits in this task.
 
-Initial HEAD02a18e9a9 had1257decisions/3763pending. All predecessor WIP in
-OwnedCourtesyGeometry/ActorColdTravel/TransportJourney preserved in d7ec21463;
-same-package KnownPedestrianRouteKnowledge import corrected;36PASS0SKIP48s.
-Checkpoints d7ec21463,b29a57414,f94eed21e,6dab285ea,553c28453,2987504c1,bc7eeee51.
-The current pass retires test/fixture adapters,53orphan shells, and aggregate
-state factories. Native fixture catalog is strict metadata/ruleset/runner-only.
-No new production behavior/schema/mechanics;41main compilation-unit ASTs identical
-under whitespace wrapping. Same tracked main file count since entry,+76formatting
-lines. Prior delivered gameplay5c1f52f45 retained; no deployment this turn.
+## Superseded old-build episode — do not combine
 
-## Actual verification
+Initial original-brief run used stopped main /home/rd/far-frontier-server, oldb5f8d5107,mainSHAf7de6b587a6799b018f9b4332fa81efbc694936b3d67fdc5291eae1cf69825f8,worldnatural-causal-handoff-seed140-20261214,namespace3b6f6706-4880-47a0-be14-44ab30f5b3d1,DBpm_main_causal_handoff_20261214. Clean-only resume tick12450 succeeded;12towns330residents. KernelGLOBALOOM killed Java2427641 at11:55:22UTC after2m20wall; not MemoryMax20Gcgroup limit. No clean owner stop/new clean marker.17fresh snapshots12472..14278,5resourceflows,0bread rows; no full day. Raw old episode files remain at raw root, never classify as current experiment.
 
-All raw evidence under implementation build/test-cleanup-20261215/;
-retained-evidence.tsv pins2153files, run-manifest.tsv separates commands.
+Previous world remains untouched at its original directory. Exact post-OOM world162.8MBtar,DB6.9MBcustomdump,oldJAR/config/access/pointer and1.14GBSQLitebackup saved under raw/preserved-pre-current/(0700;secret config0600). DB45.7MB. This is PRESERVED_CRASH_STATE_NOT_CLEAN_JOINT_CHECKPOINT, not proof of native save. Old paired archives untouched. No previous world/DB deleted or reset. Source initialRAM not separately recorded; kernel globalOOM and failed native save explicit.
 
-- Intermediate d7ec full command:3378PASS693FAIL0SKIP,36m8s,exit1.
-- Pre-closure553c full:3281PASS71FAIL0SKIP,18m15s,exit1.
-- Final main2987504c1:3282PASS21FAIL0SKIP,17m30s,exit1. Frontier2349/21;
-  NeoForge930/0;visuals1/0;runtime-libraries2/0;navigation-native NO-SOURCE.
-- Final focused bc7eeee51:14PASS0FAIL0SKIP32s,plus compilePilot and4source/
-  JavaStyle/architecture guards PASS. Two restored service invariants, existing
-  cache isolation and strategic negative,10architecture invocations.
-- Current-source projection:3211PASS-methods,19FAIL,136NOT_RUN;0SKIP/TIMEOUT/
-  INFRASTRUCTURE_ERROR methods. Historical879:32current transferred/direct PASS,
-  847NOT_RUN old declarations,0current FAIL. Source decisions remain separate.
-- Offline Node407invocations:403PASS4FAIL0SKIP8.17s. DP-008F0.2B pipeline still
-  requires retired advance/initial-hold; no suppression/restored old commands.
+## Current artifact and primary experiment
 
-One final-run attempt was manually cancelled after configuration-cache diagnostic
-listener MissingPropertyException: separate INFRASTRUCTURE_ERROR, not timeout or
-JUnit FAIL. Corrected listener/no configuration cache gave complete terminal events.
-XML and events match3303main+14focused cases in invoked modules;34cached oldDomain
-cases in archive are explicitly not fresh evidence. No incomplete started methods.
+Clean source bc7eeee511373e64224cca5d2227189e676b3f4b; tree a99646e2ab0fa6f30bc90e7878fb8ee3a11b79ca; latest completed gameplay 5c1f52f45 included. Build pm-bc7eeee51-economy-20261216, installed main SHA256 b38e7c9cd4e6e36df51c5f9c72ea86109cfde5312f82c7e1bd75cbbd0108836f. Main/Visuals packaging and four source guards PASS. No source changes, no full test-green claim. Native unchanged staged package, no Rust toolchain. Pack preflight/publish/checksum installer PASS. Runtime /home/rd/far-frontier-server, observatory service far-frontier-economy.service follows level-name and SQLite /home/rd/far-frontier-economy/data/economy.sqlite.
 
-Final focused patch restores T2174bounded turnover/query fence (review caught false
-MERGE) and T2176immutable captured clearance with current body facts; deletes
-confirmed hive-onlyT2360fixture. Full snapshot298 and current source differ only
-there;3364surviving annotated bodies identical, dependencies unchanged. Per-method
-reuse proven in final-evidence-compatibility.json. Removed old FAIL remains FAIL
-in raw/baseline records. Never describe all meaningful coverage as automatically
-identical merely because named replacement classes exist.
+PRIMARY raw current-bc7eeee51/main-observation/. New natural world economy-observation-current-seed140-20261216, namespace 0203ae44-2db0-4025-bb6e-ed3ca6dfe92a, DB pm_economy_observation_20261216. Seed140/r43,12towns330. Heap2/6GiB, MemoryHigh=MemoryMax12GiB; empty enforced whitelist/ops (originals saved) excludes player intervention. No acceleration/HOT/forced production. Bootstrap started1797424255, registered12:35:17UTC. Native stop12:37:35–38, all dimensions saved, NAVIGATION_CHECKPOINT tick6309, OPERATION_QUIESCED pending0. after-stop capture stop-1797424660-d5eeb733 PASS. Unit inactive, no running task server at ledger write. Actual peak9.7GiB; monitor host availableRAM and stop before pressure.
 
-No fresh Minecraft/GameTest/pilot/world campaign. All136specialized current methods
-freshly NOT_RUN; prior scoped proofs retain original limits. No GameTest PASS is
-inferred from AST identity or compilePilot. Rust navigation build NOT_RUN (toolchain
-unavailable in used environment),staged library unchanged. The2runtime-libraries
-checks actually load/solve OR-Tools JNI via mounted NeoForge UnionFileSystem and
-retain extraction failure causes; they do not verify a fresh Rust build.
+Superseded current-build setup world economy-twelve-current-seed140-20261216/DBpm_economy_diag_20261216_bc7/namespace7052438a-74a0-4a01-a994-00bf6ab04464 is NOT primary. Attempt1 hit severe8GiB soft memory throttling/watchdog; attempt2 hit9GiB cgroup OOM. 9GiB operational limit was our setup error, not a demonstrated game defect. Exact crash-state world/DB preserved current-bc7eeee51/bootstrap-attempt-2/preserved/, not clean checkpoint. Failed attempts and old build remain separate; no metrics merged.
 
-## Remaining limits and next authorized scope
+## Measurement and next steps
 
-15structured backlog entries DP001–015: held-target repair meal continuation,
-independent disease integration,engineering/decontamination/company/scouting gaps,
-readout verification,pipeline compatibility,current navigation progress/cost,
-authored geometry,resource/land fixture contract disagreements,reserve/export,
-natural preparation and legacy diagnostic counterfactual mode.
-All56baseline DEFERRED_PRODUCT decisions link to actual backlog IDs.19live Java
-failures remain enabled and reproduced; their original decisions KEEP plus explicit
-FAIL/backlog proof. Some are product-versus-test contract uncertainties, not proven
-gameplay defects. No demonstrated critical corruption/resource loss is dismissed
-as ordinary deferral. The main suite is not green and this is not release acceptance.
+Read-only reviewer completion_review finished. report/telemetry-method.md records: snapshot.hungry is stored status, not effective nutrition; inspect actor nutritionCurrentSatiety accrues to response worldTick, nutritionEvaluatedAtTick is stored tick. Hungry=currentSatiety<1001, starving0, day24000ticks; unknown not zero. Do not sum repeated homeMealsConsumed. Roster330 generated from actual bootstrap counts; every actor ID must validate. resident_life/settlement not ported. MEAL flow is bread material debit, not applied nutrition. Cargo export/import coverage incomplete: mark imports/losses and unexplained balance UNKNOWN. Stocks by economic owner; claimed overlaps total; carried combines actors/cargo. Per-town snapshots skew~11ticks.
 
-No more task processes or experiments active. Any follow-up should use the explicit
-backlog acceptance criteria and user's next scope; do not resume historical gameplay
-expansion automatically. [Retained previous handoff](docs/analysis/test-cleanup-20261215/handoff-before-scope-reset-20261216.md)
-holds old delivery/environment identities. Read-only scoped reviewer completed;
-no agents active. Last substantive report around10:01UTC:verification complete,
-report/canonical ledger being finalized; no new long-run ETA needed.
+Next ordinary before-start --resume-clean, same namespace/tick, actual process and installed SHA verified; baseline actor capture via main-observation/capture-cut.mjs (passive existing RCON). Freeze identity+telemetry before long run. Continuously retain namespace/session-only SQLite snapshots/flows before128MB retention; five full24000tick durations (~100min at20TPS), minimum3 if feasible; daily actor/trade/model cuts; no intervention. Resource guards disk64GiB free and hostRAM3GiB; native stop on pressure or lost progress, never kill unrelated services. Final native save/pair/exit, restore original player access, report tables/calculations/limits. No push.
 
-## Workspace and environment
-
-Pack minecraft6e03932 tracked clean;untracked.f0v-baseline preserved. Implementation
-clean; governance task journal and this ledger committed separately. Unrelated
-protocol/material-flow WIP and~100untracked frozen-audit files remain untouched and
-unstaged. No push,SSH edits,client/server starts/deployments,world/backup deletion.
-Existing PG container/database preserved; disposable test config ignored0600.
-Java22 /home/rd/.gradle/jdks/eclipse_adoptium-22-amd64-linux.2;daemon2GiB/tests4GiB,
-single worker/fork,forkEvery32. Diagnostic proof~5.2GiB/64GiBbudget,~87GiBdiskfree,
-~21GiBRAMavailable during main;swapfull but no observed OOM. No peak-memory claim.
-Codebase Memory bound correctly but stale after cleanup,7partial nonJava/0unusable;
-Serena correct checkout,JDTpartial. Deletion proofs use independent source/AST/
-consumer analysis rather than index absence. Rust/native build and fresh gameplay
-acceptance limits must remain visible in any later report.
+Skills pm-test-server-ops/release-verification read. Source tools bindings checked; CodebaseMemory stale/partial, source authoritative. Existing RCON adapter tools/frontier-v3-test-pilot/src/live-server-rcon.mjs; stop --stop-handoff skips reply fence, verify actual saves/exit. Source/root tracked clean; governance unrelated protocol/material-flow/frozen audit WIP preserved. Current docs need scoped checkpoint before long experiment. Last substantive update12:39UTC: primary bootstrap saved cleanly, baseline/resume next; full observation~100min after gate, depending actualTPS. No active reviewer.
