@@ -1,6 +1,5 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
-import io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationId;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationFacts;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder;
@@ -10,7 +9,6 @@ import net.minecraft.world.entity.Mob;
 
 import java.util.Objects;
 import java.util.Optional;
-import java.util.function.Supplier;
 
 /** Captured command authority, not a lookup that reauthorizes yesterday's command. */
 record FrontierV3ActorActuation(ActorActuationId id, Source source) {
@@ -21,16 +19,6 @@ record FrontierV3ActorActuation(ActorActuationId id, Source source) {
     FrontierV3ActorActuation {
         Objects.requireNonNull(id, "captured actuation identity");
         Objects.requireNonNull(source, "live read-only authority source");
-    }
-
-    static Source fromWorld(ActorExecutionId execution, Supplier<Optional<FrontierWorldState>> currentState) {
-        return new FrontierV3WorldActuationSource(execution, currentState);
-    }
-
-    static FrontierV3ActorActuation capture(FrontierWorldState basis, Mob body, ActorExecutionId execution,
-                                           Supplier<Optional<FrontierWorldState>> currentState) {
-        var read = new FrontierV3WorldActuationSource(execution, currentState).read(basis).orElseThrow(() -> new IllegalArgumentException("actor has no current physical facts"));
-        return capture(read, body, execution, fromWorld(execution, currentState));
     }
 
     /** Independently owned facts enter the same physical checks as every existing caller. */

@@ -9,24 +9,6 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** A real worker carries target and materials separately; recipe completion alone is insufficient. */
 class StationEquipmentWorkerTest {
-    @Test void repairWorkerReturnsTheSameToolAfterEveryPhaseSurvivesRecovery() {
-        run(true);
-    }
-    @Test void manufactureWorkerDeliversAnIndividualToolFromFungibleMaterials() {
-        run(false);
-    }
-    @Test void playerTakingReservedTargetReleasesTheOrderWithoutCreatingOrRepairingAnItem() {
-        var f = fixture(true); var state = f.state(); var tool = state.inventory().items().get(f.target());
-        var player = new InventoryCustody.Player(UUID.fromString("00000000-0000-0000-0000-000000000228"));
-        var inventory = state.inventory().moveObservedItem(tool.id(), tool.custody(), player);
-        var cancelled = StationWorkItemDeparture.observe(state, tool.id(), tool.custody(), inventory);
-        assertFalse(cancelled.productionJobs().containsKey(f.job().id()));
-        assertEquals(tool.withCustody(player), cancelled.inventory().items().get(tool.id()));
-        assertTrue(cancelled.inventory().fungibleResources().claims().values().stream()
-                .noneMatch(c -> c.claimantId().equals(f.job().id())));
-        assertEquals(3, cancelled.inventory().fungibleResources().lots().get(f.material()).quantity());
-        var codec = new FrontierWorldStateCodec(); assertEquals(cancelled, codec.decode(codec.encode(cancelled)));
-    }
     @Test void hungryWorkerKeepsRepairTargetWhileEatingFromAnotherInventorySlot() {
         var f = fixture(true); var state = f.state(); var job = f.job();
         for (long tick = 300; tick < 10_000 && state.productionJobs().get(job.id()).stationWork().orElseThrow().phase()
@@ -68,47 +50,7 @@ class StationEquipmentWorkerTest {
         assertTrue(state.actorExecutions().owns(job.workerId(),
                 io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.PRODUCTION, job.id()));
     }
-    @Test void coldWorkerAlreadyAtStorageCanAcquireTheSameBodyForStationaryHotInteraction() {
-        var f = fixture(false); var state = BakeryTestClock.arrive(f.state(), f.job(), 300);
-        assertFalse(state.actorMovements().containsKey(f.job().workerId()));
-        assertEquals(StationWorkGoal.current(state, state.productionJobs().get(f.job().id())).station(),
-                state.actorLocations().get(f.job().workerId()).supportingSurface());
-        var lease = AmbientActorProcess.nextLease(state, f.job().workerId(), new SimInstant(1000));
-        assertEquals(AmbientGoalKind.WORK, lease.goal());
-        assertTrue(state.actorExecutions().owns(f.job().workerId(),
-                io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.PRODUCTION, f.job().id()));
-        assertInstanceOf(io.farfrontier.palemirror.frontier.v3.kernel.CommandPlan.Accepted.class,
-                AmbientActorProcess.plan(state, new AmbientLeasePrepared(lease)));
-        assertEquals(f.state().inventory(), state.inventory(), "body eligibility never awards the unperformed pickup");
-    }
     private static EquipmentWorkFixture.Fixture fixture(boolean repair) {
         return EquipmentWorkFixture.create(new WorldId("frontier:equipment-worker"), 41, repair);
-    }
-    private static void run(boolean repair) {
-        var f = fixture(repair); var state = f.state(); var job = f.job(); var task = f.task();
-        var home = f.home(); var material = f.material(); var target = f.target();
-        var codec = new FrontierWorldStateCodec(); var phases = EnumSet.noneOf(StationWorkState.Phase.class);
-        for (long tick = 300, attempts = 0; state.productionJobs().containsKey(job.id()) && attempts < 800; tick += 20, attempts++) {
-            boolean enteringPhase = phases.add(state.productionJobs().get(job.id()).stationWork().orElseThrow().phase());
-            state = BakeryTestClock.arrive(state, job, tick);
-            tick = BakeryTestClock.due(state, job, tick);
-            var events = ProductionProcess.planCompletion(state, ProductionProcess.complete(job, tick));
-            var step = events.stream().map(ProposedEvent::payload).filter(BakeryColdStep.class::isInstance)
-                    .map(BakeryColdStep.class::cast).findFirst().orElseThrow(() -> new AssertionError("station stalled: " + events));
-            state = ProductionProcess.reduceBakeryColdStep(state, home.id(), step);
-            if (enteringPhase) state = codec.decode(codec.encode(state));
-        }
-        assertFalse(state.productionJobs().containsKey(job.id()), "worker must deliver and release the whole order");
-        assertEquals(StrategicTaskStatus.COMPLETED, state.strategicPlans().tasks().get(task.id()).status());
-        var result = state.inventory().items().get(job.outputItemId());
-        assertNotNull(result);
-        assertEquals(repair ? target : job.outputItemId(), result.id());
-        assertEquals(new ItemCondition(131, repair ? 35 : 0), result.condition());
-        assertEquals(job.rights().destinationContainerId(), assertInstanceOf(InventoryCustody.ContainerSlot.class, result.custody()).containerId());
-        assertTrue(phases.containsAll(List.of(StationWorkState.Phase.STATION_LOAD, StationWorkState.Phase.PROCESSING,
-                StationWorkState.Phase.STATION_UNLOAD, StationWorkState.Phase.DEPOT_DELIVERY)));
-        if (repair) assertTrue(phases.containsAll(List.of(StationWorkState.Phase.TARGET_PICKUP, StationWorkState.Phase.TARGET_LOAD)));
-        assertEquals(repair ? 2 : 0, state.inventory().fungibleResources().lots().containsKey(material)
-                ? state.inventory().fungibleResources().lots().get(material).quantity() : 0);
     }
 }

@@ -27,12 +27,19 @@ final class FrontierV3OwnedBodyStock {
             for(var account:view.actors().getOrDefault(actor,List.of())) {
                 if(account.actorPresentation().isEmpty())throw new IllegalStateException("idle carried account lacks its declared presentation");
                 var carry=new ActorCarriedResources.Presentation(actor,account.id(),account.actorPresentation().orElseThrow());
-                var stack=FrontierV3ActorCarryProjection.stack(view.state().resources(),carry);
+                var stack=stack(view.state().resources(),carry);
                 if(stack.isEmpty())throw new IllegalStateException("idle carried account has no supported native stack");
                 if(stacks.putIfAbsent(carry.slot(),stack)!=null)throw new IllegalStateException("idle carried accounts claim the same native slot");
             }
         }
         return Optional.of(Map.copyOf(stacks));
+    }
+    private static ItemStack stack(FungibleResourceLedger ledger,ActorCarriedResources.Presentation carry) {
+        var account=carry.requireAccount(ledger);
+        var kind=ledger.lots().get(account.lotQuantities().keySet().iterator().next()).itemKind();
+        var item=net.minecraft.core.registries.BuiltInRegistries.ITEM.get(net.minecraft.resources.ResourceLocation.parse(kind));
+        int count=account.lotQuantities().values().stream().mapToInt(Integer::intValue).sum();
+        return item==net.minecraft.world.item.Items.AIR || count>item.getDefaultMaxStackSize()?ItemStack.EMPTY:new ItemStack(item,count);
     }
     static boolean previousIncarnationReleased(FrontierV3SecurityOwners.Bindings addresses,SubjectId actor,Mob body) {
         var declaration=FrontierV3ActorCarrierComposition.declaredBy(body).orElse(null);

@@ -27,28 +27,33 @@ public final class FrontierV3ActorCarryGameTests {
 
     @GameTest(batch = "pm-frontier-v3-field-turns", templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 20)
     public static void commonBirthRetainsExactWornEquipmentAndRejectsForeignHand(GameTestHelper helper) {
-        var state = FrontierWorldState.initial(FrontierBootstrapper.create(
-                new io.farfrontier.palemirror.frontier.v3.api.WorldId("frontier:exact-admission"), 126L));
-        var resident = state.humanPopulation().residents().values().stream().findFirst().orElseThrow();
-        var depot = FrontierWorldState.depotId(resident.settlementId());
-        var stored = new ExactItemStack(new SubjectId("item:worn-field-tool"), resident.settlementId(),
-                "minecraft:stone_hoe", 1, new InventoryCustody.ContainerSlot(depot, state.inventory().firstFreeSlot(depot).orElseThrow()), new ItemCondition(131, 26));
-        state = state.withInventory(state.inventory().store(stored)
-                .moveObservedItem(stored.id(), stored.custody(), new InventoryCustody.Actor(resident.id())));
-        var item = state.inventory().items().get(stored.id());
+        var world = new io.farfrontier.palemirror.frontier.v3.api.WorldId("frontier:exact-admission");
+        var actor = new SubjectId("resident:exact-admission");
+        var item = new ExactItemStack(new SubjectId("item:worn-field-tool"), new SubjectId("settlement:exact-admission"),
+                "minecraft:stone_hoe", 1, new InventoryCustody.Actor(actor), new ItemCondition(131, 26));
+        var owner = new io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId(world,
+                io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId.Kind.EXACT_CUSTODY, item.id());
+        var controller = new io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId(world,
+                io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId.Kind.CULTIVATION, item.economicOwnerId());
+        var equipment = io.farfrontier.palemirror.frontier.v3.model.ownership.ExactEquipmentState.fresh(owner, item,
+                Map.of(controller, java.util.Set.of(io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.FIELD_HARVEST)));
         var body = EntityType.VILLAGER.create(helper.getLevel());
         if (body == null) throw new IllegalStateException("missing fixture body");
-        helper.assertTrue(FrontierV3ActorExactItemProjection.prepareNew(state, resident.id(), body)
+        helper.assertTrue(FrontierV3ActorExactItemProjection.prepareOwned(actor, equipment, body)
                         && FrontierV3ExactItemPresentation.exactMatch(body.getMainHandItem(), item),
                 "common private-body admission restores exact identity and condition without an ambient initializer");
-        helper.assertTrue(FrontierV3ActorExactItemProjection.prepareNew(state, resident.id(), body),
+        helper.assertTrue(FrontierV3OwnedExactAddress.read(body.getMainHandItem()).equals(owner),
+                "the private hand retains the exact independent resource owner");
+        helper.assertTrue(!FrontierV3ActorExactItemProjection.prepareOwned(new SubjectId("resident:foreign"), equipment, body),
+                "another actor cannot borrow the declared hand's custody");
+        helper.assertTrue(FrontierV3ActorExactItemProjection.prepareOwned(actor, equipment, body),
                 "a family-prepared matching exact item is accepted without replacement");
         var saved = new CompoundTag(); body.saveWithoutId(saved);
         var restored = EntityType.VILLAGER.create(helper.getLevel()); restored.load(saved);
         helper.assertTrue(FrontierV3ExactItemPresentation.exactMatch(restored.getMainHandItem(), item),
                 "native save/reload retains the same worn item");
         body.setItemSlot(EquipmentSlot.MAINHAND, Items.STICK.getDefaultInstance());
-        helper.assertTrue(!FrontierV3ActorExactItemProjection.prepareNew(state, resident.id(), body)
+        helper.assertTrue(!FrontierV3ActorExactItemProjection.prepareOwned(actor, equipment, body)
                         && body.getMainHandItem().is(Items.STICK), "foreign contents are never overwritten");
         helper.succeed();
     }
