@@ -178,7 +178,7 @@ class FrontierV3FixtureCatalogTest {
         for (int index = 0; index < profiles.size(); index++) {
             FrontierV3FixtureCatalog.Profile profile = profiles.get(index);
             assertTrue(profile.provider().length() > 0);
-            assertTrue(java.util.Set.of("production", "expedition-candidate", "quarry-graybox", "quarry-front",
+            assertTrue(java.util.Set.of("production", "expedition-candidate", "quarry-graybox",
                     "fuelled-quarry", "supply-quarry", "market-quarry", "quarry-r22", "tool-graybox", "forestry-r28", "wood-production-r29", "wood-demand-r30",
                     "simulation-baseline-r31", "simulation-terrain-r31", "textiles-r32").contains(profile.rulesetId()));
             assertTrue(profile.sourceProfile().length() > 0);
@@ -194,7 +194,6 @@ class FrontierV3FixtureCatalogTest {
                 case "tool-graybox" -> FrontierRulesets.toolGraybox();
                 case "expedition-candidate" -> FrontierRulesets.installed("frontier-v3-expedition-candidate-r2");
                 case "quarry-graybox" -> FrontierRulesets.installed("frontier-v3-quarry-graybox-r4");
-                case "quarry-front" -> FrontierRulesets.installed("frontier-v3-quarry-graybox-r7");
                 case "fuelled-quarry" -> FrontierRulesets.fuelledQuarryGraybox();
                 case "supply-quarry" -> FrontierRulesets.supplyQuarryGraybox();
                 case "market-quarry" -> FrontierRulesets.marketQuarryGraybox();

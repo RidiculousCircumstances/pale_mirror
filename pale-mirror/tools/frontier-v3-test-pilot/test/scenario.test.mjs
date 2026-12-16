@@ -247,9 +247,9 @@ test('native pilot permits only named isolated development profiles', () => {
   assert.throws(() => validateScenario({ ...scenario, server: { ...scenario.server, profile: 'arbitrary-fixture' } }), /profile/);
 });
 
-test('retired hive-supply profiles and operation actions are rejected', () => {
+test('retired development profiles and operation actions are rejected', () => {
   for (const profile of ['uncontested-supply', 'autonomous-supply-interception', 'hot-scene-strike',
-    'scene-return', 'hot-scout-sighting', 'hot-scout-intercept', 'operation-assembly']) {
+    'scene-return', 'hot-scout-sighting', 'hot-scout-intercept', 'operation-assembly', 'quarry-front-vera']) {
     assert.throws(() => validateScenario({ ...scenario, server: { ...scenario.server, profile } }), /profile/);
   }
   for (const type of ['visit_operation', 'look_operation']) {
