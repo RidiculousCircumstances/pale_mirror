@@ -104,7 +104,13 @@ final class FrontierV3ResidentWorldContent {
     /** Derived spatial data only. Keep real source rights consistent with the
      * represented declarations, without importing household jobs or authority. */
     Set<BlockPosition> unprojectedMiningSupports(ExtractionOwnerState state) {
-        return MiningSurface.unprojectedSupports(miningSources.getOrDefault(state.owner().subject(), Map.of()), state.sources());
+        var projected = miningSources.getOrDefault(state.owner().subject(), Map.of());
+        var result = new HashSet<BlockPosition>();
+        for (var source : state.sources().values()) {
+            var prior = Optional.ofNullable(projected.get(source.deposit().site().id())).map(ExtractionOwnerState.Source::deposit);
+            result.addAll(MiningSurface.unprojectedSupports(prior, source.deposit()));
+        }
+        return Set.copyOf(result);
     }
     void projectMining(FrontierV3SecurityOwners.Bindings bindings, FrontierV3ResidentEnvironment environment) {
         var land = bindings.land().flatMap(FrontierV3SecurityOwners.LandHandle::state).orElse(null); if (land == null) return;

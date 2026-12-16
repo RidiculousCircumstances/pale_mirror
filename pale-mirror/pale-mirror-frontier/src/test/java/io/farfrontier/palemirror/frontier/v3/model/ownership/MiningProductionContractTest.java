@@ -104,9 +104,10 @@ class MiningProductionContractTest {
         var recovered = io.farfrontier.palemirror.frontier.v3.persistence.ExtractionOwnerCodec.snapshot(
                 io.farfrontier.palemirror.frontier.v3.persistence.ExtractionOwnerCodec.snapshot(depleted));
         assertTrue(recovered.jobs().isEmpty(), "the barrier cannot depend on a completed job remaining after recovery");
-        assertEquals(Set.of(cell.source()), MiningSurface.unprojectedSupports(before.sources(), recovered.sources()));
-        assertTrue(MiningSurface.unprojectedSupports(recovered.sources(), recovered.sources()).isEmpty());
-        assertFalse(MiningSurface.unprojectedSupports(before.sources(), recovered.sources()).contains(cell.workstation().support()),
+        var recoveredDeposit = recovered.sources().get(source.deposit().site().id()).deposit();
+        assertEquals(Set.of(cell.source()), MiningSurface.unprojectedSupports(Optional.of(source.deposit()), recoveredDeposit));
+        assertTrue(MiningSurface.unprojectedSupports(Optional.of(recoveredDeposit), recoveredDeposit).isEmpty());
+        assertFalse(MiningSurface.unprojectedSupports(Optional.of(source.deposit()), recoveredDeposit).contains(cell.workstation().support()),
                 "a changed source cannot withdraw an independent neighboring station");
     }
     @Test void multiItemOreCountsProductiveCutsSeparatelyFromItemsAndSurvivesStockSnapshot() {
