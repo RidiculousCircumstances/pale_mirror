@@ -103,6 +103,9 @@ final class FrontierV3ResidentWorldContent {
     }
     /** Derived spatial data only. Keep real source rights consistent with the
      * represented declarations, without importing household jobs or authority. */
+    Set<BlockPosition> unprojectedMiningSupports(ExtractionOwnerState state) {
+        return MiningSurface.unprojectedSupports(miningSources.getOrDefault(state.owner().subject(), Map.of()), state.sources());
+    }
     void projectMining(FrontierV3SecurityOwners.Bindings bindings, FrontierV3ResidentEnvironment environment) {
         var land = bindings.land().flatMap(FrontierV3SecurityOwners.LandHandle::state).orElse(null); if (land == null) return;
         var deposits = geometry.extractionSites().deposits(); var changed = new HashSet<BlockPosition>();
@@ -125,7 +128,11 @@ final class FrontierV3ResidentWorldContent {
         // Retain revoked baseline facts. A source capture/load change alone does
         // not invalidate routes; paid depletion or foreign geometry does.
         var sites = geometry.extractionSites(); var exclusions = sites.geologicalExclusions().invalidate(blocked);
-        if (deposits == sites.deposits() && exclusions == sites.geologicalExclusions()) { miningSources.putAll(seenSources); return; }
+        if (deposits == sites.deposits() && exclusions == sites.geologicalExclusions()) {
+            miningSources.putAll(seenSources);
+            if (!seenSources.isEmpty()) bindings.miningSupportChanged();
+            return;
+        }
         var next = new ExtractionSiteState(deposits, Map.of(), 1, exclusions, sites.geology(), sites.knowledge());
         var operations = new HashMap<>(geometry.siteUses().operations());
         for (var deposit : deposits.values()) {
@@ -143,6 +150,7 @@ final class FrontierV3ResidentWorldContent {
         var publication = new NavigationGeometryState(Math.incrementExact(nav.revision()), nav.cells(), nav.definitions(), nav.surveys(), nav.passages());
         geometry = geometry.withChanges(FrontierWorldStateUpdate.begin().siteUses(rights).extractionSites(next).navigationGeometry(publication));
         miningSources.putAll(seenSources);
+        bindings.miningSupportChanged();
         changed.addAll(blocked);
         if (!changed.isEmpty()) FrontierV3ResidentNavigation.geometryObserved(environment, changed);
     }

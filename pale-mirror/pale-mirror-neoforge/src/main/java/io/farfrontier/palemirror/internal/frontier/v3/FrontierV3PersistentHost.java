@@ -1,5 +1,7 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
+import io.farfrontier.palemirror.frontier.v3.model.BlockPosition;
+import io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor;
 import io.farfrontier.palemirror.frontier.v3.model.EconomicLedger;
 import io.farfrontier.palemirror.frontier.v3.model.ResidentNutrition;
 import io.farfrontier.palemirror.frontier.v3.model.OwnedActorDeclaration;
@@ -315,6 +317,36 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     Map<String, Object> stockObservationDiagnostic(SubjectId home) {
         return stockObservation == null ? Map.of("status", "PENDING_STOCK_OBSERVER") : stockObservation.diagnostic(home);
     }
+    private Optional<Set<BlockPosition>> protectedSupports() {
+        var addresses = diagnosticOwners().orElse(null);
+        if (content == null || addresses == null || !addresses.minesRecovered().isDone()
+                || addresses.minesRecovered().isCompletedExceptionally()) return Optional.empty();
+        var result = new HashSet<BlockPosition>();
+        for (var mine : addresses.extractions().values()) {
+            var captured = mine.supportView().orElse(null);
+            if (captured == null || mine.failed()) return Optional.empty();
+            result.addAll(captured.protectedSupports());
+            result.addAll(content.unprojectedMiningSupports(captured.state()));
+        }
+        return Optional.of(Set.copyOf(result));
+    }
+    private boolean permitsSupports(SubjectId actor, java.util.function.Predicate<BlockPosition> uses) {
+        var captured = protectedSupports();
+        if (captured.isPresent() && captured.orElseThrow().stream().noneMatch(uses)) return true;
+        diagnosticOwners().ifPresent(addresses -> {
+            addresses.awaitMiningSupport(actor);
+            // Register before rechecking: a publication may have raced the first read.
+            if (!captured.equals(protectedSupports())) addresses.nativeBodyReady(actor);
+        });
+        return false;
+    }
+    private boolean permitsBodySupports(ActorBodyOwnerState body) {
+        long tick = level.getGameTime();
+        return permitsSupports(body.body().owner().subject(), source -> body.retainsSupport(source, tick));
+    }
+    private boolean permitsBodySupport(SubjectId actor, SurfaceAnchor surface) {
+        return permitsSupports(actor, surface.support()::equals);
+    }
     void signalNativeReady() { nativeReady.signal(); }
     void blockChanged(net.minecraft.core.BlockPos position) {
         if (content != null && environment != null) { content.changed(environment, position); nativeReady.signal(); }
@@ -426,7 +458,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                     bodyActivities = new FrontierV3ResidentBodyActivities(() -> diagnosticOwners().orElse(null));
                     bodies = new FrontierV3ResidentBodies(genesis.bootstrap(), actors, system, () -> ready.run(),
                             new FrontierV3ResidentDeathResources(actors, () -> diagnosticOwners().orElse(null), ()->stockNative,system),
-                            bodyActivities);
+                            bodyActivities, this::permitsBodySupports, this::permitsBodySupport);
                     ownerAddresses.complete(actors);
                     phase = Phase.SECURITY_OWNERS;
                 }
@@ -467,6 +499,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                     var miningSources = economy.miningSources();
                     securityBindings.join().minesRecovered().whenComplete((ignored, error) -> {
                         if (error == null) miningSourceAddress.complete(miningSources); else miningSourceAddress.completeExceptionally(error);
+                        securityBindings.join().miningSupportChanged(); ready.run();
                     });
                     phase = Phase.REGISTERED;
                     observatory = FrontierV3Observatory.start(this, level); return true;

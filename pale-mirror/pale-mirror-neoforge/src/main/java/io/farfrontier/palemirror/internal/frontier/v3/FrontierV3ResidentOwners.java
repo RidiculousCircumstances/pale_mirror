@@ -84,7 +84,18 @@ final class FrontierV3ResidentOwners {
         }
         /** Native steering changed without another canonical body position publication.
          * Existing registered consumers recheck their own facts; this grants no authority. */
-        void nativeMovementChanged() { bodyListeners.values().forEach(Runnable::run); }
+        private final Map<CanonicalOwnerId, Runnable> supportReaders = new java.util.concurrent.ConcurrentHashMap<>();
+        void onSupportChange(CanonicalOwnerId consumer, Runnable callback) {
+            if (!consumer.world().equals(bodyId.world())) throw new IllegalArgumentException("foreign support reader");
+            if (!supportReaders.containsKey(consumer) && supportReaders.size() >= ResidentAuthorityState.MAX_CONTROLLERS)
+                throw new IllegalStateException("excessive support readers");
+            supportReaders.putIfAbsent(consumer, Objects.requireNonNull(callback));
+        }
+        private void supportChanged() {
+            for (var entry : Map.copyOf(supportReaders).entrySet())
+                if (supportReaders.remove(entry.getKey(), entry.getValue())) entry.getValue().run();
+        }
+        void nativeMovementChanged() { bodyListeners.values().forEach(Runnable::run); supportChanged(); }
         Optional<ActorActuationFacts> actuationFacts() {
             var physical = bodyView; var activity = authorityView;
             if (failed || physical == null || activity == null) return Optional.empty();
@@ -114,7 +125,7 @@ final class FrontierV3ResidentOwners {
             }
             bodyView = next;
             if (authorityView != null) recovered.complete(null);
-            if (prior == null || prior.sequence() < next.sequence()) bodyListeners.values().forEach(Runnable::run);
+            if (prior == null || prior.sequence() < next.sequence()) { bodyListeners.values().forEach(Runnable::run); supportChanged(); }
         }
     }
 

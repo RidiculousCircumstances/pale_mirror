@@ -1,7 +1,9 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
 import io.farfrontier.palemirror.PaleMirrorMod;
-import io.farfrontier.palemirror.frontier.v3.api.WorldId;
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.model.extraction.*;
@@ -30,27 +32,48 @@ public final class FrontierV3BlockExtractionGameTests {
             template = "bastion/mobs/empty", timeoutTicks = 30)
     public static void retainedLootUsesOneAdapterForGrainAndStoneWithoutIssuingInventory(GameTestHelper helper) {
         var level = helper.getLevel();
-        var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:extraction-native"), 71L));
-        var actor = state.humanPopulation().residents().keySet().stream().sorted().findFirst().orElseThrow();
-        var execution = state.actorExecutions().next(actor, ActorActivityKind.PRESENCE, actor);
-        state = ActorExecutionComposition.LIFECYCLE.prepareVacant(state, execution)
-                .commit(state, FrontierWorldStateUpdate.begin());
-        state = ActorBodyAuthority.demand(state, actor);
-        var body = ActorBodyAuthority.current(state, actor);
-        state = ActorBodyAuthority.running(state, body);
+        var bootstrap = FrontierBootstrapper.create(new WorldId("frontier:extraction-native"), 71L);
+        var declared = OwnedActorDeclaration.of(bootstrap).values().stream().filter(value -> value.profile().isPresent())
+                .sorted(java.util.Comparator.comparing(OwnedActorDeclaration::id)).findFirst().orElseThrow();
+        var actor = declared.id();
+        var controller = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, declared.settlementId());
+        var authorityId = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, actor);
+        var acquire = new ResidentAuthorityChange.Acquire(authorityId, new OwnerOperationId(controller, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1),
+                0, Optional.empty(), new ResidentAuthorityChange.Activity(ActorActivityKind.PRESENCE, new SubjectId("native:extraction"),
+                    ActorActivityCapability.Interruption.RETAIN_CONTINUATION), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        var authority = ResidentAuthorityState.vacant(authorityId, Map.of(controller, java.util.Set.of(ActorActivityKind.PRESENCE)))
+                .withInitialProfile(declared.profile().orElseThrow()).opened(acquire).completed();
+        var execution = authority.current().orElseThrow().execution();
         var worker = EntityType.VILLAGER.create(level);
         if (worker == null) throw new IllegalStateException("native extraction needs a real worker");
-        worker.setUUID(ActorBodyId.entityId(state.bootstrap().worldId(), actor));
-        FrontierV3ActorCarrierComposition.stamp(worker, FrontierV3ActorCarrierComposition.fromCanonical(
-                state, actor, ActorKind.RESIDENT, FrontierV3ActorCarrierComposition.Owner.ACTOR_BODY, worker.getUUID(),
-                FrontierV3ActorCarrierComposition.Representation.LIVE_BODY, 0L, body.physicalEpoch()));
+        worker.setUUID(ActorBodyId.entityId(bootstrap.worldId(), actor));
+        FrontierV3ActorCarrierComposition.stamp(worker, new FrontierV3ActorCarrierComposition.Declaration(actor, ActorKind.RESIDENT,
+                FrontierV3ActorCarrierComposition.Owner.ACTOR_BODY, worker.getUUID(),
+                FrontierV3ActorCarrierComposition.Representation.LIVE_BODY, 0L, 1L));
         var spawn = helper.absolutePos(new BlockPos(1, 1, 1));
         worker.setPos(spawn.getX() + 0.5D, spawn.getY(), spawn.getZ() + 0.5D);
         worker.setNoAi(true);
         helper.assertTrue(level.addFreshEntity(worker), "the fixture must admit its actual declared worker body");
-        var source = new java.util.concurrent.atomic.AtomicReference<>(Optional.of(state));
+        var prepared = FencedRecoveryBinding.prepared(ActorBodyId.recoveryBindingId(actor), FencedRecoveryAsset.BODY, actor, 0, 1, true);
+        var binding = FencedRecoveryState.empty().prepare(prepared).running(prepared.bindingId(), 1).current().get(prepared.bindingId());
+        var facts = ActorActuationFacts.owned(new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, actor),
+                ActorLocation.standingOn(SurfaceAnchor.at(spawn.getX(), spawn.getY() - 1, spawn.getZ()), ActorKind.RESIDENT,
+                    io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.VILLAGER), Optional.of(binding), authority);
+        var navigation = new FrontierV3ActuationNavigation() {
+            public boolean permitsMovement(MovementOrder order) { return false; }
+            public boolean permitsActivityGoal(MovementOrder order) { return false; }
+            public PedestrianTraversalPolicy traversal() { return PedestrianTraversalPolicy.ORDINARY; }
+            public Optional<TravelPace> pace() { return Optional.empty(); }
+            public boolean permitsCourtesy() { return false; }
+            public void requireWaiting(FrontierV3ServiceApproachNavigation.WaitingDirective waiting, ActorActuationId id) { throw new IllegalArgumentException("no service turn"); }
+            public KnownPedestrianRouteKnowledge waitingKnowledge(FrontierV3ServiceApproachNavigation.WaitingDirective waiting, SurfaceAnchor origin) { throw new IllegalArgumentException("no service turn"); }
+            public Optional<KnownPedestrianRouteKnowledge> movementKnowledge(MovementOrder order) { return Optional.empty(); }
+            public Optional<KnownPedestrianRouteKnowledge> activityKnowledge(MovementOrder order) { return Optional.empty(); }
+        };
+        var read = new FrontierV3ActorActuation.Read(facts, navigation);
+        var source = new java.util.concurrent.atomic.AtomicReference<>(Optional.of(read));
         var port = new FrontierV3MinecraftBlockExtraction(level, worker,
-                FrontierV3ActorActuation.capture(state, worker, execution, source::get), state.bootstrap().ruleset().tools());
+                FrontierV3ActorActuation.capture(read, worker, execution, source::get), bootstrap.ruleset().tools());
         BlockPos soil = helper.absolutePos(new BlockPos(4, 0, 4));
         BlockPos crop = soil.above();
         level.setBlock(soil, Blocks.FARMLAND.defaultBlockState(), 3);
@@ -81,6 +104,20 @@ public final class FrontierV3BlockExtractionGameTests {
                 "stone cannot borrow bare-hand permission");
         worker.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_PICKAXE));
         var rock = port.prepare("native:stone", execution, target, stone);
+        var bystander = EntityType.VILLAGER.create(level);
+        if (bystander == null) throw new IllegalStateException("source safety needs an actual second body");
+        bystander.setNoAi(true); bystander.setPos(crop.getX() + .5, crop.getY() + 1, crop.getZ() + .5);
+        helper.assertTrue(level.addFreshEntity(bystander), "a real independent bystander must occupy the source support");
+        helper.assertTrue(rejects(() -> port.prepare("native:occupied-source", execution, target, stone))
+                        && port.apply(rock) == BlockExtractionPort.Result.UNAVAILABLE && level.getBlockState(crop).is(Blocks.STONE)
+                        && worker.getMainHandItem().getDamageValue() == 0,
+                "occupied support rejects preparation and a previously prepared effect without removing the block or wearing the tool");
+        var neighbor = crop.west(); level.setBlock(neighbor, Blocks.STONE.defaultBlockState(), 3);
+        var free = port.prepare("native:free-neighbor", execution, new BlockPosition(neighbor.getX(), neighbor.getY(), neighbor.getZ()), stone);
+        helper.assertTrue(port.apply(free) == BlockExtractionPort.Result.APPLIED && level.getBlockState(neighbor).isAir()
+                        && level.getBlockState(crop).is(Blocks.STONE), "a protected support does not prohibit another free reachable source");
+        bystander.discard();
+
         worker.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
         helper.assertTrue(port.apply(rock) == BlockExtractionPort.Result.TOOL_CHANGED && level.getBlockState(crop).is(Blocks.STONE),
                 "a changed tool cannot authorize an already prepared destructive write");

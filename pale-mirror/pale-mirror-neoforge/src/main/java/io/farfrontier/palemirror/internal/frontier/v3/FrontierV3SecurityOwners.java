@@ -131,15 +131,30 @@ final class FrontierV3SecurityOwners {
         final FrontierV3MiningOpportunities opportunities = new FrontierV3MiningOpportunities();
         final CanonicalOwnerId owner; final ActorRef<PersistentExtraction.Command> actor;
         private volatile PersistentExtraction.Projection view; private volatile boolean failed;
-        ExtractionHandle(CanonicalOwnerId owner, ActorRef<PersistentExtraction.Command> actor) { this.owner = owner; this.actor = actor; }
-        private final Map<SubjectId, UUID> preparingWork = new java.util.concurrent.ConcurrentHashMap<>();
-        void prepareColdWork(MiningJob job, MiningJob.Execution execution) {
+        ExtractionHandle(CanonicalOwnerId owner, ActorRef<PersistentExtraction.Command> actor, Runnable supportChanged) { this.owner = owner; this.actor = actor; this.supportChanged = supportChanged; }
+        private record ColdPreparation(UUID intent, BlockPosition source) { }
+        private final Runnable supportChanged;
+        private final Map<SubjectId, ColdPreparation> preparingWork = new java.util.concurrent.ConcurrentHashMap<>();
+        synchronized void prepareColdWork(MiningJob job, MiningJob.Execution execution) {
             if (execution.cold().isEmpty() || !execution.worker().controller().equals(owner) || !job.actor().equals(execution.worker().execution().actorId()))
                 throw new IllegalArgumentException("COLD mine preparation has another worker or producer");
-            var intent = execution.intent(); var old = preparingWork.putIfAbsent(job.actor(), intent);
-            if (old != null && !old.equals(intent)) throw new IllegalStateException("mining worker already has another COLD consequence preparation");
+            var retained = new ColdPreparation(execution.intent(), execution.extraction().target());
+            var old = preparingWork.putIfAbsent(job.actor(), retained);
+            if (old != null && !old.equals(retained)) throw new IllegalStateException("mining worker already has another COLD consequence preparation");
         }
-        void completeColdPreparation(SubjectId actor, UUID intent) { preparingWork.remove(actor, intent); }
+        synchronized void completeColdPreparation(SubjectId actor, UUID intent) {
+            var retained = preparingWork.get(actor);
+            if (retained != null && retained.intent().equals(intent) && preparingWork.remove(actor, retained)) supportChanged.run();
+        }
+        record SupportView(ExtractionOwnerState state, Set<BlockPosition> protectedSupports) { }
+        synchronized Optional<SupportView> supportView() {
+            if (view == null) return Optional.empty();
+            var state = view.state(); var result = new HashSet<BlockPosition>();
+            preparingWork.values().forEach(value -> result.add(value.source()));
+            state.jobs().values().stream().filter(job -> job.phase() == MiningJob.Phase.EFFECT)
+                    .flatMap(job -> job.work().stream()).forEach(work -> result.add(work.extraction().target()));
+            return Optional.of(new SupportView(state, Set.copyOf(result)));
+        }
         boolean coldBusy(SubjectId actor) {
             var job = state().map(value -> value.jobs().get(actor)).orElse(null);
             return preparingWork.containsKey(actor) || job != null && (job.toolRequest().filter(ColdEquipmentUse.Prepared.class::isInstance).isPresent()
@@ -154,7 +169,8 @@ final class FrontierV3SecurityOwners {
             if (view != null && next.sequence() == view.sequence() && !next.state().equals(view.state())) throw new IllegalStateException("conflicting mine publication");
             view = next;
             next.state().jobs().forEach((actor, job) -> job.work().flatMap(MiningJob.Work::execution).filter(execution -> execution.cold().isPresent())
-                    .ifPresent(execution -> preparingWork.remove(actor, execution.intent())));
+                    .ifPresent(execution -> completeColdPreparation(actor, execution.intent())));
+            supportChanged.run();
         }
     }
     static final class TradeHandle {
@@ -773,6 +789,11 @@ final class FrontierV3SecurityOwners {
         SubjectId pollNativeMenuMoveReady(){var item=nativeMenuMoveReady.poll();if(item!=null)nativeMenuMoveQueued.remove(item);return item;}
         private final java.util.concurrent.ConcurrentLinkedQueue<SubjectId> nativeBodyReady=new java.util.concurrent.ConcurrentLinkedQueue<>();
         private final Set<SubjectId> nativeBodyQueued=java.util.concurrent.ConcurrentHashMap.newKeySet();
+        private final Set<SubjectId> miningSupportWaiters = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        void awaitMiningSupport(SubjectId actor) { miningSupportWaiters.add(actor); }
+        void miningSupportChanged() {
+            for (var actor : List.copyOf(miningSupportWaiters)) if (miningSupportWaiters.remove(actor)) nativeBodyReady(actor);
+        }
         void nativeBodyReady(SubjectId actor){if(nativeBodyQueued.add(actor))nativeBodyReady.offer(actor);}
         SubjectId pollNativeBodyReady(){var actor=nativeBodyReady.poll();if(actor!=null)nativeBodyQueued.remove(actor);return actor;}
         /** Derived readiness only: each domain retains its own jobs. Removals
@@ -1754,7 +1775,7 @@ final class FrontierV3SecurityOwners {
                     var mineTools = fieldItems.stream().collect(java.util.stream.Collectors.toUnmodifiableMap(item -> item.owner.subject(), item -> new PersistentExtraction.ToolPeer(item.owner, item.actor)));
                     var minePeers = new PersistentExtraction.Peers(fieldPeople, mineTools, fieldPeers.authorityViews(), fieldPeers.toolViews(), fieldPeers.stock(), fieldPeers.stockView());
                     var mine = getContext().spawn(PersistentExtraction.create(incarnation, ExtractionOwnerState.fresh(mineOwner), land.actor, bootstrap.ruleset(), minePeers, extractionPublications), "extraction-" + key(home.id()));
-                    extractions.put(home.id(), new ExtractionHandle(mineOwner, mine)); getContext().watchWith(mine, new Stopped(mineOwner));
+                    extractions.put(home.id(), new ExtractionHandle(mineOwner, mine, bindings::miningSupportChanged)); getContext().watchWith(mine, new Stopped(mineOwner));
                 }
             }
             var coordinationOwner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.COMBAT_COORDINATION, home.id());

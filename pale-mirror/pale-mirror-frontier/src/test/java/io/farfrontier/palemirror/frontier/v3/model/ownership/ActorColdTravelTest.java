@@ -33,6 +33,20 @@ class ActorColdTravelTest {
         var order = new MovementOrder(DUTY, ACTOR, 1, 1, List.of(ROUTE.getLast()), TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION);
         return new ActorBodyTravel(grant, new TimedKnownRoute(order, ROUTE, 100, 4, grant.execution().generation()), vacancy);
     }
+
+    @Test void supportRemovalCannotOvertakeAnAdmittedFutureStepAndRecoveryKeepsTheRemainingContacts() {
+        var initial = fresh();
+        var journey = travel(new ActorBodyTravel.Vacancy(BODY, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+        var moving = initial.apply(event(initial, new ActorBodyOwnerEvent.TravelStarted(journey)), BOUNDS);
+        assertTrue(moving.retainsSupport(ROUTE.get(1).support(), 100));
+        assertFalse(initial.retainsSupport(ROUTE.get(1).support(), 100));
+        assertFalse(moving.retainsSupport(ROUTE.get(1).support().offset(0, -1, 0), 100));
+        var recovered = ActorBodyOwnerCodec.snapshot(ActorBodyOwnerCodec.snapshot(moving));
+        assertTrue(recovered.retainsSupport(ROUTE.get(1).support(), 104));
+        assertFalse(recovered.retainsSupport(ROUTE.getFirst().support(), 104));
+        assertFalse(recovered.retainsSupport(ROUTE.get(1).support(), 108));
+        assertTrue(recovered.retainsSupport(ROUTE.getLast().support(), 108));
+    }
     @Test void virtualWaypointContinuesAfterWaitingWithoutInventingContactOrSkippingTravelTime() {
         var initial = fresh();
         var base = travel(new ActorBodyTravel.Vacancy(BODY, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
@@ -42,6 +56,10 @@ class ActorColdTravelTest {
                 base.grant().execution().generation(), false);
         var transit = new ActorBodyTravel(base.grant(), journey, base.vacancy());
         var moving = initial.apply(event(initial, new ActorBodyOwnerEvent.TravelStarted(transit)), BOUNDS);
+        assertFalse(moving.retainsSupport(SurfaceAnchor.at(5, 75, 0).support(), 120),
+                "a geographic point cannot invent a supporting block below transit");
+        assertFalse(moving.retainsSupport(ROUTE.getFirst().support(), 120), "the departed historical support is not the current pose");
+        assertTrue(moving.retainsSupport(ROUTE.getLast().support(), 120), "the admitted landing remains a conservative dependency");
         var paused = moving.apply(event(moving, new ActorBodyOwnerEvent.GeographicPaused(transit, 140)), BOUNDS);
         var expected = paused.travel().orElseThrow();
         var next = new TravelCorridor("test:geography", List.of(first.points().getLast(), new TravelCorridor.Point(18.5, 80, .5)), List.of(20d));

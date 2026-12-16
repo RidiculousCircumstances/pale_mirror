@@ -30,6 +30,7 @@ final class FrontierV3ResidentBodies {
         boolean released(FrontierV3OperationReceipt operation,FrontierV3BodyResourceSnapshot snapshot);
     }
     private final Resources resources;
+    private final java.util.function.BiPredicate<SubjectId, SurfaceAnchor> supportAdmission;
     private final FrontierBootstrap bootstrap;
     private final Runnable ready;
     private final Map<SubjectId, Body> byActor;
@@ -51,8 +52,9 @@ final class FrontierV3ResidentBodies {
         Throwable conflict;
         volatile boolean fatality;
         Body(FrontierV3ResidentOwners.ResidentHandle resident, ActorSystem<?> system, Runnable ready,
-                Runnable observationReady, java.util.function.LongConsumer travelDue, FrontierV3OwnedBodyTravel.Source motion) {
-            this.resident = resident; confirmation = new FrontierV3OwnedBodyConfirmation(resident, system, ready, observationReady);
+                Runnable observationReady, java.util.function.LongConsumer travelDue, FrontierV3OwnedBodyTravel.Source motion,
+                WorldBounds bounds, java.util.function.Predicate<ActorBodyOwnerState> supportAdmission) {
+            this.resident = resident; confirmation = new FrontierV3OwnedBodyConfirmation(resident, system, ready, observationReady, bounds, supportAdmission);
             vitality = new FrontierV3OwnedVitality(resident, confirmation, motion);
             travel = new FrontierV3OwnedBodyTravel(resident, confirmation, motion, ready, travelDue);
             placement = new FrontierV3OwnedBodyPlacement(resident, ready);
@@ -64,14 +66,26 @@ final class FrontierV3ResidentBodies {
         }
     }
     FrontierV3ResidentBodies(FrontierBootstrap bootstrap,
-            Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready, Resources resources, FrontierV3OwnedBodyTravel.Source motion) {
+            Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready, Resources resources, FrontierV3OwnedBodyTravel.Source motion,
+            java.util.function.Predicate<ActorBodyOwnerState> bodySupportAdmission, java.util.function.BiPredicate<SubjectId, SurfaceAnchor> supportAdmission) {
+        this.supportAdmission = Objects.requireNonNull(supportAdmission);
         this.resources = Objects.requireNonNull(resources); this.bootstrap = Objects.requireNonNull(bootstrap); this.ready = Objects.requireNonNull(ready);
         var entries = new LinkedHashMap<SubjectId, Body>();
         residents.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(entry ->
                 entries.put(entry.getKey(), new Body(entry.getValue(), system, () -> wake(entry.getKey()), ready,
-                        tick -> travelDeadlines.schedule(entry.getKey(), tick), motion)));
+                        tick -> travelDeadlines.schedule(entry.getKey(), tick), motion, bootstrap.bounds(), bodySupportAdmission)));
         byActor = Map.copyOf(entries); ordered = List.copyOf(entries.values());
         resources.bindReady(this::wake);
+    }
+    /** Includes accepted and sent transitions, even before the directory receives their publication. */
+    boolean supportUnavailable(ServerLevel level, BlockPosition source, long tick, CanonicalOwnerId consumer, Runnable ready) {
+        boolean physical = FrontierV3MinecraftBlockExtraction.supportsActor(level, source);
+        for (var body : ordered) if (body.resident.failed() || body.conflict != null || body.confirmation.retainsSupport(source, tick)) {
+            body.resident.onSupportChange(consumer, ready);
+            if (!body.confirmation.retainsSupport(source, tick)) ready.run();
+            return true;
+        }
+        return physical;
     }
     private void wake(SubjectId actor) {
         var body = byActor.get(actor);
@@ -362,7 +376,8 @@ final class FrontierV3ResidentBodies {
         var result = FrontierV3ActorBodyController.materialize(level, facts,
                 new FrontierV3ActorBodyController.BirthRequest(FrontierV3ActorCarrierComposition.InventoryEntry.RESIDENT_BODY,
                     FrontierV3ActorOwnerBinding.body(declaration), placement.surfaces(), placement.scope(),
-                    FrontierV3StandingPosition::aboveExactFloor, placement::permission, nativeBody -> {
+                    FrontierV3StandingPosition::aboveExactFloor, candidate -> supportAdmission.test(actor, candidate)
+                        ? placement.permission(candidate) : FrontierV3BodyPlacement.Permission.exact(false), nativeBody -> {
                         nativeBody.setCustomName(Component.literal(ResidentNames.create(bootstrap.seed(), actor)));
                         nativeBody.setCustomNameVisible(true); return true;
                     }, Optional.of(state.location().body())));

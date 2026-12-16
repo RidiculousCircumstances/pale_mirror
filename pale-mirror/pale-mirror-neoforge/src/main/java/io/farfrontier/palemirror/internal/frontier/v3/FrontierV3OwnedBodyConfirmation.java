@@ -20,6 +20,8 @@ final class FrontierV3OwnedBodyConfirmation implements FrontierV3OperationConfir
     private final ActorSystem<?> system;
     private final Runnable ready;
     private final Runnable observationReady;
+    private final io.farfrontier.palemirror.frontier.v3.model.WorldBounds bounds;
+    private final java.util.function.Predicate<ActorBodyOwnerState> supportAdmission;
     private ActorBodyOwnerEvent request;
     private CompletableFuture<PersistentBodyOwner.Receipt> reply;
     private ActorBodyOwnerState acknowledged;
@@ -27,9 +29,11 @@ final class FrontierV3OwnedBodyConfirmation implements FrontierV3OperationConfir
     private Throwable failure;
     private long retryAfter;
 
-    FrontierV3OwnedBodyConfirmation(FrontierV3ResidentOwners.ResidentHandle resident, ActorSystem<?> system, Runnable ready, Runnable observationReady) {
+    FrontierV3OwnedBodyConfirmation(FrontierV3ResidentOwners.ResidentHandle resident, ActorSystem<?> system, Runnable ready, Runnable observationReady,
+            io.farfrontier.palemirror.frontier.v3.model.WorldBounds bounds, java.util.function.Predicate<ActorBodyOwnerState> supportAdmission) {
         this.resident = Objects.requireNonNull(resident); this.system = Objects.requireNonNull(system); this.ready = Objects.requireNonNull(ready);
         this.observationReady = Objects.requireNonNull(observationReady);
+        this.bounds = Objects.requireNonNull(bounds); this.supportAdmission = Objects.requireNonNull(supportAdmission);
     }
     Optional<ActorBodyOwnerState> current() {
         poll();
@@ -42,6 +46,13 @@ final class FrontierV3OwnedBodyConfirmation implements FrontierV3OperationConfir
         if (published.sequence() == acknowledged.sequence() && !published.equals(acknowledged))
             throw new IllegalStateException("same body sequence has conflicting durable publications");
         return Optional.of(published);
+    }
+    boolean retainsSupport(io.farfrontier.palemirror.frontier.v3.model.BlockPosition source, long tick) {
+        var state = published().orElse(null);
+        if (state == null || failure != null || state.retainsSupport(source, tick)) return true;
+        if (request == null || state.lastAccepted().equals(Optional.of(request))) return false;
+        if (state.sequence() != request.predecessorSequence()) return true;
+        return state.apply(request, bounds).retainsSupport(source, tick);
     }
     Optional<Throwable> failure() { return Optional.ofNullable(failure); }
     boolean pending() { return request != null; }
@@ -82,7 +93,11 @@ final class FrontierV3OwnedBodyConfirmation implements FrontierV3OperationConfir
         var state = current().orElseThrow();
         if (accepted(id)) return true;
         if (pinned != null && !pinned.equals(id) || request != null) return false;
-        request = new ActorBodyOwnerEvent(resident.bodyId(), identity(id), state.sequence(), change);
+        var proposed = new ActorBodyOwnerEvent(resident.bodyId(), identity(id), state.sequence(), change);
+        // Physical observations are facts, not a request to move. Prospective
+        // virtual transitions must precede or wait for the exact source cut.
+        if (!(change instanceof ActorBodyOwnerEvent.Observed) && !supportAdmission.test(state.apply(proposed, bounds))) return false;
+        request = proposed;
         send(); return false;
     }
     private UUID identity(CommandId id) {

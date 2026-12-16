@@ -32,6 +32,22 @@ public record ActorBodyOwnerState(ActorBodyState body, Optional<ActorBodyOwnerEv
                 .orElseGet(()->body.location().coldTransitPoint().<ActorBodyPose>map(point->new ActorBodyPose.Transit(point,true))
                         .orElseGet(()->new ActorBodyPose.Supported(body.location().contact())));
     }
+
+    /** Current and already admitted future supports. Transit has no inferred floor;
+     * its declared landing contacts still precede any later removal permission. */
+    public boolean retainsSupport(io.farfrontier.palemirror.frontier.v3.model.BlockPosition source, long tick) {
+        Objects.requireNonNull(source);
+        long at = travel.map(value -> Math.max(tick, value.journey().departedAtTick())).orElse(tick);
+        if (poseAt(at) instanceof ActorBodyPose.Supported supported && supported.contact().support().equals(source)) return true;
+        if (travel.isEmpty()) return false;
+        var journey = travel.orElseThrow().journey();
+        if (journey instanceof io.farfrontier.palemirror.frontier.v3.model.navigation.TimedKnownRoute local) {
+            for (int index = local.indexAt(at); index < local.route().size(); index++)
+                if (local.route().get(index).support().equals(source)) return true;
+            return false;
+        }
+        return journey.order().legalStations().stream().anyMatch(station -> station.support().equals(source));
+    }
     public long sequence() { return lastAccepted.map(event -> event.predecessorSequence() + 1).orElse(0L); }
     public ActorBodyOwnerState apply(ActorBodyOwnerEvent event, WorldBounds bounds) {
         if (lastAccepted.equals(Optional.of(event))) return this;

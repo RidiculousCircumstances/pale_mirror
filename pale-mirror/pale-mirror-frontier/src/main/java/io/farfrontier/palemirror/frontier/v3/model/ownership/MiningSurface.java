@@ -15,6 +15,23 @@ public record MiningSurface(SubjectId site, long generation, Map<BlockPosition, 
         if (generation < 1 || saved.size() > MAX_POSITIONS || blocked.size() > MAX_POSITIONS || loading.size() > MAX_POSITIONS || cold && !loading.isEmpty()
                 || loading.stream().anyMatch(value -> !value.siteId().equals(site))) throw new IllegalArgumentException("mining surface lost its source generation or load freeze");
     }
+    /** A durable removal is not yet a usable navigation fact until that exact
+     * source image has been projected. No completed job is needed after recovery. */
+    public static Set<BlockPosition> unprojectedSupports(Map<SubjectId, ExtractionOwnerState.Source> projected,
+            Map<SubjectId, ExtractionOwnerState.Source> currentSources) {
+        var result = new HashSet<BlockPosition>();
+        for (var source : currentSources.values()) {
+            var prior = projected.get(source.deposit().site().id());
+            if (prior != null && prior.deposit().equals(source.deposit())) continue;
+            for (var cell : source.deposit().site().layout().cells()) {
+                var current = source.deposit().cells().get(cell.id());
+                var before = prior == null ? null : prior.deposit().cells().get(cell.id());
+                if (current.disposition() == ExtractionDeposit.Disposition.EXTRACTED
+                        && !current.equals(before)) result.add(cell.source());
+            }
+        }
+        return Set.copyOf(result);
+    }
     public static Set<BlockPosition> footprint(ExtractionDeposit deposit) { return footprint(deposit.site().layout()); }
     public static Set<BlockPosition> footprint(ExtractionLayout layout) {
         var result = new HashSet<BlockPosition>(layout.fixedBlocks().keySet()); result.addAll(layout.terrainSupports().keySet()); layout.cells().forEach(cell -> result.add(cell.source()));

@@ -18,10 +18,16 @@ import net.minecraft.world.item.ItemStack;
 final class FrontierV3OwnedMiningEffect {
     record Outcome(Optional<MiningJob.Completion> completed, boolean unused, Optional<UUID> ticket) { }
     private FrontierV3OwnedMiningEffect() { }
+    static boolean supportAvailable(ServerLevel level, BlockPosition source, CanonicalOwnerId producer, Runnable ready) {
+        var bodies = FrontierV3PersistentHosts.bodies(level);
+        return bodies != null && !bodies.supportUnavailable(level, source, level.getGameTime(), producer, ready);
+    }
+
     static Optional<MiningJob.Execution> prepare(ServerLevel level, FrontierRuleset rules, ExtractionOwnerState state, MiningJob job,
             ResidentAuthorityState.Grant grant, ActorActuationId hot, ExactEquipmentState tool, ResourceStockState stock,
-            Villager body, FrontierV3OwnedActivityNavigation navigation) {
+            Villager body, FrontierV3OwnedActivityNavigation navigation, Runnable ready) {
         var work = job.work().orElseThrow(); var source = state.sources().get(work.site());
+        if (!supportAvailable(level, work.extraction().target(), state.owner(), ready)) return Optional.empty();
         if (source == null || source.surface().filter(value -> value.cold() || !value.loading().isEmpty()).isPresent()
                 || work.execution().isPresent() || !work.progress().complete()) return Optional.empty();
         if (!work.matchesCurrent(source)) return Optional.empty();
@@ -35,7 +41,7 @@ final class FrontierV3OwnedMiningEffect {
                 && cargoMatches(body, value, false));
     }
     static Outcome apply(ServerLevel level, FrontierRuleset rules, ExtractionOwnerState state, MiningJob job,
-            FrontierV3ResidentOwners.ResidentHandle person, ExactEquipmentState tool, ResourceStockState stock, FrontierV3OwnedActivityNavigation navigation) {
+            FrontierV3ResidentOwners.ResidentHandle person, ExactEquipmentState tool, ResourceStockState stock, FrontierV3OwnedActivityNavigation navigation, Runnable ready) {
         var work = job.work().orElseThrow(); var execution = work.execution().orElseThrow(); var journal = FrontierV3OperationLedger.get(level);
         var fingerprint = fingerprint(execution);
         var retained = journal.find(FrontierV3OperationReceipt.Protocol.EXTRACTION_BLOCK, job.id(), execution.intent().toString()).orElse(null);
@@ -44,6 +50,7 @@ final class FrontierV3OwnedMiningEffect {
             if (retained.cancelled()) return new Outcome(Optional.empty(), true, Optional.of(retained.ticket()));
             if (retained.applied().equals(retained.declaration().participants())) return completed(job, tool, stock, retained);
         }
+        if (!supportAvailable(level, work.extraction().target(), state.owner(), ready)) return cancel(level, job);
         var entity = level.getEntity(ActorBodyId.entityId(state.owner().world(), job.actor())); var hot = execution.hot().orElseThrow();
         var facts = person.actuationFacts().orElse(null);
         boolean current = entity instanceof Villager body && facts != null && FrontierV3ActorActuation.current(facts, hot, body)
@@ -59,7 +66,8 @@ final class FrontierV3OwnedMiningEffect {
                 participants.stream().map(FrontierV3MinecraftOperation.Participant::identity).collect(java.util.stream.Collectors.toSet()));
         var result = FrontierV3MinecraftOperation.apply(level, declaration, participants, () -> {
             var live = person.actuationFacts().orElse(null);
-            if (live == null || !FrontierV3ActorActuation.current(live, hot, body) || !FrontierV3SemanticMovement.arrived(level, body, work.station())
+            if (!supportAvailable(level, work.extraction().target(), state.owner(), ready)
+                    || live == null || !FrontierV3ActorActuation.current(live, hot, body) || !FrontierV3SemanticMovement.arrived(level, body, work.station())
                     || tool.nativePending() || !tool.lastItem().equals(execution.tool().before()) || !tool.reservation().equals(Optional.of(job.toolClaim()))
                     || !FrontierV3ToolUse.before(body.getMainHandItem(), execution.tool()) || !execution.access().equals(stock.access().get(state.owner()))
                     || !cargoReady(stock, body, hot, execution)

@@ -36,6 +36,7 @@ final class FrontierV3MinecraftBlockExtraction implements BlockExtractionPort {
         if (!withinReach(position)) throw new IllegalArgumentException("extraction source is beyond the actual worker's physical reach");
         BlockState source = level.getBlockState(position);
         if (!describe(source).equals(definition.before())) throw new IllegalArgumentException("extraction source changed");
+        if (supportsActor(level, target)) throw new IllegalArgumentException("extraction source supports an actor");
         requireStateless(source, block(definition.after()));
         ItemStack tool = worker.getMainHandItem();
         if (!suitable(tool, definition))
@@ -55,6 +56,7 @@ final class FrontierV3MinecraftBlockExtraction implements BlockExtractionPort {
         if (!current.equals(prepared.definition().before())) return Result.SOURCE_CHANGED;
         if (!worker.isAlive() || worker.level() != level) return Result.UNAVAILABLE;
         if (!withinReach(position)) return Result.UNAVAILABLE;
+        if (supportsActor(level, prepared.target())) return Result.UNAVAILABLE;
         var successor = block(prepared.definition().after());
         requireStateless(level.getBlockState(position), successor);
         var tool = worker.getMainHandItem();
@@ -69,6 +71,17 @@ final class FrontierV3MinecraftBlockExtraction implements BlockExtractionPort {
         double radius = io.farfrontier.palemirror.frontier.v3.model.geometry.BlockInteractionReach
                 .VANILLA_ADULT_PEDESTRIAN.radiusMilli() / 1000.0D;
         return worker.getEyePosition().distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(target)) <= radius * radius;
+    }
+
+    /** Read actual contacts without loading a chunk or substituting the last owner publication. */
+    static boolean supportsActor(ServerLevel level, BlockPosition source) {
+        var position = position(source);
+        var area = new net.minecraft.world.phys.AABB(position).expandTowards(0, 1, 0);
+        for (var entity : level.getEntities((net.minecraft.world.entity.Entity) null, area))
+            if (entity instanceof net.minecraft.world.entity.LivingEntity && entity.isAlive()
+                    && FrontierV3BodyObservation.capture(entity).support().filter(contact -> contact.support().equals(source)).isPresent())
+                return true;
+        return false;
     }
     private boolean suitable(ItemStack tool, BlockExtraction.Definition definition) {
         return tool.getCount() == 1 && tool.isDamageableItem() && tools.suitable(

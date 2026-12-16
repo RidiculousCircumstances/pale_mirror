@@ -95,6 +95,20 @@ class MiningProductionContractTest {
         assertEquals(0, MiningProductionRequests.progress(request, stock, changed).remainingBatches());
         assertEquals(1, MiningProductionRequests.progress(request, stock, changed).outputItems());
     }
+
+    @Test void durableDepletionProtectsItsSupportUntilTheExactGeometryImageIsAdopted() {
+        var before = mines(1, true);
+        var source = before.sources().values().iterator().next();
+        var cell = source.deposit().site().layout().require(1);
+        var depleted = replace(before, source.deposit().extracted(1, 1, "test:support-removal"));
+        var recovered = io.farfrontier.palemirror.frontier.v3.persistence.ExtractionOwnerCodec.snapshot(
+                io.farfrontier.palemirror.frontier.v3.persistence.ExtractionOwnerCodec.snapshot(depleted));
+        assertTrue(recovered.jobs().isEmpty(), "the barrier cannot depend on a completed job remaining after recovery");
+        assertEquals(Set.of(cell.source()), MiningSurface.unprojectedSupports(before.sources(), recovered.sources()));
+        assertTrue(MiningSurface.unprojectedSupports(recovered.sources(), recovered.sources()).isEmpty());
+        assertFalse(MiningSurface.unprojectedSupports(before.sources(), recovered.sources()).contains(cell.workstation().support()),
+                "a changed source cannot withdraw an independent neighboring station");
+    }
     @Test void multiItemOreCountsProductiveCutsSeparatelyFromItemsAndSurvivesStockSnapshot() {
         var owner = mines(2, true, 3); var person = worker();
         var quote = coal(OwnedMiningWork.capacity(RULES, owner, Map.of(person.id().value(), 100_000L), cell -> 0, requirement -> 0, healthyTools(), List.of(person), 0));

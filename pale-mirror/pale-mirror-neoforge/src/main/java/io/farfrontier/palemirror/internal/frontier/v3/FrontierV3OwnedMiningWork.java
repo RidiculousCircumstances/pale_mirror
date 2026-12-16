@@ -452,7 +452,7 @@ final class FrontierV3OwnedMiningWork {
             FrontierV3WorkPresentation.pulse(nativeBody, io.farfrontier.palemirror.internal.network.ResidentWorkGesture.STRIKE);
         }
         if (job != null && job.phase() == MiningJob.Phase.EFFECT && job.work().orElseThrow().completed().isEmpty()) {
-            var outcome = FrontierV3OwnedMiningEffect.apply(level, bootstrap.ruleset(), state, job, person, item, resources.state().orElseThrow(), navigator);
+            var outcome = FrontierV3OwnedMiningEffect.apply(level, bootstrap.ruleset(), state, job, person, item, resources.state().orElseThrow(), navigator, home.ready);
             if (outcome.completed().isPresent()) {
                 var completed = outcome.completed().orElseThrow();
                 long completedAt = level.getGameTime();
@@ -474,8 +474,9 @@ final class FrontierV3OwnedMiningWork {
         var effect = Optional.<MiningJob.Execution>empty();
         if (job != null && job.phase() == MiningJob.Phase.WORK && job.work().orElseThrow().progress().complete()
                 && hot.isPresent() && arrival.isPresent() && grant != null)
-            effect = entity instanceof Villager nativeBody ? FrontierV3OwnedMiningEffect.prepare(level, bootstrap.ruleset(), state, job, grant, hot.orElseThrow(), item, resources.state().orElseThrow(), nativeBody, navigator) : Optional.empty();
-        if (job != null && job.phase() == MiningJob.Phase.WORK && job.work().orElseThrow().progress().complete() && coldActor.isPresent() && grant != null)
+            effect = entity instanceof Villager nativeBody ? FrontierV3OwnedMiningEffect.prepare(level, bootstrap.ruleset(), state, job, grant, hot.orElseThrow(), item, resources.state().orElseThrow(), nativeBody, navigator, home.ready) : Optional.empty();
+        if (job != null && job.phase() == MiningJob.Phase.WORK && job.work().orElseThrow().progress().complete() && coldActor.isPresent() && grant != null
+                && FrontierV3OwnedMiningEffect.supportAvailable(level, job.work().orElseThrow().extraction().target(), state.owner(), home.ready))
             effect = OwnedMiningWork.cold(bootstrap.ruleset(), state, job, grant, item, resources.state().orElseThrow(), coldActor.orElseThrow());
         // Completion-only restricts discovery, not the meaning of a work gate.
         // A made-up false here discards the retained next cut while depositing.
