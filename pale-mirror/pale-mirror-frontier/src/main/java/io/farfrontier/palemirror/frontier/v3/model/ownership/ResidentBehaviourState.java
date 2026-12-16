@@ -61,7 +61,7 @@ public record ResidentBehaviourState(CanonicalOwnerId owner, long revision, Set<
                     || admission.activity().kind() != purpose.activity() || (purpose != Purpose.SAFETY) != routine.isPresent()
                     || purpose == Purpose.OPERATOR_WALK && (routine.filter(value -> value == ResidentRoutine.Kind.STROLL).isEmpty() || seat.isPresent())
                     || (routine.filter(value -> value == ResidentRoutine.Kind.SIT).isPresent()) != seat.isPresent()
-                    || seat.filter(value -> !value.execution().equals(admission.successor())).isPresent()
+                    || seat.filter(value -> !value.execution().equals(admission.successor()) || !value.place().approach().equals(target)).isPresent()
                     || release.filter(value -> !value.execution().equals(admission.successor())).isPresent()
                     || phase == Phase.ESCAPING && (purpose != Purpose.SAFETY || routeHint.filter(path -> path.edges() > 0
                             && path.edges() <= io.farfrontier.palemirror.frontier.v3.model.combat.EvasionDestinations.MAX_INITIAL_EDGES).isEmpty())
@@ -78,6 +78,12 @@ public record ResidentBehaviourState(CanonicalOwnerId owner, long revision, Set<
         public Job target(SurfaceAnchor next, Optional<PedestrianPathProof> path, long tick) { return new Job(purpose, routine, admission, next, origin, Phase.WALKING, startedAt, tick, goalRevision + 1, seat, Optional.empty(), path); }
         public Job seat(SeatUse next, Phase nextPhase, long tick) { return new Job(purpose, routine, admission, target, origin, nextPhase, startedAt, tick, goalRevision, Optional.of(next), Optional.empty(), routeHint); }
         public Job releasing(ResidentAuthorityChange.Release request, long tick) { return new Job(purpose, routine, admission, target, origin, Phase.RELEASING, startedAt, tick, goalRevision, seat, Optional.of(request), routeHint); }
+    }
+    /** Validate persisted or proposed values against the owner's pinned authored REST partition. */
+    public ResidentBehaviourState requireSeats(Set<SeatPlace> authoredRest) {
+        if (jobs.values().stream().flatMap(job -> job.seat().stream()).anyMatch(use -> !authoredRest.contains(use.place())))
+            throw new IllegalArgumentException("personal behaviour contains a foreign or non-REST seat");
+        return this;
     }
     public ResidentBehaviourState {
         Objects.requireNonNull(owner); residents = Set.copyOf(residents); jobs = Map.copyOf(jobs); threats = Map.copyOf(threats); cooldowns = Map.copyOf(cooldowns);

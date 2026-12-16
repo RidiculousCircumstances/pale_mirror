@@ -4,6 +4,7 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.combat.EvasionRules;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.frontier.v3.model.routine.ResidentRoutineRules;
+import io.farfrontier.palemirror.frontier.v3.model.seating.SeatPlace;
 import io.farfrontier.palemirror.frontier.v3.persistence.ResidentBehaviourCodec;
 import java.time.Duration;
 import java.util.*;
@@ -30,6 +31,7 @@ public final class PersistentResidentBehaviour extends EventSourcedBehavior<Pers
     private final UUID lifetime = UUID.randomUUID();
     private final ResidentBehaviourState initial;
     private final ResidentRoutineRules routines;
+    private final Set<SeatPlace> authoredRest;
     private final EvasionRules safety;
     private final Map<SubjectId, ActorRef<PersistentResidentAuthority.Command>> peers;
     private final ActorRef<Projection> publications;
@@ -37,14 +39,14 @@ public final class PersistentResidentBehaviour extends EventSourcedBehavior<Pers
     private final Set<Object> sending = new HashSet<>(), sent = new HashSet<>();
     private final Set<ResidentAuthorityChange> rejected = new HashSet<>();
     private final Set<SubjectId> dirty = new HashSet<>();
-    public static Behavior<Command> create(UUID incarnation, ResidentBehaviourState initial, ResidentRoutineRules routines, EvasionRules safety,
+    public static Behavior<Command> create(UUID incarnation, ResidentBehaviourState initial, Set<SeatPlace> authoredRest, ResidentRoutineRules routines, EvasionRules safety,
             Map<SubjectId, ActorRef<PersistentResidentAuthority.Command>> peers, ActorRef<Projection> publications) {
-        return Behaviors.setup(context -> new PersistentResidentBehaviour(context, incarnation, initial, routines, safety, peers, publications));
+        return Behaviors.setup(context -> new PersistentResidentBehaviour(context, incarnation, initial, authoredRest, routines, safety, peers, publications));
     }
-    private PersistentResidentBehaviour(ActorContext<Command> context, UUID incarnation, ResidentBehaviourState initial, ResidentRoutineRules routines, EvasionRules safety,
+    private PersistentResidentBehaviour(ActorContext<Command> context, UUID incarnation, ResidentBehaviourState initial, Set<SeatPlace> authoredRest, ResidentRoutineRules routines, EvasionRules safety,
             Map<SubjectId, ActorRef<PersistentResidentAuthority.Command>> peers, ActorRef<Projection> publications) {
         super(OwnerPersistenceIds.id(incarnation, initial.owner(), OwnerPersistenceIds.Record.BEHAVIOUR), SupervisorStrategy.restartWithBackoff(Duration.ofMillis(200), Duration.ofSeconds(5), .2));
-        this.context = context; this.initial = initial; this.routines = routines; this.safety = safety; this.peers = Map.copyOf(peers); this.publications = publications;
+        this.context = context; this.authoredRest = Set.copyOf(authoredRest); this.initial = initial.requireSeats(this.authoredRest); this.routines = routines; this.safety = safety; this.peers = Map.copyOf(peers); this.publications = publications;
         if (!peers.keySet().equals(initial.residents())) throw new IllegalArgumentException("personal peers differ from declared residents");
     }
     @Override public ResidentBehaviourState emptyState() { return initial; }
@@ -59,7 +61,8 @@ public final class PersistentResidentBehaviour extends EventSourcedBehavior<Pers
                 })
                 .onCommand(Review.class, (state, command) -> {
                     var source = command.input(); var actor = source.person().authority().owner().subject();
-                    if (!state.reviewBasisMatches(command.basis(), actor))
+                    if (!state.reviewBasisMatches(command.basis(), actor)
+                            || source.offer().flatMap(ResidentBehaviourState.Job::seat).filter(use -> !authoredRest.contains(use.place())).isPresent())
                         return Effect().reply(command.reply(), new Receipt(false, state));
                     var input = new ResidentBehaviourReview.Input(source.person(), source.offer(), source.saferTarget(), source.ordinaryNeed(),
                             source.settledSeat(), source.sight(), rejected, source.tick(), source.saferRouteHint(), source.escapeStep());
@@ -122,7 +125,7 @@ public final class PersistentResidentBehaviour extends EventSourcedBehavior<Pers
         }
         sent.retainAll(retained); rejected.retainAll(retained);
     }
-    @Override public EventHandler<ResidentBehaviourState, ResidentBehaviourState.Changed> eventHandler() { return newEventHandlerBuilder().forAnyState().onAnyEvent((state, event) -> event.apply(state)); }
+    @Override public EventHandler<ResidentBehaviourState, ResidentBehaviourState.Changed> eventHandler() { return newEventHandlerBuilder().forAnyState().onAnyEvent((state, event) -> event.apply(state).requireSeats(authoredRest)); }
     @Override public SignalHandler<ResidentBehaviourState> signalHandler() { return newSignalHandlerBuilder().onSignal(RecoveryCompleted.instance(), this::publishAndResume).build(); }
     @Override public Optional<Integer> stashCapacity() { return Optional.of(128); }
     @Override public RetentionCriteria retentionCriteria() { return OwnerJournalRetention.every(32); }
@@ -136,7 +139,7 @@ public final class PersistentResidentBehaviour extends EventSourcedBehavior<Pers
     @Override public SnapshotAdapter<ResidentBehaviourState> snapshotAdapter() {
         return new SnapshotAdapter<>() {
             public Object toJournal(ResidentBehaviourState state) { return ResidentBehaviourCodec.snapshot(state); }
-            public ResidentBehaviourState fromJournal(Object bytes) { return ResidentBehaviourCodec.snapshot((byte[]) bytes); }
+            public ResidentBehaviourState fromJournal(Object bytes) { return ResidentBehaviourCodec.snapshot((byte[]) bytes).requireSeats(authoredRest); }
         };
     }
 }

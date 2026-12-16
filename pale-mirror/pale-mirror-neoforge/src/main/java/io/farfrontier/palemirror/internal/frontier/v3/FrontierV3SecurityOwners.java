@@ -1737,7 +1737,8 @@ final class FrontierV3SecurityOwners {
             resources.get(home.id()).state().ifPresent(value -> medical.tell(new PersistentClinical.StockChanged(value)));
             var behaviourOwner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.RESIDENT_BEHAVIOUR, home.id());
             var personal = getContext().spawn(PersistentResidentBehaviour.create(incarnation, ResidentBehaviourState.fresh(behaviourOwner, medicalPeople.keySet()),
-                    bootstrap.ruleset().residentLife().routines(), bootstrap.ruleset().evasion(), medicalPeople, behaviourPublications), "behaviour-" + key(home.id()));
+                    Set.copyOf(io.farfrontier.palemirror.frontier.v3.model.seating.SeatPlace.authored(bootstrap, home.id(),
+                            io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingDefinition.ZoneUse.REST)), bootstrap.ruleset().residentLife().routines(), bootstrap.ruleset().evasion(), medicalPeople, behaviourPublications), "behaviour-" + key(home.id()));
             behaviours.put(home.id(), new BehaviourHandle(behaviourOwner, personal)); getContext().watchWith(personal, new Stopped(behaviourOwner));
             home.residents().stream().flatMap(person -> residents.get(person.id()).authorityView().stream()).forEach(view -> personal.tell(new PersistentResidentBehaviour.AuthorityChanged(view)));
             var transportOwner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.TRANSPORT, home.id());

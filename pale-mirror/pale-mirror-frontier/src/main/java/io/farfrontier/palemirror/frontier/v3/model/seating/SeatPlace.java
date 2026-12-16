@@ -33,5 +33,13 @@ public record SeatPlace(Id id, SubjectId home, BuildingSeat.Kind kind, String ch
                 declaration.table().map(table -> new SeatTable(table.block(), p.world(table.position()))),
                 p.support(declaration.approach()), p.support(declaration.egress()), p.direction(declaration.facing()));
     }
+    /** Immutable authored-purpose partition. A seat declaration has exactly one zone use. */
+    public static List<SeatPlace> authored(FrontierBootstrap bootstrap, SubjectId home, BuildingDefinition.ZoneUse purpose) {
+        return FrontierWorldStateSupport.settlement(bootstrap, home).structures().stream()
+                .flatMap(building -> building.definition().seats().values().stream()
+                        .filter(seat -> building.definition().zones().get(seat.zoneId()).use() == purpose)
+                        .map(seat -> authored(home, building, seat)))
+                .sorted(Comparator.comparing(place -> place.id().buildingId().value() + ":" + place.id().localId())).toList();
+    }
     public SurfaceAnchor contact() { return new SurfaceAnchor(chair); }
 }

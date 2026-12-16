@@ -82,7 +82,6 @@ final class FrontierV3OwnedResidentBehaviour {
                     if (owner.state().filter(value -> value.jobs().containsKey(actor)).isPresent()) wake(actor);
                 });
                 resident.onAuthorityChange(owner.owner, () -> {
-                    if (resident.authorityView().filter(value -> !value.state().alive()).isPresent()) seatAttempts.remove(actor);
                     if (owner.state().filter(state -> Optional.ofNullable(state.threats().get(actor))
                                     .filter(threat -> observedTick < threat.quietUntil()).isPresent()
                             || state.jobs().containsKey(actor))
@@ -110,6 +109,8 @@ final class FrontierV3OwnedResidentBehaviour {
             var state = owner.state().orElse(null);
             if (state == null) return;
             long tick = level.getGameTime();
+            // Publications arrive on the actor dispatcher. Keep native attempt mutation on the server thread.
+            seatAttempts.keySet().removeIf(actor -> residents.get(actor).authorityView().filter(value -> !value.state().alive()).isPresent());
             for (var actor : owner.readyActors) if (owner.readyActors.remove(actor)) schedule(actor, tick);
             deliveries.entrySet().removeIf(entry -> {
                 var delivery = entry.getValue();

@@ -42,11 +42,7 @@ public final class ResidentRoutines {
     return REST_PLACES.get(List.of(bootstrap), () -> {
       var result = new HashMap<SubjectId, List<SeatPlace>>();
       for (var home : bootstrap.settlements()) {
-        var found = new ArrayList<SeatPlace>();
-        for (var building : home.structures()) for (var seat : building.definition().seats().values())
-          if (building.definition().zones().get(seat.zoneId()).use() == BuildingDefinition.ZoneUse.REST)
-            found.add(SeatPlace.authored(home.id(), building, seat));
-        result.put(home.id(), found.stream().sorted(Comparator.comparing(p -> p.id().buildingId().value() + ":" + p.id().localId())).toList());
+        result.put(home.id(), SeatPlace.authored(bootstrap, home.id(), BuildingDefinition.ZoneUse.REST));
       }
       return Map.copyOf(result);
     }).getOrDefault(homeId, List.of());
