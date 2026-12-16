@@ -15,67 +15,63 @@ noninterference rule. Read canonical AGENTS.md/protocol after context loss.
 
 Main implements; sole canonical read-only adviser /root/eco_independent_review,
 GPT6.1-Sol/high, reuse followup_task. Other delegation prohibited. Current adviser
-packet: current mining source-support safety seam, COLD linearization/peer
-occupancy/body mutation fencing. Old20packet found19obsolete+one live product gap.
+packet completed: current mining support code reviewed; two specific water/death
+issues accepted and being corrected. No automatic re-review needed;adviseridle.
 
 ## Current result / next action
 
-Source HEAD0aa343486 clean. Game code last delivered17bf5fc30; later changes
-are tests/fixtures/tool metadata/docs only. Execution journal:
-docs/analysis/test-cleanup-20261215/ (progress.tsv,methods.tsv stable5020IDs,
-additional-methods.tsv,specialized-methods.tsv,fully-failing-progress.tsv,
-observed-failures.tsv and causal reports). Frozen audits unchanged.
-60/103fully-failing classes disposition complete;43remain (one partial3/4). Full suite NOT run.
-Specialized337baseline/207retired;130remaining source methods still need review.
+Source HEAD fb074f716 clean. Delivered same ref; test runtime cleanly stopped at
+6917 after normal resume from6414. Execution journal docs/analysis/test-cleanup-20261215/
+contains5020stable baseline method IDs, additional/specialized methods, progress,
+fully-failing and failure registries. Frozen audits unchanged.61/103fully-failing
+classes disposition complete;42remain. Full suite NOT run. Specialized337baseline/
+207retired;130remaining source methods still need review (latest one rewritten).
 
-Latest slices:
-- 6eeb7f853:39old aggregate counter/transcript methods+fixture,3files/1078lines;
-  compilePASS1s. a0682e9e2:66more aggregate queue/receipt/advisory/scale methods,
-  exclusive StagePlan fixture and scale Gradle task;2130Java lines removed.
-  Live KeyedRandom3/PreparationSliceBudget1 reviewedKEEP,14PASS incl10architecture.
-- Current CpuServiceScheduler9 reviewedKEEP;19PASS0SKIP19s. Actual Pekko resource
-  ledgers, distinct fairness/wake/lease/capacity obligations, not old global queue.
-- 188b26642:annual aggregate simulator5methods/303lines+26line task removed;
-  no current annual autonomy claim. 51a173e4f:7small failing classes closed,
-  net−374testlines; actual world rejects declared/unknown global resident account,
-  personal food surplus cannot feed peer but exact real asset food can.152PASS44s.
-  ShipmentDeathEffectsTest retains helper consumed byGoodsTradeTest.
-- 9c83eefc2:quarry50line fixture+52line scenario/profile/provider/alias removed;
-  actual native pilot never applied Vera-specific factory.63NodePASS282ms,
-  compilePASS2s. Installedr7 kept. Catalog mixes live selector metadata and old
-  aggregate factories; cannot delete wholesale.
-- c85215579:24old harvest methods closed22DELETE/2MERGE,net−1532testlines;
-  cold receipt class gone, harvest helpers retained for callers. New current
-  full8pockets→free1→actual prepare/stock credit preserves personal food/others,
-  recovery/idempotent replay.42NeoForgePASS0SKIP11s incl real disposable journal
-  publication/stop;focused1PASS5s;frontiercompilePASS. Initial local lambda compile
-  error corrected;not product defect. harvest-owner-retirement.md.
+Latest completed product slice: a8f8b048c/c99b5066b/fb074f716 current mining support
+safety. Independent actors were absent from old global actor locations; reachable
+HOT/COLD current source-removal paths lacked peer support protection (source-proven,
+not observed damage). Atomic pending/durable targets fence body admission before
+send; acknowledged/pending body changes and remaining routes/water shores retain
+supports; durable depletion stays protected until geometry projection even after
+job removal/recovery. Virtual DEAD releases; still-present native corpse retains
+contact. HOT prepare/apply checks exact native supports, retained applied receipt
+reconciliation preserved. Positive mine recovery, register/recheck one-shot readers,
+no newtimer/global canonical actor store. Physical-only blocker uses ordinary
+mining advance, not addressed wake claim. Pure helper accepts deposits, avoiding
+new MiningSurface->ExtractionOwnerState cycle. Old safety method removed after
+replacement proof; helper remains forDeathResources4.
 
-Earlier source series/proofs remain in journal: T1 inheritance30repeat executions
-removed; T7 171e6b624/52fc7c81b old simulator/exclusive runtime/visuals retired,
-old save markers failclosed; T3 firstwave21files/79methods complete; ACTOR/CARE/NAV,
-production/trade/supply/current ownership checks. Ownership417+10architecturePASS,
-not blanketKEEP. Real fixes: equipmentdeath/guardloan, missing pinnedINPUT/FUEL
-cancel beforedebit, navigation shutdown, paid contact rejection and distincthome
-Carried return-port query. No fake global residents; initialProfile static islive.
+Verification:42componentPASS0SKIP48s incl actual ordinary PGDirectory delayed
+publication; Native1PASS2.961s/27s, all dimensions saved/exit; final narrowedAPI18PASS,
+packaging and architecture/contract/isolation43s; clean packaged artifacts6s.
+Earlier failed new predicate compared SurfaceAnchor/BlockPosition; fixedproduct,
+keptalive/deadexpected and failure logs. See extraction-support-safety.md.
 
-Interim9c83inventory (before latest24harvest deletion): productionJava3603files/
-329646lines vs4470/414297;tests805/116794vs995/147933;fixtures81/7485vs83/7629;
-pilot31/2834unchanged. TotalJava net−115934lines/1059files. AST4105JUnit source
-methods+130GameTest inclgenerator/pilot,4521Java/0parseerrors. See inventory TSV/md.
-These are not execution/pass counts.3999baseline decisions pending at snapshot.
-T10geometry trial40.871s→40.227s did not establish meaningful speedup; edit reverted,
-full enumeration preserved. service-footprint-cost-probe.md;cost~41s remains.
+Recent cleanup slices: c85215579harvest24oldmethods22DELETE/2MERGE,net-1532testlines;
+new actual8pockets/full->freeone harvest/food/account protection42PASS11s inclactual
+journal; 0aa343486extraction/forestry19DELETE/3files/746lines. Earlier counter39/
+1078lines; aggregatekernel66/2130lines; annual5/303lines+task; seven smallclasses
+MOVE1/MERGE2/DELETE4 net-374testlines,152PASS; quarryfixture/profile50+52lines,
+63NodePASS. CPUcurrent9KEEP19PASS. See scoped journal reports/commits.
 
-0aa343486 removes19aggregate extraction/forestry methods/3files/746testlines;
-compilePASS881ms. ExternalChanges safety case/admitted helper retained. Canonical
-source-support invariant absent in current HOT/COLD mining (source-proven,not
-observed damage). extraction-support-safety.md;no production change yet.
+Earlier T1 repeats30removed; T7 retired historical simulator/runtime/visuals/API
+171e6b624/52fc7c81b; firstwave21files/79methods complete. Current ownership417+10
+architecture PASS, not blanketKEEP. Real fixes include equipmentdeath/guardloan,
+pinned INPUT/FUEL cancel-beforedebit, navigation shutdown, paidcontact rejection,
+current Carried return-port query. No fake global residents.
 
-Continue remaining T4/T5/T6/T8/T9/T10, source/family review, repeat inventory,
-final main run/boundaries/recovery and metrics/runtime. Do not announce completion.
-Last substantive report~01:14UTC;nearest milestone next connected extraction/
-forestry group;full ETA unknown until remaining legacy chains/T6seam mapped.
+Interim9c83inventory before later harvest/extraction/support: production3603Java/
+329646LOC vs4470/414297;tests805/116794vs995/147933;fixtures81/7485vs83/7629;
+pilot31/2834. TotalJava net-115934LOC/1059files;4105JUnit source methods+130GameTest,
+not execution/pass counts.3999baseline decisions pending at that snapshot;later44
+oldmethods dispositioned. T10geometry trial40.871->40.227s no meaningfulspeedup,
+reverted; complete invariant retained. Final metrics/main run still pending.
+
+Next: current-owner meal/body/custody map then remaining oldmeal cases in T4/T5,
+remaining T6seam/T8/T9specialized and all baseline decisions, finalmainrun and
+comparison. No completion claim. Last substantive report02:05UTC, deliveryupdate
+02:07UTC. Nearest milestone meal family causal classification; full ETA unknown
+until remaining chains and codec seam resolved.
 
 ## Open causal seams
 
@@ -92,37 +88,44 @@ queuedT9,notfixed. ReportNOT_READY explicitly,not fakeemptydata/exception suppre
 
 ## Runtime / evidence
 
-Pack HEAD6e03932 trackedclean;untracked.f0v-baseline preserved. Governance unrelated
-protocol/material-flow WIP and frozen packages preserved. Source/pack repos separate.
+Implementation fb074f716019f89b36b524fa3b989a000ab58ff2 clean;
+sourceTree41bfbd3cfcb8df48ebf4b410ab1c7a5f1c9d7419. Pack trackedclean6e03932,
+untracked.f0v-baseline preserved. Governance unrelated protocol/materialflow WIP
+and frozen packages preserved; separate scoped commits.
 Runtime /home/rd/far-frontier-server,unitfar-frontier-v3-live.service inactive/PID0,
-clean saved/quiescedtick6414,pending0. Worldnatural-causal-handoff-seed140-20261214;
-DBpm_main_causal_handoff_20261214;containerpm-persistent-owner-combined-20261112;
-namespace3b6f6706-4880-47a0-be14-44ab30f5b3d1.
-Delivered17bf5fc303cc78a389bf7884d0b6db9dc3015d8a;sourceTree8c2fe39ee5363c4db07e2cefdffa1828d72f7946.
-MainSHA256500fb5afd8b6a74c5472b7c47993327a7bb6957eed829ffccb70de846afedae2;
+normal native stop saved6917/pending0/all dimensions; Java1681312exited.
+Worldnatural-causal-handoff-seed140-20261214;DBpm_main_causal_handoff_20261214;
+containerpm-persistent-owner-combined-20261112;namespace3b6f6706-4880-47a0-be14-44ab30f5b3d1.
+MainSHA256c9c02fc41398e1b0efbe846097a66acd6c9e033c869ad90d0276cf6c586d8ed9;
 VisualsSHA256a25a3787e509c5b3e33ec65ff28dc88cab33d68e6829e426fb33a28b3567211f.
-FreshREGISTERED330/330residents12/12security,0failed/conflicted;actualJava1124356/
-Temurin22/CWD verified;process7e425d12-94e0-4148-a2a5-6d4bc9bc8898.23recursiveJARs
-0/852actualGitretiredtypes. t6-return-cargo-port-{artifact-proof,process,runtime-status,
-clean-stop-proof}.json/verify.log/stop.log. No HOT blockedcaravan/fullreturn claim.
-Earlier premature88905stop before registration led old hook to restore olderarchive,
-losing93106continuity;current pair descends from thatarchive,then clean3944→5658→6414.
-Pack380901a now rejects missingcleanreceipt BEFORErestore (6checks);6e03932refreshes
-packindex183files. No furtherrestore/datadeletion. Delivery scripts alreadyrun,
-nonidempotent. Tests-only changes require no deployment.
+FreshREGISTERED330/330residents+12/12security,0failed/conflicted,inspect6786,
+process76ff7aca-4b44-4804-a9f2-d78cbd32e070. ActualTemurin22Java/CWD verified.
+Proof build/test-cleanup-20261215/t5-support-safety-{artifact-proof,process,
+runtime-status,clean-stop-proof}.json/verify.log/stop.log.23recursiveJARs0/852actual
+Gitdeletedhistoricaltypes; nativeunchanged. This is startup/recovery delivery,
+not full native mining lifecycle acceptance. Native1test separate fixtureproof.
+Prior startup players diagnostic before stamp stillthrows; explicitNOT_READY fix
+queuedT9. Some startup deadletters/optionalC2MEmixinwarnings seen; no no-errors claim.
+
+Earlier premature88905stop caused old hook archive restore/lost93106continuity;
+currentpair then3944->5658->6414->6917. Pack380901a now refuses missingcleanreceipt
+before restore. No furtherrestore/deletion. Delivery scripts alreadyrun,
+nonidempotent; new source products need normal paired pack workflow/native stop.
+Tests-only slices no deploy.
 
 ## Tools / execution
 
-No live test/runtime handles. Context index c85215579 completed;collect65512. Java22 /home/rd/.gradle/jdks/eclipse_adoptium-22-amd64-linux.2;
-singleworker2Gdaemon/4Gtests/forkEvery32. ALWAYS exclude
-:pale-mirror-navigation-native:buildNativeNavigation (Rust unavailable),reuse verified
-nativeSHA256c3b8d3d1bde78133bdd7d05a80cd06c626f82ecaaa004df302b4157205995928.
-Detached NeoForge property frontierV3GrayboxDisabledModsCatalog points to
-/home/rd/proj/minecraft/config/graybox-disabled-mods.txt. DisposablePGschema
-pm_test_cleanup_20261216,freshUUIDs;ignored0600owner-journal-disposable.conf via
-PM_OWNER_JOURNAL_TEST_CONFIG. No worldrowscopied/reset. Last77GiBfree;leave64GiB.
-CodebaseMemory refreshedc85215579;fresh true query at that ref,19testdeletionnowstale;7partialnonJava/
-0unusable. Refresh before relevant newgraph queries,not everyedit. Budgetgraphhits
-sourceconfirmed. SerenaJDTpartial;no safe-delete by absentresults. New diagnostics
-under owning ignored build/test-cleanup-20261215/. Read relevant release/server
-skills before productiondelivery;paired pack workflow/nativeRCONcleanstop mandatory.
+Context index refresh running session17802; log
+build/test-cleanup-20261215/t5-after-support-context-index.json. No runtime/JVM.
+Java22/home/rd/.gradle/jdks/eclipse_adoptium-22-amd64-linux.2;singleworker2Gdaemon/
+4Gtests/forkEvery32. Always exclude:pale-mirror-navigation-native:buildNativeNavigation,
+Rust unavailable; reuse nativeSHA256c3b8d3d1bde78133bdd7d05a80cd06c626f82ecaaa004df302b4157205995928.
+Detachedproperty frontierV3GrayboxDisabledModsCatalog=/home/rd/proj/minecraft/config/graybox-disabled-mods.txt.
+DisposablePGschema pm_test_cleanup_20261216/freshUUIDs,ignored0600owner-journal-disposable.conf
+viaPM_OWNER_JOURNAL_TEST_CONFIG. No worldrowscopied/reset.77GiBfree,leave64GiB.
+Serena manualread/JDTpartial,no safe-delete by absence. Contextpriorc852stale,
+7partialnonJava/0unusable; usefresh relevantquery,notpereditindex.
+ModLens CLI unavailable stale deletedkeypath; engine skillfallback currentGradle
+Minecraft1.21.1/NeoForge21.1.248joinedsource:EntityGetterNO_SPECTATORSnotalivefilter.
+No keysprinted/reexport. Release/server skills retained/applied. Mainimplements;
+sole read-only adviser completed support review; no re-reviewritual.

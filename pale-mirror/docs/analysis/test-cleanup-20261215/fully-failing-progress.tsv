@@ -81,7 +81,7 @@ pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process
 pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/DiningStorageAvailabilityTest.java	1	0	PENDING	-
 pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/ExpeditionServiceWaitTest.java	1	0	PENDING	-
 pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/ExtractionAdmissionReplayTest.java	5	5	DISPOSITION_COMPLETE	DELETE:5
-pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/ExtractionExternalChangesTest.java	4	3	PARTIAL	DELETE:3;FIX_PRODUCT:1in progress
+pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/ExtractionExternalChangesTest.java	4	4	DISPOSITION_COMPLETE	DELETE:3,FIX_PRODUCT:1
 pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/ExtractionStockDemandTest.java	4	4	DISPOSITION_COMPLETE	DELETE:4
 pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/ForestryLifecycleTest.java	7	7	DISPOSITION_COMPLETE	DELETE:7
 pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/GoodsShipmentAvailabilityTest.java	3	0	PENDING	-
