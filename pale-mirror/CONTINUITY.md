@@ -20,11 +20,11 @@ issues accepted and being corrected. No automatic re-review needed;adviseridle.
 
 ## Current result / next action
 
-Source HEAD fb074f716 clean. Delivered same ref; test runtime cleanly stopped at
+Source HEAD07d510ddb clean (latest tests-only). Delivered fb074f716; test runtime cleanly stopped at
 6917 after normal resume from6414. Execution journal docs/analysis/test-cleanup-20261215/
 contains5020stable baseline method IDs, additional/specialized methods, progress,
-fully-failing and failure registries. Frozen audits unchanged.61/103fully-failing
-classes disposition complete;42remain. Full suite NOT run. Specialized337baseline/
+fully-failing and failure registries. Frozen audits unchanged.69/103fully-failing
+classes disposition complete;34remain. Full suite NOT run. Specialized337baseline/
 207retired;130remaining source methods still need review (latest one rewritten).
 
 Latest completed product slice: a8f8b048c/c99b5066b/fb074f716 current mining support
@@ -67,7 +67,9 @@ not execution/pass counts.3999baseline decisions pending at that snapshot;later4
 oldmethods dispositioned. T10geometry trial40.871->40.227s no meaningfulspeedup,
 reverted; complete invariant retained. Final metrics/main run still pending.
 
-Next: current-owner meal/body/custody map then remaining oldmeal cases in T4/T5,
+Latest07d510ddb13old mealmethods/8files/net-668testLOC removed; current owner meal/body/custody map and per-method decisions in meal-owner-retirement.md. CompilePASS4s.
+
+Next: remaining old meal/seat/need cases in T4/T5,
 remaining T6seam/T8/T9specialized and all baseline decisions, finalmainrun and
 comparison. No completion claim. Last substantive report02:05UTC, deliveryupdate
 02:07UTC. Nearest milestone meal family causal classification; full ETA unknown
@@ -115,7 +117,7 @@ Tests-only slices no deploy.
 
 ## Tools / execution
 
-Context index refresh running session17802; log
+Context index fb074f716 collected17802,content_current true with7partialnonJava/0unusable; log
 build/test-cleanup-20261215/t5-after-support-context-index.json. No runtime/JVM.
 Java22/home/rd/.gradle/jdks/eclipse_adoptium-22-amd64-linux.2;singleworker2Gdaemon/
 4Gtests/forkEvery32. Always exclude:pale-mirror-navigation-native:buildNativeNavigation,
