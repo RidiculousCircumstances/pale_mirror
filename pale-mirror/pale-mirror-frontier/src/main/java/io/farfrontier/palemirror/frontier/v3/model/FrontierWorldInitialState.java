@@ -17,14 +17,8 @@ final class FrontierWorldInitialState {
     private FrontierWorldInitialState() { }
 
     static FrontierWorldState create(FrontierBootstrap bootstrap,io.farfrontier.palemirror.frontier.v3.model.forestry.ForestState sources) {
-        java.util.Objects.requireNonNull(sources);
-        if(sources.treeDirectory().isEmpty() && sources.work().isEmpty() && sources.nextWorkOrdinal()==1) return create(bootstrap);
-        if(bootstrap.ruleset().forestry().source()!=io.farfrontier.palemirror.frontier.v3.model.forestry.ForestryRules.Source.NATIVE_TREES
-                || !sources.work().isEmpty() || sources.nextWorkOrdinal()!=1)
-            throw new IllegalArgumentException("initial native forest cannot contain work or an authored source");
-        for(var region:sources.regions().values())for(var tree:region.values())
-            if(!tree.equals(io.farfrontier.palemirror.frontier.v3.model.forestry.ForestTree.initial(tree.declaration())))
-                throw new IllegalArgumentException("initial native forest contains source aftermath");
+        java.util.Objects.requireNonNull(sources).requireGenesis(bootstrap.ruleset().forestry().source());
+        if (sources.treeDirectory().isEmpty()) return create(bootstrap);
         return create(bootstrap).withChanges(FrontierWorldStateUpdate.begin().forest(sources));
     }
     static FrontierWorldState create(FrontierBootstrap bootstrap) {

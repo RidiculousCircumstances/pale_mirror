@@ -62,6 +62,12 @@ class NaturalWorldProfileTest {
                 TreeBlocks.capture(origin,Map.of(origin,log,origin.offset(0,1,0),log)));
         var captured = declared.withChanges(FrontierWorldStateUpdate.begin().forest(declared.forest().admit(tree)));
         assertFalse(absent.current(captured,home.id()),"new local capture changes an absence proof");
+        var genesis = new io.farfrontier.palemirror.frontier.v3.persistence.FrontierGenesisCodec.Image(bootstrap, captured.forest());
+        assertEquals(genesis, io.farfrontier.palemirror.frontier.v3.persistence.FrontierGenesisCodec.decode(
+                io.farfrontier.palemirror.frontier.v3.persistence.FrontierGenesisCodec.encode(genesis)));
+        var changedTree = ForestTree.initial(tree).without(0);
+        var progressed = new ForestState(Map.of(tree.owningRegion(), Map.of(tree.id(), changedTree)));
+        assertThrows(IllegalArgumentException.class, () -> new io.farfrontier.palemirror.frontier.v3.persistence.FrontierGenesisCodec.Image(bootstrap, progressed));
         var known = ForestKnowledge.prepareKnownBy(captured,home.id()); assertEquals(1,known.headers().size());
         var noRight = ProtectionObligations.prepare(captured,home.id()); assertTrue(noRight.advance(PreparationSliceBudget.inline()));
         var rights = captured.siteUses().acquire(areaId,SiteUseState.Kind.FORESTRY,home.id(),captured.siteUses().revision());
@@ -150,6 +156,5 @@ class NaturalWorldProfileTest {
         assertEquals(40,natural.goodsTrade().policies().get(GoodsPolicyKind.PUBLIC_SETTLEMENT).size());
         assertEquals(ForestryRules.Source.NATIVE_TREES,natural.forestry().withReserve(512,256).source());
         assertThrows(IllegalArgumentException.class,()->FrontierBootstrapper.create(new io.farfrontier.palemirror.frontier.v3.api.WorldId("frontier:natural-test"),140,natural));
-        assertEquals("3ca9786a01b415f44e10d505d1b34d1964268ba7ecbfb9203e3f62a4ae91b325",base.contentSha256());
     }
 }

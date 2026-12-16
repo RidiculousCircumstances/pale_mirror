@@ -4,7 +4,7 @@ import io.farfrontier.palemirror.PaleMirrorMod;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtraction;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region;
-import io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec;
+import io.farfrontier.palemirror.frontier.v3.persistence.FrontierGenesisCodec;
 import io.farfrontier.palemirror.frontier.v3.worldgen.*;
 import io.farfrontier.palemirror.internal.world.GeologyRegistration;
 import net.minecraft.core.BlockPos;
@@ -22,7 +22,7 @@ import java.util.*;
 /** Pre-runtime natural genesis. Its durable preimages authorize initial fabric exactly once.
  * It neither advances the economy nor changes a recovered settlement. */
 final class FrontierV3NaturalGenesis {
-    private static final int FORMAT=2, MAX_BYTES=192*1024*1024, MAX_CELLS=1_000_000;
+    private static final int FORMAT=3, MAX_BYTES=192*1024*1024, MAX_CELLS=1_000_000;
     private static final String PROVIDER="pale_mirror:natural_structures_v1";
     record Manifest(FrontierBootstrap bootstrap,io.farfrontier.palemirror.frontier.v3.model.forestry.ForestState forest,
                     Map<BlockPosition,BlockExtraction.Block> before) {
@@ -265,7 +265,7 @@ final class FrontierV3NaturalGenesis {
     static byte[] encode(Manifest manifest) throws IOException {
         var buffer=new ByteArrayOutputStream();
         try(var out=new DataOutputStream(buffer)) {
-            out.writeInt(FORMAT);var state=new FrontierWorldStateCodec().encode(FrontierWorldState.initial(manifest.bootstrap(),manifest.forest()));
+            out.writeInt(FORMAT);var state=FrontierGenesisCodec.encode(new FrontierGenesisCodec.Image(manifest.bootstrap(),manifest.forest()));
             out.writeInt(state.length);out.write(state);out.writeInt(manifest.before().size());
             for(var p:ordered(manifest.before().keySet())) {
                 out.writeInt(p.x());out.writeInt(p.y());out.writeInt(p.z());var block=manifest.before().get(p);
@@ -282,7 +282,7 @@ final class FrontierV3NaturalGenesis {
         try(var in=new DataInputStream(new ByteArrayInputStream(bytes,0,bytes.length-32))) {
             if(in.readInt()!=FORMAT)throw new IOException("unsupported natural genesis format");
             int size=in.readInt();if(size<1 || size>MAX_BYTES || size>in.available())throw new IOException("invalid natural genesis state length");
-            var state=new FrontierWorldStateCodec().decode(in.readNBytes(size));
+            var state=FrontierGenesisCodec.decode(in.readNBytes(size));
             int count=in.readInt();if(count<1 || count>MAX_CELLS)throw new IOException("invalid natural genesis preimage count");
             var before=new LinkedHashMap<BlockPosition,BlockExtraction.Block>();
             for(int i=0;i<count;i++) {
@@ -292,7 +292,6 @@ final class FrontierV3NaturalGenesis {
                 if(before.put(p,new BlockExtraction.Block(kind,values))!=null)throw new IOException("duplicate native preimage");
             }
             if(in.available()!=0)throw new IOException("trailing natural genesis data");
-            if(!state.equals(FrontierWorldState.initial(state.bootstrap(),state.forest())))throw new IOException("natural genesis contains progressed canonical state");
             return new Manifest(state.bootstrap(),state.forest(),Map.copyOf(before));
         }
     }

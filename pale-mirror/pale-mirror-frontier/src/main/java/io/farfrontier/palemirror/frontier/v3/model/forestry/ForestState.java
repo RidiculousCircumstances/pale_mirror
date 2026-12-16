@@ -95,6 +95,15 @@ public final class ForestState {
         var next = io.farfrontier.palemirror.frontier.v3.model.ImmutableLookupMap.withoutEntry(work, expected.id());
         return new ForestState(regions, links, addresses, validatedBounds, next, nextWorkOrdinal);
     }
+    /** Genesis carries declarations only; an active owner supplies later work and consequences. */
+    public void requireGenesis(ForestryRules.Source source) {
+        if (treeDirectory().isEmpty() && work.isEmpty() && nextWorkOrdinal == 1) return;
+        if (source != ForestryRules.Source.NATIVE_TREES || !work.isEmpty() || nextWorkOrdinal != 1)
+            throw new IllegalArgumentException("initial native forest cannot contain work or an authored source");
+        for (var region : regions.values()) for (var tree : region.values())
+            if (!tree.equals(ForestTree.initial(tree.declaration())))
+                throw new IllegalArgumentException("initial native forest contains source aftermath");
+    }
     public static ForestState empty() { return new ForestState(Map.of()); }
     public void requireWithin(io.farfrontier.palemirror.frontier.v3.model.WorldBounds bounds) {
         if (bounds.equals(validatedBounds)) return;

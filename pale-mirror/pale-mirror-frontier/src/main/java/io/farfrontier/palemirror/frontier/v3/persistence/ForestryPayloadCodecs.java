@@ -24,12 +24,12 @@ final class ForestryPayloadCodecs {
                     switch (payload) {
                         case ForestObservation.Generated generated -> {
                             out.writeUTF(generated.configuration()); out.writeInt(generated.trees().size());
-                            for (var tree : generated.trees()) ForestStateCodec.writeTree(out, tree);
+                            for (var tree : generated.trees()) TreeDescriptorCodec.write(out, tree);
                         }
                         case ForestObservation.Withdrawn withdrawn -> {
                             out.writeInt(withdrawn.withdrawals().size());
                             for (var loss : withdrawn.withdrawals()) {
-                                ForestStateCodec.writeTree(out, loss.declaration()); out.writeLong(loss.expectedRevision()); out.writeLong(loss.sourceEpoch()); out.writeLong(loss.replicaRevision());
+                                TreeDescriptorCodec.write(out, loss.declaration()); out.writeLong(loss.expectedRevision()); out.writeLong(loss.sourceEpoch()); out.writeLong(loss.replicaRevision());
                                 out.writeInt(loss.logs().size()); for (int log : loss.logs()) out.writeInt(log);
                             }
                         }
@@ -38,14 +38,14 @@ final class ForestryPayloadCodecs {
                             out.writeLong(boundary.expectedEpoch()); out.writeLong(boundary.expectedReplicaRevision()); out.writeUTF(boundary.fingerprint());
                         }
                         case ForestryWorkStarted start -> {
-                            ForestryWorkCodec.write(out, start.work()); ForestStateCodec.writeTree(out, start.declaration());
+                            ForestryWorkCodec.write(out, start.work()); TreeDescriptorCodec.write(out, start.declaration());
                             out.writeLong(start.expectedOrdinal()); route(out, start.toolRoute()); route(out, start.sourceRoute()); route(out, start.storageRoute());
                         }
                         case ForestryWorkAdvanced step -> {
                             out.writeUTF(step.job().value()); out.writeLong(step.expectedRevision()); out.writeByte(step.operation().wireTag());
                             if (step.selection().isPresent()) switch (step.selection().orElseThrow()) {
                                 case ForestryWorkAdvanced.TreeSelection tree -> {
-                                    out.writeByte(1); ForestStateCodec.writeTree(out, tree.declaration()); ForestryWorkCodec.writeTarget(out, tree.target());
+                                    out.writeByte(1); TreeDescriptorCodec.write(out, tree.declaration()); ForestryWorkCodec.writeTarget(out, tree.target());
                                     route(out, tree.approach()); ShipmentStateCodec.endpoint(out, tree.storage()); route(out, tree.delivery());
                                 }
                                 case ForestryWorkAdvanced.StorageSelection storage -> {
@@ -77,12 +77,12 @@ final class ForestryPayloadCodecs {
                     FrontierPayload payload;
                     if (type.equals(ForestObservation.Generated.TYPE)) {
                         String configuration = in.readUTF(); var trees = new ArrayList<TreeDescriptor>();
-                        for (int i = 0, n = count(in, ForestObservation.MAX_TREES); i < n; i++) trees.add(ForestStateCodec.readTree(in));
+                        for (int i = 0, n = count(in, ForestObservation.MAX_TREES); i < n; i++) trees.add(TreeDescriptorCodec.read(in));
                         payload = new ForestObservation.Generated(configuration, trees);
                     } else if (type.equals(ForestObservation.Withdrawn.TYPE)) {
                         var losses = new ArrayList<ForestObservation.Withdrawal>();
                         for (int i = 0, n = count(in, ForestObservation.MAX_TREES); i < n; i++) {
-                            var tree = ForestStateCodec.readTree(in); long revision = in.readLong(), epoch = in.readLong(), replica = in.readLong(); var logs = new ArrayList<Integer>();
+                            var tree = TreeDescriptorCodec.read(in); long revision = in.readLong(), epoch = in.readLong(), replica = in.readLong(); var logs = new ArrayList<Integer>();
                             for (int j = 0, m = count(in, TreeBlocks.MAX_LOGS); j < m; j++) logs.add(in.readInt());
                             losses.add(new ForestObservation.Withdrawal(tree, revision, epoch, replica, logs));
                         }
@@ -91,12 +91,12 @@ final class ForestryPayloadCodecs {
                         payload = new ForestrySourceBoundary(ForestryWorkCodec.reference(in), ForestrySourceBoundary.Operation.decode(in.readUnsignedByte()),
                                 in.readLong(), in.readLong(), in.readUTF());
                     } else if (type.equals(ForestryWorkStarted.TYPE)) {
-                        payload = new ForestryWorkStarted(ForestryWorkCodec.read(in), ForestStateCodec.readTree(in), in.readLong(), route(in), route(in), route(in));
+                        payload = new ForestryWorkStarted(ForestryWorkCodec.read(in), TreeDescriptorCodec.read(in), in.readLong(), route(in), route(in), route(in));
                     } else if (type.equals(ForestryWorkAdvanced.TYPE)) {
                         var job = new SubjectId(in.readUTF()); long revision = in.readLong(); var operation = ForestryWorkAdvanced.Operation.decode(in.readUnsignedByte());
                         Optional<ForestryWorkAdvanced.Selection> selection = switch (in.readUnsignedByte()) {
                             case 0 -> Optional.empty();
-                            case 1 -> Optional.of(new ForestryWorkAdvanced.TreeSelection(ForestStateCodec.readTree(in), ForestryWorkCodec.readTarget(in),
+                            case 1 -> Optional.of(new ForestryWorkAdvanced.TreeSelection(TreeDescriptorCodec.read(in), ForestryWorkCodec.readTarget(in),
                                     route(in), ShipmentStateCodec.endpoint(in), route(in)));
                             case 2 -> Optional.of(new ForestryWorkAdvanced.StorageSelection(ShipmentStateCodec.endpoint(in), route(in)));
                             default -> throw new IllegalArgumentException("unknown forest selection tag");

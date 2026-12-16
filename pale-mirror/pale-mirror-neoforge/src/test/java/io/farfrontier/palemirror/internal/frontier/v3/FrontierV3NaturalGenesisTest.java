@@ -53,6 +53,12 @@ class FrontierV3NaturalGenesisTest {
         var bytes=FrontierV3NaturalGenesis.encode(original);var restored=FrontierV3NaturalGenesis.decode(bytes);
         assertEquals(bootstrap,restored.bootstrap());assertEquals(before,restored.before());
         assertArrayEquals(bytes,FrontierV3NaturalGenesis.encode(restored));
+        // A valid envelope cannot re-admit the retired aggregate manifest format.
+        var oldFormat = bytes.clone(); java.nio.ByteBuffer.wrap(oldFormat).putInt(2);
+        var digest = java.security.MessageDigest.getInstance("SHA-256").digest(Arrays.copyOf(oldFormat, oldFormat.length - 32));
+        System.arraycopy(digest, 0, oldFormat, oldFormat.length - 32, 32);
+        var unsupported = assertThrows(IOException.class, () -> FrontierV3NaturalGenesis.decode(oldFormat));
+        assertTrue(unsupported.getMessage().contains("unsupported natural genesis format"));
         var corrupt=bytes.clone();corrupt[12]^=1;
         assertThrows(IOException.class,()->FrontierV3NaturalGenesis.decode(corrupt));
         assertThrows(IOException.class,()->FrontierV3NaturalGenesis.decode(Arrays.copyOf(bytes,bytes.length-1)));

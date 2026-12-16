@@ -35,14 +35,14 @@ final class ForestStateCodec {
         return new ForestState(regions, work, ordinal);
     }
     static void writeSource(DataOutputStream out, ForestTree tree) throws IOException {
-        writeTree(out, tree.declaration()); out.writeLong(tree.revision());
+        TreeDescriptorCodec.write(out, tree.declaration()); out.writeLong(tree.revision());
         long[] absent = tree.absent(); out.writeInt(absent.length); for (long bits : absent) out.writeLong(bits);
         for (long bits : tree.extracted()) out.writeLong(bits);
         out.writeInt(tree.extractionOperations().size());
         for (var operation : new TreeMap<>(tree.extractionOperations()).entrySet()) { out.writeInt(operation.getKey()); out.writeUTF(operation.getValue()); }
     }
     static ForestTree readSource(DataInputStream in) throws IOException {
-        var declaration = readTree(in); long revision = in.readLong();
+        var declaration = TreeDescriptorCodec.read(in); long revision = in.readLong();
         int length = count(in, Math.ceilDiv(TreeBlocks.MAX_LOGS, 64)); var absent = new long[length];
         for (int b = 0; b < length; b++) absent[b] = in.readLong();
         var extracted = new long[length]; for (int b = 0; b < length; b++) extracted[b] = in.readLong();
@@ -50,22 +50,6 @@ final class ForestStateCodec {
         for (int b = 0, receipts = count(in, TreeBlocks.MAX_LOGS); b < receipts; b++)
             if (operations.putIfAbsent(in.readInt(), in.readUTF()) != null) throw new IllegalArgumentException("duplicate forest consequence");
         return new ForestTree(declaration, revision, absent, extracted, operations);
-    }
-    static void writeTree(DataOutputStream out, TreeDescriptor tree) throws IOException {
-        out.writeLong(tree.id().value().getMostSignificantBits()); out.writeLong(tree.id().value().getLeastSignificantBits());
-        out.writeLong(tree.generation()); out.writeUTF(tree.provider()); out.writeUTF(tree.species());
-        FrontierValueCodec.writePosition(out, tree.origin()); out.writeInt(tree.logs().palette().size());
-        for (var block : tree.logs().palette()) ExtractionSiteStateCodec.writeBlock(out, block);
-        int[] logs = tree.logs().packed(); out.writeInt(logs.length); for (int log : logs) out.writeInt(log);
-    }
-    static TreeDescriptor readTree(DataInputStream in) throws IOException {
-        var id = new TreeId(new UUID(in.readLong(), in.readLong())); long generation = in.readLong();
-        String provider = in.readUTF(), species = in.readUTF(); var origin = FrontierValueCodec.readPosition(in);
-        var palette = new ArrayList<BlockExtraction.Block>();
-        for (int i = 0, n = count(in, 256); i < n; i++) palette.add(ExtractionSiteStateCodec.readBlock(in));
-        int length = count(in, TreeBlocks.MAX_LOGS); var entries = new int[length];
-        for (int i = 0; i < length; i++) entries[i] = in.readInt();
-        return new TreeDescriptor(id, generation, provider, species, origin, new TreeBlocks(palette, entries));
     }
     private static int count(DataInputStream in, int maximum) throws IOException {
         int count = in.readInt(); if (count < 0 || count > maximum) throw new IllegalArgumentException("unbounded forest image");

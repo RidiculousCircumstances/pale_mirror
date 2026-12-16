@@ -80,10 +80,10 @@ public final class ForestryOwnerCodec {
         });
     }
     private static void pending(DataOutputStream out, ForestryOwnerState.Pending value) throws IOException {
-        ForestStateCodec.writeTree(out, value.tree()); right(out, value.operation(), value.area());
+        TreeDescriptorCodec.write(out, value.tree()); right(out, value.operation(), value.area());
     }
     private static ForestryOwnerState.Pending pending(DataInputStream in) throws IOException {
-        var tree = ForestStateCodec.readTree(in); var operation = operation(in); return new ForestryOwnerState.Pending(tree, operation, area(in));
+        var tree = TreeDescriptorCodec.read(in); var operation = operation(in); return new ForestryOwnerState.Pending(tree, operation, area(in));
     }
     private static void source(DataOutputStream out, ForestryOwnerState.Source value) throws IOException {
         ForestStateCodec.writeSource(out, value.tree()); right(out, value.operation(), value.area()); grant(out, value.grant());
