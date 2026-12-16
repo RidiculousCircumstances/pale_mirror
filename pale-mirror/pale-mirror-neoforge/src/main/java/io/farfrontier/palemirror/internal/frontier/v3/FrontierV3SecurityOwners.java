@@ -1813,7 +1813,7 @@ final class FrontierV3SecurityOwners {
                 var seed = SettlementActivityState.fresh(activityOwner, peers.keySet(), bootstrap.ruleset().residentLife());
                 var initialPeople = new LinkedHashMap<>(seed.people());
                 for (var person : peers.keySet()) if (initialNutrition.containsKey(person)) initialPeople.put(person,
-                        new SettlementActivityState.Person(initialNutrition.get(person), Optional.empty(), 0));
+                        new SettlementActivityState.Person(initialNutrition.get(person), ResidentStarvation.NONE, Optional.empty(), 0, Optional.empty()));
                 seed = new SettlementActivityState(activityOwner, 0, initialPeople, Optional.empty());
                 var household = getContext().spawn(PersistentSettlementActivity.create(incarnation, seed, bootstrap.ruleset().residentLife(), peers, stock.actor, homeStations.getOrDefault(home.id(), List.of()).stream()
                             .collect(java.util.stream.Collectors.toUnmodifiableMap(value -> value.owner.subject(), value -> value.actor)), activityPublications),

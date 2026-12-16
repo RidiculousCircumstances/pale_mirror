@@ -67,7 +67,7 @@ class FrontierV3SupplyWaitIdentityTest {
                 Optional.empty(), Optional.empty(), Optional.empty(), admission.successor());
         var retained = new SettlementActivityState.Meal(admission, meal, supply, SettlementActivityState.Stage.ADMITTING, 0, point, point, Optional.empty());
         var householdState = new SettlementActivityState(household, 1, Map.of(actor, new SettlementActivityState.Person(
-                ResidentNutrition.nourishedAtTick(0, bootstrap.ruleset().residentLife()), Optional.of(retained), 0)), Optional.empty());
+                ResidentNutrition.nourishedAtTick(0, bootstrap.ruleset().residentLife()), ResidentStarvation.NONE, Optional.of(retained), 0, Optional.empty())), Optional.empty());
         assertEquals(householdState, SettlementActivityCodec.snapshot(SettlementActivityCodec.snapshot(householdState)));
         var grant = new ResidentAuthorityState.Grant(admission, admission.successor());
         var borrow = new ResourceStockChange.Borrow(new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.RESOURCE_CUSTODY, home),

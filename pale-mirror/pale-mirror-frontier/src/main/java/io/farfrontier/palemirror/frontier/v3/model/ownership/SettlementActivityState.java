@@ -73,15 +73,14 @@ public record SettlementActivityState(CanonicalOwnerId owner, long revision, Map
             };
         }
     }
-    public record Person(ResidentNutrition nutrition, Optional<Meal> meal, long mealsConsumed, Optional<HouseholdProductionJob> production) {
-        public Person(ResidentNutrition nutrition, Optional<Meal> meal, long mealsConsumed) { this(nutrition, meal, mealsConsumed, Optional.empty()); }
+    public record Person(ResidentNutrition nutrition, ResidentStarvation starvation, Optional<Meal> meal, long mealsConsumed, Optional<HouseholdProductionJob> production) {
         public Person {
             Objects.requireNonNull(production); if (production.isPresent() && meal.isPresent()) throw new IllegalArgumentException("resident cannot eat and run production concurrently");
-            Objects.requireNonNull(nutrition); Objects.requireNonNull(meal);
+            Objects.requireNonNull(nutrition); Objects.requireNonNull(starvation); Objects.requireNonNull(meal);
             if (mealsConsumed < 0) throw new IllegalArgumentException("negative meal count");
         }
-        public Person withProduction(Optional<HouseholdProductionJob> next) { return new Person(nutrition, meal, mealsConsumed, next); }
-        public Person withMeal(Optional<Meal> next) { return new Person(nutrition, next, mealsConsumed, production); }
+        public Person withProduction(Optional<HouseholdProductionJob> next) { return new Person(nutrition, starvation, meal, mealsConsumed, next); }
+        public Person withMeal(Optional<Meal> next) { return new Person(nutrition, starvation, next, mealsConsumed, production); }
     }
     /** Short loan for ONE interaction, never held during walking, sitting or working. */
     public record StockUse(SubjectId resident, ResourceStockChange request) {
@@ -121,7 +120,7 @@ public record SettlementActivityState(CanonicalOwnerId owner, long revision, Map
     }
     public static SettlementActivityState fresh(CanonicalOwnerId owner, Collection<SubjectId> residents, FrontierRuleset.ResidentLife rules) {
         var people = new LinkedHashMap<SubjectId, Person>();
-        for (var actor : residents) if (people.putIfAbsent(actor, new Person(ResidentNutrition.nourishedAtTick(0, rules), Optional.empty(), 0)) != null)
+        for (var actor : residents) if (people.putIfAbsent(actor, new Person(ResidentNutrition.nourishedAtTick(0, rules), ResidentStarvation.NONE, Optional.empty(), 0, Optional.empty())) != null)
             throw new IllegalArgumentException("duplicate household member");
         return new SettlementActivityState(owner, 0, people, Optional.empty());
     }

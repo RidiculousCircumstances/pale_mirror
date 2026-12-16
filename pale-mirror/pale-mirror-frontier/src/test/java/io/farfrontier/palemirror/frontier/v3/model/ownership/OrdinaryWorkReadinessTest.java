@@ -14,7 +14,7 @@ class OrdinaryWorkReadinessTest {
     private static final CanonicalOwnerId HOUSE = new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, PERSON.settlementId());
     private static SettlementActivityState household(long fedAt) {
         return new SettlementActivityState(HOUSE, 0, Map.of(PERSON.id(), new SettlementActivityState.Person(
-                ResidentNutrition.nourishedAtTick(fedAt, RULES.residentLife()), Optional.empty(), 0)), Optional.empty());
+                ResidentNutrition.nourishedAtTick(fedAt, RULES.residentLife()), ResidentStarvation.NONE, Optional.empty(), 0, Optional.empty())), Optional.empty());
     }
     private static FungibleResourceLedger food() {
         var lot = new SubjectId("lot:personal-bread"); var account = new SubjectId("custody:personal-bread");

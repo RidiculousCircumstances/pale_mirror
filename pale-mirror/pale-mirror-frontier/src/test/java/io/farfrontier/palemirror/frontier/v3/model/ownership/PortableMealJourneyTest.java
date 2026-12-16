@@ -46,7 +46,7 @@ class PortableMealJourneyTest {
     }
     private static SettlementActivityState home() {
         var hungry = ResidentNutrition.nourishedAtTick(0, LIFE).accrueThrough(NOW, LIFE, PERSON.characteristics().effectiveMetabolismPermille(NOW));
-        return new SettlementActivityState(HOUSEHOLD, 0, Map.of(ACTOR, new SettlementActivityState.Person(hungry, Optional.empty(), 0)), Optional.empty());
+        return new SettlementActivityState(HOUSEHOLD, 0, Map.of(ACTOR, new SettlementActivityState.Person(hungry, ResidentStarvation.NONE, Optional.empty(), 0, Optional.empty())), Optional.empty());
     }
     private static ResourceStockColdChange.Actor cold(SurfaceAnchor point) {
         var body = new ActorBodyOwnerState(new ActorBodyState(BODY, ActorLocation.standingOn(point, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
@@ -63,6 +63,9 @@ class PortableMealJourneyTest {
     }
     @Test void carriedFoodSuspendsJourneyConsumesOnceAndResumesAtTheActualHandoffPoint() {
         var authority = authority(); var original = authority.current().orElseThrow(); var stock = stock(); var home = home();
+        var before = home.people().get(ACTOR);
+        home = new SettlementActivityState(HOUSEHOLD, home.revision(), Map.of(ACTOR,
+                new SettlementActivityState.Person(before.nutrition(), new ResidentStarvation(50, 0, 0), before.meal(), before.mealsConsumed(), before.production())), home.stock());
         var offer = SettlementMealReview.personal(HOUSEHOLD, authority, stock, ORIGIN, home.people().get(ACTOR).nutrition(), LIFE, NOW).orElseThrow();
         assertEquals(ResidentAuthorityChange.Admission.SUSPEND, offer.admission().admission()); assertTrue(offer.storageSupply().isEmpty());
         home = advance(home, input(home, stock, authority, ORIGIN, Optional.of(offer), Optional.empty(), NOW));
@@ -79,6 +82,7 @@ class PortableMealJourneyTest {
         home = advance(home, input(home, stock, authority, STOPPED, Optional.empty(), Optional.empty(), eatingDone));
         assertEquals(1, home.people().get(ACTOR).mealsConsumed()); assertEquals(2 - offer.meal().portion().quantity(), stock.resources().totalQuantity(HOME.id(), FoodCatalog.BREAD));
         assertTrue(home.people().get(ACTOR).nutrition().satietyUnits() > 0);
+        assertTrue(home.people().get(ACTOR).starvation().severityUnits() >= 50, "COLD food cannot erase existing severity while closing its empty-stomach interval");
         stock = stock.apply(home.stock().orElseThrow().request());
         home = advance(home, input(home, stock, authority, STOPPED, Optional.empty(), Optional.empty(), eatingDone));
         home = advance(home, input(home, stock, authority, STOPPED, Optional.empty(), Optional.empty(), eatingDone));

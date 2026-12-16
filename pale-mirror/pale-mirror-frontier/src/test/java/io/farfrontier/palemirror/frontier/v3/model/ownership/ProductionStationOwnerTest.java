@@ -298,7 +298,7 @@ class ProductionStationOwnerTest {
         var job = new HouseholdProductionJob(f.station().worker().orElseThrow().request(), f.station().station(),
                 f.station().machine().operation().orElseThrow(), List.of(), new HouseholdProductionJob.StationOutput(machine.machine().operation().orElseThrow().outputId()),
                 SettlementActivityState.Stage.ACTIVE, 0, HouseholdProductionJob.Phase.WORK, original, Optional.empty(), 0, 1, Optional.empty());
-        var person = new SettlementActivityState.Person(ResidentNutrition.nourishedAtTick(0, RULES.residentLife()), Optional.empty(), 0, Optional.of(job));
+        var person = new SettlementActivityState.Person(ResidentNutrition.nourishedAtTick(0, RULES.residentLife()), ResidentStarvation.NONE, Optional.empty(), 0, Optional.of(job));
         var home = new SettlementActivityState(HOUSE, 0, Map.of(ACTOR, person), Optional.empty());
         var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME),
                 new ResidentWorkPermissions(Map.of(ResidentWorkKind.PRODUCTION, Set.of(ACTOR))));
@@ -467,7 +467,7 @@ class ProductionStationOwnerTest {
         return new ProductionStationOwnerState(station.owner(), HOME, station.station(), 1, machine, Optional.empty(), Optional.empty(), Long.MAX_VALUE, Optional.of(order));
     }
     private static SettlementActivityState productionHome(HouseholdProductionJob job) {
-        return new SettlementActivityState(HOUSE, 0, Map.of(ACTOR, new SettlementActivityState.Person(ResidentNutrition.nourishedAtTick(0, RULES.residentLife()), Optional.empty(), 0, Optional.of(job))), Optional.empty());
+        return new SettlementActivityState(HOUSE, 0, Map.of(ACTOR, new SettlementActivityState.Person(ResidentNutrition.nourishedAtTick(0, RULES.residentLife()), ResidentStarvation.NONE, Optional.empty(), 0, Optional.of(job))), Optional.empty());
     }
     private static Optional<SettlementActivityState.Changed> productionStep(Fixture f, SettlementActivityState home, ProductionStationOwnerState station, ResourceStockState stock,
             ActorBodyOwnerState body, boolean meal, long tick) {
@@ -758,7 +758,7 @@ class ProductionStationOwnerTest {
                         Optional.empty(), Optional.empty()), SettlementActivityState.Stage.ACTIVE, 0, HouseholdProductionJob.Phase.WORK,
                 f.attendance().body().body().location().supportingSurface(), Optional.empty(), 10000, 1, Optional.empty());
         assertTrue(job.transports().isEmpty(), "an exact tool cannot enter a fungible delivery");
-        var person = new SettlementActivityState.Person(ResidentNutrition.nourishedAtTick(0, RULES.residentLife()), Optional.empty(), 0, Optional.of(job));
+        var person = new SettlementActivityState.Person(ResidentNutrition.nourishedAtTick(0, RULES.residentLife()), ResidentStarvation.NONE, Optional.empty(), 0, Optional.of(job));
         var household = SettlementActivityCodec.snapshot(SettlementActivityCodec.snapshot(new SettlementActivityState(HOUSE, 0, Map.of(ACTOR, person), Optional.empty())));
         var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME),
                 new ResidentWorkPermissions(Map.of(ResidentWorkKind.PRODUCTION, Set.of(ACTOR))));
@@ -1169,7 +1169,7 @@ class ProductionStationOwnerTest {
                     ResourceStockSources.fresh(List.of(ResourceStockSource.fresh(f.stock().owner(), spec.containerId()), ResourceStockSource.fresh(f.stock().owner(), depot))));
             var job = new HouseholdProductionJob(grant.request(), spec, operation, List.of(new HouseholdProductionJob.Trip(take, place)), new HouseholdProductionJob.Trip(collect, deliver),
                     SettlementActivityState.Stage.ACTIVE, 0, phase, contact, Optional.empty(), 0, 1, Optional.empty());
-            var person = new SettlementActivityState.Person(ResidentNutrition.nourishedAtTick(0, RULES.residentLife()), Optional.empty(), 0, Optional.of(job));
+            var person = new SettlementActivityState.Person(ResidentNutrition.nourishedAtTick(0, RULES.residentLife()), ResidentStarvation.NONE, Optional.empty(), 0, Optional.of(job));
             var home = new SettlementActivityState(HOUSE, 0, Map.of(ACTOR, person), Optional.empty());
             var away = new SurfaceAnchor(job.target().support().offset(2, 0, 0)); var physical = f.attendance().body().body().owner();
             var body = new ActorBodyOwnerState(new ActorBodyState(physical, ActorLocation.standingOn(away, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
@@ -1488,7 +1488,7 @@ class ProductionStationOwnerTest {
         var job = new HouseholdProductionJob(grant.request(), spec, f.complete(), List.of(new HouseholdProductionJob.Trip(take, place)), output,
                 SettlementActivityState.Stage.ACTIVE, 0, HouseholdProductionJob.Phase.TO_SOURCE, source.station(), Optional.empty(), 0, 1, Optional.empty(),
                 Optional.of(new HouseholdProductionJob.Maintenance(new HouseholdProductionJob.EquipmentDelivery(f.target().owner(), source, port, Optional.of(request), Optional.of(request)), false)));
-        var person = new SettlementActivityState.Person(ResidentNutrition.nourishedAtTick(0, RULES.residentLife()), Optional.empty(), 0, Optional.of(job));
+        var person = new SettlementActivityState.Person(ResidentNutrition.nourishedAtTick(0, RULES.residentLife()), ResidentStarvation.NONE, Optional.empty(), 0, Optional.of(job));
         var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME),
                 new ResidentWorkPermissions(Map.of(ResidentWorkKind.PRODUCTION, Set.of(ACTOR))));
         var inputFacts = new SettlementProductionReview.Input(person, w.attendance().authority(), w.attendance().body(), w.stock(), economy, Optional.of(w.station()),

@@ -81,6 +81,10 @@ public final class SettlementMealReview {
                 || !input.authority().owner().world().equals(state.owner().world()) || !input.resources().owner().world().equals(state.owner().world())) return Optional.empty();
         if (before.production().isPresent()) return Optional.empty();
         int metabolism = input.authority().profile().orElseThrow().characteristics().effectiveMetabolismPermille(input.tick());
+        boolean living = input.authority().alive() && input.body().body().location().condition().status() == ActorLifeStatus.ALIVE;
+        // Close the old interval before changing satiety. A late death notification
+        // has no death tick and must not manufacture additional exposure/recovery.
+        var starvation = living ? before.starvation().integrateThrough(before.nutrition(), input.tick(), rules, metabolism) : before.starvation();
         var nutrition = before.nutrition().accrueThrough(input.tick(), rules, metabolism);
         var use = state.stock().filter(value -> value.resident().equals(actor)).orElse(null);
         var meal = before.meal().orElse(null);
@@ -99,7 +103,7 @@ public final class SettlementMealReview {
                         if (meal.activity().phase() != ResidentMeal.Phase.CONSUME || !consume.lots().equals(meal.activity().portion().lotQuantities()))
                             throw new IllegalArgumentException("COLD food debit belongs to another retained portion");
                         var fed = before.nutrition().consumeNutritionAt(input.tick(), meal.activity().portion().nutritionUnits(), rules, metabolism);
-                        next = new SettlementActivityState.Person(fed, Optional.of(meal.clearing(input.tick())), Math.incrementExact(before.mealsConsumed()));
+                        next = new SettlementActivityState.Person(fed, starvation, Optional.of(meal.clearing(input.tick())), Math.incrementExact(before.mealsConsumed()), Optional.empty());
                     }
                 }
                 var release = new ResourceStockChange.Release(stock.owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.RESOURCE_RELEASE,
@@ -124,7 +128,7 @@ public final class SettlementMealReview {
                         if (meal.activity().phase() != ResidentMeal.Phase.CONSUME || !consume.lots().equals(meal.activity().portion().lotQuantities()))
                             throw new IllegalArgumentException("food consequence belongs to another retained portion");
                         var fed = before.nutrition().consumeNutritionAt(input.tick(), meal.activity().portion().nutritionUnits(), rules, metabolism);
-                        next = new SettlementActivityState.Person(fed, Optional.of(meal.clearing(input.tick())), Math.incrementExact(before.mealsConsumed()));
+                        next = new SettlementActivityState.Person(fed, starvation, Optional.of(meal.clearing(input.tick())), Math.incrementExact(before.mealsConsumed()), Optional.empty());
                     }
                 }
                 var release = new ResourceStockChange.Release(stock.owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.RESOURCE_RELEASE,
@@ -193,6 +197,7 @@ public final class SettlementMealReview {
             return Optional.empty();
         }
         if (meal == null) {
+            if (!living) return Optional.empty();
             if (input.authority().alive() && nutrition.wantsFood(rules) && input.offer().isPresent()) {
                 var offer = input.offer().orElseThrow(); offer.meal().portion().validate(rules.foods());
                 if (!offer.admission().operation().producer().equals(state.owner()) || !offer.admission().target().equals(input.authority().owner())
@@ -211,11 +216,11 @@ public final class SettlementMealReview {
                 if (offer.storageSupply().isPresent() && (!sourcePortionAvailable(input.resources().resources(), offer.supply())
                         || !portionUnpromised(input.resources().resources(), offer.supply(), pendingStoragePortions(state, input.resources().resources())))) return Optional.empty();
                 var admitted = new SettlementActivityState.Meal(offer.admission(), offer.meal(), offer.storageSupply(), SettlementActivityState.Stage.ADMITTING, input.tick(), offer.dining(), offer.returnTo(), Optional.empty());
-                return changed(state, actor, new SettlementActivityState.Person(nutrition, Optional.of(admitted), before.mealsConsumed()), state.stock());
+                return changed(state, actor, new SettlementActivityState.Person(nutrition, starvation, Optional.of(admitted), before.mealsConsumed(), Optional.empty()), state.stock());
             }
             // Nutrition sleeps until its next semantic threshold; no journal entry per tick/unit.
             if (input.tick() >= before.nutrition().nextThresholdTick(rules, metabolism))
-                return changed(state, actor, new SettlementActivityState.Person(nutrition, Optional.empty(), before.mealsConsumed()), state.stock());
+                return changed(state, actor, new SettlementActivityState.Person(nutrition, starvation, Optional.empty(), before.mealsConsumed(), Optional.empty()), state.stock());
             return Optional.empty();
         }
         var successor = input.authority().resumptionSuccessor(state.owner(), meal.admission().successor());

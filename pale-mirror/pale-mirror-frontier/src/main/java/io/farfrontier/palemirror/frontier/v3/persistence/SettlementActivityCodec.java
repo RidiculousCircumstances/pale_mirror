@@ -8,7 +8,7 @@ import java.util.*;
 
 /** Closed local household schema, reusing the existing meal, grant and custody encodings. */
 public final class SettlementActivityCodec {
-    private static final int FORMAT = 11, MAX_BYTES = 4 * 1024 * 1024;
+    private static final int FORMAT = 12, MAX_BYTES = 4 * 1024 * 1024;
     private SettlementActivityCodec() { }
     public static byte[] event(SettlementActivityState.Changed event) {
         return write(out -> { out.writeByte(FORMAT); out.writeLong(event.expectedRevision()); out.writeUTF(event.resident().value()); person(out, event.person()); stock(out, event.stock()); });
@@ -34,6 +34,7 @@ public final class SettlementActivityCodec {
     }
     private static void person(DataOutputStream out, SettlementActivityState.Person person) throws IOException {
         var nutrition = person.nutrition(); out.writeUTF(nutrition.status().name()); out.writeInt(nutrition.satietyUnits()); out.writeLong(nutrition.lastEvaluatedTick()); out.writeLong(nutrition.fractionalProgress());
+        var starvation = person.starvation(); out.writeInt(starvation.severityUnits()); out.writeLong(starvation.exposureRemainder()); out.writeLong(starvation.recoveryRemainder());
         out.writeLong(person.mealsConsumed()); out.writeBoolean(person.meal().isPresent());
         if (person.meal().isPresent()) {
             var meal = person.meal().orElseThrow(); ResidentAuthorityCodec.change(out, meal.admission()); HumanPopulationStateCodec.writeMeal(out, meal.activity());
@@ -45,7 +46,8 @@ public final class SettlementActivityCodec {
         out.writeBoolean(person.production().isPresent()); if (person.production().isPresent()) HouseholdProductionCodec.write(out, person.production().orElseThrow());
     }
     private static SettlementActivityState.Person person(DataInputStream in) throws IOException {
-        var nutrition = new ResidentNutrition(ResidentNutritionStatus.valueOf(in.readUTF()), in.readInt(), in.readLong(), in.readLong()); long consumed = in.readLong();
+        var nutrition = new ResidentNutrition(ResidentNutritionStatus.valueOf(in.readUTF()), in.readInt(), in.readLong(), in.readLong());
+        var starvation = new ResidentStarvation(in.readInt(), in.readLong(), in.readLong()); long consumed = in.readLong();
         Optional<SettlementActivityState.Meal> meal = Optional.empty();
         if (in.readBoolean()) {
             var admission = ResidentAuthorityCodec.change(in); if (!(admission instanceof ResidentAuthorityChange.Acquire acquire)) throw new IOException("meal lost its admission");
@@ -60,7 +62,7 @@ public final class SettlementActivityCodec {
             if (in.readBoolean()) { var request = ResidentAuthorityCodec.change(in); if (!(request instanceof ResidentAuthorityChange.Release value)) throw new IOException("meal lost its release"); release = Optional.of(value); }
             meal = Optional.of(new SettlementActivityState.Meal(acquire, activity, supply, stage, tick, dining, returnTo, release));
         }
-        return new SettlementActivityState.Person(nutrition, meal, consumed, in.readBoolean() ? Optional.of(HouseholdProductionCodec.read(in)) : Optional.empty());
+        return new SettlementActivityState.Person(nutrition, starvation, meal, consumed, in.readBoolean() ? Optional.of(HouseholdProductionCodec.read(in)) : Optional.empty());
     }
     private static void stock(DataOutputStream out, Optional<SettlementActivityState.StockUse> value) throws IOException {
         out.writeBoolean(value.isPresent()); if (value.isPresent()) { out.writeUTF(value.orElseThrow().resident().value()); ResourceStockCodec.change(out, value.orElseThrow().request()); }

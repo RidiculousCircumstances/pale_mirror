@@ -294,12 +294,19 @@ final class FrontierV3ResidentSecurity {
                 var metabolism = resident.authorityView().flatMap(view -> view.state().profile())
                         .map(profile -> profile.characteristics().effectiveMetabolismPermille(nutritionTick));
                 var currentNutrition = metabolism.map(rate -> person.nutrition().accrueThrough(nutritionTick, bootstrap.ruleset().residentLife(), rate));
+                var currentStarvation = resident.bodyView().flatMap(view -> metabolism.map(rate ->
+                        resident.authorityView().orElseThrow().state().alive() && view.state().body().location().condition().status() == ActorLifeStatus.ALIVE
+                                ? person.starvation().integrateThrough(person.nutrition(), nutritionTick, bootstrap.ruleset().residentLife(), rate) : person.starvation()));
                 var mealContainer=person.meal().flatMap(value->value.storageSupply()).map(order->order.containerEndpoint().containerId());
                 var mealSource=mealContainer.flatMap(id->Optional.ofNullable(homeStock).flatMap(handle->handle.state())
                         .map(stock->stock.sources().containers().get(id)));
                 return ",\"householdRevision\":" + state.revision() + ",\"homeMealsConsumed\":" + state.people().values().stream().mapToLong(SettlementActivityState.Person::mealsConsumed).sum()
                         + ",\"nutritionSatiety\":" + person.nutrition().satietyUnits()
                         + ",\"nutritionCurrentSatiety\":" + currentNutrition.map(value -> Integer.toString(value.satietyUnits())).orElse("null")
+                        + ",\"starvationSeverity\":" + person.starvation().severityUnits()
+                        + ",\"starvationCurrentSeverity\":" + currentStarvation.map(value -> Integer.toString(value.severityUnits())).orElse("null")
+                        + ",\"starvationExposureRemainder\":" + person.starvation().exposureRemainder()
+                        + ",\"starvationRecoveryRemainder\":" + person.starvation().recoveryRemainder()
                         + ",\"nutritionEvaluatedAtTick\":" + person.nutrition().lastEvaluatedTick()
                         + ",\"nutritionFractionalProgress\":" + person.nutrition().fractionalProgress()
                         + ",\"nutritionMetabolismPermille\":" + metabolism.map(Object::toString).orElse("null")

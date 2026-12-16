@@ -38,7 +38,7 @@ class HouseholdFoodDemandTest {
         var living = residents(); long now = RULES.residentLife().dayTicks() * 4L;
         var hungry = SettlementActivityState.fresh(HOUSE, living.stream().map(ResidentProfile::id).toList(), RULES.residentLife());
         var fedPeople = new LinkedHashMap<SubjectId, SettlementActivityState.Person>();
-        for (var person : living) fedPeople.put(person.id(), new SettlementActivityState.Person(ResidentNutrition.nourishedAtTick(now, RULES.residentLife()), Optional.empty(), 1));
+        for (var person : living) fedPeople.put(person.id(), new SettlementActivityState.Person(ResidentNutrition.nourishedAtTick(now, RULES.residentLife()), ResidentStarvation.NONE, Optional.empty(), 1, Optional.empty()));
         var fed = new SettlementActivityState(HOUSE, 1, fedPeople, Optional.empty());
         var before = HouseholdFoodDemand.calculate(RULES, living, hungry, stock(0), now);
         var after = HouseholdFoodDemand.calculate(RULES, living, fed, stock(0), now);
