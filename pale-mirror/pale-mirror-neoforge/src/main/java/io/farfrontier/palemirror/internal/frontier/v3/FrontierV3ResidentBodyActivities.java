@@ -7,6 +7,7 @@ import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.LocomotionMode;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import java.util.*;
+import io.farfrontier.palemirror.frontier.v3.model.seating.SeatUse;
 import java.util.function.Supplier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Mob;
@@ -23,7 +24,7 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
     /** Family adapters are named only here; shared body/travel code consumes this contract. */
     private static final Map<ActorActivityKind, Capability> CAPABILITIES = Map.ofEntries(
             Map.entry(ActorActivityKind.PRESENCE, new Capability(FrontierV3ResidentBodyActivities::presence, (addresses, grant) -> true, (addresses, grant) -> true, FrontierV3ResidentBodyActivities::presenceCourtesy)),
-            Map.entry(ActorActivityKind.MEAL, new Capability(FrontierV3ResidentBodyActivities::meal, (addresses, grant) -> true, (addresses, grant) -> true, FrontierV3ResidentBodyActivities::mealCourtesy)),
+            Map.entry(ActorActivityKind.MEAL, new Capability(FrontierV3ResidentBodyActivities::meal, FrontierV3ResidentBodyActivities::mealSaved, FrontierV3ResidentBodyActivities::mealDeparture, FrontierV3ResidentBodyActivities::mealCourtesy)),
             Map.entry(ActorActivityKind.PRODUCTION, new Capability(FrontierV3ResidentBodyActivities::production, (addresses, grant) -> true, (addresses, grant) -> true, FrontierV3ResidentBodyActivities::productionCourtesy)),
             Map.entry(ActorActivityKind.FIELD_HARVEST, new Capability(FrontierV3ResidentBodyActivities::field, FrontierV3ResidentBodyActivities::fieldDeparture, FrontierV3ResidentBodyActivities::fieldBirth,
                 FrontierV3ResidentBodyActivities::fieldCourtesy)),
@@ -52,11 +53,16 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
         return capability;
     }
     /** Every family owns its safe spatial checkpoint; the coordinator sees only this answer. */
-    boolean courtesyReady(ResidentAuthorityState authority) {
+    boolean courtesyReady(ResidentAuthorityState authority, ActorBodyState body) {
         var addresses = bindings.get(); var grant = authority.current().orElse(null); var actor = authority.owner().subject();
         if (addresses == null || grant == null || !authority.permitsActuation(grant.execution()) || !FrontierV3OwnedBodyStock.idle(addresses, actor)) return false;
         if (addresses.actorEquipment(actor).stream().anyMatch(item -> item.preparingCold() || item.failed() || item.state().isEmpty()
                 || item.state().orElseThrow().nativePending())) return false;
+        if (grant.execution().activityKind() == ActorActivityKind.MEAL) {
+            var person = householdPerson(addresses, grant); var meal = person == null ? null : person.meal().orElse(null);
+            if (meal != null && meal.activity().phase() == ResidentMeal.Phase.MOVE_TO_DINING && meal.seat()
+                    .filter(use -> body.location().supportingSurface().equals(use.place().approach())).isPresent()) return false;
+        }
         return require(grant.execution().activityKind()).courtesy().test(addresses, grant);
     }
     private static SettlementActivityState.Person householdPerson(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState.Grant grant) {
@@ -69,9 +75,17 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
         var person = householdPerson(addresses, grant);
         return person != null && person.meal().isEmpty() && person.production().isEmpty();
     }
+    private static boolean mealSaved(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState.Grant grant) {
+        var person = householdPerson(addresses, grant);
+        return person != null && person.meal().filter(meal -> meal.activity().executionId().equals(grant.execution())).isPresent();
+    }
+    private static boolean mealDeparture(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState.Grant grant) {
+        var person = householdPerson(addresses, grant);
+        return person != null && person.meal().filter(meal -> meal.activity().executionId().equals(grant.execution()) && meal.seatSettled()).isPresent();
+    }
     private static boolean mealCourtesy(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState.Grant grant) {
         var person = householdPerson(addresses, grant); var job = person == null ? null : person.meal().orElse(null);
-        return job != null && job.activity().executionId().equals(grant.execution())
+        return job != null && job.activity().executionId().equals(grant.execution()) && job.seatSettled()
                 && (job.stage() == SettlementActivityState.Stage.CLEARING || job.stage() == SettlementActivityState.Stage.ACTIVE
                     && job.activity().phase() != ResidentMeal.Phase.TAKE && job.activity().phase() != ResidentMeal.Phase.CONSUME);
     }
@@ -135,14 +149,21 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
         return handle != null && !handle.failed() && handle.state().map(state -> state.jobs().get(grant.execution().actorId()))
                 .filter(job -> job.grant().equals(grant)).isPresent();
     }
+    private static Optional<SeatUse> retainedSeat(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState.Grant grant) {
+        if (grant.controller().kind() == CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY) {
+            var person = householdPerson(addresses, grant);
+            return person == null ? Optional.empty() : person.meal().filter(meal -> meal.activity().executionId().equals(grant.execution())).flatMap(SettlementActivityState.Meal::seat);
+        }
+        if (grant.controller().kind() != CanonicalOwnerId.Kind.RESIDENT_BEHAVIOUR) return Optional.empty();
+        var handle = addresses.behaviours().get(grant.controller().subject());
+        return handle == null || handle.failed() ? Optional.empty() : handle.state().map(state -> state.jobs().get(grant.execution().actorId()))
+                .filter(job -> job.grant().equals(grant)).flatMap(ResidentBehaviourState.Job::seat);
+    }
     @Override public Optional<ActorSeatExit> seatExit(ResidentAuthorityState authority, ActorBodyOwnerState body,
             FrontierWorldState geometry, ActorBodyTravel.Vacancy vacancy) {
         var addresses = bindings.get(); var grant = authority.current().orElse(null);
         if (addresses == null || grant == null || !FrontierV3OwnedBodyStock.idle(addresses, authority.owner().subject())) return Optional.empty();
-        var handle = addresses.behaviours().get(grant.controller().subject());
-        var job = handle == null || handle.failed() ? null : handle.state().map(value -> value.jobs().get(authority.owner().subject())).orElse(null);
-        if (job == null || !job.grant().equals(grant)) return Optional.empty();
-        var use = job.seat().filter(value -> value.phase() == io.farfrontier.palemirror.frontier.v3.model.seating.SeatUse.Phase.SEATED && value.pendingBody().isEmpty()).orElse(null);
+        var use = retainedSeat(addresses, grant).filter(value -> value.phase() == SeatUse.Phase.SEATED && value.pendingBody().isEmpty()).orElse(null);
         if (use == null) return Optional.empty();
         if (body.lastAccepted().map(ActorBodyOwnerEvent::change).filter(value -> value instanceof ActorBodyOwnerEvent.SeatExited exited && exited.contact().seat().equals(use)).isPresent()) return Optional.empty();
         var origin = body.body().location().supportingSurface();
@@ -159,10 +180,7 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
     }
     @Override public boolean localPosePending(ResidentAuthorityState authority) {
         var addresses = bindings.get(); var grant = authority.current().orElse(null); if (addresses == null || grant == null) return false;
-        var handle = addresses.behaviours().get(grant.controller().subject());
-        return handle != null && !handle.failed() && handle.state().map(value -> value.jobs().get(authority.owner().subject()))
-                .filter(job -> job.grant().equals(grant)).flatMap(ResidentBehaviourState.Job::seat)
-                .filter(value -> value.phase() == io.farfrontier.palemirror.frontier.v3.model.seating.SeatUse.Phase.SEATED || value.pendingBody().isPresent()).isPresent();
+        return retainedSeat(addresses, grant).filter(value -> value.phase() == SeatUse.Phase.SEATED || value.pendingBody().isPresent()).isPresent();
     }
     private Optional<FrontierV3OwnedBodyTravel.Goal> personal(ResidentAuthorityState authority, ActorBodyState body, FrontierWorldState geometry, ResidentAuthorityState.Grant grant) {
         var addresses = bindings.get(); if (addresses == null || !FrontierV3OwnedBodyStock.idle(addresses, authority.owner().subject())) return Optional.empty();
@@ -203,7 +221,7 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
         if (home == null || home.failed() || !home.owner.equals(grant.controller())) return Optional.empty();
         var person = home.state().map(value -> value.people().get(authority.owner().subject())).orElse(null);
         var job = person == null ? null : person.meal().orElse(null);
-        if (job == null || (job.stage() != SettlementActivityState.Stage.ACTIVE && job.stage() != SettlementActivityState.Stage.CLEARING) || !job.activity().executionId().equals(grant.execution())) return Optional.empty();
+        if (job == null || !job.seatSettled() || (job.stage() != SettlementActivityState.Stage.ACTIVE && job.stage() != SettlementActivityState.Stage.CLEARING) || !job.activity().executionId().equals(grant.execution())) return Optional.empty();
         var meal = job.activity();
         var station = job.stage() == SettlementActivityState.Stage.CLEARING ? job.returnTo() : switch (meal.phase()) {
             case MOVE -> job.supply().station();
@@ -216,7 +234,7 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
                 && meal.phase() == ResidentMeal.Phase.CLEAR_ACCESS && meal.destination() instanceof MealDestination.Pending;
         var pickup = job.storageSupply().isPresent()
                 ? addresses.resources().get(grant.controller().subject()).sources.get(meal.depotId()) : null;
-        var order = new io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder(meal.claimId(), meal.residentId(), job.stage() == SettlementActivityState.Stage.CLEARING ? 100 : FrontierWireTags.tag(meal.phase()), 1,
+        var order = new io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder(meal.claimId(), meal.residentId(), job.stage() == SettlementActivityState.Stage.CLEARING ? 100 : FrontierWireTags.tag(meal.phase()), job.routeRevision(),
                 List.of(station), TraversalCapability.PEDESTRIAN, io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.EXACT_STATION);
         long ticks = Math.max(1L, (long) Math.ceil(1.0 / ResidentWalkingPace.read(geometry.bootstrap().ruleset(), authority.profile().orElseThrow(), LocomotionMode.WALK).blocksPerTick()));
         var goal = new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, LocomotionMode.WALK, ScheduledExecutionUrgency.ORDINARY, geometry,

@@ -274,7 +274,7 @@ final class FrontierV3OwnedCourtesy {
     FrontierWorldState geometry() { return environment.geometry(); }
     private boolean ready(SubjectId actor) {
         var resident = residents.get(actor);
-        return resident != null && bodies.courtesyReady(actor) && resident.authorityView().filter(view -> activities.courtesyReady(view.state())
+        return resident != null && bodies.courtesyReady(actor) && resident.authorityView().filter(view -> resident.bodyView().filter(body -> activities.courtesyReady(view.state(), body.state().body())).isPresent()
                 && (view.state().current().orElseThrow().execution().activityKind() != ActorActivityKind.PRESENCE || !suppressed(actor))).isPresent();
     }
     boolean canYield(Mob body) {

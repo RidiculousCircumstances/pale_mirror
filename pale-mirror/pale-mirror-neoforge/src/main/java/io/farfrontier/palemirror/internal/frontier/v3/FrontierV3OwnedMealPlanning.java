@@ -8,6 +8,8 @@ import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentResourceStock;
 import java.util.*;
+import io.farfrontier.palemirror.frontier.v3.model.seating.*;
+import io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingSeat;
 import java.util.concurrent.CompletableFuture;
 
 /** Meal policy composes the common stock-source cursor and a bounded dining-route cursor. */
@@ -15,7 +17,9 @@ final class FrontierV3OwnedMealPlanning {
     private static final com.google.gson.Gson JSON = new com.google.gson.Gson();
     record Input(FrontierWorldState geometry, CanonicalOwnerId controller, ResidentAuthorityState authority, ActorActuationFacts body,
             PersistentResourceStock.Indexed stock, Map<SubjectId,ResourceStockGenesis.Source> sources, ResidentNutrition nutrition, Set<SurfaceAnchor> occupied,
-            Map<SubjectId, Map<SubjectId, Integer>> pendingPortions) { }
+            Map<SubjectId, Map<SubjectId, Integer>> pendingPortions, Set<SeatPlace.Id> reservedSeats) {
+        Input { reservedSeats = Set.copyOf(reservedSeats); occupied = Set.copyOf(occupied); }
+    }
     private final FrontierV3OwnedSupplyPlanning supply;
     private final Runnable ready;
     private record Result(Optional<SettlementMealReview.DiningUpdate.Choice> choice) { }
@@ -32,6 +36,7 @@ final class FrontierV3OwnedMealPlanning {
         private List<MealDestination.DiningArea> areas;
         private PedestrianAlternativeRoutes<MealDestination.DiningArea> alternatives;
         private Set<SurfaceAnchor> planningOccupancy;
+        private Map<SurfaceAnchor, List<SeatPlace>> candidateSeats = Map.of();
         private int area;
         private CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Result>>> future;
         private boolean waiting;
@@ -72,8 +77,17 @@ final class FrontierV3OwnedMealPlanning {
                 }
                 try {
                     if (alternatives == null) {
-                        alternatives = new PedestrianAlternativeRoutes<>(List.of(destination),
-                                candidate -> ResidentDiningPlaces.authoredStations(geometry, basis.controller().subject(), candidate), 1);
+                        var building = ResidentDiningPlaces.facility(geometry, basis.controller().subject(), destination);
+                        var declared = building.definition().seats().values().stream().filter(seat -> seat.zoneId().equals(destination.zoneId()))
+                                .sorted(Comparator.comparing(BuildingSeat::id)).map(seat -> SeatPlace.authored(basis.controller().subject(), building, seat)).toList();
+                        var grouped = new LinkedHashMap<SurfaceAnchor, List<SeatPlace>>();
+                        declared.stream().filter(place -> !basis.reservedSeats().contains(place.id()))
+                                .filter(place -> SeatContacts.furnitureKnowledge(geometry, place) == SeatContacts.FurnitureKnowledge.PRESENT)
+                                .filter(place -> knowledge.clearStation(place.approach()) && knowledge.clearStation(place.egress()))
+                                .forEach(place -> grouped.computeIfAbsent(place.approach(), ignored -> new ArrayList<>()).add(place));
+                        candidateSeats = Map.copyOf(grouped);
+                        var points = declared.isEmpty() ? ResidentDiningPlaces.authoredStations(geometry, basis.controller().subject(), destination) : List.copyOf(grouped.keySet());
+                        alternatives = new PedestrianAlternativeRoutes<>(List.of(destination), candidate -> points, 1);
                         planningOccupancy = occupied;
                     }
                     var boundary = StorageInteractionStations.boundary(
@@ -81,12 +95,13 @@ final class FrontierV3OwnedMealPlanning {
                     var choice = alternatives.advance((start, targets) -> knowledge.localPlaceRequest(basis.controller().subject(), start, targets, PedestrianRouteExtent.ACTIVITY_SEGMENT), origin,
                             point -> !planningOccupancy.contains(point) && !excludedDining.contains(point)
                                     && boundary.cleared(point.standingBody())
-                                    && ResidentDiningPlaces.stationEligible(geometry, basis.controller().subject(), destination, point, knowledge),
+                                    && (candidateSeats.containsKey(point) || ResidentDiningPlaces.stationEligible(geometry, basis.controller().subject(), destination, point, knowledge)),
                             budget);
                     if (choice.isEmpty()) return Optional.empty();
                     if (choice.orElseThrow().isPresent()) {
                         var point = choice.orElseThrow().orElseThrow().route().destination().orElseThrow();
-                        return Optional.of(new Result(Optional.of(new SettlementMealReview.DiningUpdate.Choice(destination, point, origin))));
+                        return Optional.of(new Result(Optional.of(new SettlementMealReview.DiningUpdate.Choice(destination, point, origin,
+                                Optional.ofNullable(candidateSeats.get(point)).flatMap(places -> places.stream().findFirst())))));
                     }
                     alternatives = null;
                     if (!planningOccupancy.equals(occupied)) return Optional.empty();
@@ -171,7 +186,7 @@ final class FrontierV3OwnedMealPlanning {
     Optional<SettlementMealReview.DiningUpdate> dining(FrontierV3ResidentEnvironment environment, Input input, SettlementActivityState.Meal meal) {
         supply.clear();
         if (task != null && (!task.execution.equals(meal.activity().executionId())
-                || !task.origin.equals(meal.activity().clearingSurface()))) clearDining();
+                || !task.origin.equals(meal.activity().clearingSurface()) || !task.basis.reservedSeats().equals(input.reservedSeats()))) clearDining();
         if (rejectionBasis != null && (!KnownPedestrianRouteKnowledge.sameGeometryInputs(rejectionBasis.geometry(), input.geometry())
                 || !rejectionBasis.body().location().navigationProfile().equals(input.body().location().navigationProfile()))) rejectedDining.clear();
         rejectionBasis = input;

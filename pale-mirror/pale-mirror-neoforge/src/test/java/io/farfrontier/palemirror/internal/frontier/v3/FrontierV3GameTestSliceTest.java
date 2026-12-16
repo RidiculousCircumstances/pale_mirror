@@ -15,6 +15,9 @@ class FrontierV3GameTestSliceTest {
         assertTrue(FrontierV3GameTestSlice.includes("native-continuations", "pm-frontier-v3-scene-native-continuations"));
         assertFalse(FrontierV3GameTestSlice.includes("native-continuations", "pm-frontier-v3-scene-local-navigation"));
         assertTrue(FrontierV3GameTestSlice.includes("scene", "pm-frontier-v3-scene-local-navigation"));
+        assertTrue(FrontierV3GameTestSlice.includes("local-navigation", "pm-frontier-v3-scene-seat-contact"));
+        assertTrue(FrontierV3GameTestSlice.includes("scene", "pm-frontier-v3-scene-seat-contact"));
+        assertTrue(FrontierV3GameTestSlice.includes("seat-contact", "pm-frontier-v3-scene-seat-contact"));
         assertFalse(FrontierV3GameTestSlice.includes("local-navigation", "pm-frontier-v3-scene-cargo"));
     }
     @Test void pendingProjectionRemainsInEconomyReferenceAndFullGates() {

@@ -4,6 +4,7 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import java.util.*;
+import io.farfrontier.palemirror.frontier.v3.model.seating.*;
 
 /** Bounded household decision over actual owner projections. No routes or Minecraft calls. */
 public final class SettlementMealReview {
@@ -15,7 +16,14 @@ public final class SettlementMealReview {
         public ActorContainerItemOrder supply() { return storageSupply.orElseThrow(() -> new IllegalStateException("personal food has no storage visit")); }
     }
     public sealed interface DiningUpdate {
-        record Choice(MealDestination.DiningArea area, SurfaceAnchor station, SurfaceAnchor departure) implements DiningUpdate { }
+        record Choice(MealDestination.DiningArea area, SurfaceAnchor station, SurfaceAnchor departure, Optional<SeatPlace> seat) implements DiningUpdate {
+            public Choice(MealDestination.DiningArea area, SurfaceAnchor station, SurfaceAnchor departure) { this(area, station, departure, Optional.empty()); }
+            public Choice {
+                Objects.requireNonNull(area); Objects.requireNonNull(station); Objects.requireNonNull(departure); Objects.requireNonNull(seat);
+                if (seat.filter(place -> !place.approach().equals(station) || !place.id().buildingId().equals(area.facilityId())).isPresent())
+                    throw new IllegalArgumentException("dining choice differs from its exact chair approach");
+            }
+        }
         record Unreachable() implements DiningUpdate { }
         record Rejected(SurfaceAnchor station) implements DiningUpdate { }
         record Clearance(SurfaceAnchor from, SurfaceAnchor previous, SurfaceAnchor destination) implements DiningUpdate { }
@@ -23,7 +31,15 @@ public final class SettlementMealReview {
     public record Input(long expectedRevision, SettlementActivityState.Person expectedPerson, ResidentAuthorityState authority, ActorBodyOwnerState body,
             ResourceStockState resources, Optional<ActorActuationId> actuation, Optional<ActorStationArrival> arrival, Optional<ResourceStockColdChange.Actor> coldActor, Optional<ResourceStockColdChange> coldAction,
             Optional<ResourceStockSourceTransfer> sourceAction, Optional<Offer> offer,
-            Optional<ActorItemTransferStep> transfer, boolean transferUnavailable, long tick, Optional<SurfaceAnchor> publicClearance, Optional<DiningUpdate> dining) {
+            Optional<ActorItemTransferStep> transfer, boolean transferUnavailable, long tick, Optional<SurfaceAnchor> publicClearance, Optional<DiningUpdate> dining,
+            Optional<ResidentSeatProgress> seatProgress) {
+        public Input(long expectedRevision, SettlementActivityState.Person expectedPerson, ResidentAuthorityState authority, ActorBodyOwnerState body,
+                ResourceStockState resources, Optional<ActorActuationId> actuation, Optional<ActorStationArrival> arrival, Optional<ResourceStockColdChange.Actor> coldActor,
+                Optional<ResourceStockColdChange> coldAction, Optional<ResourceStockSourceTransfer> sourceAction, Optional<Offer> offer,
+                Optional<ActorItemTransferStep> transfer, boolean transferUnavailable, long tick, Optional<SurfaceAnchor> publicClearance, Optional<DiningUpdate> dining) {
+            this(expectedRevision, expectedPerson, authority, body, resources, actuation, arrival, coldActor, coldAction, sourceAction, offer,
+                    transfer, transferUnavailable, tick, publicClearance, dining, Optional.empty());
+        }
         public Input(long expectedRevision, SettlementActivityState.Person expectedPerson, ResidentAuthorityState authority, ActorBodyOwnerState body,
                 ResourceStockState resources, Optional<ActorActuationId> actuation, Optional<ActorStationArrival> arrival, Optional<ResourceStockColdChange.Actor> coldActor, Optional<ResourceStockColdChange> coldAction,
                 Optional<ResourceStockSourceTransfer> sourceAction, Optional<Offer> offer, Optional<ActorItemTransferStep> transfer, boolean transferUnavailable, long tick) {
@@ -36,7 +52,7 @@ public final class SettlementMealReview {
             this(expectedRevision, expectedPerson, authority, body, resources, actuation, arrival, coldActor, coldAction, sourceAction, offer, transfer, transferUnavailable, tick, publicClearance, Optional.empty());
         }
         public Input {
-            Objects.requireNonNull(expectedPerson); Objects.requireNonNull(authority); Objects.requireNonNull(body); Objects.requireNonNull(resources);
+            Objects.requireNonNull(expectedPerson); Objects.requireNonNull(authority); Objects.requireNonNull(seatProgress); Objects.requireNonNull(dining); Objects.requireNonNull(body); Objects.requireNonNull(resources);
             Objects.requireNonNull(actuation); Objects.requireNonNull(arrival); Objects.requireNonNull(coldActor); Objects.requireNonNull(coldAction); Objects.requireNonNull(offer); Objects.requireNonNull(publicClearance);
             if (coldActor.filter(value -> !value.state().equals(body)).isPresent() || coldAction.filter(value -> !coldActor.equals(Optional.of(value.actor()))).isPresent())
                 throw new IllegalArgumentException("COLD meal input has another current body witness"); Objects.requireNonNull(transfer);
@@ -75,7 +91,7 @@ public final class SettlementMealReview {
         }
         return Optional.empty();
     }
-    public static Optional<SettlementActivityState.Changed> review(SettlementActivityState state, Input input, FrontierRuleset.ResidentLife rules) {
+    public static Optional<SettlementActivityState.Changed> review(SettlementActivityState state, Input input, FrontierRuleset.ResidentLife rules, Set<SeatPlace> authoredDining) {
         var actor = input.authority().owner().subject(); var before = state.people().get(actor);
         if (input.expectedRevision() > state.revision() || before == null || !before.equals(input.expectedPerson()) || !input.resources().owner().subject().equals(state.owner().subject())
                 || !input.authority().owner().world().equals(state.owner().world()) || !input.resources().owner().world().equals(state.owner().world())) return Optional.empty();
@@ -88,6 +104,16 @@ public final class SettlementMealReview {
         var nutrition = before.nutrition().accrueThrough(input.tick(), rules, metabolism);
         var use = state.stock().filter(value -> value.resident().equals(actor)).orElse(null);
         var meal = before.meal().orElse(null);
+        if (meal != null && meal.seat().isPresent() && input.seatProgress().isPresent()) {
+            var progress = input.seatProgress().orElseThrow();
+            boolean preparation = progress.expected().pendingBody().isEmpty() && progress.next().pendingBody().isPresent();
+            boolean stockFree = use == null && !input.resources().access().containsKey(state.owner()) && !input.resources().pending().containsKey(state.owner());
+            var grant = new ResidentAuthorityState.Grant(meal.admission(), meal.activity().executionId());
+            if (!progress.expected().equals(progress.next()) && (!preparation || stockFree)
+                    && progress.accepted(input.authority(), input.body(), input.coldActor().map(ResourceStockColdChange.Actor::vacancy), grant,
+                        meal.seat().orElseThrow(), seatAction(meal, input.authority(), input.coldActor().isPresent()), input.tick()))
+                return changed(state, actor, before.withMeal(Optional.of(meal.seated(progress.next(), input.tick()))), state.stock());
+        }
         if (use != null) {
             var request = use.request(); var stock = input.resources();
             if (request instanceof ResourceStockChange.Release release && stock.accepted(release))
@@ -117,7 +143,7 @@ public final class SettlementMealReview {
                 var next = before;
                 if ((closed == null || closed.observed().outcome() == ResourceStockChange.Outcome.UNUSED) && meal != null
                         && input.authority().permitsActuation(meal.activity().executionId())) {
-                    if (!arrived(input, meal.station())) next = before.withMeal(Optional.of(reapproach(meal, input)));
+                    if (meal.seat().isEmpty() && !arrived(input, meal.station())) next = before.withMeal(Optional.of(reapproach(meal, input)));
                     else if (prepared instanceof ResourceStockChange.Transfer || prepared instanceof ResourceStockSourceTransfer) next = before.withMeal(Optional.of(meal.clearing(input.tick())));
                 }
                 if (closed != null && closed.observed().outcome() == ResourceStockChange.Outcome.APPLIED && meal != null) {
@@ -138,6 +164,10 @@ public final class SettlementMealReview {
             if (request instanceof ResourceStockChange.Borrow access && stock.accepted(access) && meal != null) {
                 if (!input.authority().permitsActuation(access.activity().execution())
                         || input.actuation().filter(value -> value.execution().equals(access.activity().execution())).isEmpty() && input.coldActor().isEmpty())
+                    return changed(state, actor, before, Optional.of(new SettlementActivityState.StockUse(actor, new ResourceStockChange.Release(stock.owner(),
+                            new OwnerOperationId(state.owner(), OwnerOperationId.Kind.RESOURCE_RELEASE, access.operation().sequence() + 1), access))));
+                if (meal.activity().phase() == ResidentMeal.Phase.CONSUME && (!seatConfirmed(input, meal)
+                        || input.tick() - meal.phaseAt() < rules.routines().eatingTicks()))
                     return changed(state, actor, before, Optional.of(new SettlementActivityState.StockUse(actor, new ResourceStockChange.Release(stock.owner(),
                             new OwnerOperationId(state.owner(), OwnerOperationId.Kind.RESOURCE_RELEASE, access.operation().sequence() + 1), access))));
                 if (!arrived(input, meal.station()))
@@ -224,10 +254,11 @@ public final class SettlementMealReview {
             return Optional.empty();
         }
         var successor = input.authority().resumptionSuccessor(state.owner(), meal.admission().successor());
-        if (successor.isPresent()) {
+        if (successor.isPresent() && meal.seatSettled()) {
             var grant = successor.orElseThrow();
             var resumed = new SettlementActivityState.Meal(grant.request(), meal.activity().resumed(grant.execution()), meal.storageSupply(),
-                    meal.stage() == SettlementActivityState.Stage.RELEASING ? SettlementActivityState.Stage.CLEARING : meal.stage(), input.tick(), meal.dining(), meal.returnTo(), Optional.empty());
+                    meal.stage() == SettlementActivityState.Stage.RELEASING ? SettlementActivityState.Stage.CLEARING : meal.stage(), input.tick(), meal.dining(), meal.returnTo(), Optional.empty(),
+                    meal.seat().map(seatUse -> seatUse.resumed(grant.execution())), Math.incrementExact(meal.routeRevision()));
             return changed(state, actor, before.withMeal(Optional.of(resumed)), state.stock());
         }
         if (meal.stage() == SettlementActivityState.Stage.RELEASING) {
@@ -250,12 +281,23 @@ public final class SettlementMealReview {
                     && input.authority().pending().isEmpty()) return changed(state, actor, before.withMeal(Optional.empty()), state.stock());
             return Optional.empty();
         }
+        if (grant != null && meal.seat().isPresent() && !meal.seatSettled()
+                && (input.authority().pending().isPresent() || input.coldActor().isPresent())) return Optional.empty();
+        if (grant != null && input.authority().pending().isPresent()) return Optional.empty();
         if (grant == null || !input.authority().permitsActuation(grant.execution())) return Optional.empty();
         if (!grant.execution().equals(meal.activity().executionId())) {
-            var resumed = new SettlementActivityState.Meal(grant.request(), meal.activity().resumed(grant.execution()), meal.storageSupply(), meal.stage(), input.tick(), meal.dining(), meal.returnTo(), Optional.empty());
+            var resumed = new SettlementActivityState.Meal(grant.request(), meal.activity().resumed(grant.execution()), meal.storageSupply(), meal.stage(), input.tick(), meal.dining(), meal.returnTo(), Optional.empty(),
+                    meal.seat().map(seatUse -> seatUse.resumed(grant.execution())), Math.incrementExact(meal.routeRevision()));
             return changed(state, actor, before.withMeal(Optional.of(resumed)), state.stock());
         }
         var phase = meal.activity().phase();
+        if (meal.stage() == SettlementActivityState.Stage.ACTIVE && phase == ResidentMeal.Phase.MOVE_TO_DINING
+                && meal.seat().isPresent() && meal.seatSettled() && input.coldActor().isPresent())
+            return changed(state, actor, before.withMeal(Optional.of(meal.reconsiderDining(meal.activity().clearingSurface(), input.tick()))), state.stock());
+        if (meal.stage() == SettlementActivityState.Stage.CLEARING && !meal.seatSettled()) return Optional.empty();
+        if (meal.stage() == SettlementActivityState.Stage.ACTIVE && phase == ResidentMeal.Phase.CONSUME
+                && meal.seat().isPresent() && meal.seatSettled())
+            return changed(state, actor, before.withMeal(Optional.of(meal.reconsiderDining(meal.activity().clearingSurface(), input.tick()))), state.stock());
         if (meal.stage() == SettlementActivityState.Stage.CLEARING) {
             if (meal.activity().portable() && meal.activity().destination() instanceof MealDestination.Here
                     || input.publicClearance().filter(point -> arrived(input, point)).isPresent() || arrived(input, meal.returnTo()))
@@ -273,7 +315,7 @@ public final class SettlementMealReview {
             return changed(state, actor, before.withMeal(Optional.of(meal.clearing(input.tick()))), state.stock());
         var safe = input.publicClearance().filter(point -> arrived(input, point));
         if (input.dining().orElse(null) instanceof DiningUpdate.Rejected rejected && phase == ResidentMeal.Phase.MOVE_TO_DINING
-                && meal.storageSupply().isPresent() && meal.chosenDining().filter(rejected.station()::equals).isPresent()) {
+                && meal.seatSettled() && meal.storageSupply().isPresent() && meal.chosenDining().filter(rejected.station()::equals).isPresent()) {
             var next = safe.isPresent() && carriesPortion(input.resources().resources(), meal.activity())
                     ? meal.atRest(safe.orElseThrow(), input.tick()) : meal.reconsiderDining(meal.activity().clearingSurface(), input.tick());
             return changed(state, actor, before.withMeal(Optional.of(next)), state.stock());
@@ -294,8 +336,11 @@ public final class SettlementMealReview {
                 if (!carriesPortion(input.resources().resources(), meal.activity())) next = meal.clearing(input.tick());
                 else if (nutrition.satietyUnits() > 0 && meal.activity().destination() instanceof MealDestination.Pending
                         && input.dining().orElse(null) instanceof DiningUpdate.Choice choice && choice.departure().equals(point)
-                        && arrived(input, choice.departure()) && !diningTaken(state, actor, choice.station()))
-                    next = meal.chooseDining(choice.area(), choice.station(), input.tick());
+                        && arrived(input, choice.departure()) && !diningTaken(state, actor, choice)) {
+                    if (choice.seat().filter(place -> !authoredDining.contains(place) || !place.home().equals(state.owner().subject())).isPresent()) return Optional.empty();
+                    next = choice.seat().map(place -> meal.chooseDining(place, input.tick()))
+                            .orElseGet(() -> meal.chooseDining(choice.area(), choice.station(), input.tick()));
+                }
                 else next = meal.atRest(point, input.tick());
                 return changed(state, actor, before.withMeal(Optional.of(next)), state.stock());
             }
@@ -307,11 +352,12 @@ public final class SettlementMealReview {
                     && carriesPortion(input.resources().resources(), meal.activity()))
                 return changed(state, actor, before.withMeal(Optional.of(meal.reconsiderDining(clearance.destination(), input.tick()))), state.stock());
         }
-        if (phase == ResidentMeal.Phase.MOVE_TO_DINING && arrived(input, meal.dining()))
+        if (phase == ResidentMeal.Phase.MOVE_TO_DINING && meal.seat().isEmpty() && arrived(input, meal.dining()))
             return changed(state, actor, before.withMeal(Optional.of(meal.active(meal.activity().advance(ResidentMeal.Phase.CONSUME), input.tick()))), state.stock());
-        if ((phase == ResidentMeal.Phase.TAKE || phase == ResidentMeal.Phase.CONSUME) && !arrived(input, meal.station()))
+        if ((phase == ResidentMeal.Phase.TAKE || phase == ResidentMeal.Phase.CONSUME && meal.seat().isEmpty()) && !arrived(input, meal.station()))
             return changed(state, actor, before.withMeal(Optional.of(reapproach(meal, input))), state.stock());
         if (phase == ResidentMeal.Phase.CONSUME) {
+            if (!seatConfirmed(input, meal)) return Optional.empty();
             if (!carriesPortion(input.resources().resources(), meal.activity()))
                 return changed(state, actor, before.withMeal(Optional.of(meal.clearing(input.tick()))), state.stock());
             if (input.coldActor().isEmpty() && (input.actuation().isEmpty() || input.resources().resources().bindingsAtAccount(meal.activity().actorAccountId()).stream()
@@ -327,11 +373,32 @@ public final class SettlementMealReview {
         }
         return Optional.empty();
     }
+    public static Optional<SeatUse.Action> seatAction(SettlementActivityState.Meal meal, ResidentAuthorityState authority, boolean vacant) {
+        if (meal.seat().isEmpty()) return Optional.empty();
+        if (!meal.seatSettled() && (meal.stage() == SettlementActivityState.Stage.CLEARING || authority.pending().isPresent() || vacant))
+            return Optional.of(SeatUse.Action.EXIT);
+        return meal.stage() == SettlementActivityState.Stage.ACTIVE && meal.activity().phase() == ResidentMeal.Phase.MOVE_TO_DINING
+                && authority.permitsActuation(meal.activity().executionId()) ? Optional.of(SeatUse.Action.ENTER) : Optional.empty();
+    }
+    private static boolean seatConfirmed(Input input, SettlementActivityState.Meal meal) {
+        if (meal.seat().isEmpty()) return true;
+        var seat = meal.seat().orElseThrow();
+        return seat.phase() == SeatUse.Phase.SEATED && seat.pendingBody().isEmpty()
+                && input.seatProgress().filter(progress -> progress.next().equals(seat) && progress.pose() == ResidentSeatProgress.Pose.SEATED
+                    && progress.accepted(input.authority(), input.body(), input.coldActor().map(ResourceStockColdChange.Actor::vacancy),
+                        new ResidentAuthorityState.Grant(meal.admission(), meal.activity().executionId()), seat, Optional.empty(), input.tick())).isPresent();
+    }
     private static boolean nativeSourceVisit(ResourceStockState stock, SettlementActivityState.Meal meal) {
         if (meal.activity().phase() != ResidentMeal.Phase.TAKE) return false;
         var source = stock.sources().containers().get(meal.activity().depotId());
         return source != null && source.owner().equals(stock.owner())
                 && (source.phase() == ResourceStockSource.Phase.HOT || source.phase() == ResourceStockSource.Phase.LOADING);
+    }
+    private static boolean diningTaken(SettlementActivityState state, SubjectId actor, DiningUpdate.Choice choice) {
+        if (choice.seat().isEmpty()) return diningTaken(state, actor, choice.station());
+        var id = choice.seat().orElseThrow().id();
+        return state.people().entrySet().stream().filter(entry -> !entry.getKey().equals(actor))
+                .flatMap(entry -> entry.getValue().meal().stream()).flatMap(meal -> meal.seat().stream()).anyMatch(use -> use.place().id().equals(id));
     }
     private static boolean diningTaken(SettlementActivityState state, SubjectId actor, SurfaceAnchor station) {
         return state.people().entrySet().stream().filter(entry -> !entry.getKey().equals(actor))

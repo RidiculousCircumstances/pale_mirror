@@ -6,6 +6,7 @@ import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.frontier.v3.persistence.SettlementActivityCodec;
 import java.time.Duration;
 import java.util.*;
+import io.farfrontier.palemirror.frontier.v3.model.seating.SeatPlace;
 import org.apache.pekko.actor.typed.*;
 import org.apache.pekko.actor.typed.javadsl.*;
 import org.apache.pekko.persistence.typed.*;
@@ -35,6 +36,7 @@ public final class PersistentSettlementActivity extends EventSourcedBehavior<Per
     private final UUID lifetime = UUID.randomUUID();
     private final ActorContext<Command> context;
     private final SettlementActivityState initial;
+    private final Set<SeatPlace> authoredDining;
     private final io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.Scope traceScope;
     private final FrontierRuleset.ResidentLife life;
     private final Map<SubjectId, ActorRef<PersistentResidentAuthority.Command>> residents;
@@ -50,17 +52,18 @@ public final class PersistentSettlementActivity extends EventSourcedBehavior<Per
     private final Map<SubjectId,ActorRef<PersistentProductionStation.Command>> stations;
     private final Map<SubjectId,ProductionStationOwnerState> machines = new HashMap<>();
     private final Set<Object> delivering = new HashSet<>(), delivered = new HashSet<>();
-    public static Behavior<Command> create(UUID incarnation, SettlementActivityState initial, FrontierRuleset.ResidentLife life,
+    public static Behavior<Command> create(UUID incarnation, SettlementActivityState initial, Set<SeatPlace> authoredDining, FrontierRuleset.ResidentLife life,
             Map<SubjectId, ActorRef<PersistentResidentAuthority.Command>> residents, ActorRef<PersistentResourceStock.Command> stock,
             Map<SubjectId,ActorRef<PersistentProductionStation.Command>> stations, ActorRef<Projection> publications) {
         if (!initial.people().keySet().equals(residents.keySet()) || initial.revision() != 0) throw new IllegalArgumentException("household genesis differs from resident directory");
-        return Behaviors.setup(context -> new PersistentSettlementActivity(context, incarnation, initial, life, residents, stock, stations, publications));
+        return Behaviors.setup(context -> new PersistentSettlementActivity(context, incarnation, initial, authoredDining, life, residents, stock, stations, publications));
     }
-    private PersistentSettlementActivity(ActorContext<Command> context, UUID incarnation, SettlementActivityState initial, FrontierRuleset.ResidentLife life,
+    private PersistentSettlementActivity(ActorContext<Command> context, UUID incarnation, SettlementActivityState initial, Set<SeatPlace> authoredDining, FrontierRuleset.ResidentLife life,
             Map<SubjectId, ActorRef<PersistentResidentAuthority.Command>> residents, ActorRef<PersistentResourceStock.Command> stock,
             Map<SubjectId,ActorRef<PersistentProductionStation.Command>> stations, ActorRef<Projection> publications) {
         super(OwnerPersistenceIds.id(incarnation, initial.owner(), OwnerPersistenceIds.Record.HOUSEHOLD), SupervisorStrategy.restartWithBackoff(Duration.ofMillis(200), Duration.ofSeconds(5), .2));
-        this.context = context; this.initial = initial; this.life = life; this.residents = Map.copyOf(residents); this.stock = stock; this.stations = Map.copyOf(stations); this.publications = publications;
+        this.context = context; this.authoredDining = Set.copyOf(authoredDining); this.initial = initial.requireDiningSeats(this.authoredDining); this.life = life; this.residents = Map.copyOf(residents);
+                this.stock = stock; this.stations = Map.copyOf(stations); this.publications = publications;
         traceScope = new io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.Scope(incarnation, initial.owner().world(), initial.owner().subject());
     }
     @Override public SettlementActivityState emptyState() { return initial; }
@@ -91,7 +94,7 @@ public final class PersistentSettlementActivity extends EventSourcedBehavior<Per
                                 && (value.activity().phase() == ResidentMeal.Phase.TAKE || value.activity().phase() == ResidentMeal.Phase.CONSUME)).isPresent();
                     if (current != null && !current.equals(input.authority()) || interacting && resources != null && !sameClient(state.owner(), resources, input.resources()))
                         return Effect().reply(command.reply(), new Receipt(false, state));
-                    var changed = SettlementMealReview.review(state, input, life);
+                    var changed = SettlementMealReview.review(state, input, life, authoredDining);
                     if (changed.isEmpty()) return Effect().reply(command.reply(), new Receipt(true, state));
                     return Effect().persist(changed.orElseThrow()).thenRun(next -> {
                         io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTraceConsumption.meal(traceScope, state, next, input.tick());
@@ -278,6 +281,7 @@ public final class PersistentSettlementActivity extends EventSourcedBehavior<Per
             });
             var current = authority.get(actor);
             if (current == null || current.pending().isEmpty() || state.stock().filter(value -> value.resident().equals(actor)).isPresent()) return;
+            if (person.meal().filter(meal -> !meal.seatSettled()).isPresent()) return;
             var pending = current.pending().orElseThrow();
             var predecessor = current.current().filter(value -> value.controller().equals(state.owner()));
             var parties = new ArrayList<ResidentAuthorityChange.Party>();
@@ -309,7 +313,7 @@ public final class PersistentSettlementActivity extends EventSourcedBehavior<Per
                     (receipt, error) -> new PresenceDelivered(lifetime, request, receipt, error));
         });
     }
-    @Override public EventHandler<SettlementActivityState, SettlementActivityState.Changed> eventHandler() { return newEventHandlerBuilder().forAnyState().onAnyEvent((state, event) -> event.apply(state)); }
+    @Override public EventHandler<SettlementActivityState, SettlementActivityState.Changed> eventHandler() { return newEventHandlerBuilder().forAnyState().onAnyEvent((state, event) -> event.apply(state).requireDiningSeats(authoredDining)); }
     @Override public SignalHandler<SettlementActivityState> signalHandler() { return newSignalHandlerBuilder().onSignal(RecoveryCompleted.instance(), this::publishAndResume).build(); }
     @Override public Optional<Integer> stashCapacity() { return Optional.of(128); }
     @Override public RetentionCriteria retentionCriteria() { return OwnerJournalRetention.every(64); }
@@ -323,7 +327,7 @@ public final class PersistentSettlementActivity extends EventSourcedBehavior<Per
     @Override public SnapshotAdapter<SettlementActivityState> snapshotAdapter() {
         return new SnapshotAdapter<>() {
             public Object toJournal(SettlementActivityState state) { return SettlementActivityCodec.snapshot(state); }
-            public SettlementActivityState fromJournal(Object bytes) { return SettlementActivityCodec.snapshot((byte[]) bytes); }
+            public SettlementActivityState fromJournal(Object bytes) { return SettlementActivityCodec.snapshot((byte[]) bytes).requireDiningSeats(authoredDining); }
         };
     }
 }

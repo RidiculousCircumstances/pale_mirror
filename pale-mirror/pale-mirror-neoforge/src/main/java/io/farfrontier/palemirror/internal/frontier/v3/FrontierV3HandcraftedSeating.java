@@ -1,6 +1,7 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
 import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.api.WorldId;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.model.seating.*;
 import net.minecraft.core.BlockPos;
@@ -12,17 +13,17 @@ import java.util.*;
 
 /** Exact pinned Handcrafted integration; no activity or resource authority. */
 final class FrontierV3HandcraftedSeating implements FrontierV3SeatProvider {
-    public Optional<Contact> contact(ServerLevel level, FrontierWorldState state, SeatUse use, Mob actor,
+    public Optional<Contact> contact(ServerLevel level, WorldId world, SeatUse use, Mob actor,
             ActorActuationId authority, SeatUse.Action action) {
-        var seat = carrier(level, state, use, actor, authority, action);
+        var seat = carrier(level, world, use, actor, authority, action);
         if (seat.isEmpty() && action != SeatUse.Action.EXIT) return Optional.empty();
-        return Optional.of(new Contact(() -> ready(level, state, use, actor, action),
+        return Optional.of(new Contact(() -> ready(level, use, actor, action),
                 () -> changePose(level, actor, use, authority, action, seat)));
     }
-    private boolean ready(ServerLevel level, FrontierWorldState state, SeatUse use, Mob actor, SeatUse.Action action) {
+    private boolean ready(ServerLevel level, SeatUse use, Mob actor, SeatUse.Action action) {
         if (!actor.isAlive()) return false;
         if (action == SeatUse.Action.EXIT) return actor.isPassenger()
-                ? seated(state, use, actor) && ((FrontierV3SeatEntity) actor.getVehicle()).loadedExit(actor).isPresent()
+                ? seated(use, actor) && ((FrontierV3SeatEntity) actor.getVehicle()).loadedExit(actor).isPresent()
                 : FrontierV3SupportedBodyCapture.observe(level, actor).filter(p -> !p.equals(use.place().contact().standingBody())).isPresent();
         if (!furniturePresent(level, use.place())) return false;
         if (!level.getEntitiesOfClass(earth.terrarium.handcrafted.common.entities.Seat.class, new AABB(pos(use.place().chair())),
@@ -30,19 +31,19 @@ final class FrontierV3HandcraftedSeating implements FrontierV3SeatProvider {
         return action == SeatUse.Action.ENTER ? FrontierV3SurfaceObservation.at(actor, use.place().approach())
                 : actor.distanceToSqr(pos(use.place().chair()).getCenter()) <= 4;
     }
-    private Optional<FrontierV3SeatEntity> carrier(ServerLevel level, FrontierWorldState state, SeatUse use, Mob actor, ActorActuationId authority, SeatUse.Action action) {
+    private Optional<FrontierV3SeatEntity> carrier(ServerLevel level, WorldId world, SeatUse use, Mob actor, ActorActuationId authority, SeatUse.Action action) {
         if (actor.getVehicle() instanceof FrontierV3SeatEntity seat)
             return seat.boundTo(authority, actor.getUUID(), use.place().id(), use.carrierEpoch()) ? Optional.of(seat) : Optional.empty();
         if (actor.isPassenger() || action == SeatUse.Action.EXIT) return Optional.empty();
-        var uuid = FrontierV3SeatEntity.identity(state.bootstrap().worldId(), authority, use.place().id(), use.carrierEpoch());
+        var uuid = FrontierV3SeatEntity.identity(world, authority, use.place().id(), use.carrierEpoch());
         var existing = level.getEntity(uuid);
         if (existing instanceof FrontierV3SeatEntity seat)
             return seat.boundTo(authority, actor.getUUID(), use.place().id(), use.carrierEpoch()) && seat.getPassengers().isEmpty() ? Optional.of(seat) : Optional.empty();
         if (existing != null || !furniturePresent(level, use.place())
                 || !FrontierV3NativeBodyResidence.admissionReady(level, use.place().contact())) return Optional.empty();
-        return Optional.of(FrontierV3SeatEntity.create(level, state.bootstrap().worldId(), authority, actor.getUUID(), use.place(), use.carrierEpoch()));
+        return Optional.of(FrontierV3SeatEntity.create(level, world, authority, actor.getUUID(), use.place(), use.carrierEpoch()));
     }
-    public boolean seated(FrontierWorldState state, SeatUse use, Mob actor) {
+    public boolean seated(SeatUse use, Mob actor) {
         if (!(actor.getVehicle() instanceof FrontierV3SeatEntity seat)) return false;
         var declaration = FrontierV3ActorCarrierComposition.declaredBy(actor);
         if (declaration.isEmpty()) return false;

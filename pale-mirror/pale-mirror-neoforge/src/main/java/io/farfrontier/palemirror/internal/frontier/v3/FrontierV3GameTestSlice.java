@@ -79,7 +79,8 @@ public final class FrontierV3GameTestSlice {
                     || batchName.startsWith("pm-frontier-v3-scene-z-route-patrol-");
             case "production-work" -> batchName.equals("pm-frontier-v3-scene-production-work");
             case "local-navigation" -> batchName.equals("pm-frontier-v3-scene-local-navigation")
-                    || batchName.equals("pm-frontier-v3-scene-native-continuations");
+                    || batchName.equals("pm-frontier-v3-scene-seat-contact") || batchName.equals("pm-frontier-v3-scene-native-continuations");
+            case "seat-contact" -> batchName.equals("pm-frontier-v3-scene-seat-contact");
             case "native-continuations" -> batchName.equals("pm-frontier-v3-scene-native-continuations");
             case "route-construction" -> batchName.equals("pm-frontier-v3-scene-route-construction");
             case "production-effect" -> batchName.equals("pm-frontier-v3-production");

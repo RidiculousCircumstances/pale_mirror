@@ -73,7 +73,7 @@ class SettlementActivityJournalIntegrationTest {
             var resident = context.spawnAnonymous(Behaviors.<PersistentResidentAuthority.Command>ignore());
             var stock = context.spawnAnonymous(Behaviors.<PersistentResourceStock.Command>ignore());
             var sink = context.spawnAnonymous(Behaviors.<PersistentSettlementActivity.Projection>ignore());
-            return PersistentSettlementActivity.create(incarnation, seed, life, Map.of(seed.people().keySet().iterator().next(), resident), stock, Map.of(), sink);
+            return PersistentSettlementActivity.create(incarnation, seed, Set.of(), life, Map.of(seed.people().keySet().iterator().next(), resident), stock, Map.of(), sink);
         });
         return ActorSystem.create(behavior, "HouseholdIntervalJournalContract", ActorSystemSetup.create(
                 BootstrapSetup.create().withClassloader(getClass().getClassLoader()).withConfig(config)));

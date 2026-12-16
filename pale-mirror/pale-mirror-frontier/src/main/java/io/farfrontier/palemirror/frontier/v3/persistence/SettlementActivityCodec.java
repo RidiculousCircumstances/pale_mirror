@@ -8,7 +8,7 @@ import java.util.*;
 
 /** Closed local household schema, reusing the existing meal, grant and custody encodings. */
 public final class SettlementActivityCodec {
-    private static final int FORMAT = 12, MAX_BYTES = 4 * 1024 * 1024;
+    private static final int FORMAT = 13, MAX_BYTES = 4 * 1024 * 1024;
     private SettlementActivityCodec() { }
     public static byte[] event(SettlementActivityState.Changed event) {
         return write(out -> { out.writeByte(FORMAT); out.writeLong(event.expectedRevision()); out.writeUTF(event.resident().value()); person(out, event.person()); stock(out, event.stock()); });
@@ -42,6 +42,8 @@ public final class SettlementActivityCodec {
             if (meal.storageSupply().isPresent()) ActorSupplyVisitCodec.write(out, new ActorSupplyVisit(meal.activity().executionId(), meal.activity().settlementId(), meal.supply(), Optional.empty()));
             out.writeUTF(meal.stage().name()); out.writeLong(meal.phaseAt()); surface(out, meal.dining()); surface(out, meal.returnTo()); out.writeBoolean(meal.release().isPresent());
             if (meal.release().isPresent()) ResidentAuthorityCodec.change(out, meal.release().orElseThrow());
+            out.writeLong(meal.routeRevision()); out.writeBoolean(meal.seat().isPresent());
+            if (meal.seat().isPresent()) SeatStateCodec.use(out, meal.seat().orElseThrow());
         }
         out.writeBoolean(person.production().isPresent()); if (person.production().isPresent()) HouseholdProductionCodec.write(out, person.production().orElseThrow());
     }
@@ -60,7 +62,8 @@ public final class SettlementActivityCodec {
             var stage = SettlementActivityState.Stage.valueOf(in.readUTF()); long tick = in.readLong(); var dining = surface(in); var returnTo = surface(in);
             Optional<ResidentAuthorityChange.Release> release = Optional.empty();
             if (in.readBoolean()) { var request = ResidentAuthorityCodec.change(in); if (!(request instanceof ResidentAuthorityChange.Release value)) throw new IOException("meal lost its release"); release = Optional.of(value); }
-            meal = Optional.of(new SettlementActivityState.Meal(acquire, activity, supply, stage, tick, dining, returnTo, release));
+            long routeRevision = in.readLong(); var seat = in.readBoolean() ? Optional.of(SeatStateCodec.use(in)) : Optional.<io.farfrontier.palemirror.frontier.v3.model.seating.SeatUse>empty();
+            meal = Optional.of(new SettlementActivityState.Meal(acquire, activity, supply, stage, tick, dining, returnTo, release, seat, routeRevision));
         }
         return new SettlementActivityState.Person(nutrition, starvation, meal, consumed, in.readBoolean() ? Optional.of(HouseholdProductionCodec.read(in)) : Optional.empty());
     }

@@ -113,7 +113,8 @@ public final class ResidentBehaviourReview {
                             || tick >= currentJob.phaseAt() + (currentJob.purpose() == Purpose.OPERATOR_WALK ? Purpose.OPERATOR_WALK_BUDGET_TICKS
                                 : currentJob.phase() == Phase.PAUSING ? routines.pauseTicks() : routines.walkingBudgetTicks())
                         : !danger(current, person, safety, tick);
-                if (input.settledSeat().filter(value -> value.accepted(person, job, tick)).isPresent()) {
+                if (input.settledSeat().filter(value -> !value.expected().equals(value.next()) && value.accepted(authority, person.body(), person.vacancy(), job.grant(), job.seat().orElseThrow(),
+                        job.phase() == Phase.SEATING ? Optional.of(SeatUse.Action.ENTER) : job.phase() == Phase.EXITING ? Optional.of(SeatUse.Action.EXIT) : Optional.empty(), tick)).isPresent()) {
                     var next = input.settledSeat().orElseThrow().next();
                     var phase = next.pendingBody().isPresent() ? currentJob.phase() : next.phase() == SeatUse.Phase.SEATED ? Phase.PAUSING : Phase.CLEARING;
                     currentJob = currentJob.seat(next, phase, tick); jobs.put(actor, currentJob);

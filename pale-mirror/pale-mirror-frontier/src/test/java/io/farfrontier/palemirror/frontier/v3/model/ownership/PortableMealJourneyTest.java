@@ -58,7 +58,7 @@ class PortableMealJourneyTest {
         return new SettlementMealReview.Input(home.revision(), home.people().get(ACTOR), authority, body.state(), stock, Optional.empty(), Optional.empty(), Optional.of(body), action, Optional.empty(), offer, Optional.empty(), false, tick);
     }
     private static SettlementActivityState advance(SettlementActivityState home, SettlementMealReview.Input input) {
-        var event = SettlementMealReview.review(home, input, LIFE).orElseThrow(); var restored = SettlementActivityCodec.event(SettlementActivityCodec.event(event)).apply(home);
+        var event = SettlementMealReview.review(home, input, LIFE, java.util.Set.of()).orElseThrow(); var restored = SettlementActivityCodec.event(SettlementActivityCodec.event(event)).apply(home);
         var snapshot = SettlementActivityCodec.snapshot(SettlementActivityCodec.snapshot(restored)); assertEquals(restored, snapshot); return snapshot;
     }
     @Test void carriedFoodSuspendsJourneyConsumesOnceAndResumesAtTheActualHandoffPoint() {

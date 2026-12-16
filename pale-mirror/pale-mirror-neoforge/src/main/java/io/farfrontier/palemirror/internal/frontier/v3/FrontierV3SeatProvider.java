@@ -1,6 +1,6 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
-import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.api.WorldId;
 import io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingSeat;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationId;
 import io.farfrontier.palemirror.frontier.v3.model.seating.*;
@@ -17,8 +17,8 @@ interface FrontierV3SeatProvider {
         if (PROVIDERS.putIfAbsent(kind, provider) != null) throw new IllegalStateException("duplicate seat provider");
     }
     static Optional<FrontierV3SeatProvider> find(BuildingSeat.Kind kind) { return Optional.ofNullable(PROVIDERS.get(kind)); }
-    Optional<Contact> contact(ServerLevel level, FrontierWorldState state, SeatUse use, Mob actor, ActorActuationId authority, SeatUse.Action action);
-    boolean seated(FrontierWorldState state, SeatUse use, Mob actor);
+    Optional<Contact> contact(ServerLevel level, WorldId world, SeatUse use, Mob actor, ActorActuationId authority, SeatUse.Action action);
+    boolean seated(SeatUse use, Mob actor);
     Optional<Boolean> available(ServerLevel level, SeatPlace place, Mob actor);
     boolean furniturePresent(ServerLevel level, SeatPlace place);
 }
