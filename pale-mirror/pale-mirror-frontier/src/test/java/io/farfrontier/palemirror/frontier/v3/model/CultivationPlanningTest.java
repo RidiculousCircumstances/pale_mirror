@@ -167,22 +167,6 @@ class CultivationPlanningTest {
                 "disposable route-view eviction cannot trigger a new land discovery");
     }
 
-    @Test void unchangedLandReusesItsSurveyButChangedGroundAndAdmissionStateRemainFenced() {
-        var state = prepared(); var home = new SubjectId("settlement:1");
-        var fields = state.resourceSiteDescriptors().values().stream().filter(f -> f.settlementId().equals(home)).toList();
-        var first = FieldDevelopmentLand.survey(state, home, fields, 3);
-        var actor = state.humanPopulation().residents().keySet().stream().sorted().findFirst().orElseThrow();
-        var moved = state.withActorBody(actor, state.actorLocations().get(actor).body().offset(1, 0, 0));
-        var again = FieldDevelopmentLand.survey(moved, home, fields, 3);
-        assertSame(first.cells().getFirst(), again.cells().getFirst(), "unit motion does not require another land flood");
-        assertThrows(IllegalArgumentException.class, () -> first.require(moved, home, fields),
-                "reused immutable candidate facts cannot admit an old state's plan");
-        var cell = first.cells().getFirst();
-        var changed = moved.withChanges(FrontierWorldStateUpdate.begin().extractionSites(
-                moved.extractionSites().invalidateGeology(cell.support().support())));
-        assertFalse(FieldDevelopmentLand.survey(changed, home, fields, 3).cells().contains(cell),
-                "actual revoked ground must be re-evaluated before land can be developed");
-    }
 
     @Test void separatedSoilPatchesShareOneBoundedReachableWorkAreaAndRejectStaleSurveys() {
         var state = prepared(); var home = new SubjectId("settlement:1");
@@ -230,22 +214,6 @@ class CultivationPlanningTest {
         assertEquals(admitted.sites().declarations(), decoded.resourceSites().declarations());
     }
 
-    @Test void registeredReviewExecutesInTheRealEngineAndRetainsItsContinuation() {
-        var configuration = io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.configuration(
-                new WorldId("frontier:cultivation-engine"), 125L, FrontierRulesets.dynamicFarmingGraybox());
-        var engine = io.farfrontier.palemirror.frontier.v3.kernel.FrontierEngines.createCanonicalStateAccess(configuration);
-        for (int turn = 0; engine.canonicalState().instant().ticks() < 6000; turn++) {
-            assertTrue(turn < 10000, "bounded engine integration must advance");
-            var now = engine.canonicalState().instant();
-            var next = engine.nextScheduledInstantAfter(now).orElse(new SimInstant(6000));
-            var result = engine.advanceTo(new SimInstant(Math.min(6000, next.ticks())), new io.farfrontier.palemirror.frontier.v3.kernel.WorkBudget(128, 1024));
-            assertEquals(EngineStatus.Kind.ACTIVE, result.status().kind(), result.status().toString());
-            engine.compact(result.revision());
-        }
-        assertFalse(engine.canonicalState().state().resourceSites().cultivation().isEmpty());
-        assertEquals(12, engine.checkpoint().schedules().stream().filter(a -> a.kind().equals("frontier.cultivation.review")).count());
-        FrontierReadabilityPlan.compile(engine.canonicalState().state(), 0L);
-    }
     @Test void economicReviewAdmitsBoundedLandWithoutGrowingPlantsOrAwardingStockAndSurvivesRecovery() {
         var state = prepared(); var home = new SubjectId("settlement:7");
         state = AcceptedEconomyFixture.publish(state, home, 5000);

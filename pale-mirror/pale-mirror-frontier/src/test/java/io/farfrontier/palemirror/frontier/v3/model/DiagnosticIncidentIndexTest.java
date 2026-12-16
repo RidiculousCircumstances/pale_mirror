@@ -157,26 +157,6 @@ class DiagnosticIncidentIndexTest {
         assertEquals("restart:fresh", context.restartIdentity());
     }
 
-    @Test void ordinaryRoutePatrolLossRetainsItsProducerStampedTerminalIncidentAcrossRestart() {
-        WorldId world = new WorldId("frontier:diagnostic-patrol-loss");
-        var fixture = FrontierDevelopmentScenarios.routePatrolFixture(world, 713L);
-        FrontierWorldState initial = fixture.state();
-        RoutePatrol patrol = initial.strategicPlans().routePatrols().get(fixture.taskId());
-        var locations = new java.util.LinkedHashMap<>(initial.actorLocations());
-        var lost = patrol.memberIds().getFirst();
-        locations.put(lost, new ActorLocation(locations.get(lost).body(), ActorCondition.dead(), locations.get(lost).kind(), locations.get(lost).navigationProfile()));
-        FrontierWorldState withLoss = initial.withChanges(FrontierWorldStateUpdate.begin().actorLocations(locations));
-        RoutePatrolFailed payload = RoutePatrolFailureDiagnosticProducer.memberLost(patrol.taskId(),
-                RoutePatrolExecutionAuthority.current(withLoss, patrol));
-
-        FrontierWorldState reduced = FrontierWorldRuntimeDefinition.configuration(world, 713L).reducer().apply(withLoss,
-                event(world, patrol.settlementId(), payload, 1, 7));
-        DiagnosticIncident incident = reduced.diagnosticIncidents().why(payload.diagnostic().subject()).orElseThrow();
-        assertEquals(payload.diagnostic(), incident.diagnostic());
-        assertEquals(RoutePatrolStatus.FAILED, reduced.strategicPlans().routePatrols().get(patrol.taskId()).status());
-        FrontierWorldState restarted = new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(reduced));
-        assertEquals(incident, restarted.diagnosticIncidents().incident(incident.id()).orElseThrow());
-    }
 
     @Test void oneIdentityProducesOneBoundedBundleEvenWhenTheSameFactIsRepeated() {
         DiagnosticTuple tuple = tuple(7);

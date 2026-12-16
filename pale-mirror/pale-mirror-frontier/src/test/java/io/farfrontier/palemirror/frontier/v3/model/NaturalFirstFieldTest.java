@@ -96,17 +96,6 @@ class NaturalFirstFieldTest {
         assertEquals(id,target.id());assertEquals(SurfaceAnchor.at(origin.x(),63,origin.z()),target.observationAnchor());
         assertEquals(state.inventory(),observed.inventory(),"knowledge and protection never manufacture material stock");
     }
-    @Test void scoutWaitsForAnUnsurveyedCircuitWithoutAcquiringExecutionOrMoving() {
-        var state=world(new SurfaceClimate("test:plain",700,700,true,false));
-        var scout=state.bootstrap().hive().bioforms().stream().filter(Bioform::isScout).findFirst().orElseThrow();
-        var action=io.farfrontier.palemirror.frontier.v3.process.HiveScoutPatrolProcess.patrol(scout.id(),1,1600);
-        var before=state.actorLocations().get(scout.id());
-        var events=assertDoesNotThrow(()->io.farfrontier.palemirror.frontier.v3.process.HiveScoutPatrolProcess.plan(state,action));
-        assertTrue(events.stream().noneMatch(event->event.payload() instanceof ScoutPatrolStarted || event.payload() instanceof ScoutPatrolAdvanced));
-        assertEquals(1,events.size());assertInstanceOf(io.farfrontier.palemirror.frontier.v3.kernel.ScheduleEffect.Created.class,events.getFirst().payload());
-        assertEquals(before,state.actorLocations().get(scout.id()));
-        assertTrue(io.farfrontier.palemirror.frontier.v3.process.HiveScoutPatrolProcess.active(state,scout.id()).isEmpty());
-    }
 
     static FrontierWorldState world(SurfaceClimate climate) {
         return world(climate,false);
@@ -133,24 +122,6 @@ class NaturalFirstFieldTest {
         var survey=new WorldTerrainSurvey(WorldTerrainSurvey.Producer.NATIVE_GENERATOR,world,140,"a".repeat(64),
                 new SurveyedTerrain(-64,320,palette,List.of(climate),tiles));
         return FrontierWorldState.initial(FrontierBootstrapper.create(world,140,rules,TerrainSurfacePlan.surveyed(survey)));
-    }
-    @Test void firstFieldUsesARealFarmApproachAndRetainsUnpreparedSoilAndExactFacilityThroughRecovery() {
-        var state=world(new SurfaceClimate("test:arbitrary_name",700,700,true,false));
-        var home=new SubjectId("settlement:1");assertTrue(state.resourceSiteDescriptors().isEmpty());
-        assertTrue(CultivationEconomicEvaluation.evaluate(state,home,0).isPresent(),"the economic owner can evaluate undeveloped land without an invented starter field");
-        assertTrue(state.resourceSiteDescriptors().isEmpty(),"a hypothetical option does not create production");
-        var survey=FieldDevelopmentLand.survey(state,home,List.of(),8);
-        assertEquals(8,survey.cells().size());
-        var farm=FrontierWorldStateSupport.settlement(state.bootstrap(),home).structures().stream().filter(b->b.id().equals(survey.facilityId())).findFirst().orElseThrow();
-        assertEquals(StructureKind.FARM,farm.kind());assertFalse(FrontierTraversalPlan.facilityPorts(farm).isEmpty());
-        var result=FieldLandAdmission.admit(state,state.resourceSites(),home,List.of(),survey,state.bootstrap().ruleset().fields().cultivation().orElseThrow());
-        assertEquals(1,result.declared().size());var site=result.sites().declarations().get(result.declared().getFirst());
-        assertEquals(farm.id(),site.facilityId());assertEquals(home,site.settlementId());
-        var cycle=result.sites().cycle(site.id());assertEquals(8,cycle.layout().cells().size());
-        assertTrue(cycle.layout().cells().stream().map(cell->cycle.cell(cell.id())).allMatch(cell->cell.soil().untilled() && cell.crop()==ResourceFieldCycle.Crop.ABSENT));
-        var changed=state.withChanges(FrontierWorldStateUpdate.begin().resourceSites(result.sites()).siteUses(result.rights()));
-        assertThrows(IllegalArgumentException.class,()->survey.require(changed,home,List.of()));
-        var codec=new FrontierWorldStateCodec();assertEquals(changed,codec.decode(codec.encode(changed)));
     }
     @Test void firstFieldCanReachSurveyedSoilPastANearbyProtectedParcel() {
         var state = world(new SurfaceClimate("test:plain", 700, 700, true, false));

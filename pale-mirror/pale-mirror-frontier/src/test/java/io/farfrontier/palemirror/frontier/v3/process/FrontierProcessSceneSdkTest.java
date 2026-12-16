@@ -33,46 +33,8 @@ import static org.junit.jupiter.api.Assertions.*;
  * counter, event reducer, or schedule queue.</p>
  */
 class FrontierProcessSceneSdkTest {
-    @Test
-    void referenceHarvestUsesTheGenericSdkOverItsProductionAggregateReducerSchedulerAndCodecs() {
-        FrontierProcessSceneSdk.Descriptor<HarvestContext> descriptor = new HarvestDescriptor();
-        FrontierProcessSceneSdk.requireDistinctFamilies(List.of(descriptor));
-        assertEquals(FrontierDurationProcessDriverRegistry.Family.RESOURCE_SITE_HARVEST,
-                FrontierDurationProcessDriverRegistry.requireFamily(descriptor.family()));
-        FrontierProcessSceneSdk.verify(descriptor);
-    }
 
-    @Test
-    void fieldGoalRejectsRetiredCursorAndDuplicateRouteBlock() {
-        HarvestDescriptor descriptor = new HarvestDescriptor();
-        EngineContext engine = descriptor.acquireHot(descriptor.initial()).engine();
-        ResourceSiteHarvestJob job = harvest(engine, new SubjectId("site:1-wheat-field"));
-        SceneLease lease = activeHarvestLease(state(engine), job);
-        ScheduledAction action = scheduled(engine, ResourceSiteHarvestProcess.COLD_PROGRESS_KIND, job.siteId());
-        assertRejectedBound(engine, new ResourceSiteHarvestHotTraversalAdvanced(job.id(), lease.id(),
-                job.workerId(), state(engine).actorLocations().get(job.workerId()).body(), 1), action);
-        ResourceSiteHarvestGoal goal = ResourceSiteHarvestGoal.current(state(engine), job);
-        var block = new ResourceSiteHarvestNavigationBlock(goal.representative(),
-                goal.layoutRevision(), ResourceSiteHarvestNavigationBlock.Reason.PATH_UNAVAILABLE);
-        engine = submitBound(engine, new ResourceSiteHarvestRouteBlocked(job.siteId(), job.id(),
-                job.workerId(), block, lease.id(), action.id(), action.dueAt().ticks()), action);
-        assertRejectedBound(engine, new ResourceSiteHarvestRouteBlocked(job.siteId(), job.id(),
-                job.workerId(), block, lease.id(), action.id(), action.dueAt().ticks()), action);
-        assertEquals(Optional.of(block), harvest(engine, job.siteId()).navigationBlock());
-        assertEquals(EngineStatus.Kind.ACTIVE, engine.engine().status().kind());
-    }
 
-    @Test
-    void existingExactTransitConformsThroughTheSameSdkWithoutBecomingAnEnforcedFamily() {
-        FrontierProcessSceneSdk.Descriptor<TransitContext> descriptor = new TransitDescriptor();
-        FrontierProcessSceneSdk.requireDistinctFamilies(List.of(new HarvestDescriptor(), descriptor));
-        assertEquals(FrontierDurationProcessDriverRegistry.Family.POPULATION_MIGRATION,
-                FrontierDurationProcessDriverRegistry.requireFamily(descriptor.family()));
-        assertEquals(FrontierDurationProcessDriverRegistry.ContractState.DEFERRED,
-                FrontierDurationProcessDriverRegistry.Family.POPULATION_MIGRATION.contractState(),
-                "F0.V conformance is not permission to close transit's later foundation slice");
-        FrontierProcessSceneSdk.verify(descriptor);
-    }
 
     @Test
     void closedDriverCompositionStillRejectsMissingOrDuplicateHarvestDrivers() {

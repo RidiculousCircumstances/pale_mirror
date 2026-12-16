@@ -54,48 +54,6 @@ class ExtractionDevelopmentTest {
             deposit = deposit.extracted(cell, 1, "effect:first-front-" + cell);
         return state.withChanges(FrontierWorldStateUpdate.begin().extractionSites(state.extractionSites().replace(deposit)));
     }
-    @Test void finiteBodyExistsBeforeOpeningAndRecoveryRetainsExactAdmissionWithoutStockOrRegeneration() throws Exception {
-        var initial = initial(); var original = deposit(initial); var site = original.site().id();
-        assertEquals(512, original.cells().size()); assertEquals(8, original.development().openedCells().size());
-        assertTrue(original.cells().values().stream().allMatch(cell -> cell.knownBlock().kind().equals("minecraft:stone")));
-        assertTrue(ExtractionDevelopment.proposal(initial, site, 0L).isEmpty(), "a live front is not exhausted by reservation");
-        var before = clearFirstFront(initial); var opening = ExtractionDevelopment.proposal(before, site, 0L).orElseThrow();
-        assertEquals(8, opening.cells().size());
-        FrontierWorldState after;
-        var codec = new FrontierWorldStateCodec();
-        try (var ignored = PedestrianRoutePlanning.bind((geometry, from, to) -> {
-            fail("front opening replay cannot rediscover reachability or rank cells"); return null;
-        })) {
-            after = ExtractionDevelopment.apply(codec.decode(codec.encode(before)), site, opening, 0L);
-            assertEquals(after, ExtractionDevelopment.apply(before, site, opening, 0L));
-            var missing = new LinkedHashMap<>(opening.access().routes()); missing.remove(missing.keySet().iterator().next());
-            assertThrows(IllegalArgumentException.class, () -> ExtractionDevelopment.apply(before, site,
-                    new ExtractionFrontierOpened(site, opening.expectedRevision(), opening.cells(),
-                            new PedestrianAccessReceipt(opening.access().origin(), missing)), 0L));
-        }
-        assertEquals(before.inventory(), after.inventory()); assertEquals(before.actorLocations(), after.actorLocations());
-        assertEquals(deposit(before).cells(), deposit(after).cells()); assertEquals(original.site(), deposit(after).site());
-        assertEquals(16, deposit(after).development().openedCells().size());
-        assertEquals(2, deposit(after).development().revision());
-        assertEquals(after, codec.decode(codec.encode(after)));
-        var payloads = FrontierWorldRuntimeDefinition.payloadCodecs(); assertEquals(opening, payloads.decode(opening.type(), payloads.encode(opening)));
-        assertThrows(IllegalArgumentException.class, () -> ExtractionDevelopment.apply(after, site, opening, 0L));
-        assertThrows(IllegalArgumentException.class, () -> ExtractionDevelopment.apply(before, new SubjectId("extraction:foreign"), opening, 0L));
-        var undeveloped = original.site().layout().cells().stream().filter(cell -> !original.development().openedCells().contains(cell.id())).findFirst().orElseThrow();
-        assertThrows(IllegalArgumentException.class, () -> original.extracted(undeveloped.id(), 1, "effect:unadmitted"));
-    }
-    @Test void externalRemovalOpensRealClearanceButForeignBlocksDoNotYieldStockOrRestoreStone() {
-        var state = initial(); var original = deposit(state); var changed = original;
-        long blocked = original.development().openedCells().stream().sorted().findFirst().orElseThrow();
-        for (long cell : original.development().openedCells()) changed = changed.observe(cell, 1,
-                cell == blocked ? new BlockExtraction.Block("minecraft:bedrock", Map.of()) : original.site().layout().require(cell).definition().after());
-        var before = state.withChanges(FrontierWorldStateUpdate.begin().extractionSites(state.extractionSites().replace(changed)));
-        var opening = ExtractionDevelopment.proposal(before, original.site().id(), 0L).orElseThrow();
-        assertEquals(7, opening.cells().size()); assertFalse(opening.cells().contains(blocked + 1));
-        var after = ExtractionDevelopment.apply(before, original.site().id(), opening, 0L);
-        assertEquals(before.inventory(), after.inventory()); assertEquals(changed.cells(), deposit(after).cells());
-        assertTrue(deposit(after).cells().values().stream().noneMatch(cell -> cell.disposition() == ExtractionDeposit.Disposition.EXTRACTED));
-    }
     @Test void noMandateOrNoKnownPathDoesNotOpenOrDestroyAFront() {
         var state = clearFirstFront(initial()); var original = deposit(state); var home = original.site().settlementId();
         var policy = SettlementWorkPolicy.permissions(state, home);

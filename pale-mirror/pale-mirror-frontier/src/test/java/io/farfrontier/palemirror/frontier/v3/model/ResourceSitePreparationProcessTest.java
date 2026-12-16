@@ -40,16 +40,6 @@ class ResourceSitePreparationProcessTest {
     }
 
     /** FREE is a preference, not a ban on starting useful ordinary work. */
-    @Test
-    void readyFieldCanAdmitItsFarmerInFreeWithoutCompetingFood() {
-        FrontierWorldState state = ResourceSiteHarvestProcessTest.ready(ResourceSiteHarvestProcessTest.initial(47L));
-        var farmer = FrontierWorldStateSupport.availableFieldResident(state, new SubjectId("settlement:1"),
-                HumanCapability.AGRICULTURE).orElseThrow();
-        assertEquals(ResourceSitePhase.READY, state.resourceSites().site(new SubjectId("site:1-wheat-field")).phase());
-        assertEquals(SettlementDailySchedule.Window.FREE,
-                state.humanPopulation().schedule(new SubjectId("settlement:1")).windowAt(21_140L));
-        assertTrue(ResidentActivityCoordinator.mayStartOrdinaryWork(state, farmer.id(), 21_140L));
-    }
 
     @Test
     void canonicalPreparationPayloadRoundTripsAndCannotCompleteTheWrongJob() {

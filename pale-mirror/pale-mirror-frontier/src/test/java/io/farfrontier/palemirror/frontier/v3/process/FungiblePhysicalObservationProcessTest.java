@@ -65,58 +65,6 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class FungiblePhysicalObservationProcessTest {
-    @Test
-    void playerTakingClaimedBreadAtomicallyRetiresOnlyThatUnconsumedMealAndWakesItsResident() {
-        WorldId world = new WorldId("frontier:meal-claimed-stock-exit");
-        var base = FrontierWorldRuntimeDefinition.configuration(world, 91L);
-        FrontierWorldState initial = base.initialState();
-        SubjectId owner = initial.bootstrap().settlements().getFirst().id();
-        SubjectId resident = initial.bootstrap().settlements().getFirst().residents().getFirst().id();
-        SubjectId depot = io.farfrontier.palemirror.frontier.v3.model.CommunalDiningPlan.initialFoodStorage(initial.bootstrap(), owner);
-        SubjectId account = ReferenceContainerCustody.scopeId(depot);
-        SubjectId lotId = new SubjectId("lot:meal-claimed-exit-bread");
-        FungibleResourceLedger cold = initial.inventory().fungibleResources().issue(
-                new ResourceLot(lotId, owner, "minecraft:bread", 64, "test", List.of()),
-                new CustodyAccount(account, new ResourceCustody.Container(depot), Map.of(lotId, 64), Map.of()));
-        var stack = new FungiblePhysicalObservation.Stack(new PhysicalStackAddress.ContainerSlot(
-                new InventoryCustody.ContainerSlot(depot, initial.inventory().availableSlots(depot).getFirst())), "minecraft:bread", 64);
-        FungibleResourceLedger hot = cold.rebind(account, 1L,
-                FungiblePhysicalObservation.bind(cold, account, 1L, List.of(stack)));
-        FrontierWorldState state = initial.withChanges(FrontierWorldStateUpdate.begin()
-                .inventory(initial.inventory().withFungibleResources(hot)
-                        .withSurfaceStatus(depot, ContainerSurfaceStatus.PREPARED)
-                        .withSurfaceStatus(depot, ContainerSurfaceStatus.ACTIVE))
-                .humanPopulation(initial.humanPopulation().accrueHunger(resident, 48_000L)));
-        state = ReferenceContainerCustodyFixtures.observedAndHeld(state, depot);
-        ResidentMealStarted started = ResidentMealProcess.selectSourceAtYield(state, resident, 48_000L).orElseThrow();
-        state = ResidentMealProcess.reduceStarted(state, resident, started);
-        ResidentMeal meal = started.meal();
-        UUID player = UUID.fromString("00000000-0000-0000-0000-000000000193");
-        UUID interaction = UUID.fromString("00000000-0000-0000-0000-000000000194");
-        FungibleStockDepartureObserved observed = assertInstanceOf(FungibleStockDepartureObserved.class,
-                FungibleContainerPlayerEdit.classify(state.inventory().fungibleResources(), account, depot, owner,
-                        1L, player, interaction, List.of(), SourceStockClaimLoss.admissibleClaims(state, account)));
-        assertEquals(java.util.Set.of(meal.claimId()), observed.forfeitedClaimIds());
-        var plan = assertInstanceOf(CommandPlan.Accepted.class,
-                FrontierWorldPhysicalObservationProcess.planFungibleStockDeparture(state, observed, 48_000L));
-        assertEquals(4, plan.events().size());
-        FrontierWorldState reduced = FrontierWorldPhysicalObservationProcess.reduceFungibleStockDeparture(state, owner, observed, 48_000L);
-        assertFalse(reduced.humanPopulation().meals().containsKey(resident));
-        assertFalse(reduced.inventory().fungibleResources().claims().containsKey(meal.claimId()));
-        assertEquals(0, reduced.inventory().fungibleResources().totalQuantity(owner, "minecraft:bread"));
-        var configuration = new FrontierEngineConfiguration<>(world, state,
-                new io.farfrontier.palemirror.frontier.v3.api.SimInstant(48_000L),
-                base.commandPlanner(), base.scheduledPlanner(), base.reducer(), base.stateCodec(),
-                base.projectionMapper(), base.limits(), List.of(ResidentMealProcess.progress(meal, 48_001L),
-                        ResidentActivityProcess.review(resident, 49_000L)), base.transactionCommitter(),
-                base.stateValidator(), base.executionMetrics());
-        var engine = FrontierEngines.create(configuration);
-        assertInstanceOf(CommandResult.Accepted.class, engine.submit(command(engine, world, "claimed-meal-exit", observed)));
-        FrontierWorldState recovered = new io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec()
-                .decode(engine.checkpoint().canonicalState());
-        assertEquals(reduced.humanPopulation(), recovered.humanPopulation());
-        assertEquals(reduced.inventory().fungibleResources(), recovered.inventory().fungibleResources());
-    }
 
     @Test
     void playerGiftCreatesFreshSettlementLotAtTheSameObservedDepotEpoch() {

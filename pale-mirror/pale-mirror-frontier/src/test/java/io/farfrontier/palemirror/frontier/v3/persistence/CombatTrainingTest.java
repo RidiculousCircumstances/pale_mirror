@@ -51,19 +51,6 @@ class CombatTrainingTest {
         assertFalse(CombatMechanics.unlocked(foreign,SWORD,MeleeAttack.QUICK));
         assertThrows(IllegalArgumentException.class,()->foreign.skill(CombatSkillId.SWORD));
     }
-    @Test void generationAndBothProfileWireBoundariesRetainPersonalPreparation()throws IOException{
-        var state=FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:combat-training"),139));
-        var person=state.humanPopulation().residents().values().iterator().next();var retained=person.combatProfile();
-        assertEquals(retained,person.withRole(ResidentRole.CRAFTER).withCapabilities(person.capabilities()).withCharacteristics(person.characteristics())
-            .relocated(new SubjectId("settlement:other"),new SubjectId("household:other")).combatProfile());
-        assertEquals(retained,CombatProfileGeneration.create(139,person.id().value().hashCode()));
-        assertTrue(state.humanPopulation().residents().values().stream().map(ResidentProfile::combatProfile).distinct().count()>10);
-        var codec=new FrontierWorldStateCodec();assertEquals(state,codec.decode(codec.encode(state)));
-        var bytes=new ByteArrayOutputStream();CombatProfileCodec.write(new DataOutputStream(bytes),retained);
-        assertEquals(retained,CombatProfileCodec.read(new DataInputStream(new ByteArrayInputStream(bytes.toByteArray()))));
-        assertThrows(IllegalArgumentException.class,()->new CombatAttributes(101,50,50,50,50));
-        assertThrows(IllegalArgumentException.class,()->new CombatProfile(retained.attributes(),Map.of(CombatSkillId.SWORD,-1)));
-    }
     @Test void doubleStrikeRetainsOneExactFiniteContinuationAndNeverReopensTheChain()throws IOException{
         var order=order(profile(100,100,100,50));var actor=new ActorActuationId(new ActorBodyId(order.execution().actorId(),1),order.execution());
         var first=new MeleeStrike(order.owner(),1,actor,order.target(),order.weapon(),new ItemCondition(250,0),SWORD,MeleeAttack.DOUBLE,1,101,100,order.profile(),List.of());

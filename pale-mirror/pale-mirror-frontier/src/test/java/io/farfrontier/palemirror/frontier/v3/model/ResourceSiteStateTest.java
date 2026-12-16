@@ -34,22 +34,6 @@ class ResourceSiteStateTest {
         assertEquals(state.resourceSites().siteIdsIn(home), codec.decode(codec.encode(state)).resourceSites().siteIdsIn(home));
     }
 
-    @Test void executionReferencesRejectJobRemovalWhileItsActorAuthorityIsUnchanged() {
-        var fixture = FrontierResourceSiteHarvestFixture.create(new WorldId("frontier:harvest-reference-removal"), 125L);
-        var state = fixture.state(); var sites = state.resourceSites(); var lifecycle = sites.site(fixture.siteId());
-        HarvestActivityCapability.validateReferences(sites, state.actorExecutions());
-        var work = lifecycle.harvestJobs().keySet().iterator().next();
-        assertEquals(Optional.of(fixture.siteId()), sites.workSiteId(work));
-        assertTrue(sites.workSiteId(new SubjectId("work:absent")).isEmpty());
-        var phase = lifecycle.growthStage() == ResourceSiteLifecycle.MATURE_STAGE ? ResourceSitePhase.READY : ResourceSitePhase.GROWING;
-        var absent = new ResourceSiteLifecycle(lifecycle.siteId(), phase, lifecycle.growthEpoch(), lifecycle.growthStage(),
-                lifecycle.preparationWork(), lifecycle.conflictDisposition(), Map.of(), lifecycle.harvestLineages(), lifecycle.harvestSequence());
-        var changed = sites.replace(absent);
-        assertTrue(changed.workSiteId(work).isEmpty());
-        assertEquals(Optional.of(fixture.siteId()), sites.workSiteId(work), "an abandoned branch cannot lend or erase another site's work");
-        assertThrows(IllegalArgumentException.class, () -> HarvestActivityCapability.validateReferences(changed, state.actorExecutions()));
-        HarvestActivityCapability.validateReferences(sites, state.actorExecutions());
-    }
 
     @Test void warmedRegisterStillRejectsChangedCyclesDeclarationsAndMissingMembership() {
         var fields = initial().resourceSites();

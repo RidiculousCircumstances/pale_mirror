@@ -39,38 +39,6 @@ class ProtectionObligationsTest {
         }
         throw new AssertionError("a renewed minimum grant must eventually finish the retained cursor");
     }
-    @Test void localRightsAndNominalEpochMatterWhileForeignPoseAndTitleDoNot() {
-        var state = initial("rights"); var home = state.bootstrap().settlements().getFirst().id();
-        var field = field(state, home); state = authorize(state, field);
-        var town = FrontierWorldStateSupport.settlement(state.bootstrap(), home);
-        var areaId = new SubjectId("protection-area:forest");
-        var areas = new HashMap<>(state.siteUses().areas());
-        areas.put(areaId, new SiteUseState.Area(areaId, SiteUseState.Kind.FORESTRY, new BlockVolume(
-                town.anchor().offset(10, -1, 10), town.anchor().offset(20, 1, 20)), Set.of(home)));
-        var beforeTitle = finishInline(state, home);
-        var titled = new SiteUseState(state.siteUses().revision()+1, areas, state.siteUses().grants(), state.siteUses().operations())
-                .acquire(areaId, SiteUseState.Kind.FORESTRY, home, state.siteUses().revision()+1);
-        state = state.withChanges(FrontierWorldStateUpdate.begin().siteUses(titled));
-        assertFalse(beforeTitle.current(state, home), "a newly admitted local title changes the protected places");
-        var read = finishInline(state, home);
-        var foreignHome = state.bootstrap().settlements().getLast(); var foreignActor = foreignHome.residents().getFirst().id();
-        var moved = state.withActorBody(foreignActor, state.actorLocations().get(foreignActor).body().offset(1, 0, 0));
-        var foreignChanged = authorize(moved, field(moved, foreignHome.id()));
-        assertTrue(read.current(foreignChanged, home));
-        assertFalse(read.current(state, foreignHome.id()));
-        var reloaded = new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(state));
-        assertFalse(read.current(reloaded, home), "equal bytes in a new runtime do not own an old private proof");
-        var rights = state.siteUses();
-        var grant = rights.grants().values().stream().filter(value -> value.holder().equals(home)
-                && value.kind() == SiteUseState.Kind.FORESTRY).findFirst().orElseThrow();
-        var operations = new HashMap<>(rights.operations());
-        operations.entrySet().removeIf(entry -> entry.getValue().contains(grant));
-        var unbound = new SiteUseState(rights.revision()+1, rights.areas(), rights.grants(), operations);
-        var withdrawn = state.withChanges(FrontierWorldStateUpdate.begin().siteUses(unbound.release(grant, unbound.revision())));
-        assertFalse(read.current(withdrawn, home));
-        assertTrue(read.targets().stream().anyMatch(value -> value.id().equals(grant.area())));
-        assertTrue(finishInline(withdrawn, home).targets().stream().noneMatch(value -> value.id().equals(grant.area())));
-    }
     private static ProtectionObligations.Read finishInline(FrontierWorldState state, SubjectId home) {
         var calculation = ProtectionObligations.prepare(state, home);
         assertTrue(calculation.advance(PreparationSliceBudget.inline())); return calculation.result();

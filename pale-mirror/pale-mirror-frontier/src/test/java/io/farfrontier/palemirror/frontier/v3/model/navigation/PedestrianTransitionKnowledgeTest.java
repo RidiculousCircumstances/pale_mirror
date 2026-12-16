@@ -101,7 +101,12 @@ class PedestrianTransitionKnowledgeTest {
             planner.geometryObserved(Set.of(missing));
             var ready=request.readdress(gap(revision.changed(Set.of(new PedestrianGeometryRevision.Region(0,0))),true));
             assertEquals(demand,PedestrianDemandKey.of(ready));
-            for(int i=0;i<256;i++) { planner.query(ready,PedestrianPlanningService.ORDINARY); planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK); result=planner.query(ready,PedestrianPlanningService.ORDINARY); if(result.status()==PedestrianRouteResult.Status.FOUND) break; }
+            for (int i = 0; i < 256; i++) {
+                planner.query(ready, PedestrianPlanningService.ORDINARY);
+                planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK);
+                result = planner.query(ready, PedestrianPlanningService.ORDINARY);
+                if (result.status() == PedestrianRouteResult.Status.FOUND) break;
+            }
             assertEquals(PedestrianRouteResult.Status.FOUND,result.status()); assertEquals(to,result.route().getLast());
             planner.discardUnobserved(ready); assertTrue(planner.knowledgeDemands(Set.of(demand)).isEmpty());
         }

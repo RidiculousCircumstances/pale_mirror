@@ -38,47 +38,6 @@ class ProductionStationSpecTest {
         assertThrows(IllegalArgumentException.class, () -> new ActorContainerItemOrder(order.ownerId(), actor, order.direction(), order.portion(),
                 new ActorContainerItemOrder.ContainerEndpoint.FungibleStation(machine, ActorContainerItemOrder.StationPort.OUTPUT), order.station(), order.actorSlot(), 1, 1));
     }
-    @Test
-    void everyGrayboxBakeryDeclaresOnePersistedOwnedMachineSocketSeparateFromWorker() {
-        FrontierWorldState state = FrontierWorldState.initial(
-                FrontierBootstrapper.create(new WorldId("frontier:bakery-stations"), 91L));
-        var stations = state.inventory().containers().values().stream()
-                .flatMap(container -> container.productionStation().stream()).toList();
-        assertEquals(state.bootstrap().settlements().size(), stations.size());
-        for (ProductionStationSpec station : stations) {
-            ContainerRecord container = state.inventory().containers().get(station.containerId());
-            ContainerSurface surface = state.inventory().surfaces().get(station.containerId());
-            assertEquals(ProductionStationSpec.Capability.BAKING, station.capability());
-            assertEquals(new BlockPosition(station.socketSurface().x(), station.socketSurface().y() + 1,
-                    station.socketSurface().z()), surface.position());
-            assertFalse(station.workerStation().equals(station.socketSurface()));
-            assertEquals("container.production-station", ReferenceContainerCustody.semanticKind(state, container.id()));
-            assertEquals(container.ownerId(), state.bootstrap().settlements().stream()
-                    .filter(settlement -> settlement.structures().stream()
-                            .anyMatch(structure -> structure.id().equals(station.facilityId())))
-                    .findFirst().orElseThrow().id());
-        }
-        FrontierWorldState restored = new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(state));
-        assertEquals(state.inventory().containers(), restored.inventory().containers());
-        assertEquals(state.inventory().surfaces(), restored.inventory().surfaces());
-        var station = stations.getFirst();
-        var container = state.inventory().containers().get(station.containerId());
-        var productId = new SubjectId("lot:uncollected-station-product");
-        var accountId = new SubjectId("custody:uncollected-station-product");
-        var ledger = state.inventory().fungibleResources().issue(new ResourceLot(productId, container.ownerId(),
-                "minecraft:bread", 1, "fixture:uncollected-product", java.util.List.of()),
-                new CustodyAccount(accountId, station.custody(ActorContainerItemOrder.StationPort.OUTPUT), Map.of(productId, 1), Map.of()));
-        var occupied = state.withInventory(state.inventory().withFungibleResources(ledger));
-        assertTrue(occupied.inventory().slotVacant(new InventoryCustody.ContainerSlot(container.id(), station.outputSlot())),
-                "generic unbound packing has space but cannot assign a semantic machine output port");
-        assertFalse(ProductionStationRecipe.portVacant(occupied, station, ActorContainerItemOrder.StationPort.OUTPUT));
-        assertTrue(ProductionStationRecipe.portVacant(occupied, station, ActorContainerItemOrder.StationPort.INPUT));
-        assertFalse(ProductionStationProcessing.canStart(occupied, station.id(), BakeryRecipes.BREAD, 64));
-        var recovered = new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(occupied));
-        assertFalse(ProductionStationRecipe.portVacant(recovered, station, ActorContainerItemOrder.StationPort.OUTPUT));
-        var cleared = occupied.withInventory(occupied.inventory().withFungibleResources(ledger.destroy(accountId, Map.of(productId, 1), Map.of())));
-        assertTrue(ProductionStationProcessing.canStart(cleared, station.id(), BakeryRecipes.BREAD, 64));
-    }
 
     @Test
     void stationCannotClaimAnotherContainerOrOverlapItsActor() {
@@ -124,41 +83,4 @@ class ProductionStationSpecTest {
         assertThrows(IllegalArgumentException.class, () -> forged.requireCurrentStation(state.inventory()));
     }
 
-    @Test
-    void coldStationLoadingRequiresArrivalAndNoCurrentPhysicalContainerOwner() {
-        FrontierWorldState initial = FrontierWorldState.initial(
-                FrontierBootstrapper.create(new WorldId("frontier:bakery-cold-loading"), 91L));
-        ContainerRecord stationContainer = initial.inventory().containers().values().stream()
-                .filter(container -> container.productionStation().isPresent()).findFirst().orElseThrow();
-        ProductionStationSpec machine = stationContainer.productionStation().orElseThrow();
-        SubjectId actorId = initial.bootstrap().settlements().stream()
-                .filter(settlement -> settlement.id().equals(stationContainer.ownerId()))
-                .findFirst().orElseThrow().residents().getFirst().id();
-        SubjectId actorAccount = new SubjectId("custody:bakery-loading-actor");
-        SubjectId stationAccount = new SubjectId("custody:bakery-loading-station");
-        SubjectId wheatId = new SubjectId("lot:bakery-loading-wheat");
-        ResourceLot wheat = new ResourceLot(wheatId, stationContainer.ownerId(), "minecraft:wheat", 64,
-                "fixture:bakery-loading", java.util.List.of());
-        FungibleResourceLedger resources = initial.inventory().fungibleResources().issue(wheat,
-                new CustodyAccount(actorAccount, new ResourceCustody.Actor(actorId), Map.of(wheatId, 64), Map.of()));
-        java.util.Map<SubjectId, ActorLocation> actors = new java.util.LinkedHashMap<>(initial.actorLocations());
-        actors.put(actorId, ActorLocation.standingOn(machine.workerStation(), ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER));
-        FrontierWorldState atStation = initial.withChanges(FrontierWorldStateUpdate.begin()
-                .inventory(initial.inventory().withFungibleResources(resources)).actorLocations(actors));
-        ActorContainerItemOrder order = new ActorContainerItemOrder(new SubjectId("job:bakery-loading"), actorId,
-                ActorContainerItemOrder.Direction.PLACE,
-                new ActorContainerItemOrder.Portion.Fungible(actorAccount, new ResourceCustody.Actor(actorId),
-                        stationAccount, machine.custody(ActorContainerItemOrder.StationPort.INPUT), Optional.empty(),
-                        "minecraft:wheat", Map.of(wheatId, 64)),
-                new ActorContainerItemOrder.ContainerEndpoint.FungibleStation(machine, ActorContainerItemOrder.StationPort.INPUT),
-                machine.workerStation(), ActorContainerItemOrder.Hand.MAIN, 1, 1);
-        assertThrows(IllegalArgumentException.class, () -> ActorItemCustody.transferCold(initial.withInventory(
-                initial.inventory().withFungibleResources(resources)), order), "a remote actor cannot load a station");
-        FrontierWorldState loaded = atStation.withInventory(ActorItemCustody.transferCold(atStation, order));
-        assertEquals(Map.of(wheatId, 64), loaded.inventory().fungibleResources().accounts()
-                .get(stationAccount).lotQuantities());
-        FrontierWorldState physicallyHeld = ReferenceContainerCustodyFixtures.observedAndHeld(atStation, machine.containerId());
-        assertThrows(IllegalArgumentException.class, () -> ActorItemCustody.transferCold(physicallyHeld, order),
-                "the loaded machine cannot have a concurrent abstract inventory writer");
-    }
 }

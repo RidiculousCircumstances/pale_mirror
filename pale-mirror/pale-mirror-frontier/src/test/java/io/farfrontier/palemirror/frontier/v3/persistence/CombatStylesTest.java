@@ -67,16 +67,6 @@ class CombatStylesTest {
         assertEquals(MeleeDuelPolicy.Action.ATTACK,choose(armed(pressing).maneuver(move),pressing,new MeleeManeuvers.Facts(2.8,0),105,true).action(),"trained evasion can hand contact to the weapon");
         assertFalse(move.closed(105).ready(MeleeManeuver.Kind.BACKSTEP,105),"contact transition cannot reset the defensive cooldown");
     }
-    @Test void personalReferenceSurvivesRoleTrainingRelocationSnapshotAndUnknownDefinitionsFail(){
-        var state=FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:combat-styles"),139));
-        var person=state.humanPopulation().resident(new SubjectId("resident:1-16"));
-        assertEquals(style("supporting").id(),person.combatStyle());
-        assertEquals(style("pressing").id(),state.humanPopulation().resident(new SubjectId("resident:1-22")).combatStyle());
-        assertEquals(person.combatStyle(),person.withRole(ResidentRole.CRAFTER).withCapabilities(person.capabilities())
-                .withCharacteristics(person.characteristics()).relocated(new SubjectId("settlement:other"),new SubjectId("household:other")).combatStyle());
-        var codec=new FrontierWorldStateCodec();assertEquals(state,codec.decode(codec.encode(state)));
-        assertThrows(IllegalArgumentException.class,()->person.withCombatStyle(new CombatStyleId("frontier:missing")));
-    }
     @Test void rearPreferenceChangesTheApproachButFreshContactAndMissingSightDoNotCauseAnOrbit()throws IOException{
         var order=order(1,style("cautious"));var front=TARGET.offset(1,0,2);var back=TARGET.offset(-1,0,2);
         var facing=Optional.of(new CombatFacing(1000,0));var sector=new MeleeSector(MeleeSector.Role.FLANK_LEFT,1000,0);

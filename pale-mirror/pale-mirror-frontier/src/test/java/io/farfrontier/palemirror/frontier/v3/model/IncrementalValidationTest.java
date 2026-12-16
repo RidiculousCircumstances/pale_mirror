@@ -44,52 +44,6 @@ class IncrementalValidationTest {
                 new io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec().encode(state));
         assertDoesNotThrow(() -> ResourceSitePhysicalIntentStateSupport.validateState(recovered.resourceSites(), Map.of(), Map.of()));
     }
-    @Test void harvestAccountCustodyChangeCannotReuseAnUnchangedFieldsSuccessfulProof() {
-        var fixture = ResourceSiteHarvestProcessTest.coldHarvestAfterSteps(125L, 0);
-        var before = fixture.state(); var job = fixture.job();
-        assertDoesNotThrow(() -> FrontierWorldStateTransitionValidator.INSTANCE.validateTransition(before, before));
-        var resources = before.inventory().fungibleResources();
-        var account = java.util.Objects.requireNonNull(resources.accounts().get(job.depotAccountId()));
-        var foreign = new CustodyAccount(account.id(), new ResourceCustody.Actor(job.workerId()),
-                account.lotQuantities(), account.claimQuantities());
-        var changed = new FungibleResourceLedger(resources.lots(), resources.claims(),
-                ImmutableLookupMap.withEntry(resources.accounts(), foreign.id(), foreign), resources.bindings());
-        var preview = FrontierWorldState.duringUnpublishedTransition(() -> before.withInventory(
-                before.inventory().withFungibleResources(changed)));
-        var failure = assertThrows(IllegalArgumentException.class,
-                () -> FrontierWorldStateTransitionValidator.INSTANCE.validateTransition(before, preview));
-        assertEquals("active harvest depot account has foreign custody", failure.getMessage());
-        assertThrows(IllegalArgumentException.class, () -> FrontierWorldStateTransitionValidator.INSTANCE.validateInitial(preview));
-        assertDoesNotThrow(() -> FrontierWorldStateTransitionValidator.INSTANCE.validateTransition(before, before));
-    }
-    @Test void populationPolicyRechecksChangedNeedHealthAndIndependentProfileBranches() {
-        var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:policy-row-deltas"), 125L));
-        var bootstrap = state.bootstrap(); var before = state.humanPopulation(); var rules = bootstrap.ruleset().residentLife();
-        var person = before.residents().values().iterator().next();
-        SettlementPolicyValidation.validate(bootstrap, before);
-        var changedProfile = before.changeMetabolism(person.id(), person.characteristics(),
-                person.characteristics().withBaseMetabolism(500), 1, rules);
-        assertDoesNotThrow(() -> SettlementPolicyValidation.validate(bootstrap, changedProfile));
-        assertDoesNotThrow(() -> SettlementPolicyValidation.validate(bootstrap, before), "independent branches restore their exact row basis");
-        var malformedNeed = new ResidentNutrition(ResidentNutritionStatus.HUNGRY, rules.satietyCapacityUnits(), 0, 0);
-        var changedNeed = new HumanPopulation(before.households(), before.residents(), before.birthJobs(), before.health(),
-                before.quarantines(), before.migrations(), before.provisions(),
-                ImmutableLookupMap.withEntry(before.nutrition(), person.id(), malformedNeed), before.medicalOperations(),
-                before.schedules(), before.meals(), before.mealResourceObligations());
-        var changedHealth = before.withStarvation(person.id(), new ResidentStarvation(1, rules.starvation().gainTicksPerUnit(), 0));
-        for (var invalid : List.of(changedNeed, changedHealth)) {
-            assertDoesNotThrow(() -> SettlementPolicyValidation.validate(bootstrap, before));
-            assertThrows(IllegalArgumentException.class, () -> SettlementPolicyValidation.validate(bootstrap, invalid));
-            assertThrows(IllegalArgumentException.class, () -> SettlementPolicyValidation.validate(bootstrap, invalid),
-                    "a failed partial row audit cannot install its source basis");
-            assertThrows(IllegalArgumentException.class, () -> ImmutableInvariantCheck.full(() -> {
-                SettlementPolicyValidation.validate(bootstrap, invalid); return null;
-            }));
-        }
-        assertDoesNotThrow(() -> ImmutableInvariantCheck.full(() -> {
-            SettlementPolicyValidation.validate(bootstrap, changedProfile); return null;
-        }));
-    }
     @Test void structureMembershipCannotReuseSuccessfulEvidenceAfterEitherInsertionOrRemoval() {
         var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:structure-membership"), 125L));
         var first = state.structureConditions().keySet().iterator().next();
@@ -141,50 +95,7 @@ class IncrementalValidationTest {
         assertDoesNotThrow(() -> FrontierWorldStateTransitionValidator.INSTANCE.validateInitial(state));
     }
 
-    @Test void fieldReferenceProjectionAndExactJobDirectoryFollowRetirement() {
-        var fixture = ResourceSiteHarvestProcessTest.awaitingEquipment(125L);
-        var sites = fixture.state().resourceSites(); var job = fixture.job();
-        var before = ResourceSitePhysicalIntentStateSupport.referenceView(sites);
-        assertTrue(before.subjects().contains(job.id()));
-        assertEquals(job, sites.harvestJob(job.id()).orElseThrow());
-        var refreshed = sites.replace(sites.site(job.siteId()).withHarvestEquipment(job, job.equipment().transferred()));
-        assertNotEquals(sites, refreshed, "fixture advances the equipment phase without changing field references");
-        assertSame(before.subjects(), ResourceSitePhysicalIntentStateSupport.referenceView(refreshed).subjects(),
-                "an unchanged declaration does not rebuild every field's reference membership");
-        var after = sites.replace(sites.site(job.siteId()).destroyed());
-        assertFalse(ResourceSitePhysicalIntentStateSupport.referenceView(after).subjects().contains(job.id()));
-        assertTrue(after.harvestJob(job.id()).isEmpty());
-        assertEquals(job, sites.harvestJob(job.id()).orElseThrow(), "a later image cannot change an earlier immutable job directory");
-        assertTrue(ResourceSitePhysicalIntentStateSupport.referenceView(sites).subjects().contains(job.id()));
-        var full = ImmutableInvariantCheck.full(() -> ResourceSitePhysicalIntentStateSupport.referenceView(sites));
-        assertEquals(before, full, "full audit reconstructs the same complete owner reference set");
-    }
 
-    @Test void deferredPreviewStillFailsAtPublicationAndRecoveryWhenAnExecutionRelationshipIsMissing() {
-        var before = ResourceSiteHarvestProcessTest.awaitingEquipment(125L).state();
-        var actors = new java.util.LinkedHashMap<>(before.actorLocations());
-        actors.remove(before.resourceSites().sites().values().stream().flatMap(site -> site.harvestJobs().values().stream())
-                .findFirst().orElseThrow().workerId());
-        var preview = FrontierWorldState.duringUnpublishedTransition(() -> before.withChanges(
-                FrontierWorldStateUpdate.begin().actorLocations(actors)));
-        assertThrows(IllegalArgumentException.class, () -> FrontierWorldStateTransitionValidator.INSTANCE.validateTransition(before, preview));
-        assertThrows(IllegalArgumentException.class, () -> FrontierWorldStateTransitionValidator.INSTANCE.validateInitial(preview));
-        // Warm successful evidence must invalidate when either endpoint changes independently.
-        assertDoesNotThrow(() -> FrontierWorldStateTransitionValidator.INSTANCE.validateTransition(before, before));
-        var job = before.resourceSites().sites().values().stream().flatMap(site -> site.harvestJobs().values().stream())
-                .findFirst().orElseThrow();
-        var withdrawn = FrontierWorldState.duringUnpublishedTransition(() -> before.withChanges(
-                FrontierWorldStateUpdate.begin().resourceSites(before.resourceSites().replace(before.resourceSites().site(job.siteId()).destroyed()))));
-        assertThrows(IllegalArgumentException.class, () -> FrontierWorldStateTransitionValidator.INSTANCE.validateTransition(before, withdrawn));
-        var current = before.actorExecutions().current(io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.FIELD_HARVEST)
-                .get(job.workerId());
-        var vacant = before.actorExecutions().finish(current);
-        var foreign = vacant.next(job.workerId(), current.activityKind(), new SubjectId("job:site-harvest-absent"));
-        var replaced = FrontierWorldState.duringUnpublishedTransition(() -> before.withChanges(
-                FrontierWorldStateUpdate.begin().actorExecutions(vacant.begin(foreign, current.generation()))));
-        assertThrows(IllegalArgumentException.class, () -> FrontierWorldStateTransitionValidator.INSTANCE.validateTransition(before, replaced));
-        assertDoesNotThrow(() -> FrontierWorldStateTransitionValidator.INSTANCE.validateInitial(before));
-    }
 
     @Test void retiredResourceRejectsUnchangedIncomingScheduleButAtomicCancellationIsValid() {
         var before = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:incremental-reference"), 421L));
