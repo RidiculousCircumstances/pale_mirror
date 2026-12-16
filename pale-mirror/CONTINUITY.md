@@ -2,6 +2,10 @@
 
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
+## Active follow-up
+
+User approved the bounded phase discriminator after P1. Raw /home/rd/proj/pale-mirror-work/simulation-phase-20261216. Contract experiment.json: same8149/currentworld, max300s READY, early stop on sufficient correlated settlement8 CP-phase capture or blocker, memory floor2GiB; native stop finally. Offline replay max120s wall/60s CPU/2GiB RSS. Existing FrozenLabourReplay restore reused, experimental deterministic timing/variant runs removed from task-local PhaseReplay; current CpSatLabourEnvelope class bytes match installed jar. No game source edits. Server currently stopped; prepare bounded collector before start. Preserve prior P1 evidence; no multiday run or push.
+
 ## Current result
 
 2026-12-16 P1 attribution completed. Report: docs/analysis/simulation-performance-20261216/README.md. No code/config/JVM changes, new build/deploy or push. Verified existing clean/detached source8149ac3a6d816883dbf3ff7bebcdf16a07adb658 and installed SHA25672f18fa7c95f68b3b133887707e2de97b80d90c40cb457d450582d966cba99c4.

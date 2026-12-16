@@ -94,3 +94,8 @@ JFR аллокационные выборки показывают сущест�
 Код/конфигурация/JVM не менялись, новый артефакт не строился и не поставлялся. Фактически проверен ранее поставленный8149ac3a6, startup identity/checksum PASS. Source checkout clean/detached; pack tracked clean, прежняя `.f0v-baseline/` сохранена. Governance: только данный отчёт и CONTINUITY относятся к этой поставке; прежние protocol/material-flow WIP и frozen audits сохранены. Checkpoint перед экспериментом9979acc29; итог оформляется отдельным scoped docs commit, без push. Тесты кода не запускались — код не менялся; проверены идентичность запуска, измерения, штатное завершение и raw integrity.
 
 Конечное состояние UTC17:08:18: `far-frontier-v3-live.service` inactive/dead, Result=success/ExecMainStatus0; JVM244243 и wrapper244218 отсутствуют,25565/25575 не слушают. Native checkpoint saved tick117215, owner stop receipt и clean marker сохранены. Все созданные этой задачей mpstat/pidstat/vmstat/iostat/JFR/анализаторы и bounded capture завершены; действующего эксперимента нет. БД-контейнер и чужие сервисы не останавливались. Свободно около79GiB, выше установленного резерва64GiB.
+
+
+## Продолжение: проверка одной CP-фазы
+
+Пользователь разрешил предложенную ограниченную проверку. Контракт и подготовленный replay в `/home/rd/proj/pale-mirror-work/simulation-phase-20261216/experiment.json`. До запуска: один захват с корреляцией settlement/task/query/phase, максимум5мин READY; автономный повтор одной модели максимум120с wall/60с CPU/2GiB RSS. Source/JVM/баланс прежние. Результат ещё не получен.
