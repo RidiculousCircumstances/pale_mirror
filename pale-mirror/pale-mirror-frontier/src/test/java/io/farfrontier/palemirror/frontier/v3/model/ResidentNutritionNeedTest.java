@@ -1,12 +1,67 @@
 package io.farfrontier.palemirror.frontier.v3.model;
 
 import org.junit.jupiter.api.Test;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.ResidentAuthorityState;
+import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
+import io.farfrontier.palemirror.frontier.v3.persistence.ResidentAuthorityCodec;
 import io.farfrontier.palemirror.frontier.v3.api.*;
 import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class ResidentNutritionNeedTest {
+    @Test void declaredResidentsKeepDistinctPersonalRatesAndTheirActualOwnerPreservesModifiers() {
+        var bootstrap = FrontierBootstrapper.create(new WorldId("test:personal-nutrition"), 419L);
+        var home = bootstrap.settlements().getFirst(); var life = bootstrap.ruleset().residentLife();
+        var profiles = new ArrayList<ResidentProfile>();
+        for (int index = 0; index < home.residents().size(); index++)
+            profiles.add(HumanPopulation.initialProfile(bootstrap, home.residents().get(index), index));
+        assertTrue(profiles.size() > 1, "the scenario needs distinct declared residents");
+        var rates = profiles.stream().map(profile -> profile.characteristics().baseMetabolismPermille()).toList();
+        assertTrue(rates.stream().distinct().count() > 1, "neighbours must not acquire one synchronized hunger clock");
+        assertTrue(rates.stream().allMatch(rate -> Math.abs(rate - life.metabolismDefaultPermille()) <= life.metabolismBaselineSpreadPermille()));
+        var original = profiles.getFirst();
+        assertEquals(original, HumanPopulation.initialProfile(bootstrap, home.residents().getFirst(), 0), "redeclaring the same resident cannot reroll its personal hunger rate");
+        var source = new SubjectId("condition:personal-nutrition");
+        var modified = original.withCharacteristics(original.characteristics().withBaseMetabolism(2_000)
+                .withModifier(new ResidentCharacteristics.MetabolismModifier(source, -500)));
+        var owner = new CanonicalOwnerId(bootstrap.worldId(),
+                CanonicalOwnerId.Kind.ACTOR_EXECUTION, original.id());
+        var controller = new CanonicalOwnerId(bootstrap.worldId(),
+                CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, home.id());
+        var state = ResidentAuthorityState.vacant(owner,
+                Map.of(controller, Set.of(ActorActivityKind.MEAL)))
+                .withInitialProfile(modified);
+        var restored = ResidentAuthorityCodec.snapshot(
+                ResidentAuthorityCodec.snapshot(state));
+        assertEquals(modified, restored.profile().orElseThrow());
+        assertEquals(1_500, restored.profile().orElseThrow().characteristics().effectiveMetabolismPermille(10_000));
+        assertEquals(2_000, restored.profile().orElseThrow().characteristics().withoutModifier(source).effectiveMetabolismPermille(11_000));
+    }
+
+    @Test void changingTheRatePreservesEarlierFractionalNutritionAndTheNextThreshold() {
+        var life = FrontierRuleset.ResidentLife.initial();
+        var base = ResidentCharacteristics.initial().withBaseMetabolism(1_000);
+        var full = ResidentNutrition.nourishedAtTick(0, life);
+        var before = full.accrueThrough(6_000, life, base.effectiveMetabolismPermille(0));
+        var faster = base.withBaseMetabolism(2_000);
+        var middle = before.accrueThrough(10_000, life, faster.effectiveMetabolismPermille(6_000));
+        var source = new SubjectId("condition:nutrition-interval");
+        var slowed = faster.withModifier(new ResidentCharacteristics.MetabolismModifier(source, -500));
+        var after = middle.accrueThrough(11_000, life, slowed.effectiveMetabolismPermille(10_000));
+        long unit = life.satietyUnitTicks() * 1_000L;
+        long progress = 6_000_000L + 8_000_000L + 1_500_000L;
+        assertEquals(life.satietyCapacityUnits() - progress / unit, after.satietyUnits());
+        assertEquals(progress % unit, after.fractionalProgress());
+        long threshold = 11_000 + Math.ceilDiv((life.satietyCapacityUnits() - life.eatBelowUnits() + 1L) * unit - progress,
+                slowed.withoutModifier(source).effectiveMetabolismPermille(11_000));
+        assertEquals(threshold, after.nextThresholdTick(life, 2_000));
+        assertFalse(after.accrueThrough(threshold - 1, life, 2_000).wantsFood(life));
+        assertTrue(after.accrueThrough(threshold, life, 2_000).wantsFood(life));
+        assertThrows(IllegalArgumentException.class, () -> after.accrueThrough(10_999, life, 2_000));
+    }
+
     @Test void geographicMealReplacesOneDayWithTwoLoavesAndKeepsStarvationRecoveryBounded() {
         var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r42").residentLife();
         var food = rules.foods().require(FoodCatalog.BREAD);
