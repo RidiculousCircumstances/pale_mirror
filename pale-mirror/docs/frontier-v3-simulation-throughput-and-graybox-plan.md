@@ -1,5 +1,9 @@
 # Simulation throughput and navigable graybox profiles
 
+> Historical evidence: the aggregate-engine `frontierV3ScaleAudit` and
+> `ScheduledAdvisoryKernelTest` described below were retired in the T7 cleanup.
+> They are not supported checks of the current independent-owner V3 runtime.
+
 Accepted implementation assignment, 2026-10-27. Main alone; no subagents.
 Baseline source `3d6f14756`, active disposable r276/r30 world. The system goal
 tracks this entire plan, not a source-only checkpoint. Scoped commits and verified
