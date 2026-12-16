@@ -57,8 +57,7 @@ final class FrontierV3OwnedTransportPlanning {
                             .clearStation(origins.get(member.actorId())))
                     .max(Comparator.comparingLong((UnitGroup.Member member) -> distance(origins.get(member.actorId()), destination)).thenComparing(UnitGroup.Member::actorId)).orElse(null);
             if (departure == null) { reason = "NO_CLEAR_DEPARTURE"; return Optional.of(Step.NO_ROUTE); }
-            var cargo = job.allCargo().stream().filter(permit -> permit.pickup().station().equals(destination)
-                    || permit.receiving().station().equals(destination)).findFirst();
+            var cargo = job.cargoAt(destination);
             var endpoint = cargo.map(permit -> permit.pickup().station().equals(destination) ? permit.pickup() : permit.receiving());
             var exterior = endpoint.map(value -> ShipmentEndpointComposition.exteriorApproach(geometry, value)).orElse(destination);
             var order = new MovementOrder(job.id(), departure.actorId(), job.group().goalOrdinal() + 1, job.group().revision() + 1, List.of(exterior),

@@ -183,6 +183,11 @@ public record TransportJob(SubjectId id, CanonicalOwnerId requester, SubjectId r
                 supplyOrders, cargo, cargoSlots, phase, item, transition, provisionUpdates, receivers, rest, purchase, Optional.of(value));
     }
     public boolean purchasing() { return purchase.filter(TransportPurchase::active).isPresent(); }
+    /** The declared cargo port at this station; a home staging point may have none. */
+    public Optional<ResourceCargoPermit> cargoAt(SurfaceAnchor station) {
+        return allCargo().stream().filter(permit -> permit.pickup().station().equals(station)
+                || permit.receipt() instanceof ResourceCargoPermit.Stored stored && stored.endpoint().station().equals(station)).findFirst();
+    }
     public List<ResourceCargoPermit> allCargo() {
         if (purchase.isEmpty()) return cargo();
         var result = new ArrayList<>(cargo()); result.add(purchase.orElseThrow().permit()); return List.copyOf(result);

@@ -300,6 +300,7 @@ class TransportPurchaseJourneyTest {
     @Test void returnFoodPurchaseAndItsAcknowledgementPreserveTheBillableOriginalWarehouseReceipt() {
         var journey = new Journey(); var mission = journey.state.job().orElseThrow(); var oldLot = new SubjectId("lot:original-home-coal");
         var receiptId = new SubjectId("parcel:already-delivered-coal");
+        var home = SurfaceAnchor.at(10, 70, 0);
         var permit = new ResourceCargoPermit(receiptId, TO_OWNER, FROM_OWNER, mission.grant(ACTOR), new SubjectId("custody:past-home-stock"), new SubjectId("custody:past-carried-coal"),
                 new ClaimAllocation(new SubjectId("claim:past-coal"), mission.id(), BUYER, "minecraft:coal", 2, Map.of(oldLot, 2), ClaimPurpose.GOODS_TRADE),
                 new ShipmentEndpoint.Storage(BUYER, RECEIVER, TO, Optional.empty(), TO), new ShipmentEndpoint.Storage(SELLER, SOURCE, FROM, Optional.empty(), FROM), Map.of(oldLot, LOT));
@@ -313,14 +314,20 @@ class TransportPurchaseJourneyTest {
                 before.operationSequences(), before.pending(), before.closed(), before.unattempted(), before.cold(), before.stationUses(), before.nativeEffects(), before.extractions(),
                 new ResourceCargoState(Map.of(ResourceCargoState.Key.of(permit), completed), Map.of(TRANSPORT, 1L)), before.mobile());
         var declared = new TransportJob(mission.id(), SELLING, new SubjectId("trade:original-delivery"), TransportOrganization.Itinerary.SOURCE_DELIVERY, mission.group(), mission.admissions(), Map.of(), Optional.empty(),
-                TO, TO, FROM, mission.provisions(), List.of(), List.of(permit), Map.of(receiptId, new ActorItemSlot.Pocket(0)), TransportJob.Phase.ADMITTING, 0, 1);
+                home, TO, FROM, mission.provisions(), List.of(), List.of(permit), Map.of(receiptId, new ActorItemSlot.Pocket(0)), TransportJob.Phase.ADMITTING, 0, 1);
         journey.state = TransportOwnerState.fresh(TRANSPORT, Set.of(ACTOR), Map.of()).admit(declared, 1).working(declared.phase(TransportJob.Phase.REPLENISHING), Optional.empty());
         journey.finish(); assertEquals(completed, journey.basis.source.cargo().entry(TRANSPORT, receiptId));
+        var returning = journey.state.job().orElseThrow();
+        assertEquals(TransportJob.Phase.RETURNING, returning.phase());
+        assertInstanceOf(ResourceCargoPermit.Carried.class, returning.purchase().orElseThrow().permit().receipt());
+        assertTrue(returning.cargoAt(returning.home()).isEmpty(), "a distinct home staging point is not a warehouse receipt");
+        assertEquals(permit, returning.cargoAt(permit.pickup().station()).orElseThrow());
+        assertEquals(permit, returning.cargoAt(permit.receiving().station()).orElseThrow());
         assertEquals(1, journey.basis.source.cargo().entries().size(), "acknowledge only the subsidiary receipt");
         var deal = new TradeAgreement(new SubjectId("trade:original-delivery"), SELLING, journey.basis.seller.participant().party(), TRADE, journey.basis.buyer.participant().party(),
                 "minecraft:coal", 2, FixedScalar.whole(1), FixedScalar.ZERO, 1, 1, 10000, new TradeAgreement.Group(TRANSPORT, mission.id(), List.of(receiptId)));
         var proposal = new TransportJob(mission.id(), SELLING, deal.id(), TransportOrganization.Itinerary.SOURCE_DELIVERY, mission.group(), mission.admissions(), Map.of(), Optional.empty(),
-                TO, TO, FROM, mission.provisions(), List.of(), List.of(permit), Map.of(receiptId, new ActorItemSlot.Pocket(0)), TransportJob.Phase.ADMITTING, 0, 1);
+                home, TO, FROM, mission.provisions(), List.of(), List.of(permit), Map.of(receiptId, new ActorItemSlot.Pocket(0)), TransportJob.Phase.ADMITTING, 0, 1);
         var transport = TransportOwnerState.fresh(TRANSPORT, Set.of(ACTOR), Map.of()).admit(proposal, 1);
         transport = transport.working(proposal.phase(TransportJob.Phase.COMPLETE), Optional.empty());
         var parent = journey.basis.seller.grouped(Optional.of(new GroupTradeJob(deal, proposal, GroupTradeJob.Phase.WAITING, 0, 1, 1)), Optional.empty(), Optional.empty());
