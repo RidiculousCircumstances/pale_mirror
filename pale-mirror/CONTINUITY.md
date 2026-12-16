@@ -17,11 +17,11 @@ accepted immutable genesis seam/transition constraints; no automatic re-review.
 
 ## Current state and next action
 
-SourceHEAD27c2f07e1 clean (tests-only);product788f33965 delivered. Governance execution journal
+SourceHEADb98f7531f clean (tests/pilot-only);product788f33965 delivered. Governance execution journal
  docs/analysis/test-cleanup-20261215/:stable5020methods.tsv, additional/specialized
 registries, fully-failing-progress.tsv, observed-failures.tsv, progress.tsv and
-causal reports. Frozen audits unchanged.74/103fully-failing classes disposed,
-29remain;3872baseline methodsPENDING. Full main suite NOT run.
+causal reports. Frozen audits unchanged.75/103fully-failing classes disposed,
+28remain;3858baseline methodsPENDING. Full main suite NOT run.
 
 Latest coherent T6 slice788f33965: native journals compose18current physical event
 types rather than410aggregate/process inventory. FrontierPayloadIO/existing value/
@@ -59,18 +59,28 @@ PENDING/FIX_PRODUCT_OPEN rather than delete unique obligation. Concurrent multi-
 diner completion also still open.819dd725e HumanRoleAssignment5oldcases removed,
 3obligationsMERGEdinto1current staffing/profile snapshot case;23PASS33s,net-136LOC.
 See person-and-dining-owner-cut.md. No product changes/deployment due.
-Next: six EvasionReviewAdviceTest scenarios mapped by reviewer. Move positive
-addressed route-wake progress into actual FrontierV3OwnedBehaviourPlanning check;
-add fresh threat/scope/expiry guards to existing ResidentBehaviourLifecycleTest,
-then retire old aggregate group. Adviser currently reading meal/seat contract gap.
+3bdedda70/b98f7531f transfer6oldEvasionReviewAdvice methods to current owner:
+18lifecycle/archPASS22s;actual owned-planner/calculation/navigation nativepilot1PASS
+4.671s/27s,save/JVMexit. Scope/freshthreat/lateoffer checks strengthened;current grant
+advances after addressed route ready. Old aggregate protocol removed;net-39test/
+pilotLOC. Initial JUnit setup/recursive Runnable native fixture failed;exact engine
+source showed rescheduling sameRunnable gets removed from map;onEachTick corrected
+withoutraisingtimeout. See safety-owner-cut.md.337specializedbaseline+1newpilot.
+Next T6 lead: FrontierV3AmbientDeparture has no actual constructor/producer after
+legacy retirement,only ledger/save readers and tests; SceneDeparture may share
+that orphan chain. Need inspect actual carrier-ledger producers/consumers,restore/
+serialization/addons and actual saved tables before deleting. ActorBodyDeparture,
+StoredBodyImage,current actor custody/read/unstarted evidence must remain. Native
+SecurityExecutor is a live damage ingress but retains3unused fields and imports.
+No source edits for this lead yet;tests-only currentcheckpoint clean.
 Current native has zero fullstate/fullpayload registry consumers. Updated
 Codebase Memory788f33965 confirms FrontierWorldStateCodec main roots only own
 codec/validation; runtime/configuration now testFixtures. Examine remaining
 aggregate process/model roots and old test obligations; delete proven orphans,
 preserve/minimize useful code with actual independent owner consumers. Continue
-29T4classes/T5/T8/T9 and finalmainrun/metrics. No completion claim. Last substantive
-report03:45UTC;nearest milestone next coherent old-model cleanup;full ETA unknown
-until remaining dependency/semantic inventory resolved. No running processes.
+28T4classes/T5/T8/T9 and finalmainrun/metrics. No completion claim. Last substantive
+report03:54UTC;nearest milestone next coherent old-model cleanup;full ETA unknown
+until remaining dependency/semantic inventory resolved. All task-owned GameTest/runtime processes stopped.
 
 ## Earlier evidence and open leads
 
