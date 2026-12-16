@@ -72,7 +72,7 @@ public final class FrontierV3OwnedBehaviourPlanningGameTests {
                     if (Boolean.TRUE.equals(planning.diagnostic().get("waitingNative")) && !awaitedRoute) {
                         awaitedRoute = true; waitSignals = signals.get();
                     }
-                    if (selected == null) { helper.runAfterDelay(1, this); return; }
+                    if (selected == null) return;
                     helper.assertTrue(awaitedRoute, "the fixture must reach a real asynchronous route wait");
                     helper.assertTrue(signals.get() > waitSignals, "an actual ready callback must reach the waiting consumer");
                     helper.assertTrue(origin.equals(selected.routeHint().origin()) && !origin.equals(selected.target()), "the same origin advances to a real escape");
@@ -92,6 +92,6 @@ public final class FrontierV3OwnedBehaviourPlanningGameTests {
                 } catch (RuntimeException | Error failure) { close.run(); throw failure; }
             }
         }
-        new Observation().run();
+        helper.onEachTick(new Observation());
     }
 }
