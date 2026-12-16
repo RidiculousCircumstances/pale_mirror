@@ -111,8 +111,13 @@ public final class SettlementMealReview {
             var grant = new ResidentAuthorityState.Grant(meal.admission(), meal.activity().executionId());
             if (!progress.expected().equals(progress.next()) && (!preparation || stockFree)
                     && progress.accepted(input.authority(), input.body(), input.coldActor().map(ResourceStockColdChange.Actor::vacancy), grant,
-                        meal.seat().orElseThrow(), seatAction(meal, input.authority(), input.coldActor().isPresent()), input.tick()))
-                return changed(state, actor, before.withMeal(Optional.of(meal.seated(progress.next(), input.tick()))), state.stock());
+                        meal.seat().orElseThrow(), seatAction(meal, input.authority(), input.coldActor().isPresent()), input.tick())) {
+                var next = meal.seated(progress.next(), input.tick());
+                if (progress.expected().pendingAction().equals(Optional.of(SeatUse.Action.ENTER))
+                        && next.seatSettled() && next.stage() == SettlementActivityState.Stage.ACTIVE)
+                    next = next.reconsiderDining(meal.activity().clearingSurface(), input.tick());
+                return changed(state, actor, before.withMeal(Optional.of(next)), state.stock());
+            }
         }
         if (use != null) {
             var request = use.request(); var stock = input.resources();

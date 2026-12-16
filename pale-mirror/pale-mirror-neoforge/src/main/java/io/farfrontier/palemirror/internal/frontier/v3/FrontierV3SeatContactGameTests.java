@@ -84,27 +84,27 @@ public final class FrontierV3SeatContactGameTests {
             for (var action : List.of(SeatUse.Action.ENTER, SeatUse.Action.EXIT)) {
                 var facts = ActorActuationFacts.owned(current.body().owner(), current.body().location(),
                         Optional.ofNullable(current.body().recovery().current().get(ActorBodyId.recoveryBindingId(actor))), authority);
-                var prepared = FrontierV3SeatAttempt.progress(level, fixture.world(), fixture.actor(), facts, authority, current, Optional.empty(), use, Optional.of(action), attempts).orElseThrow();
+                var prepared = FrontierV3SeatAttempt.progress(level, fixture.world(), fixture.actor(), () -> Optional.of(facts), authority, current, Optional.empty(), use, Optional.of(action), attempts).orElseThrow();
                 helper.assertTrue(prepared.next().pendingAction().equals(Optional.of(action)), "the actual adapter must produce the requested preparation");
                 helper.assertTrue(prepared.accepted(authority, current, Optional.empty(), authority.current().orElseThrow(), use, Optional.of(action), level.getGameTime()), "current body evidence must admit that preparation");
                 attempts.put(actor, FrontierV3SeatAttempt.accepted(use, prepared.next(), true, Optional.of(prepared.next())).orElseThrow());
                 use = prepared.next();
-                helper.assertTrue(FrontierV3SeatAttempt.progress(level, fixture.world(), fixture.actor(), facts, authority, current, Optional.empty(), use, Optional.of(action), attempts).isEmpty(),
+                helper.assertTrue(FrontierV3SeatAttempt.progress(level, fixture.world(), fixture.actor(), () -> Optional.of(facts), authority, current, Optional.empty(), use, Optional.of(action), attempts).isEmpty(),
                         "native invocation cannot itself fabricate the independent body observation");
                 helper.assertTrue(fixture.actor().isPassenger() == (action == SeatUse.Action.ENTER), "the actual body must enter and then leave its exact carrier");
                 var observed = FrontierV3SupportedBodyCapture.observe(level, fixture.actor()).orElseThrow(); var previous = current.body().location();
                 current = changed(current, new ActorBodyOwnerEvent.Observed(new ActorBodyInspected(fixture.authority().body(), ActorBodyInspected.Source.INDEXED_LIVING,
                         previous.body(), previous.condition().health(), observed, previous.condition().health(), Optional.of(request.successor()), Optional.empty(), Optional.empty())), bounds);
-                facts = ActorActuationFacts.owned(current.body().owner(), current.body().location(),
+                var settledFacts = ActorActuationFacts.owned(current.body().owner(), current.body().location(),
                         Optional.ofNullable(current.body().recovery().current().get(ActorBodyId.recoveryBindingId(actor))), authority);
-                var settled = FrontierV3SeatAttempt.progress(level, fixture.world(), fixture.actor(), facts, authority, current, Optional.empty(), use, Optional.of(action), attempts).orElseThrow();
+                var settled = FrontierV3SeatAttempt.progress(level, fixture.world(), fixture.actor(), () -> Optional.of(settledFacts), authority, current, Optional.empty(), use, Optional.of(action), attempts).orElseThrow();
                 helper.assertTrue(settled.next().pendingBody().isEmpty() && settled.accepted(authority, current, Optional.empty(), authority.current().orElseThrow(), use,
                         Optional.of(action), level.getGameTime()), "independent observed completion must settle exactly that pending contact");
                 use = settled.next();
             }
             var facts = ActorActuationFacts.owned(current.body().owner(), current.body().location(),
                     Optional.ofNullable(current.body().recovery().current().get(ActorBodyId.recoveryBindingId(actor))), authority);
-            helper.assertTrue(FrontierV3SeatAttempt.progress(level, fixture.world(), fixture.actor(), facts, authority, current, Optional.empty(), use, Optional.empty(), attempts).isEmpty(),
+            helper.assertTrue(FrontierV3SeatAttempt.progress(level, fixture.world(), fixture.actor(), () -> Optional.of(facts), authority, current, Optional.empty(), use, Optional.empty(), attempts).isEmpty(),
                     "the turn after completed EXIT must neither prepare another EXIT nor remount the body");
             helper.assertFalse(fixture.actor().isPassenger(), "the completed physical exit remains current"); helper.succeed();
         });
@@ -117,7 +117,8 @@ public final class FrontierV3SeatContactGameTests {
         var request = new ResidentAuthorityChange.Acquire(owner, new OwnerOperationId(controller, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1),
                 0, Optional.empty(), new ResidentAuthorityChange.Activity(ActorActivityKind.MEAL, fixture.authority().execution().activityOwnerId(),
                     ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.MEAL).interruption()), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
-        var authority = ResidentAuthorityState.vacant(owner, Map.of(controller, Set.of(ActorActivityKind.MEAL))).opened(request).completed();
+        var authority = ResidentAuthorityState.vacant(owner, Map.of(controller, Set.of(ActorActivityKind.MEAL),
+                new CanonicalOwnerId(fixture.world(), CanonicalOwnerId.Kind.RESIDENT_BEHAVIOUR, fixture.place().home()), Set.of(ActorActivityKind.SAFETY))).opened(request).completed();
         var bounds = new WorldBounds(fixture.chair().getX() - 8, fixture.chair().getZ() - 8, 16, 16);
         var initial = new ActorBodyOwnerState(new ActorBodyState(new CanonicalOwnerId(fixture.world(), CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, actor),
                 ActorLocation.standingOn(fixture.place().approach(), ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
@@ -138,11 +139,11 @@ public final class FrontierV3SeatContactGameTests {
             var use = SeatUse.reserve(authority.current().orElseThrow().execution(), fixture.place(), level.getGameTime());
             var facts = ActorActuationFacts.owned(body.body().owner(), body.body().location(),
                     Optional.ofNullable(body.body().recovery().current().get(ActorBodyId.recoveryBindingId(actor))), authority);
-            var prepared = FrontierV3SeatAttempt.progress(level, fixture.world(), fixture.actor(), facts, authority, body, Optional.empty(), use,
+            var prepared = FrontierV3SeatAttempt.progress(level, fixture.world(), fixture.actor(), () -> Optional.of(facts), authority, body, Optional.empty(), use,
                     Optional.of(SeatUse.Action.ENTER), attempts).orElseThrow();
             attempts.put(actor, FrontierV3SeatAttempt.accepted(use, prepared.next(), true, Optional.of(prepared.next())).orElseThrow());
             use = prepared.next();
-            helper.assertTrue(FrontierV3SeatAttempt.progress(level, fixture.world(), fixture.actor(), facts, authority, body, Optional.empty(), use,
+            helper.assertTrue(FrontierV3SeatAttempt.progress(level, fixture.world(), fixture.actor(), () -> Optional.of(facts), authority, body, Optional.empty(), use,
                     Optional.of(SeatUse.Action.ENTER), attempts).isEmpty(), "entry still awaits independently published body evidence");
             helper.assertTrue(fixture.actor().isPassenger(), "the native ENTER must actually mount before displacement");
             fixture.actor().stopRiding();
@@ -150,12 +151,70 @@ public final class FrontierV3SeatContactGameTests {
             helper.assertValueEqual(FrontierV3SupportedBodyCapture.observe(level, fixture.actor()), Optional.of(body.body().location().body()),
                     "the displaced body is standing at its original supported approach; pending ENTER is genuinely ambiguous");
             attempts.clear(); // Process-local invocation permission is absent after restart.
-            var recovered = FrontierV3SeatAttempt.progress(level, fixture.world(), fixture.actor(), facts, authority, body, Optional.empty(), use,
+            var recovered = FrontierV3SeatAttempt.progress(level, fixture.world(), fixture.actor(), () -> Optional.of(facts), authority, body, Optional.empty(), use,
                     Optional.of(SeatUse.Action.ENTER), attempts).orElseThrow();
             helper.assertTrue(recovered.next().pendingBody().isEmpty() && recovered.next().phase() == SeatUse.Phase.RESERVED,
                     "positive standing evidence abandons the recovered intent instead of repeating ENTER");
             helper.assertFalse(fixture.actor().isPassenger(), "recovered intent must not remount the displaced body");
             helper.assertTrue(attempts.isEmpty(), "observation must not create a fresh mutation permission"); helper.succeed();
+        });
+    }
+    @GameTest(batch = "pm-frontier-v3-scene-seat-contact", templateNamespace = "minecraft",
+            template = "bastion/treasure/big_air_full", timeoutTicks = 200)
+    public static void grantRevokedBetweenInspectionAndNativeInvocationCannotEnter(GameTestHelper helper) {
+        var context = contact(helper); var fixture = context.fixture(); var level = helper.getLevel(); var body = context.body(); var authority = context.authority();
+        var actor = fixture.authority().body().actorId(); var attempts = new HashMap<SubjectId, FrontierV3SeatAttempt>();
+        var started = new java.util.concurrent.atomic.AtomicBoolean();
+        helper.onEachTick(() -> {
+            if (started.get() || !FrontierV3NativeBodyResidence.admissionReady(level, fixture.place().contact())) return;
+            started.set(true);
+            var facts = ActorActuationFacts.owned(body.body().owner(), body.body().location(),
+                    Optional.ofNullable(body.body().recovery().current().get(ActorBodyId.recoveryBindingId(actor))), authority);
+            var use = SeatUse.reserve(authority.current().orElseThrow().execution(), fixture.place(), level.getGameTime());
+            var prepared = FrontierV3SeatAttempt.progress(level, fixture.world(), fixture.actor(), () -> Optional.of(facts), authority, body, Optional.empty(), use,
+                    Optional.of(SeatUse.Action.ENTER), attempts).orElseThrow();
+            attempts.put(actor, FrontierV3SeatAttempt.accepted(use, prepared.next(), true, Optional.of(prepared.next())).orElseThrow());
+            var safety = new CanonicalOwnerId(fixture.world(), CanonicalOwnerId.Kind.RESIDENT_BEHAVIOUR, fixture.place().home());
+            var admission = authority.current().orElseThrow().request().activity().interruption() == ActorActivityCapability.Interruption.RETAIN_CONTINUATION
+                    ? ResidentAuthorityChange.Admission.SUSPEND : ResidentAuthorityChange.Admission.REPLACE;
+            var revoked = authority.opened(new ResidentAuthorityChange.Acquire(authority.owner(), new OwnerOperationId(safety, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1),
+                    authority.generation(), authority.current().map(ResidentAuthorityState.Grant::execution), new ResidentAuthorityChange.Activity(ActorActivityKind.SAFETY,
+                        new SubjectId("claim:native-seat-safety"), ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.SAFETY).interruption()), admission, Optional.empty()));
+            var current = ActorActuationFacts.owned(body.body().owner(), body.body().location(), facts.body(), revoked);
+            var reads = new java.util.concurrent.atomic.AtomicInteger();
+            java.util.function.Supplier<Optional<ActorActuationFacts>> source = () -> Optional.of(reads.getAndIncrement() == 0 ? facts : current);
+            FrontierV3SeatAttempt.progress(level, fixture.world(), fixture.actor(), source, authority, body, Optional.empty(), prepared.next(),
+                    Optional.of(SeatUse.Action.ENTER), attempts);
+            helper.assertValueEqual(reads.get(), 2, "the actual invocation must re-read the latest published permission");
+            helper.assertFalse(fixture.actor().isPassenger(), "the revoked grant must not mount the native body");
+            helper.assertValueEqual(attempts.get(actor).outcome(), Optional.of(FrontierV3NativeEffect.Outcome.REFUSED_WITHOUT_EFFECT),
+                    "permission was consumed without invoking the native mutation"); helper.succeed();
+        });
+    }
+    @GameTest(batch = "pm-frontier-v3-scene-seat-contact", templateNamespace = "minecraft",
+            template = "bastion/treasure/big_air_full", timeoutTicks = 200)
+    public static void removedFurnitureRetiresTheUninvokedContactWithoutRecreatingIt(GameTestHelper helper) {
+        var context = contact(helper); var fixture = context.fixture(); var level = helper.getLevel(); var body = context.body(); var authority = context.authority();
+        var actor = fixture.authority().body().actorId(); var attempts = new HashMap<SubjectId, FrontierV3SeatAttempt>();
+        var started = new java.util.concurrent.atomic.AtomicBoolean();
+        helper.onEachTick(() -> {
+            if (started.get() || !FrontierV3NativeBodyResidence.admissionReady(level, fixture.place().contact())) return;
+            started.set(true);
+            var facts = ActorActuationFacts.owned(body.body().owner(), body.body().location(),
+                    Optional.ofNullable(body.body().recovery().current().get(ActorBodyId.recoveryBindingId(actor))), authority);
+            var use = SeatUse.reserve(authority.current().orElseThrow().execution(), fixture.place(), level.getGameTime());
+            var prepared = FrontierV3SeatAttempt.progress(level, fixture.world(), fixture.actor(), () -> Optional.of(facts), authority, body, Optional.empty(), use,
+                    Optional.of(SeatUse.Action.ENTER), attempts).orElseThrow();
+            attempts.put(actor, FrontierV3SeatAttempt.accepted(use, prepared.next(), true, Optional.of(prepared.next())).orElseThrow());
+            level.setBlock(fixture.chair(), Blocks.AIR.defaultBlockState(), 3);
+            FrontierV3SeatAttempt.progress(level, fixture.world(), fixture.actor(), () -> Optional.of(facts), authority, body, Optional.empty(), prepared.next(),
+                    Optional.of(SeatUse.Action.ENTER), attempts);
+            var settled = FrontierV3SeatAttempt.progress(level, fixture.world(), fixture.actor(), () -> Optional.of(facts), authority, body, Optional.empty(), prepared.next(),
+                    Optional.of(SeatUse.Action.ENTER), attempts).orElseThrow();
+            helper.assertTrue(settled.next().pendingBody().isEmpty() && settled.next().phase() == SeatUse.Phase.RESERVED,
+                    "the fresh uninvoked contact must settle instead of pinning its owner forever");
+            helper.assertFalse(fixture.actor().isPassenger(), "missing furniture cannot acquire a passenger");
+            helper.assertTrue(level.getBlockState(fixture.chair()).isAir(), "inspection must not recreate removed furniture"); helper.succeed();
         });
     }
     private static ActorBodyOwnerState changed(ActorBodyOwnerState before, ActorBodyOwnerEvent.Change change, WorldBounds bounds) {

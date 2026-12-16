@@ -17,14 +17,16 @@ final class FrontierV3OwnedMealPlanning {
     private static final com.google.gson.Gson JSON = new com.google.gson.Gson();
     record Input(FrontierWorldState geometry, CanonicalOwnerId controller, ResidentAuthorityState authority, ActorActuationFacts body,
             PersistentResourceStock.Indexed stock, Map<SubjectId,ResourceStockGenesis.Source> sources, ResidentNutrition nutrition, Set<SurfaceAnchor> occupied,
-            Map<SubjectId, Map<SubjectId, Integer>> pendingPortions, Set<SeatPlace.Id> reservedSeats) {
-        Input { reservedSeats = Set.copyOf(reservedSeats); occupied = Set.copyOf(occupied); }
+            Map<SubjectId, Map<SubjectId, Integer>> pendingPortions) { }
+    record DiningInput(FrontierWorldState geometry, CanonicalOwnerId controller, ActorActuationFacts body,
+            Map<SubjectId, ResourceStockGenesis.Source> sources, Set<SurfaceAnchor> occupied, Set<SeatPlace.Id> reservedSeats) {
+        DiningInput { reservedSeats = Set.copyOf(reservedSeats); occupied = Set.copyOf(occupied); }
     }
     private final FrontierV3OwnedSupplyPlanning supply;
     private final Runnable ready;
     private record Result(Optional<SettlementMealReview.DiningUpdate.Choice> choice) { }
     private static final class Planning {
-        private final Input basis;
+        private final DiningInput basis;
         private final ActorExecutionId execution;
         private final ActorContainerItemOrder order;
         private final SurfaceAnchor origin;
@@ -41,7 +43,7 @@ final class FrontierV3OwnedMealPlanning {
         private CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Result>>> future;
         private boolean waiting;
         private Result completed;
-        Planning(Input basis, SettlementActivityState.Meal meal, Set<SurfaceAnchor> excludedDining) {
+        Planning(DiningInput basis, SettlementActivityState.Meal meal, Set<SurfaceAnchor> excludedDining) {
             this.basis = basis; geometry = basis.geometry(); latestGeometry = geometry;
             this.excludedDining = Set.copyOf(excludedDining); occupied = Set.copyOf(basis.occupied());
             execution = meal.activity().executionId(); order = meal.supply();
@@ -69,7 +71,7 @@ final class FrontierV3OwnedMealPlanning {
                 if (knowledge == null) {
                     if (!budget.tryAcquire()) return Optional.empty();
                     knowledge = KnownPedestrianRouteKnowledge.forPublicJourney(geometry, basis.controller().subject(),
-                        java.util.stream.Stream.concat(sourcePassages(basis, geometry).stream(), ResidentDiningPlaces.passages(geometry, basis.controller().subject(),
+                        java.util.stream.Stream.concat(diningSourcePassages(basis, geometry, order).stream(), ResidentDiningPlaces.passages(geometry, basis.controller().subject(),
                                 destination).stream()).distinct().toList()).forProfile(basis.body().location().navigationProfile());
                     // Completed prefix, retained before yielding; do not recharge
                     // area setup before the first station on the next CPU grant.
@@ -135,7 +137,7 @@ final class FrontierV3OwnedMealPlanning {
     // Rejections range only over this resident's finite declared source/dining contacts.
     // A new geometry/profile discards the evidence; workers receive immutable copies.
     private final Set<SurfaceAnchor> rejectedSources = new HashSet<>(), rejectedDining = new HashSet<>();
-    private Input rejectionBasis;
+    private DiningInput rejectionBasis;
     private FrontierWorldState sourceRejectionGeometry;
     private String lastReset = "NONE";
     FrontierV3OwnedMealPlanning(Runnable ready) { this.ready = ready; supply = new FrontierV3OwnedSupplyPlanning(ready, true); }
@@ -183,7 +185,7 @@ final class FrontierV3OwnedMealPlanning {
         });
     }
 
-    Optional<SettlementMealReview.DiningUpdate> dining(FrontierV3ResidentEnvironment environment, Input input, SettlementActivityState.Meal meal) {
+    Optional<SettlementMealReview.DiningUpdate> dining(FrontierV3ResidentEnvironment environment, DiningInput input, SettlementActivityState.Meal meal) {
         supply.clear();
         if (task != null && (!task.execution.equals(meal.activity().executionId())
                 || !task.origin.equals(meal.activity().clearingSurface()) || !task.basis.reservedSeats().equals(input.reservedSeats()))) clearDining();
@@ -265,6 +267,13 @@ final class FrontierV3OwnedMealPlanning {
     private static Optional<SettlementMealReview.DiningUpdate> diningUpdate(Result result) {
         return Optional.of(result.choice().<SettlementMealReview.DiningUpdate>map(value -> value)
                 .orElseGet(SettlementMealReview.DiningUpdate.Unreachable::new));
+    }
+    private static List<KnownPedestrianRouteKnowledge.SettlementPassage> diningSourcePassages(DiningInput input, FrontierWorldState current, ActorContainerItemOrder order) {
+        var source = input.sources().get(order.containerEndpoint().containerId());
+        if (source == null) return List.of();
+        var portion = (ActorContainerItemOrder.Portion.Fungible) order.portion();
+        return ShipmentEndpointComposition.withdrawal(current.bootstrap(), source.container(), input.controller().subject(), portion.sourceCustody(), true).stream()
+                .flatMap(endpoint -> ShipmentEndpointComposition.passages(current, endpoint).stream()).toList();
     }
     private static List<KnownPedestrianRouteKnowledge.SettlementPassage> sourcePassages(Input input, FrontierWorldState current) {
         return input.stock().state().resources().accounts().values().stream()

@@ -221,7 +221,7 @@ final class FrontierV3OwnedResidentBehaviour {
                     saferRoute = selected.map(FrontierV3OwnedBehaviourPlanning.Selection::routeHint);
                 }
             }
-            if (job != null && job.seat().isPresent()) settledSeat = FrontierV3SeatAttempt.progress(level, bootstrap.worldId(), nativeBody, facts, authority, body,
+            if (job != null && job.seat().isPresent()) settledSeat = FrontierV3SeatAttempt.progress(level, bootstrap.worldId(), nativeBody, resident::actuationFacts, authority, body,
                     person.vacancy(), job.seat().orElseThrow(), job.phase() == Phase.SEATING ? Optional.of(SeatUse.Action.ENTER)
                         : job.phase() == Phase.EXITING ? Optional.of(SeatUse.Action.EXIT) : Optional.empty(), seatAttempts);
             else seatAttempts.remove(actor);

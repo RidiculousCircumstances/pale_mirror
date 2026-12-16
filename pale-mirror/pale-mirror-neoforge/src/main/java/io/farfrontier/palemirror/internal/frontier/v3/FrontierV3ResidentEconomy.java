@@ -847,7 +847,7 @@ final class FrontierV3ResidentEconomy {
                         var foodStock = stock.read().orElseThrow();
                         offer = plans.computeIfAbsent(actor, ignored -> new FrontierV3OwnedMealPlanning(() -> wake(actor))).advance(environment,
                             new FrontierV3OwnedMealPlanning.Input(environment.geometry(), home.owner, authority, facts, foodStock, stock.sources, nutrition, Set.of(),
-                                    SettlementMealReview.pendingStoragePortions(state, foodStock.state().resources()), Set.of()), level.getGameTime());
+                                    SettlementMealReview.pendingStoragePortions(state, foodStock.state().resources())), level.getGameTime());
                     }
                     if (offer.isPresent() && offer.orElseThrow().meal().source() instanceof ResidentFoodSource.Storage && level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), actor)) instanceof Villager resident) {
                         var selected = offer.orElseThrow(); var planner = plans.get(actor);
@@ -961,8 +961,8 @@ final class FrontierV3ResidentEconomy {
                             io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingDefinition.ZoneUse.DINING))
                         if (FrontierV3SeatProvider.find(place.kind()).flatMap(provider -> provider.available(level, place,
                                 resident instanceof net.minecraft.world.entity.Mob mob ? mob : null)).filter(Boolean.FALSE::equals).isPresent()) reservedSeats.add(place.id());
-                    dining = planner.dining(environment, new FrontierV3OwnedMealPlanning.Input(environment.geometry(), home.owner, authority, facts,
-                            stock.read().orElseThrow(), stock.sources, activity.nutrition(), occupied, Map.of(), reservedSeats), currentMeal);
+                    dining = planner.dining(environment, new FrontierV3OwnedMealPlanning.DiningInput(environment.geometry(), home.owner, facts,
+                            stock.sources, occupied, reservedSeats), currentMeal);
                     if (dining.orElse(null) instanceof SettlementMealReview.DiningUpdate.Choice choice && choice.seat().isPresent()
                             && FrontierV3SeatProvider.find(choice.seat().orElseThrow().kind()).flatMap(provider -> provider.available(level, choice.seat().orElseThrow(),
                                 resident instanceof net.minecraft.world.entity.Mob mob ? mob : null)).filter(Boolean.TRUE::equals).isEmpty()) dining = Optional.empty();
@@ -1016,7 +1016,7 @@ final class FrontierV3ResidentEconomy {
                 var requested = state.stock().filter(loan -> loan.resident().equals(actor)).isPresent() ? Optional.<io.farfrontier.palemirror.frontier.v3.model.seating.SeatUse.Action>empty()
                         : SettlementMealReview.seatAction(currentMeal, authority, vacant.isPresent());
                 seatProgress = FrontierV3SeatAttempt.progress(level, bootstrap.worldId(), entity instanceof net.minecraft.world.entity.Mob mob ? mob : null,
-                        facts, authority, body, vacant, currentMeal.seat().orElseThrow(), requested, seatAttempts);
+                        person::actuationFacts, authority, body, vacant, currentMeal.seat().orElseThrow(), requested, seatAttempts);
                 if (seatProgress.filter(progress -> progress.pose() == ResidentSeatProgress.Pose.SEATED).isPresent()) {
                     var progress = seatProgress.orElseThrow();
                     arrival = progress.hot().map(proof -> new ActorStationArrival(proof, progress.expected().place().contact()));
@@ -1180,7 +1180,7 @@ final class FrontierV3ResidentEconomy {
                         var mealPlan = plans.computeIfAbsent(actor, ignored -> new FrontierV3OwnedMealPlanning(() -> wake(actor)));
                         var foodStock = stock.read().orElseThrow();
                         meal = mealPlan.advance(environment, new FrontierV3OwnedMealPlanning.Input(environment.geometry(), home.owner, authority, facts, foodStock, stock.sources, nutrition,
-                                        Set.of(), SettlementMealReview.pendingStoragePortions(state, foodStock.state().resources()), Set.of()), level.getGameTime());
+                                        Set.of(), SettlementMealReview.pendingStoragePortions(state, foodStock.state().resources())), level.getGameTime());
                     }
                     mealReady = meal.isPresent();
                 }

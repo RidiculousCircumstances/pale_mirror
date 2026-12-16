@@ -70,7 +70,7 @@ public record SettlementActivityState(CanonicalOwnerId owner, long revision, Map
         }
         public boolean seatSettled() { return seat.filter(use -> use.phase() == SeatUse.Phase.SEATED || use.pendingBody().isPresent()).isEmpty(); }
         public Meal reconsiderDining(SurfaceAnchor clearance, long tick) {
-            if (!seatSettled()) throw new IllegalArgumentException("an occupied or pending seat cannot be discarded as unused");
+            if (!seatSettled()) throw new IllegalArgumentException("an unsettled seat cannot change the dining destination");
             return new Meal(admission, activity.reconsiderDining(clearance), storageSupply, stage, tick, clearance, returnTo, release, Optional.empty(), Math.incrementExact(routeRevision));
         }
         public Meal atRest(SurfaceAnchor point, long tick) {

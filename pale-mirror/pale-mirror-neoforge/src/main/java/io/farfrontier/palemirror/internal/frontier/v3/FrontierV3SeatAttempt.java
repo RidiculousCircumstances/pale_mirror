@@ -47,9 +47,10 @@ final class FrontierV3SeatAttempt {
         return Optional.of(outcome);
     }
     /** Shared physical contact protocol; the caller owns purpose, reservation and requested action. */
-    static Optional<ResidentSeatProgress> progress(ServerLevel level, WorldId world, Mob actor, ActorActuationFacts facts,
+    static Optional<ResidentSeatProgress> progress(ServerLevel level, WorldId world, Mob actor, Supplier<Optional<ActorActuationFacts>> source,
             ResidentAuthorityState authority, ActorBodyOwnerState body, Optional<ActorBodyTravel.Vacancy> vacancy,
             SeatUse use, Optional<SeatUse.Action> requested, Map<SubjectId, FrontierV3SeatAttempt> attempts) {
+        var facts = source.get().orElse(null); if (facts == null) return Optional.empty();
         var actuation = authority.current().filter(grant -> grant.execution().equals(use.execution()))
                 .flatMap(grant -> facts.body().filter(binding -> binding.phase() == FencedRecoveryPhase.RUNNING)
                     .map(binding -> new ActorActuationId(new ActorBodyId(use.execution().actorId(), binding.authorityEpoch()), use.execution())))
@@ -99,8 +100,19 @@ final class FrontierV3SeatAttempt {
         if (action == SeatUse.Action.ENTER && (!requested.equals(Optional.of(SeatUse.Action.ENTER)) || !authority.permitsActuation(use.execution()))) {
             attempted.invoke(use, () -> FrontierV3NativeEffect.Outcome.REFUSED_WITHOUT_EFFECT); return Optional.empty();
         }
-        provider.contact(level, world, use, actor, actuation.orElseThrow(), action).ifPresent(contact -> {
-            if (contact.ready().getAsBoolean()) attempted.invoke(use, contact.change());
+        var contact = provider.contact(level, world, use, actor, actuation.orElseThrow(), action).orElse(null);
+        if (contact == null || !contact.ready().getAsBoolean()) {
+            // This fresh local permission has not invoked any native effect. Do not
+            // pin a food carrier forever behind unavailable furniture/entity columns.
+            attempted.invoke(use, () -> FrontierV3NativeEffect.Outcome.REFUSED_WITHOUT_EFFECT);
+            return Optional.empty();
+        }
+        attempted.invoke(use, () -> {
+            var current = source.get().orElse(null); var captured = use.pendingBody().orElseThrow();
+            if (current == null || (action == SeatUse.Action.ENTER ? !FrontierV3ActorActuation.current(current, captured, actor)
+                    : !current.execution().equals(Optional.of(use.execution())) || !FrontierV3ActorActuation.currentBody(current, captured.body(), actor)))
+                return FrontierV3NativeEffect.Outcome.REFUSED_WITHOUT_EFFECT;
+            return contact.change().get();
         });
         return Optional.empty();
     }

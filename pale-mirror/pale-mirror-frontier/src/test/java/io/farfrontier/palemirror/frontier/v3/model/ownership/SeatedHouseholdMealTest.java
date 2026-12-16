@@ -227,4 +227,22 @@ class SeatedHouseholdMealTest {
         assertEquals(after, SettlementActivityCodec.snapshot(SettlementActivityCodec.snapshot(after)));
     }
 
+    @Test void abandonedEntryReturnsItsPortionToDiningSelectionInsteadOfAutomaticallyReenteringTheOldChair() {
+        var room = new Room(); var actor = room.actors.getFirst(); var other = room.actors.get(1);
+        var peer = room.home.people().get(other); var original = room.meal(actor); var use = original.seat().orElseThrow();
+        var pending = use.prepared(room.proof(actor).actuation(), SeatUse.Action.ENTER, SeatUse.ExecutionMode.LOCAL);
+        room.step(actor, NOW, Optional.of(new ResidentSeatProgress(use, pending, Optional.of(room.proof(actor)), ResidentSeatProgress.Pose.STANDING)));
+        room.home = SettlementActivityCodec.snapshot(SettlementActivityCodec.snapshot(room.home));
+        room.step(actor, NOW + 1, Optional.of(new ResidentSeatProgress(pending, pending.changed(SeatUse.Action.ENTER, false, NOW + 1),
+                Optional.of(room.proof(actor)), ResidentSeatProgress.Pose.STANDING)));
+        var changed = room.meal(actor);
+        assertTrue(changed.seat().isEmpty()); assertEquals(ResidentMeal.Phase.CLEAR_ACCESS, changed.activity().phase());
+        assertEquals(new MealDestination.Pending(), changed.activity().destination());
+        assertEquals(original.activity().portion(), changed.activity().portion()); assertEquals(original.activity().claimId(), changed.activity().claimId());
+        assertTrue(changed.routeRevision() > original.routeRevision());
+        assertTrue(SettlementMealReview.seatAction(changed, room.authorities.get(actor), false).isEmpty());
+        assertEquals(peer, room.home.people().get(other)); assertEquals(0, room.home.people().get(actor).mealsConsumed());
+        assertEquals(2, room.stock.resources().totalQuantity(HOME.id(), FoodCatalog.BREAD));
+    }
+
 }
