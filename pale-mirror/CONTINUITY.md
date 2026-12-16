@@ -55,7 +55,7 @@ Source series and detailed proof in journal:
 
 ## Latest live correction
 
-Source HEAD17625df79 clean; game code remains delivered17bf5fc30. Current road purchase could retain escrow/seller/stock
+Source HEAD6eeb7f853 clean; game code remains delivered17bf5fc30. Current road purchase could retain escrow/seller/stock
 forever after its exact supplier contact/proposal was rejected before arrival.
 Borrow itself requires arrival; native refusal was only propagated inside accepted
 Borrow preparation. Adapter now reports current rejected TAKE contact independently
@@ -156,11 +156,10 @@ Last78GiBfree,leave64GiB/rawproofcap64GiB. Last substantive report~00:11UTC; nea
 milestone next connected legacy test group; full ETA unknown until remaining
 legacy chains/T6seam mapped. Continue autonomously; full goal not complete.
 
-Next bounded read-only adviser packet: InMemoryFrontierEngineTest38methods,
-DeterminismProcessTest1 +DeterminismFixture can retire as unsupported aggregate
-counter-engine/global transcript. Adviser found no production/pilot/addon delivery
-consumer; main must confirm exact paths/references then remove three files with
-compile/static checks. Do NOT delete engine/factory fixtures yet: other legacy
-tests plus tools/engineering/frontier_v3_architecture_debt.py50/56 still read them.
-Do NOT blanket delete kernel: CPU scheduler, codecs and descriptor fingerprints
-may be live. Adviser finished;reuse followup_task. No live processes/tools.
+6eeb7f853 deletes confirmed obsolete InMemoryFrontierEngineTest38methods,
+DeterminismProcessTest1+exclusive DeterminismFixture:3files/1078test LOC.
+39baseline UNVERIFIED methods now DELETE;48/103fully-failing unchanged.
+compileTestJavaPASS1s;exact refs/diffcheckPASS;counter-engine-retirement.md.
+Adviser now reviewing remaining aggregate kernel tests(read-only);main continues.
+Do NOT remove engine/factory fixtures yet: remaining test consumers and
+architecture-debt tool read them. Current CPU scheduler/codecs remain.
