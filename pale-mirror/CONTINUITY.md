@@ -15,17 +15,17 @@ noninterference rule. Read canonical AGENTS.md/protocol after context loss.
 
 Main implements; sole canonical read-only adviser /root/eco_independent_review,
 GPT6.1-Sol/high, reuse followup_task. Other delegation prohibited. Current adviser
-packet: remaining harvest helper consumers, especially ExtractionAdmissionReplay5,
-ExtractionExternalChanges4,ExtractionStockDemand4,ForestryLifecycle7. No writes/runs.
+packet: current mining source-support safety seam, COLD linearization/peer
+occupancy/body mutation fencing. Old20packet found19obsolete+one live product gap.
 
 ## Current result / next action
 
-Source HEADc85215579 clean. Game code last delivered17bf5fc30; later changes
+Source HEAD0aa343486 clean. Game code last delivered17bf5fc30; later changes
 are tests/fixtures/tool metadata/docs only. Execution journal:
 docs/analysis/test-cleanup-20261215/ (progress.tsv,methods.tsv stable5020IDs,
 additional-methods.tsv,specialized-methods.tsv,fully-failing-progress.tsv,
 observed-failures.tsv and causal reports). Frozen audits unchanged.
-57/103fully-failing classes disposition complete;46remain. Full suite NOT run.
+60/103fully-failing classes disposition complete;43remain (one partial3/4). Full suite NOT run.
 Specialized337baseline/207retired;130remaining source methods still need review.
 
 Latest slices:
@@ -66,6 +66,11 @@ methods+130GameTest inclgenerator/pilot,4521Java/0parseerrors. See inventory TSV
 These are not execution/pass counts.3999baseline decisions pending at snapshot.
 T10geometry trial40.871s→40.227s did not establish meaningful speedup; edit reverted,
 full enumeration preserved. service-footprint-cost-probe.md;cost~41s remains.
+
+0aa343486 removes19aggregate extraction/forestry methods/3files/746testlines;
+compilePASS881ms. ExternalChanges safety case/admitted helper retained. Canonical
+source-support invariant absent in current HOT/COLD mining (source-proven,not
+observed damage). extraction-support-safety.md;no production change yet.
 
 Continue remaining T4/T5/T6/T8/T9/T10, source/family review, repeat inventory,
 final main run/boundaries/recovery and metrics/runtime. Do not announce completion.
@@ -108,7 +113,7 @@ nonidempotent. Tests-only changes require no deployment.
 
 ## Tools / execution
 
-No live test/index/runtime handles. Java22 /home/rd/.gradle/jdks/eclipse_adoptium-22-amd64-linux.2;
+No live test/runtime handles. Context index c85215579 completed;collect65512. Java22 /home/rd/.gradle/jdks/eclipse_adoptium-22-amd64-linux.2;
 singleworker2Gdaemon/4Gtests/forkEvery32. ALWAYS exclude
 :pale-mirror-navigation-native:buildNativeNavigation (Rust unavailable),reuse verified
 nativeSHA256c3b8d3d1bde78133bdd7d05a80cd06c626f82ecaaa004df302b4157205995928.
@@ -116,7 +121,7 @@ Detached NeoForge property frontierV3GrayboxDisabledModsCatalog points to
 /home/rd/proj/minecraft/config/graybox-disabled-mods.txt. DisposablePGschema
 pm_test_cleanup_20261216,freshUUIDs;ignored0600owner-journal-disposable.conf via
 PM_OWNER_JOURNAL_TEST_CONFIG. No worldrowscopied/reset. Last77GiBfree;leave64GiB.
-CodebaseMemory refreshed6eeb7f85300:51UTC,subsequenttestchangesstale;7partialnonJava/
+CodebaseMemory refreshedc85215579;fresh true query at that ref,19testdeletionnowstale;7partialnonJava/
 0unusable. Refresh before relevant newgraph queries,not everyedit. Budgetgraphhits
 sourceconfirmed. SerenaJDTpartial;no safe-delete by absentresults. New diagnostics
 under owning ignored build/test-cleanup-20261215/. Read relevant release/server
