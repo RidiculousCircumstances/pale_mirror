@@ -1,0 +1,2655 @@
+{
+  "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+  "sourceCommit": "bc7eeee511373e64224cca5d2227189e676b3f4b",
+  "anchorTick": 7882,
+  "lastRetainedTick": 83480,
+  "cuts": [
+    "baseline",
+    "day-1",
+    "day-2",
+    "day-3"
+  ],
+  "samples": 696,
+  "flows": 2495,
+  "sales": 0,
+  "gaps": [
+    {
+      "capturedAt": 1797424934.896617,
+      "capture_rowid": 2381,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "session:d44ad84e-2185-4f88-93e2-79fdcf33523b",
+      "tick": 3523,
+      "reason": "observer_session_start_no_history_backfill",
+      "body": "{\"id\": \"session:d44ad84e-2185-4f88-93e2-79fdcf33523b\", \"kind\": \"gap\", \"tick\": 3523, \"revision\": 1797424516577, \"reason\": \"observer_session_start_no_history_backfill\"}"
+    },
+    {
+      "capturedAt": 1797424934.896617,
+      "capture_rowid": 2382,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "session:eda95ad1-6615-4f41-a02c-29b23540577a",
+      "tick": 6327,
+      "reason": "process_restart",
+      "body": "{\"previousRevision\": 1797424658708, \"nextRevision\": 1797424905659}"
+    }
+  ],
+  "breadFlows": [
+    {
+      "capturedAt": 1797427250.4819396,
+      "capture_rowid": 2552126,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:10]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-10-workshop-bakery]], kind=RESOURCE_STATION_USE, sequence=72]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 52881,
+      "town": "settlement:10",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797427270.5847316,
+      "capture_rowid": 2552138,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:10]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:10]], kind=RESOURCE_CONSUME, sequence=1]/MEAL/minecraft:bread",
+      "tick": 53235,
+      "town": "settlement:10",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797427320.7985575,
+      "capture_rowid": 2552161,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:8]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-8-workshop-bakery]], kind=RESOURCE_STATION_USE, sequence=30]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 53970,
+      "town": "settlement:8",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797427325.8184566,
+      "capture_rowid": 2552164,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:8]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-8-workshop-bakery-east]], kind=RESOURCE_STATION_USE, sequence=68]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 54004,
+      "town": "settlement:8",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 2
+    },
+    {
+      "capturedAt": 1797427335.853556,
+      "capture_rowid": 2552175,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:5]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-5-workshop-bakery-east]], kind=RESOURCE_STATION_USE, sequence=62]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 54209,
+      "town": "settlement:5",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797427345.8973482,
+      "capture_rowid": 2552179,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:7]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-7-workshop-bakery]], kind=RESOURCE_STATION_USE, sequence=29]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 54332,
+      "town": "settlement:7",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797427366.0041504,
+      "capture_rowid": 2552189,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:3]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-3-workshop-bakery-east]], kind=RESOURCE_STATION_USE, sequence=41]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 54643,
+      "town": "settlement:3",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797427371.0249555,
+      "capture_rowid": 2552196,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:5]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-5-workshop-bakery]], kind=RESOURCE_STATION_USE, sequence=71]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 54734,
+      "town": "settlement:5",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 2
+    },
+    {
+      "capturedAt": 1797427396.1447756,
+      "capture_rowid": 2552203,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:5]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:5]], kind=RESOURCE_CONSUME, sequence=1]/MEAL/minecraft:bread",
+      "tick": 55157,
+      "town": "settlement:5",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 2
+    },
+    {
+      "capturedAt": 1797427401.1731372,
+      "capture_rowid": 2552205,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:3]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:3]], kind=RESOURCE_CONSUME, sequence=1]/MEAL/minecraft:bread",
+      "tick": 55202,
+      "town": "settlement:3",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797427481.5758371,
+      "capture_rowid": 2552221,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:7]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:7]], kind=RESOURCE_CONSUME, sequence=1]/MEAL/minecraft:bread",
+      "tick": 56413,
+      "town": "settlement:7",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797427511.7003896,
+      "capture_rowid": 2552241,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:8]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:8]], kind=RESOURCE_CONSUME, sequence=1]/MEAL/minecraft:bread",
+      "tick": 56991,
+      "town": "settlement:8",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 2
+    },
+    {
+      "capturedAt": 1797427521.7415266,
+      "capture_rowid": 2552247,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:8]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:8]], kind=RESOURCE_CONSUME, sequence=2]/MEAL/minecraft:bread",
+      "tick": 57129,
+      "town": "settlement:8",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797427541.8381093,
+      "capture_rowid": 2552253,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:5]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:5]], kind=RESOURCE_CONSUME, sequence=2]/MEAL/minecraft:bread",
+      "tick": 57482,
+      "town": "settlement:5",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797427546.8607984,
+      "capture_rowid": 2552256,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:7]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-7-workshop-bakery-east]], kind=RESOURCE_STATION_USE, sequence=97]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 57534,
+      "town": "settlement:7",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797427622.1770768,
+      "capture_rowid": 2552288,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:7]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:7]], kind=RESOURCE_CONSUME, sequence=2]/MEAL/minecraft:bread",
+      "tick": 58873,
+      "town": "settlement:7",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797427642.2547789,
+      "capture_rowid": 2552303,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:7]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-7-workshop-bakery]], kind=RESOURCE_STATION_USE, sequence=59]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 59174,
+      "town": "settlement:7",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797427727.5749242,
+      "capture_rowid": 2552327,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:8]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-8-workshop-bakery]], kind=RESOURCE_STATION_USE, sequence=67]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 60354,
+      "town": "settlement:8",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797427747.6372502,
+      "capture_rowid": 2552328,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:7]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:7]], kind=RESOURCE_CONSUME, sequence=3]/MEAL/minecraft:bread",
+      "tick": 60600,
+      "town": "settlement:7",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797427762.6821368,
+      "capture_rowid": 2552333,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:8]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:8]], kind=RESOURCE_CONSUME, sequence=3]/MEAL/minecraft:bread",
+      "tick": 60964,
+      "town": "settlement:8",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797427802.8807735,
+      "capture_rowid": 2552353,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:10]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-10-workshop-bakery-east]], kind=RESOURCE_STATION_USE, sequence=222]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 61682,
+      "town": "settlement:10",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797427807.900364,
+      "capture_rowid": 2552355,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:8]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-8-workshop-bakery-east]], kind=RESOURCE_STATION_USE, sequence=341]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 61736,
+      "town": "settlement:8",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 6
+    },
+    {
+      "capturedAt": 1797427817.9423268,
+      "capture_rowid": 2552359,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:10]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:10]], kind=RESOURCE_CONSUME, sequence=2]/MEAL/minecraft:bread",
+      "tick": 61993,
+      "town": "settlement:10",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797427822.9647808,
+      "capture_rowid": 2552361,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:10]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-10-workshop-bakery]], kind=RESOURCE_STATION_USE, sequence=189]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 62041,
+      "town": "settlement:10",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797427822.9647808,
+      "capture_rowid": 2552362,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:8]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:8]], kind=RESOURCE_CONSUME, sequence=4]/MEAL/minecraft:bread",
+      "tick": 62044,
+      "town": "settlement:8",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 2
+    },
+    {
+      "capturedAt": 1797427822.9647808,
+      "capture_rowid": 2552363,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:8]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:8]], kind=RESOURCE_CONSUME, sequence=5]/MEAL/minecraft:bread",
+      "tick": 62051,
+      "town": "settlement:8",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 2
+    },
+    {
+      "capturedAt": 1797427822.9647808,
+      "capture_rowid": 2552365,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:8]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:8]], kind=RESOURCE_CONSUME, sequence=6]/MEAL/minecraft:bread",
+      "tick": 62071,
+      "town": "settlement:8",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 2
+    },
+    {
+      "capturedAt": 1797427822.9647808,
+      "capture_rowid": 2552370,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:7]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-7-workshop-bakery-east]], kind=RESOURCE_STATION_USE, sequence=203]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 62096,
+      "town": "settlement:7",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 2
+    },
+    {
+      "capturedAt": 1797427833.013472,
+      "capture_rowid": 2552374,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:8]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-8-workshop-bakery]], kind=RESOURCE_STATION_USE, sequence=117]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 62296,
+      "town": "settlement:8",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797427833.013472,
+      "capture_rowid": 2552375,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:10]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:10]], kind=RESOURCE_CONSUME, sequence=3]/MEAL/minecraft:bread",
+      "tick": 62299,
+      "town": "settlement:10",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797427838.0265353,
+      "capture_rowid": 2552376,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:7]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:7]], kind=RESOURCE_CONSUME, sequence=4]/MEAL/minecraft:bread",
+      "tick": 62303,
+      "town": "settlement:7",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 2
+    },
+    {
+      "capturedAt": 1797427843.0456452,
+      "capture_rowid": 2552380,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:8]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:8]], kind=RESOURCE_CONSUME, sequence=7]/MEAL/minecraft:bread",
+      "tick": 62479,
+      "town": "settlement:8",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797427863.1358335,
+      "capture_rowid": 2552390,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:7]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-7-workshop-bakery]], kind=RESOURCE_STATION_USE, sequence=102]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 62812,
+      "town": "settlement:7",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797427868.1497471,
+      "capture_rowid": 2552397,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:5]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-5-workshop-bakery-east]], kind=RESOURCE_STATION_USE, sequence=112]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 62911,
+      "town": "settlement:5",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797427868.1497471,
+      "capture_rowid": 2552399,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:8]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-8-workshop-bakery]], kind=RESOURCE_STATION_USE, sequence=166]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 62930,
+      "town": "settlement:8",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797427878.199545,
+      "capture_rowid": 2552403,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:5]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:5]], kind=RESOURCE_CONSUME, sequence=3]/MEAL/minecraft:bread",
+      "tick": 63112,
+      "town": "settlement:5",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797427878.199545,
+      "capture_rowid": 2552404,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:8]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:8]], kind=RESOURCE_CONSUME, sequence=8]/MEAL/minecraft:bread",
+      "tick": 63123,
+      "town": "settlement:8",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797427883.2246559,
+      "capture_rowid": 2552406,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:3]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-3-workshop-bakery-east]], kind=RESOURCE_STATION_USE, sequence=110]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 63171,
+      "town": "settlement:3",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797427893.2777781,
+      "capture_rowid": 2552408,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:3]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-3-workshop-bakery]], kind=RESOURCE_STATION_USE, sequence=49]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 63312,
+      "town": "settlement:3",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797427898.292632,
+      "capture_rowid": 2552409,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:3]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:3]], kind=RESOURCE_CONSUME, sequence=2]/MEAL/minecraft:bread",
+      "tick": 63397,
+      "town": "settlement:3",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797427908.330378,
+      "capture_rowid": 2552412,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:7]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:7]], kind=RESOURCE_CONSUME, sequence=5]/MEAL/minecraft:bread",
+      "tick": 63562,
+      "town": "settlement:7",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797427913.3506353,
+      "capture_rowid": 2552414,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:3]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-3-workshop-bakery]], kind=RESOURCE_STATION_USE, sequence=192]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 63644,
+      "town": "settlement:3",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797427933.4405856,
+      "capture_rowid": 2552427,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:5]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-5-workshop-bakery]], kind=RESOURCE_STATION_USE, sequence=143]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 64072,
+      "town": "settlement:5",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797427938.459534,
+      "capture_rowid": 2552429,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:8]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-8-workshop-bakery]], kind=RESOURCE_STATION_USE, sequence=240]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 64132,
+      "town": "settlement:8",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 2
+    },
+    {
+      "capturedAt": 1797427943.4711185,
+      "capture_rowid": 2552432,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:5]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:5]], kind=RESOURCE_CONSUME, sequence=4]/MEAL/minecraft:bread",
+      "tick": 64272,
+      "town": "settlement:5",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797427943.4711185,
+      "capture_rowid": 2552436,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:8]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:8]], kind=RESOURCE_CONSUME, sequence=9]/MEAL/minecraft:bread",
+      "tick": 64314,
+      "town": "settlement:8",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 2
+    },
+    {
+      "capturedAt": 1797427958.5716395,
+      "capture_rowid": 2552442,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:3]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:3]], kind=RESOURCE_CONSUME, sequence=3]/MEAL/minecraft:bread",
+      "tick": 64533,
+      "town": "settlement:3",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 2
+    },
+    {
+      "capturedAt": 1797427983.6786852,
+      "capture_rowid": 2552448,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:5]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-5-workshop-bakery]], kind=RESOURCE_STATION_USE, sequence=183]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 65068,
+      "town": "settlement:5",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797427993.7062745,
+      "capture_rowid": 2552451,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:5]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:5]], kind=RESOURCE_CONSUME, sequence=5]/MEAL/minecraft:bread",
+      "tick": 65254,
+      "town": "settlement:5",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797428003.7535288,
+      "capture_rowid": 2552462,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:5]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-5-workshop-bakery-east]], kind=RESOURCE_STATION_USE, sequence=145]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 65521,
+      "town": "settlement:5",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797428018.8141031,
+      "capture_rowid": 2552463,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:5]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:5]], kind=RESOURCE_CONSUME, sequence=6]/MEAL/minecraft:bread",
+      "tick": 65729,
+      "town": "settlement:5",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797428104.1913927,
+      "capture_rowid": 2552483,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:7]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-7-workshop-bakery]], kind=RESOURCE_STATION_USE, sequence=187]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 67511,
+      "town": "settlement:7",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 2
+    },
+    {
+      "capturedAt": 1797428114.2287607,
+      "capture_rowid": 2552488,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:3]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-3-workshop-bakery]], kind=RESOURCE_STATION_USE, sequence=348]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 67707,
+      "town": "settlement:3",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 3
+    },
+    {
+      "capturedAt": 1797428119.2529233,
+      "capture_rowid": 2552489,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:7]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:7]], kind=RESOURCE_CONSUME, sequence=6]/MEAL/minecraft:bread",
+      "tick": 67764,
+      "town": "settlement:7",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 2
+    },
+    {
+      "capturedAt": 1797428124.2740226,
+      "capture_rowid": 2552493,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:3]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:3]], kind=RESOURCE_CONSUME, sequence=4]/MEAL/minecraft:bread",
+      "tick": 67901,
+      "town": "settlement:3",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 2
+    },
+    {
+      "capturedAt": 1797428144.3496766,
+      "capture_rowid": 2552497,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:5]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-5-workshop-bakery]], kind=RESOURCE_STATION_USE, sequence=295]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 68245,
+      "town": "settlement:5",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 2
+    },
+    {
+      "capturedAt": 1797428144.3496766,
+      "capture_rowid": 2552499,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:3]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-3-workshop-bakery-east]], kind=RESOURCE_STATION_USE, sequence=156]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 68319,
+      "town": "settlement:3",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797428144.3496766,
+      "capture_rowid": 2552500,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:3]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:3]], kind=RESOURCE_CONSUME, sequence=5]/MEAL/minecraft:bread",
+      "tick": 68334,
+      "town": "settlement:3",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797428154.3935428,
+      "capture_rowid": 2552501,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:3]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:3]], kind=RESOURCE_CONSUME, sequence=6]/MEAL/minecraft:bread",
+      "tick": 68511,
+      "town": "settlement:3",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797428164.4466276,
+      "capture_rowid": 2552504,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:5]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:5]], kind=RESOURCE_CONSUME, sequence=7]/MEAL/minecraft:bread",
+      "tick": 68690,
+      "town": "settlement:5",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 2
+    },
+    {
+      "capturedAt": 1797428308.1022427,
+      "capture_rowid": 2552535,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:5]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-5-workshop-bakery]], kind=RESOURCE_STATION_USE, sequence=443]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 71526,
+      "town": "settlement:5",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 5
+    },
+    {
+      "capturedAt": 1797428318.1413689,
+      "capture_rowid": 2552539,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:5]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:5]], kind=RESOURCE_CONSUME, sequence=8]/MEAL/minecraft:bread",
+      "tick": 71713,
+      "town": "settlement:5",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 2
+    },
+    {
+      "capturedAt": 1797428318.1413689,
+      "capture_rowid": 2552540,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:5]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:5]], kind=RESOURCE_CONSUME, sequence=9]/MEAL/minecraft:bread",
+      "tick": 71733,
+      "town": "settlement:5",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 2
+    },
+    {
+      "capturedAt": 1797428318.1413689,
+      "capture_rowid": 2552541,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:5]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:5]], kind=RESOURCE_CONSUME, sequence=10]/MEAL/minecraft:bread",
+      "tick": 71766,
+      "town": "settlement:5",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797428363.3579934,
+      "capture_rowid": 2552559,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:3]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-3-workshop-bakery]], kind=RESOURCE_STATION_USE, sequence=471]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 72642,
+      "town": "settlement:3",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 4
+    },
+    {
+      "capturedAt": 1797428403.5294263,
+      "capture_rowid": 2552641,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:3]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:3]], kind=RESOURCE_CONSUME, sequence=7]/MEAL/minecraft:bread",
+      "tick": 73338,
+      "town": "settlement:3",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 2
+    },
+    {
+      "capturedAt": 1797428408.5511186,
+      "capture_rowid": 2552664,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:3]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:3]], kind=RESOURCE_CONSUME, sequence=8]/MEAL/minecraft:bread",
+      "tick": 73492,
+      "town": "settlement:3",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 2
+    },
+    {
+      "capturedAt": 1797428579.3376548,
+      "capture_rowid": 2553055,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:4]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-4-workshop-bakery]], kind=RESOURCE_STATION_USE, sequence=104]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 76613,
+      "town": "settlement:4",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797428584.358927,
+      "capture_rowid": 2553071,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:11]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-11-workshop-bakery-east]], kind=RESOURCE_STATION_USE, sequence=72]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 76755,
+      "town": "settlement:11",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797428589.3787792,
+      "capture_rowid": 2553076,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:9]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-9-workshop-bakery]], kind=RESOURCE_STATION_USE, sequence=52]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 76821,
+      "town": "settlement:9",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797428594.4008527,
+      "capture_rowid": 2553089,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:4]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:4]], kind=RESOURCE_CONSUME, sequence=1]/MEAL/minecraft:bread",
+      "tick": 76908,
+      "town": "settlement:4",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797428599.4189293,
+      "capture_rowid": 2553096,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:12]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-12-workshop-bakery]], kind=RESOURCE_STATION_USE, sequence=103]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 76984,
+      "town": "settlement:12",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 2
+    },
+    {
+      "capturedAt": 1797428599.4189293,
+      "capture_rowid": 2553098,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:5]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-5-workshop-bakery]], kind=RESOURCE_STATION_USE, sequence=525]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 77008,
+      "town": "settlement:5",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797428599.4189293,
+      "capture_rowid": 2553100,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:9]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-9-workshop-bakery-east]], kind=RESOURCE_STATION_USE, sequence=25]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 77008,
+      "town": "settlement:9",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797428599.4189293,
+      "capture_rowid": 2553102,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:5]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-5-workshop-bakery-east]], kind=RESOURCE_STATION_USE, sequence=233]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 77008,
+      "town": "settlement:5",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797428614.4964032,
+      "capture_rowid": 2553125,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:9]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:9]], kind=RESOURCE_CONSUME, sequence=1]/MEAL/minecraft:bread",
+      "tick": 77324,
+      "town": "settlement:9",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797428614.4964032,
+      "capture_rowid": 2553129,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:5]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:5]], kind=RESOURCE_CONSUME, sequence=11]/MEAL/minecraft:bread",
+      "tick": 77343,
+      "town": "settlement:5",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797428614.4964032,
+      "capture_rowid": 2553130,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:12]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:12]], kind=RESOURCE_CONSUME, sequence=1]/MEAL/minecraft:bread",
+      "tick": 77355,
+      "town": "settlement:12",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 2
+    },
+    {
+      "capturedAt": 1797428619.513424,
+      "capture_rowid": 2553133,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:11]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:11]], kind=RESOURCE_CONSUME, sequence=1]/MEAL/minecraft:bread",
+      "tick": 77391,
+      "town": "settlement:11",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797428624.540853,
+      "capture_rowid": 2553139,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:11]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-11-workshop-bakery]], kind=RESOURCE_STATION_USE, sequence=159]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 77471,
+      "town": "settlement:11",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 2
+    },
+    {
+      "capturedAt": 1797428649.655037,
+      "capture_rowid": 2553163,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:6]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-6-workshop-bakery-east]], kind=RESOURCE_STATION_USE, sequence=102]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 78011,
+      "town": "settlement:6",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797428654.6782007,
+      "capture_rowid": 2553165,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:11]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:11]], kind=RESOURCE_CONSUME, sequence=2]/MEAL/minecraft:bread",
+      "tick": 78051,
+      "town": "settlement:11",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 2
+    },
+    {
+      "capturedAt": 1797428654.6782007,
+      "capture_rowid": 2553168,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:8]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-8-workshop-bakery-east]], kind=RESOURCE_STATION_USE, sequence=418]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 78086,
+      "town": "settlement:8",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797428664.7277493,
+      "capture_rowid": 2553175,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:5]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:5]], kind=RESOURCE_CONSUME, sequence=12]/MEAL/minecraft:bread",
+      "tick": 78207,
+      "town": "settlement:5",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797428669.7533824,
+      "capture_rowid": 2553180,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:9]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:9]], kind=RESOURCE_CONSUME, sequence=2]/MEAL/minecraft:bread",
+      "tick": 78250,
+      "town": "settlement:9",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797428674.779452,
+      "capture_rowid": 2553192,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:1]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-1-workshop-bakery-east]], kind=RESOURCE_STATION_USE, sequence=53]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 78378,
+      "town": "settlement:1",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797428674.779452,
+      "capture_rowid": 2553198,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:6]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:6]], kind=RESOURCE_CONSUME, sequence=1]/MEAL/minecraft:bread",
+      "tick": 78452,
+      "town": "settlement:6",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797428689.8606925,
+      "capture_rowid": 2553210,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:12]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-12-workshop-bakery-east]], kind=RESOURCE_STATION_USE, sequence=30]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 78668,
+      "town": "settlement:12",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797428699.904932,
+      "capture_rowid": 2553215,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:8]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-8-workshop-bakery]], kind=RESOURCE_STATION_USE, sequence=298]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 78834,
+      "town": "settlement:8",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797428704.9163544,
+      "capture_rowid": 2553218,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:1]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-1-workshop-bakery]], kind=RESOURCE_STATION_USE, sequence=44]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 78863,
+      "town": "settlement:1",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797428719.969843,
+      "capture_rowid": 2553226,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:12]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:12]], kind=RESOURCE_CONSUME, sequence=2]/MEAL/minecraft:bread",
+      "tick": 79105,
+      "town": "settlement:12",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797428719.969843,
+      "capture_rowid": 2553231,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:3]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-3-workshop-bakery]], kind=RESOURCE_STATION_USE, sequence=509]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 79186,
+      "town": "settlement:3",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797428719.969843,
+      "capture_rowid": 2553232,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:8]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:8]], kind=RESOURCE_CONSUME, sequence=10]/MEAL/minecraft:bread",
+      "tick": 79205,
+      "town": "settlement:8",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797428725.001108,
+      "capture_rowid": 2553239,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:6]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-6-workshop-bakery]], kind=RESOURCE_STATION_USE, sequence=30]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 79307,
+      "town": "settlement:6",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797428735.0357177,
+      "capture_rowid": 2553243,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:8]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:8]], kind=RESOURCE_CONSUME, sequence=11]/MEAL/minecraft:bread",
+      "tick": 79450,
+      "town": "settlement:8",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797428735.0357177,
+      "capture_rowid": 2553245,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:4]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-4-workshop-bakery-east]], kind=RESOURCE_STATION_USE, sequence=29]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 79468,
+      "town": "settlement:4",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797428745.0755656,
+      "capture_rowid": 2553249,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:6]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:6]], kind=RESOURCE_CONSUME, sequence=2]/MEAL/minecraft:bread",
+      "tick": 79618,
+      "town": "settlement:6",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797428755.1206923,
+      "capture_rowid": 2553255,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:1]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:1]], kind=RESOURCE_CONSUME, sequence=1]/MEAL/minecraft:bread",
+      "tick": 79735,
+      "town": "settlement:1",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797428755.1206923,
+      "capture_rowid": 2553256,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:3]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:3]], kind=RESOURCE_CONSUME, sequence=9]/MEAL/minecraft:bread",
+      "tick": 79748,
+      "town": "settlement:3",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797428765.1553626,
+      "capture_rowid": 2553260,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:4]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:4]], kind=RESOURCE_CONSUME, sequence=2]/MEAL/minecraft:bread",
+      "tick": 79938,
+      "town": "settlement:4",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797428790.2855554,
+      "capture_rowid": 2553270,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:1]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:1]], kind=RESOURCE_CONSUME, sequence=2]/MEAL/minecraft:bread",
+      "tick": 80404,
+      "town": "settlement:1",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797428850.55493,
+      "capture_rowid": 2553306,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:11]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-11-workshop-bakery]], kind=RESOURCE_STATION_USE, sequence=281]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 81361,
+      "town": "settlement:11",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 2
+    },
+    {
+      "capturedAt": 1797428880.6625297,
+      "capture_rowid": 2553318,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:11]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:11]], kind=RESOURCE_CONSUME, sequence=3]/MEAL/minecraft:bread",
+      "tick": 81678,
+      "town": "settlement:11",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 2
+    },
+    {
+      "capturedAt": 1797428971.0611694,
+      "capture_rowid": 2553352,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:9]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-9-workshop-bakery-east]], kind=RESOURCE_STATION_USE, sequence=85]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 82519,
+      "town": "settlement:9",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 2
+    },
+    {
+      "capturedAt": 1797429041.306639,
+      "capture_rowid": 2553362,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:9]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:9]], kind=RESOURCE_CONSUME, sequence=3]/MEAL/minecraft:bread",
+      "tick": 82850,
+      "town": "settlement:9",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 2
+    },
+    {
+      "capturedAt": 1797429051.3436475,
+      "capture_rowid": 2553365,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:9]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-9-workshop-bakery]], kind=RESOURCE_STATION_USE, sequence=149]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 82888,
+      "town": "settlement:9",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 2
+    },
+    {
+      "capturedAt": 1797429136.619744,
+      "capture_rowid": 2553388,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:5]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-5-workshop-bakery-east]], kind=RESOURCE_STATION_USE, sequence=324]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 83359,
+      "town": "settlement:5",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 3
+    },
+    {
+      "capturedAt": 1797429136.619744,
+      "capture_rowid": 2553389,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:9]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:9]], kind=RESOURCE_CONSUME, sequence=4]/MEAL/minecraft:bread",
+      "tick": 83364,
+      "town": "settlement:9",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 2
+    }
+  ],
+  "flowTotals": [
+    {
+      "town": "settlement:1",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 2
+    },
+    {
+      "town": "settlement:1",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 2
+    },
+    {
+      "town": "settlement:1",
+      "item": "minecraft:cobblestone",
+      "category": "EXTRACTION",
+      "quantity": 1
+    },
+    {
+      "town": "settlement:1",
+      "item": "minecraft:dirt",
+      "category": "EXTRACTION",
+      "quantity": 27
+    },
+    {
+      "town": "settlement:1",
+      "item": "minecraft:iron_ingot",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 2
+    },
+    {
+      "town": "settlement:1",
+      "item": "minecraft:iron_ingot",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 2
+    },
+    {
+      "town": "settlement:1",
+      "item": "minecraft:iron_sword",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "town": "settlement:1",
+      "item": "minecraft:oak_log",
+      "category": "EXTRACTION",
+      "quantity": 62
+    },
+    {
+      "town": "settlement:1",
+      "item": "minecraft:oak_log",
+      "category": "FUEL",
+      "quantity": 5
+    },
+    {
+      "town": "settlement:1",
+      "item": "minecraft:oak_log",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 31
+    },
+    {
+      "town": "settlement:1",
+      "item": "minecraft:oak_planks",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 50
+    },
+    {
+      "town": "settlement:1",
+      "item": "minecraft:oak_planks",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 124
+    },
+    {
+      "town": "settlement:1",
+      "item": "minecraft:raw_iron",
+      "category": "EXTRACTION",
+      "quantity": 2
+    },
+    {
+      "town": "settlement:1",
+      "item": "minecraft:raw_iron",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 2
+    },
+    {
+      "town": "settlement:1",
+      "item": "minecraft:stick",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 15
+    },
+    {
+      "town": "settlement:1",
+      "item": "minecraft:stick",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 72
+    },
+    {
+      "town": "settlement:1",
+      "item": "minecraft:wheat",
+      "category": "EXTRACTION",
+      "quantity": 42
+    },
+    {
+      "town": "settlement:1",
+      "item": "minecraft:wheat",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 6
+    },
+    {
+      "town": "settlement:1",
+      "item": "minecraft:wooden_hoe",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 7
+    },
+    {
+      "town": "settlement:10",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 3
+    },
+    {
+      "town": "settlement:10",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 3
+    },
+    {
+      "town": "settlement:10",
+      "item": "minecraft:cobblestone",
+      "category": "EXTRACTION",
+      "quantity": 15
+    },
+    {
+      "town": "settlement:10",
+      "item": "minecraft:cobblestone",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 2
+    },
+    {
+      "town": "settlement:10",
+      "item": "minecraft:dirt",
+      "category": "EXTRACTION",
+      "quantity": 7
+    },
+    {
+      "town": "settlement:10",
+      "item": "minecraft:oak_log",
+      "category": "EXTRACTION",
+      "quantity": 27
+    },
+    {
+      "town": "settlement:10",
+      "item": "minecraft:oak_log",
+      "category": "FUEL",
+      "quantity": 3
+    },
+    {
+      "town": "settlement:10",
+      "item": "minecraft:oak_log",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 14
+    },
+    {
+      "town": "settlement:10",
+      "item": "minecraft:oak_planks",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 16
+    },
+    {
+      "town": "settlement:10",
+      "item": "minecraft:oak_planks",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 56
+    },
+    {
+      "town": "settlement:10",
+      "item": "minecraft:stick",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 12
+    },
+    {
+      "town": "settlement:10",
+      "item": "minecraft:stick",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 12
+    },
+    {
+      "town": "settlement:10",
+      "item": "minecraft:stone_hoe",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "town": "settlement:10",
+      "item": "minecraft:wheat",
+      "category": "EXTRACTION",
+      "quantity": 118
+    },
+    {
+      "town": "settlement:10",
+      "item": "minecraft:wheat",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 9
+    },
+    {
+      "town": "settlement:10",
+      "item": "minecraft:wooden_hoe",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 5
+    },
+    {
+      "town": "settlement:11",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 5
+    },
+    {
+      "town": "settlement:11",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 5
+    },
+    {
+      "town": "settlement:11",
+      "item": "minecraft:cobblestone",
+      "category": "EXTRACTION",
+      "quantity": 3
+    },
+    {
+      "town": "settlement:11",
+      "item": "minecraft:cobblestone",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 2
+    },
+    {
+      "town": "settlement:11",
+      "item": "minecraft:dirt",
+      "category": "EXTRACTION",
+      "quantity": 26
+    },
+    {
+      "town": "settlement:11",
+      "item": "minecraft:iron_ingot",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "town": "settlement:11",
+      "item": "minecraft:oak_log",
+      "category": "EXTRACTION",
+      "quantity": 60
+    },
+    {
+      "town": "settlement:11",
+      "item": "minecraft:oak_log",
+      "category": "FUEL",
+      "quantity": 6
+    },
+    {
+      "town": "settlement:11",
+      "item": "minecraft:oak_log",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 29
+    },
+    {
+      "town": "settlement:11",
+      "item": "minecraft:oak_planks",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 32
+    },
+    {
+      "town": "settlement:11",
+      "item": "minecraft:oak_planks",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 116
+    },
+    {
+      "town": "settlement:11",
+      "item": "minecraft:raw_iron",
+      "category": "EXTRACTION",
+      "quantity": 1
+    },
+    {
+      "town": "settlement:11",
+      "item": "minecraft:raw_iron",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 1
+    },
+    {
+      "town": "settlement:11",
+      "item": "minecraft:stick",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 6
+    },
+    {
+      "town": "settlement:11",
+      "item": "minecraft:stick",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 56
+    },
+    {
+      "town": "settlement:11",
+      "item": "minecraft:stone_hoe",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "town": "settlement:11",
+      "item": "minecraft:wheat",
+      "category": "EXTRACTION",
+      "quantity": 51
+    },
+    {
+      "town": "settlement:11",
+      "item": "minecraft:wheat",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 15
+    },
+    {
+      "town": "settlement:11",
+      "item": "minecraft:wooden_hoe",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 2
+    },
+    {
+      "town": "settlement:12",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 3
+    },
+    {
+      "town": "settlement:12",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 3
+    },
+    {
+      "town": "settlement:12",
+      "item": "minecraft:coal",
+      "category": "EXTRACTION",
+      "quantity": 1
+    },
+    {
+      "town": "settlement:12",
+      "item": "minecraft:coal",
+      "category": "FUEL",
+      "quantity": 1
+    },
+    {
+      "town": "settlement:12",
+      "item": "minecraft:cobblestone",
+      "category": "EXTRACTION",
+      "quantity": 12
+    },
+    {
+      "town": "settlement:12",
+      "item": "minecraft:cobblestone",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 12
+    },
+    {
+      "town": "settlement:12",
+      "item": "minecraft:dirt",
+      "category": "EXTRACTION",
+      "quantity": 11
+    },
+    {
+      "town": "settlement:12",
+      "item": "minecraft:iron_ingot",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 2
+    },
+    {
+      "town": "settlement:12",
+      "item": "minecraft:oak_log",
+      "category": "EXTRACTION",
+      "quantity": 30
+    },
+    {
+      "town": "settlement:12",
+      "item": "minecraft:oak_log",
+      "category": "FUEL",
+      "quantity": 3
+    },
+    {
+      "town": "settlement:12",
+      "item": "minecraft:oak_log",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 13
+    },
+    {
+      "town": "settlement:12",
+      "item": "minecraft:oak_planks",
+      "category": "FUEL",
+      "quantity": 1
+    },
+    {
+      "town": "settlement:12",
+      "item": "minecraft:oak_planks",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 6
+    },
+    {
+      "town": "settlement:12",
+      "item": "minecraft:oak_planks",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 52
+    },
+    {
+      "town": "settlement:12",
+      "item": "minecraft:raw_iron",
+      "category": "EXTRACTION",
+      "quantity": 2
+    },
+    {
+      "town": "settlement:12",
+      "item": "minecraft:raw_iron",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 2
+    },
+    {
+      "town": "settlement:12",
+      "item": "minecraft:stick",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 12
+    },
+    {
+      "town": "settlement:12",
+      "item": "minecraft:stick",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 12
+    },
+    {
+      "town": "settlement:12",
+      "item": "minecraft:stone_hoe",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 6
+    },
+    {
+      "town": "settlement:12",
+      "item": "minecraft:wheat",
+      "category": "EXTRACTION",
+      "quantity": 47
+    },
+    {
+      "town": "settlement:12",
+      "item": "minecraft:wheat",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 9
+    },
+    {
+      "town": "settlement:2",
+      "item": "minecraft:acacia_log",
+      "category": "EXTRACTION",
+      "quantity": 7
+    },
+    {
+      "town": "settlement:2",
+      "item": "minecraft:acacia_log",
+      "category": "FUEL",
+      "quantity": 2
+    },
+    {
+      "town": "settlement:2",
+      "item": "minecraft:acacia_log",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 6
+    },
+    {
+      "town": "settlement:2",
+      "item": "minecraft:acacia_planks",
+      "category": "FUEL",
+      "quantity": 2
+    },
+    {
+      "town": "settlement:2",
+      "item": "minecraft:acacia_planks",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 14
+    },
+    {
+      "town": "settlement:2",
+      "item": "minecraft:acacia_planks",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 24
+    },
+    {
+      "town": "settlement:2",
+      "item": "minecraft:cobblestone",
+      "category": "EXTRACTION",
+      "quantity": 1
+    },
+    {
+      "town": "settlement:2",
+      "item": "minecraft:cobblestone",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 1
+    },
+    {
+      "town": "settlement:2",
+      "item": "minecraft:dirt",
+      "category": "EXTRACTION",
+      "quantity": 32
+    },
+    {
+      "town": "settlement:2",
+      "item": "minecraft:iron_ingot",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 2
+    },
+    {
+      "town": "settlement:2",
+      "item": "minecraft:iron_ingot",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 3
+    },
+    {
+      "town": "settlement:2",
+      "item": "minecraft:iron_sword",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "town": "settlement:2",
+      "item": "minecraft:raw_iron",
+      "category": "EXTRACTION",
+      "quantity": 3
+    },
+    {
+      "town": "settlement:2",
+      "item": "minecraft:raw_iron",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 3
+    },
+    {
+      "town": "settlement:2",
+      "item": "minecraft:stick",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 3
+    },
+    {
+      "town": "settlement:2",
+      "item": "minecraft:stick",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 28
+    },
+    {
+      "town": "settlement:2",
+      "item": "minecraft:stone_shovel",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "town": "settlement:3",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 13
+    },
+    {
+      "town": "settlement:3",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 13
+    },
+    {
+      "town": "settlement:3",
+      "item": "minecraft:cobblestone",
+      "category": "EXTRACTION",
+      "quantity": 8
+    },
+    {
+      "town": "settlement:3",
+      "item": "minecraft:cobblestone",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 6
+    },
+    {
+      "town": "settlement:3",
+      "item": "minecraft:dirt",
+      "category": "EXTRACTION",
+      "quantity": 14
+    },
+    {
+      "town": "settlement:3",
+      "item": "minecraft:iron_hoe",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "town": "settlement:3",
+      "item": "minecraft:iron_ingot",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 2
+    },
+    {
+      "town": "settlement:3",
+      "item": "minecraft:iron_ingot",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 2
+    },
+    {
+      "town": "settlement:3",
+      "item": "minecraft:oak_log",
+      "category": "EXTRACTION",
+      "quantity": 52
+    },
+    {
+      "town": "settlement:3",
+      "item": "minecraft:oak_log",
+      "category": "FUEL",
+      "quantity": 15
+    },
+    {
+      "town": "settlement:3",
+      "item": "minecraft:oak_log",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 26
+    },
+    {
+      "town": "settlement:3",
+      "item": "minecraft:oak_planks",
+      "category": "FUEL",
+      "quantity": 1
+    },
+    {
+      "town": "settlement:3",
+      "item": "minecraft:oak_planks",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 38
+    },
+    {
+      "town": "settlement:3",
+      "item": "minecraft:oak_planks",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 104
+    },
+    {
+      "town": "settlement:3",
+      "item": "minecraft:raw_iron",
+      "category": "EXTRACTION",
+      "quantity": 2
+    },
+    {
+      "town": "settlement:3",
+      "item": "minecraft:raw_iron",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 2
+    },
+    {
+      "town": "settlement:3",
+      "item": "minecraft:stick",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 22
+    },
+    {
+      "town": "settlement:3",
+      "item": "minecraft:stick",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 48
+    },
+    {
+      "town": "settlement:3",
+      "item": "minecraft:stone_hoe",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 3
+    },
+    {
+      "town": "settlement:3",
+      "item": "minecraft:wheat",
+      "category": "EXTRACTION",
+      "quantity": 81
+    },
+    {
+      "town": "settlement:3",
+      "item": "minecraft:wheat",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 39
+    },
+    {
+      "town": "settlement:3",
+      "item": "minecraft:wooden_hoe",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 7
+    },
+    {
+      "town": "settlement:4",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 2
+    },
+    {
+      "town": "settlement:4",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 2
+    },
+    {
+      "town": "settlement:4",
+      "item": "minecraft:cobblestone",
+      "category": "EXTRACTION",
+      "quantity": 3
+    },
+    {
+      "town": "settlement:4",
+      "item": "minecraft:dirt",
+      "category": "EXTRACTION",
+      "quantity": 33
+    },
+    {
+      "town": "settlement:4",
+      "item": "minecraft:iron_ingot",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 2
+    },
+    {
+      "town": "settlement:4",
+      "item": "minecraft:iron_ingot",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 2
+    },
+    {
+      "town": "settlement:4",
+      "item": "minecraft:iron_sword",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "town": "settlement:4",
+      "item": "minecraft:oak_log",
+      "category": "EXTRACTION",
+      "quantity": 47
+    },
+    {
+      "town": "settlement:4",
+      "item": "minecraft:oak_log",
+      "category": "FUEL",
+      "quantity": 6
+    },
+    {
+      "town": "settlement:4",
+      "item": "minecraft:oak_log",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 25
+    },
+    {
+      "town": "settlement:4",
+      "item": "minecraft:oak_planks",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 10
+    },
+    {
+      "town": "settlement:4",
+      "item": "minecraft:oak_planks",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 100
+    },
+    {
+      "town": "settlement:4",
+      "item": "minecraft:raw_iron",
+      "category": "EXTRACTION",
+      "quantity": 2
+    },
+    {
+      "town": "settlement:4",
+      "item": "minecraft:raw_iron",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 2
+    },
+    {
+      "town": "settlement:4",
+      "item": "minecraft:stick",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 5
+    },
+    {
+      "town": "settlement:4",
+      "item": "minecraft:stick",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 12
+    },
+    {
+      "town": "settlement:4",
+      "item": "minecraft:wheat",
+      "category": "EXTRACTION",
+      "quantity": 59
+    },
+    {
+      "town": "settlement:4",
+      "item": "minecraft:wheat",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 6
+    },
+    {
+      "town": "settlement:4",
+      "item": "minecraft:wooden_hoe",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 2
+    },
+    {
+      "town": "settlement:5",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 16
+    },
+    {
+      "town": "settlement:5",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 19
+    },
+    {
+      "town": "settlement:5",
+      "item": "minecraft:cobblestone",
+      "category": "EXTRACTION",
+      "quantity": 4
+    },
+    {
+      "town": "settlement:5",
+      "item": "minecraft:cobblestone",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 4
+    },
+    {
+      "town": "settlement:5",
+      "item": "minecraft:dirt",
+      "category": "EXTRACTION",
+      "quantity": 9
+    },
+    {
+      "town": "settlement:5",
+      "item": "minecraft:iron_ingot",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 2
+    },
+    {
+      "town": "settlement:5",
+      "item": "minecraft:oak_log",
+      "category": "EXTRACTION",
+      "quantity": 44
+    },
+    {
+      "town": "settlement:5",
+      "item": "minecraft:oak_log",
+      "category": "FUEL",
+      "quantity": 10
+    },
+    {
+      "town": "settlement:5",
+      "item": "minecraft:oak_log",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 34
+    },
+    {
+      "town": "settlement:5",
+      "item": "minecraft:oak_planks",
+      "category": "FUEL",
+      "quantity": 10
+    },
+    {
+      "town": "settlement:5",
+      "item": "minecraft:oak_planks",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 42
+    },
+    {
+      "town": "settlement:5",
+      "item": "minecraft:oak_planks",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 136
+    },
+    {
+      "town": "settlement:5",
+      "item": "minecraft:raw_iron",
+      "category": "EXTRACTION",
+      "quantity": 2
+    },
+    {
+      "town": "settlement:5",
+      "item": "minecraft:raw_iron",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 2
+    },
+    {
+      "town": "settlement:5",
+      "item": "minecraft:stick",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 20
+    },
+    {
+      "town": "settlement:5",
+      "item": "minecraft:stick",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 52
+    },
+    {
+      "town": "settlement:5",
+      "item": "minecraft:stone_hoe",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 2
+    },
+    {
+      "town": "settlement:5",
+      "item": "minecraft:wheat",
+      "category": "EXTRACTION",
+      "quantity": 127
+    },
+    {
+      "town": "settlement:5",
+      "item": "minecraft:wheat",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 57
+    },
+    {
+      "town": "settlement:5",
+      "item": "minecraft:wooden_hoe",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 8
+    },
+    {
+      "town": "settlement:6",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 2
+    },
+    {
+      "town": "settlement:6",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 2
+    },
+    {
+      "town": "settlement:6",
+      "item": "minecraft:cobblestone",
+      "category": "EXTRACTION",
+      "quantity": 13
+    },
+    {
+      "town": "settlement:6",
+      "item": "minecraft:cobblestone",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 8
+    },
+    {
+      "town": "settlement:6",
+      "item": "minecraft:dirt",
+      "category": "EXTRACTION",
+      "quantity": 21
+    },
+    {
+      "town": "settlement:6",
+      "item": "minecraft:iron_hoe",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "town": "settlement:6",
+      "item": "minecraft:iron_ingot",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 2
+    },
+    {
+      "town": "settlement:6",
+      "item": "minecraft:iron_ingot",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 3
+    },
+    {
+      "town": "settlement:6",
+      "item": "minecraft:oak_log",
+      "category": "EXTRACTION",
+      "quantity": 63
+    },
+    {
+      "town": "settlement:6",
+      "item": "minecraft:oak_log",
+      "category": "FUEL",
+      "quantity": 6
+    },
+    {
+      "town": "settlement:6",
+      "item": "minecraft:oak_log",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 37
+    },
+    {
+      "town": "settlement:6",
+      "item": "minecraft:oak_planks",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 32
+    },
+    {
+      "town": "settlement:6",
+      "item": "minecraft:oak_planks",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 148
+    },
+    {
+      "town": "settlement:6",
+      "item": "minecraft:raw_iron",
+      "category": "EXTRACTION",
+      "quantity": 3
+    },
+    {
+      "town": "settlement:6",
+      "item": "minecraft:raw_iron",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 3
+    },
+    {
+      "town": "settlement:6",
+      "item": "minecraft:stick",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 18
+    },
+    {
+      "town": "settlement:6",
+      "item": "minecraft:stick",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 48
+    },
+    {
+      "town": "settlement:6",
+      "item": "minecraft:stone_hoe",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 4
+    },
+    {
+      "town": "settlement:6",
+      "item": "minecraft:wheat",
+      "category": "EXTRACTION",
+      "quantity": 49
+    },
+    {
+      "town": "settlement:6",
+      "item": "minecraft:wheat",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 6
+    },
+    {
+      "town": "settlement:6",
+      "item": "minecraft:wooden_hoe",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 4
+    },
+    {
+      "town": "settlement:7",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 8
+    },
+    {
+      "town": "settlement:7",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 8
+    },
+    {
+      "town": "settlement:7",
+      "item": "minecraft:cobblestone",
+      "category": "EXTRACTION",
+      "quantity": 1
+    },
+    {
+      "town": "settlement:7",
+      "item": "minecraft:dirt",
+      "category": "EXTRACTION",
+      "quantity": 12
+    },
+    {
+      "town": "settlement:7",
+      "item": "minecraft:iron_ingot",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 2
+    },
+    {
+      "town": "settlement:7",
+      "item": "minecraft:iron_ingot",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 3
+    },
+    {
+      "town": "settlement:7",
+      "item": "minecraft:iron_sword",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "town": "settlement:7",
+      "item": "minecraft:oak_log",
+      "category": "EXTRACTION",
+      "quantity": 24
+    },
+    {
+      "town": "settlement:7",
+      "item": "minecraft:oak_log",
+      "category": "FUEL",
+      "quantity": 5
+    },
+    {
+      "town": "settlement:7",
+      "item": "minecraft:oak_log",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 18
+    },
+    {
+      "town": "settlement:7",
+      "item": "minecraft:oak_planks",
+      "category": "FUEL",
+      "quantity": 7
+    },
+    {
+      "town": "settlement:7",
+      "item": "minecraft:oak_planks",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 40
+    },
+    {
+      "town": "settlement:7",
+      "item": "minecraft:oak_planks",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 72
+    },
+    {
+      "town": "settlement:7",
+      "item": "minecraft:raw_iron",
+      "category": "EXTRACTION",
+      "quantity": 3
+    },
+    {
+      "town": "settlement:7",
+      "item": "minecraft:raw_iron",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 3
+    },
+    {
+      "town": "settlement:7",
+      "item": "minecraft:stick",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 11
+    },
+    {
+      "town": "settlement:7",
+      "item": "minecraft:stick",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 60
+    },
+    {
+      "town": "settlement:7",
+      "item": "minecraft:wheat",
+      "category": "EXTRACTION",
+      "quantity": 43
+    },
+    {
+      "town": "settlement:7",
+      "item": "minecraft:wheat",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 24
+    },
+    {
+      "town": "settlement:7",
+      "item": "minecraft:wooden_hoe",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 5
+    },
+    {
+      "town": "settlement:8",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 16
+    },
+    {
+      "town": "settlement:8",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 16
+    },
+    {
+      "town": "settlement:8",
+      "item": "minecraft:cobblestone",
+      "category": "EXTRACTION",
+      "quantity": 6
+    },
+    {
+      "town": "settlement:8",
+      "item": "minecraft:cobblestone",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 2
+    },
+    {
+      "town": "settlement:8",
+      "item": "minecraft:dirt",
+      "category": "EXTRACTION",
+      "quantity": 13
+    },
+    {
+      "town": "settlement:8",
+      "item": "minecraft:iron_ingot",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 2
+    },
+    {
+      "town": "settlement:8",
+      "item": "minecraft:iron_ingot",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 4
+    },
+    {
+      "town": "settlement:8",
+      "item": "minecraft:iron_sword",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "town": "settlement:8",
+      "item": "minecraft:oak_log",
+      "category": "EXTRACTION",
+      "quantity": 46
+    },
+    {
+      "town": "settlement:8",
+      "item": "minecraft:oak_log",
+      "category": "FUEL",
+      "quantity": 7
+    },
+    {
+      "town": "settlement:8",
+      "item": "minecraft:oak_log",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 19
+    },
+    {
+      "town": "settlement:8",
+      "item": "minecraft:oak_planks",
+      "category": "FUEL",
+      "quantity": 15
+    },
+    {
+      "town": "settlement:8",
+      "item": "minecraft:oak_planks",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 20
+    },
+    {
+      "town": "settlement:8",
+      "item": "minecraft:oak_planks",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 76
+    },
+    {
+      "town": "settlement:8",
+      "item": "minecraft:raw_iron",
+      "category": "EXTRACTION",
+      "quantity": 4
+    },
+    {
+      "town": "settlement:8",
+      "item": "minecraft:raw_iron",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 4
+    },
+    {
+      "town": "settlement:8",
+      "item": "minecraft:stick",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 13
+    },
+    {
+      "town": "settlement:8",
+      "item": "minecraft:stick",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 20
+    },
+    {
+      "town": "settlement:8",
+      "item": "minecraft:stone_hoe",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "town": "settlement:8",
+      "item": "minecraft:wheat",
+      "category": "EXTRACTION",
+      "quantity": 95
+    },
+    {
+      "town": "settlement:8",
+      "item": "minecraft:wheat",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 48
+    },
+    {
+      "town": "settlement:8",
+      "item": "minecraft:wooden_hoe",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 5
+    },
+    {
+      "town": "settlement:9",
+      "item": "minecraft:acacia_log",
+      "category": "EXTRACTION",
+      "quantity": 23
+    },
+    {
+      "town": "settlement:9",
+      "item": "minecraft:acacia_log",
+      "category": "FUEL",
+      "quantity": 3
+    },
+    {
+      "town": "settlement:9",
+      "item": "minecraft:acacia_log",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 20
+    },
+    {
+      "town": "settlement:9",
+      "item": "minecraft:acacia_planks",
+      "category": "FUEL",
+      "quantity": 7
+    },
+    {
+      "town": "settlement:9",
+      "item": "minecraft:acacia_planks",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 10
+    },
+    {
+      "town": "settlement:9",
+      "item": "minecraft:acacia_planks",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 80
+    },
+    {
+      "town": "settlement:9",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 6
+    },
+    {
+      "town": "settlement:9",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 6
+    },
+    {
+      "town": "settlement:9",
+      "item": "minecraft:cobblestone",
+      "category": "EXTRACTION",
+      "quantity": 6
+    },
+    {
+      "town": "settlement:9",
+      "item": "minecraft:cobblestone",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 4
+    },
+    {
+      "town": "settlement:9",
+      "item": "minecraft:dirt",
+      "category": "EXTRACTION",
+      "quantity": 5
+    },
+    {
+      "town": "settlement:9",
+      "item": "minecraft:iron_ingot",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 2
+    },
+    {
+      "town": "settlement:9",
+      "item": "minecraft:iron_ingot",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 3
+    },
+    {
+      "town": "settlement:9",
+      "item": "minecraft:iron_sword",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "town": "settlement:9",
+      "item": "minecraft:raw_iron",
+      "category": "EXTRACTION",
+      "quantity": 3
+    },
+    {
+      "town": "settlement:9",
+      "item": "minecraft:raw_iron",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 3
+    },
+    {
+      "town": "settlement:9",
+      "item": "minecraft:stick",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 7
+    },
+    {
+      "town": "settlement:9",
+      "item": "minecraft:stick",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 16
+    },
+    {
+      "town": "settlement:9",
+      "item": "minecraft:stone_hoe",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 2
+    },
+    {
+      "town": "settlement:9",
+      "item": "minecraft:wheat",
+      "category": "EXTRACTION",
+      "quantity": 41
+    },
+    {
+      "town": "settlement:9",
+      "item": "minecraft:wheat",
+      "category": "PRODUCTION_INPUT",
+      "quantity": 18
+    },
+    {
+      "town": "settlement:9",
+      "item": "minecraft:wooden_hoe",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    }
+  ]
+}

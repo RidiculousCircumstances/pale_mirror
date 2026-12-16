@@ -1,0 +1,5 @@
+cut,snapshotTick,townTickMin,townTickMax,allPublicationsReady,breadTotalAllEconomicOwners,breadStored,breadCarriedMixedActorsCargo,breadOther,breadClaimedSubset,breadOwnersOutside12Towns,livingProfilesKnown,deadKnown,hungryKnown,starvingKnown,nutritionUnknown,mealConsequencesCumulative
+baseline,7882,7871,7882,True,0,0,0,0,0,[],330,0,0,0,0,0
+day-1,31918,31898,31918,True,0,0,0,0,0,[],330,0,330,0,0,0
+day-2,55950,55933,55950,True,5,5,0,0,0,[],330,0,330,326,0,4
+day-3,80021,79992,80021,True,1,1,0,0,0,[],330,0,328,302,0,52
