@@ -25,6 +25,21 @@ class GroupTradeJourneyTest {
 
     @Test void consentedTwoParcelMissionRestoresBetweenOwnersAndClosesGoodsMoneyAndParticipants() {
         var basis = new TradeJourneyTest.Journey(); var original = basis.offer; var actor = original.actor();
+        // A previous paid transport expense exhausted this supplier's treasury.
+        // The present buyer's funded sale must not require cash from its payee.
+        var priorDispatcher = new CanonicalOwnerId(basis.finance.owner().world(), CanonicalOwnerId.Kind.TRANSPORT, original.agreement().seller().subject());
+        long budget = TradeJourneyTest.BOOT.ruleset().expedition().replenishmentBudget().raw();
+        if (budget == 0) throw new IllegalStateException("cashless fixture requires an enabled prior road expense");
+        for (long sequence = 1; basis.finance.ledger().availableToReserve(priorDispatcher.subject()).raw() > 0; sequence++) {
+            var amount = new FixedScalar(Math.min(budget, basis.finance.ledger().availableToReserve(priorDispatcher.subject()).raw()));
+            var priorBill = new FinancialReservation(new SubjectId("reservation:prior-supplier-expense/" + sequence), priorDispatcher.subject(),
+                    original.agreement().buyer().subject(), new SubjectId("trade:prior-supplier-expense/" + sequence), amount);
+            basis.finance = FinanceOwnerCodec.snapshot(FinanceOwnerCodec.snapshot(basis.finance.apply(new FinanceChange.Hold(basis.finance.owner(),
+                    new OwnerOperationId(priorDispatcher, OwnerOperationId.Kind.FINANCE_HOLD, sequence), priorBill))));
+            basis.finance = FinanceOwnerCodec.snapshot(FinanceOwnerCodec.snapshot(basis.finance.apply(new FinanceChange.Settle(basis.finance.owner(),
+                    new OwnerOperationId(priorDispatcher, OwnerOperationId.Kind.FINANCE_SETTLE, sequence), priorBill))));
+        }
+        assertEquals(FixedScalar.ZERO, basis.finance.ledger().require(priorDispatcher.subject()).balance());
         basis.buyer = basis.buyer.quoted(basis.buyer.participant().reviewed("REAL_NEED_GROUP", 1),
                 List.of(new GoodsParticipantPolicy.Intent("minecraft:coal", GoodsTradeOrder.Side.BUY, 2, FixedScalar.whole(2))), 10000);
         var owner = new CanonicalOwnerId(original.agreement().buyer().world(), CanonicalOwnerId.Kind.TRANSPORT, original.agreement().buyer().subject());
@@ -170,6 +185,7 @@ class GroupTradeJourneyTest {
         assertTrue(requoted, "requote must happen after real finance, seller and resource commitments");
         assertTrue(tick < 240, () -> basis.buyer.toString()); assertTrue(basis.buyer.group().isEmpty()); assertTrue(transport.job().isEmpty());
         assertEquals(opening.minus(deal.price()), basis.finance.ledger().require(deal.buyer().subject()).balance()); assertTrue(basis.finance.ledger().reservations().isEmpty());
+        assertEquals(deal.price(), basis.finance.ledger().require(deal.seller().subject()).balance(), "a cashless supplier receives only the actual accepted sale");
         assertEquals(2, basis.destination.resources().totalQuantity(deal.buyer().subject(), "minecraft:coal"));
         assertEquals(4, basis.source.resources().totalQuantity(deal.seller().subject(), "minecraft:coal"));
         assertTrue(basis.source.resources().claims().isEmpty()); assertTrue(basis.destination.resources().claims().isEmpty());

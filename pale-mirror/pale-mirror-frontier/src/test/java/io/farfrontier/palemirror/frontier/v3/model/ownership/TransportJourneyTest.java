@@ -73,6 +73,26 @@ class TransportJourneyTest {
             state = TransportOwnerCodec.snapshot(TransportOwnerCodec.snapshot(state));
         }
     }
+
+    @Test void admissionRequiresItsDeclaredFreeAssetAndRejectsAProposalWithInventedCapacity() {
+        var fixture = new Fixture(); var reserved = fixture.offer.asset().orElseThrow();
+        var declared = reserved.release(MISSION);
+        var available = TransportOwnerState.fresh(OWNER, Set.of(GUIDE), Map.of(PACK, declared));
+        var admitted = TransportOwnerCodec.snapshot(TransportOwnerCodec.snapshot(available.admit(fixture.offer, 1)));
+        assertEquals(reserved, admitted.assets().get(PACK));
+        assertThrows(IllegalArgumentException.class, () -> admitted.assets().get(PACK).reserve(new SubjectId("test:other-mission")));
+        assertThrows(IllegalArgumentException.class, () -> admitted.assets().get(PACK).release(new SubjectId("test:other-mission")));
+        var absent = TransportOwnerState.fresh(OWNER, Set.of(GUIDE), Map.of());
+        assertEquals("transport admission lacks its actual free asset",
+                assertThrows(IllegalArgumentException.class, () -> absent.admit(fixture.offer, 1)).getMessage());
+        var fake = new TransportAsset(PACK, HOME, reserved.kind(), reserved.containerId(), 14, reserved.homeStation(), reserved.missionId());
+        var offer = fixture.offer;
+        var forged = new TransportJob(offer.id(), offer.requester(), offer.requestId(), offer.itinerary(), offer.group(), offer.admissions(), offer.releases(),
+                Optional.of(fake), offer.home(), offer.source(), offer.destination(), offer.provisions(), offer.supplyOrders(), offer.cargo(), offer.cargoSlots(), offer.phase(), offer.item(), offer.transition());
+        assertEquals("transport admission lacks its actual free asset",
+                assertThrows(IllegalArgumentException.class, () -> available.admit(forged, 1)).getMessage());
+        assertEquals(declared, available.assets().get(PACK), "a refused proposal cannot reserve or enlarge the declared asset");
+    }
     @Test void assemblyRechecksCurrentProvisionsInsteadOfDepartingOnTheOldForecast() {
         var f = new Fixture();
         var journey = new UnitGroup.Journey(END, List.of(STEP, END), 1, Map.of(PACK, END, GUIDE, STEP));
