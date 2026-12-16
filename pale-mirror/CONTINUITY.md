@@ -17,11 +17,11 @@ accepted immutable genesis seam/transition constraints; no automatic re-review.
 
 ## Current state and next action
 
-SourceHEAD788f33965 clean, delivered. Governance execution journal
+SourceHEAD0e144cb82 clean (tests-only);product788f33965 delivered. Governance execution journal
  docs/analysis/test-cleanup-20261215/:stable5020methods.tsv, additional/specialized
 registries, fully-failing-progress.tsv, observed-failures.tsv, progress.tsv and
-causal reports. Frozen audits unchanged.69/103fully-failing classes disposed,
-34remain;3912baseline methodsPENDING. Full main suite NOT run.
+causal reports. Frozen audits unchanged.72/103fully-failing classes disposed,
+31remain;3906baseline methodsPENDING. Full main suite NOT run.
 
 Latest coherent T6 slice788f33965: native journals compose18current physical event
 types rather than410aggregate/process inventory. FrontierPayloadIO/existing value/
@@ -46,13 +46,19 @@ quiescedpending0;clean paired artifacts/3guardsPASS8s.23baseline rows classified
 (22liveKEEP/REBASE+1DELETE);1newmethodrecorded. Meal pilot cleanup compiled,notrun.
 Historical raw-byte fixtures rebased but wider oldcontracts still underreview.
 
+Latest tests-only0e144cb82 retires6old need/metabolism/schedule methods/3classes,
+MERGEs3useful obligations into2current profile/nutrition checks;net-144testLOC.
+44scoped executionsPASS0SKIP44s. See nutrition-clock-cut.md. Two starvation tests
+remainPENDING/FIX_PRODUCT_OPEN: normative bounded separate health condition has no
+current independent owner/integration (confirmed by reviewer); old global pathway
+is unreachable. Preserve obligation,do not restore HumanPopulation or claim fixed.
 Next: current native has zero fullstate/fullpayload registry consumers. Updated
 Codebase Memory788f33965 confirms FrontierWorldStateCodec main roots only own
 codec/validation; runtime/configuration now testFixtures. Examine remaining
 aggregate process/model roots and old test obligations; delete proven orphans,
 preserve/minimize useful code with actual independent owner consumers. Continue
-34T4classes/T5/T8/T9 and finalmainrun/metrics. No completion claim. Last substantive
-report03:30UTC;nearest milestone next coherent old-model cleanup;full ETA unknown
+31T4classes/T5/T8/T9 and finalmainrun/metrics. No completion claim. Last substantive
+report03:36UTC;nearest milestone next coherent old-model cleanup;full ETA unknown
 until remaining dependency/semantic inventory resolved. No running processes.
 
 ## Earlier evidence and open leads
