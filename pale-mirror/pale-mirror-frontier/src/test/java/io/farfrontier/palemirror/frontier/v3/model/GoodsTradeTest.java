@@ -333,8 +333,8 @@ class GoodsTradeTest {
                 initialShipment.lotQuantities(), initialShipment.status(), initialShipment.revision()).withMobileStorage(mobileId, mobileAccount)
                 .withMission(missionId) : initialShipment;
         state = atStation(state, actor, shipment.sender().station());
-        // Prepared physical-boundary fixture. Full finite-asset/mission admission is
-        // separately exercised by ExpeditionSupplyFlowTest, not claimed by this setup.
+        // Prepared physical-boundary fixture. Current asset admission and loading are
+        // covered by ownership.TransportJourneyTest and TransportSavedProvisionTest.
         if (mobile) {
             var home = ResourceSourceComposition.requireContainer(shipment.sender());
             var sponsor = new EconomicIdentity(SELLER, EconomicOwnerKind.SETTLEMENT_TREASURY);
