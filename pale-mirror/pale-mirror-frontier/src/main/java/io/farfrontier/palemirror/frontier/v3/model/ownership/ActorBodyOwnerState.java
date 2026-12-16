@@ -37,8 +37,9 @@ public record ActorBodyOwnerState(ActorBodyState body, Optional<ActorBodyOwnerEv
      * its declared landing contacts still precede any later removal permission. */
     public boolean retainsSupport(io.farfrontier.palemirror.frontier.v3.model.BlockPosition source, long tick) {
         Objects.requireNonNull(source);
+        if (body.location().condition().status() == io.farfrontier.palemirror.frontier.v3.model.ActorLifeStatus.DEAD) return false;
         long at = travel.map(value -> Math.max(tick, value.journey().departedAtTick())).orElse(tick);
-        if (poseAt(at) instanceof ActorBodyPose.Supported supported && supported.contact().support().equals(source)) return true;
+        if (poseAt(at) instanceof ActorBodyPose.Supported supported && supported.contact().support().support().equals(source)) return true;
         if (travel.isEmpty()) return false;
         var journey = travel.orElseThrow().journey();
         if (journey instanceof io.farfrontier.palemirror.frontier.v3.model.navigation.TimedKnownRoute local) {
@@ -46,6 +47,8 @@ public record ActorBodyOwnerState(ActorBodyState body, Optional<ActorBodyOwnerEv
                 if (local.route().get(index).support().equals(source)) return true;
             return false;
         }
+        if (journey instanceof io.farfrontier.palemirror.frontier.v3.model.navigation.WaterJourney water
+                && (water.crossing().entry().support().support().equals(source) || water.crossing().exit().support().support().equals(source))) return true;
         return journey.order().legalStations().stream().anyMatch(station -> station.support().equals(source));
     }
     public long sequence() { return lastAccepted.map(event -> event.predecessorSequence() + 1).orElse(0L); }

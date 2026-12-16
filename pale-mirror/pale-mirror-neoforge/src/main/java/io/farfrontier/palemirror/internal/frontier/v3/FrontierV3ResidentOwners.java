@@ -87,8 +87,8 @@ final class FrontierV3ResidentOwners {
         private final Map<CanonicalOwnerId, Runnable> supportReaders = new java.util.concurrent.ConcurrentHashMap<>();
         void onSupportChange(CanonicalOwnerId consumer, Runnable callback) {
             if (!consumer.world().equals(bodyId.world())) throw new IllegalArgumentException("foreign support reader");
-            if (!supportReaders.containsKey(consumer) && supportReaders.size() >= ResidentAuthorityState.MAX_CONTROLLERS)
-                throw new IllegalStateException("excessive support readers");
+            // Readers are the sealed source-owner addresses, not this person's
+            // activity controllers. Their count is bounded by that world registry.
             supportReaders.putIfAbsent(consumer, Objects.requireNonNull(callback));
         }
         private void supportChanged() {

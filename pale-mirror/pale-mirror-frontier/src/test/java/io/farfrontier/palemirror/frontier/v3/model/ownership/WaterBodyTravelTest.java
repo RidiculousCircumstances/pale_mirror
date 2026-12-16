@@ -35,6 +35,16 @@ class WaterBodyTravelTest {
         return new ActorBodyTravel(grant,WaterJourney.depart(order,CROSSING,100,.25,grant.execution().generation()),
                 new ActorBodyTravel.Vacancy(OWNER,ActorBodyTravel.Vacancy.Kind.NEVER_CREATED,0,0,0));
     }
+
+    @Test void intermediateExitAndRetreatShoreRemainProtectedWithoutInventingASwimmingFloor() {
+        var moving = restored(apply(fresh(), new ActorBodyOwnerEvent.TravelStarted(departure())));
+        assertTrue(moving.retainsSupport(EXIT.support().support(), 110));
+        assertTrue(moving.retainsSupport(ENTRY.support().support(), 110));
+        assertFalse(moving.retainsSupport(new BlockPosition(2, 63, 0), 110), "water transit cannot invent a support below its position");
+        var paused = restored(apply(moving, new ActorBodyOwnerEvent.WaterPaused(moving.travel().orElseThrow(), 110)));
+        assertTrue(paused.retainsSupport(EXIT.support().support(), 999));
+        assertTrue(paused.retainsSupport(ENTRY.support().support(), 999));
+    }
     @Test void nativeCustodyAndRecoveryPreserveTheSameCrossingAndFractionalPosition(){
         var moving=apply(fresh(),new ActorBodyOwnerEvent.TravelStarted(departure()));
         var before=moving.poseAt(110).point();

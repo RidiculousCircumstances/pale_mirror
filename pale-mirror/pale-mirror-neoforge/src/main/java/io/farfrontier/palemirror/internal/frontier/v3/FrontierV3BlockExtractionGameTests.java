@@ -112,6 +112,10 @@ public final class FrontierV3BlockExtractionGameTests {
                         && port.apply(rock) == BlockExtractionPort.Result.UNAVAILABLE && level.getBlockState(crop).is(Blocks.STONE)
                         && worker.getMainHandItem().getDamageValue() == 0,
                 "occupied support rejects preparation and a previously prepared effect without removing the block or wearing the tool");
+        bystander.setHealth(0);
+        helper.assertTrue(!bystander.isRemoved() && rejects(() -> port.prepare("native:occupied-corpse", execution, target, stone))
+                        && port.apply(rock) == BlockExtractionPort.Result.UNAVAILABLE,
+                "a terminal virtual body does not replace the actual corpse contact while its native entity remains");
         var neighbor = crop.west(); level.setBlock(neighbor, Blocks.STONE.defaultBlockState(), 3);
         var free = port.prepare("native:free-neighbor", execution, new BlockPosition(neighbor.getX(), neighbor.getY(), neighbor.getZ()), stone);
         helper.assertTrue(port.apply(free) == BlockExtractionPort.Result.APPLIED && level.getBlockState(neighbor).isAir()

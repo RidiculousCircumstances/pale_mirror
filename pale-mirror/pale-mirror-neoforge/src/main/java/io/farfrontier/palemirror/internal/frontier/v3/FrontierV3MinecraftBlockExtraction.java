@@ -78,7 +78,7 @@ final class FrontierV3MinecraftBlockExtraction implements BlockExtractionPort {
         var position = position(source);
         var area = new net.minecraft.world.phys.AABB(position).expandTowards(0, 1, 0);
         for (var entity : level.getEntities((net.minecraft.world.entity.Entity) null, area))
-            if (entity instanceof net.minecraft.world.entity.LivingEntity && entity.isAlive()
+            if (entity instanceof net.minecraft.world.entity.LivingEntity && !entity.isRemoved()
                     && FrontierV3BodyObservation.capture(entity).support().filter(contact -> contact.support().equals(source)).isPresent())
                 return true;
         return false;

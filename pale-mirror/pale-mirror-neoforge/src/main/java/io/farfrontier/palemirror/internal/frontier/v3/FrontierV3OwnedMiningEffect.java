@@ -50,7 +50,6 @@ final class FrontierV3OwnedMiningEffect {
             if (retained.cancelled()) return new Outcome(Optional.empty(), true, Optional.of(retained.ticket()));
             if (retained.applied().equals(retained.declaration().participants())) return completed(job, tool, stock, retained);
         }
-        if (!supportAvailable(level, work.extraction().target(), state.owner(), ready)) return cancel(level, job);
         var entity = level.getEntity(ActorBodyId.entityId(state.owner().world(), job.actor())); var hot = execution.hot().orElseThrow();
         var facts = person.actuationFacts().orElse(null);
         boolean current = entity instanceof Villager body && facts != null && FrontierV3ActorActuation.current(facts, hot, body)

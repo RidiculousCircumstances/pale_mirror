@@ -121,7 +121,9 @@ class ActorBodyOwnerStateTest {
         assertThrows(IllegalArgumentException.class, () -> prepared.apply(uncreatedDeath, BOUNDS));
         var death = event(state, new ActorBodyOwnerEvent.Observed(new ActorBodyDied(BODY, at.body(), at.condition().health(),
                 Optional.empty(), Optional.empty(), "test-fatality")));
+        assertTrue(state.retainsSupport(at.contact().support().support(), 100));
         var dead = ActorBodyOwnerCodec.snapshot(ActorBodyOwnerCodec.snapshot(state.apply(death, BOUNDS)));
+        assertFalse(dead.retainsSupport(at.contact().support().support(), 100), "terminal virtual death must not pin a departed body's old support forever");
         assertEquals(death, dead.lastAccepted().orElseThrow());
         assertEquals(ActorLifeStatus.DEAD, dead.body().location().condition().status());
         assertTrue(dead.body().recovery().current().isEmpty());

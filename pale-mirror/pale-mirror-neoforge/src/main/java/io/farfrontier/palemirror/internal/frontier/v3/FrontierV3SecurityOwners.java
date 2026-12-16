@@ -136,15 +136,17 @@ final class FrontierV3SecurityOwners {
         private final Runnable supportChanged;
         private final Map<SubjectId, ColdPreparation> preparingWork = new java.util.concurrent.ConcurrentHashMap<>();
         synchronized void prepareColdWork(MiningJob job, MiningJob.Execution execution) {
-            if (execution.cold().isEmpty() || !execution.worker().controller().equals(owner) || !job.actor().equals(execution.worker().execution().actorId()))
+            if (execution.cold().isEmpty() || !execution.worker().controller().equals(owner) || !job.actor().equals(execution.worker().execution().actorId())
+                    || !job.work().map(MiningJob.Work::extraction).equals(Optional.of(execution.extraction())))
                 throw new IllegalArgumentException("COLD mine preparation has another worker or producer");
             var retained = new ColdPreparation(execution.intent(), execution.extraction().target());
             var old = preparingWork.putIfAbsent(job.actor(), retained);
             if (old != null && !old.equals(retained)) throw new IllegalStateException("mining worker already has another COLD consequence preparation");
         }
         synchronized void completeColdPreparation(SubjectId actor, UUID intent) {
-            var retained = preparingWork.get(actor);
-            if (retained != null && retained.intent().equals(intent) && preparingWork.remove(actor, retained)) supportChanged.run();
+            var before = supportView(); var retained = preparingWork.get(actor);
+            if (retained != null && retained.intent().equals(intent) && preparingWork.remove(actor, retained)
+                    && !before.equals(supportView())) supportChanged.run();
         }
         record SupportView(ExtractionOwnerState state, Set<BlockPosition> protectedSupports) { }
         synchronized Optional<SupportView> supportView() {
@@ -167,10 +169,16 @@ final class FrontierV3SecurityOwners {
             if (!next.state().owner().equals(owner) || next.sequence() != next.state().revision()) throw new IllegalArgumentException("foreign mine publication");
             if (view != null && next.sequence() < view.sequence()) return;
             if (view != null && next.sequence() == view.sequence() && !next.state().equals(view.state())) throw new IllegalStateException("conflicting mine publication");
+            var before = supportView();
             view = next;
             next.state().jobs().forEach((actor, job) -> job.work().flatMap(MiningJob.Work::execution).filter(execution -> execution.cold().isPresent())
-                    .ifPresent(execution -> completeColdPreparation(actor, execution.intent())));
-            supportChanged.run();
+                    .ifPresent(execution -> {
+                        var pending = preparingWork.get(actor);
+                        if (pending != null && pending.intent().equals(execution.intent())) preparingWork.remove(actor, pending);
+                    }));
+            var after = supportView();
+            if (!before.map(SupportView::protectedSupports).equals(after.map(SupportView::protectedSupports))
+                    || before.isEmpty() || before.orElseThrow().state().sources() != next.state().sources()) supportChanged.run();
         }
     }
     static final class TradeHandle {
