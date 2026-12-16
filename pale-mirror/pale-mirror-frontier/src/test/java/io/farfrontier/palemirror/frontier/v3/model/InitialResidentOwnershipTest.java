@@ -36,6 +36,21 @@ class InitialResidentOwnershipTest {
                 () -> state.withChanges(FrontierWorldStateUpdate.begin().actorLocations(stolen).humanPopulation(foreignPopulation)));
 
     }
+
+    @Test void independentResidentCannotAcquireAGlobalEconomicAccount() {
+        var state = FrontierWorldState.initial(GENESIS);
+        var codec = new FrontierWorldStateCodec(GENESIS);
+        var before = codec.encode(state);
+        for (var id : List.of(RESIDENT, new SubjectId("resident:unknown-title"))) {
+            var account = new EconomicAccount(id, EconomicOwnerKind.RESIDENT,
+                    EconomicAccountStatus.ACTIVE, FixedScalar.ZERO, FixedScalar.ZERO);
+            var inventory = state.inventory().withEconomics(state.inventory().economics().register(account));
+            var failure = assertThrows(IllegalArgumentException.class, () -> state.withInventory(inventory));
+            assertEquals("resident resource-title registration must name a known person", failure.getMessage());
+            assertArrayEquals(before, codec.encode(state));
+            assertEquals(state, codec.decode(before));
+        }
+    }
     @Test void worldRecoveryRetainsResidentDeclarationsWithoutCreatingTheirMutableState() {
         var bootstrap = GENESIS;
         var state = FrontierWorldState.initial(bootstrap);

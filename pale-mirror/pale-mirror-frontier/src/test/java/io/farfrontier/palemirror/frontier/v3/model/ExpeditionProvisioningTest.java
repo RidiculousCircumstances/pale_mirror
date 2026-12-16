@@ -142,4 +142,24 @@ class ExpeditionProvisioningTest {
         assertTrue(refill.feasible()); assertEquals(1, refill.foodToLoad());
         assertThrows(IllegalArgumentException.class, () -> new ExpeditionProvisioning.Member(CARRIER, 0, 1000, 0, 0, 1, 63));
     }
+
+    @Test void personalFoodSurplusCannotProvisionAnotherMemberButActualAssetFoodCan() {
+        var provisioned = new ExpeditionProvisioning.Member(CARRIER, 0, 1000, 1, 0, 64, 0);
+        var empty = new ExpeditionProvisioning.Member(COMPANION, 0, 1000, 0, 0);
+        var alone = ExpeditionProvisioning.plan(List.of(provisioned), 0, 0, 0, 0, false, FOOD, LIFE, RULES);
+        assertTrue(alone.feasible());
+        assertEquals(0, alone.foodToLoad());
+        var crew = List.of(provisioned, empty);
+        assertEquals(ExpeditionProvisioning.Refusal.FOOD_STOCK,
+                ExpeditionProvisioning.plan(crew, 0, 0, 0, 0, false, FOOD, LIFE, RULES).refusal());
+        int required = ExpeditionProvisioning.requiredFoodItems(RULES.plannedDuration(0, 0), 0, 1000, FOOD, LIFE);
+        assertTrue(required > 0 && required < 64, "the first member has enough personal surplus for both");
+        var shortAsset = ExpeditionProvisioning.planWithAsset(crew, 0, 0, 0, 0, 14, required - 1, FOOD, LIFE, RULES);
+        assertEquals(ExpeditionProvisioning.Refusal.FOOD_STOCK, shortAsset.refusal());
+        var stockedAsset = ExpeditionProvisioning.planWithAsset(crew, 0, 0, 0, 0, 14, required, FOOD, LIFE, RULES);
+        assertTrue(stockedAsset.feasible());
+        assertEquals(0, stockedAsset.foodToLoad());
+        assertEquals(required, stockedAsset.members().get(CARRIER).existingFoodItems());
+        assertEquals(0, stockedAsset.members().get(COMPANION).existingFoodItems());
+    }
 }
