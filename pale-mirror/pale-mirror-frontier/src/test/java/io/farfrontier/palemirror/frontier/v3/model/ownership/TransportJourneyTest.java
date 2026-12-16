@@ -5,6 +5,11 @@ import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.model.expedition.*;
 import io.farfrontier.palemirror.frontier.v3.model.group.UnitGroup;
+import io.farfrontier.palemirror.frontier.v3.model.group.GroupTravelCohesion;
+import io.farfrontier.palemirror.frontier.v3.model.group.GroupTravelPolicy;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.ActorPositionView;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.MovementPermission;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.RouteSpatialIndex;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile;
 import io.farfrontier.palemirror.frontier.v3.persistence.TransportOwnerCodec;
 import java.util.*;
@@ -211,6 +216,65 @@ class TransportJourneyTest {
         for (var actor : List.of(PACK, GUIDE)) permissions.add(io.farfrontier.palemirror.frontier.v3.model.group.GroupTravelCohesion.assess(group, actor, positions.pointAt(actor), positions,
                 io.farfrontier.palemirror.frontier.v3.model.navigation.MovementPermission.allow(), policy, group.members(), UnitNavigationProfile.DONKEY.width(), index).allowed());
         assertTrue(permissions.contains(true), "the lagging member must be allowed to close the gap");
+    }
+
+    @Test void physicalCohesionHoldsTheLeaderButLetsTheLaggingMemberCloseTheGap() {
+        var route = java.util.stream.IntStream.rangeClosed(0, 40).mapToObj(x -> SurfaceAnchor.at(x, 64, 0)).toList();
+        var group = new Fixture().offer.group().start(1, new UnitGroup.Journey(route.getLast(), route, 40,
+                Map.of(PACK, route.getLast(), GUIDE, route.get(37))));
+        var index = new RouteSpatialIndex(route); var policy = new GroupTravelPolicy(3, 10, 6);
+        var behind = cohesionPositions(25, 0);
+        var held = GroupTravelCohesion.assess(group, PACK, ActorPositionView.TravelPoint.at(route.get(26).standingBody()), behind,
+                MovementPermission.allow(), policy, group.members(), UnitNavigationProfile.DONKEY.width(), index);
+        assertFalse(held.allowed()); assertEquals(MovementPermission.Reason.GROUP_SPATIAL_STRETCH, held.reason());
+        assertEquals(Optional.of(GUIDE), held.waitingFor());
+        assertTrue(GroupTravelCohesion.assess(group, GUIDE, ActorPositionView.TravelPoint.at(route.get(1).standingBody()), behind,
+                MovementPermission.allow(), policy, group.members(), UnitNavigationProfile.DONKEY.width(), index).allowed());
+        assertTrue(GroupTravelCohesion.assess(group, PACK, ActorPositionView.TravelPoint.at(route.get(26).standingBody()), cohesionPositions(25, 25),
+                MovementPermission.allow(), policy, group.members(), UnitNavigationProfile.DONKEY.width(), index).allowed(),
+                "the same step must use the current peer observation, not a stale durable position");
+    }
+
+    @Test void aSeparatedMemberKeepsItsHoldUntilReunitedAndElasticPaceHasNoCellBoundaryJump() {
+        var route = java.util.stream.IntStream.rangeClosed(0, 40).mapToObj(x -> SurfaceAnchor.at(x, 64, 0)).toList();
+        var group = new Fixture().offer.group().start(1, new UnitGroup.Journey(route.getLast(), route, 40,
+                Map.of(PACK, route.getLast(), GUIDE, route.get(37))));
+        var index = new RouteSpatialIndex(route); var policy = new GroupTravelPolicy(3, 10, 6);
+        var far = cohesionPositions(25, 0);
+        var held = GroupTravelCohesion.assess(group, PACK, far.pointAt(PACK), far, MovementPermission.allow(),
+                policy, group.members(), UnitNavigationProfile.DONKEY.width(), index);
+        assertFalse(held.allowed());
+        var closer = cohesionPositions(8, 0);
+        var recovering = GroupTravelCohesion.assess(group, PACK, closer.pointAt(PACK), closer, held,
+                policy, group.members(), UnitNavigationProfile.DONKEY.width(), index);
+        assertFalse(recovering.allowed(), "moving below the stop threshold cannot immediately clear a hard hold");
+        var soft = GroupTravelCohesion.assess(group, PACK, closer.pointAt(PACK), closer, MovementPermission.allow(),
+                policy, group.members(), UnitNavigationProfile.DONKEY.width(), index);
+        assertTrue(soft.allowed()); assertTrue(soft.pace().orElseThrow().blocksPerTick() > 0);
+        assertTrue(soft.pace().orElseThrow().blocksPerTick() < 1.0 / policy.ticksPerEdge());
+        var together = cohesionPositions(2, 0);
+        var resumed = GroupTravelCohesion.assess(group, PACK, together.pointAt(PACK), together, recovering,
+                policy, group.members(), UnitNavigationProfile.DONKEY.width(), index);
+        assertTrue(resumed.allowed()); assertEquals(1.0 / policy.ticksPerEdge(), resumed.pace().orElseThrow().blocksPerTick(), 1e-12);
+        var left = cohesionPositions(8.499, 0); var right = cohesionPositions(8.501, 0);
+        var a = GroupTravelCohesion.assess(group, PACK, left.pointAt(PACK), left, resumed,
+                policy, group.members(), UnitNavigationProfile.DONKEY.width(), index);
+        var b = GroupTravelCohesion.assess(group, PACK, right.pointAt(PACK), right, a,
+                policy, group.members(), UnitNavigationProfile.DONKEY.width(), index);
+        assertTrue(a.allowed() && b.allowed());
+        assertEquals(a.pace().orElseThrow().blocksPerTick(), b.pace().orElseThrow().blocksPerTick(), 0.0001,
+                "crossing a physical cell centre cannot toggle travel or step its pace");
+    }
+
+    private static ActorPositionView cohesionPositions(double pack, double guide) {
+        return new ActorPositionView() {
+            @Override public BodyPosition bodyAt(SubjectId actor) {
+                return new BodyPosition((int) Math.floor(actor.equals(PACK) ? pack : guide), 65, 0);
+            }
+            @Override public TravelPoint pointAt(SubjectId actor) {
+                return new TravelPoint((actor.equals(PACK) ? pack : guide) + .5, 65, .5);
+            }
+        };
     }
 
 }

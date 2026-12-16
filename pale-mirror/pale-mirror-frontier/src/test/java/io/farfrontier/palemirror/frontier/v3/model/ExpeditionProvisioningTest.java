@@ -94,26 +94,27 @@ class ExpeditionProvisioningTest {
     @Test void forecastCountsReturnAndMarginAndVariedMetabolismNotJustOutwardDistance() {
         var slow = new ExpeditionProvisioning.Member(CARRIER, LIFE.eatBelowUnits(), LIFE.metabolismMinPermille(), 0, 1);
         var fast = new ExpeditionProvisioning.Member(COMPANION, LIFE.eatBelowUnits(), LIFE.metabolismMaxPermille(), 0, 0);
-        var plan = ExpeditionProvisioning.plan(List.of(slow, fast), 500, 500, 1, 1000, true, FOOD, LIFE, RULES);
+        var plan = ExpeditionProvisioning.plan(List.of(slow, fast), 500, 500, 1, 1000, false, FOOD, LIFE, RULES);
         assertEquals(RULES.plannedDuration(500, 500), plan.durationTicks());
         assertTrue(plan.feasible());
         assertTrue(plan.members().get(COMPANION).requiredFoodItems() > plan.members().get(CARRIER).requiredFoodItems());
-        var longer = ExpeditionProvisioning.plan(List.of(slow, fast), 500, 1500, 1, 1000, true, FOOD, LIFE, RULES);
+        var longer = ExpeditionProvisioning.plan(List.of(slow, fast), 500, 1500, 1, 1000, false, FOOD, LIFE, RULES);
         assertTrue(longer.foodItems() > plan.foodItems());
         assertEquals(ExpeditionProvisioning.Refusal.FOOD_STOCK, ExpeditionProvisioning.plan(
-                List.of(slow, fast), 500, 500, 1, plan.foodItems() - 1, true, FOOD, LIFE, RULES).refusal());
+                List.of(slow, fast), 500, 500, 1, plan.foodItems() - 1, false, FOOD, LIFE, RULES).refusal());
     }
 
     @Test void shortTripWithFullActualCarrierNeedsAnimalEvenWhenCompanionHasSparePockets() {
         var carrier = new ExpeditionProvisioning.Member(CARRIER, LIFE.satietyCapacityUnits(), 1000, 10, 1);
         var companion = new ExpeditionProvisioning.Member(COMPANION, LIFE.satietyCapacityUnits(), 1000, 0, 0);
-        var plan = ExpeditionProvisioning.plan(List.of(carrier, companion), 1, 1, 1, 100, true, FOOD, LIFE, RULES);
+        var carriedByAnimal = new ExpeditionProvisioning.Member(CARRIER, LIFE.satietyCapacityUnits(), 1000, 10, 0);
+        var plan = ExpeditionProvisioning.planWithAsset(List.of(carriedByAnimal, companion), 1, 1, 1, 100, 15, FOOD, LIFE, RULES);
         assertEquals(ExpeditionProvisioning.Transport.PACK_ANIMAL, plan.transport());
         assertTrue(plan.feasible());
         assertEquals(ExpeditionProvisioning.Refusal.NO_TRANSPORT, ExpeditionProvisioning.plan(
                 List.of(carrier, companion), 1, 1, 1, 100, false, FOOD, LIFE, RULES).refusal());
         assertThrows(IllegalArgumentException.class, () -> ExpeditionProvisioning.plan(
-                List.of(carrier, companion), 1, 1, 2, 100, true, FOOD, LIFE, RULES));
+                List.of(carrier, companion), 1, 1, 2, 100, false, FOOD, LIFE, RULES));
     }
 
     @Test void longerWalkDoesNotRequireAnAnimalIfItsActualLoadFits() {
