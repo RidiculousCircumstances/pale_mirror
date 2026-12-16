@@ -62,6 +62,42 @@ class CultivationOwnerContinuationTest {
                 FrontierRulesets.installed("frontier-v3-clinical-care-r35"), List.of(f.resources().tool())).use().isEmpty(), "three promised units cannot admit three additional whole-cell harvests");
         assertEquals(3, CultivationProductionRequests.remaining(supply.request(), state, supply.stock()), "reserved output is not already produced grain");
     }
+
+    @Test void fullPersonalPocketsDeferHarvestUntilOneIsFreedWithoutConsumingPersonalFood() {
+        var f = fixture(); var original = f.job().work().orElseThrow();
+        var work = new CultivationJob.CellWork(original.intent(), original.target(), original.cell(), original.before(), original.outcome(),
+                original.progress(), Optional.empty(), Optional.empty());
+        var job = f.job().transition(CultivationJob.Phase.WORK, Optional.empty(), Optional.of(work), f.job().stock(), Optional.empty(), Optional.empty(), 2);
+        var fields = new CultivationOwnerState.JobChanged(job.actor(), Optional.of(f.job()), Optional.of(job)).apply(f.fields());
+        var boot = FrontierBootstrapper.create(fields.owner().world(), 140, FrontierRulesets.installed("frontier-v3-clinical-care-r35"));
+        var ledger = f.stock().resources();
+        for (int slot = 0; slot < 8; slot++) {
+            var lot = new ResourceLot(new SubjectId("lot:personal-pocket-" + slot), fields.owner().subject(),
+                    slot == 0 ? "minecraft:bread" : "minecraft:cobblestone", 1, "test:personal", List.of());
+            ledger = ledger.issue(lot, new CustodyAccount(new SubjectId("custody:personal-pocket-" + slot),
+                    new ResourceCustody.Actor(job.actor()), Map.of(lot.id(), 1), Map.of(), Optional.of(new ActorItemSlot.Pocket(slot))));
+        }
+        var borrow = (ResourceStockChange.Borrow) job.stock().orElseThrow().request();
+        var full = ResourceStockState.fresh(f.stock().owner(), ledger, f.stock().controllers(), f.stock().sources()).apply(borrow);
+        full = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(full));
+        var actor = new OwnedWorkEffect.ColdResult(f.resources().body(), f.resources().vacancy());
+        assertTrue(OwnedFieldColdWork.prepare(boot, fields, job, f.resources().grant(), f.resources().tool(), full, actor,
+                CultivationJob.Source.Access.DETACHED).isEmpty());
+        var released = ledger.destroy(new SubjectId("custody:personal-pocket-7"), Map.of(new SubjectId("lot:personal-pocket-7"), 1), Map.of());
+        var available = ResourceStockState.fresh(f.stock().owner(), released, f.stock().controllers(), f.stock().sources()).apply(borrow);
+        var execution = OwnedFieldColdWork.prepare(boot, fields, job, f.resources().grant(), f.resources().tool(), available, actor,
+                CultivationJob.Source.Access.DETACHED).orElseThrow();
+        assertEquals(new ActorItemSlot.Pocket(7), execution.output().orElseThrow().slot());
+        var completion = OwnedFieldColdWork.completion(job, execution, f.resources().tool(), available);
+        var credited = available.apply(completion.output().orElseThrow());
+        credited = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(credited));
+        for (int slot = 0; slot < 7; slot++) {
+            var account = new SubjectId("custody:personal-pocket-" + slot);
+            assertEquals(full.resources().accounts().get(account), credited.resources().accounts().get(account));
+        }
+        assertEquals(new ActorItemSlot.Pocket(7), credited.resources().accounts().get(job.cargoAccount()).actorPresentation().orElseThrow());
+        assertEquals(credited, credited.apply(completion.output().orElseThrow()));
+    }
     @Test void acceptedCropTrancheRetainsItsRealPoolThroughStockRecoveryAndRejectsAnUnpublishedTool() {
         var f = fixture(); var rules = FrontierRulesets.installed("frontier-v3-clinical-care-r35"); var supply = cropSupply(f);
         var person = supply.person(); var request = supply.request(); var admitted = supply.stock(); var witness = request.witness();
