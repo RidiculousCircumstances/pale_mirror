@@ -22,6 +22,20 @@ class OwnedCourtesyGeometryTest {
         var passage = List.of(new KnownPedestrianRouteKnowledge.SettlementPassage(home.id(),
                 new KnownPedestrianRouteKnowledge.Passage(building, KnownPedestrianRouteKnowledge.Passage.Reach.STATIONS)));
         var clearance = ServiceClearanceRoutes.fromOwned(state, facts, KnownPedestrianRouteKnowledge.forJourney(state, passage), Set.of());
+        assertFalse(clearance.publicDestination(target), "a brief sidestep cannot become idle parking");
+        assertTrue(ServiceAreaDestinations.select(clearance, actor, origin, Set.of(), target::equals, ignored -> true).isEmpty());
+        assertTrue(ServiceAreaDestinations.selectTransientClearance(clearance, actor, origin, Set.of(), target::equals, ignored -> false).isEmpty(),
+                "a valid floor is insufficient without the native route proof");
+        var immediate = clearance.knowledge().localMovementRoutes(origin).keySet();
+        var farther = ServiceAreaDestinations.selectTransientClearance(clearance, actor, origin, immediate,
+                surface -> !clearance.publicDestination(surface), ignored -> true).orElseThrow();
+        assertFalse(immediate.contains(farther), "crowded immediate space still permits a finite farther interior sidestep");
+        for (var declaration : building.definition().seats().values()) {
+            var seat = io.farfrontier.palemirror.frontier.v3.model.seating.SeatPlace.authored(home.id(), building, declaration);
+            assertFalse(clearance.transientDestination(new SurfaceAnchor(seat.chair())));
+            seat.table().ifPresent(table -> assertFalse(clearance.transientDestination(new SurfaceAnchor(table.position()))));
+        }
+        assertFalse(clearance.transientDestination(target.offset(0, 1, 0)), "room volume never creates a floating floor");
         var positions = new HashMap<>(Map.of(actor, origin)); var destinations = new HashMap<SubjectId, Set<SurfaceAnchor>>();
         var open = new ServiceDestinationClaims.Owned(positions, destinations).excludedFor(actor);
         assertEquals(Optional.of(target), ServiceAreaDestinations.selectTransientClearance(clearance, actor, origin, open, target::equals, ignored -> true));
@@ -47,4 +61,30 @@ class OwnedCourtesyGeometryTest {
         var changed = ServiceClearanceRoutes.fromOwned(damaged, facts, KnownPedestrianRouteKnowledge.forJourney(damaged, passage), Set.of());
         assertTrue(ServiceAreaDestinations.selectTransientClearance(changed, actor, origin, open, target::equals, ignored -> true).isEmpty());
     }
+    @Test void upperDiningFloorAllowsOwnedYieldButRejectsFurnitureFloatingOrDestroyedSupport() {
+        var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("test:owned-upper-floor"), 139,
+                FrontierRulesets.installed("frontier-v3-furnished-restaurant-r38")));
+        var home = state.bootstrap().settlements().getFirst();
+        var building = home.structures().stream().filter(value -> value.kind() == StructureKind.KITCHEN).findFirst().orElseThrow();
+        var seat = io.farfrontier.palemirror.frontier.v3.model.seating.SeatPlace.authored(home.id(), building, building.definition().seats().get("furnished_19"));
+        var origin = seat.approach(); var actor = new SubjectId("resident:independent-upper-floor");
+        assertTrue(building.placement().local(origin.support()).y() > 1, "the selected authored chair must exercise the upper storey");
+        var facts = new ActorActuationFacts(state.bootstrap().worldId(), actor, ActorLocation.standingOn(origin, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER),
+                Optional.empty(), Optional.empty(), false);
+        var passages = List.of(new KnownPedestrianRouteKnowledge.SettlementPassage(home.id(),
+                new KnownPedestrianRouteKnowledge.Passage(building, KnownPedestrianRouteKnowledge.Passage.Reach.STATIONS)));
+        var clearance = ServiceClearanceRoutes.fromOwned(state, facts, KnownPedestrianRouteKnowledge.forJourney(state, passages), Set.of());
+        var target = ServiceAreaDestinations.selectTransientClearance(clearance, actor, origin, Set.of(),
+                surface -> surface.y() == origin.y() && SeatAccessClearance.parkingFloor(state, seat, surface), ignored -> true).orElseThrow();
+        assertTrue(clearance.transientDestination(target));
+        assertFalse(SeatAccessClearance.furnitureContact(state, target));
+        assertFalse(clearance.transientDestination(target.offset(0, 1, 0)));
+        var damaged = state.recordPhysicalDelta(new PhysicalDelta(target.support(), PhysicalDeltaKind.UNKNOWN_SCAR,
+                Optional.empty(), Optional.empty(), "test:upper-floor-lost"));
+        var blocked = ServiceClearanceRoutes.fromOwned(damaged, facts, KnownPedestrianRouteKnowledge.forJourney(damaged, passages), Set.of());
+        assertTrue(ServiceAreaDestinations.selectTransientClearance(blocked, actor, origin, Set.of(), target::equals, ignored -> true).isEmpty(),
+                "current physical support evidence overrides an authored upper floor");
+        assertFalse(state.actorLocations().containsKey(actor), "owned route preparation must not create a global resident body");
+    }
+
 }

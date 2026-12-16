@@ -11,6 +11,18 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Quantity closure, nutrition and interruption meet at this changed ownership boundary. */
 class SettlementMealConsequenceTest {
+    @Test void retainedMealRejectsForeignResidentAndHouseholdBeforeSnapshotPublication() {
+        var f = fixture(ResidentMeal.Phase.TAKE); var actor = f.authority().owner().subject();
+        var home = f.home(); var person = home.people().get(actor);
+        assertThrows(IllegalArgumentException.class, () -> new SettlementActivityState(home.owner(), home.revision(),
+                Map.of(new SubjectId("resident:foreign-meal-key"), person), home.stock()));
+        var foreign = new CanonicalOwnerId(home.owner().world(), CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, new SubjectId("settlement:foreign-meal"));
+        assertThrows(IllegalArgumentException.class, () -> new SettlementActivityState(foreign, home.revision(), home.people(), home.stock()));
+        var recovered = SettlementActivityCodec.snapshot(SettlementActivityCodec.snapshot(home));
+        assertEquals(home, recovered);
+        assertEquals(person.meal().orElseThrow().activity().portion(), recovered.people().get(actor).meal().orElseThrow().activity().portion());
+    }
+
     @Test void pendingDiningPermitsStorageArrivalAndRetainedPortionCanChangeDiningAcrossRecovery() {
         var f = fixture(ResidentMeal.Phase.TAKE);
         var actor = f.authority().owner().subject();
