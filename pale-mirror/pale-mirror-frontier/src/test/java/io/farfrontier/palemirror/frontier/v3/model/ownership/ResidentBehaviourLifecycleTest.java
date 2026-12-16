@@ -200,7 +200,19 @@ class ResidentBehaviourLifecycleTest {
         var job = job(acquire, Purpose.SAFETY, Phase.ADMITTING); var state = state(job);
         var threat = new Threat(new CommandId("harm:1"), owner(CanonicalOwnerId.Kind.SETTLEMENT_SECURITY, HOME), 1, new ActorBodyId(PERSON, 1),
                 new CombatTarget(CombatTarget.Kind.PLAYER, UUID.randomUUID(), "minecraft:overworld"), ORIGIN, Optional.of(SurfaceAnchor.at(2, 70, 0)), 1000, 1100);
-        state = ResidentBehaviourReview.threat(state, threat).orElseThrow().apply(state); authority = complete(authority, acquire);
+        for (var source : List.of(owner(CanonicalOwnerId.Kind.SETTLEMENT_SECURITY, new SubjectId("settlement:foreign-threat")),
+                new CanonicalOwnerId(new WorldId("test:foreign-threat-world"), CanonicalOwnerId.Kind.SETTLEMENT_SECURITY, HOME))) {
+            var foreign = new Threat(threat.observation(), source, threat.sourceRevision(), threat.victim(), threat.target(),
+                    threat.incident(), threat.visibleTarget(), threat.atTick(), threat.quietUntil());
+            var before = state;
+            assertThrows(IllegalArgumentException.class, () -> ResidentBehaviourReview.threat(before, foreign));
+        }
+        assertThrows(IllegalArgumentException.class, () -> new Threat(threat.observation(), BEHAVIOUR, 1, threat.victim(), threat.target(),
+                threat.incident(), threat.visibleTarget(), threat.atTick(), threat.quietUntil()));
+        state = ResidentBehaviourReview.threat(state, threat).orElseThrow().apply(state);
+        state = ResidentBehaviourCodec.snapshot(ResidentBehaviourCodec.snapshot(state));
+        assertEquals(threat.source(), state.threats().get(PERSON).source());
+        authority = complete(authority, acquire);
         var person = person(authority, body(), Optional.of(new ActorBodyTravel.Vacancy(BODY_OWNER, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0)));
         state = review(state, person, Optional.empty(), Optional.empty(), false, 1001);
         assertEquals(Phase.SELECTING, state.jobs().get(PERSON).phase()); assertEquals(work.successor(), authority.continuations().getFirst().execution());
@@ -212,6 +224,15 @@ class ResidentBehaviourLifecycleTest {
         assertEquals(1, authority.generation() - work.successor().generation());
         state = review(state, person, Optional.empty(), Optional.empty(), false, 1101);
         assertEquals(Phase.RELEASING, state.jobs().get(PERSON).phase(), "last known threat position cannot keep a blocked civilian in safety forever after quiet");
+        var vacant = authority();
+        var offered = job(request(vacant, BEHAVIOUR, ActorActivityKind.SAFETY, 1, ResidentAuthorityChange.Admission.VACANT), Purpose.SAFETY, Phase.ADMITTING);
+        var idle = new ResidentBehaviourState(BEHAVIOUR, 0, Set.of(PERSON), Map.of(), Map.of(PERSON, threat), Map.of(), 0);
+        var available = person(vacant, body(), Optional.empty());
+        var timely = new ResidentBehaviourReview.Input(available, Optional.of(offered), Optional.empty(), false, Optional.empty(), Optional.empty(), Set.of(), 1099);
+        assertTrue(ResidentBehaviourReview.review(idle, ROUTINES, EvasionRules.initial(), timely).orElseThrow().apply(idle).jobs().containsKey(PERSON));
+        var late = new ResidentBehaviourReview.Input(available, Optional.of(offered), Optional.empty(), false, Optional.empty(), Optional.empty(), Set.of(), 1101);
+        assertTrue(ResidentBehaviourReview.review(idle, ROUTINES, EvasionRules.initial(), late).map(change -> change.apply(idle)).orElse(idle).jobs().isEmpty(),
+                "a late prepared offer cannot acquire safety after its exact threat expires");
     }
     @Test void civilianCanCommitAnAwayStepBeforeTheShelterRouteAndResumesSelectingAfterItEnds() {
         var authority = authority();
@@ -233,6 +254,12 @@ class ResidentBehaviourLifecycleTest {
         assertTrue(ResidentBehaviourReview.review(state, ROUTINES, rules, reject).isEmpty());
         var move = new ResidentBehaviourReview.Input(person, Optional.empty(), Optional.empty(), false, Optional.empty(),
                 Optional.empty(), Set.of(), 1001, Optional.empty(), Optional.of(away));
+        var movedThreat = new Threat(new CommandId("harm:updated-target"), threat.source(), 2, threat.victim(), threat.target(), ORIGIN,
+                Optional.of(west), 1001, 1101);
+        var changedThreat = ResidentBehaviourReview.threat(state, movedThreat).orElseThrow().apply(state);
+        changedThreat = ResidentBehaviourCodec.snapshot(ResidentBehaviourCodec.snapshot(changedThreat));
+        assertTrue(ResidentBehaviourReview.review(changedThreat, ROUTINES, rules, move).isEmpty(),
+                "a previously safe prepared route must not advance into the newly observed attacker");
         state = ResidentBehaviourReview.review(state, ROUTINES, rules, move).orElseThrow().apply(state);
         assertEquals(Phase.ESCAPING, state.jobs().get(PERSON).phase());
         assertEquals(west, state.jobs().get(PERSON).target());
