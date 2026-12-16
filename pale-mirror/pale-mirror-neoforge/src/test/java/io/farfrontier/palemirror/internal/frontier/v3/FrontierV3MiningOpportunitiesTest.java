@@ -18,6 +18,35 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Nonbinding source advice must survive unrelated development but lose its
  * validity when its own selected inputs change. No native excavation is asserted. */
 class FrontierV3MiningOpportunitiesTest {
+    @Test void changedPreviewWakesRenewalEvenWithoutAStockOrMiningOwnerMutation() {
+        var before = basis(List.of(OPPORTUNITY)); var after = basis(List.of());
+        assertTrue(before.sameRenewalInputs(basis(List.of(OPPORTUNITY))));
+        assertFalse(before.sameRenewalInputs(after), "volatile preview revocation is a new planning input");
+        assertTrue(before.continuationGate(after, new ProductionSourceCatalog.SourceUse(Set.of(), false, true, Set.of(OPPORTUNITY.processId())))
+                .startsWith("SOURCE_DECLARATION_CHANGED/OPPORTUNITY/"), "coalescing must not suppress the same change that prohibits continuation");
+    }
+    private static FrontierV3OwnedProductionAllocation.Basis basis(List<MiningSourceOpportunity> opportunities) {
+        var empty = Map.of();
+        return new FrontierV3OwnedProductionAllocation.Basis(empty, empty, empty, empty, empty, empty, opportunities,
+                ProductionSourceCatalog.read(Optional.empty(), Optional.empty(), Optional.empty(), opportunities), empty, 0, empty, 0, Set.of(),
+                List.of(), List.of(), List.of(), List.of(), empty, empty, List.of(), List.of(), Map.of(),
+                new HouseholdFoodDemand.Demand(0, 0, 0, 0, io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner.Rate.ZERO, 0), List.of(), List.of());
+    }
+    @Test void firstRevocationRetainsTheActualPredicateInputsInsteadOfInferringThemFromALaterArchive() {
+        var surveys = Map.of(LOCAL, terrain(LOCAL, "minecraft:stone")); var reviews = published(surveys);
+        var occupied = RIGHTS.acquire(AREA, SiteUseState.Kind.EXTRACTION, PEER, 0);
+        assertTrue(reviews.read(STATE, occupied, NO_FIELDS, surveys, 15).isEmpty());
+        var first = reviews.firstRevocations().get(OPPORTUNITY.product());
+        assertEquals(15L, first.get("tick")); assertSame(OPPORTUNITY, first.get("previousOpportunity"));
+        assertSame(STATE, first.get("mine")); assertSame(occupied, first.get("rights"));
+        assertEquals(false, ((Map<?, ?>) first.get("opportunityPredicates")).get("rights"));
+        assertEquals(true, ((Map<?, ?>) first.get("opportunityPredicates")).get("lifetime"));
+        assertTrue(reviews.expire(STATE, occupied, NO_FIELDS, surveys, 1001));
+        assertSame(first, reviews.firstRevocations().get(OPPORTUNITY.product()), "later expiry must not rewrite the first revocation");
+        var json = FrontierV3ServerDiagnostic.jsonTree(first).getAsJsonObject();
+        assertEquals("mine:coal", json.getAsJsonObject("previousOpportunity").getAsJsonObject("proposal").getAsJsonObject("site").getAsJsonObject("id").get("value").getAsString());
+        assertTrue(json.getAsJsonArray("surveyReads").size() > 0);
+    }
     @Test void exactPendingProjectSurvivesRecoveryAndReadReconciliationRequiresItsActualResult() {
         var proposal = OPPORTUNITY.proposal().withDevelopment(OPPORTUNITY.processId());
         var offered = STATE.offer(Map.of(), proposal, 100).apply(STATE);

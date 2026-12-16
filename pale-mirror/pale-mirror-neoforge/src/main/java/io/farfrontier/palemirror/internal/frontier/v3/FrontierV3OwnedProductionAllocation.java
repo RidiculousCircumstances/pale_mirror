@@ -55,6 +55,7 @@ final class FrontierV3OwnedProductionAllocation {
         boolean sameRenewalInputs(Basis other) {
             return other != null && sourcePursuits.equals(other.sourcePursuits) && materialTransits.equals(other.materialTransits) && resources == other.resources && stockBorrows == other.stockBorrows && stockPending == other.stockPending
                     && field == other.field && forest == other.forest && mine == other.mine
+                    && mineralOpportunities.equals(other.mineralOpportunities) && catalog.equals(other.catalog)
                     && equipment.equals(other.equipment) && stations.equals(other.stations) && incoming.equals(other.incoming)
                     && availableStores.equals(other.availableStores) && permissions.equals(other.permissions)
                     && living.equals(other.living) && consumptions.equals(other.consumptions);
@@ -134,7 +135,7 @@ final class FrontierV3OwnedProductionAllocation {
     }
     // The owner advances this invocation's generation only after admitting its
     // own prefix; publication alone cannot supersede another economic choice.
-    private record Preparation(Snapshot snapshot, OwnedProductionDemand.Purpose purpose,
+    record Preparation(Snapshot snapshot, OwnedProductionDemand.Purpose purpose,
             ProductionPlanningContinuation continuation, CompletableFuture<Calculation> future,
             java.util.concurrent.atomic.AtomicReference<ProductionForecast.FoodCapacity> foodCapacity,
             java.util.concurrent.atomic.AtomicReference<Calculation> prefix, java.util.concurrent.atomic.AtomicLong choiceGeneration,
@@ -148,7 +149,7 @@ final class FrontierV3OwnedProductionAllocation {
         }
         void retire() { completion.clear(); future.cancel(false); prefix.set(null); foodCapacity.set(null); }
     }
-    private static final class Home {
+    static final class Home {
         final SubjectId id;
         final EnumMap<OwnedProductionDemand.Purpose, Preparation> preparations = new EnumMap<>(OwnedProductionDemand.Purpose.class);
         final EnumMap<OwnedProductionDemand.Purpose, Basis> incomplete = new EnumMap<>(OwnedProductionDemand.Purpose.class);
@@ -185,6 +186,12 @@ final class FrontierV3OwnedProductionAllocation {
         final Map<String, Long> basisChanges = new TreeMap<>();
         final java.util.concurrent.atomic.AtomicReference<FrontierV3OwnedManufacturing.Market> latestMarket = new java.util.concurrent.atomic.AtomicReference<>();
         Home(SubjectId id) { this.id = id; }
+        void rejected(Preparation preparation) {
+            preparation.retire();
+            preparations.remove(preparation.purpose(), preparation);
+            if (localRenewal == preparation) localRenewal = null;
+            if (preparation.localRenewal()) localRenewalBasis = null;
+        }
     }
     private final FrontierBootstrap bootstrap;
     private final FrontierV3SecurityOwners.Bindings bindings;
@@ -422,6 +429,11 @@ final class FrontierV3OwnedProductionAllocation {
         if (gate.equals("READY") && tick >= selected.orElseThrow().validUntil()) gate = "INTENT_EXPIRED";
         home.admissionGate = gate;
         if (!gate.equals("READY")) {
+            // This invocation is pure over its captured inputs. More solver
+            // slices cannot repair a rejected source declaration or expired
+            // intent. Release its slot before requesting a current calculation;
+            // late publications remain addressed to the retired preparation.
+            home.rejected(preparation);
             home.acceptedBasis = null; home.nextAudit = 0; home.rejections++;
             home.rejectionReasons.merge(gate, 1L, Math::addExact);
             home.outcome = "REVIEW_REQUIRED_" + gate;
@@ -622,6 +634,22 @@ final class FrontierV3OwnedProductionAllocation {
         var choice = home.choice; var programme = choice.programme();
         boolean current = programme.current(home.choiceGeneration, tick);
         String gate = choice.basis().continuationGate(snapshot.basis(), choice.advice().sourceUse());
+        if (gate.startsWith("SOURCE_DECLARATION_CHANGED/OPPORTUNITY/") && economy.productionSourceInvalidation.isEmpty()) {
+            var facts = new LinkedHashMap<String, Object>();
+            facts.put("tick", tick); facts.put("gate", gate); facts.put("generation", home.choiceGeneration);
+            facts.put("sourceUse", choice.advice().sourceUse());
+            facts.put("previousOpportunities", choice.basis().mineralOpportunities()); facts.put("currentOpportunities", snapshot.basis().mineralOpportunities());
+            facts.put("previousCatalog", choice.basis().catalog()); facts.put("currentCatalog", snapshot.basis().catalog());
+            facts.put("mine", input.mining());
+            var land = bindings.land().flatMap(value -> value.state());
+            facts.put("land", land); facts.put("fields", bindings.managedFields());
+            facts.put("opportunityPredicates", land.flatMap(value -> input.mining().map(mines -> choice.basis().mineralOpportunities().stream()
+                    .filter(opportunity -> choice.advice().sourceUse().opportunities().contains(opportunity.processId()))
+                    .map(opportunity -> Map.of("process", opportunity.processId(), "predicates", opportunity.currency(mines, value.rights(), bindings.managedFields().values(), tick))).toList())));
+            var extraction = bindings.extractions().get(home.id);
+            facts.put("reviewRevocations", extraction == null ? Map.of() : extraction.opportunities.firstRevocations());
+            economy.productionSourceInvalidation = Map.copyOf(facts);
+        }
         boolean physicalBasisCurrent = gate.equals("READY");
         if (physicalBasisCurrent) gate = choice.market().selectedGate(snapshot.market(), choice.advice().demand(), false);
         boolean withdraw = !gate.equals("READY") && snapshot.market().canWithdrawTradePreparation(choice.advice().demand());

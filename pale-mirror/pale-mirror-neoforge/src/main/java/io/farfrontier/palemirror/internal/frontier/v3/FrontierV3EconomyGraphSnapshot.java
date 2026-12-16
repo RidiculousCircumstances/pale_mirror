@@ -212,6 +212,9 @@ record FrontierV3EconomyGraphSnapshot(UUID incarnation, WorldId world, SubjectId
         var services = host.economy() == null ? List.<FrontierV3ResidentEconomy.Binding>of() : host.economy().bindings();
         var homeStations = owners.stations().values().stream().filter(value -> value.stock.owner.subject().equals(home))
                 .map(value -> value.owner).collect(java.util.stream.Collectors.toSet());
+        var preparation = new HashMap<String, Object>(economy == null ? Map.of() : economy.productionPreparation);
+        if (economy != null) preparation.put("firstProductionSourceInvalidation", economy.productionSourceInvalidation);
+        if (extraction != null) preparation.put("miningFirstRevocations", extraction.opportunities.firstRevocations());
         return new FrontierV3EconomyGraphSnapshot(host.incarnation(), host.worldId(), home, tick, host.bootstrap().ruleset(),
                 services.stream().filter(value -> value.owner().subject().equals(home) || homeStations.contains(value.owner())).toList(), publications,
                 stock, resource == null ? List.of() : resource.sources.values().stream().map(value -> value.container()).toList(),
@@ -220,7 +223,7 @@ record FrontierV3EconomyGraphSnapshot(UUID incarnation, WorldId world, SubjectId
                         courierPublication.flatMap(io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentLogistics.Projection::refusedStock),
                         courier == null ? List.of() : courier.preparations.get(), courier == null ? List.of() : courier.followingApproaches.get(),
                         courier == null ? Optional.empty() : courier.demandPreparation.get()),
-                economy == null ? Map.of() : economy.productionPreparation, stationContinuations, bodies, activity == null ? List.of() : activity.workerPreparations.get(),
+                preparation, stationContinuations, bodies, activity == null ? List.of() : activity.workerPreparations.get(),
                 economy == null ? EconomicExecution.EMPTY : new EconomicExecution(economy.executionPreparations.get(), economy.planDelivery.get()),
                 cultivation == null ? CultivationPreparations.EMPTY : new CultivationPreparations(cultivation.cellSelections.get(), cultivation.workerPreparation.get()), owners.sourcePursuits(home, tick), owners.materialTransits(home));
     }

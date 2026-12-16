@@ -71,6 +71,8 @@ final class FrontierV3EconomyGraph {
                 "executionFrontier", executionFrontier,
                 "commitmentFrontier", commitmentFrontier(executionFrontier),
                 "queuedServiceReadiness", List.copyOf(queuedServices.values()),
+                "miningFirstRevocations", FrontierV3ServerDiagnostic.jsonTree(snapshot.productionPreparation().getOrDefault("miningFirstRevocations", Map.of())),
+                "firstProductionSourceInvalidation", FrontierV3ServerDiagnostic.jsonTree(snapshot.productionPreparation().getOrDefault("firstProductionSourceInvalidation", Map.of())),
                 "limits", List.of("No route or native reachability checks", "Retained jobs do not prove forward progress",
                         "No historical success inferred; correlate execution with activity_trace", "Missing publications remain unknown",
                         "A supported wait is not proof of technical stagnation; frontier covers actual retained waits, not every admission gate",

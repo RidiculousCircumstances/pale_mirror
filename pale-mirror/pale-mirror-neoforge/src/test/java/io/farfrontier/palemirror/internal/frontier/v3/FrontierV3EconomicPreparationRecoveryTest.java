@@ -7,6 +7,39 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3EconomicPreparationRecoveryTest {
+    @Test void rejectedPrefixReleasesOnlyItsOwnSlotAndCannotWakeOrReplaceItsSuccessor() {
+        var home = new FrontierV3OwnedProductionAllocation.Home(new io.farfrontier.palemirror.frontier.v3.api.SubjectId("settlement:test"));
+        var wakes = new java.util.concurrent.atomic.AtomicInteger();
+        var old = preparation(1, true, wakes); var tail = preparation(2, false, wakes);
+        home.localRenewal = old;
+        home.preparations.put(OwnedProductionDemand.Purpose.DOMESTIC, tail);
+        home.rejected(old);
+        assertNull(home.localRenewal, "a refused prefix must not retain the renewal lane until its optional tail finishes");
+        assertSame(tail, home.preparations.get(OwnedProductionDemand.Purpose.DOMESTIC), "retiring renewal does not cancel a different search");
+        assertTrue(old.future().isCancelled()); assertFalse(old.completion().active());
+        assertFalse(old.future().complete(null)); assertEquals(0, wakes.get());
+        var successor = preparation(3, true, wakes); home.localRenewal = successor;
+        home.rejected(old);
+        assertSame(successor, home.localRenewal, "a late refusal is fenced by invocation identity");
+        home.rejected(tail);
+        assertFalse(home.preparations.containsKey(OwnedProductionDemand.Purpose.DOMESTIC));
+        assertFalse(successor.future().isDone());
+    }
+    private static FrontierV3OwnedProductionAllocation.Preparation preparation(long sequence, boolean local,
+            java.util.concurrent.atomic.AtomicInteger wakes) {
+        var owner = new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
+                io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.SETTLEMENT,
+                new io.farfrontier.palemirror.frontier.v3.api.SubjectId("settlement:test"));
+        var identity = new OwnerCalculationDependency("test:renewal", sequence, owner, Optional.empty());
+        var completion = new FrontierV3PreparationContinuation();
+        var result = new FrontierV3OwnedProductionAllocation.Preparation(null, OwnedProductionDemand.Purpose.DOMESTIC,
+                new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningContinuation(),
+                new FrontierV3CalculationFuture<>(identity), new java.util.concurrent.atomic.AtomicReference<>(),
+                new java.util.concurrent.atomic.AtomicReference<>(), new java.util.concurrent.atomic.AtomicLong(7), false, local,
+                local ? FrontierV3OwnedProductionAllocation.PreparationScope.LOCAL_RENEWAL : FrontierV3OwnedProductionAllocation.PreparationScope.DOMESTIC, completion);
+        completion.submitted(result.future(), "ECONOMIC", 10, wakes::incrementAndGet);
+        return result;
+    }
     private static FrontierV3OwnedProductionAllocation.Basis basis(Object resources, Object field) {
         var empty = Map.of();
         return new FrontierV3OwnedProductionAllocation.Basis(resources, empty, empty, field, empty, empty,

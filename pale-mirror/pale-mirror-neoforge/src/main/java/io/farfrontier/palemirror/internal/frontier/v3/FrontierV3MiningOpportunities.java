@@ -42,9 +42,38 @@ final class FrontierV3MiningOpportunities {
                 .collect(java.util.stream.Collectors.toUnmodifiableSet());
     }
     private volatile Map<String, Review> reviews = Map.of();
+    /** One first revocation per product in this runtime. Immutable inputs are
+     * retained only for a diagnostic export, never read by admission/planning. */
+    private volatile Map<String, Map<String, Object>> firstRevocations = Map.of();
+    Map<String, Map<String, Object>> firstRevocations() { return firstRevocations; }
+    private synchronized void observeRevocation(Review review, ExtractionOwnerState state, SiteUseState rights,
+            Map<SubjectId, ResourceFieldLayout> fields, Map<Region, SurveyedTerrain> surveys, long tick) {
+        if (review.opportunity().isEmpty()) return;
+        var opportunity = review.opportunity().orElseThrow();
+        if (firstRevocations.containsKey(opportunity.product())) return;
+        var facts = new LinkedHashMap<String, Object>();
+        facts.put("tick", tick); facts.put("previousOpportunity", opportunity);
+        facts.put("currentOpportunities", reviews.values().stream().filter(r -> r.current(state, rights, fields, surveys, tick))
+                .flatMap(r -> r.opportunity().stream()).toList());
+        facts.put("mine", state); facts.put("rights", rights); facts.put("fields", fields);
+        facts.put("reviewExpires", review.expires()); facts.put("reviewLifetimeCurrent", tick < review.expires());
+        facts.put("reason", "CURRENCY_CHANGED");
+        facts.put("opportunityPredicates", opportunity.currency(state, rights, fields.values(), tick));
+        facts.put("surveyReads", review.surveyReads().stream().map(read -> Map.of("region", read.region(),
+                "previous", Optional.ofNullable(read.value()), "current", Optional.ofNullable(surveys.get(read.region())),
+                "matches", read.current(surveys))).toList());
+        var copy = new HashMap<>(firstRevocations); copy.put(opportunity.product(), Map.copyOf(facts));
+        firstRevocations = Map.copyOf(copy);
+    }
+    private boolean current(Review review, ExtractionOwnerState state, SiteUseState rights,
+            Map<SubjectId, ResourceFieldLayout> fields, Map<Region, SurveyedTerrain> surveys, long tick) {
+        boolean current = review.current(state, rights, fields, surveys, tick);
+        if (!current) observeRevocation(review, state, rights, fields, surveys, tick);
+        return current;
+    }
     List<MiningSourceOpportunity> read(ExtractionOwnerState state, SiteUseState rights,
             Map<SubjectId, ResourceFieldLayout> fields, Map<Region, SurveyedTerrain> surveys, long tick) {
-        return reviews.values().stream().filter(r -> r.current(state, rights, fields, surveys, tick)).flatMap(r -> r.opportunity().stream())
+        return reviews.values().stream().filter(r -> current(r, state, rights, fields, surveys, tick)).flatMap(r -> r.opportunity().stream())
                 .sorted(Comparator.comparing(MiningSourceOpportunity::product)).toList();
     }
     Optional<String> next(FrontierRuleset rules, ExtractionOwnerState state, SiteUseState rights,
@@ -55,7 +84,7 @@ final class FrontierV3MiningOpportunities {
     }
     boolean expire(ExtractionOwnerState state, SiteUseState rights, Map<SubjectId, ResourceFieldLayout> fields, Map<Region, SurveyedTerrain> surveys, long tick) {
         var copy = new HashMap<>(reviews);
-        copy.values().removeIf(r -> !r.current(state, rights, fields, surveys, tick));
+        copy.values().removeIf(r -> !current(r, state, rights, fields, surveys, tick));
         if (copy.size() == reviews.size()) return false;
         reviews = Map.copyOf(copy); return true;
     }
@@ -71,7 +100,17 @@ final class FrontierV3MiningOpportunities {
         copy.put(product, new Review(negative, reads, expires, opportunity));
         reviews = Map.copyOf(copy);
     }
-    void discard(String product) {
+    void discard(String product, ExtractionOwnerState state, SiteUseState rights,
+            Map<SubjectId, ResourceFieldLayout> fields, Map<Region, SurveyedTerrain> surveys, long tick) {
+        var review = reviews.get(product);
+        if (review != null && !firstRevocations.containsKey(product)) {
+            observeRevocation(review, state, rights, fields, surveys, tick);
+            var facts = new HashMap<>(firstRevocations.getOrDefault(product, Map.of()));
+            if (!facts.isEmpty()) {
+                facts.put("reason", "ACCEPTED_PROSPECT_CHANGED");
+                var retained = new HashMap<>(firstRevocations); retained.put(product, Map.copyOf(facts)); firstRevocations = Map.copyOf(retained);
+            }
+        }
         var copy = new HashMap<>(reviews); copy.remove(product); reviews = Map.copyOf(copy);
     }
 }

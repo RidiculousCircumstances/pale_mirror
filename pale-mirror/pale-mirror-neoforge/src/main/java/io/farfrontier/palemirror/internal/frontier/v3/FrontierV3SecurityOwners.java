@@ -381,6 +381,7 @@ final class FrontierV3SecurityOwners {
     }
     static final class EconomyHandle {
         volatile Map<String, Object> productionPreparation = Map.of();
+        volatile Map<String, Object> productionSourceInvalidation = Map.of();
         volatile java.util.function.Supplier<List<FrontierV3OwnedProductionAllocation.PreparationState>> executionPreparations = List::of;
         volatile java.util.function.Supplier<Optional<FrontierV3ProductionPlanDelivery.Observation>> planDelivery = Optional::empty;
         volatile Map<String, Object> productionExecution = Map.of();

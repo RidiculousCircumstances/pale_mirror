@@ -25,13 +25,18 @@ public record MiningSourceOpportunity(String product, NativeMineralTarget target
         return "mining-opportunity:" + proposal.site().settlementId().value() + "/" + product + "/" + NativeMiningBlueprint.signature(opening);
     }
     public boolean current(ExtractionOwnerState state, SiteUseState rights, Collection<ResourceFieldLayout> fields, long tick) {
-        return tick < expires && state.hasDeclarations(declarations)
-                && proposal.site().settlementId().equals(state.owner().subject())
-                && (proposal.predecessor().isEmpty() || state.jobs().values().stream().flatMap(job -> job.work().stream())
-                        .noneMatch(work -> work.site().equals(proposal.site().id())))
-                && proposal.areas().entrySet().stream().allMatch(entry -> entry.getValue().equals(rights.areas().get(entry.getKey()))
-                        && rights.available(entry.getKey(), SiteUseState.Kind.EXTRACTION, state.owner().subject()))
-                && NativeMiningBlueprint.avoidsFields(opening.layout(), fields);
+        return currency(state, rights, fields, tick).values().stream().allMatch(Boolean::booleanValue);
+    }
+    /** Inputs and independent predicates are also used by the retained first
+     * revocation cut; diagnostics cannot invent a second validity policy. */
+    public Map<String, Boolean> currency(ExtractionOwnerState state, SiteUseState rights, Collection<ResourceFieldLayout> fields, long tick) {
+        return Map.of("lifetime", tick < expires, "declarations", state.hasDeclarations(declarations),
+                "settlement", proposal.site().settlementId().equals(state.owner().subject()),
+                "predecessorIdle", proposal.predecessor().isEmpty() || state.jobs().values().stream().flatMap(job -> job.work().stream())
+                        .noneMatch(work -> work.site().equals(proposal.site().id())),
+                "areas", proposal.areas().entrySet().stream().allMatch(entry -> entry.getValue().equals(rights.areas().get(entry.getKey()))),
+                "rights", proposal.areas().keySet().stream().allMatch(area -> rights.available(area, SiteUseState.Kind.EXTRACTION, state.owner().subject())),
+                "fields", NativeMiningBlueprint.avoidsFields(opening.layout(), fields));
     }
     public boolean selectedBy(List<PlannedProcess> accepted,
             ExtractionOwnerState state, SiteUseState rights, Collection<ResourceFieldLayout> fields, long tick) {

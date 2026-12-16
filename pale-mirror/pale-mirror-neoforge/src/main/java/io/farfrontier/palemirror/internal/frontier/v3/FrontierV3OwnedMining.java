@@ -19,16 +19,16 @@ import org.apache.pekko.actor.typed.javadsl.AskPattern;
 /** Economic finite-source admission; progress survives route preparation waits.
  * Surveyed material is a forecast, never inventory or a command to mine. */
 final class FrontierV3OwnedMining {
-    private record Input(FrontierWorldState geometry, ExtractionOwnerState mines, SiteUseState rights,
+    record Input(FrontierWorldState geometry, ExtractionOwnerState mines, SiteUseState rights,
             Map<SubjectId, ResourceFieldLayout> fields, FrontierV3OwnedManufacturing.Input manufacturing, OwnedProductionDemand.FuelProspect fuel, Optional<String> previewProduct) { }
-    private static final class Preparation {
+    static final class Preparation {
         final Input input;
         volatile FrontierWorldState latestGeometry;
         volatile ActivityTrace.Scope traceScope;
         OwnedMiningSourceSelection selection;
         List<String> requested = List.of();
         volatile boolean preview;
-        boolean reconsider;
+        boolean renewingOpportunity;
         volatile Optional<MiningSourceOpportunity> acceptedOpportunity = Optional.empty();
         Preparation(Input input) { this.input = input; latestGeometry = input.geometry(); }
         Optional<Optional<ExtractionOwnerState.Pending>> advance() {
@@ -39,9 +39,13 @@ final class FrontierV3OwnedMining {
                         .filter(value -> value.startsWith("mining-opportunity:")).collect(java.util.stream.Collectors.toSet());
                 var preferred = input.manufacturing().mineralOpportunities().stream().filter(value -> accepted.contains(value.processId())).findFirst();
                 acceptedOpportunity = preferred;
-                reconsider = !accepted.isEmpty() && preferred.isEmpty();
-                if (reconsider) return Optional.of(Optional.empty());
-                preview = preferred.isEmpty() && !uncovered(input) && input.previewProduct().isPresent();
+                renewingOpportunity = !accepted.isEmpty() && preferred.isEmpty();
+                // A revoked selection prohibits its admission, not discovery
+                // of a replacement. Otherwise the old canonical chain prevents
+                // the preview the next economic decision needs from ever existing.
+                preview = preferred.isEmpty() && input.previewProduct().isPresent()
+                        && (renewingOpportunity || !uncovered(input));
+                if (renewingOpportunity && !preview) return Optional.of(Optional.empty());
                 var missing = preview ? Map.of(input.previewProduct().orElseThrow(), Long.MAX_VALUE)
                         : plan.map(SettlementProductionPlan::shortfalls).orElse(Map.of());
                 selection = new OwnedMiningSourceSelection(new OwnedMiningSourceSelection.Input(input.geometry(), input.mines(), input.rights(), input.fields(),
@@ -110,7 +114,7 @@ final class FrontierV3OwnedMining {
             bindings.staffingReady(id); ready.run();
         }
         if (task != null && task.cursor.preview && (task.planning == null || task.planning.isDone()) && (!state.sourceDeclarations().equals(task.cursor.input.mines().sourceDeclarations())
-                || economyNeedsOpening(id, state, tick))) {
+                || !task.cursor.renewingOpportunity && economyNeedsOpening(id, state, tick))) {
             discard(id, task); nextReview.remove(id); return;
         }
         if (task != null && task.delivery == null && (task.planning == null || task.planning.isDone())
@@ -158,7 +162,7 @@ final class FrontierV3OwnedMining {
             }
             var selected = step.observation().result().orElseThrow();
             FrontierV3ResidentNavigation.releaseNative(task.key);
-            if (task.cursor.reconsider) {
+            if (task.cursor.renewingOpportunity && !task.cursor.preview) {
                 discard(id, task); nextReview.remove(id); bindings.staffingReady(id); ready.run(); return;
             }
             String invalid = !state.sourceDeclarations().equals(task.cursor.input.mines().sourceDeclarations()) ? "SOURCE_DECLARATIONS_CHANGED"
@@ -188,7 +192,8 @@ final class FrontierV3OwnedMining {
             if (selected.isEmpty()) {
                 var selection = task.cursor.selection;
                 if (selection.gate().equals("ACCEPTED_PROSPECT_CHANGED")) {
-                    task.cursor.input.manufacturing().mineralOpportunities().forEach(o -> home.opportunities.discard(o.product()));
+                    task.cursor.input.manufacturing().mineralOpportunities().forEach(o -> home.opportunities.discard(o.product(), state,
+                            land.state().orElseThrow().rights(), bindings.managedFields(), land.state().orElseThrow().surveys(), tick));
                     bindings.staffingReady(id); ready.run();
                 }
                 if (selection.gate().equals("PROSPECTS_EXHAUSTED") && !selection.wanted().isEmpty()) {
