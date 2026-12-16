@@ -2,6 +2,16 @@
 
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
+## Active task: repeated bread and meals
+
+User requests current7944/existingworld Mossbrook10/Ironmeadow8/Clearwater7: freshorder+supply+worker+confirmedbread+individualnutritionfromnewoutput+autonomoussecondcompletedbatch. No resources/workerassignment/harvest/trade/balance/JVM changes, no globalperfprogram, preserveWIP/no push. Fix/deliver onlydemonstratedchainbug. Finish scopedtable and stop, no nextprogram.
+
+Raw /home/rd/proj/pale-mirror-work/grain-bread-meals-20261216; report docs/analysis/grain-bread-meals-20261216/README.md. Contractbeforestart: endtick156000 OR35minREADY wall, noautoextension; earlydecisiveblocker/success/memory<2GiB/disk<64GiB/failure/TPS<8for120s withhostcapture. Currentcleanworldtick120632, WORK0..12000/FREE12000..24000. Two capped21loaf operations13440nominalWORK vs23368scheduledWORKbeforeend; checkfreshspeed/batches/ports. Nativepreflight<=120sREADY includedoverallbound. Ordinarybackground, no HOT/accelerationplanned.
+
+SavedobservatorySQLiteRO exact120632cut:10=150wheat29planks,8=63wheat62planks,7=4wheat45planks; noownedbreadrows. CW<6wheatminimumtwoone-loafoperations soresourceprereqnotestablished; Ironmeadow63canbeone21loafbatch, notguaranteetwo. No resourcesadded. Needfreshgraphs/order/grants,83actorbaselineincludingpendingmeal andallcustody; confirmedproduction/MEALstockdebits plusindividualnutritioneffects, notinventorydeltas. Existingobserver servicefar-frontier-economy.service PID335575 API8093/SQLite remainsuntouched. ActivityTrace singleScope; globalexistingMealProgress/observatory cancover3towns ifzero baseline/noimports andexactmealcorrelation; otherwise don'toverclaimwhichbatch. Solreviewedbound/provenance cautions.
+
+CodebaseMemorycurrent7944with7non-Javapartials. Runtimecontextfixedbuildindexunavailable(candidate_limit), usingexistingretainedraw/SQLite/source; no bootstrap/indexrebuildneeded. Server STOPPED beforetask; native798? prior538908gone. Snapshot/cleanmarkers/8MBexistinggraphexports preservedrawbeforeproducerrotation. Pre-runcheckpointwithtaskdocs,nextpreparefinitecollector/startsameworld. Lastsubstantiveupdate18:14UTC: resourcecheck/boundset, nearestfreshpreflight~2min afterlaunch; fullbound35minplusstop/report, earlierifblocker.
+
 ## Latest delivery completed
 
 User authorized labour-formulation/phase-cost work. Delivered source7944dc0f2425c4cd624149787083919bbcd77d47 clean/detached: CpSatProductionPlanning.refineLabour calls existing nonbinding hint(solver) only after FEASIBLE/OPTIMAL and a new labour cut. Same constraints/budgets/pool/JVM/witness fallback/admission; no change to balance/trade/resources/worker assignment. Report docs/analysis/labour-formulation-20261216/README.md. No push.
