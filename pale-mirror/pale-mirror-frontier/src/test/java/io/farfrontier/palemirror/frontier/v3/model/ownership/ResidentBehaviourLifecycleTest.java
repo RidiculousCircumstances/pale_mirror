@@ -158,24 +158,45 @@ class ResidentBehaviourLifecycleTest {
         var authority = authority(); var request = request(authority, BEHAVIOUR, ActorActivityKind.LEISURE, 1, ResidentAuthorityChange.Admission.VACANT);
         authority = complete(authority, request); var job = job(request, Purpose.LEISURE, Phase.SEATING); var body = live(); var state = state(job);
         var prepared = job.seat().orElseThrow().prepared(proof(body, job).actuation(), SeatUse.Action.ENTER, SeatUse.ExecutionMode.LOCAL);
-        state = review(state, person(authority, body, Optional.empty()), Optional.empty(), Optional.of(new ResidentSeatProgress(job.seat().orElseThrow(), prepared, Optional.of(proof(body, job)), false)), false, 1001);
+        state = review(state, person(authority, body, Optional.empty()), Optional.empty(), Optional.of(new ResidentSeatProgress(job.seat().orElseThrow(), prepared, Optional.of(proof(body, job)), ResidentSeatProgress.Pose.STANDING)), false, 1001);
         assertEquals(prepared, state.jobs().get(PERSON).seat().orElseThrow(), "preparation must be retained before the native effect");
         state = ResidentBehaviourCodec.snapshot(ResidentBehaviourCodec.snapshot(state)); body = inspect(body, authority, PLACE.contact());
-        state = review(state, person(authority, body, Optional.empty()), Optional.empty(), Optional.of(new ResidentSeatProgress(prepared, prepared.changed(SeatUse.Action.ENTER, true, 1002), Optional.of(proof(body, job)), true)), false, 1002);
+        state = review(state, person(authority, body, Optional.empty()), Optional.empty(), Optional.of(new ResidentSeatProgress(prepared, prepared.changed(SeatUse.Action.ENTER, true, 1002), Optional.of(proof(body, job)), ResidentSeatProgress.Pose.SEATED)), false, 1002);
         assertEquals(Phase.PAUSING, state.jobs().get(PERSON).phase());
         var meal = request(authority, HOUSE, ActorActivityKind.MEAL, 1, ResidentAuthorityChange.Admission.REPLACE); authority = authority.opened(meal);
         state = review(state, person(authority, body, Optional.empty()), Optional.empty(), Optional.empty(), true, 1003);
         assertEquals(Phase.EXITING, state.jobs().get(PERSON).phase()); assertFalse(authority.permitsActuation(request.successor()));
         job = state.jobs().get(PERSON); var seated = job.seat().orElseThrow(); var exit = seated.prepared(proof(body, job).actuation(), SeatUse.Action.EXIT, SeatUse.ExecutionMode.LOCAL);
         var wrong = new ActorHotObservation(new ActorActuationId(new ActorBodyId(PERSON, 2), job.admission().successor()), body.sequence());
-        assertFalse(new ResidentSeatProgress(seated, seated.prepared(wrong.actuation(), SeatUse.Action.EXIT, SeatUse.ExecutionMode.LOCAL), Optional.of(wrong), true).accepted(person(authority, body, Optional.empty()), job, 1004));
-        state = review(state, person(authority, body, Optional.empty()), Optional.empty(), Optional.of(new ResidentSeatProgress(seated, exit, Optional.of(proof(body, job)), true)), true, 1004);
+        assertFalse(new ResidentSeatProgress(seated, seated.prepared(wrong.actuation(), SeatUse.Action.EXIT, SeatUse.ExecutionMode.LOCAL), Optional.of(wrong), ResidentSeatProgress.Pose.SEATED).accepted(person(authority, body, Optional.empty()), job, 1004));
+        state = review(state, person(authority, body, Optional.empty()), Optional.empty(), Optional.of(new ResidentSeatProgress(seated, exit, Optional.of(proof(body, job)), ResidentSeatProgress.Pose.SEATED)), true, 1004);
         assertEquals(exit, state.jobs().get(PERSON).seat().orElseThrow());
         // Native dismount can choose a different adjacent supported exit.
         body = inspect(body, authority, SurfaceAnchor.at(1, 70, 1)); job = state.jobs().get(PERSON);
-        state = review(state, person(authority, body, Optional.empty()), Optional.empty(), Optional.of(new ResidentSeatProgress(exit, exit.changed(SeatUse.Action.EXIT, true, 1005), Optional.of(proof(body, job)), false)), true, 1005);
+        state = review(state, person(authority, body, Optional.empty()), Optional.empty(), Optional.of(new ResidentSeatProgress(exit, exit.changed(SeatUse.Action.EXIT, true, 1005), Optional.of(proof(body, job)), ResidentSeatProgress.Pose.STANDING)), true, 1005);
         assertEquals(Phase.CLEARING, state.jobs().get(PERSON).phase()); assertTrue(state.jobs().get(PERSON).seat().orElseThrow().pendingBody().isEmpty());
     }
+    @Test void recoveredEntryCanBeAbandonedByAnExactStandingObservationWithoutRemountingOrTrustingAForeignCarrier() {
+        var vacant = authority(); var request = request(vacant, BEHAVIOUR, ActorActivityKind.LEISURE, 1, ResidentAuthorityChange.Admission.VACANT);
+        var authority = complete(vacant, request); var job = job(request, Purpose.LEISURE, Phase.SEATING); var body = live();
+        var use = job.seat().orElseThrow(); var pending = use.prepared(proof(body, job).actuation(), SeatUse.Action.ENTER, SeatUse.ExecutionMode.LOCAL);
+        var prepared = job.seat(pending, Phase.SEATING, 1001);
+        var recovered = ResidentBehaviourCodec.snapshot(ResidentBehaviourCodec.snapshot(state(prepared)));
+        // The native body may already have left a historical ENTER, even at the same declared contact.
+        body = inspect(body, authority, PLACE.contact()); var person = person(authority, body, Optional.empty());
+        var next = pending.changed(SeatUse.Action.ENTER, false, 1002);
+        var observation = Optional.of(proof(body, job));
+        assertFalse(new ResidentSeatProgress(pending, next, observation, ResidentSeatProgress.Pose.UNKNOWN).accepted(person, prepared, 1002),
+                "another carrier or unresolved pose is not positive standing evidence");
+        var standing = new ResidentSeatProgress(pending, next, observation, ResidentSeatProgress.Pose.STANDING);
+        var after = review(recovered, person, Optional.empty(), Optional.of(standing), false, 1002);
+        assertEquals(Phase.RELEASING, after.jobs().get(PERSON).phase());
+        assertEquals(SeatUse.Phase.RESERVED, after.jobs().get(PERSON).seat().orElseThrow().phase());
+        assertTrue(after.jobs().get(PERSON).seat().orElseThrow().pendingBody().isEmpty());
+        assertEquals(body, person.body(), "retiring an obsolete intent does not restore its old native pose");
+        assertEquals(after, ResidentBehaviourCodec.snapshot(ResidentBehaviourCodec.snapshot(after)));
+    }
+
     @Test void savedSeatedBodyExitsLocallyOnceAndTheReservationSurvivesTheSplitBetweenOwners() {
         var authority = authority(); var request = request(authority, BEHAVIOUR, ActorActivityKind.LEISURE, 1, ResidentAuthorityChange.Admission.VACANT);
         authority = complete(authority, request); var job = job(request, Purpose.LEISURE, Phase.PAUSING);
@@ -188,7 +209,7 @@ class ResidentBehaviourLifecycleTest {
         body = change(body, new ActorBodyOwnerEvent.SeatExited(contact));
         assertEquals(SeatUse.Phase.SEATED, state.jobs().get(PERSON).seat().orElseThrow().phase(), "body receipt alone must not free the reservation");
         state = ResidentBehaviourCodec.snapshot(ResidentBehaviourCodec.snapshot(state));
-        state = review(state, person(authority, body, Optional.of(vacancy)), Optional.empty(), Optional.of(new ResidentSeatProgress(seated, seated.changed(SeatUse.Action.EXIT, true, 1001), Optional.empty(), false)), false, 1001);
+        state = review(state, person(authority, body, Optional.of(vacancy)), Optional.empty(), Optional.of(new ResidentSeatProgress(seated, seated.changed(SeatUse.Action.EXIT, true, 1001), Optional.empty(), ResidentSeatProgress.Pose.UNKNOWN)), false, 1001);
         assertEquals(Phase.RELEASING, state.jobs().get(PERSON).phase());
         var release = state.jobs().get(PERSON).release().orElseThrow(); authority = complete(authority, release);
         state = review(state, person(authority, body, Optional.of(vacancy)), Optional.empty(), Optional.empty(), false, 1002);

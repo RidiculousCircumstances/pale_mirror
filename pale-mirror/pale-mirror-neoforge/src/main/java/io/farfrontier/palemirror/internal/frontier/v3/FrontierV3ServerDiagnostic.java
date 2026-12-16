@@ -29,7 +29,11 @@ final class FrontierV3ServerDiagnostic {
         if (!FrontierV3ServerLifecycle.ownsPhysicalWorld(server) || host == null)
             return FrontierV3ServerDiagnostic.unavailableRuntime(view, id);
         var level = FrontierV3PhysicalWorld.require(server);
-        String head = base(level, view, id, host.worldId()) + ",\"worldInstance\":\"" + host.incarnation()
+        var registration = host.diagnosticRegistration();
+        if (registration.isEmpty())
+            return PREFIX + base(level, view, id, host.worldId()) + ",\"status\":\"NOT_READY\",\"phase\":\"" + host.phase()
+                    + "\",\"processInstance\":\"" + host.processInstance() + "\"}";
+        String head = base(level, view, id, host.worldId()) + ",\"worldInstance\":\"" + registration.orElseThrow().incarnation()
                 + "\",\"processInstance\":\"" + host.processInstance() + "\"";
         String result;
         if (!FrontierV3DiagnosticView.accepts(view, id)) result = head + ",\"status\":\"invalid_view\"}";

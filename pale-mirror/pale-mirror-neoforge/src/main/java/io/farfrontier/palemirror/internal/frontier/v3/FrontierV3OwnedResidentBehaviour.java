@@ -63,13 +63,14 @@ final class FrontierV3OwnedResidentBehaviour {
                 + "\",\"personalRoutine\":\"" + (job == null ? "NONE" : job.routine().map(Enum::name).orElse("NONE"))
                 + "\",\"personalSeat\":\"" + (job == null ? "NONE" : job.seat().map(value -> value.phase().name()).orElse("NONE")) + "\"";
     }
-    private record Delivery(long revision, boolean urgent, CompletableFuture<PersistentResidentBehaviour.Receipt> receipt) { }
+    private record Delivery(long revision, boolean urgent, Optional<ResidentSeatProgress> seat,
+            CompletableFuture<PersistentResidentBehaviour.Receipt> receipt) { }
     private final class Home {
         final FrontierV3SecurityOwners.BehaviourHandle owner;
         final FrontierV3DueQueue<SubjectId> due = new FrontierV3DueQueue<>(Comparator.naturalOrder());
         final Map<SubjectId, FrontierV3OwnedBehaviourPlanning> planning = new HashMap<>();
         final Map<SubjectId, FrontierV3OwnedActivityNavigation> navigation = new HashMap<>();
-        final Map<SubjectId, SeatAttempt> seatAttempts = new HashMap<>();
+        final Map<SubjectId, FrontierV3SeatAttempt> seatAttempts = new HashMap<>();
         final Map<SubjectId, Delivery> deliveries = new HashMap<>();
         ServerLevel nativeLevel;
         Home(FrontierV3SecurityOwners.BehaviourHandle owner) {
@@ -113,6 +114,10 @@ final class FrontierV3OwnedResidentBehaviour {
                 var delivery = entry.getValue();
                 if (!delivery.receipt().isDone()) return false;
                 var receipt = reviewReceipt(delivery.receipt());
+                delivery.seat().ifPresent(preparation -> receipt.flatMap(value -> FrontierV3SeatAttempt.accepted(
+                        preparation.expected(), preparation.next(), value.accepted(),
+                        Optional.ofNullable(value.state().jobs().get(entry.getKey())).flatMap(Job::seat)))
+                        .ifPresent(attempt -> seatAttempts.putIfAbsent(entry.getKey(), attempt)));
                 if (receipt.isEmpty()) io.farfrontier.palemirror.PaleMirrorMod.LOGGER.warn(
                         "PMV3_BEHAVIOUR_REVIEW_TIMEOUT owner={} actor={} revision={} result=UNKNOWN recapture=true", owner.owner, entry.getKey(), delivery.revision());
                 if (receipt.isEmpty() || !receipt.orElseThrow().accepted() && receipt.orElseThrow().state().revision() != delivery.revision())
@@ -224,7 +229,7 @@ final class FrontierV3OwnedResidentBehaviour {
             var input = new ResidentBehaviourReview.Input(person, offer, target, ordinaryNeed, settledSeat, sight, Set.of(), tick, saferRoute, escapeStep);
             var receipt = AskPattern.<PersistentResidentBehaviour.Command, PersistentResidentBehaviour.Receipt>ask(owner.actor,
                     reply -> new PersistentResidentBehaviour.Review(state, input, reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
-            deliveries.put(actor, new Delivery(state.revision(), urgent, receipt));
+            deliveries.put(actor, new Delivery(state.revision(), urgent, settledSeat, receipt));
             receipt.whenComplete((ignored, failure) -> continuationReady());
             schedule(actor, tick + (danger ? bootstrap.ruleset().evasion().reviewTicks() : rules.admissionInterval()));
         }
@@ -297,7 +302,6 @@ final class FrontierV3OwnedResidentBehaviour {
         return facts.body().filter(value -> value.phase() == FencedRecoveryPhase.RUNNING).flatMap(body -> facts.execution().map(execution ->
                 new ActorActuationId(new ActorBodyId(facts.actorId(), body.authorityEpoch()), execution))).filter(value -> FrontierV3ActorActuation.current(facts, value, actor));
     }
-    private record SeatAttempt(SeatUse prepared, FrontierV3NativeEffect.Outcome outcome) { }
     /** Cleanup is limited to this exact retained predecessor. It grants neither navigation nor a new activity. */
     private static Optional<ActorActuationId> seatBody(ActorActuationFacts facts, Mob actor, ResidentBehaviourReview.Person person, Job job) {
         if (!person.authority().current().equals(Optional.of(job.grant()))) return Optional.empty();
@@ -306,37 +310,50 @@ final class FrontierV3OwnedResidentBehaviour {
                 .filter(value -> FrontierV3ActorActuation.currentBody(facts, value.body(), actor));
     }
     private static Optional<ResidentSeatProgress> seat(ServerLevel level, FrontierWorldState geometry, Mob actor, ActorActuationFacts facts,
-            ResidentBehaviourReview.Person person, Job job, Map<SubjectId, SeatAttempt> attempts) {
+            ResidentBehaviourReview.Person person, Job job, Map<SubjectId, FrontierV3SeatAttempt> attempts) {
         var use = job.seat().orElseThrow(); var actuation = seatBody(facts, actor, person, job);
         var provider = FrontierV3SeatProvider.find(use.place().kind()).orElse(null); if (provider == null) return Optional.empty();
         var proof = actuation.filter(value -> FrontierV3SupportedBodyCapture.observe(level, actor)
                 .filter(person.body().body().location().body()::equals).isPresent()).map(value -> new ActorHotObservation(value, person.body().sequence()));
+        var pose = proof.isEmpty() ? ResidentSeatProgress.Pose.UNKNOWN : provider.seated(geometry, use, actor)
+                ? ResidentSeatProgress.Pose.SEATED : !actor.isPassenger() ? ResidentSeatProgress.Pose.STANDING : ResidentSeatProgress.Pose.UNKNOWN;
         if (use.pendingBody().isEmpty()) {
+            var acknowledged = attempts.get(job.actor());
+            if (acknowledged != null && acknowledged.awaitingPublication(use)) return Optional.empty();
             attempts.remove(job.actor());
             if (person.vacancy().isPresent() && person.body().lastAccepted().map(ActorBodyOwnerEvent::change)
                     .filter(value -> value instanceof ActorBodyOwnerEvent.SeatExited exited && exited.contact().seat().equals(use)).isPresent())
-                return Optional.of(new ResidentSeatProgress(use, use.changed(SeatUse.Action.EXIT, true, level.getGameTime()), Optional.empty(), false));
+                return Optional.of(new ResidentSeatProgress(use, use.changed(SeatUse.Action.EXIT, true, level.getGameTime()), Optional.empty(), ResidentSeatProgress.Pose.UNKNOWN));
             if (actuation.isEmpty() || proof.isEmpty()) return Optional.empty();
             var action = job.phase() == Phase.SEATING ? SeatUse.Action.ENTER : job.phase() == Phase.EXITING ? SeatUse.Action.EXIT : null;
             if (action == null || action == SeatUse.Action.ENTER && !person.authority().permitsActuation(use.execution())) return Optional.empty();
-            return Optional.of(new ResidentSeatProgress(use, use.prepared(actuation.orElseThrow(), action, SeatUse.ExecutionMode.LOCAL), proof, provider.seated(geometry, use, actor)));
+            return Optional.of(new ResidentSeatProgress(use, use.prepared(actuation.orElseThrow(), action, SeatUse.ExecutionMode.LOCAL), proof, pose));
         }
         var action = use.pendingAction().orElseThrow(); var surface = person.body().body().location().supportingSurface();
         boolean seated = actuation.isPresent() ? provider.seated(geometry, use, actor) : person.vacancy().isPresent() && surface.equals(use.place().contact());
-        boolean applied = action == SeatUse.Action.EXIT ? !seated && !surface.equals(use.place().contact()) : seated && surface.equals(use.place().contact());
+        boolean applied = action == SeatUse.Action.EXIT
+                ? pose == ResidentSeatProgress.Pose.STANDING || !seated && !surface.equals(use.place().contact())
+                : seated && surface.equals(use.place().contact());
         var attempted = attempts.get(job.actor());
-        if (applied || person.vacancy().isPresent() || attempted != null && attempted.prepared().equals(use)
-                && (attempted.outcome() == FrontierV3NativeEffect.Outcome.REFUSED_WITHOUT_EFFECT
-                    || proof.isPresent() && !actor.isPassenger() && !surface.equals(use.place().contact())))
-            return Optional.of(new ResidentSeatProgress(use, use.changed(action, applied, level.getGameTime()), proof, seated));
-        if (actuation.isEmpty() || !use.pendingBody().equals(actuation)) return Optional.empty();
-        if (attempted != null && attempted.prepared().equals(use)) return Optional.empty();
+        if (applied || person.vacancy().isPresent() || attempted != null && attempted.addresses(use) && attempted.outcome().isPresent()
+                && (attempted.outcome().filter(value -> value == FrontierV3NativeEffect.Outcome.REFUSED_WITHOUT_EFFECT).isPresent()
+                    || pose == ResidentSeatProgress.Pose.STANDING))
+            return Optional.of(new ResidentSeatProgress(use, use.changed(action, applied, level.getGameTime()), proof, pose));
+        if (actuation.isEmpty() || proof.isEmpty() || !use.pendingBody().equals(actuation)) return Optional.empty();
+        if (attempted == null || !attempted.addresses(use)) {
+            // A joint checkpoint can retain ENTER after mounting and subsequent displacement.
+            // Positive standing evidence abandons that intent; it never grants another ENTER.
+            if (pose == ResidentSeatProgress.Pose.STANDING && (action == SeatUse.Action.ENTER || !surface.equals(use.place().contact())))
+                return Optional.of(new ResidentSeatProgress(use, use.changed(action, false, level.getGameTime()), proof, pose));
+            return Optional.empty();
+        }
+        if (attempted.outcome().isPresent()) return Optional.empty();
         // An ENTER prepared just before another owner requested the body is cancelled without insertion.
-        if (action == SeatUse.Action.ENTER && !person.authority().permitsActuation(use.execution())) {
-            attempts.put(job.actor(), new SeatAttempt(use, FrontierV3NativeEffect.Outcome.REFUSED_WITHOUT_EFFECT)); return Optional.empty();
+        if (action == SeatUse.Action.ENTER && (job.phase() != Phase.SEATING || !person.authority().permitsActuation(use.execution()))) {
+            attempted.invoke(use, () -> FrontierV3NativeEffect.Outcome.REFUSED_WITHOUT_EFFECT); return Optional.empty();
         }
         provider.contact(level, geometry, use, actor, actuation.orElseThrow(), action).ifPresent(contact -> {
-            if (contact.ready().getAsBoolean()) attempts.put(job.actor(), new SeatAttempt(use, contact.change().get()));
+            if (contact.ready().getAsBoolean()) attempted.invoke(use, contact.change());
         });
         return Optional.empty();
     }

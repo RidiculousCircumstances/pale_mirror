@@ -59,6 +59,8 @@ public record SeatUse(ActorExecutionId execution, SeatPlace place, Phase phase, 
             throw new IllegalArgumentException("seat operation cannot replace its observed effect checkpoint");
         return new SeatUse(execution, place, phase, revision, changedAt, carrierEpoch, pendingBody, pendingAction, pendingMode, Optional.of(observation));
     }
+    /** Settle an observed pose or abandon an obsolete intent. A false result does
+     * not certify that an earlier native invocation never happened. */
     public SeatUse changed(Action action, boolean applied, long tick) {
         var next = applied ? (action == Action.EXIT ? Phase.RESERVED : Phase.SEATED) : phase;
         return new SeatUse(execution, place, next, Math.addExact(revision, 1), next == phase ? changedAt : tick,
