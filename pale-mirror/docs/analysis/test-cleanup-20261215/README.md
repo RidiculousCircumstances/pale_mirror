@@ -1,5 +1,14 @@
 # Pale Mirror test cleanup execution
 
+Current result: [final report,16December](final-report-20261216.md).
+The16December user scope supersedes the historical gameplay-expansion orders
+below: cleanup first; new mechanics paused; noncritical product gaps deferred.
+`methods.tsv` is the current source decision table. Per-method maps and the
+chronological `progress.tsv` preserve earlier evidence; their superseded rows
+are not competing current dispositions. Execution results are separate in
+`current-method-results.tsv`, `baseline-current-results.tsv` and the run manifest.
+
+
 Active assignment: complete T1–T10 plus full Reference/SourceGraybox retirement,
 authorized15December2026. This is an execution journal, not a new audit. Historical
 inputs remain immutable; audit-inputs.tsv pins their bytes, audit-summary.json records

@@ -1,0 +1,408 @@
+id	name	run_status	duration_ms	backlog_id	source_snapshot	proof
+N0001	F0.VC admits only four isolated workers and declared same-world batches	PASS	2.637683		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0002	F0.VC merge emits incomplete evidence for missing, failed, or foreign jobs	PASS	13.12297		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0003	F0.VC writes an incomplete aggregate when no worker artifact directory exists	PASS	18.16363		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0004	F0.VC merge cryptographically binds every retained primary lifecycle receipt and rejects loss or drift	PASS	26.028317		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0005	F0.VC merge rejects a rehashed same-worker primary receipt with assignment or source-matrix identity drift	PASS	38.705068		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0006	F0.VC preserves launcher member names and Gradle-cache topology in a private consumer view	PASS	0.484831		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0007	F0.VC remaps both listed members and producer-root launcher paths into a consumer view	PASS	0.524064		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0008	F0.VC waits for the client preparation signal bound to the initial immutable segment	PASS	0.240407		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0009	F0.VC retains action checkpoints outside diagnostic payloads for declared arrival evidence	PASS	0.913257		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0010	four-worker plan deterministically covers every generated semantic lane exactly once	PASS	26.082066		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0011	CI shard compiles and exclusively retains persistent-worker preflight before native lane allocation	PASS	9.976513		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0012	merge rejects missing, duplicate, foreign, and semantically incomplete worker evidence	PASS	39.354936		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0013	aggregate rejects altered portable evidence and requires cross-lane relations after JSON round-trip	PASS	44.692877		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0014	reusable CI worker admission rejects a malformed complete matrix before Gradle	PASS	1.034813		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0015	reusable CI worker environment parser fails closed before any build input is consumed	PASS	0.331907		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0016	CI merge rejects an incomplete or duplicate three-measurement series	PASS	26.883717		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0017	worker evidence extracts every terminal semantic class from a real declared lane vocabulary	PASS	6.03136		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0018	CI command parsers are closed to duplicate, unsafe, and incomplete inputs	PASS	3.457115		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0019	native CI runs three ordered four-worker samples with private ports and exact lifecycle identity	PASS	2.475321		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0020	each isolated native CI job bootstraps its private Gradle home before offline proof	PASS	9.002493		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0021	native launcher helpers never shadow the Node process environment while spawning	PASS	1.534011		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0022	crash controller can target only its exact nonce, owner, revision and epoch once	PASS	2.424727		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0023	crash controller rejects broad or malformed process targeting before execution	PASS	0.404101		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0024	crash controller admits each explicit semantic crash window and no synthetic timing window	PASS	1.046315		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0025	exact revision remains sufficient when a durable boundary has no authority epoch	PASS	0.234727		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0026	a completed protocol transition closes its watchdog without weakening the deadline	PASS	1.654114		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0027	an unclosed watchdog remains an attributable deadline failure	PASS	2.04472		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0028	awaitWithin closes the losing timeout after a successful protocol operation	PASS	0.350741		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0029	awaitWithin retains the named deadline when its protocol operation never arrives	PASS	0.323391		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0030	a serial native barrier removes its child-exit watcher once the barrier resolves	PASS	0.345692		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0031	a child exit aborts only the currently registered barrier	PASS	0.25277		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0032	a child-exit watch releases the listener when a lifecycle signal wins its race	PASS	0.392048		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0033	a bounded child-exit wait closes both timeout and listener on success or timeout	PASS	0.836125		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0034	an abort-backed terminal wait fails on its exact child exit and closes its listener	PASS	1.125702		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0035	development fixture images bind opaque world bytes to exact durable bootstrap inputs and clone distinct writable consumers	PASS	53.992702		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0036	fixture images fail closed on source mutation, metadata/schema drift, tampering, occupied target and forbidden evidence classes	PASS	11.050529		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0037	image creation rejects incomplete durable stop and does not publish a cacheable world	PASS	4.698944		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0038	one fixture label may retain historical images, but selection admits only the one exact full metadata identity	PASS	10.658971		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0039	fixture consumer runtime writes only server process configuration and never edits the allocated world	PASS	18.757052		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0040	resource arrays compare JSON contents, not allocation identity	PASS	5.649941		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0041	nested objects remain partial; arrays cannot impersonate objects	PASS	0.413699		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0042	content-addressed evidence cache reuses only exact complete success identity	PASS	19.65988		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0043	content fingerprint includes current bytes and a missing tracked input representation	PASS	26.86361		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0044	cache key and entry fail closed on omitted fields, corrupt content and failed status	PASS	7.818181		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0045	F0.1 merge accepts only exact worker bundles and retains incomplete diagnostics	PASS	478.597762		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0046	F0.1 merge rejects a missing, duplicate, foreign or non-advancing cross-worker arrival relation	PASS	717.798266		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0047	F0.1 merge rejects recurrence of any source, contract, build or JAR identity drift	PASS	330.466181		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0048	F0.1 workflow reserves a disjoint server/RCON pair and Gradle home per native worker	PASS	1.326576		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0049	F0.1 worker aggregate retains a declared missing or failed variant	PASS	51.805477		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0050	F0.2B semantic aggregate requires four immutable native Minecraft lanes	PASS	17.036054		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0051	F0.2B primary receipts bind the retained runtime and complete normal-world scenario facts	PASS	3.317887		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0052	F0.2B primary receipts retain both sides of a graceful restart	PASS	7.825806		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0053	F0.2B conflict recovery uses only the declared same-world persistent-client path	PASS	1.686324		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0054	F0.2B recovery validation derives the initial inputs from its retained ordinary chest observations	PASS	0.850682		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0055	F0.2B reserves adjacent RCON ports outside every other worker game socket	PASS	0.219028		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0056	F0.2B consumers use a private checkout and prepare only a disposable world from immutable runtime bytes	FAIL	3.098859	DP-008	553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0057	F0.2B action-defined producer artifact extracts its runtime manifest and full immutable closure into a fresh worker	PASS	100.597342		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0058	F0.2B producer establishes isolated Gradle state and preserves a clean prepared identity	PASS	5.936173		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0059	F0.2B hive lane asserts the actual grown relay projection	PASS	8.312128		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0060	F0.2B normal-history assertions bind their exact ordinary inspection action	PASS	9.01742		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0061	F0.2B zero-player history rejects missing demand-zero, wrong-family and reordered natural-streaming facts	PASS	5.680378		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0062	F0.2B no-demand carriers are named ordinary visits, never fixture or force-load commands	PASS	13.640272		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0063	F0.2B zero-player evidence does not turn retained replica history into a fixed birth endpoint	PASS	4.655704		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0064	F0.2B zero-player lane keeps live custody observer-free while its released COLD birth permit catches up only after return	PASS	1.967256		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0065	F0.2B graceful product recovery retains one exact observer-free production admission before restart	PASS	5.999922		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0066	F0.2B recovery causal oracle fails closed for missing, completed, stale, reordered, replaced and duplicate facts	PASS	1.658041		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0067	F0.2B recovery post-child consumer requires the local durable-save, same-world and first-read chain	PASS	4.315761		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0068	F0.2B direct recovery carrier cannot report the retained raw escape as semantic green	PASS	9.028941		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0069	F0.2B recovery semantic milestones remain stable when an unrelated evidence action is inserted	PASS	4.399988		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0070	F0.2B foreign-container lane observes the ordinary break before placing foreign evidence	PASS	7.844881		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0071	F0.2B semantic aggregate fails closed for missing, stale, duplicate and non-native evidence	PASS	16.52807		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0072	F0.2B dispatcher-to-isolated-child transport admits an exact required observer contract before server work	FAIL	282.394124	DP-008	553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0073	F0.2B production post-child consumer accepts exactly one valid return and rejects every invalid returned requirement	FAIL	280.699184	DP-008	553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0074	F0.2B required observer transport mutations fail before a server command can start	FAIL	124.545343	DP-008	553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0075	required observer result validation rejects null, missing, and unavailable slots without explicit receipts	PASS	1.684391		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0076	F0.2B primary validation rejects a required diagnostic with null or incomplete retained observation	PASS	0.989068		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0077	F0.2C carrier consumes three assertion-bound records from the persistent final manifest, ignoring raw polling duplicates	PASS	3.085746		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0078	F0.2C identity preflight binds production declaration bytes, distinct run roles, lifecycle and final-manifest digest	PASS	10.586296		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0079	F0.2C ordinary wrapper input and supervisor recovery metadata retain the precommitted attempt as component contracts	PASS	1.154025		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0080	F0.2C wrapper strips the ambient F0.2B admission-only early-exit control	PASS	0.523643		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0081	F0.2C parser and receipt consumer construct from an already completed manifest without claiming execution	PASS	1.58726		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0082	F0.2C identity preflight rejects each production-shaped one-defect mutation	PASS	16.41055		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0083	isolated supervisor accepts only its narrow canonical outer-attempt input	PASS	0.284158		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0084	HOT declaration begins before manufacture and names three exact persistent receipt slots	PASS	1.971184		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0085	HOT declaration binds the seeded lease receipt rather than a stale foreign strike identity	PASS	0.279379		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0086	HOT declaration rejects the former client-local settle ingress before a carrier can run it	PASS	0.64007		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0087	HOT consumer reads exactly one declaration-bound pre-restart, recovery, and release record from the final manifest	PASS	9.721058		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0088	HOT carrier binds every declaration action checkpoint across its graceful restart	PASS	2.255332		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0089	HOT carrier consumes native raw ingress diagnostics rather than requiring assertion wrappers	PASS	1.150548		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0090	HOT release accepts ordinary post-handoff COLD progression without misclassifying it as a replay	PASS	1.984779		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0091	HOT client ingress retains final position diagnostically without requiring an exact travel coordinate	PASS	1.621223		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0092	HOT production-shaped preflight binds declaration bytes, persistent runner, build, lifecycle, and final-manifest digest	PASS	4.866956		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0093	HOT consumer rejects observed receipt mutation, replay, old record, lifecycle misassociation, and duplicate declaration-bound slots	PASS	41.674136		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0094	F0.3 receipt binds one real partial player portion across a graceful save/restart	PASS	2.268817		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0095	persistent player recovery retains both sides in one action-correlated manifest	PASS	0.356312		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0096	F0.3 receipt rejects duplicate quantity, absent HOT binding, stale recovery, or non-durable stop	PASS	1.197596		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0097	F0.3 abrupt receipt requires the real physical-before-canonical boundary and one recovered zero-sum portion	PASS	0.402258		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0098	F0.3 observer-free receipt proves release/restart clears only HOT binding without a COLD spend	PASS	1.66263		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0099	persistent observer-free recovery reads post-restart action correlations from its one client manifest	PASS	2.688527		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0100	F0.4 declaration binds the return endpoint rather than a synthetic scene	PASS	10.647149		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0101	F0.4 return carrier retains canonical survivor positions over its exact graceful restart	PASS	17.447488		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0102	F0.4 persistent identity rejects a replayed client action before consuming survivor facts	PASS	1.616936		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0103	F0.4 native preflight binds exact declaration, persistent manifest, and nonempty JFR receipt	PASS	1.319573		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0104	F0.4 native invocation gives the scenario one dedicated evidence process directory	PASS	1.149457		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0105	F0.4 return carrier permits only recorded physical return progress and rejects an unstamped reset	PASS	0.52726		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0106	F0.5 hard-crash carrier binds every semantic window and both player-save arrival orders	PASS	9.596837		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0107	retained resource evidence admits only the three still-admitted resource-site boundaries	PASS	0.594525		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0108	F0.5 hard-crash carrier rejects a substituted window, stale player save, or mixed package	PASS	0.9685		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0109	native launcher accepts only its checkout or exact task-private sibling as a process namespace	PASS	4.78888		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0110	canonical-first player order retains ordinary demand until its post-WAL observation boundary	PASS	3.858191		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0111	F0.6 declaration admits the production first-visibility vocabulary and bounds ordinary intervention continuity	PASS	6.377794		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0112	F0.6 carrier requires natural static readiness before visible/dynamic work and retains intervention through restart/return	PASS	0.773838		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0113	F0.6 carrier reads assertion-bound facts once when a native manifest also retains raw diagnostic context	PASS	0.529154		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0114	F0.6 carrier rejects an unobserved static chunk, client-only arrival, and replayed conflict	PASS	1.112587		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0115	F0.6 preflight binds the exact declaration bytes, manifest digest, and private process root	PASS	7.35995		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0116	F0.6 obstruction declaration reaches a typed conflict after active natural harvest	PASS	6.018636		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0117	F0.6 obstruction carrier rejects a silent HARVESTING stall or a missing active owner	PASS	5.059433		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0118	F0.6 declaration binds ordinary farmer demand to the first retained crop, not a manufactured result	PASS	6.802614		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0119	native ordinary-ingress responsiveness assertion is explicit and fail-closed	PASS	0.39788		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0120	F0.6 carrier requires physical first-crop progress and preserves exact farmer/job custody over departure and return	PASS	1.623888		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0121	F0.6 carrier rejects a silent harvest phase, synthetic crop receipt, reset return, and duplicate receipt	PASS	5.701316		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0122	F0.6 native preflight binds the exact harvest declaration and private process custody	PASS	16.398148		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0123	F0.6 scale declaration retains five correlated HOT boundaries across the JFR interval	PASS	3.74434		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0124	F0.6 scale carrier rejects lost HOT custody and monotonic retained-state growth	PASS	1.639096		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0125	F0.6R3 COLD production carrier binds an active retained worker cursor to ordinary first placement	PASS	65.162192		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0126	F0.6R3 COLD production carrier rejects a first placement at a stale route origin	PASS	2.145728		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0127	COLD terminal carrier requires both ordinary ingress and restart re-entry receipts	PASS	0.809314		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0128	COLD terminal carrier retains accelerated scheduler-debt telemetry while requiring a bounded completed control receipt	PASS	0.480793		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0129	COLD terminal carrier retains the measured 24k execution window without relaxing its five-minute ceiling	PASS	13.230691		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0130	COLD terminal carrier binds the field arrival oracle at the declared visit action	PASS	9.699007		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0131	COLD terminal carrier compares the terminal topology revision without JavaScript number rounding	PASS	0.659646		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0132	F0.6R3 complete first-ingress carrier binds every local first position to a pre-visit canonical resident	PASS	25.723019		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0133	F0.6R3 relative rejection carrier rejects a cleared queue without the stable terminal receipt	PASS	2.51284		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0134	F0.6R3 relative rejection carrier rejects a later projection that only follows a quarantined runtime	PASS	0.327498		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0135	F0.6R3 first-visibility carrier derives the current worker from the COLD terminal receipt	PASS	18.628093		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0136	F0.6R3 first-visibility carrier rejects a field held by starving visible farmers	PASS	1.596848		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0137	F0.6R3 HOT release carrier rejects the r65 RUNNING receipt terminal quarantine path	PASS	8.930909		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0138	F0.6R3 live-integrity carrier rejects a declaration that omits the ordinary-ingress responsiveness boundary	PASS	24.133706		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0139	F0.6R3 live-integrity carrier rejects a receipt-only field even when its manifest action list is otherwise exact	PASS	10.908956		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0140	F0.6R3 live-integrity carrier requires a natural post-restart return before inspecting the field	PASS	6.641413		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0141	F0.6R3 live-integrity carrier rejects a crop-only endpoint in place of the complete facility probe	PASS	5.756319		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0142	F0.6R3 live-integrity carrier rejects a static receipt in place of either visible local package member	PASS	2.026377		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0143	F0.6R3 recovered-duty carrier binds a COLD terminal to the original farmer without crop replay	PASS	17.070317		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0144	F0.6R3 recovered-duty carrier selects the action terminal after bounded diagnostic polling	PASS	1.574276		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0145	F0.6R3 recovered-duty carrier rejects a stale crop-63/HOT-final substitution	PASS	2.772283		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0146	F0.6R3 recovered-duty carrier rejects a terminal owned by a replacement farmer	PASS	1.20515		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0147	F0.6R3 recovered-duty carrier rejects a missing retained terminal trace or replayable predecessor intent	PASS	1.259471		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0148	F0.6R3 recovered-duty carrier rejects a restart identity change or stalled natural ingress	PASS	1.219446		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0149	checked-in F0.V contract composes every required HOT/COLD/restart variant without a family branch	PASS	19.259126		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0150	contract validation fails closed when a reviewer removes a causal variant or restart split	PASS	2.622935		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0151	the generic matrix accepts a different existing process vocabulary without a concrete-family whitelist	PASS	1.843837		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0152	a terminal assertion binds after each composed HOT/COLD lane rather than the common action prefix	PASS	1.381758		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0153	persistent restart correlates reconnect to the prepared Minecraft client, never its Node wrapper	PASS	4.567088		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0154	persistent restart client consumes the lane-owned runtime endpoint	PASS	1.186756		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0155	crash before-halves reserve the terminal lifecycle barrier for recovered evidence	PASS	1.635089		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0156	matrix materializes declared lanes and compares every required differential semantic class	PASS	23.191695		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0157	checked-in neutral differential rejects an intent lifecycle mismatch despite equal former fields	PASS	12.987188		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0158	selected differential evidence is explicitly pending while a complete local pair still compares	PASS	3.915708		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0159	cold alignment carries the HOT terminal absolute instant to a server-authoritative target action	PASS	5.048363		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0160	actual runner call site replaces the former single-half dereference with declared pending evidence	PASS	8.078405		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0161	arrival comparator requires one ordered non-overlapping retained early-to-later relation	PASS	3.019522		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0162	declared differential tolerance accepts its bound and rejects a larger deviation	PASS	2.23811		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0163	terminal evidence is derived from the generated ordinary diagnostic assertion	PASS	2.874684		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0164	never-loaded evidence requires a lease-free before/after COLD cursor advance with one coherent body	PASS	1.921572		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0165	arrival evidence rejects a missing or non-integral retained process checkpoint	PASS	2.331433		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0166	F0.VB merge accepts one complete comparable four-worker qualification	PASS	9.088351		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0167	F0.VB merge fails closed for missing, duplicate, stale, foreign and incomparable evidence	PASS	0.938875		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0168	F0.VB evidence rejects malformed timestamps and cross-worker namespace assignment	PASS	0.443645		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0169	same-host capacity admission requires four CPU slots and bounded memory and disk	PASS	0.378244		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0170	F0.VB merge retains a visible incomplete aggregate when worker artifacts are missing	PASS	77.820409		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0171	F0.VB artifact bundles retain worker identity and fail closed on invalid layouts	PASS	547.607365		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0172	F0.VC consumer views are private reflink-or-copy files: a consumer mutation cannot reach the store or a sibling	PASS	97.175523		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0173	F0.VC rejects a prepared runtime when selected source identity is invalidated before launch	PASS	3635.986745		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0174	F0.VC production preparation collects the declared task-private Gradle root and rejects unsafe roots or external launch members	PASS	209.931323		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0175	failure bundle retains bounded causal evidence and names the preserved world	PASS	62.618705		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0176	graceful cleanup failure still emits forensics after exact child and port cleanup	PASS	117.846392		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0177	isolated graceful-stop forensics capture the exact live JVM stack before cleanup	PASS	7.498247		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0178	graceful save gate serializes independent durable stops and releases after failure	PASS	167.863104		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0179	independent native matrix requires three distinct worlds and ordinary non-reused client sessions	PASS	1.851491		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0180	independent native matrix rejects a persistent graceful client, a reused world and build drift	PASS	2.332716		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0181	independent baseline invokes the isolated runner with its concrete scenario and manifest paths	PASS	3.013722		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0182	versioned lifecycle barriers preserve an exact identity and a monotonic normal restart flow	PASS	137.316339		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0183	a clean crash-pilot exit is admissible only after its exact segment completion	PASS	0.444316		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0184	a fresh generated scenario parent is created without weakening exact session collision rejection	PASS	1.963029		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0185	lifecycle permits server readiness before the prepared persistent client without weakening later order	PASS	4.107455		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0186	typed abrupt lifecycle is repeatable without inventing normal disconnect or durable save	PASS	54.363512		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0187	a completed ordinary segment may arm only its server-owned release crash sequence	PASS	54.711848		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0188	independent supervisor processes serialize complete lifecycle publications before assigning sequence IDs	PASS	14.949195		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0189	lifecycle permits one completion per restart segment but rejects duplicate one-shot barriers	PASS	88.776672		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0190	a replacement client has its own exact recovery segment while a same-segment duplicate still fails closed	PASS	91.103617		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0191	final matrix terminal assertion follows its supervisor-directed normal disconnect	PASS	12.191369		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0192	persistent matrix admits distinct lifecycle cycles but rejects a repeated exact acknowledgement	PASS	46.699016		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0193	lifecycle barriers fail closed on foreign, stale, duplicate and out-of-order acknowledgements	PASS	3.738028		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0194	lifecycle barrier waits time out as an attributable missing acknowledgement	PASS	27.128241		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0195	a child-exit cancellation releases an outstanding lifecycle watcher immediately	PASS	4.466501		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0196	pilot signals bind exact immutable lifecycle identity and reject stale or malformed evidence	PASS	11.518899		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0197	expected-loss Java signal envelopes retain the exact lifecycle identity	PASS	2.603559		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0198	expected-loss cleanup accepts only the direct client JVM from its exact prepared segment	PASS	4.215485		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0199	console acknowledgement cannot corrupt or impersonate an exact diagnostic	PASS	6.020751		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0200	auth body is not authentication; fragmented command chunks require exact end fence	PASS	88.956326		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0201	foreign reply kind and premature fence fail instead of accepting partial evidence	PASS	26.849072		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0202	disconnect is not evidence of completed query or durable save	PASS	7.811759		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0203	stop handoff never queues a fence behind the terminated server task loop	PASS	4.910757		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0204	an unbound runtime/prepared build cannot select a live server	PASS	1.015117		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0205	a combat setup must declare current duty/clinical expectations and finite duration	PASS	1.403338		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0206	fixture rebinding changes the exact actor and preserves a different witness and embedded text	PASS	0.353346		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0207	open-fixture reply binding does not enable a combat controller or replace peer identities	PASS	0.311489		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0208	ranged progress binds one exact actor and rejects mixed or vacuous progress contracts	PASS	0.402218		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0209	semantic binding rejects an unconnected declaration and evidence-time rebinding	PASS	0.59711		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0210	recovery binds its retained subject without inventing a controller or an emission obligation	PASS	0.798254		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0211	monorepo workflows keep Pale Mirror commands and artifact paths under pale-mirror	PASS	12.532353		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0212	core CI provisions its complete isolated Node and Python test footprint before Gradle	PASS	7.806119		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0213	monorepo content inventory stays rooted in Pale Mirror rather than pack inputs	PASS	298.591869		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0214	prepared native launch resolves DevLaunch as an explicit isolated Gradle input	PASS	1.133086		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0215	provider-native workflows use the repository-owned private Xvfb launcher	PASS	1.170506		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0216	all curated bunkhouses use the supported property-free rice bag provision without decoded collateral drift	PASS	540.411791		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0217	the actual native client output wait rejects NeoForge early-display termination immediately	PASS	13.181329		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0218	a timed-out native scenario fences its exact client and recovers the user XWayland authority	PASS	2.587719		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0219	the GLFW admission probe can isolate a visible client window without starting a server	PASS	2.326754		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0220	unrelated output cannot terminate the native consumer	PASS	0.744584		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0221	ready policy attacks exact received target; native walls and cooldown can veto it	PASS	279.476301		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0222	a target replacement, dimension change, stale tick or invalid pose retires the decision	PASS	9.536825		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0223	upstream follow goal requests ordinary forward input after native knockback	PASS	5.341739		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0224	only an explicitly expired observation on the same live session permits a fresh decision	PASS	2.159253		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0225	the actual carrier never invokes client work before the exact server arm acknowledgement	PASS	15.149477		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0226	missing, stale, foreign, and malformed arm acknowledgements fail before client work	PASS	48.641596		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0227	a receipt created in the former read-watch gap is consumed without a second filesystem event	PASS	7.072085		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0228	admitted command outcome enters the actual durable phase exactly once	PASS	34.473964		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0229	rejected command outcome never enters durable-save waiting	PASS	24.262245		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0230	a distinct replay gets its own rejected attempt receipt and cannot enter durable work twice	PASS	24.062253		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0231	missing, stale, foreign, and malformed terminal outcomes fail before durable work	PASS	89.272143		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0232	malformed arm cannot reach authenticated command transport	PASS	9.410922		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0233	the natural-demand transport remains excluded from RC-6 but is available only to declared F0.3 recovery	PASS	6.20394		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0234	F0.3 terminal pilot dispatch retains the demand-loss function instead of shadowing it with its policy flag	PASS	4.527906		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0235	only declared F0.3 recovery can retain a post-release vanilla holder	PASS	14.835394		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0236	failed graceful cleanup retains exact-child authority after a closed game port	PASS	1.309033		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0237	owned detached cleanup terminates the wrapper and its native descendant	PASS	32.303671		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0238	death and property pickup bind one ready guard without imposing a reply attack or moving the roster witness	PASS	14.191597		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0239	the pack pilot binds one materialized pack source and records the loader inventory before accepting a scenario	PASS	16.031938		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0240	expected crash arm is immutable and proof needs every independent causal observation	PASS	9.008684		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0241	verified crash release binds one exact successor and cannot re-arm it	PASS	12.599327		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0242	persistent matrix binds immutable segments to one lifecycle identity and append-only resume tokens	PASS	38.979899		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0243	persistent matrix fails closed on foreign plans, insufficient independent worlds and stale terminal results	PASS	17.613747		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0244	persistent matrix atomically commits one complete terminal record without exposing its partial staging file	PASS	23.552465		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0245	persistent matrix takes terminality only from its validated immutable plan	PASS	0.481605		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0246	crash publication binds its active ready server and release before resume	PASS	50.706965		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0247	persistent matrix releases only its validated final segment after supervisor verification	PASS	43.997294		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0248	persistent matrix requires one exact client through every declared server lifecycle	PASS	8.513644		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0249	a declared compatible case retains one exact server only through its reset fence	PASS	2.746034		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0250	final evidence binds all five plan-declared crash receipts including sequential crashes	PASS	24.733771		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0251	actual CI assignments compile deterministically without weakening the three-world benchmark	PASS	62.525191		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0252	the declared early-arrival continuation is the sole same-world compatible case	PASS	9.694859		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0253	assigned runtime plan is compiler-anchored and retains inverse restart offsets	PASS	18.37928		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0254	every real worker assigned plan carries derived crash lane identity and admits before execution	PASS	28.690344		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0255	runtime assignment retains and recomputes distinct original compiled and runtime identities	PASS	16.849487		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0256	abrupt release departure follows the durable hot-checkpoint barrier	PASS	1.601937		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0257	compiler preserves exact restart rebasing and crash closure modes	PASS	14.622397		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0258	compiler rebases nonempty split assertions and frames on both graceful and abrupt recovery halves	PASS	12.169779		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0259	validator reconstructs from the immutable source plan and rejects malformed admissions	PASS	38.917392		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0260	compiler rejects malformed crash declarations before it can classify a completion mode	PASS	9.396244		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0261	compiler admits a one-world shard but fails closed beyond its 32-segment capacity	PASS	18.871095		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0262	player-save snapshot reads only the exact vanilla Inventory item count	PASS	3.566989		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0263	player-save snapshot recognizes the current lowercase integer stack count	PASS	0.491413		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0264	player-save snapshot rejects malformed Inventory type and truncated NBT	PASS	3.698394		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0265	prepared build fingerprints both native classpaths and fails closed on drift	PASS	543.591741		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0266	the disposable semantic client disables only NeoForge early splash before its ordinary graphics launch	PASS	21.648196		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0267	private Xvfb admits the real caller command only after a same-namespace GLX context	PASS	743.951554		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0268	private Xvfb rejects a live but graphics-inadequate display before the caller command	PASS	280.087366		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0269	private Xvfb retains bounded diagnostics when the admitted caller command fails	PASS	287.073341		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0270	midwork restart samples each asserted subject at its own action before disconnect	PASS	18.097877		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0271	a fault target cannot abbreviate a database identity or overwrite evidence outside build	PASS	1.660866		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0272	a real process without the declared native nonce is refused before any database or kill operation	PASS	47.994213		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0273	RCON stop hands off the normal command without mistaking it for durable shutdown evidence	PASS	15.321858		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0274	RCON rejects a remote close before the authenticated stop handoff	PASS	6.862295		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0275	RCON save flush waits for vanilla success and rejects vanilla failure	PASS	18.012609		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0276	a different guard cannot discharge the exact actors reply obligation	PASS	2.365296		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0277	two hits and endpoint movement do not hide a sustained stationary interval	PASS	0.42512		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0278	missing rows or an interrupted recorder cannot establish progress	PASS	3.746333		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0279	an independently moving exact subject with its own replies has positive evidence	PASS	0.412647		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0280	a later owned movement and one emission count; old patrol drift and knockback do not	PASS	1.707885		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0281	another body incarnation or an already emitted shot cannot satisfy this response	PASS	0.363084		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0282	lost evidence and an attack on a different actor are rejected	PASS	0.547628		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0283	independent owners use their declared world clock rather than an unrelated legacy simulation clock	PASS	1.809964		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0284	short admitted legs contribute travel without counting the jump between generations	PASS	0.504899		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0285	assigned runner admission retains every immutable segment for one CLI-owned client lifecycle	PASS	2.449112		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0286	crash prefix requires only reached pre-half assertions and never promotes unreached evidence	PASS	0.503135		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0287	CLI-consumed orchestration keeps one client through two injected crash releases	PASS	1.502042		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0288	CLI orchestration reuses an actual declared same-world continuation only after its reset fence	PASS	1.123429		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0289	CLI admission reconstructs all four real compiler assignments before orchestration	PASS	85.694303		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0290	compiled crash split retains mandatory original terminal evidence at the real consumer	PASS	13.335205		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0291	compiled assigned lanes retain COLD progress and reject missing, inconsistent, foreign, or incomplete original evidence	PASS	40.52456		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0292	compiled split final readers reject missing or false terminal observations and insufficient COLD advance	PASS	35.740629		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0293	compiled split original membership rejects offset drift, duplicate membership, and cross-lane segments	PASS	10.20081		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0294	genuine crash-worker composition counts every authenticated runtime assertion while retaining only terminal result records	PASS	15.935418		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0295	local single-lane evidence retains the existing terminal validator form	PASS	0.464313		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0296	assigned CLI preflight has no prepared-build fallback	PASS	0.195874		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0297	CLI-consumed abrupt protocol orders arm ACK, exact receipt, full loss identity and release inputs for every boundary	PASS	0.686316		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0298	consumed crash probe closes its output and child subscriptions on output, exit, fatal and cancellation	PASS	5.220333		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0299	Gradle preparation admits only decimal or the runner late-bound crash revision token	PASS	1.180184		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0300	stamped diagnostic router retains delayed old evidence as ancillary trace without changing sealed values	PASS	1.974109		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0301	stamped diagnostic router rejects foreign session and bounded unfinished lines	PASS	0.831766		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0302	stamped diagnostic router keeps unannotated setup separate and rejects partial action stamps	PASS	0.418618		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0303	completed-line callback sees a fatal marker split across pipe chunks	PASS	0.894883		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0304	stamped diagnostic router fails closed at declared count, segment-byte and worker-byte capacities	PASS	323.202702		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0305	required stamped evidence can arrive after its lifecycle signal but cannot survive fatal or cancellation	PASS	1.289377		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0306	required evidence accepts prefix zero, retains reordered nonterminal values, and closes on exact client exit	PASS	1.789987		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0307	terminal lifecycle close is fenced by the published segment journal rather than a late stdout queue	PASS	61.445374		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0308	restart supervisor preserves the first segment declared action windows	PASS	14.550694		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0309	owned Java observer retains exact PID/start-time-bound primary capture	PASS	1377.687059		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0310	owned Java observer rejects foreign pilot identity and unavailable /proc PID before capture	PASS	421.767987		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0311	owned Java observer uses SIGQUIT fallback and retains explicit unavailable late slots	PASS	482.199927		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0312	captured receipt rejects missing slots, identity drift, and invalid unavailable evidence	PASS	1.034994		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0313	late observer progress classifier distinguishes progressing, stopped and unavailable evidence without naming an owner	PASS	0.434377		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0314	isolated graceful recovery pre-arms the observer before RCON and retains its receipt	PASS	1.318591		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0315	new combat damage needs a distinct packet baseline and a bounded wait	PASS	15.26423		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0316	natural town carrier admits published overview anchors before launching a client	PASS	3.237938		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0317	scenario separates setup from evidence-bearing actions	PASS	1.346432		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0318	declared native player prerequisites cannot carry canonical mutations or item metadata	PASS	0.945347		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0319	terminal assertions cannot await a different view from their exact diagnostic action	PASS	0.42513		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0320	persistent-pilot lifecycle failures are machine-readable control-plane evidence	PASS	0.180906		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0321	disposable RCON uses bounded little-endian authenticated frames and retains partial TCP data	PASS	1.049851		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0322	disposable RCON query retains all split command response frames through bounded PMV3 JSON	PASS	12.13246		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0323	summary diagnostics need no object identity while object diagnostics do	PASS	1.396055		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0324	native pilot may await a bounded fresh read-only diagnostic predicate	PASS	1.967467		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0325	graphical harvest oracle binds only the current named site and a bounded canonical window	PASS	0.980403		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0326	native pilot recognizes the distinct read-only route construction and maintenance views	PASS	0.468211		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0327	native pilot recognizes the bounded declared-route diagnostic view	PASS	0.303765		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0328	native pilot has one domain wait for a confirmed exact harvest, not READY	PASS	0.300088		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0329	native pilot moves an exact real player stack into a container before accepting ingress	PASS	0.67839		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0330	native pilot permits only a bounded ordinary proper container-stack split	PASS	1.017271		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0331	native pilot reorders only one exact stack into a bounded chest slot	PASS	0.505159		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0332	an isolated scenario has an explicit deterministic disposable-world seed	PASS	0.401977		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0333	fungible native recovery declares the all-holder graceful-stop boundary	PASS	0.223295		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0334	a canonical startup quarantine fails a nonce-owned disposable server immediately	PASS	0.265443		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0335	chunk visits are ordinary-player travel and may be causal evidence actions	PASS	0.487065		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0336	a demand-bound visit has no client-local settle completion and names its exact scene	PASS	0.74818		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0337	native pilot permits only named isolated development profiles	PASS	1.425218		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0338	retired development profiles and operation actions are rejected	PASS	0.610334		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0339	native pilot permits one ordinary bounded block placement as causal evidence	PASS	1.07589		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0340	isolated server view distance is bounded and explicit when a scenario needs a COLD chunk	PASS	0.351473		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0341	semantic visible checks are bounded evidence actions, not world mutations	PASS	0.551055		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0342	semantic board checks may use only the current site board-plan anchor	PASS	0.432745		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0343	materialization may follow only named immutable diagnostic anchors	PASS	1.414128		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0344	native pilot may right-click one visible v3 board and await only its local card receipt	PASS	0.934266		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0345	restart runner slices action-relative assertions without a second scenario language	PASS	0.750174		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0346	declared two-boundary recovery keeps each ordinary COLD interval and action range distinct	PASS	0.540124		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0347	post-restart zero-player observation is finite and does not declare canonical fast-forward	PASS	0.317309		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0348	an armed crash names one exact durable boundary and cannot broaden an abrupt scenario	PASS	0.745195		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0349	restart split keeps the crash authority only at its outer exact JVM boundary	PASS	1.826876		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0350	stepped-route recovery binds each physical-loss assertion to its producing diagnostic action	PASS	18.0346		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0351	hive assembly recovery requests its terminal mobilisation evidence again after restart	PASS	2.818098		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0352	native pilot may advance only the bounded canonical v3 clock with an explicit wall-time budget	PASS	0.943323		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0353	runner reserves each declared action window and rejects aggregate overflow instead of truncating a later action	PASS	0.350662		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0354	manifest records stable action correlations	PASS	0.427655		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0355	PMV3 JSONL records retain a run and action correlation without modpack logs	PASS	0.199781		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0356	runner waits for every requested asynchronous diagnostic response	PASS	0.166219		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0357	runner does not let an earlier matching diagnostic satisfy a later action-bound assertion	PASS	0.147244		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0358	an action-bound assertion retains its own diagnostic when a later action reads the same object	PASS	0.098313		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0359	native pilot diagnostics use the quiet structured marker before legacy chat	PASS	1.425751		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0360	pilot diagnostic action identity survives interleaved Gradle output	PASS	0.247199		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0361	recovery log boundary follows the unique current server marker, not stale log size	PASS	0.120153		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0362	visual frames use a unique clean capture barrier unless player UI is explicit	PASS	0.667261		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0363	visible audit resolves only one unambiguous Wayland Xauthority file	PASS	0.426382		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0364	abrupt recovery resolves only the JVM that echoed its exact disposable nonce	PASS	0.209259		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0365	isolated runner waits for its exact server marker rather than generic startup output	PASS	0.164175		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0366	JFR evidence is opt-in, bounded and confined to the disposable build profile directory	PASS	1.767195		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0367	pilot module loads its pinned CommonJS pathfinder dependency	PASS	379.786329		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0368	checked-in scenarios parse through the declared runner boundary	PASS	169.766161		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0369	scale pressure retains its exact HOT union at five 30-second JFR boundaries	PASS	1.36124		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0370	F0.3 abrupt player recovery re-enters ordinary source demand before custody inspection	PASS	1.399912		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0371	persistent client deadline includes the declared disconnected COLD and restart interval	PASS	0.580078		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0372	player-only camera rendezvous stays bounded before and between semantic observations	PASS	0.713546		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0373	station work facing carrier requires actual work and a resolvable declared target	PASS	3.060929		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0374	routine camera travel reads its retained typed goal without granting resident mutation	PASS	0.815987		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0375	bench intervention addresses only its exact declared read-only seat contact	PASS	0.362283		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0376	ordinary actor-adjacent placement admits only bounded declared anchor translations	PASS	0.891086		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0377	current pilot rejects a historical advance before runtime launch	PASS	0.30095		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0378	owner-declared progress uses canonical time and rejects silent eligible non-progress	PASS	1.734023		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0379	recovery/holds never become terminal proof and exact worker survives a newer execution generation	PASS	0.463802		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0380	independent owner obligations on one resident cannot hide each others stall or recovery	PASS	0.556444		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0381	manifest coordination remains pending under the shipment owners declared hold	PASS	1.951407		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0382	failed native boundaries remain measurable instead of masking the first failure	PASS	2.293653		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0383	failure snapshots retain completed phases while cleanup is still open	PASS	2.05572		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0384	executable runner uses only its closed tier catalog, caches successful non-final terminal records, and reuses them exactly	PASS	169.51282		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0385	runner never reuses stale dirty-content evidence, failed evidence, corrupt proof, or an under-selected unknown path	PASS	133.737568		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0386	root CI changes retain their root coordinates, affect identity/cache, and never admit root pack content	PASS	72.68291		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0387	project Git coordinates normalize tracked, staged, deleted, renamed, and untracked paths without losing selective ownership	PASS	247.069549		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0388	an additional root workflow remains a visible all-tier CI input rather than disappearing	PASS	35.907478		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0389	fresh evidence mechanically bypasses every cached record and forbids fixture images	PASS	57.88205		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0390	a conservative timing cohort can add only lower iterative tiers, bypass cache, and passes one immutable prepared identity to every command	PASS	34.223458		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0391	verification CLI accepts only an identity, safe declared paths, and an explicit fresh-evidence mode	PASS	0.578645		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0392	T1 commands are selected by the owning manifest and require an exact test filter	PASS	29.877681		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0393	conservative T1 is an explicit full registered-owner baseline, never an accidental candidate shortcut	PASS	45.02791		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0394	NeoForge T1 puts its exact test filter after the Test task, never after pilot preparation	PASS	20.495013		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0395	verification selector explains declared narrow ownership and marks reusable evidence only as a candidate	PASS	33.795332		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0396	unknown or multiply-owned paths fail safe by widening to every tier	PASS	7.897148		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0397	generic SDK, codec, HOT executor, restart runner and package changes select every dependent tier	PASS	16.598951		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0398	fresh evidence mechanically bypasses cache and development fixture images	PASS	5.339464		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0399	an iterative plan cannot omit an affected lower tier or claim that its deferred final gate is irrelevant	PASS	2.176986		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0400	T1 ownership rejects duplicate selectors and unknown module policy rather than widening a narrow command silently	PASS	1.343938		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0401	visible native pilot derives one exact current Xwayland authority	PASS	1.14081		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0402	visible native pilot fails before launch when display authority is unsafe or ambiguous	PASS	0.590898		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0403	private CI display admission excludes the user desktop and stale Xauthority	PASS	1.964902		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0404	zero-player boundedness retains the exact server-thread stall rather than relabelling later ingress	PASS	2.191253		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0405	zero-player boundedness distinguishes a clean canonical interval	PASS	0.278678		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0406	zero-player timeout preserves a queued server-owned request instead of inventing a terminal marker	PASS	1.342305		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log
+N0407	zero-player receipt accepts only attributable bounded performance diagnostics	PASS	0.390246		553c28453; Node unchanged at candidate	final-pilot-node-tests-after-cleanup.log

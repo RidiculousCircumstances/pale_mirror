@@ -1,0 +1,36 @@
+{
+  "source_decisions": {
+    "DONE_SOURCE": 4245,
+    "DONE_PRIOR": 14,
+    "VERIFIED": 223,
+    "DEFERRED_PRODUCT": 33,
+    "PENDING": 465,
+    "DONE_VERIFIED": 39,
+    "DONE": 1
+  },
+  "baseline_methods": {
+    "NOT_RUN": 1114,
+    "PASS": 3229,
+    "FAIL": 677
+  },
+  "current_methods": {
+    "PASS": 3305,
+    "FAIL": 677,
+    "NOT_RUN": 139
+  },
+  "invocations": {
+    "SUCCESS": 3378,
+    "FAILURE": 693
+  },
+  "historical_failures": {
+    "NOT_RUN": 474,
+    "FAIL": 380,
+    "PASS": 25
+  },
+  "incomplete_started_methods": 0,
+  "event_source": "current-main-events.jsonl",
+  "ast_source": "entry-methods.tsv",
+  "limits": "Complete retained intermediate command; source_decisions describe the then-current ledger snapshot, not final coverage. No inference of PASS from source review. Specialized methods not launched are NOT_RUN. Infrastructure/timeout disposition requires command/process evidence, never absence alone.",
+  "source_ref": "d7ec21463",
+  "command_complete": true
+}

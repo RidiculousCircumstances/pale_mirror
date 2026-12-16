@@ -1,0 +1,25 @@
+{
+  "full_main_snapshot": "2987504c1",
+  "current_candidate": "bc7eeee511373e64224cca5d2227189e676b3f4b",
+  "identical_surviving_annotated_bodies": 3364,
+  "changed_surviving_annotated_bodies": [],
+  "added_needing_focused_execution": [
+    [
+      "pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ServiceBoundaryPlanningIsolationTest.java",
+      "aTurnoverQueryRetainsItsExactSurfaceAcrossCpuYieldsAndStillProtectsServiceEgress"
+    ],
+    [
+      "pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ServiceBoundaryPlanningIsolationTest.java",
+      "capturedClearanceDoesNotBorrowChangedDeclarationsOrGrantForeignAccess"
+    ]
+  ],
+  "removed_actual_old_failure_retained": [
+    [
+      "pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/StrategicScheduleRetirementTest.java",
+      "compactionCancelsExactPulseInSameWalAndReplaysWithoutDanglingReference"
+    ]
+  ],
+  "production": "Same compilation-unit AST;41 whitespace-only files; no fixture or runtime dependency changed after full snapshot",
+  "claim_limit": "Reused full-run evidence only for identical current declarations/dependencies. Focused new methods have their own source snapshot. No fresh native execution inferred.",
+  "focused_run": "service-final-events.jsonl;14PASS0FAIL0SKIP32s"
+}

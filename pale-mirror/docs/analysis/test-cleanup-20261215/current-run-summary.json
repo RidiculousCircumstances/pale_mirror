@@ -1,0 +1,52 @@
+{
+  "source_ref": "bc7eeee51",
+  "command_complete": true,
+  "run_status_legend": [
+    "PASS",
+    "FAIL",
+    "SKIP",
+    "TIMEOUT",
+    "INFRASTRUCTURE_ERROR",
+    "NOT_RUN"
+  ],
+  "source_decisions": {
+    "DONE_SOURCE": 4687,
+    "DONE_PRIOR": 14,
+    "VERIFIED": 223,
+    "DEFERRED_PRODUCT": 56,
+    "DONE_VERIFIED": 39,
+    "DONE": 1
+  },
+  "baseline_methods": {
+    "PASS": 3138,
+    "FAIL": 20,
+    "SKIP": 0,
+    "TIMEOUT": 0,
+    "INFRASTRUCTURE_ERROR": 0,
+    "NOT_RUN": 1862
+  },
+  "current_methods": {
+    "PASS": 3211,
+    "FAIL": 19,
+    "SKIP": 0,
+    "TIMEOUT": 0,
+    "INFRASTRUCTURE_ERROR": 0,
+    "NOT_RUN": 136
+  },
+  "invocations": {
+    "SUCCESS": 3296,
+    "FAILURE": 21
+  },
+  "historical_failures": {
+    "PASS": 32,
+    "FAIL": 0,
+    "SKIP": 0,
+    "TIMEOUT": 0,
+    "INFRASTRUCTURE_ERROR": 0,
+    "NOT_RUN": 847
+  },
+  "incomplete_started_methods": 0,
+  "event_source": "final-combined-events.jsonl",
+  "ast_source": "methods.tsv",
+  "limits": "Complete retained command. No inference of PASS from source review. Specialized methods not launched are NOT_RUN. Infrastructure/timeout disposition requires command/process evidence, never absence alone."
+}

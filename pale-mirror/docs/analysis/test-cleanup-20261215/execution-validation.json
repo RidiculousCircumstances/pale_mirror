@@ -1,0 +1,70 @@
+[
+  {
+    "run": "intermediate",
+    "terminal_events": 4071,
+    "xml_cases": 4071,
+    "event_statuses": {
+      "PASS": 3378,
+      "FAIL": 693
+    },
+    "xml_statuses": {
+      "PASS": 3378,
+      "FAIL": 693
+    },
+    "ignored_cached_module_cases": {
+      "PASS": 1
+    },
+    "incomplete_started": 0,
+    "comparison": "EXACT in actually invoked modules; cached retired/omitted module XML is not fresh execution evidence"
+  },
+  {
+    "run": "pre-closure",
+    "terminal_events": 3352,
+    "xml_cases": 3352,
+    "event_statuses": {
+      "PASS": 3281,
+      "FAIL": 71
+    },
+    "xml_statuses": {
+      "PASS": 3281,
+      "FAIL": 71
+    },
+    "ignored_cached_module_cases": {
+      "PASS": 36
+    },
+    "incomplete_started": 0,
+    "comparison": "EXACT in actually invoked modules; cached retired/omitted module XML is not fresh execution evidence"
+  },
+  {
+    "run": "final-main",
+    "terminal_events": 3303,
+    "xml_cases": 3303,
+    "event_statuses": {
+      "PASS": 3282,
+      "FAIL": 21
+    },
+    "xml_statuses": {
+      "PASS": 3282,
+      "FAIL": 21
+    },
+    "ignored_cached_module_cases": {
+      "PASS": 34
+    },
+    "incomplete_started": 0,
+    "comparison": "EXACT in actually invoked modules; cached retired/omitted module XML is not fresh execution evidence"
+  },
+  {
+    "run": "focused",
+    "terminal_events": 14,
+    "xml_cases": 14,
+    "event_statuses": {
+      "PASS": 14
+    },
+    "xml_statuses": {
+      "PASS": 14
+    },
+    "ignored_cached_module_cases": {},
+    "incomplete_started": 0,
+    "comparison": "EXACT in actually invoked modules; cached retired/omitted module XML is not fresh execution evidence"
+  }
+]

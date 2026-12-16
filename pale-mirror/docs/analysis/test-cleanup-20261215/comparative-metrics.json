@@ -1,0 +1,127 @@
+{
+  "baseline_commit": "80ddd8548",
+  "entry_commit": "02a18e9a9",
+  "main_run_commit": "2987504c1",
+  "candidate_commit": "bc7eeee511373e64224cca5d2227189e676b3f4b",
+  "baseline": {
+    "main": {
+      "files": 4470,
+      "lines": 414297
+    },
+    "test": {
+      "files": 995,
+      "lines": 147933
+    },
+    "testFixtures": {
+      "files": 83,
+      "lines": 7629
+    },
+    "pilot": {
+      "files": 31,
+      "lines": 2834
+    }
+  },
+  "entry": {
+    "main": {
+      "files": 3605,
+      "lines": 329667
+    },
+    "test": {
+      "files": 780,
+      "lines": 110835
+    },
+    "testFixtures": {
+      "files": 80,
+      "lines": 7444
+    },
+    "pilot": {
+      "files": 33,
+      "lines": 3030
+    }
+  },
+  "candidate": {
+    "main": {
+      "files": 3605,
+      "lines": 329743
+    },
+    "test": {
+      "files": 679,
+      "lines": 86008
+    },
+    "testFixtures": {
+      "files": 63,
+      "lines": 5146
+    },
+    "pilot": {
+      "files": 33,
+      "lines": 3031
+    }
+  },
+  "overlap_note": "Same tracked-path scope at all refs, including 15 unchanged VibeCraft client-mod Java files under tools. Disjoint Java source sets. main includes embedded GameTest declarations. Line/file reductions are not execution counts or measured performance. Final source committed; test-only invariant restoration verified14PASS32s after full command.",
+  "baseline_to_candidate": {
+    "main": {
+      "files": -865,
+      "lines": -84554
+    },
+    "test": {
+      "files": -316,
+      "lines": -61925
+    },
+    "testFixtures": {
+      "files": -20,
+      "lines": -2483
+    },
+    "pilot": {
+      "files": 2,
+      "lines": 197
+    }
+  },
+  "entry_to_candidate": {
+    "main": {
+      "files": 0,
+      "lines": 76
+    },
+    "test": {
+      "files": -101,
+      "lines": -24827
+    },
+    "testFixtures": {
+      "files": -17,
+      "lines": -2298
+    },
+    "pilot": {
+      "files": 0,
+      "lines": 1
+    }
+  },
+  "main_reduction_attribution": [
+    {
+      "stage": "pre-T7 architecture cleanup",
+      "from_ref": "80ddd8548",
+      "to_ref": "8b25aeb67",
+      "files": -15,
+      "lines": -977
+    },
+    {
+      "stage": "Reference/SourceGraybox T7 retirement",
+      "from_ref": "8b25aeb67",
+      "to_ref": "52fc7c81b",
+      "files": -852,
+      "lines": -83721
+    },
+    {
+      "stage": "prior owner cleanup and product work retained",
+      "from_ref": "52fc7c81b",
+      "to_ref": "02a18e9a9",
+      "files": 2,
+      "lines": 68
+    },
+    {
+      "stage": "current pass formatting only; all production AST unchanged",
+      "from_ref": "02a18e9a9",
+      "to_ref": "candidate",
+      "files": 0,
+      "lines": 76
+    }
+  ]
+}

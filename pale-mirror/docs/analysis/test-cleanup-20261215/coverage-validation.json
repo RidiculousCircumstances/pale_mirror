@@ -1,0 +1,34 @@
+{
+  "original_methods": 5020,
+  "historical_failures": 879,
+  "source_pending": 0,
+  "source_decisions": {
+    "DELETE": 1103,
+    "KEEP": 3088,
+    "REWRITE": 27,
+    "MERGE": 667,
+    "DEFERRED_PRODUCT": 56,
+    "MOVE": 10,
+    "FIX_PRODUCT": 5,
+    "REBASE": 52,
+    "MOVE/REWRITE+FIX_PRODUCT": 1,
+    "SIMPLIFY": 3,
+    "MOVE/REWRITE": 5,
+    "MERGE_MOVE": 3
+  },
+  "fully_failing_classes": 103,
+  "additional_records": 73,
+  "additional_current": 73,
+  "specialized_original_and_new": 344,
+  "specialized_current": 136,
+  "fixtures": 63,
+  "node_test_files": 70,
+  "current_annotations": {
+    "Test": 3200,
+    "ParameterizedTest": 29,
+    "GameTest": 135,
+    "GameTestGenerator": 1,
+    "TestFactory": 1
+  },
+  "limits": "Static dispositions are independent of results. Current native methods all freshly NOT_RUN. Existing prior proofs retain original scope. Fixture consumer tokens are conservative candidates, not proof of invocation."
+}
