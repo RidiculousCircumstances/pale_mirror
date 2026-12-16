@@ -16,10 +16,10 @@ Main implements; sole read-only adviser /root/eco_independent_review
 
 ## Current result and next action
 
-Source HEAD6f1a70e5c clean, delivered and clean stopped11391. Execution journal
+Source HEADb5f8d5107 clean,delivered;normal compatible --resume-clean retained state. Native clean save12450/pending0/all dimensions/actualJavaexit;runtime inactive. Execution journal
 [docs/analysis/test-cleanup-20261215](docs/analysis/test-cleanup-20261215/README.md):
-5020 stable baseline rows,3831PENDING;75/103fully-failing dispositions complete,
-28remain. Specialized337baseline+1newpilot. Full main suite NOT run. Source changes
+5020 stable baseline rows,3824PENDING;76/103fully-failing dispositions complete,
+27remain. Specialized337baseline+1newpilot. Full main suite NOT run. Source changes
 must not be confused with complete audit coverage or full gameplay acceptance.
 
 Latest [carrier-receipt-cut.md](docs/analysis/test-cleanup-20261215/carrier-receipt-cut.md):
@@ -37,15 +37,34 @@ old788f artifacts/sameDBdump. Exactly ONE nativefile changed;noDBwrite/restore.
 Post-native11391probeFORMAT13/342admissions,other8tables0. Paired image/native
 original/restoreidentity/pg_restorelist verified;no actual restore executed.
 
-Next: repeat transitive carrier/model inventory, remaining28T4classes/T5/T8/T9,
+Latest source b5f8d5107: native aggregate-adapter-cut.md removes4unused native
+adapter/projection classes, moves only live stack helper intoOwnedBodyStock;
+retains current exact owned hand admission. Native hand1PASS243.4ms/24s and
+pocket1PASS270.3ms/25s.77current focused checks PASS0SKIP (PG-enabled rerun
+resolves initial1skip),3guards,paired artifacts and0/859retired types PASS.
+Net-457JavaLOC/5files.7oldJUnitmethods retired,1specializedDELETE/1REBASE/1KEEP.
+Hungry repair-worker retained PENDING: current traveller meal notproof.
+Delivery complete: t6-native-aggregate-deliver.py ALREADY RUN;epoch1797395577;
+verifyPASS,actualJava2417102/wrapper2417077/Temurin22/CWD;process
+69f1d301-ad9a-4fbe-a7f4-f0a7451c5132,same namespace,fresh330+12REGISTERED,
+0failed/conflicted12445;nativeRCONstop/save12450/pending0/all saved/actualJVMexit.
+Mainf7de6b587a6799b018f9b4332fa81efbc694936b3d67fdc5291eae1cf69825f8;
+No schema transition. Read-only adviser mapped minimal starvation on existingPerson;implementation next.
+Persist bothinterval+condition via same Changed;integrate oldnutrition BEFORE
+feeding/accrual;condition starts NONE only explicitfreshgenesis. ExistingFORMAT11
+DB lacks pastcondition, so strictnewformat needs explicitfreshdisposable namespace
+or proven reconstruction;never silently NONE oldhistory. Userdata/worlds retained.
+DeathNotice has no tick:freeze lastaccepted condition after durabledeath,do not
+integrate using late deliverytime. No damage/work/deathconsequences needed. Next after delivery/journal:implement starvation
+at current nutrition owner, then remaining27T4classes/T5/T8/T9,
 resolve current starvation/seated-meal gaps, T10/fullmain/metrics. Current native
 has no fullWorldStateCodec/fullpayload registry consumers; codec main roots own
 codec/validation, runtime/configuration testFixtures. Trace remaining aggregate
 process/model roots and actual current obligations before deleting. Do not retain
 production solely for historical tests. No new schema transition needed.
-Last substantive report04:24UTC:current receipt slice delivered;nearest milestone
+Last substantive report04:33UTC:current receipt slice delivered;nearest milestone
 next coherent old-model cut; full ETA unknown until remaining semantic/dependency
-inventory and two product gaps resolved. No running task-owned Java/runtime.
+inventory and two product gaps resolved. All task runtime/GameTest Java stopped.
 
 ## Current contract gaps
 
@@ -107,11 +126,11 @@ Fresh330+12REGISTERED;Java2324537/processd04e1f46-826e-45ce-920d-1d2e5ce1d20a;
 normal save11391/pending0/all dimensions/JVMexit. Raw t6-body-only-carrier-*.json/log.
 Selected main-causal-handoff-checkpoints-20261214/carrier13-1797394800-6f1a70e5;
 previousgenesis3 retained. Earlier93106loss via oldprematurestop/archivefallback
-NOTpreserved;later3944→5658→6414→6917→7451→8366→11391normal.
+NOTpreserved;later3944→5658→6414→6917→7451→8366→11391→12450normal.
 Pack6e03932 trackedclean/validatePASS;untracked.f0v-baseline preserved. Governance
 unrelated protocol/materialflow WIP/frozen untracked audits preserved.
 
-Context indexb98f7531f,stale since6f;7partialnonJava/0unusable;SerenaJDTpartial,
+Context index6f1a70e5c,stale sinceb5f8;7partialnonJava/0unusable;SerenaJDTpartial,
 no safe-delete by absent hits. Refresh once coherent newgraph needed.
 Java22/home/rd/.gradle/jdks/eclipse_adoptium-22-amd64-linux.2;2Gdaemon/4Gtests,
 forkEvery32/singleworker. ALWAYS -x:pale-mirror-navigation-native:buildNativeNavigation
