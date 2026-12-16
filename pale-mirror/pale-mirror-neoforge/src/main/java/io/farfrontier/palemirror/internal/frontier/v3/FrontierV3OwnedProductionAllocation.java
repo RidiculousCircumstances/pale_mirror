@@ -113,7 +113,7 @@ final class FrontierV3OwnedProductionAllocation {
             return "READY";
         }
     }
-    private record Snapshot(FrontierV3OwnedManufacturing.Input input, FrontierV3OwnedManufacturing.Market market,
+    record Snapshot(FrontierV3OwnedManufacturing.Input input, FrontierV3OwnedManufacturing.Market market,
             List<LogisticsJob> couriers, Basis basis) { }
     private record Advice(OwnedProductionDemand.Result demand, long validUntil, ProductionSourceCatalog.SourceUse sourceUse, DomesticCheckpoint checkpoint) { }
     private sealed interface Calculation permits ExecutionCalculated, ForecastCalculated, IncompleteCalculation { }
@@ -190,7 +190,19 @@ final class FrontierV3OwnedProductionAllocation {
             preparation.retire();
             preparations.remove(preparation.purpose(), preparation);
             if (localRenewal == preparation) localRenewal = null;
-            if (preparation.localRenewal()) localRenewalBasis = null;
+            if (preparation.localRenewal() && localRenewal == null) localRenewalBasis = null;
+        }
+        boolean reconsiderSources(ProductionSourceCatalog.SourceUse selected, Basis current) {
+            var candidates = new ArrayList<Preparation>();
+            if (localRenewal != null) candidates.add(localRenewal);
+            var domestic = preparations.get(OwnedProductionDemand.Purpose.DOMESTIC);
+            if (domestic != null) candidates.add(domestic);
+            boolean retired = false;
+            for (var preparation : candidates)
+                if (preparation.snapshot().basis().catalog().retentionFailure(current.catalog(), selected).isPresent()) {
+                    rejected(preparation); retired = true;
+                }
+            return retired;
         }
     }
     private final FrontierBootstrap bootstrap;
@@ -591,6 +603,14 @@ final class FrontierV3OwnedProductionAllocation {
         var snapshot = capture(level, home); if (snapshot == null) return;
         home.observedBasis = snapshot.basis();
         home.latestMarket.set(snapshot.market());
+        // A source-owner publication can invalidate the accepted choice before
+        // another optimizer checkpoint exists. Do not wait for that stale search
+        // to finish before asking from the new source facts. A calculation that
+        // already captured the revocation keeps its cursor and service position.
+        if (home.delivery == null && home.choice != null
+                && home.reconsiderSources(home.choice.advice().sourceUse(), snapshot.basis())) {
+            home.acceptedBasis = null; home.nextAudit = 0;
+        }
         long tick = level.getGameTime();
         var currentSupply = snapshot.market().currentSupply(home.id);
         if (currentSupply.isEmpty()) home.consideredSupply = Optional.empty();
@@ -714,7 +734,8 @@ final class FrontierV3OwnedProductionAllocation {
         // A local renewal overtakes an older optional search, not a second
         // copy of the calculation just started from these same physical facts.
         if (snapshot.basis().sameRenewalInputs(tail.snapshot().basis())) return;
-        var sourceChange = sourceSupportChange(snapshot.input());
+        var sourceChange = sourceSupportChange(snapshot.input()).or(() -> home.choice.basis().catalog()
+                .retentionFailure(snapshot.basis().catalog(), home.choice.advice().sourceUse()));
         boolean sourceLost = sourceChange.isPresent();
         if (tick < home.nextLocalRenewal && !sourceLost) return;
         // An already selected journey is a real economic commitment, not the

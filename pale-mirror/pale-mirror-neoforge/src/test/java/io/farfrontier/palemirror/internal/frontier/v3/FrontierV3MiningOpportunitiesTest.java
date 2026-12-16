@@ -24,6 +24,25 @@ class FrontierV3MiningOpportunitiesTest {
         assertFalse(before.sameRenewalInputs(after), "volatile preview revocation is a new planning input");
         assertTrue(before.continuationGate(after, new ProductionSourceCatalog.SourceUse(Set.of(), false, true, Set.of(OPPORTUNITY.processId())))
                 .startsWith("SOURCE_DECLARATION_CHANGED/OPPORTUNITY/"), "coalescing must not suppress the same change that prohibits continuation");
+        var selected = new ProductionSourceCatalog.SourceUse(Set.of(), false, true, Set.of(OPPORTUNITY.processId()));
+        var home = new FrontierV3OwnedProductionAllocation.Home(HOME);
+        var stale = preparation(before, 1); var current = preparation(after, 2);
+        home.localRenewal = stale; home.localRenewalBasis = before;
+        home.preparations.put(OwnedProductionDemand.Purpose.DOMESTIC, current);
+        assertTrue(home.reconsiderSources(selected, after), "revocation must wake replanning before the old solver produces another prefix");
+        assertTrue(stale.future().isCancelled()); assertNull(home.localRenewal); assertNull(home.localRenewalBasis);
+        assertSame(current, home.preparations.get(OwnedProductionDemand.Purpose.DOMESTIC));
+        assertFalse(current.future().isDone(), "a search already using the new catalogue must retain its cursor");
+        assertFalse(home.reconsiderSources(selected, after), "ordinary owner turns cannot restart the current search");
+    }
+    private static FrontierV3OwnedProductionAllocation.Preparation preparation(FrontierV3OwnedProductionAllocation.Basis basis, long sequence) {
+        var identity = new OwnerCalculationDependency("test:source-renewal", sequence,
+                new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.SETTLEMENT, HOME), Optional.empty());
+        return new FrontierV3OwnedProductionAllocation.Preparation(new FrontierV3OwnedProductionAllocation.Snapshot(null, null, List.of(), basis),
+                OwnedProductionDemand.Purpose.DOMESTIC, new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningContinuation(),
+                new FrontierV3CalculationFuture<>(identity), new java.util.concurrent.atomic.AtomicReference<>(), new java.util.concurrent.atomic.AtomicReference<>(),
+                new java.util.concurrent.atomic.AtomicLong(1), false, true, FrontierV3OwnedProductionAllocation.PreparationScope.LOCAL_RENEWAL,
+                new FrontierV3PreparationContinuation());
     }
     private static FrontierV3OwnedProductionAllocation.Basis basis(List<MiningSourceOpportunity> opportunities) {
         var empty = Map.of();
