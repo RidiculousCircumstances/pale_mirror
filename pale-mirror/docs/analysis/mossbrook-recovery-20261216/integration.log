@@ -1,0 +1,47 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.2.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build
+> Task :pale-mirror-navigation-native:compileJava UP-TO-DATE
+> Task :pale-mirror-frontier:processResources UP-TO-DATE
+> Task :pale-mirror-runtime-libraries:compileJava UP-TO-DATE
+> Task :pale-mirror-runtime-libraries:processResources NO-SOURCE
+> Task :pale-mirror-runtime-libraries:classes UP-TO-DATE
+> Task :pale-mirror-neoforge:createMinecraftArtifacts UP-TO-DATE
+> Task :pale-mirror-runtime-libraries:shadowJar UP-TO-DATE
+> Task :pale-mirror-neoforge:generateModMetadata UP-TO-DATE
+> Task :pale-mirror-neoforge:processResources UP-TO-DATE
+> Task :pale-mirror-runtime-libraries:compileTestJava UP-TO-DATE
+> Task :pale-mirror-runtime-libraries:processTestResources NO-SOURCE
+> Task :pale-mirror-runtime-libraries:testClasses UP-TO-DATE
+> Task :pale-mirror-neoforge:jarJar UP-TO-DATE
+> Task :pale-mirror-neoforge:processPilotResources UP-TO-DATE
+> Task :pale-mirror-neoforge:processTestResources NO-SOURCE
+> Task :pale-mirror-runtime-libraries:test UP-TO-DATE
+> Task :pale-mirror-frontier:compileJava UP-TO-DATE
+> Task :pale-mirror-frontier:classes UP-TO-DATE
+> Task :pale-mirror-runtime-libraries:verifyIsolatedRuntime
+> Task :pale-mirror-frontier:jar UP-TO-DATE
+> Task :pale-mirror-frontier:compileTestFixturesJava UP-TO-DATE
+> Task :pale-mirror-frontier:processTestFixturesResources UP-TO-DATE
+> Task :pale-mirror-frontier:testFixturesClasses UP-TO-DATE
+> Task :pale-mirror-frontier:testFixturesJar UP-TO-DATE
+> Task :pale-mirror-neoforge:compileJava UP-TO-DATE
+> Task :pale-mirror-neoforge:classes UP-TO-DATE
+> Task :pale-mirror-neoforge:compilePilotJava UP-TO-DATE
+> Task :pale-mirror-neoforge:pilotClasses UP-TO-DATE
+> Task :pale-mirror-neoforge:compileTestJava UP-TO-DATE
+> Task :pale-mirror-neoforge:testClasses UP-TO-DATE
+
+> Task :pale-mirror-navigation-native:buildNativeNavigation
+   Compiling pale-mirror-navigation v0.1.0 (/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/pale-mirror-navigation-native/rust)
+    Finished `release` profile [optimized] target(s) in 1.97s
+
+> Task :pale-mirror-navigation-native:stageNativeNavigation
+> Task :pale-mirror-navigation-native:processResources
+> Task :pale-mirror-navigation-native:classes
+> Task :pale-mirror-navigation-native:jar
+> Task :pale-mirror-neoforge:jar
+> Task :pale-mirror-neoforge:test
+> Task :pale-mirror-neoforge:verifyPackagedJar
+
+BUILD SUCCESSFUL in 1m 15s
+27 actionable tasks: 8 executed, 19 up-to-date

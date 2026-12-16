@@ -1,0 +1,300 @@
+{
+  "uniqueNextEffects": [
+    {
+      "tick": 102869,
+      "facts": {
+        "operation": "OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:10]], kind=RESOURCE_NATIVE_PREPARE, sequence=9]",
+        "physicalOutput": "lot:station-station-structure-10-workshop-bakery-192",
+        "receiptIsInventory": false,
+        "quantity": 6,
+        "sourceUse": "",
+        "statusSource": "STOCK_OWNER_APPLIED_EFFECT",
+        "identity": "station:CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-10-workshop-bakery]]/Id[value=SubjectId[value=production:station-station-structure-10-workshop-bakery-192]]",
+        "actualMaterials": {
+          "minecraft:wheat": 18
+        }
+      }
+    }
+  ],
+  "firstTick": 97977,
+  "lastTick": 101336,
+  "validCuts": 18,
+  "unavailableCuts": 0,
+  "transitions": [
+    {
+      "tick": 97977,
+      "plan": 319,
+      "generation": 0,
+      "outcome": "PREPARING",
+      "admission": "NONE",
+      "continuation": "NONE"
+    },
+    {
+      "tick": 99519,
+      "plan": 319,
+      "generation": 0,
+      "outcome": "KEEPING_PROGRAMME_DURING_URGENT_PREFIX",
+      "admission": "NONE",
+      "continuation": "NONE"
+    }
+  ],
+  "orders": [
+    {
+      "tick": 97984,
+      "station": "station:station:structure-10-workshop-bakery",
+      "supply": {
+        "recipe": "pale_mirror:bread",
+        "sequence": 192,
+        "batches": 21,
+        "materials": {
+          "minecraft:wheat": 63
+        },
+        "output": "lot:station-station-structure-10-workshop-bakery-192",
+        "maintenanceTarget": ""
+      },
+      "operation": null,
+      "worker": ""
+    },
+    {
+      "tick": 97984,
+      "station": "station:station:structure-10-workshop-bakery-east",
+      "supply": {
+        "recipe": "pale_mirror:bread",
+        "sequence": 227,
+        "batches": 4,
+        "materials": {
+          "minecraft:wheat": 12
+        },
+        "output": "lot:station-station-structure-10-workshop-bakery-east-227",
+        "maintenanceTarget": ""
+      },
+      "operation": null,
+      "worker": ""
+    },
+    {
+      "tick": 98513,
+      "station": "station:station:structure-10-workshop-bakery",
+      "supply": {
+        "recipe": "pale_mirror:bread",
+        "sequence": 192,
+        "batches": 21,
+        "materials": {
+          "minecraft:wheat": 63
+        },
+        "output": "lot:station-station-structure-10-workshop-bakery-192",
+        "maintenanceTarget": ""
+      },
+      "operation": null,
+      "worker": ""
+    },
+    {
+      "tick": 98513,
+      "station": "station:station:structure-10-workshop-bakery-east",
+      "supply": {
+        "recipe": "pale_mirror:bread",
+        "sequence": 227,
+        "batches": 4,
+        "materials": {
+          "minecraft:wheat": 12
+        },
+        "output": "lot:station-station-structure-10-workshop-bakery-east-227",
+        "maintenanceTarget": ""
+      },
+      "operation": null,
+      "worker": ""
+    },
+    {
+      "tick": 99118,
+      "station": "station:station:structure-10-workshop-bakery",
+      "supply": {
+        "recipe": "pale_mirror:bread",
+        "sequence": 192,
+        "batches": 21,
+        "materials": {
+          "minecraft:wheat": 63
+        },
+        "output": "lot:station-station-structure-10-workshop-bakery-192",
+        "maintenanceTarget": ""
+      },
+      "operation": null,
+      "worker": ""
+    },
+    {
+      "tick": 99118,
+      "station": "station:station:structure-10-workshop-bakery-east",
+      "supply": {
+        "recipe": "pale_mirror:bread",
+        "sequence": 227,
+        "batches": 4,
+        "materials": {
+          "minecraft:wheat": 12
+        },
+        "output": "lot:station-station-structure-10-workshop-bakery-east-227",
+        "maintenanceTarget": ""
+      },
+      "operation": null,
+      "worker": ""
+    },
+    {
+      "tick": 99723,
+      "station": "station:station:structure-10-workshop-bakery",
+      "supply": {
+        "recipe": "pale_mirror:bread",
+        "sequence": 192,
+        "batches": 21,
+        "materials": {
+          "minecraft:wheat": 63
+        },
+        "output": "lot:station-station-structure-10-workshop-bakery-192",
+        "maintenanceTarget": ""
+      },
+      "operation": null,
+      "worker": ""
+    },
+    {
+      "tick": 99723,
+      "station": "station:station:structure-10-workshop-bakery-east",
+      "supply": {
+        "recipe": "pale_mirror:bread",
+        "sequence": 227,
+        "batches": 4,
+        "materials": {
+          "minecraft:wheat": 12
+        },
+        "output": "lot:station-station-structure-10-workshop-bakery-east-227",
+        "maintenanceTarget": ""
+      },
+      "operation": null,
+      "worker": ""
+    },
+    {
+      "tick": 100328,
+      "station": "station:station:structure-10-workshop-bakery-east",
+      "supply": {
+        "recipe": "pale_mirror:bread",
+        "sequence": 227,
+        "batches": 4,
+        "materials": {
+          "minecraft:wheat": 12
+        },
+        "output": "lot:station-station-structure-10-workshop-bakery-east-227",
+        "maintenanceTarget": ""
+      },
+      "operation": null,
+      "worker": ""
+    },
+    {
+      "tick": 100934,
+      "station": "station:station:structure-10-workshop-bakery-east",
+      "supply": {
+        "recipe": "pale_mirror:bread",
+        "sequence": 227,
+        "batches": 4,
+        "materials": {
+          "minecraft:wheat": 12
+        },
+        "output": "lot:station-station-structure-10-workshop-bakery-east-227",
+        "maintenanceTarget": ""
+      },
+      "operation": null,
+      "worker": ""
+    },
+    {
+      "tick": 101997,
+      "station": "station:station:structure-10-workshop-bakery-east",
+      "supply": {
+        "recipe": "pale_mirror:bread",
+        "sequence": 227,
+        "batches": 4,
+        "materials": {
+          "minecraft:wheat": 12
+        },
+        "output": "lot:station-station-structure-10-workshop-bakery-east-227",
+        "maintenanceTarget": ""
+      },
+      "operation": null,
+      "worker": ""
+    },
+    {
+      "tick": 102137,
+      "station": "station:station:structure-10-workshop-bakery-east",
+      "supply": {
+        "recipe": "pale_mirror:bread",
+        "sequence": 227,
+        "batches": 4,
+        "materials": {
+          "minecraft:wheat": 12
+        },
+        "output": "lot:station-station-structure-10-workshop-bakery-east-227",
+        "maintenanceTarget": ""
+      },
+      "operation": null,
+      "worker": ""
+    },
+    {
+      "tick": 102277,
+      "station": "station:station:structure-10-workshop-bakery-east",
+      "supply": {
+        "recipe": "pale_mirror:bread",
+        "sequence": 227,
+        "batches": 4,
+        "materials": {
+          "minecraft:wheat": 12
+        },
+        "output": "lot:station-station-structure-10-workshop-bakery-east-227",
+        "maintenanceTarget": ""
+      },
+      "operation": null,
+      "worker": ""
+    },
+    {
+      "tick": 102869,
+      "station": "station:station:structure-10-workshop-bakery-east",
+      "supply": {
+        "recipe": "pale_mirror:bread",
+        "sequence": 227,
+        "batches": 4,
+        "materials": {
+          "minecraft:wheat": 12
+        },
+        "output": "lot:station-station-structure-10-workshop-bakery-east-227",
+        "maintenanceTarget": ""
+      },
+      "operation": null,
+      "worker": ""
+    }
+  ],
+  "nextEffects": [
+    {
+      "tick": 102277,
+      "facts": {
+        "operation": "OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:10]], kind=RESOURCE_NATIVE_PREPARE, sequence=9]",
+        "physicalOutput": "lot:station-station-structure-10-workshop-bakery-192",
+        "receiptIsInventory": false,
+        "quantity": 6,
+        "sourceUse": "",
+        "statusSource": "STOCK_OWNER_APPLIED_EFFECT",
+        "identity": "station:CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-10-workshop-bakery]]/Id[value=SubjectId[value=production:station-station-structure-10-workshop-bakery-192]]",
+        "actualMaterials": {
+          "minecraft:wheat": 18
+        }
+      }
+    },
+    {
+      "tick": 102869,
+      "facts": {
+        "operation": "OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:10]], kind=RESOURCE_NATIVE_PREPARE, sequence=9]",
+        "physicalOutput": "lot:station-station-structure-10-workshop-bakery-192",
+        "receiptIsInventory": false,
+        "quantity": 6,
+        "sourceUse": "",
+        "statusSource": "STOCK_OWNER_APPLIED_EFFECT",
+        "identity": "station:CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-10-workshop-bakery]]/Id[value=SubjectId[value=production:station-station-structure-10-workshop-bakery-192]]",
+        "actualMaterials": {
+          "minecraft:wheat": 18
+        }
+      }
+    }
+  ],
+  "firstInvalidations": []
+}

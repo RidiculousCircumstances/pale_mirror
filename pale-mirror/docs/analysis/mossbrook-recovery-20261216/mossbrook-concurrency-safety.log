@@ -1,0 +1,34 @@
+Calculating task graph as no cached configuration is available for tasks: :pale-mirror-neoforge:test --tests *ResidentAuthorityRulesTest.competingVacantAssignmentsCannotBothAcquireAndOldOperationCannotBeReused --tests *FrontierV3PekkoRuntimeTest.cancelledTerrainRetainsSerializationUntilItsRunningSliceReturns
+> Task :pale-mirror-runtime-libraries:processResources NO-SOURCE
+> Task :pale-mirror-frontier:processTestFixturesResources UP-TO-DATE
+> Task :pale-mirror-navigation-native:compileJava UP-TO-DATE
+> Task :pale-mirror-navigation-native:stageNativeNavigation UP-TO-DATE
+> Task :pale-mirror-navigation-native:processResources UP-TO-DATE
+> Task :pale-mirror-neoforge:processTestResources NO-SOURCE
+> Task :pale-mirror-navigation-native:classes UP-TO-DATE
+> Task :pale-mirror-neoforge:createMinecraftArtifacts UP-TO-DATE
+> Task :pale-mirror-runtime-libraries:compileJava UP-TO-DATE
+> Task :pale-mirror-neoforge:processPilotResources UP-TO-DATE
+> Task :pale-mirror-runtime-libraries:classes UP-TO-DATE
+> Task :pale-mirror-neoforge:generateModMetadata UP-TO-DATE
+> Task :pale-mirror-frontier:processResources UP-TO-DATE
+> Task :pale-mirror-navigation-native:jar UP-TO-DATE
+> Task :pale-mirror-neoforge:processResources UP-TO-DATE
+> Task :pale-mirror-frontier:compileJava UP-TO-DATE
+> Task :pale-mirror-runtime-libraries:shadowJar UP-TO-DATE
+> Task :pale-mirror-frontier:classes UP-TO-DATE
+> Task :pale-mirror-frontier:jar UP-TO-DATE
+> Task :pale-mirror-frontier:compileTestFixturesJava UP-TO-DATE
+> Task :pale-mirror-frontier:testFixturesClasses UP-TO-DATE
+> Task :pale-mirror-neoforge:compileJava UP-TO-DATE
+> Task :pale-mirror-neoforge:classes UP-TO-DATE
+> Task :pale-mirror-frontier:testFixturesJar UP-TO-DATE
+> Task :pale-mirror-neoforge:compilePilotJava UP-TO-DATE
+> Task :pale-mirror-neoforge:pilotClasses UP-TO-DATE
+> Task :pale-mirror-neoforge:compileTestJava UP-TO-DATE
+> Task :pale-mirror-neoforge:testClasses UP-TO-DATE
+> Task :pale-mirror-neoforge:test
+
+BUILD SUCCESSFUL in 6s
+20 actionable tasks: 1 executed, 19 up-to-date
+Configuration cache entry stored.

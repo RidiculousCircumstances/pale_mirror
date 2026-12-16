@@ -1,0 +1,13 @@
+{
+  "began": 1797438889990,
+  "deadline": 1797438979990,
+  "operation": "production:station-station-structure-10-workshop-bakery-192",
+  "output": "lot:station-station-structure-10-workshop-bakery-192",
+  "expectedOutput": 6,
+  "observedRequiredMilliWork": 1920000,
+  "observedCompletedMilliWork": 845900,
+  "observedRatePermille": 1100,
+  "observationTick": 100934,
+  "uncertainty": "exact admitted operation work completion and one stock recipe effect",
+  "stop": "new output stock effect or 90 seconds; no new solver/setup"
+}

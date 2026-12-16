@@ -1,0 +1,193 @@
+{
+  "blockedSamples": 27,
+  "first": [
+    {
+      "at": "2026-12-16T16:26:18.382245262Z",
+      "capture": "9daaa09d-03f2-4535-a6d2-0f6442081610",
+      "world": "frontier:graybox",
+      "incarnation": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "settlement": "settlement:10",
+      "actor": "resident:10-22",
+      "execution": "work:courier-resident-10-22-1",
+      "activity": "COURIER",
+      "component": "navigation",
+      "kind": "SAMPLE",
+      "phase": "TRAFFIC_BLOCKED",
+      "reason": "",
+      "reference": "native",
+      "mode": "HOT",
+      "sequence": 16321,
+      "tick": 94074,
+      "revision": 86,
+      "generation": 7,
+      "facts": {
+        "detail": "traffic-blocked[[resident:10-16@1];passage=[BlockPosition[x=3401, y=66, z=4344], BlockPosition[x=3400, y=66, z=4344], BlockPosition[x=3399, y=66, z=4344], BlockPosition[x=3398, y=66, z=4344], BlockPosition[x=3397, y=66, z=4344], BlockPosition[x=3396, y=66, z=4344], BlockPosition[x=3395, y=66, z=4344], BlockPosition[x=3394, y=66, z=4344], BlockPosition[x=3393, y=65, z=4344], BlockPosition[x=3392, y=65, z=4344], BlockPosition[x=3391, y=65, z=4344], BlockPosition[x=3390, y=65, z=4344]]];ready-prefix-size=0"
+      }
+    }
+  ],
+  "last": [
+    {
+      "at": "2026-12-16T16:29:08.387747248Z",
+      "capture": "9daaa09d-03f2-4535-a6d2-0f6442081610",
+      "world": "frontier:graybox",
+      "incarnation": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "settlement": "settlement:10",
+      "actor": "resident:10-22",
+      "execution": "work:courier-resident-10-22-1",
+      "activity": "COURIER",
+      "component": "navigation",
+      "kind": "SAMPLE",
+      "phase": "TRAFFIC_BLOCKED",
+      "reason": "",
+      "reference": "native",
+      "mode": "HOT",
+      "sequence": 28652,
+      "tick": 97474,
+      "revision": 86,
+      "generation": 7,
+      "facts": {
+        "detail": "traffic-blocked[[resident:10-16@1];passage=[BlockPosition[x=3401, y=66, z=4344], BlockPosition[x=3400, y=66, z=4344], BlockPosition[x=3399, y=66, z=4344], BlockPosition[x=3398, y=66, z=4344], BlockPosition[x=3397, y=66, z=4344], BlockPosition[x=3396, y=66, z=4344], BlockPosition[x=3395, y=66, z=4344], BlockPosition[x=3394, y=66, z=4344], BlockPosition[x=3393, y=65, z=4344], BlockPosition[x=3392, y=65, z=4344], BlockPosition[x=3391, y=65, z=4344], BlockPosition[x=3390, y=65, z=4344]]];ready-prefix-size=0"
+      }
+    }
+  ],
+  "blockerLast": [
+    {
+      "at": "2026-12-16T16:28:43.388205813Z",
+      "capture": "9daaa09d-03f2-4535-a6d2-0f6442081610",
+      "world": "frontier:graybox",
+      "incarnation": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "settlement": "settlement:10",
+      "actor": "resident:10-16",
+      "execution": "resident:10-16",
+      "activity": "PRESENCE",
+      "component": "navigation",
+      "kind": "SAMPLE",
+      "phase": "IDLE",
+      "reason": "",
+      "reference": "native",
+      "mode": "HOT",
+      "sequence": 26882,
+      "tick": 96974,
+      "revision": 35,
+      "generation": 11,
+      "facts": {
+        "detail": ""
+      }
+    },
+    {
+      "at": "2026-12-16T16:28:48.388982364Z",
+      "capture": "9daaa09d-03f2-4535-a6d2-0f6442081610",
+      "world": "frontier:graybox",
+      "incarnation": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "settlement": "settlement:10",
+      "actor": "resident:10-16",
+      "execution": "resident:10-16",
+      "activity": "PRESENCE",
+      "component": "navigation",
+      "kind": "SAMPLE",
+      "phase": "IDLE",
+      "reason": "",
+      "reference": "native",
+      "mode": "HOT",
+      "sequence": 27177,
+      "tick": 97074,
+      "revision": 35,
+      "generation": 11,
+      "facts": {
+        "detail": ""
+      }
+    },
+    {
+      "at": "2026-12-16T16:28:53.389816361Z",
+      "capture": "9daaa09d-03f2-4535-a6d2-0f6442081610",
+      "world": "frontier:graybox",
+      "incarnation": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "settlement": "settlement:10",
+      "actor": "resident:10-16",
+      "execution": "resident:10-16",
+      "activity": "PRESENCE",
+      "component": "navigation",
+      "kind": "SAMPLE",
+      "phase": "IDLE",
+      "reason": "",
+      "reference": "native",
+      "mode": "HOT",
+      "sequence": 27436,
+      "tick": 97174,
+      "revision": 35,
+      "generation": 11,
+      "facts": {
+        "detail": ""
+      }
+    },
+    {
+      "at": "2026-12-16T16:28:58.391407145Z",
+      "capture": "9daaa09d-03f2-4535-a6d2-0f6442081610",
+      "world": "frontier:graybox",
+      "incarnation": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "settlement": "settlement:10",
+      "actor": "resident:10-16",
+      "execution": "resident:10-16",
+      "activity": "PRESENCE",
+      "component": "navigation",
+      "kind": "SAMPLE",
+      "phase": "IDLE",
+      "reason": "",
+      "reference": "native",
+      "mode": "HOT",
+      "sequence": 27929,
+      "tick": 97274,
+      "revision": 35,
+      "generation": 11,
+      "facts": {
+        "detail": ""
+      }
+    },
+    {
+      "at": "2026-12-16T16:29:03.380000594Z",
+      "capture": "9daaa09d-03f2-4535-a6d2-0f6442081610",
+      "world": "frontier:graybox",
+      "incarnation": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "settlement": "settlement:10",
+      "actor": "resident:10-16",
+      "execution": "resident:10-16",
+      "activity": "PRESENCE",
+      "component": "navigation",
+      "kind": "SAMPLE",
+      "phase": "IDLE",
+      "reason": "",
+      "reference": "native",
+      "mode": "HOT",
+      "sequence": 28227,
+      "tick": 97374,
+      "revision": 35,
+      "generation": 11,
+      "facts": {
+        "detail": ""
+      }
+    },
+    {
+      "at": "2026-12-16T16:29:08.387912686Z",
+      "capture": "9daaa09d-03f2-4535-a6d2-0f6442081610",
+      "world": "frontier:graybox",
+      "incarnation": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "settlement": "settlement:10",
+      "actor": "resident:10-16",
+      "execution": "resident:10-16",
+      "activity": "PRESENCE",
+      "component": "navigation",
+      "kind": "SAMPLE",
+      "phase": "IDLE",
+      "reason": "",
+      "reference": "native",
+      "mode": "HOT",
+      "sequence": 28662,
+      "tick": 97474,
+      "revision": 35,
+      "generation": 11,
+      "facts": {
+        "detail": ""
+      }
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "sourceRef": "8149ac3a6d816883dbf3ff7bebcdf16a07adb658",
+  "tree": "e161e11b5b9f6050e8d74a00dc1e15830cf354e4",
+  "sha256": "72f18fa7c95f68b3b133887707e2de97b80d90c40cb457d450582d966cba99c4",
+  "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+  "database": "pm_economy_observation_20261216",
+  "batch": {
+    "at": 1797438911066,
+    "tick": 102277,
+    "effect": {
+      "id": "production-plan:319/material/effect/station:CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-10-workshop-bakery]]/Id[value=SubjectId[value=production:station-station-structure-10-workshop-bakery-192]]",
+      "kind": "MATERIAL_FULFILLMENT",
+      "label": "minecraft:bread",
+      "connection": "CONNECTED",
+      "observation": "STOCK_EFFECT_APPLIED",
+      "reasons": [],
+      "facts": {
+        "operation": "OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:10]], kind=RESOURCE_NATIVE_PREPARE, sequence=9]",
+        "physicalOutput": "lot:station-station-structure-10-workshop-bakery-192",
+        "receiptIsInventory": false,
+        "quantity": 6,
+        "sourceUse": "",
+        "statusSource": "STOCK_OWNER_APPLIED_EFFECT",
+        "identity": "station:CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-10-workshop-bakery]]/Id[value=SubjectId[value=production:station-station-structure-10-workshop-bakery-192]]",
+        "actualMaterials": {
+          "minecraft:wheat": 18
+        }
+      }
+    }
+  },
+  "stop": {
+    "runtimeJavaPids": [],
+    "cleanStopPresent": true,
+    "nativeSavedDimensions": true,
+    "lastGraphTick": 102869
+  }
+}
