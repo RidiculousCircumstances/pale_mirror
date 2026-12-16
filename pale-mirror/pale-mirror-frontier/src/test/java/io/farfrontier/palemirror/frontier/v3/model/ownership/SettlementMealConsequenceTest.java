@@ -346,6 +346,10 @@ class SettlementMealConsequenceTest {
         }
     }
     private static Fixture fixture(ResidentMeal.Phase phase) {
+        var lots = Map.of(new SubjectId("lot:meal-test"), PORTION);
+        return fixture(phase, FoodCatalog.BREAD, lots, lots, LIFE.foods().require(FoodCatalog.BREAD).nutritionPerItem());
+    }
+    private static Fixture fixture(ResidentMeal.Phase phase, String food, Map<SubjectId, Integer> available, Map<SubjectId, Integer> lots, int nutritionPerItem) {
         var resident = HOME.residents().getFirst(); var actor = resident.id(); var profile = HumanPopulation.initialProfile(BOOTSTRAP, resident, 0);
         var owner = new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, actor);
         var request = new ResidentAuthorityChange.Acquire(owner, new OwnerOperationId(HOUSEHOLD, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
@@ -355,26 +359,27 @@ class SettlementMealConsequenceTest {
         var grant = authority.current().orElseThrow(); var station = new SurfaceAnchor(resident.home());
         var bodyId = new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, actor);
         var body = new ActorBodyState(bodyId, ActorLocation.standingOn(station, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()).prepare(new ActorBodyId(actor, 1)).running(new ActorBodyId(actor, 1));
-        var account = new SubjectId("custody:meal-test"); var lot = new SubjectId("lot:meal-test");
-        var lots = Map.of(lot, PORTION); var slot = new ActorItemSlot.Pocket(0);
+        var account = new SubjectId("custody:meal-test");
+        var slot = new ActorItemSlot.Pocket(0);
         var pantry = new SubjectId("container:meal-pantry");
         var sourceAccount = ReferenceContainerCustody.scopeId(pantry);
         var heldAccount = phase == ResidentMeal.Phase.TAKE ? sourceAccount : account;
         ResourceCustody custody = phase == ResidentMeal.Phase.TAKE ? new ResourceCustody.Container(pantry) : new ResourceCustody.Actor(actor);
         PhysicalStackAddress address = phase == ResidentMeal.Phase.TAKE ? new PhysicalStackAddress.ContainerSlot(new InventoryCustody.ContainerSlot(pantry, 0))
                 : new PhysicalStackAddress.ActorPocket(actor, ActorBodyId.entityId(BOOTSTRAP.worldId(), actor), 0);
-        var binding = new PhysicalStackBinding(new SubjectId("binding:meal-test"), heldAccount, address, 1, FoodCatalog.BREAD, lots, Map.of());
-        var resources = new FungibleResourceLedger(Map.of(lot, new ResourceLot(lot, HOME.id(), FoodCatalog.BREAD, PORTION, "finite-test-input", List.of())), Map.of(),
-                Map.of(heldAccount, new CustodyAccount(heldAccount, custody, lots, Map.of(), phase == ResidentMeal.Phase.TAKE ? Optional.empty() : Optional.of(slot))), Map.of(binding.id(), binding));
+        var binding = new PhysicalStackBinding(new SubjectId("binding:meal-test"), heldAccount, address, 1, food, available, Map.of());
+        var resources = new FungibleResourceLedger(available.entrySet().stream().collect(java.util.stream.Collectors.toMap(Map.Entry::getKey,
+                entry -> new ResourceLot(entry.getKey(), HOME.id(), food, entry.getValue(), "finite-test-input", List.of()))), Map.of(),
+                Map.of(heldAccount, new CustodyAccount(heldAccount, custody, available, Map.of(), phase == ResidentMeal.Phase.TAKE ? Optional.empty() : Optional.of(slot))), Map.of(binding.id(), binding));
         var stock = io.farfrontier.palemirror.frontier.v3.model.OwnedStockFixtures.fresh(STOCK, resources, Map.of(HOUSEHOLD, Set.of(ActorActivityKind.MEAL)));
         var access = new ResourceStockChange.Borrow(STOCK, new OwnerOperationId(HOUSEHOLD, OwnerOperationId.Kind.RESOURCE_BORROW, 1), HOUSEHOLD, grant);
         stock = stock.apply(access);
         var meal = new ResidentMeal(actor, HOME.id(), new ResidentFoodSource.Storage(HOME.id(), pantry, ReferenceContainerCustody.scopeId(pantry)), station,
                 new MealDestination.DiningArea(HOME.structures().getFirst().id(), "test_dining"), account,
-                new FoodPortion(FoodCatalog.BREAD, LIFE.foods().require(FoodCatalog.BREAD).nutritionPerItem(), lots), request.activity().owner(), Optional.empty(), phase, 0, Optional.empty(), Optional.empty(), Optional.empty(), grant.execution());
+                new FoodPortion(food, nutritionPerItem, lots), request.activity().owner(), Optional.empty(), phase, 0, Optional.empty(), Optional.empty(), Optional.empty(), grant.execution());
         var hungry = ResidentNutrition.nourishedAtTick(0, LIFE).accrueThrough(NOW, LIFE, profile.characteristics().effectiveMetabolismPermille(NOW));
         var supply = new ActorContainerItemOrder(request.activity().owner(), actor, ActorContainerItemOrder.Direction.TAKE,
-                new ActorContainerItemOrder.Portion.Fungible(ReferenceContainerCustody.scopeId(pantry), new ResourceCustody.Container(pantry), account, new ResourceCustody.Actor(actor), Optional.empty(), FoodCatalog.BREAD, lots),
+                new ActorContainerItemOrder.Portion.Fungible(ReferenceContainerCustody.scopeId(pantry), new ResourceCustody.Container(pantry), account, new ResourceCustody.Actor(actor), Optional.empty(), food, lots),
                 new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(pantry), station, slot, FrontierWireTags.tag(ResidentMeal.Phase.TAKE), 1);
         var person = new SettlementActivityState.Person(hungry, ResidentStarvation.NONE, Optional.of(new SettlementActivityState.Meal(request, meal, supply, SettlementActivityState.Stage.ACTIVE, 0, station, station, Optional.empty())), 0, Optional.empty());
         var home = new SettlementActivityState(HOUSEHOLD, 0, Map.of(actor, person), Optional.of(new SettlementActivityState.StockUse(actor, access)));
@@ -448,14 +453,7 @@ class SettlementMealConsequenceTest {
                 new ResidentStarvation(7, 1, 0), prior.meal(), 0, Optional.empty());
         var f = new Fixture(new SettlementActivityState(HOUSEHOLD, 0, Map.of(actor, starving), seed.home().stock()),
                 seed.authority(), seed.body(), seed.stock(), seed.access(), seed.binding());
-        var at = f.body().body().location(); var bodyId = new ActorBodyId(actor, 1);
-        var death = new ActorBodyDied(bodyId, at.body(), at.condition().health(), Optional.empty(),
-                f.authority().current().map(ResidentAuthorityState.Grant::execution), "test:before-meal-pickup");
-        var body = f.body().apply(new ActorBodyOwnerEvent(f.body().body().owner(), UUID.randomUUID(), f.body().sequence(),
-                new ActorBodyOwnerEvent.Observed(death)), BOOTSTRAP.bounds());
-        var authority = f.authority().died(new ResidentDeathNotice(f.authority().owner(), body.body().owner(), body.sequence(), bodyId));
-        var dead = new Fixture(f.home(), ResidentAuthorityCodec.snapshot(ResidentAuthorityCodec.snapshot(authority)),
-                ActorBodyOwnerCodec.snapshot(ActorBodyOwnerCodec.snapshot(body)), f.stock(), f.access(), f.binding());
+        var dead = dead(f);
         var releasing = SettlementMealReview.review(f.home(), dead.input(f.home(), f.stock(), dead.authority(), false), LIFE, java.util.Set.of()).orElseThrow().apply(f.home());
         var release = assertInstanceOf(ResourceStockChange.Release.class, releasing.stock().orElseThrow().request());
         assertEquals(f.access(), release.access());
@@ -473,6 +471,80 @@ class SettlementMealConsequenceTest {
         assertEquals(f.home().people().get(actor).mealsConsumed(), finished.people().get(actor).mealsConsumed());
         assertEquals(f.stock().resources(), stock.resources(), "death before pickup cannot spend food or create carried cargo");
         assertTrue(stock.access().isEmpty()); assertSame(stock, stock.apply(release));
+    }
+    @Test void hotMultiLotPortionClosesItsExactPhysicalRemainderAndFeedsOnceAcrossRecovery() {
+        var first = new SubjectId("lot:meal-a"); var second = new SubjectId("lot:meal-b");
+        var f = fixture(ResidentMeal.Phase.CONSUME, "minecraft:carrot", Map.of(first, 3, second, 8), Map.of(first, 3, second, 6), 100);
+        var rules = new FrontierRuleset.ResidentLife(LIFE.dayTicks(), LIFE.workTicks(), LIFE.satietyUnitTicks(), LIFE.eatBelowUnits(), LIFE.mealTargetUnits(),
+                new FoodCatalog(Map.of("minecraft:carrot", new FoodCatalog.Food("minecraft:carrot", 100, 64))), LIFE.satietyCapacityUnits(),
+                LIFE.metabolismDefaultPermille(), LIFE.metabolismMinPermille(), LIFE.metabolismMaxPermille(), LIFE.metabolismBaselineSpreadPermille(), LIFE.starvation(), LIFE.routines());
+        var actor = f.authority().owner().subject();
+        var home = SettlementMealReview.review(f.home(), f.input(f.home(), f.stock(), f.authority(), false), rules, Set.of()).orElseThrow().apply(f.home());
+        var request = assertInstanceOf(ResourceStockChange.Consume.class, home.stock().orElseThrow().request());
+        assertEquals(Map.of(first, 3, second, 6), request.lots());
+        assertEquals(List.of(new FungiblePhysicalObservation.Stack(f.binding().address(), "minecraft:carrot", 2)), request.remaining());
+        var stock = f.stock().apply(request);
+        var good = outcome(request, ResourceStockChange.Outcome.APPLIED);
+        var wrong = new ResourceStockChange.Observed(request, good.operation(), good.outcome(),
+                List.of(new FungiblePhysicalObservation.Stack(f.binding().address(), "minecraft:carrot", 1)), List.of(), good.nativeTicket(), good.nativeFingerprint());
+        var retained = stock; assertThrows(IllegalArgumentException.class, () -> retained.apply(wrong), "a different physical remainder cannot close the debit");
+        stock = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(stock.apply(good)));
+        assertTrue(SettlementMealReview.review(home, f.input(home, stock, f.authority(), false), rules, Set.of()).isEmpty());
+        var closed = new ResourceStockChange.Closed(good, new OwnerOperationId(good.operation().producer(), OwnerOperationId.Kind.RESOURCE_CLOSED, 1));
+        stock = stock.apply(closed); assertSame(stock, stock.apply(closed));
+        home = SettlementActivityCodec.snapshot(SettlementActivityCodec.snapshot(home));
+        var event = SettlementMealReview.review(home, f.input(home, stock, f.authority(), false), rules, Set.of()).orElseThrow();
+        home = SettlementActivityCodec.event(SettlementActivityCodec.event(event)).apply(home);
+        assertEquals(900, home.people().get(actor).nutrition().satietyUnits()); assertEquals(1, home.people().get(actor).mealsConsumed());
+        assertFalse(stock.resources().lots().containsKey(first)); assertEquals(2, stock.resources().lots().get(second).quantity());
+        assertEquals(Map.of(second, 2), stock.resources().accounts().get(f.binding().accountId()).lotQuantities());
+        assertTrue(SettlementMealReview.review(home, f.input(home, stock, f.authority(), false), rules, Set.of()).isEmpty());
+    }
+    private static Fixture dead(Fixture f) {
+        var actor = f.authority().owner().subject();
+        var at = f.body().body().location(); var bodyId = new ActorBodyId(actor, 1);
+        var death = new ActorBodyDied(bodyId, at.body(), at.condition().health(), Optional.empty(),
+                f.authority().current().map(ResidentAuthorityState.Grant::execution), "test:meal-death");
+        var body = f.body().apply(new ActorBodyOwnerEvent(f.body().body().owner(), UUID.randomUUID(), f.body().sequence(),
+                new ActorBodyOwnerEvent.Observed(death)), BOOTSTRAP.bounds());
+        var authority = f.authority().died(new ResidentDeathNotice(f.authority().owner(), body.body().owner(), body.sequence(), bodyId));
+        return new Fixture(f.home(), ResidentAuthorityCodec.snapshot(ResidentAuthorityCodec.snapshot(authority)),
+                ActorBodyOwnerCodec.snapshot(ActorBodyOwnerCodec.snapshot(body)), f.stock(), f.access(), f.binding());
+    }
+    @Test void deathAfterPickupRetainsTheCarriedPortionAndSettlesAPendingDebitBeforeRetiringTheMeal() {
+        for (var outcome : List.of(Optional.<ResourceStockChange.Outcome>empty(), Optional.of(ResourceStockChange.Outcome.APPLIED), Optional.of(ResourceStockChange.Outcome.UNUSED))) {
+            var f = fixture(ResidentMeal.Phase.CONSUME); var home = f.home(); var stock = f.stock(); var actor = f.authority().owner().subject();
+            ResourceStockChange.Consume consume = null;
+            if (outcome.isPresent()) {
+                home = SettlementMealReview.review(home, f.input(home, stock, f.authority(), false), LIFE, Set.of()).orElseThrow().apply(home);
+                consume = assertInstanceOf(ResourceStockChange.Consume.class, home.stock().orElseThrow().request()); stock = stock.apply(consume);
+            }
+            var dead = dead(new Fixture(home, f.authority(), f.body(), stock, f.access(), f.binding()));
+            if (consume != null) {
+                assertTrue(SettlementMealReview.review(home, dead.input(home, stock, dead.authority(), false), LIFE, Set.of()).isEmpty(),
+                        "death does not turn an outstanding native debit into UNUSED or erase its meal");
+                var observed = outcome(consume, outcome.orElseThrow()); stock = stock.apply(observed);
+                assertTrue(SettlementMealReview.review(home, dead.input(home, stock, dead.authority(), false), LIFE, Set.of()).isEmpty(), "outcome still needs exact closure");
+                stock = stock.apply(new ResourceStockChange.Closed(observed, new OwnerOperationId(observed.operation().producer(), OwnerOperationId.Kind.RESOURCE_CLOSED, 1)));
+            }
+            home = SettlementMealReview.review(home, dead.input(home, stock, dead.authority(), false), LIFE, Set.of()).orElseThrow().apply(home);
+            var release = assertInstanceOf(ResourceStockChange.Release.class, home.stock().orElseThrow().request());
+            assertTrue(home.people().get(actor).meal().isPresent());
+            assertTrue(SettlementMealReview.review(home, dead.input(home, stock, dead.authority(), false), LIFE, Set.of()).isEmpty());
+            stock = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(stock.apply(release))); var conserved = stock.resources();
+            home = SettlementMealReview.review(home, dead.input(home, stock, dead.authority(), false), LIFE, Set.of()).orElseThrow().apply(home);
+            home = SettlementActivityCodec.snapshot(SettlementActivityCodec.snapshot(home));
+            home = SettlementMealReview.review(home, dead.input(home, stock, dead.authority(), false), LIFE, Set.of()).orElseThrow().apply(home);
+            assertTrue(home.people().get(actor).meal().isEmpty()); assertTrue(home.stock().isEmpty()); assertTrue(stock.access().isEmpty());
+            boolean applied = outcome.equals(Optional.of(ResourceStockChange.Outcome.APPLIED));
+            assertEquals(applied ? 0 : PORTION, stock.resources().totalQuantity(HOME.id(), FoodCatalog.BREAD));
+            assertEquals(applied ? 1 : 0, home.people().get(actor).mealsConsumed());
+            var repeat = new SettlementMealReview.Input(home.revision(), home.people().get(actor), dead.authority(), dead.body(), stock,
+                    Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, NOW);
+            assertTrue(SettlementMealReview.review(home, repeat, LIFE, Set.of()).isEmpty());
+            assertEquals(conserved, stock.resources()); assertSame(stock, stock.apply(release));
+            assertEquals(ActorLifeStatus.DEAD, dead.body().body().location().condition().status());
+        }
     }
     @Test void disappearingSourceReleasesItsShortLoanWithoutFeedingOrDebitingStock() {
         var f = fixture(ResidentMeal.Phase.TAKE); var actor = f.authority().owner().subject();

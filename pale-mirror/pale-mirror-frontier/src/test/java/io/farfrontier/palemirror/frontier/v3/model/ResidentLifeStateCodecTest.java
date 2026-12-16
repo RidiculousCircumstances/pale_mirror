@@ -23,8 +23,10 @@ class ResidentLifeStateCodecTest {
         assertEquals(12, FrontierWireTags.tag(ResidentMealResourceObligation.CustodyState.ACTOR_CONSUMPTION_PENDING));
         assertThrows(IllegalArgumentException.class,
                 () -> FrontierWireTags.require(ResidentMealResourceObligation.CustodyState.class, 0));
+        assertEquals(5, FrontierWireTags.tag(ResidentMeal.Phase.MOVE_TO_DINING));
+        assertEquals(ResidentMeal.Phase.MOVE_TO_DINING, FrontierWireTags.require(ResidentMeal.Phase.class, 5));
         assertThrows(IllegalArgumentException.class,
-                () -> FrontierWireTags.require(ResidentMeal.Phase.class, 5));
+                () -> FrontierWireTags.require(ResidentMeal.Phase.class, 3), "retired RETURN tag must not become another meal phase");
     }
 
     @Test void exactPolicyAndRetainedMealSurviveSnapshotAndUnrelatedPopulationMutation() {
