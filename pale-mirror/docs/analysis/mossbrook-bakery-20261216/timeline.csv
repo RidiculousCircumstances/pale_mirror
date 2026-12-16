@@ -1,0 +1,622 @@
+tick,town,settlementAsOfTick,plan,wheatTotal,wheatFreeWarehouse,planksFreeWarehouse,breadTotal,jobs
+59043,settlement:10,59041,276,39,12,36,0,[]
+59043,settlement:8,59039,304,33,19,29,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-woodshop-150]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:stick"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-15""}]"
+59043,settlement:7,59038,328,19,6,56,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-workshop-bakery-31]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:7-21""}]"
+59157,settlement:10,59155,276,39,12,36,0,[]
+59157,settlement:8,59151,306,33,5,29,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-woodshop-150]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:stick"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-15""}]"
+59157,settlement:7,59149,328,19,6,56,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-workshop-bakery-31]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:7-21""}]"
+59281,settlement:10,59279,276,39,12,36,0,[]
+59281,settlement:8,59275,308,33,0,29,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-woodshop-150]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:stick"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-15""}]"
+59281,settlement:7,59268,328,16,6,56,1,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-workshop-bakery-31]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-21""}]"
+59394,settlement:10,59392,277,39,12,36,0,[]
+59394,settlement:8,59390,308,34,0,29,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-woodshop-150]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:stick"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-15""}]"
+59394,settlement:7,59389,328,16,6,56,1,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-workshop-bakery-31]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-21""}]"
+59522,settlement:10,59520,277,39,12,36,0,[]
+59522,settlement:8,59518,309,34,0,52,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-woodshop-150]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:stick"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-15""}]"
+59522,settlement:7,59516,328,16,6,56,1,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-workshop-bakery-31]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-21""}]"
+59640,settlement:10,59638,278,39,12,36,0,[]
+59640,settlement:8,59636,310,34,0,52,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-woodshop-150]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:stick"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-15""}]"
+59640,settlement:7,59635,328,16,6,56,1,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-workshop-bakery-31]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-21""}]"
+59760,settlement:10,59758,278,39,12,36,0,[]
+59760,settlement:8,59750,311,34,0,52,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-woodshop-150]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:stick"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-15""}]"
+59760,settlement:7,59749,328,16,6,56,1,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-workshop-bakery-31]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-21""}]"
+59892,settlement:10,59884,278,39,12,36,0,[]
+59892,settlement:8,59880,312,34,0,52,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-woodshop-150]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:stick"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-15""}]"
+59892,settlement:7,59877,328,16,6,56,1,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-workshop-bakery-31]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-21""}]"
+60010,settlement:10,60005,278,39,12,36,0,[]
+60010,settlement:8,60001,315,34,0,52,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-woodshop-150]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:stick"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-15""}]"
+60010,settlement:7,60000,328,16,6,56,1,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-workshop-bakery-31]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-21""}]"
+60133,settlement:10,60128,278,39,12,36,0,[]
+60133,settlement:8,60123,316,34,0,52,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-east-70]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:8-8""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-32]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:8-9""}]"
+60133,settlement:7,60121,329,16,6,56,1,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-workshop-bakery-31]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-21""}]"
+60258,settlement:10,60253,278,39,12,36,0,[]
+60258,settlement:8,60249,317,34,0,52,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-east-70]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:8-8""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-32]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:8-9""}]"
+60258,settlement:7,60247,330,16,6,56,1,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-workshop-bakery-31]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-21""}]"
+60381,settlement:10,60378,278,39,12,36,0,[]
+60381,settlement:8,60374,317,31,0,52,1,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-east-70]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:8-8""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-32]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-9""}]"
+60381,settlement:7,60372,331,16,7,56,1,[]
+60507,settlement:10,60503,278,39,16,36,0,[]
+60507,settlement:8,60499,320,31,1,52,1,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-east-70]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:8-8""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-32]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-9""}]"
+60507,settlement:7,60497,332,16,7,56,1,[]
+60636,settlement:10,60631,278,39,25,36,0,[]
+60636,settlement:8,60627,320,31,1,52,1,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-east-70]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:8-8""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-32]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-9""}]"
+60636,settlement:7,60625,332,16,7,56,0,[]
+60761,settlement:10,60756,278,39,16,36,0,[]
+60761,settlement:8,60752,321,31,1,52,1,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-east-70]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:8-8""}]"
+60761,settlement:7,60750,333,16,7,31,0,[]
+60882,settlement:10,60879,278,39,16,36,0,[]
+60882,settlement:8,60877,322,31,1,52,1,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-east-70]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:8-8""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-woodshop-165]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:oak_planks"", ""phase"": ""WORK"", ""actor"": ""resident:8-19""}]"
+60882,settlement:7,60876,334,16,7,54,0,[]
+61028,settlement:10,61019,278,39,13,36,0,[]
+61028,settlement:8,61015,323,31,1,52,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-east-70]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:8-8""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-woodshop-165]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:oak_planks"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-19""}]"
+61028,settlement:7,61013,335,16,7,54,0,[]
+61154,settlement:10,61150,278,39,13,36,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-10-woodshop-210]]"", ""town"": ""settlement:10"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:oak_planks"", ""phase"": ""WORK"", ""actor"": ""resident:10-24""}]"
+61154,settlement:8,61146,325,31,1,52,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-east-70]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:8-8""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-woodshop-165]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:oak_planks"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-19""}]"
+61154,settlement:7,61144,336,16,1,54,0,[]
+61281,settlement:10,61278,278,39,13,36,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-10-woodshop-210]]"", ""town"": ""settlement:10"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:oak_planks"", ""phase"": ""COMPLETE"", ""actor"": ""resident:10-24""}]"
+61281,settlement:8,61273,326,31,1,52,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-east-70]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:8-8""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-woodshop-165]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:oak_planks"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-19""}]"
+61281,settlement:7,61271,337,16,1,54,0,[]
+61392,settlement:10,61390,278,39,20,36,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-10-woodshop-210]]"", ""town"": ""settlement:10"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:oak_planks"", ""phase"": ""COMPLETE"", ""actor"": ""resident:10-24""}]"
+61392,settlement:8,61388,326,31,1,51,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-east-70]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:8-8""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-woodshop-165]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:oak_planks"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-19""}]"
+61392,settlement:7,61387,340,16,1,54,0,[]
+61506,settlement:10,61504,278,39,24,36,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-10-workshop-bakery-east-1]]"", ""town"": ""settlement:10"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:10-4""}]"
+61506,settlement:8,61502,327,31,1,51,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-east-70]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:8-8""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-woodshop-165]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:oak_planks"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-19""}]"
+61506,settlement:7,61501,341,16,1,54,0,[]
+61626,settlement:10,61623,278,39,24,40,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-10-workshop-bakery-east-1]]"", ""town"": ""settlement:10"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:10-4""}]"
+61626,settlement:8,61618,328,31,1,51,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-east-70]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:8-8""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-woodshop-165]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:oak_planks"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-19""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-forge-84]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:iron_sword"", ""phase"": ""WORK"", ""actor"": ""resident:8-3""}]"
+61626,settlement:7,61617,342,16,1,54,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-workshop-bakery-east-100]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:7-21""}]"
+61740,settlement:10,61738,278,36,24,40,1,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-10-workshop-bakery-east-1]]"", ""town"": ""settlement:10"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""COMPLETE"", ""actor"": ""resident:10-4""}]"
+61740,settlement:8,61736,329,31,1,51,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-east-70]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-8""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-woodshop-165]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:oak_planks"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-19""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-forge-84]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:iron_sword"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-3""}]"
+61740,settlement:7,61735,345,16,1,29,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-workshop-bakery-east-100]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:7-21""}]"
+61859,settlement:10,61857,278,36,24,40,1,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-10-workshop-bakery-74]]"", ""town"": ""settlement:10"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:10-17""}]"
+61859,settlement:8,61855,331,13,1,55,6,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-east-70]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-8""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-forge-84]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:iron_sword"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-3""}]"
+61859,settlement:7,61854,346,16,1,26,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-workshop-bakery-east-100]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:7-21""}]"
+61977,settlement:10,61973,278,36,24,40,1,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-10-workshop-bakery-74]]"", ""town"": ""settlement:10"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:10-17""}]"
+61977,settlement:8,61970,334,13,1,54,6,[]
+61977,settlement:7,61969,347,16,1,26,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-workshop-bakery-east-100]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:7-21""}]"
+62090,settlement:10,62088,278,33,24,40,1,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-10-workshop-bakery-74]]"", ""town"": ""settlement:10"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""COMPLETE"", ""actor"": ""resident:10-17""}]"
+62090,settlement:8,62086,337,13,1,54,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-69]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:8-21""}]"
+62090,settlement:7,62085,349,16,1,26,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-workshop-bakery-east-100]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:7-21""}]"
+62201,settlement:10,62199,278,33,24,40,1,[]
+62201,settlement:8,62197,338,13,1,54,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-69]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:8-21""}]"
+62201,settlement:7,62196,351,10,1,25,2,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-67]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""WORK"", ""actor"": ""resident:7-12""}]"
+62314,settlement:10,62311,278,33,24,40,0,[]
+62314,settlement:8,62309,339,10,1,54,1,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-69]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-21""}]"
+62314,settlement:7,62308,353,10,1,25,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-woodshop-133]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:stick"", ""phase"": ""WORK"", ""actor"": ""resident:7-9""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-67]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""WORK"", ""actor"": ""resident:7-12""}]"
+62426,settlement:10,62423,278,33,24,40,0,[]
+62426,settlement:8,62421,342,10,1,54,1,[]
+62426,settlement:7,62420,355,10,1,25,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-woodshop-133]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:stick"", ""phase"": ""WORK"", ""actor"": ""resident:7-9""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-67]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-12""}]"
+62539,settlement:10,62537,278,33,24,40,0,[]
+62539,settlement:8,62535,343,10,1,54,0,[]
+62539,settlement:7,62534,355,10,1,25,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-woodshop-133]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:stick"", ""phase"": ""WORK"", ""actor"": ""resident:7-9""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-67]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-12""}]"
+62651,settlement:10,62649,278,33,24,40,0,[]
+62651,settlement:8,62647,345,10,1,54,0,[]
+62651,settlement:7,62646,357,10,1,25,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-woodshop-133]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:stick"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-9""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-67]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-12""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-workshop-bakery-62]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:7-21""}]"
+62763,settlement:10,62761,278,33,24,40,0,[]
+62763,settlement:8,62759,346,10,1,54,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-120]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:8-21""}]"
+62763,settlement:7,62758,359,10,1,25,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-woodshop-133]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:stick"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-9""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-workshop-bakery-62]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:7-21""}]"
+62878,settlement:10,62875,278,33,24,40,0,[]
+62878,settlement:8,62872,346,10,1,54,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-120]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:8-21""}]"
+62878,settlement:7,62871,362,7,1,25,1,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-woodshop-133]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:stick"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-9""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-workshop-bakery-62]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-21""}]"
+62992,settlement:10,62988,278,33,24,40,0,[]
+62992,settlement:8,62986,348,7,1,54,1,[]
+62992,settlement:7,62985,363,7,1,25,1,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-woodshop-133]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:stick"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-9""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-workshop-bakery-62]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-21""}]"
+63104,settlement:10,63102,278,33,24,40,0,[]
+63104,settlement:8,63099,349,7,1,54,1,[]
+63104,settlement:7,63098,366,7,1,25,1,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-woodshop-133]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:stick"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-9""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-workshop-bakery-62]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-21""}]"
+63224,settlement:10,63222,278,33,24,40,0,[]
+63224,settlement:8,63219,353,7,1,50,0,[]
+63224,settlement:7,63217,368,7,1,25,1,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-woodshop-133]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:stick"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-9""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-workshop-bakery-62]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-21""}]"
+63343,settlement:10,63341,278,33,24,40,0,[]
+63343,settlement:8,63335,354,7,1,50,0,[]
+63343,settlement:7,63333,369,7,1,25,1,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-woodshop-133]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:stick"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-9""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-workshop-bakery-62]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-21""}]"
+63457,settlement:10,63455,278,33,24,40,0,[]
+63457,settlement:8,63452,354,7,1,50,0,[]
+63457,settlement:7,63450,370,7,1,25,1,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-woodshop-133]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:stick"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-9""}]"
+63570,settlement:10,63568,278,33,24,40,0,[]
+63570,settlement:8,63566,354,7,1,50,0,[]
+63570,settlement:7,63565,370,7,1,25,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-woodshop-133]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:stick"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-9""}]"
+63682,settlement:10,63680,278,33,24,40,0,[]
+63682,settlement:8,63678,356,7,1,50,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-169]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:8-9""}]"
+63682,settlement:7,63677,372,7,1,25,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-woodshop-133]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:stick"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-9""}]"
+63796,settlement:10,63793,278,33,24,40,0,[]
+63796,settlement:8,63790,357,7,1,50,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-169]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:8-9""}]"
+63796,settlement:7,63789,373,7,1,25,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-woodshop-133]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:stick"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-9""}]"
+63907,settlement:10,63905,278,33,24,40,0,[]
+63907,settlement:8,63903,357,7,1,50,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-169]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:8-9""}]"
+63907,settlement:7,63902,373,7,1,25,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-woodshop-133]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:stick"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-9""}]"
+64018,settlement:10,64016,278,33,24,40,0,[]
+64018,settlement:8,64014,357,7,1,50,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-169]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:8-9""}]"
+64018,settlement:7,64013,373,7,1,25,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-woodshop-133]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:stick"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-9""}]"
+64129,settlement:10,64127,278,33,24,40,0,[]
+64129,settlement:8,64125,357,7,1,50,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-169]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:8-9""}]"
+64129,settlement:7,64124,373,7,1,25,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-woodshop-133]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:stick"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-9""}]"
+64240,settlement:10,64238,278,33,24,40,0,[]
+64240,settlement:8,64236,359,1,1,50,2,[]
+64240,settlement:7,64235,373,7,1,25,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-woodshop-133]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:stick"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-9""}]"
+64356,settlement:10,64352,278,33,24,40,0,[]
+64356,settlement:8,64349,360,1,1,50,0,[]
+64356,settlement:7,64348,374,7,1,25,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-woodshop-133]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:stick"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-9""}]"
+64467,settlement:10,64465,278,33,24,40,0,[]
+64467,settlement:8,64463,362,1,1,50,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-forge-103]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""WORK"", ""actor"": ""resident:8-12""}]"
+64467,settlement:7,64462,375,7,1,25,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-woodshop-133]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:stick"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-9""}]"
+64579,settlement:10,64577,278,33,24,40,0,[]
+64579,settlement:8,64575,363,1,1,50,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-forge-103]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-12""}]"
+64579,settlement:7,64574,376,7,1,25,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-woodshop-133]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:stick"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-9""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-115]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""WORK"", ""actor"": ""resident:7-8""}]"
+64690,settlement:10,64688,278,33,24,40,0,[]
+64690,settlement:8,64686,363,1,1,50,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-forge-103]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-12""}]"
+64690,settlement:7,64685,377,7,1,24,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-woodshop-133]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:stick"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-9""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-115]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-8""}]"
+64801,settlement:10,64799,278,33,24,40,0,[]
+64801,settlement:8,64797,363,1,1,50,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-forge-103]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-12""}]"
+64801,settlement:7,64796,377,7,1,24,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-woodshop-133]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:stick"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-9""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-115]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-8""}]"
+64912,settlement:10,64910,278,33,24,40,0,[]
+64912,settlement:8,64908,363,1,1,50,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-forge-103]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-12""}]"
+64912,settlement:7,64907,378,7,1,24,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-115]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-8""}]"
+65024,settlement:10,65022,278,33,24,40,0,[]
+65024,settlement:8,65020,363,1,1,41,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-forge-103]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-12""}]"
+65024,settlement:7,65019,378,7,1,24,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-115]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-8""}]"
+65136,settlement:10,65134,278,33,24,40,0,[]
+65136,settlement:8,65132,363,1,1,41,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-forge-103]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-12""}]"
+65136,settlement:7,65131,378,7,1,24,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-115]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-8""}]"
+65248,settlement:10,65246,278,33,24,40,0,[]
+65248,settlement:8,65244,363,1,1,41,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-forge-103]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-12""}]"
+65248,settlement:7,65243,378,7,1,24,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-115]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-8""}]"
+65362,settlement:10,65360,278,33,24,40,0,[]
+65362,settlement:8,65357,363,1,1,41,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-forge-103]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-12""}]"
+65362,settlement:7,65356,380,7,1,24,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-woodshop-205]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:oak_planks"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-18""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-115]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-8""}]"
+65473,settlement:10,65471,278,33,24,40,0,[]
+65473,settlement:8,65469,364,1,1,41,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-forge-103]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-12""}]"
+65473,settlement:7,65468,382,7,1,22,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-woodshop-205]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:oak_planks"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-18""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-115]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-8""}]"
+65585,settlement:10,65582,278,33,24,40,0,[]
+65585,settlement:8,65580,365,1,1,50,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-forge-103]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-12""}]"
+65585,settlement:7,65579,382,7,1,22,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-woodshop-205]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:oak_planks"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-18""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-115]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-8""}]"
+65696,settlement:10,65694,278,33,24,40,0,[]
+65696,settlement:8,65692,365,1,1,50,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-forge-103]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-12""}]"
+65696,settlement:7,65691,383,7,1,26,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-115]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-8""}]"
+65807,settlement:10,65805,278,33,24,40,0,[]
+65807,settlement:8,65803,365,1,1,50,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-forge-103]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-12""}]"
+65807,settlement:7,65802,383,7,1,26,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-115]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-8""}]"
+65918,settlement:10,65916,278,33,24,40,0,[]
+65918,settlement:8,65914,365,1,1,50,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-forge-103]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-12""}]"
+65918,settlement:7,65913,383,7,1,26,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-115]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-8""}]"
+66029,settlement:10,66027,278,33,24,40,0,[]
+66029,settlement:8,66025,365,1,1,50,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-forge-103]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-12""}]"
+66029,settlement:7,66024,383,7,1,26,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-115]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-8""}]"
+66140,settlement:10,66138,278,33,24,40,0,[]
+66140,settlement:8,66136,365,1,1,50,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-forge-103]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-12""}]"
+66140,settlement:7,66135,383,7,1,26,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-115]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-8""}]"
+66253,settlement:10,66250,278,33,24,40,0,[]
+66253,settlement:8,66247,365,1,1,50,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-forge-103]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-12""}]"
+66253,settlement:7,66246,383,7,1,26,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-115]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-8""}]"
+66364,settlement:10,66362,278,33,24,40,0,[]
+66364,settlement:8,66360,365,1,1,50,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-forge-103]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-12""}]"
+66364,settlement:7,66359,383,7,1,26,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-115]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-8""}]"
+66477,settlement:10,66475,278,33,24,40,0,[]
+66477,settlement:8,66473,365,1,1,50,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-forge-103]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-12""}]"
+66477,settlement:7,66472,383,7,1,26,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-115]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-8""}]"
+66588,settlement:10,66586,278,33,24,40,0,[]
+66588,settlement:8,66584,366,1,1,50,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-forge-103]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-12""}]"
+66588,settlement:7,66583,384,7,1,26,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-115]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-8""}]"
+66699,settlement:10,66697,278,33,24,40,0,[]
+66699,settlement:8,66695,366,1,1,50,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-forge-103]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-12""}]"
+66699,settlement:7,66694,384,7,1,26,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-115]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-8""}]"
+66812,settlement:10,66810,278,33,24,40,0,[]
+66812,settlement:8,66808,366,1,1,50,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-forge-103]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-12""}]"
+66812,settlement:7,66807,385,7,1,26,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-115]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-8""}]"
+66924,settlement:10,66922,278,33,24,40,0,[]
+66924,settlement:8,66920,366,1,1,50,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-forge-103]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-12""}]"
+66924,settlement:7,66919,385,7,1,26,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-115]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-8""}]"
+67035,settlement:10,67033,278,33,24,40,0,[]
+67035,settlement:8,67031,366,1,1,50,0,[]
+67035,settlement:7,67030,385,7,1,26,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-115]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-8""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-workshop-bakery-104]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:7-9""}]"
+67152,settlement:10,67150,278,33,24,40,0,[]
+67152,settlement:8,67145,367,1,1,50,0,[]
+67152,settlement:7,67144,388,7,1,26,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-workshop-bakery-104]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:7-9""}]"
+67263,settlement:10,67261,278,33,24,40,0,[]
+67263,settlement:8,67259,367,1,1,50,0,[]
+67263,settlement:7,67258,389,7,1,26,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-workshop-bakery-104]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:7-9""}]"
+67374,settlement:10,67372,278,33,24,40,0,[]
+67374,settlement:8,67370,367,1,1,50,0,[]
+67374,settlement:7,67369,390,7,1,4,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-workshop-bakery-104]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:7-9""}]"
+67487,settlement:10,67485,278,33,24,40,0,[]
+67487,settlement:8,67483,368,1,1,50,0,[]
+67487,settlement:7,67482,391,7,1,1,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-workshop-bakery-104]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:7-9""}]"
+67600,settlement:10,67598,278,33,24,40,0,[]
+67600,settlement:8,67595,368,1,1,50,0,[]
+67600,settlement:7,67594,392,1,1,1,2,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-workshop-bakery-104]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-9""}]"
+67715,settlement:10,67713,278,33,24,40,0,[]
+67715,settlement:8,67709,368,1,1,50,0,[]
+67715,settlement:7,67707,393,1,1,1,2,[]
+67826,settlement:10,67824,278,33,24,40,0,[]
+67826,settlement:8,67822,368,1,1,50,0,[]
+67826,settlement:7,67821,395,1,1,1,0,[]
+67938,settlement:10,67936,278,33,24,40,0,[]
+67938,settlement:8,67934,369,1,1,50,0,[]
+67938,settlement:7,67933,395,1,1,1,0,[]
+68049,settlement:10,68047,278,33,24,40,0,[]
+68049,settlement:8,68045,369,1,1,50,0,[]
+68049,settlement:7,68044,395,1,1,1,0,[]
+68162,settlement:10,68160,278,33,24,40,0,[]
+68162,settlement:8,68157,369,1,1,49,0,[]
+68162,settlement:7,68156,395,1,1,1,0,[]
+68273,settlement:10,68271,278,33,24,40,0,[]
+68273,settlement:8,68269,369,1,1,49,0,[]
+68273,settlement:7,68268,395,1,1,1,0,[]
+68385,settlement:10,68383,278,33,24,40,0,[]
+68385,settlement:8,68381,371,1,1,49,0,[]
+68385,settlement:7,68380,395,1,1,1,0,[]
+68496,settlement:10,68494,278,33,24,40,0,[]
+68496,settlement:8,68492,372,1,1,49,0,[]
+68496,settlement:7,68491,395,1,1,1,0,[]
+68608,settlement:10,68606,278,33,24,40,0,[]
+68608,settlement:8,68603,372,1,1,49,0,[]
+68608,settlement:7,68602,395,1,1,1,0,[]
+68719,settlement:10,68717,278,33,24,40,0,[]
+68719,settlement:8,68715,372,1,1,50,0,[]
+68719,settlement:7,68714,396,1,1,1,0,[]
+68833,settlement:10,68830,278,33,24,40,0,[]
+68833,settlement:8,68827,372,1,1,50,0,[]
+68833,settlement:7,68825,396,1,1,1,0,[]
+68944,settlement:10,68942,278,33,24,40,0,[]
+68944,settlement:8,68940,372,1,1,50,0,[]
+68944,settlement:7,68939,396,1,1,1,0,[]
+69056,settlement:10,69054,278,33,24,40,0,[]
+69056,settlement:8,69052,372,1,1,50,0,[]
+69056,settlement:7,69050,396,1,1,1,0,[]
+69167,settlement:10,69165,278,33,24,40,0,[]
+69167,settlement:8,69163,372,1,1,50,0,[]
+69167,settlement:7,69162,396,1,1,1,0,[]
+69278,settlement:10,69276,278,33,24,40,0,[]
+69278,settlement:8,69274,372,1,1,50,0,[]
+69278,settlement:7,69273,396,1,1,1,0,[]
+69390,settlement:10,69388,278,33,24,40,0,[]
+69390,settlement:8,69386,372,1,1,50,0,[]
+69390,settlement:7,69385,396,1,1,1,0,[]
+69502,settlement:10,69500,278,33,24,40,0,[]
+69502,settlement:8,69498,372,1,1,50,0,[]
+69502,settlement:7,69497,397,1,1,1,0,[]
+69614,settlement:10,69612,278,33,24,40,0,[]
+69614,settlement:8,69609,372,1,1,50,0,[]
+69614,settlement:7,69608,398,1,1,1,0,[]
+69727,settlement:10,69725,278,33,24,40,0,[]
+69727,settlement:8,69723,372,1,1,50,0,[]
+69727,settlement:7,69722,399,1,1,1,0,[]
+69840,settlement:10,69838,278,33,24,40,0,[]
+69840,settlement:8,69836,372,1,1,50,0,[]
+69840,settlement:7,69834,400,1,1,1,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-135]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""WORK"", ""actor"": ""resident:7-27""}]"
+69952,settlement:10,69949,278,33,24,40,0,[]
+69952,settlement:8,69947,372,1,1,50,0,[]
+69952,settlement:7,69946,401,1,1,1,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-135]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-27""}]"
+70064,settlement:10,70062,278,33,24,40,0,[]
+70064,settlement:8,70060,372,1,1,50,0,[]
+70064,settlement:7,70059,402,1,1,1,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-135]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-27""}]"
+70176,settlement:10,70174,278,33,24,40,0,[]
+70176,settlement:8,70172,372,1,1,50,0,[]
+70176,settlement:7,70171,402,1,1,1,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-135]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-27""}]"
+70287,settlement:10,70285,278,33,24,40,0,[]
+70287,settlement:8,70283,372,1,1,50,0,[]
+70287,settlement:7,70282,402,1,1,1,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-135]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-27""}]"
+70398,settlement:10,70396,278,33,24,40,0,[]
+70398,settlement:8,70394,372,1,1,50,0,[]
+70398,settlement:7,70393,402,1,1,1,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-135]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-27""}]"
+70510,settlement:10,70508,278,33,24,40,0,[]
+70510,settlement:8,70506,373,1,1,50,0,[]
+70510,settlement:7,70505,402,1,1,1,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-135]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-27""}]"
+70621,settlement:10,70619,278,33,24,40,0,[]
+70621,settlement:8,70617,373,1,1,50,0,[]
+70621,settlement:7,70616,402,1,1,1,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-135]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-27""}]"
+70732,settlement:10,70730,278,33,24,40,0,[]
+70732,settlement:8,70728,373,1,1,50,0,[]
+70732,settlement:7,70727,402,1,1,1,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-135]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-27""}]"
+70843,settlement:10,70841,278,33,24,40,0,[]
+70843,settlement:8,70839,373,1,1,50,0,[]
+70843,settlement:7,70838,402,1,1,1,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-135]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-27""}]"
+70954,settlement:10,70952,278,33,24,40,0,[]
+70954,settlement:8,70950,373,1,1,50,0,[]
+70954,settlement:7,70949,402,1,1,1,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-135]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-27""}]"
+71065,settlement:10,71063,278,33,24,40,0,[]
+71065,settlement:8,71061,373,1,1,50,0,[]
+71065,settlement:7,71060,402,1,1,1,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-135]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-27""}]"
+71176,settlement:10,71174,278,33,24,40,0,[]
+71176,settlement:8,71172,374,1,1,50,0,[]
+71176,settlement:7,71171,402,1,1,1,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-135]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-27""}]"
+71287,settlement:10,71285,278,33,24,40,0,[]
+71287,settlement:8,71283,374,1,1,50,0,[]
+71287,settlement:7,71282,402,1,1,1,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-135]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-27""}]"
+71400,settlement:10,71397,278,33,24,40,0,[]
+71400,settlement:8,71395,375,1,1,50,0,[]
+71400,settlement:7,71394,402,1,1,1,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-135]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-27""}]"
+71512,settlement:10,71509,278,33,24,40,0,[]
+71512,settlement:8,71507,376,1,1,50,0,[]
+71512,settlement:7,71506,402,1,1,1,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-135]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-27""}]"
+71623,settlement:10,71621,278,33,24,40,0,[]
+71623,settlement:8,71619,376,1,1,50,0,[]
+71623,settlement:7,71618,402,1,1,1,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-135]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-27""}]"
+71734,settlement:10,71732,278,33,24,40,0,[]
+71734,settlement:8,71730,376,1,1,50,0,[]
+71734,settlement:7,71729,402,1,1,1,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-7-forge-135]]"", ""town"": ""settlement:7"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:7-27""}]"
+71845,settlement:10,71843,278,33,24,40,0,[]
+71845,settlement:8,71841,378,1,1,50,0,[]
+71845,settlement:7,71840,403,1,1,1,0,[]
+71957,settlement:10,71955,278,33,24,40,0,[]
+71957,settlement:8,71952,378,1,1,50,0,[]
+71957,settlement:7,71951,403,1,1,1,0,[]
+72070,settlement:10,72067,278,33,24,40,0,[]
+72070,settlement:8,72065,378,1,1,50,0,[]
+72070,settlement:7,72064,403,1,1,1,0,[]
+72183,settlement:10,72181,278,33,24,40,0,[]
+72183,settlement:8,72179,378,1,1,50,0,[]
+72183,settlement:7,72178,403,1,1,1,0,[]
+72301,settlement:10,72296,278,33,24,40,0,[]
+72301,settlement:8,72292,378,1,1,50,0,[]
+72301,settlement:7,72291,403,1,1,1,0,[]
+72413,settlement:10,72410,278,33,24,40,0,[]
+72413,settlement:8,72408,378,1,1,50,0,[]
+72413,settlement:7,72407,403,1,1,1,0,[]
+72532,settlement:10,72528,278,33,24,40,0,[]
+72532,settlement:8,72524,379,1,1,50,0,[]
+72532,settlement:7,72523,403,1,1,1,0,[]
+72652,settlement:10,72648,278,34,24,40,0,[]
+72652,settlement:8,72645,379,1,1,50,0,[]
+72652,settlement:7,72643,403,1,1,1,0,[]
+72768,settlement:10,72765,278,34,24,40,0,[]
+72768,settlement:8,72761,379,1,1,50,0,[]
+72768,settlement:7,72760,403,1,1,1,0,[]
+72887,settlement:10,72885,278,36,24,40,0,[]
+72887,settlement:8,72881,379,1,1,50,0,[]
+72887,settlement:7,72879,403,1,1,1,0,[]
+73009,settlement:10,73007,278,36,24,40,0,[]
+73009,settlement:8,73001,379,1,1,50,0,[]
+73009,settlement:7,72999,403,1,1,1,0,[]
+73132,settlement:10,73128,278,39,24,40,0,[]
+73132,settlement:8,73122,380,1,1,50,0,[]
+73132,settlement:7,73121,403,1,1,1,0,[]
+73259,settlement:10,73254,278,40,24,40,0,[]
+73259,settlement:8,73249,380,1,1,50,0,[]
+73259,settlement:7,73245,403,1,1,1,0,[]
+73392,settlement:10,73387,278,43,24,40,0,[]
+73392,settlement:8,73381,380,1,1,50,0,[]
+73392,settlement:7,73379,403,1,1,1,0,[]
+73517,settlement:10,73511,278,44,24,40,0,[]
+73517,settlement:8,73507,382,2,1,50,0,[]
+73517,settlement:7,73505,403,1,1,1,0,[]
+73644,settlement:10,73640,278,47,24,40,0,[]
+73644,settlement:8,73635,382,2,1,50,0,[]
+73644,settlement:7,73633,403,1,1,1,0,[]
+73777,settlement:10,73771,278,49,24,40,0,[]
+73777,settlement:8,73766,382,2,1,50,0,[]
+73777,settlement:7,73763,403,1,1,1,0,[]
+73908,settlement:10,73903,278,52,24,40,0,[]
+73908,settlement:8,73899,382,4,1,50,0,[]
+73908,settlement:7,73897,403,1,1,1,0,[]
+74025,settlement:10,74023,278,54,24,40,0,[]
+74025,settlement:8,74020,383,4,1,50,0,[]
+74025,settlement:7,74018,404,1,1,1,0,[]
+74159,settlement:10,74154,278,55,24,40,0,[]
+74159,settlement:8,74151,383,5,3,50,0,[]
+74159,settlement:7,74147,404,1,1,25,0,[]
+74297,settlement:10,74286,278,57,24,40,0,[]
+74297,settlement:8,74282,385,7,3,50,0,[]
+74297,settlement:7,74279,405,1,1,25,0,[]
+74425,settlement:10,74419,278,60,24,40,0,[]
+74425,settlement:8,74414,386,7,3,50,0,[]
+74425,settlement:7,74412,405,1,1,25,0,[]
+74569,settlement:10,74564,278,60,24,40,0,[]
+74569,settlement:8,74559,386,8,3,50,0,[]
+74569,settlement:7,74558,405,1,1,25,0,[]
+74695,settlement:10,74693,278,62,24,40,0,[]
+74695,settlement:8,74686,387,9,3,50,0,[]
+74695,settlement:7,74685,405,1,1,25,0,[]
+74814,settlement:10,74809,278,62,24,40,0,[]
+74814,settlement:8,74805,388,11,3,50,0,[]
+74814,settlement:7,74804,405,1,1,25,0,[]
+74938,settlement:10,74934,278,64,24,40,0,[]
+74938,settlement:8,74930,390,11,4,50,0,[]
+74938,settlement:7,74929,406,1,1,25,0,[]
+75059,settlement:10,75054,278,66,24,40,0,[]
+75059,settlement:8,75051,390,13,7,50,0,[]
+75059,settlement:7,75050,406,1,1,25,0,[]
+75183,settlement:10,75175,278,69,24,40,0,[]
+75183,settlement:8,75171,391,13,7,50,0,[]
+75183,settlement:7,75169,406,1,1,25,0,[]
+75301,settlement:10,75298,278,69,24,40,0,[]
+75301,settlement:8,75294,393,14,7,50,0,[]
+75301,settlement:7,75293,406,1,1,25,0,[]
+75420,settlement:10,75415,278,73,24,40,0,[]
+75420,settlement:8,75413,394,15,7,50,0,[]
+75420,settlement:7,75410,407,1,1,25,0,[]
+75553,settlement:10,75548,278,74,24,40,0,[]
+75553,settlement:8,75541,395,16,7,50,0,[]
+75553,settlement:7,75538,407,1,1,25,0,[]
+75671,settlement:10,75668,278,76,28,40,0,[]
+75671,settlement:8,75666,396,19,7,50,0,[]
+75671,settlement:7,75665,407,1,1,25,0,[]
+75784,settlement:10,75782,278,79,28,40,0,[]
+75784,settlement:8,75780,398,20,7,49,0,[]
+75784,settlement:7,75779,407,1,1,25,0,[]
+75910,settlement:10,75906,278,80,36,40,0,[]
+75910,settlement:8,75901,399,21,7,49,0,[]
+75910,settlement:7,75899,407,1,1,25,0,[]
+76025,settlement:10,76022,278,81,36,40,0,[]
+76025,settlement:8,76020,401,22,7,48,0,[]
+76025,settlement:7,76019,407,1,1,25,0,[]
+76142,settlement:10,76139,278,84,36,40,0,[]
+76142,settlement:8,76136,404,24,7,48,0,[]
+76142,settlement:7,76135,408,1,1,25,0,[]
+76255,settlement:10,76252,278,85,41,40,0,[]
+76255,settlement:8,76250,406,25,2,48,0,[]
+76255,settlement:7,76249,408,1,1,25,0,[]
+76368,settlement:10,76366,278,86,49,40,0,[]
+76368,settlement:8,76364,407,26,2,48,0,[]
+76368,settlement:7,76363,408,1,1,25,0,[]
+76486,settlement:10,76483,278,89,49,40,0,[]
+76486,settlement:8,76481,408,28,6,47,0,[]
+76486,settlement:7,76480,408,1,1,25,0,[]
+76605,settlement:10,76602,278,90,49,40,0,[]
+76605,settlement:8,76599,409,29,6,47,0,[]
+76605,settlement:7,76598,408,1,1,25,0,[]
+76734,settlement:10,76731,278,93,60,40,0,[]
+76734,settlement:8,76726,411,29,5,47,0,[]
+76734,settlement:7,76723,408,1,1,25,0,[]
+76869,settlement:10,76861,278,93,60,40,0,[]
+76869,settlement:8,76850,413,30,5,47,0,[]
+76869,settlement:7,76846,408,1,1,25,0,[]
+77008,settlement:10,76999,278,93,69,40,0,[]
+77008,settlement:8,76994,414,35,5,47,0,[]
+77008,settlement:7,76991,408,1,1,25,0,[]
+77135,settlement:10,77131,278,93,69,40,0,[]
+77135,settlement:8,77124,415,35,5,47,0,[]
+77135,settlement:7,77122,408,1,1,25,0,[]
+77262,settlement:10,77258,278,95,76,40,0,[]
+77262,settlement:8,77252,415,36,5,47,0,[]
+77262,settlement:7,77250,408,1,1,25,0,[]
+77385,settlement:10,77380,278,96,83,40,0,[]
+77385,settlement:8,77377,417,39,12,47,0,[]
+77385,settlement:7,77374,408,1,1,25,0,[]
+77508,settlement:10,77504,278,97,83,40,0,[]
+77508,settlement:8,77498,418,41,12,47,0,[]
+77508,settlement:7,77495,408,1,1,25,0,[]
+77624,settlement:10,77622,278,97,83,40,0,[]
+77624,settlement:8,77620,419,41,12,47,0,[]
+77624,settlement:7,77619,408,1,1,25,0,[]
+77742,settlement:10,77737,278,97,83,40,0,[]
+77742,settlement:8,77734,420,42,12,47,0,[]
+77742,settlement:7,77732,408,1,1,25,0,[]
+77869,settlement:10,77862,278,97,83,40,0,[]
+77869,settlement:8,77857,421,42,19,47,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-east-344]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:8-15""}]"
+77869,settlement:7,77855,408,1,1,25,0,[]
+78001,settlement:10,77996,278,101,83,40,0,[]
+78001,settlement:8,77990,423,45,19,47,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-east-344]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:8-15""}]"
+78001,settlement:7,77988,409,1,1,25,0,[]
+78115,settlement:10,78112,278,101,83,40,0,[]
+78115,settlement:8,78109,424,43,19,47,1,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-east-344]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-15""}]"
+78115,settlement:7,78108,411,1,1,25,0,[]
+78242,settlement:10,78238,278,103,83,40,0,[]
+78242,settlement:8,78232,424,43,19,47,1,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-east-344]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-15""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-smeltery-28]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:iron_ingot"", ""phase"": ""WORK"", ""actor"": """"}]"
+78242,settlement:7,78230,411,1,1,25,0,[]
+78365,settlement:10,78362,278,105,86,40,0,[]
+78365,settlement:8,78360,425,45,19,47,1,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-east-344]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-15""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-smeltery-28]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:iron_ingot"", ""phase"": ""WORK"", ""actor"": """"}]"
+78365,settlement:7,78358,411,1,1,25,0,[]
+78493,settlement:10,78488,278,106,86,40,0,[]
+78493,settlement:8,78484,425,47,19,47,1,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-east-344]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-15""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-smeltery-28]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:iron_ingot"", ""phase"": ""COMPLETE"", ""actor"": """"}]"
+78493,settlement:7,78482,411,1,1,25,0,[]
+78628,settlement:10,78622,278,107,86,40,0,[]
+78628,settlement:8,78617,427,47,19,47,1,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-east-344]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-15""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-smeltery-28]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:iron_ingot"", ""phase"": ""COMPLETE"", ""actor"": """"}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-245]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:8-9""}]"
+78628,settlement:7,78615,412,1,1,25,0,[]
+78754,settlement:10,78750,278,108,86,40,0,[]
+78754,settlement:8,78744,428,49,13,47,1,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-east-344]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-15""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-smeltery-28]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:iron_ingot"", ""phase"": ""COMPLETE"", ""actor"": """"}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-245]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:8-9""}]"
+78754,settlement:7,78741,413,2,1,25,0,[]
+78875,settlement:10,78871,278,108,86,40,0,[]
+78875,settlement:8,78865,429,46,24,47,2,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-east-344]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-15""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-smeltery-28]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:iron_ingot"", ""phase"": ""COMPLETE"", ""actor"": """"}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-245]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-9""}]"
+78875,settlement:7,78863,413,3,1,25,0,[]
+78999,settlement:10,78996,278,108,86,40,0,[]
+78999,settlement:8,78994,431,46,24,46,2,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-east-344]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-15""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-smeltery-28]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:iron_ingot"", ""phase"": ""COMPLETE"", ""actor"": """"}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-245]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-9""}]"
+78999,settlement:7,78993,415,4,1,25,0,[]
+79124,settlement:10,79122,278,108,86,40,0,[]
+79124,settlement:8,79120,432,47,29,46,2,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-east-344]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-15""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-smeltery-28]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:iron_ingot"", ""phase"": ""COMPLETE"", ""actor"": """"}]"
+79124,settlement:7,79116,415,4,1,25,0,[]
+79259,settlement:10,79253,278,109,86,40,0,[]
+79259,settlement:8,79248,433,47,29,45,1,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-east-344]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-15""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-smeltery-28]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:iron_ingot"", ""phase"": ""COMPLETE"", ""actor"": """"}]"
+79259,settlement:7,79246,416,5,1,25,0,[]
+79392,settlement:10,79390,278,109,86,40,0,[]
+79392,settlement:8,79385,434,47,29,43,1,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-smeltery-28]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:iron_ingot"", ""phase"": ""COMPLETE"", ""actor"": """"}]"
+79392,settlement:7,79382,417,8,1,25,0,[]
+79518,settlement:10,79515,278,109,86,40,0,[]
+79518,settlement:8,79511,435,47,29,43,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-smeltery-28]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:iron_ingot"", ""phase"": ""COMPLETE"", ""actor"": """"}]"
+79518,settlement:7,79510,419,9,1,25,0,[]
+79651,settlement:10,79646,278,109,86,40,0,[]
+79651,settlement:8,79643,436,47,29,43,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-smeltery-28]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:iron_ingot"", ""phase"": ""COMPLETE"", ""actor"": """"}]"
+79651,settlement:7,79640,420,10,1,25,0,[]
+79777,settlement:10,79775,278,109,86,40,0,[]
+79777,settlement:8,79772,436,47,29,41,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-smeltery-28]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:iron_ingot"", ""phase"": ""COMPLETE"", ""actor"": """"}]"
+79777,settlement:7,79770,420,10,1,25,0,[]
+79891,settlement:10,79886,278,109,86,40,0,[]
+79891,settlement:8,79884,437,47,29,41,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-smeltery-28]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:iron_ingot"", ""phase"": ""COMPLETE"", ""actor"": """"}]"
+79891,settlement:7,79883,421,11,1,25,0,[]
+80021,settlement:10,80015,278,109,86,40,0,[]
+80021,settlement:8,80010,439,47,32,40,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-smeltery-28]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:iron_ingot"", ""phase"": ""COMPLETE"", ""actor"": """"}]"
+80021,settlement:7,80007,422,12,3,25,0,[]
+80155,settlement:10,80141,278,109,86,40,0,[]
+80155,settlement:8,80137,440,47,34,40,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-smeltery-28]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:iron_ingot"", ""phase"": ""COMPLETE"", ""actor"": """"}]"
+80155,settlement:7,80134,423,12,3,25,0,[]
+80282,settlement:10,80275,278,109,86,40,0,[]
+80282,settlement:8,80273,441,47,34,40,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-smeltery-28]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:iron_ingot"", ""phase"": ""COMPLETE"", ""actor"": """"}]"
+80282,settlement:7,80272,423,12,3,25,0,[]
+80410,settlement:10,80404,278,109,86,40,0,[]
+80410,settlement:8,80399,441,47,35,40,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-smeltery-28]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:iron_ingot"", ""phase"": ""COMPLETE"", ""actor"": """"}]"
+80410,settlement:7,80395,423,12,5,25,0,[]
+80544,settlement:10,80540,278,109,86,40,0,[]
+80544,settlement:8,80533,441,47,35,40,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-smeltery-28]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:iron_ingot"", ""phase"": ""COMPLETE"", ""actor"": """"}]"
+80544,settlement:7,80529,424,12,5,25,0,[]
+80683,settlement:10,80679,278,109,86,40,0,[]
+80683,settlement:8,80669,442,47,35,40,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-smeltery-28]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:iron_ingot"", ""phase"": ""COMPLETE"", ""actor"": """"}]"
+80683,settlement:7,80666,425,13,7,25,0,[]
+80803,settlement:10,80801,278,109,86,40,0,[]
+80803,settlement:8,80799,442,47,35,40,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-smeltery-28]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:iron_ingot"", ""phase"": ""COMPLETE"", ""actor"": """"}]"
+80803,settlement:7,80797,427,13,7,25,0,[]
+80920,settlement:10,80914,278,109,86,40,0,[]
+80920,settlement:8,80911,443,47,35,40,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-smeltery-28]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:iron_ingot"", ""phase"": ""COMPLETE"", ""actor"": """"}]"
+80920,settlement:7,80910,428,15,7,25,0,[]
+81048,settlement:10,81041,278,109,86,40,0,[]
+81048,settlement:8,81035,443,47,35,40,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-smeltery-28]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:iron_ingot"", ""phase"": ""COMPLETE"", ""actor"": """"}]"
+81048,settlement:7,81031,428,15,7,25,0,[]
+81177,settlement:10,81174,278,109,88,40,0,[]
+81177,settlement:8,81172,444,47,35,40,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-smeltery-28]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:iron_ingot"", ""phase"": ""COMPLETE"", ""actor"": """"}]"
+81177,settlement:7,81165,429,15,7,25,0,[]
+81295,settlement:10,81291,278,109,88,40,0,[]
+81295,settlement:8,81289,444,47,35,40,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-smeltery-28]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:iron_ingot"", ""phase"": ""COMPLETE"", ""actor"": """"}]"
+81295,settlement:7,81287,430,16,7,25,0,[]
+81415,settlement:10,81411,278,109,88,40,0,[]
+81415,settlement:8,81409,444,47,35,40,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-smeltery-28]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:iron_ingot"", ""phase"": ""COMPLETE"", ""actor"": """"}]"
+81415,settlement:7,81408,431,16,7,25,0,[]
+81532,settlement:10,81528,278,109,88,40,0,[]
+81532,settlement:8,81525,444,47,35,40,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-smeltery-28]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:iron_ingot"", ""phase"": ""COMPLETE"", ""actor"": """"}]"
+81532,settlement:7,81524,431,16,7,25,0,[]
+81651,settlement:10,81649,278,109,88,40,0,[]
+81651,settlement:8,81645,446,47,35,40,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-smeltery-28]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:iron_ingot"", ""phase"": ""COMPLETE"", ""actor"": """"}]"
+81651,settlement:7,81644,432,17,7,25,0,[]
+81793,settlement:10,81784,278,109,88,40,0,[]
+81793,settlement:8,81781,446,47,35,40,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-smeltery-89]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:iron_ingot"", ""phase"": ""WORK"", ""actor"": """"}]"
+81793,settlement:7,81780,432,17,7,25,0,[]
+81932,settlement:10,81927,278,109,88,40,0,[]
+81932,settlement:8,81923,446,47,35,40,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-smeltery-89]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:iron_ingot"", ""phase"": ""WORK"", ""actor"": """"}]"
+81932,settlement:7,81916,432,17,7,25,0,[]
+82072,settlement:10,82066,278,109,88,40,0,[]
+82072,settlement:8,82061,447,47,35,40,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-smeltery-89]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:iron_ingot"", ""phase"": ""COMPLETE"", ""actor"": """"}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-woodshop-174]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:stick"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-17""}]"
+82072,settlement:7,82058,433,17,7,25,0,[]
+82191,settlement:10,82189,278,109,88,40,0,[]
+82191,settlement:8,82185,447,47,24,40,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-smeltery-89]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:iron_ingot"", ""phase"": ""COMPLETE"", ""actor"": """"}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-woodshop-174]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:stick"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-17""}]"
+82191,settlement:7,82184,433,17,7,25,0,[]
+82317,settlement:10,82310,278,109,88,40,0,[]
+82317,settlement:8,82306,448,47,24,40,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-smeltery-89]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:iron_ingot"", ""phase"": ""COMPLETE"", ""actor"": """"}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-woodshop-174]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:stick"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-17""}]"
+82317,settlement:7,82305,433,17,7,25,0,[]
+82467,settlement:10,82462,278,109,88,40,0,[]
+82467,settlement:8,82453,448,47,19,40,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-smeltery-89]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:iron_ingot"", ""phase"": ""COMPLETE"", ""actor"": """"}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-woodshop-174]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:stick"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-17""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-forge-123]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""WORK"", ""actor"": ""resident:8-21""}]"
+82467,settlement:7,82450,433,17,7,25,0,[]
+82600,settlement:10,82597,278,109,88,40,0,[]
+82600,settlement:8,82591,449,47,19,40,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-smeltery-89]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:iron_ingot"", ""phase"": ""COMPLETE"", ""actor"": """"}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-woodshop-174]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:stick"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-17""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-forge-123]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-21""}]"
+82600,settlement:7,82588,434,17,7,25,0,[]
+82729,settlement:10,82725,278,109,88,40,0,[]
+82729,settlement:8,82723,450,47,19,40,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-woodshop-174]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:stick"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-17""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-forge-123]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-21""}]"
+82729,settlement:7,82718,435,18,7,25,0,[]
+82850,settlement:10,82844,278,109,88,40,0,[]
+82850,settlement:8,82840,450,47,19,40,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-woodshop-174]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:stick"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-17""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-forge-123]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-21""}]"
+82850,settlement:7,82839,435,19,7,25,0,[]
+82986,settlement:10,82981,278,109,88,40,0,[]
+82986,settlement:8,82972,450,47,19,40,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-woodshop-174]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:stick"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-17""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-forge-123]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-21""}]"
+82986,settlement:7,82971,436,19,7,25,0,[]
+83113,settlement:10,83107,278,109,88,40,0,[]
+83113,settlement:8,83100,451,47,19,40,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-woodshop-174]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:stick"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-17""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-forge-123]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-21""}]"
+83113,settlement:7,83098,437,19,7,25,0,[]
+83237,settlement:10,83235,278,109,88,40,0,[]
+83237,settlement:8,83233,452,47,19,40,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-woodshop-174]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:stick"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-17""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-forge-123]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-21""}]"
+83237,settlement:7,83232,437,19,10,25,0,[]
+83359,settlement:10,83355,278,109,88,40,0,[]
+83359,settlement:8,83353,453,47,19,40,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-woodshop-174]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:stick"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-17""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-forge-123]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-21""}]"
+83359,settlement:7,83352,438,19,13,25,0,[]
+83480,settlement:10,83477,278,109,88,40,0,[]
+83480,settlement:8,83475,454,47,19,40,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-east-420]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:8-15""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-woodshop-174]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:stick"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-17""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-forge-123]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-21""}]"
+83480,settlement:7,83474,439,19,13,25,0,[]
+83480,settlement:10,83477,278,109,88,40,0,[]
+83480,settlement:8,83475,454,47,19,40,0,"[{""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-workshop-bakery-east-420]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:bread"", ""phase"": ""WORK"", ""actor"": ""resident:8-15""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-woodshop-174]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:stick"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-17""}, {""id"": ""Id[value=SubjectId[value=production:station-station-structure-8-forge-123]]"", ""town"": ""settlement:8"", ""kind"": ""PRODUCTION"", ""item"": ""minecraft:wooden_hoe"", ""phase"": ""COMPLETE"", ""actor"": ""resident:8-21""}]"
+83480,settlement:7,83474,439,19,13,25,0,[]

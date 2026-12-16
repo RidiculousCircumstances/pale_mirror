@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.farfrontier.palemirror.frontier.v3.model.ownership.ExtractionOwnerSourceTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-16T14:43:06.804Z" hostname="rd-EliteMini-Series" time="0.167">
+  <properties/>
+  <testcase name="anotherFacePreservesDepletionAndVirtualPredecessorsInsteadOfReissuingASite()" classname="io.farfrontier.palemirror.frontier.v3.model.ownership.ExtractionOwnerSourceTest" time="0.167"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

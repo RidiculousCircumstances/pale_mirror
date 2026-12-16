@@ -1,0 +1,22 @@
+Calculating task graph as no cached configuration is available for tasks: :pale-mirror-frontier:test --tests *ExtractionOwnerSourceTest.anotherFacePreservesDepletionAndVirtualPredecessorsInsteadOfReissuingASite
+> Task :pale-mirror-frontier:processResources UP-TO-DATE
+> Task :pale-mirror-frontier:processTestFixturesResources UP-TO-DATE
+> Task :pale-mirror-frontier:processTestResources NO-SOURCE
+> Task :pale-mirror-navigation-native:compileJava UP-TO-DATE
+> Task :pale-mirror-navigation-native:stageNativeNavigation
+> Task :pale-mirror-navigation-native:processResources
+> Task :pale-mirror-frontier:compileJava UP-TO-DATE
+> Task :pale-mirror-navigation-native:classes
+> Task :pale-mirror-frontier:classes UP-TO-DATE
+> Task :pale-mirror-frontier:jar UP-TO-DATE
+> Task :pale-mirror-navigation-native:jar
+> Task :pale-mirror-frontier:compileTestFixturesJava UP-TO-DATE
+> Task :pale-mirror-frontier:testFixturesClasses UP-TO-DATE
+> Task :pale-mirror-frontier:testFixturesJar UP-TO-DATE
+> Task :pale-mirror-frontier:compileTestJava UP-TO-DATE
+> Task :pale-mirror-frontier:testClasses UP-TO-DATE
+> Task :pale-mirror-frontier:test
+
+BUILD SUCCESSFUL in 30s
+12 actionable tasks: 4 executed, 8 up-to-date
+Configuration cache entry stored.

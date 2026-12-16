@@ -1,0 +1,87 @@
+{
+  "uniqueSnapshots": 696,
+  "uniqueFlows": 2495,
+  "mossPostOutputSamples": 182,
+  "fullWindowSamples": 154,
+  "partialTailSamples": 28,
+  "maxPostOutputGap": 150,
+  "lastSample": {
+    "tick": 83480,
+    "town": "settlement:10",
+    "settlementAsOfTick": 83477,
+    "plan": 278,
+    "wheatTotal": 109,
+    "wheatFreeWarehouse": 88,
+    "planksFreeWarehouse": 40,
+    "breadTotal": 0,
+    "jobs": "[]"
+  },
+  "breadFlows": [
+    {
+      "capturedAt": 1797427250.4819396,
+      "capture_rowid": 2552126,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:10]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-10-workshop-bakery]], kind=RESOURCE_STATION_USE, sequence=72]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 52881,
+      "town": "settlement:10",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797427270.5847316,
+      "capture_rowid": 2552138,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:10]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:10]], kind=RESOURCE_CONSUME, sequence=1]/MEAL/minecraft:bread",
+      "tick": 53235,
+      "town": "settlement:10",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797427802.8807735,
+      "capture_rowid": 2552353,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:10]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-10-workshop-bakery-east]], kind=RESOURCE_STATION_USE, sequence=222]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 61682,
+      "town": "settlement:10",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797427817.9423268,
+      "capture_rowid": 2552359,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:10]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:10]], kind=RESOURCE_CONSUME, sequence=2]/MEAL/minecraft:bread",
+      "tick": 61993,
+      "town": "settlement:10",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797427822.9647808,
+      "capture_rowid": 2552361,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:10]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-10-workshop-bakery]], kind=RESOURCE_STATION_USE, sequence=189]/PRODUCTION_OUTPUT/minecraft:bread",
+      "tick": 62041,
+      "town": "settlement:10",
+      "item": "minecraft:bread",
+      "category": "PRODUCTION_OUTPUT",
+      "quantity": 1
+    },
+    {
+      "capturedAt": 1797427833.013472,
+      "capture_rowid": 2552375,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=RESOURCE_CUSTODY, subject=SubjectId[value=settlement:10]]/OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:10]], kind=RESOURCE_CONSUME, sequence=3]/MEAL/minecraft:bread",
+      "tick": 62299,
+      "town": "settlement:10",
+      "item": "minecraft:bread",
+      "category": "MEAL",
+      "quantity": 1
+    }
+  ]
+}
