@@ -20,7 +20,7 @@ issues accepted and being corrected. No automatic re-review needed;adviseridle.
 
 ## Current result / next action
 
-Source HEAD07d510ddb clean (latest tests-only). Delivered fb074f716; test runtime cleanly stopped at
+Source HEADf1aa1afd3 clean preparatory product checkpoint (not delivered). Delivered fb074f716; test runtime cleanly stopped at
 6917 after normal resume from6414. Execution journal docs/analysis/test-cleanup-20261215/
 contains5020stable baseline method IDs, additional/specialized methods, progress,
 fully-failing and failure registries. Frozen audits unchanged.69/103fully-failing
@@ -69,10 +69,11 @@ reverted; complete invariant retained. Final metrics/main run still pending.
 
 Latest07d510ddb13old mealmethods/8files/net-668testLOC removed; current owner meal/body/custody map and per-method decisions in meal-owner-retirement.md. CompilePASS4s.
 
-Next: remaining old meal/seat/need cases in T4/T5,
+Current T6 prep f1aa1afd3 extracts existing value/location/finance grammars from full world codec, no binarychange;454PASS0SKIP42s (444owner+10arch),NeoForge tests/pilot compile. Read-only actual manifest prototype conversion exact bootstrap/forest16726trees/allpreimagebytes,95031544->93391924bytes,worldunchanged. See genesis-codec-seam.md.
+
+Next: minimal immutable genesis codec/FORMAT3 + explicit safe one-off paired checkpoint transition preserving oldpair/data. Then remaining old meal/seat/need cases in T4/T5,
 remaining T6seam/T8/T9specialized and all baseline decisions, finalmainrun and
-comparison. No completion claim. Last substantive report02:05UTC, deliveryupdate
-02:07UTC. Nearest milestone meal family causal classification; full ETA unknown
+comparison. No completion claim. Last substantive report02:19UTC, deliveryupdate02:07UTC. Nearest milestone meal family causal classification; full ETA unknown
 until remaining chains and codec seam resolved.
 
 ## Open causal seams
@@ -80,8 +81,7 @@ until remaining chains and codec seam resolved.
 Current NaturalGenesis.encode268 embeds full FrontierWorldState.initial via
 FrontierWorldStateCodec;decode285 rejects progressed state then uses onlybootstrap/
 forest. Codec retains old catalog/process fingerprints and all old state sections.
-Need minimalbootstrap/forest ownership preserving actual current genesis/checksum/
-progressed-state refusal. Do not blindly delete catalog/change formats/reset world.
+Prepared shared codec extraction f1aa1afd3 and read-only actual equivalent format prototype. Need minimalbootstrap/forest ownership and explicit paired transition preserving currentdata; ordinary resume correctly refuses changedtree. Do not blindly delete catalog/change formats/reset world.
 Existing terrain/layout/initial-field/forest codecs are leads;no implementation.
 ServiceAccessDemand.Identity live in equipment. ContainerReservation2purecases lack
 currentproducer proof. HumanTacticalFunctionProjection stillhas sourceconsumers.
@@ -90,7 +90,7 @@ queuedT9,notfixed. ReportNOT_READY explicitly,not fakeemptydata/exception suppre
 
 ## Runtime / evidence
 
-Implementation fb074f716019f89b36b524fa3b989a000ab58ff2 clean;
+Delivered implementation fb074f716019f89b36b524fa3b989a000ab58ff2;
 sourceTree41bfbd3cfcb8df48ebf4b410ab1c7a5f1c9d7419. Pack trackedclean6e03932,
 untracked.f0v-baseline preserved. Governance unrelated protocol/materialflow WIP
 and frozen packages preserved; separate scoped commits.
@@ -117,7 +117,7 @@ Tests-only slices no deploy.
 
 ## Tools / execution
 
-Context index fb074f716 collected17802,content_current true with7partialnonJava/0unusable; log
+No active task processes. Context index fb074f716 collected17802,nowstale afterprep;7partialnonJava/0unusable; log
 build/test-cleanup-20261215/t5-after-support-context-index.json. No runtime/JVM.
 Java22/home/rd/.gradle/jdks/eclipse_adoptium-22-amd64-linux.2;singleworker2Gdaemon/
 4Gtests/forkEvery32. Always exclude:pale-mirror-navigation-native:buildNativeNavigation,
