@@ -145,3 +145,10 @@ fresh disposable namespace. New runtime test-cleanup-dining-runtime-20261216,
 world test-cleanup-dining-seed140-20261216, schema-only database
 pm_test_cleanup_dining_20261216; existing owner-life and original worlds/DBs/
 backups preserved. No data copied or deleted. Final startup/stop proof pending.
+
+Delivery completed from clean5c1f52f45. Exact proof t5-dining-owner-delivery-proof.json:
+new namespace8bbe9ce2-b22d-4cf3-ad9b-845c9b119a79;330+12REGISTERED0fail/conflicts;
+firststop5269,ordinary same-world resume5269→6117,finalnativepending0/all dimensions
+saved/JVMexit. Selected paired archive remainsinitial5269,manifest/identityverified;
+no actualrestore. InstalledmainSHA256014bce4e16c20970956fe4b5d204354ab54c30b380ee9e2a24ed948df2f1d683.
+Oldowner-life7521andoriginal12450worlds/DBs/backups untouched.
