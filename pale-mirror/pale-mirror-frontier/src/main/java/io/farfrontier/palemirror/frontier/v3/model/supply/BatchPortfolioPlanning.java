@@ -13,6 +13,7 @@ final class BatchPortfolioPlanning
             List<Request> requests, List<ProductionPurchaseOptions.Choice> purchases) {}
 
     private final ProductionPortfolioChoice.Query query;
+    private final int workLimit;
     private final List<ProductionPortfolioChoice.Evaluation> evaluated = new ArrayList<>();
     private ProductionPortfolioChoice.Result result;
     private final String id = UUID.randomUUID().toString();
@@ -22,7 +23,14 @@ final class BatchPortfolioPlanning
     private boolean limited;
 
     BatchPortfolioPlanning(ProductionPortfolioChoice.Query query) {
+        this(query, BatchProductionPlanning.WORK_LIMIT);
+    }
+
+    BatchPortfolioPlanning(ProductionPortfolioChoice.Query query, int workLimit) {
+        if (workLimit < 0 || workLimit > BatchProductionPlanning.WORK_LIMIT)
+            throw new IllegalArgumentException("invalid portfolio work limit");
         this.query = query;
+        this.workLimit = workLimit;
     }
 
     public boolean complete() {
@@ -73,7 +81,7 @@ final class BatchPortfolioPlanning
                 if (ProductionPortfolioChoice.compare(candidate, best) > 0 || !best.feasible())
                     best = candidate;
             } catch (ProductionPlanningIncomplete unavailable) {
-                /* A checked local refusal is not a proof of global impossibility. */
+                limited |= unavailable.reason() == ProductionPlanningIncomplete.Reason.WORK_LIMIT;
             }
             cursor++;
             if (cursor < trials.size()) return false;
@@ -91,10 +99,10 @@ final class BatchPortfolioPlanning
                         selected,
                         evaluated,
                         feasible,
-                        !feasible
-                                ? ProductionPortfolioChoice.Assessment.NO_WITNESS
-                                : limited
-                                        ? ProductionPortfolioChoice.Assessment.WORK_LIMIT
+                        limited
+                                ? ProductionPortfolioChoice.Assessment.WORK_LIMIT
+                                : !feasible
+                                        ? ProductionPortfolioChoice.Assessment.NO_WITNESS
                                         : ProductionPortfolioChoice.Assessment.CHECKED_OPTIONS,
                         id);
         return true;
@@ -194,97 +202,156 @@ final class BatchPortfolioPlanning
                                 .toList());
                 if (settings.size() >= 16) break;
             }
-        var purchases = new ArrayList<List<ProductionPurchaseOptions.Choice>>();
-        purchases.add(List.of());
-        var unitBundle = new ArrayList<ProductionPurchaseOptions.Choice>();
-        var bundle = new ArrayList<ProductionPurchaseOptions.Choice>();
         var wanted = new TreeMap<String, Long>();
         p.accepted.forEach(g -> wanted.merge(g.item(), g.quantity(), Math::addExact));
         p.requests.forEach(r -> wanted.merge(r.item(), r.maximum(), Math::addExact));
         expand(p.basis, wanted, new HashSet<>(), 0);
-        for (var lot :
-                p.purchaseOptions.lots().stream()
-                        .sorted(Comparator.comparing(l -> l.offer().id()))
-                        .limit(16)
-                        .toList()) {
+        var purchases = purchaseChoices(p, wanted);
+        var trials = new LinkedHashSet<Trial>();
+        // Keep both comparison bases, then the combined input purchases. Single-lot
+        // trials cannot demonstrate a recipe requiring two independently bought inputs.
+        for (var setting : settings.stream().distinct().limit(16).toList())
+            trials.add(new Trial(setting, List.of()));
+        for (var purchase : purchases) {
+            trials.add(new Trial(p.requests, purchase));
+            if (!essential.equals(p.requests)) trials.add(new Trial(essential, purchase));
+        }
+        if (trials.size() > MAX_TRIALS) limited = true;
+        return trials.stream().limit(MAX_TRIALS).toList();
+    }
+
+    private record RankedLot(ProductionPurchaseOptions.Lot lot, double unitCost, long useful) {}
+
+    private List<List<ProductionPurchaseOptions.Choice>> purchaseChoices(
+            PortfolioProblem problem, Map<String, Long> wanted) {
+        long horizon =
+                Math.max(
+                        problem.requests.stream().mapToLong(Request::deadline).max().orElse(0),
+                        problem.accepted.stream().mapToLong(Goal::deadline).max().orElse(0));
+        var ranked = new ArrayList<RankedLot>();
+        for (var lot : problem.purchaseOptions.lots()) {
             var offer = lot.offer();
-            long needed =
-                    Math.min(
-                            offer.quantity(),
-                            Math.max(
-                                    1,
-                                    wanted.getOrDefault(offer.item(), 1L)
-                                            - p.basis.stock().getOrDefault(offer.item(), 0L)));
+            long missing =
+                    Math.max(
+                            0,
+                            wanted.getOrDefault(offer.item(), 0L)
+                                    - problem.basis.stock().getOrDefault(offer.item(), 0L));
+            if (missing == 0 || offer.deliveryTicks() > horizon) continue;
+            long useful = Math.min(missing, offer.quantity());
+            double cost = Double.POSITIVE_INFINITY;
             for (int tariff = 0; tariff < offer.transport().options().size(); tariff++) {
-                long high =
+                long maximum =
                         lot.exactQuantity()
                                 ? offer.quantity()
                                 : Math.min(
-                                        needed, offer.transport().options().get(tariff).capacity());
-                if (high < 1 || high > offer.transport().options().get(tariff).capacity()) continue;
-                long n = high;
-                boolean fullFits = true;
-                try {
-                    p.purchaseOptions.validate(
-                            List.of(new ProductionPurchaseOptions.Choice(lot, n, tariff)));
-                } catch (IllegalArgumentException noCash) {
-                    fullFits = false;
-                }
-                if (!lot.exactQuantity() && !fullFits) {
-                    long low = 0;
-                    while (low < n) {
-                        long mid = low + Math.ceilDiv(n - low, 2);
-                        try {
-                            p.purchaseOptions.validate(
-                                    List.of(
-                                            new ProductionPurchaseOptions.Choice(
-                                                    lot, mid, tariff)));
-                            low = mid;
-                        } catch (IllegalArgumentException noCash) {
-                            n = mid - 1;
-                        }
-                    }
-                    n = low;
-                }
-                if (n == 0) continue;
-                var choice = new ProductionPurchaseOptions.Choice(lot, n, tariff);
-                try {
-                    p.purchaseOptions.validate(List.of(choice));
-                } catch (IllegalArgumentException invalid) {
+                                        useful, offer.transport().options().get(tariff).capacity());
+                if (maximum < 1 || maximum > offer.transport().options().get(tariff).capacity())
                     continue;
-                }
-                purchases.add(List.of(choice));
-                var extended = new ArrayList<>(bundle);
-                extended.add(choice);
-                try {
-                    p.purchaseOptions.validate(extended);
-                    bundle = extended;
-                    purchases.add(List.copyOf(bundle));
-                } catch (IllegalArgumentException invalid) {
-                }
-                var unit =
+                var smallest =
                         new ProductionPurchaseOptions.Choice(
-                                lot, lot.exactQuantity() ? n : 1, tariff);
-                var units = new ArrayList<>(unitBundle);
-                units.add(unit);
-                try {
-                    p.purchaseOptions.validate(units);
-                    unitBundle = units;
-                    purchases.add(List.copyOf(unitBundle));
-                } catch (IllegalArgumentException invalid) {
+                                lot, lot.exactQuantity() ? maximum : 1, tariff);
+                if (smallest.cash() > problem.purchaseOptions.cashLimit()) continue;
+                var estimate = new ProductionPurchaseOptions.Choice(lot, maximum, tariff);
+                cost = Math.min(cost, (double) estimate.economic() / Math.min(useful, maximum));
+            }
+            if (Double.isFinite(cost)) ranked.add(new RankedLot(lot, cost, useful));
+        }
+        ranked.sort(
+                Comparator.comparingDouble(RankedLot::unitCost)
+                        .thenComparingLong(l -> l.lot().offer().deliveryTicks())
+                        .thenComparing(Comparator.comparingLong(RankedLot::useful).reversed())
+                        .thenComparing(l -> l.lot().offer().id()));
+        // First cover distinct needed commodities. Repeated equivalent offers cannot
+        // consume the entire finite shortlist while another prerequisite is absent.
+        var selected = new LinkedHashSet<RankedLot>();
+        var covered = new TreeMap<String, Long>();
+        for (var candidate : ranked)
+            if (!covered.containsKey(candidate.lot().offer().item()) && selected.size() < 16) {
+                selected.add(candidate);
+                covered.put(candidate.lot().offer().item(), candidate.useful());
+            }
+        for (var candidate : ranked) {
+            var item = candidate.lot().offer().item();
+            long missing =
+                    Math.max(
+                            0,
+                            wanted.getOrDefault(item, 0L)
+                                    - problem.basis.stock().getOrDefault(item, 0L));
+            if (selected.size() < 16
+                    && covered.getOrDefault(item, 0L) < missing
+                    && selected.add(candidate))
+                covered.merge(item, candidate.useful(), Math::addExact);
+        }
+        var full = new ArrayList<ProductionPurchaseOptions.Choice>();
+        var units = new ArrayList<ProductionPurchaseOptions.Choice>();
+        for (var candidate : selected) {
+            ProductionPurchaseOptions.Choice best = null;
+            ProductionPurchaseOptions.Choice unit = null;
+            var lot = candidate.lot();
+            var offer = lot.offer();
+            for (int tariff = 0; tariff < offer.transport().options().size(); tariff++) {
+                var option = offer.transport().options().get(tariff);
+                long maximum =
+                        lot.exactQuantity()
+                                ? offer.quantity()
+                                : Math.min(candidate.useful(), option.capacity());
+                if (maximum > option.capacity()) continue;
+                long quantity;
+                if (lot.exactQuantity()) {
+                    var exact = new ProductionPurchaseOptions.Choice(lot, maximum, tariff);
+                    quantity = exact.cash() <= problem.purchaseOptions.cashLimit() ? maximum : 0;
+                } else {
+                    // Reuse the tariff owner's bounded funding calculation, including
+                    // non-monotone rounded invoices, instead of assuming binary monotonicity.
+                    quantity =
+                            new LotTransportCost(List.of(option))
+                                    .funded(
+                                            0,
+                                            new LotTransportCost.Cost(0, 0),
+                                            maximum,
+                                            offer.cashPerItem(),
+                                            problem.purchaseOptions.cashLimit())
+                                    .map(LotTransportCost.Purchase::added)
+                                    .orElse(0L);
                 }
+                if (quantity == 0) continue;
+                var choice = new ProductionPurchaseOptions.Choice(lot, quantity, tariff);
+                if (best == null
+                        || quantity > best.quantity()
+                        || quantity == best.quantity() && choice.economic() < best.economic())
+                    best = choice;
+                var one =
+                        new ProductionPurchaseOptions.Choice(
+                                lot, lot.exactQuantity() ? quantity : 1, tariff);
+                if (unit == null || one.economic() < unit.economic()) unit = one;
+            }
+            if (best != null) full.add(best);
+            if (unit != null) units.add(unit);
+        }
+        var result = new ArrayList<List<ProductionPurchaseOptions.Choice>>();
+        addBundle(problem.purchaseOptions, full, result);
+        addBundle(problem.purchaseOptions, units, result);
+        full.forEach(c -> result.add(List.of(c)));
+        units.forEach(c -> result.add(List.of(c)));
+        return result.stream().distinct().toList();
+    }
+
+    private static void addBundle(
+            ProductionPurchaseOptions options,
+            List<ProductionPurchaseOptions.Choice> choices,
+            List<List<ProductionPurchaseOptions.Choice>> result) {
+        var bundle = new ArrayList<ProductionPurchaseOptions.Choice>();
+        for (var choice : choices) {
+            var proposed = new ArrayList<>(bundle);
+            proposed.add(choice);
+            try {
+                options.validate(proposed);
+                bundle = proposed;
+            } catch (IllegalArgumentException incompatible) {
+                // Shared cash/preparation are physical conditions, not a search status.
             }
         }
-        var result = new ArrayList<Trial>();
-        for (var setting : settings)
-            if (result.size() < MAX_TRIALS) result.add(new Trial(setting, List.of()));
-        for (var purchase : purchases)
-            if (!purchase.isEmpty()) {
-                if (result.size() < MAX_TRIALS) result.add(new Trial(p.requests, purchase));
-                if (result.size() < MAX_TRIALS && !essential.equals(p.requests))
-                    result.add(new Trial(essential, purchase));
-            }
-        return result;
+        if (!bundle.isEmpty()) result.add(List.copyOf(bundle));
     }
 
     private static void expand(Basis b, Map<String, Long> wanted, Set<String> visiting, int depth) {
@@ -371,6 +438,7 @@ final class BatchPortfolioPlanning
         var timely = new TreeMap<>(p.fixedConsumer);
         var first = new TreeMap<String, Long>();
         BatchProductionPlanning.JointResult prefix = null;
+        boolean calculationLimited = false;
         if (!early.isEmpty()) {
             prefix =
                     BatchProductionPlanning.calculate(
@@ -383,7 +451,8 @@ final class BatchPortfolioPlanning
                                     p.reservations,
                                     false,
                                     p.productionMinima),
-                            BatchProductionPlanning.WORK_LIMIT);
+                            workLimit);
+            calculationLimited = prefix.outcome().status() == ProductionSearchStatus.WORK_LIMIT;
             first.putAll(prefix.quantities());
             for (var r : early) {
                 long n = first.getOrDefault(r.item(), 0L);
@@ -418,13 +487,15 @@ final class BatchPortfolioPlanning
                                     p.reservations,
                                     false,
                                     p.productionMinima),
-                            BatchProductionPlanning.WORK_LIMIT);
+                            workLimit);
             quantities.putAll(planned.quantities());
             first.forEach((item, n) -> quantities.merge(item, n, Math::addExact));
         } catch (ProductionPlanningIncomplete incomplete) {
             // Rebuilding hypothetical hard goals may miss a schedule already found.
             // The checked prefix owns its complete witness and conditional purchases.
             if (prefix == null) throw incomplete;
+            calculationLimited |=
+                    incomplete.reason() == ProductionPlanningIncomplete.Reason.WORK_LIMIT;
             planned = prefix;
             quantities.putAll(first);
         }
@@ -433,7 +504,12 @@ final class BatchPortfolioPlanning
                         .allMatch(r -> quantities.getOrDefault(r.item(), 0L) >= r.maximum());
         var selected =
                 p.selection(
-                                planned.outcome().withCoverage(full),
+                                (calculationLimited
+                                                ? planned.outcome()
+                                                        .withStatus(
+                                                                ProductionSearchStatus.WORK_LIMIT)
+                                                : planned.outcome())
+                                        .withCoverage(full),
                                 quantities,
                                 planned.query(),
                                 trial.purchases())

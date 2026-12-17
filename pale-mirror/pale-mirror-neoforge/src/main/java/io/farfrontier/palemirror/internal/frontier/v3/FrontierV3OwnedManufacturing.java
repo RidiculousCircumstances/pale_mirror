@@ -697,6 +697,7 @@ final class FrontierV3OwnedManufacturing {
                     boolean unresolved = coverage.constraints() == DomesticProductionCoverage.ConstraintStatus.UNKNOWN
                             && !coverage.obligationsCovered();
                     assessment.put("stage", chosen ? "SELECTED" : coverage.constraints() == DomesticProductionCoverage.ConstraintStatus.INFEASIBLE ? "PREPARATION_INFEASIBLE"
+                            : comparison.assessment() == ProductionPortfolioChoice.Assessment.WORK_LIMIT ? "COMPARISON_WORK_LIMIT"
                             : unresolved ? "PREPARATION_UNRESOLVED" : !retained ? "CARGO_NOT_SELECTED" : "NO_PORTFOLIO_BENEFIT");
                     observe(assessment);
                     if (!chosen) {
@@ -1579,7 +1580,7 @@ final class FrontierV3OwnedManufacturing {
         }
         private ProductionCommitments planningCommitments(ProductionCommitments proposed) {
             var physical = retainedTimber().commitments();
-            if (!physical.compatibleWith(proposed)) throw new ProductionPlanningIncomplete("CREW_ALREADY_COMMITTED");
+            if (!physical.compatibleWith(proposed)) throw new ProductionPlanningIncomplete(ProductionPlanningIncomplete.Reason.NO_WITNESS, "CREW_ALREADY_COMMITTED");
             return proposed.withRetainedWork(physical.retainedWork());
         }
         private record RetainedTimberKey(Input input) implements ProductionPlanningContinuation.ValueKey<ForestrySupplyContinuation.Snapshot> {
