@@ -1040,7 +1040,7 @@ class OwnedProductionDemandTest {
         var selected = OwnedProductionDemand.calculate(input);
         var repair = selected.requests().stream().filter(request -> request.maintenance().isPresent()).findFirst().orElseThrow(() ->
                 new AssertionError(diagnostic(selected) + "; services=" + selected.portfolio().map(value -> value.serviceDemands()).orElse(List.of())));
-        assertEquals(Optional.of(worn), repair.maintenance(), "the working tool must remain available");
+        assertEquals(Optional.of(worn), repair.maintenance(), () -> "the working tool must remain available; " + diagnostic(selected) + "; services=" + selected.portfolio().map(value -> value.serviceDemands()).orElse(List.of()));
         var plan = SettlementProductionPlanning.choose(rules, guardEconomy(0), materials.stock(), materials.stores(), equipment,
                 List.of(worker), household, List.of(forge), List.of(), selected, 0);
         var order = plan.step(forge.owner()).flatMap(SettlementProductionPlan.Step::preparation).orElseThrow();

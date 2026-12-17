@@ -3,10 +3,14 @@ package io.farfrontier.palemirror.frontier.v3.model.ownership;
 import io.farfrontier.palemirror.frontier.v3.model.ClaimAllocation;
 import java.util.*;
 
-/** One immutable owner snapshot of free finite capacity and already assigned
+/** One immutable owner snapshot of a feasible lower estimate of free finite supply and already assigned
  * portions. Combining free capacity with a different stock receipt double-counts
  * food moving from free stock into that receipt. This advice grants no stock. */
-public record IndependentFoodSupply(Map<String, Long> capacity, Map<ResourceConsumptionCommitment.Use, Integer> assigned) {
+public record IndependentFoodSupply(Map<String, Long> capacity, Map<ResourceConsumptionCommitment.Use, Integer> assigned, CapacityKind capacityKind) {
+    public enum CapacityKind { FEASIBLE_ESTIMATE }
+    public IndependentFoodSupply(Map<String,Long> capacity,Map<ResourceConsumptionCommitment.Use,Integer> assigned) {
+        this(capacity,assigned,CapacityKind.FEASIBLE_ESTIMATE);
+    }
     public static final IndependentFoodSupply EMPTY = new IndependentFoodSupply(Map.of(), Map.of());
     public IndependentFoodSupply {
         capacity = Map.copyOf(capacity); assigned = Map.copyOf(assigned);

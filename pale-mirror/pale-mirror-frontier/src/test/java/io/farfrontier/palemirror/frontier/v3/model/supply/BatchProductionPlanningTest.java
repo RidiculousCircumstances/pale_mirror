@@ -15,12 +15,12 @@ class BatchProductionPlanningTest {
                 new ProductionChainAllocation.Goal("b", 1, 10, Set.of("b"), false)), List.of(0, 0), Map.of(), Map.of(), false);
         var unknown = BatchProductionPlanning.calculate(query, 0);
         assertEquals(0, unknown.quantities().getOrDefault("a", 0L));
-        assertFalse(unknown.outcome().coverageOptimal());
+        assertFalse(unknown.outcome().requestedCoverageComplete());
         assertEquals(ProductionSearchStatus.WORK_LIMIT, unknown.outcome().status());
         var prefix = BatchProductionPlanning.calculate(query, 8);
         assertEquals(1, prefix.quantities().get("a"));
         assertEquals(0, prefix.quantities().getOrDefault("b", 0L));
-        assertFalse(prefix.outcome().coverageOptimal());
+        assertFalse(prefix.outcome().requestedCoverageComplete());
         assertEquals(1, prefix.outcome().materialWitness().orElseThrow().balance().stockDraw().get("input"));
     }
     @Test void aLaterBiologicalWaveKeepsItsActualAvailabilityRatherThanTheNominalOperationTime() {

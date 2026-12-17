@@ -1065,7 +1065,7 @@ final class FrontierV3OwnedProductionAllocation {
             decision.coverage().ifPresent(coverage -> facts.put("domesticCoverage", Map.of(
                     "capturedTick", coverage.capturedTick(), "horizonTicks", coverage.horizon(), "urgent", coverage.urgent(),
                     "covered", coverage.quantities(), "targets", coverage.targets(), "obligationsCovered", coverage.obligationsCovered(),
-                    "optimal", coverage.optimal())));
+                    "demandCovered", coverage.demandCovered())));
             decision.definition().ifPresent(definition -> {
                 var commitments = definition.commitments();
                 facts.put("committedInputs", commitments.inputs()); facts.put("committedWorkTicks", commitments.workerTicks());

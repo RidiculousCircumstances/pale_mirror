@@ -158,7 +158,7 @@ public final class ProductionPortfolioChoice {
         public long earlyService() { return earlyCoverage.values().stream().reduce(0L, Math::addExact); }
         public long essentialService() { return essentialCoverage.values().stream().reduce(0L, Math::addExact); }
     }
-    /** The same order governs solver incumbents, refinements and actual adoption. */
+    /** The same order governs checked candidates, refinements and actual adoption. */
     public static int compare(Evaluation first, Evaluation second) {
         if (first.feasible() != second.feasible()) return first.feasible() ? 1 : -1;
         if (!first.feasible()) return 0;
@@ -172,9 +172,10 @@ public final class ProductionPortfolioChoice {
         return continuity != 0 ? continuity : Long.compare(first.score(), second.score());
     }
     /** commonWitness means a selected feasible programme over the same frozen
-     * values. An unresolved peer is not a proven refusal; optimal remains false.
+     * values. An unresolved peer is not a proven refusal; the assessment describes a finite local comparison.
      * Unavailable alternatives carry no allocation that an executor can project. */
-    public record Result(int selected, List<Evaluation> alternatives, boolean commonWitness, boolean optimal, Optional<Double> scoreUpperBound, String query) {
+    public enum Assessment { CHECKED_OPTIONS, WORK_LIMIT, NO_WITNESS }
+    public record Result(int selected, List<Evaluation> alternatives, boolean commonWitness, Assessment assessment, String query) {
         public Result { alternatives = List.copyOf(alternatives); }
     }
     record Query(List<Alternative> alternatives, Map<String, Long> values) implements ProductionPlanningContinuation.Query<Result> {
@@ -190,11 +191,11 @@ public final class ProductionPortfolioChoice {
     }
     /** Improve one feasible programme without pretending that an identical
      * duplicate is a competing trip whose rejection needs further proof.
-     * A bounded witness remains usable with optimal=false. */
+     * A bounded witness remains usable without a global optimality claim. */
     public static Result optimize(Alternative programme, Map<String, Long> values) {
         if (values.isEmpty() || values.values().stream().anyMatch(value -> value < 0)) throw new IllegalArgumentException("invalid finite service values");
         var query = new Query(List.of(programme), values);
-        return ProductionPlanningContinuation.evaluate(query, () -> new CpSatProductionPlanning.PortfolioCalculation(query));
+        return ProductionPlanningContinuation.evaluate(query, () -> new BatchPortfolioPlanning(query));
     }
     /** Publish a labour-valid, value-qualified local witness while value,
      * dates or larger event models refine it. The caller still owns admission;
@@ -204,11 +205,11 @@ public final class ProductionPortfolioChoice {
         Objects.requireNonNull(checkpoint);
         if (values.isEmpty() || values.values().stream().anyMatch(value -> value < 0)) throw new IllegalArgumentException("invalid finite service values");
         var query = new Query(List.of(programme), values);
-        return ProductionPlanningContinuation.evaluate(query, () -> new CpSatProductionPlanning.PortfolioCalculation(query, true), checkpoint);
+        return ProductionPlanningContinuation.evaluate(query, () -> new BatchPortfolioPlanning(query), checkpoint);
     }
     public static Result choose(Alternative withoutTrip, Alternative withTrip, Map<String, Long> values) {
         if (values.isEmpty() || values.values().stream().anyMatch(value -> value < 0)) throw new IllegalArgumentException("invalid finite service values");
         var query = new Query(List.of(withoutTrip, withTrip), values);
-        return ProductionPlanningContinuation.evaluate(query, () -> new CpSatProductionPlanning.PortfolioComparisonCalculation(query));
+        return ProductionPlanningContinuation.evaluate(query, () -> new BatchPortfolioPlanning(query));
     }
 }

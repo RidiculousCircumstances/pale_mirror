@@ -112,7 +112,7 @@ class ProductionBatchSchedulingTest {
         var result = draft.allocateAll(List.of(new ProductionChainAllocation.Request("a", 3, 17, Set.of("a"), 0),
                 new ProductionChainAllocation.Request("b", 1, 16, Set.of("b"), 0)));
         assertEquals(Map.of("a", 3L, "b", 1L), result.quantities());
-        assertTrue(result.coverageOptimal());
+        assertTrue(result.requestedCoverageComplete());
     }
     @Test void residualHeatRetainsTheStationCapacityAcrossDifferentRecipeFuelCatalogs() {
         var a = process("a", "a", 1, Map.of(), 1, Map.of("coal", 10L), 1, 1, 1);

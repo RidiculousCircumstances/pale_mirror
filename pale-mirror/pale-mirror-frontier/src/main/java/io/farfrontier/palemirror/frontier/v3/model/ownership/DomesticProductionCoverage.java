@@ -4,11 +4,11 @@ import io.farfrontier.palemirror.frontier.v3.model.FoodCatalog;
 import java.util.*;
 import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation;
 
-/** Feasible domestic quantities actually allocated by the shared solver.
+/** Feasible domestic quantities actually allocated by the shared batch planner.
  * Optional forecasts and unselected capacity estimates are not admission proof. */
 public record DomesticProductionCoverage(long capturedTick, long horizon, Map<String, Long> urgent,
         Map<String, Long> quantities, Map<String, Long> targets, Map<String, Integer> priorities,
-        boolean obligationsCovered, boolean optimal, ConstraintStatus constraints, List<Obligation> obligations,
+        boolean obligationsCovered, boolean demandCovered, ConstraintStatus constraints, List<Obligation> obligations,
         Optional<ProductionChainAllocation.Footprint> footprint, Optional<ProductionChainAllocation.Expenditure> expenditure) {
     public enum ObligationKind { LOADING, HOUSEHOLD_MINIMUM }
     /** Required/allocated are the additional quantity after credited coverage.

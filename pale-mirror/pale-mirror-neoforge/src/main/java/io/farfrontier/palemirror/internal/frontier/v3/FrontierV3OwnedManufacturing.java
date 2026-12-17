@@ -695,8 +695,7 @@ final class FrontierV3OwnedManufacturing {
                     assessment.put("quotedTripResourceExpenseRaw", lane.delivery().resourceExpense().raw());
                     assessment.put("candidateSelections", selectionFacts(candidate.sourcingSelections()));
                     boolean unresolved = coverage.constraints() == DomesticProductionCoverage.ConstraintStatus.UNKNOWN
-                            || coverage.obligationsCovered() && !chosen && jointChoice.map(choice -> !choice.optimal())
-                                .orElse(!coverage.optimal() || !coverage.expenditure().orElseThrow().costOptimal());
+                            && !coverage.obligationsCovered();
                     assessment.put("stage", chosen ? "SELECTED" : coverage.constraints() == DomesticProductionCoverage.ConstraintStatus.INFEASIBLE ? "PREPARATION_INFEASIBLE"
                             : unresolved ? "PREPARATION_UNRESOLVED" : !retained ? "CARGO_NOT_SELECTED" : "NO_PORTFOLIO_BENEFIT");
                     observe(assessment);
@@ -906,7 +905,7 @@ final class FrontierV3OwnedManufacturing {
             assessment.put("foreignIntentConditionalOnly", true);
             if (!trial.selected()) {
                 observe(assessment);
-                return comparison.optimal() ? physical : physical.withPendingAssessment("FOREIGN_ORGANIZER_ASSESSMENT");
+                return comparison.commonWitness() ? physical : physical.withPendingAssessment("FOREIGN_ORGANIZER_ASSESSMENT");
             }
             // Only selected intent crosses this boundary. Hypothetical goods,
             // production and future payments never enter the physical programme.
@@ -947,7 +946,7 @@ final class FrontierV3OwnedManufacturing {
                     home.alternative(domesticCash), candidate.alternative(proposedCash), values.unitValues());
         }
         private static Map<String, Object> choiceFacts(ProductionPortfolioChoice.Result choice) {
-            return Map.of("selected", choice.selected(), "commonWitness", choice.commonWitness(), "optimal", choice.optimal(), "scoreUpperBound", choice.scoreUpperBound(), "query", choice.query(),
+            return Map.of("selected", choice.selected(), "commonWitness", choice.commonWitness(), "assessment", choice.assessment(), "query", choice.query(),
                     "alternatives", choice.alternatives().stream().map(Market::evaluationFacts).toList());
         }
         private static Map<String, Object> evaluationFacts(ProductionPortfolioChoice.Evaluation value) {

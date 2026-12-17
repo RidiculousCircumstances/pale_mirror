@@ -2,10 +2,10 @@ package io.farfrontier.palemirror.frontier.v3.model.supply;
 
 import java.util.*;
 
-/** Immutable hypothetical commitments. CP-SAT jointly selects their finite production;
+/** Immutable hypothetical commitments. A bounded batch search selects finite production;
  * actual stock, jobs and resource reservations remain with their existing owners. */
 public final class ProductionChainAllocation {
-    public record Selection(ProductionChainAllocation next, long quantity, long existingStock, boolean coverageOptimal) { }
+    public record Selection(ProductionChainAllocation next, long quantity, long existingStock, boolean requestedCoverageComplete) { }
     /** The actual accepted branch, including its fuel dependency. It is advice,
      * not ownership of either present materials or future output. */
     public record PlannedProcess(String process, String product, long batches,
@@ -29,7 +29,7 @@ public final class ProductionChainAllocation {
             return supplied >= quantity;
         }
     }
-    /** One indivisible operation in the solver's conditional witness. Dates are
+    /** One indivisible operation in the conditional material witness. Dates are
      * relative to its capture; execution must not merge distinct releases. */
     public record Release(String process, long batches, long startsAt, long releasedAt,
             Map<String, Long> inputs, Map<String, Long> fuels) {
@@ -76,9 +76,8 @@ public final class ProductionChainAllocation {
         }
     }
     /** Economic use of owned inputs and actual productive work. Never a cash debit. */
-    public record Expenditure(long ownedInputs, long productiveLabour, long operatingExpense, long productiveTicks,
-            boolean costOptimal) {
-        public static final Expenditure ZERO = new Expenditure(0, 0, 0, 0, true);
+    public record Expenditure(long ownedInputs, long productiveLabour, long operatingExpense, long productiveTicks) {
+        public static final Expenditure ZERO = new Expenditure(0, 0, 0, 0);
         public Expenditure {
             if (ownedInputs < 0 || productiveLabour < 0 || operatingExpense < 0 || productiveTicks < 0)
                 throw new IllegalArgumentException("negative production expenditure");
@@ -247,7 +246,7 @@ public final class ProductionChainAllocation {
     public List<PlannedProcess> plannedProcesses() { return outcome.planned(); }
     public List<Release> releases() { return outcome.releases(); }
     public Optional<ProductionMaterialWitness> materialWitness() { return outcome.materialWitness(); }
-    /** Hypothetical solver allocations, never a withdrawal or an end-of-world inventory. */
+    /** Hypothetical allocations, never a withdrawal or an end-of-world inventory. */
     public record Footprint(Map<String, Long> stockDraw, Map<String, Long> localDraw,
             Map<String, Long> unallocatedSharedSupply, Map<String, Long> workerTicks, Map<String, Long> processTicks) {
         public Footprint {
@@ -273,22 +272,22 @@ public final class ProductionChainAllocation {
             if (key.isBlank() || request.maximum() < 1) throw new IllegalArgumentException("invalid complete production requirement");
         }
     }
-    public record JointSelection(ProductionChainAllocation next, Map<String, Long> quantities, boolean coverageOptimal,
+    public record JointSelection(ProductionChainAllocation next, Map<String, Long> quantities, boolean requestedCoverageComplete,
                                  Map<String, Long> nearTerm, Optional<String> query, Map<String, Map<String, Long>> serviceAssignments,
                                  List<ProductionPurchaseOptions.Choice> purchases) {
-        public JointSelection(ProductionChainAllocation next, Map<String, Long> quantities, boolean coverageOptimal,
+        public JointSelection(ProductionChainAllocation next, Map<String, Long> quantities, boolean requestedCoverageComplete,
                 Map<String, Long> nearTerm, Optional<String> query, Map<String, Map<String, Long>> serviceAssignments) {
-            this(next, quantities, coverageOptimal, nearTerm, query, serviceAssignments, List.of());
+            this(next, quantities, requestedCoverageComplete, nearTerm, query, serviceAssignments, List.of());
         }
-        public JointSelection(ProductionChainAllocation next, Map<String, Long> quantities, boolean coverageOptimal,
+        public JointSelection(ProductionChainAllocation next, Map<String, Long> quantities, boolean requestedCoverageComplete,
                 Map<String, Long> nearTerm, Optional<String> query) {
-            this(next, quantities, coverageOptimal, nearTerm, query, Map.of());
+            this(next, quantities, requestedCoverageComplete, nearTerm, query, Map.of());
         }
-        public JointSelection(ProductionChainAllocation next, Map<String, Long> quantities, boolean coverageOptimal) {
-            this(next, quantities, coverageOptimal, Map.of());
+        public JointSelection(ProductionChainAllocation next, Map<String, Long> quantities, boolean requestedCoverageComplete) {
+            this(next, quantities, requestedCoverageComplete, Map.of());
         }
-        public JointSelection(ProductionChainAllocation next, Map<String, Long> quantities, boolean coverageOptimal, Map<String, Long> nearTerm) {
-            this(next, quantities, coverageOptimal, nearTerm, Optional.empty());
+        public JointSelection(ProductionChainAllocation next, Map<String, Long> quantities, boolean requestedCoverageComplete, Map<String, Long> nearTerm) {
+            this(next, quantities, requestedCoverageComplete, nearTerm, Optional.empty());
         }
         public JointSelection {
             quantities = Map.copyOf(quantities); nearTerm = Map.copyOf(nearTerm); Objects.requireNonNull(query);
@@ -305,10 +304,10 @@ public final class ProductionChainAllocation {
                 throw new IllegalArgumentException("service assignment exceeds additional consumer quantity");
         }
         public JointSelection withNearTerm(Map<String, Long> timely) {
-            return new JointSelection(next, quantities, coverageOptimal, timely, query, serviceAssignments, purchases);
+            return new JointSelection(next, quantities, requestedCoverageComplete, timely, query, serviceAssignments, purchases);
         }
         public JointSelection withServiceAssignments(Map<String, Map<String, Long>> assignments) {
-            return new JointSelection(next, quantities, coverageOptimal, nearTerm, query, assignments, purchases);
+            return new JointSelection(next, quantities, requestedCoverageComplete, nearTerm, query, assignments, purchases);
         }
     }
     /** A captured free-root problem. Dated load/floor goals are hard; ordinary
@@ -379,7 +378,7 @@ public final class ProductionChainAllocation {
                     || !prior.labourReservations.equals(finished.labourReservations) || finished.goals.size() < prior.goals.size()
                     || !finished.goals.subList(0, prior.goals.size()).equals(prior.goals))
                 throw new IllegalArgumentException("export extension changed its selected physical basis");
-            var retained = new JointSelection(finished, selected.quantities(), selected.coverageOptimal(), selected.nearTerm(),
+            var retained = new JointSelection(finished, selected.quantities(), selected.requestedCoverageComplete(), selected.nearTerm(),
                     selected.query(), selected.serviceAssignments(), selected.purchases());
             return new PortfolioProblem(this, retained, purchaseOptions, true, finished.goals.subList(prior.goals.size(), finished.goals.size()));
         }
@@ -413,7 +412,7 @@ public final class ProductionChainAllocation {
             for (var request : total) remainder.add(new Request(request.item(),
                     Math.max(0, request.maximum() - fixedConsumer.getOrDefault(request.item(), 0L)), request.deadline(), request.allowed(), request.priority()));
             accepted = List.copyOf(hard); requests = List.copyOf(remainder); consumerGoals = Set.copyOf(household);
-            this.incumbent = new JointSelection(finished, incumbent.quantities(), incumbent.coverageOptimal(), fixedConsumer,
+            this.incumbent = new JointSelection(finished, incumbent.quantities(), incumbent.requestedCoverageComplete(), fixedConsumer,
                     incumbent.query(), incumbent.serviceAssignments(), incumbent.purchases());
             incumbentFeasible = true;
             key = new Key(basis, accepted, arrivals, reservations, requests, fixedConsumer, consumerGoals, incumbent.nearTerm(), incumbent.quantities(), incumbent.serviceAssignments(), purchaseOptions, incumbent.purchases(),
@@ -449,7 +448,7 @@ public final class ProductionChainAllocation {
                     request.deadline(), request.allowed(), request.priority())).toList();
             incumbent = new JointSelection(prefix, Map.of(), true);
             // A nonempty hard problem has no executable seed until the same
-            // solver satisfies its complete obligations, including purchases.
+            // search satisfies its complete obligations, including purchases.
             incumbentFeasible = required.isEmpty();
             key = new Key(basis, accepted, arrivals, reservations, requests, fixedConsumer, consumerGoals, Map.of(), Map.of(), Map.of(), purchaseOptions, List.of(),
                     List.of(), prefix.expenditure().orElseThrow(), incumbentFeasible, productionMinima);
@@ -472,7 +471,7 @@ public final class ProductionChainAllocation {
             var total = new TreeMap<>(quantities); fixedConsumer.forEach((item, amount) -> total.merge(item, amount, Math::addExact));
             var selected = new ProductionChainAllocation(basis, goals, arrivals, reservations, outcome)
                     .withPurchases(ProductionPurchaseOptions.arrivals(purchases));
-            return new JointSelection(selected, total, outcome.coverageOptimal(), fixedConsumer, Optional.of(query), Map.of(), purchases);
+            return new JointSelection(selected, total, outcome.requestedCoverageComplete(), fixedConsumer, Optional.of(query), Map.of(), purchases);
         }
     }
     public PortfolioProblem portfolioProblem(List<Request> total, List<Request> due, JointSelection incumbent, ProductionChainAllocation finished) {
@@ -504,14 +503,14 @@ public final class ProductionChainAllocation {
         JointSelection later;
         try { later = allocate.apply(early.next(), remaining); }
         catch (ProductionPlanningIncomplete incomplete) {
-            // The second optimizer owns no witness of its own, but that must
+            // The second calculation owns no witness of its own, but that must
             // not erase the already feasible dated prefix. Its stock, work and
             // calendars stay committed; nothing is granted to the remainder.
             if (early.quantities().values().stream().noneMatch(quantity -> quantity > 0)) throw incomplete;
             return new JointSelection(early.next(), early.quantities(), false, early.quantities());
         }
         var covered = new TreeMap<>(later.quantities()); early.quantities().forEach((item, count) -> covered.merge(item, count, Math::addExact));
-        return new JointSelection(later.next(), covered, early.coverageOptimal() && later.coverageOptimal(), early.quantities());
+        return new JointSelection(later.next(), covered, early.requestedCoverageComplete() && later.requestedCoverageComplete(), early.quantities());
     }
     public JointSelection allocateAll(List<Request> requests) {
         return allocateAll(requests, false);
@@ -531,7 +530,7 @@ public final class ProductionChainAllocation {
             if (amount > 0) accepted.add(new Goal(r.item(), amount, r.deadline(), r.allowed(), false, -1, outcome.carry().getOrDefault(r.item(), List.of()), result.outcome().events()));
         });
         return new JointSelection(new ProductionChainAllocation(basis, accepted, arrivals, labourReservations, result.outcome()),
-                result.quantities(), result.outcome().coverageOptimal(), Map.of(), Optional.of(result.query()));
+                result.quantities(), result.outcome().requestedCoverageComplete(), Map.of(), Optional.of(result.query()));
     }
     public Selection allocate(String item, long maximum, long deadline, Set<String> allowed) {
         return allocate(item, maximum, deadline, allowed, false);
@@ -545,14 +544,14 @@ public final class ProductionChainAllocation {
         if (!possibleMaterials().contains(item)) return new Selection(this, 0, 0, true);
         var request = new Goal(item, maximum, deadline, allowed, fresh, -1, outcome.carry().getOrDefault(item, List.of()));
         var result = BatchProductionPlanning.solve(basis, goals, request, arrivals, labourReservations);
-        if (result.quantity() == 0) return new Selection(this, 0, 0, result.coverageOptimal());
+        if (result.quantity() == 0) return new Selection(new ProductionChainAllocation(basis, goals, arrivals, labourReservations, result), 0, 0, result.requestedCoverageComplete());
         var accepted = new ArrayList<>(goals); accepted.add(new Goal(item, result.quantity(), fresh ? Math.min(deadline, result.requestReady()) : deadline,
                 allowed, fresh, result.existingStock(), request.carry(), result.events()));
-        return new Selection(new ProductionChainAllocation(basis, accepted, arrivals, labourReservations, result), result.quantity(), result.existingStock(), result.coverageOptimal());
+        return new Selection(new ProductionChainAllocation(basis, accepted, arrivals, labourReservations, result), result.quantity(), result.existingStock(), result.requestedCoverageComplete());
     }
     /** Optimistic material closure proves absence only. Ignore deadlines,
      * scopes, allowed recipes, spent capacity, labour and heat here: those
-     * restrictions remain the solver's responsibility for every positive case.
+     * restrictions remain the batch planner's responsibility for every positive case.
      * A hypothetical earlier allocation may be rearranged or retain a leftover. */
     private Set<String> possibleMaterials() {
         var ready = possibleMaterials;
@@ -573,7 +572,7 @@ public final class ProductionChainAllocation {
     public record DatedSelection(Selection lot, long afterTicks) { }
     public DatedSelection dateNewOutput(String item, Selection feasible, long deadline, Set<String> allowed) {
         if (feasible.quantity() <= 0) throw new IllegalArgumentException("an export date requires a nonempty lot");
-        // The accepted solver witness includes all upstream arrival/processing dates.
+        // The accepted material witness includes all upstream arrival/processing dates.
         return new DatedSelection(feasible, feasible.next().outcome.requestReady());
     }
     public long sourceReleaseTick(String item, Selection selection, long deadline) {

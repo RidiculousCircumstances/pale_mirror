@@ -168,38 +168,14 @@ class ProductionChainAllocationTest {
             return action.get();
         }
     }
-    @Test void anUnfinishedOptionalEstimateCannotPoisonRequiredFeasibilityForTheSameInputs() {
-        var bake = new SupplyPlanner.Process("bake", "bread", 1, Map.of("grain", 1), 0, Map.of(), 0, 1, 1, 1);
-        var stock = Map.of("bread", 0L, "grain", 1L);
-        var basis = new ProductionChainAllocation.Basis(List.of(bake), stock, Map.of(), Map.of(), Map.of(), stock, Map.of());
-        var goals = List.of(new ProductionChainAllocation.Goal("bread", 1, 10, Set.of("bake"), false));
-        java.util.function.Function<String, com.google.ortools.sat.CpSolver> expired = phase -> {
-            var solver = new com.google.ortools.sat.CpSolver(); solver.getParameters().setMaxTimeInSeconds(0); return solver;
-        };
-        java.util.function.Function<String, com.google.ortools.sat.CpSolver> available = phase -> {
-            var solver = new com.google.ortools.sat.CpSolver(); solver.getParameters().setNumSearchWorkers(1).setMaxTimeInSeconds(1); return solver;
-        };
-        var continuation = new ProductionPlanningContinuation();
-        Optional<CpSatProductionPlanning.JointOutcome> result = Optional.empty();
-        for (int visit = 0; visit < 24 && result.isEmpty(); visit++) {
-            result = continuation.advance(() -> {
-                try {
-                    CpSatProductionPlanning.optimize(basis, List.of(), goals, List.of(0), Map.of(), Map.of(), expired, false);
-                    fail("an expired estimate cannot establish production");
-                } catch (ProductionPlanningIncomplete expected) { }
-                return CpSatProductionPlanning.optimize(basis, List.of(), goals, List.of(0), Map.of(), Map.of(), available, true);
-            });
-        }
-        assertEquals(1, result.orElseThrow().quantities().get("bread"));
-        assertEquals(Map.of("grain", 1L), result.orElseThrow().outcome().planned().getFirst().inputs());
-    }
+
     @Test void requiredFeasibilityCannotPromiseFoodBeyondTheAvailableGrain() {
         var bake = new SupplyPlanner.Process("bake", "bread", 1, Map.of("grain", 3), 0, Map.of(), 0, 1, 1, 10);
         var stock = Map.of("bread", 0L, "grain", 3L, "unused", 7L);
         var allocation = new ProductionChainAllocation(List.of(bake), stock, Map.of(), Map.of(), Map.of(), stock);
         var selected = withAllocationWitness(() -> allocation.allocateRequiredAll(List.of(new ProductionChainAllocation.Request("bread", 2, 10, Set.of("bake"), 0))));
         assertEquals(1, selected.quantities().get("bread"));
-        assertFalse(selected.coverageOptimal(), "a bounded batch search reports a checked quantity, not a proof of the global maximum");
+        assertFalse(selected.requestedCoverageComplete(), "a bounded batch search reports a checked quantity, not a proof of the global maximum");
         var footprint = selected.next().footprint().orElseThrow();
         assertEquals(3, footprint.stockDraw().get("grain"));
         assertEquals(0, footprint.unallocatedSharedSupply().getOrDefault("grain", 0L));
@@ -227,37 +203,7 @@ class ProductionChainAllocationTest {
         assertEquals(0, labour.getOrDefault("courier", 0L), "later labour cannot appear in an earlier physical witness");
         assertTrue(labour.getOrDefault("baker", 0L) > 0);
     }
-    @Test void aCompletedAdvisoryCheckpointWakesOnceAndCannotRevertWhenAnOptionalSearchYields() {
-        var bake = new SupplyPlanner.Process("bake", "bread", 1, Map.of("grain", 1), 0, Map.of(), 0, 1, 1, 1);
-        var stock = Map.of("bread", 0L, "grain", 1L);
-        var basis = new ProductionChainAllocation.Basis(List.of(bake), stock, Map.of(), Map.of(), Map.of(), stock, Map.of());
-        var observed = new ArrayList<String>();
-        var continuation = new ProductionPlanningContinuation(String.class, observed::add);
-        java.util.function.Function<String, com.google.ortools.sat.CpSolver> solved = phase -> {
-            var solver = new com.google.ortools.sat.CpSolver(); solver.getParameters().setNumSearchWorkers(1).setMaxTimeInSeconds(1); return solver;
-        };
-        java.util.function.Function<String, com.google.ortools.sat.CpSolver> expired = phase -> {
-            var solver = new com.google.ortools.sat.CpSolver(); solver.getParameters().setMaxTimeInSeconds(0); return solver;
-        };
-        Optional<CpSatProductionPlanning.JointOutcome> result = Optional.empty(); boolean witnessedEarlyPublication = false;
-        for (int visit = 0; visit < 16 && result.isEmpty(); visit++) {
-            result = continuation.advance(() -> {
-                ProductionPlanningContinuation.publish(String.class, "earlier");
-                var useful = CpSatProductionPlanning.optimize(basis, List.of(),
-                        List.of(new ProductionChainAllocation.Goal("bread", 1, 10, Set.of("bake"), false)), List.of(0), Map.of(), Map.of(), solved);
-                ProductionPlanningContinuation.publish(String.class, "refined");
-                try {
-                    CpSatProductionPlanning.optimize(basis, List.of(),
-                            List.of(new ProductionChainAllocation.Goal("bread", 1, 9, Set.of("bake"), false)), List.of(0), Map.of(), Map.of(), expired);
-                } catch (ProductionPlanningIncomplete expected) { }
-                return useful;
-            });
-            witnessedEarlyPublication |= result.isEmpty() && observed.contains("refined");
-        }
-        assertEquals(1, result.orElseThrow().quantities().get("bread"));
-        assertTrue(witnessedEarlyPublication, "finished advice is observable while the remaining calculation still yields");
-        assertEquals(List.of("earlier", "refined"), observed, "replaying a pure prefix neither repeats wakeups nor publishes its older version");
-    }
+
     @Test void anIncompleteRemainderKeepsOnlyTheDatedFoodAndItsMaterialCommitment() {
         var bake = new SupplyPlanner.Process("bake", "bread", 1, Map.of("grain", 3), 0, Map.of(), 0, 1, 1, 10);
         var stock = Map.of("bread", 0L, "grain", 6L);
@@ -270,7 +216,7 @@ class ProductionChainAllocationTest {
         };
         var selected = allocation.allocateWithDeadlines(total, due, expiredRemainder);
         assertEquals(Map.of("bread", 2L), selected.quantities());
-        assertFalse(selected.coverageOptimal());
+        assertFalse(selected.requestedCoverageComplete());
         assertEquals(Map.of("grain", 6L), selected.next().plannedProcesses().getFirst().inputs());
         assertEquals(0, selected.next().allocateNewOutput("bread", 1, 100, Set.of("bake")).quantity(),
                 "keeping the early output must not release the grain for another use");
@@ -278,31 +224,7 @@ class ProductionChainAllocationTest {
         assertThrows(ProductionPlanningIncomplete.class, () -> empty.allocateWithDeadlines(total, due, expiredRemainder),
                 "without an early witness the failure must remain explicit");
     }
-    @Test void anExpiredInitialAttemptResumesTheSameModelBeforeRejectingExecutableProduction() {
-        var bake = new SupplyPlanner.Process("bake", "bread", 1, Map.of("grain", 1), 0, Map.of(), 0, 1, 1, 1);
-        var stock = Map.of("bread", 0L, "grain", 1L);
-        var basis = new ProductionChainAllocation.Basis(List.of(bake), stock, Map.of(), Map.of(), Map.of(), stock, Map.of());
-        var goal = new ProductionChainAllocation.Goal("bread", 1, 10, Set.of("bake"), false);
-        var calls = new java.util.concurrent.atomic.AtomicInteger();
-        java.util.function.Function<String, com.google.ortools.sat.CpSolver> interrupted = phase -> {
-            var solver = new com.google.ortools.sat.CpSolver();
-            // The bound completes; the first actual priority attempt expires.
-            // Deliberate zero avoids a race against the machine's CPU load.
-            solver.getParameters().setNumSearchWorkers(1).setMaxTimeInSeconds(calls.incrementAndGet() == 2 ? 0 : 1);
-            return solver;
-        };
-        var continuation = new ProductionPlanningContinuation();
-        Optional<CpSatProductionPlanning.JointOutcome> result = Optional.empty();
-        for (int visit = 0; visit < 12 && result.isEmpty(); visit++) {
-            int before = calls.get();
-            result = continuation.advance(() -> CpSatProductionPlanning.optimize(basis, List.of(), List.of(goal),
-                    List.of(0), Map.of(), Map.of(), interrupted));
-            assertTrue(calls.get() - before <= 1, "an expired attempt returns its CPU slot before trying again");
-        }
-        assertEquals(1, result.orElseThrow().quantities().get("bread"));
-        assertEquals(Map.of("grain", 1L), result.orElseThrow().outcome().planned().getFirst().inputs());
-        assertEquals(1, continuation.progress().uniqueQueries(), "retry keeps the captured model and completed bound");
-    }
+
     @Test void anAttainableEarlyPortionSurvivesCheaperFutureSupplyWithoutCountingItsStockTwice() {
         var now = new SupplyPlanner.Process("bake-now", "bread", 1, Map.of("grain", 3, "wood-now", 1),
                 0, Map.of(), 0, 1, 1, 2);
@@ -337,7 +259,7 @@ class ProductionChainAllocationTest {
         var continuation = new ProductionPlanningContinuation();
         var absent = continuation.advance(() -> useful.allocate("a", 10, Long.MAX_VALUE, Set.of("a"))).orElseThrow();
         assertEquals(0, absent.quantity());
-        assertTrue(absent.coverageOptimal(), "absence is proven, not an expired optimizer answer");
+        assertTrue(absent.requestedCoverageComplete(), "absence is proven, not an expired optimizer answer");
         assertSame(useful, absent.next(), "a rejected alternative preserves the accepted witness and obligations");
         assertEquals(0, continuation.progress().uniqueQueries(), "a materially disconnected branch must not occupy the optimizer");
         assertEquals(0, absent.next().allocate("bread", 1, 10, Set.of("bake")).quantity(),
@@ -356,75 +278,9 @@ class ProductionChainAllocationTest {
         assertEquals(7, grouped.recipesAvailableBy(Long.MAX_VALUE));
     }
 
-    @Test void aYieldRetainsBothThePriorityWitnessAndAnEarlierUnknownAssessment() {
-        var bake = new SupplyPlanner.Process("bake", "bread", 1, Map.of("grain", 1), 0, Map.of(), 0, 1, 1, 1);
-        var stock = Map.of("bread", 0L, "grain", 1L);
-        var basis = new ProductionChainAllocation.Basis(List.of(bake), stock, Map.of(), Map.of(), Map.of(), stock, Map.of());
-        var goal = new ProductionChainAllocation.Goal("bread", 1, 10, Set.of("bake"), false);
-        var calls = new java.util.concurrent.atomic.AtomicInteger();
-        var unknown = new java.util.concurrent.atomic.AtomicInteger();
-        var learnedUnknown = new java.util.concurrent.atomic.AtomicInteger(-1);
-        var preparedCount = new java.util.concurrent.atomic.AtomicInteger();
-        ProductionPlanningContinuation.Preparation<ProductionChainAllocation.Basis> captured = () -> {
-            preparedCount.incrementAndGet(); return basis;
-        };
-        java.util.function.Function<String, com.google.ortools.sat.CpSolver> expired = phase -> {
-            calls.incrementAndGet(); unknown.incrementAndGet();
-            var solver = new com.google.ortools.sat.CpSolver(); solver.getParameters().setMaxTimeInSeconds(0);
-            return solver;
-        };
-        java.util.function.Function<String, com.google.ortools.sat.CpSolver> solved = phase -> {
-            calls.incrementAndGet(); var solver = new com.google.ortools.sat.CpSolver();
-            solver.getParameters().setNumSearchWorkers(1).setMaxTimeInSeconds(1); return solver;
-        };
-        var continuation = new ProductionPlanningContinuation();
-        Optional<CpSatProductionPlanning.JointOutcome> result = Optional.empty();
-        for (int visit = 0; visit < 16 && result.isEmpty(); visit++) {
-            int before = calls.get();
-            result = continuation.advance(() -> {
-                var prepared = ProductionPlanningContinuation.prepared(captured);
-                try {
-                    CpSatProductionPlanning.optimize(prepared, List.of(),
-                            List.of(new ProductionChainAllocation.Goal("bread", 1, 9, Set.of("bake"), false)), List.of(0), Map.of(), Map.of(), expired);
-                    fail("an expired search cannot supply a production plan");
-                } catch (ProductionPlanningIncomplete expected) { /* A yield is deliberately not swallowed here. */ }
-                if (learnedUnknown.get() < 0) learnedUnknown.set(unknown.get());
-                else assertEquals(learnedUnknown.get(), unknown.get(), "completed UNKNOWN is not recalculated during replay");
-                return CpSatProductionPlanning.optimize(prepared, List.of(), List.of(goal), List.of(0), Map.of(), Map.of(), solved);
-            });
-            assertTrue(calls.get() - before <= 1, "a continuation visit cannot run several native searches");
-        }
-        assertEquals(1, result.orElseThrow().quantities().get("bread"));
-        assertEquals(Map.of("grain", 1L), result.orElseThrow().outcome().planned().getFirst().inputs());
-        assertEquals(learnedUnknown.get(), unknown.get(), "UNKNOWN remains cached through useful result completion");
-        assertTrue(continuation.progress().visits() > 1, "the check must cross real optimizer yields");
-        assertEquals(1, preparedCount.get(), "replaying completed assessments must not rebuild captured source facts");
-        assertSame(basis, new ProductionPlanningContinuation().advance(() -> ProductionPlanningContinuation.prepared(captured)).orElseThrow());
-        assertEquals(2, preparedCount.get(), "another invocation owns fresh preparation even for the same input object");
-    }
 
-    @Test void aLaterUnfinishedPriorityCannotDiscardAlreadyBackedFood() {
-        var bake = new SupplyPlanner.Process("bake", "bread", 1, Map.of("grain", 1), 0, Map.of(), 0, 1, 1, 1);
-        var forge = new SupplyPlanner.Process("forge", "tool", 1, Map.of("metal", 1), 0, Map.of(), 0, 1, 1, 1);
-        var stock = Map.of("bread", 0L, "tool", 0L, "grain", 1L, "metal", 1L);
-        var basis = new ProductionChainAllocation.Basis(List.of(bake, forge), stock, Map.of(), Map.of(), Map.of(),
-                Map.of("bread", 1L, "tool", 1L, "grain", 1L, "metal", 1L), Map.of());
-        var goals = List.of(new ProductionChainAllocation.Goal("bread", 1, 10, Set.of("bake"), false),
-                new ProductionChainAllocation.Goal("tool", 1, 10, Set.of("forge"), false));
-        java.util.function.Function<String, com.google.ortools.sat.CpSolver> bounded = phase -> {
-            var solver = new com.google.ortools.sat.CpSolver();
-            // Zero is an intentional deterministic expiration, not a timing race.
-            solver.getParameters().setNumSearchWorkers(1).setMaxTimeInSeconds(phase.equals("priority:0") ? 1 : 0);
-            return solver;
-        };
-        var result = CpSatProductionPlanning.optimize(basis, List.of(), goals, List.of(0, 1), Map.of(), Map.of(), bounded);
-        assertEquals(1, result.quantities().get("bread"));
-        assertFalse(result.outcome().coverageOptimal(), "the lower-priority zero is not a shortage proof");
-        assertTrue(result.outcome().planned().stream().anyMatch(step -> step.process().equals("bake")
-                && step.batches() == 1 && step.inputs().equals(Map.of("grain", 1L))));
-        assertThrows(ProductionPlanningIncomplete.class, () -> CpSatProductionPlanning.optimize(basis,
-                List.of(), goals, List.of(1, 2), Map.of(), Map.of(), bounded), "no earlier witness means no invented plan");
-    }
+
+
     @Test void cumulativeToolAndReleaseBoundariesDoNotInterpolateAcrossAPlateau() {
         var wear = List.of(new FiniteProductionCapacity.Limit(1, 4), new FiniteProductionCapacity.Limit(4, 8),
                 new FiniteProductionCapacity.Limit(5, 9), new FiniteProductionCapacity.Limit(6, 10),

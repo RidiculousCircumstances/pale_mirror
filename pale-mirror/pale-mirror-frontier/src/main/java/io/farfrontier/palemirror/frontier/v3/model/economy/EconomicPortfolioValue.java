@@ -27,7 +27,7 @@ public record EconomicPortfolioValue(long capturedTick, long horizon,
     /** Household service and finite resources are checked by the joint allocator before this tie-break. */
     public long contribution() { return Math.subtractExact(Math.subtractExact(receipts(), payments()), production.total()); }
     public record Difference(long cash, long ownedInputs, long productiveLabour, long operatingExpense,
-            long productiveTicks, long contribution, boolean bothCostsOptimal) { }
+            long productiveTicks, long contribution) { }
     public Difference difference(EconomicPortfolioValue withoutTrip) {
         if (capturedTick != withoutTrip.capturedTick || horizon != withoutTrip.horizon)
             throw new IllegalArgumentException("portfolio alternatives have different captured windows");
@@ -36,6 +36,6 @@ public record EconomicPortfolioValue(long capturedTick, long horizon,
                 Math.subtractExact(production.productiveLabour(), withoutTrip.production.productiveLabour()),
                 Math.subtractExact(production.operatingExpense(), withoutTrip.production.operatingExpense()),
                 Math.subtractExact(production.productiveTicks(), withoutTrip.production.productiveTicks()),
-                Math.subtractExact(contribution(), withoutTrip.contribution()), production.costOptimal() && withoutTrip.production.costOptimal());
+                Math.subtractExact(contribution(), withoutTrip.contribution()));
     }
 }

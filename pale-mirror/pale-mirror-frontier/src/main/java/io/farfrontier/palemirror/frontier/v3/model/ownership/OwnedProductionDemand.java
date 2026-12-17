@@ -160,11 +160,11 @@ public final class OwnedProductionDemand {
                     deficit.demand().acquisition() == EquipmentDemand.Acquisition.PRODUCE_LOCAL ? limits.keySet() : Set.of()));
         }
     }
-    /** Counts cover this economic window. Capacity scenarios share workers,
+    /** Feasible estimates capped by current demand, not proven maxima. Counts cover this economic window. Capacity scenarios share workers,
      * tools and ovens within each trial. An offer grants no right to stock. */
     public record FoodOutlook(long asOfTick, long horizonTicks, long householdNeed,
             long availableBread, long plannedBake, long plannedHarvest, Map<String, Long> plannedFuel,
-            long sourceOnlyBread, long localBreadWithStock, long datedBreadWithSelectedPurchases, FuelProspect fuelProspect) {
+            long sourceOnlyBread, long localBreadWithStock, long datedBreadWithSelectedPurchases, FuelProspect fuelProspect, IndependentFoodSupply.CapacityKind capacityKind) {
         public FoodOutlook { plannedFuel = Map.copyOf(plannedFuel); }
     }
     /** A reason to survey alternative native sources. No material is committed
@@ -1513,7 +1513,9 @@ public final class OwnedProductionDemand {
         equipmentBounds.forEach((item, quantity) -> productionRoots.add(new ProductionChainAllocation.Request(item, quantity,
                 input.window().ticks(), scoped.ids(processes.stream().filter(process -> process.product().equals(item))
                         .map(SupplyPlanner.Process::id).collect(java.util.stream.Collectors.toSet())), 1)));
-        repairServices.forEach(service -> productionRoots.add(new ProductionChainAllocation.Request(service.service().key(), 1,
+        // Equal economic repair service should leave the less worn spare available.
+        repairServices.stream().sorted(Comparator.comparingInt((RepairService service) -> service.request().maintenance().orElseThrow().condition().remaining())
+                .thenComparing(service -> service.request().maintenance().orElseThrow().id())).forEach(service -> productionRoots.add(new ProductionChainAllocation.Request(service.service().key(), 1,
                 service.service().deadline(), service.service().processes(), 1)));
         // Cumulative household minima are additional only after their real
         // credits and prior cumulative minimum. No achieved partial quantity is
@@ -1582,7 +1584,7 @@ public final class OwnedProductionDemand {
             });
             var selectedSupply = SupplyPlanner.describeSelected(selectedFacts, scoped.processes(), shared, repairKeys, selectedPurchases, unsecured);
             var plan = scoped.publicPlan(describePlan(selectedFacts, scoped, new SupplyPlanner.Assessment(selectedSupply, List.of(), selectedPurchases)));
-            if (!domestic.coverageOptimal()) pendingAssessments.add("DOMESTIC_COVERAGE");
+
             long coveredMeals = domestic.quantities().getOrDefault(FoodCatalog.BREAD, 0L);
             var coverageTargets = new TreeMap<String, Long>(); var coveragePriorities = new TreeMap<String, Integer>();
             productionRoots.stream().filter(root -> !repairKeys.contains(root.item())).forEach(root -> {
@@ -1644,7 +1646,7 @@ public final class OwnedProductionDemand {
                         // including exchange of a domestic input for a better meal
                         // supply. Only the complete accepted portfolio spends it.
                         var extra = base.allocateNewOutput(item, limit, input.window().ticks(), allowed);
-                        if (!extra.coverageOptimal()) pendingAssessments.add("SOURCE_CAPACITY:" + item);
+
                         return extra.quantity();
                     }).filter(extra -> extra > 0).ifPresent(extra -> sourceCapacity.put(item, Math.toIntExact(extra)));
                 }
@@ -1739,7 +1741,7 @@ public final class OwnedProductionDemand {
                     domestic.query().orElse(""))).toList();
             var coverage = new DomesticProductionCoverage(input.tick(), input.window().ticks(), urgentCovered, covered,
                     coverageTargets, coveragePriorities, constraints == DomesticProductionCoverage.ConstraintStatus.FEASIBLE,
-                    witnessed && domestic.coverageOptimal(), constraints, obligations, shared.footprint(), shared.expenditure());
+                    witnessed && domestic.requestedCoverageComplete(), constraints, obligations, shared.footprint(), shared.expenditure());
             var problem = witnessed ? capturedProblem.withFinished(domestic, shared) : capturedProblem;
             var retainedExports = new ExportRetention(exportOrders, publishedPlan.economy().map(value -> value.exports()).orElse(List.of()));
             var serviceCredits = new TreeMap<String, Long>();
@@ -1816,12 +1818,12 @@ public final class OwnedProductionDemand {
         String bread = FoodCatalog.BREAD;
         if (!input.consumableTargets().containsKey(bread)) return Optional.empty();
         long horizon = input.window().ticks();
-        if (!independent.capacity().containsKey(bread) || pendingAssessments.contains("INDEPENDENT_FOOD:" + bread)) return Optional.empty();
+        if (!independent.capacity().containsKey(bread)) return Optional.empty();
         long physical = independent.capacity().get(bread);
         long conditional = physical;
         if (!purchases.isEmpty()) {
             var candidate = scoped.planner().withArrivals(timed.arrivals()).withArrivals(purchases);
-            conditional = provenCapacity(candidate.allocate(bread, 4096, horizon, scoped.recipes().keySet()));
+            conditional = estimatedCapacity(candidate.allocate(bread, Math.max(1, consumption.over(horizon)), horizon, scoped.recipes().keySet()));
         }
         var empty = new TreeMap<>(present());
         empty.replaceAll((item, count) -> 0L);
@@ -1831,7 +1833,7 @@ public final class OwnedProductionDemand {
         var sources = new ProductionChainAllocation(scoped.processes(), empty, Map.of(), labour(processes), Map.of(),
                 referencesForPresent(), stations).withLabourCalendar(labourCalendar());
         var freshProducers = scoped.recipes().keySet().stream().filter(id -> !scoped.runningCompletion(id)).collect(java.util.stream.Collectors.toSet());
-        long fresh = provenCapacity(sources.allocate(bread, 4096, horizon, freshProducers));
+        long fresh = estimatedCapacity(sources.allocate(bread, Math.max(1, consumption.over(horizon)), horizon, freshProducers));
         var fuel = new TreeMap<String, Long>();
         long baked = 0, harvested = 0;
         var runs = new HashMap<String, SupplyPlanner.Process>();
@@ -1847,11 +1849,10 @@ public final class OwnedProductionDemand {
         }
         return Optional.of(new FoodOutlook(input.tick(), horizon, consumption.over(horizon),
                 available.getOrDefault(bread, 0), baked, harvested, fuel, fresh, physical, conditional,
-                fuelProspect(scoped, consumption.over(horizon), conditional, purchases)));
+                fuelProspect(scoped, consumption.over(horizon), conditional, purchases), IndependentFoodSupply.CapacityKind.FEASIBLE_ESTIMATE));
     }
 
-    private static long provenCapacity(ProductionChainAllocation.Selection selection) {
-        if (!selection.coverageOptimal()) throw new ProductionPlanningIncomplete("capacity sensitivity is not established by a feasible lower bound");
+    private static long estimatedCapacity(ProductionChainAllocation.Selection selection) {
         return selection.quantity();
     }
 
@@ -1868,11 +1869,11 @@ public final class OwnedProductionDemand {
             }
         }
         if (ovens.isEmpty()) return FuelProspect.NONE;
-        // Relax just oven heat in a private trial. Grain, work, machine time and
+        // Advisory counterfactual, not proof that fuel is the sole bottleneck. Relax just oven heat in a private trial. Grain, work, machine time and
         // delivery dates still determine how much food an extra source could unlock.
         var trial = scoped.planner().withArrivals(timed.arrivals()).withArrivals(purchases)
                 .withAdditionalHeat(ovens, Math.multiplyExact(need, perBread));
-        long fed = provenCapacity(trial.allocate(FoodCatalog.BREAD, need, input.window().ticks(), scoped.recipes().keySet()));
+        long fed = estimatedCapacity(trial.allocate(FoodCatalog.BREAD, need, input.window().ticks(), scoped.recipes().keySet()));
         if (fed <= covered) return FuelProspect.NONE;
         var fuels = new HashMap<String, Long>();
         input.rules().production().fuels().forEach(fuel -> fuels.put(fuel.itemKind(), fuel.burnTicks()));
@@ -1907,10 +1908,10 @@ public final class OwnedProductionDemand {
         var planner = scoped.planner().withArrivals(timed.arrivals());
         var capacity = new TreeMap<String, Long>();
         for (var food : input.rules().residentLife().foods().foods().keySet()) {
-            optionalAssessment("INDEPENDENT_FOOD:" + food, () -> planner.allocate(food, 4096, input.window().ticks(), scoped.recipes().keySet()))
+            optionalAssessment("INDEPENDENT_FOOD:" + food, () -> planner.allocate(food, Math.max(1, Math.max(input.consumableTargets().getOrDefault(food, 0L), food.equals(FoodCatalog.BREAD) ? HouseholdFoodDemand.breadConsumption(input.rules(), input.workers(), input.tick()).over(input.window().ticks()) : 0)), input.window().ticks(), scoped.recipes().keySet()))
                     .ifPresent(selection -> {
                         capacity.put(food, selection.quantity());
-                        if (!selection.coverageOptimal()) pendingAssessments.add("INDEPENDENT_FOOD:" + food);
+
                     });
         }
         return IndependentFoodSupply.read(capacity, input.stock());

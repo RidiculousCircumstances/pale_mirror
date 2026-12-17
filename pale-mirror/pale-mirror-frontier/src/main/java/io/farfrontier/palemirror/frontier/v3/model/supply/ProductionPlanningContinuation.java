@@ -4,8 +4,8 @@ import java.util.*;
 import java.util.function.Supplier;
 
 /** Disposable continuation of one pure economic invocation over captured inputs.
- * Completed assessments replay exactly; an unfinished optimizer retains its model
- * and phase. Neither a yield nor an UNKNOWN result creates canonical effects. */
+ * Completed assessments replay exactly; unfinished finite comparisons retain their cursor
+ * and checked candidate. Neither a yield nor an unknown result creates canonical effects. */
 public final class ProductionPlanningContinuation {
     private static final int MAX_ASSESSMENTS = 4096;
     private static final ThreadLocal<ProductionPlanningContinuation> ACTIVE = new ThreadLocal<>();
@@ -25,8 +25,7 @@ public final class ProductionPlanningContinuation {
          * a timeout interpreted as success. The calculation remains pending. */
         default Optional<T> checkpoint() { return Optional.empty(); }
     }
-    /** Replay retains the immutable outcome, not a finished native optimizer's
-     * model, solver response and captured search state. A terminal optional
+    /** Replay retains the immutable outcome, not finished search state. A terminal optional
      * refusal must replay too, without restarting that search. */
     private record Finished<T>(T value, ProductionPlanningIncomplete failure) implements Calculation<T> {
         @Override public boolean advance() { return true; }
@@ -143,7 +142,7 @@ public final class ProductionPlanningContinuation {
     }
 
     /** The supplier must be pure and keep the same captured inputs across visits.
-     * At most one previously unfinished CP-SAT phase runs in a visit. */
+     * At most one bounded calculation step runs in a visit. */
     public <T> Optional<T> advance(Supplier<T> calculation) {
         if (complete || ACTIVE.get() != null) throw new IllegalStateException("invalid production continuation scope");
         visited = false; publicationCursor = 0; visits++;

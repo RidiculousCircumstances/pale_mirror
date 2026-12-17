@@ -50,7 +50,7 @@ final class BatchProductionPlanning {
     static JointResult calculate(Query q,int workLimit) {
         var budget = new Budget(workLimit); State best = null; Map<String, Long> bestQuantities = Map.of();
         boolean limited = false;
-        String id = UUID.nameUUIDFromBytes(q.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+        String id = UUID.randomUUID().toString();
         for (int variant = 0; variant < VARIANTS; variant++) {
             try {
                 var state = new State(q.basis(), q.arrivals(), q.reservations(), budget, variant);
@@ -208,7 +208,7 @@ final class BatchProductionPlanning {
             if(ancestors.contains(item)||ancestors.size()>=64)return null;
             var chain=new HashSet<>(ancestors);chain.add(item);
             var producers=basis.processes().stream().filter(p->p.product().equals(item)&&(allowed==null||allowed.contains(p.id())))
-                    .sorted(Comparator.<SupplyPlanner.Process>comparingLong(p->p.completionTicks(1)).thenComparing(SupplyPlanner.Process::id)).toList();
+                    .sorted(Comparator.<SupplyPlanner.Process>comparingLong(p->p.completionTicks(1)).thenComparingLong(p->localMissing(p)).thenComparing(SupplyPlanner.Process::id)).toList();
             for(var p:producers) { while(missing>0) {
                 long prior=used.getOrDefault(p.id(),0L),max=Math.min(Math.ceilDiv(missing,p.outputPerBatch()),p.recipesAvailableBy(deadline)-prior);
                 if(max<=0)break;
@@ -218,6 +218,10 @@ final class BatchProductionPlanning {
                 var more=take(item,missing,deadline,allowed,scope,fuel,fresh);draws.addAll(more);missing-=more.stream().mapToLong(Draw::quantity).sum();if(missing==0)return draws;
             }}
             return null;
+        }
+        long localMissing(SupplyPlanner.Process p) {
+            var local=basis.local().get(p.id());if(local==null)return p.inputs().values().stream().mapToLong(Integer::longValue).sum();
+            return p.inputs().entrySet().stream().mapToLong(e->Math.max(0,e.getValue()-local.inputs().getOrDefault(e.getKey(),0L))).sum();
         }
         void require(Use use,String item,List<Draw> draws,long at,String event,String scope) {
             if(draws.isEmpty())return;int id=needs.size();needs.add(new Requirement(use,item,draws.stream().mapToLong(Draw::quantity).sum(),at,Optional.ofNullable(event),Optional.ofNullable(scope)));
@@ -234,7 +238,13 @@ final class BatchProductionPlanning {
             long duration=Math.addExact(p.firstOutputDelayTicks(),Math.multiplyExact(Math.ceilDiv(batches,p.recipesPerOperation())-1,p.operationTicks()));
             long latest=deadline==Long.MAX_VALUE?Long.MAX_VALUE:deadline-duration;if(latest<0)return false;
             long start=0;
-            if(local!=null)for(var before:local.predecessors())start=Math.max(start,machineAt.getOrDefault(before,0L));
+            if(local!=null)for(var before:local.predecessors()){
+                if(before.equals(p.id()))continue;
+                var predecessor=basis.processes().stream().filter(v->v.id().equals(before)).findFirst().orElseThrow();
+                long left=predecessor.maximumBatches()-used.getOrDefault(before,0L);
+                if(left>0&&!produce(predecessor,left,latest,ancestors))return false;
+                start=Math.max(start,machineAt.getOrDefault(before,0L));
+            }
             var inputs=new TreeMap<String,List<Draw>>();
             for(var e:new TreeMap<>(p.inputs()).entrySet()){
                 var draws=supply(e.getKey(),Math.multiplyExact(batches,e.getValue()),latest,ancestors,null,scope,false,false);if(draws==null)return false;
@@ -287,7 +297,7 @@ final class BatchProductionPlanning {
             if(end>start)occupied.computeIfAbsent(heatKey,k->new ArrayList<>()).add(new Absence(start,end));
             machineAt.merge(heatKey,end,Math::max);machineAt.merge(p.id(),end,Math::max);used.put(p.id(),total);
             work=Math.addExact(work,eventWork);processWork.merge(p.id(),charge,Math::addExact);
-            operatingExpense+=Math.multiplyExact(batches,basis.costing().map(c->c.expenses().getOrDefault(p.id(),0L)).orElse(0L));
+            operatingExpense+=Math.multiplyExact(Math.ceilDiv(batches,p.recipesPerOperation()),basis.costing().map(c->c.expenses().getOrDefault(p.id(),0L)).orElse(0L));
             add(Origin.PRODUCTION,p.product(),batches*p.outputPerBatch(),end,id,null);return true;
         }
         long slot(String scope,long start,long duration) {
@@ -344,7 +354,7 @@ final class BatchProductionPlanning {
             var witness=new ProductionMaterialWitness(invocation,events,supply,needs,transfers,heatFlows);var balance=witness.balance();
             return new ProductionPlanningResult(quantities.getOrDefault(first.item(),0L),lastRootExisting,lastRootReady,produced,List.copyOf(planned.values()),covered,carry,counts,cost(),releases,
                 Optional.of(new Footprint(balance.stockDraw(),balance.localDraw(),balance.unallocatedSharedSupply(),workerUsed,processWork)),
-                basis.costing().map(c->new Expenditure(ownedExpense,work*c.labourValuePerTick(),operatingExpense,work,false)),Optional.of(witness),limited?ProductionSearchStatus.WORK_LIMIT:covered?ProductionSearchStatus.REQUEST_SATISFIED:ProductionSearchStatus.CHECKED_OPTIONS,workUnits);
+                basis.costing().map(c->new Expenditure(ownedExpense,work*c.labourValuePerTick(),operatingExpense,work)),Optional.of(witness),limited?ProductionSearchStatus.WORK_LIMIT:covered?ProductionSearchStatus.REQUEST_SATISFIED:ProductionSearchStatus.CHECKED_OPTIONS,workUnits);
         }
     }
 }

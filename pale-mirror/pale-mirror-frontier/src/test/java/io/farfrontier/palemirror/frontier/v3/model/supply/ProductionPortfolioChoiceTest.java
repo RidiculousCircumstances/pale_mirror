@@ -225,7 +225,7 @@ class ProductionPortfolioChoiceTest {
         assertEquals(0, result.selected());
         assertEquals(32, result.alternatives().getFirst().allocation().quantities().get("bread"));
         var refused = result.alternatives().get(1);
-        assertEquals(ProductionPortfolioChoice.Feasibility.INFEASIBLE, refused.feasibility());
+        assertEquals(ProductionPortfolioChoice.Feasibility.UNKNOWN, refused.feasibility(), "no checked programme is not a global impossibility proof");
         assertTrue(refused.witness().isEmpty(), "an impossible trip cannot supply a fake zero-stock physical programme");
         assertThrows(IllegalStateException.class, refused::allocation);
     }
@@ -243,131 +243,10 @@ class ProductionPortfolioChoiceTest {
         assertEquals(0, chosen.service(), "road loading is separate from household service");
         assertTrue(chosen.allocation().next().releases().stream().filter(release -> release.releasedAt() <= 2).mapToLong(ProductionChainAllocation.Release::batches).sum() >= 2);
     }
-    @ParameterizedTest @ValueSource(booleans = {false, true})
-    void expandedLoadScheduleReusesItsOwnRelaxationsButNotAnotherPhysicalProblem(boolean boundUnknown) {
-        var phases = new HashMap<String, Integer>();
-        java.util.function.Function<String, com.google.ortools.sat.CpSolver> solvers = phase -> {
-            phases.merge(phase, 1, Integer::sum);
-            var solver = new com.google.ortools.sat.CpSolver();
-            solver.getParameters().setNumSearchWorkers(1).setMaxTimeInSeconds(.2).setRandomSeed(1).setCpModelProbingLevel(0);
-            if (boundUnknown && phase.endsWith("-bound")) solver.getParameters().setMaxDeterministicTime(0);
-            return solver;
-        };
-        java.util.function.IntFunction<ProductionPortfolioChoice.Alternative> problem = grain -> {
-            var bake = new SupplyPlanner.Process("bake", "bread", 1, Map.of("grain", 1), 0, Map.of(), 0, 1, 1, 4);
-            var local = new ProductionChainAllocation(List.of(bake), Map.of("grain", (long) grain, "bread", 0L), Map.of(), Map.of(), Map.of(),
-                    Map.of("grain", 1L, "bread", 10L)).costing(new ProductionChainAllocation.Costing(1, Map.of()));
-            var early = new ProductionChainAllocation.Requirement("first-load", new ProductionChainAllocation.Request("bread", 2, 2, BAKE, 0), false);
-            var late = new ProductionChainAllocation.Requirement("second-load", new ProductionChainAllocation.Request("bread", 1, 5, BAKE, 0), false);
-            var household = List.of(new ProductionChainAllocation.Request("bread", 1, 10, BAKE, 0));
-            return essential(new ProductionPortfolioChoice.Alternative(local.requiredPortfolio(household, List.of(early, late)),
-                    Map.of(), Map.of("bread", 1L), 0), 1);
-        };
-        var calculation = new CpSatProductionPlanning.PortfolioCalculation(
-                new ProductionPortfolioChoice.Query(List.of(problem.apply(4)), Map.of("bread", 10L)), solvers);
-        for (int visit = 0; visit < 128 && !calculation.complete(); visit++) calculation.advance();
-        var selected = calculation.result().alternatives().getFirst();
-        assertTrue(calculation.result().commonWitness(), "unknown relaxation cannot block a feasible physical schedule");
-        assertEquals(1, selected.essentialService());
-        assertEquals(4, selected.materials().get("bread").consumerAllocation());
-        assertTrue(selected.allocation().next().releases().stream().filter(release -> release.releasedAt() <= 2)
-                .mapToLong(ProductionChainAllocation.Release::batches).sum() >= 2);
-        assertTrue(phases.keySet().stream().anyMatch(phase -> phase.startsWith("essential-service/events:2")),
-                "the required loads must really force expansion past one aggregate event");
-        int assessedProblems = boundUnknown ? 2 : 1;
-        assertEquals(assessedProblems, phases.get("portfolio-essential-bound"),
-                "event expansion reuses UNKNOWN too; a stronger physical incumbent starts a new assessment scope");
-        assertEquals(assessedProblems, phases.get("portfolio-material-bound"));
 
-        var shortage = new CpSatProductionPlanning.PortfolioCalculation(
-                new ProductionPortfolioChoice.Query(List.of(problem.apply(2)), Map.of("bread", 10L)), solvers);
-        for (int visit = 0; visit < 128 && !shortage.complete(); visit++) shortage.advance();
-        assertFalse(shortage.result().commonWitness(), "another stock must not inherit the feasible predecessor's witness");
-        assertEquals(assessedProblems + 1, phases.get("portfolio-essential-bound"), "a different physical problem owns an independent assessment");
-    }
-    @Test void unknownWithoutACompleteRequiredWitnessCannotBecomeExecutable() {
-        var local = kitchen(false);
-        var floor = new ProductionChainAllocation.Requirement("meal", new ProductionChainAllocation.Request("bread", 2, 50, BAKE, 0), true);
-        var frame = new ProductionPortfolioChoice.Alternative(local.requiredPortfolio(NEED, List.of(floor)), Map.of(), Map.of("bread", 32L), 0);
-        var calculation = new CpSatProductionPlanning.PortfolioCalculation(new ProductionPortfolioChoice.Query(List.of(frame), Map.of("bread", 10L)), phase -> {
-            var solver = new com.google.ortools.sat.CpSolver();
-            solver.getParameters().setMaxDeterministicTime(0);
-            return solver;
-        }, true);
-        for (int visit = 0; visit < 16 && !calculation.complete(); visit++) {
-            calculation.advance();
-            assertTrue(calculation.checkpoint().isEmpty(), "an unknown search or a relaxed bound cannot publish a physical programme");
-        }
-        assertTrue(calculation.complete());
-        assertFalse(calculation.result().commonWitness());
-        assertEquals(ProductionPortfolioChoice.Feasibility.UNKNOWN, calculation.result().alternatives().getFirst().feasibility());
-        assertTrue(calculation.result().alternatives().getFirst().witness().isEmpty());
-    }
-    @ParameterizedTest @ValueSource(ints = {0, 2})
-    void identicalKitchenInputsCompareAnUnconstrainedChoiceWithATwoBreadFloor(int minimum) {
-        var local = kitchen(false);
-        var required = minimum == 0 ? List.<ProductionChainAllocation.Requirement>of()
-                : List.of(new ProductionChainAllocation.Requirement("meal-floor",
-                        new ProductionChainAllocation.Request("bread", minimum, 200, BAKE, 0), true));
-        var frame = new ProductionPortfolioChoice.Alternative(local.requiredPortfolio(NEED, required),
-                Map.of(), Map.of("bread", 32L), 0);
-        var solvers = new LinkedHashMap<String, List<com.google.ortools.sat.CpSolver>>();
-        var calculation = new CpSatProductionPlanning.PortfolioCalculation(
-                new ProductionPortfolioChoice.Query(List.of(frame), Map.of("bread", 10L)), phase -> {
-                    var solver = new com.google.ortools.sat.CpSolver();
-                    solver.getParameters().setNumSearchWorkers(1).setMaxTimeInSeconds(1).setRandomSeed(1);
-                    solvers.computeIfAbsent(phase, ignored -> new ArrayList<>()).add(solver);
-                    return solver;
-                }, true);
-        for (int visit = 0; visit < 64 && !calculation.complete(); visit++) calculation.advance();
-        assertTrue(calculation.complete());
-        var result = calculation.result();
-        var selected = result.alternatives().getFirst();
-        assertTrue(result.commonWitness());
-        assertEquals(32, selected.allocation().quantities().get("bread"));
-        assertEquals(32, selected.materials().get("grain").productionUse());
-        System.out.println("ECO03 minimum=" + minimum + " bread=" + selected.allocation().quantities().get("bread")
-                + " grain=" + selected.materials().get("grain").productionUse() + " score=" + selected.score()
-                + " early=" + selected.earlyService() + " essential=" + selected.essentialService()
-                + " optimal=" + result.optimal());
-        solvers.forEach((phase, values) -> values.forEach(solver -> System.out.println(
-                "ECO03 phase=" + phase + " status=" + solver.response().getStatus()
-                        + " objective=" + solver.objectiveValue() + " bound=" + solver.bestObjectiveBound())));
-    }
-    @Test void aTruncatedFirstWitnessCannotEndEconomicSearchBeforeProfitableProductionIsConsidered() {
-        var local = kitchen(false);
-        var weak = local.allocateAll(List.of(new ProductionChainAllocation.Request("bread", 1, 200, BAKE, 0)));
-        var first = new java.util.concurrent.atomic.AtomicReference<com.google.ortools.sat.CpSolver>();
-        var query = new ProductionPortfolioChoice.Query(List.of(alternative(local, weak, 0)), Map.of("bread", 10L));
-        var calculation = new CpSatProductionPlanning.PortfolioCalculation(query, phase -> {
-            var solver = new com.google.ortools.sat.CpSolver();
-            solver.getParameters().setNumSearchWorkers(1).setMaxTimeInSeconds(.2).setRandomSeed(1).setCpModelProbingLevel(0);
-            if (phase.startsWith("joint-value") && first.compareAndSet(null, solver)) {
-                // Interrupt on the real weak hinted solution, without a timing
-                // race or fabrication of a solver response/physical witness.
-                solver.getParameters().setCpModelPresolve(false).setLinearizationLevel(0)
-                        .setSearchBranching(com.google.ortools.sat.SatParameters.SearchBranching.HINT_SEARCH)
-                        .setStopAfterFirstSolution(true);
-            }
-            return solver;
-        }, true);
-        var continuation = new ProductionPlanningContinuation();
-        var checkpoints = new ArrayList<ProductionPortfolioChoice.Result>();
-        boolean publishedDuringValue = false;
-        for (int visit = 0; visit < 32 && !calculation.complete(); visit++) {
-            var done = continuation.advance(() -> ProductionPlanningContinuation.evaluate(query, () -> calculation, checkpoints::add));
-            publishedDuringValue |= done.isEmpty() && !checkpoints.isEmpty() && calculation.nextPhase().startsWith("joint-value");
-        }
-        assertEquals(com.google.ortools.sat.CpSolverStatus.FEASIBLE, first.get().response().getStatus());
-        assertTrue(publishedDuringValue, "an opted-in local programme need not wait for value escalation or date refinement");
-        assertEquals(1, checkpoints.getFirst().alternatives().getFirst().allocation().quantities().get("bread"));
-        assertFalse(checkpoints.getFirst().optimal());
-        var result = calculation.result();
-        assertTrue(first.get().objectiveValue() < 2.0 * result.alternatives().getFirst().score(),
-                "the interrupted first witness must actually be economically worse than the refined programme");
-        assertEquals(32, result.alternatives().getFirst().allocation().quantities().get("bread"),
-                "date refinement must not lock the household to the first one-loaf witness");
-    }
+
+
+
     @Test void aSingleProgrammeCanImproveThenRemainAnIncumbentOfTheRealTradeComparison() {
         var local = kitchen(false);
         var weak = local.allocateAll(List.of(new ProductionChainAllocation.Request("bread", 1, 200, BAKE, 0)));
@@ -390,7 +269,7 @@ class ProductionPortfolioChoiceTest {
         var urgent = List.of(new ProductionChainAllocation.Request("bread", 10, 12, BAKE, 0));
         var early = local.allocateAll(urgent);
         var firstLoad = new ProductionChainAllocation.JointSelection(early.next(), early.quantities(),
-                early.coverageOptimal(), early.quantities());
+                early.requestedCoverageComplete(), early.quantities());
         assertEquals(10, firstLoad.quantities().get("bread"));
         var problem = local.portfolioProblem(NEED, urgent, firstLoad, firstLoad.next());
         var choice = ProductionPortfolioChoice.optimize(new ProductionPortfolioChoice.Alternative(problem,
@@ -485,47 +364,7 @@ class ProductionPortfolioChoiceTest {
         assertTrue(chosen.score() < 0, "physically possible household food must survive its real labour and material bill");
         assertEquals(12, chosen.materials().get("grain").productionUse());
     }
-    @Test void laterEssentialSearchTimeoutCannotEraseItsAlreadyFeasibleWitness() {
-        var local = kitchen(false).costing(new ProductionChainAllocation.Costing(100, Map.of()));
-        var weak = local.allocateAll(List.of(new ProductionChainAllocation.Request("bread", 2, 200, BAKE, 0)));
-        var frame = essential(alternative(local, weak, 0), 32);
-        var first = new java.util.concurrent.atomic.AtomicReference<com.google.ortools.sat.CpSolver>();
-        var query = new ProductionPortfolioChoice.Query(List.of(frame), Map.of("bread", 1L));
-        var calculation = new CpSatProductionPlanning.PortfolioCalculation(query, phase -> {
-            var solver = new com.google.ortools.sat.CpSolver();
-            solver.getParameters().setNumSearchWorkers(1).setRandomSeed(1).setCpModelProbingLevel(0);
-            if (phase.startsWith("essential-service")) {
-                if (first.compareAndSet(null, solver)) solver.getParameters().setCpModelPresolve(false).setLinearizationLevel(0)
-                        .setSearchBranching(com.google.ortools.sat.SatParameters.SearchBranching.HINT_SEARCH).setStopAfterFirstSolution(true);
-                else solver.getParameters().setMaxDeterministicTime(0);
-            }
-            return solver;
-        }, true);
-        var continuation = new ProductionPlanningContinuation();
-        var checkpoints = new ArrayList<ProductionPortfolioChoice.Result>();
-        boolean publishedBeforeCompletion = false;
-        boolean valueAttempted = false;
-        for (int visit = 0; visit < 128 && !calculation.complete(); visit++) {
-            valueAttempted |= calculation.nextPhase().startsWith("joint-value");
-            var done = continuation.advance(() -> ProductionPlanningContinuation.evaluate(query, () -> calculation, checkpoints::add));
-            if (!valueAttempted) assertTrue(checkpoints.isEmpty(), "essential-only work has not chosen its resource expenditure");
-            publishedBeforeCompletion |= done.isEmpty() && !checkpoints.isEmpty();
-        }
-        assertEquals(com.google.ortools.sat.CpSolverStatus.FEASIBLE, first.get().response().getStatus());
-        assertTrue(publishedBeforeCompletion, "the feasible local programme must be available while later event models still wait");
-        var invocation = calculation.result().alternatives().getFirst().allocation().next().materialWitness().orElseThrow().invocation();
-        for (var checkpoint : checkpoints) {
-            assertEquals(invocation, checkpoint.alternatives().getFirst().allocation().next().materialWitness().orElseThrow().invocation(),
-                    "event expansion keeps its physical programme identity independently of solver query IDs");
-            assertTrue(checkpoint.commonWitness());
-            assertFalse(checkpoint.optimal(), "a useful bounded programme is not proof of the expanded optimum");
-            assertTrue(checkpoint.alternatives().getFirst().essentialService() >= 2);
-            assertTrue(ProductionPortfolioChoice.compare(calculation.result().alternatives().getFirst(), checkpoint.alternatives().getFirst()) >= 0,
-                    "unfinished child search cannot withdraw the published physical service");
-        }
-        assertTrue(calculation.result().commonWitness(), "expiry of a later attempt does not invalidate the captured feasible plan");
-        assertTrue(calculation.result().alternatives().getFirst().essentialService() >= 2);
-    }
+
     @Test void commonFoodPrioritySurvivesTradeChoiceAndAlreadyCoveredFoodStillAllowsTrade() {
         var local = kitchen(true);
         var travel = local.withPurchases(Map.of("coal", List.of(new SupplyPlanner.Arrival(1, 10))));
@@ -565,7 +404,7 @@ class ProductionPortfolioChoiceTest {
         var available = kitchen(false).costing(new ProductionChainAllocation.Costing(100, Map.of()));
         var urgent = List.of(new ProductionChainAllocation.Request("bread", 10, 12, BAKE, 0));
         var early = available.allocateAll(urgent);
-        var firstLoad = new ProductionChainAllocation.JointSelection(early.next(), early.quantities(), early.coverageOptimal(), early.quantities());
+        var firstLoad = new ProductionChainAllocation.JointSelection(early.next(), early.quantities(), early.requestedCoverageComplete(), early.quantities());
         var frame = new ProductionPortfolioChoice.Alternative(available.portfolioProblem(NEED, urgent, firstLoad, firstLoad.next()),
                 Map.of(), Map.of("bread", 32L), 0, Map.of("bread", 32L), List.of());
         var chosen = ProductionPortfolioChoice.optimize(frame, Map.of("bread", 1L)).alternatives().getFirst();
