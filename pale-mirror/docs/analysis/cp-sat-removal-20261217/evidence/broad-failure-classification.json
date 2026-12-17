@@ -1,0 +1,158 @@
+[
+  {
+    "class": "io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianImmediateRouteTest",
+    "test": "expensiveAdjacentEdgeStillAllowsTheCheaperDetour()",
+    "message": "org.opentest4j.AssertionFailedError: legal does not justify replacing the cheaper route with an expensive direct step ==> expected: <true> but was: <false>",
+    "baselineFailure": "org.opentest4j.AssertionFailedError: legal does not justify replacing the cheaper route with an expensive direct step ==> expected: <true> but was: <false>",
+    "classification": "same baseline failure"
+  },
+  {
+    "class": "io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianHintChurnTest",
+    "test": "publishingUnrelatedHintsCannotRepeatedlyPreemptAnAdmittedSearch()",
+    "message": "org.opentest4j.AssertionFailedError: expected: <ESTIMATED> but was: <PLANNING>",
+    "baselineFailure": "org.opentest4j.AssertionFailedError: expected: <ESTIMATED> but was: <PLANNING>",
+    "classification": "same baseline failure"
+  },
+  {
+    "class": "io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianHintChurnTest",
+    "test": "aNearbySearchUsesAValidatedTrunkEvenWhenItIsPublishedAfterTheFirstSlice()",
+    "message": "org.opentest4j.AssertionFailedError: expected: <SHARED_KNOWN_CORRIDOR> but was: <EXACT_LOCAL_ROUTE>",
+    "baselineFailure": "org.opentest4j.AssertionFailedError: expected: <SHARED_KNOWN_CORRIDOR> but was: <EXACT_LOCAL_ROUTE>",
+    "classification": "same baseline failure"
+  },
+  {
+    "class": "io.farfrontier.palemirror.frontier.v3.model.StructuralRepairProcessTest",
+    "test": "routeLossIsNeverAdmittedToGenericStructuralRepair()",
+    "message": "java.lang.IllegalArgumentException: container has no physical surface: container:frontier-route-maintenance",
+    "baselineFailure": "java.lang.IllegalArgumentException: container has no physical surface: container:frontier-route-maintenance",
+    "classification": "same baseline failure"
+  },
+  {
+    "class": "io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianClosedComponentTest",
+    "test": "[1] false",
+    "message": "org.opentest4j.AssertionFailedError: the finite goal island must settle without traversing the whole mainland ==> expected: <true> but was: <false>",
+    "baselineFailure": "org.opentest4j.AssertionFailedError: the finite goal island must settle without traversing the whole mainland ==> expected: <true> but was: <false>",
+    "classification": "same baseline failure"
+  },
+  {
+    "class": "io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianClosedComponentTest",
+    "test": "[2] true",
+    "message": "org.opentest4j.AssertionFailedError: the finite goal island must settle without traversing the whole mainland ==> expected: <true> but was: <false>",
+    "baselineFailure": "org.opentest4j.AssertionFailedError: the finite goal island must settle without traversing the whole mainland ==> expected: <true> but was: <false>",
+    "classification": "same baseline failure"
+  },
+  {
+    "class": "io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianSnapshotComputationTest",
+    "test": "anUnchangedJourneyFinishesDespiteContinuousEditsInAnExploredAlternative()",
+    "message": "org.opentest4j.AssertionFailedError: an unrelated evolving alternative cannot prevent a stable journey from finishing, async=false, work=2092739, invalidations=0, waiting=[WaitingDiagnostic[start=SurfaceAnchor[support=BlockPosition[x=1, y=63, z=1]], target=SurfaceAnchor[support=BlockPosition[x=2048, y=63, z=1]], deferred=false, waitTurns=4096, searchWorkUnits=2092739, extent=PedestrianRouteExtent[maximumSurfaces=65535, detail=CELLS], stage=REGIONAL_SEARCH_IN_PROGRESS, restarts=0, dependencyChange={}, progress=Progress[phase=REGIONAL_EXPANSION, workSinceReset=2092739, regions=240, nodes=240, queued=121, refinement=0, itinerarySize=0, routeSurfaces=0, expansionDirection=2, expansionPortal=0, optimisticWork=0, unknownFrontiers=0, itineraryReusePending=false, retainedTopologyBytes=1914720, frontierTileX=69, frontierTileZ=0, frontierCost=944, frontierHeuristic=1104, maximumPortalPenalty=0, penalizedPortals=0, reverseNodes=121, reverseQueued=61, forwardExpanded=59, reverseExpanded=59, reverseFrontier=true, forwardLowerBound=2048, reverseLowerBound=2080, sectors=0, sectorAreas=0, sectorQueued=0, sectorWork=0]]] ==> expected: <FOUND> but was: <PLANNING>",
+    "baselineFailure": "org.opentest4j.AssertionFailedError: an unrelated evolving alternative cannot prevent a stable journey from finishing, async=false, work=2092739, invalidations=0, waiting=[WaitingDiagnostic[start=SurfaceAnchor[support=BlockPosition[x=1, y=63, z=1]], target=SurfaceAnchor[support=BlockPosition[x=2048, y=63, z=1]], deferred=false, waitTurns=4096, searchWorkUnits=2092739, extent=PedestrianRouteExtent[maximumSurfaces=65535, detail=CELLS], stage=REGIONAL_SEARCH_IN_PROGRESS, restarts=0, dependencyChange={}, progress=Progress[phase=REGIONAL_EXPANSION, workSinceReset=2092739, regions=240, nodes=240, queued=121, refinement=0, itinerarySize=0, routeSurfaces=0, expansionDirection=2, expansionPortal=0, optimisticWork=0, unknownFrontiers=0, itineraryReusePending=false, retainedTopologyBytes=1914720, frontierTileX=69, frontierTileZ=0, frontierCost=944, frontierHeuristic=1104, maximumPortalPenalty=0, penalizedPortals=0, reverseNodes=121, reverseQueued=61, forwardExpanded=59, reverseExpanded=59, reverseFrontier=true, forwardLowerBound=2048, reverseLowerBound=2080, sectors=0, sectorAreas=0, sectorQueued=0, sectorWork=0]]] ==> expected: <FOUND> but was: <PLANNING>",
+    "classification": "same baseline failure"
+  },
+  {
+    "class": "io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianBoundaryCacheTest",
+    "test": "concurrentReadersShareOneCooperativeBuilder()",
+    "message": "io.farfrontier.palemirror.frontier.v3.kernel.SharedPreparationLease$Pending",
+    "baselineFailure": "io.farfrontier.palemirror.frontier.v3.kernel.SharedPreparationLease$Pending",
+    "classification": "same baseline failure"
+  },
+  {
+    "class": "io.farfrontier.palemirror.frontier.v3.model.ExtractionTerrainFactsTest",
+    "test": "cultivationReadsTheAuthoredNativeSurfaceRatherThanUniformGrass()",
+    "message": "java.lang.IllegalArgumentException: cultivation cannot overwrite protected or occupied land",
+    "baselineFailure": "java.lang.IllegalArgumentException: cultivation cannot overwrite protected or occupied land",
+    "classification": "same baseline failure, log evidence retained; XML overwritten by later baseline check",
+    "baselineEvidence": "baseline-terrain-check-native-reuse.log"
+  },
+  {
+    "class": "io.farfrontier.palemirror.frontier.v3.model.SettlementFoodPolicyTest",
+    "test": "exactDepotReserveAllowsOneSurplusFungibleStackToExport()",
+    "message": "org.opentest4j.AssertionFailedError: expected: <true> but was: <false>",
+    "baselineFailure": "org.opentest4j.AssertionFailedError: expected: <true> but was: <false>",
+    "classification": "same baseline failure"
+  },
+  {
+    "class": "io.farfrontier.palemirror.frontier.v3.model.SettlementFoodPolicyTest",
+    "test": "exportSelectsAnUnclaimedLotAndKeepsResidentReserve()",
+    "message": "java.util.NoSuchElementException: No value present",
+    "baselineFailure": "java.util.NoSuchElementException: No value present",
+    "classification": "same baseline failure"
+  },
+  {
+    "class": "io.farfrontier.palemirror.frontier.v3.model.SettlementLocalCirculationTest",
+    "test": "everySettlementCompilesAndMaterializesTheSameFlatProviderPublicFacilityConnectors()",
+    "message": "org.opentest4j.AssertionFailedError: the flat graybox provider may not invent an excavated terrain datum ==> expected: <true> but was: <false>",
+    "baselineFailure": "org.opentest4j.AssertionFailedError: the flat graybox provider may not invent an excavated terrain datum ==> expected: <true> but was: <false>",
+    "classification": "same baseline failure"
+  },
+  {
+    "class": "io.farfrontier.palemirror.frontier.v3.model.ServicePointGeometryCacheTest",
+    "test": "storageBufferUsesTheDeclaredExteriorAndOnlyItsConnectedSurface()",
+    "message": "org.opentest4j.AssertionFailedError: the ordinary kitchen retains an accessible outdoor buffer ==> expected: <false> but was: <true>",
+    "baselineFailure": "org.opentest4j.AssertionFailedError: the ordinary kitchen retains an accessible outdoor buffer ==> expected: <false> but was: <true>",
+    "classification": "same baseline failure"
+  },
+  {
+    "class": "io.farfrontier.palemirror.frontier.v3.model.navigation.LayeredPedestrianNavigationTest",
+    "test": "genuinelyExcessiveWalkableStoreysStillRespectTheLayeredGraphBound()",
+    "message": "org.opentest4j.AssertionFailedError: expected: <SAFETY_LIMIT> but was: <ESTIMATED>",
+    "baselineFailure": "org.opentest4j.AssertionFailedError: expected: <SAFETY_LIMIT> but was: <ESTIMATED>",
+    "classification": "same baseline failure"
+  },
+  {
+    "class": "io.farfrontier.palemirror.frontier.v3.model.ExtractionSiteTest",
+    "test": "sixExteriorDepositsKeepTheirFiniteHistoryAndStarterToolsThroughRecovery()",
+    "message": "org.opentest4j.AssertionFailedError: expected: <2> but was: <0>",
+    "baselineFailure": "org.opentest4j.AssertionFailedError: expected: <2> but was: <0>",
+    "classification": "same baseline failure, log evidence retained; XML overwritten by later baseline check",
+    "baselineEvidence": "baseline-terrain-check-native-reuse.log"
+  },
+  {
+    "class": "io.farfrontier.palemirror.frontier.v3.model.SurveyedTerrainGeometryTest",
+    "test": "authoredWallsSupersedePristineSurveyButCurrentObservationAndUnknownStillWinAfterRestart()",
+    "message": "org.opentest4j.AssertionFailedError: authored wall replaces surveyed sky ==> expected: <false> but was: <true>",
+    "baselineFailure": null,
+    "classification": "unclassified broad-scope geometry failure; isolated baseline did not fail"
+  },
+  {
+    "class": "io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPlanningDemandTest",
+    "test": "aRetainedJourneyCanSurveyTheNextGapAfterThePreviousObservationArrives()",
+    "message": "org.opentest4j.AssertionFailedError: a pending observation is not replaced by another gap ==> expected: <[BlockPosition[x=352, y=63, z=65]]> but was: <[]>",
+    "baselineFailure": "org.opentest4j.AssertionFailedError: a pending observation is not replaced by another gap ==> expected: <[BlockPosition[x=352, y=63, z=65]]> but was: <[]>",
+    "classification": "same baseline failure"
+  },
+  {
+    "class": "io.farfrontier.palemirror.frontier.v3.model.economy.EconomicPlannerTest",
+    "test": "exportOpportunityUsesSpareCapacityButNeverBecomesAvailableMoney()",
+    "message": "org.opentest4j.AssertionFailedError: include only released capacity, with inclusive horizon ==> expected: <12> but was: <1>",
+    "baselineFailure": null,
+    "classification": "confirmed migration defect fixed by 4e5f51192; final focused PASS"
+  },
+  {
+    "class": "io.farfrontier.palemirror.frontier.v3.worldgen.NaturalPreparationAreasTest",
+    "test": "deterministicSelectedPatchesAndConnectingKnowledgeFitTheBudgetWithoutWholeWorldCoverage()",
+    "message": "org.opentest4j.AssertionFailedError: knowledge covers the middle rather than awarding an executable route ==> expected: <true> but was: <false>",
+    "baselineFailure": "org.opentest4j.AssertionFailedError: knowledge covers the middle rather than awarding an executable route ==> expected: <true> but was: <false>",
+    "classification": "same baseline failure"
+  },
+  {
+    "class": "io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPreparationWaitIndexTest",
+    "test": "oneRouteDemandAcrossARefreshFindsTheReachableAlternativeAndWakesItsOwner()",
+    "message": "org.opentest4j.AssertionFailedError: expected: <FOUND> but was: <UNKNOWN_GEOMETRY>",
+    "baselineFailure": "org.opentest4j.AssertionFailedError: expected: <FOUND> but was: <UNKNOWN_GEOMETRY>",
+    "classification": "same baseline failure"
+  },
+  {
+    "class": "io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingCatalogTest",
+    "test": "courtyardSeatContactCanDepartWithoutMakingFurnitureAPreferredStation()",
+    "message": "org.opentest4j.AssertionFailedError: departure does not invent standing room at the seat centre ==> expected: <false> but was: <true>",
+    "baselineFailure": "org.opentest4j.AssertionFailedError: departure does not invent standing room at the seat centre ==> expected: <false> but was: <true>",
+    "classification": "same baseline failure"
+  },
+  {
+    "class": "io.farfrontier.palemirror.frontier.v3.model.TraversalPathTest",
+    "test": "infirmarySeparatesItsDeclaredStreetGradeFromTheRaisedEntrance()",
+    "message": "org.opentest4j.AssertionFailedError: expected: <63> but was: <64>",
+    "baselineFailure": "org.opentest4j.AssertionFailedError: expected: <63> but was: <64>",
+    "classification": "same baseline failure"
+  }
+]

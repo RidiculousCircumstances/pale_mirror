@@ -1,0 +1,43 @@
+{
+  "atUTC": "2026-12-17T15:46:18Z",
+  "source": "bcc071d6e571a9e38f6652f859437e270e36fc34",
+  "sourceStatus": "",
+  "packRevision": "6e03932ef2c411ec03a6904d9aa561838f1cdafe",
+  "packStatus": "?? .f0v-baseline/\n",
+  "service": "ActiveState=inactive\nSubState=dead\nMainPID=0\nResult=success\n",
+  "sockets": "",
+  "actualJVM3935566Exited": true,
+  "wrapper3935541Exited": true,
+  "ownedProcesses": [
+    {
+      "pid": 3933890,
+      "name": "observatory",
+      "exited": true
+    },
+    {
+      "pid": 3933891,
+      "name": "stock-effects",
+      "exited": true
+    },
+    {
+      "pid": 3933892,
+      "name": "pidstat",
+      "exited": true
+    },
+    {
+      "pid": 3933893,
+      "name": "mpstat",
+      "exited": true
+    },
+    {
+      "pid": 3936286,
+      "name": "stock-effects-after-start-hook",
+      "exited": true
+    }
+  ],
+  "baselineTemporaryWorktreeRemoved": true,
+  "installedSha256": "c2d386cbd103f1ac50134cd28a132996146f3c5c27810bd5174e43350a2e9e21",
+  "nativeSavedTick": 309906,
+  "nativeCleanStop": "PASS from final-service-journal.txt",
+  "unrelatedServices": "Existing HTTP8092 host, observatory and persistent PostgreSQL retained; no changes/stops"
+}

@@ -1,23 +1,110 @@
-# CP-SAT removal — work in progress
+# Отказ от CP-SAT — 17 декабря 2026
 
-Authorized scope: [full specification](../../economy-cp-sat-removal.md), not nutrition stabilization. Baseline7944dc0f2; implementation selected by canonical CONTINUITY. Source bcc071d6e, verified artifact installed; runtime stopped305785 before bounded native check.
+**Миграция выполнена.** Действует одна ограниченная реализация планирования, CP-SAT/OR-Tools Java/JNI удалены из кода и поставляемого JAR. На установленной версии подтверждена новая автономная цепочка план→заказ→снабжение/работник→хлеб→списание именно новой партии→индивидуальное питание. Известных блокирующих дефектов миграции не осталось. Это результат данной миграции, не формальная приёмка всего продукта и не доказательство устойчивости питания.
 
-Completed stages:
+Основание: [задание](../../economy-cp-sat-removal.md), [исходный аудит](../cp-sat-audit-20261217/README.md), новый [контракт планирования](../../economy-planning.md). Баланс, рецепты, скорости, потребности, ресурсы мира, торговая политика и параметры JVM не менялись. Ручных назначений, HOT/ускорения времени и добавления ресурсов не было.
 
-- 17e32788d: neutral ProductionPlanningResult; unchanged CP behavior through this seam, chain/batch/portfolio tests PASS.
-- 58a9813b2: bounded reversible batch advice;60 focused tests PASS. Exact material/heat witness, finite tools/work/calendars/scopes, source release dates, separate operation charges, exact carried surplus and typed stop reasons.12,000 work steps across4 deterministic local variants,512 events; no global schedule search.
-- 49b110ccd integration: finite portfolio cursor (at most32 local trials), conditional purchases with shared cash/quote/preparation/tariff gates, service alternatives and protected deadlines.137 production/portfolio/purchase/owner/valuation tests PASS before final metadata cleanup. Old CP source classes removed.
-- 4e5f51192 fixes checked early-work retention and owner-dated waves;211 focused PASS.
-- bcc071d6e removes OR-Tools/JNA direct dependencies, JNI Loader, phase tooling and unused Googleprotobuf relocation. Final style/isolated runtime/build/packaging PASS; native navigation retained.
+## Реализация и причинная граница
 
-The current normative boundary is [bounded economic planning](../../economy-planning.md). Requested coverage is distinguished from a physical capacity maximum; forecasts are labelled feasible estimates. There is no global optimum condition for an ordinary local trade choice/refusal. Physical obligations and common owner admission remain authoritative.
+| Коммит реализации | Законченный этап |
+|---|---|
+| `17e32788d` | Нейтральный `ProductionPlanningResult`; прежний CP-расчёт прошёл через него без изменения физических результатов |
+| `58a9813b2` | `BatchProductionPlanning`: конечные партии, откат локальных альтернатив топлива/производителя/работника; ограничение работы |
+| `49b110ccd` | `BatchPortfolioPlanning`, приближённые прогнозы, локальные торговые варианты; подключение единственного нового пути и удаление CP-классов |
+| `4e5f51192` | Сохранение проверенной ранней работы при неудаче перестроения остатка; корректные датированные волны источника; защита от циклического предшественника станции |
+| `bcc071d6e` | Удаление OR-Tools, прямых JNA-зависимостей, JNI Loader, специфических тестов/фазового профилирования и ненужной Googleprotobuf relocation; проверка упаковки |
 
-Retired private CP phase/timeout injection test bodies are retained with names in raw `retired-cp-phase-tests.json`; material/date/work/partial-result/publication contracts are retained by connected tests. No balance, recipes, resources, JVM or policy values changed.
+Итог относительно `7944dc0f2`: 30 файлов, +782/−2510 строк. Удалены `CpSatProductionPlanning`, `CpSatHeatTransfers`, `CpSatLabourEnvelope` и загрузчик `com.google.ortools.Loader`. Общий `ProductionPlanningContinuation` сохранён для реальных потребителей SupplyPlanner/OwnedStockAvailability, но CP-фазы/подсказки/повторные решения удалены. Это не система подключаемых решателей.
 
-Raw `/home/rd/proj/pale-mirror-work/cp-sat-removal-20261217/`: baseline logs/XML, same-input Comparison.java and both outputs/timings, retired tests. Comparison uses the identical eight-case source recompiled against baseline classes (the first cached Comparison class contained an older six-case program and was corrected before comparison). This is pure allocation, not a same-world nutrition comparison. Full captured decision inputs including geography/trade are unavailable; phase protobufs are not substituted.
+Путь решения: факты действующих владельцев → `OwnedProductionDemand`/инquiry → ограниченный распределитель → `ProductionMaterialWitness` → `OwnedProductionDemand.materialProgramme` → общая проверка владельца плана → `ProductionMaterialProgramme` → обычные подготовка/резервы/снабжение/назначение/станция. Владельцы запасов, труда, денег и транспорта остались единственными исполнителями. Пересчёт черновика не списывает материалы, не отменяет исполнение и не воспроизводит подтверждённый эффект. `ProductionMaterialContinuation`, `ProductionMaterialProgress`, `ProductionRemainder`, формат сохраняемого плана проверены по источникам и связанным проверкам; переменные поиска в мир не сериализуются.
 
-Installed SHA256 c2d386cbd103f1ac50134cd28a132996146f3c5c27810bd5174e43350a2e9e21 (64,065,087 bytes). Pack publish and validate183 PASS. Installer defaults restored before launch: exact original2/6GiB JVM and config fingerprint; only selected mod JAR differs. A paired stopped world/DB snapshot305785 is retained. No gameplay intervention.
+Один batch inquiry ограничен 12 000 шагов работы, четырьмя детерминированными локальными вариантами, 512 событиями и конечным пределом потока. Portfolio cursor проверяет не более 32 локальных проб и продвигает одну пробу за `advance`; условные закупки имеют конечные варианты размеров и общий бюджет. Это счётчики работы, а не гарантия времени CPU на любом хосте; отдельный новый wall-time таймер не добавлен. Сохраняются существующий диспетчер прогнозов, прерывание и планировщик назначенных действий; потоки/лимиты не увеличивались.
 
-Bounded native premise: Sunreach has250wheat/31oakplanks incl94/22 unclaimed warehouse,24residents/17hungry and1oldbread carried (excluded). Follow a new plan and new order through ordinary execution, exact new bread lot consumption and individual nutrition; inspect competing productive work. Stop at324000 or1020s afterFIRSTREADY, early success/concrete blocker/protection; never extend. Current phaseFREE17785, nextWORK312000–324000. No heavy graph/PB/trace export.
+При исчерпании работы возвращаются лучший проверенный вариант и `WORK_LIMIT`; отсутствие witness не становится нулевым доказанным пределом. Cursor/кэш удерживает результат и позицию, совместимая действующая программа остаётся применимой. `requestedCoverageComplete` означает покрытие запроса, не глобальный максимум. `REQUEST_SATISFIED`, `CHECKED_OPTIONS`, `WORK_LIMIT` и портфельный `NO_WITNESS` различают результат/проверенный локальный отказ/незавершённость. `FEASIBLE_ESTIMATE` маркирует прогнозы; обязательный максимум 4096 хлеба и ожидание доказательства оптимума для обычного выбора торговли убраны. Существующий порядок `ProductionPortfolioChoice.compare` сохранён, специального приоритета хлеба не введено.
 
-Remaining: bounded native terminal check, final metrics/report/process state. Broad frontier22fail/2362: one migration issue fixed;20 reproduced7944, one broad-only geometry failure remains unclassified. Existing large-file guard20baseline failures retained. No formal product promotion claim.
+| Существенное ожидание | Выход и пробуждение |
+|---|---|
+| Фоновая оценка | Завершение ограниченного inquiry передаёт результат в ready-очередь; обычный world-turn применяет его после проверки входов. В это время обеспеченная действующая работа сохраняется |
+| Будущая поставка/зависимая партия | Наступление подтверждённой доступности и публикация реального источника/результата владельцем; затем обычная подготовка и повторная проверка. Прогноз сам не создаёт доступный запас |
+| Ресурс, работник, инструмент или станция | Успешный резерв/освобождение/завершение владельцем и его обычное уведомление/следующий review; общий допуск не обходится |
+| Изменившиеся входы | Существенная смена фактов инвалидирует черновик, будит обычный пересчёт; текущие обязательства сверяются отдельно |
+| Торговый вариант не выбран | Проверенный локальный отказ конечен; новая котировка/условия/свободная мощность даёт основание пересмотреть. Отсутствие глобального optimum не держит PREPARATION_UNRESOLVED |
+
+## Проверки и стоимость
+
+[Машинная сводка](evidence/verification.json): финальные **211/211** целевых тестов PASS, включая конкурирующие топливо/инструмент, перестановку квалифицированных работников, смесь тепла, сроки/остатки/циклы, исчерпание бюджета/ранний результат, условные закупки/общие деньги, оценку и владельца спроса. Проверки публикации/прогресса плана, восстановления запасов/холодных операций, станций, многолотового codec, согласия/денег/продолжения торговли также PASS в интеграционном наборе; их перечень сохранён отдельно от финальных 211. Adapter компилируется. Java style, isolated runtime, NeoForge build и packaged-JAR gate PASS.
+
+Широкая разработческая проверка: 2362 теста, 22 падения. Одно — реальный дефект миграции датированных волн (экспорт 1 вместо 12), исправлен в `4e5f51192` и проверен финальным набором. **20 воспроизведены на `7944dc0f2`**. Одно `SurveyedTerrainGeometryTest` проявилось только в широком запуске и осталось неклассифицированным; изолированная база его не воспроизвела. Сами пути геометрии не менялись. [Полная классификация](evidence/broad-failure-classification.json). Общий large-file gate падает на 20 файлах, уже превышавших предел в исходной ревизии (поимённое сравнение в raw); архитектурные проверки прошли. Обходов/отключений gate и несвязанного рефакторинга нет. Широкий набор нельзя объявлять полностью зелёным.
+
+Сняты 10 частных проверок внутренних CP-фаз/инъекции timeout, их исходные тела сохранены в raw `retired-cp-phase-tests.json`. Их уникальные действующие обязательства перенесены/сохранены в текущих проверках; доказательство оптимума больше не критерий. Временная базовая worktree удалена после сохранения XML/логов. Нативная навигация в базовой проверке была переиспользована только после доказательства неизменности исходников/хеша (cargo отсутствовал); финальная штатная сборка навигации/мода прошла отдельно.
+
+Полного снимка входов старого экономического решения с географией/обязательствами/торговлей нет. Использованы одинаковые восемь воспроизводимых автономных случаев, одинаковые 512 MiB и внешний предел 60 секунд; исходник заново скомпилирован для каждой версии. Результаты количеств совпали: [база](evidence/7944dc0f2.csv), [новая](evidence/batch-candidate.csv).
+
+| Весь малый запуск с JVM startup | Wall | CPU user+system | Peak RSS |
+|---|---:|---:|---:|
+| CP `7944dc0f2` | 0,79 с | 1,61 с | 137888 KiB |
+| Новый batch | 0,16 с | 0,31 с | 59300 KiB |
+
+Это один небольшой сравнительный запуск, не распределение latency и не измерение выигрыша всей симуляции. Нет парного старого/нового прогона мира из одного снимка. Старые фазовые protobuf не выдаются за вход планировщика. В native новый Plan2068 принят через 32 с от готовности, его хлеб выпущен через 98 с, новое питание подтверждено через 111 с; прямого старого аналога для этих задержек нет.
+
+## Фактическая поставка
+
+Чистая реализация `bcc071d6e571a9e38f6652f859437e270e36fc34`, pack `6e03932ef2c411ec03a6904d9aa561838f1cdafe`. [Артефакт](evidence/artifact.json): **64 065 087 байт**, SHA256 `c2d386cbd103f1ac50134cd28a132996146f3c5c27810bd5174e43350a2e9e21`. Рекурсивно просмотрен основной и 21 вложенный JAR: OR-Tools/его JNI/Googleprotobuf отсутствуют, `libpm_navigation.so` и собственный Pekko protobuf сохранены.
+
+Публикация и установка штатными pack-скриптами, validate183 PASS. HTTP8092 и установленный mod имеют тот же SHA; Visuals не менялся (`a25a3787…`). Свежий `frontier-v3-deploy-verify` PASS, реальный JVM3935566/JRE22 и wrapper3935541 проверены, мир/БД совпали с заявленными.
+
+Installer подставил heap4/12GiB; **до запуска** восстановлены точные исходные2/6GiB. Единственное иное расхождение отпечатка config было порядком строк ModernFix; исходный отпечаток также восстановлен до запуска. Проверено совпадение всех прежних условий, кроме выбранного mod JAR. До установки сохранён совместный остановленный снимок мира/БД `cp-removal-before-305785-bcc071d6e`; старый mod явно перепривязан clean-resume hook без отката мира.
+
+## Ограниченное обычное исполнение
+
+Runtime `/home/rd/far-frontier-server`, мир `economy-observation-current-seed140-20261216`, incarnation `0203ae44-2db0-4025-bb6e-ed3ca6dfe92a`, PostgreSQL `pm_economy_observation_20261216`. Хотя legacy overworld properties содержат flat generator, проверяемый Frontier — сохранённый **обычный географический natural-мир**, не новая плоская fixture. Режим ordinary native COLD, 20TPS, без игроков/HOT/ускорения. Это не доказательство HOT-визуального исполнения.
+
+До запуска: Sunreach250 пшеницы/31 доска, в том числе94/22 свободных на складе,24 жителя/17 голодных;1 старый хлеб отдельно исключён из доказательства новой цепочки. До запуска записаны вопрос, ожидаемые события, успех/ранняя остановка и предел **tick324000 либо1020 с после FIRSTREADY**. Долгое ожидание рабочего окна не потребовалось: обычное разрешённое исполнение действующих/новых работ продолжилось в FREE-фазе; часы/расписание не менялись.
+
+Один реальный JVM-запуск: READY **15:37:46.800 UTC**, запрос штатной остановки **15:41:12.602 UTC**, 205,8 с. Перед ним одна неудачная попытка ExecStartPre без JVM: наш read-only читатель БД пересёкся с require_idle. Он остановлен, запущен после барьера; никаких эффектов мира в этой попытке не было. Лимит не продлевался. Финальный native save **309906**, clean-stop PASS.
+
+[Сцепленные доказательства](evidence/native-chain.json):
+
+- новый Plan2068, stock11817, invocation/query `60fed3ed-1016-4c33-a1ce-84621f0d0b9e`, captured306221; новый east order/output6550 отсутствовал во всём сохранённом baseline журнале;
+- обычная доставка4oak_planks жителем12-12 в fuel port, stock11800; затем расходы11841/11846/11863 и обработка работником12-3. Пшеница имелась во входном порту, добавление ресурсов не требовалось;
+- recipe stock11885:12 пшеницы→**4 хлеба lot6550**. Портфельный черновик содержал8, это не объявлено фактическим выпуском8;
+- Consume stock11895: житель12-8 списал **2 именно этого lot**; индивидуальный `mealsConsumed`6→7, `nutritionCurrentSatiety`864→1742, сохранённая сытость1000→1784;
+- последующие новые lot13242,6757,6913 также дали по2 хлеба. Старые6231/13138 отделены от новых заказов, подтверждают продолжение прежних обязательств;
+- woodshop819 с незавершённым прогрессом в baseline выдал4 палок один раз на305802 **до Plan2068**, а после этого плана12-21 перевёз их обычным протоколом (stock11855→11864). Это восстановление WIP/сохранение груза, а не свидетельство продолжения обработки819 после именно2068. Совместный выбор конфликтующих цепочек и сохранение обязательств при перепланировании проверены компонентно. В других поселениях в том же окне наблюдалось производство досок/палок рядом с хлебом; нового изготовления/ремонта инструмента не заявляем.
+
+38 снимков305808–309853,265 уникальных flow305811–309869;130 уникальных новых выбранных Sunreach stock-событий без повторных operation IDs. Уникальность IDs — ограниченная проверка отсутствия повторного применения, не самостоятельное доказательство всех запретов двойного расхода; их обеспечивают владельцы и связанные тесты. Журнал владельца очищает старые события: ранние receipts сохранены live-читателем, финальный архив не заменяет их. Единственный зарегистрированный gap — process_restart при начале; переход старой остановленной проекции305716 к305808 не приписан миграции. Actor baseline305791–306168 и final309575–309904 сняты последовательно, не одновременно.
+
+## Наблюдения, без цели стабилизировать голод
+
+«Еда» ниже — единицы хлеба в подтверждённых MEAL flows, не число жителей. Нулевая сытость — `nutritionCurrentSatiety==0` из индивидуальных actor cuts; голод — отдельная метрика settlement projection. Запасы включают склады, порты и переносимый товар. Сбор урожая в этом коротком интервале не зарегистрирован; это не доказательство отсутствия урожайности. Инструментальные запасы во всех поселениях не изменились, подробные виды/количества в [observations.json](evidence/observations.json).
+
+| Поселение | Голодные | Нулевая сытость | Выпечено | Еда | Пшеница | Хлеб | Сожжено топлива | Другой выпуск |
+|---|---:|---:|---:|---:|---:|---:|---|---|
+| Northwatch | 37→37 | 21→24 | 1 | 1 | 25→22 | 0→0 | oak_planks:1 | 0 |
+| Stonefield | 22→22 | 22→22 | 0 | 0 | 0→0 | 0→0 | 0 | stick:4 |
+| Dawnbridge | 3→6 | 0→0 | 3 | 3 | 56→47 | 0→0 | oak_planks:2 | 0 |
+| Redwillow | 18→17 | 4→3 | 7 | 7 | 136→115 | 0→0 | oak_planks:17, oak_log:1 | oak_planks:4 |
+| Ashcross | 17→21 | 4→4 | 0 | 0 | 263→263 | 0→0 | 0 | 0 |
+| Hearthvale | 0→0 | 0→0 | 31 | 6 | 236→143 | 94→119 | oak_planks:19 | oak_planks:16 |
+| Clearwater | 22→25 | 9→9 | 1 | 1 | 252→249 | 0→0 | oak_planks:13 | oak_planks:20 |
+| Ironmeadow | 1→0 | 0→0 | 35 | 8 | 125→50 | 60→77 | oak_planks:21 | oak_planks:4 |
+| Southgate | 8→8 | 0→0 | 2 | 2 | 6→0 | 0→0 | acacia_log:2 | acacia_planks:12 |
+| Mossbrook | 23→14 | 7→1 | 38 | 32 | 218→104 | 0→7 | oak_planks:20 | oak_planks:4 |
+| Westhaven | 15→1 | 0→0 | 26 | 40 | 150→72 | 14→0 | oak_planks:19 | 0 |
+| Sunreach | 17→12 | 9→8 | 16 | 13 | 250→202 | 1→4 | oak_planks:15 | 0 |
+
+Всего160 хлеба выпущено,113 единиц списано на еду,52 добавления индивидуального счётчика питания между actor cuts. Голодные183→163, нулевая сытость76→71. Эти разные временные срезы и старые операции не позволяют приписать изменение голода только замене алгоритма.
+
+Торговля: интересы133→188,0 новых контрактов/миссий/продаж. Возможность реальной подходящей сделки за это окно не установлена; прибыльная/невыгодная закупка, нехватка общего бюджета, подготовка, тарифы и сохранение обязательств проверены автономными сценариями. Полный native trade diagnostic иногда отвечал `response_too_large`; общий установленный предел не обходился, план/исполнение восстановлены из компактных postpersist receipts. Это ограничение наблюдаемости, не установленный дефект формирования сделки.
+
+17 интервалов TPS: медиана20, диапазон19,94–20,07; верх20,07 — погрешность временной выборки. JVM использовала медианно9,17 ядра по processCpuNanos; pidstat-среднее за жизнь процесса около797%CPU. Общая загрузка хоста: медиана70%, максимум94%, одно ядро до98%; qemu PID2241232 в среднем136%CPU. CPU PSI avg10 до22,72%; host iowait до2,43%. Host available не ниже6,05GiB, sampled heap max5254MiB при прежнем6GiB, post-old-GC live max2954MiB, server allocation stall не зарегистрирован. Внешняя конкуренция присутствовала, но эту цепочку не блокировала. Это не установление причин прежнего замедления, не доказательство отсутствия утечки и не распределение стоимости только планировщика.
+
+## Критерии и остаточные вопросы
+
+Все семь критериев завершения задания выполнены в заявленной границе: один алгоритм/удаление зависимостей; честные типы результата; сохранённые владельцы/физические ограничения; конечная работа/частичный результат/cursor; конкурирующие цепочки/recovery/торговые решения; сборка/поставка/обычное исполнение; ревизии/проверки/ограничения/риски в отчёте. Новых известных блокирующих дефектов миграции нет. Непройденные широкие проверки перечислены выше и не маскируются формальной общей приёмкой.
+
+Осталось неизвестным: качество эвристики на полном парном наборе экономических входов, долговременная стоимость/память, причины сохраняющегося голода и отсутствие выпуска в некоторых поселениях, неклассифицированное broad-only падение геометрии. Это не основания автоматически начинать следующую программу. Отдельная рекомендация: если приоритетом станет голод Ashcross/Stonefield, диагностировать первый фактический блокирующий переход из сохранённого состояния; не подбирать параметры по общей численности голодных. Для спорного широкого падения — одна последовательная baseline/candidate проверка соответствующего порядка геометрических тестов, если понадобится формальная приёмка всего продукта.
+
+Сервер **остановлен**309906, unit inactive/dead/MainPID0, JVM3935566 и wrapper3935541 завершены,25565/25575 закрыты. Все наши collectors/controller/pidstat/mpstat завершены; эксперимент не оставлен. Существующие HTTP-host/observatory/PostgreSQL не останавливались и не перенастраивались. [Фактическое состояние](evidence/final-state.json). Реализация чистая detached bcc; pack без tracked-изменений, чужой `.f0v-baseline/` сохранён; чужие governance protocol/material-flow WIP и аудиты сохранены. Push не выполнялся.
+
+Полные исходные доказательства/команды/Java-декодеры/XML/логи/снимок: `/home/rd/proj/pale-mirror-work/cp-sat-removal-20261217/` и сохранённый joint checkpoint. В канонической папке — компактная выборка и SHA256SUMS. Новая программа развития экономики не запускалась.

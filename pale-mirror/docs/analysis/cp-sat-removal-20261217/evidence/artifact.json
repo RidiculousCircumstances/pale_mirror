@@ -1,0 +1,14 @@
+{
+  "source": "bcc071d6e571a9e38f6652f859437e270e36fc34",
+  "sha256": "c2d386cbd103f1ac50134cd28a132996146f3c5c27810bd5174e43350a2e9e21",
+  "sha512": "ed53d1a211a349b9b64579fceedd04a3bfa76239b5d267603bc578d201dfdea1596b25d46b9465831d19e7ac02ec791276741bb8f251002590481daa97c40bda",
+  "bytes": 64065087,
+  "forbidden": [],
+  "navigation": [
+    "pale_mirror-0.3.0-SNAPSHOT.jar!/META-INF/pale-mirror/native/linux-x86_64/libpm_navigation.so"
+  ],
+  "pekkoProtobuf": [
+    "pale_mirror-0.3.0-SNAPSHOT.jar!/META-INF/jarjar/pekko-protobuf-v3_2.13-2.0.0.jar"
+  ],
+  "nestedJarCount": 21
+}

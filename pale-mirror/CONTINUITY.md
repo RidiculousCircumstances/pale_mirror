@@ -1,50 +1,103 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
-## Active assignment — CP-SAT removal, 2026-12-17
+## Latest result — CP-SAT removal completed, 2026-12-17
 
-User explicitly authorized complete autonomous migration through implementation/removal/verification/build/testserverinstall, no push. Fullspec `docs/economy-cp-sat-removal.md` read; audit/dependencies/results read. New spec supersedes old audit recommendations requiring exact optimizers and nutrition stabilization. No balance/recipe/JVM/resources/manualwork changes; no universaloptimizer replacement; no automaticnext economicprogramme. Same implementation selected above, initial7944 clean. Server STOPPED305785 after user-requestedstop, no live experiment.
+The user authorized the entire migration through implementation, removal, verification,
+build and test-server installation, without push. The full specification and audit were
+read. Its scoped result supersedes historical optimizer/maximum-proof and nutrition
+stabilization goals. No next economic programme is active.
 
-Stage1 **17e32788d** neutral result, unchanged CP calculation passed chain/batch/portfolio tests. Stage2 **58a9813b2** bounded reversible batch search,60focused PASS. Stage3 **49b110ccd** approximate portfolio/forecast/trade integration,137focused PASS; CPclasses removed, legacy optimal flags replaced with requested coverage/local assessment, physical owners/material programmes unchanged. Raw `/home/rd/proj/pale-mirror-work/cp-sat-removal-20261217`; report docs/analysis/cp-sat-removal-20261217/README.md; new normative docs/economy-planning.md.
+Report: [cp-sat-removal-20261217](docs/analysis/cp-sat-removal-20261217/README.md).
+Current clean detached implementation **bcc071d6e571a9e38f6652f859437e270e36fc34**;
+baseline7944dc0f2425c4cd624149787083919bbcd77d47. Five finished source commits:
+17e32788d neutral result;58a9813b2 bounded reversible batch planning;49b110ccd
+portfolio/forecast/trade integration;4e5f51192 checked early work and dated source waves;
+bcc071d6e dependency/JNI/tooling removal. Net30files +782/−2510lines. No balance,
+recipes, production speeds, needs, world resources, trade policy or JVM changes.
 
-Stage4 **4e5f51192** preserves early feasible work when later reconstruction fails, handles owner-dated source waves and rejects cyclic predecessors; **bcc071d6e571a9e38f6652f859437e270e36fc34** removes OR-Tools/JNA direct deps, Loader/JNI checks and dead protobuf relocation. Source clean.211 focused tests PASS, final Java style/isolated runtime/NeoForge build/packaged JAR PASS. Recursive21JAR inspection: no OR-Tools/Googleprotobuf/JNI; native navigation and Pekko-own protobuf retained. CodebaseMemory incrementally indexed bcc071d6e15:16UTC fresh/moderate.
+One production path uses BatchProductionPlanning/BatchPortfolioPlanning. Finite work
+and local alternatives replace global optimization, approximate forecasts are labelled,
+requested coverage does not mean physical maximum, and no optimum gate blocks an
+ordinary local trade refusal. Shared continuation/dispatch and physical owners remain.
+Old CP classes, direct OR-Tools/JNA dependencies, Loader/JNI tests, phase tooling and
+unused Googleprotobuf relocation removed. Native navigation/Pekko protobuf retained.
+Normative docs/economy-planning.md and affected existing contracts updated.
 
-Broad frontier check2362tests/22fail: migration dated-wave failure fixed and focused PASS;20others reproduced on7944; SurveyedTerrainGeometryTest broad-only failure unclassified (isolated baseline passes). Architecture/contracts PASS, large-file guard fails20files all already oversized in7944; raw large-file-baseline.json. No gate bypass/unrelated refactor. Baseline tempworktree cp-sat-removal-baseline-20261217 no running tasks, retain evidence thenremove. Same8-case Comparison.java gives identical quantities; CP0.79wall/1.61CPU/137888KiBRSS vs batch0.16/.31/59300, includes startup,512MiB/external60s samebound; not whole-world gain. No complete captured economic invocation available.
+## Verification and limits
 
-Final artifact SHA256 c2d386cbd103f1ac50134cd28a132996146f3c5c27810bd5174e43350a2e9e21,64,065,087bytes. Published via pack script (validate183PASS), installed via installer. Installer defaultheap4/12G restored exact2/6G before any JVM launch; config fingerprint restored (ModernFix property order only). All settings/JVM/wrapper/properties identical; only selected Pale Mirror JAR differs. Paired stopped world/DB snapshot cp-removal-before-305785-bcc071d6e retained, worldTree74d6fb86…; runtime still STOPPED305785. Ordinary clean resume will explicitly rebind old artifact f8e751… to bcc. Visuals unchanged a25a3787….
+Final211 focused tests PASS; Java style, isolated runtime, NeoForge build and packaged
+JAR gates PASS. Related publication/progress/recovery/custody/codec/trade suites passed
+in the broad development check. Broad2362/22fail: one real migration dated-wave defect
+fixed and final focused PASS;20 reproduced on7944; one broad-only SurveyedTerrainGeometry
+failure remains unclassified (isolated baseline did not reproduce). Large-file guard
+fails20files already oversized at baseline; architecture/contracts PASS. No guard bypass,
+no formal whole-product promotion claim. No known migration-blocking defect remains.
 
-Next bounded native check prepared in raw/native: Sunreach12 250wheat/31planks,24residents17hungry,1oldbread excluded. Goal new plan→new order/supply/worker→new bread exact lot→Consume+individual nutrition, plus competing productive work. **End324000 OR1020s after FIRSTREADY**, early success/concrete blocker/protection stop, no autoextension. Start305785 FREE phase17785, next WORK312000–324000. No HOT/players/resources/manualworkers/JVMchanges. Collectors not started at this checkpoint. Final native save/exit/process proof, compact report and scoped governance commit remain. No push/no automaticnext programme. Last substantive update15:40UTC: implementation/removal/build/install complete, original conditions restored; native terminal check next, at most17min observation plus evidence analysis (duration depends on whether a migration defect appears).
+Identical eight-case source compiled for both versions: same quantities; old CP0.79s wall,
+1.61s CPU,137888KiB peakRSS; new0.16s/.31s/59300KiB, including JVM startup, same512MiB
+and external60s bound. No complete captured economic invocation and no paired old/new
+world run: this is not whole-simulation or hunger causality evidence.
 
-## Latest result — Sunreach fuel, 2026-12-17
+Serena current binding/manual read. CodebaseMemory native incremental index at bcc071d6e
+15:16UTC, fresh/moderate, no unusable Java. Read-only Sol/high adviser reviewed the
+implementation/experiment/completion scope; concrete early-prefix issue fixed. Final
+review found no additional blocker, cautioned that old woodshop completion precedes
+selected Plan2068. This scope is explicit in the report. Temporary own baseline worktree
+removed after retaining logs/XML/native-source/hash proof; all test/build sessions ended.
 
-Report [sunreach-fuel-20261217](docs/analysis/sunreach-fuel-20261217/README.md). Raw `/home/rd/proj/pale-mirror-work/sunreach-fuel-20261217/`. Current clean/detached source7944dc0f2425c4cd624149787083919bbcd77d47, installed SHA256f8e751b56dd9c90edd513136b740c7331551a13f1c8b6472f4a234a707d5caca. No game-code defect established, no game patch/build/deployment this task. Existing artifact verified, first fresh pack deploy-verify PASS, third JVM/world READY and final samechecksum.
+## Delivery and bounded native result
 
-Initial244902/245087:212wheat,27main INPUT,3bakeries nofuel/supply/op. Lastday20logs extracted/19logfuel/19bread; no competingloguse. Two serviceable ironaxes398wear,10admittedtrees34logs. Jobs were actually travelling/working, not proof missing trees/tools. Old plan1676 already included timber, optional36planks from9logs, futurebread andcoalopportunity. Subsequent urgent-prefix wait retained programme pending comparison, not demonstrated lost wake.
+Pack revision6e03932ef2c411ec03a6904d9aa561838f1cdafe, tracked clean; foreign untracked
+.f0v-baseline/ preserved. Installed artifact64,065,087bytes, SHA256
+**c2d386cbd103f1ac50134cd28a132996146f3c5c27810bd5174e43350a2e9e21**.
+Pack publish/validate183 and fresh deploy-verify PASS; HTTP8092/installed checksum match.
+Main plus21nested JAR inspection found no OR-Tools/Googleprotobuf/JNI. Visuals unchanged.
+Installer default4/12GiB heap restored exact2/6GiB before launching. ModernFix property
+order restored to original config fingerprint; only chosen mod JAR differs from baseline.
+Joint stopped snapshot cp-removal-before-305785-bcc071d6e retained; clean resume explicitly
+rebound old artifact, no rollback/resources/manual workers/HOT/players/acceleration.
 
-Old1log delivered246437 by12-15. New forestry job7/12-11 paid1,760,000milliwork248518,11 extractioneffects248955–251290, PLACE11 stock9942 at12:27:37UTC. New lot timber-bd19a374… admitted ordinaryplan1688 by257552, oak_log breadorders visible258153. East PLACE4 stock10023 by12-2, lastburn10067 beforeQty1; bread4 stock10069/259946. **Repeated PLACE4 stock10113 by12-17 after firstfuel exhausted; newFuel10117/260912, bread2 stock10130/261382**, then bread2 stock10176/262033. Another depletion10162→PLACE2 10179→Fuel262280. Main oldlot1log→bread1 stock10092/260368. Eastworker12-15, main12-9. Total9bread. Canonical lot/operation/execution receipts, postpersist flows and machine ticks bind proof; seven decodingcodec classbytes match installedjar.71unique selectedstockoperations,113unique Sunreachflows, no duplicate effects found. Two supply/burn/bread cycles from ONE new forestbatch; not two forestcycles, not proof all3bakery throughput/long stability.
+Ordinary natural geographic world, same incarnation0203ae44-2db0-4025-bb6e-ed3ca6dfe92a,
+DBpm_economy_observation_20261216. Predeclared end324000 OR1020s after FIRSTREADY;
+early success stop205.8s after READY15:37:46.800UTC. One prior ExecStartPre failure before
+JVM due our reader crossing database require_idle; reader moved after barrier. One real
+JVM launch, native save309906/clean-stop PASS. No bound extension.
 
-Directlogs/planks300heat, coal1600; log→4planks40work optional. No charcoal production found in examined catalog. Worker speed matters to300heat vs320nominalbread work. No reserve/admission/custody bypass. Initial block physical wood latency, then economic preparation/admission wait; subsequent ordinary resumption confirmed. Exact per-phase CPU/queue attribution and longterm forestry capacity unknown, no further work automatically planned.
+New Plan2068/stock11817/query60fed3ed…→new east lot/order6550 (absent baseline)→worker12-3,
+ordinary fuel transfer/burn→bread4/stock11885→resident12-8 Consume2/11895→individual
+meals6→7/current satiety864→1742. Subsequent new13242/6757/6913 each produced2bread.
+Old woodshop819 WIP completed4sticks305802 before2068, then normal carriage after it;
+not claimed as concurrent processing after that plan. Replan competition/commitments
+also verified componentwise; no new tool manufacture claimed.
 
-## Experiment and incident
+38snapshots305808–309853,265unique flows305811–309869,330baseline/final actors.
+160bread output/113meal units; hungry183→163, zero-satiety76→71 in asynchronous cuts.
+No observed harvest; no tool stock change;0contracts/missions/sales. Trade decision/refusal
+verified autonomously; oversized native diagnostic reported honestly, not bypassed.
+TPS17intervals median20/min19.94; host available≥6.05GiB, old-GC live≤2954MiB,
+no server allocation stall. Shared host busy median70%/max94%, qemu~136%CPU;
+this did not block the chain, and proves neither long stability nor hunger causes.
 
-Original limit tick276000 OR35min from FIRSTREADY, **12:36:07.367UTC neverextended**. Three normal launches. Probe1trace8MiB stopped130sREADY247658; probe2withouttrace81s249317. Both stopped by our overlyconservative rawheap<1GiBheadroom30s guard, NOT OOM. Control oldlive≤3280MiB/noallocationstalls/TPS≈20 disproved claim hardmemoryblock. One corrected continuation within SAMEdeadline: two completedoldGC live>4864MiB OR serverstall>1s, noJVMchange/noActivityTrace/graphs. Third resultstop12:34:38UTC.66TPSintervals median19.996/min19.986, minhostavailable13.56GiB, PSIavg10 max26.63%; Java533%CPU/qemu119%. Hostcontention present, didnot block this chain. Checkpoints27b072391/d5521e68f preserved premise/methodcorrection.
+## Actual runtime/process state
 
-Original userOOM first `pm-economy-graph-export` Gson/StringWriter on full6GiB heap, then otherthreads. Incident logs/crash/textgraph/perfbefore/cleanmarkers preserved in incident-before; heavyexport not repeated. Original heapdump FAILED: configured build parent removed by our prior diskcleanup. Restored exactdirectory without flagchange; nooriginaldump available. This is diagnosticenvironment repair, not fuel fix; primary retainedheap owner unknown.
+**STOPPED309906**, far-frontier-v3-live.service inactive/dead/MainPID0/Resultsuccess;
+actual JVM3935566 and wrapper3935541 exited, game25565/RCON25575 closed. Task controller
+and collectors3933890/3933891/3936286, pidstat3933892/mpstat3933893 all exited; no experiment
+or command session remains. Existing HTTP host, observatory and PostgreSQL untouched.
+Runtime /home/rd/far-frontier-server, level economy-observation-current-seed140-20261216.
+Raw proof /home/rd/proj/pale-mirror-work/cp-sat-removal-20261217; compact canonical proof
+and SHA manifests in report. Foreign governance protocol/material-flow WIP and untracked
+audits preserved. Private scoped commits only, no push. Last substantive update15:50UTC:
+migration and bounded native acceptance finished; final report/ledger committed. Remaining
+hunger, full-input quality, broad-only geometry and long memory/cost questions are separate
+recommendations, not active work or grounds to extend this experiment.
 
-## Actual runtime/process state — user-requested stop, 2026-12-17 13:55UTC
+## Historical evidence (not active assignments)
 
-**STOPPED by explicit user request**, via native RCON stop. `far-frontier-v3-live.service inactive/dead`, MainPID0, Resultsuccess. Former wrapper3229787 and actualJVM3229813 exited; game25565/RCON25575 closed. Native dimensions/owner/navigation saved305785; after-stop clean markerPASS. No kill/reset/rollback or artifact/config/JVM changes. Installed7944dc0f2 remains current.
-
-Runtime `/home/rd/far-frontier-server`, world `economy-observation-current-seed140-20261216`, incarnation0203ae44-2db0-4025-bb6e-ed3ca6dfe92a, DBpm_economy_observation_20261216. Existing hooks and memory limits unchanged. Startup proof retained at `/home/rd/proj/pale-mirror-work/server-start-20261217-after-fuel/`; latest stop proof in service journal/runtime clean marker. Bounded stop-check43661 finished; no task-owned processes/collectors/experiments active. Foreign observatory/DB/services untouched.
-
-Implementation/pack changes not made. Governance foreign protocol/material-flow WIP and audits preserved. Only ledger updated, no push. Lastupdate13:55UTC: native stop/save/process/ports verified.
-
-## Retained context (historical, not active tasks)
-
-- [Food bottleneck/OOM](docs/analysis/food-bottleneck-20261217/README.md): prior saved245087, incident origin.
-- [Grain→bread→meals](docs/analysis/grain-bread-meals-20261216/README.md): Mossbrook/Ironmeadow/Clearwater sequentialbread andindividualnutrition confirmed on7944; no gamepatch.
-- [Labour formulation](docs/analysis/labour-formulation-20261216/README.md): delivered7944 nonbindinghint after feasible/optimal+labourcut, samebudgets/admission; checks/deployPASS. No longheapstability claim.
-- [Simulation performance](docs/analysis/simulation-performance-20261216/README.md): historicalCPUcontention AND allocationstalls; exactretentionowner unestablished. Not authority for broadnewoptimization.
-- [Mossbrook recovery](docs/analysis/mossbrook-recovery-20261216/README.md):8149 restorednextbread; historical exactminingrevocationpredicate unknown, firstfailurecapture added.
-- [Disk cleanup](docs/analysis/disk-cleanup-20261217/README.md): userauthorizedcleanup, histories/WIP/currentproofretained. Retired rawpaths explicitly recorded; configuredheapdumpparent omission corrected above.
-
-Previous detailed ledger versions remain in Git; latest result above supersedes their running/stopped process statements.
+[Sunreach fuel](docs/analysis/sunreach-fuel-20261217/README.md),
+[food bottleneck/OOM](docs/analysis/food-bottleneck-20261217/README.md),
+[grain→bread→meals](docs/analysis/grain-bread-meals-20261216/README.md),
+[simulation performance](docs/analysis/simulation-performance-20261216/README.md),
+[Mossbrook recovery](docs/analysis/mossbrook-recovery-20261216/README.md),
+[disk cleanup](docs/analysis/disk-cleanup-20261217/README.md).
+Earlier ledger details remain in Git; the actual state above supersedes earlier runtime statements.

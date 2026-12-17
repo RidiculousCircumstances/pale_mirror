@@ -1,0 +1,285 @@
+{
+  "newOutputAbsentFromBaseline": true,
+  "plan": {
+    "sequence": 11817,
+    "dbTimestamp": "2026-12-17 15:38:18.803141+00",
+    "event": "ResourceAllocationChanged",
+    "operation": "OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ECONOMY, subject=SubjectId[value=settlement:12]], kind=RESOURCE_ALLOCATE, sequence=2068]",
+    "planSequence": 2068,
+    "programmeQuery": "60fed3ed-1016-4c33-a1ce-84621f0d0b9e",
+    "programmeInvocation": "60fed3ed-1016-4c33-a1ce-84621f0d0b9e",
+    "capturedAtTick": 306221,
+    "steps": [
+      {
+        "id": "lot:station-station-structure-12-workshop-bakery-13138",
+        "station": "station:structure-12-workshop-bakery",
+        "recipe": "pale_mirror:bread",
+        "supplySequence": 13138,
+        "output": "lot:station-station-structure-12-workshop-bakery-13138",
+        "batches": 2,
+        "materials": {
+          "minecraft:wheat": 6
+        }
+      },
+      {
+        "id": "lot:station-station-structure-12-workshop-bakery-13137",
+        "station": "station:structure-12-workshop-bakery",
+        "recipe": "pale_mirror:bread"
+      },
+      {
+        "id": "lot:station-station-structure-12-workshop-bakery-east-6549",
+        "station": "station:structure-12-workshop-bakery-east",
+        "recipe": "pale_mirror:bread"
+      },
+      {
+        "id": "lot:station-station-structure-12-workshop-bakery-east-6550",
+        "station": "station:structure-12-workshop-bakery-east",
+        "recipe": "pale_mirror:bread",
+        "supplySequence": 6550,
+        "output": "lot:station-station-structure-12-workshop-bakery-east-6550",
+        "batches": 8,
+        "materials": {
+          "minecraft:wheat": 24
+        }
+      },
+      {
+        "id": "lot:station-station-structure-12-woodshop-819",
+        "station": "station:structure-12-woodshop",
+        "recipe": "pale_mirror:sticks"
+      }
+    ],
+    "sourceRequests": [
+      "source-work:19d32db1-92cb-3712-9660-9c86344e9ba6",
+      "source-work:d67f241c-3e02-36e2-912f-efd919146c96"
+    ]
+  },
+  "newOrderAndOperation": [
+    {
+      "persistenceId": "production-station-0203ae44-2db0-4025-bb6e-ed3ca6dfe92a|cc8eeed7f0a0cfd6d42612ce914f903cf4874891ed2c9b4f4fd41bda0d9e298f",
+      "sequence": 6721,
+      "dbTimestamp": "2026-12-17 15:39:14.519826+00",
+      "station": "station:structure-12-workshop-bakery-east",
+      "expectedRevision": 6720,
+      "machineRevision": 6784,
+      "nextReviewTick": 307555,
+      "worker": "resident:12-3",
+      "combustion": {
+        "itemKind": "minecraft:oak_planks",
+        "startedAtTick": 307379,
+        "endsAtTick": 307679
+      },
+      "operation": "Id[value=SubjectId[value=production:station-station-structure-12-workshop-bakery-east-6550]]",
+      "recipe": "pale_mirror:bread",
+      "output": "lot:station-station-structure-12-workshop-bakery-east-6550",
+      "transformed": false,
+      "complete": false,
+      "progress": {
+        "requiredMilliWork": 1280000,
+        "completedMilliWork": 1003460,
+        "evaluatedAtTick": 307545,
+        "ratePermille": 1310,
+        "activeUntilTick": 307565
+      },
+      "supply": "",
+      "pendingFuel": "",
+      "pendingEffect": ""
+    },
+    {
+      "persistenceId": "production-station-0203ae44-2db0-4025-bb6e-ed3ca6dfe92a|cc8eeed7f0a0cfd6d42612ce914f903cf4874891ed2c9b4f4fd41bda0d9e298f",
+      "sequence": 6757,
+      "dbTimestamp": "2026-12-17 15:39:29.721806+00",
+      "station": "station:structure-12-workshop-bakery-east",
+      "expectedRevision": 6756,
+      "machineRevision": 6820,
+      "nextReviewTick": 307759,
+      "worker": "resident:12-3",
+      "combustion": {
+        "itemKind": "minecraft:oak_planks",
+        "startedAtTick": 307680,
+        "endsAtTick": 307980
+      },
+      "operation": "Id[value=SubjectId[value=production:station-station-structure-12-workshop-bakery-east-6550]]",
+      "recipe": "pale_mirror:bread",
+      "output": "lot:station-station-structure-12-workshop-bakery-east-6550",
+      "transformed": true,
+      "complete": true,
+      "progress": {
+        "requiredMilliWork": 1280000,
+        "completedMilliWork": 1280000,
+        "evaluatedAtTick": 307758,
+        "ratePermille": 0,
+        "activeUntilTick": 307758
+      },
+      "supply": "StationSupplyOrder[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-12-workshop-bakery-east]], sequence=6757, recipe=Id[value=pale_mirror:bread], batches=2, materials={minecraft:wheat=6}, maintenance=Optional.empty, output=SubjectId[value=lot:station-station-structure-12-workshop-bakery-east-6757]]",
+      "pendingFuel": "",
+      "pendingEffect": ""
+    }
+  ],
+  "breadEffect": {
+    "sequence": 11885,
+    "dbTimestamp": "2026-12-17 15:39:25.179425+00",
+    "event": "StationStockCold",
+    "operation": "OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-12-workshop-bakery-east]], kind=RESOURCE_STATION_USE, sequence=6755]",
+    "station": "station:structure-12-workshop-bakery-east",
+    "use": "Recipe",
+    "lots": {
+      "SubjectId[value=lot:crop-13cd2626-d3cd-48c7-a0a9-751ee9774005]": 6,
+      "SubjectId[value=lot:crop-413a4931-3eff-411d-907f-4719b286e705]": 6
+    },
+    "beforeAccountQuantity": 63,
+    "output": "lot:station-station-structure-12-workshop-bakery-east-6550",
+    "outputKind": "minecraft:bread",
+    "outputQuantity": 4
+  },
+  "consumption": {
+    "sequence": 11895,
+    "dbTimestamp": "2026-12-17 15:39:37.61995+00",
+    "event": "Consume",
+    "operation": "OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=SETTLEMENT_ACTIVITY, subject=SubjectId[value=settlement:12]], kind=RESOURCE_CONSUME, sequence=167]",
+    "actor": "resident:12-8",
+    "execution": "ActorExecutionId[actorId=SubjectId[value=resident:12-8], activityKind=MEAL, activityOwnerId=SubjectId[value=claim:household-meal-resident-12-8-25], generation=52]",
+    "lots": {
+      "SubjectId[value=lot:station-station-structure-12-workshop-bakery-east-6550]": 2
+    },
+    "quantity": 2
+  },
+  "nutrition": {
+    "worldTick": [
+      306152,
+      308971
+    ],
+    "mealsConsumed": [
+      6,
+      7
+    ],
+    "nutritionSatiety": [
+      1000,
+      1784
+    ],
+    "nutritionCurrentSatiety": [
+      864,
+      1742
+    ],
+    "nutritionEvaluatedAtTick": [
+      302982,
+      308008
+    ]
+  },
+  "competingExistingObligationOutput": {
+    "sequence": 11777,
+    "dbTimestamp": "2026-12-17 15:37:47.383289+00",
+    "event": "StationStockCold",
+    "operation": "OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-12-woodshop]], kind=RESOURCE_STATION_USE, sequence=825]",
+    "station": "station:structure-12-woodshop",
+    "use": "Recipe",
+    "lots": {
+      "SubjectId[value=lot:station-station-structure-12-woodshop-776]": 2
+    },
+    "beforeAccountQuantity": 2,
+    "output": "lot:station-station-structure-12-woodshop-819",
+    "outputKind": "minecraft:stick",
+    "outputQuantity": 4
+  },
+  "scope": "bounded ordinary COLD execution; no claim of full nutrition stability or new tool manufacture",
+  "normalFuelSupplyAndUse": [
+    {
+      "sequence": 11800,
+      "dbTimestamp": "2026-12-17 15:38:09.422741+00",
+      "event": "Transfer",
+      "operation": "OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=LOGISTICS, subject=SubjectId[value=settlement:12]], kind=RESOURCE_TRANSFER, sequence=754]",
+      "actor": "resident:12-12",
+      "execution": "ActorExecutionId[actorId=SubjectId[value=resident:12-12], activityKind=COURIER, activityOwnerId=SubjectId[value=work:courier-resident-12-12-35], generation=48]",
+      "direction": "PLACE",
+      "container": "container:structure-12-workshop-bakery-east-station",
+      "item": "minecraft:oak_planks",
+      "lots": {
+        "SubjectId[value=lot:station-station-structure-12-woodshop-776]": 4
+      },
+      "quantity": 4,
+      "sourceCustody": "Actor[actorId=SubjectId[value=resident:12-12]]",
+      "destinationCustody": "Container[containerId=SubjectId[value=container:structure-12-workshop-bakery-east-station], section=ContainerSectionId[value=fuel]]"
+    },
+    {
+      "sequence": 11841,
+      "dbTimestamp": "2026-12-17 15:38:36.073297+00",
+      "event": "StationStockCold",
+      "operation": "OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-12-workshop-bakery-east]], kind=RESOURCE_STATION_USE, sequence=6552]",
+      "station": "station:structure-12-workshop-bakery-east",
+      "use": "Fuel",
+      "lots": {
+        "SubjectId[value=lot:station-station-structure-12-woodshop-776]": 1
+      },
+      "beforeAccountQuantity": 4,
+      "item": "minecraft:oak_planks",
+      "quantity": 1,
+      "duration": 300
+    },
+    {
+      "sequence": 11846,
+      "dbTimestamp": "2026-12-17 15:38:51.122633+00",
+      "event": "StationStockCold",
+      "operation": "OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-12-workshop-bakery-east]], kind=RESOURCE_STATION_USE, sequence=6586]",
+      "station": "station:structure-12-workshop-bakery-east",
+      "use": "Fuel",
+      "lots": {
+        "SubjectId[value=lot:station-station-structure-12-woodshop-776]": 1
+      },
+      "beforeAccountQuantity": 3,
+      "item": "minecraft:oak_planks",
+      "quantity": 1,
+      "duration": 300
+    },
+    {
+      "sequence": 11863,
+      "dbTimestamp": "2026-12-17 15:39:06.182651+00",
+      "event": "StationStockCold",
+      "operation": "OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-12-workshop-bakery-east]], kind=RESOURCE_STATION_USE, sequence=6662]",
+      "station": "station:structure-12-workshop-bakery-east",
+      "use": "Fuel",
+      "lots": {
+        "SubjectId[value=lot:station-station-structure-12-woodshop-776]": 1
+      },
+      "beforeAccountQuantity": 2,
+      "item": "minecraft:oak_planks",
+      "quantity": 1,
+      "duration": 300
+    }
+  ],
+  "carriedCompetingOutputAfterReplan": [
+    {
+      "sequence": 11855,
+      "dbTimestamp": "2026-12-17 15:39:00.228399+00",
+      "event": "Transfer",
+      "operation": "OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=LOGISTICS, subject=SubjectId[value=settlement:12]], kind=RESOURCE_TRANSFER, sequence=761]",
+      "actor": "resident:12-21",
+      "execution": "ActorExecutionId[actorId=SubjectId[value=resident:12-21], activityKind=COURIER, activityOwnerId=SubjectId[value=work:courier-resident-12-21-31], generation=39]",
+      "direction": "TAKE",
+      "container": "container:structure-12-woodshop-station",
+      "item": "minecraft:stick",
+      "lots": {
+        "SubjectId[value=lot:station-station-structure-12-woodshop-819]": 4
+      },
+      "quantity": 4,
+      "sourceCustody": "Container[containerId=SubjectId[value=container:structure-12-woodshop-station], section=ContainerSectionId[value=output]]",
+      "destinationCustody": "Actor[actorId=SubjectId[value=resident:12-21]]"
+    },
+    {
+      "sequence": 11864,
+      "dbTimestamp": "2026-12-17 15:39:06.227469+00",
+      "event": "Transfer",
+      "operation": "OwnerOperationId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=LOGISTICS, subject=SubjectId[value=settlement:12]], kind=RESOURCE_TRANSFER, sequence=763]",
+      "actor": "resident:12-21",
+      "execution": "ActorExecutionId[actorId=SubjectId[value=resident:12-21], activityKind=COURIER, activityOwnerId=SubjectId[value=work:courier-resident-12-21-31], generation=39]",
+      "direction": "PLACE",
+      "container": "container:authored-4c1a4dad-a7f7-3130-ae71-53ad181b5797",
+      "item": "minecraft:stick",
+      "lots": {
+        "SubjectId[value=lot:station-station-structure-12-woodshop-819]": 4
+      },
+      "quantity": 4,
+      "sourceCustody": "Actor[actorId=SubjectId[value=resident:12-21]]",
+      "destinationCustody": "Container[containerId=SubjectId[value=container:authored-4c1a4dad-a7f7-3130-ae71-53ad181b5797], section=ContainerSectionId[value=stock]]"
+    }
+  ],
+  "competingWorkScope": "Woodshop819 physically completed305802 BEFORE Plan2068 captured306221; proves existing WIP survived installation/recovery, not simultaneous processing after exactly2068. Its output was later carried normally after that plan; local concurrent chain selection/obligation preservation also verified by component tests."
+}

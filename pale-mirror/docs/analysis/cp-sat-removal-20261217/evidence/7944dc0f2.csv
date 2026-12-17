@@ -1,0 +1,8 @@
+labour,,,,a-baker,1,
+labour,,,,b-baker,1,
+fuel,10,10,2,bread,1,1
+fuel,10,10,20,bread,1,1
+fuel,4,6,1,bread,1,0
+fuel,10,10,2,tool,1,1
+fuel,10,10,20,tool,1,1
+fuel,4,6,1,tool,0,1

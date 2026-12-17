@@ -1,0 +1,387 @@
+{
+  "focused": [
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.model.supply.ProductionBatchValuationTest",
+      "tests": 7,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPortfolioChoiceTest",
+      "tests": 23,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPurchaseOptionsTest",
+      "tests": 6,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.architecture.FrontierArchitectureTest",
+      "tests": 10,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocationTest",
+      "tests": 33,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.model.supply.BatchProductionPlanningTest",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.model.ProductionMaterialAllocationTest",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.model.ownership.OwnedProductionDemandTest",
+      "tests": 91,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.model.supply.ProductionBatchSchedulingTest",
+      "tests": 10,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.model.economy.EconomicPlannerTest",
+      "tests": 21,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  ],
+  "focusedTotals": {
+    "tests": 211,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "release": [
+    "verifyJavaStyle",
+    ":runtime-libraries:verifyIsolatedRuntime",
+    ":neoforge:build",
+    ":neoforge:verifyPackagedJar"
+  ],
+  "releaseResult": "PASS",
+  "architectureAndContracts": "PASS",
+  "largeFileGuard": "FAIL:20 files oversized already in7944; see large-file-baseline.json",
+  "broad": {
+    "total": 2362,
+    "failures": 22,
+    "migrationFixed": 1,
+    "baselineReproduced": 20,
+    "unclassifiedBroadGeometry": 1
+  },
+  "formalProductPromotion": false,
+  "relatedPassingBroadSuites": [
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.persistence.ProductionMultiLotCodecTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.persistence.PhysicalIntentLifecycleOwnerCodecTest",
+      "tests": 7,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.persistence.MarketDemandHistoryCodecTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.persistence.TraversalTopologyStateCodecTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.persistence.ResourceSiteHarvestTargetRetargetedCodecTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.model.ownership.TradeJourneyTest",
+      "tests": 14,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.model.ownership.GroupTradeJourneyTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.persistence.FrontierGenesisCodecTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.persistence.PhysicalReplicaCustodyPayloadCodecTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.kernel.KernelCodecTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.model.RouteConstructionPayloadCodecTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.model.ownership.ResourceStockNativeRecoveryTest",
+      "tests": 7,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.persistence.SecurityStateCodecTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.persistence.TerrainSurfacePlanCodecTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.persistence.PhysicalSceneBindingCodecTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.persistence.FungibleProductionObservationCodecTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.persistence.ActorHandAddressCodecTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.model.ownership.ResourceStockRecoveryTest",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.model.GoodsTradeRegistryValidationTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.model.ownership.TradeConsentCurrencyTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.model.ProductiveResourceStockTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.persistence.RouteConstructionPayloadLegacyCodecTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.model.ownership.ProductionStationOwnerTest",
+      "tests": 41,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.persistence.NativePhysicalPayloadCodecsTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.model.HumanHealthPayloadCodecsTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.model.GoodsTradeRetirementTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.persistence.ResourceFieldCycleStateCodecTest",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.kernel.KernelEnvelopeCodecTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningPublicationTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.persistence.ResourceSiteHarvestRefusalCodecTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.model.ResidentLifeStateCodecTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.persistence.WorldRegistrationCodecTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.persistence.EconomicCashCycleCodecTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.model.ownership.ResourceStockColdRecoveryTest",
+      "tests": 7,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.model.ownership.TradeExchangeContinuationTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.persistence.ResourceSiteWorkReceiptCodecTest",
+      "tests": 6,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.persistence.FrontierPersistenceCodecTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.persistence.DeferredAftermathStateCodecTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.model.ownership.ResourceStockOperatorWithdrawalTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.model.ProductionMaterialAllocationTest",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.persistence.RouteMaintenanceStateCodecTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.persistence.ResourceSiteBatchCursorStateCodecTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.model.ownership.ProductionPlanningProgressTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.persistence.ClaimPurposeCodecTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.persistence.SeatTableCodecTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.persistence.ResourceSitePreparationObservationCodecTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.model.ownership.TradeProvisioningFailureTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "io.farfrontier.palemirror.frontier.v3.persistence.PedestrianPathProofCodecTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0
+    }
+  ]
+}

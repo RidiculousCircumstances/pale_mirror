@@ -1,0 +1,872 @@
+{
+  "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+  "readyAtUTC": "2026-12-17T15:37:46.800000+00:00",
+  "stopRequestedUTC": "2026-12-17T15:41:12.602000+00:00",
+  "readyToStopSeconds": 205.802,
+  "savedTick": 309906,
+  "sampleTicks": [
+    305808,
+    309853
+  ],
+  "sampleCount": 38,
+  "flowTicks": [
+    305811,
+    309869
+  ],
+  "flowCount": 265,
+  "duplicateFlowIDs": 0,
+  "newSunreachStockEffects": 130,
+  "duplicateOperationIDs": 0,
+  "actorCutTicks": [
+    [
+      305791,
+      306168
+    ],
+    [
+      309575,
+      309904
+    ]
+  ],
+  "towns": [
+    {
+      "id": "settlement:1",
+      "name": "Northwatch",
+      "residents": 37,
+      "hungry": [
+        37,
+        37
+      ],
+      "zeroSatiety": [
+        21,
+        24
+      ],
+      "breadProduced": 1,
+      "breadMealUnits": 1,
+      "individualMealDelta": 0,
+      "harvestFlowUnits": 0,
+      "wheatStock": [
+        25,
+        22
+      ],
+      "breadStock": [
+        0,
+        0
+      ],
+      "fuel": {
+        "minecraft:oak_planks": 1
+      },
+      "otherOutput": {},
+      "toolStock": {
+        "minecraft:iron_axe": [
+          2,
+          2
+        ],
+        "minecraft:stone_hoe": [
+          10,
+          10
+        ],
+        "minecraft:stone_pickaxe": [
+          2,
+          2
+        ],
+        "minecraft:stone_shovel": [
+          2,
+          2
+        ],
+        "minecraft:wooden_hoe": [
+          30,
+          30
+        ]
+      },
+      "planSequence": [
+        2294,
+        2336
+      ],
+      "tradeContracts": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "settlement:2",
+      "name": "Stonefield",
+      "residents": 22,
+      "hungry": [
+        22,
+        22
+      ],
+      "zeroSatiety": [
+        22,
+        22
+      ],
+      "breadProduced": 0,
+      "breadMealUnits": 0,
+      "individualMealDelta": 0,
+      "harvestFlowUnits": 0,
+      "wheatStock": [
+        0,
+        0
+      ],
+      "breadStock": [
+        0,
+        0
+      ],
+      "fuel": {},
+      "otherOutput": {
+        "minecraft:stick": 4
+      },
+      "toolStock": {
+        "minecraft:iron_axe": [
+          2,
+          2
+        ],
+        "minecraft:stone_pickaxe": [
+          2,
+          2
+        ],
+        "minecraft:stone_shovel": [
+          4,
+          4
+        ],
+        "minecraft:wooden_hoe": [
+          3,
+          3
+        ]
+      },
+      "planSequence": [
+        2247,
+        2282
+      ],
+      "tradeContracts": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "settlement:3",
+      "name": "Dawnbridge",
+      "residents": 29,
+      "hungry": [
+        3,
+        6
+      ],
+      "zeroSatiety": [
+        0,
+        0
+      ],
+      "breadProduced": 3,
+      "breadMealUnits": 3,
+      "individualMealDelta": 2,
+      "harvestFlowUnits": 0,
+      "wheatStock": [
+        56,
+        47
+      ],
+      "breadStock": [
+        0,
+        0
+      ],
+      "fuel": {
+        "minecraft:oak_planks": 2
+      },
+      "otherOutput": {},
+      "toolStock": {
+        "minecraft:iron_axe": [
+          2,
+          2
+        ],
+        "minecraft:iron_hoe": [
+          1,
+          1
+        ],
+        "minecraft:stone_hoe": [
+          6,
+          6
+        ],
+        "minecraft:stone_pickaxe": [
+          2,
+          2
+        ],
+        "minecraft:stone_shovel": [
+          2,
+          2
+        ],
+        "minecraft:wooden_hoe": [
+          22,
+          22
+        ]
+      },
+      "planSequence": [
+        3067,
+        3101
+      ],
+      "tradeContracts": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "settlement:4",
+      "name": "Redwillow",
+      "residents": 30,
+      "hungry": [
+        18,
+        17
+      ],
+      "zeroSatiety": [
+        4,
+        3
+      ],
+      "breadProduced": 7,
+      "breadMealUnits": 7,
+      "individualMealDelta": 4,
+      "harvestFlowUnits": 0,
+      "wheatStock": [
+        136,
+        115
+      ],
+      "breadStock": [
+        0,
+        0
+      ],
+      "fuel": {
+        "minecraft:oak_planks": 17,
+        "minecraft:oak_log": 1
+      },
+      "otherOutput": {
+        "minecraft:oak_planks": 4
+      },
+      "toolStock": {
+        "minecraft:iron_axe": [
+          2,
+          2
+        ],
+        "minecraft:iron_hoe": [
+          1,
+          1
+        ],
+        "minecraft:stone_hoe": [
+          8,
+          8
+        ],
+        "minecraft:stone_pickaxe": [
+          2,
+          2
+        ],
+        "minecraft:stone_shovel": [
+          2,
+          2
+        ],
+        "minecraft:wooden_hoe": [
+          13,
+          13
+        ]
+      },
+      "planSequence": [
+        2245,
+        2297
+      ],
+      "tradeContracts": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "settlement:5",
+      "name": "Ashcross",
+      "residents": 30,
+      "hungry": [
+        17,
+        21
+      ],
+      "zeroSatiety": [
+        4,
+        4
+      ],
+      "breadProduced": 0,
+      "breadMealUnits": 0,
+      "individualMealDelta": 0,
+      "harvestFlowUnits": 0,
+      "wheatStock": [
+        263,
+        263
+      ],
+      "breadStock": [
+        0,
+        0
+      ],
+      "fuel": {},
+      "otherOutput": {},
+      "toolStock": {
+        "minecraft:iron_axe": [
+          2,
+          2
+        ],
+        "minecraft:iron_hoe": [
+          1,
+          1
+        ],
+        "minecraft:stone_hoe": [
+          2,
+          2
+        ],
+        "minecraft:stone_pickaxe": [
+          2,
+          2
+        ],
+        "minecraft:stone_shovel": [
+          2,
+          2
+        ],
+        "minecraft:wooden_hoe": [
+          32,
+          32
+        ]
+      },
+      "planSequence": [
+        2491,
+        2520
+      ],
+      "tradeContracts": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "settlement:6",
+      "name": "Hearthvale",
+      "residents": 26,
+      "hungry": [
+        0,
+        0
+      ],
+      "zeroSatiety": [
+        0,
+        0
+      ],
+      "breadProduced": 31,
+      "breadMealUnits": 6,
+      "individualMealDelta": 3,
+      "harvestFlowUnits": 0,
+      "wheatStock": [
+        236,
+        143
+      ],
+      "breadStock": [
+        94,
+        119
+      ],
+      "fuel": {
+        "minecraft:oak_planks": 19
+      },
+      "otherOutput": {
+        "minecraft:oak_planks": 16
+      },
+      "toolStock": {
+        "minecraft:iron_axe": [
+          2,
+          2
+        ],
+        "minecraft:iron_hoe": [
+          2,
+          2
+        ],
+        "minecraft:stone_hoe": [
+          13,
+          13
+        ],
+        "minecraft:stone_pickaxe": [
+          2,
+          2
+        ],
+        "minecraft:stone_shovel": [
+          2,
+          2
+        ],
+        "minecraft:wooden_hoe": [
+          19,
+          19
+        ]
+      },
+      "planSequence": [
+        2977,
+        3063
+      ],
+      "tradeContracts": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "settlement:7",
+      "name": "Clearwater",
+      "residents": 31,
+      "hungry": [
+        22,
+        25
+      ],
+      "zeroSatiety": [
+        9,
+        9
+      ],
+      "breadProduced": 1,
+      "breadMealUnits": 1,
+      "individualMealDelta": 0,
+      "harvestFlowUnits": 0,
+      "wheatStock": [
+        252,
+        249
+      ],
+      "breadStock": [
+        0,
+        0
+      ],
+      "fuel": {
+        "minecraft:oak_planks": 13
+      },
+      "otherOutput": {
+        "minecraft:oak_planks": 20
+      },
+      "toolStock": {
+        "minecraft:iron_axe": [
+          2,
+          2
+        ],
+        "minecraft:stone_hoe": [
+          11,
+          11
+        ],
+        "minecraft:stone_pickaxe": [
+          2,
+          2
+        ],
+        "minecraft:stone_shovel": [
+          2,
+          2
+        ],
+        "minecraft:wooden_hoe": [
+          20,
+          20
+        ]
+      },
+      "planSequence": [
+        2359,
+        2421
+      ],
+      "tradeContracts": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "settlement:8",
+      "name": "Ironmeadow",
+      "residents": 21,
+      "hungry": [
+        1,
+        0
+      ],
+      "zeroSatiety": [
+        0,
+        0
+      ],
+      "breadProduced": 35,
+      "breadMealUnits": 8,
+      "individualMealDelta": 3,
+      "harvestFlowUnits": 0,
+      "wheatStock": [
+        125,
+        50
+      ],
+      "breadStock": [
+        60,
+        77
+      ],
+      "fuel": {
+        "minecraft:oak_planks": 21
+      },
+      "otherOutput": {
+        "minecraft:oak_planks": 4
+      },
+      "toolStock": {
+        "minecraft:iron_axe": [
+          2,
+          2
+        ],
+        "minecraft:iron_hoe": [
+          1,
+          1
+        ],
+        "minecraft:stone_hoe": [
+          9,
+          9
+        ],
+        "minecraft:stone_pickaxe": [
+          2,
+          2
+        ],
+        "minecraft:stone_shovel": [
+          2,
+          2
+        ],
+        "minecraft:wooden_hoe": [
+          16,
+          16
+        ]
+      },
+      "planSequence": [
+        2901,
+        2974
+      ],
+      "tradeContracts": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "settlement:9",
+      "name": "Southgate",
+      "residents": 20,
+      "hungry": [
+        8,
+        8
+      ],
+      "zeroSatiety": [
+        0,
+        0
+      ],
+      "breadProduced": 2,
+      "breadMealUnits": 2,
+      "individualMealDelta": 2,
+      "harvestFlowUnits": 0,
+      "wheatStock": [
+        6,
+        0
+      ],
+      "breadStock": [
+        0,
+        0
+      ],
+      "fuel": {
+        "minecraft:acacia_log": 2
+      },
+      "otherOutput": {
+        "minecraft:acacia_planks": 12
+      },
+      "toolStock": {
+        "minecraft:iron_axe": [
+          2,
+          2
+        ],
+        "minecraft:iron_hoe": [
+          1,
+          1
+        ],
+        "minecraft:stone_hoe": [
+          12,
+          12
+        ],
+        "minecraft:stone_pickaxe": [
+          2,
+          2
+        ],
+        "minecraft:stone_shovel": [
+          2,
+          2
+        ],
+        "minecraft:wooden_hoe": [
+          10,
+          10
+        ]
+      },
+      "planSequence": [
+        2816,
+        2875
+      ],
+      "tradeContracts": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "settlement:10",
+      "name": "Mossbrook",
+      "residents": 31,
+      "hungry": [
+        23,
+        14
+      ],
+      "zeroSatiety": [
+        7,
+        1
+      ],
+      "breadProduced": 38,
+      "breadMealUnits": 32,
+      "individualMealDelta": 15,
+      "harvestFlowUnits": 0,
+      "wheatStock": [
+        218,
+        104
+      ],
+      "breadStock": [
+        0,
+        7
+      ],
+      "fuel": {
+        "minecraft:oak_planks": 20
+      },
+      "otherOutput": {
+        "minecraft:oak_planks": 4
+      },
+      "toolStock": {
+        "minecraft:iron_axe": [
+          2,
+          2
+        ],
+        "minecraft:iron_hoe": [
+          1,
+          1
+        ],
+        "minecraft:stone_hoe": [
+          9,
+          9
+        ],
+        "minecraft:stone_pickaxe": [
+          2,
+          2
+        ],
+        "minecraft:stone_shovel": [
+          2,
+          2
+        ],
+        "minecraft:wooden_hoe": [
+          21,
+          21
+        ]
+      },
+      "planSequence": [
+        2897,
+        2978
+      ],
+      "tradeContracts": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "settlement:11",
+      "name": "Westhaven",
+      "residents": 29,
+      "hungry": [
+        15,
+        1
+      ],
+      "zeroSatiety": [
+        0,
+        0
+      ],
+      "breadProduced": 26,
+      "breadMealUnits": 40,
+      "individualMealDelta": 17,
+      "harvestFlowUnits": 0,
+      "wheatStock": [
+        150,
+        72
+      ],
+      "breadStock": [
+        14,
+        0
+      ],
+      "fuel": {
+        "minecraft:oak_planks": 19
+      },
+      "otherOutput": {},
+      "toolStock": {
+        "minecraft:iron_axe": [
+          2,
+          2
+        ],
+        "minecraft:stone_hoe": [
+          12,
+          12
+        ],
+        "minecraft:stone_pickaxe": [
+          2,
+          2
+        ],
+        "minecraft:stone_shovel": [
+          2,
+          2
+        ],
+        "minecraft:wooden_hoe": [
+          23,
+          23
+        ]
+      },
+      "planSequence": [
+        2652,
+        2718
+      ],
+      "tradeContracts": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "settlement:12",
+      "name": "Sunreach",
+      "residents": 24,
+      "hungry": [
+        17,
+        12
+      ],
+      "zeroSatiety": [
+        9,
+        8
+      ],
+      "breadProduced": 16,
+      "breadMealUnits": 13,
+      "individualMealDelta": 6,
+      "harvestFlowUnits": 0,
+      "wheatStock": [
+        250,
+        202
+      ],
+      "breadStock": [
+        1,
+        4
+      ],
+      "fuel": {
+        "minecraft:oak_planks": 15
+      },
+      "otherOutput": {},
+      "toolStock": {
+        "minecraft:iron_axe": [
+          2,
+          2
+        ],
+        "minecraft:iron_hoe": [
+          1,
+          1
+        ],
+        "minecraft:stone_hoe": [
+          17,
+          17
+        ],
+        "minecraft:stone_pickaxe": [
+          2,
+          2
+        ],
+        "minecraft:stone_shovel": [
+          2,
+          2
+        ],
+        "minecraft:wooden_hoe": [
+          6,
+          6
+        ]
+      },
+      "planSequence": [
+        2061,
+        2128
+      ],
+      "tradeContracts": [
+        0,
+        0
+      ]
+    }
+  ],
+  "performance": {
+    "tpsSamples": 17,
+    "tpsMedian": 20,
+    "tpsMin": 19.9438765283624,
+    "tpsMax": 20.073903924897632,
+    "heapUsedMaxMiB": 5254.0,
+    "postOldGCMaxMiB": 2954,
+    "serverAllocationStallMaxMillis": 0,
+    "hostAvailableMinGiB": 6.052387237548828,
+    "javaCoresMedian": 9.165417291354322,
+    "cpuPSIAvg10Max": 22.72,
+    "hostBusyMedianPct": 70.13,
+    "hostBusyMaxPct": 93.95,
+    "hostIoWaitMaxPct": 2.43,
+    "perCoreBusyMaxPct": 98.4,
+    "topProcessCPU": [
+      {
+        "pid": 3935566,
+        "command": "java",
+        "meanCPUPct": 797.2671428571429,
+        "maxCPUPct": 1169.8
+      },
+      {
+        "pid": 2241232,
+        "command": "qemu-system-x86",
+        "meanCPUPct": 135.6164814814815,
+        "maxCPUPct": 178.6
+      },
+      {
+        "pid": 3943613,
+        "command": "synode",
+        "meanCPUPct": 40.8,
+        "maxCPUPct": 40.8
+      },
+      {
+        "pid": 3942089,
+        "command": "java",
+        "meanCPUPct": 17.2,
+        "maxCPUPct": 17.2
+      },
+      {
+        "pid": 3949212,
+        "command": "synode",
+        "meanCPUPct": 17.0,
+        "maxCPUPct": 17.0
+      },
+      {
+        "pid": 3954594,
+        "command": "synode",
+        "meanCPUPct": 16.6,
+        "maxCPUPct": 16.6
+      },
+      {
+        "pid": 3940825,
+        "command": "synode",
+        "meanCPUPct": 12.4,
+        "maxCPUPct": 12.4
+      },
+      {
+        "pid": 3950885,
+        "command": "java",
+        "meanCPUPct": 9.6,
+        "maxCPUPct": 9.6
+      }
+    ]
+  },
+  "trade": {
+    "contracts": [
+      0,
+      0
+    ],
+    "missions": [
+      0,
+      0
+    ],
+    "salesObserved": 0,
+    "interests": [
+      133,
+      188
+    ]
+  },
+  "gaps": [
+    {
+      "source_rowid": 2396,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "session:c894ba66-f7ab-49dc-a76d-615ab6aa8fdf",
+      "tick": 305808,
+      "reason": "process_restart",
+      "body": "{\"previousRevision\": 1797515726307, \"nextRevision\": 1797521867747}",
+      "capturedAt": 1797521870.426056
+    }
+  ],
+  "scope": "Flow projection 305811\u2013309869; first woodshop completion precedes first flow sample and is proven separately by stock journal. Zero harvest flow means no confirmed harvest effect in this limited interval, not agricultural incapacity. Actor cuts asynchronous, not simultaneous."
+}
