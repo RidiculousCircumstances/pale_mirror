@@ -336,13 +336,15 @@ without worse urgent coverage or checkpoint cash flow. This is not an exhaustive
 portfolio optimizer or an equilibrium guarantee; conditional sales/receivables
 remain non-spendable until their actual financial settlement.
 
-The organizer compares captured stay-home/trip alternatives in one CP-SAT model
-with separate physical frames and one finite economic objective. Both use the
-same capture and horizon through preparation, crew return and replenishment.
-Loading, protected meal deadlines and backing for quoted export receipts stay
-hard; ordinary household quantities remain variables. Incumbents supply hints
-and value lower bounds, never a frozen arbitrary domestic production programme.
-A household quantity improvement no longer bypasses economic costs.
+The organizer compares captured stay-home/trip alternatives using bounded local
+batch trials under the [current planning contract](economy-planning.md). Both
+use the same prices, capture and horizon through preparation, crew return and
+replenishment. Loading, protected meal deadlines and backing for quoted export
+receipts stay hard; ordinary household forecasts are revisable. A compatible
+incumbent is a checked fallback, not a frozen arbitrary household allocation.
+A household quantity improvement does not bypass economic costs. Completion of
+the finite local comparison, rather than proof of a global optimum, allows an
+ordinary choice or refusal. Unknown feasibility grants no executable programme.
 
 Finite service values are explicit initial policy: at least catalogue reference,
 with catalogue recipe ingredients/heat plus declared productive labour as the

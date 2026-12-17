@@ -14,7 +14,7 @@ replanning. Independent ready work progresses while unrelated work waits.
 Decision, confirmed commitment, actual custody and realized output stay distinct.
 
 Use existing Pekko owners, bounded assigned-action/forecast dispatchers, Drools
-local policy and CP-SAT selection. Owners retain their business state. A common
+local policy and bounded batch selection under [the current planning contract](economy-planning.md). Owners retain their business state. A common
 contract describes commitments and references owner results; it is not a second
 stock ledger, worker roster, job state machine or workflow service. Small reusable
 execution/diagnostic contracts must have real migrated consumers.
@@ -316,7 +316,7 @@ capacity/specialization constraints remain explicit.
 
 The mapped M4 continuation removes preliminary per-candidate equipment funding
 solves in OwnedProductionDemand. Prepare bounded manufacture/exact-repair options
-and select them jointly with food and other work using the existing CP-SAT model.
+and select them jointly with food and other work using the bounded batch planner.
 A common service demand caps concurrent units and productive wear across all its
 alternatives and prevents one output serving several demand pools. Exact repair
 identity remains globally single-use. Project the actual selected recipe/material/
