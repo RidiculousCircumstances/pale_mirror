@@ -31,4 +31,38 @@ class BatchProductionPlanningTest {
         assertEquals(2, result.quantity());
         assertEquals(1000, result.next().materialWitness().orElseThrow().events().getLast().releasedAt());
     }
+    @Test void cyclicMachinePredecessorsWaitWithoutRecursingForever() {
+        var a=new SupplyPlanner.Process("a","a",1,Map.of(),0,Map.of(),0,1,1,1);
+        var b=new SupplyPlanner.Process("b","b",1,Map.of(),0,Map.of(),0,1,1,1);
+        var machine=new ProductionChainAllocation.ProcessStock("machine",Map.of(),Map.of(),0,10,Set.of("a","b"));
+        var plan=new ProductionChainAllocation(List.of(a,b),Map.of("a",0L,"b",0L),Map.of(),Map.of(),Map.of(),Map.of("a",1L,"b",1L),Map.of("a",machine,"b",machine));
+        assertEquals(0,plan.allocate("a",1,10,Set.of("a")).quantity());
+    }
+    @Test void onePhysicalServiceCompletionCannotBeReplayedByAnotherProcessAlternative() {
+        var a=new SupplyPlanner.Process("a","service:one",1,Map.of(),0,Map.of(),0,1,1,1);
+        var b=new SupplyPlanner.Process("b","service:one",1,Map.of(),0,Map.of(),0,1,1,1);
+        var stock=Map.of("service:one",0L);
+        var basis=new ProductionChainAllocation.Basis(List.of(a,b),stock,Map.of(),Map.of(),Map.of(),Map.of("service:one",1L),Map.of(),Map.of(),Optional.empty(),Map.of(),Map.of("service:one",1L));
+        var accepted=new ProductionChainAllocation.Goal("service:one",1,10,Set.of("a"),false);
+        var request=new ProductionChainAllocation.Goal("service:one",1,20,Set.of("b"),false);
+        var result=BatchProductionPlanning.calculate(new BatchProductionPlanning.Query(basis,List.of(accepted),List.of(request),List.of(0),Map.of(),Map.of(),false),BatchProductionPlanning.WORK_LIMIT);
+        assertEquals(0,result.quantities().get("service:one"));
+        assertEquals(1,result.outcome().planned().stream().mapToLong(ProductionChainAllocation.PlannedProcess::batches).sum());
+    }
+    @Test void aCheckedEarlyScheduleSurvivesAFailedRemainderRebuildInAnotherOrder() {
+        var a=new SupplyPlanner.Process("a","a",1,Map.of(),0,Map.of(),0,1,1,1);
+        var b=new SupplyPlanner.Process("b","b",1,Map.of(),0,Map.of(),0,1,1,1);
+        var machine=new ProductionChainAllocation.ProcessStock("machine",Map.of(),Map.of(),0,10);
+        var plan=new ProductionChainAllocation(List.of(a,b),Map.of("a",0L,"b",0L),Map.of(),Map.of(),Map.of(),Map.of("a",1L,"b",1L),Map.of("a",machine,"b",machine))
+                .costing(new ProductionChainAllocation.Costing(1,Map.of()));
+        var requests=List.of(new ProductionChainAllocation.Request("a",1,10,Set.of("a"),0),new ProductionChainAllocation.Request("b",1,10,Set.of("b"),0));
+        var alternative=new ProductionPortfolioChoice.Alternative(plan.requiredPortfolio(requests,List.of()),Map.of(),Map.of("a",1L,"b",1L),0,
+                Map.of("a",1L,"b",1L),List.of(),0,0,Map.of("a",new ProductionRequirement(1,10),"b",new ProductionRequirement(1,1)),Map.of());
+        var result=ProductionPortfolioChoice.optimize(alternative,Map.of("a",10L,"b",10L));
+        assertTrue(result.commonWitness());var chosen=result.alternatives().getFirst().allocation();
+        assertEquals(Map.of("a",1L,"b",1L),chosen.quantities());
+        assertEquals(Map.of("a",1L,"b",1L),chosen.nearTerm());
+        var witness=chosen.next().materialWitness().orElseThrow();assertEquals(2,witness.events().size());
+        assertTrue(witness.events().stream().filter(e->e.product().equals("b")).allMatch(e->e.releasedAt()<=1));
+    }
 }

@@ -494,7 +494,8 @@ class ProductionChainAllocationTest {
         assertEquals(0, allocation(25, 0).allocate("food", 10, 100, Set.of("oven")).quantity());
         var original = allocation(25, 1);
         var blocked = original.allocate("food", 5, 14, Set.of("oven"));
-        assertEquals(0, blocked.quantity()); assertSame(original, blocked.next());
+        assertEquals(0, blocked.quantity());
+        assertEquals(original.plannedProcesses(), blocked.next().plannedProcesses(), "failed advice retains its stop metadata without creating work");
         assertEquals(5, blocked.next().allocate("food", 5, 100, Set.of("oven")).quantity());
         var futureSurplus = original.allocate("grain", 1, 100, Set.of("field")).next();
         assertEquals(0, futureSurplus.allocate("grain", 1, 9, Set.of("field")).quantity(),

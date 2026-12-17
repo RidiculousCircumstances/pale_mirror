@@ -58,11 +58,9 @@ public final class ProductionChainAllocation {
 
     /** A leftover keeps its producing event; it is never a second free stock source. */
     record Carry(String event, String process, long quantity, long releasedBy) { }
-    record Goal(String item, long quantity, long deadline, Set<String> allowed, boolean fresh, long held, List<Carry> carry, Map<String, Integer> events) {
-        Goal(String item, long quantity, long deadline, Set<String> allowed, boolean fresh) { this(item, quantity, deadline, allowed, fresh, -1, List.of(), Map.of()); }
-        Goal(String item, long quantity, long deadline, Set<String> allowed, boolean fresh, long held) { this(item, quantity, deadline, allowed, fresh, held, List.of(), Map.of()); }
-        Goal(String item, long quantity, long deadline, Set<String> allowed, boolean fresh, long held, List<Carry> carry) { this(item, quantity, deadline, allowed, fresh, held, carry, Map.of()); }
-        Goal { allowed = Set.copyOf(allowed); carry = List.copyOf(carry); events = Map.copyOf(events); }
+    record Goal(String item, long quantity, long deadline, Set<String> allowed, boolean fresh, List<Carry> carry) {
+        Goal(String item,long quantity,long deadline,Set<String> allowed,boolean fresh) { this(item,quantity,deadline,allowed,fresh,List.of()); }
+        Goal { allowed=Set.copyOf(allowed);carry=List.copyOf(carry); }
     }
     public record Absence(long from, long until) {
         public Absence { if (from < 0 || until <= from) throw new IllegalArgumentException("invalid worker absence"); }
@@ -319,14 +317,12 @@ public final class ProductionChainAllocation {
         final Map<String, Long> reservations;
         final List<Request> requests;
         final Map<String, Long> fixedConsumer;
-        final Set<Integer> consumerGoals;
         final JointSelection incumbent;
         final boolean incumbentFeasible;
-        final Map<String, Integer> retainedEvents;
         final ProductionPurchaseOptions purchaseOptions;
         final List<ProductionMinimum> productionMinima;
         private record Key(Basis basis, List<Goal> accepted, Map<String, List<SupplyPlanner.Arrival>> arrivals,
-                Map<String, Long> reservations, List<Request> requests, Map<String, Long> fixedConsumer, Set<Integer> consumerGoals, Map<String, Long> timely,
+                Map<String, Long> reservations, List<Request> requests, Map<String, Long> fixedConsumer, Map<String, Long> timely,
                 Map<String, Long> quantities, Map<String, Map<String, Long>> serviceAssignments, ProductionPurchaseOptions purchaseOptions,
                 List<ProductionPurchaseOptions.Choice> purchases, List<Release> releases, Expenditure expenditure, boolean incumbentFeasible,
                 List<ProductionMinimum> productionMinima) { }
@@ -355,10 +351,10 @@ public final class ProductionChainAllocation {
             basis = original.basis;
             var hard = new ArrayList<>(original.accepted); hard.addAll(extension); accepted = List.copyOf(hard);
             arrivals = original.arrivals; reservations = original.reservations;
-            requests = original.requests; fixedConsumer = original.fixedConsumer; consumerGoals = original.consumerGoals; incumbent = next; retainedEvents = next.next().outcome.events();
+            requests = original.requests; fixedConsumer = original.fixedConsumer; incumbent = next;
             productionMinima = List.copyOf(minima);
             incumbentFeasible = feasible && productionMinima.stream().allMatch(minimum -> minimum.satisfied(next.next().plannedProcesses()));
-            key = new Key(basis, accepted, arrivals, reservations, requests, fixedConsumer, consumerGoals, next.nearTerm(), next.quantities(), next.serviceAssignments(), purchaseOptions,
+            key = new Key(basis, accepted, arrivals, reservations, requests, fixedConsumer, next.nearTerm(), next.quantities(), next.serviceAssignments(), purchaseOptions,
                     next.purchases(), next.next().releases(), next.next().expenditure().orElseThrow(), incumbentFeasible, productionMinima);
         }
         public PortfolioProblem withProductionMinima(List<ProductionMinimum> minima) {
@@ -394,28 +390,24 @@ public final class ProductionChainAllocation {
             productionMinima = List.of();
             var hard = new ArrayList<>(prefix.goals);
             var remainder = new ArrayList<Request>();
-            var events = finished.outcome.events();
-            retainedEvents = events;
             // Retain actual export/reserve obligations, not the previously
             // maximized household quantities between prefix and this suffix.
             hard.addAll(finished.goals.subList(incumbent.next().goals.size(), finished.goals.size()));
             fixedConsumer = incumbent.nearTerm();
-            var household = new HashSet<Integer>();
             for (var request : due) {
                 long quantity = fixedConsumer.getOrDefault(request.item(), 0L);
                 if (quantity > 0) {
-                    household.add(hard.size());
-                    hard.add(new Goal(request.item(), quantity, request.deadline(), request.allowed(), false, -1,
-                            prefix.outcome.carry().getOrDefault(request.item(), List.of()), events));
+                    hard.add(new Goal(request.item(), quantity, request.deadline(), request.allowed(), false,
+                            prefix.outcome.carry().getOrDefault(request.item(), List.of())));
                 }
             }
             for (var request : total) remainder.add(new Request(request.item(),
                     Math.max(0, request.maximum() - fixedConsumer.getOrDefault(request.item(), 0L)), request.deadline(), request.allowed(), request.priority()));
-            accepted = List.copyOf(hard); requests = List.copyOf(remainder); consumerGoals = Set.copyOf(household);
+            accepted = List.copyOf(hard); requests = List.copyOf(remainder);
             this.incumbent = new JointSelection(finished, incumbent.quantities(), incumbent.requestedCoverageComplete(), fixedConsumer,
                     incumbent.query(), incumbent.serviceAssignments(), incumbent.purchases());
             incumbentFeasible = true;
-            key = new Key(basis, accepted, arrivals, reservations, requests, fixedConsumer, consumerGoals, incumbent.nearTerm(), incumbent.quantities(), incumbent.serviceAssignments(), purchaseOptions, incumbent.purchases(),
+            key = new Key(basis, accepted, arrivals, reservations, requests, fixedConsumer, incumbent.nearTerm(), incumbent.quantities(), incumbent.serviceAssignments(), purchaseOptions, incumbent.purchases(),
                     finished.releases(), finished.expenditure().orElseThrow(), incumbentFeasible, productionMinima);
         }
         private PortfolioProblem(ProductionChainAllocation prefix, List<Request> total, List<Requirement> required) {
@@ -427,7 +419,7 @@ public final class ProductionChainAllocation {
                     || required.stream().anyMatch(requirement -> !prefix.basis.stock().containsKey(requirement.request().item())))
                 throw new IllegalArgumentException("invalid complete portfolio requirements");
             basis = prefix.basis; arrivals = prefix.arrivals; reservations = prefix.labourReservations;
-            purchaseOptions = ProductionPurchaseOptions.NONE; retainedEvents = Map.of();
+            purchaseOptions = ProductionPurchaseOptions.NONE;
             productionMinima = List.of();
             accepted = required.stream().map(Requirement::request).map(request -> new Goal(request.item(), request.maximum(),
                     request.deadline(), request.allowed(), false)).toList();
@@ -443,14 +435,13 @@ public final class ProductionChainAllocation {
                 return root == null || request.deadline() > root.deadline() || !root.allowed().containsAll(request.allowed());
             })) throw new IllegalArgumentException("required consumer service differs from its captured root");
             fixedConsumer = Map.copyOf(consumer);
-            consumerGoals = java.util.stream.IntStream.range(0, required.size()).filter(index -> required.get(index).consumer()).boxed().collect(java.util.stream.Collectors.toUnmodifiableSet());
             requests = total.stream().map(request -> new Request(request.item(), request.maximum() - consumer.getOrDefault(request.item(), 0L),
                     request.deadline(), request.allowed(), request.priority())).toList();
             incumbent = new JointSelection(prefix, Map.of(), true);
             // A nonempty hard problem has no executable seed until the same
             // search satisfies its complete obligations, including purchases.
             incumbentFeasible = required.isEmpty();
-            key = new Key(basis, accepted, arrivals, reservations, requests, fixedConsumer, consumerGoals, Map.of(), Map.of(), Map.of(), purchaseOptions, List.of(),
+            key = new Key(basis, accepted, arrivals, reservations, requests, fixedConsumer, Map.of(), Map.of(), Map.of(), purchaseOptions, List.of(),
                     List.of(), prefix.expenditure().orElseThrow(), incumbentFeasible, productionMinima);
         }
         @Override public boolean equals(Object other) { return other instanceof PortfolioProblem problem && key.equals(problem.key); }
@@ -527,7 +518,7 @@ public final class ProductionChainAllocation {
         var accepted = new ArrayList<>(goals);
         requests.forEach(r -> {
             long amount = result.quantities().getOrDefault(r.item(), 0L);
-            if (amount > 0) accepted.add(new Goal(r.item(), amount, r.deadline(), r.allowed(), false, -1, outcome.carry().getOrDefault(r.item(), List.of()), result.outcome().events()));
+            if (amount > 0) accepted.add(new Goal(r.item(), amount, r.deadline(), r.allowed(), false, outcome.carry().getOrDefault(r.item(), List.of())));
         });
         return new JointSelection(new ProductionChainAllocation(basis, accepted, arrivals, labourReservations, result.outcome()),
                 result.quantities(), result.outcome().requestedCoverageComplete(), Map.of(), Optional.of(result.query()));
@@ -542,11 +533,11 @@ public final class ProductionChainAllocation {
         if (!basis.stock().containsKey(item) || maximum < 0 || deadline < 0) throw new IllegalArgumentException("invalid production request");
         if (maximum == 0) return new Selection(this, 0, 0, true);
         if (!possibleMaterials().contains(item)) return new Selection(this, 0, 0, true);
-        var request = new Goal(item, maximum, deadline, allowed, fresh, -1, outcome.carry().getOrDefault(item, List.of()));
+        var request = new Goal(item, maximum, deadline, allowed, fresh, outcome.carry().getOrDefault(item, List.of()));
         var result = BatchProductionPlanning.solve(basis, goals, request, arrivals, labourReservations);
         if (result.quantity() == 0) return new Selection(new ProductionChainAllocation(basis, goals, arrivals, labourReservations, result), 0, 0, result.requestedCoverageComplete());
         var accepted = new ArrayList<>(goals); accepted.add(new Goal(item, result.quantity(), fresh ? Math.min(deadline, result.requestReady()) : deadline,
-                allowed, fresh, result.existingStock(), request.carry(), result.events()));
+                allowed, fresh, request.carry()));
         return new Selection(new ProductionChainAllocation(basis, accepted, arrivals, labourReservations, result), result.quantity(), result.existingStock(), result.requestedCoverageComplete());
     }
     /** Optimistic material closure proves absence only. Ignore deadlines,

@@ -35,7 +35,7 @@ final class BatchProductionPlanning {
             Map<String, List<SupplyPlanner.Arrival>> arrivals, Map<String, Long> reservations,
             Map<String, List<Carry>> carry, boolean required) {
         return run(new Query(basis, accepted, requests.stream().map(r -> new Goal(r.item(), r.maximum(), r.deadline(), r.allowed(), false,
-                -1, carry.getOrDefault(r.item(), List.of()))).toList(), requests.stream().map(Request::priority).toList(), arrivals, reservations, required));
+                carry.getOrDefault(r.item(), List.of()))).toList(), requests.stream().map(Request::priority).toList(), arrivals, reservations, required));
     }
     static JointResult run(Query query) {
         return ProductionPlanningContinuation.evaluate(query, () -> new ProductionPlanningContinuation.Calculation<JointResult>() {
@@ -126,7 +126,8 @@ final class BatchProductionPlanning {
         Map<String,List<Absence>> occupied = new TreeMap<>();
         FiniteProductionCapacity.Budget finite;
         final Map<String, Long> reservations;
-        Map<String,Long> rootCarry=new TreeMap<>();
+        Map<String,Long> rootCarry=new TreeMap<>(),rootCarryDates=new TreeMap<>();
+        Set<String> producing=new HashSet<>();
         long ownedExpense, work, operatingExpense, lastRootReady, lastRootExisting;
         State(Basis b, Map<String, List<SupplyPlanner.Arrival>> arrivals, Map<String, Long> reservations, Budget budget, int variant) {
             basis = b; this.budget = budget; this.variant = variant; this.reservations = reservations;
@@ -155,11 +156,11 @@ final class BatchProductionPlanning {
             s.eligibilityUsed.forEach((id, v) -> eligibilityUsed.put(id, new TreeMap<>(v))); heat = new TreeMap<>(s.heat);
             s.occupied.forEach((k,v)->occupied.put(k,new ArrayList<>(v)));
             finite = new FiniteProductionCapacity.Budget(s.finite); ownedExpense = s.ownedExpense; work = s.work; operatingExpense = s.operatingExpense;
-            lastRootReady = s.lastRootReady; lastRootExisting = s.lastRootExisting;rootCarry=new TreeMap<>(s.rootCarry);
+            lastRootReady = s.lastRootReady; lastRootExisting = s.lastRootExisting;rootCarry=new TreeMap<>(s.rootCarry);rootCarryDates=new TreeMap<>(s.rootCarryDates);producing=new HashSet<>(s.producing);
         }
         void copy(State s) { supply=s.supply; remaining=s.remaining; needs=s.needs; transfers=s.transfers; events=s.events; heatFlows=s.heatFlows;
             used=s.used;workerUsed=s.workerUsed;workerAt=s.workerAt;processWork=s.processWork;machineAt=s.machineAt;operating=s.operating;eligibilityUsed=s.eligibilityUsed;
-            heat=s.heat;occupied=s.occupied;finite=s.finite;ownedExpense=s.ownedExpense;work=s.work;operatingExpense=s.operatingExpense;lastRootReady=s.lastRootReady;lastRootExisting=s.lastRootExisting;rootCarry=s.rootCarry; }
+            heat=s.heat;occupied=s.occupied;finite=s.finite;ownedExpense=s.ownedExpense;work=s.work;operatingExpense=s.operatingExpense;lastRootReady=s.lastRootReady;lastRootExisting=s.lastRootExisting;rootCarry=s.rootCarry;rootCarryDates=s.rootCarryDates;producing=s.producing; }
         void add(Origin origin, String item, long n, long at, String event, String scope) {
             if (n == 0) return;
             if (supply.size() >= 32768) throw new Limit();
@@ -167,7 +168,7 @@ final class BatchProductionPlanning {
         }
         boolean root(Goal goal, long quantity) {
             // Previously produced surplus is eligible by exact event identity, never as fresh capacity.
-            Set<String> allowed = goal.allowed(); rootCarry=new TreeMap<>();goal.carry().forEach(c->rootCarry.put(c.event(),c.quantity()));
+            Set<String> allowed = goal.allowed(); rootCarry=new TreeMap<>();rootCarryDates=new TreeMap<>();goal.carry().forEach(c->{rootCarry.put(c.event(),c.quantity());rootCarryDates.put(c.event(),c.releasedBy());});
             if (variant % 2 == 1) for (var p : basis.processes()) if (allowed.contains(p.id()) && p.product().equals(goal.item()) && p.inputs().containsKey(goal.item())) {
                 while (available(goal.item(), goal.deadline()) < quantity) {
                     var trial = new State(this);
@@ -177,7 +178,7 @@ final class BatchProductionPlanning {
             }
             var draws = supply(goal.item(), quantity, goal.deadline(), Set.of(), allowed, null, false, goal.fresh());
             if (draws == null) return false;
-            rootCarry.clear();lastRootReady = date(draws); lastRootExisting = draws.stream().filter(d -> supply.get(d.source()).origin() == Origin.STOCK).mapToLong(Draw::quantity).sum();
+            rootCarry.clear();rootCarryDates.clear();lastRootReady = date(draws); lastRootExisting = draws.stream().filter(d -> supply.get(d.source()).origin() == Origin.STOCK).mapToLong(Draw::quantity).sum();
             require(Use.CONSUMER,goal.item(),draws,lastRootReady,null,null); return true;
         }
         long available(String item, long deadline) {
@@ -194,7 +195,7 @@ final class BatchProductionPlanning {
                 if(s.scope().isPresent()&&(!s.scope().equals(Optional.ofNullable(scope))||(s.origin()==Origin.LOCAL_FUEL)!=fuel))continue;
                 long carryLimit=Long.MAX_VALUE;
                 if(allowed!=null&&s.origin()==Origin.PRODUCTION&&!allowed.contains(events.stream().filter(e->e.id().equals(s.event().orElseThrow())).findFirst().orElseThrow().process())) {
-                    carryLimit=rootCarry.getOrDefault(s.event().orElseThrow(),0L);if(carryLimit==0)continue;
+                    carryLimit=rootCarry.getOrDefault(s.event().orElseThrow(),0L);if(carryLimit==0||s.availableAt()>rootCarryDates.getOrDefault(s.event().orElseThrow(),-1L))continue;
                 }
                 if(fresh&&s.origin()!=Origin.PRODUCTION)continue;
                 long n=Math.min(carryLimit,Math.min(wanted,remaining.get(i)));if(carryLimit!=Long.MAX_VALUE)rootCarry.put(s.event().orElseThrow(),carryLimit-n);remaining.set(i,remaining.get(i)-n);result.add(new Draw(i,n));wanted-=n;if(wanted==0)break;
@@ -229,13 +230,20 @@ final class BatchProductionPlanning {
                 if(use!=Use.CONSUMER&&s.origin()!=Origin.PRODUCTION&&s.origin()!=Origin.PURCHASE)ownedExpense=Math.addExact(ownedExpense,Math.multiplyExact(d.quantity(),basis.prices().getOrDefault(item,0L)));}
         }
         boolean produce(SupplyPlanner.Process p,long batches,long deadline,Set<String> ancestors) {
+            if(!producing.add(p.id()))return false;
+            try{return produceBatch(p,batches,deadline,ancestors);}finally{producing.remove(p.id());}
+        }
+        boolean produceBatch(SupplyPlanner.Process p,long batches,long deadline,Set<String> ancestors) {
             budget.step();if(events.size()>=MAX_EVENTS)throw new Limit();
             long prior=used.getOrDefault(p.id(),0L),total=prior+batches;
             if(total>p.recipesAvailableBy(deadline)||!finite.permits(p,prior,batches))return false;
             if(events.stream().filter(e->e.product().equals(p.product())).mapToLong(Event::output).sum()+batches*p.outputPerBatch()>basis.serviceCaps().getOrDefault(p.product(),Long.MAX_VALUE))return false;
             if(extendGroup(p,batches,deadline,ancestors))return true;
             var local=basis.local().get(p.id());String scope=local==null?null:local.scope(),heatKey=scope==null?p.id():scope;
-            long duration=Math.addExact(p.firstOutputDelayTicks(),Math.multiplyExact(Math.ceilDiv(batches,p.recipesPerOperation())-1,p.operationTicks()));
+            // Owner-dated waves already include biological/travel waiting. Charge active
+            // processing once and retain the owner's cumulative release as a floor.
+            long duration=p.releases().isEmpty()?Math.addExact(p.firstOutputDelayTicks(),Math.multiplyExact(Math.ceilDiv(batches,p.recipesPerOperation())-1,p.operationTicks())):
+                    Math.multiplyExact(Math.ceilDiv(batches,p.recipesPerOperation()),p.operationTicks());
             long latest=deadline==Long.MAX_VALUE?Long.MAX_VALUE:deadline-duration;if(latest<0)return false;
             long start=0;
             if(local!=null)for(var before:local.predecessors()){
@@ -344,15 +352,15 @@ final class BatchProductionPlanning {
         }
         long cost(){return ownedExpense+operatingExpense+work*basis.costing().map(Costing::labourValuePerTick).orElse(0L);}
         ProductionPlanningResult result(Goal first,Map<String,Long> quantities,boolean covered,String invocation,boolean limited,int workUnits){
-            var produced=new TreeMap<String,Long>();var planned=new TreeMap<String,PlannedProcess>();var releases=new ArrayList<Release>();var counts=new TreeMap<String,Integer>();var carry=new TreeMap<String,List<Carry>>();
+            var produced=new TreeMap<String,Long>();var planned=new TreeMap<String,PlannedProcess>();var releases=new ArrayList<Release>();var carry=new TreeMap<String,List<Carry>>();
             for(var e:events){var ins=new TreeMap<String,Long>();var fs=new TreeMap<String,Long>();for(var n:needs)if(n.event().equals(Optional.of(e.id()))) (n.use()==Use.FUEL?fs:ins).merge(n.item(),n.quantity(),Math::addExact);
-                releases.add(new Release(e.process(),e.batches(),e.startsAt(),e.releasedAt(),ins,fs));produced.merge(e.product(),e.output(),Math::addExact);counts.merge(e.process(),1,Integer::sum);
+                releases.add(new Release(e.process(),e.batches(),e.startsAt(),e.releasedAt(),ins,fs));produced.merge(e.product(),e.output(),Math::addExact);
                 var old=planned.get(e.process());if(old!=null){old.inputs().forEach((k,v)->ins.merge(k,v,Math::addExact));old.fuels().forEach((k,v)->fs.merge(k,v,Math::addExact));}
                 planned.put(e.process(),new PlannedProcess(e.process(),e.product(),e.batches()+(old==null?0:old.batches()),ins,fs));
             }
             for(int i=0;i<supply.size();i++)if(remaining.get(i)>0&&supply.get(i).origin()==Origin.PRODUCTION){var s=supply.get(i);var e=events.stream().filter(v->Optional.of(v.id()).equals(s.event())).findFirst().orElseThrow();carry.computeIfAbsent(s.item(),k->new ArrayList<>()).add(new Carry(e.id(),e.process(),remaining.get(i),e.releasedAt()));}
             var witness=new ProductionMaterialWitness(invocation,events,supply,needs,transfers,heatFlows);var balance=witness.balance();
-            return new ProductionPlanningResult(quantities.getOrDefault(first.item(),0L),lastRootExisting,lastRootReady,produced,List.copyOf(planned.values()),covered,carry,counts,cost(),releases,
+            return new ProductionPlanningResult(quantities.getOrDefault(first.item(),0L),lastRootExisting,lastRootReady,produced,List.copyOf(planned.values()),covered,carry,cost(),releases,
                 Optional.of(new Footprint(balance.stockDraw(),balance.localDraw(),balance.unallocatedSharedSupply(),workerUsed,processWork)),
                 basis.costing().map(c->new Expenditure(ownedExpense,work*c.labourValuePerTick(),operatingExpense,work)),Optional.of(witness),limited?ProductionSearchStatus.WORK_LIMIT:covered?ProductionSearchStatus.REQUEST_SATISFIED:ProductionSearchStatus.CHECKED_OPTIONS,workUnits);
         }

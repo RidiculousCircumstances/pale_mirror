@@ -123,14 +123,23 @@ final class BatchPortfolioPlanning implements ProductionPlanningContinuation.Cal
             long count=Math.min(request.maximum(),Math.max(0,target.quantity()-a.earlyCredits().getOrDefault(request.item(),0L)-p.fixedConsumer.getOrDefault(request.item(),0L)));
             if(count>0)early.add(new Request(request.item(),count,Math.min(request.deadline(),target.withinTicks()),request.allowed(),request.priority()));}
         var hard=new ArrayList<>(p.accepted);var timely=new TreeMap<>(p.fixedConsumer);var first=new TreeMap<String,Long>();
+        BatchProductionPlanning.JointResult prefix=null;
         if(!early.isEmpty()){
-            var prefix=BatchProductionPlanning.calculate(new BatchProductionPlanning.Query(physical,hard,goals(early),early.stream().map(Request::priority).toList(),p.arrivals,p.reservations,false,p.productionMinima),BatchProductionPlanning.WORK_LIMIT);
+            prefix=BatchProductionPlanning.calculate(new BatchProductionPlanning.Query(physical,hard,goals(early),early.stream().map(Request::priority).toList(),p.arrivals,p.reservations,false,p.productionMinima),BatchProductionPlanning.WORK_LIMIT);
             first.putAll(prefix.quantities());
             for(var r:early){long n=first.getOrDefault(r.item(),0L);if(n>0){hard.add(new Goal(r.item(),n,r.deadline(),r.allowed(),false));timely.merge(r.item(),n,Math::addExact);}}
         }
         var remaining=requests.stream().map(r->new Request(r.item(),r.maximum()-first.getOrDefault(r.item(),0L),r.deadline(),r.allowed(),r.priority())).toList();
-        var planned=BatchProductionPlanning.calculate(new BatchProductionPlanning.Query(physical,hard,goals(remaining),remaining.stream().map(Request::priority).toList(),p.arrivals,p.reservations,false,p.productionMinima),BatchProductionPlanning.WORK_LIMIT);
-        var quantities=new TreeMap<>(planned.quantities());first.forEach((item,n)->quantities.merge(item,n,Math::addExact));
+        BatchProductionPlanning.JointResult planned;var quantities=new TreeMap<String,Long>();
+        try {
+            planned=BatchProductionPlanning.calculate(new BatchProductionPlanning.Query(physical,hard,goals(remaining),remaining.stream().map(Request::priority).toList(),p.arrivals,p.reservations,false,p.productionMinima),BatchProductionPlanning.WORK_LIMIT);
+            quantities.putAll(planned.quantities());first.forEach((item,n)->quantities.merge(item,n,Math::addExact));
+        } catch(ProductionPlanningIncomplete incomplete) {
+            // Rebuilding hypothetical hard goals may miss a schedule already found.
+            // The checked prefix owns its complete witness and conditional purchases.
+            if(prefix==null)throw incomplete;
+            planned=prefix;quantities.putAll(first);
+        }
         boolean full=p.requests.stream().allMatch(r->quantities.getOrDefault(r.item(),0L)>=r.maximum());
         var selected=p.selection(planned.outcome().withCoverage(full),quantities,planned.query(),trial.purchases()).withNearTerm(timely);
         return value(a,assign(a,selected));
