@@ -25,12 +25,6 @@ configurations {
 }
 
 dependencies {
-    compileOnly 'net.java.dev.jna:jna-platform:5.14.0'
-    testImplementation platform('org.junit:junit-bom:5.11.4')
-    testImplementation 'org.junit.jupiter:junit-jupiter'
-    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
-    testImplementation 'net.java.dev.jna:jna-platform:5.14.0'
-    testImplementation 'cpw.mods:securejarhandler:3.0.8'
     runtimeBundle enforcedPlatform('org.apache.pekko:pekko-bom_2.13:2.0.0')
     runtimeBundle 'org.apache.pekko:pekko-persistence-r2dbc_2.13:2.0.0-M1'
     runtimeBundle 'org.postgresql:r2dbc-postgresql:1.1.1.RELEASE'
@@ -38,7 +32,6 @@ dependencies {
     runtimeBundle 'org.drools:drools-tms:10.2.0'
     runtimeBundle 'org.jgrapht:jgrapht-core:1.5.3'
     runtimeBundle 'org.pcollections:pcollections:5.0.0'
-    runtimeBundle 'com.google.ortools:ortools-java:9.15.6755'
     // Keep the private bundle's transitive resolution aligned with the exact
     // shared artifacts installed by the NeoForge composition.
     // The shared Pekko closure is listed explicitly. Local owners do not enable
@@ -47,7 +40,6 @@ dependencies {
 }
 
 tasks.named('shadowJar') {
-    // Our upstream Loader adaptation must precede the dependency's original.
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     configurations = [project.configurations.runtimeBundle]
     archiveClassifier = 'isolated'
@@ -67,9 +59,6 @@ tasks.named('shadowJar') {
     relocate 'org.antlr', 'io.farfrontier.palemirror.internal.thirdparty.antlr'
     relocate 'com.google.common', 'io.farfrontier.palemirror.internal.thirdparty.guava'
     relocate 'com.google.thirdparty', 'io.farfrontier.palemirror.internal.thirdparty.guava_support'
-    // OR-Tools JNI exchanges serialized byte arrays. Its Java protobuf runtime
-    // is private; solver/JNI class names and platform native resources stay intact.
-    relocate 'com.google.protobuf', 'io.farfrontier.palemirror.internal.thirdparty.protobuf'
     // Minecraft's client supplies Codec independently of the dedicated server.
     relocate 'org.apache.commons.codec', 'io.farfrontier.palemirror.internal.thirdparty.commons_codec'
     mergeServiceFiles()
@@ -90,13 +79,6 @@ repositories { maven { url = uri('https://maven.neoforged.net/releases') } }
 // The adapted upstream loader retains its Java 8 ABI, including verification
 // under Gradle's older JVM. Game/domain classes still target Java 21.
 tasks.named('compileJava', JavaCompile) { options.release = 8 }
-tasks.named('test') {
-    dependsOn tasks.named('shadowJar')
-    useJUnitPlatform()
-    // NeoForge grants this access to SecureJarHandler at launch as well.
-    jvmArgs '--add-opens=java.base/java.lang.invoke=ALL-UNNAMED'
-    systemProperty 'packagedRuntime', tasks.named('shadowJar').flatMap { it.archiveFile }.get().asFile.absolutePath
-}
 
 artifacts {
     isolatedRuntime(tasks.named('shadowJar'))
@@ -135,6 +117,13 @@ tasks.register('verifyIsolatedRuntime') {
             jar.entries().each { entry ->
                 if (entry.name.endsWith('.class') && forbidden.any { entry.name.startsWith(it) }) {
                     throw new GradleException("Owner runtime leaks a shared/conflicting package: ${entry.name}")
+                }
+            }
+            jar.entries().each { entry ->
+                if (entry.name.startsWith('com/google/ortools/') || entry.name.startsWith('ortools-')
+                        || entry.name.contains('jniortools') || entry.name.startsWith('com/google/protobuf/')
+                        || entry.name.startsWith('io/farfrontier/palemirror/internal/thirdparty/protobuf/')) {
+                    throw new GradleException("Retired economic solver payload remains: ${entry.name}")
                 }
             }
             if (jar.getEntry('org/apache/pekko/actor/typed/ActorSystem.class') != null) {

@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <configuration version="2.0" label="Pale Mirror economic preparations" description="Targeted retained economic continuations; no movement, owner polling, allocation or stack sampling" provider="Pale Mirror">
   <event name="pale_mirror.EconomicPreparationPoint"><setting name="enabled">true</setting><setting name="stackTrace">false</setting></event>
-  <event name="io.farfrontier.palemirror.ProductionPlanSolve"><setting name="enabled">true</setting><setting name="threshold">0 ms</setting><setting name="stackTrace">false</setting></event>
   <event name="jdk.DataLoss"><setting name="enabled">true</setting></event>
 </configuration>

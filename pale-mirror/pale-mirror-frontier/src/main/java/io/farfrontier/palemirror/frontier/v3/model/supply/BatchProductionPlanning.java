@@ -88,7 +88,7 @@ final class BatchProductionPlanning {
                     } catch (Limit stop) { limited = true; }
                     state = chosen; quantities.put(goal.item(), low);
                     if(limited)break;
-                    
+
                 }
                 if (!hard) continue;
                 if (best == null || compare(quantities, bestQuantities, q) > 0
@@ -160,7 +160,9 @@ final class BatchProductionPlanning {
         }
         void copy(State s) { supply=s.supply; remaining=s.remaining; needs=s.needs; transfers=s.transfers; events=s.events; heatFlows=s.heatFlows;
             used=s.used;workerUsed=s.workerUsed;workerAt=s.workerAt;processWork=s.processWork;machineAt=s.machineAt;operating=s.operating;eligibilityUsed=s.eligibilityUsed;
-            heat=s.heat;occupied=s.occupied;finite=s.finite;ownedExpense=s.ownedExpense;work=s.work;operatingExpense=s.operatingExpense;lastRootReady=s.lastRootReady;lastRootExisting=s.lastRootExisting;rootCarry=s.rootCarry;rootCarryDates=s.rootCarryDates;producing=s.producing; }
+            heat=s.heat;occupied=s.occupied;finite=s.finite;ownedExpense=s.ownedExpense;work=s.work;operatingExpense=s.operatingExpense;
+                lastRootReady=s.lastRootReady;lastRootExisting=s.lastRootExisting;rootCarry=s.rootCarry;rootCarryDates=s.rootCarryDates;
+                producing=s.producing; }
         void add(Origin origin, String item, long n, long at, String event, String scope) {
             if (n == 0) return;
             if (supply.size() >= 32768) throw new Limit();
@@ -198,7 +200,8 @@ final class BatchProductionPlanning {
                     carryLimit=rootCarry.getOrDefault(s.event().orElseThrow(),0L);if(carryLimit==0||s.availableAt()>rootCarryDates.getOrDefault(s.event().orElseThrow(),-1L))continue;
                 }
                 if(fresh&&s.origin()!=Origin.PRODUCTION)continue;
-                long n=Math.min(carryLimit,Math.min(wanted,remaining.get(i)));if(carryLimit!=Long.MAX_VALUE)rootCarry.put(s.event().orElseThrow(),carryLimit-n);remaining.set(i,remaining.get(i)-n);result.add(new Draw(i,n));wanted-=n;if(wanted==0)break;
+                long n=Math.min(carryLimit,Math.min(wanted,remaining.get(i)));if(carryLimit!=Long.MAX_VALUE)rootCarry.put(s.event().orElseThrow(),
+                    carryLimit-n);remaining.set(i,remaining.get(i)-n);result.add(new Draw(i,n));wanted-=n;if(wanted==0)break;
             }
             return result;
         }
@@ -358,11 +361,15 @@ final class BatchProductionPlanning {
                 var old=planned.get(e.process());if(old!=null){old.inputs().forEach((k,v)->ins.merge(k,v,Math::addExact));old.fuels().forEach((k,v)->fs.merge(k,v,Math::addExact));}
                 planned.put(e.process(),new PlannedProcess(e.process(),e.product(),e.batches()+(old==null?0:old.batches()),ins,fs));
             }
-            for(int i=0;i<supply.size();i++)if(remaining.get(i)>0&&supply.get(i).origin()==Origin.PRODUCTION){var s=supply.get(i);var e=events.stream().filter(v->Optional.of(v.id()).equals(s.event())).findFirst().orElseThrow();carry.computeIfAbsent(s.item(),k->new ArrayList<>()).add(new Carry(e.id(),e.process(),remaining.get(i),e.releasedAt()));}
+            for(int i=0;i<supply.size();i++)if(remaining.get(i)>0&&supply.get(i).origin()==Origin.PRODUCTION){var s=supply.get(i);var e=events.stream().filter(v->Optional.of(v.id()).equals(s.event())).findFirst().orElseThrow();
+                carry.computeIfAbsent(s.item(),k->new ArrayList<>()).add(new Carry(e.id(),e.process(),remaining.get(i),e.releasedAt()));
+                }
             var witness=new ProductionMaterialWitness(invocation,events,supply,needs,transfers,heatFlows);var balance=witness.balance();
             return new ProductionPlanningResult(quantities.getOrDefault(first.item(),0L),lastRootExisting,lastRootReady,produced,List.copyOf(planned.values()),covered,carry,cost(),releases,
                 Optional.of(new Footprint(balance.stockDraw(),balance.localDraw(),balance.unallocatedSharedSupply(),workerUsed,processWork)),
-                basis.costing().map(c->new Expenditure(ownedExpense,work*c.labourValuePerTick(),operatingExpense,work)),Optional.of(witness),limited?ProductionSearchStatus.WORK_LIMIT:covered?ProductionSearchStatus.REQUEST_SATISFIED:ProductionSearchStatus.CHECKED_OPTIONS,workUnits);
+                basis.costing().map(c->new Expenditure(ownedExpense,work*c.labourValuePerTick(),operatingExpense,work)),Optional.of(witness),
+                    limited?ProductionSearchStatus.WORK_LIMIT:covered?ProductionSearchStatus.REQUEST_SATISFIED:ProductionSearchStatus.CHECKED_OPTIONS,
+                    workUnits);
         }
     }
 }

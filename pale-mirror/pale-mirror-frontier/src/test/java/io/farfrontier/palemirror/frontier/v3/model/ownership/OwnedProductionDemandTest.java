@@ -2084,7 +2084,7 @@ class OwnedProductionDemandTest {
                 List.of(oven), List.of(worker), Map.of(FoodCatalog.BREAD, 20L), List.of(), 1, new SupplyPlanningWindow(24000));
         var scope = new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningContinuation();
         var execution = scope.advance(() -> OwnedProductionDemand.projectExecution(current, proposal, Map.of(), OwnedProductionDemand.TimedSupply.EMPTY)).orElseThrow();
-        assertEquals(0, scope.progress().uniqueQueries(), "admission cannot run a CP-SAT search on the native thread");
+        assertEquals(0, scope.progress().uniqueQueries(), "admission cannot run a economic search on the native thread");
         assertTrue(execution.unbackedProcesses().isEmpty(), "satisfied demand is not unsupported remaining work");
         assertTrue(execution.demand().requests().isEmpty());
         assertEquals(0L, execution.demand().rawShortfalls().getOrDefault("minecraft:wheat", 0L));

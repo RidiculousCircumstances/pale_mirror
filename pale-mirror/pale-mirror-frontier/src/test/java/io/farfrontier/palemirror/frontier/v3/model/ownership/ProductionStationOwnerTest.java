@@ -154,7 +154,7 @@ class ProductionStationOwnerTest {
                 List.of(state), List.of(worker), Map.of(FoodCatalog.BREAD, 2L), List.of(), tick + 2, new SupplyPlanningWindow(24000));
         var scope = new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningContinuation();
         var execution = scope.advance(() -> OwnedProductionDemand.projectExecution(current, proposal, Map.of(), OwnedProductionDemand.TimedSupply.EMPTY)).orElseThrow();
-        assertEquals(0, scope.progress().uniqueQueries(), "completion must not require another CP-SAT calculation");
+        assertEquals(0, scope.progress().uniqueQueries(), "completion must not require another economic calculation");
         assertTrue(execution.demand().workplaces().stream().allMatch(value -> value.releases().isEmpty()),
                 "old dates cannot become new delivery promises after reconciliation");
         var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME),

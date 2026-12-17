@@ -24,7 +24,7 @@ python3 tools/performance/capture-simulation-delay.py \
 Capture is bounded to 10–120 seconds / 128 MiB. Optional `--settings /absolute/profile.jfc` selects an observational sampling configuration; its exact hash is retained. Use the same configuration for paired traced comparisons. Preserve provenance and raw JFR.
 
 For an economic handoff, use `--settings tools/performance/economic-preparation.jfc`.
-It records retained forecast lifecycle and existing CP-SAT solve phases, excluding
+It records retained forecast lifecycle and finite batch-trial continuation phases, excluding
 movement, owner polling and stack sampling. Join graph preparation facts to events
 by `traceProcess` + `traceTaskId` (`id` in JFR). These are diagnostic identities,
 not permission to apply a result. `PREFIX_OBSERVED` means the owner consumed a

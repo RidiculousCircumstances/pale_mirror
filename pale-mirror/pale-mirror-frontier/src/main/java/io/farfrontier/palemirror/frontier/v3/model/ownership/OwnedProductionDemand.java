@@ -399,7 +399,8 @@ public final class OwnedProductionDemand {
             return new Result(requests, rawShortfalls, blocked, toolDeficits, conditional, valuation, chain, targets, capacityRestoration,
                     consumptions, sourcingSelections, independentFoodSupply, sourceCapacity, List.of(cycle.sale()), foodOutlook,
                     workplaces, pendingAssessments, equipmentNeeds, Optional.of(new Definition(old.sources(), old.sourceExpenses(), old.processes(), old.costs(), old.window(),
-                            old.commitments(), old.transport(), Optional.of(cycle), old.sourceRequests(), old.completions(), old.observedProduction(), old.stage(), old.labourCalendar(), old.materialProgramme())), coverage, portfolio, quoteNeeds);
+                            old.commitments(), old.transport(), Optional.of(cycle), old.sourceRequests(), old.completions(), old.observedProduction(),
+                                 old.stage(), old.labourCalendar(), old.materialProgramme())), coverage, portfolio, quoteNeeds);
         }
         public Result consumptions(List<ResourceConsumptionCommitment> values) {
             return new Result(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets, capacityRestoration, values, sourcingSelections, independentFoodSupply, sourceCapacity, exportOrders, foodOutlook,
@@ -1908,7 +1909,9 @@ public final class OwnedProductionDemand {
         var planner = scoped.planner().withArrivals(timed.arrivals());
         var capacity = new TreeMap<String, Long>();
         for (var food : input.rules().residentLife().foods().foods().keySet()) {
-            optionalAssessment("INDEPENDENT_FOOD:" + food, () -> planner.allocate(food, Math.max(1, Math.max(input.consumableTargets().getOrDefault(food, 0L), food.equals(FoodCatalog.BREAD) ? HouseholdFoodDemand.breadConsumption(input.rules(), input.workers(), input.tick()).over(input.window().ticks()) : 0)), input.window().ticks(), scoped.recipes().keySet()))
+            optionalAssessment("INDEPENDENT_FOOD:" + food, () -> planner.allocate(food, Math.max(1, Math.max(input.consumableTargets().getOrDefault(food,
+                 0L), food.equals(FoodCatalog.BREAD) ? HouseholdFoodDemand.breadConsumption(input.rules(), input.workers(), input.tick()).over(input.window().ticks()) : 0)),
+                 input.window().ticks(), scoped.recipes().keySet()))
                     .ifPresent(selection -> {
                         capacity.put(food, selection.quantity());
 

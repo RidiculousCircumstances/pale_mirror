@@ -190,7 +190,8 @@ public final class ProductionChainAllocation {
     public ProductionChainAllocation excludingLabour(Map<String, List<Absence>> absences) {
         if (absences.isEmpty()) return this;
         var copy = new TreeMap<String, List<Absence>>(); absences.forEach((worker, dates) -> copy.put(worker, List.copyOf(dates)));
-        return new ProductionChainAllocation(new Basis(basis.processes(), basis.stock(), basis.used(), basis.labour(), basis.heat(), basis.prices(), basis.local(), copy,basis.costing(), basis.purchases(), basis.serviceCaps(), basis.labourCalendar()),
+        return new ProductionChainAllocation(new Basis(basis.processes(), basis.stock(), basis.used(), basis.labour(), basis.heat(), basis.prices(),
+             basis.local(), copy,basis.costing(), basis.purchases(), basis.serviceCaps(), basis.labourCalendar()),
                 goals, arrivals, labourReservations, outcome);
     }
     public ProductionChainAllocation withArrivals(Map<String, List<SupplyPlanner.Arrival>> deliveries) {

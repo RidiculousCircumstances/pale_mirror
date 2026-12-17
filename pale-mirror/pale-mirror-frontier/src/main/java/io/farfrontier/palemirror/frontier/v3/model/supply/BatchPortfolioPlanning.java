@@ -125,14 +125,16 @@ final class BatchPortfolioPlanning implements ProductionPlanningContinuation.Cal
         var hard=new ArrayList<>(p.accepted);var timely=new TreeMap<>(p.fixedConsumer);var first=new TreeMap<String,Long>();
         BatchProductionPlanning.JointResult prefix=null;
         if(!early.isEmpty()){
-            prefix=BatchProductionPlanning.calculate(new BatchProductionPlanning.Query(physical,hard,goals(early),early.stream().map(Request::priority).toList(),p.arrivals,p.reservations,false,p.productionMinima),BatchProductionPlanning.WORK_LIMIT);
+            prefix=BatchProductionPlanning.calculate(new BatchProductionPlanning.Query(physical,hard,goals(early),early.stream().map(Request::priority).toList(),
+                p.arrivals,p.reservations,false,p.productionMinima),BatchProductionPlanning.WORK_LIMIT);
             first.putAll(prefix.quantities());
             for(var r:early){long n=first.getOrDefault(r.item(),0L);if(n>0){hard.add(new Goal(r.item(),n,r.deadline(),r.allowed(),false));timely.merge(r.item(),n,Math::addExact);}}
         }
         var remaining=requests.stream().map(r->new Request(r.item(),r.maximum()-first.getOrDefault(r.item(),0L),r.deadline(),r.allowed(),r.priority())).toList();
         BatchProductionPlanning.JointResult planned;var quantities=new TreeMap<String,Long>();
         try {
-            planned=BatchProductionPlanning.calculate(new BatchProductionPlanning.Query(physical,hard,goals(remaining),remaining.stream().map(Request::priority).toList(),p.arrivals,p.reservations,false,p.productionMinima),BatchProductionPlanning.WORK_LIMIT);
+            planned=BatchProductionPlanning.calculate(new BatchProductionPlanning.Query(physical,hard,goals(remaining),remaining.stream().map(Request::priority).toList(),
+                p.arrivals,p.reservations,false,p.productionMinima),BatchProductionPlanning.WORK_LIMIT);
             quantities.putAll(planned.quantities());first.forEach((item,n)->quantities.merge(item,n,Math::addExact));
         } catch(ProductionPlanningIncomplete incomplete) {
             // Rebuilding hypothetical hard goals may miss a schedule already found.
@@ -175,7 +177,8 @@ final class BatchPortfolioPlanning implements ProductionPlanningContinuation.Cal
         for(var s:witness.orElseThrow().supplies())(s.origin()==ProductionMaterialWitness.Origin.PRODUCTION?produced:s.origin()==ProductionMaterialWitness.Origin.PURCHASE?purchased:owned).merge(s.item(),s.capturedQuantity(),Math::addExact);
         for(var n:witness.orElseThrow().requirements())(n.use()==ProductionMaterialWitness.Use.CONSUMER?consumer:used).merge(n.item(),n.quantity(),Math::addExact);
         var items=new TreeSet<String>();items.addAll(owned.keySet());items.addAll(purchased.keySet());items.addAll(produced.keySet());var result=new TreeMap<String,ProductionPortfolioChoice.MaterialBalance>();
-        for(var item:items){long o=owned.getOrDefault(item,0L),b=purchased.getOrDefault(item,0L),p=produced.getOrDefault(item,0L),u=used.getOrDefault(item,0L),c=consumer.getOrDefault(item,0L);result.put(item,new ProductionPortfolioChoice.MaterialBalance(o,b,p,u,c,o+b+p-u-c));}
+        for(var item:items){long o=owned.getOrDefault(item,0L),b=purchased.getOrDefault(item,0L),p=produced.getOrDefault(item,0L),u=used.getOrDefault(item,
+            0L),c=consumer.getOrDefault(item,0L);result.put(item,new ProductionPortfolioChoice.MaterialBalance(o,b,p,u,c,o+b+p-u-c));}
         return result;
     }
 }
