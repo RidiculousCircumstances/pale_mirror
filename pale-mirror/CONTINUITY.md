@@ -2,6 +2,14 @@
 
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
+## Active task: Sunreach autonomous wood fuel (2026-12-17)
+
+User asks end-to-end tree/worker/tool→wood→warehouse→legalfuelconversion/supply→burn→bread andrepeat afterdepletion, fix/deliver confirmedbugs; noresources/manualworkers/balance/recipes/JVM/tradepolicychanges/no push. Currentclean7944, serverSTOPPED saved245087 afterOOM; no restartyet. Report docs/analysis/sunreach-fuel-20261217/README.md, raw /home/rd/proj/pale-mirror-work/sunreach-fuel-20261217. Incidentbefore logs/crash/textgraph/cleanmarkerscopied before rotation. PMserverops/release skills apply; nofullgraphdueOOM.
+
+Mapped lastdaySunreach20logoutput/19directlogFuel→19bread/no competingloguse; woodscarcity upstream, notprovenbug. Trees34remaining/10admitted,2serviceableaxes398wear. Existing12-15carried1logTO_STORE/12-11TO_TREE; segmentclocks246375/247290 notfinalarrivals. Forestrequests9+12/conditionalreleases249034,270227; substituteworker allowed bycanExecute. Directlogs/planks300heat, log→4planks40work; no mandatoryconversion. Needactualdeposit→economicwake/admission/supply, subsequentindependentwooddepletionrefill. Solreadonlyreview suppliedscope/boundcautions; rolelauncher unavailable, existingadviserreused. CodebaseMemory7944fresh7non-Javapartials, Serenacorrectroot/manualread.
+
+BEFORELAUNCH fixedend276000 OR35minREADYwall, noautoextension; early2correlatedcycles/blocker/heapremaining<128MiB30s/hostavail<2GiB/disk<64GiB/runtimefailure/TPS<8for120s. Onlylightnativeactor/trade/performance+existingobserver+single12ActivityTrace32MiB35min; noHOT/clock/player/actions. ExpectedfullremainingWORK/FREE/nextWORK, notpromisephysicalETA. Latestsubstantiveupdate12:02UTC: fuelpathmapped,no confirmedbug; boundeddiscriminatorprepared, nextcheckpoint+start. Nearestfreshbaseline~2minafterlaunch; runmax35min+stop/report, earlierconcreteblocker. Allownprocessescurrentlynone.
+
 ## Current result/runtime: food bottleneck inspection, crash STOPPED (2026-12-17 11:44 UTC)
 
 Read-only user assignment: locate current food bottleneck; no game changes. Report docs/analysis/food-bottleneck-20261217/README.md, raw /home/rd/proj/pale-mirror-work/food-bottleneck-20261217. Current7944 snapshot244817: hungry dashboard199–229/median213.5 across214last-day samples; wheat harvest1810/input1356, breadoutput452/MEALdebit476. Stocks wheat1171→1635 in nearest daily cuts. Sunreach212wheat/185unclaimed, bakeryINPUT27, all3noSupply/noOperation/noFuel,1nonwarehouse log, no planks/coal; lastbread235821. Primary observed constraint conversion/supply, concrete Sunreachfuel shortage; upstream cause unknown, not alltowns sharefuelcase. Stonefield no grain/bread/MEAL across3days.

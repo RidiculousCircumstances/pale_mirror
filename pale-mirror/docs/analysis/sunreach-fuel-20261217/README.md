@@ -1,0 +1,15 @@
+# Автономное древесное топливо Sunreach
+
+Работа начата на7944dc0f2, существующий мир/БД, сохранение245087 после диагностического OOM. Исходный отчёт: ../food-bottleneck-20261217/README.md. Новых исходных изменений пока нет.
+
+Сохранены crash/log/heap-before/текстовый граф и clean checkpoint markers в `/home/rd/proj/pale-mirror-work/sunreach-fuel-20261217/incident-before/`. Полный graph export не повторять: первый OOM был в Gson/StringWriter при заполненном6ГиБ heap; владелец исходного удержания неизвестен.
+
+Срез244902: пшеница212, INPUT основной печи27; все3пекарни без supply/operation/fuel. Из20 добытых за последние сутки брёвен19 сожжены в пекарнях,19хлеба произведено; иных расходов брёвен/переработки в доски в этом окне нет. Новый1log243745 несёт12-15 на склад. Два serviceableironaxe с398usablewear,10admittedtrees/34remaininglogs.12-11 идёт к дереву;12-15 возвращается. Body segment clocks246375/247290 не обещают окончательный arrival/deposit. Историческая нехватка топлива подтверждена; дефект пока не установлен.
+
+Код допускает directlogs300burnticks и planks300, oaklog→4planks/40work, coal1600; натуральные породы явно расширяют log/plank alternatives. Планировщик включает достижимые manufacturedfuels. Обязательной переработки в доски/уголь нет. Выбор дерева/топора/работника и исходной квоты — forestry owner + bounded owner preparation; grant/tool loan/exacttree remain fenced. Извлечение/перенос/PLACE — resource custody owner, после persistence; bakery orders, supply и burn — production station, common economic admission and reservations retained. Наличие source request не доказывает физический output.
+
+Неопределённость до запуска: приводит ли физический deposit→stock publication к экономическому допуску и обычной доставке топлива/выпечке; затем может ли новый wood output обеспечить отдельное пополнение после depletion предыдущей поставки. Предполагаемые travel/capacity pauses отличать от утраченного wake. Никаких ресурсов/назначений/изменений баланса, рецептов, торговли, JVM, HOT или clocks.
+
+**Конечный предел выбран до запуска: tick276000 либо35minwall от READY.** Это остаток текущегоWORK,FREE и полный следующийWORK; поздняя условная оценка forestryrelease270227 оставляет5773ticks, но не гарантирует физическую доставку. Без автоматического продления. Досрочный стоп после двух коррелированных циклов снабжения/расхода/хлеба либо конкретного существенного препятствия. Memory stop: heapremaining<128MiB не менее30с, hostavailable<2GiB, diskfree<64GiB, runtimefailure либоTPS<8 в течение120с с hostcapture. Не просто две выпечки на старом жаре: необходим новый source/transfer/fuel receipt после depletion.
+
+Метод: обычный COLD на текущем мире, single Sunreach ActivityTrace32MiB/35min, лёгкие performance/trade/24actor diagnostics и существующий post-persist SQLite observatory. Без полного экономического графа. Остановка native по регламенту, фактические состояния/handles фиксируются в continuity. Read-only adviser подтвердил полезность discriminator и указал ограничения segment clock/forecast release; границы уточнены до первого запуска.
