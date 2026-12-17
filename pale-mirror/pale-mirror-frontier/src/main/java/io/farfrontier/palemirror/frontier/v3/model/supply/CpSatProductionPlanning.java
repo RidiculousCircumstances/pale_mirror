@@ -8,13 +8,6 @@ import java.util.*;
  * A positive flow carries a causal date; cycles cannot manufacture their own inputs. */
 final class CpSatProductionPlanning {
     private static final int MAX_BATCH_EVENTS = 512, MAX_MATERIAL_FLOWS = 32768;
-    record Outcome(long quantity, long existingStock, long requestReady, Map<String, Long> produced,
-            List<ProductionChainAllocation.PlannedProcess> planned, boolean coverageOptimal, Map<String, List<ProductionChainAllocation.Carry>> carry, Map<String, Integer> events,long monetaryCost,
-                List<ProductionChainAllocation.Release> releases, Optional<ProductionChainAllocation.Footprint> footprint,
-            Optional<ProductionChainAllocation.Expenditure> expenditure, Optional<ProductionMaterialWitness> materialWitness) {
-        static final Outcome EMPTY = new Outcome(0, 0, 0, Map.of(), List.of(), true, Map.of(), Map.of(),0, List.of(), Optional.empty(), Optional.empty(), Optional.empty());
-        Outcome { produced = Map.copyOf(produced); planned = List.copyOf(planned); carry = Map.copyOf(carry); events = Map.copyOf(events); releases = List.copyOf(releases); }
-    }
     private static final class Native { static { Loader.loadNativeLibraries(); } static void load() { } }
     private record Source(String item, LinearArgument quantity, long maximum, LinearArgument date,
             String process, String localScope, boolean fuelOnly, boolean existing, boolean purchased) { }
@@ -499,14 +492,14 @@ final class CpSatProductionPlanning {
         solver.getParameters().setNumSearchWorkers(1).setMaxTimeInSeconds(0.2).setRandomSeed(1).setCpModelProbingLevel(0);
         return solver;
     }
-    record JointOutcome(Outcome outcome, Map<String, Long> quantities, String query) { }
+    record JointOutcome(ProductionPlanningResult outcome, Map<String, Long> quantities, String query) { }
     private record Root(ProductionChainAllocation.Goal goal, IntVar quantity, IntVar ready, Need need, int priority) { }
     static JointOutcome solveAll(ProductionChainAllocation.Basis basis, List<ProductionChainAllocation.Goal> accepted,
             List<ProductionChainAllocation.Request> requests, Map<String, List<SupplyPlanner.Arrival>> arrivals, Map<String, Long> reservations, Map<String, List<ProductionChainAllocation.Carry>> carry, boolean required) {
         return optimize(basis, accepted, requests.stream().map(r -> new ProductionChainAllocation.Goal(r.item(), r.maximum(), r.deadline(), r.allowed(), false, -1, carry.getOrDefault(r.item(), List.of()))).toList(),
                 requests.stream().map(ProductionChainAllocation.Request::priority).toList(), arrivals, reservations, ignored -> solver(), required);
     }
-    static Outcome solve(ProductionChainAllocation.Basis basis, List<ProductionChainAllocation.Goal> accepted,
+    static ProductionPlanningResult solve(ProductionChainAllocation.Basis basis, List<ProductionChainAllocation.Goal> accepted,
             ProductionChainAllocation.Goal request, Map<String, List<SupplyPlanner.Arrival>> arrivals, Map<String, Long> reservations) {
         return optimize(basis, accepted, List.of(request), List.of(0), arrivals, reservations).outcome();
     }
@@ -629,7 +622,7 @@ final class CpSatProductionPlanning {
         }
         private static JointOutcome unfinished(JointOutcome value) {
             var outcome = value.outcome();
-            return new JointOutcome(new Outcome(outcome.quantity(), outcome.existingStock(), outcome.requestReady(), outcome.produced(), outcome.planned(), false, outcome.carry(), outcome.events(),outcome.monetaryCost(),
+            return new JointOutcome(new ProductionPlanningResult(outcome.quantity(), outcome.existingStock(), outcome.requestReady(), outcome.produced(), outcome.planned(), false, outcome.carry(), outcome.events(),outcome.monetaryCost(),
                 outcome.releases(), outcome.footprint(), outcome.expenditure(), outcome.materialWitness()), value.quantities(), value.query());
         }
         private boolean expand() {
@@ -1430,10 +1423,10 @@ final class CpSatProductionPlanning {
         totals.forEach((item, values) -> result.put(item, new ProductionPortfolioChoice.MaterialBalance(values[0], values[1], values[2], values[3], values[4], values[5])));
         return Map.copyOf(result);
     }
-    private Outcome read(CpSolver solver, IntVar quantity, IntVar ready, Need root, boolean coverageOptimal, boolean costOptimal, String query) {
+    private ProductionPlanningResult read(CpSolver solver, IntVar quantity, IntVar ready, Need root, boolean coverageOptimal, boolean costOptimal, String query) {
         return read(solver, quantity, ready, root, coverageOptimal, costOptimal, query, query);
     }
-    private Outcome read(CpSolver solver, IntVar quantity, IntVar ready, Need root, boolean coverageOptimal, boolean costOptimal, String query, String invocation) {
+    private ProductionPlanningResult read(CpSolver solver, IntVar quantity, IntVar ready, Need root, boolean coverageOptimal, boolean costOptimal, String query, String invocation) {
         var produced = new TreeMap<String, Long>();
         var releases = new ArrayList<ProductionChainAllocation.Release>();
         var grouped = new TreeMap<String, ProductionChainAllocation.PlannedProcess>();
@@ -1459,7 +1452,7 @@ final class CpSatProductionPlanning {
         }
         carry.replaceAll((item, values) -> List.copyOf(values));
         long held = flows.stream().filter(f -> f.need() == root && f.source().existing()).mapToLong(f -> solver.value(f.quantity())).sum();
-        return new Outcome(solver.value(quantity), held, solver.value(ready), produced, List.copyOf(grouped.values()), coverageOptimal, carry, events,
+        return new ProductionPlanningResult(solver.value(quantity), held, solver.value(ready), produced, List.copyOf(grouped.values()), coverageOptimal, carry, events,
                 basis.costing().isPresent()?solver.value(costs):0, releases, footprint(solver, query),
                 basis.costing().map(ignored -> new ProductionChainAllocation.Expenditure(solver.value(inputExpense), solver.value(labourExpense),
                         solver.value(operatingExpense), solver.value(productiveTicks), costOptimal)), relaxed ? Optional.empty() : Optional.of(materialWitness(solver, invocation)));

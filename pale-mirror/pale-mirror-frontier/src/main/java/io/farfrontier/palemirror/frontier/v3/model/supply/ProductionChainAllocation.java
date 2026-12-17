@@ -138,7 +138,7 @@ public final class ProductionChainAllocation {
     private final List<Goal> goals;
     private final Map<String, List<SupplyPlanner.Arrival>> arrivals;
     private final Map<String, Long> labourReservations;
-    private final CpSatProductionPlanning.Outcome outcome;
+    private final ProductionPlanningResult outcome;
     private volatile Set<String> possibleMaterials;
 
     public ProductionChainAllocation(List<SupplyPlanner.Process> processes, Map<String, Long> stock,
@@ -148,10 +148,10 @@ public final class ProductionChainAllocation {
     public ProductionChainAllocation(List<SupplyPlanner.Process> processes, Map<String, Long> stock,
             Map<String, Long> usedRecipes, Map<String, Long> labour, Map<String, Long> heat, Map<String, Long> prices,
             Map<String, ProcessStock> local) {
-        this(new Basis(processes, stock, usedRecipes, labour, heat, prices, local, Map.of()), List.of(), Map.of(), Map.of(), CpSatProductionPlanning.Outcome.EMPTY);
+        this(new Basis(processes, stock, usedRecipes, labour, heat, prices, local, Map.of()), List.of(), Map.of(), Map.of(), ProductionPlanningResult.EMPTY);
     }
     private ProductionChainAllocation(Basis basis, List<Goal> goals, Map<String, List<SupplyPlanner.Arrival>> arrivals,
-            Map<String, Long> reservations, CpSatProductionPlanning.Outcome outcome) {
+            Map<String, Long> reservations, ProductionPlanningResult outcome) {
         this.basis = basis; this.goals = List.copyOf(goals); this.arrivals = Map.copyOf(arrivals);
         labourReservations = Map.copyOf(reservations); this.outcome = outcome;
     }
@@ -342,7 +342,7 @@ public final class ProductionChainAllocation {
         private PortfolioProblem(PortfolioProblem original, JointSelection next, ProductionPurchaseOptions options, boolean feasible,
                 List<Goal> extension, List<ProductionMinimum> minima) {
             options.validate(next.purchases());
-            var expected = new ProductionChainAllocation(original.basis, List.of(), Map.of(), Map.of(), CpSatProductionPlanning.Outcome.EMPTY)
+            var expected = new ProductionChainAllocation(original.basis, List.of(), Map.of(), Map.of(), ProductionPlanningResult.EMPTY)
                     .withPurchases(ProductionPurchaseOptions.arrivals(next.purchases())).basis;
             if (!expected.equals(next.next().basis) || !original.arrivals.equals(next.next().arrivals)
                     || !original.reservations.equals(next.next().labourReservations))
@@ -459,7 +459,7 @@ public final class ProductionChainAllocation {
             requests.forEach(request -> result.put(request.item(), Math.addExact(request.maximum(), fixedConsumer.getOrDefault(request.item(), 0L))));
             return Map.copyOf(result);
         }
-        JointSelection selection(CpSatProductionPlanning.Outcome outcome, Map<String, Long> quantities, String query,
+        JointSelection selection(ProductionPlanningResult outcome, Map<String, Long> quantities, String query,
                 List<ProductionPurchaseOptions.Choice> purchases) {
             purchaseOptions.validate(purchases);
             var goals = new ArrayList<>(accepted);
