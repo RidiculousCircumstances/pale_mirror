@@ -1,5 +1,42 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
+## Active assignment — planner refinement after CP-SAT, 2026-12-17
+
+User authorized P1 producer reconsideration, P2 permutations/trade shortlist/honest limit
+statuses, P3 readability through tests/build/install and one bounded native check; no push,
+no budget/balance/JVM/resources/manualworker changes, no universal/global optimizer and
+no nutrition stabilization. Baseline bcc071d6e. Raw proof and frozen baseline classes:
+/home/rd/proj/pale-mirror-work/planner-refinement-20261217. Original Review reproduced
+bread1/tool0 in one of4ID/order cases; expanded16cases lost4results, including ordinary
+ingredients. All16 now1+1. Eight >16offer cases failed before/now succeed; interruption
+before witness was mislabeled NO_WITNESS, now WORK_LIMIT. Before/after saved.
+
+Completed source commits **6ca1bef62** readable planners/extracted mutable schedule;
+**43247ca22** last4root checkpoints, up to4direct producer repairs/query with original
+12000work and full suffix replay/retained quantities/dates/allowed/carry, minima outside
+window; **c386f6761c760d832050a1a68386dc1f9dde7263** relevant economic offer shortlist,
+needed-commodity diversity, tariff-owned funding, deduplicated trials/bundles and honest
+NO_WITNESS/WORK_LIMIT propagation/prefix preservation; adapter diagnostic no longer calls
+limited comparison NO_PORTFOLIO_BENEFIT. No physical owner changes or new runtime knobs.
+Source clean. Read-only adviser reviewed concrete replay/purchase/status boundaries, no
+additional blocking defect found. CodebaseMemory native index refreshed c38616:39UTC,
+moderate/fresh,7partialnonJava/no unusableJava. Serena same bound implementation.
+
+294focused tests/22suites PASS, adapter compile/style PASS. Existing77readability checks
+passed before behavior changes. Benchmark identical3200cases perrun,3alternating pairs,
+512MiB/external60s: median CPU5.09→5.52s, wall1.066→1.232s, checksum5600→6400 (missing
+feasible results restored). No universal performance or hunger claim. Initial wrong task
+abbreviation, missing extraction import, fixture price/Footprint accessor errors corrected;
+logs retained. Only one current Gradle release session56993: guardrails plus isolated runtime,
+NeoForge build/package --continue. Known historical oversized-file guard expected; inspect
+actual result. No other test/build sessions. Server baseline bcc user-started still RUNNING;
+no new experiment/collectors yet. Preflight349377 Sunreach461wheat/8logs/28planks/10hungry,
+so ordinary chain has resources. Need finish release artifact, normal joint save/install,
+then predeclared finite native new-order→bread→meal check, final report/process state.
+Leave normal server running after ending finite observation, respecting user's latest start.
+Last substantive update16:39UTC: implementation/checks committed, cost comparison recorded;
+release and bounded delivery remain (roughly15–25min if no newly evidenced defect).
+
 ## Latest result — CP-SAT removal completed, 2026-12-17
 
 The user authorized the entire migration through implementation, removal, verification,

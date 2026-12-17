@@ -46,3 +46,26 @@ preparation exclusivity, tariffs and invoices survive into the normal owner path
 
 Packaging must exclude OR-Tools Java/JNI and its loader/platform resources.
 Independent native navigation and Pekko persistence dependencies remain intact.
+
+## Local refinement after migration
+
+A missing material is a conflict hint, not a diagnosis or a proven capacity bound.
+At most four recent hypothetical consumer roots can be reconsidered, including
+previously accepted hypothetical roots. One direct producer substitution replays
+its entire suffix with unchanged quantities, deadlines, permissions and exact
+carry identities. No search tree is retained; no combinations of repairs are
+explored. Four repair attempts share the original 12,000-work budget. Retained
+process minima and the physical basis remain outside this reversible window.
+A failed or exhausted replay cannot replace a checked witness.
+
+Purchase trials cheaply screen all bounded captured READY offers for a relevant
+need, total quoted expense, useful quantity, arrival and single-lot funding.
+The finite shortlist first represents distinct needed commodities, then additional
+volume. IDs break economic ties only. Tariff funding and common cash/preparation
+validation retain authority; equivalent trials are deduplicated. This is a local
+shortlist, not proof that every profitable purchase was considered.
+
+No-witness and work-limit causes are distinct. A usable witness may coexist with
+exhaustion of later improvement work. Prefix/remainder reconstruction retains both
+the checked programme and the exhaustion metadata. A bounded exhausted trade
+comparison is not a proved absence of benefit and need not delay supported work.
