@@ -2,7 +2,13 @@
 
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
-## Current runtime: running at user request (2026-12-17 10:11 UTC)
+## Current result/runtime: food bottleneck inspection, crash STOPPED (2026-12-17 11:44 UTC)
+
+Read-only user assignment: locate current food bottleneck; no game changes. Report docs/analysis/food-bottleneck-20261217/README.md, raw /home/rd/proj/pale-mirror-work/food-bottleneck-20261217. Current7944 snapshot244817: hungry dashboard199–229/median213.5 across214last-day samples; wheat harvest1810/input1356, breadoutput452/MEALdebit476. Stocks wheat1171→1635 in nearest daily cuts. Sunreach212wheat/185unclaimed, bakeryINPUT27, all3noSupply/noOperation/noFuel,1nonwarehouse log, no planks/coal; lastbread235821. Primary observed constraint conversion/supply, concrete Sunreachfuel shortage; upstream cause unknown, not alltowns sharefuelcase. Stonefield no grain/bread/MEAL across3days.
+
+IMPORTANT: operator-triggered graph export encountered firstOOM16:42:26+05 in Gson/StringWriter serialization; beforeexport heap6438256640/6442450944. Then CpSatLabourEnvelope/serverOOM; crash16:42:29, native dimensions/owners/navsave245087 and afterstophookclean-stopPASS. Serviceinactive/dead, noJVM/listeners; Resultsuccess is NOT absenceofcrash. Do not rely on historical RUNNING claims below. No restart performed. Ownboundedcapture terminated; no ownbackgroundcollectors. GraphtextSunreach retained; JSONexportfailed; towns3/4 attemptsnotcompleted. Installedartifact unchanged7944, sourceclean,packtrackedclean+preexisting.f0v-baseline; foreigngovernanceWIPpreserved. Next: reportdiagnosticincident andfoodfindings; no automaticrestart/fix/deployment. Originalmemoryretentioncauseunknown; do not attributeallpreviousfooddeficit to diagnosticOOM.
+
+## Previous runtime startup (superseded by incident above; 2026-12-17 10:11 UTC)
 
 User asked to start the main server. far-frontier-v3-live.service ACTIVE/running, wrapper2306028, actualJVM2306109 (Temurin22.0.2+9, cwd /home/rd/far-frontier-server), game25565/RCON25575 listening. Same installed7944dc0f2 SHA256f8e751b56dd9c90edd513136b740c7331551a13f1c8b6472f4a234a707d5caca, sameworld economy-observation-current-seed140-20261216/incarnation0203ae44-2db0-4025-bb6e-ed3ca6dfe92a/DBpm_economy_observation_20261216. Existing before-start --resume-clean hook PASS; no restore/reset/config/JVM changes. Fresh pack deploy-verify PASS (notBefore1797502240), performanceok138171 and resident10-1/8-1/7-1ownersok138173–138176. Startup proof /home/rd/proj/pale-mirror-work/server-start-20261217/{deploy-verify.txt,readiness.json,jvm-identity.json}. Unit retains existing before-start/after-stop hooks and memory limits. Intentionally leftRUNNING for ordinary use, not an experiment; no new collectors/monitoring. Old stopped-state statements below describe past tasks. Lastupdate10:11UTC, startup complete, no push.
 
