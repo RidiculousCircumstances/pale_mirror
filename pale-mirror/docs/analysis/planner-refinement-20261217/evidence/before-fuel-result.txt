@@ -1,0 +1,4 @@
+swap=false bread=1 tool=0
+swap=false tool=1 bread=1
+swap=true bread=1 tool=1
+swap=true tool=1 bread=1

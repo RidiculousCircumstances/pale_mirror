@@ -1,0 +1,11 @@
+{
+  "source": "c386f6761c760d832050a1a68386dc1f9dde7263",
+  "bytes": 64077781,
+  "sha256": "b74e6310eb75e7d2d4acf60921e66f4a0cc2678fe0c94cbcade111f660597446",
+  "sha512": "6136c91d9b7068b80071a638818e581af9fe0ec2f7d22f097f7630898d0c33c7834468d1f5e40118b519bfbb7727ec758e4e8ea6f4977141675cc2188bb58ba6",
+  "forbidden": [],
+  "nestedJarCount": 21,
+  "nativeNavigation": [
+    "pale_mirror-0.3.0-SNAPSHOT.jar!/META-INF/pale-mirror/native/linux-x86_64/libpm_navigation.so"
+  ]
+}

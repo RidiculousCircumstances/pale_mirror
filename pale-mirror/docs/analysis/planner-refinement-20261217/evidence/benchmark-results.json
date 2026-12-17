@@ -1,0 +1,38 @@
+[
+  {
+    "version": "baseline",
+    "run": 0,
+    "result": "checksum=5600,wallNanos=1084477450,cpuNanos=5090000000",
+    "process": "wall=1.27 cpu_user=4.95 cpu_system=0.33 maxRSS_KiB=494340"
+  },
+  {
+    "version": "candidate",
+    "run": 0,
+    "result": "checksum=6400,wallNanos=1475410696,cpuNanos=6070000000",
+    "process": "wall=1.63 cpu_user=5.91 cpu_system=0.37 maxRSS_KiB=511160"
+  },
+  {
+    "version": "candidate",
+    "run": 1,
+    "result": "checksum=6400,wallNanos=1231818465,cpuNanos=5520000000",
+    "process": "wall=1.39 cpu_user=5.42 cpu_system=0.34 maxRSS_KiB=502232"
+  },
+  {
+    "version": "baseline",
+    "run": 1,
+    "result": "checksum=5600,wallNanos=1066076081,cpuNanos=5430000000",
+    "process": "wall=1.20 cpu_user=5.33 cpu_system=0.35 maxRSS_KiB=509832"
+  },
+  {
+    "version": "baseline",
+    "run": 2,
+    "result": "checksum=5600,wallNanos=983932425,cpuNanos=4960000000",
+    "process": "wall=1.13 cpu_user=4.82 cpu_system=0.37 maxRSS_KiB=493048"
+  },
+  {
+    "version": "candidate",
+    "run": 2,
+    "result": "checksum=6400,wallNanos=1121995728,cpuNanos=5260000000",
+    "process": "wall=1.26 cpu_user=5.12 cpu_system=0.34 maxRSS_KiB=483740"
+  }
+]

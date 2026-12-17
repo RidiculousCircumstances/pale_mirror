@@ -1,0 +1,372 @@
+{
+  "readyUTC": "2026-12-17T16:48:45.378000+00:00",
+  "observationEndedUTC": "2026-12-17T16:52:38.719000+00:00",
+  "readySeconds": 233.341,
+  "tickBound": 363413,
+  "wallBoundSeconds": 480,
+  "lastObservedTick": 360078,
+  "snapshotTicks": [
+    355430,
+    360459
+  ],
+  "samples": 46,
+  "flowTicks": [
+    355440,
+    360507
+  ],
+  "flowCount": 175,
+  "uniqueStockOperations": 122,
+  "uniqueStationStates": 771,
+  "sunreachZeroSatiety": [
+    1,
+    0
+  ],
+  "sunreachMealCounterDelta": 12,
+  "towns": [
+    {
+      "id": "settlement:1",
+      "name": "Northwatch",
+      "hungry": [
+        37,
+        37
+      ],
+      "breadProduced": 0,
+      "breadMealUnits": 0,
+      "fuel": {},
+      "wheat": [
+        1,
+        1
+      ],
+      "bread": [
+        0,
+        0
+      ],
+      "otherOutput": {}
+    },
+    {
+      "id": "settlement:2",
+      "name": "Stonefield",
+      "hungry": [
+        22,
+        22
+      ],
+      "breadProduced": 0,
+      "breadMealUnits": 0,
+      "fuel": {},
+      "wheat": [
+        0,
+        0
+      ],
+      "bread": [
+        0,
+        0
+      ],
+      "otherOutput": {}
+    },
+    {
+      "id": "settlement:3",
+      "name": "Dawnbridge",
+      "hungry": [
+        18,
+        20
+      ],
+      "breadProduced": 0,
+      "breadMealUnits": 0,
+      "fuel": {},
+      "wheat": [
+        1,
+        2
+      ],
+      "bread": [
+        0,
+        0
+      ],
+      "otherOutput": {}
+    },
+    {
+      "id": "settlement:4",
+      "name": "Redwillow",
+      "hungry": [
+        25,
+        26
+      ],
+      "breadProduced": 0,
+      "breadMealUnits": 0,
+      "fuel": {},
+      "wheat": [
+        124,
+        126
+      ],
+      "bread": [
+        0,
+        0
+      ],
+      "otherOutput": {}
+    },
+    {
+      "id": "settlement:5",
+      "name": "Ashcross",
+      "hungry": [
+        1,
+        2
+      ],
+      "breadProduced": 11,
+      "breadMealUnits": 11,
+      "fuel": {
+        "minecraft:birch_log": 3,
+        "minecraft:birch_planks": 6
+      },
+      "wheat": [
+        50,
+        19
+      ],
+      "bread": [
+        19,
+        19
+      ],
+      "otherOutput": {}
+    },
+    {
+      "id": "settlement:6",
+      "name": "Hearthvale",
+      "hungry": [
+        0,
+        2
+      ],
+      "breadProduced": 10,
+      "breadMealUnits": 16,
+      "fuel": {
+        "minecraft:oak_planks": 9
+      },
+      "wheat": [
+        56,
+        26
+      ],
+      "bread": [
+        187,
+        181
+      ],
+      "otherOutput": {}
+    },
+    {
+      "id": "settlement:7",
+      "name": "Clearwater",
+      "hungry": [
+        30,
+        25
+      ],
+      "breadProduced": 20,
+      "breadMealUnits": 20,
+      "fuel": {
+        "minecraft:birch_log": 9
+      },
+      "wheat": [
+        460,
+        404
+      ],
+      "bread": [
+        0,
+        0
+      ],
+      "otherOutput": {}
+    },
+    {
+      "id": "settlement:8",
+      "name": "Ironmeadow",
+      "hungry": [
+        0,
+        0
+      ],
+      "breadProduced": 11,
+      "breadMealUnits": 10,
+      "fuel": {
+        "minecraft:oak_planks": 9
+      },
+      "wheat": [
+        35,
+        5
+      ],
+      "bread": [
+        98,
+        99
+      ],
+      "otherOutput": {
+        "minecraft:oak_planks": 4
+      }
+    },
+    {
+      "id": "settlement:9",
+      "name": "Southgate",
+      "hungry": [
+        9,
+        10
+      ],
+      "breadProduced": 0,
+      "breadMealUnits": 1,
+      "fuel": {},
+      "wheat": [
+        123,
+        129
+      ],
+      "bread": [
+        1,
+        0
+      ],
+      "otherOutput": {}
+    },
+    {
+      "id": "settlement:10",
+      "name": "Mossbrook",
+      "hungry": [
+        24,
+        26
+      ],
+      "breadProduced": 0,
+      "breadMealUnits": 0,
+      "fuel": {},
+      "wheat": [
+        132,
+        133
+      ],
+      "bread": [
+        0,
+        0
+      ],
+      "otherOutput": {}
+    },
+    {
+      "id": "settlement:11",
+      "name": "Westhaven",
+      "hungry": [
+        2,
+        2
+      ],
+      "breadProduced": 5,
+      "breadMealUnits": 12,
+      "fuel": {
+        "minecraft:oak_planks": 5
+      },
+      "wheat": [
+        16,
+        5
+      ],
+      "bread": [
+        43,
+        36
+      ],
+      "otherOutput": {}
+    },
+    {
+      "id": "settlement:12",
+      "name": "Sunreach",
+      "hungry": [
+        8,
+        4
+      ],
+      "breadProduced": 24,
+      "breadMealUnits": 24,
+      "fuel": {
+        "minecraft:oak_log": 6,
+        "minecraft:oak_planks": 6
+      },
+      "wheat": [
+        404,
+        332
+      ],
+      "bread": [
+        1,
+        1
+      ],
+      "otherOutput": {}
+    }
+  ],
+  "performance": {
+    "tpsSamples": 23,
+    "medianTPS": 19.99600079984003,
+    "minTPS": 19.957877845752684,
+    "maxTPS": 20.069895157264103,
+    "heapUsedMaxMiB": 5306.0,
+    "oldLiveMaxMiB": 3036,
+    "maxServerAllocationStallMillis": 0,
+    "hostAvailableMinGiB": 6.776699066162109,
+    "javaCoresMedian": 8.604139586041397,
+    "hostBusyMedianPct": 70.735,
+    "hostBusyMaxPct": 96.51,
+    "hostIowaitMaxPct": 4.73,
+    "perCoreBusyMaxPct": 98.9,
+    "cpuPSIAvg10Max": 32.47,
+    "topObservedProcesses": [
+      {
+        "pid": 98100,
+        "command": "java",
+        "samplesPresent": 32,
+        "meanCpuWhenPresent": 746.2046875
+      },
+      {
+        "pid": 2241232,
+        "command": "qemu-system-x86",
+        "samplesPresent": 32,
+        "meanCpuWhenPresent": 145.1484375
+      },
+      {
+        "pid": 126045,
+        "command": "python",
+        "samplesPresent": 4,
+        "meanCpuWhenPresent": 93.3
+      },
+      {
+        "pid": 125888,
+        "command": "python",
+        "samplesPresent": 1,
+        "meanCpuWhenPresent": 89.7
+      },
+      {
+        "pid": 122290,
+        "command": "python",
+        "samplesPresent": 3,
+        "meanCpuWhenPresent": 77.7
+      },
+      {
+        "pid": 112514,
+        "command": "python",
+        "samplesPresent": 2,
+        "meanCpuWhenPresent": 59.85
+      },
+      {
+        "pid": 106087,
+        "command": "python",
+        "samplesPresent": 2,
+        "meanCpuWhenPresent": 45.0
+      },
+      {
+        "pid": 127167,
+        "command": "MainThread",
+        "samplesPresent": 1,
+        "meanCpuWhenPresent": 41.5
+      }
+    ]
+  },
+  "trade": {
+    "contracts": [
+      0,
+      0
+    ],
+    "missions": [
+      0,
+      0
+    ],
+    "sales": 0
+  },
+  "gaps": [
+    {
+      "source_rowid": 2398,
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "session:e1f58ea5-979f-496c-9373-ce9b3bf25345",
+      "tick": 355430,
+      "reason": "process_restart",
+      "body": "{\"previousRevision\": 1797525738885, \"nextRevision\": 1797526125034}",
+      "capturedAt": 1797526125.6905272
+    }
+  ],
+  "scope": "Ordinary native COLD, one JVM restart, actor cuts24Sunreach only; projection includes20sdrain after success; server deliberately remains running, no further experiment."
+}

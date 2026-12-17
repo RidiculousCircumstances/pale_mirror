@@ -1,0 +1,53 @@
+{
+  "atUTC": "2026-12-17T17:10:02Z",
+  "source": "c386f6761c760d832050a1a68386dc1f9dde7263",
+  "sourceStatus": "",
+  "packRevision": "6e03932ef2c411ec03a6904d9aa561838f1cdafe",
+  "packStatus": "?? .f0v-baseline/\n",
+  "service": "LoadState=loaded\nActiveState=active\nSubState=running\nMainPID=196354\nResult=success\n",
+  "sockets": "LISTEN 0      50     *:25575 *:*\nLISTEN 0      4096   *:25565 *:*\n",
+  "jvm": {
+    "pid": 196410,
+    "exe": "/home/rd/.local/share/far-frontier/java/temurin-22.0.2+9/bin/java",
+    "cwd": "/home/rd/far-frontier-server",
+    "cmdline": "java @user_jvm_args.txt @libraries/net/neoforged/neoforge/21.1.248/unix_args.txt nogui "
+  },
+  "recoveredWorldTick": 358057,
+  "restoredCheckpointTick": 355413,
+  "experimentProcesses": [
+    {
+      "name": "observatory",
+      "pid": 98035,
+      "exited": true
+    },
+    {
+      "name": "stock",
+      "pid": 98036,
+      "exited": true
+    },
+    {
+      "name": "stations",
+      "pid": 98037,
+      "exited": true
+    },
+    {
+      "name": "pidstat",
+      "pid": 98039,
+      "exited": true
+    },
+    {
+      "name": "mpstat",
+      "pid": 98042,
+      "exited": true
+    },
+    {
+      "name": "controller",
+      "pid": 98043,
+      "exited": true
+    }
+  ],
+  "installedSha256": "b74e6310eb75e7d2d4acf60921e66f4a0cc2678fe0c94cbcade111f660597446",
+  "postExperimentIncident": "global host OOM killed first JVM98100 at17:00:33UTC, coherent rollback355413, no JVM/config/limit change",
+  "serverPurpose": "ordinary user server, no further task experiment or automatic stop",
+  "unrelatedServices": "existing HTTP/observatory/PostgreSQL retained; selected world database restored only by standard joint checkpoint hook"
+}

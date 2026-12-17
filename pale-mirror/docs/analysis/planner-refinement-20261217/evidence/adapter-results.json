@@ -1,0 +1,1340 @@
+[
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3OperationConfirmationTest",
+    "tests": 5,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.ownership.SettlementActivityJournalIntegrationTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3NavigationCheckpointTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.SingleHotNavigationArchitectureTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3OfflineActorAbsenceTest",
+    "tests": 4,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.client.FrontierV3PilotDemandHandshakeTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3StoredTerrainInspectionTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3StorageFlushFenceTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.client.FrontierV3StockDeathScenarioTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3DurableNativeObservationTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3LocalOperationReceiptsTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ControlledMobMotionBoundsTest",
+    "tests": 3,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ActorFirstAdmissionLedgerTest",
+    "tests": 11,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ActorOwnerBindingTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.ownership.GuardRecruitmentProtocolTest",
+    "tests": 12,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3NativeSourceReadinessTest",
+    "tests": 3,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3NativePreparationPhaseTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.mixin.FrontierV3C2meSourceCompletionTest",
+    "tests": 4,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3GeneratedStructuresTest",
+    "tests": 3,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3StoredBodyCensusProofTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ActorBodyHealthTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3JournalNbtTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.client.FrontierV3PilotNativeInputTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3GenerationConfigBytesTest",
+    "tests": 4,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3DelayTraceTest",
+    "tests": 5,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.ActivityTraceRetentionTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3OwnerObservatoryTest",
+    "tests": 5,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.ownership.ColdEquipmentUseTest",
+    "tests": 3,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.ownership.CultivationToolSupportTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.ownership.EquipmentDeathTest",
+    "tests": 3,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTraceTest",
+    "tests": 12,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3SavedEntityColumnsTest",
+    "tests": 4,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3OwnedExactHandEvidenceTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.codec.LinearMapCodecTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3LifecycleFilePublisherTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3NativePathSearchTest",
+    "tests": 5,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3PedestrianYieldRequestsTest",
+    "tests": 7,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.client.ResidentWorkAnimationTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3LaunchOwnershipTest",
+    "tests": 3,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3FieldCaptureContinuityTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.ownership.ExactEquipmentOwnerRecoveryTest",
+    "tests": 3,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3SeatAttemptTest",
+    "tests": 3,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3NavigationAdviceTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3EntityJoinFirewallTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.client.FrontierV3PilotExpectedCrashTest",
+    "tests": 19,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.ownership.CultivationStaffingScopeTest",
+    "tests": 6,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3BlockExtractionCodecTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.presentation.PlayerNoticeGateTest",
+    "tests": 5,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.ownership.CultivationHarvestAdmissionTest",
+    "tests": 6,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ResourceTransferOperationTest",
+    "tests": 4,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.ownership.EquipmentGroundLossRecoveryTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3AmbientCarrierPersistenceTest",
+    "tests": 4,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ForestryContactsTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.client.FrontierV3PilotVisitIngressTest",
+    "tests": 3,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3FieldSelectionAttemptTest",
+    "tests": 4,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3OwnedResourceObservationTest",
+    "tests": 3,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ActorBodyCustodyTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.AcknowledgedPublicationQueueTest",
+    "tests": 4,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3WorksiteWitnessTest",
+    "tests": 9,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3PreparationContinuationTest",
+    "tests": 4,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3PilotLifecycleSignalTest",
+    "tests": 3,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3PekkoRuntimeTest",
+    "tests": 29,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.presentation.ContextCardPagerTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.ownership.GuardInvestigationProgressTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ResourceSiteCellClaimTest",
+    "tests": 6,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3StoredAttachedStorageTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3PhysicalPassTest",
+    "tests": 6,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.client.FrontierV3PilotVisitTargetTest",
+    "tests": 4,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ActorCarrierCompositionTest",
+    "tests": 3,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3GeographicFieldRetentionTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.integration.distanthorizons.DistantHorizonsRuntimeTest",
+    "tests": 5,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ResourceHandoffLedgerTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.ownership.GuardEconomicRecallTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3EquipmentIncomingEdgesTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.ownership.ExactEquipmentJournalIntegrationTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3OwnedCropDemandTest",
+    "tests": 44,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.ownership.ResourceSupplyReadTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3EntityWriteEpochsTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ActorHandObservationTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.client.FrontierV3PilotDiagnosticMatcherTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ObjectBoardCursorTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3EquipmentReceiverAvailabilityTest",
+    "tests": 5,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.ownership.EquipmentContainerMoveRecoveryTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ForestryDiscoveryDemandTest",
+    "tests": 7,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3UnloadQueuePassTest",
+    "tests": 3,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.client.ResidentPoseOverlayTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ResourceProspectingTest",
+    "tests": 3,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3OperationLedgerTest",
+    "tests": 4,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.ownership.RangedEquipmentUseTest",
+    "tests": 5,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.ownership.ForestryOwnerContinuationTest",
+    "tests": 3,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3OperationCheckpointTest",
+    "tests": 5,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ClearanceProbeTest",
+    "tests": 5,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.CombatTraceRetentionTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ResourceFieldWitnessTest",
+    "tests": 16,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ReadyResultsTest",
+    "tests": 5,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.NavigationTerrainObservationLeaseTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3NavigationScopeTest",
+    "tests": 5,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3NaturalGenesisTest",
+    "tests": 5,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ReceivingContinuationTest",
+    "tests": 3,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3GeneratedTerrainBaselineTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3PhysicalTransitionBudgetTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.CombatTraceCaptureTest",
+    "tests": 3,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3OwnedDepartureProgressTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.client.FrontierV3PilotSessionControlTest",
+    "tests": 8,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3MiningRecoveryTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3BuildingCommandsTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.ownership.EncounterRecoveryProgressTest",
+    "tests": 3,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.ownership.GuardColdResponseProgressTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3NbtOutputTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.ownership.EquipmentActorReturnRecoveryTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3StorageReadSharingTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.ownership.EquipmentGroundPickupRecoveryTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ActorAdoptionTest",
+    "tests": 5,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3OwnedGroundAddressTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.client.FrontierV3PilotAnchorResolutionDeadlineTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.ownership.CultivationOwnerContinuationTest",
+    "tests": 32,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.integration.crimson.CrimsonItemPolicyTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3IndexedWorkWindowTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3StoredEntityCensusTest",
+    "tests": 5,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3EconomicAssessmentTest",
+    "tests": 8,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.ownership.CompletedWorkConsequenceTest",
+    "tests": 4,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.ownership.MeleeEquipmentUseTest",
+    "tests": 3,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3TradeDiagnosticBudgetTest",
+    "tests": 5,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3NavigationPaceTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3PendingProjectionTest",
+    "tests": 14,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.ownership.ResourceStockJournalIntegrationTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3InitialResourcesTest",
+    "tests": 3,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3LocalGoalCorrectionTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3TerrainAtlasTest",
+    "tests": 4,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.ownership.CultivationResourceAdmissionTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.presentation.PlayerContextCardTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3TradePlanningStartupTest",
+    "tests": 3,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3AmbientCarrierLedgerTest",
+    "tests": 8,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3TerrainSearchCommandsTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3StoredEntityInspectionTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3EconomyProjectionTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.PhysicalIntentExplicitIdentityArchitectureTest",
+    "tests": 3,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.client.FrontierV3TestPilotScenarioTest",
+    "tests": 49,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ResourceSiteLedgerPersistenceTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ConfirmedNativeEventTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.integration.distanthorizons.TravelLoadControllerTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3EquipmentDeathEgressWakeTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3StockSourceReplyTest",
+    "tests": 5,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ResourceSiteExecutorTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.ownership.HouseholdPresenceTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ReviewContinuationTest",
+    "tests": 3,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3NativePathFrontierTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3DepartureReturnReadFenceTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3PhysicalStoresTest",
+    "tests": 8,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3PedestrianFollowingTest",
+    "tests": 5,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3CooperativeStageCursorTest",
+    "tests": 3,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ResidentDeathAftermathTest",
+    "tests": 4,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3NativeBodyResidenceTest",
+    "tests": 7,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3LogisticsGraphTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3MiningSupportAdmissionTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.ownership.ResourceStockNativeRulesTest",
+    "tests": 3,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ReceivingCapacityTest",
+    "tests": 3,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3RetiredSaveTest",
+    "tests": 11,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3StoredBodyImageTest",
+    "tests": 10,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ContainerServiceWindowTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.ownership.FieldWorkRulesTest",
+    "tests": 5,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3IndependentStoredBodyTest",
+    "tests": 4,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3DueQueueTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.client.FrontierV3PersistentPilotTransportTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.ownership.GuardResponseReviewProgressTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3BodyAdmissionOperationTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.ownership.EquipmentCreativePickupRecoveryTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ReadyTurnTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.ownership.GuardPatrolProgressTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.ownership.ResidentAuthorityRulesTest",
+    "tests": 12,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3GameTestSliceTest",
+    "tests": 9,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.PhysicalBodyObservationArchitectureTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.BodyPresentationBoundaryTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.client.MeleeAnimationTest",
+    "tests": 7,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.ownership.CargoReceivingRulesTest",
+    "tests": 4,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.ownership.StorageEgressRecoveryTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3CourtesyPassageTest",
+    "tests": 10,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ExportStagingTest",
+    "tests": 3,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ResponsiveWorkTest",
+    "tests": 4,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3SemanticMovementEnvelopeTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.client.PaleMirrorContextCardClientTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3StartupTaskDrainTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3DeferredTradeCrewTest",
+    "tests": 15,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3PilotAccessorAbiTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ReturnFenceMailboxTest",
+    "tests": 3,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3PublicationNotificationsTest",
+    "tests": 3,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3OwnedGuardStationsTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3RouteNavigationTest",
+    "tests": 6,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3DepotClickWitnessTest",
+    "tests": 4,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3GeneratedWorksitesTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.ownership.GuardForeignEquipmentPublicationTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3StoredSourcePresentationTest",
+    "tests": 3,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3PreparationPumpTest",
+    "tests": 4,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3EconomyGraphTest",
+    "tests": 19,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.world.AmbientSpawnThrottleTest",
+    "tests": 4,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3OwnerContinuationTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.client.FrontierV3HarvestObservationScopeTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.NavigationObservationAvailabilityTest",
+    "tests": 3,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ChunkSendQueueTest",
+    "tests": 3,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3HotRegionTest",
+    "tests": 5,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3LogisticsPlanningDemandTest",
+    "tests": 18,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3SupplyWaitIdentityTest",
+    "tests": 6,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3FieldSelectionsTest",
+    "tests": 3,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.PhysicalDeltaSemanticIdentityArchitectureTest",
+    "tests": 5,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.client.FrontierV3PilotSubjectBindingTest",
+    "tests": 3,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3SceneCommandIdTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.ownership.EquipmentPlayerTossRecoveryTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3OrderedStorageSubmissionTest",
+    "tests": 3,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3EconomicPreparationRecoveryTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3NaturalForestGenesisTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.ownership.GuardInterceptProgressTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ObservatoryStreamTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.ownership.TransportStockRulesTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ActorPocketEvidenceTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ResidentCalculationsTest",
+    "tests": 7,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ActivityContinuationsTest",
+    "tests": 10,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3FairTurnTest",
+    "tests": 8,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3MiningOpportunitiesTest",
+    "tests": 7,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ActorActuationTest",
+    "tests": 5,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.client.ResidentResourcePacksTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3BehaviourDeliveryTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3GeographicPassageOrientationTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "suite": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ActorFirstAdmissionTest",
+    "tests": 3,
+    "failures": 0,
+    "errors": 0
+  }
+]

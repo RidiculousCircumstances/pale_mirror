@@ -1,0 +1,8 @@
+kind=0,reverse=false,quantity=0,purchases=[],status=CHECKED_OPTIONS
+kind=0,reverse=true,quantity=0,purchases=[],status=CHECKED_OPTIONS
+kind=1,reverse=false,quantity=0,purchases=[],status=CHECKED_OPTIONS
+kind=1,reverse=true,quantity=0,purchases=[],status=CHECKED_OPTIONS
+kind=2,reverse=false,quantity=0,purchases=[],status=CHECKED_OPTIONS
+kind=2,reverse=true,quantity=0,purchases=[],status=CHECKED_OPTIONS
+kind=3,reverse=false,quantity=0,purchases=[],status=CHECKED_OPTIONS
+kind=3,reverse=true,quantity=0,purchases=[],status=CHECKED_OPTIONS

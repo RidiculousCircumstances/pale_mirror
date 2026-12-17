@@ -1,0 +1,16 @@
+fuel=true,flip=false,productFirst=true,reverse=false,{product=1, tool=0}
+fuel=true,flip=false,productFirst=true,reverse=true,{product=1, tool=0}
+fuel=true,flip=false,productFirst=false,reverse=false,{product=1, tool=1}
+fuel=true,flip=false,productFirst=false,reverse=true,{product=1, tool=1}
+fuel=true,flip=true,productFirst=true,reverse=false,{product=1, tool=1}
+fuel=true,flip=true,productFirst=true,reverse=true,{product=1, tool=1}
+fuel=true,flip=true,productFirst=false,reverse=false,{product=1, tool=1}
+fuel=true,flip=true,productFirst=false,reverse=true,{product=1, tool=1}
+fuel=false,flip=false,productFirst=true,reverse=false,{product=1, tool=0}
+fuel=false,flip=false,productFirst=true,reverse=true,{product=1, tool=0}
+fuel=false,flip=false,productFirst=false,reverse=false,{product=1, tool=1}
+fuel=false,flip=false,productFirst=false,reverse=true,{product=1, tool=1}
+fuel=false,flip=true,productFirst=true,reverse=false,{product=1, tool=1}
+fuel=false,flip=true,productFirst=true,reverse=true,{product=1, tool=1}
+fuel=false,flip=true,productFirst=false,reverse=false,{product=1, tool=1}
+fuel=false,flip=true,productFirst=false,reverse=true,{product=1, tool=1}

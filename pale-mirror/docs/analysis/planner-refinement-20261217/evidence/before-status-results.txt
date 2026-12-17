@@ -1,0 +1,2 @@
+interrupted=false,commonWitness=false,assessment=NO_WITNESS
+interrupted=true,commonWitness=false,assessment=NO_WITNESS

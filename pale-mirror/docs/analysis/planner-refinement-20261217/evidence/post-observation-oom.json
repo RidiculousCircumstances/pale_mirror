@@ -1,0 +1,14 @@
+{
+  "kernelEvidence": [
+    "Dec 17 22:00:34 rd-EliteMini-Series kernel: containerd invoked oom-killer: gfp_mask=0x140cca(GFP_HIGHUSER_MOVABLE|__GFP_COMP), order=0, oom_score_adj=-999",
+    "Dec 17 22:00:34 rd-EliteMini-Series kernel: Free swap  = 48kB",
+    "Dec 17 22:00:34 rd-EliteMini-Series kernel: Total swap = 8388604kB",
+    "Dec 17 22:00:34 rd-EliteMini-Series kernel: oom-kill:constraint=CONSTRAINT_NONE,nodemask=(null),cpuset=containerd.service,mems_allowed=0,global_oom,task_memcg=/user.slice/user-1000.slice/user@1000.service/app.slice/far-frontier-v3-live.service,task=java,pid=98100,uid=1000",
+    "Dec 17 22:00:34 rd-EliteMini-Series kernel: Out of memory: Killed process 98100 (java) total-vm:128526048kB, anon-rss:3794596kB, file-rss:2620kB, shmem-rss:6245600kB, UID:1000 pgtables:21488kB oom_score_adj:200"
+  ],
+  "classification": "global host OOM, not cgroup MemoryMax; no proven JVM heap leak or new-planner retention attribution",
+  "killedJVM": 98100,
+  "cleanStopAbsent": true,
+  "dirtyPair": "diagnostic preservation only, unfenced and not claimed coherent",
+  "recovery": "ordinary paired restore of verified checkpoint before355413; experiment not repeated"
+}
