@@ -1,7 +1,25 @@
 package io.farfrontier.palemirror.frontier.v3.model.supply;
 
-/** Search yielded no usable witness. Retain the current accepted plan and retry;
- * this is not a proved material, capacity or market shortage. */
+/** No new usable witness. This never proves a global capacity or market bound. */
 public final class ProductionPlanningIncomplete extends RuntimeException {
-    public ProductionPlanningIncomplete(String message) { super(message); }
+    public enum Reason {
+        WORK_LIMIT,
+        NO_WITNESS
+    }
+
+    private final Reason reason;
+
+    /** Shared invocation/assessment capacity exhaustion retains its existing continuation. */
+    public ProductionPlanningIncomplete(String message) {
+        this(Reason.WORK_LIMIT, message);
+    }
+
+    public ProductionPlanningIncomplete(Reason reason, String message) {
+        super(message);
+        this.reason = java.util.Objects.requireNonNull(reason);
+    }
+
+    public Reason reason() {
+        return reason;
+    }
 }

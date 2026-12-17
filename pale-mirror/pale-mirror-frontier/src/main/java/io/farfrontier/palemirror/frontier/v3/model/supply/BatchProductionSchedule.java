@@ -1,9 +1,8 @@
 package io.farfrontier.palemirror.frontier.v3.model.supply;
 
+import static io.farfrontier.palemirror.frontier.v3.model.supply.BatchProductionPlanning.MAX_EVENTS;
 import static io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation.*;
 import static io.farfrontier.palemirror.frontier.v3.model.supply.ProductionMaterialWitness.*;
-
-import static io.farfrontier.palemirror.frontier.v3.model.supply.BatchProductionPlanning.MAX_EVENTS;
 
 import io.farfrontier.palemirror.frontier.v3.model.supply.BatchProductionPlanning.Budget;
 import io.farfrontier.palemirror.frontier.v3.model.supply.BatchProductionPlanning.Limit;
@@ -20,6 +19,8 @@ final class BatchProductionSchedule {
     final Basis basis;
     final Budget budget;
     final int variant;
+    Map<String, String> preferredProducers = new TreeMap<>();
+    Set<String> blockedItems = new TreeSet<>();
     List<Supply> supply = new ArrayList<>();
     List<Long> remaining = new ArrayList<>();
     List<Requirement> needs = new ArrayList<>();
@@ -107,12 +108,17 @@ final class BatchProductionSchedule {
                                     p.labourTicks(prior + reserve) - p.labourTicks(prior),
                                     0,
                                     Long.MAX_VALUE)
-                            .isPresent()) throw new Limit();
+                            .isPresent())
+                throw new ProductionPlanningIncomplete(
+                        ProductionPlanningIncomplete.Reason.NO_WITNESS,
+                        "RESERVED_LABOUR_UNAVAILABLE");
         }
     }
 
     BatchProductionSchedule(BatchProductionSchedule s) {
         basis = s.basis;
+        preferredProducers = new TreeMap<>(s.preferredProducers);
+        blockedItems = s.blockedItems;
         budget = s.budget;
         variant = s.variant;
         reservations = s.reservations;
@@ -143,6 +149,8 @@ final class BatchProductionSchedule {
     }
 
     void copy(BatchProductionSchedule s) {
+        preferredProducers = s.preferredProducers;
+        blockedItems = s.blockedItems;
         supply = s.supply;
         remaining = s.remaining;
         needs = s.needs;
@@ -317,8 +325,12 @@ final class BatchProductionSchedule {
                                         p.product().equals(item)
                                                 && (allowed == null || allowed.contains(p.id())))
                         .sorted(
-                                Comparator.<SupplyPlanner.Process>comparingLong(
-                                                p -> p.completionTicks(1))
+                                Comparator.<SupplyPlanner.Process>comparingInt(
+                                                p ->
+                                                        p.id().equals(preferredProducers.get(item))
+                                                                ? 0
+                                                                : 1)
+                                        .thenComparingLong(p -> p.completionTicks(1))
                                         .thenComparingLong(p -> localMissing(p))
                                         .thenComparing(SupplyPlanner.Process::id))
                         .toList();
@@ -348,6 +360,7 @@ final class BatchProductionSchedule {
                 if (missing == 0) return draws;
             }
         }
+        blockedItems.add(item);
         return null;
     }
 
