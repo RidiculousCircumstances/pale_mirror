@@ -2,6 +2,10 @@
 
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
+## Current runtime: running at user request (2026-12-17 10:11 UTC)
+
+User asked to start the main server. far-frontier-v3-live.service ACTIVE/running, wrapper2306028, actualJVM2306109 (Temurin22.0.2+9, cwd /home/rd/far-frontier-server), game25565/RCON25575 listening. Same installed7944dc0f2 SHA256f8e751b56dd9c90edd513136b740c7331551a13f1c8b6472f4a234a707d5caca, sameworld economy-observation-current-seed140-20261216/incarnation0203ae44-2db0-4025-bb6e-ed3ca6dfe92a/DBpm_economy_observation_20261216. Existing before-start --resume-clean hook PASS; no restore/reset/config/JVM changes. Fresh pack deploy-verify PASS (notBefore1797502240), performanceok138171 and resident10-1/8-1/7-1ownersok138173–138176. Startup proof /home/rd/proj/pale-mirror-work/server-start-20261217/{deploy-verify.txt,readiness.json,jvm-identity.json}. Unit retains existing before-start/after-stop hooks and memory limits. Intentionally leftRUNNING for ordinary use, not an experiment; no new collectors/monitoring. Old stopped-state statements below describe past tasks. Lastupdate10:11UTC, startup complete, no push.
+
 ## Latest task completed: disk cleanup (2026-12-17)
 
 User explicitly authorized cleanup of far-frontier-server, pale-mirror-work and unused Docker objects. Report docs/analysis/disk-cleanup-20261217/README.md; exact plans/receipts/retained scripts in /home/rd/proj/pale-mirror-work/disk-cleanup-20261217. Server116.4→5.5GiB; work356.7→62.0GiB; hostavailable69→583GiB (97→67%used). Removed483oldworlds,23installerbackupdirs,4olddeploybackups,117oldcheckpointroots,614ignoredoldbuilddirs,308cleanunuseddetachedreleaseworktrees. EveryreleaseHEAD pinned refs/archive/disk-cleanup-20261217/<commit>; allbranches/WIP/assignedimplementation retained. Small scripts/receipts and checkpoint manifests retained. Historical deletedrawpaths are intentionallyretired; currentDec16proof andDec14+work preserved.
