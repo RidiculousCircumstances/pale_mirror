@@ -53,8 +53,7 @@ A missing material is a conflict hint, not a diagnosis or a proven capacity boun
 At most four recent hypothetical consumer roots can be reconsidered, including
 previously accepted hypothetical roots. One direct producer substitution replays
 its entire suffix with unchanged quantities, deadlines, permissions and exact
-carry identities. No search tree is retained; no combinations of repairs are
-explored. Four repair attempts share the original 12,000-work budget. Retained
+carry identities. No branching search over combinations of rejected repairs is retained. Four repair attempts share the original 12,000-work budget. Retained
 process minima and the physical basis remain outside this reversible window.
 A failed or exhausted replay cannot replace a checked witness.
 

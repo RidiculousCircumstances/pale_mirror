@@ -22,20 +22,30 @@ Source clean. Read-only adviser reviewed concrete replay/purchase/status boundar
 additional blocking defect found. CodebaseMemory native index refreshed c38616:39UTC,
 moderate/fresh,7partialnonJava/no unusableJava. Serena same bound implementation.
 
-294focused tests/22suites PASS, adapter compile/style PASS. Existing77readability checks
-passed before behavior changes. Benchmark identical3200cases perrun,3alternating pairs,
-512MiB/external60s: median CPU5.09→5.52s, wall1.066→1.232s, checksum5600→6400 (missing
-feasible results restored). No universal performance or hunger claim. Initial wrong task
-abbreviation, missing extraction import, fixture price/Footprint accessor errors corrected;
-logs retained. Only one current Gradle release session56993: guardrails plus isolated runtime,
-NeoForge build/package --continue. Known historical oversized-file guard expected; inspect
-actual result. No other test/build sessions. Server baseline bcc user-started still RUNNING;
-no new experiment/collectors yet. Preflight349377 Sunreach461wheat/8logs/28planks/10hungry,
-so ordinary chain has resources. Need finish release artifact, normal joint save/install,
-then predeclared finite native new-order→bread→meal check, final report/process state.
-Leave normal server running after ending finite observation, respecting user's latest start.
-Last substantive update16:39UTC: implementation/checks committed, cost comparison recorded;
-release and bounded delivery remain (roughly15–25min if no newly evidenced defect).
+294focused tests/22suites PASS,934NeoForge tests PASS, adapter compile/style/isolated runtime/
+NeoForge build/packaged JAR PASS. Guardrails --continue overall failed ONLY20files already
+>1000lines at bcc; baseline comparison retained. No bypass/new oversized file. Readability
+checks passed before behavior changes.3alternating benchmark pairs/same3200cases: median
+CPU5.09→5.52s, wall1.066→1.232s, checksum5600→6400;512MiB/external60s, not wholeworld gain.
+All Gradle/test/benchmark sessions finished. No push.
+
+New c386 installed via pack scripts,64,077,781bytes,SHA256b74e6310eb75e7d2d4acf60921e66f4a0cc2678fe0c94cbcade111f660597446.
+Published HTTP verified, Visuals unchanged. Original exact2/6GiB JVM/config restored BEFORE
+launch (installer default4/12GiB never launched). Only mod JAR differs. Old server normally
+saved355413/clean-stop PASS, currently STOPPED for upgrade; snapshot world+DB retained as
+planner-refinement-before-355412-c386f6761. No readers/collectors/processes active yet.
+
+Native premise committed before launch: same ordinary world/DB, Sunreach24residents,
+projection355371 has404wheat/6logs/7planks/1oldbread/8hungry. Follow NEW plan/order beyond
+stopped station counters→normal supply/worker→new bread lot→Consume+nutrition; preserve
+oldwork separately. **End363413 OR480s afterFIRSTREADY**, early success/blocker/protection;
+no HOT/resources/manualassignments/clockchanges, no extension. End finite readers/observation
+and leave ordinary user server RUNNING afterward. Temp native harness reuses existing RCON,
+SQLite observatory and postpersist decoders, no graph/PB/trace recording. Next launch through
+normal clean-resume hooks with explicit compatible old SHA c2d386…; START readers only after
+ExecStartPre DB-idle barrier. Final report/ledger/process proof then finish; no next programme.
+Last substantive update16:45UTC: source/checks/install complete, bounded native check next,
+≤8min observation plus evidence analysis if no new concrete migration defect appears.
 
 ## Latest result — CP-SAT removal completed, 2026-12-17
 
@@ -115,7 +125,7 @@ TPS17intervals median20/min19.94; host available≥6.05GiB, old-GC live≤2954Mi
 no server allocation stall. Shared host busy median70%/max94%, qemu~136%CPU;
 this did not block the chain, and proves neither long stability nor hunger causes.
 
-## Actual runtime/process state — user-requested start, 2026-12-17 16:04UTC
+## Previous runtime start — superseded by active upgrade above, 2026-12-17 16:04UTC
 
 **RUNNING**, explicitly started by the user after the completed bounded experiment.
 far-frontier-v3-live.service active, wrapper/MainPID4065080, actual JRE22 JVM4065113

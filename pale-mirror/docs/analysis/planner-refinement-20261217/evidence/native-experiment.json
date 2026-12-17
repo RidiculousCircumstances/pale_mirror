@@ -1,0 +1,13 @@
+{
+  "source": "c386f6761c760d832050a1a68386dc1f9dde7263",
+  "savedTick": 355413,
+  "endTick": 363413,
+  "maxReadyWallSeconds": 480,
+  "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+  "subject": "Sunreach new plan/order -> ordinary supply/worker -> new bread lot -> Consume -> individual nutrition; retain existing obligations",
+  "prerequisites": "stopped projection355371: Sunreach404wheat/6oaklogs/7oakplanks/1oldbread/8hungry,24residents; preserve oldbread separately",
+  "mode": "ordinary geographic native/COLD; no players/HOT/resources/manual workers/clock change",
+  "earlyStop": "verified success, concrete blocker, failure, oldlive>4864MiB twice/server allocation stall>1s, hostavailable<2GiB, disk<64GiB, TPS<8 for120s",
+  "normalFinish": "end observation/collectors; leave ordinary user server RUNNING",
+  "noAutoExtension": true
+}
