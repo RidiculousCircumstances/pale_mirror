@@ -78,19 +78,24 @@ TPS17intervals median20/min19.94; host available≥6.05GiB, old-GC live≤2954Mi
 no server allocation stall. Shared host busy median70%/max94%, qemu~136%CPU;
 this did not block the chain, and proves neither long stability nor hunger causes.
 
-## Actual runtime/process state
+## Actual runtime/process state — user-requested start, 2026-12-17 16:04UTC
 
-**STOPPED309906**, far-frontier-v3-live.service inactive/dead/MainPID0/Resultsuccess;
-actual JVM3935566 and wrapper3935541 exited, game25565/RCON25575 closed. Task controller
-and collectors3933890/3933891/3936286, pidstat3933892/mpstat3933893 all exited; no experiment
-or command session remains. Existing HTTP host, observatory and PostgreSQL untouched.
-Runtime /home/rd/far-frontier-server, level economy-observation-current-seed140-20261216.
-Raw proof /home/rd/proj/pale-mirror-work/cp-sat-removal-20261217; compact canonical proof
-and SHA manifests in report. Foreign governance protocol/material-flow WIP and untracked
-audits preserved. Private scoped commits only, no push. Last substantive update15:50UTC:
-migration and bounded native acceptance finished; final report/ledger committed. Remaining
-hunger, full-input quality, broad-only geometry and long memory/cost questions are separate
-recommendations, not active work or grounds to extend this experiment.
+**RUNNING**, explicitly started by the user after the completed bounded experiment.
+far-frontier-v3-live.service active, wrapper/MainPID4065080, actual JRE22 JVM4065113
+verified by executable/cwd/cmdline. Same installed bcc071d6e artifact and SHA above,
+same world/incarnation/database; native navigation restored309906, simulation advanced
+to310229. Fresh pack deploy-verify PASS, port25565 listening, owner diagnostics ready.
+Original2/6GiB heap, memory cgroup12/16GiB and ordinary clean-resume/after-stop hooks
+preserved. No reset, rollback, installation or new economic experiment. Server remains
+running for the user; no task timer or automatic stop, collectors or command sessions.
+
+Startup proof: `/home/rd/proj/pale-mirror-work/server-start-20261217-after-cp-removal/`
+(start epoch, fresh deploy gate, actual JVM identity, owner READY and advancing tick).
+Prior migration proof remains `/home/rd/proj/pale-mirror-work/cp-sat-removal-20261217/`;
+its final-state STOPPED309906 describes that finished experiment, not the current server.
+Pack/source unchanged; foreign governance protocol/material-flow WIP and audits preserved.
+Only ledger updated for this request, no push. Last substantive update16:04UTC: ordinary
+server launch and fresh readiness verified; no further programme started.
 
 ## Historical evidence (not active assignments)
 
