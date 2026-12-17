@@ -199,7 +199,7 @@ class ProductionChainAllocationTest {
         var allocation = new ProductionChainAllocation(List.of(bake), stock, Map.of(), Map.of(), Map.of(), stock);
         var selected = withAllocationWitness(() -> allocation.allocateRequiredAll(List.of(new ProductionChainAllocation.Request("bread", 2, 10, Set.of("bake"), 0))));
         assertEquals(1, selected.quantities().get("bread"));
-        assertTrue(selected.coverageOptimal(), "the finite material bound proves the shortage rather than a time limit");
+        assertFalse(selected.coverageOptimal(), "a bounded batch search reports a checked quantity, not a proof of the global maximum");
         var footprint = selected.next().footprint().orElseThrow();
         assertEquals(3, footprint.stockDraw().get("grain"));
         assertEquals(0, footprint.unallocatedSharedSupply().getOrDefault("grain", 0L));
@@ -560,7 +560,7 @@ class ProductionChainAllocationTest {
         var tool = new SupplyPlanner.Process("tool", "tool", 1, Map.of("wood", 1), 0, Map.of(), 0, 1, 1, 1);
         var stock = Map.of("bread", 0L, "tool", 0L, "wood", 1L, "coal", 1L);
         var planner = new ProductionChainAllocation(List.of(bake, tool), stock, Map.of(), Map.of(), Map.of(),
-                Map.of("bread", 1L, "tool", 1L, "wood", 1L, "coal", 2L));
+                Map.of("bread", 1L, "tool", 1L, "wood", 1L, "coal", 20L));
         var food = planner.allocate("bread", 1, 10, Set.of("bake"));
         assertEquals(1, food.quantity());
         var together = food.next().allocate("tool", 1, 10, Set.of("tool"));

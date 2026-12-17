@@ -242,6 +242,8 @@ public final class ProductionChainAllocation {
     public Optional<Expenditure> expenditure() {
         return basis.costing().isEmpty() ? Optional.empty() : Optional.of(outcome.expenditure().orElse(Expenditure.ZERO));
     }
+    public ProductionSearchStatus searchStatus() { return outcome.status(); }
+    public int searchWorkUnits() { return outcome.workUnits(); }
     public List<PlannedProcess> plannedProcesses() { return outcome.planned(); }
     public List<Release> releases() { return outcome.releases(); }
     public Optional<ProductionMaterialWitness> materialWitness() { return outcome.materialWitness(); }
@@ -522,7 +524,7 @@ public final class ProductionChainAllocation {
         if (requests.size() > 256 || requests.stream().map(Request::item).distinct().count() != requests.size()
                 || requests.stream().anyMatch(r -> !basis.stock().containsKey(r.item()))) throw new IllegalArgumentException("invalid joint production roots");
         if (requests.isEmpty()) return new JointSelection(this, Map.of(), true);
-        var result = CpSatProductionPlanning.solveAll(basis, goals, requests, arrivals, labourReservations, outcome.carry(), required);
+        var result = BatchProductionPlanning.solveAll(basis, goals, requests, arrivals, labourReservations, outcome.carry(), required);
         var accepted = new ArrayList<>(goals);
         requests.forEach(r -> {
             long amount = result.quantities().getOrDefault(r.item(), 0L);
@@ -542,7 +544,7 @@ public final class ProductionChainAllocation {
         if (maximum == 0) return new Selection(this, 0, 0, true);
         if (!possibleMaterials().contains(item)) return new Selection(this, 0, 0, true);
         var request = new Goal(item, maximum, deadline, allowed, fresh, -1, outcome.carry().getOrDefault(item, List.of()));
-        var result = CpSatProductionPlanning.solve(basis, goals, request, arrivals, labourReservations);
+        var result = BatchProductionPlanning.solve(basis, goals, request, arrivals, labourReservations);
         if (result.quantity() == 0) return new Selection(this, 0, 0, result.coverageOptimal());
         var accepted = new ArrayList<>(goals); accepted.add(new Goal(item, result.quantity(), fresh ? Math.min(deadline, result.requestReady()) : deadline,
                 allowed, fresh, result.existingStock(), request.carry(), result.events()));
