@@ -2,6 +2,12 @@
 
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
+## Latest task completed: disk cleanup (2026-12-17)
+
+User explicitly authorized cleanup of far-frontier-server, pale-mirror-work and unused Docker objects. Report docs/analysis/disk-cleanup-20261217/README.md; exact plans/receipts/retained scripts in /home/rd/proj/pale-mirror-work/disk-cleanup-20261217. Server116.4→5.5GiB; work356.7→62.0GiB; hostavailable69→583GiB (97→67%used). Removed483oldworlds,23installerbackupdirs,4olddeploybackups,117oldcheckpointroots,614ignoredoldbuilddirs,308cleanunuseddetachedreleaseworktrees. EveryreleaseHEAD pinned refs/archive/disk-cleanup-20261217/<commit>; allbranches/WIP/assignedimplementation retained. Small scripts/receipts and checkpoint manifests retained. Historical deletedrawpaths are intentionallyretired; currentDec16proof andDec14+work preserved.
+
+Docker unusedimages>24h reclaimed97.93GB, unusedbuildcache>7d7.551GB,86unreferencedanonymousvolumes>7dremoved. No containers or namedvolumes removed/stopped; all90originalcontainerstates preserved, foreignnewcontainer appeared. Source/packstatusunchanged; foreigngovernanceWIP untouched. Currentworldtree/runtimeidentity/cleanmarker unchanged; selectedeconomy-final-20261216world+DBarchiveSHA256 verified. Server remainsSTOPPED,portsclosed, no experimentstarted. Allcleanupcommandsfinished; no newpersistentprocesses. Finalscopeddocscommit recordsreport+ledger, no push. Lastsubstantiveupdate03:48UTC: maincleanupdone,preservationchecksPASS; finalreport03:51UTC. This section supersedes oldfree-space/raw-retention figures below, not the preserved economic conclusions.
+
 ## Latest task completed: repeated bread and meals
 
 Result1: all3current7944/existingworld chains confirmed with ordinary orders/supply/workers/output/individualnutrition/autonomousnextcompletedbatch. Report docs/analysis/grain-bread-meals-20261216/README.md; raw /home/rd/proj/pale-mirror-work/grain-bread-meals-20261216. No game source/config/resources/assignments/JVM/pack changes, no push. Scoped pre-run checkpoint06fd71a73, final scoped report/ledger commit completed. Source7944 clean/detached; pack trackedclean with preexisting.f0v-baseline/; governanceforeignprotocol/materialflowWIP/audits preserved.
