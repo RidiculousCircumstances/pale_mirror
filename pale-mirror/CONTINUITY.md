@@ -2,7 +2,7 @@ Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114
 
 ## Authority and current assignment
 
-Canonical instructions: AGENTS.md + docs/engineering-agent-protocol.md in this governance directory. Main implements; only readonly progress-reviewer allowed, existing recovery_adviser used. User task: Sunreach autonomous timber→fuel→bread and repeated supply after depletion, no resources/manual workers/balance/recipes/trade/JVM changes, preserve WIP/no push. **Completed; no next experiment authorized by implication.**
+Canonical instructions: AGENTS.md + docs/engineering-agent-protocol.md in this governance directory. Main implements; only readonly progress-reviewer allowed, existing recovery_adviser used. User requested historical/architectural CP-SAT audit, completed 17 Dec 2026 14:01 UTC. [Report, inventory, Java replay and CSV](docs/analysis/cp-sat-audit-20261217/README.md). Compared 48914db6d / 29c4ebedb / 7944dc0f2 on 24 pure allocation cases. Old algorithm loses tool after bread at coal price 20, succeeds in reverse. Current preserves both. Historical controller regression real, present hunger attribution unproven. Recommended first isolate result and preserve physical material programme, forecast bounds and trade semantics before comparing replacement. No algorithm/server changes, no live experiment or migration started. Prior Sunreach task and startup below are historical observations.
 
 ## Latest result — Sunreach fuel, 2026-12-17
 
