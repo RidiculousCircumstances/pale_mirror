@@ -20,15 +20,13 @@ Original limit tick276000 OR35min from FIRSTREADY, **12:36:07.367UTC neverextend
 
 Original userOOM first `pm-economy-graph-export` Gson/StringWriter on full6GiB heap, then otherthreads. Incident logs/crash/textgraph/perfbefore/cleanmarkers preserved in incident-before; heavyexport not repeated. Original heapdump FAILED: configured build parent removed by our prior diskcleanup. Restored exactdirectory without flagchange; nooriginaldump available. This is diagnosticenvironment repair, not fuel fix; primary retainedheap owner unknown.
 
-## Actual runtime/process state — user-requested start, 2026-12-17 13:19UTC
+## Actual runtime/process state — user-requested stop, 2026-12-17 13:55UTC
 
-**RUNNING for ordinary use**, explicitly requested after completed Sunreach task. `far-frontier-v3-live.service active/running`; wrapper3229787, actualJVM3229813 (Temurin22.0.2+9, cwd `/home/rd/far-frontier-server`). Same clean source7944dc0f2425c4cd624149787083919bbcd77d47, installed SHA256f8e751b56dd9c90edd513136b740c7331551a13f1c8b6472f4a234a707d5caca. No rebuild needed, no source/artifact/config/JVM changes.
+**STOPPED by explicit user request**, via native RCON stop. `far-frontier-v3-live.service inactive/dead`, MainPID0, Resultsuccess. Former wrapper3229787 and actualJVM3229813 exited; game25565/RCON25575 closed. Native dimensions/owner/navigation saved305785; after-stop clean markerPASS. No kill/reset/rollback or artifact/config/JVM changes. Installed7944dc0f2 remains current.
 
-Ordinary before-start --resume-clean hook accepted previous native save262580. Fresh pack deploy-verify PASS, game25565/RCON25575 listening. Fresh performance262580 and actor12-11ownerok; worldInstance0203ae44-2db0-4025-bb6e-ed3ca6dfe92a. Same world `economy-observation-current-seed140-20261216`, DBpm_economy_observation_20261216. No reset/rollback. Existing before-start/after-stop hooks, memory limits and6GiB heap unchanged.
+Runtime `/home/rd/far-frontier-server`, world `economy-observation-current-seed140-20261216`, incarnation0203ae44-2db0-4025-bb6e-ed3ca6dfe92a, DBpm_economy_observation_20261216. Existing hooks and memory limits unchanged. Startup proof retained at `/home/rd/proj/pale-mirror-work/server-start-20261217-after-fuel/`; latest stop proof in service journal/runtime clean marker. Bounded stop-check43661 finished; no task-owned processes/collectors/experiments active. Foreign observatory/DB/services untouched.
 
-Startup evidence `/home/rd/proj/pale-mirror-work/server-start-20261217-after-fuel/{start-epoch,deploy-verify.txt,readiness.json,jvm-identity.json}`. Bounded startup checks99346/86627 finished exit0; no new collectors or experiment running. Previous Sunreach collectors finished and remain stopped; foreign observatory/DB/services untouched. Server intentionally left running without an experiment stop timer.
-
-Implementationclean; pack trackedclean with preexisting `.f0v-baseline/`. Governance foreign protocol/material-flow changes and untracked audits preserved. Only ledger updated for start; no push. Lastupdate13:19UTC: fresh runtime verification complete.
+Implementation/pack changes not made. Governance foreign protocol/material-flow WIP and audits preserved. Only ledger updated, no push. Lastupdate13:55UTC: native stop/save/process/ports verified.
 
 ## Retained context (historical, not active tasks)
 
