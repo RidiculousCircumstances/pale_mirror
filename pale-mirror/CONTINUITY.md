@@ -1,5 +1,15 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
+## Actual runtime — explicit user stop, 2026-12-17 18:01UTC
+
+**STOPPED** via native RCON stop at user's request. World/navigation saved420471;
+after-stop clean receipt PASS18:01:18UTC. JVM196410 and wrapper196354 exited,
+far-frontier-v3-live.service inactive/MainPID0, game25565/RCON25575 closed.
+No reset/rollback/artifact/config/JVM change. Installed c386f6761/SHA b74e6310…,
+same world/database below. No task experiment, collector or command session active.
+This supersedes the historical running-state statements below. Only ledger updated,
+foreign WIP preserved, no push.
+
 ## Latest result — bounded planner refinement completed, 2026-12-17
 
 User authorized P1 producer reconsideration, P2 order/trade shortlist/honest partial statuses,
@@ -82,7 +92,7 @@ logs and dirty world+DB preserved as UNFENCED diagnostic evidence, not coherent 
 
 No clean-stop receipt existed, so ordinary recovery restored verified joint355413 (progress
 including observed cycle rolled back in current world; raw proof retained). No experiment
-repeated or JVM/limits changed. **Server now RUNNING**, fresh restored readiness/deploy gate
+repeated or JVM/limits changed. **Server was RUNNING after recovery**, fresh restored readiness/deploy gate
 PASS, wrapper/MainPID196354, real JRE22 JVM196410, advancing358057 at final check17:10UTC,
 ports25565/25575 open. Same artifact/world/DB. All task processes98035/98036/98037/98039/98042/
 98043 exited; no collectors, test/build command sessions, task auto-stop or new programme.
