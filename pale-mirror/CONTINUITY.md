@@ -1,5 +1,11 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
+## Active — persistence recovery and resumed labour measurement
+
+User authorized restoring PostgreSQL, then measuring Northwatch. PG container pm-persistent-owner-combined-20261112 started on original volume/port55438; accepts connections and fresh event_journal commits. No server restart/restore/reset/config/code changes. Same JVM2889255/world/process/source6a0. Resident1-1household10513→10551,pendingfalse,bodyIDLE/durabilityUnavailablefalse; automatic recovery observed. Prior STOPPED-PG state below is incident history, now superseded.
+
+Raw recovery `/home/rd/proj/pale-mirror-work/persistence-recovery-20261218/`; new measurement under labour-observation-20261218.v0PQvA/healthy-window plus healthy-initial/current capture directories. Target full WORK[480000,492000), ordinary clocks/loading, all37Northwatch+20Southgate samples every200ticks, other10home representatives every3rounds, existing bounded Northwatch activity_trace from479500. Finite limit492000 OR2400s from collectorstart, early stopmemory4GiB/disk64GiB/runtimechange/capturefailure/persistencefailure; no extension. Stop only own collector/trace, leave server+DB running. Healthy-window premise written before observation; initial PG READONLY snapshot+tail capture underway(session54657). Need finish capture, launch prepared observe.mjs, capture interval owner events and tool/plan states, analyse mutual-exclusive sample balance+confirmed receipts, report actual limitations. No economic behaviour fixes or next programme authorized.
+
 ## Latest completed task — labour observation, 2026-12-18
 
 Assignment `/home/rd/proj/pale-mirror-work/labour-observation-20261218.v0PQvA/assignment.md`: explain 37 Northwatch residents and wheat, observations only, leave originally running server running. Report [labour-observation-20261218](docs/analysis/labour-observation-20261218/README.md). Raw same task directory. No game code/config/world/DB changes, no build/deploy/push.
