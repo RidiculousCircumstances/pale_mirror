@@ -24,6 +24,7 @@ public record ProductionEquipmentCoverage(List<EquipmentStockProjection.Unit> ph
                 .filter(operation -> !operation.transformed()).flatMap(operation -> operation.inputCustody().maintenanceTarget().stream())
                 .toList();
         for (var state : equipment) if (state.maintenance().isEmpty()) state.currentItem().filter(item -> item.economicOwnerId().equals(home)
+                && EquipmentSourceAccess.workPortAvailable(item, stations)
                 && bound.stream().noneMatch(item::equals)
                 && (item.custody() instanceof InventoryCustody.ContainerSlot || item.custody() instanceof InventoryCustody.Actor)
                 && rules.tools().find(item.itemKind()).isPresent()).ifPresent(item -> put(units, item));

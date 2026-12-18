@@ -6,6 +6,15 @@ import java.util.*;
 /** Declared equipment sources and ordinary storage returns, shared by work domains. */
 public final class EquipmentSourceAccess {
     private EquipmentSourceAccess() { }
+    /** A machine's inputs and maintenance target are not ordinary tool stock.
+     * Their owner must finish or return them before a work forecast can spend
+     * their remaining wear. Held tools remain subject to the caller's loan check. */
+    public static boolean workPortAvailable(ExactItemStack item, Collection<ProductionStationOwnerState> stations) {
+        if (item.custody() instanceof InventoryCustody.Actor) return true;
+        if (!(item.custody() instanceof InventoryCustody.ContainerSlot slot)) return false;
+        return stations.stream().filter(station -> station.station().containerId().equals(slot.containerId()))
+                .allMatch(station -> slot.slot() == station.station().outputSlot());
+    }
     public static Optional<ShipmentEndpoint> pickup(EquipmentContainerMove.Source source, ExactItemStack item, FrontierBootstrap bootstrap) {
         if (!(item.custody() instanceof InventoryCustody.ContainerSlot slot) || !slot.containerId().equals(source.container().id())
                 || !source.container().ownerId().equals(item.economicOwnerId())) return Optional.empty();

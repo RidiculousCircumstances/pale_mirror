@@ -1337,7 +1337,9 @@ final class FrontierV3OwnedManufacturing {
             return ProductionPlanningContinuation.prepared(key, () -> {
                 var tools = equipment.stream().filter(value -> !value.nativePending() && value.reservation()
                                 .map(reservation -> reservation.operation().producer().kind() == CanonicalOwnerId.Kind.CULTIVATION).orElse(true))
-                        .flatMap(value -> value.currentItem().stream()).filter(item -> item.custody() instanceof InventoryCustody.Actor
+                        .flatMap(value -> value.currentItem().stream())
+                        .filter(item -> EquipmentSourceAccess.workPortAvailable(item, stations))
+                        .filter(item -> item.custody() instanceof InventoryCustody.Actor
                                 || item.custody() instanceof InventoryCustody.ContainerSlot slot && stores.stream().anyMatch(store -> store.id().equals(slot.containerId()))
                                     && Optional.ofNullable(stock.sources().containers().get(slot.containerId())).filter(ResourceStockSource::available).isPresent())
                         .toList();
@@ -1525,7 +1527,9 @@ final class FrontierV3OwnedManufacturing {
                     .collect(java.util.stream.Collectors.toSet());
             var tools = equipment.stream().filter(value -> !value.nativePending())
                     .filter(value -> value.reservation().map(reservation -> reservation.operation().producer().equals(input.owner())).orElse(true))
-                    .flatMap(value -> value.currentItem().stream()).filter(item -> item.economicOwnerId().equals(home))
+                    .flatMap(value -> value.currentItem().stream())
+                    .filter(item -> EquipmentSourceAccess.workPortAvailable(item, stations))
+                    .filter(item -> item.economicOwnerId().equals(home))
                     .filter(item -> item.custody() instanceof InventoryCustody.Actor actor && workers.contains(actor.actorId())
                             || item.custody() instanceof InventoryCustody.ContainerSlot slot && Optional.ofNullable(stock.sources().containers().get(slot.containerId()))
                                     .filter(ResourceStockSource::available).isPresent()).toList();
@@ -1560,6 +1564,7 @@ final class FrontierV3OwnedManufacturing {
             var tools = equipment.stream().filter(value -> !value.nativePending())
                     .filter(value -> value.reservation().map(reservation -> reservation.operation().producer().equals(forest.owner())).orElse(true))
                     .flatMap(value -> value.currentItem().stream())
+                    .filter(item -> EquipmentSourceAccess.workPortAvailable(item, stations))
                     .filter(item -> item.custody() instanceof InventoryCustody.Actor
                             || item.custody() instanceof InventoryCustody.ContainerSlot slot && Optional.ofNullable(stock.sources().containers().get(slot.containerId()))
                                     .filter(ResourceStockSource::available).isPresent())
@@ -1593,7 +1598,8 @@ final class FrontierV3OwnedManufacturing {
                 var trees = forest.orElseThrow();
                 var tools = equipment.stream().filter(value -> !value.nativePending())
                         .filter(value -> value.reservation().map(reservation -> reservation.operation().producer().equals(trees.owner())).orElse(true))
-                        .flatMap(value -> value.currentItem().stream()).toList();
+                        .flatMap(value -> value.currentItem().stream())
+                        .filter(item -> EquipmentSourceAccess.workPortAvailable(item, stations)).toList();
                 var receivers = new HashMap<String, List<BlockPosition>>();
                 for (var harvest : rules().forestry().harvests()) receivers.put(harvest.outputItem(), storageContacts(harvest.outputItem()));
                 return ForestrySupplyContinuation.capture(rules(), trees, stock, living, tools, sourceBodies, receivers, tick);

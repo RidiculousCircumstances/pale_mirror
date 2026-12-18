@@ -30,6 +30,7 @@ public final class StationDeliveryNeeds {
             List<ContainerRecord> stores, Collection<ExactEquipmentState> equipment, SurfaceAnchor exterior, int speed, long tick,
             long backedHeatFloor, Map<String, Integer> successorInputs, Collection<CargoDeliveryNeed> previous, Collection<LogisticsJob> couriers) {
         var result = new ArrayList<>(readPorts(rules, state, stock, stores, equipment, exterior, speed, tick, backedHeatFloor, successorInputs, previous));
+        reclaimMaintenanceTarget(state, stock, equipment, exterior, result);
         var accepted = stock.allocations().plan().flatMap(plan -> plan.step(state.owner()));
         if (accepted.isEmpty()) {
             reclaimReleasedInputs(state, stock, exterior, result);
@@ -80,6 +81,28 @@ public final class StationDeliveryNeeds {
         }
         return obligations(state, stock, StationReplenishmentSchedule.date(rules, state, stock, speed, tick,
                 prioritizeActiveHeat(rules, state, stock, tick, couriers, result), previous));
+    }
+    /** Cancellation may outlive the courier that placed the exact target. The
+     * station keeps requesting its ordinary return until custody actually moves;
+     * a review/restart never invents an item, a worker or a completed transfer. */
+    private static void reclaimMaintenanceTarget(ProductionStationOwnerState state, ResourceStockState stock,
+            Collection<ExactEquipmentState> equipment, SurfaceAnchor exterior, List<CargoDeliveryNeed> result) {
+        if (state.station().maintenanceSlot().isEmpty() || state.pending().isPresent()) return;
+        var slot = new InventoryCustody.ContainerSlot(state.station().containerId(), state.station().maintenanceSlot().orElseThrow());
+        var accepted = stock.allocations().plan().flatMap(plan -> plan.step(state.owner()))
+                .flatMap(SettlementProductionPlan.Step::preparation).flatMap(StationSupplyOrder::maintenance);
+        for (var target : equipment) {
+            var item = target.currentItem().orElse(null);
+            if (item == null || !item.economicOwnerId().equals(state.home()) || !item.custody().equals(slot)
+                    || target.nativePending() || target.reservation().isPresent()) continue;
+            if (state.supply().flatMap(StationSupplyOrder::maintenance).filter(value -> value.id().equals(item.id())).isPresent()
+                    || accepted.filter(value -> value.id().equals(item.id())).isPresent()
+                    || state.machine().operation().flatMap(operation -> operation.inputCustody().maintenanceTarget())
+                        .filter(value -> value.id().equals(item.id())).isPresent()) continue;
+            result.add(new CargoDeliveryNeed(state.owner(), id(state, 0, "return-maintenance-" + item.id().value()),
+                    new CargoDeliveryNeed.Collect(port(state, ActorContainerItemOrder.StationPort.MAINTENANCE_TARGET, exterior)),
+                    new CargoDeliveryNeed.Equipment(target.owner()), true));
+        }
     }
     private static List<CargoDeliveryNeed> obligations(ProductionStationOwnerState station, ResourceStockState stock, List<CargoDeliveryNeed> needs) {
         var order = stock.allocations().plan().flatMap(plan -> plan.step(station.owner())).flatMap(SettlementProductionPlan.Step::preparation)
