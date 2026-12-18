@@ -1,0 +1,13 @@
+town,name,hungry,residents,wheat,bread,breadOutput,meals,wheatInput,jobs
+settlement:1,Northwatch,37,37,7,0,5,5,15,3
+settlement:2,Stonefield,22,22,0,0,0,0,0,0
+settlement:3,Dawnbridge,29,29,13,1,11,10,33,3
+settlement:4,Redwillow,28,30,4,0,22,22,66,1
+settlement:5,Ashcross,30,30,2,0,0,0,0,1
+settlement:6,Hearthvale,0,26,29,158,40,52,120,5
+settlement:7,Clearwater,26,31,295,0,20,21,60,2
+settlement:8,Ironmeadow,1,21,10,83,18,37,54,1
+settlement:9,Southgate,1,20,296,1,58,59,174,1
+settlement:10,Mossbrook,31,31,328,0,12,12,36,10
+settlement:11,Westhaven,0,29,64,6,42,62,126,3
+settlement:12,Sunreach,23,24,442,0,8,8,24,6

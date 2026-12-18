@@ -1,0 +1,24 @@
+[
+  {
+    "point": "355413",
+    "files": 322,
+    "bytes": 505447941,
+    "mismatches": [],
+    "namespace": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+    "root": "/home/rd/proj/pale-mirror-work/economy-diagnostics-20261216/current-bc7eeee51/main-observation/checkpoints/planner-refinement-before-355412-c386f6761/world"
+  },
+  {
+    "point": "420471",
+    "files": 338,
+    "bytes": 527782128,
+    "mismatches": [],
+    "namespace": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+    "root": "/home/rd/far-frontier-server/economy-observation-current-seed140-20261216"
+  },
+  {
+    "postgresDump": "/home/rd/proj/pale-mirror-work/economy-diagnostics-20261216/current-bc7eeee51/main-observation/checkpoints/planner-refinement-before-355412-c386f6761/postgres.dump",
+    "bytes": 57579435,
+    "sha256": "229aedae9915501740dcf6778e62445c701b8461dd74c0ab03744ee1d9913e4f",
+    "expected": "229aedae9915501740dcf6778e62445c701b8461dd74c0ab03744ee1d9913e4f"
+  }
+]

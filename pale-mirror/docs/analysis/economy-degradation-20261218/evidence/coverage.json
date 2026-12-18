@@ -1,0 +1,178 @@
+{
+  "world": {
+    "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+    "name": "economy-observation-current-seed140-20261216",
+    "first_tick": 3538,
+    "last_tick": 420431,
+    "revision": 1797530475108,
+    "received": 1797530476.2954288,
+    "session": "8d62e009-eaa8-44a2-a50c-17ad15888d9f",
+    "status": "STOPPED"
+  },
+  "gaps": [
+    {
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "rewind:8d62e009-eaa8-44a2-a50c-17ad15888d9f",
+      "tick": 355438,
+      "reason": "checkpoint_restore",
+      "body": "{\"previousTick\": 369053, \"resumedTick\": 355438}"
+    },
+    {
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "session:15529360-3269-4830-b23b-5a5becb20166",
+      "tick": 102903,
+      "reason": "process_restart",
+      "body": "{\"previousRevision\": 1797438938091, \"nextRevision\": 1797439952781}"
+    },
+    {
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "session:1c77b0da-feaf-4d00-ac60-d1ad97b47c14",
+      "tick": 138194,
+      "reason": "process_restart",
+      "body": "{\"previousRevision\": 1797446581231, \"nextRevision\": 1797502285884}"
+    },
+    {
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "session:1de56d2d-f7e3-4f9a-a4a1-e09d7832adc6",
+      "tick": 97557,
+      "reason": "process_restart",
+      "body": "{\"previousRevision\": 1797438555450, \"nextRevision\": 1797438663384}"
+    },
+    {
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "session:20511679-2412-4985-9d68-35e39dfb6d3c",
+      "tick": 309927,
+      "reason": "process_restart",
+      "body": "{\"previousRevision\": 1797522076112, \"nextRevision\": 1797523460019}"
+    },
+    {
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "session:254d1bd2-8819-4322-a7d4-9b29f6c4a610",
+      "tick": 249345,
+      "reason": "process_restart",
+      "body": "{\"previousRevision\": 1797509393257, \"nextRevision\": 1797510216518}"
+    },
+    {
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "session:2c4e64cb-2866-4b90-a84d-f81dec415a1b",
+      "tick": 120870,
+      "reason": "process_restart",
+      "body": "{\"previousRevision\": 1797445284836, \"nextRevision\": 1797445482001}"
+    },
+    {
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "session:3247d32a-483d-47d1-a25a-f9a1fea76e0f",
+      "tick": 117243,
+      "reason": "process_restart",
+      "body": "{\"previousRevision\": 1797440680406, \"nextRevision\": 1797441613122}"
+    },
+    {
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "session:4f13c740-7c94-4f92-b801-24ac97fc4389",
+      "tick": 118360,
+      "reason": "process_restart",
+      "body": "{\"previousRevision\": 1797441671604, \"nextRevision\": 1797443122416}"
+    },
+    {
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "session:7a81e7ea-f849-4c55-af98-d7c7ec82070b",
+      "tick": 247687,
+      "reason": "process_restart",
+      "body": "{\"previousRevision\": 1797509004552, \"nextRevision\": 1797509306826}"
+    },
+    {
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "session:83caa3a9-ddff-42da-8d3a-2e86d10d2ba7",
+      "tick": 245116,
+      "reason": "process_restart",
+      "body": "{\"previousRevision\": 1797507766069, \"nextRevision\": 1797508872596}"
+    },
+    {
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "session:8d62e009-eaa8-44a2-a50c-17ad15888d9f",
+      "tick": 355438,
+      "reason": "process_restart",
+      "body": "{\"previousRevision\": 1797526810610, \"nextRevision\": 1797527219835}"
+    },
+    {
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "session:9868b998-a322-4c66-85ae-fef607d6e33a",
+      "tick": 121294,
+      "reason": "process_restart",
+      "body": "{\"previousRevision\": 1797445504532, \"nextRevision\": 1797445716080}"
+    },
+    {
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "session:a5084fad-d184-4e28-a99c-04af6c784d6a",
+      "tick": 120658,
+      "reason": "process_restart",
+      "body": "{\"previousRevision\": 1797443239185, \"nextRevision\": 1797445272453}"
+    },
+    {
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "session:af9286b9-6a8e-49cb-b54c-94e740a95bb8",
+      "tick": 83547,
+      "reason": "process_restart",
+      "body": "{\"previousRevision\": 1797429169301, \"nextRevision\": 1797437851283}"
+    },
+    {
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "session:c894ba66-f7ab-49dc-a76d-615ab6aa8fdf",
+      "tick": 305808,
+      "reason": "process_restart",
+      "body": "{\"previousRevision\": 1797515726307, \"nextRevision\": 1797521867747}"
+    },
+    {
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "session:d44ad84e-2185-4f88-93e2-79fdcf33523b",
+      "tick": 3523,
+      "reason": "observer_session_start_no_history_backfill",
+      "body": "{\"id\": \"session:d44ad84e-2185-4f88-93e2-79fdcf33523b\", \"kind\": \"gap\", \"tick\": 3523, \"revision\": 1797424516577, \"reason\": \"observer_session_start_no_history_backfill\"}"
+    },
+    {
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "session:de7b4e23-500a-4b56-9bd8-4ab6fd3c660b",
+      "tick": 262600,
+      "reason": "process_restart",
+      "body": "{\"previousRevision\": 1797510883533, \"nextRevision\": 1797513563093}"
+    },
+    {
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "session:e1f58ea5-979f-496c-9373-ce9b3bf25345",
+      "tick": 355430,
+      "reason": "process_restart",
+      "body": "{\"previousRevision\": 1797525738885, \"nextRevision\": 1797526125034}"
+    },
+    {
+      "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "id": "session:eda95ad1-6615-4f41-a02c-29b23540577a",
+      "tick": 6327,
+      "reason": "process_restart",
+      "body": "{\"previousRevision\": 1797424658708, \"nextRevision\": 1797424905659}"
+    }
+  ],
+  "sampleCount": 401,
+  "firstSample": 376069,
+  "flowsCount": 37539,
+  "flowMin": 5771,
+  "eventKinds": [
+    [
+      "flow",
+      37539,
+      5771,
+      420444
+    ],
+    [
+      "gap",
+      1,
+      3523,
+      3523
+    ],
+    [
+      "snapshot",
+      3701,
+      3538,
+      420431
+    ]
+  ]
+}

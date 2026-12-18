@@ -1,0 +1,57 @@
+{
+  "pid": "exact-equipment-0203ae44-2db0-4025-bb6e-ed3ca6dfe92a|bec8017b7a47f22b2006f82c55946f9b098c45f14ffcff3c017a8649ab1149a4",
+  "sequence": 36,
+  "item": {
+    "_type": "ExactItemStack",
+    "id": {
+      "_type": "SubjectId",
+      "value": "lot:station-station-structure-5-forge-39"
+    },
+    "economicOwnerId": {
+      "_type": "SubjectId",
+      "value": "settlement:5"
+    },
+    "itemKind": "minecraft:wooden_hoe",
+    "count": 1,
+    "custody": {
+      "_type": "ContainerSlot",
+      "containerId": {
+        "_type": "SubjectId",
+        "value": "container:structure-5-forge-station"
+      },
+      "slot": 11
+    },
+    "condition": {
+      "_type": "ItemCondition",
+      "maximumDamage": 59,
+      "damage": 11
+    }
+  },
+  "reservation": null,
+  "lastWorkBefore": {
+    "_type": "ExactItemStack",
+    "id": {
+      "_type": "SubjectId",
+      "value": "lot:station-station-structure-5-forge-39"
+    },
+    "economicOwnerId": {
+      "_type": "SubjectId",
+      "value": "settlement:5"
+    },
+    "itemKind": "minecraft:wooden_hoe",
+    "count": 1,
+    "custody": {
+      "_type": "Actor",
+      "actorId": {
+        "_type": "SubjectId",
+        "value": "resident:5-19"
+      }
+    },
+    "condition": {
+      "_type": "ItemCondition",
+      "maximumDamage": 59,
+      "damage": 10
+    }
+  },
+  "interpretation": "Historical exact owner has remaining48 in maintenance slot11, forge output slot9. EquipmentSourceAccess.pickup(StationOutput) rejects slot11; this is not an available ordinary field pickup. Physical current image was not replayed."
+}

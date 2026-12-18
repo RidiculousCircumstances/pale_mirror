@@ -1,0 +1,8 @@
+M	pale-mirror/pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/supply/BatchPortfolioPlanning.java
+M	pale-mirror/pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/supply/BatchProductionPlanning.java
+A	pale-mirror/pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/supply/BatchProductionSchedule.java
+M	pale-mirror/pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/supply/ProductionPlanningIncomplete.java
+M	pale-mirror/pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/supply/ProductionPlanningResult.java
+A	pale-mirror/pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/supply/BatchPlanningAlternativesTest.java
+A	pale-mirror/pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/supply/BatchPortfolioSelectionTest.java
+M	pale-mirror/pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3OwnedManufacturing.java

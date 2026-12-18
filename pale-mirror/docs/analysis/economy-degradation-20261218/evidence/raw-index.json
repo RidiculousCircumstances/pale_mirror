@@ -1,0 +1,336 @@
+{
+  "root": "/home/rd/proj/pale-mirror-work/economy-degradation-20261218",
+  "files": [
+    {
+      "file": "Decode.class",
+      "bytes": 9231,
+      "sha256": "8b69fa6e41350c4d4d9da3e035ff3c2495a4829faf103289069dc71a6d0d7258"
+    },
+    {
+      "file": "Decode.java",
+      "bytes": 3682,
+      "sha256": "71d474ac6a5550937dc756714cfbea88ddccfb13eef60b4890ada9fd086a9561"
+    },
+    {
+      "file": "REPRODUCE.md",
+      "bytes": 1793,
+      "sha256": "d750f49b81e3b47512345eb24a6d94baa95de94551714d8ad9b814452972990c"
+    },
+    {
+      "file": "analyze.py",
+      "bytes": 4308,
+      "sha256": "5f2cd6b5f5cc288626fb7b527e8dc1d98708f03c32d8af911f734a5819bb2b6b"
+    },
+    {
+      "file": "ashcross-exhaustion.json",
+      "bytes": 13831,
+      "sha256": "107797ba83257a38a11b4724ec374f373d79b0febeaa8d7b9b32685d2bcb6218"
+    },
+    {
+      "file": "ashcross-maintenance-counterexample.json",
+      "bytes": 1569,
+      "sha256": "ceff2f304534d1098b9f4a1e09959c735463bc08ae5d567b5d196e9f2f8e4138"
+    },
+    {
+      "file": "ashcross-wear-decoded.jsonl.gz",
+      "bytes": 905645,
+      "sha256": "a18df9739f91cf351467223668a5edaa66b97f7877943e7c3a72cc862405bfd5"
+    },
+    {
+      "file": "ashcross-wear-events.tsv.gz",
+      "bytes": 701665,
+      "sha256": "9a271eedb8e7c86b5fb8267afc30affe2effa23de8e9daf55312e31a45053649"
+    },
+    {
+      "file": "ashcross-wear-final.jsonl.gz",
+      "bytes": 46,
+      "sha256": "a05d3a989c6fe95818eb5d376b035cc4c7392d76d9d1bbebba1700651343dd02"
+    },
+    {
+      "file": "assignment.md",
+      "bytes": 7714,
+      "sha256": "37e1b1a16fb7bb1767e1ec319f45ccda47e220e52949259190ab1671368451c5"
+    },
+    {
+      "file": "baseline-cultivation-decoded.jsonl.gz",
+      "bytes": 18261185,
+      "sha256": "43dd620b9c2bac6537b906a0152f73a74849218dd60ea244d7e1e850315c828d"
+    },
+    {
+      "file": "baseline-cultivation-events.tsv.gz",
+      "bytes": 2410836,
+      "sha256": "74daaa6a051b14da348f865f9a1501d88d8cb7ed4d4713cf6bbc27025ebf19ed"
+    },
+    {
+      "file": "baseline-cultivation-final.jsonl.gz",
+      "bytes": 1639769,
+      "sha256": "4d6df1fffe6a97498d9f1aad35e206672eb6d0ee38485378e1ae305e7ef2ffbb"
+    },
+    {
+      "file": "baseline-cultivation-snapshots.tsv.gz",
+      "bytes": 262153,
+      "sha256": "ad7e10e56c0fe4124e2484856ce726785fc555bae5987315690d13b9d425d925"
+    },
+    {
+      "file": "baseline-exact-equipment-decoded.jsonl.gz",
+      "bytes": 37099461,
+      "sha256": "d2a1ddf84c9d0e4ecb0e6ab20e9c61f1fb81554181806d00e9a1f31093f1f043"
+    },
+    {
+      "file": "baseline-exact-equipment-events.tsv.gz",
+      "bytes": 15418686,
+      "sha256": "5fb85c860b84a16371acf2da9278330500fd6c63275f3aa64ee66151d96b73aa"
+    },
+    {
+      "file": "baseline-exact-equipment-final.jsonl.gz",
+      "bytes": 1953877,
+      "sha256": "0dd1f72ba991f9954c7235f3b984616ac7e8b45ab5a23c60be66ce1690ffde03"
+    },
+    {
+      "file": "baseline-exact-equipment-snapshots.tsv.gz",
+      "bytes": 920614,
+      "sha256": "72e2838f943f69a1c994c82baa6dbb7390916f545d21f706dd66122d520407ef"
+    },
+    {
+      "file": "baseline-settlement-economy-decoded.jsonl.gz",
+      "bytes": 19911782,
+      "sha256": "46c4831e8d21980146ee6585d102a3cb9887e6e5c2dec69de730383cbf554156"
+    },
+    {
+      "file": "baseline-settlement-economy-events.tsv.gz",
+      "bytes": 18526097,
+      "sha256": "73741e706b656c4ee37c51a4cfec43959196b9a0363f6f66c50d8f57a380b1da"
+    },
+    {
+      "file": "baseline-settlement-economy-final.jsonl.gz",
+      "bytes": 367009,
+      "sha256": "3f9e22c9d5f5337db7da00efbaa053885bd1c0c4c40f8a62031eab35072eeb05"
+    },
+    {
+      "file": "baseline-settlement-economy-snapshots.tsv.gz",
+      "bytes": 263839,
+      "sha256": "f8f30b77903aebbb79c867341d6d5a5aa3291b553638dee05ca074cdd386506d"
+    },
+    {
+      "file": "checkpoint-manifest.json",
+      "bytes": 70265,
+      "sha256": "e294228e0e1c930b265c0029feb33aa168c880c7f182db8a6b0df67409ec67a0"
+    },
+    {
+      "file": "clean-stop.json",
+      "bytes": 73055,
+      "sha256": "a2fc3ea00b9aa97daf980eedfc934756a5933cf03bd04ce71b5292c40c388ce6"
+    },
+    {
+      "file": "coverage.json",
+      "bytes": 6202,
+      "sha256": "d3d4cccc8f1c0813cb5eaeb53c241d85818383a1533ddfeeadaa39d22f171251"
+    },
+    {
+      "file": "cultivation-decoded.jsonl.gz",
+      "bytes": 16301260,
+      "sha256": "d17800d06fc087b6269aeed13ef87326919a8a5d51f9fe80aae64444b3d812d5"
+    },
+    {
+      "file": "cultivation-events.tsv.gz",
+      "bytes": 2057589,
+      "sha256": "1020750abefa40d83942075bd5473f9002e885d0d89388f686d3131b210d9ab0"
+    },
+    {
+      "file": "cultivation-final.jsonl.gz",
+      "bytes": 1661871,
+      "sha256": "ab340306931f82326d86872a4ba849c1fdc6a9cdaf8b9aaac14385aefa95a2a3"
+    },
+    {
+      "file": "cultivation-snapshots.tsv.gz",
+      "bytes": 259430,
+      "sha256": "9a32323caa8919489267d6f04617863d9c39b76425210dc87fa4561e861cac1d"
+    },
+    {
+      "file": "exact-equipment-decoded.jsonl.gz",
+      "bytes": 13215296,
+      "sha256": "6cacf58bbb846d3917ad212a4eb4999a7c09571039d166f5d112f5c66e4a3f33"
+    },
+    {
+      "file": "exact-equipment-events.tsv.gz",
+      "bytes": 4776351,
+      "sha256": "173cf9aee46a111f6fbd4452815f56cc850473e70629373301ee49ee660fd595"
+    },
+    {
+      "file": "exact-equipment-final.jsonl.gz",
+      "bytes": 1955091,
+      "sha256": "3e4e4b6fad3995b74796c2c254e7a5385e90b6ea4153577ff0ef1c55d8e05b1d"
+    },
+    {
+      "file": "exact-equipment-snapshots.tsv.gz",
+      "bytes": 957930,
+      "sha256": "56a5c65bf04aacb3130c3c95c8994f031cc840d96ef70bbfe69cf8869e8f78bb"
+    },
+    {
+      "file": "extract-baseline-tools.py",
+      "bytes": 1889,
+      "sha256": "7ef4db1989b7d8e6fbb66a02b5805fc1007a738873f0ca2e3791f0d2ebb92b09"
+    },
+    {
+      "file": "extract-baseline.py",
+      "bytes": 1923,
+      "sha256": "a41e705466b9981b0307b17a9ec4b9021ddfc61a6c680e8f3cad327edc4958d8"
+    },
+    {
+      "file": "field-tools-points.csv",
+      "bytes": 1826,
+      "sha256": "4eadea91285435439d89ee30904cf8378482b6bd3c94af467c39cceccc1eb5e9"
+    },
+    {
+      "file": "flows.jsonl.gz",
+      "bytes": 819646,
+      "sha256": "a4290236ab5fa5d07d2fed1373d5a39be24261cff4459195e765d1ead94d8406"
+    },
+    {
+      "file": "food-final.csv",
+      "bytes": 613,
+      "sha256": "17363a5ff1c0ec0713ad1024c04ed045434d81d9d1d287067169f86c55319df8"
+    },
+    {
+      "file": "harvest-days.csv",
+      "bytes": 1233,
+      "sha256": "a889d80bc9156829bc008cc7de01441d469cb592e4c197f1421132d0e06c2158"
+    },
+    {
+      "file": "harvest-settlements.csv",
+      "bytes": 523,
+      "sha256": "d4504caeb39481565f13fd6c7f0a356a92da864d9bae2a79cb43ce89873f3527"
+    },
+    {
+      "file": "identity-checks.json",
+      "bytes": 950,
+      "sha256": "f087541aa68cd374f07e663bc04762277710ae6a980b32494dcd5f57319810f0"
+    },
+    {
+      "file": "last-snapshot.json",
+      "bytes": 349985,
+      "sha256": "2be98c273d1a1247b0ecb017a51b3fd98a528579d7f4db20415d95bd7498a75d"
+    },
+    {
+      "file": "nutrition-stored.csv",
+      "bytes": 583,
+      "sha256": "ed770db6f3ef5489c39a1df189c6e131a5cbf78db57ab2b29f39f4cbef26977a"
+    },
+    {
+      "file": "production-station-decoded.jsonl.gz",
+      "bytes": 1336933,
+      "sha256": "2720c8ba44247aeb9ec07a1cfc633f036b2d18d7d7f0657b73a12715d7c592dc"
+    },
+    {
+      "file": "production-station-events.tsv.gz",
+      "bytes": 817628,
+      "sha256": "48b20a7ae660baa3b4ab2c35ca2dd44ce5c2fb547037700db8cfc8609d32ab49"
+    },
+    {
+      "file": "production-station-final.jsonl.gz",
+      "bytes": 16913,
+      "sha256": "e53271ac24d848fc2e4df890c50605e0a780010343c9a75f24cc7c4f92137c79"
+    },
+    {
+      "file": "production-station-snapshots.tsv.gz",
+      "bytes": 22117,
+      "sha256": "cc75b11ff20eb29c268a6d6753cf3937d6462180cf6e785d74383f3544795e09"
+    },
+    {
+      "file": "reader-classpath.txt",
+      "bytes": 951,
+      "sha256": "54e5d4e874b8622dc2b64c7e939daf1fe05e7cfbdb52c0d0042ba2ae5ddeeaf3"
+    },
+    {
+      "file": "resident-authority-decoded.jsonl.gz",
+      "bytes": 594951,
+      "sha256": "a46cafdead6fc1c586d44fba30c37b49f40da9f6af856f6e5785733baa09f30e"
+    },
+    {
+      "file": "resident-authority-events.tsv.gz",
+      "bytes": 294929,
+      "sha256": "7e9fd070716e0accdfc44663c7891f7339a8df9ee33d2c3552cd3c4e3381cf20"
+    },
+    {
+      "file": "resident-authority-final.jsonl.gz",
+      "bytes": 151302,
+      "sha256": "95ce4417842c10803ff0f2c45f93557295888fd1d6eddf21c9b27e594c5c6933"
+    },
+    {
+      "file": "resident-authority-snapshots.tsv.gz",
+      "bytes": 94668,
+      "sha256": "78efc5e51d3fb119671ad25ee53df00e8ec0d38d0d35c7140ec4579caf74765e"
+    },
+    {
+      "file": "resident-body-decoded.jsonl.gz",
+      "bytes": 209504,
+      "sha256": "b51cc2f3e6a9b706a424afff672aab8f7eaa01f0126797f838d3a0db2152a0f6"
+    },
+    {
+      "file": "resident-body-final.jsonl.gz",
+      "bytes": 205438,
+      "sha256": "33665fe39369040a3a4eb129b75a886fed373ced0c7b442a84d6f393844ac173"
+    },
+    {
+      "file": "resident-body-snapshots.tsv.gz",
+      "bytes": 106910,
+      "sha256": "2817093e5e47cf6065812ae5fc9710155650d1280e98f286ef082b9ca059e974"
+    },
+    {
+      "file": "run-decode.sh",
+      "bytes": 1041,
+      "sha256": "18c73e7ba665b5bc8555a7c43837d971d3f7b672950b3ff9637b779004dd48df"
+    },
+    {
+      "file": "settlement-economy-decoded.jsonl.gz",
+      "bytes": 17928044,
+      "sha256": "4e978ed60e86bcd1a10df6d5997f3fe49fde9b1a4c7df577e9963a6c373d84f6"
+    },
+    {
+      "file": "settlement-economy-events.tsv.gz",
+      "bytes": 17463426,
+      "sha256": "03c4b421f833c430c6316e24a9d1c6e17703baf810c6310bccbb70c4bb31830c"
+    },
+    {
+      "file": "settlement-economy-final.jsonl.gz",
+      "bytes": 228023,
+      "sha256": "53f3b55ab2d28ea13ad9b52013c1b8e77f6907784c3c41b7b9dbd90ee063666d"
+    },
+    {
+      "file": "settlement-economy-snapshots.tsv.gz",
+      "bytes": 247319,
+      "sha256": "92424852e5f05122e859bf3808d3109b2eb0f4b3896e864aeb2790efae573afc"
+    },
+    {
+      "file": "settlement-household-decoded.jsonl.gz",
+      "bytes": 722167,
+      "sha256": "e912870a0896838f2da21e0969d566557419564004350382a1cc78e03d26a2af"
+    },
+    {
+      "file": "settlement-household-events.tsv.gz",
+      "bytes": 297121,
+      "sha256": "9e2e0244f2c46f824b5e4a75ff2d967110d6df3db42d2b88fa8af6cb6d084021"
+    },
+    {
+      "file": "settlement-household-final.jsonl.gz",
+      "bytes": 16134,
+      "sha256": "2645f6d0a4870514895245d2eef3ba06a4572b19b36dcaa2916edd408306a3e2"
+    },
+    {
+      "file": "settlement-household-snapshots.tsv.gz",
+      "bytes": 15065,
+      "sha256": "c24c13241e4b8a5d0ce5987c4d102cd3f0cbcaa3b178358ebe78d5f0502f2294"
+    },
+    {
+      "file": "source-changes.txt",
+      "bytes": 1048,
+      "sha256": "ee86c51cd74b880cab6ca096429d2f799c809abfc868f9597f2eeecb29b60d19"
+    },
+    {
+      "file": "summarize.py",
+      "bytes": 3717,
+      "sha256": "03dbc99399a329275f8dc2bab6c5a90ac1204faa10416bcbf29ebf95d2a7e290"
+    }
+  ],
+  "bytes": 201973652
+}
