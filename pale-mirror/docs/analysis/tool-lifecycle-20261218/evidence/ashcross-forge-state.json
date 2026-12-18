@@ -1,0 +1,136 @@
+{
+  "value": {
+    "_type": "ProductionStationOwnerState",
+    "owner": {
+      "_type": "CanonicalOwnerId",
+      "world": {
+        "_type": "WorldId",
+        "value": "frontier:graybox"
+      },
+      "kind": "PRODUCTION_STATION",
+      "subject": {
+        "_type": "SubjectId",
+        "value": "station:structure-5-forge"
+      }
+    },
+    "home": {
+      "_type": "SubjectId",
+      "value": "settlement:5"
+    },
+    "station": {
+      "_type": "ProductionStationSpec",
+      "id": {
+        "_type": "SubjectId",
+        "value": "station:structure-5-forge"
+      },
+      "facilityId": {
+        "_type": "SubjectId",
+        "value": "structure:5-forge"
+      },
+      "containerId": {
+        "_type": "SubjectId",
+        "value": "container:structure-5-forge-station"
+      },
+      "equipmentType": {
+        "_type": "Id",
+        "value": "pale_mirror:forge"
+      },
+      "capability": "FABRICATION",
+      "workplaceId": {
+        "_type": "WorkplaceId",
+        "value": "work"
+      },
+      "workerStation": {
+        "_type": "SurfaceAnchor",
+        "support": {
+          "_type": "BlockPosition",
+          "x": -1547,
+          "y": 67,
+          "z": 3088
+        }
+      },
+      "socketSurface": {
+        "_type": "SurfaceAnchor",
+        "support": {
+          "_type": "BlockPosition",
+          "x": -1548,
+          "y": 67,
+          "z": 3088
+        }
+      },
+      "facing": "EAST",
+      "inputSlots": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "outputSlot": 9,
+      "fuelSlot": 10,
+      "maintenanceSlot": 11
+    },
+    "revision": 1365,
+    "machine": {
+      "_type": "Machine",
+      "stationId": {
+        "_type": "SubjectId",
+        "value": "station:structure-5-forge"
+      },
+      "combustion": {
+        "_type": "FuelCombustion",
+        "itemKind": "minecraft:oak_log",
+        "startedAtTick": 136251,
+        "endsAtTick": 136551
+      },
+      "operation": null,
+      "revision": 1361,
+      "pendingFuel": null,
+      "pendingRecipe": null,
+      "outputAuthority": {
+        "_type": "Independent",
+        "world": {
+          "_type": "WorldRegistration",
+          "owner": {
+            "_type": "CanonicalOwnerId",
+            "world": {
+              "_type": "WorldId",
+              "value": "frontier:graybox"
+            },
+            "kind": "WORLD_REGISTRATION",
+            "subject": {
+              "_type": "SubjectId",
+              "value": "world:root"
+            }
+          },
+          "incarnation": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+          "seed": 140,
+          "bootstrapSha256": "b0b630dcdc33d4e14b8a17d2c165ce3c664db144012543c4285522211bfdd536"
+        },
+        "producer": {
+          "_type": "CanonicalOwnerId",
+          "world": {
+            "_type": "WorldId",
+            "value": "frontier:graybox"
+          },
+          "kind": "PRODUCTION_STATION",
+          "subject": {
+            "_type": "SubjectId",
+            "value": "station:structure-5-forge"
+          }
+        }
+      },
+      "outputAdmission": null
+    },
+    "worker": null,
+    "pending": null,
+    "nextReviewTick": 276446,
+    "supply": null
+  },
+  "seq": 1365,
+  "pid": "production-station-0203ae44-2db0-4025-bb6e-ed3ca6dfe92a|974a1988c830d4a38973098b184fe9471727eaf9a3c6971578239a849ff26403"
+}

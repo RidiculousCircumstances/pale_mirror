@@ -1,0 +1,465 @@
+{
+  "pid": "exact-equipment-0203ae44-2db0-4025-bb6e-ed3ca6dfe92a|cfcb678bd061e2f64ec8c8b1e5b25ac7f9ee1eafdcf059e450953acc159c956f",
+  "sequence": 122,
+  "origin": {
+    "_type": "StationEquipmentOrigin",
+    "authority": {
+      "_type": "Independent",
+      "world": {
+        "_type": "WorldRegistration",
+        "owner": {
+          "_type": "CanonicalOwnerId",
+          "world": {
+            "_type": "WorldId",
+            "value": "frontier:graybox"
+          },
+          "kind": "WORLD_REGISTRATION",
+          "subject": {
+            "_type": "SubjectId",
+            "value": "world:root"
+          }
+        },
+        "incarnation": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+        "seed": 140,
+        "bootstrapSha256": "b0b630dcdc33d4e14b8a17d2c165ce3c664db144012543c4285522211bfdd536"
+      },
+      "producer": {
+        "_type": "CanonicalOwnerId",
+        "world": {
+          "_type": "WorldId",
+          "value": "frontier:graybox"
+        },
+        "kind": "PRODUCTION_STATION",
+        "subject": {
+          "_type": "SubjectId",
+          "value": "station:structure-3-forge"
+        }
+      }
+    },
+    "operation": {
+      "_type": "ProductionOperation",
+      "id": {
+        "_type": "Id",
+        "value": {
+          "_type": "SubjectId",
+          "value": "production:station-station-structure-3-forge-952"
+        }
+      },
+      "stationId": {
+        "_type": "SubjectId",
+        "value": "station:structure-3-forge"
+      },
+      "orderId": {
+        "_type": "SubjectId",
+        "value": "work:production-resident-3-22-47"
+      },
+      "recipeId": {
+        "_type": "Id",
+        "value": "pale_mirror:make_stone_hoe"
+      },
+      "inputCustody": {
+        "_type": "FungibleInput",
+        "accountId": {
+          "_type": "SubjectId",
+          "value": "custody:container-structure-3-forge-station-section-input"
+        },
+        "lots": {
+          "SubjectId[value=lot:mineral-mining-work-settlement-3-16-6]": 1,
+          "SubjectId[value=lot:mineral-mining-work-settlement-3-17-9]": 1,
+          "SubjectId[value=lot:station-station-structure-3-woodshop-934]": 2
+        },
+        "claims": {}
+      },
+      "outputId": {
+        "_type": "SubjectId",
+        "value": "lot:station-station-structure-3-forge-952"
+      },
+      "inputQuantity": 4,
+      "outputQuantity": 1,
+      "progress": {
+        "_type": "WorkProgress",
+        "requiredMilliWork": 160000,
+        "completedMilliWork": 160000,
+        "evaluatedAtTick": 342745,
+        "ratePermille": 0,
+        "activeUntilTick": 342745
+      },
+      "transformed": true,
+      "initiator": {
+        "_type": "SettlementInitiator",
+        "settlementId": {
+          "_type": "SubjectId",
+          "value": "settlement:3"
+        }
+      },
+      "attendance": null,
+      "intent": {
+        "_type": "OwnerIntentReference",
+        "owner": {
+          "_type": "CanonicalOwnerId",
+          "world": {
+            "_type": "WorldId",
+            "value": "frontier:graybox"
+          },
+          "kind": "PRODUCTION_STATION",
+          "subject": {
+            "_type": "SubjectId",
+            "value": "station:structure-3-forge"
+          }
+        },
+        "subject": {
+          "_type": "SubjectId",
+          "value": "lot:station-station-structure-3-forge-952"
+        },
+        "generation": 952
+      }
+    },
+    "completion": {
+      "_type": "Manufacture",
+      "producer": {
+        "_type": "CanonicalOwnerId",
+        "world": {
+          "_type": "WorldId",
+          "value": "frontier:graybox"
+        },
+        "kind": "PRODUCTION_STATION",
+        "subject": {
+          "_type": "SubjectId",
+          "value": "station:structure-3-forge"
+        }
+      },
+      "station": {
+        "_type": "ProductionStationSpec",
+        "id": {
+          "_type": "SubjectId",
+          "value": "station:structure-3-forge"
+        },
+        "facilityId": {
+          "_type": "SubjectId",
+          "value": "structure:3-forge"
+        },
+        "containerId": {
+          "_type": "SubjectId",
+          "value": "container:structure-3-forge-station"
+        },
+        "equipmentType": {
+          "_type": "Id",
+          "value": "pale_mirror:forge"
+        },
+        "capability": "FABRICATION",
+        "workplaceId": {
+          "_type": "WorkplaceId",
+          "value": "work"
+        },
+        "workerStation": {
+          "_type": "SurfaceAnchor",
+          "support": {
+            "_type": "BlockPosition",
+            "x": -4592,
+            "y": 70,
+            "z": 2512
+          }
+        },
+        "socketSurface": {
+          "_type": "SurfaceAnchor",
+          "support": {
+            "_type": "BlockPosition",
+            "x": -4592,
+            "y": 70,
+            "z": 2513
+          }
+        },
+        "facing": "NORTH",
+        "inputSlots": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "outputSlot": 9,
+        "fuelSlot": 10,
+        "maintenanceSlot": 11
+      },
+      "expected": {
+        "_type": "CustodyAccount",
+        "id": {
+          "_type": "SubjectId",
+          "value": "custody:container-structure-3-forge-station-section-input"
+        },
+        "custody": {
+          "_type": "Container",
+          "containerId": {
+            "_type": "SubjectId",
+            "value": "container:structure-3-forge-station"
+          },
+          "section": {
+            "_type": "ContainerSectionId",
+            "value": "input"
+          }
+        },
+        "lotQuantities": {
+          "SubjectId[value=lot:mineral-mining-work-settlement-3-16-6]": 1,
+          "SubjectId[value=lot:mineral-mining-work-settlement-3-17-9]": 1,
+          "SubjectId[value=lot:station-station-structure-3-woodshop-934]": 2
+        },
+        "claimQuantities": {},
+        "actorPresentation": null
+      },
+      "operation": {
+        "_type": "ProductionOperation",
+        "id": {
+          "_type": "Id",
+          "value": {
+            "_type": "SubjectId",
+            "value": "production:station-station-structure-3-forge-952"
+          }
+        },
+        "stationId": {
+          "_type": "SubjectId",
+          "value": "station:structure-3-forge"
+        },
+        "orderId": {
+          "_type": "SubjectId",
+          "value": "work:production-resident-3-22-47"
+        },
+        "recipeId": {
+          "_type": "Id",
+          "value": "pale_mirror:make_stone_hoe"
+        },
+        "inputCustody": {
+          "_type": "FungibleInput",
+          "accountId": {
+            "_type": "SubjectId",
+            "value": "custody:container-structure-3-forge-station-section-input"
+          },
+          "lots": {
+            "SubjectId[value=lot:mineral-mining-work-settlement-3-16-6]": 1,
+            "SubjectId[value=lot:mineral-mining-work-settlement-3-17-9]": 1,
+            "SubjectId[value=lot:station-station-structure-3-woodshop-934]": 2
+          },
+          "claims": {}
+        },
+        "outputId": {
+          "_type": "SubjectId",
+          "value": "lot:station-station-structure-3-forge-952"
+        },
+        "inputQuantity": 4,
+        "outputQuantity": 1,
+        "progress": {
+          "_type": "WorkProgress",
+          "requiredMilliWork": 160000,
+          "completedMilliWork": 160000,
+          "evaluatedAtTick": 342745,
+          "ratePermille": 0,
+          "activeUntilTick": 342745
+        },
+        "transformed": false,
+        "initiator": {
+          "_type": "SettlementInitiator",
+          "settlementId": {
+            "_type": "SubjectId",
+            "value": "settlement:3"
+          }
+        },
+        "attendance": null,
+        "intent": {
+          "_type": "OwnerIntentReference",
+          "owner": {
+            "_type": "CanonicalOwnerId",
+            "world": {
+              "_type": "WorldId",
+              "value": "frontier:graybox"
+            },
+            "kind": "PRODUCTION_STATION",
+            "subject": {
+              "_type": "SubjectId",
+              "value": "station:structure-3-forge"
+            }
+          },
+          "subject": {
+            "_type": "SubjectId",
+            "value": "lot:station-station-structure-3-forge-952"
+          },
+          "generation": 952
+        }
+      },
+      "output": {
+        "_type": "ExactItemStack",
+        "id": {
+          "_type": "SubjectId",
+          "value": "lot:station-station-structure-3-forge-952"
+        },
+        "economicOwnerId": {
+          "_type": "SubjectId",
+          "value": "settlement:3"
+        },
+        "itemKind": "minecraft:stone_hoe",
+        "count": 1,
+        "custody": {
+          "_type": "ContainerSlot",
+          "containerId": {
+            "_type": "SubjectId",
+            "value": "container:structure-3-forge-station"
+          },
+          "slot": 9
+        },
+        "condition": {
+          "_type": "ItemCondition",
+          "maximumDamage": 131,
+          "damage": 0
+        }
+      }
+    },
+    "container": {
+      "_type": "ContainerRecord",
+      "id": {
+        "_type": "SubjectId",
+        "value": "container:structure-3-forge-station"
+      },
+      "ownerId": {
+        "_type": "SubjectId",
+        "value": "settlement:3"
+      },
+      "slotCount": 12,
+      "purpose": "PRODUCTION_STATION",
+      "productionStation": {
+        "_type": "ProductionStationSpec",
+        "id": {
+          "_type": "SubjectId",
+          "value": "station:structure-3-forge"
+        },
+        "facilityId": {
+          "_type": "SubjectId",
+          "value": "structure:3-forge"
+        },
+        "containerId": {
+          "_type": "SubjectId",
+          "value": "container:structure-3-forge-station"
+        },
+        "equipmentType": {
+          "_type": "Id",
+          "value": "pale_mirror:forge"
+        },
+        "capability": "FABRICATION",
+        "workplaceId": {
+          "_type": "WorkplaceId",
+          "value": "work"
+        },
+        "workerStation": {
+          "_type": "SurfaceAnchor",
+          "support": {
+            "_type": "BlockPosition",
+            "x": -4592,
+            "y": 70,
+            "z": 2512
+          }
+        },
+        "socketSurface": {
+          "_type": "SurfaceAnchor",
+          "support": {
+            "_type": "BlockPosition",
+            "x": -4592,
+            "y": 70,
+            "z": 2513
+          }
+        },
+        "facing": "NORTH",
+        "inputSlots": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "outputSlot": 9,
+        "fuelSlot": 10,
+        "maintenanceSlot": 11
+      },
+      "storage": null,
+      "storageBlock": null,
+      "fungibleLayout": {
+        "_type": "FungibleContainerLayout",
+        "slots": {}
+      },
+      "independentSlots": {}
+    },
+    "surface": {
+      "_type": "ContainerSurface",
+      "containerId": {
+        "_type": "SubjectId",
+        "value": "container:structure-3-forge-station"
+      },
+      "location": {
+        "_type": "Fixed",
+        "position": {
+          "_type": "BlockPosition",
+          "x": -4592,
+          "y": 71,
+          "z": 2513
+        }
+      },
+      "status": "ACTIVE"
+    },
+    "physicalCustody": null
+  },
+  "currentItem": {
+    "_type": "ExactItemStack",
+    "id": {
+      "_type": "SubjectId",
+      "value": "lot:station-station-structure-3-forge-952"
+    },
+    "economicOwnerId": {
+      "_type": "SubjectId",
+      "value": "settlement:3"
+    },
+    "itemKind": "minecraft:stone_hoe",
+    "count": 1,
+    "custody": {
+      "_type": "Actor",
+      "actorId": {
+        "_type": "SubjectId",
+        "value": "resident:3-25"
+      }
+    },
+    "condition": {
+      "_type": "ItemCondition",
+      "maximumDamage": 131,
+      "damage": 101
+    }
+  },
+  "workEventsRetained": 101,
+  "wearRetained": 101,
+  "firstWork": {
+    "pid": "exact-equipment-0203ae44-2db0-4025-bb6e-ed3ca6dfe92a|cfcb678bd061e2f64ec8c8b1e5b25ac7f9ee1eafdcf059e450953acc159c956f",
+    "seq": 6,
+    "dbTime": "2026-12-17 16:32:18.761362+00",
+    "type": "io.farfrontier.palemirror.frontier.v3.model.ownership.ExactEquipmentChange$WorkUsed",
+    "item": "lot:station-station-structure-3-forge-952",
+    "kind": "minecraft:stone_hoe",
+    "home": "settlement:3",
+    "beforeRemaining": 131,
+    "wear": 1,
+    "actor": "resident:3-25"
+  },
+  "lastWork": {
+    "pid": "exact-equipment-0203ae44-2db0-4025-bb6e-ed3ca6dfe92a|cfcb678bd061e2f64ec8c8b1e5b25ac7f9ee1eafdcf059e450953acc159c956f",
+    "seq": 122,
+    "dbTime": "2026-12-17 18:00:38.64796+00",
+    "type": "io.farfrontier.palemirror.frontier.v3.model.ownership.ExactEquipmentChange$WorkUsed",
+    "item": "lot:station-station-structure-3-forge-952",
+    "kind": "minecraft:stone_hoe",
+    "home": "settlement:3",
+    "beforeRemaining": 31,
+    "wear": 1,
+    "actor": "resident:3-25"
+  }
+}

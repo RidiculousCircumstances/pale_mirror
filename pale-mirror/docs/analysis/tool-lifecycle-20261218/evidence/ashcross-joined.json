@@ -1,0 +1,127 @@
+{
+  "stockRevision": 18966,
+  "containerSource": {
+    "container": {
+      "_type": "SubjectId",
+      "value": "container:structure-5-forge-station"
+    },
+    "generation": 912,
+    "phase": "DETACHED",
+    "savedExactImage": {
+      "_type": "ContainerExactImage",
+      "source": {
+        "_type": "CanonicalOwnerId",
+        "world": {
+          "_type": "WorldId",
+          "value": "frontier:graybox"
+        },
+        "kind": "RESOURCE_CUSTODY",
+        "subject": {
+          "_type": "SubjectId",
+          "value": "settlement:5"
+        }
+      },
+      "container": {
+        "_type": "SubjectId",
+        "value": "container:structure-5-forge-station"
+      },
+      "slots": {
+        "11": {
+          "_type": "Entry",
+          "owner": {
+            "_type": "CanonicalOwnerId",
+            "world": {
+              "_type": "WorldId",
+              "value": "frontier:graybox"
+            },
+            "kind": "EXACT_CUSTODY",
+            "subject": {
+              "_type": "SubjectId",
+              "value": "lot:station-station-structure-5-forge-39"
+            }
+          },
+          "item": {
+            "_type": "ExactItemStack",
+            "id": {
+              "_type": "SubjectId",
+              "value": "lot:station-station-structure-5-forge-39"
+            },
+            "economicOwnerId": {
+              "_type": "SubjectId",
+              "value": "settlement:5"
+            },
+            "itemKind": "minecraft:wooden_hoe",
+            "count": 1,
+            "custody": {
+              "_type": "ContainerSlot",
+              "containerId": {
+                "_type": "SubjectId",
+                "value": "container:structure-5-forge-station"
+              },
+              "slot": 11
+            },
+            "condition": {
+              "_type": "ItemCondition",
+              "maximumDamage": 59,
+              "damage": 11
+            }
+          }
+        }
+      }
+    }
+  },
+  "planSequence": 3979,
+  "capturedAtTick": 419884,
+  "requestId": "source-work:bf29349d-38bd-3537-b42a-4bfd3ef6daf8",
+  "quantity": 46,
+  "toolPools": [
+    {
+      "lot:station-station-structure-5-forge-39": 47
+    }
+  ],
+  "shortfalls": {
+    "minecraft:wheat": 46
+  },
+  "steps": [],
+  "programmeEvents": [
+    {
+      "_type": "Event",
+      "id": "field-capacity:settlement:5:1#0",
+      "process": "field-capacity:settlement:5:1",
+      "scope": null,
+      "heatScope": null,
+      "product": "minecraft:wheat",
+      "batches": 46,
+      "output": 46,
+      "rank": 0,
+      "startsAt": 0,
+      "releasedAt": 69276
+    },
+    {
+      "_type": "Event",
+      "id": "mining-capacity:settlement:5/pale_mirror:coal_extraction#0",
+      "process": "mining-capacity:settlement:5/pale_mirror:coal_extraction",
+      "scope": null,
+      "heatScope": null,
+      "product": "minecraft:coal",
+      "batches": 1,
+      "output": 1,
+      "rank": 1,
+      "startsAt": 0,
+      "releasedAt": 53889
+    },
+    {
+      "_type": "Event",
+      "id": "pale_mirror:bread@station:structure-5-workshop-bakery#0",
+      "process": "pale_mirror:bread@station:structure-5-workshop-bakery",
+      "scope": "station:structure-5-workshop-bakery",
+      "heatScope": "station:structure-5-workshop-bakery",
+      "product": "minecraft:bread",
+      "batches": 16,
+      "output": 16,
+      "rank": 2,
+      "startsAt": 69276,
+      "releasedAt": 86044
+    }
+  ]
+}

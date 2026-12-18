@@ -1,85 +1,95 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
-## Current assignment and result — 2026-12-18
+## Latest completed task — offline tool lifecycle audit, 2026-12-18
 
-Offline diagnosis complete; delegated assignment:
-`/home/rd/proj/pale-mirror-work/economy-degradation-20261218/assignment.md`.
-No server/game runs, code/config/world/database writes, fixes, build, deployment or push.
-Report: [economy-degradation-20261218](docs/analysis/economy-degradation-20261218/README.md).
+Assignment `/home/rd/proj/pale-mirror-work/tool-lifecycle-20261218.mitRLD/assignment.md`.
+Report: [tool-lifecycle-20261218](docs/analysis/tool-lifecycle-20261218/README.md).
+No Minecraft run, game-code/config/world/DB writes, fix, build, deployment or push.
+Raw task folder12.7MB compressed: READ ONLY stock/logistics extracts, selected wear events,
+retained three priority-item histories, diagnostic Java/Python, pure Probe and checksums.
+Prior economy-degradation raw evidence reused without changes or large archive copies.
 
-World0203ae44-2db0-4025-bb6e-ed3ca6dfe92a: wheat EXTRACTION1965→424, loss1541.
-All12 contributions reconciled: losses1544 offset Northwatch+3. Full-day series1763,
-1965,1311,1276,860,424; phases0/19413/12431 agree for included waves. Decline654
-already precedes c386; remaining887 is temporal difference, not measured version effect.
-Observer rewind369053→355438 removes discarded branch. No flows355413–355438;
-first session355430–355437 residual markers do not contaminate harvest. Snapshot bodies
-retained only376069–420431; markers/flows older, no reported flow retention truncation.
+Confirmed hoe production22,4,1,0,0,0 for six24000tick windows ending420431; last342745,
+Dawnbridge stone_hoe. Same334 identities355413→420471: above1wear104→56; at1:230→278;
+usable reserve-subtracted upper4611→2031;2580wear,0repair,0new tools in period.
+Axes24:3551→3184/367wear; picks24:2592→2526/66wear; all still above1, no renewal in period.
+Full per-item condition delta equals retained WorkUsed, no period coverage gaps. Historical
+journal has62pruned owner prefixes; no claim of zero repairs over entire world history.
+Current382hoe/axe/pick owners:0retired/0nativePending. Hoe current custodial split320container/
+14actor,14reserved. Eleven maintenance-port items;98usablewear unavailable to ordinary issue
+(Ashcross47,Northwatch51). Ordinary free warehouse upper1518 on40tools;415already borrowed,
+not double allocatable. Condition upper is not route/work admissibility or person-time.
 
-Ashcross: last harvest363732; all34current stock hoes remaining1, mature wheat495,
-6agri permissions/free authorities/no tool reservations or jobs. EquipmentAdmission
-reserve+work makes these tools unavailable. Two serviceable stock hoes remained at355413
-(7and10wear); all34 threshold crossings retained in WorkUsed. Important falsifier:
-35th historical exact owner forge-39 has48wear but maintenance slot11; ordinary
-EquipmentSourceAccess.pickup permits output9 only. Do not count it as an available field
-tool or claim every historical tool was exhausted. Maintenance completion/history unresolved.
-182/1541 loss belongs to town with established stopping mechanism (11.8%);1359 has no
-unique quantitative causal attribution. Not a counterfactual promise of182restored units.
+Ashcross stronger diagnosis than previous report:35hoes total,34ordinary stored at1,
+plus forge-39 at48 in maintenance11. Current DETACHED source gen912/savedExactImage confirms
+39exists, not just an old log. Full exact history1–36:11uses, then ordinary courier5-11
+PLACE/Applied/Closed/Release to maintenance16Dec13:16:45UTC; no maintenance applied. Forge
+idle(no order/operation/pending/worker), no household production/courier continuation.
+Actual stock plan3979/captured419884 promises46wheat solely backed by39's47wear. Forecast
+cultivationSources/ProductionEquipmentCoverage count accessible container but omit port-level
+issue eligibility; physical EquipmentSourceAccess only takes station OUTPUT9, notmaintenance11.
+This is a confirmed current forecast/execution mismatch. Occupancy correctly prevents repair
+of another target at occupied11. Repair of39itself or new manufacture viaOUTPUT9 remains
+possible. StationDeliveryNeeds has active-target delivery and transformed-output collection,
+no independent orphan-maintenance return in this path. Why original39repair ceased unknown.
+Two last ordinary tools613/1337 used6/9wear after355413, returned/released normally; last
+harvest363732. Their missing return is not cause. Earlier “34current stock” wording corrected:
+aggregate includes35th maintenance item; don't claim every historical hoe exhausted.
 
-Sunreach: wheat442/280unclaimedWarehouse, mature234, tools available, final agriculture
-permissions0 vs3at355413; bakery output8/MEAL8. This is a current staffing/demand boundary,
-not proof of its full-day duration or c386 causality. Control Westhaven harvest106/MEAL62,
-zero hungry, mature358; above1wear tools9→1, agriculture permissions19→3. Clearwater295grain/
-20bread, Mossbrook328/12 also distinguish processing bottleneck from grain scarcity.
-Panel228hungry/330 is not228zero satiety;166stored zeros have differing evaluation ticks.
-No continuous person-time distribution can be reconstructed. Hearthvale SELL54bread and
-BUYorders do not prove funding/delivery/crew/admission; full54 invoice exceeds individual
-100Mraw cash before delivery. No final contracts/missions.
+Redwillow22/Ironmeadow26hoes allat1, but orders775ironhoe/1125woodenhoe already exist.
+Inputs in warehouses, missing atforge(8has3acaciaplanks but no sticks). Forge couriers exist
+TO_SOURCE/TO_DESTINATION; nearest confirmed boundary is TAKE/PLACE/material arrival. Actual
+historical reason for their long delay not established; need body/route/preparation wake inputs,
+not assumptions from one moving snapshot. Northwatch40hoes/21above1/980wear(51maintenance):
+not general hoe exhaustion. Control Dawnbridge forge-952 born342745 then101confirmedWorkUsed,
+current30wear at3-25. No successful repair in covered period; manufacture is not repair.
 
-Source diff limited to planners/result statuses/tests and2adapter lines. Physical cultivation/
-growth/tool admission/execution unchanged; indirect sourceRequests/permissions may differ.
-No full captured equal ProductionPlanningQuery for faithful past replay. One recommended
-future discriminator: isolated serial bcc/c386 pair from355413, same world+DB/config/JVM,
-403413 OR60minfromREADY, host-memory guard and narrow crop/tool/repair/decision/queue trace.
-Not started. No next economic programme active.
+Pure Probe on captured exact states PASS: ordinary issue11false, explicit maintenance
+withdrawaltrue, other target613repair-slotfalse/39true, depleted613MAINTENANCE_RESERVE.
+46operation coverage fragment falsely covered by39, deficit1unit/46wear without it. Not full
+past planner replay or native recovery acceptance. Relevant access/coverage/cultivation source/
+station paths unchanged bcc→c386; not evidence of new c386 regression. No game A/B justified
+for this concrete contradiction. Full historical economic/cancellation input absent.
 
-## Actual runtime and preserved evidence
+One priority recommendation ONLY: future connected repair-port lifecycle/access projection
+fix under production/equipment owners, with admitted logistics return of orphan target and
+no forecast of inaccessible tool as current capacity. Describe bounded recovery/retry/restart/
+no-double-effect checks in report; not implemented. No next programme or experiment active.
+Final substantive update2026-12-18 11:26UTC: diagnosis/report/data and conservation/link checks
+complete, finishing scoped documentation commit. All Python/Java/psql processes ended.
 
-**STOPPED** since user native RCON stop2026-12-17 18:01UTC, saved420471,
-clean receipt PASS. Transient far-frontier-v3-live.service not-found/inactive/MainPID0,
-25565/25575 closed. Implementation clean detached c386f6761c760d832050a1a68386dc1f9dde7263.
-Installed JAR SHA256 b74e6310eb75e7d2d4acf60921e66f4a0cc2678fe0c94cbcade111f660597446.
-Runtime `/home/rd/far-frontier-server`, world `economy-observation-current-seed140-20261216`,
-PG pm_economy_observation_20261216/container pm-persistent-owner-combined-20261112.
-Original pinned JRE22/Xms2G/Xmx6G unchanged. HTTP/observatory/PG/foreign tasks untouched.
-All task Python/Java/pg_restore commands ended; no collectors or experiment left running.
+## Actual runtime / authority
 
-Both saved world trees hash-verified:355413322files/505447941bytes;420471338files/
-527782128bytes;no mismatches. Joint archive under economy-diagnostics-20261216/current-
-bc7eeee51/main-observation/checkpoints/planner-refinement-before-355412-c386f6761;
-actual archive mod bcc/c2d386, candidatec386 in name is not execution proof. Dump57579435bytes,
-SHA229aedae9915501740dcf6778e62445c701b8461dd74c0ab03744ee1d9913e4f verified.
-Current world not restored or copied. Raw task folder contains bounded read-only extracts,
-local analyzers/codecs, compressed derived output and checksums; compact tables committed
-with report. Failed analyzer classpath/envelope/order/empty-owner attempts corrected, not
-counted as game defects. Read-only adviser launcher unavailable; no review claimed.
+**STOPPED** since user's native RCON stop2026-12-17 18:01UTC, clean saved420471.
+far-frontier-v3-live.service not-found/inactive/MainPID0,25565/25575closed. Installed/source
+c386f6761c760d832050a1a68386dc1f9dde7263, SHA256
+b74e6310eb75e7d2d4acf60921e66f4a0cc2678fe0c94cbcade111f660597446.
+Runtime `/home/rd/far-frontier-server`, geographic world
+`economy-observation-current-seed140-20261216`, namespace0203ae44-2db0-4025-bb6e-ed3ca6dfe92a.
+PGpm_economy_observation_20261216/containerpm-persistent-owner-combined-20261112.
+Pinned JRE22/Xms2G/Xmx6G unchanged; no collectors/task servers. HTTP/observatory/PG/foreign
+services untouched. Foreign governance protocol/material-flow WIP and pack.f0v-baseline/ kept.
+Implementation and tracked pack clean. No source index rebuild; CodebaseMemory c386 current/
+moderate/7partialnonJava, Serena same implementation Java LSP. No push.
 
-CodebaseMemory c386/current/moderate/7partialnonJava, graph usable; Serena bound to same
-implementation, Java LSP active. No source edits or index rebuild. Foreign governance
-protocol/material-flow WIP preserved; pack6e03932e tracked clean, foreign .f0v-baseline/ kept.
-Last substantive update2026-12-18 10:32UTC: quantitative offline diagnosis/report complete,
-finishing evidence/link/commit checks. No unresolved task process handles after completion.
+Both clean points preserved:355413archive322files/505447941bytes,420471338files/527782128bytes,
+prior full SHA checks no mismatches. Joint archive under economy-diagnostics-20261216/current-
+bc7eeee51/main-observation/checkpoints/planner-refinement-before-355412-c386f6761, actual355413
+with bcc/c2d386 mod(candidatec386 in archive name is not old execution proof). Dump57579435bytes,
+SHA229aedae9915501740dcf6778e62445c701b8461dd74c0ab03744ee1d9913e4f verified. No restore/copy.
 
-## Prior completed delivery and incident
+## Prior results
 
-[Planner refinement](docs/analysis/planner-refinement-20261217/README.md): commits6ca1bef62,
-43247ca22,c386f6761;294focused+934NeoForge PASS, build/install verified, known old20large-file
-failures explicit. Original conflict/alternative/trade/status regressions corrected; bounded
-repair4/window4/shortlist16/trials32, unchanged12000work budget. Finite physical bread→meal
-proof355430–360459 belongs to later-discarded first c386 branch, not current saved history.
-Global host OOM17:00:33UTC killed98100 (constraintNONE, not cgroup max/logged JVM OOME).
-Kernel/manager/GC and unfenced dirty world+DB retained under planner-refinement raw folder.
-Joint355413 restored; recovered196410 ran until explicit clean stop420471. No long-memory
-causality claim. Previous report/governance commits preserve complete delivery evidence.
+[Harvest decline](docs/analysis/economy-degradation-20261218/README.md):1965→424 loss1541,
+all12reconciled.654decline already before c386; no measured causal version effect. Initial
+Ashcross stopping-mechanism diagnosis refined by current repair-port/source proof. Panel228/
+330 hungry differs from stored166zero satiety, no person-time reconstruction. Global OOM
+first c386 branch was discarded by restore355413; current branch ends420471.
+
+[Planner refinement](docs/analysis/planner-refinement-20261217/README.md):6ca1bef62/43247ca22/
+c386f6761;294focused+934NeoForge/build/install PASS, known20oldlarge-file failures explicit.
+Finite bread→meal proof first355430–360459 belongs to discarded branch. Kernel globalOOM
+17:00:33UTC killed98100, not established planner leak; raw incident/unfenced evidence retained.
 
 [CP removal](docs/analysis/cp-sat-removal-20261217/README.md),
 [Sunreach fuel](docs/analysis/sunreach-fuel-20261217/README.md),

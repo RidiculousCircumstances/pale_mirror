@@ -1,0 +1,182 @@
+{
+  "root": "/home/rd/proj/pale-mirror-work/tool-lifecycle-20261218.mitRLD",
+  "priorEvidenceRoot": "/home/rd/proj/pale-mirror-work/economy-degradation-20261218",
+  "files": [
+    {
+      "file": "Decode.class",
+      "bytes": 9961,
+      "sha256": "21068253283bb23386586519d2f1b20868408c182daa26c5e3cd1dd9b4943cf5"
+    },
+    {
+      "file": "Decode.java",
+      "bytes": 3859,
+      "sha256": "cc6ea63d37e004281f53b3ad88dfec768990cdd7010c233276a5f2579ffec888"
+    },
+    {
+      "file": "History.class",
+      "bytes": 6010,
+      "sha256": "f2d58672d5990f811885667a89e84e029cbce3a332a0376ff9859a5d5a346712"
+    },
+    {
+      "file": "History.java",
+      "bytes": 2208,
+      "sha256": "9670df0be98ace4a3e787c3e9128b5d21e9b28b186610c296cb3d41d9db504e4"
+    },
+    {
+      "file": "Probe.class",
+      "bytes": 13321,
+      "sha256": "b3da85fd97418c0fa9348cc593f41352143f793554f92cf6d2c91060b9171a86"
+    },
+    {
+      "file": "Probe.java",
+      "bytes": 4405,
+      "sha256": "87b47a5b7b2cb8b94595fb4523396883ddb312158a0f04eff2d3cf9bc26b89b0"
+    },
+    {
+      "file": "REPRODUCE.md",
+      "bytes": 2057,
+      "sha256": "bb3dbc32131734270a432e005b683464cf0ac51c1ebacb1374e6d38587f0dbfc"
+    },
+    {
+      "file": "ashcross-forge-state.json",
+      "bytes": 3358,
+      "sha256": "748b5dc17938180ad4fe361f8376a5be633d8b201cc7de3818fa2ff1ad0c7120"
+    },
+    {
+      "file": "ashcross-items-decoded.jsonl.gz",
+      "bytes": 283366,
+      "sha256": "8a05a8be8ba9c71ce031567a962765d6889d6dcd1f3a287ad57fa669b1759923"
+    },
+    {
+      "file": "ashcross-items-events.tsv.gz",
+      "bytes": 140108,
+      "sha256": "50ab93fc8ff40ff05d699ae87fd7cbc081505b96a28b5fee90ac6fadc3236fe5"
+    },
+    {
+      "file": "ashcross-items-final.jsonl",
+      "bytes": 84184,
+      "sha256": "bfb497a7cf33c6526cec57554a2d09f8ae51562ee7fb80ed5562cd451d171b75"
+    },
+    {
+      "file": "ashcross-joined.json",
+      "bytes": 3382,
+      "sha256": "b81a1aa348c541dec0c791637ecdd6f8a9e0d79bcae42b5029f3d932925f5eaf"
+    },
+    {
+      "file": "assignment.md",
+      "bytes": 7753,
+      "sha256": "d4b1b8546e7cf417a4e2da8648bde47ccd15ff4d3c9e2a7514870ec1e8a450cf"
+    },
+    {
+      "file": "audit.py",
+      "bytes": 6792,
+      "sha256": "58145c6b4ff738a20701b59a1150b86298760ec9b130dac8b17b1f9a1b0f22f1"
+    },
+    {
+      "file": "control-manufacture.json",
+      "bytes": 12836,
+      "sha256": "5d65894a8bf35df543f2de8cab1f9b4afb7bdb02062794c749283e60542a8203"
+    },
+    {
+      "file": "equipment-coverage.tsv",
+      "bytes": 57357,
+      "sha256": "e8b6efa43798cdc1f8ba73295f6da41b17cf7ae17957b00f0163d899f6a28eee"
+    },
+    {
+      "file": "fetch.py",
+      "bytes": 2089,
+      "sha256": "2ca19bcbe555feab7ad8fcbe0bfe33d472c965d4103fb490f76091333570ea52"
+    },
+    {
+      "file": "logistics-decoded.jsonl.gz",
+      "bytes": 375231,
+      "sha256": "7b6b67768410e09eca76a9c0b187a0dd2a897a8e4b015eca985d88b73178643b"
+    },
+    {
+      "file": "logistics-events.tsv.gz",
+      "bytes": 173871,
+      "sha256": "c6494dc3b27233e17211d0e428511876df0a56c5252d6a08e8b50ebb98c2cbdb"
+    },
+    {
+      "file": "logistics-final.jsonl.gz",
+      "bytes": 21975,
+      "sha256": "1eae8eb1281a14087690194ba7a313de47b4a38227f8a87a4911dcbfe1cc9c7a"
+    },
+    {
+      "file": "logistics-snapshots.tsv.gz",
+      "bytes": 23642,
+      "sha256": "eb8a9d450b3fd9d02d74ac722887ad81fb00214f83890ac2e5b07cd42766995d"
+    },
+    {
+      "file": "manufacture-days.csv",
+      "bytes": 409,
+      "sha256": "c7f9956c0f4492f979386acd11e9726e91eac771a89679c3768923ce9a4d5379"
+    },
+    {
+      "file": "period-wear-summary.json",
+      "bytes": 4337,
+      "sha256": "09152b66a39e9470a3e0087a9907fb046be2bfeadccdce3558819c99900541b4"
+    },
+    {
+      "file": "probe-result.json",
+      "bytes": 1033,
+      "sha256": "b8a93e75fb35e5ef8e2ba41f5b158e2c79cc431154f4e8b3c9864e98b60c67aa"
+    },
+    {
+      "file": "settlement-4-forge-supply.json",
+      "bytes": 9603,
+      "sha256": "1438c254e4aeb61468ed1f03bdcf506efb2acfac512253618d3758fee6a0ecf9"
+    },
+    {
+      "file": "settlement-8-forge-supply.json",
+      "bytes": 10265,
+      "sha256": "c2cc40ef853243287b70db6ececdf2bbfd4779fe081f52b8da233eca5a32361c"
+    },
+    {
+      "file": "stock-decoded.jsonl.gz",
+      "bytes": 969367,
+      "sha256": "abced40cc1f0f87f095a6760729c4673b6c65b721b2f132a3746e34dae0791f5"
+    },
+    {
+      "file": "stock-events.tsv.gz",
+      "bytes": 692031,
+      "sha256": "cafd2c545c1ece18e0ed6e0ae814dea66ac3e4085261e934c03c2459c80d72e8"
+    },
+    {
+      "file": "stock-final.jsonl.gz",
+      "bytes": 263009,
+      "sha256": "1d889bb67307c01e9b5bf8fc7c222099d7ae7314dcea3a558e7651bd16097cb7"
+    },
+    {
+      "file": "stock-snapshots.tsv.gz",
+      "bytes": 213851,
+      "sha256": "d511d09109984eae5ebbe4001926cd50368c70f7053b7a213cc7465377cd7b26"
+    },
+    {
+      "file": "tool-balance-items.csv",
+      "bytes": 25413,
+      "sha256": "67de05cb5f0417ec98e957491b291e456237482d90196d27340c4fa5d4536fc4"
+    },
+    {
+      "file": "tool-items.csv",
+      "bytes": 219453,
+      "sha256": "5a42686f26e05bd01e5d884284853c0455456921cae7bad25367179bce7cfb91"
+    },
+    {
+      "file": "tool-points.csv",
+      "bytes": 4036,
+      "sha256": "8593c1f6ecc82bd059efb10da754761e227dd3ab1a70e03e1c1fcf6b70bd04aa"
+    },
+    {
+      "file": "wear-maintenance-events.tsv.gz",
+      "bytes": 8429683,
+      "sha256": "038c3036326d5f80bb1ad13b390286cdbfbf2d840f6c956866ebd8b7cd8464d2"
+    },
+    {
+      "file": "wear-maintenance.jsonl.gz",
+      "bytes": 577814,
+      "sha256": "42a56c324521fcdd26bed54c8f0768d0d6631254f5ba13e4ff7e05f878bba4e5"
+    }
+  ],
+  "bytes": 12658069
+}

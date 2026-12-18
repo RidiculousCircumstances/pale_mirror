@@ -1,0 +1,272 @@
+[
+  {
+    "town": "settlement:10",
+    "family": "hoe",
+    "wear": 279,
+    "workEvents": 279
+  },
+  {
+    "town": "settlement:4",
+    "family": "hoe",
+    "wear": 198,
+    "workEvents": 198
+  },
+  {
+    "town": "settlement:2",
+    "family": "hoe",
+    "wear": 2,
+    "workEvents": 2
+  },
+  {
+    "town": "settlement:9",
+    "family": "shovel",
+    "wear": 1,
+    "workEvents": 1
+  },
+  {
+    "town": "settlement:7",
+    "family": "hoe",
+    "wear": 87,
+    "workEvents": 87
+  },
+  {
+    "town": "settlement:9",
+    "family": "hoe",
+    "wear": 509,
+    "workEvents": 509
+  },
+  {
+    "town": "settlement:6",
+    "family": "hoe",
+    "wear": 324,
+    "workEvents": 324
+  },
+  {
+    "town": "settlement:1",
+    "family": "pickaxe",
+    "wear": 9,
+    "workEvents": 9
+  },
+  {
+    "town": "settlement:9",
+    "family": "axe",
+    "wear": 74,
+    "workEvents": 74
+  },
+  {
+    "town": "settlement:4",
+    "family": "pickaxe",
+    "wear": 17,
+    "workEvents": 17
+  },
+  {
+    "town": "settlement:5",
+    "family": "hoe",
+    "wear": 15,
+    "workEvents": 15
+  },
+  {
+    "town": "settlement:3",
+    "family": "pickaxe",
+    "wear": 6,
+    "workEvents": 6
+  },
+  {
+    "town": "settlement:6",
+    "family": "shovel",
+    "wear": 13,
+    "workEvents": 13
+  },
+  {
+    "town": "settlement:12",
+    "family": "shovel",
+    "wear": 3,
+    "workEvents": 3
+  },
+  {
+    "town": "settlement:10",
+    "family": "pickaxe",
+    "wear": 3,
+    "workEvents": 3
+  },
+  {
+    "town": "settlement:8",
+    "family": "axe",
+    "wear": 11,
+    "workEvents": 11
+  },
+  {
+    "town": "settlement:11",
+    "family": "hoe",
+    "wear": 424,
+    "workEvents": 424
+  },
+  {
+    "town": "settlement:10",
+    "family": "axe",
+    "wear": 32,
+    "workEvents": 32
+  },
+  {
+    "town": "settlement:8",
+    "family": "pickaxe",
+    "wear": 4,
+    "workEvents": 3
+  },
+  {
+    "town": "settlement:5",
+    "family": "shovel",
+    "wear": 6,
+    "workEvents": 6
+  },
+  {
+    "town": "settlement:12",
+    "family": "hoe",
+    "wear": 323,
+    "workEvents": 323
+  },
+  {
+    "town": "settlement:7",
+    "family": "pickaxe",
+    "wear": 6,
+    "workEvents": 6
+  },
+  {
+    "town": "settlement:6",
+    "family": "axe",
+    "wear": 22,
+    "workEvents": 22
+  },
+  {
+    "town": "settlement:3",
+    "family": "shovel",
+    "wear": 19,
+    "workEvents": 19
+  },
+  {
+    "town": "settlement:6",
+    "family": "pickaxe",
+    "wear": 9,
+    "workEvents": 7
+  },
+  {
+    "town": "settlement:11",
+    "family": "axe",
+    "wear": 70,
+    "workEvents": 70
+  },
+  {
+    "town": "settlement:8",
+    "family": "hoe",
+    "wear": 263,
+    "workEvents": 263
+  },
+  {
+    "town": "settlement:5",
+    "family": "pickaxe",
+    "wear": 2,
+    "workEvents": 2
+  },
+  {
+    "town": "settlement:1",
+    "family": "hoe",
+    "wear": 69,
+    "workEvents": 69
+  },
+  {
+    "town": "settlement:10",
+    "family": "shovel",
+    "wear": 10,
+    "workEvents": 10
+  },
+  {
+    "town": "settlement:9",
+    "family": "pickaxe",
+    "wear": 2,
+    "workEvents": 2
+  },
+  {
+    "town": "settlement:7",
+    "family": "shovel",
+    "wear": 7,
+    "workEvents": 7
+  },
+  {
+    "town": "settlement:7",
+    "family": "axe",
+    "wear": 53,
+    "workEvents": 53
+  },
+  {
+    "town": "settlement:1",
+    "family": "axe",
+    "wear": 1,
+    "workEvents": 1
+  },
+  {
+    "town": "settlement:2",
+    "family": "pickaxe",
+    "wear": 4,
+    "workEvents": 2
+  },
+  {
+    "town": "settlement:12",
+    "family": "axe",
+    "wear": 42,
+    "workEvents": 42
+  },
+  {
+    "town": "settlement:4",
+    "family": "shovel",
+    "wear": 1,
+    "workEvents": 1
+  },
+  {
+    "town": "settlement:11",
+    "family": "pickaxe",
+    "wear": 4,
+    "workEvents": 4
+  },
+  {
+    "town": "settlement:11",
+    "family": "shovel",
+    "wear": 8,
+    "workEvents": 8
+  },
+  {
+    "town": "settlement:2",
+    "family": "axe",
+    "wear": 4,
+    "workEvents": 4
+  },
+  {
+    "town": "settlement:8",
+    "family": "shovel",
+    "wear": 9,
+    "workEvents": 9
+  },
+  {
+    "town": "settlement:3",
+    "family": "hoe",
+    "wear": 87,
+    "workEvents": 87
+  },
+  {
+    "town": "settlement:3",
+    "family": "axe",
+    "wear": 7,
+    "workEvents": 7
+  },
+  {
+    "town": "settlement:4",
+    "family": "axe",
+    "wear": 51,
+    "workEvents": 51
+  },
+  {
+    "town": "settlement:2",
+    "family": "shovel",
+    "wear": 10,
+    "workEvents": 10
+  }
+]

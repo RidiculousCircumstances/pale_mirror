@@ -1,0 +1,356 @@
+{
+  "station": {
+    "_type": "ProductionStationOwnerState",
+    "owner": {
+      "_type": "CanonicalOwnerId",
+      "world": {
+        "_type": "WorldId",
+        "value": "frontier:graybox"
+      },
+      "kind": "PRODUCTION_STATION",
+      "subject": {
+        "_type": "SubjectId",
+        "value": "station:structure-4-forge"
+      }
+    },
+    "home": {
+      "_type": "SubjectId",
+      "value": "settlement:4"
+    },
+    "station": {
+      "_type": "ProductionStationSpec",
+      "id": {
+        "_type": "SubjectId",
+        "value": "station:structure-4-forge"
+      },
+      "facilityId": {
+        "_type": "SubjectId",
+        "value": "structure:4-forge"
+      },
+      "containerId": {
+        "_type": "SubjectId",
+        "value": "container:structure-4-forge-station"
+      },
+      "equipmentType": {
+        "_type": "Id",
+        "value": "pale_mirror:forge"
+      },
+      "capability": "FABRICATION",
+      "workplaceId": {
+        "_type": "WorkplaceId",
+        "value": "work"
+      },
+      "workerStation": {
+        "_type": "SurfaceAnchor",
+        "support": {
+          "_type": "BlockPosition",
+          "x": -2122,
+          "y": 71,
+          "z": 2800
+        }
+      },
+      "socketSurface": {
+        "_type": "SurfaceAnchor",
+        "support": {
+          "_type": "BlockPosition",
+          "x": -2121,
+          "y": 71,
+          "z": 2800
+        }
+      },
+      "facing": "WEST",
+      "inputSlots": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "outputSlot": 9,
+      "fuelSlot": 10,
+      "maintenanceSlot": 11
+    },
+    "revision": 775,
+    "machine": {
+      "_type": "Machine",
+      "stationId": {
+        "_type": "SubjectId",
+        "value": "station:structure-4-forge"
+      },
+      "combustion": {
+        "_type": "FuelCombustion",
+        "itemKind": "minecraft:oak_planks",
+        "startedAtTick": 209604,
+        "endsAtTick": 209904
+      },
+      "operation": null,
+      "revision": 692,
+      "pendingFuel": null,
+      "pendingRecipe": null,
+      "outputAuthority": {
+        "_type": "Independent",
+        "world": {
+          "_type": "WorldRegistration",
+          "owner": {
+            "_type": "CanonicalOwnerId",
+            "world": {
+              "_type": "WorldId",
+              "value": "frontier:graybox"
+            },
+            "kind": "WORLD_REGISTRATION",
+            "subject": {
+              "_type": "SubjectId",
+              "value": "world:root"
+            }
+          },
+          "incarnation": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+          "seed": 140,
+          "bootstrapSha256": "b0b630dcdc33d4e14b8a17d2c165ce3c664db144012543c4285522211bfdd536"
+        },
+        "producer": {
+          "_type": "CanonicalOwnerId",
+          "world": {
+            "_type": "WorldId",
+            "value": "frontier:graybox"
+          },
+          "kind": "PRODUCTION_STATION",
+          "subject": {
+            "_type": "SubjectId",
+            "value": "station:structure-4-forge"
+          }
+        }
+      },
+      "outputAdmission": null
+    },
+    "worker": null,
+    "pending": null,
+    "nextReviewTick": 304941,
+    "supply": {
+      "_type": "StationSupplyOrder",
+      "producer": {
+        "_type": "CanonicalOwnerId",
+        "world": {
+          "_type": "WorldId",
+          "value": "frontier:graybox"
+        },
+        "kind": "PRODUCTION_STATION",
+        "subject": {
+          "_type": "SubjectId",
+          "value": "station:structure-4-forge"
+        }
+      },
+      "sequence": 775,
+      "recipe": {
+        "_type": "Id",
+        "value": "pale_mirror:make_iron_hoe"
+      },
+      "batches": 1,
+      "materials": {
+        "minecraft:iron_ingot": 2,
+        "minecraft:stick": 2
+      },
+      "maintenance": null,
+      "output": {
+        "_type": "SubjectId",
+        "value": "lot:station-station-structure-4-forge-775"
+      }
+    }
+  },
+  "accounts": [
+    {
+      "account": "custody:container-authored-0f9cc444-445a-3540-872e-4049a90d41b4",
+      "custody": {
+        "_type": "Container",
+        "containerId": {
+          "_type": "SubjectId",
+          "value": "container:authored-0f9cc444-445a-3540-872e-4049a90d41b4"
+        },
+        "section": {
+          "_type": "ContainerSectionId",
+          "value": "stock"
+        }
+      },
+      "items": {
+        "minecraft:iron_ingot": 4,
+        "minecraft:stick": 20,
+        "minecraft:birch_log": 1
+      }
+    },
+    {
+      "account": "custody:container-authored-dd1a876b-615b-3889-83fc-42c5ef8923b9",
+      "custody": {
+        "_type": "Container",
+        "containerId": {
+          "_type": "SubjectId",
+          "value": "container:authored-dd1a876b-615b-3889-83fc-42c5ef8923b9"
+        },
+        "section": {
+          "_type": "ContainerSectionId",
+          "value": "stock"
+        }
+      },
+      "items": {
+        "minecraft:stick": 4
+      }
+    }
+  ],
+  "couriers": [
+    {
+      "actor": "SubjectId[value=resident:4-19]",
+      "request": "delivery:station-structure-4-forge-0-fuel-minecraft-birch_log",
+      "phase": "TO_DESTINATION",
+      "activity": "work:courier-resident-4-19-22",
+      "itemKind": "minecraft:birch_log",
+      "quantity": 1,
+      "sourceAccount": "custody:container-authored-507e992c-43d9-3a58-92db-95650527cfc7",
+      "destinationCustody": {
+        "_type": "Container",
+        "containerId": {
+          "_type": "SubjectId",
+          "value": "container:structure-4-forge-station"
+        },
+        "section": {
+          "_type": "ContainerSectionId",
+          "value": "fuel"
+        }
+      },
+      "economicUse": {
+        "_type": "EconomicResourceUse",
+        "step": {
+          "_type": "SubjectId",
+          "value": "lot:station-station-structure-4-forge-775"
+        },
+        "producer": {
+          "_type": "CanonicalOwnerId",
+          "world": {
+            "_type": "WorldId",
+            "value": "frontier:graybox"
+          },
+          "kind": "PRODUCTION_STATION",
+          "subject": {
+            "_type": "SubjectId",
+            "value": "station:structure-4-forge"
+          }
+        },
+        "destination": {
+          "_type": "Container",
+          "containerId": {
+            "_type": "SubjectId",
+            "value": "container:structure-4-forge-station"
+          },
+          "section": {
+            "_type": "ContainerSectionId",
+            "value": "fuel"
+          }
+        },
+        "item": "minecraft:birch_log"
+      }
+    },
+    {
+      "actor": "SubjectId[value=resident:4-25]",
+      "request": "delivery:station-structure-4-forge-0-input-minecraft-iron_ingot",
+      "phase": "TO_SOURCE",
+      "activity": "work:courier-resident-4-25-84",
+      "itemKind": "minecraft:iron_ingot",
+      "quantity": 2,
+      "sourceAccount": "custody:container-authored-0f9cc444-445a-3540-872e-4049a90d41b4",
+      "destinationCustody": {
+        "_type": "Container",
+        "containerId": {
+          "_type": "SubjectId",
+          "value": "container:structure-4-forge-station"
+        },
+        "section": {
+          "_type": "ContainerSectionId",
+          "value": "input"
+        }
+      },
+      "economicUse": {
+        "_type": "EconomicResourceUse",
+        "step": {
+          "_type": "SubjectId",
+          "value": "lot:station-station-structure-4-forge-773"
+        },
+        "producer": {
+          "_type": "CanonicalOwnerId",
+          "world": {
+            "_type": "WorldId",
+            "value": "frontier:graybox"
+          },
+          "kind": "PRODUCTION_STATION",
+          "subject": {
+            "_type": "SubjectId",
+            "value": "station:structure-4-forge"
+          }
+        },
+        "destination": {
+          "_type": "Container",
+          "containerId": {
+            "_type": "SubjectId",
+            "value": "container:structure-4-forge-station"
+          },
+          "section": {
+            "_type": "ContainerSectionId",
+            "value": "input"
+          }
+        },
+        "item": "minecraft:iron_ingot"
+      }
+    },
+    {
+      "actor": "SubjectId[value=resident:4-29]",
+      "request": "delivery:station-structure-4-forge-0-input-minecraft-iron_ingot",
+      "phase": "TO_SOURCE",
+      "activity": "work:courier-resident-4-29-70",
+      "itemKind": "minecraft:iron_ingot",
+      "quantity": 2,
+      "sourceAccount": "custody:container-authored-0f9cc444-445a-3540-872e-4049a90d41b4",
+      "destinationCustody": {
+        "_type": "Container",
+        "containerId": {
+          "_type": "SubjectId",
+          "value": "container:structure-4-forge-station"
+        },
+        "section": {
+          "_type": "ContainerSectionId",
+          "value": "input"
+        }
+      },
+      "economicUse": {
+        "_type": "EconomicResourceUse",
+        "step": {
+          "_type": "SubjectId",
+          "value": "lot:station-station-structure-4-forge-775"
+        },
+        "producer": {
+          "_type": "CanonicalOwnerId",
+          "world": {
+            "_type": "WorldId",
+            "value": "frontier:graybox"
+          },
+          "kind": "PRODUCTION_STATION",
+          "subject": {
+            "_type": "SubjectId",
+            "value": "station:structure-4-forge"
+          }
+        },
+        "destination": {
+          "_type": "Container",
+          "containerId": {
+            "_type": "SubjectId",
+            "value": "container:structure-4-forge-station"
+          },
+          "section": {
+            "_type": "ContainerSectionId",
+            "value": "input"
+          }
+        },
+        "item": "minecraft:iron_ingot"
+      }
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "hoe": {
+    "wear": 2580,
+    "restored": 0
+  },
+  "axe": {
+    "wear": 367,
+    "restored": 0
+  },
+  "pickaxe": {
+    "wear": 66,
+    "restored": 0
+  }
+}
