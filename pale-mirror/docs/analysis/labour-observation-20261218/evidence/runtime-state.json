@@ -1,0 +1,19 @@
+{
+  "checkedAt": "2026-12-18T18:02:30.659295+00:00",
+  "serverService": "ActiveState=active\nMainPID=2889158",
+  "installedSHA256": "d9d8328fadbc31c2df661f7dd8428dd2295b0d8c8144ea26965608f5de9de6ab",
+  "javaExe": "/home/rd/.local/share/far-frontier/java/temurin-22.0.2+9/bin/java",
+  "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+  "process": "be8ffac2-5880-4f54-877c-33007175c954",
+  "database": "pm_economy_observation_20261216",
+  "portsListening": {
+    "25565": true,
+    "25575": true,
+    "55438": false
+  },
+  "collectorActive": false,
+  "traceStarted": false,
+  "gameCodeChanged": false,
+  "serverRestarted": false,
+  "databaseChanged": false
+}

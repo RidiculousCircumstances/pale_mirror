@@ -1,0 +1,29 @@
+{
+  "roundTicks": [
+    453683,
+    453871,
+    454059
+  ],
+  "roundEpochMs": [
+    1797616755333,
+    1797616764727,
+    1797616774129
+  ],
+  "roundQueryMillis": [
+    3391,
+    3397,
+    3394
+  ],
+  "worldTicksPerSecond": 20.004256224728667,
+  "residentQueriesPerRound": 67,
+  "performanceQueriesPerRound": 1,
+  "rconReadOnlyFencePerQuery": 1,
+  "NorthwatchSnapshots": 111,
+  "SouthgateSnapshots": 60,
+  "workWindowSnapshots": 0,
+  "NorthwatchPrimarySnapshots": {
+    "TECHNICAL_POSITION_CONFIRMATION_WAIT": 3,
+    "ACTUAL_ACTIVITY_UNKNOWN": 108
+  },
+  "all57HouseholdRevisionsUnchanged": true
+}

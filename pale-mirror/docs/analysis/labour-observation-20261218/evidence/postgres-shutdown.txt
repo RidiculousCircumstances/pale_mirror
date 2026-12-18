@@ -1,0 +1,33 @@
+2026-12-18T17:46:50.520181692Z 2026-12-18 17:46:50.520 UTC [1] LOG:  received fast shutdown request
+2026-12-18T17:46:50.528871494Z 2026-12-18 17:46:50.528 UTC [1] LOG:  aborting any active transactions
+2026-12-18T17:46:50.678722944Z 2026-12-18 17:46:50.678 UTC [3476733] FATAL:  the database system is shutting down
+2026-12-18T17:46:50.678766365Z 2026-12-18 17:46:50.678 UTC [3476732] FATAL:  the database system is shutting down
+2026-12-18T17:46:50.684576385Z 2026-12-18 17:46:50.684 UTC [3476734] FATAL:  the database system is shutting down
+2026-12-18T17:46:50.731105021Z 2026-12-18 17:46:50.730 UTC [3476735] FATAL:  the database system is shutting down
+2026-12-18T17:46:50.735147755Z 2026-12-18 17:46:50.734 UTC [3476736] FATAL:  the database system is shutting down
+2026-12-18T17:46:50.780224693Z 2026-12-18 17:46:50.780 UTC [3476737] FATAL:  the database system is shutting down
+2026-12-18T17:46:50.783226994Z 2026-12-18 17:46:50.783 UTC [3476738] FATAL:  the database system is shutting down
+2026-12-18T17:46:50.789285696Z 2026-12-18 17:46:50.789 UTC [3476739] FATAL:  the database system is shutting down
+2026-12-18T17:46:50.791717927Z 2026-12-18 17:46:50.791 UTC [3476740] FATAL:  the database system is shutting down
+2026-12-18T17:46:50.822592516Z 2026-12-18 17:46:50.822 UTC [3476741] FATAL:  the database system is shutting down
+2026-12-18T17:46:50.826521388Z 2026-12-18 17:46:50.826 UTC [3476742] FATAL:  the database system is shutting down
+2026-12-18T17:46:50.833902619Z 2026-12-18 17:46:50.832 UTC [3476743] FATAL:  the database system is shutting down
+2026-12-18T17:46:50.837787129Z 2026-12-18 17:46:50.837 UTC [3476744] FATAL:  the database system is shutting down
+2026-12-18T17:46:50.849535236Z 2026-12-18 17:46:50.849 UTC [3476745] FATAL:  the database system is shutting down
+2026-12-18T17:46:50.854191912Z 2026-12-18 17:46:50.854 UTC [3476746] FATAL:  the database system is shutting down
+2026-12-18T17:46:50.894653481Z 2026-12-18 17:46:50.894 UTC [3270475] LOG:  shutting down
+2026-12-18T17:46:50.901191363Z 2026-12-18 17:46:50.901 UTC [3270475] LOG:  checkpoint starting: shutdown immediate
+2026-12-18T17:46:50.928148430Z 2026-12-18 17:46:50.928 UTC [3476748] FATAL:  the database system is shutting down
+2026-12-18T17:46:50.928999823Z 2026-12-18 17:46:50.928 UTC [3476747] FATAL:  the database system is shutting down
+2026-12-18T17:46:50.931069791Z 2026-12-18 17:46:50.930 UTC [3476749] FATAL:  the database system is shutting down
+2026-12-18T17:46:50.935371466Z 2026-12-18 17:46:50.935 UTC [3476750] FATAL:  the database system is shutting down
+2026-12-18T17:46:50.938103475Z 2026-12-18 17:46:50.937 UTC [3476751] FATAL:  the database system is shutting down
+2026-12-18T17:46:50.939108633Z 2026-12-18 17:46:50.939 UTC [3476752] FATAL:  the database system is shutting down
+2026-12-18T17:46:50.943713081Z 2026-12-18 17:46:50.942 UTC [3476754] FATAL:  the database system is shutting down
+2026-12-18T17:46:50.944386533Z 2026-12-18 17:46:50.944 UTC [3476755] FATAL:  the database system is shutting down
+2026-12-18T17:46:50.947455167Z 2026-12-18 17:46:50.947 UTC [3476753] FATAL:  the database system is shutting down
+2026-12-18T17:46:50.947869948Z 2026-12-18 17:46:50.947 UTC [3476756] FATAL:  the database system is shutting down
+2026-12-18T17:46:50.976603638Z 2026-12-18 17:46:50.976 UTC [3476757] FATAL:  the database system is shutting down
+2026-12-18T17:46:50.983638173Z 2026-12-18 17:46:50.983 UTC [3476758] FATAL:  the database system is shutting down
+2026-12-18T17:46:51.057959280Z 2026-12-18 17:46:51.057 UTC [3270475] LOG:  checkpoint complete: wrote 2608 buffers (63.7%); 0 WAL file(s) added, 0 removed, 2 recycled; write=0.058 s, sync=0.033 s, total=0.164 s; sync files=14, longest=0.007 s, average=0.003 s; distance=42165 kB, estimate=228984 kB; lsn=204/7CE471D8, redo lsn=204/7CE471D8
+2026-12-18T17:46:51.084203903Z 2026-12-18 17:46:51.084 UTC [1] LOG:  database system is shut down

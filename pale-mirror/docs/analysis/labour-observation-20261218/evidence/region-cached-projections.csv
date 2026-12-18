@@ -1,0 +1,13 @@
+home,name,observationTick,cachedFieldJobs,cachedMature,cachedGrowing,cachedWheat,cachedBread,cachedHouseholdRevision,representativeReviewPending,validHealthyWorkWindow
+settlement:1,Northwatch,454060,0,969,55,8,0,10513,True,False
+settlement:2,Stonefield,454117,3,1,1,0,0,995,True,False
+settlement:3,Dawnbridge,454118,1,448,38,18,0,9492,True,False
+settlement:4,Redwillow,454119,1,691,52,18,0,8180,True,False
+settlement:5,Ashcross,454120,1,484,7,10,0,7995,True,False
+settlement:6,Hearthvale,454121,2,475,152,21,128,19877,True,False
+settlement:7,Clearwater,454122,4,479,83,228,0,7756,True,False
+settlement:8,Ironmeadow,454123,1,323,54,8,54,9623,True,False
+settlement:9,Southgate,454097,7,172,306,189,27,9241,True,False
+settlement:10,Mossbrook,454124,5,530,42,276,0,11163,True,False
+settlement:11,Westhaven,454125,0,509,183,0,0,14616,True,False
+settlement:12,Sunreach,454126,2,333,206,217,6,6605,True,False

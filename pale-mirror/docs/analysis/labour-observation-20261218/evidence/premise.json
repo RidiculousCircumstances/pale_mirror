@@ -1,0 +1,19 @@
+{
+  "created": 1797616755287,
+  "originalQuestion": "Northwatch labour and wheat limits during a complete ordinary work window",
+  "plannedWindow": [
+    456000,
+    468000
+  ],
+  "fullWindow": "NOT_STARTED: PostgreSQL unavailable; would confound all work and commits",
+  "question": "Do current cached actor projections remain stuck while world ticks advance and persistence endpoint is unavailable?",
+  "hypotheses": [
+    "Normal hunger or scarce tools limits work",
+    "Technical persistence unavailable stalls owners despite advancing game clock"
+  ],
+  "observations": "3 scoped actor censuses and performance; compare owner revisions, job phases and overdue movement/commit gates",
+  "endTick": 454882,
+  "wallSeconds": 90,
+  "earlyStop": "3 censuses or diagnostic failure; never restart server/database",
+  "serverDisposition": "Leave running as user requested; no collectors left"
+}
