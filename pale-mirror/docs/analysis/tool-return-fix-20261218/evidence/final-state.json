@@ -1,0 +1,26 @@
+{
+  "state": "STOPPED",
+  "savedTick": 435155,
+  "portsListening": {
+    "25565": false,
+    "25575": false
+  },
+  "service": "LoadState=not-found\nActiveState=inactive\nMainPID=0",
+  "ownPidsAlive": {
+    "1261013": false,
+    "1263979": false,
+    "1264004": false,
+    "1213640": false,
+    "1214539": false,
+    "1222936": false,
+    "1223040": false
+  },
+  "cleanReceiptSHA256": "284ffa8c215a8443fc0efc6c9cd14734756c968adc0a5aa26a0e3af53ecb25b1",
+  "worldTreeSHA256": "4cfe7bd64981a18451bb93834df1ba092c38468dd67c1f53b91366471dc63d7e",
+  "ownerStop": {
+    "format": 1,
+    "database": "pm_economy_observation_20261216",
+    "namespace": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+    "worldDirectory": "economy-observation-current-seed140-20261216"
+  }
+}

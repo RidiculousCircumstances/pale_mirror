@@ -1,0 +1,10 @@
+{
+  "source": "6a0ed9c8f3f0f882ab04ad2c32315f060c2a4646",
+  "installedBytes": 64079090,
+  "sha256": "d9d8328fadbc31c2df661f7dd8428dd2295b0d8c8144ea26965608f5de9de6ab",
+  "sha512": "044a0fe3e9173549a0b2d7c6e31e9f6f5cf5f8c91f37ce9a27ad6aa2f1c3167d652acd7eee0c9f6f3785e16dc44a1db2812c852b413c865c751b39be411c32d2",
+  "restoredConfigFiles": [
+    "modernfix-mixins.properties"
+  ],
+  "jvmArgsUnchanged": true
+}

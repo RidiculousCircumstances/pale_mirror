@@ -1,0 +1,16 @@
+{
+  "focused-results.json": {
+    "suites": 13,
+    "tests": 241,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "neoforge-results.json": {
+    "suites": 223,
+    "tests": 934,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 7
+  }
+}

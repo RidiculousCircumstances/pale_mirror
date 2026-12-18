@@ -1,0 +1,50 @@
+{
+  "tool": "lot:station-station-structure-5-forge-39",
+  "actor": "resident:5-10",
+  "confirmedHarvests": [
+    {
+      "intent": "4f26e1c7-ab12-4f72-90dd-69140fdb7312",
+      "tick": 433897,
+      "fieldSequence": 33674,
+      "equipmentSequence": 49,
+      "stockSequence": 19038,
+      "wear": 1,
+      "remainingBefore": 48,
+      "output": {
+        "_type": "Output",
+        "itemKind": "minecraft:wheat",
+        "quantity": 1
+      }
+    },
+    {
+      "intent": "25b7f4d8-0eff-4b0a-bf6f-7d096557c761",
+      "tick": 434305,
+      "fieldSequence": 33688,
+      "equipmentSequence": 50,
+      "stockSequence": 19058,
+      "wear": 1,
+      "remainingBefore": 47,
+      "output": {
+        "_type": "Output",
+        "itemKind": "minecraft:wheat",
+        "quantity": 1
+      }
+    },
+    {
+      "intent": "6a3cad53-02ae-4792-b30d-ad778a42279d",
+      "tick": 434755,
+      "fieldSequence": 33701,
+      "equipmentSequence": 51,
+      "stockSequence": 19068,
+      "wear": 1,
+      "remainingBefore": 46,
+      "output": {
+        "_type": "Output",
+        "itemKind": "minecraft:wheat",
+        "quantity": 1
+      }
+    }
+  ],
+  "nativeRestartNotTested": true,
+  "sameJobRepeatedWork": true
+}

@@ -1,97 +1,31 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
-## Latest completed task — offline tool lifecycle audit, 2026-12-18
+## Latest completed task — tool return fix, 2026-12-18
 
-Assignment `/home/rd/proj/pale-mirror-work/tool-lifecycle-20261218.mitRLD/assignment.md`.
-Report: [tool-lifecycle-20261218](docs/analysis/tool-lifecycle-20261218/README.md).
-No Minecraft run, game-code/config/world/DB writes, fix, build, deployment or push.
-Raw task folder12.7MB compressed: READ ONLY stock/logistics extracts, selected wear events,
-retained three priority-item histories, diagnostic Java/Python, pure Probe and checksums.
-Prior economy-degradation raw evidence reused without changes or large archive copies.
+User authorized narrow repair-port access/return fix, verification, build/install and finite native check, finish STOPPED. Completed source commit `6a0ed9c8f3f0f882ab04ad2c32315f060c2a4646`; no push.
+Report: [tool-return-fix-20261218](docs/analysis/tool-return-fix-20261218/README.md).
+Raw: `/home/rd/proj/pale-mirror-work/tool-return-fix-20261218/`.
 
-Confirmed hoe production22,4,1,0,0,0 for six24000tick windows ending420431; last342745,
-Dawnbridge stone_hoe. Same334 identities355413→420471: above1wear104→56; at1:230→278;
-usable reserve-subtracted upper4611→2031;2580wear,0repair,0new tools in period.
-Axes24:3551→3184/367wear; picks24:2592→2526/66wear; all still above1, no renewal in period.
-Full per-item condition delta equals retained WorkUsed, no period coverage gaps. Historical
-journal has62pruned owner prefixes; no claim of zero repairs over entire world history.
-Current382hoe/axe/pick owners:0retired/0nativePending. Hoe current custodial split320container/
-14actor,14reserved. Eleven maintenance-port items;98usablewear unavailable to ordinary issue
-(Ashcross47,Northwatch51). Ordinary free warehouse upper1518 on40tools;415already borrowed,
-not double allocatable. Condition upper is not route/work admissibility or person-time.
+Shared EquipmentSourceAccess work-port filter applied to coverage and cultivation/mining/forestry projections. StationDeliveryNeeds requests normal collection of an orphan maintenance target, protecting active supply/accepted repair/operation, native pending and exact loan. Existing logistics owns worker selection/reservation/physical transfer. No balance/recipe/resource/manual worker/JVM changes.
 
-Ashcross stronger diagnosis than previous report:35hoes total,34ordinary stored at1,
-plus forge-39 at48 in maintenance11. Current DETACHED source gen912/savedExactImage confirms
-39exists, not just an old log. Full exact history1–36:11uses, then ordinary courier5-11
-PLACE/Applied/Closed/Release to maintenance16Dec13:16:45UTC; no maintenance applied. Forge
-idle(no order/operation/pending/worker), no household production/courier continuation.
-Actual stock plan3979/captured419884 promises46wheat solely backed by39's47wear. Forecast
-cultivationSources/ProductionEquipmentCoverage count accessible container but omit port-level
-issue eligibility; physical EquipmentSourceAccess only takes station OUTPUT9, notmaintenance11.
-This is a confirmed current forecast/execution mismatch. Occupancy correctly prevents repair
-of another target at occupied11. Repair of39itself or new manufacture viaOUTPUT9 remains
-possible. StationDeliveryNeeds has active-target delivery and transformed-output collection,
-no independent orphan-maintenance return in this path. Why original39repair ceased unknown.
-Two last ordinary tools613/1337 used6/9wear after355413, returned/released normally; last
-harvest363732. Their missing return is not cause. Earlier “34current stock” wording corrected:
-aggregate includes35th maintenance item; don't claim every historical hoe exhausted.
+241focused tests PASS; NeoForge934declared/927executed/7skips,0failures/errors; build/JAR/style/architecture/isolation PASS. Combined guardrails fails only20already-large baseline files, no new oversized file. CodebaseMemory6a0current/moderate,7partialnonJava/no unusableJava; Serena same implementation. New restart/dedup/active repair/loan/port regression tests.
 
-Redwillow22/Ironmeadow26hoes allat1, but orders775ironhoe/1125woodenhoe already exist.
-Inputs in warehouses, missing atforge(8has3acaciaplanks but no sticks). Forge couriers exist
-TO_SOURCE/TO_DESTINATION; nearest confirmed boundary is TAKE/PLACE/material arrival. Actual
-historical reason for their long delay not established; need body/route/preparation wake inputs,
-not assumptions from one moving snapshot. Northwatch40hoes/21above1/980wear(51maintenance):
-not general hoe exhaustion. Control Dawnbridge forge-952 born342745 then101confirmedWorkUsed,
-current30wear at3-25. No successful repair in covered period; manufacture is not repair.
+Installed64,079,090byte JAR SHA256 `d9d8328fadbc31c2df661f7dd8428dd2295b0d8c8144ea26965608f5de9de6ab`. Pack publish/validate/HTTP/fresh deploy verifier PASS. Original JVM/config restored after installer defaults; pre-start identity proves onlymainJARchanged. Source tracked clean, pack6e03932e tracked clean, foreign pack `.f0v-baseline/` retained. Governance foreign protocol/material-flow WIP and historical untracked diagnostics preserved.
 
-Pure Probe on captured exact states PASS: ordinary issue11false, explicit maintenance
-withdrawaltrue, other target613repair-slotfalse/39true, depleted613MAINTENANCE_RESERVE.
-46operation coverage fragment falsely covered by39, deficit1unit/46wear without it. Not full
-past planner replay or native recovery acceptance. Relevant access/coverage/cultivation source/
-station paths unchanged bcc→c386; not evidence of new c386 regression. No game A/B justified
-for this concrete contradiction. Full historical economic/cancellation input absent.
+Native observation from420471 stopped early on confirmed result after740sREADY, below444471/1500s bound. Ordinary COLD geography, no players/HOT/clock/resources/assignments changed. Ashcross exacthoe39 returned from maintenance11 to ordinarywarehouse26 by courier5-20(seq37–44), then farmer5-10reserved/took(seq45–48). HARVESTED433897/434305/434755 match equipmentWorkUsed49/50/51 and wheatstock19038/19058/19068 by3distinctintents; wear48→45,3wheat, no duplicate result or competing loan in covered chain. Also PLANTED434391. Same-job repeated work, not proof of a second tool manufacture/repair or native crash-restart. Why original repair ceased historically remains unknown; no claim of restored total harvest or sufficient tool reproduction. Further economy programme not started.
 
-One priority recommendation ONLY: future connected repair-port lifecycle/access projection
-fix under production/equipment owners, with admitted logistics return of orphan target and
-no forecast of inaccessible tool as current capacity. Describe bounded recovery/retry/restart/
-no-double-effect checks in report; not implemented. No next programme or experiment active.
-Final substantive update2026-12-18 11:26UTC: diagnosis/report/data and conservation/link checks
-complete, finishing scoped documentation commit. All Python/Java/psql processes ended.
+## Actual runtime / processes
 
-## Actual runtime / authority
+**STOPPED** 2026-12-18 12:03UTC via native RCON, saved435155(Time/DayTime). Unit far-frontier-v3-live.service not-found/inactive/MainPID0;25565/25575closed. Clean receipt SHA256 `284ffa8c215a8443fc0efc6c9cd14734756c968adc0a5aa26a0e3af53ecb25b1`, worldtreeSHA `4cfe7bd64981a18451bb93834df1ba092c38468dd67c1f53b91366471dc63d7e`. JVM1264004/wrapper1263979/observer1261013/session82829ended. Own Gradle1213640/1214539/1222936/1223040ended; all task Python/Java/psql processes ended. No live experiment. Foreign HTTP/observatory/PG/services untouched.
 
-**STOPPED** since user's native RCON stop2026-12-17 18:01UTC, clean saved420471.
-far-frontier-v3-live.service not-found/inactive/MainPID0,25565/25575closed. Installed/source
-c386f6761c760d832050a1a68386dc1f9dde7263, SHA256
-b74e6310eb75e7d2d4acf60921e66f4a0cc2678fe0c94cbcade111f660597446.
-Runtime `/home/rd/far-frontier-server`, geographic world
-`economy-observation-current-seed140-20261216`, namespace0203ae44-2db0-4025-bb6e-ed3ca6dfe92a.
-PGpm_economy_observation_20261216/containerpm-persistent-owner-combined-20261112.
-Pinned JRE22/Xms2G/Xmx6G unchanged; no collectors/task servers. HTTP/observatory/PG/foreign
-services untouched. Foreign governance protocol/material-flow WIP and pack.f0v-baseline/ kept.
-Implementation and tracked pack clean. No source index rebuild; CodebaseMemory c386 current/
-moderate/7partialnonJava, Serena same implementation Java LSP. No push.
+Runtime `/home/rd/far-frontier-server`, geographic world `economy-observation-current-seed140-20261216`, namespace0203ae44-2db0-4025-bb6e-ed3ca6dfe92a. PGpm_economy_observation_20261216/containerpm-persistent-owner-combined-20261112. PinnedJRE22/Xms2G/Xmx6G unchanged; same12G/16G service memory limits.75samples19.84TPS average, MemAvailable5.75–8.71GiB; bounded transition success, not long-run memory stability. Final substantive update12:05UTC: verified native result/clean stop, finishing report-only commit; no further execution planned.
 
-Both clean points preserved:355413archive322files/505447941bytes,420471338files/527782128bytes,
-prior full SHA checks no mismatches. Joint archive under economy-diagnostics-20261216/current-
-bc7eeee51/main-observation/checkpoints/planner-refinement-before-355412-c386f6761, actual355413
-with bcc/c2d386 mod(candidatec386 in archive name is not old execution proof). Dump57579435bytes,
-SHA229aedae9915501740dcf6778e62445c701b8461dd74c0ab03744ee1d9913e4f verified. No restore/copy.
+## Protected evidence / preceding diagnoses
 
-## Prior results
+Both prior points preserved without restore: archive355413 under economy-diagnostics-20261216/current-bc7eeee51/main-observation/checkpoints/planner-refinement-before-355412-c386f6761(actualbcc/c2d386 execution), and joint`tool-return-before-420471` under sameimages root(actualoldc386execution; candidate6a0sourceHEAD metadata). New420471treeSHA `ab3c5c2b39df96084f117d41132db80002aa4d2d361aae5e61a1ac8d11c72885`. Old clean420471 also retained; before-install privateconfigs not committed.
 
-[Harvest decline](docs/analysis/economy-degradation-20261218/README.md):1965→424 loss1541,
-all12reconciled.654decline already before c386; no measured causal version effect. Initial
-Ashcross stopping-mechanism diagnosis refined by current repair-port/source proof. Panel228/
-330 hungry differs from stored166zero satiety, no person-time reconstruction. Global OOM
-first c386 branch was discarded by restore355413; current branch ends420471.
+[Tool lifecycle](docs/analysis/tool-lifecycle-20261218/README.md), governance d367830c5: Ashcross34ordinaryhoesat1 plus39at48inmaintenance11; forecast46wheat incorrectly backed solely by39's47wear. EquipmentSourceAccess ordinary issue onlyOUTPUT9. Forgeidle, DETACHEDcurrentimage confirms actualitem. Relevant paths unchanged bcc→c386.334samehoes355413→420471,2580wear/0repair/new, above1:104→56. Axes/picks not exhausted. Redwillow/Ironmeadownewhoeorders exist but input arrival is separate unresolved boundary; do not expand current task.
 
-[Planner refinement](docs/analysis/planner-refinement-20261217/README.md):6ca1bef62/43247ca22/
-c386f6761;294focused+934NeoForge/build/install PASS, known20oldlarge-file failures explicit.
-Finite bread→meal proof first355430–360459 belongs to discarded branch. Kernel globalOOM
-17:00:33UTC killed98100, not established planner leak; raw incident/unfenced evidence retained.
+[Harvest decline](docs/analysis/economy-degradation-20261218/README.md), governance633c4f282:1965→424loss1541 across12settlements;654decline alreadybeforec386, no measured causal versioneffect. Hunger228/330panel differs stored166zero satiety; no person-time proof. Rawprior audits preserved (economy193MB/tool12.7MBcompressed).
 
-[CP removal](docs/analysis/cp-sat-removal-20261217/README.md),
-[Sunreach fuel](docs/analysis/sunreach-fuel-20261217/README.md),
-[grain/bread/meals](docs/analysis/grain-bread-meals-20261216/README.md),
-[performance](docs/analysis/simulation-performance-20261216/README.md).
+[Planner refinement](docs/analysis/planner-refinement-20261217/README.md):6ca1bef62/43247ca22/c386f6761;294focused+934NeoForge/build/install,20oldlarge-file gate failures. First finite bread→meal proof355430–360459 belongs to discarded branch. GlobalOOM17Dec17:00:33UTC killed98100; restore355413 preceded current branch. No established planner leak; incident evidence retained.

@@ -1,0 +1,110 @@
+[
+  {
+    "sequence": 37,
+    "dbTime": "2026-12-18 11:51:24.816035+00",
+    "type": "io.farfrontier.palemirror.frontier.v3.model.ownership.ExactEquipmentChange$Reserve",
+    "actor": "resident:5-20",
+    "controller": "LOGISTICS",
+    "source": "ProductionPort[settlementId=SubjectId[value=settlement:5], spec=ProductionStationSpec[id=SubjectId[value=station:structure-5-forge], facilityId=SubjectId[value=structure:5-forge], containerId=SubjectId[value=container:structure-5-forge-station], equipmentType=Id[value=pale_mirror:forge], capability=FABRICATION, workplaceId=WorkplaceId[value=work], workerStation=SurfaceAnchor[support=BlockPosition[x=-1547, y=67, z=3088]], socketSurface=SurfaceAnchor[support=BlockPosition[x=-1548, y=67, z=3088]], facing=EAST, inputSlots=[0, 1, 2, 3, 4, 5, 6, 7, 8], outputSlot=9, fuelSlot=OptionalInt[10], maintenanceSlot=OptionalInt[11]], port=MAINTENANCE_TARGET, exteriorApproach=SurfaceAnchor[support=BlockPosition[x=-1551, y=67, z=3079]]]"
+  },
+  {
+    "sequence": 38,
+    "dbTime": "2026-12-18 11:52:14.86841+00",
+    "type": "io.farfrontier.palemirror.frontier.v3.model.ownership.ColdEquipmentUse$Prepared"
+  },
+  {
+    "sequence": 39,
+    "dbTime": "2026-12-18 11:52:14.886094+00",
+    "type": "io.farfrontier.palemirror.frontier.v3.model.ownership.ColdEquipmentUse$Applied"
+  },
+  {
+    "sequence": 40,
+    "dbTime": "2026-12-18 11:52:14.898794+00",
+    "type": "io.farfrontier.palemirror.frontier.v3.model.ownership.ColdEquipmentUse$Closed",
+    "applied": true,
+    "direction": "TAKE",
+    "container": "container:structure-5-forge-station",
+    "slot": 11,
+    "endpoint": "ProductionPort[settlementId=SubjectId[value=settlement:5], spec=ProductionStationSpec[id=SubjectId[value=station:structure-5-forge], facilityId=SubjectId[value=structure:5-forge], containerId=SubjectId[value=container:structure-5-forge-station], equipmentType=Id[value=pale_mirror:forge], capability=FABRICATION, workplaceId=WorkplaceId[value=work], workerStation=SurfaceAnchor[support=BlockPosition[x=-1547, y=67, z=3088]], socketSurface=SurfaceAnchor[support=BlockPosition[x=-1548, y=67, z=3088]], facing=EAST, inputSlots=[0, 1, 2, 3, 4, 5, 6, 7, 8], outputSlot=9, fuelSlot=OptionalInt[10], maintenanceSlot=OptionalInt[11]], port=MAINTENANCE_TARGET, exteriorApproach=SurfaceAnchor[support=BlockPosition[x=-1551, y=67, z=3079]]]"
+  },
+  {
+    "sequence": 41,
+    "dbTime": "2026-12-18 11:52:15.716942+00",
+    "type": "io.farfrontier.palemirror.frontier.v3.model.ownership.ColdEquipmentUse$Prepared"
+  },
+  {
+    "sequence": 42,
+    "dbTime": "2026-12-18 11:52:15.736165+00",
+    "type": "io.farfrontier.palemirror.frontier.v3.model.ownership.ColdEquipmentUse$Applied"
+  },
+  {
+    "sequence": 43,
+    "dbTime": "2026-12-18 11:52:15.749461+00",
+    "type": "io.farfrontier.palemirror.frontier.v3.model.ownership.ColdEquipmentUse$Closed",
+    "applied": true,
+    "direction": "PLACE",
+    "container": "container:authored-739c16e7-0546-3c51-872e-6263ff758e0f",
+    "slot": 26,
+    "endpoint": "Storage[settlementId=SubjectId[value=settlement:5], containerId=SubjectId[value=container:authored-739c16e7-0546-3c51-872e-6263ff758e0f], station=SurfaceAnchor[support=BlockPosition[x=-1547, y=67, z=3087]], facilityId=Optional[SubjectId[value=structure:5-forge]], exteriorApproach=SurfaceAnchor[support=BlockPosition[x=-1551, y=67, z=3079]]]"
+  },
+  {
+    "sequence": 44,
+    "dbTime": "2026-12-18 11:52:15.815519+00",
+    "type": "io.farfrontier.palemirror.frontier.v3.model.ownership.ExactEquipmentChange$Release"
+  },
+  {
+    "sequence": 45,
+    "dbTime": "2026-12-18 12:00:25.171901+00",
+    "type": "io.farfrontier.palemirror.frontier.v3.model.ownership.ExactEquipmentChange$Reserve",
+    "actor": "resident:5-10",
+    "controller": "CULTIVATION",
+    "source": "Storage[settlementId=SubjectId[value=settlement:5], containerId=SubjectId[value=container:authored-739c16e7-0546-3c51-872e-6263ff758e0f], station=SurfaceAnchor[support=BlockPosition[x=-1547, y=67, z=3085]], facilityId=Optional[SubjectId[value=structure:5-forge]], exteriorApproach=SurfaceAnchor[support=BlockPosition[x=-1551, y=67, z=3079]]]"
+  },
+  {
+    "sequence": 46,
+    "dbTime": "2026-12-18 12:01:36.979896+00",
+    "type": "io.farfrontier.palemirror.frontier.v3.model.ownership.ColdEquipmentUse$Prepared"
+  },
+  {
+    "sequence": 47,
+    "dbTime": "2026-12-18 12:01:37.007157+00",
+    "type": "io.farfrontier.palemirror.frontier.v3.model.ownership.ColdEquipmentUse$Applied"
+  },
+  {
+    "sequence": 48,
+    "dbTime": "2026-12-18 12:01:37.027512+00",
+    "type": "io.farfrontier.palemirror.frontier.v3.model.ownership.ColdEquipmentUse$Closed",
+    "applied": true,
+    "direction": "TAKE",
+    "container": "container:authored-739c16e7-0546-3c51-872e-6263ff758e0f",
+    "slot": 26,
+    "endpoint": "Storage[settlementId=SubjectId[value=settlement:5], containerId=SubjectId[value=container:authored-739c16e7-0546-3c51-872e-6263ff758e0f], station=SurfaceAnchor[support=BlockPosition[x=-1547, y=67, z=3085]], facilityId=Optional[SubjectId[value=structure:5-forge]], exteriorApproach=SurfaceAnchor[support=BlockPosition[x=-1551, y=67, z=3079]]]"
+  },
+  {
+    "sequence": 49,
+    "dbTime": "2026-12-18 12:01:57.782641+00",
+    "type": "io.farfrontier.palemirror.frontier.v3.model.ownership.ExactEquipmentChange$WorkUsed",
+    "actor": "resident:5-10",
+    "wear": 1,
+    "remainingBefore": 48,
+    "intent": "4f26e1c7-ab12-4f72-90dd-69140fdb7312"
+  },
+  {
+    "sequence": 50,
+    "dbTime": "2026-12-18 12:02:18.174348+00",
+    "type": "io.farfrontier.palemirror.frontier.v3.model.ownership.ExactEquipmentChange$WorkUsed",
+    "actor": "resident:5-10",
+    "wear": 1,
+    "remainingBefore": 47,
+    "intent": "25b7f4d8-0eff-4b0a-bf6f-7d096557c761"
+  },
+  {
+    "sequence": 51,
+    "dbTime": "2026-12-18 12:02:40.676422+00",
+    "type": "io.farfrontier.palemirror.frontier.v3.model.ownership.ExactEquipmentChange$WorkUsed",
+    "actor": "resident:5-10",
+    "wear": 1,
+    "remainingBefore": 46,
+    "intent": "6a3cad53-02ae-4792-b30d-ad778a42279d"
+  }
+]

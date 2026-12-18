@@ -1,0 +1,21 @@
+{
+  "question": "Does ordinary station-owned return of forge-39 restore real field work and repeat it without intervention?",
+  "world": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+  "baselineTick": 420471,
+  "subject": "lot:station-station-structure-5-forge-39",
+  "preconditions": {
+    "maintenanceSlot": 11,
+    "remaining": 48,
+    "matureWheat": 495,
+    "ordinaryToolsRemaining1": 34,
+    "freeAgriculturePermissions": 6
+  },
+  "terminal": "same exact item leaves maintenance by admitted courier, becomes available and is issued to a farmer; at least two distinct confirmed harvest effects spend its wear; then ordinary return/reselection as observable within bound",
+  "stopTick": 444471,
+  "wallSecondsFromReady": 1500,
+  "startupHangSeconds": 300,
+  "hostAbort": "MemAvailable below4GiB or server exits/quarantines; stop natively if possible, preserve evidence",
+  "noExtension": true,
+  "interventions": "candidate installation and normal start only; no resources, workers, clock or JVM changes",
+  "finishServer": "STOPPED"
+}

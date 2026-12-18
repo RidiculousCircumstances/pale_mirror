@@ -1,0 +1,9 @@
+{
+  "samples": 75,
+  "firstTick": 420471,
+  "lastTick": 435153,
+  "elapsedSeconds": 740.0078938007355,
+  "observedTPS": 19.84032889783399,
+  "minMemAvailableGiB": 5.752346038818359,
+  "maxMemAvailableGiB": 8.714645385742188
+}
