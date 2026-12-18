@@ -1,0 +1,21 @@
+home,actor,name,scheduledTicks,estimatedEconomicAuthorityTicks,estimatedOtherAuthorityTicks,estimatedNoCurrentGrantTicks,estimatedHandoffTicks,estimatedAgriculturePermissionTicks,firstActorSample,lastActorSample,maxSampleGapTicks,authorityBoundaryTiming
+settlement:9,resident:9-1,Lena Bell,12000,9300.16,769.13,1903.22,27.49,0,470832,491946,217,DB timestamp interpolated to world ticks; approximate
+settlement:9,resident:9-10,Owen Baker,12000,8593.92,750.81,2652.66,2.62,2075.0,470841,491955,217,DB timestamp interpolated to world ticks; approximate
+settlement:9,resident:9-11,Noel Reed,12000,7097.08,2786.05,2104.69,12.18,0,470842,491956,217,DB timestamp interpolated to world ticks; approximate
+settlement:9,resident:9-12,Iris Lake,12000,9302.17,0,2697.0,0.83,0,470843,491957,217,DB timestamp interpolated to world ticks; approximate
+settlement:9,resident:9-13,Nora Reed,12000,8309.83,0,3687.3,2.87,6215.0,470844,491958,217,DB timestamp interpolated to world ticks; approximate
+settlement:9,resident:9-14,Vera Wells,12000,0,0,0,12000.0,0,470845,491959,217,DB timestamp interpolated to world ticks; approximate
+settlement:9,resident:9-15,Leon Bell,12000,0,0,0,12000.0,0,470846,491960,217,DB timestamp interpolated to world ticks; approximate
+settlement:9,resident:9-16,Iris Stone,12000,8980.25,1180.0,1834.24,5.51,7464.0,470847,491961,217,DB timestamp interpolated to world ticks; approximate
+settlement:9,resident:9-17,Lena Moss,12000,9883.93,425.89,1682.63,7.55,0,470848,491962,217,DB timestamp interpolated to world ticks; approximate
+settlement:9,resident:9-18,Lena Moss,12000,7394.06,1443.72,3153.69,8.53,0,470849,491963,217,DB timestamp interpolated to world ticks; approximate
+settlement:9,resident:9-19,Lena Hill,12000,8911.19,984.15,2095.43,9.23,0,470850,491964,217,DB timestamp interpolated to world ticks; approximate
+settlement:9,resident:9-2,Finn Moss,12000,0,0,0,12000.0,0,470833,491947,217,DB timestamp interpolated to world ticks; approximate
+settlement:9,resident:9-20,Mila Baker,12000,8927.92,166.08,2897.34,8.65,413.0,470851,491965,217,DB timestamp interpolated to world ticks; approximate
+settlement:9,resident:9-3,Leon Rowan,12000,6469.0,1838.05,3687.64,5.31,4150.0,470834,491948,217,DB timestamp interpolated to world ticks; approximate
+settlement:9,resident:9-4,Theo Reed,12000,9051.98,146.8,2797.56,3.66,0,470835,491949,217,DB timestamp interpolated to world ticks; approximate
+settlement:9,resident:9-5,Mila Baker,12000,7616.1,1422.03,2960.09,1.78,6633.0,470836,491950,217,DB timestamp interpolated to world ticks; approximate
+settlement:9,resident:9-6,Ada Stone,12000,7804.0,976.33,3211.68,7.99,209.0,470837,491951,217,DB timestamp interpolated to world ticks; approximate
+settlement:9,resident:9-7,Nora Vale,12000,9617.83,171.06,2207.22,3.89,6429.0,470838,491952,217,DB timestamp interpolated to world ticks; approximate
+settlement:9,resident:9-8,Iris Bell,12000,6787.68,330.04,4864.2,18.08,0,470839,491953,217,DB timestamp interpolated to world ticks; approximate
+settlement:9,resident:9-9,Robin Field,12000,10595.07,0,1402.07,2.86,7464.0,470840,491954,217,DB timestamp interpolated to world ticks; approximate

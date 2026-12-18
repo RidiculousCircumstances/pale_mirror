@@ -1,0 +1,41 @@
+{
+  "settlement:1": {
+    "residents": 37,
+    "scheduledTicks": 444000,
+    "authorityExposureTicks": {
+      "EXTRACTION": 10682.19,
+      "AUTHORITY_HANDOFF": 34.83,
+      "NO_CURRENT_GRANT": 394026.38,
+      "FORESTRY": 1958.0,
+      "COURIER": 20497.07,
+      "MEAL": 865.71,
+      "FIELD_HARVEST": 13856.74,
+      "PRODUCTION": 2079.08
+    },
+    "sumTicks": 444000.0,
+    "workWindow": [
+      480000,
+      492000
+    ]
+  },
+  "settlement:9": {
+    "residents": 20,
+    "scheduledTicks": 240000,
+    "authorityExposureTicks": {
+      "FORESTRY": 18602.33,
+      "AUTHORITY_HANDOFF": 36129.04,
+      "MEAL": 7529.38,
+      "NO_CURRENT_GRANT": 45838.66,
+      "EXTRACTION": 10133.85,
+      "PRODUCTION": 13788.78,
+      "COURIER": 61267.23,
+      "LEISURE": 5860.75,
+      "FIELD_HARVEST": 40849.98
+    },
+    "sumTicks": 240000.0,
+    "workWindow": [
+      480000,
+      492000
+    ]
+  }
+}

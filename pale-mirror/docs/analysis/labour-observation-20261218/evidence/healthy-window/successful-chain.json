@@ -1,0 +1,150 @@
+{
+  "field": {
+    "home": "settlement:1",
+    "actor": "resident:1-7",
+    "tick": "485002",
+    "outcome": "HARVESTED",
+    "intent": "11d2a0b9-befa-431d-b22d-6af9c2c5c8af",
+    "tool": "lot:station-station-structure-1-forge-1386",
+    "outputItem": "minecraft:wheat",
+    "outputQuantity": "1",
+    "outputLot": "lot:crop-11d2a0b9-befa-431d-b22d-6af9c2c5c8af",
+    "requiredMilliWork": "200000",
+    "ratePermille": "0",
+    "resourceOwnerConfirmed": "True",
+    "resourceSequence": "16678"
+  },
+  "transfers": [
+    {
+      "home": "settlement:1",
+      "dbTime": "2026-12-18 18:25:32.576746+00",
+      "tickEstimate": 485227.06,
+      "stockSequence": 16701,
+      "actor": "resident:1-7",
+      "direction": "PLACE",
+      "item": "minecraft:wheat",
+      "quantity": 1,
+      "lots": {
+        "SubjectId[value=lot:crop-11d2a0b9-befa-431d-b22d-6af9c2c5c8af]": 1
+      },
+      "source": {
+        "_type": "Actor",
+        "actorId": {
+          "_type": "SubjectId",
+          "value": "resident:1-7"
+        }
+      },
+      "destination": {
+        "_type": "Container",
+        "containerId": {
+          "_type": "SubjectId",
+          "value": "container:authored-c3e3782f-973b-37a2-8286-ec987a68418a"
+        },
+        "section": {
+          "_type": "ContainerSectionId",
+          "value": "stock"
+        }
+      }
+    },
+    {
+      "home": "settlement:1",
+      "dbTime": "2026-12-18 18:26:57.527818+00",
+      "tickEstimate": 486926.1,
+      "stockSequence": 16767,
+      "actor": "resident:1-18",
+      "direction": "TAKE",
+      "item": "minecraft:wheat",
+      "quantity": 2,
+      "lots": {
+        "SubjectId[value=lot:crop-11d2a0b9-befa-431d-b22d-6af9c2c5c8af]": 1,
+        "SubjectId[value=lot:crop-9e532cc3-a2a3-47b3-b37f-eacad1178040]": 1
+      },
+      "source": {
+        "_type": "Container",
+        "containerId": {
+          "_type": "SubjectId",
+          "value": "container:authored-c3e3782f-973b-37a2-8286-ec987a68418a"
+        },
+        "section": {
+          "_type": "ContainerSectionId",
+          "value": "stock"
+        }
+      },
+      "destination": {
+        "_type": "Actor",
+        "actorId": {
+          "_type": "SubjectId",
+          "value": "resident:1-18"
+        }
+      }
+    },
+    {
+      "home": "settlement:1",
+      "dbTime": "2026-12-18 18:27:23.829176+00",
+      "tickEstimate": 487452.11,
+      "stockSequence": 16783,
+      "actor": "resident:1-18",
+      "direction": "PLACE",
+      "item": "minecraft:wheat",
+      "quantity": 2,
+      "lots": {
+        "SubjectId[value=lot:crop-11d2a0b9-befa-431d-b22d-6af9c2c5c8af]": 1,
+        "SubjectId[value=lot:crop-9e532cc3-a2a3-47b3-b37f-eacad1178040]": 1
+      },
+      "source": {
+        "_type": "Actor",
+        "actorId": {
+          "_type": "SubjectId",
+          "value": "resident:1-18"
+        }
+      },
+      "destination": {
+        "_type": "Container",
+        "containerId": {
+          "_type": "SubjectId",
+          "value": "container:structure-1-workshop-bakery-station"
+        },
+        "section": {
+          "_type": "ContainerSectionId",
+          "value": "input"
+        }
+      }
+    }
+  ],
+  "recipe": {
+    "home": "settlement:1",
+    "dbTime": "2026-12-18 18:28:00.078743+00",
+    "tickEstimate": 488177.08,
+    "stockSequence": 16804,
+    "item": "minecraft:bread",
+    "quantity": 1,
+    "inputQuantity": 3,
+    "inputLots": {
+      "SubjectId[value=lot:crop-11d2a0b9-befa-431d-b22d-6af9c2c5c8af]": 1,
+      "SubjectId[value=lot:crop-9afcc97b-433e-4078-b0a1-f9b313cc12f9]": 1,
+      "SubjectId[value=lot:crop-9e532cc3-a2a3-47b3-b37f-eacad1178040]": 1
+    },
+    "lot": "lot:station-station-structure-1-workshop-bakery-15873",
+    "recipe": "pale_mirror:bread",
+    "workerOrder": "work:production-resident-1-27-91",
+    "workCompleteAt": 488178
+  },
+  "consume": {
+    "home": "settlement:1",
+    "dbTime": "2026-12-18 18:28:09.274832+00",
+    "tickEstimate": 488361.03,
+    "stockSequence": 16812,
+    "actor": "resident:1-11",
+    "lots": {
+      "SubjectId[value=lot:station-station-structure-1-workshop-bakery-15873]": 1
+    }
+  },
+  "meal": [
+    {
+      "actor": "resident:1-11",
+      "tickEstimate": 488361.98,
+      "meals": 1,
+      "householdSequence": 10607
+    }
+  ]
+}

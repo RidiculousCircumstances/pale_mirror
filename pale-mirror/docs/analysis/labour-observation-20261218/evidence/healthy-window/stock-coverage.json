@@ -1,0 +1,21 @@
+{
+  "tagCounts": {
+    "1": 251,
+    "2": 251,
+    "10": 88,
+    "11": 146,
+    "12": 41,
+    "13": 100,
+    "17": 433
+  },
+  "internalSequenceGaps": [],
+  "baselineGaps": {
+    "settlement:1": 0,
+    "settlement:9": 395
+  },
+  "firstCapturedTickEstimate": {
+    "settlement:1": 470412,
+    "settlement:9": 481489
+  },
+  "regionalHarvestCoverage": "separate stock tag13 delta captured continuously since healthy-initial; all378 wheat effects matched"
+}

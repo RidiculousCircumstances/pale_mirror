@@ -1,0 +1,18 @@
+{
+  "resident-authority": {
+    "ownersWithChanges": 33,
+    "sequenceGapsAfterPreWorkBaseline": 0
+  },
+  "settlement-household": {
+    "ownersWithChanges": 2,
+    "sequenceGapsAfterPreWorkBaseline": 0
+  },
+  "settlement-economy": {
+    "ownersWithChanges": 2,
+    "sequenceGapsAfterPreWorkBaseline": 0
+  },
+  "logistics": {
+    "ownersWithChanges": 2,
+    "sequenceGapsAfterPreWorkBaseline": 0
+  }
+}

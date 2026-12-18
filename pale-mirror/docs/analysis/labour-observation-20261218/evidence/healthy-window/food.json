@@ -1,0 +1,387 @@
+{
+  "settlement:1": {
+    "bread": 5,
+    "wheatInput": 15,
+    "meals": 5,
+    "recipeCoverage": "complete window",
+    "mealsCoverage": "complete WORK sequence from pre-work household snapshot+tail",
+    "recipeReceipts": [
+      {
+        "home": "settlement:1",
+        "dbTime": "2026-12-18 18:23:54.077216+00",
+        "tickEstimate": 483257.05,
+        "stockSequence": 16590,
+        "item": "minecraft:bread",
+        "quantity": 1,
+        "inputQuantity": 3,
+        "inputLots": {
+          "SubjectId[value=lot:crop-1df77db6-c939-4d4e-a8ff-b448b0c31b99]": 1,
+          "SubjectId[value=lot:crop-dcc329aa-5629-4d48-bff6-7436b58b69a8]": 1,
+          "SubjectId[value=lot:crop-e7d614ad-1594-46d7-9fc3-9e24ea534a2b]": 1
+        },
+        "lot": "lot:station-station-structure-1-workshop-bakery-15796",
+        "recipe": "pale_mirror:bread",
+        "workerOrder": "work:production-resident-1-15-151",
+        "workCompleteAt": 483258
+      },
+      {
+        "home": "settlement:1",
+        "dbTime": "2026-12-18 18:27:17.32658+00",
+        "tickEstimate": 487322.03,
+        "stockSequence": 16775,
+        "item": "minecraft:bread",
+        "quantity": 1,
+        "inputQuantity": 3,
+        "inputLots": {
+          "SubjectId[value=lot:crop-790537d1-0d20-40ba-9959-b037853cfb05]": 1,
+          "SubjectId[value=lot:crop-7c2bf2b4-e993-4668-a17a-afd82f4a238d]": 2
+        },
+        "lot": "lot:station-station-structure-1-workshop-bakery-15843",
+        "recipe": "pale_mirror:bread",
+        "workerOrder": "work:production-resident-1-15-153",
+        "workCompleteAt": 487323
+      },
+      {
+        "home": "settlement:1",
+        "dbTime": "2026-12-18 18:28:00.078743+00",
+        "tickEstimate": 488177.08,
+        "stockSequence": 16804,
+        "item": "minecraft:bread",
+        "quantity": 1,
+        "inputQuantity": 3,
+        "inputLots": {
+          "SubjectId[value=lot:crop-11d2a0b9-befa-431d-b22d-6af9c2c5c8af]": 1,
+          "SubjectId[value=lot:crop-9afcc97b-433e-4078-b0a1-f9b313cc12f9]": 1,
+          "SubjectId[value=lot:crop-9e532cc3-a2a3-47b3-b37f-eacad1178040]": 1
+        },
+        "lot": "lot:station-station-structure-1-workshop-bakery-15873",
+        "recipe": "pale_mirror:bread",
+        "workerOrder": "work:production-resident-1-27-91",
+        "workCompleteAt": 488178
+      },
+      {
+        "home": "settlement:1",
+        "dbTime": "2026-12-18 18:28:13.228136+00",
+        "tickEstimate": 488440.1,
+        "stockSequence": 16816,
+        "item": "minecraft:bread",
+        "quantity": 1,
+        "inputQuantity": 3,
+        "inputLots": {
+          "SubjectId[value=lot:crop-9f7b0c12-e253-42ca-aacb-251b3dd1b6ad]": 1,
+          "SubjectId[value=lot:crop-adc83fd2-e262-49d7-b3ae-1ed16c27d161]": 2
+        },
+        "lot": "lot:station-station-structure-1-workshop-bakery-15902",
+        "recipe": "pale_mirror:bread",
+        "workerOrder": "work:production-resident-1-27-91",
+        "workCompleteAt": 488441
+      },
+      {
+        "home": "settlement:1",
+        "dbTime": "2026-12-18 18:29:01.626132+00",
+        "tickEstimate": 489408.06,
+        "stockSequence": 16866,
+        "item": "minecraft:bread",
+        "quantity": 1,
+        "inputQuantity": 3,
+        "inputLots": {
+          "SubjectId[value=lot:crop-cbc69250-ba7a-4636-8805-2b159a6d1188]": 1,
+          "SubjectId[value=lot:crop-df1b7343-86be-4bf6-a3af-39c056a313fc]": 1,
+          "SubjectId[value=lot:crop-ff494e04-ed89-4d98-bb0c-a6baeef61122]": 1
+        },
+        "lot": "lot:station-station-structure-1-workshop-bakery-15935",
+        "recipe": "pale_mirror:bread",
+        "workerOrder": "work:production-resident-1-27-95",
+        "workCompleteAt": 489409
+      }
+    ],
+    "mealReceipts": [
+      {
+        "actor": "resident:1-11",
+        "tickEstimate": 483465.91,
+        "meals": 1,
+        "householdSequence": 10568
+      },
+      {
+        "actor": "resident:1-22",
+        "tickEstimate": 487510.06,
+        "meals": 1,
+        "householdSequence": 10588
+      },
+      {
+        "actor": "resident:1-11",
+        "tickEstimate": 488361.98,
+        "meals": 1,
+        "householdSequence": 10607
+      },
+      {
+        "actor": "resident:1-27",
+        "tickEstimate": 488629.98,
+        "meals": 1,
+        "householdSequence": 10624
+      },
+      {
+        "actor": "resident:1-9",
+        "tickEstimate": 489599.95,
+        "meals": 1,
+        "householdSequence": 10644
+      }
+    ]
+  },
+  "settlement:9": {
+    "bread": 24,
+    "wheatInput": 72,
+    "meals": 13,
+    "recipeCoverage": "lower bound: full stock events only from approx481489; first1489ticks missing",
+    "mealsCoverage": "complete WORK sequence from pre-work household snapshot+tail",
+    "recipeReceipts": [
+      {
+        "home": "settlement:9",
+        "dbTime": "2026-12-18 18:22:55.275787+00",
+        "tickEstimate": 482081.02,
+        "stockSequence": 21289,
+        "item": "minecraft:bread",
+        "quantity": 1,
+        "inputQuantity": 3,
+        "inputLots": {
+          "SubjectId[value=lot:crop-34c1a0c7-0d75-4fdc-85eb-bdb385224238]": 3
+        },
+        "lot": "lot:station-station-structure-9-workshop-bakery-25955",
+        "recipe": "pale_mirror:bread",
+        "workerOrder": "work:production-resident-9-3-235",
+        "workCompleteAt": 482082
+      },
+      {
+        "home": "settlement:9",
+        "dbTime": "2026-12-18 18:23:08.683433+00",
+        "tickEstimate": 482349.2,
+        "stockSequence": 21301,
+        "item": "minecraft:bread",
+        "quantity": 1,
+        "inputQuantity": 3,
+        "inputLots": {
+          "SubjectId[value=lot:crop-34c1a0c7-0d75-4fdc-85eb-bdb385224238]": 1,
+          "SubjectId[value=lot:crop-6f9ed84a-c94a-4ffa-923e-b46960bb89fc]": 2
+        },
+        "lot": "lot:station-station-structure-9-workshop-bakery-26038",
+        "recipe": "pale_mirror:bread",
+        "workerOrder": "work:production-resident-9-3-235",
+        "workCompleteAt": 482350
+      },
+      {
+        "home": "settlement:9",
+        "dbTime": "2026-12-18 18:23:22.079796+00",
+        "tickEstimate": 482617.09,
+        "stockSequence": 21322,
+        "item": "minecraft:bread",
+        "quantity": 1,
+        "inputQuantity": 3,
+        "inputLots": {
+          "SubjectId[value=lot:crop-6f9ed84a-c94a-4ffa-923e-b46960bb89fc]": 3
+        },
+        "lot": "lot:station-station-structure-9-workshop-bakery-east-9890",
+        "recipe": "pale_mirror:bread",
+        "workerOrder": "work:production-resident-9-4-85",
+        "workCompleteAt": 482618
+      },
+      {
+        "home": "settlement:9",
+        "dbTime": "2026-12-18 18:23:41.376892+00",
+        "tickEstimate": 483003.08,
+        "stockSequence": 21349,
+        "item": "minecraft:bread",
+        "quantity": 1,
+        "inputQuantity": 3,
+        "inputLots": {
+          "SubjectId[value=lot:crop-6f9ed84a-c94a-4ffa-923e-b46960bb89fc]": 2,
+          "SubjectId[value=lot:crop-95ab4266-d91c-46c1-a418-e0eeae3f9e42]": 1
+        },
+        "lot": "lot:station-station-structure-9-workshop-bakery-26071",
+        "recipe": "pale_mirror:bread",
+        "workerOrder": "work:production-resident-9-3-237",
+        "workCompleteAt": 483004
+      },
+      {
+        "home": "settlement:9",
+        "dbTime": "2026-12-18 18:24:03.627629+00",
+        "tickEstimate": 483448.02,
+        "stockSequence": 21375,
+        "item": "minecraft:bread",
+        "quantity": 1,
+        "inputQuantity": 3,
+        "inputLots": {
+          "SubjectId[value=lot:crop-6f9ed84a-c94a-4ffa-923e-b46960bb89fc]": 3
+        },
+        "lot": "lot:station-station-structure-9-workshop-bakery-east-9952",
+        "recipe": "pale_mirror:bread",
+        "workerOrder": "work:production-resident-9-19-81",
+        "workCompleteAt": 483449
+      },
+      {
+        "home": "settlement:9",
+        "dbTime": "2026-12-18 18:27:41.033062+00",
+        "tickEstimate": 487796.18,
+        "stockSequence": 21790,
+        "item": "minecraft:bread",
+        "quantity": 8,
+        "inputQuantity": 24,
+        "inputLots": {
+          "SubjectId[value=lot:crop-6f9ed84a-c94a-4ffa-923e-b46960bb89fc]": 2,
+          "SubjectId[value=lot:crop-8c537603-d786-45b2-bb58-59100ff2933a]": 12,
+          "SubjectId[value=lot:crop-9e8def42-7e30-4282-965f-7ff1e07d0e46]": 10
+        },
+        "lot": "lot:station-station-structure-9-workshop-bakery-east-10015",
+        "recipe": "pale_mirror:bread",
+        "workerOrder": "work:production-resident-9-11-77",
+        "workCompleteAt": 487797
+      },
+      {
+        "home": "settlement:9",
+        "dbTime": "2026-12-18 18:28:00.375235+00",
+        "tickEstimate": 488183.01,
+        "stockSequence": 21827,
+        "item": "minecraft:bread",
+        "quantity": 4,
+        "inputQuantity": 12,
+        "inputLots": {
+          "SubjectId[value=lot:crop-919571a1-9d78-4864-b5ae-77c682658dc4]": 6,
+          "SubjectId[value=lot:crop-95ab4266-d91c-46c1-a418-e0eeae3f9e42]": 1,
+          "SubjectId[value=lot:crop-b5b90b07-911b-4000-9005-6085ca4982ae]": 3,
+          "SubjectId[value=lot:crop-ba295f0c-37b9-4b37-9d4e-7c63aa3b5102]": 2
+        },
+        "lot": "lot:station-station-structure-9-workshop-bakery-26116",
+        "recipe": "pale_mirror:bread",
+        "workerOrder": "work:production-resident-9-17-63",
+        "workCompleteAt": 488184
+      },
+      {
+        "home": "settlement:9",
+        "dbTime": "2026-12-18 18:29:00.479046+00",
+        "tickEstimate": 489385.11,
+        "stockSequence": 21924,
+        "item": "minecraft:bread",
+        "quantity": 1,
+        "inputQuantity": 3,
+        "inputLots": {
+          "SubjectId[value=lot:crop-9d612259-9366-473f-8c4c-04a96d1e31ac]": 3
+        },
+        "lot": "lot:station-station-structure-9-workshop-bakery-east-10818",
+        "recipe": "pale_mirror:bread",
+        "workerOrder": "work:production-resident-9-18-169",
+        "workCompleteAt": 489386
+      },
+      {
+        "home": "settlement:9",
+        "dbTime": "2026-12-18 18:29:39.326757+00",
+        "tickEstimate": 490162.02,
+        "stockSequence": 21968,
+        "item": "minecraft:bread",
+        "quantity": 2,
+        "inputQuantity": 6,
+        "inputLots": {
+          "SubjectId[value=lot:crop-65c1f903-a680-48a9-997a-0d265a7c9d39]": 6
+        },
+        "lot": "lot:station-station-structure-9-workshop-bakery-east-10894",
+        "recipe": "pale_mirror:bread",
+        "workerOrder": "work:production-resident-9-18-171",
+        "workCompleteAt": 490163
+      },
+      {
+        "home": "settlement:9",
+        "dbTime": "2026-12-18 18:31:02.180997+00",
+        "tickEstimate": 491819.15,
+        "stockSequence": 22053,
+        "item": "minecraft:bread",
+        "quantity": 4,
+        "inputQuantity": 12,
+        "inputLots": {
+          "SubjectId[value=lot:crop-2593d819-58be-4d67-a141-3991073bbb51]": 12
+        },
+        "lot": "lot:station-station-structure-9-workshop-bakery-26710",
+        "recipe": "pale_mirror:bread",
+        "workerOrder": "work:production-resident-9-10-57",
+        "workCompleteAt": 491820
+      }
+    ],
+    "mealReceipts": [
+      {
+        "actor": "resident:9-18",
+        "tickEstimate": 481679.99,
+        "meals": 1,
+        "householdSequence": 9535
+      },
+      {
+        "actor": "resident:9-17",
+        "tickEstimate": 482532.93,
+        "meals": 1,
+        "householdSequence": 9566
+      },
+      {
+        "actor": "resident:9-11",
+        "tickEstimate": 482595.92,
+        "meals": 1,
+        "householdSequence": 9572
+      },
+      {
+        "actor": "resident:9-20",
+        "tickEstimate": 482914.99,
+        "meals": 1,
+        "householdSequence": 9591
+      },
+      {
+        "actor": "resident:9-17",
+        "tickEstimate": 483298.94,
+        "meals": 1,
+        "householdSequence": 9612
+      },
+      {
+        "actor": "resident:9-7",
+        "tickEstimate": 483634.97,
+        "meals": 1,
+        "householdSequence": 9629
+      },
+      {
+        "actor": "resident:9-6",
+        "tickEstimate": 488380.98,
+        "meals": 1,
+        "householdSequence": 9675
+      },
+      {
+        "actor": "resident:9-1",
+        "tickEstimate": 488485.98,
+        "meals": 1,
+        "householdSequence": 9689
+      },
+      {
+        "actor": "resident:9-16",
+        "tickEstimate": 488603.98,
+        "meals": 1,
+        "householdSequence": 9706
+      },
+      {
+        "actor": "resident:9-11",
+        "tickEstimate": 488657.01,
+        "meals": 1,
+        "householdSequence": 9713
+      },
+      {
+        "actor": "resident:9-8",
+        "tickEstimate": 488761.0,
+        "meals": 1,
+        "householdSequence": 9721
+      },
+      {
+        "actor": "resident:9-8",
+        "tickEstimate": 488943.02,
+        "meals": 1,
+        "householdSequence": 9729
+      },
+      {
+        "actor": "resident:9-18",
+        "tickEstimate": 490382.96,
+        "meals": 1,
+        "householdSequence": 9764
+      }
+    ]
+  }
+}

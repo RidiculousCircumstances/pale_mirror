@@ -1,0 +1,28 @@
+[
+  {
+    "id": "resident:1-1",
+    "worldTick": 479883,
+    "fieldMature": 1014,
+    "fieldGrowing": 10,
+    "fieldJobs": 0,
+    "fieldCells": 1024,
+    "fieldColdSources": 1,
+    "fieldSavedCells": 1024,
+    "fieldLoadingColumns": 0,
+    "homeWheat": 8,
+    "homeBread": 0
+  },
+  {
+    "id": "resident:1-1",
+    "worldTick": 491909,
+    "fieldMature": 1003,
+    "fieldGrowing": 21,
+    "fieldJobs": 2,
+    "fieldCells": 1024,
+    "fieldColdSources": 1,
+    "fieldSavedCells": 1024,
+    "fieldLoadingColumns": 0,
+    "homeWheat": 4,
+    "homeBread": 0
+  }
+]

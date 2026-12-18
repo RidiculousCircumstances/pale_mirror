@@ -1,0 +1,113 @@
+{
+  "settlement:1": {
+    "tools": {
+      "hoes": 40,
+      "aboveReserve": 21,
+      "portEligibleWear": 959,
+      "freeStoredTools": 21,
+      "freeStoredWear": 959
+    },
+    "economyRevision": 9564,
+    "permissions": {
+      "_type": "ResidentWorkPermissions",
+      "priorities": {
+        "AGRICULTURE": {},
+        "EXTRACTION": {
+          "SubjectId[value=resident:1-1]": 2
+        },
+        "FORESTRY": {},
+        "GUARD": {},
+        "LOGISTICS": {
+          "SubjectId[value=resident:1-25]": 4
+        },
+        "MEDICAL": {},
+        "PRODUCTION": {
+          "SubjectId[value=resident:1-15]": 1
+        }
+      },
+      "minimumLocalStaff": {
+        "EXTRACTION": 1,
+        "LOGISTICS": 1,
+        "PRODUCTION": 1
+      }
+    },
+    "planSequence": 3917,
+    "shortfalls": {
+      "minecraft:coal": 1
+    },
+    "chain": [
+      {
+        "_type": "PlannedProcess",
+        "process": "mining-capacity:settlement:1/pale_mirror:coal_extraction",
+        "product": "minecraft:coal",
+        "batches": 1,
+        "inputs": {},
+        "fuels": {}
+      }
+    ],
+    "sourceRequests": [
+      {
+        "id": "source-work:7a5c2b84-b886-365c-af41-73944647f050",
+        "item": "minecraft:coal",
+        "capturedAt": 492105,
+        "batches": null
+      }
+    ],
+    "authorityDomains": {
+      "NO_CURRENT_GRANT": 35,
+      "COURIER": 1,
+      "PRODUCTION": 1
+    }
+  },
+  "settlement:9": {
+    "tools": {
+      "hoes": 23,
+      "aboveReserve": 4,
+      "portEligibleWear": 28,
+      "freeStoredTools": 2,
+      "freeStoredWear": 18
+    },
+    "economyRevision": 14129,
+    "permissions": {
+      "_type": "ResidentWorkPermissions",
+      "priorities": {
+        "AGRICULTURE": {},
+        "EXTRACTION": {
+          "SubjectId[value=resident:9-17]": 2
+        },
+        "FORESTRY": {},
+        "GUARD": {},
+        "LOGISTICS": {
+          "SubjectId[value=resident:9-11]": 4,
+          "SubjectId[value=resident:9-12]": 4,
+          "SubjectId[value=resident:9-19]": 4,
+          "SubjectId[value=resident:9-20]": 4,
+          "SubjectId[value=resident:9-6]": 4,
+          "SubjectId[value=resident:9-8]": 4
+        },
+        "MEDICAL": {},
+        "PRODUCTION": {
+          "SubjectId[value=resident:9-10]": 1,
+          "SubjectId[value=resident:9-15]": 1
+        }
+      },
+      "minimumLocalStaff": {
+        "EXTRACTION": 1,
+        "LOGISTICS": 6,
+        "PRODUCTION": 1
+      }
+    },
+    "planSequence": 5974,
+    "shortfalls": {},
+    "chain": [],
+    "sourceRequests": [],
+    "authorityDomains": {
+      "COURIER": 7,
+      "LEISURE": 5,
+      "NO_CURRENT_GRANT": 4,
+      "FIELD_HARVEST": 2,
+      "PRODUCTION": 1,
+      "EXTRACTION": 1
+    }
+  }
+}

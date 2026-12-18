@@ -1,0 +1,35 @@
+{
+  "checkedAt": "2026-12-18T18:38:56.495147+00:00",
+  "source": "6a0ed9c8f",
+  "sha256": "d9d8328fadbc31c2df661f7dd8428dd2295b0d8c8144ea26965608f5de9de6ab",
+  "service": "ActiveState=active\nMainPID=2889158",
+  "databaseContainer": {
+    "Status": "running",
+    "Running": true,
+    "Paused": false,
+    "Restarting": false,
+    "OOMKilled": false,
+    "Dead": false,
+    "Pid": 2939301,
+    "ExitCode": 0,
+    "Error": "",
+    "StartedAt": "2026-12-18T18:12:18.010594349Z",
+    "FinishedAt": "2026-12-18T17:46:51.088841914Z"
+  },
+  "portsListening": {
+    "25565": true,
+    "25575": true,
+    "55438": true
+  },
+  "observerPidsAlive": {
+    "2946643": false,
+    "2947014": false,
+    "2966890": false
+  },
+  "serverRestarted": false,
+  "worldRestored": false,
+  "gameCodeChanged": false,
+  "runtimeVerificationExitCode": 0,
+  "lastHealthCheckAt": "2026-12-18T18:50:54.517540+00:00",
+  "lastJournalCommit": "2026-12-18T18:50:21.391779Z"
+}

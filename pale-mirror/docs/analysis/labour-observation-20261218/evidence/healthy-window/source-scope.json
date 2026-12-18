@@ -1,0 +1,4710 @@
+[
+  {
+    "home": "settlement:7",
+    "durations": {
+      "noWheatRequest": 12000
+    },
+    "quotaDurations": {
+      "0": 12000
+    },
+    "firstWheatRequestTickEstimate": null,
+    "acceptedPlanChangesInWindow": 0,
+    "plans": [
+      {
+        "atEstimate": 480000,
+        "sequence": 4321,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 1
+        }
+      }
+    ]
+  },
+  {
+    "home": "settlement:5",
+    "durations": {
+      "wheatRequestPresent": 12000
+    },
+    "quotaDurations": {
+      "4": 12000
+    },
+    "firstWheatRequestTickEstimate": 480000,
+    "acceptedPlanChangesInWindow": 0,
+    "plans": [
+      {
+        "atEstimate": 480000,
+        "sequence": 4106,
+        "wheatRequestQuantity": 4,
+        "sourceKinds": [
+          "CultivationProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:wheat": 1
+        }
+      }
+    ]
+  },
+  {
+    "home": "settlement:1",
+    "durations": {
+      "noWheatRequest": 7892.1307511221385,
+      "wheatRequestPresent": 4107.8692488778615
+    },
+    "quotaDurations": {
+      "0": 7892.1307511221385,
+      "4": 1991.9930600158987,
+      "3": 804.8246975924703,
+      "1": 856.944002409582,
+      "2": 454.1074888599105
+    },
+    "firstWheatRequestTickEstimate": 483431.42349377344,
+    "acceptedPlanChangesInWindow": 120,
+    "plans": [
+      {
+        "atEstimate": 480000,
+        "sequence": 3794,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 1
+        }
+      },
+      {
+        "atEstimate": 480520.46,
+        "sequence": 3795,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 1
+        }
+      },
+      {
+        "atEstimate": 480717.4,
+        "sequence": 3796,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 1
+        }
+      },
+      {
+        "atEstimate": 481035.35,
+        "sequence": 3797,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 1
+        }
+      },
+      {
+        "atEstimate": 481105.3,
+        "sequence": 3798,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 481142.31,
+        "sequence": 3799,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 481341.32,
+        "sequence": 3800,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 481365.37,
+        "sequence": 3801,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 1
+        }
+      },
+      {
+        "atEstimate": 481420.27,
+        "sequence": 3802,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 1
+        }
+      },
+      {
+        "atEstimate": 481454.13,
+        "sequence": 3803,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 1
+        }
+      },
+      {
+        "atEstimate": 481484.21,
+        "sequence": 3804,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 1
+        }
+      },
+      {
+        "atEstimate": 482146.24,
+        "sequence": 3805,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 2
+        }
+      },
+      {
+        "atEstimate": 482225.26,
+        "sequence": 3806,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:oak_log": 1
+        }
+      },
+      {
+        "atEstimate": 482508.4,
+        "sequence": 3807,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:oak_log": 1
+        }
+      },
+      {
+        "atEstimate": 482620.25,
+        "sequence": 3808,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:oak_log": 1
+        }
+      },
+      {
+        "atEstimate": 482869.42,
+        "sequence": 3809,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:oak_log": 1
+        }
+      },
+      {
+        "atEstimate": 483015.35,
+        "sequence": 3810,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:oak_log": 1
+        }
+      },
+      {
+        "atEstimate": 483038.36,
+        "sequence": 3811,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 483067.4,
+        "sequence": 3812,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 483259.33,
+        "sequence": 3813,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 483284.26,
+        "sequence": 3814,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 483303.34,
+        "sequence": 3815,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 483431.42,
+        "sequence": 3816,
+        "wheatRequestQuantity": 4,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:wheat": 4
+        }
+      },
+      {
+        "atEstimate": 483466.44,
+        "sequence": 3817,
+        "wheatRequestQuantity": 4,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:wheat": 4
+        }
+      },
+      {
+        "atEstimate": 483476.5,
+        "sequence": 3818,
+        "wheatRequestQuantity": 4,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:wheat": 4
+        }
+      },
+      {
+        "atEstimate": 483496.46,
+        "sequence": 3819,
+        "wheatRequestQuantity": 4,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:wheat": 4
+        }
+      },
+      {
+        "atEstimate": 483710.45,
+        "sequence": 3820,
+        "wheatRequestQuantity": 4,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:wheat": 4
+        }
+      },
+      {
+        "atEstimate": 483854.64,
+        "sequence": 3821,
+        "wheatRequestQuantity": 4,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:wheat": 4
+        }
+      },
+      {
+        "atEstimate": 484054.4,
+        "sequence": 3822,
+        "wheatRequestQuantity": 4,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:wheat": 4
+        }
+      },
+      {
+        "atEstimate": 484128.37,
+        "sequence": 3823,
+        "wheatRequestQuantity": 4,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:wheat": 4
+        }
+      },
+      {
+        "atEstimate": 484199.43,
+        "sequence": 3824,
+        "wheatRequestQuantity": 4,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 484258.35,
+        "sequence": 3825,
+        "wheatRequestQuantity": 4,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 484339.44,
+        "sequence": 3826,
+        "wheatRequestQuantity": 4,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 1
+        }
+      },
+      {
+        "atEstimate": 484494.55,
+        "sequence": 3827,
+        "wheatRequestQuantity": 4,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 1
+        }
+      },
+      {
+        "atEstimate": 484511.45,
+        "sequence": 3828,
+        "wheatRequestQuantity": 4,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 1
+        }
+      },
+      {
+        "atEstimate": 484520.55,
+        "sequence": 3829,
+        "wheatRequestQuantity": 4,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 1
+        }
+      },
+      {
+        "atEstimate": 484620.44,
+        "sequence": 3830,
+        "wheatRequestQuantity": 4,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 1
+        }
+      },
+      {
+        "atEstimate": 484670.6,
+        "sequence": 3831,
+        "wheatRequestQuantity": 3,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 1
+        }
+      },
+      {
+        "atEstimate": 484686.44,
+        "sequence": 3832,
+        "wheatRequestQuantity": 3,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 1
+        }
+      },
+      {
+        "atEstimate": 484879.5,
+        "sequence": 3833,
+        "wheatRequestQuantity": 3,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 1
+        }
+      },
+      {
+        "atEstimate": 484921.39,
+        "sequence": 3834,
+        "wheatRequestQuantity": 3,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 1
+        }
+      },
+      {
+        "atEstimate": 484962.5,
+        "sequence": 3835,
+        "wheatRequestQuantity": 3,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 1
+        }
+      },
+      {
+        "atEstimate": 485007.65,
+        "sequence": 3836,
+        "wheatRequestQuantity": 3,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 1
+        }
+      },
+      {
+        "atEstimate": 485088.43,
+        "sequence": 3837,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 1
+        }
+      },
+      {
+        "atEstimate": 485160.46,
+        "sequence": 3838,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 1
+        }
+      },
+      {
+        "atEstimate": 485215.42,
+        "sequence": 3839,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 485316.29,
+        "sequence": 3840,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 485346.39,
+        "sequence": 3841,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:acacia_log": 1,
+          "minecraft:arrow": 128,
+          "minecraft:birch_log": 442,
+          "minecraft:coal": 14,
+          "minecraft:cobblestone": 26,
+          "minecraft:oak_log": 30,
+          "minecraft:raw_iron": 51,
+          "minecraft:wheat": 1325,
+          "pale_mirror:bandage": 4,
+          "pale_mirror:cotton": 68
+        }
+      },
+      {
+        "atEstimate": 485355.36,
+        "sequence": 3842,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 485445.34,
+        "sequence": 3843,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 485457.25,
+        "sequence": 3844,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 485538.34,
+        "sequence": 3845,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 485561.29,
+        "sequence": 3846,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 485732.36,
+        "sequence": 3847,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 485850.31,
+        "sequence": 3848,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 1
+        }
+      },
+      {
+        "atEstimate": 486112.45,
+        "sequence": 3849,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 1
+        }
+      },
+      {
+        "atEstimate": 486155.37,
+        "sequence": 3850,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 1
+        }
+      },
+      {
+        "atEstimate": 486207.41,
+        "sequence": 3851,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 1
+        }
+      },
+      {
+        "atEstimate": 486356.38,
+        "sequence": 3852,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 1
+        }
+      },
+      {
+        "atEstimate": 486401.45,
+        "sequence": 3853,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 1
+        }
+      },
+      {
+        "atEstimate": 486448.34,
+        "sequence": 3854,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 1
+        }
+      },
+      {
+        "atEstimate": 486619.3,
+        "sequence": 3855,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [],
+        "shortfalls": {
+          "minecraft:coal": 1
+        }
+      },
+      {
+        "atEstimate": 486658.32,
+        "sequence": 3856,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [],
+        "shortfalls": {
+          "minecraft:acacia_log": 1,
+          "minecraft:arrow": 128,
+          "minecraft:birch_log": 467,
+          "minecraft:cobblestone": 35,
+          "minecraft:oak_log": 64,
+          "minecraft:raw_iron": 56,
+          "minecraft:wheat": 1328,
+          "pale_mirror:bandage": 4,
+          "pale_mirror:cotton": 68
+        }
+      },
+      {
+        "atEstimate": 486659.36,
+        "sequence": 3857,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [],
+        "shortfalls": {
+          "minecraft:coal": 1
+        }
+      },
+      {
+        "atEstimate": 486869.35,
+        "sequence": 3858,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [],
+        "shortfalls": {
+          "minecraft:coal": 2
+        }
+      },
+      {
+        "atEstimate": 486933.39,
+        "sequence": 3859,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [],
+        "shortfalls": {
+          "minecraft:coal": 2
+        }
+      },
+      {
+        "atEstimate": 487102.28,
+        "sequence": 3860,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 487333.25,
+        "sequence": 3861,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 487357.25,
+        "sequence": 3862,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 487377.32,
+        "sequence": 3863,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 487467.42,
+        "sequence": 3864,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 487537.39,
+        "sequence": 3865,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 487604.34,
+        "sequence": 3866,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 487611.45,
+        "sequence": 3867,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 487738.31,
+        "sequence": 3868,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 487743.35,
+        "sequence": 3869,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 487770.45,
+        "sequence": 3870,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 487797.5,
+        "sequence": 3871,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 487947.27,
+        "sequence": 3872,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 488026.39,
+        "sequence": 3873,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 488184.36,
+        "sequence": 3874,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 488199.42,
+        "sequence": 3875,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 488205.32,
+        "sequence": 3876,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 488363.32,
+        "sequence": 3877,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 488409.3,
+        "sequence": 3878,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 488449.25,
+        "sequence": 3879,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 488678.44,
+        "sequence": 3880,
+        "wheatRequestQuantity": 3,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:wheat": 3
+        }
+      },
+      {
+        "atEstimate": 488683.44,
+        "sequence": 3881,
+        "wheatRequestQuantity": 3,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:wheat": 3
+        }
+      },
+      {
+        "atEstimate": 488768.68,
+        "sequence": 3882,
+        "wheatRequestQuantity": 3,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:wheat": 4
+        }
+      },
+      {
+        "atEstimate": 488786.46,
+        "sequence": 3883,
+        "wheatRequestQuantity": 3,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:wheat": 4
+        }
+      },
+      {
+        "atEstimate": 488905.59,
+        "sequence": 3884,
+        "wheatRequestQuantity": 3,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:wheat": 4
+        }
+      },
+      {
+        "atEstimate": 489018.52,
+        "sequence": 3885,
+        "wheatRequestQuantity": 3,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 1,
+          "minecraft:wheat": 4
+        }
+      },
+      {
+        "atEstimate": 489065.43,
+        "sequence": 3886,
+        "wheatRequestQuantity": 1,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:wheat": 1
+        }
+      },
+      {
+        "atEstimate": 489102.5,
+        "sequence": 3887,
+        "wheatRequestQuantity": 1,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 489184.32,
+        "sequence": 3888,
+        "wheatRequestQuantity": 1,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 489286.42,
+        "sequence": 3889,
+        "wheatRequestQuantity": 1,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 489320.48,
+        "sequence": 3890,
+        "wheatRequestQuantity": 1,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 489469.53,
+        "sequence": 3891,
+        "wheatRequestQuantity": 1,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 1
+        }
+      },
+      {
+        "atEstimate": 489495.58,
+        "sequence": 3892,
+        "wheatRequestQuantity": 1,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 1
+        }
+      },
+      {
+        "atEstimate": 489620.42,
+        "sequence": 3893,
+        "wheatRequestQuantity": 1,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 1
+        }
+      },
+      {
+        "atEstimate": 489629.48,
+        "sequence": 3894,
+        "wheatRequestQuantity": 1,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 1
+        }
+      },
+      {
+        "atEstimate": 489697.42,
+        "sequence": 3895,
+        "wheatRequestQuantity": 1,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 1
+        }
+      },
+      {
+        "atEstimate": 489922.38,
+        "sequence": 3896,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 1
+        }
+      },
+      {
+        "atEstimate": 490134.29,
+        "sequence": 3897,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 1
+        }
+      },
+      {
+        "atEstimate": 490182.34,
+        "sequence": 3898,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 490318.3,
+        "sequence": 3899,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 490416.27,
+        "sequence": 3900,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 490441.35,
+        "sequence": 3901,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 490484.33,
+        "sequence": 3902,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 490534.48,
+        "sequence": 3903,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 490734.32,
+        "sequence": 3904,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:wheat": 1
+        }
+      },
+      {
+        "atEstimate": 490769.41,
+        "sequence": 3905,
+        "wheatRequestQuantity": 2,
+        "sourceKinds": [
+          "CultivationProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 1,
+          "minecraft:wheat": 4
+        }
+      },
+      {
+        "atEstimate": 491033.73,
+        "sequence": 3906,
+        "wheatRequestQuantity": 4,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:acacia_log": 1,
+          "minecraft:arrow": 128,
+          "minecraft:birch_log": 820,
+          "minecraft:coal": 1,
+          "minecraft:cobblestone": 33,
+          "minecraft:oak_log": 21,
+          "minecraft:raw_iron": 56,
+          "minecraft:wheat": 2290,
+          "pale_mirror:bandage": 4,
+          "pale_mirror:cotton": 68
+        }
+      },
+      {
+        "atEstimate": 491054.51,
+        "sequence": 3907,
+        "wheatRequestQuantity": 4,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 1,
+          "minecraft:wheat": 4
+        }
+      },
+      {
+        "atEstimate": 491165.54,
+        "sequence": 3908,
+        "wheatRequestQuantity": 4,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 1,
+          "minecraft:wheat": 4
+        }
+      },
+      {
+        "atEstimate": 491344.39,
+        "sequence": 3909,
+        "wheatRequestQuantity": 4,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 1,
+          "minecraft:wheat": 4
+        }
+      },
+      {
+        "atEstimate": 491524.54,
+        "sequence": 3910,
+        "wheatRequestQuantity": 4,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 1,
+          "minecraft:wheat": 2
+        }
+      },
+      {
+        "atEstimate": 491569.45,
+        "sequence": 3911,
+        "wheatRequestQuantity": 4,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 1,
+          "minecraft:wheat": 2
+        }
+      },
+      {
+        "atEstimate": 491720.57,
+        "sequence": 3912,
+        "wheatRequestQuantity": 4,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 2,
+          "minecraft:wheat": 2
+        }
+      },
+      {
+        "atEstimate": 491786.55,
+        "sequence": 3913,
+        "wheatRequestQuantity": 2,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 2,
+          "minecraft:wheat": 2
+        }
+      },
+      {
+        "atEstimate": 491976.33,
+        "sequence": 3914,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 1
+        }
+      }
+    ]
+  },
+  {
+    "home": "settlement:11",
+    "durations": {
+      "noWheatRequest": 12000
+    },
+    "quotaDurations": {
+      "0": 12000
+    },
+    "firstWheatRequestTickEstimate": null,
+    "acceptedPlanChangesInWindow": 0,
+    "plans": [
+      {
+        "atEstimate": 480000,
+        "sequence": 5730,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "MiningProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:dark_oak_log": 2,
+          "minecraft:raw_iron": 2
+        }
+      }
+    ]
+  },
+  {
+    "home": "settlement:3",
+    "durations": {
+      "noWheatRequest": 12000
+    },
+    "quotaDurations": {
+      "0": 12000
+    },
+    "firstWheatRequestTickEstimate": null,
+    "acceptedPlanChangesInWindow": 0,
+    "plans": [
+      {
+        "atEstimate": 480000,
+        "sequence": 4990,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      }
+    ]
+  },
+  {
+    "home": "settlement:6",
+    "durations": {
+      "wheatRequestPresent": 12000
+    },
+    "quotaDurations": {
+      "17": 12000
+    },
+    "firstWheatRequestTickEstimate": 480000,
+    "acceptedPlanChangesInWindow": 0,
+    "plans": [
+      {
+        "atEstimate": 480000,
+        "sequence": 6124,
+        "wheatRequestQuantity": 17,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:birch_log": 1,
+          "minecraft:wheat": 17
+        }
+      }
+    ]
+  },
+  {
+    "home": "settlement:8",
+    "durations": {
+      "wheatRequestPresent": 12000
+    },
+    "quotaDurations": {
+      "6": 12000
+    },
+    "firstWheatRequestTickEstimate": 480000,
+    "acceptedPlanChangesInWindow": 0,
+    "plans": [
+      {
+        "atEstimate": 480000,
+        "sequence": 5773,
+        "wheatRequestQuantity": 6,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:wheat": 3
+        }
+      }
+    ]
+  },
+  {
+    "home": "settlement:9",
+    "durations": {
+      "noWheatRequest": 4927.00447787781,
+      "wheatRequestPresent": 7072.99552212219
+    },
+    "quotaDurations": {
+      "0": 4927.00447787781,
+      "3": 417.1640787013457,
+      "6": 958.7610134102288,
+      "9": 567.9952336938004,
+      "4": 674.8414583444246,
+      "16": 434.965106308111,
+      "13": 472.05438837211113,
+      "34": 365.9728862850461,
+      "31": 1287.0558799203718,
+      "25": 311.95287660631584,
+      "22": 514.110399849189,
+      "2": 275.99271011713427,
+      "14": 132.89344017999247,
+      "5": 300.1142270215787,
+      "1": 359.1218233125401
+    },
+    "firstWheatRequestTickEstimate": 482839.40818001516,
+    "acceptedPlanChangesInWindow": 256,
+    "plans": [
+      {
+        "atEstimate": 480000,
+        "sequence": 5705,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 5
+        }
+      },
+      {
+        "atEstimate": 480018.64,
+        "sequence": 5706,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 5
+        }
+      },
+      {
+        "atEstimate": 480086.73,
+        "sequence": 5707,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 5
+        }
+      },
+      {
+        "atEstimate": 480161.32,
+        "sequence": 5708,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 5
+        }
+      },
+      {
+        "atEstimate": 480218.54,
+        "sequence": 5709,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 5
+        }
+      },
+      {
+        "atEstimate": 480304.46,
+        "sequence": 5710,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 5
+        }
+      },
+      {
+        "atEstimate": 480352.47,
+        "sequence": 5711,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 5
+        }
+      },
+      {
+        "atEstimate": 480458.48,
+        "sequence": 5712,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 5
+        }
+      },
+      {
+        "atEstimate": 480502.61,
+        "sequence": 5713,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 5
+        }
+      },
+      {
+        "atEstimate": 480609.49,
+        "sequence": 5714,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 5
+        }
+      },
+      {
+        "atEstimate": 480754.44,
+        "sequence": 5715,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 7,
+          "minecraft:wheat": 6
+        }
+      },
+      {
+        "atEstimate": 480927.59,
+        "sequence": 5716,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 7,
+          "minecraft:wheat": 6
+        }
+      },
+      {
+        "atEstimate": 481002.27,
+        "sequence": 5717,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 7,
+          "minecraft:wheat": 6
+        }
+      },
+      {
+        "atEstimate": 481147.3,
+        "sequence": 5718,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 7,
+          "minecraft:wheat": 6
+        }
+      },
+      {
+        "atEstimate": 481178.28,
+        "sequence": 5719,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 8,
+          "minecraft:wheat": 9
+        }
+      },
+      {
+        "atEstimate": 481237.24,
+        "sequence": 5720,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 8,
+          "minecraft:wheat": 6
+        }
+      },
+      {
+        "atEstimate": 481252.39,
+        "sequence": 5721,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 8,
+          "minecraft:wheat": 9
+        }
+      },
+      {
+        "atEstimate": 481349.19,
+        "sequence": 5722,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 8,
+          "minecraft:wheat": 9
+        }
+      },
+      {
+        "atEstimate": 481383.28,
+        "sequence": 5723,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 8,
+          "minecraft:wheat": 9
+        }
+      },
+      {
+        "atEstimate": 481489.31,
+        "sequence": 5724,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 8,
+          "minecraft:wheat": 9
+        }
+      },
+      {
+        "atEstimate": 481502.45,
+        "sequence": 5725,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 8,
+          "minecraft:wheat": 12
+        }
+      },
+      {
+        "atEstimate": 481521.37,
+        "sequence": 5726,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 8,
+          "minecraft:wheat": 12
+        }
+      },
+      {
+        "atEstimate": 481576.4,
+        "sequence": 5727,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 8,
+          "minecraft:wheat": 12
+        }
+      },
+      {
+        "atEstimate": 481649.75,
+        "sequence": 5728,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 8,
+          "minecraft:wheat": 9
+        }
+      },
+      {
+        "atEstimate": 481710.49,
+        "sequence": 5729,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 8,
+          "minecraft:wheat": 9
+        }
+      },
+      {
+        "atEstimate": 481719.49,
+        "sequence": 5730,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 8,
+          "minecraft:wheat": 6
+        }
+      },
+      {
+        "atEstimate": 481738.5,
+        "sequence": 5731,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 8,
+          "minecraft:wheat": 6
+        }
+      },
+      {
+        "atEstimate": 481770.42,
+        "sequence": 5732,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 8,
+          "minecraft:wheat": 6
+        }
+      },
+      {
+        "atEstimate": 481785.49,
+        "sequence": 5733,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 8,
+          "minecraft:wheat": 6
+        }
+      },
+      {
+        "atEstimate": 481854.47,
+        "sequence": 5734,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 8,
+          "minecraft:wheat": 6
+        }
+      },
+      {
+        "atEstimate": 481905.4,
+        "sequence": 5735,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 8,
+          "minecraft:wheat": 3
+        }
+      },
+      {
+        "atEstimate": 481955.41,
+        "sequence": 5736,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 9,
+          "minecraft:wheat": 9
+        }
+      },
+      {
+        "atEstimate": 481980.39,
+        "sequence": 5737,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 9,
+          "minecraft:wheat": 9
+        }
+      },
+      {
+        "atEstimate": 482092.35,
+        "sequence": 5738,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 6
+        }
+      },
+      {
+        "atEstimate": 482097.4,
+        "sequence": 5739,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 6
+        }
+      },
+      {
+        "atEstimate": 482116.39,
+        "sequence": 5740,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 6
+        }
+      },
+      {
+        "atEstimate": 482151.31,
+        "sequence": 5741,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 6
+        }
+      },
+      {
+        "atEstimate": 482175.37,
+        "sequence": 5742,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 6
+        }
+      },
+      {
+        "atEstimate": 482303.4,
+        "sequence": 5743,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 6
+        }
+      },
+      {
+        "atEstimate": 482348.72,
+        "sequence": 5744,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 6
+        }
+      },
+      {
+        "atEstimate": 482378.4,
+        "sequence": 5745,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 6
+        }
+      },
+      {
+        "atEstimate": 482385.32,
+        "sequence": 5746,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 4
+        }
+      },
+      {
+        "atEstimate": 482419.25,
+        "sequence": 5747,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5
+        }
+      },
+      {
+        "atEstimate": 482435.27,
+        "sequence": 5748,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5
+        }
+      },
+      {
+        "atEstimate": 482443.46,
+        "sequence": 5749,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5
+        }
+      },
+      {
+        "atEstimate": 482534.24,
+        "sequence": 5750,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5
+        }
+      },
+      {
+        "atEstimate": 482580.18,
+        "sequence": 5751,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5
+        }
+      },
+      {
+        "atEstimate": 482601.25,
+        "sequence": 5752,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5
+        }
+      },
+      {
+        "atEstimate": 482623.33,
+        "sequence": 5753,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5
+        }
+      },
+      {
+        "atEstimate": 482696.26,
+        "sequence": 5754,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5
+        }
+      },
+      {
+        "atEstimate": 482741.23,
+        "sequence": 5755,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5
+        }
+      },
+      {
+        "atEstimate": 482765.25,
+        "sequence": 5756,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 3
+        }
+      },
+      {
+        "atEstimate": 482771.29,
+        "sequence": 5757,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 4
+        }
+      },
+      {
+        "atEstimate": 482792.43,
+        "sequence": 5758,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 3
+        }
+      },
+      {
+        "atEstimate": 482819.33,
+        "sequence": 5759,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "TimberProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 4
+        }
+      },
+      {
+        "atEstimate": 482839.41,
+        "sequence": 5760,
+        "wheatRequestQuantity": 3,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 7
+        }
+      },
+      {
+        "atEstimate": 482924.37,
+        "sequence": 5761,
+        "wheatRequestQuantity": 3,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 7
+        }
+      },
+      {
+        "atEstimate": 482951.38,
+        "sequence": 5762,
+        "wheatRequestQuantity": 3,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 7
+        }
+      },
+      {
+        "atEstimate": 482975.4,
+        "sequence": 5763,
+        "wheatRequestQuantity": 3,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 6
+        }
+      },
+      {
+        "atEstimate": 483019.41,
+        "sequence": 5764,
+        "wheatRequestQuantity": 3,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 7
+        }
+      },
+      {
+        "atEstimate": 483135.39,
+        "sequence": 5765,
+        "wheatRequestQuantity": 3,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 7
+        }
+      },
+      {
+        "atEstimate": 483158.45,
+        "sequence": 5766,
+        "wheatRequestQuantity": 3,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 7,
+          "minecraft:wheat": 3
+        }
+      },
+      {
+        "atEstimate": 483181.4,
+        "sequence": 5767,
+        "wheatRequestQuantity": 3,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 7,
+          "minecraft:wheat": 3
+        }
+      },
+      {
+        "atEstimate": 483232.42,
+        "sequence": 5768,
+        "wheatRequestQuantity": 3,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 6,
+          "minecraft:wheat": 3
+        }
+      },
+      {
+        "atEstimate": 483252.35,
+        "sequence": 5769,
+        "wheatRequestQuantity": 3,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 6,
+          "minecraft:wheat": 3
+        }
+      },
+      {
+        "atEstimate": 483256.57,
+        "sequence": 5770,
+        "wheatRequestQuantity": 6,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 3
+        }
+      },
+      {
+        "atEstimate": 483296.3,
+        "sequence": 5771,
+        "wheatRequestQuantity": 6,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 3
+        }
+      },
+      {
+        "atEstimate": 483306.32,
+        "sequence": 5772,
+        "wheatRequestQuantity": 6,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 3
+        }
+      },
+      {
+        "atEstimate": 483393.4,
+        "sequence": 5773,
+        "wheatRequestQuantity": 6,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 3
+        }
+      },
+      {
+        "atEstimate": 483461.61,
+        "sequence": 5774,
+        "wheatRequestQuantity": 6,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 3
+        }
+      },
+      {
+        "atEstimate": 483480.46,
+        "sequence": 5775,
+        "wheatRequestQuantity": 6,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 3
+        }
+      },
+      {
+        "atEstimate": 483561.42,
+        "sequence": 5776,
+        "wheatRequestQuantity": 6,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 3
+        }
+      },
+      {
+        "atEstimate": 483645.47,
+        "sequence": 5777,
+        "wheatRequestQuantity": 6,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 3
+        }
+      },
+      {
+        "atEstimate": 483665.34,
+        "sequence": 5778,
+        "wheatRequestQuantity": 6,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 3
+        }
+      },
+      {
+        "atEstimate": 483701.49,
+        "sequence": 5779,
+        "wheatRequestQuantity": 6,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 3
+        }
+      },
+      {
+        "atEstimate": 483797.49,
+        "sequence": 5780,
+        "wheatRequestQuantity": 6,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 3
+        }
+      },
+      {
+        "atEstimate": 483815.44,
+        "sequence": 5781,
+        "wheatRequestQuantity": 6,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 3
+        }
+      },
+      {
+        "atEstimate": 483838.44,
+        "sequence": 5782,
+        "wheatRequestQuantity": 6,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 3
+        }
+      },
+      {
+        "atEstimate": 483978.39,
+        "sequence": 5783,
+        "wheatRequestQuantity": 6,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 3
+        }
+      },
+      {
+        "atEstimate": 484004.49,
+        "sequence": 5784,
+        "wheatRequestQuantity": 6,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 4
+        }
+      },
+      {
+        "atEstimate": 484080.31,
+        "sequence": 5785,
+        "wheatRequestQuantity": 9,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5,
+          "minecraft:wheat": 9
+        }
+      },
+      {
+        "atEstimate": 484103.39,
+        "sequence": 5786,
+        "wheatRequestQuantity": 9,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5,
+          "minecraft:wheat": 9
+        }
+      },
+      {
+        "atEstimate": 484127.24,
+        "sequence": 5787,
+        "wheatRequestQuantity": 9,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5,
+          "minecraft:wheat": 9
+        }
+      },
+      {
+        "atEstimate": 484204.35,
+        "sequence": 5788,
+        "wheatRequestQuantity": 9,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 6,
+          "minecraft:wheat": 11
+        }
+      },
+      {
+        "atEstimate": 484233.3,
+        "sequence": 5789,
+        "wheatRequestQuantity": 9,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 6,
+          "minecraft:wheat": 11
+        }
+      },
+      {
+        "atEstimate": 484279.36,
+        "sequence": 5790,
+        "wheatRequestQuantity": 9,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 6,
+          "minecraft:wheat": 11
+        }
+      },
+      {
+        "atEstimate": 484362.35,
+        "sequence": 5791,
+        "wheatRequestQuantity": 6,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5,
+          "minecraft:wheat": 5
+        }
+      },
+      {
+        "atEstimate": 484412.43,
+        "sequence": 5792,
+        "wheatRequestQuantity": 6,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5,
+          "minecraft:wheat": 5
+        }
+      },
+      {
+        "atEstimate": 484431.44,
+        "sequence": 5793,
+        "wheatRequestQuantity": 6,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5,
+          "minecraft:wheat": 5
+        }
+      },
+      {
+        "atEstimate": 484457.45,
+        "sequence": 5794,
+        "wheatRequestQuantity": 6,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5,
+          "minecraft:wheat": 5
+        }
+      },
+      {
+        "atEstimate": 484474.45,
+        "sequence": 5795,
+        "wheatRequestQuantity": 6,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5,
+          "minecraft:wheat": 5
+        }
+      },
+      {
+        "atEstimate": 484497.37,
+        "sequence": 5796,
+        "wheatRequestQuantity": 9,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5,
+          "minecraft:wheat": 9
+        }
+      },
+      {
+        "atEstimate": 484595.37,
+        "sequence": 5797,
+        "wheatRequestQuantity": 9,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5,
+          "minecraft:wheat": 7
+        }
+      },
+      {
+        "atEstimate": 484603.53,
+        "sequence": 5798,
+        "wheatRequestQuantity": 9,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5,
+          "minecraft:wheat": 7
+        }
+      },
+      {
+        "atEstimate": 484645.33,
+        "sequence": 5799,
+        "wheatRequestQuantity": 9,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5,
+          "minecraft:wheat": 7
+        }
+      },
+      {
+        "atEstimate": 484783.33,
+        "sequence": 5800,
+        "wheatRequestQuantity": 4,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5,
+          "minecraft:wheat": 4
+        }
+      },
+      {
+        "atEstimate": 484839.25,
+        "sequence": 5801,
+        "wheatRequestQuantity": 4,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5,
+          "minecraft:wheat": 4
+        }
+      },
+      {
+        "atEstimate": 484859.32,
+        "sequence": 5802,
+        "wheatRequestQuantity": 4,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5,
+          "minecraft:wheat": 4
+        }
+      },
+      {
+        "atEstimate": 484904.33,
+        "sequence": 5803,
+        "wheatRequestQuantity": 16,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 2,
+          "minecraft:wheat": 14
+        }
+      },
+      {
+        "atEstimate": 484944.46,
+        "sequence": 5804,
+        "wheatRequestQuantity": 16,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 2,
+          "minecraft:wheat": 14
+        }
+      },
+      {
+        "atEstimate": 484987.51,
+        "sequence": 5805,
+        "wheatRequestQuantity": 16,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 2,
+          "minecraft:wheat": 13
+        }
+      },
+      {
+        "atEstimate": 485011.42,
+        "sequence": 5806,
+        "wheatRequestQuantity": 16,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 2,
+          "minecraft:wheat": 13
+        }
+      },
+      {
+        "atEstimate": 485028.62,
+        "sequence": 5807,
+        "wheatRequestQuantity": 16,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 2,
+          "minecraft:wheat": 13
+        }
+      },
+      {
+        "atEstimate": 485092.46,
+        "sequence": 5808,
+        "wheatRequestQuantity": 16,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 1,
+          "minecraft:wheat": 13
+        }
+      },
+      {
+        "atEstimate": 485117.54,
+        "sequence": 5809,
+        "wheatRequestQuantity": 16,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 2,
+          "minecraft:wheat": 13
+        }
+      },
+      {
+        "atEstimate": 485167.37,
+        "sequence": 5810,
+        "wheatRequestQuantity": 13,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 4,
+          "minecraft:wheat": 35
+        }
+      },
+      {
+        "atEstimate": 485185.73,
+        "sequence": 5811,
+        "wheatRequestQuantity": 13,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 3,
+          "minecraft:wheat": 35
+        }
+      },
+      {
+        "atEstimate": 485279.39,
+        "sequence": 5812,
+        "wheatRequestQuantity": 13,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 2,
+          "minecraft:wheat": 35
+        }
+      },
+      {
+        "atEstimate": 485301.36,
+        "sequence": 5813,
+        "wheatRequestQuantity": 13,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 2,
+          "minecraft:wheat": 35
+        }
+      },
+      {
+        "atEstimate": 485315.37,
+        "sequence": 5814,
+        "wheatRequestQuantity": 13,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 1,
+          "minecraft:wheat": 33
+        }
+      },
+      {
+        "atEstimate": 485379.39,
+        "sequence": 5815,
+        "wheatRequestQuantity": 13,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 1,
+          "minecraft:wheat": 33
+        }
+      },
+      {
+        "atEstimate": 485408.42,
+        "sequence": 5816,
+        "wheatRequestQuantity": 13,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 1,
+          "minecraft:wheat": 33
+        }
+      },
+      {
+        "atEstimate": 485473.24,
+        "sequence": 5817,
+        "wheatRequestQuantity": 13,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 6,
+          "minecraft:wheat": 33
+        }
+      },
+      {
+        "atEstimate": 485563.39,
+        "sequence": 5818,
+        "wheatRequestQuantity": 13,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 6,
+          "minecraft:wheat": 33
+        }
+      },
+      {
+        "atEstimate": 485616.33,
+        "sequence": 5819,
+        "wheatRequestQuantity": 13,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 1,
+          "minecraft:wheat": 30
+        }
+      },
+      {
+        "atEstimate": 485639.42,
+        "sequence": 5820,
+        "wheatRequestQuantity": 16,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 6,
+          "minecraft:wheat": 31
+        }
+      },
+      {
+        "atEstimate": 485655.28,
+        "sequence": 5821,
+        "wheatRequestQuantity": 16,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 6,
+          "minecraft:wheat": 16
+        }
+      },
+      {
+        "atEstimate": 485694.35,
+        "sequence": 5822,
+        "wheatRequestQuantity": 16,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 6,
+          "minecraft:wheat": 16
+        }
+      },
+      {
+        "atEstimate": 485709.34,
+        "sequence": 5823,
+        "wheatRequestQuantity": 34,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 2,
+          "minecraft:wheat": 34
+        }
+      },
+      {
+        "atEstimate": 485849.47,
+        "sequence": 5824,
+        "wheatRequestQuantity": 34,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 2,
+          "minecraft:wheat": 34
+        }
+      },
+      {
+        "atEstimate": 485884.51,
+        "sequence": 5825,
+        "wheatRequestQuantity": 34,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 2,
+          "minecraft:wheat": 33
+        }
+      },
+      {
+        "atEstimate": 485912.33,
+        "sequence": 5826,
+        "wheatRequestQuantity": 34,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 2,
+          "minecraft:wheat": 32
+        }
+      },
+      {
+        "atEstimate": 485953.47,
+        "sequence": 5827,
+        "wheatRequestQuantity": 34,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 2,
+          "minecraft:wheat": 31
+        }
+      },
+      {
+        "atEstimate": 486005.37,
+        "sequence": 5828,
+        "wheatRequestQuantity": 34,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 2,
+          "minecraft:wheat": 31
+        }
+      },
+      {
+        "atEstimate": 486075.31,
+        "sequence": 5829,
+        "wheatRequestQuantity": 31,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 1,
+          "minecraft:wheat": 31
+        }
+      },
+      {
+        "atEstimate": 486093.43,
+        "sequence": 5830,
+        "wheatRequestQuantity": 31,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 1,
+          "minecraft:wheat": 31
+        }
+      },
+      {
+        "atEstimate": 486116.54,
+        "sequence": 5831,
+        "wheatRequestQuantity": 31,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 1,
+          "minecraft:wheat": 31
+        }
+      },
+      {
+        "atEstimate": 486159.36,
+        "sequence": 5832,
+        "wheatRequestQuantity": 31,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 5,
+          "minecraft:wheat": 14
+        }
+      },
+      {
+        "atEstimate": 486165.37,
+        "sequence": 5833,
+        "wheatRequestQuantity": 31,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 2,
+          "minecraft:wheat": 30
+        }
+      },
+      {
+        "atEstimate": 486202.45,
+        "sequence": 5834,
+        "wheatRequestQuantity": 31,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 2,
+          "minecraft:wheat": 31
+        }
+      },
+      {
+        "atEstimate": 486220.37,
+        "sequence": 5835,
+        "wheatRequestQuantity": 31,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 2,
+          "minecraft:wheat": 31
+        }
+      },
+      {
+        "atEstimate": 486244.44,
+        "sequence": 5836,
+        "wheatRequestQuantity": 25,
+        "sourceKinds": [
+          "CultivationProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 1,
+          "minecraft:wheat": 24
+        }
+      },
+      {
+        "atEstimate": 486266.39,
+        "sequence": 5837,
+        "wheatRequestQuantity": 25,
+        "sourceKinds": [
+          "CultivationProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:wheat": 12
+        }
+      },
+      {
+        "atEstimate": 486286.39,
+        "sequence": 5838,
+        "wheatRequestQuantity": 25,
+        "sourceKinds": [
+          "CultivationProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 1,
+          "minecraft:wheat": 24
+        }
+      },
+      {
+        "atEstimate": 486355.37,
+        "sequence": 5839,
+        "wheatRequestQuantity": 25,
+        "sourceKinds": [
+          "CultivationProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 1,
+          "minecraft:wheat": 23
+        }
+      },
+      {
+        "atEstimate": 486381.33,
+        "sequence": 5840,
+        "wheatRequestQuantity": 25,
+        "sourceKinds": [
+          "CultivationProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 1,
+          "minecraft:wheat": 23
+        }
+      },
+      {
+        "atEstimate": 486407.39,
+        "sequence": 5841,
+        "wheatRequestQuantity": 25,
+        "sourceKinds": [
+          "CultivationProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 1,
+          "minecraft:wheat": 23
+        }
+      },
+      {
+        "atEstimate": 486445.37,
+        "sequence": 5842,
+        "wheatRequestQuantity": 25,
+        "sourceKinds": [
+          "CultivationProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 1,
+          "minecraft:wheat": 22
+        }
+      },
+      {
+        "atEstimate": 486513.75,
+        "sequence": 5843,
+        "wheatRequestQuantity": 25,
+        "sourceKinds": [
+          "CultivationProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 1,
+          "minecraft:wheat": 21
+        }
+      },
+      {
+        "atEstimate": 486556.39,
+        "sequence": 5844,
+        "wheatRequestQuantity": 16,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 4,
+          "minecraft:wheat": 3
+        }
+      },
+      {
+        "atEstimate": 486580.43,
+        "sequence": 5845,
+        "wheatRequestQuantity": 16,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 4,
+          "minecraft:wheat": 3
+        }
+      },
+      {
+        "atEstimate": 486622.42,
+        "sequence": 5846,
+        "wheatRequestQuantity": 16,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 4,
+          "minecraft:wheat": 2
+        }
+      },
+      {
+        "atEstimate": 486658.41,
+        "sequence": 5847,
+        "wheatRequestQuantity": 31,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 1,
+          "minecraft:wheat": 16
+        }
+      },
+      {
+        "atEstimate": 486697.4,
+        "sequence": 5848,
+        "wheatRequestQuantity": 31,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 1,
+          "minecraft:wheat": 16
+        }
+      },
+      {
+        "atEstimate": 486718.4,
+        "sequence": 5849,
+        "wheatRequestQuantity": 31,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 1,
+          "minecraft:wheat": 15
+        }
+      },
+      {
+        "atEstimate": 486745.38,
+        "sequence": 5850,
+        "wheatRequestQuantity": 31,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 1,
+          "minecraft:wheat": 14
+        }
+      },
+      {
+        "atEstimate": 486767.43,
+        "sequence": 5851,
+        "wheatRequestQuantity": 31,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 1,
+          "minecraft:wheat": 13
+        }
+      },
+      {
+        "atEstimate": 486793.32,
+        "sequence": 5852,
+        "wheatRequestQuantity": 31,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 1,
+          "minecraft:wheat": 13
+        }
+      },
+      {
+        "atEstimate": 486802.3,
+        "sequence": 5853,
+        "wheatRequestQuantity": 31,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 1,
+          "minecraft:wheat": 12
+        }
+      },
+      {
+        "atEstimate": 486868.53,
+        "sequence": 5854,
+        "wheatRequestQuantity": 31,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 1,
+          "minecraft:wheat": 12
+        }
+      },
+      {
+        "atEstimate": 486902.48,
+        "sequence": 5855,
+        "wheatRequestQuantity": 31,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 1,
+          "minecraft:wheat": 11
+        }
+      },
+      {
+        "atEstimate": 486925.37,
+        "sequence": 5856,
+        "wheatRequestQuantity": 31,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:spruce_log": 1,
+          "minecraft:wheat": 10
+        }
+      },
+      {
+        "atEstimate": 486964.4,
+        "sequence": 5857,
+        "wheatRequestQuantity": 22,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 4
+        }
+      },
+      {
+        "atEstimate": 486994.48,
+        "sequence": 5858,
+        "wheatRequestQuantity": 22,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 4
+        }
+      },
+      {
+        "atEstimate": 487061.31,
+        "sequence": 5859,
+        "wheatRequestQuantity": 31,
+        "sourceKinds": [
+          "CultivationProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 2
+        }
+      },
+      {
+        "atEstimate": 487065.33,
+        "sequence": 5860,
+        "wheatRequestQuantity": 31,
+        "sourceKinds": [
+          "CultivationProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 2
+        }
+      },
+      {
+        "atEstimate": 487083.38,
+        "sequence": 5861,
+        "wheatRequestQuantity": 31,
+        "sourceKinds": [
+          "CultivationProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 2
+        }
+      },
+      {
+        "atEstimate": 487105.38,
+        "sequence": 5862,
+        "wheatRequestQuantity": 31,
+        "sourceKinds": [
+          "CultivationProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 2
+        }
+      },
+      {
+        "atEstimate": 487154.33,
+        "sequence": 5863,
+        "wheatRequestQuantity": 31,
+        "sourceKinds": [
+          "CultivationProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 2
+        }
+      },
+      {
+        "atEstimate": 487176.36,
+        "sequence": 5864,
+        "wheatRequestQuantity": 31,
+        "sourceKinds": [
+          "CultivationProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 2
+        }
+      },
+      {
+        "atEstimate": 487201.4,
+        "sequence": 5865,
+        "wheatRequestQuantity": 31,
+        "sourceKinds": [
+          "CultivationProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 2
+        }
+      },
+      {
+        "atEstimate": 487225.32,
+        "sequence": 5866,
+        "wheatRequestQuantity": 31,
+        "sourceKinds": [
+          "CultivationProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 2
+        }
+      },
+      {
+        "atEstimate": 487267.34,
+        "sequence": 5867,
+        "wheatRequestQuantity": 31,
+        "sourceKinds": [
+          "CultivationProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 2
+        }
+      },
+      {
+        "atEstimate": 487380.25,
+        "sequence": 5868,
+        "wheatRequestQuantity": 31,
+        "sourceKinds": [
+          "CultivationProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 487408.37,
+        "sequence": 5869,
+        "wheatRequestQuantity": 31,
+        "sourceKinds": [
+          "CultivationProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 487431.44,
+        "sequence": 5870,
+        "wheatRequestQuantity": 31,
+        "sourceKinds": [
+          "CultivationProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 487471.34,
+        "sequence": 5871,
+        "wheatRequestQuantity": 31,
+        "sourceKinds": [
+          "CultivationProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 4
+        }
+      },
+      {
+        "atEstimate": 487513.91,
+        "sequence": 5872,
+        "wheatRequestQuantity": 31,
+        "sourceKinds": [
+          "CultivationProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 4
+        }
+      },
+      {
+        "atEstimate": 487590.44,
+        "sequence": 5873,
+        "wheatRequestQuantity": 31,
+        "sourceKinds": [
+          "CultivationProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 4
+        }
+      },
+      {
+        "atEstimate": 487615.42,
+        "sequence": 5874,
+        "wheatRequestQuantity": 31,
+        "sourceKinds": [
+          "CultivationProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 4
+        }
+      },
+      {
+        "atEstimate": 487621.42,
+        "sequence": 5875,
+        "wheatRequestQuantity": 31,
+        "sourceKinds": [
+          "CultivationProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 4
+        }
+      },
+      {
+        "atEstimate": 487644.51,
+        "sequence": 5876,
+        "wheatRequestQuantity": 31,
+        "sourceKinds": [
+          "CultivationProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 4
+        }
+      },
+      {
+        "atEstimate": 487716.45,
+        "sequence": 5877,
+        "wheatRequestQuantity": 31,
+        "sourceKinds": [
+          "CultivationProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 4
+        }
+      },
+      {
+        "atEstimate": 487747.33,
+        "sequence": 5878,
+        "wheatRequestQuantity": 31,
+        "sourceKinds": [
+          "CultivationProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 3
+        }
+      },
+      {
+        "atEstimate": 487775.45,
+        "sequence": 5879,
+        "wheatRequestQuantity": 31,
+        "sourceKinds": [
+          "CultivationProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 3
+        }
+      },
+      {
+        "atEstimate": 487801.37,
+        "sequence": 5880,
+        "wheatRequestQuantity": 31,
+        "sourceKinds": [
+          "CultivationProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 3
+        }
+      },
+      {
+        "atEstimate": 487812.33,
+        "sequence": 5881,
+        "wheatRequestQuantity": 31,
+        "sourceKinds": [
+          "CultivationProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 4
+        }
+      },
+      {
+        "atEstimate": 487827.37,
+        "sequence": 5882,
+        "wheatRequestQuantity": 31,
+        "sourceKinds": [
+          "CultivationProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 3
+        }
+      },
+      {
+        "atEstimate": 487842.41,
+        "sequence": 5883,
+        "wheatRequestQuantity": 31,
+        "sourceKinds": [
+          "CultivationProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 4
+        }
+      },
+      {
+        "atEstimate": 487873.24,
+        "sequence": 5884,
+        "wheatRequestQuantity": 22,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 3
+        }
+      },
+      {
+        "atEstimate": 487925.41,
+        "sequence": 5885,
+        "wheatRequestQuantity": 22,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 3
+        }
+      },
+      {
+        "atEstimate": 487939.25,
+        "sequence": 5886,
+        "wheatRequestQuantity": 22,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 3
+        }
+      },
+      {
+        "atEstimate": 487974.27,
+        "sequence": 5887,
+        "wheatRequestQuantity": 22,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 3
+        }
+      },
+      {
+        "atEstimate": 487979.29,
+        "sequence": 5888,
+        "wheatRequestQuantity": 22,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 3
+        }
+      },
+      {
+        "atEstimate": 488001.31,
+        "sequence": 5889,
+        "wheatRequestQuantity": 22,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 3
+        }
+      },
+      {
+        "atEstimate": 488145.32,
+        "sequence": 5890,
+        "wheatRequestQuantity": 22,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 3
+        }
+      },
+      {
+        "atEstimate": 488187.42,
+        "sequence": 5891,
+        "wheatRequestQuantity": 22,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 3
+        }
+      },
+      {
+        "atEstimate": 488196.48,
+        "sequence": 5892,
+        "wheatRequestQuantity": 22,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 4
+        }
+      },
+      {
+        "atEstimate": 488220.37,
+        "sequence": 5893,
+        "wheatRequestQuantity": 22,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 4
+        }
+      },
+      {
+        "atEstimate": 488290.44,
+        "sequence": 5894,
+        "wheatRequestQuantity": 2,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5
+        }
+      },
+      {
+        "atEstimate": 488336.37,
+        "sequence": 5895,
+        "wheatRequestQuantity": 2,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5
+        }
+      },
+      {
+        "atEstimate": 488395.36,
+        "sequence": 5896,
+        "wheatRequestQuantity": 2,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5
+        }
+      },
+      {
+        "atEstimate": 488412.34,
+        "sequence": 5897,
+        "wheatRequestQuantity": 2,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5
+        }
+      },
+      {
+        "atEstimate": 488452.49,
+        "sequence": 5898,
+        "wheatRequestQuantity": 2,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5
+        }
+      },
+      {
+        "atEstimate": 488498.31,
+        "sequence": 5899,
+        "wheatRequestQuantity": 2,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5
+        }
+      },
+      {
+        "atEstimate": 488519.39,
+        "sequence": 5900,
+        "wheatRequestQuantity": 2,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5
+        }
+      },
+      {
+        "atEstimate": 488566.44,
+        "sequence": 5901,
+        "wheatRequestQuantity": 14,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5
+        }
+      },
+      {
+        "atEstimate": 488613.41,
+        "sequence": 5902,
+        "wheatRequestQuantity": 14,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5
+        }
+      },
+      {
+        "atEstimate": 488660.43,
+        "sequence": 5903,
+        "wheatRequestQuantity": 14,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5
+        }
+      },
+      {
+        "atEstimate": 488699.33,
+        "sequence": 5904,
+        "wheatRequestQuantity": 5,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 6
+        }
+      },
+      {
+        "atEstimate": 488773.4,
+        "sequence": 5905,
+        "wheatRequestQuantity": 5,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 6
+        }
+      },
+      {
+        "atEstimate": 488795.58,
+        "sequence": 5906,
+        "wheatRequestQuantity": 5,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 6
+        }
+      },
+      {
+        "atEstimate": 488839.38,
+        "sequence": 5907,
+        "wheatRequestQuantity": 5,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 6
+        }
+      },
+      {
+        "atEstimate": 488934.51,
+        "sequence": 5908,
+        "wheatRequestQuantity": 5,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 4
+        }
+      },
+      {
+        "atEstimate": 488944.45,
+        "sequence": 5909,
+        "wheatRequestQuantity": 5,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 4
+        }
+      },
+      {
+        "atEstimate": 488999.44,
+        "sequence": 5910,
+        "wheatRequestQuantity": 4,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5
+        }
+      },
+      {
+        "atEstimate": 489104.43,
+        "sequence": 5911,
+        "wheatRequestQuantity": 4,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5
+        }
+      },
+      {
+        "atEstimate": 489208.31,
+        "sequence": 5912,
+        "wheatRequestQuantity": 4,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5
+        }
+      },
+      {
+        "atEstimate": 489312.46,
+        "sequence": 5913,
+        "wheatRequestQuantity": 4,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5
+        }
+      },
+      {
+        "atEstimate": 489377.36,
+        "sequence": 5914,
+        "wheatRequestQuantity": 4,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5
+        }
+      },
+      {
+        "atEstimate": 489380.4,
+        "sequence": 5915,
+        "wheatRequestQuantity": 4,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5
+        }
+      },
+      {
+        "atEstimate": 489400.41,
+        "sequence": 5916,
+        "wheatRequestQuantity": 4,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5
+        }
+      },
+      {
+        "atEstimate": 489407.49,
+        "sequence": 5917,
+        "wheatRequestQuantity": 4,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5
+        }
+      },
+      {
+        "atEstimate": 489476.44,
+        "sequence": 5918,
+        "wheatRequestQuantity": 4,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5
+        }
+      },
+      {
+        "atEstimate": 489502.44,
+        "sequence": 5919,
+        "wheatRequestQuantity": 4,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5
+        }
+      },
+      {
+        "atEstimate": 489521.34,
+        "sequence": 5920,
+        "wheatRequestQuantity": 4,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5
+        }
+      },
+      {
+        "atEstimate": 489553.28,
+        "sequence": 5921,
+        "wheatRequestQuantity": 1,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5
+        }
+      },
+      {
+        "atEstimate": 489576.42,
+        "sequence": 5922,
+        "wheatRequestQuantity": 1,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5
+        }
+      },
+      {
+        "atEstimate": 489598.28,
+        "sequence": 5923,
+        "wheatRequestQuantity": 1,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5
+        }
+      },
+      {
+        "atEstimate": 489642.52,
+        "sequence": 5924,
+        "wheatRequestQuantity": 1,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5
+        }
+      },
+      {
+        "atEstimate": 489675.43,
+        "sequence": 5925,
+        "wheatRequestQuantity": 1,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5
+        }
+      },
+      {
+        "atEstimate": 489701.44,
+        "sequence": 5926,
+        "wheatRequestQuantity": 1,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5
+        }
+      },
+      {
+        "atEstimate": 489737.49,
+        "sequence": 5927,
+        "wheatRequestQuantity": 1,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5
+        }
+      },
+      {
+        "atEstimate": 489912.4,
+        "sequence": 5928,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 3
+        }
+      },
+      {
+        "atEstimate": 489956.32,
+        "sequence": 5929,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5
+        }
+      },
+      {
+        "atEstimate": 489983.41,
+        "sequence": 5930,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5,
+          "minecraft:wheat": 14
+        }
+      },
+      {
+        "atEstimate": 490111.26,
+        "sequence": 5931,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5,
+          "minecraft:wheat": 14
+        }
+      },
+      {
+        "atEstimate": 490166.29,
+        "sequence": 5932,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5,
+          "minecraft:wheat": 14
+        }
+      },
+      {
+        "atEstimate": 490220.29,
+        "sequence": 5933,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5,
+          "minecraft:wheat": 14
+        }
+      },
+      {
+        "atEstimate": 490282.28,
+        "sequence": 5934,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 5,
+          "minecraft:wheat": 2
+        }
+      },
+      {
+        "atEstimate": 490355.29,
+        "sequence": 5935,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 4
+        }
+      },
+      {
+        "atEstimate": 490372.37,
+        "sequence": 5936,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 1
+        }
+      },
+      {
+        "atEstimate": 490378.4,
+        "sequence": 5937,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 490396.31,
+        "sequence": 5938,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 490541.48,
+        "sequence": 5939,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 490569.27,
+        "sequence": 5940,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 490713.37,
+        "sequence": 5941,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 490818.4,
+        "sequence": 5942,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 490824.35,
+        "sequence": 5943,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 490934.39,
+        "sequence": 5944,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 491036.32,
+        "sequence": 5945,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 491261.22,
+        "sequence": 5946,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 491298.17,
+        "sequence": 5947,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 491373.17,
+        "sequence": 5948,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 491482.16,
+        "sequence": 5949,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 491503.24,
+        "sequence": 5950,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 491544.26,
+        "sequence": 5951,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 491552.18,
+        "sequence": 5952,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 491628.32,
+        "sequence": 5953,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 491662.32,
+        "sequence": 5954,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 491699.29,
+        "sequence": 5955,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 491791.35,
+        "sequence": 5956,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 491832.3,
+        "sequence": 5957,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 491872.24,
+        "sequence": 5958,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 491889.2,
+        "sequence": 5959,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 491909.27,
+        "sequence": 5960,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      },
+      {
+        "atEstimate": 491915.3,
+        "sequence": 5961,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {}
+      }
+    ]
+  },
+  {
+    "home": "settlement:4",
+    "durations": {
+      "wheatRequestPresent": 12000
+    },
+    "quotaDurations": {
+      "8": 12000
+    },
+    "firstWheatRequestTickEstimate": 480000,
+    "acceptedPlanChangesInWindow": 0,
+    "plans": [
+      {
+        "atEstimate": 480000,
+        "sequence": 4220,
+        "wheatRequestQuantity": 8,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:wheat": 8
+        }
+      }
+    ]
+  },
+  {
+    "home": "settlement:2",
+    "durations": {
+      "noWheatRequest": 12000
+    },
+    "quotaDurations": {
+      "0": 12000
+    },
+    "firstWheatRequestTickEstimate": null,
+    "acceptedPlanChangesInWindow": 0,
+    "plans": [
+      {
+        "atEstimate": 480000,
+        "sequence": 4689,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [],
+        "shortfalls": {}
+      }
+    ]
+  },
+  {
+    "home": "settlement:10",
+    "durations": {
+      "wheatRequestPresent": 12000
+    },
+    "quotaDurations": {
+      "108": 12000
+    },
+    "firstWheatRequestTickEstimate": 480000,
+    "acceptedPlanChangesInWindow": 0,
+    "plans": [
+      {
+        "atEstimate": 480000,
+        "sequence": 4604,
+        "wheatRequestQuantity": 108,
+        "sourceKinds": [
+          "CultivationProductionWitness",
+          "TimberProductionWitness",
+          "TimberProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 24,
+          "minecraft:wheat": 108
+        }
+      }
+    ]
+  },
+  {
+    "home": "settlement:12",
+    "durations": {
+      "noWheatRequest": 12000
+    },
+    "quotaDurations": {
+      "0": 12000
+    },
+    "firstWheatRequestTickEstimate": null,
+    "acceptedPlanChangesInWindow": 0,
+    "plans": [
+      {
+        "atEstimate": 480000,
+        "sequence": 4616,
+        "wheatRequestQuantity": 0,
+        "sourceKinds": [
+          "MiningProductionWitness"
+        ],
+        "shortfalls": {
+          "minecraft:coal": 2
+        }
+      }
+    ]
+  }
+]
