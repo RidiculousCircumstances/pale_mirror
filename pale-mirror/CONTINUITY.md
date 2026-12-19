@@ -1,6 +1,6 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
-## Current result — Northwatch choice, offline complete / live BLOCKED
+## Active — Northwatch bounded live capture, recovery APPROVED
 
 [Report](docs/analysis/northwatch-choice-20261219/README.md).
 Assignment `/home/rd/proj/pale-mirror-work/northwatch-choice-20261219.XtP7WG/assignment.md`
@@ -37,8 +37,10 @@ OOM parent user@1000.service pressure56.02%>50for>20s with reclaim, oomd killed
 servercgroup current12.2G/swap peak1.1G; NOT JavaheapOOM proof. Heap/native/cache/
 neighbour contribution unknown. Rawjournals preserved. No cleanstop; level.dat854885,
 DBlastcommit2026-12-18T23:34:54.691791Z. Normal before-start WOULD AUTO-RESTORE420471,
-losing≥434414ticks. Explicit async rollback question still UNANSWERED; do not restore,
-install or start while pending. Standing task forbids silent rollback; no fake receipt.
+losing≥434414ticks. User now explicitly accepts losing all world progress ("мир не имеет никакой ценности").
+Rollback420471, diagnostic installation and ONE bounded capture authorized. Restoring
+through native baseline tool, then certify the genuinely restored owner-stop and
+compatible resume; no fabricated marker or extra old-build JVM. Final serverOFF.
 Selected420471 archive world+DBhashes verified using native read_image, unchanged.
 Unclean crash preservation world.tar.gz+DBdump (~350MB) + settings/args/logs/manifest/
 SHA256SUMS under task; explicitly NOT certified clean pair.
@@ -49,9 +51,13 @@ not recovery,365295283bytes; own read-only SQL exited. Host~36GiBavailable,swap8
 fullPSIavg10=0/avg60=.25. All own Gradle/Java/psql/collectors exited; no experiment.
 Future one-run boundary chosen in report: firstmatchingoutcome OR24000ticks/1200s
 fromREADY, no extension, then cleanstop; host safety admission/abort thresholds there.
-Next action requires resolving restore point, then ONE capture/replay; do not fix
+Live stage resumed under task/live-20261220: host60s admission and verified restoration,
+then install f288 through pack helper and one first-outcome/24000tick/1200s capture.
+Do not fix
 planner or start another economic programme without its actual evidence.
-Last substantive report:2026-12-19 16:53UTC. Stop here with live stage blocked.
+User approval received after offline report. Own host sampler session32399 and
+restore session15707 active at this update. No Minecraft started yet. Last update: recovery
+sequence and preflight PASS reported; finish with native cleanstop, archive/replay/report.
 
 ## Latest completed — production demand audit, 2026-12-19
 
