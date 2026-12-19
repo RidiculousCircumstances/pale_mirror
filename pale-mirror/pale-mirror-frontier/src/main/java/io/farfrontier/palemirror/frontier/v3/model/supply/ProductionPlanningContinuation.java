@@ -33,6 +33,43 @@ public final class ProductionPlanningContinuation {
         @Override public T result() { if (failure != null) throw failure; return value; }
         @Override public String nextPhase() { return "COMPLETE"; }
     }
+    /** Optional finite diagnostic observer. It owns no calculation or publication rights. */
+    public record Evidence(long id, long parent, String phase, Object query, int workLimit,
+            int step, Object result, String failure, boolean complete) { }
+    @FunctionalInterface public interface EvidenceSink { void accept(Evidence evidence); }
+    private EvidenceSink evidenceSink;
+    private final Map<Query<?>, Probe> probes = new HashMap<>();
+    private static final class Probe { final long id; int steps; Probe(long id) { this.id = id; } }
+    private long evidenceSequence, currentProbe;
+    public ProductionPlanningContinuation evidence(EvidenceSink sink) {
+        if (visits != 0 || evidenceSink != null) throw new IllegalStateException("evidence must be selected before calculation");
+        evidenceSink = Objects.requireNonNull(sink); return this;
+    }
+    private void emit(Evidence evidence) {
+        try { evidenceSink.accept(evidence); }
+        catch (RuntimeException observerFailed) { /* Diagnostics cannot change the economic result or its progress. */ }
+    }
+    private Probe probe(Query<?> query) {
+        if (evidenceSink == null || ProductionPlanningEvidence.kind(query).equals("UNSUPPORTED")) return null;
+        return probes.computeIfAbsent(query, ignored -> {
+            var probe = new Probe(++evidenceSequence);
+            emit(new Evidence(probe.id, currentProbe, "INPUT", query, BatchProductionPlanning.WORK_LIMIT, 0, null, "", false));
+            return probe;
+        });
+    }
+    static long trialStarted(Object query, int limit) {
+        var scope = ACTIVE.get();
+        if (scope == null || scope.evidenceSink == null) return 0;
+        long id = ++scope.evidenceSequence;
+        scope.emit(new Evidence(id, scope.currentProbe, "TRIAL_INPUT", query, limit, 0, null, "", false));
+        return id;
+    }
+    static void trialFinished(long id, Object query, int limit, Object result, String failure) {
+        var scope = ACTIVE.get();
+        if (id == 0 || scope == null || scope.evidenceSink == null) return;
+        scope.emit(new Evidence(id, scope.currentProbe, failure.isEmpty() ? "TRIAL_RESULT" : "TRIAL_FAILURE",
+                query, limit, 1, result, failure, true));
+    }
     private final Map<Query<?>, Calculation<?>> assessments = new HashMap<>();
     /** One fully prepared immutable prefix for an exact captured invocation.
      * Factories must not read changing route readiness or market suppliers. */
@@ -149,12 +186,12 @@ public final class ProductionPlanningContinuation {
         ACTIVE.set(this);
         try {
             var result = Objects.requireNonNull(calculation.get());
-            complete = true; phase = "COMPLETE"; assessments.clear(); preparations.clear(); values.clear();
+            complete = true; phase = "COMPLETE"; assessments.clear(); preparations.clear(); values.clear(); probes.clear();
             return Optional.of(result);
         } catch (Yield ignored) {
             return Optional.empty();
         } catch (RuntimeException | Error failure) {
-            complete = true; assessments.clear(); preparations.clear(); values.clear();
+            complete = true; assessments.clear(); preparations.clear(); values.clear(); probes.clear();
             throw failure;
         } finally { ACTIVE.remove(); }
     }
@@ -184,15 +221,26 @@ public final class ProductionPlanningContinuation {
             calculation = create.get(); scope.assessments.put(query, calculation); scope.unique++;
         }
         scope.phase = query.label() + "/" + calculation.nextPhase();
-        if (!calculation.advance()) {
-            if (checkpoint != null) calculation.checkpoint().ifPresent(checkpoint);
-            throw YIELD;
-        }
-        scope.finished++;
-        Finished<T> finished;
-        try { finished = new Finished<>(calculation.result(), null); }
-        catch (ProductionPlanningIncomplete failure) { finished = new Finished<>(null, failure); }
-        scope.assessments.put(query, finished);
-        return finished.result();
+        var probe = scope.probe(query);
+        long parent = scope.currentProbe;
+        if (probe != null) { scope.currentProbe = probe.id; probe.steps++; }
+        try {
+            if (!calculation.advance()) {
+                var published = checkpoint != null || probe != null ? calculation.checkpoint() : Optional.<T>empty();
+                if (probe != null) scope.emit(new Evidence(probe.id, parent, "CHECKPOINT", query,
+                        BatchProductionPlanning.WORK_LIMIT, probe.steps, published.orElse(null), "", false));
+                if (checkpoint != null) published.ifPresent(checkpoint);
+                throw YIELD;
+            }
+            scope.finished++;
+            Finished<T> finished;
+            try { finished = new Finished<>(calculation.result(), null); }
+            catch (ProductionPlanningIncomplete failure) { finished = new Finished<>(null, failure); }
+            scope.assessments.put(query, finished);
+            if (probe != null) scope.emit(new Evidence(probe.id, parent, "RESULT", query,
+                    BatchProductionPlanning.WORK_LIMIT, probe.steps, finished.value(),
+                    finished.failure() == null ? "" : finished.failure().reason() + ":" + finished.failure().getMessage(), true));
+            return finished.result();
+        } finally { scope.currentProbe = parent; }
     }
 }

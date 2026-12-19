@@ -145,3 +145,52 @@ A codec mismatch fails, rather than guessing a different serialization.
 Compact controlled input in `tests/fixtures/` covers signals absent in old evidence.
 See canonical `docs/analysis/labour-observatory-20261219/README.md` for the actual
 replay, measurements, revisions and deferred operational acceptance.
+
+## One complete local production choice (opt-in diagnostic)
+
+Add `--choice` to `capture start` with **one exact settlement**, for example
+`--settlement settlement:1`. Native command `activity_trace bounded_choice`
+has the same finite arguments as `bounded`. It claims the first naturally
+submitted `LOCAL_RENEWAL` with positive missing bread and no wheat source request
+in the previous plan. Queue refusal releases an unsubmitted claim. It changes
+neither forecast service priority nor economic work limits and creates no work.
+
+The packet streams the concrete portfolio/Basis inputs, inner batch probes,
+work limits/results/statuses and exact advance counts. It records original advice,
+current projection, actual Plan and first matching owner/admission outcome under
+the calculation result key. The first matching outcome closes the diagnostic;
+economic execution/tail continues normally. The wall/tick/event limits remain
+upper bounds; no matching event means an explicitly incomplete packet.
+
+Choice data has an independent physical bound `min(--mib, 32) MiB`, **including
+partials and manifest**, with at most256 data files. This is additional to the JFR
+retention budget. Writes are streamed on the existing economic preparation worker;
+finalization uses the existing diagnostic I/O task. No world graph, heap export,
+JSON tree of the input, extra background collector or new economic thread is used.
+There is synchronous diagnostic I/O on that one preparation: this is not a claim
+of zero capture overhead. The deadline is also checked at each sink entry/outcome
+independently of game ticks; an already-started bounded write can finish afterward.
+
+The CLI retains `source/choice-<controller>/`, including incomplete `.partial`
+files, and returns `choice_complete` separately from the ordinary labour archive
+status. Native sidecars follow their own JFR's eight-export retention; collect
+before another recording can rotate them. An owner receipt plus arbitrary probes
+is insufficient: `complete=true` additionally requires the chosen material query
+in a recorded selected witness, not a losing alternative or unrelated trial.
+
+Replay a collected complete packet using the **same source version**:
+
+```bash
+./gradlew --no-daemon --max-workers=1 :pale-mirror-neoforge:productionChoiceReplay \
+  -PproductionChoicePacket=/absolute/capture/source/choice-CONTROLLER
+```
+
+The offline task validates file bounds/checksums and the chosen witness link, then
+runs the actual batch/portfolio algorithms at every recorded advance boundary.
+It compares all result/status/budget/material/date fields. Only fresh output
+invocation UUIDs are normalized; identities retained in the input stay compared.
+The codec is version-local diagnostic evidence, not a persistence/migration format.
+Incomplete packets are retained and refused as complete replay inputs. Matching
+pure choice does not reexecute native projection/admission or reproduce a past
+world: inspect their separately captured facts. Do not infer the cause of an old
+small programme from a different newly captured programme.

@@ -987,3 +987,14 @@ tasks.register('labourLegacyImport', JavaExec) {
             providers.gradleProperty('labourIncarnation').getOrElse(''),
             providers.gradleProperty('labourOutput').getOrElse('')
 }
+
+// Repeats the captured native planner boundaries; this task cannot start Minecraft.
+tasks.register('productionChoiceReplay', JavaExec) {
+    group = 'verification'
+    description = 'Verify and replay one complete bounded production-choice packet offline.'
+    dependsOn tasks.named('classes')
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'io.farfrontier.palemirror.internal.frontier.v3.trace.ProductionChoiceReplay'
+    maxHeapSize = '512m'
+    args providers.gradleProperty('productionChoicePacket').getOrElse('')
+}

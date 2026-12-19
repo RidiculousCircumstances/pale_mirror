@@ -41,12 +41,14 @@ class Capture:
         self.client = client or NativeClient(self.control["runtime"])
 
     @classmethod
-    def start(cls, runtime, output, settlement, seconds, mib, events, subjects, client=None):
+    def start(cls, runtime, output, settlement, seconds, mib, events, subjects, client=None, choice=False):
         if not (1 <= seconds <= 3600 and 1 <= mib <= 64 and 2 <= events <= 90000 and 1 <= subjects <= 8192):
             raise EvidenceError("invalid finite capture limits")
         selected = "pale_mirror:all_settlements" if settlement == "all" else settlement
         if not re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_/.-]+", selected):
             raise EvidenceError("invalid settlement identity")
+        if choice and settlement == "all":
+            raise EvidenceError("choice capture requires one exact settlement")
         output = Path(output)
         if output.exists():
             raise EvidenceError("capture destination already exists")
@@ -58,7 +60,8 @@ class Capture:
         control = dict(runtime=str(Path(runtime).resolve()), requested_seconds=seconds, selector=selected,
                        state="START_UNCONFIRMED", created_at=time.time())
         (output/"capture.json").write_text(json.dumps(control, indent=2)+"\n")
-        info = client.parse(client.command(f"bounded {selected} {seconds} {mib} {events} {subjects}"))
+        mode = "bounded_choice" if choice else "bounded"
+        info = client.parse(client.command(f"{mode} {selected} {seconds} {mib} {events} {subjects}"))
         if info.get("state") == "REJECTED":
             control.update(info)
             (output/"capture.json").write_text(json.dumps(control,indent=2)+"\n")
@@ -120,6 +123,29 @@ class Capture:
             if original.exists() and original.stat().st_size + retained <= 2*MAX_BYTES:
                 shutil.copy2(original,source/original.name)
                 retained += original.stat().st_size
+        choice = info.get("choice")
+        if choice:
+            directory = Path(choice["directory"])
+            base = (runtime/"debug/pale-mirror/activities").resolve()
+            if directory.is_symlink() or directory.resolve().parent != base or not re.fullmatch(r"choice-[0-9a-f-]{36}", directory.name):
+                raise EvidenceError("invalid choice evidence directory")
+            destination = source/directory.name
+            destination.mkdir(exist_ok=True)
+            files = list(directory.iterdir())
+            if len(files) > 260:
+                raise EvidenceError("choice evidence file limit exceeded")
+            choice_bytes = 0
+            for original in sorted(files):
+                if original.is_symlink() or not original.is_file() or not re.fullmatch(r"[a-z0-9-]+\.json(?:\.partial)?", original.name):
+                    raise EvidenceError("invalid choice evidence file")
+                choice_bytes += original.stat().st_size
+                if choice_bytes > 65*1024*1024:
+                    raise EvidenceError("choice evidence byte limit exceeded")
+                shutil.copy2(original, destination/original.name)
+            self.control["choice_packet"] = str(destination)
+            self.control["choice_retained_bytes"] = choice_bytes
+            packet_manifest = destination/"manifest.json"
+            self.control["choice_complete"] = bool(read_json(packet_manifest).get("complete")) if packet_manifest.exists() else False
         self.control.update(source_retained_bytes=retained, native_info=info)
         try:
             # Analyze the retained copy; a native rotation can no longer remove our evidence.
@@ -134,4 +160,5 @@ class Capture:
         (archive/"manifest.json").write_text(json.dumps(manifest,indent=2)+"\n")
         self.control.update(state="SAVED",archive=str(archive))
         (self.path/"capture.json").write_text(json.dumps(self.control,indent=2)+"\n")
-        return dict(state="SAVED",archive=str(archive),manifest=read_json(archive/"manifest.json"))
+        return dict(state="SAVED",archive=str(archive),manifest=read_json(archive/"manifest.json"),
+                    choice_packet=self.control.get("choice_packet"),choice_complete=self.control.get("choice_complete"))

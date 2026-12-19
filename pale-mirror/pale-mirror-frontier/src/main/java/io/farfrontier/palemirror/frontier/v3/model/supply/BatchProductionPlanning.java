@@ -163,6 +163,19 @@ final class BatchProductionPlanning {
     }
 
     static JointResult calculate(Query query, int workLimit) {
+        long evidence = ProductionPlanningContinuation.trialStarted(query, workLimit);
+        try {
+            var result = calculateCaptured(query, workLimit);
+            ProductionPlanningContinuation.trialFinished(evidence, query, workLimit, result, "");
+            return result;
+        } catch (ProductionPlanningIncomplete failure) {
+            ProductionPlanningContinuation.trialFinished(evidence, query, workLimit, null,
+                    failure.reason() + ":" + failure.getMessage());
+            throw failure;
+        }
+    }
+
+    private static JointResult calculateCaptured(Query query, int workLimit) {
         var budget = new Budget(workLimit);
         BatchProductionSchedule best = null;
         Map<String, Long> bestQuantities = Map.of();

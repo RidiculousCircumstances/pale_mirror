@@ -49,6 +49,26 @@ class ActivityTraceRetentionTest {
         }
     }
 
+    @Test void choiceSidecarsFollowTheirOwnRecordingRetention(@TempDir Path directory) throws Exception {
+        Path evictedChoice = null;
+        for (int index = 0; index < 9; index++) {
+            String id = UUID.randomUUID().toString();
+            var recording = directory.resolve("activity-" + id + ".jfr");
+            Files.writeString(recording, "retention fixture");
+            Files.setLastModifiedTime(recording, FileTime.fromMillis(100 + index));
+            var choice = Files.createDirectory(directory.resolve("choice-" + id));
+            Files.writeString(choice.resolve("manifest.json"), "{}");
+            Files.writeString(choice.resolve("input-1.json.partial"), "partial");
+            if (index == 0) evictedChoice = choice;
+        }
+        var unrelated = Files.createDirectory(directory.resolve("unrelated"));
+        Files.writeString(unrelated.resolve("keep"), "foreign evidence");
+        FrontierV3ActivityTrace.rotate(directory, Optional.empty());
+        assertFalse(Files.exists(evictedChoice));
+        assertTrue(Files.exists(unrelated.resolve("keep")));
+        assertEquals(8, countRecordings(directory));
+    }
+
     private static long countRecordings(Path directory) throws java.io.IOException {
         try (var files = Files.list(directory)) {
             return files.filter(path -> path.toString().endsWith(".jfr")).count();

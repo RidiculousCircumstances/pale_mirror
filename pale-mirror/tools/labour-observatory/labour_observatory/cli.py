@@ -21,6 +21,7 @@ def parser():
     start.add_argument("--mib", type=int, default=64)
     start.add_argument("--events", type=int, default=90000)
     start.add_argument("--subjects", type=int, default=512)
+    start.add_argument("--choice", action="store_true", help="capture one eligible LOCAL_RENEWAL full input and owner outcome")
     for name in ("status", "stop"):
         action = actions.add_parser(name)
         action.add_argument("capture", type=Path)
@@ -50,7 +51,7 @@ def main(argv=None):
         if args.command == "capture":
             from .native import Capture
             if args.action == "start":
-                result = Capture.start(args.runtime, args.out, args.settlement, args.seconds, args.mib, args.events, args.subjects)
+                result = Capture.start(args.runtime, args.out, args.settlement, args.seconds, args.mib, args.events, args.subjects, choice=args.choice)
             else:
                 capture = Capture(args.capture)
                 result = capture.stop() if args.action == "stop" else capture.status()

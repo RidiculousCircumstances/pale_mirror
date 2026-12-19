@@ -28,7 +28,7 @@ class FakeNative:
         return dict(self.value)
     def command(self,command):
         self.calls.append(command)
-        if command.startswith('bounded '):
+        if command.startswith(('bounded ', 'bounded_choice ')):
             self.value=dict(state='RECORDING',controller='controller',bounded=True,world='world:example',incarnation='incarnation-example',
                             startTick=0,endTick=12,session=dict(file=str(self.file)))
         if command.startswith('stop_owned '): self.value['state']='SAVED'
@@ -65,6 +65,30 @@ class CaptureTests(unittest.TestCase):
         self.assertEqual(result['state'],'SAVED_INCOMPLETE')
         self.assertTrue((c.path/'source'/self.client.file.name).exists())
         self.assertEqual(Capture(c.path,self.client).status()['state'],'SAVED_INCOMPLETE')
+    def test_choice_capture_uses_explicit_mode_and_retains_bounded_packet(self):
+        path=self.root/'choice-capture'
+        Capture.start(self.runtime,path,'pale_mirror:northwatch',30,4,500,4,self.client,choice=True)
+        self.assertTrue(any(c.startswith('bounded_choice pale_mirror:northwatch ') for c in self.client.calls))
+        packet=self.client.file.parent/'choice-11111111-1111-1111-1111-111111111111'
+        packet.mkdir(); (packet/'manifest.json').write_text('{"complete": false}')
+        (packet/'input-1.json.partial').write_text('partial preserved')
+        self.client.value['choice']=dict(directory=str(packet))
+        result=Capture(path,self.client).stop()
+        self.assertEqual(result['state'],'SAVED')
+        retained=path/'source'/packet.name
+        self.assertEqual((retained/'input-1.json.partial').read_text(),'partial preserved')
+        self.assertFalse(json.loads((retained/'manifest.json').read_text())['complete'])
+    def test_choice_rejects_all_settlements_before_control(self):
+        with self.assertRaises(EvidenceError):
+            Capture.start(self.runtime,self.root/'bad-choice','all',30,4,500,4,self.client,choice=True)
+        self.assertFalse(self.client.calls)
+    def test_choice_collection_refuses_symlink_to_foreign_data(self):
+        c=self.start()
+        packet=self.client.file.parent/'choice-11111111-1111-1111-1111-111111111111'
+        packet.mkdir(); (packet/'manifest.json').symlink_to(self.client.file)
+        self.client.value['choice']=dict(directory=str(packet))
+        with self.assertRaises(EvidenceError): c.stop()
+
     def test_existing_trace_and_invalid_bounds_are_rejected_before_mutation(self):
         self.client.value=dict(state='RECORDING',controller='foreign')
         with self.assertRaises(EvidenceError):self.start()
