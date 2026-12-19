@@ -1,0 +1,119 @@
+{
+  "identity": {
+    "world": "frontier:graybox",
+    "incarnation": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+    "process": "be8ffac2-5880-4f54-877c-33007175c954",
+    "capture": "legacy:be8ffac2-5880-4f54-877c-33007175c954",
+    "version": "6a0ed9c8f"
+  },
+  "window": {
+    "start": 480000,
+    "end": 492000
+  },
+  "integrity": {
+    "duplicate_events": 0,
+    "issues": [],
+    "events_sha256": "12be89bed6414521f14a46c838c79f0306394f943cdb91dace9f5808f1a37cbb"
+  },
+  "settlements": [
+    {
+      "settlement": "settlement:1",
+      "residents": 37,
+      "calendar_ticks": 444000,
+      "scheduled_ticks": 444000,
+      "domains": {
+        "NO_CURRENT_GRANT": 394026.37687462516,
+        "COURIER": 20497.073518811085,
+        "HANDOFF": 34.82674453384243,
+        "MEAL": 865.7083518576692,
+        "FIELD_HARVEST": 13856.736986687407,
+        "FORESTRY": 1958.0031571479049,
+        "PRODUCTION": 2079.081999094924,
+        "EXTRACTION": 10682.192367242009
+      },
+      "economic_ticks": 49073.08802898333,
+      "average_economic_concurrency": 4.089424002415277
+    },
+    {
+      "settlement": "settlement:9",
+      "residents": 20,
+      "calendar_ticks": 240000,
+      "scheduled_ticks": 240000,
+      "domains": {
+        "NO_CURRENT_GRANT": 44460.71379865997,
+        "LEISURE": 5860.751960092224,
+        "HANDOFF": 36129.03665928042,
+        "COURIER": 61267.22528604441,
+        "MEAL": 8907.328202934877,
+        "PRODUCTION": 13788.783450505696,
+        "FIELD_HARVEST": 40849.98078823864,
+        "FORESTRY": 18602.329113827785,
+        "EXTRACTION": 10133.850740415975
+      },
+      "economic_ticks": 144642.1693790325,
+      "average_economic_concurrency": 12.053514114919375
+    }
+  ],
+  "productivity": [
+    {
+      "settlement": "settlement:1",
+      "confirmed_output": {
+        "minecraft:cobblestone": 6,
+        "minecraft:coal": 3,
+        "minecraft:oak_log": 1,
+        "minecraft:wheat": 11
+      },
+      "confirmed_results": {
+        "EXTRACTION": 10,
+        "HARVESTED": 11
+      },
+      "effect_correlated_output": {
+        "minecraft:wheat": 11
+      },
+      "receipt_time_only_output": {
+        "minecraft:cobblestone": 6,
+        "minecraft:coal": 3,
+        "minecraft:oak_log": 1
+      },
+      "confirmed_consequences": {},
+      "confirmed_operations": {
+        "HARVESTED": 11,
+        "PLANTED": 11
+      }
+    },
+    {
+      "settlement": "settlement:9",
+      "confirmed_output": {
+        "minecraft:oak_log": 4,
+        "minecraft:cobblestone": 2,
+        "minecraft:coal": 4,
+        "minecraft:wheat": 62,
+        "minecraft:spruce_log": 12
+      },
+      "confirmed_results": {
+        "EXTRACTION": 29,
+        "HARVESTED": 55
+      },
+      "effect_correlated_output": {
+        "minecraft:wheat": 55
+      },
+      "receipt_time_only_output": {
+        "minecraft:oak_log": 4,
+        "minecraft:cobblestone": 2,
+        "minecraft:coal": 4,
+        "minecraft:spruce_log": 12,
+        "minecraft:wheat": 7
+      },
+      "confirmed_consequences": {},
+      "confirmed_operations": {
+        "HARVESTED": 55,
+        "PLANTED": 48
+      }
+    }
+  ],
+  "notes": [
+    "57resident denominator; regional output source coverage is wider than labour cohort",
+    "effect_correlated_output uses field intent joined to independent stock accrual",
+    "Southgate7additional stock-publication-only wheat receipts are not55paired field effects"
+  ]
+}

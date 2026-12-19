@@ -101,6 +101,8 @@ Project skills are under `.agents/skills/`; use only those relevant to an actual
 unresolved question. Read selected skills fully and only relevant references;
 retain unchanged context. Host-required skills still apply. In particular:
 
+- Labour, idle time, productivity or planning lag: use `pm-economy-investigation`
+  when source and retained evidence do not already resolve the question.
 - Artifact/release checks: `pm-release-verification`.
 - Publishing/installing, restarting/resetting or checking the test server:
   `pm-test-server-ops`.

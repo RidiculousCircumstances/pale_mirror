@@ -1,27 +1,84 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
-## Latest completed — persistence recovery + labour measurement, 2026-12-18
+## Latest completed — Labour Observatory v1, 2026-12-19
 
-User authorized restoring PostgreSQL, then measuring Northwatch. Completed one ordinary WORK[480000,492000), terminal492017; no extension. Report [labour-observation-20261218](docs/analysis/labour-observation-20261218/README.md), reproducibility METHOD.md, prior failed-prerequisite report preserved separately. Raw `/home/rd/proj/pale-mirror-work/labour-observation-20261218.v0PQvA/`, healthy-window + healthy-initial/pre-work/post-work. Recovery raw `/home/rd/proj/pale-mirror-work/persistence-recovery-20261218/`.
+Assignment fully executed offline:
+`/home/rd/proj/pale-mirror-work/labour-observatory-20261219.IuiKc3/assignment.md`.
+[Report](docs/analysis/labour-observatory-20261219/README.md), compact evidence and
+[skill](.agents/skills/pm-economy-investigation/SKILL.md). Stop here; no next economy
+programme, OOM investigation or small-quota diagnosis started.
 
-Restored same pm-persistent-owner-combined-20261112 container/volume/port55438. No Minecraft restart/restore/reset/config/game-code/recipe/balance/worker/resource changes, no build/deploy/push. DB accepts fresh durable commits; resident1-1stale position confirmation cleared, household10513→10551/pendingfalse. Independent field/stock/household and manufacturing/meal effects confirm recovery. Original PG incident17:46:50fastshutdown→17:46:51closed; initiatorunknown, oldOOMKilledflagalone not causeproof. New backend startup restored execution automatically.
+Source **19514e5a6c709530c099e06a023db022ab761494**, clean implementation, based on6a0;
+tree59584633f0bd2976d9857e23736ef40a41942985. One completed source commit. Governance
+skill/AGENTS/toolchain/report/ledger committed separately; no push. Foreign protocol
+and material-flow WIP plus historical untracked diagnostics preserved. Pack tracked
+clean6e03932e, foreign `.f0v-baseline/` retained.
 
-All37Northwatch+20Southgate authority snapshots/tails/deltas and58actor-slices each withinWORK, other10townrepresentatives every3rounds. Main67probes/slice2.85–3.36s, step204–217ticks. Authority exposure approximated via DB timestamps→gameclock anchors; exact scheduled denominator444000Northwatch/240000Southgate. Primary states exclusive, phases independent, final sampled edge explicitlyunknown. JFRNorthwatch24254events/START+END/completeCapturetrue/0loss/errors/evictions/duplicate/conflicts; causalgraphPARTIAL7missingorigins. No HOTloading/timechanges. Meter pilot beforeWORK rejected ambiguousperformance response; one boundedreadretry, original deadlineunchanged. Limits492000OR2400s, memory4GiB/disk64GiB/runtime/failure guards.
+Supported CLI `tools/labour-observatory/labour.py`: bounded capture/start/status/stop,
+autoexport collection, offline import/reports/summary/settlement/resident/compare/
+blockers/productivity/planning, JSON/CSV. Existing ActivityTrace/JFR/RCON reused;
+new multi-home bounded mode, token-checked stop and100tick roster/phase/eligibility/
+retained-plan/delivery observations only when requested. Streaming native evidence
+export avoids generic causal graph histories. No economy/owner decisions, permanent
+PG polling, HOT loading or always-on service introduced. Input/output cardinalities,
+file size, duration and detailed roster bounded. Unknown signals remain unknown;
+refusal points are not idle durations; planning clocks never become person-time.
 
-Northwatch394026ticks(88.74%)no currentgrant; field13857(3.12%),courier20497(4.62%),mining10682(2.41%),production2079,forest1958,meal866(0.19%),handoff35; sum444000.23residents no economicgrant atall, ~4.1economicgrants meanconcurrent vs37. Food-search preparation often present but not currentMEAL/actual work;0preemptingauthorityacquires,348work-eligibilityPERMITTED. BeforeWORK21freeordinaryhoes/970wear; after21/959, no exhaustion. Boundaryfield479883=1014mature,491909=1003mature, not old955/929snapshot.
+Independent raw replay original `[480000,492000)` via production codecs:
+NW37×12000=444000; no grant394026.376875 /88.7447%;11paired wheat.
+SG20×12000=240000;55paired wheat. SG additionally7different stock receipts lack
+matching CellApplied in retained field stream; tool separately reports62stock
+accrual vs55effect-correlated and7receipt-time-only, without claiming7extra field
+completions. Missing-pair cause unknown/outside task. Old eligibility/new lifecycle/
+full planner coverage absent; controlled23-event fixture supplies offline checks.
+No prepared outcome tables read. Original evidence unchanged;7input SHA256s retained.
 
-Northwatch11HARVESTED+11PLANTED, matchedstock11wheat/0unconfirmed;5bread/15wheatinputs/5actualmeals,8+11−15=4wheat.2coal+1oaklogburned.13newfieldgrants/6workers/5productiveharvesters,5jobswithoutcompletedcellbyboundary(not automaticallyinterruptions). Firstsourcewheat~483431,firstfieldadmission483640,firstharvest484196, sameworkerrepeat238ticks. Successfulcurrentcrop→warehouse→bakery→bread488178→consume/meal488362proven bylotlineage/stock/household. Southgate55wheat,13meals,recipe>=24breadlowerbound: fullstockstreammissed395events through~481489, first1489WORKticksnotcovered. Northwatchfullstockcontinuity and allregionalfield/extractionstreamcomplete. Regional378wheat across12; no full330labour extrapolation.
+Raw task area above: historical-replay-v2, replay-report, original-input hashes,
+logs (including fixed early diagnostic failures). Report cost:0.08s wall/33260KiB
+RSS on retained2.2MiB archive; not a live server overhead claim. Offline22checks PASS,
+realJFR/newbudget4tests PASS; final clean NeoForge build/JAR verification/style/
+architecture/isolation PASS,938declared/931executed/7skipped/0failures. General
+guardrails only fails20existing >1000line Java files, all unchanged from6a0; remaining
+executed gates PASS. Skill quick_validate/diff hygiene PASS. JAR64,108,891bytes,
+SHA256066912cda943e4bc147f354c0943cf01ce5d0a6af60f299024b679fb3a991140;
+embedded sourceTree59584633 verified. **Built locally, NOT published/installed.**
 
-Causal boundary: acceptedsource scope/staffing. Northwatch120stock-admittedplans, no wheatrequest7892/12000ticks; whenpresentquantity1–4.480041selectionsaw37but0eligible,NO_STAFFING_PERMISSION37. Source staffingScope uses acceptedremainingquota, not all matureland; no bypass justified. Why entire planning choice remains small is not fully diagnosed. PORTFOLIO478460→RESULT_READY482157,queued176.35s/running8.01s(CPU7.77)/readyunobserved0.48s, showing calculationlag despite20TPS; not added to person-time or declared solecause. One recommendation: inspect concrete quota0→1–4 planning input/result/budget/physical fuel/workforce limits. No follow-up development started.
+Codebase Memory refreshed19514/current/moderate,7partial nonJava files; tools is
+excluded by design. Serena Java navigation available; Python direct tests.
+Last substantive update: final clean artifact/tests complete, report-only commit.
+No own collectors/captures/game processes; final build/import/index tools exited.
 
-## Actual runtime / processes
+## Actual runtime — STOPPED after oomd; live acceptance DEFERRED
 
-**RUNNING, PostgreSQL RUNNING**, unchanged wrapper2889158/JVM2889255/processbe8ffac2-5880-4f54-877c-33007175c954.25565/25575/55438open; native read-only runtime verifierPASS, fresh event_journal commits through18:50:21UTC. Source6a0ed9c8f3f0f882ab04ad2c32315f060c2a4646/JAR64,079,090bytes SHA256d9d8328fadbc31c2df661f7dd8428dd2295b0d8c8144ea26965608f5de9de6ab unchanged. Runtime `/home/rd/far-frontier-server`, worldeconomy-observation-current-seed140-20261216/namespace0203ae44-2db0-4025-bb6e-ed3ca6dfe92a,PGpm_economy_observation_20261216. PinnedJRE22/Xms2G/Xmx6G/service12G16G unchanged. Own Node2946643/PGreaders2947014/2966890ended, ActivityTraceSAVED, all analysers/compressors ended; no live observation/autostop. Other services/WIP untouched.
+User reports systemd-oomd killed far-frontier-v3-live2026-12-19 04:35:43Almaty,
+without clean stop. This task confirmed inactive/dead/MainPID0/transientunitnotfound,
+25565/25575not listening. No Minecraft startup/service restart/world or DB restore,
+configuration/limit change, publishing or installation performed. Foreign services
+untouched. Do not infer a clean paired save from the stopped state.
 
-Window20TPS,MemAvailable22.65–24.45GiB,heap4.49–5.71GiB,CPUPSIavg10range0.04–10.32%,memory0–0.15/io0–1.38%. Transient hostcontentionexists; no long-run stability/zerooverhead/generalhost-cause claim. Large own rawtext sources compressed with digestverification; alloriginal evidence retained. Implementation/pack trackedclean; governanceforeignprotocol/material-flowWIP and historicaluntracked/.f0v-baseline preserved. Sourcegraph6a0moderate/current7partialnonJava unchanged. Finalsubstantiveupdate18:47UTC: restore/window/analysis anddata checks complete, finishing report-only commit; stop here.
+Existing runtime `/home/rd/far-frontier-server`, installed6a0 JAR and world/database
+unchanged: economy-observation-current-seed140-20261216,
+namespace0203ae44-2db0-4025-bb6e-ed3ca6dfe92a,PGpm_economy_observation_20261216.
+Installed prior JAR SHA256d9d8328fadbc31c2df661f7dd8428dd2295b0d8c8144ea26965608f5de9de6ab;
+no current JVM/process incarnation. PG health not re-probed for this offline task.
 
-## Prior fixes / protected points
+Next operational action requires separate OOM task/authorization. Deferred check:
+ordinary verified installation/new process+world identity, ONE300s bounded town
+capture, autoexit+archive/roster/lineage/integrity validation, host/process RAM/CPU
+measurement; stop at deadline/limit/failure, no automatic long economy experiment.
 
-[Tool-return fix](docs/analysis/tool-return-fix-20261218/README.md),source6a0/governance7e34f2578: port-access projection and ordinary orphan-maintenance return, active repair/pending/loan protections.241focusedPASS;NeoForge934declared/927executed/7skip;build/JAR/style/architecture/isolationPASS;20oldlargefilegatefailures explicit. Packpublish/install/validate/HTTP/freshdeployPASS. Ashcross39returnedand3harvests433897/434305/434755,48→45wear; cleanstop435155beforeuserstartup17:43UTC. Both archives preserved without restore:355413planner-refinement-before-355412-c386f6761(actualbcc/c2d386),420471jointtool-return-before-420471(actualc386,new6a0metadata),sameexisting checkpointimages root.
+## Retained prior evidence / protected points
 
-[Tool lifecycle](docs/analysis/tool-lifecycle-20261218/README.md),d367830c5: oldAshcross34spenthoes+39inmaintenancefalsecoverage; historicalrepaircancellationunknown. [Harvest decline](docs/analysis/economy-degradation-20261218/README.md),633c4f282:1965→424loss1541,654beforec386,no measuredversioncausality. [Planner refinement](docs/analysis/planner-refinement-20261217/README.md):6ca1bef62/43247ca22/c386f6761; oldglobalOOM17Dec17:00:33UTCkilled98100/discardedbranchrestored355413,notestablishedplannerleak. All priorraw preserved.
+[Persistence recovery and labour window](docs/analysis/labour-observation-20261218/README.md)
+completed before oomd. Raw `/home/rd/proj/pale-mirror-work/labour-observation-20261218.v0PQvA/`;
+recovery `/home/rd/proj/pale-mirror-work/persistence-recovery-20261218/`. Durable recovery,
+NW grain→bread→meal and same-worker repeat confirmed then. Old running-process facts
+are historical, superseded by STOPPED above. Why accepted wheat source quota often0
+then1–4 remains a separate unresolved economic question, not fixed by observability.
+
+[Tool return fix](docs/analysis/tool-return-fix-20261218/README.md)6a0;
+[tool lifecycle](docs/analysis/tool-lifecycle-20261218/README.md),
+[harvest decline](docs/analysis/economy-degradation-20261218/README.md),
+[planner refinement](docs/analysis/planner-refinement-20261217/README.md).
+Both retained archives355413(actualbcc/c2d386) and420471(actualc386,new6a0metadata)
+preserved without restoration; all source histories/evidence/foreign WIP retained.

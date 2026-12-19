@@ -1,0 +1,102 @@
+[
+  {
+    "path": "pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianWorkerPlanningTest.java",
+    "unchanged_from_6a0": true,
+    "lines": 1132
+  },
+  {
+    "path": "pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/ProductionStationOwnerTest.java",
+    "unchanged_from_6a0": true,
+    "lines": 1531
+  },
+  {
+    "path": "pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/OwnedProductionDemandTest.java",
+    "unchanged_from_6a0": true,
+    "lines": 2387
+  },
+  {
+    "path": "pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/navigation/CooperativePedestrianPlanner.java",
+    "unchanged_from_6a0": true,
+    "lines": 1318
+  },
+  {
+    "path": "pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/navigation/HierarchicalPedestrianSearch.java",
+    "unchanged_from_6a0": true,
+    "lines": 1629
+  },
+  {
+    "path": "pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/ownership/OwnedProductionDemand.java",
+    "unchanged_from_6a0": true,
+    "lines": 2031
+  },
+  {
+    "path": "pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/FungibleResourceLedger.java",
+    "unchanged_from_6a0": true,
+    "lines": 1049
+  },
+  {
+    "path": "pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/process/FrontierWorldProcessCatalog.java",
+    "unchanged_from_6a0": true,
+    "lines": 1009
+  },
+  {
+    "path": "pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/ownership/CultivationOwnerContinuationTest.java",
+    "unchanged_from_6a0": true,
+    "lines": 1273
+  },
+  {
+    "path": "pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3OwnedCropDemandTest.java",
+    "unchanged_from_6a0": true,
+    "lines": 1307
+  },
+  {
+    "path": "pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3SecurityOwners.java",
+    "unchanged_from_6a0": true,
+    "lines": 1851
+  },
+  {
+    "path": "pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3OwnedGroupTradePlanning.java",
+    "unchanged_from_6a0": true,
+    "lines": 2206
+  },
+  {
+    "path": "pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/ownership/PersistentSettlementSecurity.java",
+    "unchanged_from_6a0": true,
+    "lines": 1080
+  },
+  {
+    "path": "pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3OwnedLogistics.java",
+    "unchanged_from_6a0": true,
+    "lines": 1038
+  },
+  {
+    "path": "pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3OwnedFieldWork.java",
+    "unchanged_from_6a0": true,
+    "lines": 1791
+  },
+  {
+    "path": "pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3OwnedForestryWork.java",
+    "unchanged_from_6a0": true,
+    "lines": 1397
+  },
+  {
+    "path": "pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3OwnedProductionAllocation.java",
+    "unchanged_from_6a0": true,
+    "lines": 1117
+  },
+  {
+    "path": "pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3EconomyGraph.java",
+    "unchanged_from_6a0": true,
+    "lines": 1341
+  },
+  {
+    "path": "pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ResidentEconomy.java",
+    "unchanged_from_6a0": true,
+    "lines": 1214
+  },
+  {
+    "path": "pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3OwnedManufacturing.java",
+    "unchanged_from_6a0": true,
+    "lines": 1637
+  }
+]

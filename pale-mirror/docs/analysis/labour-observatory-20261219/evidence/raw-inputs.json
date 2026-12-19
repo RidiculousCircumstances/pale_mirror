@@ -1,0 +1,37 @@
+[
+  {
+    "source": "/home/rd/proj/pale-mirror-work/labour-observation-20261218.v0PQvA/healthy-initial/resident-authority-snapshots.tsv",
+    "bytes": 121328,
+    "sha256": "c11fb2b005fbd0989512afb4d79c4d330b8a922e578bfe09132a235b232d280f"
+  },
+  {
+    "source": "/home/rd/proj/pale-mirror-work/labour-observation-20261218.v0PQvA/healthy-initial/resident-authority-events.tsv",
+    "bytes": 810564,
+    "sha256": "e2c0c924bcb631bac3fb62e4aada888becac520178a3b1f0df854e9fd7a7a285"
+  },
+  {
+    "source": "/home/rd/proj/pale-mirror-work/labour-observation-20261218.v0PQvA/healthy-window/resident-authority-delta.tsv",
+    "bytes": 518516,
+    "sha256": "8a805cf616c97c222d2d7f8e345f7f7be44438df8ee3a7bd092de1783ac9e8b6"
+  },
+  {
+    "source": "/home/rd/proj/pale-mirror-work/labour-observation-20261218.v0PQvA/healthy-window/cultivation-delta.tsv",
+    "bytes": 43087287,
+    "sha256": "c348cf19f7a767b59946a5709c298071b4db02790d8f7108be8a1e548f8ec2d6"
+  },
+  {
+    "source": "/home/rd/proj/pale-mirror-work/labour-observation-20261218.v0PQvA/healthy-window/fungible-stock-delta.tsv",
+    "bytes": 1610409,
+    "sha256": "fa0d7e137aa14ad6003cf28ebb50161fe5612f7fe56b8ce5b81130b08d697eb1"
+  },
+  {
+    "source": "/home/rd/proj/pale-mirror-work/labour-observation-20261218.v0PQvA/healthy-window/samples.jsonl",
+    "bytes": 49058313,
+    "sha256": "3e5e76ed20609367297237699c8559d2d2d47d791b4ebd94c5c3d6f543c0fefc"
+  },
+  {
+    "source": "/home/rd/proj/pale-mirror-work/labour-observation-20261218.v0PQvA/healthy-window/premise.json",
+    "bytes": 1200,
+    "sha256": "d2d6d2a60e92e45b4feca11efea8c18d10d608acd6a9d875bf872c204088cfe3"
+  }
+]
