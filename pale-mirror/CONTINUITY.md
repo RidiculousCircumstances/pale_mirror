@@ -1,5 +1,18 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
+## Actual runtime — RUNNING by user request, 20 December 04:11Almaty
+
+Ordinary server started on installed **811831813** with current clean world/DB,
+no rollback/reset, no experiment or collector. Leave running as requested.
+Service far-frontier-v3-live active; wrapper1170056, actual Java1170081,22.0.2+9,
+cwd `/home/rd/far-frontier-server`. Fresh READY and independent owner registration
+verified; pack deploy-verify=OK, port25565. Artifact SHA256
+`2479beab6c3cd9481ea71de18f8daecf2d6098ffe01fc60dcb512a719c326e1d`.
+World `economy-observation-current-seed140-20261216`, PG namespace unchanged.
+Evidence `/home/rd/proj/pale-mirror-work/server-start-20261220.9fsskrp6`. No source/JVM/configuration changes.
+Last substantive update:20Dec04:12Almaty, requested start complete and ready.
+
+
 ## Completed — PM-PRODUCTION-SEARCH-20261220
 
 [Assignment](docs/work-orders/PM-PRODUCTION-SEARCH-20261220.md),
@@ -36,7 +49,7 @@ no-worker, finitewear, dates/station/fuel, minima, truncated-no-witness and COW
 index checks retained. Codebase Memory811current/moderate/7partialnonJava;
 Python/task helpers read directly. No further check/review prerequisite.
 
-## Actual runtime — OFF, final joint save verified
+## Prior diagnostic stop — clean save before the requested restart
 
 Installed **811831813**, JAR64161190bytes SHA256
 `2479beab6c3cd9481ea71de18f8daecf2d6098ffe01fc60dcb512a719c326e1d`.
