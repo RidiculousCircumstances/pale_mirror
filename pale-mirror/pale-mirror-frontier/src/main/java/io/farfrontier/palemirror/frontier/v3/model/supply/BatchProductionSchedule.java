@@ -21,6 +21,9 @@ final class BatchProductionSchedule {
     final int variant;
     Map<String, String> preferredProducers = new TreeMap<>();
     Set<String> blockedItems = new TreeSet<>();
+    // Shared ONLY within one failed inquiry. These hints carry no resources or schedule
+    // authority; successful nested choices must remain discoverable after branch rollback.
+    Set<String> checkedProducers = new LinkedHashSet<>(), blockedWorkers = new TreeSet<>(), blockedStations = new TreeSet<>();
     List<Supply> supply = new ArrayList<>();
     // Immutable item buckets are shared by speculative copies; add replaces one bucket.
     Map<String, List<Integer>> supplyByItem = Map.of();
@@ -123,6 +126,9 @@ final class BatchProductionSchedule {
         supplyByItem = s.supplyByItem;
         preferredProducers = new TreeMap<>(s.preferredProducers);
         blockedItems = s.blockedItems;
+        checkedProducers = s.checkedProducers;
+        blockedWorkers = s.blockedWorkers;
+        blockedStations = s.blockedStations;
         budget = s.budget;
         variant = s.variant;
         reservations = s.reservations;
@@ -155,6 +161,9 @@ final class BatchProductionSchedule {
     void copy(BatchProductionSchedule s) {
         preferredProducers = s.preferredProducers;
         blockedItems = s.blockedItems;
+        checkedProducers = s.checkedProducers;
+        blockedWorkers = s.blockedWorkers;
+        blockedStations = s.blockedStations;
         supply = s.supply;
         supplyByItem = s.supplyByItem;
         remaining = s.remaining;
@@ -425,7 +434,9 @@ final class BatchProductionSchedule {
     boolean produce(SupplyPlanner.Process p, long batches, long deadline, Set<String> ancestors) {
         if (!producing.add(p.id())) return false;
         try {
-            return produceBatch(p, batches, deadline, ancestors);
+            boolean feasible = produceBatch(p, batches, deadline, ancestors);
+            if (feasible) checkedProducers.add(p.id());
+            return feasible;
         } finally {
             producing.remove(p.id());
         }
@@ -593,9 +604,15 @@ final class BatchProductionSchedule {
                 Math.max(
                         p.completionTicks(total),
                         Math.max(Math.addExact(start, duration), staffEnd.getAsLong()));
-        if (end > deadline || slot(heatKey, start, end - start) != start) return false;
+        if (end > deadline || slot(heatKey, start, end - start) != start) {
+            blockedStations.add(heatKey);
+            return false;
+        }
         if (!finite.permits(p, prior, batches)) return false;
-        if (local != null && duration > operating.getOrDefault(scope, 0L)) return false;
+        if (local != null && duration > operating.getOrDefault(scope, 0L)) {
+            blockedStations.add(scope);
+            return false;
+        }
         finite.consume(p, prior, batches);
         if (local != null) operating.put(scope, operating.get(scope) - duration);
         String id = p.id() + "#" + events.stream().filter(e -> e.process().equals(p.id())).count();
@@ -779,7 +796,15 @@ final class BatchProductionSchedule {
             wanted -= n;
             if (wanted == 0) return OptionalLong.of(end);
         }
+        blockedWorkers.addAll(p.labourCapacity().keySet());
         return OptionalLong.empty();
+    }
+
+    void resetConflictHints() {
+        blockedItems = new TreeSet<>();
+        checkedProducers = new LinkedHashSet<>();
+        blockedWorkers = new TreeSet<>();
+        blockedStations = new TreeSet<>();
     }
 
     long cost() {

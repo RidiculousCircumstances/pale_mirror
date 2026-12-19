@@ -212,28 +212,29 @@ final class BatchProductionPlanning {
     private static RootAttempt tryRoot(
             BatchProductionSchedule state, List<RootCheckpoint> history, Goal goal, long quantity) {
         var trial = new BatchProductionSchedule(state);
-        trial.blockedItems = new TreeSet<>();
+        trial.resetConflictHints();
         if (trial.root(goal, quantity)) return new RootAttempt(trial, history, state);
         // A failed draw is a conflict hint, not a proof of the cause or a capacity bound.
         // Only replace one hypothetical producer and replay the affected suffix. Earlier
         // quantities, dates, permissions, carry identities and physical basis stay fixed.
         var blocked = Set.copyOf(trial.blockedItems);
-        // A first root has no previous checkpoints. Its own speculative prefix can
-        // consume a scarce input too; undo the WHOLE branch and try one local substitution.
+        var blockedWorkers = Set.copyOf(trial.blockedWorkers);
+        var blockedStations = Set.copyOf(trial.blockedStations);
+        // Nested production can succeed, occupy a worker/station, then disappear when
+        // its enclosing recipe fails. Retain only that branch's producer IDs as hints;
+        // rebuild from the original state and validate every obligation again.
         var visited = new HashSet<String>();
-        for (int e = state.events.size(); e < trial.events.size(); e++) {
-            var event = trial.events.get(e);
-            boolean conflict = trial.needs.stream().anyMatch(need ->
-                    need.event().equals(Optional.of(event.id())) && blocked.contains(need.item()));
-            if (!conflict) continue;
+        var attempted = new ArrayList<>(trial.checkedProducers);
+        Collections.reverse(attempted);
+        for (String processId : attempted) {
+            var producer = state.basis.processes().stream().filter(p -> p.id().equals(processId)).findFirst().orElseThrow();
             for (var alternative : state.basis.processes().stream()
-                    .filter(p -> p.product().equals(event.product()) && !p.id().equals(event.process()))
+                    .filter(p -> p.product().equals(producer.product()) && !p.id().equals(processId))
                     .sorted(Comparator.comparing(SupplyPlanner.Process::id)).toList()) {
-                if (!visited.add(alternative.id())) continue;
-                if (!state.budget.repair()) continue;
+                if (!visited.add(alternative.id()) || !state.budget.repair()) continue;
                 var revised = new BatchProductionSchedule(state);
-                revised.preferredProducers.put(event.product(), alternative.id());
-                revised.blockedItems = new TreeSet<>();
+                revised.preferredProducers.put(producer.product(), alternative.id());
+                revised.resetConflictHints();
                 if (revised.root(goal, quantity)) return new RootAttempt(revised, history, state);
             }
         }
@@ -252,7 +253,12 @@ final class BatchProductionPlanning {
                                         need ->
                                                 need.event().equals(Optional.of(event.id()))
                                                         && blocked.contains(need.item()));
-                if (!consumesBlocked) continue;
+                boolean occupiesWorker = state.eligibilityUsed.getOrDefault(event.process(), Map.of()).keySet()
+                        .stream().anyMatch(blockedWorkers::contains);
+                boolean occupiesStation = blockedStations.contains(event.process())
+                        || event.scope().filter(blockedStations::contains).isPresent()
+                        || event.heatScope().filter(blockedStations::contains).isPresent();
+                if (!consumesBlocked && !occupiesWorker && !occupiesStation) continue;
                 for (var alternative :
                         state.basis.processes().stream()
                                 .filter(
@@ -268,7 +274,7 @@ final class BatchProductionPlanning {
                     if (!state.budget.repair()) continue;
                     var replay = new BatchProductionSchedule(checkpoint.before());
                     replay.preferredProducers.put(event.product(), alternative.id());
-                    replay.blockedItems = new TreeSet<>();
+                    replay.resetConflictHints();
                     var revised = new ArrayList<>(history.subList(0, i));
                     boolean retained = true;
                     for (int j = i; j < history.size(); j++) {

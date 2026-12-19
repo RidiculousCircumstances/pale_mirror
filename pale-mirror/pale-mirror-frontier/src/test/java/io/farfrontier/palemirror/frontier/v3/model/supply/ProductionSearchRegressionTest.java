@@ -246,4 +246,44 @@ class ProductionSearchRegressionTest {
         assertTrue(result.materialWitness().orElseThrow().balance().stockDraw().isEmpty());
     }
 
+    @Test
+    void nestedAndEarlierProducerChoicesCanReleaseTheOnlyQualifiedWorker() {
+        for (boolean accepted : List.of(false, true)) for (boolean reverse : List.of(false, true)) {
+            var fast = new SupplyPlanner.Process("fast", "a", 1, Map.of(), 0, Map.of(), 0, 1, 1, 1, 1, Map.of("shared", 1L));
+            var slow = new SupplyPlanner.Process("slow", "a", 1, Map.of(), 0, Map.of(), 0, 2, 2, 1, 1, Map.of("other", 1L));
+            var finish = new SupplyPlanner.Process("finish", "food", 1, accepted ? Map.of() : Map.of("a", 1),
+                    0, Map.of(), 0, 1, 1, 1, 1, Map.of("shared", 1L));
+            for (long shared : List.of(0L, 1L)) {
+                var b = new Basis(reverse ? List.of(finish, slow, fast) : List.of(fast, slow, finish),
+                        Map.of("food", 0L, "a", 0L), Map.of(), Map.of("shared", shared, "other", 1L),
+                        Map.of(), Map.of("food", 1L, "a", 1L), Map.of());
+                var q = new BatchProductionPlanning.Query(b,
+                        accepted ? List.of(new Goal("a", 1, 10, Set.of("fast", "slow"), false)) : List.of(),
+                        List.of(new Goal("food", 1, 10, Set.of("finish"), false)), List.of(0), Map.of(), Map.of(), false);
+                var selected = BatchProductionPlanning.calculate(q, 12000);
+                assertEquals(shared, selected.quantities().get("food"));
+                if (shared == 1) assertEquals(Set.of("slow", "finish"), selected.outcome().planned().stream()
+                        .map(PlannedProcess::process).collect(java.util.stream.Collectors.toSet()));
+            }
+        }
+    }
+
+    @Test
+    void localStationReplacementRetainsTheEarlierPromiseAndTheNewDeadline() {
+        var fast = new SupplyPlanner.Process("fast", "a", 1, Map.of(), 0, Map.of(), 0, 1, 1, 1);
+        var slow = new SupplyPlanner.Process("slow", "a", 1, Map.of(), 0, Map.of(), 0, 2, 2, 1);
+        var finish = new SupplyPlanner.Process("finish", "food", 1, Map.of(), 0, Map.of(), 0, 1, 1, 1);
+        var machine = new ProcessStock("shared", Map.of(), Map.of(), 0, 10);
+        var other = new ProcessStock("other", Map.of(), Map.of(), 0, 10);
+        var b = new Basis(List.of(fast, slow, finish), Map.of("food", 0L, "a", 0L), Map.of(), Map.of(), Map.of(),
+                Map.of("food", 1L, "a", 1L), Map.of("fast", machine, "finish", machine, "slow", other));
+        var q = new BatchProductionPlanning.Query(b, List.of(new Goal("a", 1, 10, Set.of("fast", "slow"), false)),
+                List.of(new Goal("food", 1, 1, Set.of("finish"), false)), List.of(0), Map.of(), Map.of(), false);
+        var result = BatchProductionPlanning.calculate(q, 12000);
+        assertEquals(1L, result.quantities().get("food"));
+        assertTrue(result.outcome().releases().stream().filter(r -> r.process().equals("finish")).allMatch(r -> r.releasedAt() <= 1));
+        assertTrue(result.outcome().releases().stream().filter(r -> r.process().equals("slow")).allMatch(r -> r.releasedAt() <= 10));
+        assertFalse(result.outcome().planned().stream().anyMatch(p -> p.process().equals("fast")));
+    }
+
 }
