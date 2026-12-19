@@ -192,6 +192,25 @@ class ProductionChoiceJsonTest {
         assertTrue(Files.readString(dir.resolve("context.json")).contains("incumbentFeasible"));
         assertEquals(true, ProductionChoiceReplay.replay(dir).get("matched"));
     }
+    private record EquipmentContext(Optional<io.farfrontier.palemirror.frontier.v3.model.ownership.ExactEquipmentChange> change) { }
+    @Test void optionalInterfaceRetainsTheConcreteEquipmentOperation() {
+        var world = new io.farfrontier.palemirror.frontier.v3.api.WorldId("world:context");
+        var producer = new io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId(world,
+                io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY,
+                new io.farfrontier.palemirror.frontier.v3.api.SubjectId("settlement:1"));
+        var target = new io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId(world,
+                io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId.Kind.EXACT_CUSTODY,
+                new io.farfrontier.palemirror.frontier.v3.api.SubjectId("item:hoe"));
+        var reservation = new io.farfrontier.palemirror.frontier.v3.model.ownership.OwnerOperationId(producer,
+                io.farfrontier.palemirror.frontier.v3.model.ownership.OwnerOperationId.Kind.EQUIPMENT_RESERVE, 1);
+        var operation = new io.farfrontier.palemirror.frontier.v3.model.ownership.OwnerOperationId(producer,
+                io.farfrontier.palemirror.frontier.v3.model.ownership.OwnerOperationId.Kind.EQUIPMENT_RELEASE, 2);
+        var event = new io.farfrontier.palemirror.frontier.v3.model.ownership.ExactEquipmentChange.Release(target, operation, reservation);
+        var encoded = ProductionChoiceJson.JSON.toJsonTree(new EquipmentContext(Optional.of(event))).getAsJsonObject().getAsJsonObject("change");
+        assertEquals("item:hoe", encoded.getAsJsonObject("target").getAsJsonObject("subject").get("value").getAsString());
+        assertEquals("EQUIPMENT_RELEASE", encoded.getAsJsonObject("operation").get("kind").getAsString());
+        assertEquals(1, encoded.getAsJsonObject("reservation").get("sequence").getAsInt());
+    }
     @Test void aBrokenContextCannotEraseTheIndependentOwnerReceipt(@TempDir Path dir) throws Exception {
         var capture = new ProductionChoiceCapture(dir, 4*1024*1024);
         capture.claim(Map.of("unsupported", java.time.Instant.EPOCH)); capture.bind("one");

@@ -61,7 +61,12 @@ public final class ProductionChoiceJson {
             @SuppressWarnings("unchecked") var delegate = (TypeAdapter<Object>)gson.getAdapter(TypeToken.get(argument));
             var adapter = new TypeAdapter<Optional<?>>() {
                 @Override public void write(JsonWriter out, Optional<?> value) throws IOException {
-                    if (value == null || value.isEmpty()) out.nullValue(); else delegate.write(out, value.orElseThrow());
+                    if (value == null || value.isEmpty()) out.nullValue();
+                    else {
+                        Object actual = value.orElseThrow();
+                        // Optional<interface> must retain the concrete immutable event, not serialize as {}.
+                        gson.toJson(actual, actual.getClass(), out);
+                    }
                 }
                 @Override public Optional<?> read(JsonReader in) throws IOException {
                     if (in.peek() == JsonToken.NULL) { in.nextNull(); return Optional.empty(); }
