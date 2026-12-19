@@ -1,13 +1,16 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
-## Active — Northwatch bounded capture after null-scope fix
+## Active — Northwatch complete-export validation after observed codec fault
 
 [Report](docs/analysis/northwatch-choice-20261219/README.md), offline stage completed.
 Original task `/home/rd/proj/pale-mirror-work/northwatch-choice-20261219.XtP7WG/assignment.md`.
 User explicitly accepts total progress loss: "мир не имеет никакой ценности". No more
 rollback permission needed. Final serverOFF; no economy/JVM/balance/limit changes/no push.
 
-Source **b3f8b5714** clean, fixes ActivityTrace.Session.accepts(null) on top of f288.
+Source **5715387f0** clean. b3f8b5714 fixes ActivityTrace.Session.accepts(null);
+7c0a56844 fixes relative native paths in Python collector (26checks PASS);571 adds
+OptionalInt/Long/Double codecs + independent final sidecars.18focused Java checks
+and assemble/JAR/style/architecture/isolation PASS; native economics unchanged.
 First live attempt installed f288, recovered420471, verified startup420493, but activating
 single-town trace caused NullPointerException in unrelated settlement's enabled(null),
 including calculation worker terminal callback; native host halted. NOT OOM:7.1Gpeak,
@@ -24,11 +27,18 @@ sourceIsolation PASS. b3 artifact copied task/artifacts/pale_mirror-b3f8b5714.ja
 installed via pack checksum-pinned helper. Full preflight and installed hash verified.
 Temporary loopback artifact servers exited. No foreign service changes.
 
-ONE fixed bounded live attempt now active from task/live-20261220-fixed-scope/observe.py,
-exec session34656. It uses existing Capture/NativeClient/baseline.Server, no new daemon.
+Second attempt task/live-20261220-fixed-scope reached real LOCAL_RENEWAL9653:
+root breadmaximum446/essential298, selected witness4bread, accepted421030/plan3621.
+FullpureQuery5inputs/6outputs saved; context serialization hit OptionalInt and packet
+correctly incomplete. Runtime stopped natively; clean receipt exists. Rawcollected
+offline after Python pathfix; do not promote partial packet or call it historical2.
+
+One final validation follows concrete codec repair (not extending a run to seek2):
+task/live-20261220-complete/observe.py.60s host admission session75990, deploy41964.
+Recovery again uses verified original420471 world+DB; genuine receipt/compat binding. It uses existing Capture/NativeClient/baseline.Server, no new daemon.
 Host60s admission13samples PASS; ready cap1200s/24000ticks, firstmatchingoutcome/size/
 hostmemory/PSI/failure stops early, then native stop in finally. No automatic extension.
-Vanilla time query only; no HOT/time change/resources/assignments. Observe controller.log
+Vanilla time query only; no HOT/time change/resources/assignments. Observe the complete-attempt controller.log
 and observation-result.json; preserve incomplete data on failure. If successful, offline
 replay actual packet before counterfactuals; do not claim historical3816 reproduction.
 
@@ -41,8 +51,8 @@ after-stop certified genuine restored pair before explicit compatible resume.
 Current PG pm-persistent-owner-combined-20261112/pm_economy_observation_20261216 retained.
 Foreign governance protocol/material-flow WIP and pack .f0v-baseline preserved. After
 one bounded outcome: stop, verify joint clean save, decode/replay/report, end task.
-Last material update: null-scope defect confirmed/fixed; fixed artifact installed,
-second attempt starting20Dec01:27Almaty. Earlier offline report 69418402e; approval29e2269e1.
+Last material update: real446→4 captured; OptionalInt context fault corrected;
+final same-bound validation preparing20Dec01:33Almaty. No automatic further runs. Earlier offline report 69418402e; approval29e2269e1.
 
 ## Latest completed — production demand audit, 2026-12-19
 
