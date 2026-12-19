@@ -1,63 +1,48 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
-## Active — Northwatch bounded live capture, recovery APPROVED
+## Active — Northwatch bounded capture after null-scope fix
 
-[Report](docs/analysis/northwatch-choice-20261219/README.md).
-Assignment `/home/rd/proj/pale-mirror-work/northwatch-choice-20261219.XtP7WG/assignment.md`
-read fully. Source **f288c7df7** clean, no economy/balance/JVM/limit changes/no push.
-Governance profile correction a1d18c3be. Foreign protocol/material-flow WIP preserved.
+[Report](docs/analysis/northwatch-choice-20261219/README.md), offline stage completed.
+Original task `/home/rd/proj/pale-mirror-work/northwatch-choice-20261219.XtP7WG/assignment.md`.
+User explicitly accepts total progress loss: "мир не имеет никакой ценности". No more
+rollback permission needed. Final serverOFF; no economy/JVM/balance/limit changes/no push.
 
-r43 independently verified against launch args and measurement contract. Helper now
-requires explicit profile. NW75bread/224wheatday, SG41/123; separate rounding.
-All12plans unchanged versus old decoder; corrected control JSON matches. Oldr35
-rates withdrawn, originals retained. Historical446→2witness→6wheat−2available=4quota
-is established; WHY2 remains unproved without original full query/search status.
-No new world capture or historical replay claimed.
+Source **b3f8b5714** clean, fixes ActivityTrace.Session.accepts(null) on top of f288.
+First live attempt installed f288, recovered420471, verified startup420493, but activating
+single-town trace caused NullPointerException in unrelated settlement's enabled(null),
+including calculation worker terminal callback; native host halted. NOT OOM:7.1Gpeak,
+host35GiBavailable/PSI0. No eligible choice/input captured. Original log/JFR/partial packet
+retained in task/live-20261220. No clean owner stop after diagnostic fault; archive420471
+unchanged. User-approved recovery repeated from BOTH archive components before fixed JAR.
 
-Added opt-in `capture start --choice` / bounded_choice on existing Labour Observatory:
-one natural LOCAL_RENEWAL, positive missing food/prior zero wheat request; stable
-calculation resultKey, full concrete pure Query/Basis/Problem + inner trials/status/
-limits/exact advance boundaries, proposal/current projection/actual owner outcome.
-No world graph export. Physical32MiB cap includes partials+manifest; closure/deadline
-cannot accept late outcome or cancel economic tail. Queue refusal releases claim.
-Complete requires actual selected witness link. Fifteen new negative/replay/lifecycle
-checks;45focusedFrontier PASS;NeoForge954declared/947executed/7skipped PASS;25Python PASS;
-style/architecture/isolation/build/JAR PASS. Separate-JVM synthetic replay5inputs/
-8comparisons allmatch; not real Northwatch. Broad fullFrontier interrupted after20
-failure lines;8reproduced using baseline19514 changed-class overlay, others unclassified.
-No unrelated fixes. Source index incremental f288/current/moderate,7partialnonJava;
-tools excluded and checked directly.
+Regression fails with old code, passes after shared accepts guard; record(null) and
+unselected town cannot affect selected recording, including async caller. FullNeoForge:
+955declared,7skipped,947passed,1failure in existing conflicting JFR transfer test
+(expected3,actual4; source report chooses physical JFR flush-first). This is recorded,
+not claimed green; no adjacent aggregation change. assemble/JAR/style/architecture/
+sourceIsolation PASS. b3 artifact copied task/artifacts/pale_mirror-b3f8b5714.jar and
+installed via pack checksum-pinned helper. Full preflight and installed hash verified.
+Temporary loopback artifact servers exited. No foreign service changes.
 
-Clean-source local artifact retained `.../northwatch-choice-20261219.XtP7WG/artifacts/
-pale_mirror-f288c7df7.jar`,64143764bytes,SHA256c77a94b7db860166584d14a98e8136f1baf1716f37b84c228ae267306d90657d,
-sourceTree10fbe29cde933d84dd03bd613cf8a3f9e04ee09f. NOT installed/published/liveverified.
-InstalledoldJAR unchanged SHA256d9d8328fadbc31c2df661f7dd8428dd2295b0d8c8144ea26965608f5de9de6ab.
+ONE fixed bounded live attempt now active from task/live-20261220-fixed-scope/observe.py,
+exec session34656. It uses existing Capture/NativeClient/baseline.Server, no new daemon.
+Host60s admission13samples PASS; ready cap1200s/24000ticks, firstmatchingoutcome/size/
+hostmemory/PSI/failure stops early, then native stop in finally. No automatic extension.
+Vanilla time query only; no HOT/time change/resources/assignments. Observe controller.log
+and observation-result.json; preserve incomplete data on failure. If successful, offline
+replay actual packet before counterfactuals; do not claim historical3816 reproduction.
 
-OOM parent user@1000.service pressure56.02%>50for>20s with reclaim, oomd killed
-servercgroup current12.2G/swap peak1.1G; NOT JavaheapOOM proof. Heap/native/cache/
-neighbour contribution unknown. Rawjournals preserved. No cleanstop; level.dat854885,
-DBlastcommit2026-12-18T23:34:54.691791Z. Normal before-start WOULD AUTO-RESTORE420471,
-losing≥434414ticks. User now explicitly accepts losing all world progress ("мир не имеет никакой ценности").
-Rollback420471, diagnostic installation and ONE bounded capture authorized. Restoring
-through native baseline tool, then certify the genuinely restored owner-stop and
-compatible resume; no fabricated marker or extra old-build JVM. Final serverOFF.
-Selected420471 archive world+DBhashes verified using native read_image, unchanged.
-Unclean crash preservation world.tar.gz+DBdump (~350MB) + settings/args/logs/manifest/
-SHA256SUMS under task; explicitly NOT certified clean pair.
+Earlier verifiedr43 correction a1d18c3be: NW75bread/224wheatday,SG41/123,all12plans unchanged.
+Historical446→2witness→6wheat−2available=4sourcequota established, WHY2 not yet known.
+Originalunclean854885 world+DBdump/settings/journals retained under task/unclean-preservation;
+certified420471 archive world+DB hashes verified and unchanged. No fake stop marker;
+after-stop certified genuine restored pair before explicit compatible resume.
 
-Actual final: Minecraft inactive/dead/MainPID0/unitnot-found,25565/25575closed.
-PG `pm-persistent-owner-combined-20261112/pm_economy_observation_20261216` running,
-not recovery,365295283bytes; own read-only SQL exited. Host~36GiBavailable,swap8/8GiB,
-fullPSIavg10=0/avg60=.25. All own Gradle/Java/psql/collectors exited; no experiment.
-Future one-run boundary chosen in report: firstmatchingoutcome OR24000ticks/1200s
-fromREADY, no extension, then cleanstop; host safety admission/abort thresholds there.
-Live stage resumed under task/live-20261220: host60s admission and verified restoration,
-then install f288 through pack helper and one first-outcome/24000tick/1200s capture.
-Do not fix
-planner or start another economic programme without its actual evidence.
-User approval received after offline report. Own host sampler session32399 and
-restore session15707 active at this update. No Minecraft started yet. Last update: recovery
-sequence and preflight PASS reported; finish with native cleanstop, archive/replay/report.
+Current PG pm-persistent-owner-combined-20261112/pm_economy_observation_20261216 retained.
+Foreign governance protocol/material-flow WIP and pack .f0v-baseline preserved. After
+one bounded outcome: stop, verify joint clean save, decode/replay/report, end task.
+Last material update: null-scope defect confirmed/fixed; fixed artifact installed,
+second attempt starting20Dec01:27Almaty. Earlier offline report 69418402e; approval29e2269e1.
 
 ## Latest completed — production demand audit, 2026-12-19
 
