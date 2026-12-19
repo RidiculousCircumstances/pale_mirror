@@ -1,0 +1,13 @@
+case,raw,finished,heat,workshopMaximum,sourceWorkerTicks,toolWear,horizon,workBudget,sourceBatches,finishedBatches,status,workUsed
+blocked_final,grain,food,0,4,20,100,100,12000,0,0,CHECKED_OPTIONS,288
+heat_only,grain,food,100,4,20,100,100,12000,12,4,REQUEST_SATISFIED,988
+oven_only,grain,food,100,1,20,100,100,12000,3,1,CHECKED_OPTIONS,384
+labour_only,grain,food,100,4,0,100,100,12000,0,0,CHECKED_OPTIONS,84
+wear_only,grain,food,100,4,20,2,100,12000,0,0,CHECKED_OPTIONS,180
+horizon_only,grain,food,100,4,20,100,1,12000,0,0,CHECKED_OPTIONS,12
+budget_only,grain,food,100,4,20,100,100,1,0,0,WORK_LIMIT,1
+budget_only,grain,food,100,4,20,100,100,50,3,1,WORK_LIMIT,50
+budget_only,grain,food,100,4,20,100,100,200,9,3,WORK_LIMIT,200
+explicit_intermediate_root,grain,food,0,4,20,100,100,12000,6,0,CHECKED_OPTIONS,676
+other_chain_blocked,ore,part,0,4,20,100,100,12000,0,0,CHECKED_OPTIONS,288
+other_chain_raw_root,ore,part,0,4,20,100,100,12000,6,0,CHECKED_OPTIONS,676

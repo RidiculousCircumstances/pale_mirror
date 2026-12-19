@@ -1,0 +1,6 @@
+home,plan,journalSequence,capturedTick,admissionTickEstimate,query,breadTarget,witnessBread,continuingBread,remainingBread,wheatInitial,wheatConsumedInWitness,wheatRequest,wheatSourceCapacity,sourceWorkers,sourceWorkerTicks,sourceID
+settlement:1,3815,9316,482982,483303.345,e6a04714-cc9a-4d2b-92a9-efc1af47a69c,446,2,0,1,8,6,0,,,,
+settlement:1,3816,9319,483391,483431.423,63aa85dd-50a9-4816-9e42-490a39835a98,446,2,0,2,2,6,4,1101,21,1008000,source-work:42ff2215-08db-3bc9-9025-e418150a3fd8
+settlement:1,3817,9322,483391,483466.44,63aa85dd-50a9-4816-9e42-490a39835a98,446,2,0,2,2,6,4,1101,21,1008000,source-work:42ff2215-08db-3bc9-9025-e418150a3fd8
+settlement:1,3837,9376,485049,485088.427,2a42cda8-484c-4626-a821-8a0ff58d2677,446,2,0,1,9,6,0,,,,
+settlement:9,5823,13776,485689,485709.339,02aba0e7-c4cf-460a-80ff-5bd380f517d1,233,62,8,50,128,162,34,616,6,288000,source-work:f145f295-eb34-3fdc-8f5d-c3769dc66b40

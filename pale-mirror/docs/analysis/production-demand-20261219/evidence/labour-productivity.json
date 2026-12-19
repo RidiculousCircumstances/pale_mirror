@@ -1,0 +1,59 @@
+[
+  {
+    "settlement": "settlement:1",
+    "confirmed_output": {
+      "minecraft:cobblestone": 6,
+      "minecraft:coal": 3,
+      "minecraft:oak_log": 1,
+      "minecraft:wheat": 11
+    },
+    "confirmed_results": {
+      "EXTRACTION": 10,
+      "HARVESTED": 11
+    },
+    "effect_correlated_output": {
+      "minecraft:wheat": 11
+    },
+    "receipt_time_only_output": {
+      "minecraft:cobblestone": 6,
+      "minecraft:coal": 3,
+      "minecraft:oak_log": 1
+    },
+    "confirmed_consequences": {},
+    "confirmed_operations": {
+      "HARVESTED": 11,
+      "PLANTED": 11
+    },
+    "correlated_requests": []
+  },
+  {
+    "settlement": "settlement:9",
+    "confirmed_output": {
+      "minecraft:oak_log": 4,
+      "minecraft:cobblestone": 2,
+      "minecraft:coal": 4,
+      "minecraft:wheat": 62,
+      "minecraft:spruce_log": 12
+    },
+    "confirmed_results": {
+      "EXTRACTION": 29,
+      "HARVESTED": 55
+    },
+    "effect_correlated_output": {
+      "minecraft:wheat": 55
+    },
+    "receipt_time_only_output": {
+      "minecraft:oak_log": 4,
+      "minecraft:cobblestone": 2,
+      "minecraft:coal": 4,
+      "minecraft:spruce_log": 12,
+      "minecraft:wheat": 7
+    },
+    "confirmed_consequences": {},
+    "confirmed_operations": {
+      "HARVESTED": 55,
+      "PLANTED": 48
+    },
+    "correlated_requests": []
+  }
+]

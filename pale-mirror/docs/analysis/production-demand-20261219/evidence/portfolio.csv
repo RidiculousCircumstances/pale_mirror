@@ -1,0 +1,4 @@
+case,sourceBatches,finishedBatches,assessment
+blocked,0,0,CHECKED_OPTIONS
+heat,12,4,CHECKED_OPTIONS
+explicit_raw_root,6,0,CHECKED_OPTIONS

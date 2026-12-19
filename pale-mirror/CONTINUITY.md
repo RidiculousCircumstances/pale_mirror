@@ -1,52 +1,74 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
-## Latest completed — Labour Observatory v1, 2026-12-19
+## Latest completed — production demand audit, 2026-12-19
 
-Assignment fully executed offline:
-`/home/rd/proj/pale-mirror-work/labour-observatory-20261219.IuiKc3/assignment.md`.
-[Report](docs/analysis/labour-observatory-20261219/README.md), compact evidence and
-[skill](.agents/skills/pm-economy-investigation/SKILL.md). Stop here; no next economy
-programme, OOM investigation or small-quota diagnosis started.
+[Report](docs/analysis/production-demand-20261219/README.md), evidence tables and
+fixed offline examples. Assignment and raw diagnostics:
+`/home/rd/proj/pale-mirror-work/production-demand-20261219.lXfk5S/`.
+No game-code/planner/balance/runtime/world/DB/config/service edits, installation,
+Minecraft startup or push. Original evidence and foreign WIP retained. Stop here;
+no fix or further live investigation authorized by this audit.
 
-Source **19514e5a6c709530c099e06a023db022ab761494**, clean implementation, based on6a0;
-tree59584633f0bd2976d9857e23736ef40a41942985. One completed source commit. Governance
-skill/AGENTS/toolchain/report/ledger committed separately; no push. Foreign protocol
-and material-flow WIP plus historical untracked diagnostics preserved. Pack tracked
-clean6e03932e, foreign `.f0v-baseline/` retained.
+Source19514e5a6 remains clean; model/planning code identical to observed6a0.
+Labour Observatory offline views verified NW444000/no-grant394026.38(88.74%)/11paired
+wheat and SG240000/55paired+7unpaired receipts. Admitted source integration:
+NW7892.13/12000ticks without wheat request; SG4927.00. Field grants in window:
+NW13new/6workers/5paired harvesters; SG7new/6workers/6harvesters (carry-in separate).
 
-Supported CLI `tools/labour-observatory/labour.py`: bounded capture/start/status/stop,
-autoexport collection, offline import/reports/summary/settlement/resident/compare/
-blockers/productivity/planning, JSON/CSV. Existing ActivityTrace/JFR/RCON reused;
-new multi-home bounded mode, token-checked stop and100tick roster/phase/eligibility/
-retained-plan/delivery observations only when requested. Streaming native evidence
-export avoids generic causal graph histories. No economy/owner decisions, permanent
-PG polling, HOT loading or always-on service introduced. Input/output cardinalities,
-file size, duration and detailed roster bounded. Unknown signals remain unknown;
-refusal points are not idle durations; planning clocks never become person-time.
+3815→3816→3817: admitted quota0→4→4, targetbread446 unchanged. Material wheat inputs6;
+captured available8→2→2; therefore source0→4→4. 3816/3817 same sourceID/capture483391/
+materialquery63aa85dd, not8grain. LOCAL_RENEWAL667714 first accepted483440, COMPLETE483719,
+field admission483640/firstharvest484196. Source quote1101estimated units/4daywindow,
+21workers/1008000future person-ticks, not a proven execution maximum. Selected
+programme2bread; second waits forecastcoal+60987, but3of4grain explicitly prepared
+before that coal. Thus no blanket prohibition on preparation while fuel is missing.
+3837capture485049: witness wheat9 covers6, source0. Distinguish initial request,
+remaining quota, pending output and retained active jobs.
 
-Independent raw replay original `[480000,492000)` via production codecs:
-NW37×12000=444000; no grant394026.376875 /88.7447%;11paired wheat.
-SG20×12000=240000;55paired wheat. SG additionally7different stock receipts lack
-matching CellApplied in retained field stream; tool separately reports62stock
-accrual vs55effect-correlated and7receipt-time-only, without claiming7extra field
-completions. Missing-pair cause unknown/outside task. Old eligibility/new lifecycle/
-full planner coverage absent; controlled23-event fixture supplies offline checks.
-No prepared outcome tables read. Original evidence unchanged;7input SHA256s retained.
+Southgate5823capture485689: target233; initial wheat29global+99local=128;
+new recipes consume162→source34. Witness54new bread+8continuing completion;
+remaining canonical chain50, not62new orders. Physical total-owned nearby samples
+are different clocks/availability: NW5vswitness2, SG166vs128. Exact custody/claims/
+credits input at capture is not fully retained. Core rate on saved profiles at483391:
+ceilwheat/day112NW/62SG, horizonbread150/82 over96000ticks; not full historical
+nutrition/reserve target reconstruction, not the rough37×6=222 assumption.
 
-Raw task area above: historical-replay-v2, replay-report, original-input hashes,
-logs (including fixed early diagnostic failures). Report cost:0.08s wall/33260KiB
-RSS on retained2.2MiB archive; not a live server overhead claim. Offline22checks PASS,
-realJFR/newbudget4tests PASS; final clean NeoForge build/JAR verification/style/
-architecture/isolation PASS,938declared/931executed/7skipped/0failures. General
-guardrails only fails20existing >1000line Java files, all unchanged from6a0; remaining
-executed gates PASS. Skill quick_validate/diff hygiene PASS. JAR64,108,891bytes,
-SHA256066912cda943e4bc147f354c0943cf01ce5d0a6af60f299024b679fb3a991140;
-embedded sourceTree59584633 verified. **Built locally, NOT published/installed.**
+Cause boundary: local consumer roots bread/bandage/arrows contain no independent
+wheat stock goal. Grain requests derive from selected final programme, so first
+visible lost volume is target446→witness2bread before source/staffing. Why only2
+was selected remains unproved: full PortfolioProblem/Basis/servicevalues/credits
+and inner searchstatus/workUnits not retained. MaterialProgramme.query is only
+an ID, not a full saved query (early lead corrected). Queue176.35s belongs to
+PORTFOLIO585046;12local plans admitted while it was pending. It is not a hard
+prerequisite of LOCAL_RENEWAL and not the whole idle-time explanation.
 
-Codebase Memory refreshed19514/current/moderate,7partial nonJava files; tools is
-excluded by design. Serena Java navigation available; Python direct tests.
-Last substantive update: final clean artifact/tests complete, report-only commit.
-No own collectors/captures/game processes; final build/import/index tools exited.
+Fixed examples on actual BPS/Portfolio code: blockedfinal0raw/0finished;
+heat100→12/4; stationcap1→3/1; no worker/finitewear2/shortdeadline→0/0;
+workbudget50→3/1WORK_LIMIT,200→9/3WORK_LIMIT; explicitrawroot6withoutfuel→6/0.
+Same mechanism ore/part. Real portfolio entry confirms0/0,12/4,6/0. Five selected
+material bills, duplicate lineage, quota denominators and offline views validated;
+12original binary plans decoded with full source/tool/labour fields restored from
+old JSON filtering. No full replay of historical choice claimed.
+
+One recommendation: after separate operational authorization, capture ONE analogous
+LOCAL_RENEWAL complete finite input+outcome/status+admission revisions, before
+choosing an algorithm or intermediate-stock policy fix. Fields/trigger/stop in report.
+Do not perform that capture now. Own diagnostics/JVMs/Gradle exited; no collectors.
+Codebase Memory19514current/moderate/7partialnonJava; Python/task diagnostics read
+directly. Last substantive update: causal limits and matrix complete; report-only
+commit. Foreign protocol/material-flow WIP and historical files preserved.
+
+## Prior completed — Labour Observatory v1
+
+[Report](docs/analysis/labour-observatory-20261219/README.md),
+[skill](.agents/skills/pm-economy-investigation/SKILL.md), source19514e5a6,
+governanceee1e0c68c.22offlinechecks/4newJFRtests/fullNeoForge938declared,
+931executed/7skipped PASS; cleanbuild/JAR/style/architecture/isolation PASS.
+Generalguardrails only20pre-existing >1000line files, unchangedfrom6a0.
+Built JAR64,108,891bytes SHA256066912cda943e4bc147f354c0943cf01ce5d0a6af60f299024b679fb3a991140,
+sourceTree59584633. Built locally, NOT installed. No live-overhead claim.
+CLI `tools/labour-observatory/labour.py`, bounded capture/stream export/offline reports.
+Previousraw `/home/rd/proj/pale-mirror-work/labour-observatory-20261219.IuiKc3/` retained.
 
 ## Actual runtime — STOPPED after oomd; live acceptance DEFERRED
 

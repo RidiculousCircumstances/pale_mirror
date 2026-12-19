@@ -1,0 +1,38 @@
+{
+  "calculation-result:2889255/1797615793570/585046": {
+    "scope": "PORTFOLIO",
+    "captured": 478460,
+    "phases": [
+      "QUEUED",
+      "RUNNING",
+      "RESULT_READY"
+    ],
+    "first": 479557,
+    "last": 482157,
+    "service": {
+      "slices": 59,
+      "yields": 58,
+      "queuedNanos": 176353552346,
+      "runningNanos": 8014127086,
+      "completedSliceCpuNanos": 7766382320,
+      "readyUnobservedNanos": 481589579
+    }
+  },
+  "calculation-result:2889255/1797615793570/667714": {
+    "scope": "LOCAL_RENEWAL",
+    "captured": 483391,
+    "phases": [
+      "QUEUED"
+    ],
+    "first": 483457,
+    "last": 483657,
+    "service": {
+      "slices": 13,
+      "yields": 13,
+      "queuedNanos": 11613150460,
+      "runningNanos": 1682877570,
+      "completedSliceCpuNanos": 1681359601,
+      "readyUnobservedNanos": 0
+    }
+  }
+}

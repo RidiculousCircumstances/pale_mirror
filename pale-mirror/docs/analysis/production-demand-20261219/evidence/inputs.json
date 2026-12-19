@@ -1,0 +1,22 @@
+[
+  {
+    "path": "/home/rd/proj/pale-mirror-work/labour-observation-20261218.v0PQvA/healthy-window/settlement-economy-delta.tsv",
+    "bytes": 116626244,
+    "sha256": "842feab91e67715631e3d76569d633896114503c9d8b85346ccd8f7902460d8c"
+  },
+  {
+    "path": "/home/rd/proj/pale-mirror-work/labour-observation-20261218.v0PQvA/healthy-window/settlement-economy-evidence.jsonl",
+    "bytes": 69420004,
+    "sha256": "775c732529cbde48901887b96e5bdf5462d7b42d72800598c93e5e945bcc8f20"
+  },
+  {
+    "path": "/home/rd/proj/pale-mirror-work/labour-observation-20261218.v0PQvA/healthy-window/samples.jsonl",
+    "bytes": 49058313,
+    "sha256": "3e5e76ed20609367297237699c8559d2d2d47d791b4ebd94c5c3d6f543c0fefc"
+  },
+  {
+    "path": "/home/rd/proj/pale-mirror-work/labour-observation-20261218.v0PQvA/healthy-window/trace/activity-b5ad72ec-4299-441c-98ff-ad05b35bd3d8.jfr.events.jsonl",
+    "bytes": 19912294,
+    "sha256": "587b1fde0656aa4864ba2bc5f7273295f665faf46e416d1862daba7991a8b1f9"
+  }
+]

@@ -1,0 +1,39 @@
+[
+  {
+    "settlement": "settlement:1",
+    "residents": 37,
+    "calendar_ticks": 444000,
+    "scheduled_ticks": 444000,
+    "domains": {
+      "NO_CURRENT_GRANT": 394026.37687462516,
+      "COURIER": 20497.073518811085,
+      "HANDOFF": 34.82674453384243,
+      "MEAL": 865.7083518576692,
+      "FIELD_HARVEST": 13856.736986687407,
+      "FORESTRY": 1958.0031571479049,
+      "PRODUCTION": 2079.081999094924,
+      "EXTRACTION": 10682.192367242009
+    },
+    "economic_ticks": 49073.08802898333,
+    "average_economic_concurrency": 4.089424002415277
+  },
+  {
+    "settlement": "settlement:9",
+    "residents": 20,
+    "calendar_ticks": 240000,
+    "scheduled_ticks": 240000,
+    "domains": {
+      "NO_CURRENT_GRANT": 44460.71379865997,
+      "LEISURE": 5860.751960092224,
+      "HANDOFF": 36129.03665928042,
+      "COURIER": 61267.22528604441,
+      "MEAL": 8907.328202934877,
+      "PRODUCTION": 13788.783450505696,
+      "FIELD_HARVEST": 40849.98078823864,
+      "FORESTRY": 18602.329113827785,
+      "EXTRACTION": 10133.850740415975
+    },
+    "economic_ticks": 144642.1693790325,
+    "average_economic_concurrency": 12.053514114919375
+  }
+]

@@ -1,0 +1,12 @@
+{
+  "settlement:1": {
+    "newFieldGrants": 13,
+    "grantedWorkers": 6,
+    "pairedHarvesters": 5
+  },
+  "settlement:9": {
+    "newFieldGrants": 7,
+    "grantedWorkers": 6,
+    "pairedHarvesters": 6
+  }
+}

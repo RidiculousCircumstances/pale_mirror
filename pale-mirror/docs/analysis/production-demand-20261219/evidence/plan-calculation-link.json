@@ -1,0 +1,74 @@
+[
+  {
+    "at": "2026-12-18T18:24:03.173487888Z",
+    "capture": "20632832-4033-4cb8-b228-999c364e66e0",
+    "world": "frontier:graybox",
+    "incarnation": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+    "settlement": "settlement:1",
+    "actor": "",
+    "execution": "",
+    "activity": "",
+    "component": "production-checkpoint",
+    "kind": "DECISION",
+    "phase": "ACCEPTED",
+    "reason": "OWNER_RECEIPT",
+    "reference": "60",
+    "mode": "OWNER_ADMITTED",
+    "sequence": 5159,
+    "tick": 483440,
+    "revision": 3816,
+    "generation": -1,
+    "facts": {
+      "chargedOrders": 0,
+      "checkpoint": "LOCAL_RENEWAL",
+      "continuation": false,
+      "pending": [
+        "DOMESTIC_EVENT_REFINEMENT",
+        "PORTFOLIO_OUTLOOK",
+        "EXECUTION_REPROJECTED"
+      ],
+      "remaining": {
+        "mining-capacity:settlement:1/pale_mirror:coal_extraction": 1,
+        "pale_mirror:bread": 2,
+        "field-capacity:settlement:1:1": 4
+      },
+      "resultKey": "calculation-result:2889255/1797615793570/667714"
+    }
+  },
+  {
+    "at": "2026-12-18T18:24:05.028327683Z",
+    "capture": "20632832-4033-4cb8-b228-999c364e66e0",
+    "world": "frontier:graybox",
+    "incarnation": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+    "settlement": "settlement:1",
+    "actor": "",
+    "execution": "",
+    "activity": "",
+    "component": "production-checkpoint",
+    "kind": "DECISION",
+    "phase": "ACCEPTED",
+    "reason": "OWNER_RECEIPT",
+    "reference": "60",
+    "mode": "OWNER_ADMITTED",
+    "sequence": 5240,
+    "tick": 483477,
+    "revision": 3817,
+    "generation": -1,
+    "facts": {
+      "chargedOrders": 0,
+      "checkpoint": "LOCAL_RENEWAL",
+      "continuation": true,
+      "pending": [
+        "DOMESTIC_EVENT_REFINEMENT",
+        "PORTFOLIO_OUTLOOK",
+        "EXECUTION_REPROJECTED"
+      ],
+      "remaining": {
+        "mining-capacity:settlement:1/pale_mirror:coal_extraction": 1,
+        "pale_mirror:bread": 2,
+        "field-capacity:settlement:1:1": 4
+      },
+      "resultKey": "calculation-result:2889255/1797615793570/667714"
+    }
+  }
+]
