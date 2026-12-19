@@ -1,0 +1,8 @@
+1 true {fast=1, finish=1}
+2 false {fast=2}
+3 false {fast=1, slow=2}
+4 true {finish=4, slow=4}
+direct REQUEST_SATISFIED [PlannedProcess[process=finish, product=food, batches=4, inputs={a=4, y=4}, fuels={}], PlannedProcess[process=slow, product=a, batches=4, inputs={}, fuels={}]] witness=true
+Portfolio producers=2 {food=2} CHECKED_OPTIONS
+Portfolio producers=1 {food=4} CHECKED_OPTIONS
+{food=2} CHECKED_OPTIONS 824

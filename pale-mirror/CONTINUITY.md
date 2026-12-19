@@ -148,3 +148,7 @@ then1–4 remains a separate unresolved economic question, not fixed by observab
 [planner refinement](docs/analysis/planner-refinement-20261217/README.md).
 Both retained archives355413(actualbcc/c2d386) and420471(actualc386,new6a0metadata)
 preserved without restoration; all source histories/evidence/foreign WIP retained.
+
+## Independent offline production search audit, 2026-12-20
+
+[Report and probes](docs/analysis/static-production-search-20261220/README.md). Inner batch feasibility nonmonotone, 2 selected vs 4 verified at 824/12000 steps. Separate greedy and supply scan counterexamples. No attribution to 3816, no gameplay edits or runtime actions by this audit. Active capture assignment unchanged.
