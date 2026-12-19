@@ -180,6 +180,18 @@ class ProductionChoiceJsonTest {
         capture.outcome("one", Map.of("accepted", true));
         assertEquals(true, capture.finish("FIRST_OWNER_OUTCOME").get("complete"));
     }
+    @Test void nativeObjectContextSupportsRawGenericOptionals(@TempDir Path dir) throws Exception {
+        var capture = new ProductionChoiceCapture(dir, 4*1024*1024);
+        // Same declared Map<String,Object> boundary as choiceContext; nested query contains real typed optionals.
+        capture.claim(Map.of("priorPlan", Optional.of(input()), "absent", Optional.empty(), "primitive", OptionalInt.of(17)));
+        capture.bind("one"); var result = run(capture);
+        capture.proposal("one", Map.of("materialQuery", ProductionPlanningEvidence.selectedWitnessQueries(result).iterator().next(),
+                "current", Map.of("priorPlan", Optional.of(input()))));
+        capture.outcome("one", Map.of("accepted", true));
+        assertEquals(true, capture.finish("FIRST_OWNER_OUTCOME").get("complete"));
+        assertTrue(Files.readString(dir.resolve("context.json")).contains("incumbentFeasible"));
+        assertEquals(true, ProductionChoiceReplay.replay(dir).get("matched"));
+    }
     @Test void aBrokenContextCannotEraseTheIndependentOwnerReceipt(@TempDir Path dir) throws Exception {
         var capture = new ProductionChoiceCapture(dir, 4*1024*1024);
         capture.claim(Map.of("unsupported", java.time.Instant.EPOCH)); capture.bind("one");

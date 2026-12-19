@@ -55,7 +55,9 @@ public final class ProductionChoiceJson {
     private static final class Optionals implements TypeAdapterFactory {
         @Override public <T> TypeAdapter<T> create(Gson gson, TypeToken<T> type) {
             if (type.getRawType() != Optional.class) return null;
-            var argument = ((ParameterizedType)type.getType()).getActualTypeArguments()[0];
+            // Native context is Map<String,Object>: its Optional values have a raw runtime type.
+            var argument = type.getType() instanceof ParameterizedType parameterized
+                    ? parameterized.getActualTypeArguments()[0] : Object.class;
             @SuppressWarnings("unchecked") var delegate = (TypeAdapter<Object>)gson.getAdapter(TypeToken.get(argument));
             var adapter = new TypeAdapter<Optional<?>>() {
                 @Override public void write(JsonWriter out, Optional<?> value) throws IOException {
