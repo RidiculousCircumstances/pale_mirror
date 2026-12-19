@@ -50,8 +50,11 @@ Independent native navigation and Pekko persistence dependencies remain intact.
 ## Local refinement after migration
 
 A missing material is a conflict hint, not a diagnosis or a proven capacity bound.
-At most four recent hypothetical consumer roots can be reconsidered, including
-previously accepted hypothetical roots. One direct producer substitution replays
+A failed enclosing recipe retains bounded ID-only hints about its successful nested
+producers; their discarded events do not become supplies. One local substitution can
+reconsider the current root even when there is no previous consumer history. Material,
+worker and station conflicts can also reconsider at most four recent hypothetical
+consumer roots, including previously accepted hypothetical roots. A substitution replays
 its entire suffix with unchanged quantities, deadlines, permissions and exact
 carry identities. No branching search over combinations of rejected repairs is retained. Four repair attempts share the original 12,000-work budget. Retained
 process minima and the physical basis remain outside this reversible window.
@@ -68,3 +71,38 @@ No-witness and work-limit causes are distinct. A usable witness may coexist with
 exhaustion of later improvement work. Prefix/remainder reconstruction retains both
 the checked programme and the exhaustion metadata. A bounded exhausted trade
 comparison is not a proved absence of benefit and need not delay supported work.
+
+## Finite quantity probes and retained search
+
+Scheduling a batch through greedy alternatives is not a monotone feasibility oracle.
+A failed small or middle inquiry cannot eliminate every larger batch. Both consumer
+quantities and nested producer/fuel quantities use finite independent samples, including
+useful small prefixes, a full quantity, interior samples and operation-group boundaries.
+The probe list is capped; it is not a linear traversal of an arbitrary quantity range.
+A declared-output upper bound may restrict consumer probes: captured shared stock and
+dated lots plus all producers' nominal remaining output, using original physical usage,
+not current speculative usage. Competing inputs, permissions and repair opportunities
+may make this bound loose. Failure of a scheduling attempt is never such a bound.
+
+Batch search retains its variant, root and probe cursors, checked schedule and common
+12,000-work budget between visits. One batch advance makes at most one root inquiry;
+a portfolio portion batches at most eight non-improving/control steps, stopping for a
+useful improvement or the early/residual phase boundary. Early and residual searches
+keep their original separate budgets. Neither a pause nor resumption resets that budget.
+Only checked, useful consumer progress is handed off early; an untested zero-progress
+initial state must not hide available new work behind preserved commitments.
+
+An unfinished Calculation has complete=false and an optional immutable checkpoint.
+Terminal WORK_LIMIT includes numeric exhaustion, truncated quantity sampling and the
+finite repair limit, even when no witness has yet been found. NO_WITNESS means no
+checked executable programme was found without that truncation; it is not a theorem
+about every possible technology or about the whole world's physical capacity.
+The owner still checks generation, current sources and current execution admissibility.
+Refinement retains already charged orders and authorizes only remaining/new work;
+retiring an invocation cancels its search/publications without blocking the owner.
+
+Supply lookup uses immutable item buckets with stable witness source indices. Copies
+share the buckets; adding supply replaces its item bucket. Locality, fuel classification,
+release dates, exact carry and remaining quantities still govern each draw. Inventory
+construction and speculative copy traffic are charged too (bulk-copy work in blocks of
+64 entries); reduced foreign-item scanning is not obtained by suppressing those costs.

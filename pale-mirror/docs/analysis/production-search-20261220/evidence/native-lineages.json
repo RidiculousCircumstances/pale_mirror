@@ -1,0 +1,276 @@
+[
+  {
+    "phase": "live",
+    "ref": "93c545f0dcf7dcc2620cd7aa2c0d4601d48a649a",
+    "orders": [],
+    "starts": [],
+    "breadResults": [
+      {
+        "confirmed": true,
+        "execution": "",
+        "id": "b2647b79-0420-48bb-8a0a-651efd24b3b5:2824",
+        "intent_key": "owner-intent:PRODUCTION_STATION/station:structure-1-workshop-bakery/lot:station-station-structure-1-workshop-bakery-15677/15677",
+        "item": "minecraft:bread",
+        "kind": "result",
+        "lot": "lot:station-station-structure-1-workshop-bakery-15677",
+        "outcome": "STATION_RECIPE",
+        "quantity": 1,
+        "resident": "",
+        "result_key": "owner-result:RESOURCE_CUSTODY/settlement:1/PRODUCTION_STATION/station:structure-1-workshop-bakery/RESOURCE_STATION_USE/15723",
+        "sequence": 2824,
+        "settlement": "settlement:1",
+        "tick": 422768,
+        "time_basis": "PRODUCTION_OPERATION_TICK"
+      }
+    ]
+  },
+  {
+    "phase": "live-final",
+    "ref": "d7ba7959796bd3270f2f541295ee9d3f4522ae14",
+    "orders": [
+      {
+        "at": "2026-12-19T22:17:05.573463971Z",
+        "capture": "66529735-04d6-4732-b089-1f0cf1f60fc2",
+        "world": "frontier:graybox",
+        "incarnation": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+        "settlement": "settlement:1",
+        "actor": "",
+        "execution": "",
+        "activity": "",
+        "component": "station-order",
+        "kind": "EVENT",
+        "phase": "ADMITTED",
+        "reason": "OWNER_COMMITTED",
+        "reference": "owner-intent:PRODUCTION_STATION/station:structure-1-workshop-bakery/lot:station-station-structure-1-workshop-bakery-15726/15726",
+        "mode": "CANONICAL",
+        "sequence": 16281,
+        "tick": -1,
+        "revision": 15726,
+        "generation": -1,
+        "facts": {
+          "batches": 1,
+          "intentKey": "owner-intent:PRODUCTION_STATION/station:structure-1-workshop-bakery/lot:station-station-structure-1-workshop-bakery-15726/15726",
+          "materials": {
+            "minecraft:wheat": 3
+          },
+          "observedPlanSequence": 3741,
+          "observedPlanStep": "lot:station-station-structure-1-workshop-bakery-15726",
+          "orderSequence": 15726,
+          "output": "lot:station-station-structure-1-workshop-bakery-15726",
+          "recipe": "pale_mirror:bread",
+          "station": "station:structure-1-workshop-bakery",
+          "stockAdmitsOrder": true,
+          "stockRevision": 16370
+        }
+      },
+      {
+        "at": "2026-12-19T22:18:23.068584975Z",
+        "capture": "66529735-04d6-4732-b089-1f0cf1f60fc2",
+        "world": "frontier:graybox",
+        "incarnation": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+        "settlement": "settlement:1",
+        "actor": "",
+        "execution": "",
+        "activity": "",
+        "component": "station-order",
+        "kind": "EVENT",
+        "phase": "ADMITTED",
+        "reason": "OWNER_COMMITTED",
+        "reference": "owner-intent:PRODUCTION_STATION/station:structure-1-workshop-bakery/lot:station-station-structure-1-workshop-bakery-15788/15788",
+        "mode": "CANONICAL",
+        "sequence": 26107,
+        "tick": -1,
+        "revision": 15788,
+        "generation": -1,
+        "facts": {
+          "batches": 1,
+          "intentKey": "owner-intent:PRODUCTION_STATION/station:structure-1-workshop-bakery/lot:station-station-structure-1-workshop-bakery-15788/15788",
+          "materials": {
+            "minecraft:wheat": 3
+          },
+          "observedPlanSequence": 3794,
+          "observedPlanStep": "lot:station-station-structure-1-workshop-bakery-15788",
+          "orderSequence": 15788,
+          "output": "lot:station-station-structure-1-workshop-bakery-15788",
+          "recipe": "pale_mirror:bread",
+          "station": "station:structure-1-workshop-bakery",
+          "stockAdmitsOrder": true,
+          "stockRevision": 16556
+        }
+      }
+    ],
+    "starts": [
+      {
+        "at": "2026-12-19T22:18:09.823835453Z",
+        "capture": "66529735-04d6-4732-b089-1f0cf1f60fc2",
+        "world": "frontier:graybox",
+        "incarnation": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+        "settlement": "settlement:1",
+        "actor": "resident:1-27",
+        "execution": "work:production-resident-1-27-93",
+        "activity": "PRODUCTION",
+        "component": "station-operation",
+        "kind": "EVENT",
+        "phase": "STARTED",
+        "reason": "OWNER_COMMITTED",
+        "reference": "production:station-station-structure-1-workshop-bakery-15726",
+        "mode": "CANONICAL",
+        "sequence": 23778,
+        "tick": 433865,
+        "revision": 15727,
+        "generation": 89,
+        "facts": {
+          "inputQuantity": 3,
+          "intentKey": "owner-intent:PRODUCTION_STATION/station:structure-1-workshop-bakery/lot:station-station-structure-1-workshop-bakery-15726/15726",
+          "operation": "production:station-station-structure-1-workshop-bakery-15726",
+          "orderSequence": 15726,
+          "output": "lot:station-station-structure-1-workshop-bakery-15726",
+          "outputQuantity": 1,
+          "recipe": "pale_mirror:bread",
+          "station": "station:structure-1-workshop-bakery"
+        }
+      },
+      {
+        "at": "2026-12-19T22:18:25.921856804Z",
+        "capture": "66529735-04d6-4732-b089-1f0cf1f60fc2",
+        "world": "frontier:graybox",
+        "incarnation": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+        "settlement": "settlement:1",
+        "actor": "resident:1-27",
+        "execution": "work:production-resident-1-27-95",
+        "activity": "PRODUCTION",
+        "component": "station-operation",
+        "kind": "EVENT",
+        "phase": "STARTED",
+        "reason": "OWNER_COMMITTED",
+        "reference": "production:station-station-structure-1-workshop-bakery-15788",
+        "mode": "CANONICAL",
+        "sequence": 26752,
+        "tick": 434187,
+        "revision": 15789,
+        "generation": 90,
+        "facts": {
+          "inputQuantity": 3,
+          "intentKey": "owner-intent:PRODUCTION_STATION/station:structure-1-workshop-bakery/lot:station-station-structure-1-workshop-bakery-15788/15788",
+          "operation": "production:station-station-structure-1-workshop-bakery-15788",
+          "orderSequence": 15788,
+          "output": "lot:station-station-structure-1-workshop-bakery-15788",
+          "outputQuantity": 1,
+          "recipe": "pale_mirror:bread",
+          "station": "station:structure-1-workshop-bakery"
+        }
+      }
+    ],
+    "breadResults": [
+      {
+        "confirmed": true,
+        "execution": "",
+        "id": "66529735-04d6-4732-b089-1f0cf1f60fc2:25777",
+        "intent_key": "owner-intent:PRODUCTION_STATION/station:structure-1-workshop-bakery/lot:station-station-structure-1-workshop-bakery-15726/15726",
+        "item": "minecraft:bread",
+        "kind": "result",
+        "lot": "lot:station-station-structure-1-workshop-bakery-15726",
+        "outcome": "STATION_RECIPE",
+        "quantity": 1,
+        "resident": "",
+        "result_key": "owner-result:RESOURCE_CUSTODY/settlement:1/PRODUCTION_STATION/station:structure-1-workshop-bakery/RESOURCE_STATION_USE/15785",
+        "sequence": 25777,
+        "settlement": "settlement:1",
+        "tick": 434105,
+        "time_basis": "PRODUCTION_OPERATION_TICK"
+      }
+    ]
+  },
+  {
+    "phase": "live-delivered",
+    "ref": "811831813f612a63ae420256b843c1d55f18fa8a",
+    "orders": [
+      {
+        "at": "2026-12-19T22:30:31.962041809Z",
+        "capture": "e6def516-77bc-4a56-9b35-c0ad5f8f280d",
+        "world": "frontier:graybox",
+        "incarnation": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+        "settlement": "settlement:1",
+        "actor": "",
+        "execution": "",
+        "activity": "",
+        "component": "station-order",
+        "kind": "EVENT",
+        "phase": "ADMITTED",
+        "reason": "OWNER_COMMITTED",
+        "reference": "owner-intent:PRODUCTION_STATION/station:structure-1-workshop-bakery/lot:station-station-structure-1-workshop-bakery-15925/15925",
+        "mode": "CANONICAL",
+        "sequence": 10006,
+        "tick": -1,
+        "revision": 15925,
+        "generation": -1,
+        "facts": {
+          "batches": 8,
+          "intentKey": "owner-intent:PRODUCTION_STATION/station:structure-1-workshop-bakery/lot:station-station-structure-1-workshop-bakery-15925/15925",
+          "materials": {
+            "minecraft:wheat": 24
+          },
+          "observedPlanSequence": 3804,
+          "observedPlanStep": "lot:station-station-structure-1-workshop-bakery-15925",
+          "orderSequence": 15925,
+          "output": "lot:station-station-structure-1-workshop-bakery-15925",
+          "recipe": "pale_mirror:bread",
+          "station": "station:structure-1-workshop-bakery",
+          "stockAdmitsOrder": true,
+          "stockRevision": 16809
+        }
+      }
+    ],
+    "starts": [
+      {
+        "at": "2026-12-19T22:33:14.264783314Z",
+        "capture": "e6def516-77bc-4a56-9b35-c0ad5f8f280d",
+        "world": "frontier:graybox",
+        "incarnation": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+        "settlement": "settlement:1",
+        "actor": "resident:1-27",
+        "execution": "work:production-resident-1-27-101",
+        "activity": "PRODUCTION",
+        "component": "station-operation",
+        "kind": "EVENT",
+        "phase": "STARTED",
+        "reason": "OWNER_COMMITTED",
+        "reference": "production:station-station-structure-1-workshop-bakery-15925",
+        "mode": "CANONICAL",
+        "sequence": 36221,
+        "tick": 439027,
+        "revision": 15926,
+        "generation": 95,
+        "facts": {
+          "inputQuantity": 3,
+          "intentKey": "owner-intent:PRODUCTION_STATION/station:structure-1-workshop-bakery/lot:station-station-structure-1-workshop-bakery-15925/15925",
+          "operation": "production:station-station-structure-1-workshop-bakery-15925",
+          "orderSequence": 15925,
+          "output": "lot:station-station-structure-1-workshop-bakery-15925",
+          "outputQuantity": 1,
+          "recipe": "pale_mirror:bread",
+          "station": "station:structure-1-workshop-bakery"
+        }
+      }
+    ],
+    "breadResults": [
+      {
+        "confirmed": true,
+        "execution": "",
+        "id": "e6def516-77bc-4a56-9b35-c0ad5f8f280d:564",
+        "intent_key": "owner-intent:PRODUCTION_STATION/station:structure-1-workshop-bakery/lot:station-station-structure-1-workshop-bakery-15788/15788",
+        "item": "minecraft:bread",
+        "kind": "result",
+        "lot": "lot:station-station-structure-1-workshop-bakery-15788",
+        "outcome": "STATION_RECIPE",
+        "quantity": 1,
+        "resident": "",
+        "result_key": "owner-result:RESOURCE_CUSTODY/settlement:1/PRODUCTION_STATION/station:structure-1-workshop-bakery/RESOURCE_STATION_USE/15922",
+        "sequence": 564,
+        "settlement": "settlement:1",
+        "tick": 434426,
+        "time_basis": "PRODUCTION_OPERATION_TICK"
+      }
+    ]
+  }
+]

@@ -1,0 +1,78 @@
+[
+  {
+    "visits": 16,
+    "firstVisit": 1,
+    "firstWork": 24000,
+    "firstNs": 171539251,
+    "totalNs": 1044433541,
+    "maxSliceNs": 171526908,
+    "queries": 32,
+    "totalFinishedWork": 384000,
+    "version": "before",
+    "sourceRef": "435b5dbf6",
+    "quantities": {
+      "minecraft:bread": 4
+    },
+    "earlyCoverage": {
+      "minecraft:bread": 3
+    },
+    "assessment": "WORK_LIMIT",
+    "wheat": {
+      "owned": 7,
+      "purchased": 0,
+      "produced": 5,
+      "productionUse": 12,
+      "consumerAllocation": 0,
+      "remainder": 0
+    },
+    "firstQuantities": {
+      "minecraft:bread": 4
+    },
+    "maxRssKiB": 365664
+  },
+  {
+    "visits": 192,
+    "firstVisit": 1,
+    "firstWork": 60,
+    "firstNs": 67094669,
+    "totalNs": 1264250870,
+    "maxSliceNs": 74222752,
+    "queries": 32,
+    "totalFinishedWork": 384000,
+    "version": "after",
+    "sourceRef": "811831813",
+    "quantities": {
+      "minecraft:bread": 19,
+      "minecraft:iron_sword": 0,
+      "pale_mirror:bandage": 0,
+      "minecraft:stone_pickaxe": 0,
+      "minecraft:iron_axe": 0,
+      "minecraft:stone_axe": 0,
+      "minecraft:iron_hoe": 0,
+      "minecraft:stone_hoe": 0,
+      "minecraft:iron_pickaxe": 0,
+      "minecraft:arrow": 0,
+      "minecraft:wooden_shovel": 0,
+      "minecraft:iron_shovel": 0,
+      "minecraft:stone_shovel": 0,
+      "minecraft:wooden_hoe": 0,
+      "minecraft:crossbow": 0
+    },
+    "earlyCoverage": {
+      "minecraft:bread": 3
+    },
+    "assessment": "WORK_LIMIT",
+    "wheat": {
+      "owned": 7,
+      "purchased": 0,
+      "produced": 50,
+      "productionUse": 57,
+      "consumerAllocation": 0,
+      "remainder": 0
+    },
+    "firstQuantities": {
+      "minecraft:bread": 1
+    },
+    "maxRssKiB": 489024
+  }
+]

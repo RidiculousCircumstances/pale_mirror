@@ -1,0 +1,162 @@
+[
+  {
+    "version": "before",
+    "extra": 0,
+    "target": 40,
+    "batch": 16,
+    "portfolio": 16,
+    "status": "CHECKED_OPTIONS",
+    "work": 992,
+    "assessment": "CHECKED_OPTIONS"
+  },
+  {
+    "version": "before",
+    "extra": 100,
+    "target": 40,
+    "batch": 16,
+    "portfolio": 16,
+    "status": "WORK_LIMIT",
+    "work": 12000,
+    "assessment": "WORK_LIMIT"
+  },
+  {
+    "version": "before",
+    "extra": 150,
+    "target": 40,
+    "batch": 16,
+    "portfolio": 16,
+    "status": "WORK_LIMIT",
+    "work": 12000,
+    "assessment": "WORK_LIMIT"
+  },
+  {
+    "version": "before",
+    "extra": 200,
+    "target": 40,
+    "batch": 16,
+    "portfolio": 16,
+    "status": "WORK_LIMIT",
+    "work": 12000,
+    "assessment": "WORK_LIMIT"
+  },
+  {
+    "version": "before",
+    "extra": 0,
+    "target": 446,
+    "batch": 16,
+    "portfolio": 16,
+    "status": "CHECKED_OPTIONS",
+    "work": 1852,
+    "assessment": "CHECKED_OPTIONS"
+  },
+  {
+    "version": "before",
+    "extra": 100,
+    "target": 446,
+    "batch": 14,
+    "portfolio": 14,
+    "status": "WORK_LIMIT",
+    "work": 12000,
+    "assessment": "WORK_LIMIT"
+  },
+  {
+    "version": "before",
+    "extra": 150,
+    "target": 446,
+    "batch": 1,
+    "portfolio": 1,
+    "status": "WORK_LIMIT",
+    "work": 12000,
+    "assessment": "WORK_LIMIT"
+  },
+  {
+    "version": "before",
+    "extra": 200,
+    "target": 446,
+    "batch": 1,
+    "portfolio": 1,
+    "status": "WORK_LIMIT",
+    "work": 12000,
+    "assessment": "WORK_LIMIT"
+  },
+  {
+    "version": "after",
+    "extra": 0,
+    "target": 40,
+    "batch": 16,
+    "portfolio": 16,
+    "status": "CHECKED_OPTIONS",
+    "work": 436,
+    "assessment": "CHECKED_OPTIONS"
+  },
+  {
+    "version": "after",
+    "extra": 100,
+    "target": 40,
+    "batch": 16,
+    "portfolio": 16,
+    "status": "CHECKED_OPTIONS",
+    "work": 1028,
+    "assessment": "CHECKED_OPTIONS"
+  },
+  {
+    "version": "after",
+    "extra": 150,
+    "target": 40,
+    "batch": 16,
+    "portfolio": 16,
+    "status": "CHECKED_OPTIONS",
+    "work": 1292,
+    "assessment": "CHECKED_OPTIONS"
+  },
+  {
+    "version": "after",
+    "extra": 200,
+    "target": 40,
+    "batch": 16,
+    "portfolio": 16,
+    "status": "CHECKED_OPTIONS",
+    "work": 1620,
+    "assessment": "CHECKED_OPTIONS"
+  },
+  {
+    "version": "after",
+    "extra": 0,
+    "target": 446,
+    "batch": 16,
+    "portfolio": 16,
+    "status": "CHECKED_OPTIONS",
+    "work": 436,
+    "assessment": "CHECKED_OPTIONS"
+  },
+  {
+    "version": "after",
+    "extra": 100,
+    "target": 446,
+    "batch": 16,
+    "portfolio": 16,
+    "status": "CHECKED_OPTIONS",
+    "work": 1028,
+    "assessment": "CHECKED_OPTIONS"
+  },
+  {
+    "version": "after",
+    "extra": 150,
+    "target": 446,
+    "batch": 16,
+    "portfolio": 16,
+    "status": "CHECKED_OPTIONS",
+    "work": 1292,
+    "assessment": "CHECKED_OPTIONS"
+  },
+  {
+    "version": "after",
+    "extra": 200,
+    "target": 446,
+    "batch": 16,
+    "portfolio": 16,
+    "status": "CHECKED_OPTIONS",
+    "work": 1620,
+    "assessment": "CHECKED_OPTIONS"
+  }
+]

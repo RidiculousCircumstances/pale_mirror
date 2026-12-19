@@ -1,0 +1,91 @@
+[
+  {
+    "tick": 436908,
+    "plan": 3839,
+    "generation": "19",
+    "resultKey": "calculation-result:1119332/1797719327528/45134",
+    "checkpoint": "LOCAL_RENEWAL",
+    "continuation": false,
+    "chargedOrders": 0,
+    "remaining": {
+      "pale_mirror:bread": 10,
+      "mining-capacity:settlement:1/pale_mirror:coal_extraction": 1,
+      "pale_mirror:birch_planks": 0
+    }
+  },
+  {
+    "tick": 436914,
+    "plan": 3840,
+    "generation": "20",
+    "resultKey": "calculation-result:1119332/1797719327528/45134",
+    "checkpoint": "LOCAL_RENEWAL",
+    "continuation": false,
+    "chargedOrders": 1,
+    "remaining": {
+      "pale_mirror:birch_planks": 0,
+      "mining-capacity:settlement:1/pale_mirror:coal_extraction": 1,
+      "pale_mirror:bread": 12,
+      "mining-opportunity:settlement:1/minecraft:coal/6041a9795832c4adad33cfbb51d34b22802d6892f1e105f26e25a826fc903ac2": 1
+    }
+  },
+  {
+    "tick": 436970,
+    "plan": 3841,
+    "generation": "21",
+    "resultKey": "calculation-result:1119332/1797719327528/45134",
+    "checkpoint": "LOCAL_RENEWAL",
+    "continuation": false,
+    "chargedOrders": 1,
+    "remaining": {
+      "pale_mirror:birch_planks": 4,
+      "field-capacity:settlement:1:1": 14,
+      "pale_mirror:bread": 20,
+      "forestry-capacity:settlement:1/minecraft:birch_log/item:bootstrap-forestry-axe-settlement-1-1": 2
+    }
+  },
+  {
+    "tick": 436975,
+    "plan": 3842,
+    "generation": "21",
+    "resultKey": "calculation-result:1119332/1797719327528/45134",
+    "checkpoint": "LOCAL_RENEWAL",
+    "continuation": true,
+    "chargedOrders": 1,
+    "remaining": {
+      "pale_mirror:birch_planks": 4,
+      "field-capacity:settlement:1:1": 14,
+      "pale_mirror:bread": 20,
+      "forestry-capacity:settlement:1/minecraft:birch_log/item:bootstrap-forestry-axe-settlement-1-1": 2
+    }
+  },
+  {
+    "tick": 437091,
+    "plan": 3844,
+    "generation": "21",
+    "resultKey": "calculation-result:1119332/1797719327528/45134",
+    "checkpoint": "LOCAL_RENEWAL",
+    "continuation": true,
+    "chargedOrders": 1,
+    "remaining": {
+      "pale_mirror:birch_planks": 4,
+      "field-capacity:settlement:1:1": 14,
+      "pale_mirror:bread": 20,
+      "forestry-capacity:settlement:1/minecraft:birch_log/item:bootstrap-forestry-axe-settlement-1-1": 2
+    }
+  },
+  {
+    "tick": 437205,
+    "plan": 3846,
+    "generation": "21",
+    "resultKey": "calculation-result:1119332/1797719327528/45134",
+    "checkpoint": "LOCAL_RENEWAL",
+    "continuation": true,
+    "chargedOrders": 1,
+    "remaining": {
+      "pale_mirror:birch_planks": 4,
+      "field-capacity:settlement:1:1": 14,
+      "pale_mirror:bread": 20,
+      "forestry-capacity:settlement:1/minecraft:birch_log/item:bootstrap-forestry-axe-settlement-1-1": 2
+    }
+  }
+]

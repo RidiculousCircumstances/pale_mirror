@@ -1,0 +1,14 @@
+{
+  "worldTreeMatchesCleanReceipt": true,
+  "identityMatchesCleanReceipt": true,
+  "ownerStopMatches": true,
+  "ownerStop": {
+    "worldDirectory": "economy-observation-current-seed140-20261216",
+    "namespace": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+    "database": "pm_economy_observation_20261216",
+    "format": 1
+  },
+  "databaseIdle": true,
+  "serverStopped": true,
+  "installedSha256": "2479beab6c3cd9481ea71de18f8daecf2d6098ffe01fc60dcb512a719c326e1d"
+}
