@@ -119,10 +119,31 @@ public final class ProductionChoiceJson {
             return new Input(kind, limit, query);
         }
     }
+    // Offline comparison only: Java sets have no iteration-order contract, including across JVMs.
+    // The native streaming writer above preserves the original evidence bytes.
+    private static final Gson COMPARISON = JSON.newBuilder().registerTypeAdapterFactory(new SetComparison()).create();
+    private static final class SetComparison implements TypeAdapterFactory {
+        @Override public <T> TypeAdapter<T> create(Gson gson, TypeToken<T> type) {
+            if (!Set.class.isAssignableFrom(type.getRawType())) return null;
+            var reader = gson.getDelegateAdapter(this, type);
+            return new TypeAdapter<>() {
+                @Override public void write(JsonWriter out, T value) throws IOException {
+                    if (value == null) { out.nullValue(); return; }
+                    var members = new ArrayList<JsonElement>();
+                    for (Object member : (Set<?>) value) members.add(gson.toJsonTree(member));
+                    members.sort(Comparator.comparing(JsonElement::toString));
+                    out.beginArray();
+                    for (var member : members) gson.toJson(member, out);
+                    out.endArray();
+                }
+                @Override public T read(JsonReader in) throws IOException { return reader.read(in); }
+            };
+        }
+    }
     /** Normalize only generated invocation UUIDs; retained input identities stay significant. Offline only. */
     public static JsonElement semantic(Object value) { return semantic(value, Set.of()); }
     public static JsonElement semantic(Object value, Set<String> retained) {
-        var tree = JSON.toJsonTree(value); stripInvocation(tree, retained); return tree;
+        var tree = COMPARISON.toJsonTree(value); stripInvocation(tree, retained); return tree;
     }
     private static void stripInvocation(JsonElement element, Set<String> retained) {
         if (element.isJsonObject()) {

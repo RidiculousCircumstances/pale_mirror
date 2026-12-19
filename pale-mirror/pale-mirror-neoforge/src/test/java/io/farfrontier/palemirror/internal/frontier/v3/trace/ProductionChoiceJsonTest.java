@@ -222,6 +222,15 @@ class ProductionChoiceJsonTest {
         assertTrue(Files.exists(dir.resolve("proposal.json")));
         assertTrue(Files.readString(dir.resolve("outcome.json")).contains("accepted"));
     }
+    @Test void offlineComparisonIgnoresOnlyTypedSetIterationOrder() {
+        var forward = Map.of("allowed", new LinkedHashSet<>(List.of("west", "main", "east")), "steps", List.of("first", "second"));
+        var reverseSet = Map.of("allowed", new LinkedHashSet<>(List.of("east", "main", "west")), "steps", List.of("first", "second"));
+        assertEquals(ProductionChoiceJson.semantic(forward), ProductionChoiceJson.semantic(reverseSet));
+        assertNotEquals(ProductionChoiceJson.semantic(forward), ProductionChoiceJson.semantic(
+                Map.of("allowed", new LinkedHashSet<>(List.of("east", "main", "west")), "steps", List.of("second", "first"))));
+        assertNotEquals(ProductionChoiceJson.semantic(forward), ProductionChoiceJson.semantic(
+                Map.of("allowed", new LinkedHashSet<>(List.of("east", "main", "foreign")), "steps", List.of("first", "second"))));
+    }
     @Test void comparisonRetainsInputIdentitiesAndAllNonInvocationData() {
         String id = "11111111-1111-1111-1111-111111111111";
         assertNotEquals(ProductionChoiceJson.semantic(Map.of("query", id), Set.of(id)),

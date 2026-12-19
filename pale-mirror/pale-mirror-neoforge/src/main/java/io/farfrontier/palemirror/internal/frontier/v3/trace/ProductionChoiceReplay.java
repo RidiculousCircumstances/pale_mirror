@@ -82,7 +82,8 @@ public final class ProductionChoiceReplay {
             }
             var retained = new HashSet<String>();
             collectStrings(ProductionChoiceJson.JSON.toJsonTree(input.query()), retained);
-            boolean matched = ProductionChoiceJson.semantic(recorded.get("result"), retained)
+            Object expected = ProductionChoiceJson.JSON.fromJson(recorded.get("result"), ProductionPlanningEvidence.resultType(input.kind()));
+            boolean matched = ProductionChoiceJson.semantic(expected, retained)
                     .equals(ProductionChoiceJson.semantic(actual, retained))
                     && recorded.get("failure").getAsString().equals(failure)
                     && recorded.get("complete").getAsBoolean() == complete;
