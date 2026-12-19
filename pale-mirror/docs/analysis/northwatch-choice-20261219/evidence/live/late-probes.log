@@ -1,0 +1,6 @@
+HARD minecraft:bread quantity=3 before=12000
+HARD_AFTER remaining=11804 witness=true
+UNIT minecraft:bread quantity=1 before=11804
+UNIT_AFTER remaining=11656 witness=true
+TRIAL minecraft:bread quantity=222 before=11656
+LIMIT minecraft:bread retained=1 remaining=0

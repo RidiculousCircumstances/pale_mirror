@@ -1,0 +1,308 @@
+[
+  {
+    "variant": "base",
+    "workLimit": 12000,
+    "requestedSteps": 4096,
+    "complete": true,
+    "steps": 16,
+    "nextPhase": "LOCAL_ALTERNATIVE:1/TRIAL:16",
+    "assessment": "WORK_LIMIT",
+    "commonWitness": true,
+    "quantities": {
+      "minecraft:bread": 4
+    },
+    "early": {
+      "minecraft:bread": 3
+    },
+    "essential": {
+      "minecraft:bread": 4
+    },
+    "elapsedMillis": 1147,
+    "file": "/home/rd/proj/pale-mirror-work/northwatch-choice-20261219.XtP7WG/live-20261220-final/offline-variants/baseline-full.json"
+  },
+  {
+    "variant": "base",
+    "workLimit": 12000,
+    "requestedSteps": 1,
+    "complete": false,
+    "steps": 1,
+    "nextPhase": "LOCAL_ALTERNATIVE:0/TRIAL:1",
+    "assessment": "WORK_LIMIT",
+    "commonWitness": true,
+    "quantities": {
+      "minecraft:bread": 4
+    },
+    "early": {
+      "minecraft:bread": 3
+    },
+    "essential": {
+      "minecraft:bread": 4
+    },
+    "elapsedMillis": 331,
+    "file": "/home/rd/proj/pale-mirror-work/northwatch-choice-20261219.XtP7WG/live-20261220-final/offline-variants/baseline-prefix.json"
+  },
+  {
+    "variant": "calendar_free",
+    "workLimit": 12000,
+    "requestedSteps": 4096,
+    "complete": true,
+    "steps": 16,
+    "nextPhase": "LOCAL_ALTERNATIVE:1/TRIAL:16",
+    "assessment": "WORK_LIMIT",
+    "commonWitness": true,
+    "quantities": {
+      "minecraft:bread": 5
+    },
+    "early": {
+      "minecraft:bread": 4
+    },
+    "essential": {
+      "minecraft:bread": 5
+    },
+    "elapsedMillis": 1257,
+    "file": "/home/rd/proj/pale-mirror-work/northwatch-choice-20261219.XtP7WG/live-20261220-final/offline-variants/calendar_free.json"
+  },
+  {
+    "variant": "coal",
+    "workLimit": 12000,
+    "requestedSteps": 4096,
+    "complete": true,
+    "steps": 16,
+    "nextPhase": "LOCAL_ALTERNATIVE:1/TRIAL:16",
+    "assessment": "WORK_LIMIT",
+    "commonWitness": true,
+    "quantities": {
+      "minecraft:bread": 4
+    },
+    "early": {
+      "minecraft:bread": 3
+    },
+    "essential": {
+      "minecraft:bread": 4
+    },
+    "elapsedMillis": 1268,
+    "file": "/home/rd/proj/pale-mirror-work/northwatch-choice-20261219.XtP7WG/live-20261220-final/offline-variants/coal+16.json"
+  },
+  {
+    "variant": "early_deadline",
+    "workLimit": 12000,
+    "requestedSteps": 4096,
+    "complete": true,
+    "steps": 16,
+    "nextPhase": "LOCAL_ALTERNATIVE:1/TRIAL:16",
+    "assessment": "WORK_LIMIT",
+    "commonWitness": true,
+    "quantities": {
+      "minecraft:bread": 76
+    },
+    "early": {
+      "minecraft:bread": 75
+    },
+    "essential": {
+      "minecraft:bread": 76
+    },
+    "elapsedMillis": 1331,
+    "file": "/home/rd/proj/pale-mirror-work/northwatch-choice-20261219.XtP7WG/live-20261220-final/offline-variants/early-deadline96000.json"
+  },
+  {
+    "variant": "grain_and_fuel",
+    "workLimit": 12000,
+    "requestedSteps": 4096,
+    "complete": true,
+    "steps": 16,
+    "nextPhase": "LOCAL_ALTERNATIVE:1/TRIAL:16",
+    "assessment": "WORK_LIMIT",
+    "commonWitness": true,
+    "quantities": {
+      "minecraft:bread": 187
+    },
+    "early": {
+      "minecraft:bread": 75
+    },
+    "essential": {
+      "minecraft:bread": 187
+    },
+    "elapsedMillis": 1310,
+    "file": "/home/rd/proj/pale-mirror-work/northwatch-choice-20261219.XtP7WG/live-20261220-final/offline-variants/grain_and_fuel.json"
+  },
+  {
+    "variant": "grain_fuel_calendar",
+    "workLimit": 12000,
+    "requestedSteps": 4096,
+    "complete": true,
+    "steps": 16,
+    "nextPhase": "LOCAL_ALTERNATIVE:1/TRIAL:16",
+    "assessment": "WORK_LIMIT",
+    "commonWitness": true,
+    "quantities": {
+      "minecraft:bread": 192
+    },
+    "early": {
+      "minecraft:bread": 84
+    },
+    "essential": {
+      "minecraft:bread": 192
+    },
+    "elapsedMillis": 1689,
+    "file": "/home/rd/proj/pale-mirror-work/northwatch-choice-20261219.XtP7WG/live-20261220-final/offline-variants/grain_fuel_calendar.json"
+  },
+  {
+    "variant": "heat",
+    "workLimit": 12000,
+    "requestedSteps": 4096,
+    "complete": true,
+    "steps": 16,
+    "nextPhase": "LOCAL_ALTERNATIVE:1/TRIAL:16",
+    "assessment": "WORK_LIMIT",
+    "commonWitness": true,
+    "quantities": {
+      "minecraft:bread": 4
+    },
+    "early": {
+      "minecraft:bread": 3
+    },
+    "essential": {
+      "minecraft:bread": 4
+    },
+    "elapsedMillis": 1215,
+    "file": "/home/rd/proj/pale-mirror-work/northwatch-choice-20261219.XtP7WG/live-20261220-final/offline-variants/heat10000.json"
+  },
+  {
+    "variant": "labour",
+    "workLimit": 12000,
+    "requestedSteps": 4096,
+    "complete": true,
+    "steps": 16,
+    "nextPhase": "LOCAL_ALTERNATIVE:1/TRIAL:16",
+    "assessment": "WORK_LIMIT",
+    "commonWitness": true,
+    "quantities": {
+      "minecraft:bread": 4
+    },
+    "early": {
+      "minecraft:bread": 3
+    },
+    "essential": {
+      "minecraft:bread": 4
+    },
+    "elapsedMillis": 1304,
+    "file": "/home/rd/proj/pale-mirror-work/northwatch-choice-20261219.XtP7WG/live-20261220-final/offline-variants/labour-x2.json"
+  },
+  {
+    "variant": "minimum_five",
+    "workLimit": 12000,
+    "requestedSteps": 4096,
+    "complete": true,
+    "steps": 16,
+    "nextPhase": "LOCAL_ALTERNATIVE:1/TRIAL:16",
+    "assessment": "NO_WITNESS",
+    "commonWitness": false,
+    "elapsedMillis": 255,
+    "file": "/home/rd/proj/pale-mirror-work/northwatch-choice-20261219.XtP7WG/live-20261220-final/offline-variants/minimum-five.json"
+  },
+  {
+    "variant": "other_values",
+    "workLimit": 12000,
+    "requestedSteps": 4096,
+    "complete": true,
+    "steps": 16,
+    "nextPhase": "LOCAL_ALTERNATIVE:1/TRIAL:16",
+    "assessment": "WORK_LIMIT",
+    "commonWitness": true,
+    "quantities": {
+      "minecraft:bread": 4
+    },
+    "early": {
+      "minecraft:bread": 3
+    },
+    "essential": {
+      "minecraft:bread": 4
+    },
+    "elapsedMillis": 1234,
+    "file": "/home/rd/proj/pale-mirror-work/northwatch-choice-20261219.XtP7WG/live-20261220-final/offline-variants/other-values0.json"
+  },
+  {
+    "variant": "stations",
+    "workLimit": 12000,
+    "requestedSteps": 4096,
+    "complete": true,
+    "steps": 16,
+    "nextPhase": "LOCAL_ALTERNATIVE:1/TRIAL:16",
+    "assessment": "WORK_LIMIT",
+    "commonWitness": true,
+    "quantities": {
+      "minecraft:bread": 4
+    },
+    "early": {
+      "minecraft:bread": 3
+    },
+    "essential": {
+      "minecraft:bread": 4
+    },
+    "elapsedMillis": 1211,
+    "file": "/home/rd/proj/pale-mirror-work/northwatch-choice-20261219.XtP7WG/live-20261220-final/offline-variants/station-cap-x2.json"
+  },
+  {
+    "variant": "tools",
+    "workLimit": 12000,
+    "requestedSteps": 4096,
+    "complete": true,
+    "steps": 16,
+    "nextPhase": "LOCAL_ALTERNATIVE:1/TRIAL:16",
+    "assessment": "WORK_LIMIT",
+    "commonWitness": true,
+    "quantities": {
+      "minecraft:bread": 4
+    },
+    "early": {
+      "minecraft:bread": 3
+    },
+    "essential": {
+      "minecraft:bread": 4
+    },
+    "elapsedMillis": 1208,
+    "file": "/home/rd/proj/pale-mirror-work/northwatch-choice-20261219.XtP7WG/live-20261220-final/offline-variants/tools-x2.json"
+  },
+  {
+    "variant": "wheat",
+    "workLimit": 12000,
+    "requestedSteps": 4096,
+    "complete": true,
+    "steps": 16,
+    "nextPhase": "LOCAL_ALTERNATIVE:1/TRIAL:16",
+    "assessment": "WORK_LIMIT",
+    "commonWitness": true,
+    "quantities": {
+      "minecraft:bread": 226
+    },
+    "early": {
+      "minecraft:bread": 4
+    },
+    "essential": {
+      "minecraft:bread": 226
+    },
+    "elapsedMillis": 994,
+    "file": "/home/rd/proj/pale-mirror-work/northwatch-choice-20261219.XtP7WG/live-20261220-final/offline-variants/wheat+1500.json"
+  },
+  {
+    "variant": "base",
+    "workLimit": 2000,
+    "requestedSteps": 4096,
+    "complete": true,
+    "steps": 16,
+    "nextPhase": "LOCAL_ALTERNATIVE:1/TRIAL:16",
+    "assessment": "WORK_LIMIT",
+    "commonWitness": true,
+    "quantities": {
+      "minecraft:bread": 2
+    },
+    "early": {
+      "minecraft:bread": 1
+    },
+    "essential": {
+      "minecraft:bread": 2
+    },
+    "elapsedMillis": 516,
+    "file": "/home/rd/proj/pale-mirror-work/northwatch-choice-20261219.XtP7WG/live-20261220-final/offline-variants/work-limit2000.json"
+  }
+]

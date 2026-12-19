@@ -1,0 +1,154 @@
+{
+  "basisSameReference": true,
+  "acceptedUnchanged": true,
+  "arrivalsUnchanged": true,
+  "reservationsUnchanged": true,
+  "minimaUnchanged": true,
+  "allOtherRequestsUnchanged": true,
+  "prioritiesUnchanged": true,
+  "requiredModeUnchanged": true,
+  "requiredEarly": [
+    {
+      "item": "minecraft:bread",
+      "quantity": 3,
+      "deadline": 12000,
+      "allowed": [
+        "pale_mirror:bread@station:structure-1-workshop-bakery-west",
+        "pale_mirror:bread@station:structure-1-workshop-bakery-east",
+        "pale_mirror:bread@station:structure-1-workshop-bakery"
+      ],
+      "fresh": false,
+      "carry": []
+    }
+  ],
+  "requestedAdditional": {
+    "item": "minecraft:bread",
+    "quantity": 2,
+    "deadline": 96000,
+    "allowed": [
+      "pale_mirror:bread@station:structure-1-workshop-bakery-west",
+      "pale_mirror:bread@station:structure-1-workshop-bakery-east",
+      "pale_mirror:bread@station:structure-1-workshop-bakery"
+    ],
+    "fresh": false,
+    "carry": []
+  },
+  "workLimit": 12000,
+  "quantities": {
+    "minecraft:iron_hoe": 0,
+    "minecraft:wooden_hoe": 9,
+    "minecraft:stone_axe": 0,
+    "minecraft:bread": 2,
+    "minecraft:stone_shovel": 0,
+    "minecraft:stone_pickaxe": 0,
+    "minecraft:stone_hoe": 0,
+    "minecraft:iron_sword": 0,
+    "minecraft:iron_shovel": 0,
+    "minecraft:iron_axe": 1,
+    "minecraft:iron_pickaxe": 0,
+    "minecraft:crossbow": 0
+  },
+  "planned": [
+    {
+      "process": "field-capacity:settlement:1:1",
+      "product": "minecraft:wheat",
+      "batches": 8,
+      "inputs": {},
+      "fuels": {}
+    },
+    {
+      "process": "forestry-capacity:settlement:1/minecraft:birch_log/item:bootstrap-forestry-axe-settlement-1-1",
+      "product": "minecraft:birch_log",
+      "batches": 7,
+      "inputs": {},
+      "fuels": {}
+    },
+    {
+      "process": "mining-capacity:settlement:1/pale_mirror:coal_extraction",
+      "product": "minecraft:coal",
+      "batches": 1,
+      "inputs": {},
+      "fuels": {}
+    },
+    {
+      "process": "mining-capacity:settlement:1/pale_mirror:iron_extraction",
+      "product": "minecraft:raw_iron",
+      "batches": 1,
+      "inputs": {},
+      "fuels": {}
+    },
+    {
+      "process": "mining-opportunity:settlement:1/minecraft:coal/6041a9795832c4adad33cfbb51d34b22802d6892f1e105f26e25a826fc903ac2",
+      "product": "minecraft:coal",
+      "batches": 1,
+      "inputs": {},
+      "fuels": {}
+    },
+    {
+      "process": "pale_mirror:birch_planks@station:structure-1-woodshop",
+      "product": "minecraft:birch_planks",
+      "batches": 8,
+      "inputs": {
+        "minecraft:birch_log": 8
+      },
+      "fuels": {}
+    },
+    {
+      "process": "pale_mirror:bread@station:structure-1-workshop-bakery",
+      "product": "minecraft:bread",
+      "batches": 5,
+      "inputs": {
+        "minecraft:wheat": 15
+      },
+      "fuels": {
+        "minecraft:birch_planks": 3,
+        "minecraft:coal": 1
+      }
+    },
+    {
+      "process": "pale_mirror:iron_smelting@station:structure-1-smeltery",
+      "product": "minecraft:iron_ingot",
+      "batches": 2,
+      "inputs": {
+        "minecraft:raw_iron": 2
+      },
+      "fuels": {
+        "minecraft:coal": 1
+      }
+    },
+    {
+      "process": "pale_mirror:make_iron_axe@station:structure-1-forge",
+      "product": "minecraft:iron_axe",
+      "batches": 1,
+      "inputs": {
+        "minecraft:iron_ingot": 3,
+        "minecraft:stick": 2
+      },
+      "fuels": {
+        "minecraft:birch_planks": 1
+      }
+    },
+    {
+      "process": "pale_mirror:make_wooden_hoe_birch@station:structure-1-forge",
+      "product": "minecraft:wooden_hoe",
+      "batches": 9,
+      "inputs": {
+        "minecraft:birch_planks": 18,
+        "minecraft:stick": 18
+      },
+      "fuels": {}
+    },
+    {
+      "process": "pale_mirror:sticks_birch@station:structure-1-woodshop",
+      "product": "minecraft:stick",
+      "batches": 4,
+      "inputs": {
+        "minecraft:birch_planks": 8
+      },
+      "fuels": {}
+    }
+  ],
+  "status": "WORK_LIMIT",
+  "workUnits": 12000,
+  "totalBread": 5
+}

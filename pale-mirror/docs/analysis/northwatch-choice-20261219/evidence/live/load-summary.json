@@ -1,0 +1,107 @@
+{
+  "readyEpoch": 1797713055.937689,
+  "readyTick": 420489,
+  "captureStartTick": 420495,
+  "captureEndTick": 421019,
+  "termination": "FIRST_LOCAL_RENEWAL_OUTCOME",
+  "readyToSavedSeconds": 31.08,
+  "gameTicksRecorded": 524,
+  "sampledGameTPS": 20.0,
+  "minAvailableGiB": 28.14,
+  "maxFullPSIavg10": 0.0,
+  "maxJavaRSSKiB": 7710668,
+  "maxCgroupGiB": 7.7,
+  "javaCpuCoresEquivalent": 13.83,
+  "hostCpu": [
+    {
+      "id": "cpu",
+      "busyPercent": 89.82,
+      "iowaitPercent": 0.17
+    },
+    {
+      "id": "cpu0",
+      "busyPercent": 88.87,
+      "iowaitPercent": 0.17
+    },
+    {
+      "id": "cpu1",
+      "busyPercent": 88.82,
+      "iowaitPercent": 0.13
+    },
+    {
+      "id": "cpu2",
+      "busyPercent": 89.45,
+      "iowaitPercent": 0.13
+    },
+    {
+      "id": "cpu3",
+      "busyPercent": 90.48,
+      "iowaitPercent": 0.23
+    },
+    {
+      "id": "cpu4",
+      "busyPercent": 89.3,
+      "iowaitPercent": 0.13
+    },
+    {
+      "id": "cpu5",
+      "busyPercent": 89.09,
+      "iowaitPercent": 0.13
+    },
+    {
+      "id": "cpu6",
+      "busyPercent": 89.2,
+      "iowaitPercent": 0.23
+    },
+    {
+      "id": "cpu7",
+      "busyPercent": 87.65,
+      "iowaitPercent": 0.3
+    },
+    {
+      "id": "cpu8",
+      "busyPercent": 90.26,
+      "iowaitPercent": 0.1
+    },
+    {
+      "id": "cpu9",
+      "busyPercent": 90.62,
+      "iowaitPercent": 0.16
+    },
+    {
+      "id": "cpu10",
+      "busyPercent": 91.67,
+      "iowaitPercent": 0.1
+    },
+    {
+      "id": "cpu11",
+      "busyPercent": 87.8,
+      "iowaitPercent": 0.2
+    },
+    {
+      "id": "cpu12",
+      "busyPercent": 91.28,
+      "iowaitPercent": 0.13
+    },
+    {
+      "id": "cpu13",
+      "busyPercent": 92.41,
+      "iowaitPercent": 0.13
+    },
+    {
+      "id": "cpu14",
+      "busyPercent": 89.03,
+      "iowaitPercent": 0.13
+    },
+    {
+      "id": "cpu15",
+      "busyPercent": 91.11,
+      "iowaitPercent": 0.26
+    }
+  ],
+  "minLoad1": 1.7,
+  "maxLoad1": 8.26,
+  "rawSamples": 7,
+  "gameTpsMethod": "only active capture rows; endTick freezes at outcome and terminal export wait must be excluded",
+  "estimatedNonJavaCpuCoresEquivalent": 0.54
+}

@@ -1,0 +1,27 @@
+{
+  "bytes": 7416622,
+  "boundary": "exact recorded advance count; fresh output invocation UUIDs normalized only",
+  "queryInputs": 3,
+  "calculation": "calculation-result:958988/1797713025010/6618",
+  "matched": true,
+  "comparisons": [
+    {
+      "matched": true,
+      "phase": "TRIAL_RESULT",
+      "step": 1,
+      "id": 2
+    },
+    {
+      "matched": true,
+      "phase": "TRIAL_RESULT",
+      "step": 1,
+      "id": 3
+    },
+    {
+      "matched": true,
+      "phase": "CHECKPOINT",
+      "step": 1,
+      "id": 1
+    }
+  ]
+}

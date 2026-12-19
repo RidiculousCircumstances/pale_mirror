@@ -1,0 +1,11 @@
+{
+  "tests": 955,
+  "skipped": 7,
+  "failures": [
+    {
+      "class": "io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTraceTest",
+      "case": "liveWindowAndRepeatedOrConflictingReceiptsCannotPretendToBeCompleteWork(Path)",
+      "message": "org.opentest4j.AssertionFailedError: expected: <3> but was: <4>"
+    }
+  ]
+}

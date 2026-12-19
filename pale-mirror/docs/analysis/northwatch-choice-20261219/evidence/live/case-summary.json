@@ -1,0 +1,52 @@
+{
+  "packetDirectory": "/home/rd/proj/pale-mirror-work/northwatch-choice-20261219.XtP7WG/live-20261220-final/capture/source/choice-a2d8f833-d22e-4c21-a8ee-008c328a8676",
+  "processInstance": "04d2a664-2126-4f2b-ba02-a7212937f360",
+  "javaPid": 958988,
+  "sourceTree": "5e8a8e305a4706193710adb93c1780a2fc88f288",
+  "profile": "frontier-v3-natural-twelve-r43",
+  "capturedTick": 420937,
+  "planSequence": 3621,
+  "acceptedTick": 421018,
+  "resultKey": "calculation-result:958988/1797713025010/6618",
+  "materialQuery": "e96eeb99-7ad0-495f-b2e7-8394ea74f258",
+  "planMaterialQuery": "e96eeb99-7ad0-495f-b2e7-8394ea74f258",
+  "outcome": "ACCEPTED_LOCAL_RENEWAL",
+  "disposition": "CONFIRMED",
+  "economyRevisionBefore": 8861,
+  "economyRevisionAfter": 8864,
+  "progress": "DELIVERY_CHANGED",
+  "gate": "READY_CURRENT_PREFIX_DELIVERY_CHANGED",
+  "foodDemand": {
+    "breadTarget": 206,
+    "breadMissing": 206,
+    "wheatTarget": 618,
+    "wheatMissing": 611,
+    "wheatConsumption": {
+      "numerator": 18623,
+      "denominator": 2000000
+    },
+    "wheatSafety": 437,
+    "breadImmediate": 148
+  },
+  "rootBreadTarget": 446,
+  "earlyBread": {
+    "quantity": 148,
+    "withinTicks": 12000
+  },
+  "essentialBread": 298,
+  "chosenQuantities": {
+    "minecraft:bread": 4
+  },
+  "nearTerm": {
+    "minecraft:bread": 3
+  },
+  "freeWheat": 4,
+  "localWheat": 3,
+  "originalBreadRequests": 4,
+  "projectedBreadRequests": 3,
+  "continuingBreadCompletions": 1,
+  "planSteps": 1,
+  "manifestComplete": true,
+  "nativeSourceRef": "11825c2a49bf7a1ee1f8a19446c38356e958e96a",
+  "offlineSourceRef": "435b5dbf6c48ee25a2b835320850ef75924b571a"
+}

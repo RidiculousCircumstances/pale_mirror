@@ -1,0 +1,15 @@
+{
+  "worldTreeMatchesCleanReceipt": true,
+  "identityMatchesCleanReceipt": true,
+  "ownerStopMatches": true,
+  "ownerStop": {
+    "database": "pm_economy_observation_20261216",
+    "namespace": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+    "worldDirectory": "economy-observation-current-seed140-20261216",
+    "format": 1
+  },
+  "installedSha256": "6fe14139111fff0dd5108bcd96109a9a26a3acd202098c14a385113aa91331b9",
+  "installedIdentity": "6fe14139111fff0dd5108bcd96109a9a26a3acd202098c14a385113aa91331b9",
+  "databaseIdle": true,
+  "serverStopped": true
+}
