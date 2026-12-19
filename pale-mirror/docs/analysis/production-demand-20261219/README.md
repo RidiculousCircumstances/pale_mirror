@@ -1,5 +1,9 @@
 # Northwatch: причинный аудит производственного спроса
 
+> Поправка19декабря: прежняя модельная ставка питания ошибочно рассчитана сr35.
+> Для этого мира действовалr43; [пересчёт и границы исправления](profile-correction.md).
+> Исторические планы, source-квоты и наблюдённые эффекты от этой поправки не изменились.
+
 **Величина 0–4 — объём источника для уже выбранной конечной цепочки, а не вся
 потребность жителей и не оценка мощности поля.** Уменьшение появляется раньше
 выдачи разрешений работникам: при выборе малой конечной программы. Затем источник
@@ -122,8 +126,8 @@ continuation483477(revision3817), COMPLETE483719с теми же
 |---|---:|---:|
 | Capture / stock-admission≈ |483391 /483431,42|485689 /485709,339|
 | Живые профили в сохранённом roster |37|20|
-| Ставка модели: ceil(зерно за день)** |112|62|
-| ceil(хлеб за96000тиков), те же профили** |150|82|
+| Ставка модели: ceil(зерно за день)** |224|123|
+| ceil(хлеб за96000тиков), те же профили** |298|163|
 | Принятый конечный bread target |446|233|
 | Самостоятельный consumer-root wheat |нет|нет|
 | Пшеница в начальном material-basis |2|29склад +63и36локально =128|
@@ -140,8 +144,9 @@ continuation483477(revision3817), COMPLETE483719с теми же
 **Вычислено реальным HouseholdFoodDemand.breadConsumption на сохранённых authority
 профилях с единым evaluation483391. Это сопоставимая ставка модели, не измеренное
 потребление и не полный исторический HouseholdFoodDemand.calculate каждого capture.
-Суточный ориентир222(37×6) не является входным заказом этой модели; даже модельная
-скорость не равна заказу отдельной партии. Для расчёта target нужны также текущая
+Профиль здесь `frontier-v3-natural-twelve-r43`. Суточный ориентир222(37×6) близок
+к агрегированной модельной ставке224, но ни один из них не является заказом партии.
+Хлеб и зерно округлены отдельно: ceil(rateBread) и ceil(3×rateBread);75×3не подменяет224. Для расчёта target нужны также текущая
 nutritionWanted, reserve policy/lead и текущие доступные/обязанные объёмы.
 
 У Southgate162зерна обслуживают54новых выпечки; ещё8хлеба идут отдельным
@@ -272,7 +277,8 @@ python3 tools/labour-observatory/labour.py compare \
 python3 /home/rd/proj/pale-mirror-work/production-demand-20261219.lXfk5S/analyze.py
 ```
 
-В папке задания: ReadSelected.java(12оригинальных payload через production codecs),
+В папке задания: ReadSelected.java(12оригинальных payload через production codecs; третий обязательный
+аргумент задаёт подтверждённый профиль, скрытогоr35больше нет),
 DemandProbe.java, PortfolioProbe.java и classpath.txt. Для повторения:
 
 ```bash
@@ -283,7 +289,8 @@ AUDIT_CP="$(cat "$AUDIT/classpath.txt")"
 "$JDK/java" -Xmx256m -cp "$AUDIT_CP" io.farfrontier.palemirror.frontier.v3.model.supply.DemandProbe
 "$JDK/java" -Xmx256m -cp "$AUDIT_CP" io.farfrontier.palemirror.frontier.v3.model.supply.PortfolioProbe
 "$JDK/java" -Xmx512m -cp "$AUDIT_CP" ReadSelected "$AUDIT/selected-economy-raw.tsv" \
-  /home/rd/proj/pale-mirror-work/labour-observation-20261218.v0PQvA/pre-work/resident-authority-snapshots.tsv
+  /home/rd/proj/pale-mirror-work/labour-observation-20261218.v0PQvA/pre-work/resident-authority-snapshots.tsv \
+  frontier-v3-natural-twelve-r43
 ```
 
 Classpath берёт уже имеющиеся compiled frontier/navigation classes и объявленные

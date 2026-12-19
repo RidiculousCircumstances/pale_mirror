@@ -1,5 +1,36 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
+## Active — Northwatch choice capture, 2026-12-19
+
+Assignment `/home/rd/proj/pale-mirror-work/northwatch-choice-20261219.XtP7WG/assignment.md`
+read fully; source19514clean. Fix previous ReadSelected r35 profile to actualr43;
+audit lastOOM/pair before startup, implement on-demand finite complete query export,
+offline replay/tests, build/install and ONE LOCAL_RENEWAL capture only if safe and
+progress-loss resolved; final serverOFF, no economy/balance/JVM/limit changes/no push.
+Skills economy/release/server-ops applied. Foreign WIP preserved.
+
+Confirmed actual launch arg and measurementcontract r43. Prior core-rate numbers
+112/62wheatday are INVALID r35; independentr43 control224/123,75/41breadceil.
+Independent r43 rerun matches control JSON;12decoded plans unchanged. Corrected
+previousreport/table/method, supersededr35evidence preserved; helper now requires
+explicitruleset thirdarg. Sourcequotas/materialbills and symbolicBPSexamples unaffected.
+
+OOM: parent user@1000.service memory pressure56.02%>50for>20s with reclaim; oomd
+killed exactservercgroup. Childcurrent12.2G,swap peak1.1G; not JVMheapOOM proof.
+No cleanstop; normal before-start hook WOULD AUTO-RESTORE selected420471. Current
+level.dat854885 at04:33:39,DBlastcommit23:34:54UTC; restorationloses≥434414ticks.
+User asked asynchronously whether authorize this concrete loss; pending REQUIRED
+answer, no restore/start/install until resolved. Keep serverOFF. Settings PGprobe/
+pm_economy_observation_20261216/pm-persistent-owner-combined-20261112 running,idle.
+
+Preserved crash state `.../northwatch-choice-20261219.XtP7WG/unclean-preservation/`:
+world.tar.gz+postgres.dump66,087,207bytes,settings/pointer,args/latestlog/manifest;
+explicitly NOT a clean recoverypoint. Original420471archive unchanged. Incident
+journals in preflight, NBT current/pair boundaries. Host36GiBavailable/memoryPSI0,
+swap7.5/8GiB used,disk443GiBfree; current calm not lasting-safety proof. No taskprocess
+running afterpreservation. Next: r43 correction and capture/replay design offline;
+source ProductionPlanningContinuation.evaluate hook candidate. Lastupdate16:03UTC.
+
 ## Latest completed — production demand audit, 2026-12-19
 
 [Report](docs/analysis/production-demand-20261219/README.md), evidence tables and
