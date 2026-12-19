@@ -1,5 +1,23 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
+## Completed — requested live production-search verification
+
+[Report](docs/analysis/production-search-live-verification-20261220/README.md).
+One300s ordinary Northwatch capture454153–460154,37residents, complete/issuesempty,
+closed by DURATION; native33698events/no dropped/error/eviction.14 owner-refinement
+keys,106accepted checkpoints; samekey268061 bread1→16→19→32 admitted.
+Three NEW orders17412/17504/17576 ordinarily admit3wheat each, resident1-15 starts
+458593/459391/459684, confirmed1bread each458829/459627/459920. Matching lot-backed
+NUTRITION_APPLIED459021/459811/460105 for1-4,1-36,1-36. Fourth17673 starts459995,
+completion outside window/not claimed. Already charged samekey328115 improves7→31
+with charge1 retained. No game changes/new delivery/no push. Not whole-economy
+stability or comparable before/after throughput. Raw/evidence
+`/home/rd/proj/pale-mirror-work/production-search-verification-20261220.w6xbom0y`.
+Capturefc9ad038-df48-47aa-add5-be8616541a0d sealed/collected, no own collector left.
+Server1170081 remains RUNNING as requested; source/pack tracked-clean, foreign WIP
+preserved. Brief host samples19.996TPS/minAvailable23.49GiB/fullPSI0.
+Last substantive update20Dec04:31Almaty: verification complete, report saved, no follow-up started.
+
 ## Actual runtime — RUNNING by user request, 20 December 04:11Almaty
 
 Ordinary server started on installed **811831813** with current clean world/DB,

@@ -1,0 +1,916 @@
+{
+  "manifest": {
+    "schema": 1,
+    "identity": {
+      "world": "frontier:graybox",
+      "incarnation": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+      "process": "b2e9c563-63c0-47aa-8c43-b900e9abec6e",
+      "capture": "e887fc69-4059-4c8e-ba11-35449239340c",
+      "version": "0.3.0-SNAPSHOT",
+      "source_tree": "f114734f17ee8cf4daf2e5f1f6ad4dd42a62010a",
+      "installed_jar_sha256": "2479beab6c3cd9481ea71de18f8daecf2d6098ffe01fc60dcb512a719c326e1d"
+    },
+    "window": {
+      "start": 454153,
+      "end": 460154
+    },
+    "complete": true,
+    "termination": "DURATION",
+    "issues": [],
+    "accuracy": {
+      "authority": "owner publications with snapshot recovery; negative ticks calibrated from heartbeat",
+      "phases": "on-demand samples; held only to next100tick cadence plus50tick tolerance",
+      "availability": "confirmed eligibility points, estimated durations, not final work admission",
+      "artifact_identity": "installed JAR at capture request; not proof of loaded process version"
+    },
+    "events_sha256": "545bd19154f7455adec069eeb09f40af50166251a1c5f046401536c3595ee84d",
+    "retained_events": 19614
+  },
+  "residents": 37,
+  "nativeSession": {
+    "bytes": 0,
+    "capture": "e887fc69-4059-4c8e-ba11-35449239340c",
+    "closed": true,
+    "droppedEvents": 0,
+    "errors": 0,
+    "events": 33698,
+    "evictedKeys": 0,
+    "file": "debug/pale-mirror/activities/activity-fc9ad038-df48-47aa-add5-be8616541a0d.jfr",
+    "maxAgeSeconds": 360,
+    "maxBytes": 33554432,
+    "maxEvents": 90000
+  },
+  "admittedCheckpoints": 106,
+  "stationOrders": 7,
+  "starts": 4,
+  "confirmedResults": 99,
+  "refinementGroups": 14,
+  "lineages": [
+    {
+      "order": {
+        "at": "2026-12-19T23:27:10.183384284Z",
+        "capture": "e887fc69-4059-4c8e-ba11-35449239340c",
+        "world": "frontier:graybox",
+        "incarnation": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+        "settlement": "settlement:1",
+        "actor": "",
+        "execution": "",
+        "activity": "",
+        "component": "station-order",
+        "kind": "EVENT",
+        "phase": "ADMITTED",
+        "reason": "OWNER_COMMITTED",
+        "reference": "owner-intent:PRODUCTION_STATION/station:structure-1-workshop-bakery/lot:station-station-structure-1-workshop-bakery-17412/17412",
+        "mode": "CANONICAL",
+        "sequence": 12656,
+        "tick": -1,
+        "revision": 17412,
+        "generation": -1,
+        "facts": {
+          "batches": 1,
+          "intentKey": "owner-intent:PRODUCTION_STATION/station:structure-1-workshop-bakery/lot:station-station-structure-1-workshop-bakery-17412/17412",
+          "materials": {
+            "minecraft:wheat": 3
+          },
+          "observedPlanSequence": 4252,
+          "observedPlanStep": "lot:station-station-structure-1-workshop-bakery-17412",
+          "orderSequence": 17412,
+          "output": "lot:station-station-structure-1-workshop-bakery-17412",
+          "recipe": "pale_mirror:bread",
+          "station": "station:structure-1-workshop-bakery",
+          "stockAdmitsOrder": true,
+          "stockRevision": 18270
+        }
+      },
+      "start": {
+        "at": "2026-12-19T23:27:47.030903705Z",
+        "capture": "e887fc69-4059-4c8e-ba11-35449239340c",
+        "world": "frontier:graybox",
+        "incarnation": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+        "settlement": "settlement:1",
+        "actor": "resident:1-15",
+        "execution": "work:production-resident-1-15-157",
+        "activity": "PRODUCTION",
+        "component": "station-operation",
+        "kind": "EVENT",
+        "phase": "STARTED",
+        "reason": "OWNER_COMMITTED",
+        "reference": "production:station-station-structure-1-workshop-bakery-17412",
+        "mode": "CANONICAL",
+        "sequence": 18992,
+        "tick": 458593,
+        "revision": 17413,
+        "generation": 137,
+        "facts": {
+          "inputQuantity": 3,
+          "intentKey": "owner-intent:PRODUCTION_STATION/station:structure-1-workshop-bakery/lot:station-station-structure-1-workshop-bakery-17412/17412",
+          "operation": "production:station-station-structure-1-workshop-bakery-17412",
+          "orderSequence": 17412,
+          "output": "lot:station-station-structure-1-workshop-bakery-17412",
+          "outputQuantity": 1,
+          "recipe": "pale_mirror:bread",
+          "station": "station:structure-1-workshop-bakery"
+        }
+      },
+      "result": {
+        "confirmed": true,
+        "execution": "",
+        "id": "e887fc69-4059-4c8e-ba11-35449239340c:21290",
+        "intent_key": "owner-intent:PRODUCTION_STATION/station:structure-1-workshop-bakery/lot:station-station-structure-1-workshop-bakery-17412/17412",
+        "item": "minecraft:bread",
+        "kind": "result",
+        "lot": "lot:station-station-structure-1-workshop-bakery-17412",
+        "outcome": "STATION_RECIPE",
+        "quantity": 1,
+        "resident": "",
+        "result_key": "owner-result:RESOURCE_CUSTODY/settlement:1/PRODUCTION_STATION/station:structure-1-workshop-bakery/RESOURCE_STATION_USE/17501",
+        "sequence": 21290,
+        "settlement": "settlement:1",
+        "tick": 458829,
+        "time_basis": "PRODUCTION_OPERATION_TICK"
+      },
+      "nutrition": {
+        "at": "2026-12-19T23:28:08.423649123Z",
+        "capture": "e887fc69-4059-4c8e-ba11-35449239340c",
+        "world": "frontier:graybox",
+        "incarnation": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+        "settlement": "settlement:1",
+        "actor": "resident:1-4",
+        "execution": "claim:household-meal-resident-1-4-49",
+        "activity": "MEAL",
+        "component": "meal-consequence",
+        "kind": "EVENT",
+        "phase": "APPLIED",
+        "reason": "NUTRITION_APPLIED",
+        "reference": "meal-result:settlement:1/resident:1-4/7",
+        "mode": "OWNER_COMMITTED",
+        "sequence": 22873,
+        "tick": 459021,
+        "revision": 10992,
+        "generation": 44,
+        "facts": {
+          "dependsOnResult": "owner-result:RESOURCE_CUSTODY/settlement:1/SETTLEMENT_ACTIVITY/settlement:1/RESOURCE_CONSUME/248",
+          "lots": {
+            "lot:station-station-structure-1-workshop-bakery-17412": 1
+          },
+          "mealsAfter": 7,
+          "mealsBefore": 6,
+          "resultKey": "meal-result:settlement:1/resident:1-4/7",
+          "satietyAfter": 1329,
+          "satietyBefore": 836
+        }
+      }
+    },
+    {
+      "order": {
+        "at": "2026-12-19T23:28:13.828804189Z",
+        "capture": "e887fc69-4059-4c8e-ba11-35449239340c",
+        "world": "frontier:graybox",
+        "incarnation": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+        "settlement": "settlement:1",
+        "actor": "",
+        "execution": "",
+        "activity": "",
+        "component": "station-order",
+        "kind": "EVENT",
+        "phase": "ADMITTED",
+        "reason": "OWNER_COMMITTED",
+        "reference": "owner-intent:PRODUCTION_STATION/station:structure-1-workshop-bakery/lot:station-station-structure-1-workshop-bakery-17504/17504",
+        "mode": "CANONICAL",
+        "sequence": 23996,
+        "tick": -1,
+        "revision": 17504,
+        "generation": -1,
+        "facts": {
+          "batches": 1,
+          "intentKey": "owner-intent:PRODUCTION_STATION/station:structure-1-workshop-bakery/lot:station-station-structure-1-workshop-bakery-17504/17504",
+          "materials": {
+            "minecraft:wheat": 3
+          },
+          "observedPlanSequence": 4309,
+          "observedPlanStep": "lot:station-station-structure-1-workshop-bakery-17504",
+          "orderSequence": 17504,
+          "output": "lot:station-station-structure-1-workshop-bakery-17504",
+          "recipe": "pale_mirror:bread",
+          "station": "station:structure-1-workshop-bakery",
+          "stockAdmitsOrder": true,
+          "stockRevision": 18521
+        }
+      },
+      "start": {
+        "at": "2026-12-19T23:28:26.935685184Z",
+        "capture": "e887fc69-4059-4c8e-ba11-35449239340c",
+        "world": "frontier:graybox",
+        "incarnation": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+        "settlement": "settlement:1",
+        "actor": "resident:1-15",
+        "execution": "work:production-resident-1-15-159",
+        "activity": "PRODUCTION",
+        "component": "station-operation",
+        "kind": "EVENT",
+        "phase": "STARTED",
+        "reason": "OWNER_COMMITTED",
+        "reference": "production:station-station-structure-1-workshop-bakery-17504",
+        "mode": "CANONICAL",
+        "sequence": 26313,
+        "tick": 459391,
+        "revision": 17505,
+        "generation": 138,
+        "facts": {
+          "inputQuantity": 3,
+          "intentKey": "owner-intent:PRODUCTION_STATION/station:structure-1-workshop-bakery/lot:station-station-structure-1-workshop-bakery-17504/17504",
+          "operation": "production:station-station-structure-1-workshop-bakery-17504",
+          "orderSequence": 17504,
+          "output": "lot:station-station-structure-1-workshop-bakery-17504",
+          "outputQuantity": 1,
+          "recipe": "pale_mirror:bread",
+          "station": "station:structure-1-workshop-bakery"
+        }
+      },
+      "result": {
+        "confirmed": true,
+        "execution": "",
+        "id": "e887fc69-4059-4c8e-ba11-35449239340c:28877",
+        "intent_key": "owner-intent:PRODUCTION_STATION/station:structure-1-workshop-bakery/lot:station-station-structure-1-workshop-bakery-17504/17504",
+        "item": "minecraft:bread",
+        "kind": "result",
+        "lot": "lot:station-station-structure-1-workshop-bakery-17504",
+        "outcome": "STATION_RECIPE",
+        "quantity": 1,
+        "resident": "",
+        "result_key": "owner-result:RESOURCE_CUSTODY/settlement:1/PRODUCTION_STATION/station:structure-1-workshop-bakery/RESOURCE_STATION_USE/17573",
+        "sequence": 28877,
+        "settlement": "settlement:1",
+        "tick": 459627,
+        "time_basis": "PRODUCTION_OPERATION_TICK"
+      },
+      "nutrition": {
+        "at": "2026-12-19T23:28:47.922966190Z",
+        "capture": "e887fc69-4059-4c8e-ba11-35449239340c",
+        "world": "frontier:graybox",
+        "incarnation": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+        "settlement": "settlement:1",
+        "actor": "resident:1-36",
+        "execution": "claim:household-meal-resident-1-36-39",
+        "activity": "MEAL",
+        "component": "meal-consequence",
+        "kind": "EVENT",
+        "phase": "APPLIED",
+        "reason": "NUTRITION_APPLIED",
+        "reference": "meal-result:settlement:1/resident:1-36/4",
+        "mode": "OWNER_COMMITTED",
+        "sequence": 30502,
+        "tick": 459811,
+        "revision": 11017,
+        "generation": 53,
+        "facts": {
+          "dependsOnResult": "owner-result:RESOURCE_CUSTODY/settlement:1/SETTLEMENT_ACTIVITY/settlement:1/RESOURCE_CONSUME/249",
+          "lots": {
+            "lot:station-station-structure-1-workshop-bakery-17504": 1
+          },
+          "mealsAfter": 4,
+          "mealsBefore": 3,
+          "resultKey": "meal-result:settlement:1/resident:1-36/4",
+          "satietyAfter": 500,
+          "satietyBefore": 0
+        }
+      }
+    },
+    {
+      "order": {
+        "at": "2026-12-19T23:28:40.480153774Z",
+        "capture": "e887fc69-4059-4c8e-ba11-35449239340c",
+        "world": "frontier:graybox",
+        "incarnation": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+        "settlement": "settlement:1",
+        "actor": "",
+        "execution": "",
+        "activity": "",
+        "component": "station-order",
+        "kind": "EVENT",
+        "phase": "ADMITTED",
+        "reason": "OWNER_COMMITTED",
+        "reference": "owner-intent:PRODUCTION_STATION/station:structure-1-workshop-bakery/lot:station-station-structure-1-workshop-bakery-17576/17576",
+        "mode": "CANONICAL",
+        "sequence": 29214,
+        "tick": -1,
+        "revision": 17576,
+        "generation": -1,
+        "facts": {
+          "batches": 1,
+          "intentKey": "owner-intent:PRODUCTION_STATION/station:structure-1-workshop-bakery/lot:station-station-structure-1-workshop-bakery-17576/17576",
+          "materials": {
+            "minecraft:wheat": 3
+          },
+          "observedPlanSequence": 4338,
+          "observedPlanStep": "lot:station-station-structure-1-workshop-bakery-17576",
+          "orderSequence": 17576,
+          "output": "lot:station-station-structure-1-workshop-bakery-17576",
+          "recipe": "pale_mirror:bread",
+          "station": "station:structure-1-workshop-bakery",
+          "stockAdmitsOrder": true,
+          "stockRevision": 18622
+        }
+      },
+      "start": {
+        "at": "2026-12-19T23:28:41.578563398Z",
+        "capture": "e887fc69-4059-4c8e-ba11-35449239340c",
+        "world": "frontier:graybox",
+        "incarnation": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+        "settlement": "settlement:1",
+        "actor": "resident:1-15",
+        "execution": "work:production-resident-1-15-161",
+        "activity": "PRODUCTION",
+        "component": "station-operation",
+        "kind": "EVENT",
+        "phase": "STARTED",
+        "reason": "OWNER_COMMITTED",
+        "reference": "production:station-station-structure-1-workshop-bakery-17576",
+        "mode": "CANONICAL",
+        "sequence": 29399,
+        "tick": 459684,
+        "revision": 17577,
+        "generation": 139,
+        "facts": {
+          "inputQuantity": 3,
+          "intentKey": "owner-intent:PRODUCTION_STATION/station:structure-1-workshop-bakery/lot:station-station-structure-1-workshop-bakery-17576/17576",
+          "operation": "production:station-station-structure-1-workshop-bakery-17576",
+          "orderSequence": 17576,
+          "output": "lot:station-station-structure-1-workshop-bakery-17576",
+          "outputQuantity": 1,
+          "recipe": "pale_mirror:bread",
+          "station": "station:structure-1-workshop-bakery"
+        }
+      },
+      "result": {
+        "confirmed": true,
+        "execution": "",
+        "id": "e887fc69-4059-4c8e-ba11-35449239340c:31418",
+        "intent_key": "owner-intent:PRODUCTION_STATION/station:structure-1-workshop-bakery/lot:station-station-structure-1-workshop-bakery-17576/17576",
+        "item": "minecraft:bread",
+        "kind": "result",
+        "lot": "lot:station-station-structure-1-workshop-bakery-17576",
+        "outcome": "STATION_RECIPE",
+        "quantity": 1,
+        "resident": "",
+        "result_key": "owner-result:RESOURCE_CUSTODY/settlement:1/PRODUCTION_STATION/station:structure-1-workshop-bakery/RESOURCE_STATION_USE/17670",
+        "sequence": 31418,
+        "settlement": "settlement:1",
+        "tick": 459920,
+        "time_basis": "PRODUCTION_OPERATION_TICK"
+      },
+      "nutrition": {
+        "at": "2026-12-19T23:29:02.626012986Z",
+        "capture": "e887fc69-4059-4c8e-ba11-35449239340c",
+        "world": "frontier:graybox",
+        "incarnation": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+        "settlement": "settlement:1",
+        "actor": "resident:1-36",
+        "execution": "claim:household-meal-resident-1-36-41",
+        "activity": "MEAL",
+        "component": "meal-consequence",
+        "kind": "EVENT",
+        "phase": "APPLIED",
+        "reason": "NUTRITION_APPLIED",
+        "reference": "meal-result:settlement:1/resident:1-36/5",
+        "mode": "OWNER_COMMITTED",
+        "sequence": 33231,
+        "tick": 460105,
+        "revision": 11038,
+        "generation": 54,
+        "facts": {
+          "dependsOnResult": "owner-result:RESOURCE_CUSTODY/settlement:1/SETTLEMENT_ACTIVITY/settlement:1/RESOURCE_CONSUME/250",
+          "lots": {
+            "lot:station-station-structure-1-workshop-bakery-17576": 1
+          },
+          "mealsAfter": 5,
+          "mealsBefore": 4,
+          "resultKey": "meal-result:settlement:1/resident:1-36/5",
+          "satietyAfter": 988,
+          "satietyBefore": 495
+        }
+      }
+    }
+  ],
+  "firstRefinement": {
+    "resultKey": "calculation-result:1170081/1797721867101/268061",
+    "admissions": [
+      {
+        "at": "2026-12-19T23:24:24.024835158Z",
+        "capture": "e887fc69-4059-4c8e-ba11-35449239340c",
+        "world": "frontier:graybox",
+        "incarnation": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+        "settlement": "settlement:1",
+        "actor": "",
+        "execution": "",
+        "activity": "",
+        "component": "production-checkpoint",
+        "kind": "DECISION",
+        "phase": "ACCEPTED",
+        "reason": "OWNER_RECEIPT",
+        "reference": "120",
+        "mode": "OWNER_ADMITTED",
+        "sequence": 490,
+        "tick": 454533,
+        "revision": 4182,
+        "generation": -1,
+        "facts": {
+          "chargedOrders": 0,
+          "checkpoint": "LOCAL_RENEWAL",
+          "continuation": false,
+          "pending": [
+            "EXECUTION_REPROJECTED",
+            "DOMESTIC_EVENT_REFINEMENT",
+            "PORTFOLIO_OUTLOOK"
+          ],
+          "remaining": {
+            "mining-opportunity:settlement:1/minecraft:coal/6041a9795832c4adad33cfbb51d34b22802d6892f1e105f26e25a826fc903ac2": 1,
+            "pale_mirror:bread": 1
+          },
+          "resultKey": "calculation-result:1170081/1797721867101/268061"
+        }
+      },
+      {
+        "at": "2026-12-19T23:24:25.574959866Z",
+        "capture": "e887fc69-4059-4c8e-ba11-35449239340c",
+        "world": "frontier:graybox",
+        "incarnation": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+        "settlement": "settlement:1",
+        "actor": "",
+        "execution": "",
+        "activity": "",
+        "component": "production-checkpoint",
+        "kind": "DECISION",
+        "phase": "ACCEPTED",
+        "reason": "OWNER_RECEIPT",
+        "reference": "121",
+        "mode": "OWNER_ADMITTED",
+        "sequence": 598,
+        "tick": 454564,
+        "revision": 4183,
+        "generation": -1,
+        "facts": {
+          "chargedOrders": 0,
+          "checkpoint": "LOCAL_RENEWAL",
+          "continuation": false,
+          "pending": [
+            "EXECUTION_REPROJECTED",
+            "DOMESTIC_EVENT_REFINEMENT",
+            "PORTFOLIO_OUTLOOK"
+          ],
+          "remaining": {
+            "pale_mirror:bread": 16,
+            "forestry-capacity:settlement:1/minecraft:oak_log/item:bootstrap-forestry-axe-settlement-1-0": 4,
+            "pale_mirror:oak_planks": 4,
+            "field-capacity:settlement:1:1": 8
+          },
+          "resultKey": "calculation-result:1170081/1797721867101/268061"
+        }
+      },
+      {
+        "at": "2026-12-19T23:24:26.973910467Z",
+        "capture": "e887fc69-4059-4c8e-ba11-35449239340c",
+        "world": "frontier:graybox",
+        "incarnation": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+        "settlement": "settlement:1",
+        "actor": "",
+        "execution": "",
+        "activity": "",
+        "component": "production-checkpoint",
+        "kind": "DECISION",
+        "phase": "ACCEPTED",
+        "reason": "OWNER_RECEIPT",
+        "reference": "122",
+        "mode": "OWNER_ADMITTED",
+        "sequence": 644,
+        "tick": 454592,
+        "revision": 4184,
+        "generation": -1,
+        "facts": {
+          "chargedOrders": 0,
+          "checkpoint": "LOCAL_RENEWAL",
+          "continuation": false,
+          "pending": [
+            "EXECUTION_REPROJECTED",
+            "DOMESTIC_EVENT_REFINEMENT",
+            "PORTFOLIO_OUTLOOK"
+          ],
+          "remaining": {
+            "mining-capacity:settlement:1/pale_mirror:coal_extraction": 1,
+            "pale_mirror:bread": 19,
+            "pale_mirror:oak_planks": 4,
+            "field-capacity:settlement:1:1": 17,
+            "forestry-capacity:settlement:1/minecraft:oak_log/item:bootstrap-forestry-axe-settlement-1-0": 4
+          },
+          "resultKey": "calculation-result:1170081/1797721867101/268061"
+        }
+      },
+      {
+        "at": "2026-12-19T23:24:27.573675754Z",
+        "capture": "e887fc69-4059-4c8e-ba11-35449239340c",
+        "world": "frontier:graybox",
+        "incarnation": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+        "settlement": "settlement:1",
+        "actor": "",
+        "execution": "",
+        "activity": "",
+        "component": "production-checkpoint",
+        "kind": "DECISION",
+        "phase": "ACCEPTED",
+        "reason": "OWNER_RECEIPT",
+        "reference": "123",
+        "mode": "OWNER_ADMITTED",
+        "sequence": 665,
+        "tick": 454604,
+        "revision": 4185,
+        "generation": -1,
+        "facts": {
+          "chargedOrders": 0,
+          "checkpoint": "LOCAL_RENEWAL",
+          "continuation": false,
+          "pending": [
+            "EXECUTION_REPROJECTED",
+            "DOMESTIC_EVENT_REFINEMENT",
+            "PORTFOLIO_OUTLOOK"
+          ],
+          "remaining": {
+            "pale_mirror:birch_planks": 4,
+            "pale_mirror:bread": 32,
+            "pale_mirror:oak_planks": 4,
+            "forestry-capacity:settlement:1/minecraft:oak_log/item:bootstrap-forestry-axe-settlement-1-0": 4,
+            "forestry-capacity:settlement:1/minecraft:birch_log/item:bootstrap-forestry-axe-settlement-1-0": 4,
+            "field-capacity:settlement:1:1": 56
+          },
+          "resultKey": "calculation-result:1170081/1797721867101/268061"
+        }
+      }
+    ]
+  },
+  "chargedRefinement": {
+    "resultKey": "calculation-result:1170081/1797721867101/328115",
+    "admissions": [
+      {
+        "at": "2026-12-19T23:27:53.322788570Z",
+        "capture": "e887fc69-4059-4c8e-ba11-35449239340c",
+        "world": "frontier:graybox",
+        "incarnation": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+        "settlement": "settlement:1",
+        "actor": "",
+        "execution": "",
+        "activity": "",
+        "component": "production-checkpoint",
+        "kind": "DECISION",
+        "phase": "ACCEPTED",
+        "reason": "OWNER_RECEIPT",
+        "reference": "171",
+        "mode": "OWNER_ADMITTED",
+        "sequence": 20034,
+        "tick": 458719,
+        "revision": 4288,
+        "generation": -1,
+        "facts": {
+          "chargedOrders": 0,
+          "checkpoint": "LOCAL_RENEWAL",
+          "continuation": false,
+          "pending": [
+            "EXECUTION_REPROJECTED",
+            "DOMESTIC_EVENT_REFINEMENT",
+            "PORTFOLIO_OUTLOOK"
+          ],
+          "remaining": {
+            "mining-opportunity:settlement:1/minecraft:coal/6041a9795832c4adad33cfbb51d34b22802d6892f1e105f26e25a826fc903ac2": 1,
+            "pale_mirror:bread": 3
+          },
+          "resultKey": "calculation-result:1170081/1797721867101/328115"
+        }
+      },
+      {
+        "at": "2026-12-19T23:27:54.023742172Z",
+        "capture": "e887fc69-4059-4c8e-ba11-35449239340c",
+        "world": "frontier:graybox",
+        "incarnation": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+        "settlement": "settlement:1",
+        "actor": "",
+        "execution": "",
+        "activity": "",
+        "component": "production-checkpoint",
+        "kind": "DECISION",
+        "phase": "ACCEPTED",
+        "reason": "OWNER_RECEIPT",
+        "reference": "172",
+        "mode": "OWNER_ADMITTED",
+        "sequence": 20168,
+        "tick": 458733,
+        "revision": 4289,
+        "generation": -1,
+        "facts": {
+          "chargedOrders": 1,
+          "checkpoint": "LOCAL_RENEWAL",
+          "continuation": false,
+          "pending": [
+            "EXECUTION_REPROJECTED",
+            "DOMESTIC_EVENT_REFINEMENT",
+            "PORTFOLIO_OUTLOOK"
+          ],
+          "remaining": {
+            "pale_mirror:bread": 7,
+            "pale_mirror:birch_planks": 0
+          },
+          "resultKey": "calculation-result:1170081/1797721867101/328115"
+        }
+      },
+      {
+        "at": "2026-12-19T23:27:54.470966512Z",
+        "capture": "e887fc69-4059-4c8e-ba11-35449239340c",
+        "world": "frontier:graybox",
+        "incarnation": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+        "settlement": "settlement:1",
+        "actor": "",
+        "execution": "",
+        "activity": "",
+        "component": "production-checkpoint",
+        "kind": "DECISION",
+        "phase": "ACCEPTED",
+        "reason": "OWNER_RECEIPT",
+        "reference": "173",
+        "mode": "OWNER_ADMITTED",
+        "sequence": 20217,
+        "tick": 458742,
+        "revision": 4290,
+        "generation": -1,
+        "facts": {
+          "chargedOrders": 1,
+          "checkpoint": "LOCAL_RENEWAL",
+          "continuation": false,
+          "pending": [
+            "EXECUTION_REPROJECTED",
+            "DOMESTIC_EVENT_REFINEMENT",
+            "PORTFOLIO_OUTLOOK"
+          ],
+          "remaining": {
+            "pale_mirror:bread": 15,
+            "forestry-capacity:settlement:1/minecraft:oak_log/item:bootstrap-forestry-axe-settlement-1-0": 4,
+            "pale_mirror:birch_planks": 0,
+            "pale_mirror:oak_planks": 4
+          },
+          "resultKey": "calculation-result:1170081/1797721867101/328115"
+        }
+      },
+      {
+        "at": "2026-12-19T23:27:56.272644619Z",
+        "capture": "e887fc69-4059-4c8e-ba11-35449239340c",
+        "world": "frontier:graybox",
+        "incarnation": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+        "settlement": "settlement:1",
+        "actor": "",
+        "execution": "",
+        "activity": "",
+        "component": "production-checkpoint",
+        "kind": "DECISION",
+        "phase": "ACCEPTED",
+        "reason": "OWNER_RECEIPT",
+        "reference": "174",
+        "mode": "OWNER_ADMITTED",
+        "sequence": 20687,
+        "tick": 458778,
+        "revision": 4291,
+        "generation": -1,
+        "facts": {
+          "chargedOrders": 1,
+          "checkpoint": "LOCAL_RENEWAL",
+          "continuation": false,
+          "pending": [
+            "EXECUTION_REPROJECTED",
+            "DOMESTIC_EVENT_REFINEMENT",
+            "PORTFOLIO_OUTLOOK"
+          ],
+          "remaining": {
+            "mining-capacity:settlement:1/pale_mirror:coal_extraction": 1,
+            "pale_mirror:bread": 17,
+            "pale_mirror:oak_planks": 4,
+            "pale_mirror:birch_planks": 0,
+            "forestry-capacity:settlement:1/minecraft:oak_log/item:bootstrap-forestry-axe-settlement-1-0": 4
+          },
+          "resultKey": "calculation-result:1170081/1797721867101/328115"
+        }
+      },
+      {
+        "at": "2026-12-19T23:27:56.676592413Z",
+        "capture": "e887fc69-4059-4c8e-ba11-35449239340c",
+        "world": "frontier:graybox",
+        "incarnation": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+        "settlement": "settlement:1",
+        "actor": "",
+        "execution": "",
+        "activity": "",
+        "component": "production-checkpoint",
+        "kind": "DECISION",
+        "phase": "ACCEPTED",
+        "reason": "OWNER_RECEIPT",
+        "reference": "175",
+        "mode": "OWNER_ADMITTED",
+        "sequence": 20736,
+        "tick": 458786,
+        "revision": 4292,
+        "generation": -1,
+        "facts": {
+          "chargedOrders": 1,
+          "checkpoint": "LOCAL_RENEWAL",
+          "continuation": false,
+          "pending": [
+            "EXECUTION_REPROJECTED",
+            "DOMESTIC_EVENT_REFINEMENT",
+            "PORTFOLIO_OUTLOOK"
+          ],
+          "remaining": {
+            "mining-opportunity:settlement:1/minecraft:coal/6041a9795832c4adad33cfbb51d34b22802d6892f1e105f26e25a826fc903ac2": 1,
+            "pale_mirror:oak_planks": 4,
+            "pale_mirror:bread": 23,
+            "pale_mirror:birch_planks": 0,
+            "mining-capacity:settlement:1/pale_mirror:coal_extraction": 1,
+            "forestry-capacity:settlement:1/minecraft:oak_log/item:bootstrap-forestry-axe-settlement-1-0": 4,
+            "field-capacity:settlement:1:1": 2
+          },
+          "resultKey": "calculation-result:1170081/1797721867101/328115"
+        }
+      },
+      {
+        "at": "2026-12-19T23:27:57.177304372Z",
+        "capture": "e887fc69-4059-4c8e-ba11-35449239340c",
+        "world": "frontier:graybox",
+        "incarnation": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+        "settlement": "settlement:1",
+        "actor": "",
+        "execution": "",
+        "activity": "",
+        "component": "production-checkpoint",
+        "kind": "DECISION",
+        "phase": "ACCEPTED",
+        "reason": "OWNER_RECEIPT",
+        "reference": "176",
+        "mode": "OWNER_ADMITTED",
+        "sequence": 20798,
+        "tick": 458796,
+        "revision": 4293,
+        "generation": -1,
+        "facts": {
+          "chargedOrders": 1,
+          "checkpoint": "LOCAL_RENEWAL",
+          "continuation": false,
+          "pending": [
+            "EXECUTION_REPROJECTED",
+            "DOMESTIC_EVENT_REFINEMENT",
+            "PORTFOLIO_OUTLOOK"
+          ],
+          "remaining": {
+            "pale_mirror:birch_planks": 2,
+            "pale_mirror:bread": 31,
+            "pale_mirror:oak_planks": 4,
+            "forestry-capacity:settlement:1/minecraft:oak_log/item:bootstrap-forestry-axe-settlement-1-0": 4,
+            "forestry-capacity:settlement:1/minecraft:birch_log/item:bootstrap-forestry-axe-settlement-1-0": 1,
+            "field-capacity:settlement:1:1": 26
+          },
+          "resultKey": "calculation-result:1170081/1797721867101/328115"
+        }
+      },
+      {
+        "at": "2026-12-19T23:27:58.572962826Z",
+        "capture": "e887fc69-4059-4c8e-ba11-35449239340c",
+        "world": "frontier:graybox",
+        "incarnation": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+        "settlement": "settlement:1",
+        "actor": "",
+        "execution": "",
+        "activity": "",
+        "component": "production-checkpoint",
+        "kind": "DECISION",
+        "phase": "ACCEPTED",
+        "reason": "OWNER_RECEIPT",
+        "reference": "176",
+        "mode": "OWNER_ADMITTED",
+        "sequence": 21238,
+        "tick": 458824,
+        "revision": 4294,
+        "generation": -1,
+        "facts": {
+          "chargedOrders": 1,
+          "checkpoint": "LOCAL_RENEWAL",
+          "continuation": true,
+          "pending": [
+            "EXECUTION_REPROJECTED",
+            "DOMESTIC_EVENT_REFINEMENT",
+            "PORTFOLIO_OUTLOOK"
+          ],
+          "remaining": {
+            "pale_mirror:birch_planks": 2,
+            "pale_mirror:bread": 31,
+            "pale_mirror:oak_planks": 4,
+            "forestry-capacity:settlement:1/minecraft:oak_log/item:bootstrap-forestry-axe-settlement-1-0": 4,
+            "forestry-capacity:settlement:1/minecraft:birch_log/item:bootstrap-forestry-axe-settlement-1-0": 1,
+            "field-capacity:settlement:1:1": 26
+          },
+          "resultKey": "calculation-result:1170081/1797721867101/328115"
+        }
+      },
+      {
+        "at": "2026-12-19T23:28:03.571341763Z",
+        "capture": "e887fc69-4059-4c8e-ba11-35449239340c",
+        "world": "frontier:graybox",
+        "incarnation": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+        "settlement": "settlement:1",
+        "actor": "",
+        "execution": "",
+        "activity": "",
+        "component": "production-checkpoint",
+        "kind": "DECISION",
+        "phase": "ACCEPTED",
+        "reason": "OWNER_RECEIPT",
+        "reference": "176",
+        "mode": "OWNER_ADMITTED",
+        "sequence": 22137,
+        "tick": 458924,
+        "revision": 4301,
+        "generation": -1,
+        "facts": {
+          "chargedOrders": 1,
+          "checkpoint": "LOCAL_RENEWAL",
+          "continuation": true,
+          "pending": [
+            "EXECUTION_REPROJECTED",
+            "DOMESTIC_EVENT_REFINEMENT",
+            "PORTFOLIO_OUTLOOK"
+          ],
+          "remaining": {
+            "pale_mirror:birch_planks": 2,
+            "pale_mirror:bread": 31,
+            "pale_mirror:oak_planks": 4,
+            "forestry-capacity:settlement:1/minecraft:oak_log/item:bootstrap-forestry-axe-settlement-1-0": 4,
+            "forestry-capacity:settlement:1/minecraft:birch_log/item:bootstrap-forestry-axe-settlement-1-0": 1,
+            "field-capacity:settlement:1:1": 26
+          },
+          "resultKey": "calculation-result:1170081/1797721867101/328115"
+        }
+      },
+      {
+        "at": "2026-12-19T23:28:09.221505348Z",
+        "capture": "e887fc69-4059-4c8e-ba11-35449239340c",
+        "world": "frontier:graybox",
+        "incarnation": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+        "settlement": "settlement:1",
+        "actor": "",
+        "execution": "",
+        "activity": "",
+        "component": "production-checkpoint",
+        "kind": "DECISION",
+        "phase": "ACCEPTED",
+        "reason": "OWNER_RECEIPT",
+        "reference": "176",
+        "mode": "OWNER_ADMITTED",
+        "sequence": 23072,
+        "tick": 459037,
+        "revision": 4304,
+        "generation": -1,
+        "facts": {
+          "chargedOrders": 1,
+          "checkpoint": "LOCAL_RENEWAL",
+          "continuation": true,
+          "pending": [
+            "EXECUTION_REPROJECTED",
+            "DOMESTIC_EVENT_REFINEMENT",
+            "PORTFOLIO_OUTLOOK"
+          ],
+          "remaining": {
+            "pale_mirror:birch_planks": 2,
+            "pale_mirror:bread": 31,
+            "pale_mirror:oak_planks": 4,
+            "forestry-capacity:settlement:1/minecraft:oak_log/item:bootstrap-forestry-axe-settlement-1-0": 4,
+            "forestry-capacity:settlement:1/minecraft:birch_log/item:bootstrap-forestry-axe-settlement-1-0": 1,
+            "field-capacity:settlement:1:1": 26
+          },
+          "resultKey": "calculation-result:1170081/1797721867101/328115"
+        }
+      }
+    ]
+  },
+  "host": {
+    "sampleCount": 3,
+    "minAvailableGiB": 23.487369537353516,
+    "maxFullPSIavg10": 0.0,
+    "measurementSeconds": 157.48426508903503,
+    "hostBusyPercent": 36.9968372917548,
+    "ioWaitPercent": 0.44721097479905725,
+    "javaCpuCores": 5.436479635066798,
+    "tpsBetweenTimedSamples": 19.996246102410144
+  },
+  "final": {
+    "checkedEpoch": 1797723016.6987343,
+    "service": "active",
+    "javaPid": 1170081,
+    "javaExe": "/home/rd/.local/share/far-frontier/java/temurin-22.0.2+9/bin/java",
+    "javaCwd": "/home/rd/far-frontier-server",
+    "installedSha256": "2479beab6c3cd9481ea71de18f8daecf2d6098ffe01fc60dcb512a719c326e1d",
+    "captureClosed": true,
+    "captureTermination": "DURATION",
+    "noTaskCollectorLeft": true
+  }
+}

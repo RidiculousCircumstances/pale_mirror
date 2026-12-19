@@ -1,0 +1,15 @@
+{
+  "startedEpoch": 1797722644.9448948,
+  "purpose": "Verify delivered production search reaches actual Northwatch order, assigned worker, confirmed output and owner refinement on current world",
+  "seconds": 300,
+  "mib": 32,
+  "events": 90000,
+  "subjects": 128,
+  "extend": false,
+  "leaveServerRunning": true,
+  "source": "811831813f612a63ae420256b843c1d55f18fa8a",
+  "runtime": "/home/rd/far-frontier-server",
+  "javaPid": 1170081,
+  "priorGametime": 453878,
+  "mode": "ordinary no HOT, no resource or assignment changes"
+}
