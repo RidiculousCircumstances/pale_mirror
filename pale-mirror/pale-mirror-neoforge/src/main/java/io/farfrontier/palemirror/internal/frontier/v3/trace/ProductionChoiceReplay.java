@@ -75,7 +75,7 @@ public final class ProductionChoiceReplay {
             String failure = "";
             boolean complete = false;
             try {
-                var repeated = ProductionPlanningEvidence.replay(input.query(), input.workLimit(), Math.max(1, steps));
+                var repeated = ProductionPlanningEvidence.replay(input.query(), input.workLimit(), recorded.get("phase").getAsString().startsWith("TRIAL_") ? 4096 : Math.max(1, steps));
                 actual = repeated.result(); complete = repeated.complete();
             } catch (ProductionPlanningIncomplete incomplete) {
                 failure = incomplete.reason() + ":" + incomplete.getMessage(); complete = true;

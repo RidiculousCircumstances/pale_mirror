@@ -44,8 +44,11 @@ public final class ProductionPlanningEvidence {
         if (workLimit < 0 || workLimit > BatchProductionPlanning.WORK_LIMIT || steps < 1 || steps > 4096)
             throw new IllegalArgumentException("invalid finite replay boundary");
         if (query instanceof BatchProductionPlanning.Query batch) {
-            var result = BatchProductionPlanning.calculate(batch, workLimit);
-            return new Replay(result, true, 1, "COMPLETE");
+            var calculation = new BatchProductionPlanning.Search(batch, workLimit);
+            int advanced = 0;
+            while (advanced < steps && !calculation.complete()) { calculation.advance(); advanced++; }
+            var result = calculation.complete() ? calculation.result() : calculation.checkpoint().orElse(null);
+            return new Replay(result, calculation.complete(), advanced, calculation.nextPhase());
         }
         if (query instanceof ProductionPortfolioChoice.Query portfolio) {
             var calculation = new BatchPortfolioPlanning(portfolio, workLimit);

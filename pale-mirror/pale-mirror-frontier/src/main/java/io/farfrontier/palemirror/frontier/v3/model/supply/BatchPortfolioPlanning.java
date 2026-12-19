@@ -21,6 +21,8 @@ final class BatchPortfolioPlanning
     private int cursor;
     private ProductionPortfolioChoice.Evaluation best;
     private boolean limited;
+    private PlanCalculation pending;
+    private boolean checkedTrial;
 
     BatchPortfolioPlanning(ProductionPortfolioChoice.Query query) {
         this(query, BatchProductionPlanning.WORK_LIMIT);
@@ -47,7 +49,7 @@ final class BatchPortfolioPlanning
 
     @Override
     public Optional<ProductionPortfolioChoice.Result> checkpoint() {
-        if (query.alternatives().size() != 1 || best == null || !best.feasible())
+        if (!checkedTrial || query.alternatives().size() != 1 || best == null || !best.feasible())
             return Optional.empty();
         return Optional.of(
                 new ProductionPortfolioChoice.Result(
@@ -71,10 +73,18 @@ final class BatchPortfolioPlanning
                                     a.essentialServices());
             trials = trials(a);
             cursor = 0;
+            checkedTrial = false;
         }
         if (cursor < trials.size()) {
             try {
-                var candidate = plan(a, trials.get(cursor));
+                if (pending == null) pending = new PlanCalculation(a, trials.get(cursor));
+                boolean finished = pending.advance();
+                var candidate = pending.candidate;
+                checkedTrial |= candidate != null;
+                if (candidate != null && (ProductionPortfolioChoice.compare(candidate, best) > 0 || !best.feasible()))
+                    best = candidate;
+                if (!finished) return false;
+                candidate = Objects.requireNonNull(pending.candidate);
                 limited |=
                         candidate.allocation().next().searchStatus()
                                 == ProductionSearchStatus.WORK_LIMIT;
@@ -83,6 +93,7 @@ final class BatchPortfolioPlanning
             } catch (ProductionPlanningIncomplete unavailable) {
                 limited |= unavailable.reason() == ProductionPlanningIncomplete.Reason.WORK_LIMIT;
             }
+            pending = null;
             cursor++;
             if (cursor < trials.size()) return false;
         }
@@ -378,9 +389,25 @@ final class BatchPortfolioPlanning
             expand(b, wanted, visiting, depth + 1);
     }
 
-    private ProductionPortfolioChoice.Evaluation plan(
-            ProductionPortfolioChoice.Alternative a, Trial trial) {
-        var p = a.production();
+    /** Two retained batch cursors. Every checked early witness is visible before
+     * the residual search finishes, through the same owner-admitted comparison. */
+    private final class PlanCalculation {
+        private final ProductionPortfolioChoice.Alternative alternative;
+        private final Trial trial;
+        private final PortfolioProblem p;
+        private final Basis physical;
+        private final List<Request> requests;
+        private final List<Goal> hard;
+        private final Map<String, Long> timely, first = new TreeMap<>();
+        private BatchProductionPlanning.Search search;
+        private BatchProductionPlanning.JointResult prefix;
+        private ProductionPortfolioChoice.Evaluation candidate;
+        private boolean late, calculationLimited;
+
+        PlanCalculation(ProductionPortfolioChoice.Alternative a, Trial trial) {
+            alternative = a;
+            this.trial = trial;
+            p = a.production();
         var basis = p.basis;
         var bought = new TreeMap<>(basis.purchases());
         ProductionPurchaseOptions.arrivals(trial.purchases())
@@ -390,7 +417,7 @@ final class BatchPortfolioPlanning
                             all.addAll(lots);
                             bought.put(item, List.copyOf(all));
                         });
-        var physical =
+        physical =
                 new Basis(
                         basis.processes(),
                         basis.stock(),
@@ -404,7 +431,7 @@ final class BatchPortfolioPlanning
                         bought,
                         basis.serviceCaps(),
                         basis.labourCalendar());
-        var requests = new ArrayList<>(trial.requests());
+        requests = new ArrayList<>(trial.requests());
         if (requests.isEmpty())
             requests.add(
                     new Request(
@@ -434,87 +461,81 @@ final class BatchPortfolioPlanning
                                 request.allowed(),
                                 request.priority()));
         }
-        var hard = new ArrayList<>(p.accepted);
-        var timely = new TreeMap<>(p.fixedConsumer);
-        var first = new TreeMap<String, Long>();
-        BatchProductionPlanning.JointResult prefix = null;
-        boolean calculationLimited = false;
-        if (!early.isEmpty()) {
-            prefix =
-                    BatchProductionPlanning.calculate(
-                            new BatchProductionPlanning.Query(
-                                    physical,
-                                    hard,
-                                    goals(early),
-                                    early.stream().map(Request::priority).toList(),
-                                    p.arrivals,
-                                    p.reservations,
-                                    false,
-                                    p.productionMinima),
-                            workLimit);
-            calculationLimited = prefix.outcome().status() == ProductionSearchStatus.WORK_LIMIT;
-            first.putAll(prefix.quantities());
-            for (var r : early) {
-                long n = first.getOrDefault(r.item(), 0L);
-                if (n > 0) {
-                    hard.add(new Goal(r.item(), n, r.deadline(), r.allowed(), false));
-                    timely.merge(r.item(), n, Math::addExact);
+            hard = new ArrayList<>(p.accepted);
+            timely = new TreeMap<>(p.fixedConsumer);
+            if (early.isEmpty()) startLate();
+            else search = search(early);
+        }
+
+        private BatchProductionPlanning.Search search(List<Request> roots) {
+            return new BatchProductionPlanning.Search(new BatchProductionPlanning.Query(
+                    physical, hard, goals(roots), roots.stream().map(Request::priority).toList(),
+                    p.arrivals, p.reservations, false, p.productionMinima), workLimit);
+        }
+
+        private void startLate() {
+            late = true;
+            search = search(requests.stream().map(r -> new Request(r.item(),
+                    r.maximum() - first.getOrDefault(r.item(), 0L), r.deadline(),
+                    r.allowed(), r.priority())).toList());
+        }
+
+        boolean advance() {
+            for (int local = 0; local < 8; local++) {
+                var previous = candidate;
+                boolean wasLate = late;
+                boolean finished = step();
+                if (finished || late != wasLate) return finished;
+                // Hand off useful changes immediately; batch only control steps and
+                // non-improving inquiries. Early and late keep separate original budgets.
+                if (candidate != null && (previous == null
+                        || ProductionPortfolioChoice.compare(candidate, previous) > 0)) return false;
+            }
+            return false;
+        }
+
+        private boolean step() {
+            try {
+                boolean finished = search.advance();
+                var checked = finished ? Optional.of(search.result()) : search.checkpoint();
+                checked.ifPresent(value -> candidate = evaluation(value, !late));
+                if (!finished) return false;
+                var found = search.result();
+                calculationLimited |= found.outcome().status() == ProductionSearchStatus.WORK_LIMIT;
+                if (late) return true;
+                prefix = found;
+                first.putAll(found.quantities());
+                for (var request : requests) {
+                    long n = first.getOrDefault(request.item(), 0L);
+                    if (n == 0) continue;
+                    var early = alternative.earlyServices().get(request.item());
+                    long date = Math.min(request.deadline(), early.withinTicks());
+                    hard.add(new Goal(request.item(), n, date, request.allowed(), false));
+                    timely.merge(request.item(), n, Math::addExact);
                 }
+                startLate();
+                return false;
+            } catch (ProductionPlanningIncomplete failure) {
+                if (!late || prefix == null) throw failure;
+                calculationLimited |= failure.reason() == ProductionPlanningIncomplete.Reason.WORK_LIMIT;
+                candidate = evaluation(prefix, true);
+                return true;
             }
         }
-        var remaining =
-                requests.stream()
-                        .map(
-                                r ->
-                                        new Request(
-                                                r.item(),
-                                                r.maximum() - first.getOrDefault(r.item(), 0L),
-                                                r.deadline(),
-                                                r.allowed(),
-                                                r.priority()))
-                        .toList();
-        BatchProductionPlanning.JointResult planned;
-        var quantities = new TreeMap<String, Long>();
-        try {
-            planned =
-                    BatchProductionPlanning.calculate(
-                            new BatchProductionPlanning.Query(
-                                    physical,
-                                    hard,
-                                    goals(remaining),
-                                    remaining.stream().map(Request::priority).toList(),
-                                    p.arrivals,
-                                    p.reservations,
-                                    false,
-                                    p.productionMinima),
-                            workLimit);
-            quantities.putAll(planned.quantities());
-            first.forEach((item, n) -> quantities.merge(item, n, Math::addExact));
-        } catch (ProductionPlanningIncomplete incomplete) {
-            // Rebuilding hypothetical hard goals may miss a schedule already found.
-            // The checked prefix owns its complete witness and conditional purchases.
-            if (prefix == null) throw incomplete;
-            calculationLimited |=
-                    incomplete.reason() == ProductionPlanningIncomplete.Reason.WORK_LIMIT;
-            planned = prefix;
-            quantities.putAll(first);
+
+        private ProductionPortfolioChoice.Evaluation evaluation(
+                BatchProductionPlanning.JointResult found, boolean earlyOnly) {
+            var quantities = new TreeMap<>(found.quantities());
+            var near = new TreeMap<>(timely);
+            if (earlyOnly) {
+                near = new TreeMap<>(p.fixedConsumer);
+                for (var e : found.quantities().entrySet()) near.merge(e.getKey(), e.getValue(), Math::addExact);
+            } else first.forEach((item, n) -> quantities.merge(item, n, Math::addExact));
+            boolean full = p.requests.stream().allMatch(r -> quantities.getOrDefault(r.item(), 0L) >= r.maximum());
+            var outcome = calculationLimited ? found.outcome().withStatus(ProductionSearchStatus.WORK_LIMIT) : found.outcome();
+            var selected = p.selection(outcome.withCoverage(full), quantities, found.query(), trial.purchases()).withNearTerm(near);
+            return value(alternative, assign(alternative, selected));
         }
-        boolean full =
-                p.requests.stream()
-                        .allMatch(r -> quantities.getOrDefault(r.item(), 0L) >= r.maximum());
-        var selected =
-                p.selection(
-                                (calculationLimited
-                                                ? planned.outcome()
-                                                        .withStatus(
-                                                                ProductionSearchStatus.WORK_LIMIT)
-                                                : planned.outcome())
-                                        .withCoverage(full),
-                                quantities,
-                                planned.query(),
-                                trial.purchases())
-                        .withNearTerm(timely);
-        return value(a, assign(a, selected));
     }
 
     private static List<Goal> goals(List<Request> requests) {

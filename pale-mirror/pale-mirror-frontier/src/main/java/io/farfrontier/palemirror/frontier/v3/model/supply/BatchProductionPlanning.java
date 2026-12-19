@@ -21,6 +21,7 @@ final class BatchProductionPlanning {
     static final class Budget {
         int remaining;
         int repairsRemaining = VARIANTS;
+        boolean repairTruncated, sampleTruncated;
 
         Budget(int limit) {
             if (limit < 0 || limit > WORK_LIMIT)
@@ -29,14 +30,21 @@ final class BatchProductionPlanning {
         }
 
         void step() {
+            ProductionPlanningContinuation.checkCancellation();
             if (remaining == 0 || Thread.currentThread().isInterrupted()) throw new Limit();
             remaining--;
         }
 
-        void repair() {
-            if (repairsRemaining == 0) throw new Limit();
+        /** Charge array/map copy traffic in blocks of 64 entries, including failed branches. */
+        void copyWork(int entries) {
+            for (int blocks = Math.ceilDiv(entries, 64); blocks > 0; blocks--) step();
+        }
+
+        boolean repair() {
+            if (repairsRemaining == 0) { repairTruncated = true; return false; }
             step();
             repairsRemaining--;
+            return true;
         }
     }
 
@@ -133,147 +141,13 @@ final class BatchProductionPlanning {
     }
 
     static JointResult run(Query query) {
-        return ProductionPlanningContinuation.evaluate(
-                query,
-                () ->
-                        new ProductionPlanningContinuation.Calculation<JointResult>() {
-                            JointResult result;
-
-                            public boolean complete() {
-                                return result != null;
-                            }
-
-                            public String nextPhase() {
-                                return "BOUNDED_BATCHES";
-                            }
-
-                            public boolean advance() {
-                                result = calculate(query);
-                                return true;
-                            }
-
-                            public JointResult result() {
-                                return Objects.requireNonNull(result);
-                            }
-                        });
-    }
-
-    private static JointResult calculate(Query q) {
-        return calculate(q, WORK_LIMIT);
+        return ProductionPlanningContinuation.evaluate(query, () -> new Search(query, WORK_LIMIT));
     }
 
     static JointResult calculate(Query query, int workLimit) {
-        long evidence = ProductionPlanningContinuation.trialStarted(query, workLimit);
-        try {
-            var result = calculateCaptured(query, workLimit);
-            ProductionPlanningContinuation.trialFinished(evidence, query, workLimit, result, "");
-            return result;
-        } catch (ProductionPlanningIncomplete failure) {
-            ProductionPlanningContinuation.trialFinished(evidence, query, workLimit, null,
-                    failure.reason() + ":" + failure.getMessage());
-            throw failure;
-        }
-    }
-
-    private static JointResult calculateCaptured(Query query, int workLimit) {
-        var budget = new Budget(workLimit);
-        BatchProductionSchedule best = null;
-        Map<String, Long> bestQuantities = Map.of();
-        boolean limited = false;
-        String invocation = UUID.randomUUID().toString();
-        for (int variant = 0; variant < VARIANTS; variant++) {
-            try {
-                var state =
-                        new BatchProductionSchedule(
-                                query.basis(),
-                                query.arrivals(),
-                                query.reservations(),
-                                budget,
-                                variant);
-                var history = new ArrayList<RootCheckpoint>();
-                boolean hardGoalsMet = true;
-                for (var goal : query.accepted()) {
-                    var accepted = tryRoot(state, history, goal, goal.quantity());
-                    if (accepted == null) {
-                        hardGoalsMet = false;
-                        break;
-                    }
-                    history = remember(accepted, goal, goal.quantity());
-                    state = accepted.state();
-                }
-                if (!hardGoalsMet || !minimumProduction(state, query)) continue;
-                // Minima describe retained process work, not substitutable consumer roots.
-                // Keep their entire schedule outside the reversible suffix.
-                if (!query.minima().isEmpty()) history.clear();
-                var quantities = new TreeMap<String, Long>();
-                for (int index : requestOrder(query, variant)) {
-                    var goal = query.requests().get(index);
-                    long low = 0;
-                    long high = goal.quantity();
-                    var chosen = new RootAttempt(state, history, state);
-                    try {
-                        // Preserve a checked useful unit if a larger inquiry runs out of work.
-                        if (high > 0) {
-                            var unit = tryRoot(state, history, goal, 1);
-                            if (unit != null) {
-                                low = 1;
-                                chosen = unit;
-                            }
-                        }
-                        while (low < high) {
-                            long middle = low + Math.ceilDiv(high - low, 2);
-                            var trial = tryRoot(state, history, goal, middle);
-                            if (trial == null) high = middle - 1;
-                            else {
-                                low = middle;
-                                chosen = trial;
-                            }
-                        }
-                    } catch (Limit exhausted) {
-                        limited = true;
-                    }
-                    history = remember(chosen, goal, low);
-                    state = chosen.state();
-                    quantities.put(goal.item(), low);
-                    if (limited) break;
-                }
-                int improvement = compare(quantities, bestQuantities, query);
-                if (best == null
-                        || improvement > 0
-                        || improvement == 0 && state.cost() < best.cost()) {
-                    best = state;
-                    bestQuantities = Map.copyOf(quantities);
-                }
-                if (limited) break;
-            } catch (Limit exhausted) {
-                limited = true;
-                break;
-            } catch (ProductionPlanningIncomplete noWitness) {
-                if (noWitness.reason() == ProductionPlanningIncomplete.Reason.WORK_LIMIT) {
-                    limited = true;
-                    break;
-                }
-            }
-        }
-        if (best == null)
-            throw new ProductionPlanningIncomplete(
-                    limited
-                            ? ProductionPlanningIncomplete.Reason.WORK_LIMIT
-                            : ProductionPlanningIncomplete.Reason.NO_WITNESS,
-                    limited ? "BATCH_WORK_LIMIT_NO_WITNESS" : "NO_CHECKED_BATCH_PROGRAMME");
-        boolean covered = true;
-        for (var goal : query.requests())
-            covered &= bestQuantities.getOrDefault(goal.item(), 0L) == goal.quantity();
-        return new JointResult(
-                best.result(
-                        query.requests().getFirst(),
-                        bestQuantities,
-                        covered,
-                        invocation,
-                        limited,
-                        workLimit - budget.remaining),
-                bestQuantities,
-                invocation);
+        var search = new Search(query, workLimit);
+        while (!search.advance()) { }
+        return search.result();
     }
 
     private static List<Integer> requestOrder(Query query, int variant) {
@@ -344,6 +218,25 @@ final class BatchProductionPlanning {
         // Only replace one hypothetical producer and replay the affected suffix. Earlier
         // quantities, dates, permissions, carry identities and physical basis stay fixed.
         var blocked = Set.copyOf(trial.blockedItems);
+        // A first root has no previous checkpoints. Its own speculative prefix can
+        // consume a scarce input too; undo the WHOLE branch and try one local substitution.
+        var visited = new HashSet<String>();
+        for (int e = state.events.size(); e < trial.events.size(); e++) {
+            var event = trial.events.get(e);
+            boolean conflict = trial.needs.stream().anyMatch(need ->
+                    need.event().equals(Optional.of(event.id())) && blocked.contains(need.item()));
+            if (!conflict) continue;
+            for (var alternative : state.basis.processes().stream()
+                    .filter(p -> p.product().equals(event.product()) && !p.id().equals(event.process()))
+                    .sorted(Comparator.comparing(SupplyPlanner.Process::id)).toList()) {
+                if (!visited.add(alternative.id())) continue;
+                if (!state.budget.repair()) continue;
+                var revised = new BatchProductionSchedule(state);
+                revised.preferredProducers.put(event.product(), alternative.id());
+                revised.blockedItems = new TreeSet<>();
+                if (revised.root(goal, quantity)) return new RootAttempt(revised, history, state);
+            }
+        }
         for (int i = history.size() - 1; i >= 0; i--) {
             var checkpoint = history.get(i);
             int firstEvent = checkpoint.before().events.size();
@@ -372,7 +265,7 @@ final class BatchProductionPlanning {
                                                                 p.completionTicks(1))
                                                 .thenComparing(SupplyPlanner.Process::id))
                                 .toList()) {
-                    state.budget.repair();
+                    if (!state.budget.repair()) continue;
                     var replay = new BatchProductionSchedule(checkpoint.before());
                     replay.preferredProducers.put(event.product(), alternative.id());
                     replay.blockedItems = new TreeSet<>();
@@ -408,5 +301,189 @@ final class BatchProductionPlanning {
             if (x != y) return Long.compare(x, y);
         }
         return 0;
+    }
+    /** A retained cursor over local hypotheses, not a restart with a larger budget.
+     * Each advance performs at most one root inquiry; the original shared limit bounds it.
+     * Failed inquiries spend work but cannot mutate the best checked schedule. */
+    static final class Search implements ProductionPlanningContinuation.Calculation<JointResult> {
+        private final Query query;
+        private final Budget budget;
+        private final int workLimit;
+        private final long evidence;
+        private final String invocation = UUID.randomUUID().toString();
+        private BatchProductionSchedule state, best;
+        private List<RootCheckpoint> history = new ArrayList<>();
+        private Map<String, Long> quantities = new TreeMap<>(), bestQuantities = Map.of();
+        private List<Integer> order;
+        private List<Long> probes;
+        private RootAttempt chosen;
+        private long chosenQuantity;
+        private int variant, hardCursor, requestCursor, probeCursor;
+        private boolean minimaReady, limited, done;
+
+        Search(Query query, int workLimit) {
+            this.query = query;
+            this.workLimit = workLimit;
+            budget = new Budget(workLimit);
+            evidence = ProductionPlanningContinuation.trialStarted(query, workLimit);
+        }
+
+        public boolean complete() { return done; }
+
+        public String nextPhase() {
+            return "VARIANT:" + variant + "/ROOT:" + requestCursor + "/PROBE:" + probeCursor;
+        }
+
+        public Optional<JointResult> checkpoint() {
+            boolean useful = bestQuantities.values().stream().anyMatch(n -> n > 0)
+                    || query.requests().stream().allMatch(goal -> goal.quantity() == 0);
+            return best == null || !useful ? Optional.empty() : Optional.of(snapshot(true));
+        }
+
+        public JointResult result() {
+            if (!done) throw new IllegalStateException("unfinished batch search");
+            if (best == null) throw new ProductionPlanningIncomplete(
+                    limited ? ProductionPlanningIncomplete.Reason.WORK_LIMIT
+                            : ProductionPlanningIncomplete.Reason.NO_WITNESS,
+                    limited ? "BATCH_WORK_LIMIT_NO_WITNESS" : "NO_CHECKED_BATCH_PROGRAMME");
+            return snapshot(limited || budget.repairTruncated || budget.sampleTruncated);
+        }
+
+        private JointResult snapshot(boolean unfinished) {
+            boolean covered = query.requests().stream().allMatch(goal ->
+                    bestQuantities.getOrDefault(goal.item(), 0L) == goal.quantity());
+            return new JointResult(best.result(query.requests().getFirst(), bestQuantities,
+                    covered, invocation, unfinished, workLimit - budget.remaining),
+                    bestQuantities, invocation);
+        }
+
+        private void keep(BatchProductionSchedule candidate, Map<String, Long> counts) {
+            int improvement = compare(counts, bestQuantities, query);
+            if (best == null || improvement > 0 || improvement == 0 && candidate.cost() < best.cost()) {
+                best = candidate;
+                bestQuantities = Map.copyOf(counts);
+            }
+        }
+
+        private void nextVariant() {
+            state = null;
+            history = new ArrayList<>();
+            quantities = new TreeMap<>();
+            probes = null;
+            chosen = null;
+            hardCursor = requestCursor = probeCursor = 0;
+            minimaReady = false;
+            if (++variant == VARIANTS) finish();
+        }
+
+        private void finish() {
+            done = true;
+            state = null;
+            history = List.of();
+            probes = null;
+            chosen = null;
+            try { ProductionPlanningContinuation.trialFinished(evidence, query, workLimit, result(), ""); }
+            catch (ProductionPlanningIncomplete failure) {
+                ProductionPlanningContinuation.trialFinished(evidence, query, workLimit, null,
+                        failure.reason() + ":" + failure.getMessage());
+            }
+        }
+
+        /** A conservative physical bound, independent of hypothetical choices/repairs:
+         * all captured shared stock, dated arrivals/purchases and every producer's
+         * remaining declared output. It deliberately overcounts competing/cyclic uses.
+         * Unlike a failed scheduling probe, this can safely restrict sampled quantities. */
+        private long physicalUpper(Goal goal) {
+            try {
+                long upper = query.basis().stock().getOrDefault(goal.item(), 0L);
+                for (var arrivals : List.of(query.arrivals(), query.basis().purchases()))
+                    for (var lot : arrivals.getOrDefault(goal.item(), List.of())) {
+                        budget.step();
+                        if (lot.afterTicks() <= goal.deadline()) upper = Math.addExact(upper, lot.quantity());
+                    }
+                budget.copyWork(query.basis().processes().size());
+                for (var process : query.basis().processes()) {
+                    if (!process.product().equals(goal.item())) continue;
+                    budget.step();
+                    long count = Math.max(0, process.recipesAvailableBy(goal.deadline())
+                            - query.basis().used().getOrDefault(process.id(), 0L));
+                    upper = Math.addExact(upper, Math.multiplyExact(count, process.outputPerBatch()));
+                }
+                return Math.min(upper, goal.quantity());
+            } catch (ArithmeticException overflow) {
+                return goal.quantity(); // Overflow must never manufacture a restrictive bound.
+            }
+        }
+
+        public boolean advance() {
+            if (done) return true;
+            try {
+                if (state == null) {
+                    state = new BatchProductionSchedule(query.basis(), query.arrivals(),
+                            query.reservations(), budget, variant);
+                    order = requestOrder(query, variant);
+                    query.requests().forEach(goal -> quantities.put(goal.item(), 0L));
+                    return false;
+                }
+                if (hardCursor < query.accepted().size()) {
+                    var goal = query.accepted().get(hardCursor++);
+                    var retained = tryRoot(state, history, goal, goal.quantity());
+                    if (retained == null) nextVariant();
+                    else {
+                        state = retained.state();
+                        history = remember(retained, goal, goal.quantity());
+                    }
+                    return done;
+                }
+                if (!minimaReady) {
+                    if (!minimumProduction(state, query)) { nextVariant(); return done; }
+                    // Process minima cannot be exchanged for other consumer roots.
+                    if (!query.minima().isEmpty()) history.clear();
+                    minimaReady = true;
+                    keep(state, quantities);
+                    return false;
+                }
+                if (requestCursor == order.size()) { nextVariant(); return done; }
+                var goal = query.requests().get(order.get(requestCursor));
+                if (probes == null) {
+                    long upper = physicalUpper(goal);
+                    probes = BatchQuantityProbes.ascending(upper);
+                    chosen = new RootAttempt(state, history, state);
+                    chosenQuantity = 0;
+                    probeCursor = 0;
+                    // A finite sample is not a proof over unsampled sizes.
+                    limited |= upper > probes.size();
+                }
+                if (probeCursor < probes.size()) {
+                    long n = probes.get(probeCursor++);
+                    if (n > chosenQuantity) {
+                        var trial = tryRoot(state, history, goal, n);
+                        if (trial != null) {
+                            chosen = trial;
+                            chosenQuantity = n;
+                            var counts = new TreeMap<>(quantities);
+                            counts.put(goal.item(), n);
+                            keep(trial.state(), counts);
+                        }
+                    }
+                    return false;
+                }
+                history = remember(chosen, goal, chosenQuantity);
+                state = chosen.state();
+                quantities.put(goal.item(), chosenQuantity);
+                keep(state, quantities);
+                requestCursor++;
+                probes = null;
+            } catch (Limit exhausted) {
+                limited = true;
+                finish();
+            } catch (ProductionPlanningIncomplete failure) {
+                if (failure.reason() == ProductionPlanningIncomplete.Reason.WORK_LIMIT) {
+                    limited = true;
+                    finish();
+                } else nextVariant();
+            }
+            return done;
+        }
     }
 }

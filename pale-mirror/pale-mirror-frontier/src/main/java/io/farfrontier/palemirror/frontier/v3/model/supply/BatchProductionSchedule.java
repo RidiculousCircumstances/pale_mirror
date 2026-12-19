@@ -22,6 +22,8 @@ final class BatchProductionSchedule {
     Map<String, String> preferredProducers = new TreeMap<>();
     Set<String> blockedItems = new TreeSet<>();
     List<Supply> supply = new ArrayList<>();
+    // Immutable item buckets are shared by speculative copies; add replaces one bucket.
+    Map<String, List<Integer>> supplyByItem = Map.of();
     List<Long> remaining = new ArrayList<>();
     List<Requirement> needs = new ArrayList<>();
     List<Transfer> transfers = new ArrayList<>();
@@ -117,6 +119,8 @@ final class BatchProductionSchedule {
 
     BatchProductionSchedule(BatchProductionSchedule s) {
         basis = s.basis;
+        s.budget.copyWork(s.supply.size() + s.events.size() + s.needs.size() + s.transfers.size());
+        supplyByItem = s.supplyByItem;
         preferredProducers = new TreeMap<>(s.preferredProducers);
         blockedItems = s.blockedItems;
         budget = s.budget;
@@ -152,6 +156,7 @@ final class BatchProductionSchedule {
         preferredProducers = s.preferredProducers;
         blockedItems = s.blockedItems;
         supply = s.supply;
+        supplyByItem = s.supplyByItem;
         remaining = s.remaining;
         needs = s.needs;
         transfers = s.transfers;
@@ -189,6 +194,13 @@ final class BatchProductionSchedule {
                         Optional.ofNullable(event),
                         Optional.ofNullable(scope)));
         remaining.add(n);
+        budget.step();
+        var index = new TreeMap<>(supplyByItem);
+        budget.copyWork(index.size());
+        var bucket = new ArrayList<>(index.getOrDefault(item, List.of()));
+        bucket.add(supply.size() - 1);
+        index.put(item, List.copyOf(bucket));
+        supplyByItem = Collections.unmodifiableMap(index);
     }
 
     boolean root(Goal goal, long quantity) {
@@ -239,9 +251,8 @@ final class BatchProductionSchedule {
 
     long available(String item, long deadline) {
         long n = 0;
-        for (int i = 0; i < supply.size(); i++)
-            if (supply.get(i).item().equals(item)
-                    && supply.get(i).scope().isEmpty()
+        for (int i : supplyByItem.getOrDefault(item, List.of()))
+            if (supply.get(i).scope().isEmpty()
                     && supply.get(i).availableAt() <= deadline) n += remaining.get(i);
         return n;
     }
@@ -259,8 +270,8 @@ final class BatchProductionSchedule {
             boolean fuel,
             boolean fresh) {
         var result = new ArrayList<Draw>();
-        var ids = new ArrayList<Integer>();
-        for (int i = 0; i < supply.size(); i++) ids.add(i);
+        var ids = new ArrayList<>(supplyByItem.getOrDefault(item, List.of()));
+        budget.copyWork(ids.size());
         ids.sort(
                 Comparator.<Integer>comparingInt(i -> supply.get(i).scope().isPresent() ? 0 : 1)
                         .thenComparingLong(i -> supply.get(i).availableAt())
@@ -330,6 +341,7 @@ final class BatchProductionSchedule {
                                                         p.id().equals(preferredProducers.get(item))
                                                                 ? 0
                                                                 : 1)
+                                        .thenComparingLong(p -> variant % 2 == 1 ? inputCost(p) : p.completionTicks(1))
                                         .thenComparingLong(p -> p.completionTicks(1))
                                         .thenComparingLong(p -> localMissing(p))
                                         .thenComparing(SupplyPlanner.Process::id))
@@ -342,16 +354,19 @@ final class BatchProductionSchedule {
                                         Math.ceilDiv(missing, p.outputPerBatch()),
                                         p.recipesAvailableBy(deadline) - prior);
                 if (max <= 0) break;
-                long low = 0, high = max;
+                long low = 0;
                 BatchProductionSchedule chosen = null;
-                while (low < high) {
-                    long n = low + Math.ceilDiv(high - low, 2);
+                var batchSizes = BatchQuantityProbes.fullFirst(max, p.recipesPerOperation());
+                for (long n : batchSizes) {
+                    if (n <= low) continue;
                     var trial = new BatchProductionSchedule(this);
                     if (trial.produce(p, n, deadline, chain)) {
                         low = n;
                         chosen = trial;
-                    } else high = n - 1;
+                        if (low == max) break;
+                    }
                 }
+                if (low < max && max > batchSizes.size()) budget.sampleTruncated = true;
                 if (low == 0 || chosen == null) break;
                 copy(chosen);
                 var more = take(item, missing, deadline, allowed, scope, fuel, fresh);
@@ -362,6 +377,12 @@ final class BatchProductionSchedule {
         }
         blockedItems.add(item);
         return null;
+    }
+
+    private long inputCost(SupplyPlanner.Process p) {
+        long inputs = p.inputs().entrySet().stream().mapToLong(e ->
+                e.getValue() * basis.prices().getOrDefault(e.getKey(), 0L)).sum();
+        return inputs / p.outputPerBatch();
     }
 
     long localMissing(SupplyPlanner.Process p) {
@@ -493,7 +514,9 @@ final class BatchProductionSchedule {
             for (var f : choices) {
                 long want = Math.ceilDiv(Math.max(0, needed - usable - freshHeat), f.getValue());
                 var localDraws = new ArrayList<Draw>();
-                for (int i = 0; i < supply.size() && want > 0; i++) {
+                for (int i : supplyByItem.getOrDefault(f.getKey(), List.of())) {
+                    if (want == 0) break;
+                    budget.step();
                     var a = supply.get(i);
                     if (a.origin() != Origin.LOCAL_FUEL
                             || !a.scope().equals(Optional.of(scope))
@@ -529,19 +552,22 @@ final class BatchProductionSchedule {
             for (var f : choices) {
                 long want = Math.ceilDiv(needed - usable - freshHeat, f.getValue());
                 if (want <= 0) break;
-                long low = 0, high = want;
+                long low = 0;
                 BatchProductionSchedule chosen = null;
                 List<Draw> selected = null;
-                while (low < high) {
-                    long n = low + Math.ceilDiv(high - low, 2);
+                var fuelSizes = BatchQuantityProbes.fullFirst(want, 1);
+                for (long n : fuelSizes) {
+                    if (n <= low) continue;
                     var trial = new BatchProductionSchedule(this);
                     var d = trial.supply(f.getKey(), n, latest, ancestors, null, null, true, false);
                     if (d != null) {
                         low = n;
                         chosen = trial;
                         selected = d;
-                    } else high = n - 1;
+                        if (low == want) break;
+                    }
                 }
+                if (low < want && want > fuelSizes.size()) budget.sampleTruncated = true;
                 if (low > 0) {
                     copy(chosen);
                     fuels.put(f.getKey(), selected);

@@ -190,7 +190,13 @@ class BatchPlanningAlternativesTest {
         boolean retainedPrefix = false;
         boolean foundBoth = false;
         for (int workLimit = 0; workLimit < 160; workLimit++) {
-            var result = BatchProductionPlanning.calculate(query, workLimit);
+            BatchProductionPlanning.JointResult result;
+            try { result = BatchProductionPlanning.calculate(query, workLimit); }
+            catch (ProductionPlanningIncomplete exhaustedBeforeInventory) {
+                // Inventory/index construction is charged too, before a witness exists.
+                assertEquals(ProductionPlanningIncomplete.Reason.WORK_LIMIT, exhaustedBeforeInventory.reason());
+                continue;
+            }
             assertTrue(result.outcome().workUnits() <= workLimit);
             if (result.outcome().status() == ProductionSearchStatus.WORK_LIMIT
                     && result.quantities().getOrDefault("product", 0L) == 1) {

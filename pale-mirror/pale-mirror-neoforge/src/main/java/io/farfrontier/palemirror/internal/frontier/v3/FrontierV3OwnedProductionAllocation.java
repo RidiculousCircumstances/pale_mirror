@@ -147,7 +147,7 @@ final class FrontierV3OwnedProductionAllocation {
         Preparation primaryContinuation() {
             return new Preparation(snapshot, purpose, continuation, future, foodCapacity, prefix, choiceGeneration, false, false, scope, completion);
         }
-        void retire() { completion.clear(); future.cancel(false); prefix.set(null); foodCapacity.set(null); }
+        void retire() { continuation.cancel(); completion.clear(); future.cancel(false); prefix.set(null); foodCapacity.set(null); }
     }
     static final class Home {
         final SubjectId id;

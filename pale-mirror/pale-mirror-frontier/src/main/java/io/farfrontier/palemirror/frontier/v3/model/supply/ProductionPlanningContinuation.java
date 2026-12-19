@@ -100,6 +100,7 @@ public final class ProductionPlanningContinuation {
         // earlier checkpoint must not overwrite a later refinement on replay.
         if (++scope.publicationCursor <= scope.publishedCursor) return;
         scope.publishedCursor = scope.publicationCursor;
+        checkCancellation();
         if (value.equals(scope.lastPublication)) return;
         scope.lastPublication = value;
         scope.observer.accept(value);
@@ -126,9 +127,19 @@ public final class ProductionPlanningContinuation {
         var scope = ACTIVE.get();
         if (scope == null || scope.observedType != type || stage < scope.publishedStage) return;
         if (stage == scope.publishedStage && !improves.test(type.cast(scope.stagedPublication), value)) return;
+        checkCancellation();
         scope.publishedStage = stage;
         scope.stagedPublication = value;
         scope.observer.accept(value);
+    }
+    private volatile boolean cancelled;
+    /** Retiring the invocation fences further work/publications; the worker releases its
+     * retained state at its next bounded cancellation point. No owner thread waits for it. */
+    public void cancel() { cancelled = true; }
+    static void checkCancellation() {
+        var scope = ACTIVE.get();
+        if (scope != null && scope.cancelled)
+            throw new java.util.concurrent.CancellationException("production invocation retired");
     }
     private boolean visited, complete;
     private volatile int visits, unique, finished;
@@ -181,6 +192,9 @@ public final class ProductionPlanningContinuation {
     /** The supplier must be pure and keep the same captured inputs across visits.
      * At most one bounded calculation step runs in a visit. */
     public <T> Optional<T> advance(Supplier<T> calculation) {
+        checkCancellation();
+        if (cancelled) { assessments.clear(); preparations.clear(); values.clear(); probes.clear();
+            phase = "CANCELLED"; throw new java.util.concurrent.CancellationException("production invocation retired"); }
         if (complete || ACTIVE.get() != null) throw new IllegalStateException("invalid production continuation scope");
         visited = false; publicationCursor = 0; visits++;
         ACTIVE.set(this);
