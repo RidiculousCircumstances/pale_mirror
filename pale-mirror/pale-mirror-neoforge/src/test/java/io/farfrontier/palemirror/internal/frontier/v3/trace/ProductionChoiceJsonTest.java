@@ -166,6 +166,31 @@ class ProductionChoiceJsonTest {
         assertFalse(capture.outcome("one", Map.of("accepted", true)));
         assertEquals(false, capture.finish("DURATION_LIMIT").get("complete"));
     }
+    private record PrimitiveOptions(OptionalInt integer, OptionalLong large, OptionalDouble decimal) { }
+    @Test void nativePrimitiveOptionalsRoundTripWithoutOpeningJdkModules(@TempDir Path dir) throws Exception {
+        for (var value : List.of(new PrimitiveOptions(OptionalInt.of(17), OptionalLong.of(Long.MAX_VALUE), OptionalDouble.of(.5)),
+                new PrimitiveOptions(OptionalInt.empty(), OptionalLong.empty(), OptionalDouble.empty()))) {
+            String encoded = ProductionChoiceJson.JSON.toJson(value);
+            assertEquals(value, ProductionChoiceJson.JSON.fromJson(encoded, PrimitiveOptions.class));
+        }
+        var capture = new ProductionChoiceCapture(dir, 4*1024*1024);
+        capture.claim(Map.of("characteristics", OptionalInt.of(17))); capture.bind("one");
+        var result = run(capture);
+        capture.proposal("one", Map.of("materialQuery", ProductionPlanningEvidence.selectedWitnessQueries(result).iterator().next()));
+        capture.outcome("one", Map.of("accepted", true));
+        assertEquals(true, capture.finish("FIRST_OWNER_OUTCOME").get("complete"));
+    }
+    @Test void aBrokenContextCannotEraseTheIndependentOwnerReceipt(@TempDir Path dir) throws Exception {
+        var capture = new ProductionChoiceCapture(dir, 4*1024*1024);
+        capture.claim(Map.of("unsupported", java.time.Instant.EPOCH)); capture.bind("one");
+        var result = run(capture);
+        capture.proposal("one", Map.of("materialQuery", ProductionPlanningEvidence.selectedWitnessQueries(result).iterator().next()));
+        capture.outcome("one", Map.of("accepted", true));
+        assertEquals(false, capture.finish("FIRST_OWNER_OUTCOME").get("complete"));
+        assertTrue(Files.exists(dir.resolve("context.json.partial")));
+        assertTrue(Files.exists(dir.resolve("proposal.json")));
+        assertTrue(Files.readString(dir.resolve("outcome.json")).contains("accepted"));
+    }
     @Test void comparisonRetainsInputIdentitiesAndAllNonInvocationData() {
         String id = "11111111-1111-1111-1111-111111111111";
         assertNotEquals(ProductionChoiceJson.semantic(Map.of("query", id), Set.of(id)),

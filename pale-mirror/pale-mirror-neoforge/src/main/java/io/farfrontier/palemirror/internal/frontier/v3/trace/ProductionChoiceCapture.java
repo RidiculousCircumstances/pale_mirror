@@ -126,18 +126,20 @@ public final class ProductionChoiceCapture implements ProductionPlanningContinua
         while ((count = input.read(buffer)) >= 0) digest.update(buffer, 0, count);
         return digest.digest();
     }
+    private void retainFinal(String name, Object value, String phase) {
+        try { retain(name, value, Map.of("phase", phase)); }
+        catch (IOException | RuntimeException incomplete) {
+            if (failure.isEmpty()) failure = incomplete.getClass().getSimpleName() + ":" + incomplete.getMessage();
+        }
+    }
     /** Runs on the existing diagnostic export worker. A late economic tail is never cancelled. */
     public synchronized Map<String, Object> finish(String reason) throws IOException {
         closed.set(true);
-        try {
-            if (failure.isEmpty()) {
-                retain("context.json", context, Map.of("phase", "CONTEXT"));
-                retain("proposal.json", proposal, Map.of("phase", "PROPOSAL"));
-                retain("outcome.json", outcome.get() == null ? Map.of("missing", true) : outcome.get(), Map.of("phase", "OWNER_OUTCOME"));
-            }
-        } catch (IOException | RuntimeException incomplete) {
-            if (failure.isEmpty()) failure = incomplete.getClass().getSimpleName() + ":" + incomplete.getMessage();
-        }
+        // These independent immutable handoffs remain useful when another sidecar fails.
+        // Every attempt still shares the same physical byte/file bound, including partials.
+        retainFinal("context.json", context, "CONTEXT");
+        retainFinal("proposal.json", proposal, "PROPOSAL");
+        retainFinal("outcome.json", outcome.get() == null ? Map.of("missing", true) : outcome.get(), "OWNER_OUTCOME");
         var witnessRecords = files.stream().filter(row -> Set.of("CHECKPOINT", "RESULT").contains(row.get("phase")))
                 .filter(row -> row.get("selectedWitnessQueries") instanceof Set<?> queries && queries.contains(selectedMaterialQuery))
                 .map(row -> row.get("file")).toList();

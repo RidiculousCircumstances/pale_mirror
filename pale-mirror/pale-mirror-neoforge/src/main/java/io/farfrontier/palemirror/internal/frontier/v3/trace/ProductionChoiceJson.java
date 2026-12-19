@@ -17,6 +17,33 @@ public final class ProductionChoiceJson {
     private ProductionChoiceJson() { }
     public static final Gson JSON = new GsonBuilder().serializeNulls().enableComplexMapKeySerialization()
             .registerTypeAdapterFactory(new Optionals())
+            .registerTypeAdapter(OptionalInt.class, new TypeAdapter<OptionalInt>() {
+                @Override public void write(JsonWriter out, OptionalInt value) throws IOException {
+                    if (value == null || value.isEmpty()) out.nullValue(); else out.value(value.getAsInt());
+                }
+                @Override public OptionalInt read(JsonReader in) throws IOException {
+                    if (in.peek() == JsonToken.NULL) { in.nextNull(); return OptionalInt.empty(); }
+                    return OptionalInt.of(in.nextInt());
+                }
+            })
+            .registerTypeAdapter(OptionalLong.class, new TypeAdapter<OptionalLong>() {
+                @Override public void write(JsonWriter out, OptionalLong value) throws IOException {
+                    if (value == null || value.isEmpty()) out.nullValue(); else out.value(value.getAsLong());
+                }
+                @Override public OptionalLong read(JsonReader in) throws IOException {
+                    if (in.peek() == JsonToken.NULL) { in.nextNull(); return OptionalLong.empty(); }
+                    return OptionalLong.of(in.nextLong());
+                }
+            })
+            .registerTypeAdapter(OptionalDouble.class, new TypeAdapter<OptionalDouble>() {
+                @Override public void write(JsonWriter out, OptionalDouble value) throws IOException {
+                    if (value == null || value.isEmpty()) out.nullValue(); else out.value(value.getAsDouble());
+                }
+                @Override public OptionalDouble read(JsonReader in) throws IOException {
+                    if (in.peek() == JsonToken.NULL) { in.nextNull(); return OptionalDouble.empty(); }
+                    return OptionalDouble.of(in.nextDouble());
+                }
+            })
             .addSerializationExclusionStrategy(new DerivedCaches()).addDeserializationExclusionStrategy(new DerivedCaches()).create();
     /** This lazy, mutable memo is recomputed from the captured physical basis; it is not a decision input. */
     private static final class DerivedCaches implements ExclusionStrategy {
