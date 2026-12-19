@@ -1,5 +1,9 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
+## Next — [PM-PRODUCTION-SEARCH-20261220](docs/work-orders/PM-PRODUCTION-SEARCH-20261220.md)
+
+Main implementation agent takes this user assignment after Northwatch capture closeout, offline replay where possible and final server stop. No additional capture prerequisite. Fix bounded production search, alternatives, supply indexing and resumable refinement through owner admission. Preserve balance.
+
 ## Active — Northwatch complete-export validation after observed codec fault
 
 [Report](docs/analysis/northwatch-choice-20261219/README.md), offline stage completed.
