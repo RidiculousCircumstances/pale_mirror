@@ -26,7 +26,7 @@ final class BatchProductionSchedule {
     Set<String> checkedProducers = new LinkedHashSet<>(), blockedWorkers = new TreeSet<>(), blockedStations = new TreeSet<>();
     List<Supply> supply = new ArrayList<>();
     // Immutable item buckets are shared by speculative copies; add replaces one bucket.
-    Map<String, List<Integer>> supplyByItem = Map.of();
+    Map<String, List<Integer>> supplyByItem = new HashMap<>();
     List<Long> remaining = new ArrayList<>();
     List<Requirement> needs = new ArrayList<>();
     List<Transfer> transfers = new ArrayList<>();
@@ -122,8 +122,8 @@ final class BatchProductionSchedule {
 
     BatchProductionSchedule(BatchProductionSchedule s) {
         basis = s.basis;
-        s.budget.copyWork(s.supply.size() + s.events.size() + s.needs.size() + s.transfers.size());
-        supplyByItem = s.supplyByItem;
+        s.budget.copyWork(s.supply.size() + s.events.size() + s.needs.size() + s.transfers.size() + s.supplyByItem.size());
+        supplyByItem = new HashMap<>(s.supplyByItem);
         preferredProducers = new TreeMap<>(s.preferredProducers);
         blockedItems = s.blockedItems;
         checkedProducers = s.checkedProducers;
@@ -204,12 +204,12 @@ final class BatchProductionSchedule {
                         Optional.ofNullable(scope)));
         remaining.add(n);
         budget.step();
-        var index = new TreeMap<>(supplyByItem);
-        budget.copyWork(index.size());
-        var bucket = new ArrayList<>(index.getOrDefault(item, List.of()));
+        var bucket = new ArrayList<>(supplyByItem.getOrDefault(item, List.of()));
+        budget.copyWork(bucket.size());
         bucket.add(supply.size() - 1);
-        index.put(item, List.copyOf(bucket));
-        supplyByItem = Collections.unmodifiableMap(index);
+        // The map belongs to this Schedule; only immutable buckets are shared. Building
+        // N distinct items is linear, rather than copying every foreign bucket N times.
+        supplyByItem.put(item, List.copyOf(bucket));
     }
 
     boolean root(Goal goal, long quantity) {
