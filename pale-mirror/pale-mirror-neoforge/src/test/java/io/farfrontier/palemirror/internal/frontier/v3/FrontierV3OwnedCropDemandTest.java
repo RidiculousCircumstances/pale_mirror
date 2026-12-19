@@ -653,6 +653,53 @@ class FrontierV3OwnedCropDemandTest {
         assertTrue(result.workplaces().stream().anyMatch(work -> work.station().equals(input.stations().getFirst().station().id()) && work.batches() > 0));
         assertEquals(0, input.stock().resources().totalQuantity(HOME, FoodCatalog.BREAD), "preparing a plan never produces physical bread");
     }
+@Test void admittedPartialChoiceCanImproveWithoutChargingItsFirstOrderTwice() {
+        var input = at(bakery(64, 8, 0, 4), RULES.residentLife().dayTicks());
+        var policy = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();
+        var market = new FrontierV3OwnedManufacturing.Market(1_000_000_000L, 0, List.of(), List.of(), List.of(),
+                input.tick(), policy.switchingSavingsPermille(), policy.labourValuePerTick(), List.of(), Map.of());
+        var publications = new ArrayList<FrontierV3OwnedManufacturing.Market.DomesticPrefix>();
+        var scope = new ProductionPlanningContinuation(FrontierV3OwnedManufacturing.Market.DomesticPrefix.class, publications::add);
+        Optional<OwnedProductionDemand.Result> finished = Optional.empty();
+        for (int i = 0; i < 512 && publications.isEmpty(); i++)
+            finished = scope.advance(() -> market.calculate(input, OwnedProductionDemand.Purpose.DOMESTIC));
+        var first = publications.getFirst();
+        assertTrue(finished.isEmpty(), "ordinary work starts while refinement remains pending");
+        var execution = market.projectExecution(input, first.demand());
+        var plan = SettlementProductionPlanning.choose(RULES, input.economy(), input.stock(), input.stores(), input.equipment(),
+                input.living(), input.activities(), input.stations(), List.of(), execution, input.tick());
+        assertTrue(plan.steps().stream().flatMap(step -> step.preparation().stream()).anyMatch(order -> order.recipe().equals(BakeryRecipes.BREAD)));
+        var allowance = ProductionExecutionProgramme.open(input.economy().owner(), 1, input.tick() + 96000, first.demand());
+        var charged = allowance.admit(plan, ProductionExecutionProgramme.existing(input.economy(), input.stations())).orElseThrow();
+        assertFalse(charged.charges().isEmpty());
+        var stock = input.stock().apply(new ResourceAllocationChanged(input.stock().owner(),
+                new OwnerOperationId(plan.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, plan.sequence()), plan));
+        var economy = new SettlementEconomyEvent.ProductionAdmitted(plan.sequence()).apply(
+                new SettlementEconomyEvent.ProductionPlanned(input.economy().productionAdmitted(), plan).apply(input.economy()));
+        FrontierV3OwnedManufacturing.Market.DomesticPrefix better = null;
+        for (int i = 0; i < 512 && better == null && finished.isEmpty(); i++) {
+            finished = scope.advance(() -> market.calculate(input, OwnedProductionDemand.Purpose.DOMESTIC));
+            better = publications.stream().filter(next -> next.checkpoint() == first.checkpoint() && next.improves(first))
+                    .filter(next -> ProductionExecutionProgramme.limits(next.demand()).getOrDefault(BakeryRecipes.BREAD.value(), 0L)
+                            > allowance.limits().getOrDefault(BakeryRecipes.BREAD.value(), 0L)).findFirst().orElse(null);
+        }
+        assertNotNull(better, "an improved witness must arrive before exhausting the original programme");
+        var refined = charged.refine(2, input.tick() + 96000, better.demand());
+        assertEquals(charged.charges(), refined.charges());
+        assertTrue(refined.remaining().get(BakeryRecipes.BREAD.value()) > charged.remaining().get(BakeryRecipes.BREAD.value()));
+        var current = new FrontierV3OwnedManufacturing.Input(BOOT, HOME, stock, input.stores(), input.equipment(), input.activities(),
+                input.stations(), input.living(), input.clinical(), economy, input.security(), input.field(), input.forest(), input.mining(),
+                input.tick() + 1, input.incoming());
+        var projected = market.projectExecution(current, better.demand(), refined.remaining());
+        var nextPlan = SettlementProductionPlanning.choose(RULES, economy, stock, current.stores(), current.equipment(), current.living(),
+                current.activities(), current.stations(), List.of(), projected, current.tick());
+        var next = refined.admit(nextPlan, ProductionExecutionProgramme.existing(economy, current.stations())).orElseThrow();
+        assertTrue(next.charges().entrySet().containsAll(charged.charges().entrySet()));
+        assertTrue(next.remaining().values().stream().allMatch(n -> n >= 0));
+        assertEquals(next, next.admit(nextPlan, Set.of()).orElseThrow(), "repeated admission cannot charge the new or original order twice");
+        assertFalse(next.current(1, current.tick()), "the old choice generation has no execution authority");
+    }
+
     @Test void backedLocalBreadIsPublishedWhileOptionalTradeComparisonIsStillUnfinished() {
         var input = at(bakery(64, 8, 0, 4), RULES.residentLife().dayTicks());
         var optional = ownTrip(input, "minecraft:coal", 8, 2, 100, 1000);

@@ -213,4 +213,37 @@ class ProductionSearchRegressionTest {
             }
     }
 
+    @Test
+    void truncatedHardGoalRepairIsUnknownEvenBeforeTheFirstWitness() {
+        var producers = new ArrayList<SupplyPlanner.Process>();
+        for (String input : List.of("wood", "coal", "ore")) producers.add(new SupplyPlanner.Process(input, "food", 1,
+                Map.of(input, 1), 0, Map.of(), 0, 1, 1, 2));
+        var b = basis(producers, Map.of("food", 0L, "wood", 1L, "coal", 0L, "ore", 0L));
+        var q = new BatchProductionPlanning.Query(b,
+                List.of(new Goal("food", 2, 10, Set.of("wood", "coal", "ore"), false)),
+                List.of(new Goal("food", 1, 10, Set.of("wood", "coal", "ore"), false)),
+                List.of(0), Map.of(), Map.of(), false);
+        var failure = assertThrows(ProductionPlanningIncomplete.class, () -> BatchProductionPlanning.calculate(q, 12000));
+        assertEquals(ProductionPlanningIncomplete.Reason.WORK_LIMIT, failure.reason());
+    }
+
+    @Test
+    void itemBucketsRetainScopeDatesAndIdentityAfterFailedSpeculativeDraws() {
+        var p = new SupplyPlanner.Process("p", "food", 1, Map.of("grain", 1), 10, Map.of("wood", 10L), 0, 1, 1, 2);
+        var peer = new SupplyPlanner.Process("peer", "other", 1, Map.of(), 0, Map.of(), 0, 1, 1, 1);
+        var b = new Basis(List.of(p, peer), Map.of("food", 0L, "other", 0L, "grain", 0L, "wood", 0L),
+                Map.of(), Map.of(), Map.of(), Map.of("food", 1L, "other", 1L, "grain", 1L, "wood", 1L),
+                Map.of("p", new ProcessStock("own", Map.of("grain", 1L), Map.of("wood", 1L), 0, 10),
+                        "peer", new ProcessStock("foreign", Map.of("grain", 100L), Map.of("wood", 100L), 0, 10)));
+        var original = new BatchProductionSchedule(b, Map.of(), Map.of(), new BatchProductionPlanning.Budget(12000), 0);
+        var failed = new BatchProductionSchedule(original);
+        failed.add(ProductionMaterialWitness.Origin.ARRIVAL, "grain", 1, 20, null, null);
+        assertFalse(failed.root(new Goal("food", 2, 10, Set.of("p"), false), 2));
+        assertEquals(0, original.available("grain", 100));
+        assertTrue(original.root(new Goal("food", 1, 10, Set.of("p"), false), 1));
+        var result = original.result(new Goal("food", 1, 10, Set.of("p"), false), Map.of("food", 1L), true, "index", false, 0);
+        assertEquals(Map.of("grain", 1L, "wood", 1L), result.materialWitness().orElseThrow().balance().localDraw());
+        assertTrue(result.materialWitness().orElseThrow().balance().stockDraw().isEmpty());
+    }
+
 }

@@ -342,11 +342,12 @@ final class BatchProductionPlanning {
 
         public JointResult result() {
             if (!done) throw new IllegalStateException("unfinished batch search");
+            boolean truncated = limited || budget.repairTruncated || budget.sampleTruncated;
             if (best == null) throw new ProductionPlanningIncomplete(
-                    limited ? ProductionPlanningIncomplete.Reason.WORK_LIMIT
+                    truncated ? ProductionPlanningIncomplete.Reason.WORK_LIMIT
                             : ProductionPlanningIncomplete.Reason.NO_WITNESS,
-                    limited ? "BATCH_WORK_LIMIT_NO_WITNESS" : "NO_CHECKED_BATCH_PROGRAMME");
-            return snapshot(limited || budget.repairTruncated || budget.sampleTruncated);
+                    truncated ? "BATCH_WORK_LIMIT_NO_WITNESS" : "NO_CHECKED_BATCH_PROGRAMME");
+            return snapshot(truncated);
         }
 
         private JointResult snapshot(boolean unfinished) {
