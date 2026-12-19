@@ -7,10 +7,13 @@ Original task `/home/rd/proj/pale-mirror-work/northwatch-choice-20261219.XtP7WG/
 User explicitly accepts total progress loss: "мир не имеет никакой ценности". No more
 rollback permission needed. Final serverOFF; no economy/JVM/balance/limit changes/no push.
 
-Source **5715387f0** clean. b3f8b5714 fixes ActivityTrace.Session.accepts(null);
+Source **11825c2a4** clean. b3f8b5714 fixes ActivityTrace.Session.accepts(null);
 7c0a56844 fixes relative native paths in Python collector (26checks PASS);571 adds
 OptionalInt/Long/Double codecs + independent final sidecars.18focused Java checks
 and assemble/JAR/style/architecture/isolation PASS; native economics unchanged.
+1af50e8ca handles raw Optional from Map<String,Object>;11825c2a4 preserves concrete
+Optional<interface> equipment events (read-only adviser caught potential {} data loss).
+Latest20focusedchecks PASS. No new unsupported payload identified in source audit.
 First live attempt installed f288, recovered420471, verified startup420493, but activating
 single-town trace caused NullPointerException in unrelated settlement's enabled(null),
 including calculation worker terminal callback; native host halted. NOT OOM:7.1Gpeak,
@@ -33,8 +36,13 @@ FullpureQuery5inputs/6outputs saved; context serialization hit OptionalInt and p
 correctly incomplete. Runtime stopped natively; clean receipt exists. Rawcollected
 offline after Python pathfix; do not promote partial packet or call it historical2.
 
-One final validation follows concrete codec repair (not extending a run to seek2):
-task/live-20261220-complete/observe.py.60s host admission session75990, deploy41964.
+Third attempt live-20261220-complete hit raw Optional ClassCast in native context;
+core Query saved but package incomplete; stopped natively, no prolonged waiting.
+No full replay or context completeness claimed for either partial capture.
+Final validation after exact Map-shaped/raw/polymorphic codec regression checks:
+task/live-20261220-final/observe.py. Preparation session43681; server currentlyOFF.
+Host60s baseline PASS plus driver instant gate. Driver also captures global/per-core
+CPU and JavaCPUticks alongside memory/PSI; no separate monitoring service.
 Recovery again uses verified original420471 world+DB; genuine receipt/compat binding. It uses existing Capture/NativeClient/baseline.Server, no new daemon.
 Host60s admission13samples PASS; ready cap1200s/24000ticks, firstmatchingoutcome/size/
 hostmemory/PSI/failure stops early, then native stop in finally. No automatic extension.
@@ -52,7 +60,8 @@ Current PG pm-persistent-owner-combined-20261112/pm_economy_observation_20261216
 Foreign governance protocol/material-flow WIP and pack .f0v-baseline preserved. After
 one bounded outcome: stop, verify joint clean save, decode/replay/report, end task.
 Last material update: real446→4 captured; OptionalInt context fault corrected;
-final same-bound validation preparing20Dec01:33Almaty. No automatic further runs. Earlier offline report 69418402e; approval29e2269e1.
+final same-bound validation preparing20Dec01:42Almaty after source-mapped codec
+audit. No automatic further runs or extensions; preserve all failed attempt evidence. Earlier offline report 69418402e; approval29e2269e1.
 
 ## Latest completed — production demand audit, 2026-12-19
 
