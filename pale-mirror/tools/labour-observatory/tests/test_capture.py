@@ -78,6 +78,20 @@ class CaptureTests(unittest.TestCase):
         retained=path/'source'/packet.name
         self.assertEqual((retained/'input-1.json.partial').read_text(),'partial preserved')
         self.assertFalse(json.loads((retained/'manifest.json').read_text())['complete'])
+    def test_native_relative_paths_are_resolved_from_the_selected_runtime(self):
+        path=self.root/'relative-capture'
+        Capture.start(self.runtime,path,'settlement:1',30,4,500,4,self.client,choice=True)
+        packet=self.client.file.parent/'choice-11111111-1111-1111-1111-111111111111'
+        packet.mkdir(); (packet/'manifest.json').write_text('{"complete": false}')
+        self.client.value['choice']=dict(directory=str(packet.relative_to(self.runtime)))
+        self.client.value['session']['file']=str(self.client.file.relative_to(self.runtime))
+        self.client.value['state']='SAVED'
+        result=Capture(path,self.client).status()
+        self.assertEqual(result['state'],'SAVED')
+        self.assertFalse(result['choice_complete'])
+        self.assertTrue((path/'source'/packet.name/'manifest.json').exists())
+        self.assertTrue((path/'source'/self.client.file.name).exists())
+
     def test_choice_rejects_all_settlements_before_control(self):
         with self.assertRaises(EvidenceError):
             Capture.start(self.runtime,self.root/'bad-choice','all',30,4,500,4,self.client,choice=True)

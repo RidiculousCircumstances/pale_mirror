@@ -112,7 +112,8 @@ class Capture:
 
     def collect(self, info):
         runtime = Path(self.control["runtime"]).resolve()
-        file = Path(info["session"]["file"]).resolve()
+        file = Path(info["session"]["file"])
+        file = (file if file.is_absolute() else runtime/file).resolve()
         if not file.is_relative_to(runtime/"debug/pale-mirror/activities") or file.suffix != ".jfr":
             raise EvidenceError("capture export is outside the selected runtime diagnostic directory")
         events = Path(str(file)+".events.jsonl")
@@ -126,6 +127,7 @@ class Capture:
         choice = info.get("choice")
         if choice:
             directory = Path(choice["directory"])
+            directory = directory if directory.is_absolute() else runtime/directory
             base = (runtime/"debug/pale-mirror/activities").resolve()
             if directory.is_symlink() or directory.resolve().parent != base or not re.fullmatch(r"choice-[0-9a-f-]{36}", directory.name):
                 raise EvidenceError("invalid choice evidence directory")
