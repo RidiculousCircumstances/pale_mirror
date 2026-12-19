@@ -21,6 +21,26 @@ class ActivityTraceTest {
     private static ActivityTrace.Session start(Path file) throws java.io.IOException {
         return ActivityTrace.start(SCOPE,file,Duration.ofMinutes(1),1024*1024,Map.of("fixture",true));
     }
+    @Test void anActiveTownCaptureCannotAffectUnselectedOrMissingScopes(@TempDir Path dir) throws Exception {
+        var file = dir.resolve("town-scope.jfr");
+        var other = new ActivityTrace.Scope(SCOPE.incarnation(), SCOPE.world(), new SubjectId("settlement:other"));
+        try (var trace = start(file)) {
+            assertTrue(ActivityTrace.enabled(SCOPE));
+            assertFalse(ActivityTrace.enabled(other));
+            assertFalse(ActivityTrace.enabled((ActivityTrace.Scope) null));
+            ActivityTrace.record(null, null, "unselected", ActivityTrace.Kind.EVENT, "APPLIED", "", "", 1, 1, "", null);
+            ActivityTrace.record(other, null, "unselected", ActivityTrace.Kind.EVENT, "APPLIED", "", "", 1, 1, "", null);
+            CompletableFuture.runAsync(() -> assertFalse(ActivityTrace.enabled((ActivityTrace.Scope) null))).get(3, TimeUnit.SECONDS);
+            ActivityTrace.record(SCOPE, null, "selected", ActivityTrace.Kind.EVENT, "APPLIED", "", "", 1, 1, "", Map.of());
+        }
+        var report = ActivityTraceReport.write(file);
+        assertTrue(report.get("completeCapture").getAsBoolean());
+        assertEquals(0, report.get("producerErrors").getAsInt());
+        var events = RecordingFile.readAllEvents(file).stream()
+                .filter(event -> event.getEventType().getName().equals("pale_mirror.ResidentActivity")).toList();
+        assertEquals(1, events.stream().filter(event -> event.getString("component").equals("selected")).count());
+        assertFalse(events.stream().anyMatch(event -> event.getString("component").equals("unselected")));
+    }
     @Test void admissionReasonsAndTheirClockSurviveTheRealRecordingWithoutSerializingInternalOptionals(@TempDir Path dir) throws Exception {
         var owner = new CanonicalOwnerId(SCOPE.world(), CanonicalOwnerId.Kind.CULTIVATION, SCOPE.settlement());
         var rules = FrontierRulesets.installed("frontier-v3-clinical-care-r35");

@@ -82,7 +82,9 @@ public final class ActivityTrace {
             catch (IOException failure) { recording.close(); throw failure; }
         }
         private boolean accepts(Scope actual) {
-            return scope.incarnation().equals(actual.incarnation()) && scope.world().equals(actual.world()) && settlements.contains(actual.settlement());
+            // An unselected native producer has no trace scope, even while another town records.
+            return actual != null && scope.incarnation().equals(actual.incarnation())
+                    && scope.world().equals(actual.world()) && settlements.contains(actual.settlement());
         }
         private synchronized void failure(Scope actual, ActorExecutionId execution, String component, String phase, String reference,
                 long tick, long revision, String reason, String error, int characters) {
