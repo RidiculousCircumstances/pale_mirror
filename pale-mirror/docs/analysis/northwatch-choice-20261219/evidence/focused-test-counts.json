@@ -1,0 +1,20 @@
+[
+  {
+    "module": "pale-mirror-frontier",
+    "tests": 45,
+    "skipped": 0,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "module": "pale-mirror-neoforge",
+    "tests": 954,
+    "skipped": 7,
+    "failures": 0,
+    "errors": 0
+  },
+  {
+    "newChoiceTests": 15,
+    "failures": 0
+  }
+]

@@ -1,0 +1,19 @@
+{
+  "profile": "frontier-v3-natural-twelve-r43",
+  "matchesIndependentControl": true,
+  "allTwelvePlansUnchanged": true,
+  "populationRatesFromRetainedProfiles": {
+    "settlement:1": {
+      "breadPer96000TicksCeiling": 298,
+      "residents": 37,
+      "wheatPerDayCeiling": 224,
+      "breadPerDayCeiling": 75
+    },
+    "settlement:9": {
+      "breadPer96000TicksCeiling": 163,
+      "residents": 20,
+      "wheatPerDayCeiling": 123,
+      "breadPerDayCeiling": 41
+    }
+  }
+}

@@ -1,0 +1,114 @@
+[
+  {
+    "test": "io.farfrontier.palemirror.frontier.v3.model.ExtractionSiteTest#sixExteriorDepositsKeepTheirFiniteHistoryAndStarterToolsThroughRecovery",
+    "baseline-19514": {
+      "exit": 0,
+      "stdout": "io.farfrontier.palemirror.frontier.v3.model.ExtractionSiteTest#sixExteriorDepositsKeepTheirFiniteHistoryAndStarterToolsThroughRecovery org.opentest4j.AssertionFailedError: expected: <2> but was: <0>",
+      "stderr": ""
+    },
+    "current": {
+      "exit": 0,
+      "stdout": "io.farfrontier.palemirror.frontier.v3.model.ExtractionSiteTest#sixExteriorDepositsKeepTheirFiniteHistoryAndStarterToolsThroughRecovery org.opentest4j.AssertionFailedError: expected: <2> but was: <0>",
+      "stderr": ""
+    },
+    "same_failure": true
+  },
+  {
+    "test": "io.farfrontier.palemirror.frontier.v3.model.ExtractionTerrainFactsTest#cultivationReadsTheAuthoredNativeSurfaceRatherThanUniformGrass",
+    "baseline-19514": {
+      "exit": 0,
+      "stdout": "io.farfrontier.palemirror.frontier.v3.model.ExtractionTerrainFactsTest#cultivationReadsTheAuthoredNativeSurfaceRatherThanUniformGrass java.lang.IllegalArgumentException: cultivation cannot overwrite protected or occupied land",
+      "stderr": ""
+    },
+    "current": {
+      "exit": 0,
+      "stdout": "io.farfrontier.palemirror.frontier.v3.model.ExtractionTerrainFactsTest#cultivationReadsTheAuthoredNativeSurfaceRatherThanUniformGrass java.lang.IllegalArgumentException: cultivation cannot overwrite protected or occupied land",
+      "stderr": ""
+    },
+    "same_failure": true
+  },
+  {
+    "test": "io.farfrontier.palemirror.frontier.v3.model.ServicePointGeometryCacheTest#storageBufferUsesTheDeclaredExteriorAndOnlyItsConnectedSurface",
+    "baseline-19514": {
+      "exit": 0,
+      "stdout": "io.farfrontier.palemirror.frontier.v3.model.ServicePointGeometryCacheTest#storageBufferUsesTheDeclaredExteriorAndOnlyItsConnectedSurface org.opentest4j.AssertionFailedError: the ordinary kitchen retains an accessible outdoor buffer ==> expected: <false> but was: <true>",
+      "stderr": ""
+    },
+    "current": {
+      "exit": 0,
+      "stdout": "io.farfrontier.palemirror.frontier.v3.model.ServicePointGeometryCacheTest#storageBufferUsesTheDeclaredExteriorAndOnlyItsConnectedSurface org.opentest4j.AssertionFailedError: the ordinary kitchen retains an accessible outdoor buffer ==> expected: <false> but was: <true>",
+      "stderr": ""
+    },
+    "same_failure": true
+  },
+  {
+    "test": "io.farfrontier.palemirror.frontier.v3.model.SettlementFoodPolicyTest#exactDepotReserveAllowsOneSurplusFungibleStackToExport",
+    "baseline-19514": {
+      "exit": 0,
+      "stdout": "io.farfrontier.palemirror.frontier.v3.model.SettlementFoodPolicyTest#exactDepotReserveAllowsOneSurplusFungibleStackToExport org.opentest4j.AssertionFailedError: expected: <true> but was: <false>",
+      "stderr": ""
+    },
+    "current": {
+      "exit": 0,
+      "stdout": "io.farfrontier.palemirror.frontier.v3.model.SettlementFoodPolicyTest#exactDepotReserveAllowsOneSurplusFungibleStackToExport org.opentest4j.AssertionFailedError: expected: <true> but was: <false>",
+      "stderr": ""
+    },
+    "same_failure": true
+  },
+  {
+    "test": "io.farfrontier.palemirror.frontier.v3.model.SettlementFoodPolicyTest#exportSelectsAnUnclaimedLotAndKeepsResidentReserve",
+    "baseline-19514": {
+      "exit": 0,
+      "stdout": "io.farfrontier.palemirror.frontier.v3.model.SettlementFoodPolicyTest#exportSelectsAnUnclaimedLotAndKeepsResidentReserve java.util.NoSuchElementException: No value present",
+      "stderr": ""
+    },
+    "current": {
+      "exit": 0,
+      "stdout": "io.farfrontier.palemirror.frontier.v3.model.SettlementFoodPolicyTest#exportSelectsAnUnclaimedLotAndKeepsResidentReserve java.util.NoSuchElementException: No value present",
+      "stderr": ""
+    },
+    "same_failure": true
+  },
+  {
+    "test": "io.farfrontier.palemirror.frontier.v3.model.SettlementLocalCirculationTest#everySettlementCompilesAndMaterializesTheSameFlatProviderPublicFacilityConnectors",
+    "baseline-19514": {
+      "exit": 0,
+      "stdout": "io.farfrontier.palemirror.frontier.v3.model.SettlementLocalCirculationTest#everySettlementCompilesAndMaterializesTheSameFlatProviderPublicFacilityConnectors org.opentest4j.AssertionFailedError: the flat graybox provider may not invent an excavated terrain datum ==> expected: <true> but was: <false>",
+      "stderr": ""
+    },
+    "current": {
+      "exit": 0,
+      "stdout": "io.farfrontier.palemirror.frontier.v3.model.SettlementLocalCirculationTest#everySettlementCompilesAndMaterializesTheSameFlatProviderPublicFacilityConnectors org.opentest4j.AssertionFailedError: the flat graybox provider may not invent an excavated terrain datum ==> expected: <true> but was: <false>",
+      "stderr": ""
+    },
+    "same_failure": true
+  },
+  {
+    "test": "io.farfrontier.palemirror.frontier.v3.model.StructuralRepairProcessTest#routeLossIsNeverAdmittedToGenericStructuralRepair",
+    "baseline-19514": {
+      "exit": 0,
+      "stdout": "io.farfrontier.palemirror.frontier.v3.model.StructuralRepairProcessTest#routeLossIsNeverAdmittedToGenericStructuralRepair java.lang.IllegalArgumentException: container has no physical surface: container:frontier-route-maintenance",
+      "stderr": ""
+    },
+    "current": {
+      "exit": 0,
+      "stdout": "io.farfrontier.palemirror.frontier.v3.model.StructuralRepairProcessTest#routeLossIsNeverAdmittedToGenericStructuralRepair java.lang.IllegalArgumentException: container has no physical surface: container:frontier-route-maintenance",
+      "stderr": ""
+    },
+    "same_failure": true
+  },
+  {
+    "test": "io.farfrontier.palemirror.frontier.v3.model.TraversalPathTest#infirmarySeparatesItsDeclaredStreetGradeFromTheRaisedEntrance",
+    "baseline-19514": {
+      "exit": 0,
+      "stdout": "io.farfrontier.palemirror.frontier.v3.model.TraversalPathTest#infirmarySeparatesItsDeclaredStreetGradeFromTheRaisedEntrance org.opentest4j.AssertionFailedError: expected: <63> but was: <64>",
+      "stderr": ""
+    },
+    "current": {
+      "exit": 0,
+      "stdout": "io.farfrontier.palemirror.frontier.v3.model.TraversalPathTest#infirmarySeparatesItsDeclaredStreetGradeFromTheRaisedEntrance org.opentest4j.AssertionFailedError: expected: <63> but was: <64>",
+      "stderr": ""
+    },
+    "same_failure": true
+  }
+]

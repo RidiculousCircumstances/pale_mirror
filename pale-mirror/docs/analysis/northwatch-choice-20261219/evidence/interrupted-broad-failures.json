@@ -1,0 +1,25 @@
+{
+  "run": "interrupted after observed failures, not an acceptance pass",
+  "failureLines": [
+    "ExtractionSiteTest > sixExteriorDepositsKeepTheirFiniteHistoryAndStarterToolsThroughRecovery() FAILED",
+    "ExtractionTerrainFactsTest > cultivationReadsTheAuthoredNativeSurfaceRatherThanUniformGrass() FAILED",
+    "ServicePointGeometryCacheTest > storageBufferUsesTheDeclaredExteriorAndOnlyItsConnectedSurface() FAILED",
+    "SettlementFoodPolicyTest > exactDepotReserveAllowsOneSurplusFungibleStackToExport() FAILED",
+    "SettlementFoodPolicyTest > exportSelectsAnUnclaimedLotAndKeepsResidentReserve() FAILED",
+    "SettlementLocalCirculationTest > everySettlementCompilesAndMaterializesTheSameFlatProviderPublicFacilityConnectors() FAILED",
+    "StructuralRepairProcessTest > routeLossIsNeverAdmittedToGenericStructuralRepair() FAILED",
+    "TraversalPathTest > infirmarySeparatesItsDeclaredStreetGradeFromTheRaisedEntrance() FAILED",
+    "BuildingCatalogTest > courtyardSeatContactCanDepartWithoutMakingFurnitureAPreferredStation() FAILED",
+    "LayeredPedestrianNavigationTest > genuinelyExcessiveWalkableStoreysStillRespectTheLayeredGraphBound() FAILED",
+    "PedestrianBoundaryCacheTest > concurrentReadersShareOneCooperativeBuilder() FAILED",
+    "PedestrianClosedComponentTest > aDistantIslandWithAnIncomingPortalDoesNotFloodTheMainland(boolean) > [1] false FAILED",
+    "PedestrianClosedComponentTest > aDistantIslandWithAnIncomingPortalDoesNotFloodTheMainland(boolean) > [2] true FAILED",
+    "PedestrianHintChurnTest > publishingUnrelatedHintsCannotRepeatedlyPreemptAnAdmittedSearch() FAILED",
+    "PedestrianHintChurnTest > aNearbySearchUsesAValidatedTrunkEvenWhenItIsPublishedAfterTheFirstSlice() FAILED",
+    "PedestrianImmediateRouteTest > expensiveAdjacentEdgeStillAllowsTheCheaperDetour() FAILED",
+    "PedestrianPlanningDemandTest > aRetainedJourneyCanSurveyTheNextGapAfterThePreviousObservationArrives() FAILED",
+    "PedestrianPreparationWaitIndexTest > oneRouteDemandAcrossARefreshFindsTheReachableAlternativeAndWakesItsOwner() FAILED",
+    "PedestrianSnapshotComputationTest > anUnchangedJourneyFinishesDespiteContinuousEditsInAnExploredAlternative() FAILED",
+    "MiningProductionContractTest > paidCutCannotAcquireTheSpeedOrIdentityOfANewerTool() FAILED"
+  ]
+}

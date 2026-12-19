@@ -1,0 +1,39 @@
+{
+  "taskDirectory": "/home/rd/proj/pale-mirror-work/northwatch-choice-20261219.XtP7WG",
+  "runtime": "/home/rd/far-frontier-server",
+  "observedInstalledJarSha256": "d9d8328fadbc31c2df661f7dd8428dd2295b0d8c8144ea26965608f5de9de6ab",
+  "observedInstalledSourceTree": "f2f81ee024d5ea119f92533b580fa48f8a1e6ca4",
+  "profile": "frontier-v3-natural-twelve-r43",
+  "selectedPairedTick": 420471,
+  "uncleanLevelDatTick": 854885,
+  "knownRollbackTicksAtLeast": 434414,
+  "dbLastJournalCommitUtc": "2026-12-18T23:34:54.691791Z",
+  "postgresDatabase": "pm_economy_observation_20261216",
+  "postgresContainer": "pm-persistent-owner-combined-20261112",
+  "namespace": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+  "javaHeapOomEstablished": false,
+  "restorePerformed": false,
+  "startupPerformed": false,
+  "installationPerformed": false,
+  "liveChoiceCaptured": false,
+  "finalService": {
+    "LoadState": "not-found",
+    "ActiveState": "inactive",
+    "SubState": "dead",
+    "MainPID": 0,
+    "ports25565and25575Listening": false
+  },
+  "finalPostgres": {
+    "databaseBytes": 365295283,
+    "inRecovery": false,
+    "activeClients": "only own read-only query while measured, disconnected afterward"
+  },
+  "finalHost": {
+    "MemAvailableMiB": 36613,
+    "swapUsedMiB": 8191,
+    "swapTotalMiB": 8191,
+    "memoryFullPSIavg10": 0,
+    "memoryFullPSIavg60": 0.25,
+    "memoryFullPSIavg300": 0.11
+  }
+}

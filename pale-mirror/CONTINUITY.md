@@ -1,35 +1,57 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
-## Active — Northwatch choice capture, 2026-12-19
+## Current result — Northwatch choice, offline complete / live BLOCKED
 
+[Report](docs/analysis/northwatch-choice-20261219/README.md).
 Assignment `/home/rd/proj/pale-mirror-work/northwatch-choice-20261219.XtP7WG/assignment.md`
-read fully; source19514clean. Fix previous ReadSelected r35 profile to actualr43;
-audit lastOOM/pair before startup, implement on-demand finite complete query export,
-offline replay/tests, build/install and ONE LOCAL_RENEWAL capture only if safe and
-progress-loss resolved; final serverOFF, no economy/balance/JVM/limit changes/no push.
-Skills economy/release/server-ops applied. Foreign WIP preserved.
+read fully. Source **f288c7df7** clean, no economy/balance/JVM/limit changes/no push.
+Governance profile correction a1d18c3be. Foreign protocol/material-flow WIP preserved.
 
-Confirmed actual launch arg and measurementcontract r43. Prior core-rate numbers
-112/62wheatday are INVALID r35; independentr43 control224/123,75/41breadceil.
-Independent r43 rerun matches control JSON;12decoded plans unchanged. Corrected
-previousreport/table/method, supersededr35evidence preserved; helper now requires
-explicitruleset thirdarg. Sourcequotas/materialbills and symbolicBPSexamples unaffected.
+r43 independently verified against launch args and measurement contract. Helper now
+requires explicit profile. NW75bread/224wheatday, SG41/123; separate rounding.
+All12plans unchanged versus old decoder; corrected control JSON matches. Oldr35
+rates withdrawn, originals retained. Historical446→2witness→6wheat−2available=4quota
+is established; WHY2 remains unproved without original full query/search status.
+No new world capture or historical replay claimed.
 
-OOM: parent user@1000.service memory pressure56.02%>50for>20s with reclaim; oomd
-killed exactservercgroup. Childcurrent12.2G,swap peak1.1G; not JVMheapOOM proof.
-No cleanstop; normal before-start hook WOULD AUTO-RESTORE selected420471. Current
-level.dat854885 at04:33:39,DBlastcommit23:34:54UTC; restorationloses≥434414ticks.
-User asked asynchronously whether authorize this concrete loss; pending REQUIRED
-answer, no restore/start/install until resolved. Keep serverOFF. Settings PGprobe/
-pm_economy_observation_20261216/pm-persistent-owner-combined-20261112 running,idle.
+Added opt-in `capture start --choice` / bounded_choice on existing Labour Observatory:
+one natural LOCAL_RENEWAL, positive missing food/prior zero wheat request; stable
+calculation resultKey, full concrete pure Query/Basis/Problem + inner trials/status/
+limits/exact advance boundaries, proposal/current projection/actual owner outcome.
+No world graph export. Physical32MiB cap includes partials+manifest; closure/deadline
+cannot accept late outcome or cancel economic tail. Queue refusal releases claim.
+Complete requires actual selected witness link. Fifteen new negative/replay/lifecycle
+checks;45focusedFrontier PASS;NeoForge954declared/947executed/7skipped PASS;25Python PASS;
+style/architecture/isolation/build/JAR PASS. Separate-JVM synthetic replay5inputs/
+8comparisons allmatch; not real Northwatch. Broad fullFrontier interrupted after20
+failure lines;8reproduced using baseline19514 changed-class overlay, others unclassified.
+No unrelated fixes. Source index incremental f288/current/moderate,7partialnonJava;
+tools excluded and checked directly.
 
-Preserved crash state `.../northwatch-choice-20261219.XtP7WG/unclean-preservation/`:
-world.tar.gz+postgres.dump66,087,207bytes,settings/pointer,args/latestlog/manifest;
-explicitly NOT a clean recoverypoint. Original420471archive unchanged. Incident
-journals in preflight, NBT current/pair boundaries. Host36GiBavailable/memoryPSI0,
-swap7.5/8GiB used,disk443GiBfree; current calm not lasting-safety proof. No taskprocess
-running afterpreservation. Next: r43 correction and capture/replay design offline;
-source ProductionPlanningContinuation.evaluate hook candidate. Lastupdate16:03UTC.
+Clean-source local artifact retained `.../northwatch-choice-20261219.XtP7WG/artifacts/
+pale_mirror-f288c7df7.jar`,64143764bytes,SHA256c77a94b7db860166584d14a98e8136f1baf1716f37b84c228ae267306d90657d,
+sourceTree10fbe29cde933d84dd03bd613cf8a3f9e04ee09f. NOT installed/published/liveverified.
+InstalledoldJAR unchanged SHA256d9d8328fadbc31c2df661f7dd8428dd2295b0d8c8144ea26965608f5de9de6ab.
+
+OOM parent user@1000.service pressure56.02%>50for>20s with reclaim, oomd killed
+servercgroup current12.2G/swap peak1.1G; NOT JavaheapOOM proof. Heap/native/cache/
+neighbour contribution unknown. Rawjournals preserved. No cleanstop; level.dat854885,
+DBlastcommit2026-12-18T23:34:54.691791Z. Normal before-start WOULD AUTO-RESTORE420471,
+losing≥434414ticks. Explicit async rollback question still UNANSWERED; do not restore,
+install or start while pending. Standing task forbids silent rollback; no fake receipt.
+Selected420471 archive world+DBhashes verified using native read_image, unchanged.
+Unclean crash preservation world.tar.gz+DBdump (~350MB) + settings/args/logs/manifest/
+SHA256SUMS under task; explicitly NOT certified clean pair.
+
+Actual final: Minecraft inactive/dead/MainPID0/unitnot-found,25565/25575closed.
+PG `pm-persistent-owner-combined-20261112/pm_economy_observation_20261216` running,
+not recovery,365295283bytes; own read-only SQL exited. Host~36GiBavailable,swap8/8GiB,
+fullPSIavg10=0/avg60=.25. All own Gradle/Java/psql/collectors exited; no experiment.
+Future one-run boundary chosen in report: firstmatchingoutcome OR24000ticks/1200s
+fromREADY, no extension, then cleanstop; host safety admission/abort thresholds there.
+Next action requires resolving restore point, then ONE capture/replay; do not fix
+planner or start another economic programme without its actual evidence.
+Last substantive report:2026-12-19 16:53UTC. Stop here with live stage blocked.
 
 ## Latest completed — production demand audit, 2026-12-19
 
@@ -60,9 +82,9 @@ Southgate5823capture485689: target233; initial wheat29global+99local=128;
 new recipes consume162→source34. Witness54new bread+8continuing completion;
 remaining canonical chain50, not62new orders. Physical total-owned nearby samples
 are different clocks/availability: NW5vswitness2, SG166vs128. Exact custody/claims/
-credits input at capture is not fully retained. Core rate on saved profiles at483391:
-ceilwheat/day112NW/62SG, horizonbread150/82 over96000ticks; not full historical
-nutrition/reserve target reconstruction, not the rough37×6=222 assumption.
+credits input at capture is not fully retained. Correctedr43 rate on saved profiles at483391: ceilwheat/day224NW/123SG,
+horizonbread298/163 over96000ticks. Priorr35 rates112/62and150/82withdrawn;
+see profile-correction.md. Not full historical nutrition/reserve target reconstruction.
 
 Cause boundary: local consumer roots bread/bandage/arrows contain no independent
 wheat stock goal. Grain requests derive from selected final programme, so first

@@ -1,0 +1,11 @@
+Dec 19 04:35:43 rd-EliteMini-Series systemd-oomd[551]: Considered 27 cgroups for killing, top candidates were:
+Dec 19 04:35:43 rd-EliteMini-Series systemd-oomd[551]:         Path: /user.slice/user-1000.slice/user@1000.service/app.slice/far-frontier-v3-live.service
+Dec 19 04:35:43 rd-EliteMini-Series systemd-oomd[551]:                 Memory Pressure Limit: 0.00%
+Dec 19 04:35:43 rd-EliteMini-Series systemd-oomd[551]:                 Memory Pressure Duration: 0
+Dec 19 04:35:43 rd-EliteMini-Series systemd-oomd[551]:                 Pressure: Avg10: 54.48, Avg60: 31.27, Avg300: 10.03, Total: 41s
+Dec 19 04:35:43 rd-EliteMini-Series systemd-oomd[551]:                 Current Memory Usage: 12.2G
+Dec 19 04:35:43 rd-EliteMini-Series systemd-oomd[551]:                 Memory Min: 0B
+Dec 19 04:35:43 rd-EliteMini-Series systemd-oomd[551]:                 Memory Low: 0B
+Dec 19 04:35:43 rd-EliteMini-Series systemd-oomd[551]:                 Pgscan: 47745891
+Dec 19 04:35:43 rd-EliteMini-Series systemd-oomd[551]:                 Last Pgscan: 47735999
+Dec 19 04:35:43 rd-EliteMini-Series systemd-oomd[551]: Killed /user.slice/user-1000.slice/user@1000.service/app.slice/far-frontier-v3-live.service due to memory pressure for /user.slice/user-1000.slice/user@1000.service being 56.02% > 50.00% for > 20s with reclaim activity

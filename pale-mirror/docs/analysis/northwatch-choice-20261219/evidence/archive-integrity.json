@@ -1,0 +1,9 @@
+{
+  "point": "tool-return-before-420471",
+  "manifestWorldAndPostgresBytesVerified": true,
+  "worldTreeSha256": "ab3c5c2b39df96084f117d41132db80002aa4d2d361aae5e61a1ac8d11c72885",
+  "worldBytes": 527782128,
+  "postgresBytes": 53831111,
+  "postgresSha256": "65e430ea185beb657863146b2c01a0926e16bc36bae7b0427753386ca6627815",
+  "noRestorePerformed": true
+}
