@@ -16,7 +16,7 @@ public final class ActivityTraceReport {
     private record State(Instant at, long sequence, long tick, String phase) { }
     public static JsonObject write(Path input) throws IOException { return write(input, MAX_EVENTS); }
     private record Window(long available, long minimumSequence) { }
-    private record CaptureIdentity(String capture, String incarnation, String world, String settlement) { }
+    private record CaptureIdentity(String capture, String incarnation, String world) { }
     /** Pick a bounded newest-sequence window, independent of JFR thread flush order.
      * Keep only sequence numbers in memory; the second pass streams actual facts. */
     private static Window window(Path input, int limit) throws IOException {
@@ -27,7 +27,7 @@ public final class ActivityTraceReport {
                 var event = recording.readEvent();
                 if (!event.getEventType().getName().equals("pale_mirror.ResidentActivity")) continue;
                 if (event.getInt("schema") != 1) throw new IOException("unsupported activity trace schema");
-                var current = new CaptureIdentity(event.getString("capture"), event.getString("incarnation"), event.getString("world"), event.getString("settlement"));
+                var current = new CaptureIdentity(event.getString("capture"), event.getString("incarnation"), event.getString("world"));
                 if (identity == null) identity = current;
                 else if (!identity.equals(current)) throw new IOException("mixed activity capture identities");
                 available++; long sequence = event.getLong("sequence");
@@ -47,7 +47,8 @@ public final class ActivityTraceReport {
         var histories = new TreeMap<String, List<State>>(); var seen = new HashMap<String,String>(); var sequences = new HashSet<Long>();
         var captures = new HashSet<String>(); var identities = new HashSet<String>();
         long firstSequence=Long.MAX_VALUE,lastSequence=0,events=0,loss=0,duplicates=0,conflicts=0,errors=0,evictions=0;
-        boolean start=false,end=false,statesTruncated=false; int states=0;
+        boolean start=false,end=false,statesTruncated=false,limitReached=false; int states=0;
+        var settlements = new TreeSet<String>();
         Instant first=null,last=null;
         Path streamFile=Path.of(input+".events.jsonl"), partial=Path.of(streamFile+".partial");
         try(var recording=new RecordingFile(input);var output=Files.newBufferedWriter(partial)) {
@@ -58,7 +59,8 @@ public final class ActivityTraceReport {
                 if (e.getLong("sequence") < window.minimumSequence()) continue;
                 if (++events > eventLimit) throw new IOException("duplicate sequences exceed activity report window");
                 if(e.getInt("schema")!=1)throw new IOException("unsupported activity trace schema");
-                captures.add(e.getString("capture"));identities.add(e.getString("incarnation")+"/"+e.getString("world")+"/"+e.getString("settlement"));
+                captures.add(e.getString("capture"));identities.add(e.getString("incarnation")+"/"+e.getString("world"));
+                settlements.add(e.getString("settlement"));
                 if(captures.size()!=1 || identities.size()!=1)throw new IOException("mixed activity capture identities");
                 long sequence=e.getLong("sequence");if(!sequences.add(sequence))throw new IOException("duplicate trace sequence");
                 firstSequence=Math.min(firstSequence,sequence);lastSequence=Math.max(lastSequence,sequence);
@@ -73,12 +75,13 @@ public final class ActivityTraceReport {
                         +" "+component+" "+kind+" "+phase+" "+e.getString("reason")+" "+e.getString("mode")+" "+facts);
                 if(kind.equals("CAPTURE")) {
                     start|=phase.equals("START");end|=phase.equals("END");
-                    if(phase.equals("END")){errors+=facts.get("errors").getAsLong();evictions=facts.get("evictedKeys").getAsLong();}
+                    if(phase.equals("END")){errors+=facts.get("errors").getAsLong();evictions=facts.get("evictedKeys").getAsLong();
+                        limitReached |= facts.has("limitReached") && facts.get("limitReached").getAsBoolean();}
                     if(phase.equals("SAMPLE_FAILED"))errors++;
                     continue;
                 }
                 if(kind.equals("EVENT")) {
-                    String key=actor+"/"+e.getString("execution")+"/"+e.getLong("generation")+"/"+component+"/"+e.getString("reference")+"/"+phase;
+                    String key=e.getString("settlement")+"/"+actor+"/"+e.getString("execution")+"/"+e.getLong("generation")+"/"+component+"/"+e.getString("reference")+"/"+phase;
                     // Observer failures are individual diagnostics, not replayed
                     // business effects. Several failures may share a subject.
                     if (component.equals("capture")) key += "/" + sequence;
@@ -92,7 +95,7 @@ public final class ActivityTraceReport {
                 causality.accept(row);
                 if(kind.equals("STATE") || kind.equals("SAMPLE") || kind.equals("DECISION")) {
                     if(states++>=MAX_STATES){statesTruncated=true;continue;}
-                    String key=actor+"/"+e.getString("execution")+"/"+e.getLong("generation")+"/"+component+"/"+e.getString("reference");
+                    String key=e.getString("settlement")+"/"+actor+"/"+e.getString("execution")+"/"+e.getLong("generation")+"/"+component+"/"+e.getString("reference");
                     histories.computeIfAbsent(key,unused->new ArrayList<>()).add(new State(at,sequence,e.getLong("tick"),phase+":"+e.getString("reason")));
                 }
             }
@@ -100,13 +103,14 @@ public final class ActivityTraceReport {
         if(events==0)throw new IOException("no activity events in recording");
         long missing=lastSequence-firstSequence+1-sequences.size();
         summary.addProperty("schema",1);summary.addProperty("capture",captures.iterator().next());summary.addProperty("identity",identities.iterator().next());
+        summary.add("settlements", LINES.toJsonTree(settlements)); summary.addProperty("limitReached", limitReached);
         summary.addProperty("firstObservedAt",Objects.requireNonNull(first).toString());summary.addProperty("lastObservedAt",Objects.requireNonNull(last).toString());
         summary.addProperty("availableEvents",window.available()); summary.addProperty("eventWindowLimit",eventLimit);
         summary.addProperty("eventsTruncated",window.available()>events);
         summary.addProperty("events",events);summary.addProperty("containsStart",start);summary.addProperty("containsEnd",end);
         summary.addProperty("missingSequencesInsideWindow",missing);summary.addProperty("jfrDataLossEvents",loss);summary.addProperty("producerErrors",errors);
         summary.addProperty("dedupCacheEvictions",evictions);summary.addProperty("duplicateEffects",duplicates);summary.addProperty("conflictingEffects",conflicts);
-        summary.addProperty("statesTruncated",statesTruncated);summary.addProperty("completeCapture",start&&end&&missing==0&&loss==0&&errors==0&&conflicts==0&&!statesTruncated&&window.available()==events);
+        summary.addProperty("statesTruncated",statesTruncated);summary.addProperty("completeCapture",start&&end&&missing==0&&loss==0&&errors==0&&conflicts==0&&!statesTruncated&&!limitReached&&window.available()==events);
         summary.add("confirmedEvents",LINES.toJsonTree(counts));summary.add("confirmedPlacedItems",LINES.toJsonTree(delivered));
         var intervals=new JsonArray();
         for(var entry:histories.entrySet()) {

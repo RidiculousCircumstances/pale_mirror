@@ -973,3 +973,17 @@ tasks.named('prepareFrontierV3PilotClientRun') {
                 new File(directory, name).toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING) }
     }
 }
+
+// Offline import uses production codecs, not a second persistence parser or a Minecraft process.
+tasks.register('labourLegacyImport', JavaExec) {
+    group = 'verification'
+    description = 'Import retained Labour Observatory binary evidence without opening a world or database.'
+    dependsOn tasks.named('classes')
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'io.farfrontier.palemirror.internal.frontier.v3.trace.LabourLegacyImport'
+    maxHeapSize = '512m'
+    args providers.gradleProperty('labourBaseline').getOrElse(''),
+            providers.gradleProperty('labourDelta').getOrElse(''),
+            providers.gradleProperty('labourIncarnation').getOrElse(''),
+            providers.gradleProperty('labourOutput').getOrElse('')
+}

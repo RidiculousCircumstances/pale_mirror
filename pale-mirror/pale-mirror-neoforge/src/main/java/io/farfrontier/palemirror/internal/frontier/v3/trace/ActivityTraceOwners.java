@@ -63,6 +63,13 @@ public final class ActivityTraceOwners {
                 "sequence", plan.sequence(), "steps", plan.steps().size(), "processes", plan.chain().size(),
                 "assignments", state.allocations().remaining().values().stream().filter(count -> count > 0).count(),
                 "stockShortfalls", state.allocations().shortfalls().size()));
+        for (var request : plan.sourceRequests()) {
+            ActivityTrace.record(scope, null, "labour-request", ActivityTrace.Kind.EVENT, "ADMITTED", "STOCK_PLAN_ADMISSION",
+                    plan.sequence() + "/" + request.id().value(), -1, state.revision(), "BOOKKEEPING",
+                    Map.of("requestKey", request.id().value(), "quantity", request.quantity(), "item", request.witness().item(),
+                            "producer", request.witness().producer().subject().value(), "plan", plan.sequence(),
+                            "capturedTick", request.witness().capturedAtTick()));
+        }
         // Keep each semantic fact bounded. A whole multi-station plan exceeds
         // the recorder's4KiB event limit even for ordinary settlements.
         for (var step : plan.steps()) {
@@ -117,9 +124,17 @@ public final class ActivityTraceOwners {
         var scope = new ActivityTrace.Scope(incarnation, state.owner().world(), state.profile().orElseThrow().settlementId());
         var execution = state.current().map(ResidentAuthorityState.Grant::execution).orElseGet(() -> state.lastCompleted()
                 .filter(ResidentAuthorityChange.Release.class::isInstance).map(ResidentAuthorityChange.Release.class::cast).map(ResidentAuthorityChange.Release::execution).orElse(null));
+        var facts = new TreeMap<String, Object>();
+        facts.put("continuations", state.continuations().size());
+        facts.put("continuationGrants", state.continuations().stream().map(value -> value.controller() + "/" + value.execution()).toList());
+        state.lastCompleted().ifPresent(change -> {
+            facts.put("transitionKey", change.operation().toString());
+            facts.put("transitionKind", change instanceof ResidentAuthorityChange.Acquire acquire
+                    ? acquire.predecessor().isPresent() ? "INTERRUPT" : "START"
+                    : change instanceof ResidentAuthorityChange.Release ? "COMPLETE" : "OTHER");
+        });
         ActivityTrace.record(scope, execution, "authority", ActivityTrace.Kind.STATE, !state.alive() ? "DEAD" : state.pending().isPresent() ? "HANDOFF" : state.current().isPresent() ? "ACTIVE" : "RELEASED",
-                "", state.owner().subject().value(), -1, state.generation(), "", Map.of("continuations", state.continuations().size(),
-                        "continuationGrants", state.continuations().stream().map(value -> value.controller() + "/" + value.execution()).toList()));
+                "", state.owner().subject().value(), -1, state.generation(), "", facts);
     }
     public static String workMode(OwnedWorkEffect effect) {
         return effect.hotActor().isPresent() ? "HOT" : effect.nativeResult().isPresent() ? "COLD_ACTOR_NATIVE_SOURCE" : "COLD";
@@ -162,11 +177,14 @@ public final class ActivityTraceOwners {
             transfer(scope,transfer.access().activity().execution(),transfer.order(),"OWNER_CLOSED",closed.observed().outcome().name(),"COLD_ACTOR_NATIVE_SOURCE",revision,closed.operation().toString(), transfer, transfer.access().economicUse());
         else if (change instanceof ResourceStockColdChange.Transfer cold)
             transfer(scope, cold.access().activity().execution(), cold.order(), "OWNER_CLOSED", "APPLIED", "COLD", revision, addressedOperation(cold), cold, cold.access().economicUse());
-        else if (change instanceof ResourceExtractionAccrued extraction)
+        else if (change instanceof ResourceExtractionAccrued extraction) {
+            var facts = new TreeMap<String, Object>();
+            facts.putAll(Map.of("item", extraction.part().itemKind(), "quantity", extraction.output().quantity(), "carriedQuantity", extraction.part().quantity(), "lot", extraction.part().id().value(), "account", extraction.account().value(),
+                    "workResultKey", OwnerWorkResultDependency.resultKey(extraction.effect()), "resultKey", new OwnerOperationDependency(extraction.target(), extraction.operation()).resultKey()));
+            extraction.sourceUse().ifPresent(use -> facts.put("sourceRequest", use.id().value()));
             ActivityTrace.record(scope, extraction.access().activity().execution(), "resource", ActivityTrace.Kind.EVENT, "EXTRACTION_ACCRUED", "APPLIED",
-                    extraction.operation().toString(), -1, revision, workMode(extraction.effect()),
-                    Map.of("item", extraction.part().itemKind(), "quantity", extraction.output().quantity(), "carriedQuantity", extraction.part().quantity(), "lot", extraction.part().id().value(), "account", extraction.account().value(),
-                            "workResultKey", OwnerWorkResultDependency.resultKey(extraction.effect()), "resultKey", new OwnerOperationDependency(extraction.target(), extraction.operation()).resultKey()));
+                    extraction.operation().toString(), -1, revision, workMode(extraction.effect()), facts);
+        }
         else if (change instanceof StationStockCold cold) station(scope, cold.use(), "APPLIED", "COLD", revision,
                 new OwnerOperationDependency(cold.target(), cold.operation()).resultKey(), Optional.empty(), Optional.of(cold.operation()));
         else if (change instanceof ResourceStockNativeChange.Closed closed && closed.observed().request().effect() instanceof StationStockNative nativeUse)

@@ -661,8 +661,15 @@ tasks.register('verifyVisualTooling') {
             tasks.named('testSv3dMultiviewBenchmark'), tasks.named('testVggtOmegaCollectorPilot')
 }
 
+tasks.register('testLabourObservatory', Exec) {
+    group = 'verification'
+    description = 'Checks bounded Labour Observatory control and offline evidence semantics without Minecraft.'
+    inputs.files(fileTree('tools/labour-observatory') { exclude '**/__pycache__/**' })
+    commandLine 'python3', '-m', 'unittest', 'discover', '-s', 'tools/labour-observatory/tests', '-v'
+}
+
 tasks.named('check') {
-    dependsOn tasks.named('guardrails')
+    dependsOn tasks.named('guardrails'), tasks.named('testLabourObservatory')
 }
 
 tasks.register('verifyDistribution') {

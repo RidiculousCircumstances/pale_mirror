@@ -7,6 +7,8 @@ import io.farfrontier.palemirror.PaleMirrorMod;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace;
 import io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTraceReport;
+import io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityCaptureBudget;
+import io.farfrontier.palemirror.internal.frontier.v3.trace.LabourTraceExport;
 import java.nio.file.*;
 import java.time.Duration;
 import java.util.*;
@@ -29,20 +31,32 @@ public final class FrontierV3ActivityTrace {
         final UUID id = UUID.randomUUID();
         final ActivityTrace.Scope scope;
         final Path directory;
+        final Set<SubjectId> settlements;
+        ActivityCaptureBudget budget;
+        long startTick, lastTick;
+        String stopReason = "OPERATOR_STOP";
+        Map<String, Object> metadata = Map.of();
         volatile ActivityTrace.Session session;
         volatile String status = "STARTING";
         volatile CompletableFuture<Void> io;
         long nextSample;
         boolean stopping, stopRequested;
-        Capture(ActivityTrace.Scope scope, Path directory) { this.scope = scope; this.directory = directory; }
+        Capture(ActivityTrace.Scope scope, Path directory, Set<SubjectId> settlements) {
+            this.scope = scope; this.directory = directory; this.settlements = Set.copyOf(settlements);
+        }
     }
     private FrontierV3ActivityTrace() { }
     static ActivityTrace.Scope scope(ServerLevel level, SubjectId home) {
         var c = CAPTURES.get(level.getServer());
-        return c != null && c.scope.settlement().equals(home) && ActivityTrace.enabled(c.scope) ? c.scope : null;
+        var scope = c == null ? null : new ActivityTrace.Scope(c.scope.incarnation(), c.scope.world(), home);
+        return c != null && c.settlements.contains(home) && ActivityTrace.enabled(scope) ? scope : null;
     }
     public static LiteralArgumentBuilder<CommandSourceStack> branch() {
         return Commands.literal("activity_trace").requires(source -> source.hasPermission(4))
+                .then(boundedBranch())
+                .then(Commands.literal("stop_owned").then(Commands.argument("controller", com.mojang.brigadier.arguments.StringArgumentType.word())
+                        .executes(c -> stopOwned(c.getSource(), com.mojang.brigadier.arguments.StringArgumentType.getString(c,"controller")))))
+                .then(Commands.literal("info").executes(c -> reply(c.getSource(), info(c.getSource().getServer()))))
                 .then(Commands.literal("start").then(Commands.argument("settlement", ResourceLocationArgument.id())
                     .executes(c -> start(c.getSource(), ResourceLocationArgument.getId(c,"settlement").toString(), 120, 64))
                     .then(Commands.argument("minutes", IntegerArgumentType.integer(1,1440))
@@ -53,28 +67,76 @@ public final class FrontierV3ActivityTrace {
                 .then(Commands.literal("dump").executes(c -> export(c.getSource(),false)))
                 .then(Commands.literal("stop").executes(c -> export(c.getSource(),true)));
     }
+    private static int stopOwned(CommandSourceStack source, String controller) {
+        var capture = CAPTURES.get(source.getServer());
+        if (capture == null || capture.budget == null || !capture.id.toString().equals(controller))
+            return reply(source, "PM_LABOUR_CAPTURE {\"state\":\"REJECTED\",\"reason\":\"CAPTURE_OWNER_CHANGED\"}");
+        return export(source, true);
+    }
     private static int start(CommandSourceStack source, String home, int minutes, int mib) {
         try { begin(source.getServer(), new SubjectId(home), minutes, mib, Map.of()); }
         catch (IllegalArgumentException | IllegalStateException unavailable) { return reply(source, unavailable.getMessage()); }
         return reply(source,"Activity trace STARTING; use activity_trace status");
     }
+    private static LiteralArgumentBuilder<CommandSourceStack> boundedBranch() {
+        var subjects = Commands.argument("subjects", IntegerArgumentType.integer(1,8192)).executes(c -> bounded(c.getSource(),
+                ResourceLocationArgument.getId(c,"settlement").toString(), IntegerArgumentType.getInteger(c,"seconds"),
+                IntegerArgumentType.getInteger(c,"mib"), IntegerArgumentType.getInteger(c,"events"), IntegerArgumentType.getInteger(c,"subjects")));
+        var events = Commands.argument("events", IntegerArgumentType.integer(2,90000)).then(subjects);
+        var size = Commands.argument("mib", IntegerArgumentType.integer(1,64)).then(events);
+        var duration = Commands.argument("seconds", IntegerArgumentType.integer(1,3600)).then(size);
+        return Commands.literal("bounded").then(Commands.argument("settlement", ResourceLocationArgument.id()).then(duration));
+    }
+    private static int bounded(CommandSourceStack source, String home, int seconds, int mib, int events, int subjects) {
+        try {
+            beginSelected(source.getServer(), new SubjectId(home), Math.ceilDiv(seconds, 60) + 1, mib,
+                    Map.of("labourObservatory", 1), seconds, events, subjects);
+            return reply(source, info(source.getServer()));
+        } catch (IllegalArgumentException | IllegalStateException unavailable) {
+            return reply(source, "PM_LABOUR_CAPTURE " + new com.google.gson.Gson().toJson(Map.of("state", "REJECTED", "reason", unavailable.getMessage())));
+        }
+    }
     static UUID begin(MinecraftServer server, SubjectId id, int minutes, int mib, Map<String, ?> extraMetadata) {
+        return beginSelected(server, id, minutes, mib, extraMetadata, 0, Long.MAX_VALUE, 8192);
+    }
+    private static UUID beginSelected(MinecraftServer server, SubjectId id, int minutes, int mib, Map<String, ?> extraMetadata,
+            int seconds, long maxEvents, int maxSubjects) {
         if(FrontierV3HotRegion.busy(server))throw new IllegalStateException("HOT region still owns its trace; wait for release");
         var prior = CAPTURES.get(server);
         if (prior != null && (!prior.io.isDone() || !prior.stopping && prior.session != null)) throw new IllegalStateException("Activity trace already active/exporting");
         var host = FrontierV3PersistentHosts.get(server);
         if (host == null || host.diagnosticRegistration().isEmpty() || host.diagnosticOwners().isEmpty()) throw new IllegalStateException("Persistent owners not ready");
-        if (host.bootstrap().settlements().stream().noneMatch(value -> value.id().equals(id))) throw new IllegalArgumentException("Unknown settlement: " + id.value());
+        Set<SubjectId> selected = host.bootstrap().settlements().stream().map(value -> value.id())
+                .filter(value -> seconds > 0 && id.value().equals("pale_mirror:all_settlements") || value.equals(id))
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+        if (selected.isEmpty()) throw new IllegalArgumentException("Unknown settlement: " + id.value());
+        long people = host.residents().values().stream().filter(person -> selected.contains(person.declaration().settlementId())).count();
+        if (people > maxSubjects) throw new IllegalArgumentException("Resident detail limit exceeded before capture: " + people);
         var registration = host.diagnosticRegistration().orElseThrow();
-        var scope = new ActivityTrace.Scope(registration.incarnation(),registration.owner().world(),id);
-        var capture = new Capture(scope,server.getServerDirectory().resolve("debug/pale-mirror/activities")); CAPTURES.put(server,capture);
+        var anchor = selected.stream().min(Comparator.comparing(SubjectId::value)).orElseThrow();
+        var scope = new ActivityTrace.Scope(registration.incarnation(),registration.owner().world(),anchor);
+        var capture = new Capture(scope,server.getServerDirectory().resolve("debug/pale-mirror/activities"),selected);
+        capture.startTick = capture.lastTick = FrontierV3PhysicalWorld.require(server).getGameTime();
+        if (seconds > 0) capture.budget = new ActivityCaptureBudget(System.nanoTime(), capture.startTick, seconds, maxEvents, mib * 1024L * 1024);
+        CAPTURES.put(server,capture);
         var metadata = new TreeMap<String,Object>(extraMetadata);
         metadata.putAll(Map.of("bootstrapSha256",registration.bootstrapSha256(),"seed",registration.seed(),"pid",ProcessHandle.current().pid(),
                 "evidenceOnly",true,"sampleTicks",100,"retentionMinutes",minutes,"retentionMiB",mib));
+        metadata.put("processInstance", host.processInstance().toString()); metadata.put("startTick", capture.startTick);
+        metadata.put("dayTicks", host.diagnosticRules().residentLife().dayTicks()); metadata.put("workTicks", host.diagnosticRules().residentLife().workTicks());
+        metadata.put("selectedSettlements", selected.size()); metadata.put("selectedResidents", people);
+        metadata.put("modVersion", net.neoforged.fml.ModList.get().getModContainerById(PaleMirrorMod.MOD_ID).orElseThrow().getModInfo().getVersion().toString());
+        capture.metadata = Map.copyOf(metadata);
         capture.io = task(() -> {
+            var identity = new Properties();
+            try (var input = PaleMirrorMod.class.getResourceAsStream("/META-INF/pale-mirror-runtime-identity.properties")) {
+                if (input != null) identity.load(input);
+            }
+            metadata.put("sourceTree", identity.getProperty("sourceTree", "unavailable"));
+            capture.metadata = Map.copyOf(metadata);
             Files.createDirectories(capture.directory); rotate(capture.directory, Optional.empty());
             var file = capture.directory.resolve("activity-"+UUID.randomUUID()+".jfr");
-            capture.session = ActivityTrace.start(scope,file,Duration.ofMinutes(minutes),mib*1024L*1024,metadata);
+            capture.session = ActivityTrace.start(scope, selected, file, Duration.ofMinutes(minutes), mib*1024L*1024,maxEvents,metadata);
             capture.status = "RECORDING " + file;
         },capture);
         return capture.id;
@@ -93,11 +155,20 @@ public final class FrontierV3ActivityTrace {
     }
     private static int export(CommandSourceStack source, boolean stop) {
         var capture = CAPTURES.get(source.getServer());
+        if (capture != null && stop && capture.budget != null && !capture.stopping) {
+            capture.budget.stop("OPERATOR_STOP"); capture.stopReason = capture.budget.reason().orElseThrow();
+            capture.stopRequested = true;
+            return reply(source, info(source.getServer()));
+        }
         if (capture == null || capture.session == null) return reply(source,"No ready activity trace");
         if (stop && FrontierV3HotRegion.controls(source.getServer(),capture.id)) {
             FrontierV3HotRegion.stop(source.getServer(),"TRACE_STOP");return reply(source,"HOT region withdrawing; trace continues through native release");
         }
         if (capture.stopping || !capture.io.isDone()) return reply(source,status(source.getServer()));
+        if (stop) {
+            capture.lastTick = FrontierV3PhysicalWorld.require(source.getServer()).getGameTime();
+            capture.stopReason = "OPERATOR_STOP";
+        }
         scheduleExport(capture,stop);
         return reply(source,stop?"Activity trace stopping/exporting":"Activity trace exporting snapshot; recording continues");
     }
@@ -105,15 +176,23 @@ public final class FrontierV3ActivityTrace {
         if (stop) capture.stopping = true;
         capture.io = task(() -> {
             Path file;
-            if (stop) file = capture.session.finish();
+            if (stop) {
+                ActivityTrace.record(capture.scope, null, "labour-control", ActivityTrace.Kind.CAPTURE, "STOP", capture.stopReason,
+                        "", capture.lastTick, -1, "DIAGNOSTIC", Map.of("startTick", capture.startTick, "endTick", capture.lastTick));
+                file = capture.session.finish();
+            }
             else {
                 ActivityTrace.record(capture.scope,null,"capture",ActivityTrace.Kind.CAPTURE,"SNAPSHOT","","",-1,-1,"",Map.of());
                 file = capture.session.dump(capture.directory.resolve("activity-"+UUID.randomUUID()+".jfr"));
             }
-            ActivityTraceReport.write(file);
+            writeReport(capture, file);
             capture.status = (stop ? "SAVED " : "RECORDING; last dump ") + file;
             rotate(capture.directory, stop ? Optional.empty() : Optional.of(capture.session.destination));
         },capture);
+    }
+    private static void writeReport(Capture capture, Path file) throws java.io.IOException {
+        if (capture.budget == null) ActivityTraceReport.write(file);
+        else LabourTraceExport.write(file);
     }
     private interface Io { void run() throws Exception; }
     private static CompletableFuture<Void> task(Io work, Capture capture) {
@@ -131,13 +210,44 @@ public final class FrontierV3ActivityTrace {
         var c=CAPTURES.get(server); if(c==null)return "No activity trace";
         return c.status + (c.session==null?"":" "+c.session.status()) + (c.io.isDone()?"":" I/O pending");
     }
+    private static String info(MinecraftServer server) {
+        var c = CAPTURES.get(server); var result = new TreeMap<String,Object>();
+        if (c == null) result.put("state", "NONE");
+        else {
+            result.put("controller", c.id.toString()); result.put("state", c.status);
+            result.put("incarnation", c.scope.incarnation().toString()); result.put("world", c.scope.world().value());
+            result.put("startTick", c.startTick); result.put("endTick", c.lastTick); result.put("stopReason", c.stopReason);
+            result.put("metadata", c.metadata); result.put("bounded", c.budget != null);
+            if (c.session != null) result.put("session", c.session.status());
+        }
+        return "PM_LABOUR_CAPTURE " + new com.google.gson.Gson().toJson(result);
+    }
     private static int reply(CommandSourceStack source, String message) { source.sendSuccess(() -> Component.literal(message),false);return 1; }
     @SubscribeEvent public static void tick(ServerTickEvent.Post event) {
         var c=CAPTURES.get(event.getServer());if(c==null)return;
+        if (c.budget != null && !c.stopping) {
+            try {
+                long observedTick = FrontierV3PhysicalWorld.require(event.getServer()).getGameTime();
+                var state = c.session == null ? Map.<String,Object>of() : c.session.status();
+                var reason = c.budget.observe(System.nanoTime(), observedTick, ((Number)state.getOrDefault("events",0L)).longValue(),
+                        ((Number)state.getOrDefault("bytes",0L)).longValue());
+                var host = FrontierV3PersistentHosts.get(event.getServer());
+                if (host == null || host.diagnosticRegistration().filter(value -> value.incarnation().equals(c.scope.incarnation())).isEmpty())
+                    reason = Optional.of("IDENTITY_CHANGED");
+                if (reason.isPresent()) { c.stopReason = reason.orElseThrow(); c.stopRequested = true; }
+                if (!reason.filter("IDENTITY_CHANGED"::equals).isPresent()) c.lastTick = Math.max(c.lastTick, observedTick);
+            } catch (RuntimeException unavailable) { c.stopReason = "OBSERVATION_FAILED"; c.stopRequested = true; }
+        }
         if(c.stopRequested && !c.stopping && c.session!=null && c.io.isDone())scheduleExport(c,true);
         if(c.stopping || c.session==null || event.getServer().getTickCount()<c.nextSample)return;
         c.nextSample=event.getServer().getTickCount()+100;
-        try { FrontierV3ActivityTraceSampling.sample(event.getServer(),c.scope); }
+        try {
+            for (var home : c.settlements) {
+                var scope = new ActivityTrace.Scope(c.scope.incarnation(), c.scope.world(), home);
+                FrontierV3ActivityTraceSampling.sample(event.getServer(),scope);
+                if (c.budget != null) FrontierV3LabourSampling.sample(event.getServer(), scope);
+            }
+        }
         catch (RuntimeException failed) {
             ActivityTrace.record(c.scope,null,"capture",ActivityTrace.Kind.CAPTURE,"SAMPLE_FAILED",failed.getClass().getSimpleName(),"",-1,-1,"",Map.of());
         }
@@ -146,7 +256,13 @@ public final class FrontierV3ActivityTrace {
         var c=CAPTURES.get(event.getServer());if(c==null || c.stopping)return;c.stopping=true;
         var previous=c.io;
         c.io=previous.handle((ignored,failure)->null).thenCompose(ignored -> task(() -> {
-            if(c.session!=null){var file=c.session.finish();ActivityTraceReport.write(file);rotate(c.directory,Optional.empty());c.status="SAVED "+file;}
+            if (c.session != null) {
+                c.stopReason = "SERVER_STOP";
+                ActivityTrace.record(c.scope, null, "labour-control", ActivityTrace.Kind.CAPTURE, "STOP", c.stopReason,
+                        "", c.lastTick, -1, "DIAGNOSTIC", Map.of("startTick", c.startTick, "endTick", c.lastTick));
+                var file = c.session.finish(); writeReport(c, file);
+                rotate(c.directory, Optional.empty()); c.status = "SAVED " + file;
+            }
         },c));
     }
     @SubscribeEvent public static void stopped(ServerStoppedEvent event) {
