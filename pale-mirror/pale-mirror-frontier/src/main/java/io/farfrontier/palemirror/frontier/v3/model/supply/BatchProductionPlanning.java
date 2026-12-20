@@ -341,7 +341,7 @@ final class BatchProductionPlanning {
         private RootAttempt chosen;
         private long chosenQuantity;
         private int variant, hardCursor, requestCursor, probeCursor;
-        private boolean minimaReady, limited, done, stepsSpent, resumed;
+        private boolean minimaReady, limited, done, stepsSpent, interrupted, resumed;
         private ProductionPlanningContinuation.Tail prior, tail;
         ProductionPlanningContinuation.Tail tail() { return tail; }
 
@@ -358,6 +358,7 @@ final class BatchProductionPlanning {
         }
         private String stop() {
             if (!done) return "PAUSED";
+            if (interrupted) return "INTERRUPTED";
             if (stepsSpent) return "STEPS";
             if (limited) return "STRUCTURAL_LIMIT";
             if (budget.repairTruncated) return "RESCHEDULING_LIMIT";
@@ -672,8 +673,8 @@ final class BatchProductionPlanning {
                 requestCursor++;
                 probes = null;
             } catch (Limit exhausted) {
-                if (Thread.currentThread().isInterrupted()) throw new java.util.concurrent.CancellationException();
-                stepsSpent = budget.remaining == 0;
+                interrupted = Thread.currentThread().isInterrupted();
+                stepsSpent = !interrupted && budget.remaining == 0;
                 if (stepsSpent && minimaReady && requestCursor < order.size()) {
                     tail = prior != null ? prior : new ProductionPlanningContinuation.Tail(query, variant,
                             requestCursor, probes == null ? 0 : probeCursor, probes == null ? 0 : chosenQuantity,

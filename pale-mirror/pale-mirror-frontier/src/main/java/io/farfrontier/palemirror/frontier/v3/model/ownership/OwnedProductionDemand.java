@@ -837,6 +837,42 @@ public final class OwnedProductionDemand {
     private ScopedAllocation allocation(List<SupplyPlanner.Process> candidates) {
         return ProductionPlanningContinuation.prepared(new AllocationKey(preparationBasis,candidates),()->buildAllocation(candidates));
     }
+    /** Enrich only the private schedule. Persisted source witnesses retain
+     * their own canonical wear curves and exact owner admission contract. */
+    private SupplyPlanner.Process timedSource(SupplyPlanner.Process process) {
+        var witness = input.sourceWitnesses().get(process.id());
+        if (witness == null || process.finite().isEmpty()) return process;
+        Set<String> ids = switch (witness) {
+            case CultivationProductionWitness crop -> crop.tools().available().keySet();
+            case TimberProductionWitness timber -> Set.of(timber.tool().value());
+            case MiningProductionWitness mining -> mining.cuts().values().stream().map(cut -> cut.tool().value())
+                    .collect(java.util.stream.Collectors.toSet());
+        };
+        if (ids.isEmpty()) return process;
+        var items = new ArrayList<EquipmentTimeline.Item>();
+        for (var id : new TreeSet<>(ids)) {
+            var owner = input.equipment().stream().filter(state -> state.owner().subject().value().equals(id)).findFirst();
+            // A source can supply its own exact itinerary without a duplicate equipment
+            // snapshot. An explicit pending publication always overrides that quote.
+            if (owner.isEmpty() && witness instanceof TimberProductionWitness timber) {
+                items.add(new EquipmentTimeline.Item(id, timber.worker().value(), timber.workSpeedPermille(), 0));
+                continue;
+            }
+            var actual = owner.filter(state -> !state.nativePending() && state.maintenance().isEmpty())
+                    .flatMap(ExactEquipmentState::currentItem);
+            if (actual.isEmpty()) items.add(new EquipmentTimeline.Item(id, "pending", 1, Long.MAX_VALUE));
+            else {
+                var item = actual.get();
+                items.add(new EquipmentTimeline.Item(id, item.custody().toString(),
+                        input.rules().tools().require(item.itemKind()).speedPermille(), 0));
+            }
+        }
+        var finite = process.finite().get().timed(new EquipmentTimeline.Use(items, false, OptionalLong.empty()));
+        return new SupplyPlanner.Process(process.id(), process.product(), process.outputPerBatch(), process.inputs(),
+                process.burnTicksPerBatch(), process.fuels(), process.availableFuelTicks(), process.firstOutputDelayTicks(),
+                process.operationTicks(), process.maximumBatches(), process.labourTicksPerOperation(), process.labourCapacity(),
+                process.recipesPerOperation(), process.releases(), Optional.of(finite), process.labourLimits());
+    }
     private ScopedAllocation buildAllocation(List<SupplyPlanner.Process> candidates) {
         var expanded = new ArrayList<SupplyPlanner.Process>(); var aliases = new TreeMap<String, String>();
         var locals = new TreeMap<String, ProductionChainAllocation.ProcessStock>();
@@ -845,7 +881,7 @@ public final class OwnedProductionDemand {
         var catalog = input.rules().production();
         for (var process : candidates) {
             var recipe = catalog.recipes().stream().filter(value -> value.id().value().equals(process.id())).findFirst();
-            if (recipe.isEmpty()) { expanded.add(process); aliases.put(process.id(), process.id()); continue; }
+            if (recipe.isEmpty()) { expanded.add(timedSource(process)); aliases.put(process.id(), process.id()); continue; }
             for (var station : input.stations().stream().sorted(Comparator.comparing(value -> value.station().id())).toList()) {
                 if (!catalog.supports(station.station(), recipe.orElseThrow())) continue;
                 String id = process.id() + "@" + station.station().id().value();
@@ -1105,7 +1141,8 @@ public final class OwnedProductionDemand {
         return new SupplyPlanner.Process(key + "@" + station.value(), key, 1, template.inputs(), burn, template.fuels(), 0,
                 firstOutput, duration, 1, labour, labour == 0 ? Map.of() : template.labourCapacity(), 1, List.of(),
                 Optional.of(new FiniteProductionCapacity(Map.of("repair-target:" + request.maintenance().orElseThrow().id().value(), 1L),
-                        List.of(new FiniteProductionCapacity.Limit(1, 1)))));
+                        List.of(new FiniteProductionCapacity.Limit(1, 1)))
+                        .timed(EquipmentTimeline.Use.repair(request.maintenance().orElseThrow().id().value()))));
     }
     private static String repairServiceProduct(Request request, boolean completion) {
         var target = request.maintenance().orElseThrow();

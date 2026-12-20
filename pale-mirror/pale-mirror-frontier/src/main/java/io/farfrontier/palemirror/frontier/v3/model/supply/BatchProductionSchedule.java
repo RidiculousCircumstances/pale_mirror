@@ -42,6 +42,7 @@ final class BatchProductionSchedule {
     Map<String, Heat> heat = new TreeMap<>();
     Map<String, List<Absence>> occupied = new TreeMap<>();
     FiniteProductionCapacity.Budget finite;
+    EquipmentTimeline equipment = new EquipmentTimeline();
     final Map<String, Long> reservations;
     Map<String, Long> rootCarry = new TreeMap<>(), rootCarryDates = new TreeMap<>();
     Set<String> producing = new HashSet<>();
@@ -148,6 +149,7 @@ final class BatchProductionSchedule {
         heat = new TreeMap<>(s.heat);
         s.occupied.forEach((k, v) -> occupied.put(k, new ArrayList<>(v)));
         finite = new FiniteProductionCapacity.Budget(s.finite);
+        equipment = new EquipmentTimeline(s.equipment);
         ownedExpense = s.ownedExpense;
         work = s.work;
         operatingExpense = s.operatingExpense;
@@ -181,6 +183,7 @@ final class BatchProductionSchedule {
         heat = s.heat;
         occupied = s.occupied;
         finite = s.finite;
+        equipment = s.equipment;
         ownedExpense = s.ownedExpense;
         work = s.work;
         operatingExpense = s.operatingExpense;
@@ -508,6 +511,12 @@ final class BatchProductionSchedule {
         }
         if (p.burnTicksPerBatch() > 0)
             start = Math.max(start, heat.getOrDefault(heatKey, new Heat(null, 0, 0)).at());
+        var use = p.finite().flatMap(FiniteProductionCapacity::equipment);
+        if (use.isPresent()) {
+            budget.copyWork(use.get().items().size());
+            start = equipment.earliest(use.get(), start);
+            if (start == Long.MAX_VALUE || start > latest) return false;
+        }
         start = slot(heatKey, start, duration);
         var oldHeat = heat.getOrDefault(heatKey, new Heat(null, p.availableFuelTicks(), 0));
         long
@@ -618,6 +627,7 @@ final class BatchProductionSchedule {
             blockedStations.add(scope);
             return false;
         }
+        if (use.isPresent() && !equipment.occupy(use.get(), start, end)) return false;
         finite.consume(p, prior, batches);
         if (local != null) operating.put(scope, operating.get(scope) - duration);
         String id = p.id() + "#" + events.stream().filter(e -> e.process().equals(p.id())).count();
@@ -680,7 +690,7 @@ final class BatchProductionSchedule {
 
     boolean extendGroup(
             SupplyPlanner.Process p, long batches, long deadline, Set<String> ancestors) {
-        if (events.isEmpty() || p.burnTicksPerBatch() != 0 || !p.labourLimits().isEmpty())
+        if (p.finite().flatMap(FiniteProductionCapacity::equipment).isPresent() || events.isEmpty() || p.burnTicksPerBatch() != 0 || !p.labourLimits().isEmpty())
             return false;
         var before = events.getLast();
         if (!before.process().equals(p.id())

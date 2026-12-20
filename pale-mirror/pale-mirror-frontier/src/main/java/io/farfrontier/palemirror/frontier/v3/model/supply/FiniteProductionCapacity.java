@@ -4,7 +4,11 @@ import java.util.*;
 
 /** Conjunctive finite requirements over shared exact resources. These are
  * hypothetical capacities, never inventory reservations or physical authority. */
-public record FiniteProductionCapacity(List<Requirement> requirements) {
+public record FiniteProductionCapacity(List<Requirement> requirements, Optional<EquipmentTimeline.Use> equipment) {
+    public FiniteProductionCapacity(List<Requirement> requirements) { this(requirements, Optional.empty()); }
+    public FiniteProductionCapacity timed(EquipmentTimeline.Use use) {
+        return new FiniteProductionCapacity(requirements, Optional.of(use));
+    }
     public record Limit(int recipes, long units) {
         public Limit { if (recipes < 1 || units < 0) throw new IllegalArgumentException("invalid finite production requirement"); }
     }
@@ -26,6 +30,8 @@ public record FiniteProductionCapacity(List<Requirement> requirements) {
     }
     public FiniteProductionCapacity {
         requirements = List.copyOf(requirements);
+        // Older read-only choice packets contain only the finite curves.
+        if (equipment == null) equipment = Optional.empty();
         if (requirements.isEmpty() || requirements.size() > 256) throw new IllegalArgumentException("unbounded finite requirements");
         int extent = requirements.getFirst().cumulative().getLast().recipes();
         var capacities = new HashMap<String, Long>();
@@ -43,7 +49,10 @@ public record FiniteProductionCapacity(List<Requirement> requirements) {
         var result = new HashMap<String, Long>(); requirements.forEach(value -> result.putAll(value.available())); return Map.copyOf(result);
     }
     public FiniteProductionCapacity and(FiniteProductionCapacity other) {
-        var result = new ArrayList<>(requirements); result.addAll(other.requirements()); return new FiniteProductionCapacity(result);
+        if (equipment.isPresent() && other.equipment.isPresent() && !equipment.equals(other.equipment))
+            throw new IllegalArgumentException("incompatible equipment calendars");
+        var result = new ArrayList<>(requirements); result.addAll(other.requirements());
+        return new FiniteProductionCapacity(result, equipment.or(other::equipment));
     }
     static long required(List<Limit> cumulative, long recipes) {
         if (recipes == 0) return 0;
