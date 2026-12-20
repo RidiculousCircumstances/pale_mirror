@@ -168,3 +168,26 @@ in the material programme. Keep independent work and preparation. An actual
 receipt requires fresh owner review against current progress, stock and claims.
 No forecast can mint a tool, complete a repair, move a deadline, grant a source
 job, sell its prospective output or erase an existing execution charge.
+
+## Replacing an active production programme
+
+A provisional LOCAL_RENEWAL witness that omits an authorized preparation waits
+for a joint witness or the terminal comparison. A mandatory allocation and the
+omitted operation's materials exceeding even total owned stock can establish
+contention early. Check every omission. This comparison grants no material or
+permission. Use the actual replacement projection, preserve exact orders through
+the existing completion path, and keep the terminal result eligible to retire
+work. URGENT and canonical COMPATIBLE retain their own gates.
+
+A captured preparation offsets the forecast ceiling only while its evidence
+survives. On a superseding stock receipt without a matching operation, request
+fresh owner review. Do not refund a charge from a missing publication. A new
+forecast omits superseded intents even before the station has released them.
+For newly observed preparations the authoritative fuel reservation supplies
+the preference for current heat reconciliation, subject to actual availability.
+
+A courier already carrying a repair ingredient may keep a finite RESTOCK
+destination while the exact tool and compatible deficit remain and no competing
+station step or shortage displaces it. Check the held lot, account and intended
+port. This preserves the trip alone. It cannot grant another pickup, authorize
+the old repair, or count the cargo as delivered. Reassess work on physical receipt.

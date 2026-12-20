@@ -1,8 +1,10 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
-## [PM-PROGRAMME-REPLACEMENT-20261220](docs/work-orders/PM-PROGRAMME-REPLACEMENT-20261220.md) — ready for implementation
+## [PM-PROGRAMME-REPLACEMENT-20261220](docs/work-orders/PM-PROGRAMME-REPLACEMENT-20261220.md) — I–V, deployed c93e68cc4
 
-Main Codex, base 64c617f3b. Start with deterministic admission tests. [Replay](docs/analysis/order-withdrawal-20261220/replacement/README.md) proves loss of compatible preparation and stale allowance. [Audit](docs/analysis/order-withdrawal-20261220/README.md) records 64 withdrawals. Investigate COMPLETE repairs separately. Capture matched baseline before deployment. No implementation or run started. Last substantive report 20 Dec 17:54 Almaty.
+Executor programme_replacement. 21 Dec 01:37 Almaty substantive. [Report and measured limits](docs/analysis/programme-replacement-20261221/README.md). 499eb398a provisional admission, forecast and fuel, c93e68cc4 repair manifest. Clean candidate 689 Frontier and 959 NeoForge passed, 7 skipped. All 22 wider intermediate failures reproduced on base 64c617f3b. Package and clean restart verified. No push, no capture or rollout active.
+
+Complete 90 s traces. Withdrawals 33 → 5, same-search reissues 21 → 3, returns 8 → 0. Matched 1761 ticks, couriers 29.08 → 21.33, workshops 3.14 → 5.12, wheat 43 → 55, bread 3 → 6. End nourished 3 → 1, unchanged within each census pair. Four newly baked lots eaten after update, none crossed threshold. If resumed, follow grain to baking in 7 across a longer interval. Some reissues remain and terminal replacement can still withdraw repairs.
 
 ## Activity trace cache — deployed 64c617f3b on 20 Dec 17:24 Almaty
 
@@ -47,16 +49,16 @@ thread CPU in five warm runs rose from 1.17 to 1.34 s.
 
 ## Running world
 
-Leave far-frontier-v3-live.service running. Wrapper 2837318, Java 2837343,
+Leave far-frontier-v3-live.service running. Wrapper 177616, Java 177641,
 22.0.2+9 in /home/rd/far-frontier-server, port 25565, process
-d027f31a-7288-4a64-ab7b-aa4b09335cc9. Installed SHA256
-191b1a331e6d70700580dc0c5282576bd2367b858013c844e3259e30380bd979.
-Verified deploy, clean-stop, resume-clean, fresh readiness and 330 registrations.
+2199a99f-cf92-41b6-a21b-4ba1eb597dcb. Installed SHA256
+7475d6914d8c953f35587f4dd18b6973015053ba5b0f2b7ef918b3dec041605f.
+Verified deploy, clean-stop, resume-clean, fresh readiness and world registration.
 Ordinary frontier-v3-natural-twelve-r43, economy-observation-current-seed140-20261216,
 namespace 0203ae44-2db0-4025-bb6e-ed3ca6dfe92a, PostgreSQL
 pm_economy_observation_20261216 in pm-persistent-owner-combined-20261112.
 Same live pair without rollback or reset. Raw evidence under
-/home/rd/proj/pale-mirror-work/activity-cache-8192-20261220.
+/home/rd/proj/pale-mirror-work/programme-replacement-20261221.
 
 ## Previous 31f observations and limits
 
