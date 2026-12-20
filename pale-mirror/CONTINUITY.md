@@ -1,5 +1,9 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
+## Activity trace cache — deployed 64c617f3b on 20 Dec 17:24 Almaty
+
+8192 keys per capture. NeoForge 956 passed, 7 skipped, packaged verification passed. Boundary test covers duplicate suppression and first eviction. Previous two regional traces had 4866 and 4856 keys. No new regional capture. No economy changes or push.
+
 ## [PM-EQUIPMENT-RECOVERY-20261220](docs/work-orders/PM-EQUIPMENT-RECOVERY-20261220.md) — delivered I–V
 
 [Report, fixed inputs, costs, matched windows and one verified meal](docs/analysis/equipment-recovery-20261220/README.md) · [Contract](docs/economy-planning.md)
@@ -39,16 +43,16 @@ thread CPU in five warm runs rose from 1.17 to 1.34 s.
 
 ## Running world
 
-Leave far-frontier-v3-live.service running. Wrapper 2793305, Java 2793348,
+Leave far-frontier-v3-live.service running. Wrapper 2837318, Java 2837343,
 22.0.2+9 in /home/rd/far-frontier-server, port 25565, process
-c3483c0b-823c-4831-a81a-bb3abc471dc3. Installed SHA256
-860e87cff51272a6245447cfc2a3e46994f298d9526d1d54cfa925d2b0b2fd8a.
+d027f31a-7288-4a64-ab7b-aa4b09335cc9. Installed SHA256
+191b1a331e6d70700580dc0c5282576bd2367b858013c844e3259e30380bd979.
 Verified deploy, clean-stop, resume-clean, fresh readiness and 330 registrations.
 Ordinary frontier-v3-natural-twelve-r43, economy-observation-current-seed140-20261216,
 namespace 0203ae44-2db0-4025-bb6e-ed3ca6dfe92a, PostgreSQL
 pm_economy_observation_20261216 in pm-persistent-owner-combined-20261112.
 Same live pair without rollback or reset. Raw evidence under
-/home/rd/proj/pale-mirror-work/equipment-recovery-20261220.
+/home/rd/proj/pale-mirror-work/activity-cache-8192-20261220.
 
 ## Previous 31f observations and limits
 
