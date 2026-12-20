@@ -1,12 +1,8 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
-## [Replacement timing replay](docs/analysis/order-withdrawal-20261220/replacement/README.md)
+## [PM-PROGRAMME-REPLACEMENT-20261220](docs/work-orders/PM-PROGRAMME-REPLACEMENT-20261220.md) — ready for implementation
 
-20 Dec 17:54 Almaty substantive. Offline 64c617f3b. With coal, direct final retains preparation, early acceptance drops it and refinement has zero replacement allowance. Fresh calculation proposes a new order. Without coal both boards fuel bread. Check retention and revalidate withdrawn forecast dependencies. COMPLETE repairs and regional cost unresolved. Analysis only.
-
-## [Station order withdrawal audit](docs/analysis/order-withdrawal-20261220/README.md)
-
-Read-only 64c617f3b. Three 200205ac5 captures show 64 withdrawals, 51 on LOCAL_RENEWAL, 30 same-recipe reissues by the same calculation, eight proven cargo returns. Compare retained preparation against replacement before admission. No implementation assigned.
+Main Codex, base 64c617f3b. Start with deterministic admission tests. [Replay](docs/analysis/order-withdrawal-20261220/replacement/README.md) proves loss of compatible preparation and stale allowance. [Audit](docs/analysis/order-withdrawal-20261220/README.md) records 64 withdrawals. Investigate COMPLETE repairs separately. Capture matched baseline before deployment. No implementation or run started. Last substantive report 20 Dec 17:54 Almaty.
 
 ## Activity trace cache — deployed 64c617f3b on 20 Dec 17:24 Almaty
 
