@@ -10,7 +10,8 @@ final class ProductionDeliveryContinuations {
     private ProductionDeliveryContinuations() { }
 
     static List<SettlementProductionPlan.Step> retain(FrontierRuleset rules, ResourceStockState stock,
-            List<SettlementProductionPlan.Step> current, Collection<LogisticsJob> couriers, OwnedProductionDemand.Result demand) {
+            List<SettlementProductionPlan.Step> current, Collection<LogisticsJob> couriers, OwnedProductionDemand.Result demand,
+            Collection<ExactEquipmentState> equipment) {
         var result = new LinkedHashMap<SubjectId, SettlementProductionPlan.Step>();
         current.forEach(step -> result.put(step.id(), step));
         var previous = new HashMap<SubjectId, SettlementProductionPlan.Step>();
@@ -26,7 +27,7 @@ final class ProductionDeliveryContinuations {
                     && step.phase() != SettlementProductionPlan.Phase.DISPATCH && step.recipe().equals(prior.recipe()))
                     || demand.chain().stream().anyMatch(process -> process.process().equals(prior.recipe().value()))
                     || demand.targets().getOrDefault(product, 0L) > stock.resources().totalQuantity(stock.owner().subject(), product);
-            if (!needed) continue;
+            if (!needed && !usefulRepairDelivery(rules, stock, prior, current, couriers, demand, equipment)) continue;
             var materials = new TreeMap<String, Integer>();
             var fuels = new TreeMap<String, Long>();
             for (var entry : delivery.getValue().entrySet()) {
@@ -42,6 +43,38 @@ final class ProductionDeliveryContinuations {
                     fuels, fuels.keySet().stream().findFirst(), 0, 0, Map.of()));
         }
         return List.copyOf(result.values());
+    }
+
+    /** A part in a courier's hands is unavailable to the new forecast. A
+     * still-needed repair can finish just that delivery, without promising a
+     * repair, borrowing the tool or spending anything from the new plan. */
+    private static boolean usefulRepairDelivery(FrontierRuleset rules, ResourceStockState stock,
+            SettlementProductionPlan.Step prior, List<SettlementProductionPlan.Step> current,
+            Collection<LogisticsJob> couriers, OwnedProductionDemand.Result demand, Collection<ExactEquipmentState> equipment) {
+        var recipe = rules.production().require(prior.recipe());
+        if (!(recipe.outcome() instanceof ProductionRecipeOutcome.Repair)
+                || current.stream().anyMatch(step -> step.producer().equals(prior.producer()) || step.id().equals(prior.id()))) return false;
+        var tool = rules.tools().find(recipe.product().itemKind());
+        if (tool.isEmpty() || demand.toolDeficits().stream().noneMatch(deficit -> deficit.demand().supports(tool.orElseThrow()))) return false;
+        var target = equipment.stream().filter(state -> state.owner().subject().equals(prior.id()))
+                .flatMap(state -> state.currentItem().stream()).findFirst();
+        if (target.isEmpty() || !target.orElseThrow().economicOwnerId().equals(stock.owner().subject())
+                || !target.orElseThrow().itemKind().equals(recipe.product().itemKind()) || target.orElseThrow().condition().damage() == 0
+                || prior.preparation().filter(order -> !order.matchesMaintenance(target.orElseThrow())).isPresent()) return false;
+        boolean loaded = false;
+        for (var job : couriers) {
+            var use = job.economicUse().orElse(null);
+            if (use == null || !use.step().equals(prior.id()) || !use.producer().equals(prior.producer())) continue;
+            // Pickup commitments are not loaded deliveries. Do not renew
+            // warehouse reservations or divert an input the new chain needs.
+            if (job.pendingPickup() || !use.destination().equals(prior.input()) || !job.pendingDestination(prior.producer(), prior.input(), use.item())
+                    || !prior.materials().containsKey(use.item()) || demand.rawShortfalls().getOrDefault(use.item(), 0L) > 0) return false;
+            var place = ((LogisticsJob.Materials) job.cargo()).trip().place();
+            var held = new ProductionMaterialTransit(job.admission().successor(), place);
+            if (held.heldQuantity(stock.resources(), stock.owner().subject()) != CargoTrip.material(place).quantity()) return false;
+            loaded = true;
+        }
+        return loaded;
     }
 
     static List<SettlementProductionPlan.Step> retainBufferedInputs(ResourceStockState stock,

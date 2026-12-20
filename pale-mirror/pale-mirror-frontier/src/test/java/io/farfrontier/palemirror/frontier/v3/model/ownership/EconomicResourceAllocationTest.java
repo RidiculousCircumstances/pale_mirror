@@ -264,7 +264,7 @@ class EconomicResourceAllocationTest {
                 new GoodsProductionPricing.Assessment(Map.of(), Map.of(), List.of()), List.of(), Map.of(PLANK, 100L));
         var pickups = SettlementProductionPlanning.pickupCommitments(List.of(job));
         var beforeDelivery = stock;
-        var steps = ProductionDeliveryContinuations.retain(rules, stock, List.of(done, next), List.of(job), demand).stream()
+        var steps = ProductionDeliveryContinuations.retain(rules, stock, List.of(done, next), List.of(job), demand, List.of()).stream()
                 .map(step -> SettlementProductionPlanning.retainPickups(step, beforeDelivery, pickups)).toList();
         var allocation = new SettlementWorkAllocation(stock, Set.of(STORE), Set.of(LOG, PLANK));
         allocation.retainPickups(steps, pickups);
@@ -289,7 +289,7 @@ class EconomicResourceAllocationTest {
                 "arriving at a source cannot invalidate a preparation's delivery dependencies");
         assertNotEquals(SettlementProductionPlanning.deliveryCommitments(List.of(job)), SettlementProductionPlanning.deliveryCommitments(List.of(loaded)),
                 "TAKE changes the remaining withdrawals and must fence an older economic preparation");
-        var enRoute = ProductionDeliveryContinuations.retain(rules, moved, List.of(next), List.of(loaded), demand);
+        var enRoute = ProductionDeliveryContinuations.retain(rules, moved, List.of(next), List.of(loaded), demand, List.of());
         var travelling = admit(moved, decision(3, enRoute, List.of(new SettlementProductionPlan.Allocation(nextId, true, Map.of(LOG, 3L), Map.of()))));
         assertEquals(0, travelling.allocations().available(LOG, Optional.of(use)), "TAKE consumes the old permission permanently");
         assertTrue(travelling.allocations().retainsDelivery(use), "loaded cargo must keep its intended receiver");
@@ -306,13 +306,13 @@ class EconomicResourceAllocationTest {
                         travelling.sources().containers().get(INPUT.containerId()), station.compartmentLayout(), Set.of())))));
         assertEquals(5, delivered.resources().unclaimedQuantity(ContainerResourceAccounts.id(INPUT), HOME, LOG));
         assertTrue(Optional.ofNullable(delivered.resources().accounts().get(CARRIED)).map(CustodyAccount::lotQuantities).orElse(Map.of()).isEmpty());
-        var closed = ProductionDeliveryContinuations.retain(rules, delivered, List.of(next), List.of(), demand);
+        var closed = ProductionDeliveryContinuations.retain(rules, delivered, List.of(next), List.of(), demand, List.of());
         var finished = admit(delivered, decision(4, closed));
         assertFalse(finished.allocations().retainsDelivery(use), "closing the actual job removes the delivery identity");
         assertEquals(8, finished.resources().totalQuantity(HOME, LOG), "continuations cannot create or discard material");
         var noDemand = new OwnedProductionDemand.Result(List.of(), Map.of(), Map.of(), List.of(), new SupplyPlanner.Plan(Map.of()),
                 new GoodsProductionPricing.Assessment(Map.of(), Map.of(), List.of()), List.of(), Map.of());
-        assertTrue(ProductionDeliveryContinuations.retain(rules, travelling, List.of(), List.of(loaded), noDemand).isEmpty(),
+        assertTrue(ProductionDeliveryContinuations.retain(rules, travelling, List.of(), List.of(loaded), noDemand, List.of()).isEmpty(),
                 "an explicit end of demand may retire delivery; batch identity changes alone may not");
 
         var selected = new OwnedProductionDemand.Result(List.of(), Map.of(), Map.of(), List.of(), new SupplyPlanner.Plan(Map.of()),

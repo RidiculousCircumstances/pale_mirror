@@ -865,6 +865,79 @@ class OwnedProductionDemandTest {
 
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void loadedRepairMaterialSurvivesBreadReplanningOnlyWhileStillUseful(boolean needed) {
+        var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r43");
+        String board = "minecraft:spruce_planks";
+        var f = batchStock(Map.of(board, 1, "minecraft:coal", 1, "minecraft:wheat", 6));
+        var person = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(person.id()), rules.residentLife());
+        var forge = station("loaded_repair", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION);
+        var oven = station("loaded_oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var home = guardEconomy(0);
+        var target = new ExactItemStack(new SubjectId("item:loaded-repair"), HOME, "minecraft:wooden_hoe", 1,
+                new InventoryCustody.ContainerSlot(f.stores().getFirst().id(), 20), new ItemCondition(59, 58));
+        var gear = ExactEquipmentState.fresh(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.EXACT_CUSTODY, target.id()),
+                target, Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION)));
+        var needs = List.of(new EquipmentDemand("field", List.of(new ToolRequirement(ToolAbilities.TILL, 0, 1)), 1, 20, 100));
+        var window = new SupplyPlanningWindow(24000);
+        var start = OwnedProductionDemand.calculate(new OwnedProductionDemand.Input(rules, HOME, f.stock(), f.stores(), needs,
+                List.of(gear), household, List.of(forge), List.of(person), Map.of(), List.of(), 0, window));
+        var first = SettlementProductionPlanning.choose(rules, home, f.stock(), f.stores(), List.of(gear), List.of(person),
+                household, List.of(forge), List.of(), start, 0);
+        var repair = first.step(forge.owner()).orElseThrow().preparation().orElseThrow();
+        assertEquals(Optional.of(target), repair.maintenance());
+        var staged = forge.prepared(repair).apply(forge);
+        var stock = f.stock().apply(new ResourceAllocationChanged(STOCK, new OwnerOperationId(home.owner(),
+                OwnerOperationId.Kind.RESOURCE_ALLOCATE, first.sequence()), first));
+        var source = stock.resources().accounts().values().iterator().next();
+        var actor = new ResourceCustody.Actor(person.id());
+        var account = new SubjectId("custody:hoe-courier");
+        var lots = Map.of(stock.resources().lots().values().stream().filter(lot -> lot.itemKind().equals(board)).findFirst().orElseThrow().id(), 1);
+        var courier = new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.LOGISTICS, HOME);
+        var acquire = new ResidentAuthorityChange.Acquire(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, person.id()),
+                new OwnerOperationId(courier, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
+                new ResidentAuthorityChange.Activity(ActorActivityKind.COURIER, new SubjectId("work:hoe-delivery"),
+                        ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.COURIER).interruption()),
+                ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        var input = forge.station().custody(ActorContainerItemOrder.StationPort.INPUT);
+        var use = new EconomicResourceUse(target.id(), forge.owner(), input, board);
+        var take = new ActorContainerItemOrder(acquire.successor().activityOwnerId(), person.id(), ActorContainerItemOrder.Direction.TAKE,
+                new ActorContainerItemOrder.Portion.Fungible(source.id(), source.custody(), account, actor, Optional.empty(), board, lots),
+                new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(f.stores().getFirst().id()), FLOOR, new ActorItemSlot.Pocket(0), 1, 1);
+        var ledger = stock.resources().transferActorOrderCold(take);
+        var carried = new ResourceStockState(stock.owner(), stock.revision(), ledger, stock.sources(), stock.controllers(), stock.access(),
+                stock.accessSequences(), stock.operationSequences(), stock.pending(), stock.closed(), stock.unattempted(), stock.cold(),
+                stock.stationUses(), stock.nativeEffects(), stock.extractions(), stock.cargo(), stock.mobile(), stock.allocations());
+        var place = new ActorContainerItemOrder(take.ownerId(), person.id(), ActorContainerItemOrder.Direction.PLACE,
+                new ActorContainerItemOrder.Portion.Fungible(account, actor, ContainerResourceAccounts.id(input), input, Optional.empty(), board, lots),
+                new ActorContainerItemOrder.ContainerEndpoint.FungibleStation(forge.station(), ActorContainerItemOrder.StationPort.INPUT),
+                FLOOR, new ActorItemSlot.Pocket(0), 2, 1);
+        var delivery = new LogisticsJob(acquire, forge.owner(), new SubjectId("delivery:hoe"), new LogisticsJob.Materials(new CargoTrip(take, place)),
+                LogisticsJob.Phase.TO_DESTINATION, FLOOR, Optional.empty(), 2, Optional.of(use));
+        var current = new OwnedProductionDemand.Input(rules, HOME, carried, f.stores(), needed ? needs : List.of(), List.of(gear),
+                household, List.of(staged, oven), List.of(person), Map.of(FoodCatalog.BREAD, 2L), List.of(), 1, window)
+                .withMaterialTransits(List.of(new ProductionMaterialTransit(acquire.successor(), place)));
+        var next = OwnedProductionDemand.calculate(current);
+        var economy = new SettlementEconomyState(home.owner(), home.revision(), home.permissions(), home.guardTarget(),
+                home.offerSequence(), home.pending(), home.lastSettled(), Optional.of(first), first.sequence());
+        var plan = SettlementProductionPlanning.choose(rules, economy, carried, f.stores(), List.of(gear), List.of(person), household,
+                List.of(staged, oven), List.of(delivery), next, 1);
+        var accepted = carried.apply(new ResourceAllocationChanged(STOCK, new OwnerOperationId(home.owner(),
+                OwnerOperationId.Kind.RESOURCE_ALLOCATE, plan.sequence()), plan));
+        assertTrue(plan.step(oven.owner()).isPresent());
+        assertFalse(accepted.allocations().acceptsPreparation(repair));
+        assertEquals(needed, accepted.allocations().retainsDelivery(use));
+        var receiver = ProductionDeliveryContinuations.retain(rules, accepted, List.of(), List.of(delivery), next, List.of(gear));
+        assertEquals(needed, receiver.stream().anyMatch(step -> step.id().equals(target.id())
+                && step.phase() == SettlementProductionPlan.Phase.RESTOCK));
+        assertTrue(ProductionDeliveryContinuations.retain(rules, accepted, List.of(), List.of(delivery), next, List.of()).isEmpty());
+        assertTrue(ProductionDeliveryContinuations.retain(rules, accepted, List.of(), List.of(), next, List.of(gear)).isEmpty());
+        assertEquals(1, accepted.resources().totalQuantity(HOME, board));
+        assertEquals(0, accepted.allocations().available(board, Optional.empty()));
+    }
+
     @Test void anUnfundedPreparedRepairDoesNotHideAnotherStationsFeasibleRepairOfTheSameFreeTarget() {
         var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r43");
         var f = batchStock(Map.of("minecraft:cobblestone", 1));

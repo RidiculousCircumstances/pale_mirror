@@ -143,7 +143,7 @@ public final class SettlementProductionPlanning {
         var fuelsToProduce = demand.chain().stream().flatMap(process -> process.fuels().keySet().stream())
                 .collect(java.util.stream.Collectors.toSet());
         var stationStates = ordered.stream().collect(java.util.stream.Collectors.toMap(ProductionStationOwnerState::owner, state -> state));
-        var candidates = ProductionDeliveryContinuations.retain(rules, stock, steps, couriers, demand).stream()
+        var candidates = ProductionDeliveryContinuations.retain(rules, stock, steps, couriers, demand, equipment).stream()
                 .map(step -> retainPickups(step, stock, commitments)).toList();
         var missingFirstInputs = new HashMap<SubjectId, Integer>();
         for (var step : candidates) if (step.phase() == SettlementProductionPlan.Phase.SUPPLY)
