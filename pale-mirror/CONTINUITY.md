@@ -1,5 +1,9 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
+## Recheck 14:14 Almaty — [nutrition and jobs](docs/analysis/production-recovery-20261220/recheck-1414.md)
+
+31f running unchanged. Census 1 nourished, 19 hungry, 310 empty. 57 meals for 40 people over ~1.29 days. Six towns show work, but Redwillow, Ashcross and Ironmeadow have no meals over that interval. No active observer.
+
 ## [PM-PRODUCTION-RECOVERY-20261220](docs/work-orders/PM-PRODUCTION-RECOVERY-20261220.md) — I and II
 
 [Report and evidence](docs/analysis/production-recovery-20261220/README.md) ·
