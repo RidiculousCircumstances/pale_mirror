@@ -12,9 +12,23 @@ public final class EquipmentTimeline {
                 throw new IllegalArgumentException("invalid productive equipment");
         }
     }
-    public record Use(List<Item> items, boolean service, OptionalLong returnTravel) {
+    /** A quotation for one additional tool, or the incremental usable wear
+     * of one serviced item. A quotation by itself grants no capacity. */
+    public record Recovery(String product, long wear, int speedPermille, long delivery) {
+        public Recovery {
+            if (product.isBlank() || wear <= 0 || speedPermille <= 0 || delivery < 0)
+                throw new IllegalArgumentException("invalid equipment recovery");
+        }
+    }
+    public record Use(List<Item> items, boolean service, OptionalLong returnTravel, List<Recovery> options) {
+        public Use(List<Item> items, boolean service, OptionalLong returnTravel) {
+            this(items, service, returnTravel, List.of());
+        }
         public Use {
             items = List.copyOf(items);
+            options = options == null ? List.of() : List.copyOf(options);
+            if (options.size() > 256 || service && !options.isEmpty())
+                throw new IllegalArgumentException("invalid equipment alternatives");
             if (items.isEmpty() || items.size() > 256 || service && items.size() != 1
                     || items.stream().map(Item::id).distinct().count() != items.size()
                     || returnTravel.orElse(0) < 0)

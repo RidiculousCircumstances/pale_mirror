@@ -6,6 +6,7 @@ import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityCapability;
 import io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.*;
+import io.farfrontier.palemirror.frontier.v3.model.supply.FiniteProductionCapacity;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner;
@@ -361,16 +362,33 @@ class OwnedProductionDemandTest {
                         station("wood", ProductionEquipment.WOODWORKING, ProductionStationSpec.Capability.WOODWORKING),
                         station("smelt", ProductionEquipment.SMELTER, ProductionStationSpec.Capability.SMELTING)), List.of(worker), Map.of(), sources, 0, new SupplyPlanningWindow(RULES.residentLife().dayTicks())));
     }
+    private static TimberProductionWitness timberQuote(SupplyPlanner.Process source, SubjectId worker) {
+        var tree = new io.farfrontier.palemirror.frontier.v3.model.forestry.TreeReference(
+                new io.farfrontier.palemirror.frontier.v3.model.forestry.TreeId(new UUID(0, 34)), 1,
+                new io.farfrontier.palemirror.frontier.v3.model.forestry.ForestRegion(0, 0));
+        return new TimberProductionWitness(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.FORESTRY, HOME),
+                source.id(), source.product(), 0, worker, new SubjectId("item:local-axe"), source.product(), 1000,
+                List.of(new TimberProductionWitness.Visit(tree, 0, source.maximumBatches(), source.labourTicks(source.maximumBatches()),
+                        source.completionTicks(source.maximumBatches()))));
+    }
+
     @Test void anAffordableProspectiveHarvestCanBePlannedWithoutAnySaleableStock() {
         String wheat = "minecraft:wheat";
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
         var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
         var stocks = batchStock(Map.of(FoodCatalog.BREAD, 64));
-        var crop = new SupplyPlanner.Process("field:prospective", wheat, 1, Map.of(), 0, Map.of(), 0, 8, 8, 256, 8,
+        var crop = new SupplyPlanner.Process(FieldSupplyCapacity.processId(HOME, ResourceSiteKind.WHEAT_FIELD), wheat, 1, Map.of(), 0, Map.of(), 0, 8, 8, 256, 8,
                 Map.of(worker.id().value(), 4096L));
+        var wear = List.of(new FiniteProductionCapacity.Limit(256, 256));
+        var quote = new CultivationProductionWitness(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.CULTIVATION, HOME),
+                ResourceSiteKind.WHEAT_FIELD, 0, 0, 0, Map.of(new SubjectId("site:prospective"), 1L), 1000,
+                crop.labourCapacity(), List.of(new SupplyPlanner.OutputRelease(2048, 256)),
+                List.of(new FiniteProductionCapacity.Limit(256, 2048)), new FiniteProductionCapacity(Map.of("item:hoe", 256L), wear),
+                wear, List.of());
         var input = new OwnedProductionDemand.Input(RULES, HOME, stocks.stock(), stocks.stores(), List.of(), List.of(),
                 household, List.of(), List.of(worker), Map.of(FoodCatalog.BREAD, 64L), List.of(crop), 0,
-                new SupplyPlanningWindow(RULES.residentLife().dayTicks()));
+                new SupplyPlanningWindow(RULES.residentLife().dayTicks()))
+                .withSourceWitnesses(Map.of(crop.id(), quote));
         var buyer = new SubjectId("settlement:prospective-buyer");
         var delivery = new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(new FixedScalar(10_000), 10);
         var lane = new TradeMarketPricing.Offer(new SubjectId("quote:future-wheat"), buyer, HOME, buyer, wheat, 16,
@@ -484,7 +502,8 @@ class OwnedProductionDemandTest {
                 Map.of(worker.id().value(), 4096L));
         var input = new OwnedProductionDemand.Input(RULES, HOME, stock.stock(), stock.stores(), List.of(), List.of(),
                 household, List.of(), List.of(worker), Map.of(FoodCatalog.BREAD, 64L), List.of(forest), 0,
-                new SupplyPlanningWindow(RULES.residentLife().dayTicks()));
+                new SupplyPlanningWindow(RULES.residentLife().dayTicks()))
+                .withSourceWitnesses(Map.of(forest.id(), timberQuote(forest, worker.id())));
         var buyer = new SubjectId("settlement:importer");
         var freight = new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(new FixedScalar(10_000), 10);
         var lane = new TradeMarketPricing.Offer(new SubjectId("quote:timber"), buyer, HOME, buyer, timber, 16,
@@ -526,7 +545,8 @@ class OwnedProductionDemandTest {
         var source = new SupplyPlanner.Process("forest:exchange", logs, 1, Map.of(), 0, Map.of(), 0, 8, 8, 16, 8,
                 Map.of(worker.id().value(), 4096L));
         var input = new OwnedProductionDemand.Input(RULES, HOME, stocks.stock(), stocks.stores(), List.of(), List.of(),
-                household, List.of(), List.of(worker), Map.of(grain, 32L), List.of(source), 0, new SupplyPlanningWindow(24_000));
+                household, List.of(), List.of(worker), Map.of(grain, 32L), List.of(source), 0, new SupplyPlanningWindow(24_000))
+                .withSourceWitnesses(Map.of(source.id(), timberQuote(source, worker.id())));
         var neighbour = new SubjectId("settlement:grain-grower");
         var freight = new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(FixedScalar.ZERO, 0);
         var timber = new TradeMarketPricing.Offer(new SubjectId("quote:sale"), neighbour, HOME, neighbour, logs, 8,
@@ -2014,7 +2034,10 @@ class OwnedProductionDemandTest {
                 10000, 10000, 1, 10000, Map.of(worker.id().value(), new SupplyPlanningWindow(24000).workTicks(SettlementDailySchedule.from(RULES.residentLife()))));
         var input = new OwnedProductionDemand.Input(RULES, HOME, held.stock(), held.stores(), List.of(), List.of(), household,
                 List.of(oven, mill), List.of(worker), Map.of(FoodCatalog.BREAD, 20L), List.of(timber, coal), 0, new SupplyPlanningWindow(24000));
-        var proposal = OwnedProductionDemand.calculateDomestic(input, SourcingMarket.none(), Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+        var unsupported = OwnedProductionDemand.calculateDomestic(input, SourcingMarket.none(), Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+        assertTrue(unsupported.chain().isEmpty(), "a missing source witness cannot authorize the dependent bakery");
+        var quote = timberQuote(timber, worker.id());
+        var proposal = OwnedProductionDemand.calculateDomestic(input.withSourceWitnesses(Map.of(timber.id(), quote)), SourcingMarket.none(), Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
         var selected = proposal.chain().stream().filter(value -> value.product().equals(FoodCatalog.BREAD)).findFirst().orElseThrow();
         assertFalse(selected.fuels().containsKey("minecraft:coal"));
         assertTrue(proposal.chain().stream().anyMatch(value -> value.process().equals(timber.id())));

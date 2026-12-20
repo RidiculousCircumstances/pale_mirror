@@ -1542,7 +1542,7 @@ final class FrontierV3OwnedManufacturing {
             var profiles = living.stream().filter(worker -> labour.containsKey(worker.id().value())).toList();
             tools = MiningProductionRequests.forecastTools(input, tools);
             var projected = MiningProductionRequests.forecastSources(input, stock);
-            var known = OwnedMiningWork.capacity(rules(), projected, labour, travel, wear, tools, profiles, tick);
+            var known = OwnedMiningWork.planningCapacity(rules(), projected, labour, travel, wear, tools, profiles, tick);
             var processes = new ArrayList<>(known.processes()); var expenses = new HashMap<>(known.wearExpenses());
             var witnesses = new HashMap<>(known.witnesses());
             for (var opportunity : mineralOpportunities) {
@@ -1571,7 +1571,7 @@ final class FrontierV3OwnedManufacturing {
                     .filter(item -> rules.tools().serviceable(item, rules.forestry().tool())).toList();
             var receivers = new HashMap<String, List<BlockPosition>>();
             for (var harvest : rules.forestry().harvests()) receivers.put(harvest.outputItem(), storageContacts(harvest.outputItem()));
-            var capacity = OwnedForestrySupplyCapacity.read(rules, forest, FrontierWorldStateSupport.settlement(bootstrap, home).anchor(),
+            var capacity = OwnedForestrySupplyCapacity.planningCapacity(rules, forest, FrontierWorldStateSupport.settlement(bootstrap, home).anchor(),
                     living, tools, receivers, window(), tick, wearCosts, retainedTimber().visits());
             return capacity;
         }

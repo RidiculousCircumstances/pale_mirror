@@ -58,7 +58,12 @@ public final class ProductionChainAllocation {
 
     /** A leftover keeps its producing event; it is never a second free stock source. */
     record Carry(String event, String process, long quantity, long releasedBy) { }
-    record Goal(String item, long quantity, long deadline, Set<String> allowed, boolean fresh, List<Carry> carry) {
+    enum Purpose { OUTPUT, PROTECTED, EQUIPMENT_SERVICE }
+    record Goal(String item, long quantity, long deadline, Set<String> allowed, boolean fresh, List<Carry> carry, Purpose purpose) {
+        Goal(String item,long quantity,long deadline,Set<String> allowed,boolean fresh,List<Carry> carry) {
+            this(item,quantity,deadline,allowed,fresh,carry,Purpose.OUTPUT);
+        }
+        Goal protect() { return new Goal(item, quantity, deadline, allowed, fresh, carry, Purpose.PROTECTED); }
         Goal(String item,long quantity,long deadline,Set<String> allowed,boolean fresh) { this(item,quantity,deadline,allowed,fresh,List.of()); }
         Goal { allowed=Set.copyOf(allowed);carry=List.copyOf(carry); }
     }
@@ -177,6 +182,28 @@ public final class ProductionChainAllocation {
         return new ProductionChainAllocation(new Basis(processes, stock, basis.used(), basis.labour(), basis.heat(), prices,
                 local, basis.absences(), basis.costing(), basis.purchases(), caps, basis.labourCalendar()), goals, arrivals, labourReservations, outcome);
     }
+    public ProductionChainAllocation withRecovery(Map<String, List<EquipmentTimeline.Recovery>> offers) {
+        if (offers.isEmpty()) return this;
+        if (!goals.isEmpty()) throw new IllegalStateException("recovery must precede allocation");
+        var processes = basis.processes().stream().map(p -> {
+            var use = p.finite().flatMap(FiniteProductionCapacity::equipment);
+            var options = offers.get(p.id());
+            if (use.isEmpty() || options == null) return p;
+            var crew = use.get();
+            int rate = crew.items().stream().mapToInt(EquipmentTimeline.Item::speedPermille).max().orElseThrow();
+            var eligible = options.stream().filter(option -> option.speedPermille() >= rate)
+                    .filter(option -> basis.stock().containsKey(option.product())).distinct().toList();
+            if (eligible.isEmpty() || crew.items().stream().anyMatch(i -> i.availableAt() == Long.MAX_VALUE)) return p;
+            var timed = p.finite().orElseThrow().timed(new EquipmentTimeline.Use(crew.items(), false, OptionalLong.empty(), eligible));
+            return new SupplyPlanner.Process(p.id(), p.product(), p.outputPerBatch(), p.inputs(), p.burnTicksPerBatch(),
+                    p.fuels(), p.availableFuelTicks(), p.firstOutputDelayTicks(), p.operationTicks(), p.maximumBatches(),
+                    p.labourTicksPerOperation(), p.labourCapacity(), p.recipesPerOperation(), p.releases(), Optional.of(timed), p.labourLimits());
+        }).toList();
+        return new ProductionChainAllocation(new Basis(processes, basis.stock(), basis.used(), basis.labour(), basis.heat(),
+                basis.prices(), basis.local(), basis.absences(), basis.costing(), basis.purchases(), basis.serviceCaps(),
+                basis.labourCalendar()), goals, arrivals, labourReservations, outcome);
+    }
+
     public ProductionChainAllocation withLabourCalendar(Optional<LabourCalendar> calendar) {
         if (!goals.isEmpty() || !outcome.planned().isEmpty()) throw new IllegalStateException("work calendar must precede allocation");
         return new ProductionChainAllocation(new Basis(basis.processes(), basis.stock(), basis.used(), basis.labour(), basis.heat(), basis.prices(),
@@ -242,6 +269,70 @@ public final class ProductionChainAllocation {
     }
     public ProductionSearchStatus searchStatus() { return outcome.status(); }
     public int searchWorkUnits() { return outcome.workUnits(); }
+    /** Keep the full witness for explanation and review. Only releases whose
+     * entire ancestry is physically quoted may become current work. */
+    public record Execution(ProductionChainAllocation current, Set<String> deferred, Map<String, Long> tools,
+            Map<String, Long> conditionalDemand) {}
+    public Execution executable(Map<String, Long> sourceLimits) {
+        var complete = new Execution(this, Set.of(), Map.of(), Map.of());
+        if (sourceLimits.isEmpty() || outcome.materialWitness().isEmpty()) return complete;
+        var witness = outcome.materialWitness().get();
+        var deferred = new HashSet<String>();
+        var left = new HashMap<>(sourceLimits);
+        var tools = new TreeMap<String, Long>();
+        var children = new HashMap<String, List<String>>();
+        for (var edge : witness.transfers()) {
+            var from = witness.supplies().get(edge.source()).event();
+            var to = witness.requirements().get(edge.consumer()).event();
+            if (from.isPresent() && to.isPresent())
+                children.computeIfAbsent(from.get(), k -> new ArrayList<>()).add(to.get());
+        }
+        for (var flow : witness.heat()) flow.predecessor().ifPresent(id ->
+                children.computeIfAbsent(id, k -> new ArrayList<>()).add(flow.consumer()));
+        for (var e : witness.events()) {
+            if (!left.containsKey(e.process())) continue;
+            var release = outcome.releases().get(e.rank());
+            if (!release.inputs().isEmpty() || e.batches() > left.get(e.process())) {
+                deferred.add(e.id());
+                left.put(e.process(), 0L);
+                release.inputs().forEach((item,n) -> tools.merge(item,n,Math::addExact));
+            } else left.merge(e.process(), -e.batches(), Math::addExact);
+        }
+        if (deferred.isEmpty()) return complete;
+        var queue = new ArrayDeque<>(deferred);
+        while (!queue.isEmpty()) for (var next : children.getOrDefault(queue.remove(), List.of()))
+            if (deferred.add(next)) queue.add(next);
+        var unmet = new TreeMap<String, Long>();
+        for (var edge : witness.transfers()) {
+            var source = witness.supplies().get(edge.source());
+            if (source.event().filter(deferred::contains).isPresent() && witness.requirements().get(edge.consumer()).event().isEmpty())
+                unmet.merge(source.item(), edge.quantity(), Math::addExact);
+        }
+        var planned = new TreeMap<String, PlannedProcess>();
+        var releases = new ArrayList<Release>();
+        var produced = new TreeMap<String, Long>();
+        for (var e : witness.events()) {
+            if (deferred.contains(e.id())) continue;
+            var release = outcome.releases().get(e.rank());
+            releases.add(release);
+            produced.merge(e.product(), e.output(), Math::addExact);
+            var old = planned.get(e.process());
+            var inputs = new TreeMap<>(release.inputs());
+            var fuels = new TreeMap<>(release.fuels());
+            if (old != null) {
+                old.inputs().forEach((k,v) -> inputs.merge(k,v,Math::addExact));
+                old.fuels().forEach((k,v) -> fuels.merge(k,v,Math::addExact));
+            }
+            planned.put(e.process(), new PlannedProcess(e.process(), e.product(),
+                    e.batches() + (old == null ? 0 : old.batches()), inputs, fuels));
+        }
+        var current = new ProductionPlanningResult(outcome.quantity(), outcome.existingStock(), outcome.requestReady(), produced,
+                List.copyOf(planned.values()), false, Map.of(), outcome.monetaryCost(), releases, outcome.footprint(),
+                outcome.expenditure(), outcome.materialWitness(), outcome.status(), outcome.workUnits());
+        return new Execution(new ProductionChainAllocation(basis, goals, arrivals, labourReservations, current),
+                Set.copyOf(deferred), Map.copyOf(tools), Map.copyOf(unmet));
+    }
+
     public List<PlannedProcess> plannedProcesses() { return outcome.planned(); }
     public List<Release> releases() { return outcome.releases(); }
     public Optional<ProductionMaterialWitness> materialWitness() { return outcome.materialWitness(); }

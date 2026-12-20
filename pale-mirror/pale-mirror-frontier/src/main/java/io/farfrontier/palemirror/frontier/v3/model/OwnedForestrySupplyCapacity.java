@@ -24,6 +24,7 @@ public final class OwnedForestrySupplyCapacity {
         final ExactItemStack axe;
         final long initialWear;
         final PriorityQueue<Quote> choices;
+        final List<Tree> deferred = new ArrayList<>();
         final Map<String, List<Visit>> visits = new TreeMap<>();
         long wear, work, readyAt;
         BlockPosition from;
@@ -42,6 +43,18 @@ public final class OwnedForestrySupplyCapacity {
             List<ResidentProfile> living, List<ExactItemStack> tools, Map<String, List<BlockPosition>> receivers,
             SupplyPlanningWindow window, long tick, Map<String, Long> wearPrices,
             Map<SubjectId, ForestrySupplyContinuation> retained) {
+        return capacity(rules, forest, origin, living, tools, receivers, window, tick, wearPrices, retained, false);
+    }
+    public static Capacity planningCapacity(FrontierRuleset rules, ForestryOwnerState forest, BlockPosition origin,
+            List<ResidentProfile> living, List<ExactItemStack> tools, Map<String, List<BlockPosition>> receivers,
+            SupplyPlanningWindow window, long tick, Map<String, Long> wearPrices,
+            Map<SubjectId, ForestrySupplyContinuation> retained) {
+        return capacity(rules, forest, origin, living, tools, receivers, window, tick, wearPrices, retained, true);
+    }
+    private static Capacity capacity(FrontierRuleset rules, ForestryOwnerState forest, BlockPosition origin,
+            List<ResidentProfile> living, List<ExactItemStack> tools, Map<String, List<BlockPosition>> receivers,
+            SupplyPlanningWindow window, long tick, Map<String, Long> wearPrices,
+            Map<SubjectId, ForestrySupplyContinuation> retained, boolean quoteRecovery) {
         var people = new ArrayList<>(living.stream().filter(p -> p.capability(HumanCapability.EXTRACTION) > 0)
                 .filter(person -> {
                     var job = forest.jobs().get(person.id()); var visit = retained.get(person.id());
@@ -122,8 +135,12 @@ public final class OwnedForestrySupplyCapacity {
                 var source = worker.choices.remove().source(); var tree = source.tree();
                 long wear = Math.multiplyExact((long) tree.remaining(), rules.forestry().tool().wear());
                 String product = source.harvest().outputItem();
-                if (used.contains(tree.declaration().id()) || wear > worker.wear
+                if (used.contains(tree.declaration().id())
                         || quantities.getOrDefault(product, 0) + tree.remaining() > rules.goodsTrade().supplyPlanning().maximumOrderItems()) continue;
+                if (wear > worker.wear) {
+                    if (quoteRecovery) worker.deferred.add(source);
+                    continue;
+                }
                 long work = visitWork(rules, worker, source, worker.from, tick);
                 if (work > workBudget - worker.work) continue;
                 long completed = calendar.workCompletionTick(worker.readyAt, work) - tick;
@@ -133,6 +150,25 @@ public final class OwnedForestrySupplyCapacity {
                 worker.visits.computeIfAbsent(product, ignored -> new ArrayList<>()).add(new Visit(tree, tree.extractionOperations().size(), tree.remaining(), work, completed, Optional.empty()));
                 free.add(worker); break;
             }
+        }
+        // Quote one further complete visit only after every physical itinerary
+        // has first choice of trees. Its cumulative wear still exceeds the
+        // original budget until the batch scheduler funds another tool.
+        for (var worker : workers) for (var source : worker.deferred) {
+            var tree = source.tree();
+            var product = source.harvest().outputItem();
+            if (!worker.visits.containsKey(product) || used.contains(tree.declaration().id())
+                    || quantities.getOrDefault(product, 0) + tree.remaining()
+                    > rules.goodsTrade().supplyPlanning().maximumOrderItems()) continue;
+            long work = visitWork(rules, worker, source, worker.from, tick);
+            if (work > workBudget - worker.work) continue;
+            long completed = calendar.workCompletionTick(worker.readyAt, work) - tick;
+            if (completed > window.ticks()) continue;
+            used.add(tree.declaration().id());
+            quantities.merge(product, tree.remaining(), Math::addExact);
+            worker.visits.computeIfAbsent(product, ignored -> new ArrayList<>()).add(new Visit(tree,
+                    tree.extractionOperations().size(), tree.remaining(), work, completed, Optional.empty()));
+            break;
         }
         var result = new ArrayList<SupplyPlanner.Process>(); var expenses = new TreeMap<String, Long>();
         var witnesses = new TreeMap<String, ProductionSourceWitness>();

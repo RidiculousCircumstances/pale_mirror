@@ -476,7 +476,7 @@ final class BatchPortfolioPlanning
 
         private BatchProductionPlanning.Search search(List<Request> roots) {
             var next = new BatchProductionPlanning.Search(new BatchProductionPlanning.Query(
-                    physical, hard, goals(roots), roots.stream().map(Request::priority).toList(),
+                    physical, hard, goals(roots, late, alternative), roots.stream().map(Request::priority).toList(),
                     p.arrivals, p.reservations, false, p.productionMinima, late ? query.focus() : null), workLimit,
                     (left, right) -> ProductionPortfolioChoice.compare(evaluation(left, !late), evaluation(right, !late)));
             if (late && cursor == 0 && evaluated.isEmpty()) next.resume(ProductionPlanningContinuation.previous());
@@ -552,10 +552,11 @@ final class BatchPortfolioPlanning
         }
     }
 
-    private static List<Goal> goals(List<Request> requests) {
-        return requests.stream()
-                .map(r -> new Goal(r.item(), r.maximum(), r.deadline(), r.allowed(), false))
-                .toList();
+    private static List<Goal> goals(List<Request> requests, boolean late, ProductionPortfolioChoice.Alternative alternative) {
+        var services = new HashSet<String>();
+        alternative.serviceDemands().forEach(demand -> services.addAll(demand.optionLimits().keySet()));
+        return requests.stream().map(r -> new Goal(r.item(), r.maximum(), r.deadline(), r.allowed(), false, List.of(),
+                !late ? Purpose.PROTECTED : services.contains(r.item()) ? Purpose.EQUIPMENT_SERVICE : Purpose.OUTPUT)).toList();
     }
 
     private JointSelection assign(

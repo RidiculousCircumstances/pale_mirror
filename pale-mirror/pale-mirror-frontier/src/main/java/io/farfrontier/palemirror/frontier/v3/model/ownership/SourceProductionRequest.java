@@ -36,11 +36,17 @@ public record SourceProductionRequest(SubjectId id, ProductionSourceWitness witn
         return new SourceProductionRequest(new SubjectId("source-work:" + UUID.nameUUIDFromBytes(identity.getBytes(StandardCharsets.UTF_8))), witness, quantity);
     }
     public static List<SourceProductionRequest> select(Map<String, ProductionSourceWitness> witnesses,
-            List<ProductionChainAllocation.PlannedProcess> chain) {
+            Set<String> sources, List<ProductionChainAllocation.PlannedProcess> chain) {
         var result = new ArrayList<SourceProductionRequest>();
+        var available = new HashMap<String, Long>();
         for (var process : chain) {
+            if (!sources.contains(process.process())) continue;
             var witness = witnesses.get(process.process());
-            if (witness == null) continue;
+            if (witness == null || !witness.process().equals(process.process()))
+                throw new IllegalArgumentException("unconfirmed source cannot enter execution");
+            long limit = available.getOrDefault(process.process(), witness.capacity());
+            if (process.batches() > limit) throw new IllegalArgumentException("source selection exceeded its shared quota");
+            available.put(process.process(), limit - process.batches());
             if (!process.product().equals(witness.item())) throw new IllegalArgumentException("source selection changed its product");
             result.add(selected(witness, process.batches()));
         }

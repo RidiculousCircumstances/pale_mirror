@@ -36,9 +36,12 @@ public final class EquipmentWearValuation {
         long next = horizon;
         for (var source : sources) {
             if (!demand.capacityConsumers().contains(source.product()) || source.finite().isEmpty()) continue;
-            for (var requirement : source.finite().get().requirements()) {
-                // Worker and land constraints are not units of equipment wear.
-                if (requirement.available().keySet().stream().noneMatch(id -> id.startsWith("item:") || id.startsWith("lot:"))) continue;
+            var finite = source.finite().orElseThrow();
+            if (finite.equipment().isEmpty()) continue;
+            var ids = new HashSet<String>();
+            finite.equipment().get().items().forEach(unit -> ids.add(unit.id()));
+            for (var requirement : finite.requirements()) {
+                if (!ids.containsAll(requirement.available().keySet())) continue;
                 for (var wave : requirement.cumulative()) if (wave.units() > remaining) {
                     next = Math.min(next, source.completionTicks(wave.recipes()));
                     break;

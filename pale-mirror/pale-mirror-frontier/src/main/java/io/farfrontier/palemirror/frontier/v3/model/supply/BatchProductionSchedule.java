@@ -42,6 +42,10 @@ final class BatchProductionSchedule {
     Map<String, Heat> heat = new TreeMap<>();
     Map<String, List<Absence>> occupied = new TreeMap<>();
     FiniteProductionCapacity.Budget finite;
+    boolean protect;
+    private record Recovery(int index, long prefix, EquipmentTimeline.Recovery quote, long availableAt, Event provider) {}
+    private Set<String> conditional = Set.of();
+    private Map<String, Recovery> recovered = Map.of();
     EquipmentTimeline equipment = new EquipmentTimeline();
     final Map<String, Long> reservations;
     Map<String, Long> rootCarry = new TreeMap<>(), rootCarryDates = new TreeMap<>();
@@ -123,6 +127,7 @@ final class BatchProductionSchedule {
 
     BatchProductionSchedule(BatchProductionSchedule s) {
         basis = s.basis;
+        protect = s.protect;
         s.budget.copyWork(s.supply.size() + s.events.size() + s.needs.size() + s.transfers.size() + s.supplyByItem.size());
         supplyByItem = new HashMap<>(s.supplyByItem);
         preferredProducers = new TreeMap<>(s.preferredProducers);
@@ -150,6 +155,8 @@ final class BatchProductionSchedule {
         s.occupied.forEach((k, v) -> occupied.put(k, new ArrayList<>(v)));
         finite = new FiniteProductionCapacity.Budget(s.finite);
         equipment = new EquipmentTimeline(s.equipment);
+        recovered = s.recovered;
+        conditional = s.conditional;
         ownedExpense = s.ownedExpense;
         work = s.work;
         operatingExpense = s.operatingExpense;
@@ -184,6 +191,8 @@ final class BatchProductionSchedule {
         occupied = s.occupied;
         finite = s.finite;
         equipment = s.equipment;
+        recovered = s.recovered;
+        conditional = s.conditional;
         ownedExpense = s.ownedExpense;
         work = s.work;
         operatingExpense = s.operatingExpense;
@@ -216,6 +225,20 @@ final class BatchProductionSchedule {
     }
 
     boolean root(Goal goal, long quantity) {
+        protect = goal.purpose() == Purpose.PROTECTED;
+        long serviceAt = 0;
+        // One installed tool can discharge its equipment service goal once.
+        // It is not another stock lot or a second material transfer.
+        if (goal.purpose() == Purpose.EQUIPMENT_SERVICE && !recovered.isEmpty()) {
+            for (var entry : new TreeMap<>(recovered).values()) {
+                var provider = entry.provider();
+                if (quantity > 0 && goal.item().equals(provider.product()) && goal.allowed().contains(provider.process())
+                        && provider.releasedAt() <= goal.deadline()) {
+                    quantity--;
+                    serviceAt = Math.max(serviceAt, provider.releasedAt());
+                }
+            }
+        }
         // Previously produced surplus is eligible by exact event identity, never as fresh
         // capacity.
         Set<String> allowed = goal.allowed();
@@ -251,7 +274,7 @@ final class BatchProductionSchedule {
         if (draws == null) return false;
         rootCarry.clear();
         rootCarryDates.clear();
-        lastRootReady = date(draws);
+        lastRootReady = Math.max(serviceAt, date(draws));
         lastRootExisting =
                 draws.stream()
                         .filter(d -> supply.get(d.source()).origin() == Origin.STOCK)
@@ -450,8 +473,63 @@ final class BatchProductionSchedule {
         budget.step();
         if (events.size() >= MAX_EVENTS) throw new Limit();
         long prior = used.getOrDefault(p.id(), 0L), total = prior + batches;
-        if (total > p.recipesAvailableBy(deadline) || !finite.permits(p, prior, batches))
-            return false;
+        if (total > p.recipesAvailableBy(deadline)) return false;
+        if (recovered.containsKey(p.id()) || !finite.permits(p, prior, batches))
+            return recover(p, prior, batches, deadline, ancestors);
+        return schedule(p, prior, batches, deadline, ancestors, null, Map.of());
+    }
+
+    private boolean recover(SupplyPlanner.Process p, long prior, long batches, long deadline, Set<String> ancestors) {
+        var use = p.finite().flatMap(FiniteProductionCapacity::equipment).orElse(null);
+        if (use == null || protect) return false;
+        var previous = recovered.get(p.id());
+        if (previous != null)
+            return schedule(p, prior, batches, deadline, ancestors, previous, Map.of());
+        if (use.options().isEmpty() || !p.inputs().isEmpty() || p.burnTicksPerBatch() != 0
+                || p.labourCapacity().isEmpty() || basis.local().containsKey(p.id())) return false;
+        long physical = finite.maximum(p, prior, batches);
+        budget.copyWork(Long.SIZE - Long.numberOfLeadingZeros(batches));
+        if (physical > 0 && !produceBatch(p, physical, deadline, ancestors)) return false;
+        long prefix = prior + physical;
+        var curves = p.finite().orElseThrow().requirements();
+        var ids = use.items().stream().map(EquipmentTimeline.Item::id).collect(java.util.stream.Collectors.toSet());
+        for (int index = 0; index < curves.size(); index++) {
+            var curve = curves.get(index);
+            if (!ids.containsAll(curve.available().keySet())) continue;
+            long wear = curve.required(prior + batches) - curve.required(prefix);
+            for (var option : use.options()) {
+                budget.step();
+                if (wear <= 0 || wear > option.wear() || option.delivery() > deadline) continue;
+                var trial = new BatchProductionSchedule(this);
+                // A fresh event is mandatory, even if the stock view includes
+                // the very tool whose remaining wear the prefix just spent.
+                var draws = trial.supply(option.product(), 1, deadline - option.delivery(),
+                        ancestors, null, null, false, true);
+                if (draws == null) continue;
+                long date = Math.addExact(trial.date(draws), option.delivery());
+                var event = trial.supply.get(draws.getFirst().source()).event().orElseThrow();
+                var provider = trial.events.stream().filter(e -> e.id().equals(event)).findFirst().orElseThrow();
+                var recovery = new Recovery(index, prefix, option, date, provider);
+                if (!trial.schedule(p, prefix, batches - physical, deadline, ancestors, recovery,
+                        Map.of(option.product(), draws))) continue;
+                var next = new HashMap<>(trial.recovered);
+                next.put(p.id(), recovery);
+                trial.recovered = Map.copyOf(next);
+                copy(trial);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean schedule(SupplyPlanner.Process p, long prior, long batches, long deadline, Set<String> ancestors,
+            Recovery recovery, Map<String, List<Draw>> equipmentInputs) {
+        if (events.size() >= MAX_EVENTS) throw new Limit();
+        long total = prior + batches;
+        if (recovery != null) {
+            var curve = p.finite().orElseThrow().requirements().get(recovery.index());
+            if (curve.required(total) - curve.required(recovery.prefix()) > recovery.quote().wear()) return false;
+        }
         if (events.stream()
                                 .filter(e -> e.product().equals(p.product()))
                                 .mapToLong(Event::output)
@@ -478,9 +556,13 @@ final class BatchProductionSchedule {
         if (local == null && p.inputs().isEmpty() && p.burnTicksPerBatch() == 0
                 && !p.releases().isEmpty() && !p.labourLimits().isEmpty()
                 && p.completionTicks(total) == 0 && p.labourTicks(total) == 0) duration = 0;
+        // Shift the owner's dated remainder, including renewal and travel,
+        // behind delivery. Do not make an immature crop immediately available.
+        if (recovery != null)
+            duration = Math.max(duration, p.completionTicks(total) - (prior == 0 ? 0 : p.completionTicks(prior)));
         long latest = deadline == Long.MAX_VALUE ? Long.MAX_VALUE : deadline - duration;
         if (latest < 0) return false;
-        long start = 0;
+        long start = recovery == null ? 0 : Math.max(recovery.availableAt(), machineAt.getOrDefault(p.id(), 0L));
         if (local != null)
             for (var before : local.predecessors()) {
                 if (before.equals(p.id())) continue;
@@ -493,7 +575,7 @@ final class BatchProductionSchedule {
                 if (left > 0 && !produce(predecessor, left, latest, ancestors)) return false;
                 start = Math.max(start, machineAt.getOrDefault(before, 0L));
             }
-        var inputs = new TreeMap<String, List<Draw>>();
+        var inputs = new TreeMap<String, List<Draw>>(equipmentInputs);
         for (var e : new TreeMap<>(p.inputs()).entrySet()) {
             var draws =
                     supply(
@@ -509,9 +591,31 @@ final class BatchProductionSchedule {
             inputs.put(e.getKey(), draws);
             start = Math.max(start, date(draws));
         }
+        boolean dependent = recovery != null;
+        if (!conditional.isEmpty() && recovery == null) {
+            long executable = batches;
+            for (var input : inputs.entrySet()) {
+                long physical = 0;
+                for (var draw : input.getValue()) {
+                    if (supply.get(draw.source()).event().filter(conditional::contains).isPresent()) break;
+                    physical += draw.quantity();
+                }
+                executable = Math.min(executable, physical / p.inputs().get(input.getKey()));
+            }
+            // Preserve the independent bakery prefix. Put back only the
+            // uncommitted draws, then date and charge both operations separately.
+            if (executable > 0 && executable < batches) {
+                for (var draws : inputs.values()) for (var draw : draws)
+                    remaining.set(draw.source(), Math.addExact(remaining.get(draw.source()), draw.quantity()));
+                return produceBatch(p, executable, deadline, ancestors)
+                        && produceBatch(p, batches - executable, deadline, ancestors);
+            }
+            dependent = executable == 0;
+        }
         if (p.burnTicksPerBatch() > 0)
             start = Math.max(start, heat.getOrDefault(heatKey, new Heat(null, 0, 0)).at());
         var use = p.finite().flatMap(FiniteProductionCapacity::equipment);
+        if (recovery != null) use = Optional.empty();
         if (use.isPresent()) {
             budget.copyWork(use.get().items().size());
             start = equipment.earliest(use.get(), start);
@@ -622,15 +726,22 @@ final class BatchProductionSchedule {
             blockedStations.add(heatKey);
             return false;
         }
-        if (!finite.permits(p, prior, batches)) return false;
+        if (recovery == null && !finite.permits(p, prior, batches)) return false;
         if (local != null && duration > operating.getOrDefault(scope, 0L)) {
             blockedStations.add(scope);
             return false;
         }
         if (use.isPresent() && !equipment.occupy(use.get(), start, end)) return false;
-        finite.consume(p, prior, batches);
+        if (recovery == null) finite.consume(p, prior, batches);
+        else if (!finite.substitute(p, prior, batches, recovery.index())) return false;
         if (local != null) operating.put(scope, operating.get(scope) - duration);
         String id = p.id() + "#" + events.stream().filter(e -> e.process().equals(p.id())).count();
+        if (dependent || !conditional.isEmpty() && fuels.values().stream().flatMap(Collection::stream)
+                .anyMatch(d -> supply.get(d.source()).event().filter(conditional::contains).isPresent())) {
+            var next = new HashSet<>(conditional);
+            next.add(id);
+            conditional = Set.copyOf(next);
+        }
         int rank = events.size();
         events.add(
                 new Event(
@@ -690,7 +801,7 @@ final class BatchProductionSchedule {
 
     boolean extendGroup(
             SupplyPlanner.Process p, long batches, long deadline, Set<String> ancestors) {
-        if (p.finite().flatMap(FiniteProductionCapacity::equipment).isPresent() || events.isEmpty() || p.burnTicksPerBatch() != 0 || !p.labourLimits().isEmpty())
+        if (!conditional.isEmpty() || p.finite().flatMap(FiniteProductionCapacity::equipment).isPresent() || events.isEmpty() || p.burnTicksPerBatch() != 0 || !p.labourLimits().isEmpty())
             return false;
         var before = events.getLast();
         if (!before.process().equals(p.id())

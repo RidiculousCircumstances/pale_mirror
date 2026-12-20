@@ -83,10 +83,14 @@ public record FiniteProductionCapacity(List<Requirement> requirements, Optional<
         Budget(Budget source) { allocation = source.allocation; }
         private static String key(SupplyPlanner.Process process, int index) { return process.id() + "/finite/" + index; }
         private Optional<SharedCapacityAllocation> extended(SupplyPlanner.Process process, long prior, long additional) {
+            return extended(process, prior, additional, -1);
+        }
+        private Optional<SharedCapacityAllocation> extended(SupplyPlanner.Process process, long prior, long additional, int replaced) {
             var next = allocation;
             if (process.finite().isEmpty()) return Optional.of(next);
             var requirements = process.finite().orElseThrow().requirements();
             for (int i = 0; i < requirements.size(); i++) {
+                if (i == replaced) continue;
                 var requirement = requirements.get(i);
                 long needed = Math.subtractExact(requirement.required(Math.addExact(prior, additional)), requirement.required(prior));
                 var assigned = next.allocate(key(process, i), needed);
@@ -94,6 +98,13 @@ public record FiniteProductionCapacity(List<Requirement> requirements, Optional<
                 next = assigned.orElseThrow();
             }
             return Optional.of(next);
+        }
+        /** Only the substituted wear curve is released. Land, crew and
+         * mutually exclusive source options still spend their shared limits. */
+        boolean substitute(SupplyPlanner.Process process, long prior, long additional, int replaced) {
+            var next = extended(process, prior, additional, replaced);
+            next.ifPresent(value -> allocation = value);
+            return next.isPresent();
         }
         boolean permits(SupplyPlanner.Process process, long prior, long additional) { return extended(process, prior, additional).isPresent(); }
         long maximum(SupplyPlanner.Process process, long prior, long maximum) {

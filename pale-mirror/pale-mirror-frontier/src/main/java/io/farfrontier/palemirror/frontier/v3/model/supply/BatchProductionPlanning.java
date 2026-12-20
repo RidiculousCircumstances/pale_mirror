@@ -98,8 +98,8 @@ final class BatchProductionPlanning {
             if (requests.size() != priorities.size() || requests.stream().map(Goal::item).distinct().count() != requests.size())
                 throw new IllegalArgumentException("ambiguous batch request indices");
             minima = List.copyOf(minima);
-            accepted = List.copyOf(accepted);
-            requests = List.copyOf(requests);
+            accepted = accepted.stream().map(Goal::protect).toList();
+            requests = required ? requests.stream().map(Goal::protect).toList() : List.copyOf(requests);
             priorities = List.copyOf(priorities);
             arrivals = Map.copyOf(arrivals);
             reservations = Map.copyOf(reservations);
@@ -607,7 +607,9 @@ final class BatchProductionPlanning {
                     return done;
                 }
                 if (!minimaReady) {
+                    state.protect = true;
                     if (!minimumProduction(state, query)) { nextVariant(); return done; }
+                    state.protect = false;
                     // Process minima cannot be exchanged for other consumer roots.
                     if (!query.minima().isEmpty()) history.clear();
                     minimaReady = true;

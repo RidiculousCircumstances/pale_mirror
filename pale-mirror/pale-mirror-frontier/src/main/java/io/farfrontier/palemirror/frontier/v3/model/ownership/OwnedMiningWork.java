@@ -278,7 +278,15 @@ public final class OwnedMiningWork {
             ToLongFunction<ExtractionLayout.Cell> travel, ToLongFunction<ToolRequirement> wearPrice,
             List<ExactItemStack> tools, List<ResidentProfile> workers, long tick) {
         return capacity(rules, state, state.sources().values().stream().map(ExtractionOwnerState.Source::deposit).toList(),
-                labour, travel, wearPrice, tools, workers, cell -> true, tick);
+                labour, travel, wearPrice, tools, workers, cell -> true, tick, false);
+    }
+    /** The economic planner can pay for the next deferred visit. Current
+     * extraction and source discovery still see the physical prefix only. */
+    public static Capacity planningCapacity(FrontierRuleset rules, ExtractionOwnerState state, Map<String, Long> labour,
+            ToLongFunction<ExtractionLayout.Cell> travel, ToLongFunction<ToolRequirement> wearPrice,
+            List<ExactItemStack> tools, List<ResidentProfile> workers, long tick) {
+        return capacity(rules, state, state.sources().values().stream().map(ExtractionOwnerState.Source::deposit).toList(),
+                labour, travel, wearPrice, tools, workers, cell -> true, tick, true);
     }
     public static Capacity opportunityCapacity(FrontierRuleset rules, ExtractionOwnerState state, MiningSourceOpportunity opportunity,
             Map<String, Long> labour, ToLongFunction<ExtractionLayout.Cell> travel, ToLongFunction<ToolRequirement> wearPrice,
@@ -290,7 +298,7 @@ public final class OwnedMiningWork {
             List<ExactItemStack> tools, List<ResidentProfile> workers, long tick) {
         var outputs = opportunity.addedOutputCells();
         var value = capacity(rules, state, List.of(opportunity.projected(state)), labour, travel, wearPrice,
-                tools, workers, cell -> outputs.contains(cell.id()), tick);
+                tools, workers, cell -> outputs.contains(cell.id()), tick, false);
         var processes = value.processes().stream().map(p -> new SupplyPlanner.Process(opportunity.processId(), p.product(),
                 p.outputPerBatch(), p.inputs(), p.burnTicksPerBatch(), p.fuels(), p.availableFuelTicks(),
                 p.firstOutputDelayTicks(), p.operationTicks(), p.maximumBatches(), p.labourTicksPerOperation(), p.labourCapacity(),
@@ -309,7 +317,7 @@ public final class OwnedMiningWork {
     }
     private static Capacity capacity(FrontierRuleset rules, ExtractionOwnerState state, List<ExtractionDeposit> deposits, Map<String, Long> labour,
             ToLongFunction<ExtractionLayout.Cell> travel, ToLongFunction<ToolRequirement> wearPrice,
-            List<ExactItemStack> tools, List<ResidentProfile> workers, Predicate<ExtractionLayout.Cell> outputAllowed, long tick) {
+            List<ExactItemStack> tools, List<ResidentProfile> workers, Predicate<ExtractionLayout.Cell> outputAllowed, long tick, boolean quoteRecovery) {
         var home = state.owner().subject();
         if (tick < 0) throw new IllegalArgumentException("negative mining forecast tick");
         var calendar = SettlementDailySchedule.from(rules.residentLife());
@@ -359,7 +367,15 @@ public final class OwnedMiningWork {
             var selectedCuts = new HashMap<MiningProductionWitness.Key, MiningProductionWitness.Cut>();
             var selectedTargets = new ArrayList<MiningProductionWitness.Target>();
             int completed = 0, batchStart = 0, batchItems = 0; Workfront batchFront = null;
-            for (int candidate = 0; candidate < ordered.size(); candidate++) {
+            // Preserve all initially feasible visits. Retry one unfunded
+            // prospect at a separate contact, with the same grade/rate and
+            // original finite wear curve. Only a new service event can pay
+            // wear beyond the captured tool budget.
+            Prospect deferred = null;
+            int initial = ordered.size();
+            for (int candidate = 0; candidate < initial || candidate == initial && deferred != null; candidate++) {
+                boolean conditional = candidate == initial;
+                if (conditional) ordered.add(deferred);
                 var front = ordered.get(candidate).front();
                 // Ready cuts at this contact precede another opening. This is
                 // the same continuation allowed to a worker holding output.
@@ -374,13 +390,19 @@ public final class OwnedMiningWork {
                 var prospect = ordered.get(candidate);
                 var previousCuts = paidCuts.getOrDefault(prospect.site(), Set.of());
                 var newCuts = prospect.cuts().stream().filter(cut -> !previousCuts.contains(cut.id())).toList();
-                var funded = toolBudget.assign(newCuts, remaining, retainedTools.getOrDefault(prospect.site(), Map.of()));
+                var funded = toolBudget.assign(newCuts, conditional ? usable : remaining,
+                        retainedTools.getOrDefault(prospect.site(), Map.of()));
                 // A rejected prospect leaves both its opening and its tools
                 // untouched for a later feasible prospect.
-                if (funded.isEmpty()) continue;
-                var assigned = funded.orElseThrow(); var trial = new HashMap<>(remaining);
+                if (funded.isEmpty()) {
+                    if (quoteRecovery && deferred == null && newCuts.stream().noneMatch(cut -> retained.containsKey(
+                            new MiningProductionWitness.Key(prospect.site(), cut.id())))) deferred = prospect;
+                    continue;
+                }
+                if (conditional && (selectedCuts.size() + newCuts.size() > 4096 || completed >= 4096)) break;
+                var assigned = funded.orElseThrow(); var trial = new HashMap<>(conditional ? usable : remaining);
                 assigned.spent().forEach((id, units) -> trial.merge(id, -units, Math::addExact));
-                boolean joins = prospect.front().equals(batchFront) && batchItems + output.quantity() <= 64
+                boolean joins = !conditional && prospect.front().equals(batchFront) && batchItems + output.quantity() <= 64
                         && newCuts.stream().allMatch(cut -> sameProductAt(cut, prospect.front(), output.itemKind()));
                 // The order cap must not invent a partial visit's release.
                 // Finish its at-most-64-item cargo, then stop before a new visit.
