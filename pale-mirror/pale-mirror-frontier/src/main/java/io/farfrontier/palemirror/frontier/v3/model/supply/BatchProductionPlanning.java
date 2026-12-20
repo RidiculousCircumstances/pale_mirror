@@ -341,7 +341,29 @@ final class BatchProductionPlanning {
         private RootAttempt chosen;
         private long chosenQuantity;
         private int variant, hardCursor, requestCursor, probeCursor;
-        private boolean minimaReady, limited, done;
+        private boolean minimaReady, limited, done, stepsSpent, resumed;
+        private ProductionPlanningContinuation.Tail prior, tail;
+        ProductionPlanningContinuation.Tail tail() { return tail; }
+
+        // A previous terminal search may only change which probes we check.
+        // No material, worker reservation, price, date or witness is transplanted.
+        void resume(ProductionPlanningContinuation.Tail previous) {
+            if (previous == null || workLimit <= Math.ceilDiv(query.basis().processes().size() + query.requests().size(), 64)) return;
+            budget.copyWork(query.basis().processes().size() + query.requests().size());
+            if (query.equals(previous.input())) {
+                prior = previous;
+                variant = previous.variant();
+                resumed = true;
+            }
+        }
+        private String stop() {
+            if (!done) return "PAUSED";
+            if (stepsSpent) return "STEPS";
+            if (limited) return "STRUCTURAL_LIMIT";
+            if (budget.repairTruncated) return "RESCHEDULING_LIMIT";
+            if (budget.sampleTruncated) return "QUANTITY_SAMPLE";
+            return best == null ? "NO_WITNESS" : "CHECKED";
+        }
         private final Map<Integer, Attempt> attempts = new HashMap<>();
         private final Map<Integer, String> conflicts = new HashMap<>();
         private final BitSet deepened = new BitSet();
@@ -432,7 +454,8 @@ final class BatchProductionPlanning {
                 }
             }
             return new ProductionSearchReview(invocation, best != null, visits, lastIndex, next,
-                    workLimit - budget.remaining, truncated() ? "WORK_LIMIT" : best == null ? "NO_WITNESS" : "CHECKED");
+                    workLimit - budget.remaining, stop(), budget.sampleTruncated, budget.repairTruncated,
+                    variant, probeCursor, resumed);
         }
 
         private boolean truncated() {
@@ -502,6 +525,7 @@ final class BatchProductionPlanning {
         }
 
         private void nextVariant() {
+            prior = null;
             state = null;
             history = new ArrayList<>();
             quantities = new TreeMap<>();
@@ -602,10 +626,31 @@ final class BatchProductionPlanning {
                     chosenQuantity = 0;
                     probeCursor = 0;
                     // A finite sample is not a proof over unsampled sizes.
-                    limited |= upper > probes.size();
+                    budget.sampleTruncated |= upper > probes.size();
+                    if (prior != null) {
+                        // Revalidate only the successful prefix on today's calendar. Failure
+                        // discards the cursor and restores the ordinary complete sample.
+                        boolean prefix = requestCursor < prior.root();
+                        long replay = prefix ? prior.prefix().get(goal.item()) : prior.chosen();
+                        int skip = prefix ? probes.size() : prior.probe();
+                        var attempt = replay == 0 ? chosen : tryRoot(state, history, goal, replay);
+                        if (attempt != null) {
+                            chosen = attempt;
+                            chosenQuantity = replay;
+                            probeCursor = skip;
+                            if (skip > 0) deepened.set(lastIndex);
+                            if (replay > 0) {
+                                var counts = new TreeMap<>(quantities);
+                                counts.put(goal.item(), replay);
+                                keep(attempt.state(), counts);
+                            }
+                        }
+                        if (!prefix || attempt == null) prior = null;
+                        return false;
+                    }
                 }
                 if (probeCursor < probes.size()) {
-                    long n = probes.get(probeCursor++);
+                    long n = probes.get(probeCursor);
                     if (n > chosenQuantity) {
                         var trial = tryRoot(state, history, goal, n);
                         deepened.set(lastIndex);
@@ -617,6 +662,7 @@ final class BatchProductionPlanning {
                             keep(trial.state(), counts);
                         }
                     }
+                    probeCursor++; // interrupted probes remain the first untested quantity
                     return false;
                 }
                 history = remember(chosen, goal, chosenQuantity);
@@ -626,6 +672,13 @@ final class BatchProductionPlanning {
                 requestCursor++;
                 probes = null;
             } catch (Limit exhausted) {
+                if (Thread.currentThread().isInterrupted()) throw new java.util.concurrent.CancellationException();
+                stepsSpent = budget.remaining == 0;
+                if (stepsSpent && minimaReady && requestCursor < order.size()) {
+                    tail = prior != null ? prior : new ProductionPlanningContinuation.Tail(query, variant,
+                            requestCursor, probes == null ? 0 : probeCursor, probes == null ? 0 : chosenQuantity,
+                            Map.copyOf(quantities));
+                }
                 limited = true;
                 finish();
             } catch (ProductionPlanningIncomplete failure) {

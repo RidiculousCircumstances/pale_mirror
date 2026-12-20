@@ -163,6 +163,8 @@ final class FrontierV3OwnedProductionAllocation {
         final EnumMap<OwnedProductionDemand.Purpose, Preparation> preparations = new EnumMap<>(OwnedProductionDemand.Purpose.class);
         final EnumMap<OwnedProductionDemand.Purpose, Review> reviews = new EnumMap<>(OwnedProductionDemand.Purpose.class);
         final EnumMap<OwnedProductionDemand.Purpose, CompletedSearch> searches = new EnumMap<>(OwnedProductionDemand.Purpose.class);
+        record Pending(Basis basis, ProductionPlanningContinuation.ProgressToken progress) {}
+        final EnumMap<OwnedProductionDemand.Purpose, Pending> pending = new EnumMap<>(OwnedProductionDemand.Purpose.class);
         String awaiting = "";
         long waitingSince;
         void waitFor(String side, long tick) {
@@ -184,6 +186,9 @@ final class FrontierV3OwnedProductionAllocation {
                     .flatMap(ProductionSearchReview::next);
         }
         void record(Preparation preparation, long tick) {
+            preparation.continuation().progressToken().ifPresentOrElse(token ->
+                    pending.put(preparation.purpose(), new Pending(preparation.snapshot().basis(), token)),
+                    () -> pending.remove(preparation.purpose()));
             searches.put(preparation.purpose(), new CompletedSearch(preparation.identity().resultKey(), tick,
                     preparation.choiceGeneration().get(), preparation.continuation().summary()));
         }
@@ -1097,7 +1102,12 @@ final class FrontierV3OwnedProductionAllocation {
                     foodCapacity.set(value);
                     if (completion.active()) { bindings.economicCompletionReady(bindings.economies().get(home.id).owner); ready.run(); }
                 }) : domesticContinuation(home, snapshot, prefix, completion);
-        if (!currentSupplyStage) continuation.resumeAt(home.next(purpose));
+        if (!currentSupplyStage) {
+            continuation.resumeAt(home.next(purpose));
+            var pending = home.pending.get(purpose);
+            if (pending != null && snapshot.basis().same(pending.basis()) && snapshot.basis().sameExecution(pending.basis()))
+                continuation.carry(pending.progress());
+        }
         environment.<Calculation>prepareForecastSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, home.id),
                 purpose == OwnedProductionDemand.Purpose.DOMESTIC ? ScheduledExecutionUrgency.ORDINARY : ScheduledExecutionUrgency.BACKGROUND,
                 () -> continuation.advance(() -> {

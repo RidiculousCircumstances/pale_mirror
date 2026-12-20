@@ -22,6 +22,8 @@ final class BatchPortfolioPlanning
     private ProductionPortfolioChoice.Evaluation best;
     private boolean limited;
     private ProductionPortfolioChoice.Evaluation held;
+    private ProductionPlanningContinuation.Tail tail;
+    ProductionPlanningContinuation.Tail tail() { return tail; }
     private ProductionSearchReview fullDemand;
     ProductionSearchReview fullDemand() { return fullDemand; }
     private PlanCalculation pending;
@@ -473,10 +475,12 @@ final class BatchPortfolioPlanning
         }
 
         private BatchProductionPlanning.Search search(List<Request> roots) {
-            return new BatchProductionPlanning.Search(new BatchProductionPlanning.Query(
+            var next = new BatchProductionPlanning.Search(new BatchProductionPlanning.Query(
                     physical, hard, goals(roots), roots.stream().map(Request::priority).toList(),
                     p.arrivals, p.reservations, false, p.productionMinima, late ? query.focus() : null), workLimit,
                     (left, right) -> ProductionPortfolioChoice.compare(evaluation(left, !late), evaluation(right, !late)));
+            if (late && cursor == 0 && evaluated.isEmpty()) next.resume(ProductionPlanningContinuation.previous());
+            return next;
         }
 
         private void startLate() {
@@ -503,7 +507,10 @@ final class BatchPortfolioPlanning
         private boolean step() {
             try {
                 boolean finished = search.advance();
-                if (finished && cursor == 0 && evaluated.isEmpty()) fullDemand = search.review();
+                if (finished && cursor == 0 && evaluated.isEmpty()) {
+                    fullDemand = search.review();
+                    tail = search.tail();
+                }
                 var checked = finished ? Optional.of(search.result()) : search.improvement();
                 checked.ifPresent(value -> candidate = evaluation(value, !late));
                 if (!finished) return false;

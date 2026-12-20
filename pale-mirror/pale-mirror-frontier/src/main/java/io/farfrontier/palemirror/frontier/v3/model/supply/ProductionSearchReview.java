@@ -5,7 +5,8 @@ import java.util.*;
 /** Transient evidence of the full-demand trial. Never an allocation or material reservation. */
 public record ProductionSearchReview(
         String query, boolean commitmentsChecked, List<Visit> roots, int lastIndex,
-        Optional<Focus> next, int work, String stop) {
+        Optional<Focus> next, int work, String stop, boolean quantitySampleLimited,
+        boolean reschedulingLimited, int variant, int nextProbe, boolean resumed) {
     public ProductionSearchReview {
         roots = List.copyOf(roots);
     }

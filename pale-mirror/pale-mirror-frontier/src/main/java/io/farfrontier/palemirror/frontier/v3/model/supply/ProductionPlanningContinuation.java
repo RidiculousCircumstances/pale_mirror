@@ -39,6 +39,23 @@ public final class ProductionPlanningContinuation {
     @FunctionalInterface public interface EvidenceSink { void accept(Evidence evidence); }
     private EvidenceSink evidenceSink;
     private ProductionSearchReview.Focus focus;
+    // Only the first full-demand residual trial survives a strategic review.
+    // Bounds follow Basis (256 products/processes), never a chain of earlier searches.
+    public static final class ProgressToken {
+        private final Tail tail;
+        private ProgressToken(Tail tail) { this.tail = tail; }
+    }
+    record Tail(BatchProductionPlanning.Query input, int variant, int root, int probe,
+                long chosen, Map<String, Long> prefix) {}
+    private Tail previous, pendingTail;
+    public void carry(ProgressToken token) {
+        if (visits != 0) throw new IllegalStateException("invocation already started");
+        previous = token == null ? null : token.tail;
+    }
+    public Optional<ProgressToken> progressToken() {
+        return Optional.ofNullable(pendingTail).map(ProgressToken::new);
+    }
+    static Tail previous() { var scope = ACTIVE.get(); return scope == null ? null : scope.previous; }
     private ProductionSearchReview review;
     private ProductionPortfolioChoice.Assessment assessment;
     private long searchWork;
@@ -59,7 +76,7 @@ public final class ProductionPlanningContinuation {
             Optional<ProductionPortfolioChoice.Assessment> assessment, long work, int trials) {
         public boolean exhausted() {
             return assessment.filter(value -> value == ProductionPortfolioChoice.Assessment.WORK_LIMIT).isPresent()
-                    || demand.filter(value -> value.stop().equals("WORK_LIMIT")).isPresent();
+                    || demand.filter(value -> !value.stop().equals("CHECKED") && !value.stop().equals("NO_WITNESS")).isPresent();
         }
     }
     public SearchSummary summary() { return new SearchSummary(Optional.ofNullable(review), Optional.ofNullable(assessment), searchWork, trials); }
@@ -285,6 +302,7 @@ public final class ProductionPlanningContinuation {
                 // Only the named domestic baseline supersedes the first comparison.
                 // Counterfactuals contribute cost, never a new retry position.
                 scope.review = portfolio.fullDemand();
+                scope.pendingTail = portfolio.tail();
                 scope.assessment = portfolio.result().assessment();
             }
             Finished<T> finished;
