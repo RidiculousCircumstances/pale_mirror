@@ -1,5 +1,9 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
+## Completed — [regional labour and nutrition impact](docs/analysis/economy-impact-20261220/README.md)
+
+811 running unchanged. Read-only census330 alive, 0 nourished /18 hungry /312 empty. Regional economic grants 56.5→27.3 concurrent across different-age branches, six towns without economic work in last full shift. No causal attribution. Next discriminator is last decision and wakeup in affected towns. No collectors left.
+
 ## Completed — fresh live proof at20Dec12:10Almaty
 
 [Fresh report](docs/analysis/production-search-live-verification-20261220/fresh-1210.md).
