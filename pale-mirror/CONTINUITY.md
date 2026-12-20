@@ -1,5 +1,9 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
+## [PM-EQUIPMENT-RECOVERY-20261220](docs/work-orders/PM-EQUIPMENT-RECOVERY-20261220.md) — active I–V
+
+Implementation assigned to the existing production recovery Codex task 01a29288-b379-7821-b84a-7155b26f66af. Start from 31f with fixed inputs and stage I. Preserve live world and DB. Previous review and observations below are baseline evidence.
+
 ## [Production plan review](docs/analysis/production-recovery-20261220/plan-review.md)
 
 Static review on 31f. Separate budget causes, conditional source quantities and safe return before implementation. No game changes.
@@ -57,7 +61,7 @@ and one other, resident 6-2 consumed that lot at 1134218, satiety 0 to 500.
 Order 35485 used three new wheat. Consumption of that second lot unknown.
 No proof for all six or long-term stability. No active assignment or observer.
 Last substantive report 20 Dec 14:21 Almaty. Source and tracked pack clean,
-unrelated governance and pack WIP preserved. No additional rollout planned.
+unrelated governance and pack WIP preserved. No additional rollout was planned for that earlier assignment.
 
 ## Earlier work
 
