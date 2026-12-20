@@ -38,6 +38,40 @@ public final class ProductionPlanningContinuation {
             int step, Object result, String failure, boolean complete) { }
     @FunctionalInterface public interface EvidenceSink { void accept(Evidence evidence); }
     private EvidenceSink evidenceSink;
+    private ProductionSearchReview.Focus focus;
+    private ProductionSearchReview review;
+    private ProductionPortfolioChoice.Assessment assessment;
+    private long searchWork;
+    private int trials;
+
+    public ProductionPlanningContinuation resumeAt(Optional<ProductionSearchReview.Focus> next) {
+        if (visits != 0) throw new IllegalStateException("invocation already started");
+        focus = next.orElse(null);
+        return this;
+    }
+
+    static ProductionSearchReview.Focus focus() {
+        var scope = ACTIVE.get();
+        return scope == null ? null : scope.focus;
+    }
+
+    public record SearchSummary(Optional<ProductionSearchReview> demand,
+            Optional<ProductionPortfolioChoice.Assessment> assessment, long work, int trials) {
+        public boolean exhausted() {
+            return assessment.filter(value -> value == ProductionPortfolioChoice.Assessment.WORK_LIMIT).isPresent()
+                    || demand.filter(value -> value.stop().equals("WORK_LIMIT")).isPresent();
+        }
+    }
+    public SearchSummary summary() { return new SearchSummary(Optional.ofNullable(review), Optional.ofNullable(assessment), searchWork, trials); }
+
+    static void account(int work) {
+        var scope = ACTIVE.get();
+        if (scope != null) {
+            scope.searchWork += work;
+            scope.trials++;
+        }
+    }
+
     private final Map<Query<?>, Probe> probes = new HashMap<>();
     private static final class Probe { final long id; int steps; Probe(long id) { this.id = id; } }
     private long evidenceSequence, currentProbe;
@@ -247,6 +281,12 @@ public final class ProductionPlanningContinuation {
                 throw YIELD;
             }
             scope.finished++;
+            if (calculation instanceof BatchPortfolioPlanning portfolio && (checkpoint != null || scope.review == null)) {
+                // Only the named domestic baseline supersedes the first comparison.
+                // Counterfactuals contribute cost, never a new retry position.
+                scope.review = portfolio.fullDemand();
+                scope.assessment = portfolio.result().assessment();
+            }
             Finished<T> finished;
             try { finished = new Finished<>(calculation.result(), null); }
             catch (ProductionPlanningIncomplete failure) { finished = new Finished<>(null, failure); }

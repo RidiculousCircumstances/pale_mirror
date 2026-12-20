@@ -470,6 +470,11 @@ final class BatchProductionSchedule {
                                         p.operationTicks()))
                         : Math.multiplyExact(
                                 Math.ceilDiv(batches, p.recipesPerOperation()), p.operationTicks());
+        // The source owner can report a paid cut awaiting its physical effect at tick zero.
+        // Its nominal period describes subsequent work. Wear and custody are still checked.
+        if (local == null && p.inputs().isEmpty() && p.burnTicksPerBatch() == 0
+                && !p.releases().isEmpty() && !p.labourLimits().isEmpty()
+                && p.completionTicks(total) == 0 && p.labourTicks(total) == 0) duration = 0;
         long latest = deadline == Long.MAX_VALUE ? Long.MAX_VALUE : deadline - duration;
         if (latest < 0) return false;
         long start = 0;

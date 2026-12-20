@@ -13,11 +13,14 @@ class BatchProductionPlanningTest {
         var query = new BatchProductionPlanning.Query(basis, List.of(), List.of(
                 new ProductionChainAllocation.Goal("a", 1, 10, Set.of("a"), false),
                 new ProductionChainAllocation.Goal("b", 1, 10, Set.of("b"), false)), List.of(0, 0), Map.of(), Map.of(), false);
-        var unknown = BatchProductionPlanning.calculate(query, 0);
+        var failure = assertThrows(ProductionPlanningIncomplete.class, () -> BatchProductionPlanning.calculate(query, 0));
+        assertEquals(ProductionPlanningIncomplete.Reason.WORK_LIMIT, failure.reason());
+        var unknown = BatchProductionPlanning.calculate(query, 8);
         assertEquals(0, unknown.quantities().getOrDefault("a", 0L));
         assertFalse(unknown.outcome().requestedCoverageComplete());
         assertEquals(ProductionSearchStatus.WORK_LIMIT, unknown.outcome().status());
-        var prefix = BatchProductionPlanning.calculate(query, 8);
+        var prefix = BatchProductionPlanning.calculate(query, 32);
+        assertEquals(ProductionSearchStatus.WORK_LIMIT, prefix.outcome().status());
         assertEquals(1, prefix.quantities().get("a"));
         assertEquals(0, prefix.quantities().getOrDefault("b", 0L));
         assertFalse(prefix.outcome().requestedCoverageComplete());

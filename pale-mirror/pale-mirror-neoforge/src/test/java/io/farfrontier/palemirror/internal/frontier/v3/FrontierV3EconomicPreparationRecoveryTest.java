@@ -60,4 +60,28 @@ class FrontierV3EconomicPreparationRecoveryTest {
                 new FrontierV3PreparationContinuation.Failure(null, "FAILED", "LinkageError", true));
         assertTrue(linkage.blocks(8, basis(new Object(), new Object())), "a broken runtime cannot be retried by gameplay changes");
     }
+
+    @Test void missedWakeupAndRepeatedEmptyDecisionsHaveAFiniteDeadlinePerPurpose() {
+        var home = new FrontierV3OwnedProductionAllocation.Home(new io.farfrontier.palemirror.frontier.v3.api.SubjectId("settlement:test"));
+        var resources = new Object(); var field = new Object();
+        var domestic = OwnedProductionDemand.Purpose.DOMESTIC;
+        var forecast = OwnedProductionDemand.Purpose.PORTFOLIO;
+        home.defer(domestic, basis(resources, field), "WORK_LIMIT", 10, 400);
+        home.defer(domestic, basis(resources, field), "WORK_LIMIT", 409, 400);
+        assertTrue(home.waiting(domestic, basis(resources, field), 409));
+        assertFalse(home.waiting(forecast, basis(resources, field), 409));
+        assertFalse(home.waiting(domestic, basis(new Object(), field), 409));
+        assertFalse(home.waiting(domestic, basis(resources, field), 410));
+        // A refused dispatcher submission creates no completed attempt.
+        assertFalse(home.waiting(domestic, basis(resources, field), 411));
+        long tick = 411;
+        for (int i = 0; i < 20; i++) {
+            home.defer(domestic, basis(resources, field), "WORK_LIMIT", tick, 400);
+            assertTrue(home.waiting(domestic, basis(resources, field), tick + 399));
+            tick = home.reviews.get(domestic).due();
+            assertFalse(home.waiting(domestic, basis(resources, field), tick));
+            assertTrue(home.reviews.get(domestic).repeats() <= 2);
+        }
+        assertEquals(411 + 800 + 19 * 1600, tick);
+    }
 }

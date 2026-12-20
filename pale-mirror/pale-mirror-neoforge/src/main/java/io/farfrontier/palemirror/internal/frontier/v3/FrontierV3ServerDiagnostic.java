@@ -112,7 +112,7 @@ final class FrontierV3ServerDiagnostic {
         var preparation = value.getAsJsonObject("productionPreparation");
         if (preparation == null) return result;
         var omitted = new com.google.gson.JsonArray();
-        for (String key : java.util.List.of("completedMarketAssessments", "marketAssessments")) {
+        for (String key : java.util.List.of("completedMarketAssessments", "marketAssessments", "completedSearches")) {
             if (result.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= MAX_BYTES) break;
             if (!preparation.has(key)) continue;
             preparation.add(key, new com.google.gson.JsonObject());

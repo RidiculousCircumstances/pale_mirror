@@ -307,8 +307,12 @@ class ProductionPortfolioChoiceTest {
         var home = local.allocateAll(NEED); var away = travel.allocateAll(NEED);
         var continuation = new ProductionPlanningContinuation();
         Optional<ProductionPortfolioChoice.Result> result = Optional.empty();
-        for (int visit = 0; visit < 32 && result.isEmpty(); visit++) result = continuation.advance(() ->
-                ProductionPortfolioChoice.choose(alternative(local, home, 0), alternative(travel, away, -3), Map.of("bread", 10L)));
+        var stay = alternative(local, home, 0);
+        var trip = alternative(travel, away, -3);
+        while (result.isEmpty()) {
+            result = continuation.advance(() -> ProductionPortfolioChoice.choose(stay, trip, Map.of("bread", 10L)));
+            assertTrue(continuation.progress().visits() < 4096, "finite comparison must terminate");
+        }
         var selected = result.orElseThrow();
         assertEquals(1, selected.selected());
         assertEquals(32, selected.alternatives().get(1).allocation().quantities().get("bread"));

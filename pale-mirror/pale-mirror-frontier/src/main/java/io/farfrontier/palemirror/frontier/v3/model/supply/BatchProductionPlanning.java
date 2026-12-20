@@ -2,6 +2,7 @@ package io.farfrontier.palemirror.frontier.v3.model.supply;
 
 import static io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation.*;
 import static io.farfrontier.palemirror.frontier.v3.model.supply.ProductionMaterialWitness.*;
+import static io.farfrontier.palemirror.frontier.v3.model.supply.ProductionSearchReview.*;
 
 import java.util.*;
 
@@ -18,7 +19,12 @@ final class BatchProductionPlanning {
         }
     }
 
+    private static final class ShareExhausted extends RuntimeException {
+        ShareExhausted() { super(null, null, false, false); }
+    }
+
     static final class Budget {
+        private int floor;
         int remaining;
         int repairsRemaining = VARIANTS;
         boolean repairTruncated, sampleTruncated;
@@ -32,6 +38,7 @@ final class BatchProductionPlanning {
         void step() {
             ProductionPlanningContinuation.checkCancellation();
             if (remaining == 0 || Thread.currentThread().isInterrupted()) throw new Limit();
+            if (remaining == floor) throw new ShareExhausted();
             remaining--;
         }
 
@@ -59,7 +66,8 @@ final class BatchProductionPlanning {
             Map<String, List<SupplyPlanner.Arrival>> arrivals,
             Map<String, Long> reservations,
             boolean required,
-            List<ProductionMinimum> minima)
+            List<ProductionMinimum> minima,
+            ProductionSearchReview.Focus focus)
             implements ProductionPlanningContinuation.Query<JointResult> {
         Query(
                 Basis basis,
@@ -80,7 +88,15 @@ final class BatchProductionPlanning {
                     List.of());
         }
 
+        Query(Basis basis, List<Goal> accepted, List<Goal> requests, List<Integer> priorities,
+                Map<String, List<SupplyPlanner.Arrival>> arrivals, Map<String, Long> reservations,
+                boolean required, List<ProductionMinimum> minima) {
+            this(basis, accepted, requests, priorities, arrivals, reservations, required, minima, null);
+        }
+
         Query {
+            if (requests.size() != priorities.size() || requests.stream().map(Goal::item).distinct().count() != requests.size())
+                throw new IllegalArgumentException("ambiguous batch request indices");
             minima = List.copyOf(minima);
             accepted = List.copyOf(accepted);
             requests = List.copyOf(requests);
@@ -326,8 +342,109 @@ final class BatchProductionPlanning {
         private long chosenQuantity;
         private int variant, hardCursor, requestCursor, probeCursor;
         private boolean minimaReady, limited, done;
+        private final Map<Integer, Attempt> attempts = new HashMap<>();
+        private final Map<Integer, String> conflicts = new HashMap<>();
+        private final BitSet deepened = new BitSet();
+        private List<Integer> sweep = List.of();
+        private BatchProductionSchedule draft;
+        private Map<String, Long> additions;
+        private int sweepCursor, reserve, lastIndex = -1;
+        private boolean pooled, surveyed, selectedSweep;
+        private final Comparator<JointResult> portfolioOrder;
+
+        boolean selectedSweep() { return selectedSweep; }
+
+        private Focus identity(int i) {
+            var goal = query.requests().get(i);
+            return new Focus(goal.item(), goal.allowed(), query.priorities().get(i), goal.deadline());
+        }
+
+        private void beginSweep() {
+            surveyed = true;
+            if (query.required()) return;
+            var indices = new ArrayList<>(order);
+            indices.removeIf(i -> query.requests().get(i).quantity() == 0);
+            if (indices.size() < 2) return;
+            if (query.focus() != null) {
+                for (int pos = 0; pos < indices.size(); pos++)
+                    if (identity(indices.get(pos)).equals(query.focus())) {
+                        Collections.rotate(indices, -pos);
+                        pooled = true;
+                        break;
+                    }
+            }
+            sweep = indices;
+            reserve = budget.remaining - budget.remaining / 2;
+            draft = state; // Only private copies are mutated. Deepening keeps the hard prefix.
+            additions = new TreeMap<>(quantities);
+        }
+
+        private void visit() {
+            int left = sweep.size() - sweepCursor;
+            int index = sweep.get(sweepCursor++);
+            var goal = query.requests().get(index);
+            int share = (budget.remaining - reserve) / (pooled && sweepCursor == 1 ? 1 : left);
+            if (share == 0) return;
+            lastIndex = index;
+            budget.floor = budget.remaining - share;
+            try {
+                attempts.put(index, Attempt.DEFERRED);
+                if (physicalUpper(goal) == 0) {
+                    conflicts.put(index, "NO_DATED_CAPACITY");
+                } else {
+                    var trial = new BatchProductionSchedule(draft);
+                    trial.resetConflictHints();
+                    if (trial.root(goal, 1)) {
+                        draft = trial;
+                        additions.put(goal.item(), 1L);
+                        attempts.put(index, Attempt.ADDED);
+                        return;
+                    }
+                    // These are hints from one route, never an infeasibility certificate.
+                    conflicts.put(index, trial.blockedItems.stream().filter(item -> !item.equals(goal.item()))
+                            .findFirst().orElse("NO_CHECKED_ROUTE"));
+                }
+                attempts.put(index, Attempt.CHECKED);
+            } catch (ShareExhausted deferred) {
+                // The private branch dies here. The common counter is never restored.
+            } finally {
+                budget.floor = 0;
+            }
+        }
+
+        ProductionSearchReview review() {
+            var visits = new ArrayList<Visit>();
+            for (int i = 0; i < query.requests().size(); i++) {
+                var goal = query.requests().get(i);
+                visits.add(new Visit(i, goal.item(), goal.quantity(),
+                        attempts.getOrDefault(i, goal.quantity() == 0 ? Attempt.ZERO : Attempt.SKIPPED),
+                        deepened.get(i), bestQuantities.getOrDefault(goal.item(), 0L), conflicts.getOrDefault(i, "")));
+            }
+            // Give the oldest missed request a pooled attempt. Even if it exceeds
+            // that share, move on before considering it again on a later review.
+            Optional<Focus> next = Optional.empty();
+            for (int n = 0; n < sweep.size(); n++) {
+                int i = sweep.get((n + (pooled ? 1 : 0)) % sweep.size());
+                var attempt = attempts.getOrDefault(i, Attempt.SKIPPED);
+                if ((attempt == Attempt.SKIPPED || attempt == Attempt.DEFERRED) && !deepened.get(i)) {
+                    next = Optional.of(identity(i));
+                    break;
+                }
+            }
+            return new ProductionSearchReview(invocation, best != null, visits, lastIndex, next,
+                    workLimit - budget.remaining, truncated() ? "WORK_LIMIT" : best == null ? "NO_WITNESS" : "CHECKED");
+        }
+
+        private boolean truncated() {
+            return limited || budget.repairTruncated || budget.sampleTruncated;
+        }
 
         Search(Query query, int workLimit) {
+            this(query, workLimit, null);
+        }
+
+        Search(Query query, int workLimit, Comparator<JointResult> portfolioOrder) {
+            this.portfolioOrder = portfolioOrder;
             this.query = query;
             this.workLimit = workLimit;
             budget = new Budget(workLimit);
@@ -337,7 +454,15 @@ final class BatchProductionPlanning {
         public boolean complete() { return done; }
 
         public String nextPhase() {
+            if (sweepCursor < sweep.size()) return "SWEEP/ROOT:" + sweep.get(sweepCursor) + "/MINIMUM";
             return "VARIANT:" + variant + "/ROOT:" + requestCursor + "/PROBE:" + probeCursor;
+        }
+
+        private BatchProductionSchedule published;
+        Optional<JointResult> improvement() {
+            if (published == best) return Optional.empty();
+            published = best;
+            return checkpoint();
         }
 
         public Optional<JointResult> checkpoint() {
@@ -348,7 +473,7 @@ final class BatchProductionPlanning {
 
         public JointResult result() {
             if (!done) throw new IllegalStateException("unfinished batch search");
-            boolean truncated = limited || budget.repairTruncated || budget.sampleTruncated;
+            boolean truncated = truncated();
             if (best == null) throw new ProductionPlanningIncomplete(
                     truncated ? ProductionPlanningIncomplete.Reason.WORK_LIMIT
                             : ProductionPlanningIncomplete.Reason.NO_WITNESS,
@@ -357,6 +482,10 @@ final class BatchProductionPlanning {
         }
 
         private JointResult snapshot(boolean unfinished) {
+            return snapshot(best, bestQuantities, unfinished);
+        }
+
+        private JointResult snapshot(BatchProductionSchedule best, Map<String, Long> bestQuantities, boolean unfinished) {
             boolean covered = query.requests().stream().allMatch(goal ->
                     bestQuantities.getOrDefault(goal.item(), 0L) == goal.quantity());
             return new JointResult(best.result(query.requests().getFirst(), bestQuantities,
@@ -384,6 +513,16 @@ final class BatchProductionPlanning {
         }
 
         private void finish() {
+            if (draft != null && additions.containsValue(1L)) {
+                if (portfolioOrder == null) keep(draft, additions);
+                else if (portfolioOrder.compare(snapshot(draft, additions, truncated()), snapshot(truncated())) > 0) {
+                    best = draft;
+                    bestQuantities = Map.copyOf(additions);
+                    selectedSweep = true;
+                }
+            }
+            draft = null;
+            ProductionPlanningContinuation.account(workLimit - budget.remaining);
             done = true;
             state = null;
             history = List.of();
@@ -448,13 +587,17 @@ final class BatchProductionPlanning {
                     if (!query.minima().isEmpty()) history.clear();
                     minimaReady = true;
                     keep(state, quantities);
+                    if (!surveyed) beginSweep();
                     return false;
                 }
+                if (sweepCursor < sweep.size()) { visit(); return false; }
                 if (requestCursor == order.size()) { nextVariant(); return done; }
-                var goal = query.requests().get(order.get(requestCursor));
+                lastIndex = order.get(requestCursor);
+                var goal = query.requests().get(lastIndex);
                 if (probes == null) {
                     long upper = physicalUpper(goal);
                     probes = BatchQuantityProbes.ascending(upper);
+                    if (upper == 0) deepened.set(lastIndex);
                     chosen = new RootAttempt(state, history, state);
                     chosenQuantity = 0;
                     probeCursor = 0;
@@ -465,6 +608,7 @@ final class BatchProductionPlanning {
                     long n = probes.get(probeCursor++);
                     if (n > chosenQuantity) {
                         var trial = tryRoot(state, history, goal, n);
+                        deepened.set(lastIndex);
                         if (trial != null) {
                             chosen = trial;
                             chosenQuantity = n;

@@ -1,0 +1,128 @@
+package io.farfrontier.palemirror.frontier.v3.model.supply;
+
+import static io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.*;
+import org.junit.jupiter.api.Test;
+
+class ProductionRecoveryTest {
+    private static ProductionPortfolioChoice.Alternative crisis(boolean field, int goal, long iron, long fuel) {
+        var processes = new ArrayList<SupplyPlanner.Process>();
+        if (field) processes.add(new SupplyPlanner.Process("field", "grain", 1, Map.of(), 0, Map.of(),
+                0, 393, 393, 1101, 100, Map.of("farmer", 48000L)));
+        processes.add(new SupplyPlanner.Process("bakery", "food", 1, Map.of("grain", 3), 1,
+                Map.of("fuel", 100L), 0, 2, 2, 500));
+        processes.add(new SupplyPlanner.Process("workshop", "tool", 1, Map.of("iron", 1), 0, Map.of(), 0, 2, 2, 1));
+        var stock = Map.of("food", 0L, "grain", 0L, "fuel", fuel, "iron", iron, "tool", 0L);
+        var prices = Map.of("food", 100L, "grain", 1L, "fuel", 1L, "iron", 1L, "tool", 100L);
+        var plan = new ProductionChainAllocation(processes, stock, Map.of(), Map.of("farmer", 48000L),
+                Map.of(), prices, Map.of()).costing(new Costing(1, Map.of()));
+        var roots = List.of(new Request("food", goal, 96000, Set.of("bakery"), 0),
+                new Request("tool", 1, 96000, Set.of("workshop"), 1));
+        var metric = new ProductionServiceDemand.Metric("availability", 1,
+                new ProductionPortfolioChoice.ServiceValue(100, Map.of()),
+                Map.of("tool", new ProductionServiceDemand.Contribution(1, 0)), false,
+                ProductionServiceDemand.Minimum.AVAILABILITY);
+        var service = new ProductionServiceDemand("equipment", Map.of("tool", 1L), List.of(metric));
+        return new ProductionPortfolioChoice.Alternative(plan.requiredPortfolio(roots, List.of()), Map.of(),
+                Map.of("food", (long) goal), 0, Map.of("food", Math.min(298L, goal)), List.of(service), 0, 0,
+                goal == 0 ? Map.of() : Map.of("food", new ProductionRequirement(Math.min(148, goal), 12000)), Map.of());
+    }
+
+    @Test void blockedBakingStillFindsAndValuesTheIndependentWorkshop() {
+        for (boolean field : List.of(false, true)) for (int goal : List.of(0, 4, 40, 298, 446)) {
+            var alternative = crisis(field, goal, 1, 0);
+            var scope = new ProductionPlanningContinuation();
+            var publications = new ArrayList<ProductionPortfolioChoice.Result>();
+            Optional<ProductionPortfolioChoice.Result> result = Optional.empty();
+            while (result.isEmpty()) {
+                result = scope.advance(() -> ProductionPortfolioChoice.optimize(alternative,
+                        alternative.production().basis.prices(), publications::add));
+                assertTrue(scope.progress().visits() < 1000);
+            }
+            var selected = result.orElseThrow().alternatives().getFirst();
+            assertEquals(1, selected.capabilityService());
+            assertEquals(Map.of("food", 0L, "tool", 1L), selected.allocation().quantities());
+            assertEquals(1, selected.materials().get("iron").productionUse());
+            var summary = scope.summary();
+            assertTrue(summary.work() <= 12000L * summary.trials());
+            var visit = summary.demand().orElseThrow().roots().get(1);
+            assertTrue(visit.deepened() || visit.firstPass() == ProductionSearchReview.Attempt.ADDED);
+            if (field && goal >= 40) {
+                assertTrue(publications.stream().noneMatch(p -> p.alternatives().getFirst().capabilityService() > 0));
+                assertEquals(ProductionPortfolioChoice.Assessment.WORK_LIMIT, result.orElseThrow().assessment());
+            }
+        }
+        var missing = crisis(true, 446, 0, 0);
+        assertEquals(0, ProductionPortfolioChoice.optimize(missing, missing.production().basis.prices())
+                .alternatives().getFirst().capabilityService());
+        var supplied = crisis(true, 4, 1, 1);
+        var fed = ProductionPortfolioChoice.optimize(supplied, supplied.production().basis.prices()).alternatives().getFirst();
+        assertEquals(4, fed.earlyService());
+        assertEquals(1, fed.capabilityService());
+    }
+
+    @Test void repeatedReviewsPoolDeferredSharesAndKeepTheHardDrawExclusive() {
+        var stock = new TreeMap<>(Map.of("iron", 2L, "hard", 0L));
+        var processes = new ArrayList<SupplyPlanner.Process>();
+        var roots = new ArrayList<Goal>();
+        for (int i = 0; i < 12; i++) {
+            String item = "tool" + i;
+            stock.put(item, 0L);
+            processes.add(new SupplyPlanner.Process(item, item, 1, Map.of("iron", 1), 0, Map.of(), 0, 1, 1, 1));
+            roots.add(new Goal(item, 1, 10, Set.of(item), false));
+        }
+        processes.add(new SupplyPlanner.Process("hard", "hard", 1, Map.of("iron", 1), 0, Map.of(), 0, 1, 1, 1));
+        var basis = new Basis(processes, stock, Map.of(), Map.of(), Map.of(), stock, Map.of());
+        var hard = new Goal("hard", 1, 10, Set.of("hard"), false);
+        ProductionSearchReview.Focus next = null;
+        var visited = new HashSet<String>();
+        for (int review = 0; review <= roots.size(); review++) {
+            var q = new BatchProductionPlanning.Query(basis, List.of(hard), roots, Collections.nCopies(roots.size(), 0),
+                    Map.of(), Map.of(), false, List.of(), next);
+            var search = new BatchProductionPlanning.Search(q, 50);
+            while (!search.advance()) {}
+            var report = search.review();
+            assertTrue(report.commitmentsChecked());
+            assertEquals(50, report.work());
+            var witness = search.result().outcome().materialWitness().orElseThrow();
+            assertEquals(2L, witness.balance().stockDraw().get("iron"));
+            assertEquals(1L, witness.events().stream().filter(e -> e.process().equals("hard")).count());
+            if (next != null) assertEquals(ProductionSearchReview.Attempt.ADDED,
+                    report.roots().get(roots.stream().map(Goal::item).toList().indexOf(next.item())).firstPass());
+            report.roots().stream().filter(v -> v.selected() == 1 || v.firstPass() == ProductionSearchReview.Attempt.ADDED).forEach(v -> visited.add(v.item()));
+            next = report.next().orElseThrow();
+        }
+        assertEquals(roots.size(), visited.size());
+    }
+
+    @Test void localInterruptionDoesNotLeakInputsAndACycleCannotCreateFuel() {
+        var processes = new ArrayList<SupplyPlanner.Process>();
+        var stock = new TreeMap<>(Map.of("iron", 1L, "food", 0L, "tool", 0L, "coal", 0L));
+        // Each recursive choice spends work after the parent has taken the same iron
+        // that the workshop needs. No coal can be mined without this chain.
+        for (int i = 0; i < 16; i++) {
+            String item = "link" + i;
+            stock.put(item, 0L);
+            processes.add(new SupplyPlanner.Process(item, item, 1,
+                    Map.of(i == 15 ? "coal" : "link" + (i + 1), 1), 0, Map.of(), 0, 1, 1, 1));
+        }
+        processes.add(new SupplyPlanner.Process("mine", "coal", 1, Map.of("link0", 1), 0, Map.of(), 0, 1, 1, 1));
+        processes.add(new SupplyPlanner.Process("bake", "food", 1, Map.of("iron", 1, "link0", 1), 0, Map.of(), 0, 1, 1, 1));
+        processes.add(new SupplyPlanner.Process("workshop", "tool", 1, Map.of("iron", 1), 0, Map.of(), 0, 1, 1, 1));
+        var basis = new Basis(processes, stock, Map.of(), Map.of(), Map.of(), stock, Map.of());
+        var query = new BatchProductionPlanning.Query(basis, List.of(), List.of(
+                new Goal("food", 1, 100, Set.of("bake"), false), new Goal("tool", 1, 100, Set.of("workshop"), false)),
+                List.of(0, 1), Map.of(), Map.of(), false);
+        for (int work : List.of(100, 12000)) {
+            var search = new BatchProductionPlanning.Search(query, work);
+            while (!search.advance()) {}
+            if (work == 100) assertEquals(ProductionSearchReview.Attempt.DEFERRED, search.review().roots().getFirst().firstPass());
+            assertEquals(Map.of("tool", 1L, "food", 0L), search.result().quantities());
+            var witness = search.result().outcome().materialWitness().orElseThrow();
+            assertEquals(List.of("workshop"), witness.events().stream().map(ProductionMaterialWitness.Event::process).toList());
+            assertEquals(Map.of("iron", 1L), witness.balance().stockDraw());
+        }
+    }
+}

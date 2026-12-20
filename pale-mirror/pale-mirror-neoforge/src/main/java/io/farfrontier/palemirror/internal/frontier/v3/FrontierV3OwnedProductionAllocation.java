@@ -149,10 +149,44 @@ final class FrontierV3OwnedProductionAllocation {
         }
         void retire() { continuation.cancel(); completion.clear(); future.cancel(false); prefix.set(null); foodCapacity.set(null); }
     }
+    /** Only timing and ordering survive a terminal refusal. A successor always recaptures facts. */
+    record Review(Basis basis, String reason, long due, int repeats) {
+        boolean waiting(Basis current, long tick) {
+            return tick < due && current.same(basis) && current.sameExecution(basis);
+        }
+    }
+
+    record CompletedSearch(String key, long tick, long generation, ProductionPlanningContinuation.SearchSummary search) {}
+
     static final class Home {
         final SubjectId id;
         final EnumMap<OwnedProductionDemand.Purpose, Preparation> preparations = new EnumMap<>(OwnedProductionDemand.Purpose.class);
-        final EnumMap<OwnedProductionDemand.Purpose, Basis> incomplete = new EnumMap<>(OwnedProductionDemand.Purpose.class);
+        final EnumMap<OwnedProductionDemand.Purpose, Review> reviews = new EnumMap<>(OwnedProductionDemand.Purpose.class);
+        final EnumMap<OwnedProductionDemand.Purpose, CompletedSearch> searches = new EnumMap<>(OwnedProductionDemand.Purpose.class);
+        String awaiting = "";
+        long waitingSince;
+        void waitFor(String side, long tick) {
+            if (!awaiting.equals(side)) { awaiting = side; waitingSince = tick; }
+        }
+        boolean waiting(OwnedProductionDemand.Purpose purpose, Basis current, long tick) {
+            var review = reviews.get(purpose);
+            return review != null && review.waiting(current, tick);
+        }
+        void defer(OwnedProductionDemand.Purpose purpose, Basis basis, String reason, long tick, long interval) {
+            var old = reviews.get(purpose);
+            boolean same = old != null && old.reason().equals(reason) && basis.same(old.basis()) && basis.sameExecution(old.basis());
+            if (same && tick < old.due()) return;
+            int repeats = same ? Math.min(2, old.repeats() + 1) : 0;
+            reviews.put(purpose, new Review(basis, reason, tick + interval * (1L << repeats), repeats));
+        }
+        Optional<ProductionSearchReview.Focus> next(OwnedProductionDemand.Purpose purpose) {
+            return Optional.ofNullable(searches.get(purpose)).flatMap(value -> value.search().demand())
+                    .flatMap(ProductionSearchReview::next);
+        }
+        void record(Preparation preparation, long tick) {
+            searches.put(preparation.purpose(), new CompletedSearch(preparation.identity().resultKey(), tick,
+                    preparation.choiceGeneration().get(), preparation.continuation().summary()));
+        }
         final EnumMap<OwnedProductionDemand.Purpose, String> incompleteReasons = new EnumMap<>(OwnedProductionDemand.Purpose.class);
         final EnumMap<OwnedProductionDemand.Purpose, Long> incompleteCounts = new EnumMap<>(OwnedProductionDemand.Purpose.class);
         final EnumMap<OwnedProductionDemand.Purpose, Map<String, Object>> marketAssessments = new EnumMap<>(OwnedProductionDemand.Purpose.class);
@@ -288,11 +322,12 @@ final class FrontierV3OwnedProductionAllocation {
             // The worker may have published between the first drain and its
             // completion. Once joined, this final drain cannot miss a tail.
             if (result != null) publishFood(home, economy, forecast, tick);
+            if (result != null) home.record(forecast, tick);
             if (result instanceof ForecastCalculated calculated) {
-                home.incomplete.remove(forecast.purpose());
+                home.reviews.remove(forecast.purpose());
                 home.incompleteReasons.remove(forecast.purpose());
                 publishForecast(home, economy, calculated.forecast(), tick);
-            } else if (result != null) incomplete(home, forecast, result);
+            } else if (result != null) incomplete(home, forecast, result, tick);
             home.nextForecast = tick + bootstrap.ruleset().cadence().strategicReviewInterval();
         }
         var acknowledgement = home.delivery == null ? Optional.<FrontierV3ProductionPlanDelivery.Resolution>empty()
@@ -371,7 +406,10 @@ final class FrontierV3OwnedProductionAllocation {
                             "productionAdmitted", economy.state().orElseThrow().productionAdmitted()));
             home.delivering = null; bindings.economicClientReady(economy.owner);
         }
-        if (home.delivery != null || !admitted(economy)) { describe(home, economy); return; }
+        if (home.delivery != null || !admitted(economy)) {
+            home.waitFor(home.delivery != null ? "PLAN_RECEIPT" : "PRODUCTION_ADMISSION", tick);
+            describe(home, economy); return;
+        }
         boolean localRenewal = home.localRenewal != null
                 && (home.localRenewal.future().isDone() || home.localRenewal.prefix().get() != null);
         var preparation = localRenewal ? home.localRenewal : home.preparations.get(OwnedProductionDemand.Purpose.DOMESTIC);
@@ -392,7 +430,10 @@ final class FrontierV3OwnedProductionAllocation {
         if (prefix) FrontierV3DelayTrace.prefixObserved(preparation.future(), calculation instanceof ExecutionCalculated execution
                 ? execution.advice().checkpoint().name() : "REVIEW_REQUIRED");
         var snapshot = capture(level, home);
-        if (snapshot == null) { if (prefix) preparation.prefix().compareAndSet(null, calculation); return; }
+        if (snapshot == null) {
+            if (prefix) preparation.prefix().compareAndSet(null, calculation);
+            describe(home, economy); return;
+        }
         if (!prefix) preparation.completion().consume(preparation.future());
         if (localRenewal && !prefix) home.localRenewal = null;
         if (!prefix && !localRenewal) {
@@ -402,7 +443,10 @@ final class FrontierV3OwnedProductionAllocation {
         }
         var selected = calculation instanceof ExecutionCalculated calculated ? Optional.of(calculated.advice()) : Optional.<Advice>empty();
         if (selected.isEmpty()) {
-            if (!prefix && !localRenewal) incomplete(home, preparation, calculation);
+            if (!prefix && !localRenewal && preparation.choiceGeneration().get() == home.choiceGeneration) {
+                if (!preparation.currentSupplyStage()) home.record(preparation, tick);
+                incomplete(home, preparation, calculation, tick);
+            }
             home.outcome = prefix ? "PREFIX_REVIEW_REQUIRED" : "INCOMPLETE_DOMESTIC";
             if (!prefix) FrontierV3ActivityTrace.choiceOutcome(level, home.id, preparation.identity().resultKey(),
                     () -> Map.of("outcome", home.outcome, "tick", tick, "calculation", calculation));
@@ -447,8 +491,6 @@ final class FrontierV3OwnedProductionAllocation {
                             "recipes", selected.orElseThrow().demand().requests().stream().map(request -> request.recipe().id().value() + ":" + request.batches()).toList()));
             describe(home, economy); return;
         }
-        home.incomplete.remove(preparation.purpose());
-        home.incompleteReasons.remove(preparation.purpose());
         var before = preparation.snapshot();
         var proposal = before.market().refreshForeignIntents(home.id, snapshot.market(), selected.orElseThrow().demand(), false);
         var capturedChoice = FrontierV3ActivityTrace.choice(level, home.id);
@@ -478,6 +520,34 @@ final class FrontierV3OwnedProductionAllocation {
             home.rejectionReasons.merge(gate, 1L, Math::addExact);
             home.outcome = "REVIEW_REQUIRED_" + gate;
             bindings.economicClientReady(economy.owner); ready.run(); describe(home, economy); return;
+        }
+        if (proposal.coverage().filter(value -> !value.obligationsCovered()).isPresent()) {
+            if (!prefix && !localRenewal && !preparation.currentSupplyStage()) {
+                home.record(preparation, tick);
+                home.defer(preparation.purpose(), before.basis(), "UNCHECKED_OBLIGATIONS", tick,
+                        bootstrap.ruleset().cadence().strategicReviewInterval());
+            }
+            home.outcome = "RETAINED_UNCHECKED_OBLIGATIONS";
+            describe(home, economy); return;
+        }
+        if (!prefix && !localRenewal && !preparation.currentSupplyStage()) {
+            home.record(preparation, tick);
+            var summary = preparation.continuation().summary();
+            boolean empty = proposal.requests().isEmpty() && proposal.chain().isEmpty()
+                    && proposal.sourcingSelections().isEmpty() && proposal.exportOrders().isEmpty();
+            boolean exhausted = summary.exhausted();
+            if (empty) {
+                String reason = exhausted ? "WORK_LIMIT" : "NO_NEW_WORK";
+                home.defer(preparation.purpose(), before.basis(), reason, tick, bootstrap.ruleset().cadence().strategicReviewInterval());
+                // Withdrawals still use resumeCurrent and its live source/market gates.
+                if (exhausted && (keepsCanonicalIncumbent(DomesticCheckpoint.URGENT, snapshot.input())
+                        || incumbent.filter(choice -> choice.programme().current(home.choiceGeneration, tick)
+                                && !choice.programme().remaining().isEmpty()).isPresent())) {
+                    home.outcome = "RETAINED_" + reason;
+                    describe(home, economy); return;
+                }
+            } else home.reviews.remove(preparation.purpose());
+            home.incompleteReasons.remove(preparation.purpose());
         }
         var input = snapshot.input();
         long expiresAt = Math.min(selected.orElseThrow().validUntil(), Math.addExact(before.input().tick(), before.input().resultHorizon(proposal)));
@@ -599,12 +669,14 @@ final class FrontierV3OwnedProductionAllocation {
             bindings.economicCompletionReady(economy.owner); ready.run();
         }
     }
-    private static void incomplete(Home home, Preparation preparation, Calculation result) {
+    private void incomplete(Home home, Preparation preparation, Calculation result, long tick) {
         // A bounded current-window search may be unresolved while the full
         // future-production problem is feasible. Do not fence that successor.
-        if (!preparation.currentSupplyStage()) home.incomplete.put(preparation.purpose(), preparation.snapshot().basis());
         home.incompleteReasons.put(preparation.purpose(), result instanceof IncompleteCalculation incomplete
                 ? incomplete.reason() : "UNEXPECTED_PREPARATION_RESULT:" + result.getClass().getSimpleName());
+        if (!preparation.currentSupplyStage())
+            home.defer(preparation.purpose(), preparation.snapshot().basis(), home.incompleteReasons.get(preparation.purpose()),
+                    tick, bootstrap.ruleset().cadence().strategicReviewInterval());
         home.incompleteCounts.merge(preparation.purpose(), 1L, Math::addExact);
     }
     private void publishFood(Home home, FrontierV3SecurityOwners.EconomyHandle economy, Preparation preparation, long tick) {
@@ -649,7 +721,7 @@ final class FrontierV3OwnedProductionAllocation {
         adoptCompleted(level, index);
         var home = homes.get(index); var economy = bindings.economies().get(home.id);
         if (economy == null || !admitted(economy)) return;
-        var snapshot = capture(level, home); if (snapshot == null) return;
+        var snapshot = capture(level, home); if (snapshot == null) { describe(home, economy); return; }
         home.observedBasis = snapshot.basis();
         home.latestMarket.set(snapshot.market());
         // A source-owner publication can invalidate the accepted choice before
@@ -679,15 +751,16 @@ final class FrontierV3OwnedProductionAllocation {
                 start(environment, home, snapshot, OwnedProductionDemand.Purpose.DOMESTIC, "CURRENT_SUPPLY_CHANGED", true);
         }
         if (home.delivery == null && !home.preparations.containsKey(OwnedProductionDemand.Purpose.DOMESTIC)
-                && !snapshot.basis().same(home.incomplete.get(OwnedProductionDemand.Purpose.DOMESTIC))) {
+                && (home.fullReviewPending || !home.waiting(OwnedProductionDemand.Purpose.DOMESTIC, snapshot.basis(), tick))) {
             String reason = home.fullReviewPending ? "OPTIONAL_REFINEMENT"
+                    : home.reviews.containsKey(OwnedProductionDemand.Purpose.DOMESTIC) ? "RECONSIDER"
                     : !snapshot.basis().same(home.choice == null ? home.acceptedBasis : home.choice.basis()) ? "BASIS_CHANGED"
                     : tick >= home.nextAudit ? "AUDIT_DUE"
                     : economy.currentProductionAssessment().isEmpty() ? "NO_ASSESSMENT" : null;
             if (reason != null) start(environment, home, snapshot, OwnedProductionDemand.Purpose.DOMESTIC, reason);
         }
         if (!home.preparations.containsKey(OwnedProductionDemand.Purpose.PORTFOLIO) && tick >= home.nextForecast
-                && !snapshot.basis().same(home.incomplete.get(OwnedProductionDemand.Purpose.PORTFOLIO)))
+                && !home.waiting(OwnedProductionDemand.Purpose.PORTFOLIO, snapshot.basis(), tick))
             start(environment, home, snapshot, OwnedProductionDemand.Purpose.PORTFOLIO, "FORECAST_DUE");
         resumeCurrent(level, home, economy, snapshot);
         startLocalRenewal(level, environment, home, economy, snapshot, tick);
@@ -1024,6 +1097,7 @@ final class FrontierV3OwnedProductionAllocation {
                     foodCapacity.set(value);
                     if (completion.active()) { bindings.economicCompletionReady(bindings.economies().get(home.id).owner); ready.run(); }
                 }) : domesticContinuation(home, snapshot, prefix, completion);
+        if (!currentSupplyStage) continuation.resumeAt(home.next(purpose));
         environment.<Calculation>prepareForecastSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, home.id),
                 purpose == OwnedProductionDemand.Purpose.DOMESTIC ? ScheduledExecutionUrgency.ORDINARY : ScheduledExecutionUrgency.BACKGROUND,
                 () -> continuation.advance(() -> {
@@ -1074,7 +1148,11 @@ final class FrontierV3OwnedProductionAllocation {
         // A reconciled economy receipt may overtake the stock publication.
         // Retain completed preparation until the stock owner publishes this plan.
         economic = input.economy();
-        if (!allocationPublished(economic, state)) return null;
+        if (!allocationPublished(economic, state)) {
+            home.waitFor("STOCK_PUBLICATION", level.getGameTime());
+            return null;
+        }
+        if (home.delivery == null) home.waitFor("", level.getGameTime());
         var sourcing = market.apply(home.id, level.getGameTime());
         var couriers = bindings.logistics().get(home.id).state().map(value -> List.copyOf(value.jobs().values())).orElse(List.of());
         var basis = new Basis(state.resources(), state.access(), state.pending(),
@@ -1130,6 +1208,15 @@ final class FrontierV3OwnedProductionAllocation {
                 Map.entry("unbackedProcesses", unsupported(home.unreadyProcesses, home.materialContinuation, home.projectedAtTick)), Map.entry("projectedAtTick", home.projectedAtTick));
         facts.put("startReasons", Map.copyOf(home.startReasons));
         facts.put("basisChanges", Map.copyOf(home.basisChanges));
+        if (!home.awaiting.isEmpty()) {
+            facts.put("waitingFor", home.awaiting);
+            facts.put("waitingSince", home.waitingSince);
+        }
+        var reviews = new TreeMap<String, Object>();
+        home.reviews.forEach((purpose, review) -> reviews.put(purpose.name(), Map.of(
+                "reason", review.reason(), "due", review.due(), "repeats", review.repeats())));
+        facts.put("reviews", reviews);
+        facts.put("completedSearches", Map.copyOf(home.searches));
         facts.put("incompleteReasons", Map.copyOf(home.incompleteReasons));
         facts.put("incompleteCounts", Map.copyOf(home.incompleteCounts));
         facts.put("marketAssessments", Map.copyOf(home.marketAssessments));

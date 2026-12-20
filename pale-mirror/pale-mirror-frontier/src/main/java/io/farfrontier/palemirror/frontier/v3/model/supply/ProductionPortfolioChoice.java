@@ -178,7 +178,10 @@ public final class ProductionPortfolioChoice {
     public record Result(int selected, List<Evaluation> alternatives, boolean commonWitness, Assessment assessment, String query) {
         public Result { alternatives = List.copyOf(alternatives); }
     }
-    record Query(List<Alternative> alternatives, Map<String, Long> values) implements ProductionPlanningContinuation.Query<Result> {
+    record Query(List<Alternative> alternatives, Map<String, Long> values, ProductionSearchReview.Focus focus) implements ProductionPlanningContinuation.Query<Result> {
+        Query(List<Alternative> alternatives, Map<String, Long> values) {
+            this(alternatives, values, ProductionPlanningContinuation.focus());
+        }
         Query {
             alternatives = List.copyOf(alternatives); values = Map.copyOf(values);
             if (alternatives.isEmpty() || alternatives.size() > 2) throw new IllegalArgumentException("one programme or two alternatives required");
