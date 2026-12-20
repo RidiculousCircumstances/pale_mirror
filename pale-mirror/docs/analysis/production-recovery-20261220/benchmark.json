@@ -1,0 +1,48 @@
+{
+  "811831813": {
+    "firstVisit": 1,
+    "firstWork": 60,
+    "firstNs": 164119494,
+    "visits": 192,
+    "totalFinishedWork": 384000,
+    "totalNs": 3036015670,
+    "maxSliceNs": 205537788,
+    "queries": 32,
+    "bread": 19,
+    "urgent": 3,
+    "wheat": {
+      "owned": 7,
+      "purchased": 0,
+      "produced": 50,
+      "productionUse": 57,
+      "consumerAllocation": 0,
+      "remainder": 0
+    },
+    "firstBread": 1,
+    "cpuSeconds": 8.54,
+    "rssKiB": 600632
+  },
+  "31fdfdba2": {
+    "firstVisit": 1,
+    "firstWork": 60,
+    "firstNs": 308567486,
+    "visits": 224,
+    "totalFinishedWork": 384000,
+    "totalNs": 3782915017,
+    "maxSliceNs": 315110987,
+    "queries": 32,
+    "bread": 19,
+    "urgent": 3,
+    "wheat": {
+      "owned": 7,
+      "purchased": 0,
+      "produced": 50,
+      "productionUse": 57,
+      "consumerAllocation": 0,
+      "remainder": 0
+    },
+    "firstBread": 1,
+    "cpuSeconds": 8.68,
+    "rssKiB": 594492
+  }
+}

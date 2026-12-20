@@ -1,0 +1,372 @@
+{
+  "before": {
+    "window": {
+      "start": 1103833,
+      "end": 1105634
+    },
+    "personTicks": {
+      "7": {
+        "unknown": 0,
+        "meals": 0,
+        "eaters": 0,
+        "empty": 55831
+      },
+      "six": {
+        "unknown": 248,
+        "meals": 0,
+        "eaters": 0,
+        "empty": 291514
+      },
+      "all": {
+        "unknown": 344,
+        "meals": 0,
+        "eaters": 0,
+        "empty": 567544,
+        "hungry": 26442
+      },
+      "5": {
+        "unknown": 0,
+        "meals": 0,
+        "eaters": 0,
+        "empty": 54030
+      },
+      "1": {
+        "unknown": 0,
+        "meals": 0,
+        "eaters": 0,
+        "empty": 59433,
+        "hungry": 7204
+      },
+      "others": {
+        "unknown": 96,
+        "meals": 0,
+        "eaters": 0,
+        "empty": 276030,
+        "hungry": 26442
+      },
+      "11": {
+        "unknown": 0,
+        "meals": 0,
+        "eaters": 0,
+        "empty": 43436,
+        "hungry": 8793
+      },
+      "3": {
+        "unknown": 96,
+        "meals": 0,
+        "eaters": 0,
+        "empty": 52133
+      },
+      "6": {
+        "unknown": 0,
+        "meals": 0,
+        "eaters": 0,
+        "empty": 46826
+      },
+      "8": {
+        "unknown": 40,
+        "meals": 0,
+        "eaters": 0,
+        "empty": 37781
+      },
+      "9": {
+        "unknown": 0,
+        "meals": 0,
+        "eaters": 0,
+        "empty": 34219,
+        "hungry": 1801
+      },
+      "4": {
+        "unknown": 208,
+        "meals": 0,
+        "eaters": 0,
+        "empty": 53822
+      },
+      "2": {
+        "unknown": 0,
+        "meals": 0,
+        "eaters": 0,
+        "empty": 39622
+      },
+      "10": {
+        "unknown": 0,
+        "meals": 0,
+        "eaters": 0,
+        "empty": 47187,
+        "hungry": 8644
+      },
+      "12": {
+        "unknown": 0,
+        "meals": 0,
+        "eaters": 0,
+        "empty": 43224
+      }
+    },
+    "crossCheck": [],
+    "meals": []
+  },
+  "after": {
+    "window": {
+      "start": 1113924,
+      "end": 1115725
+    },
+    "personTicks": {
+      "7": {
+        "unknown": 538,
+        "meals": 0,
+        "eaters": 0,
+        "empty": 55293
+      },
+      "six": {
+        "unknown": 1485,
+        "meals": 0,
+        "eaters": 0,
+        "empty": 290277
+      },
+      "all": {
+        "unknown": 3478,
+        "meals": 3,
+        "eaters": 3,
+        "empty": 558762,
+        "hungry": 30289,
+        "nourished": 1801
+      },
+      "5": {
+        "unknown": 0,
+        "meals": 0,
+        "eaters": 0,
+        "empty": 54030
+      },
+      "1": {
+        "unknown": 0,
+        "meals": 0,
+        "eaters": 0,
+        "empty": 59433,
+        "hungry": 7204
+      },
+      "others": {
+        "unknown": 1993,
+        "meals": 3,
+        "eaters": 3,
+        "empty": 268485,
+        "hungry": 30289,
+        "nourished": 1801
+      },
+      "11": {
+        "unknown": 87,
+        "meals": 1,
+        "eaters": 1,
+        "empty": 41423,
+        "hungry": 10719
+      },
+      "3": {
+        "unknown": 0,
+        "meals": 0,
+        "eaters": 0,
+        "empty": 52229
+      },
+      "6": {
+        "unknown": 470,
+        "meals": 0,
+        "eaters": 0,
+        "empty": 46356
+      },
+      "8": {
+        "unknown": 0,
+        "meals": 0,
+        "eaters": 0,
+        "empty": 37821
+      },
+      "9": {
+        "unknown": 0,
+        "meals": 0,
+        "eaters": 0,
+        "empty": 30617,
+        "hungry": 5403
+      },
+      "4": {
+        "unknown": 477,
+        "meals": 0,
+        "eaters": 0,
+        "empty": 53553
+      },
+      "2": {
+        "unknown": 395,
+        "meals": 0,
+        "eaters": 0,
+        "empty": 39227
+      },
+      "10": {
+        "unknown": 1511,
+        "meals": 2,
+        "eaters": 2,
+        "empty": 45556,
+        "nourished": 1801,
+        "hungry": 6963
+      },
+      "12": {
+        "unknown": 0,
+        "meals": 0,
+        "eaters": 0,
+        "empty": 43224
+      }
+    },
+    "crossCheck": [],
+    "meals": [
+      {
+        "actor": "resident:11-5",
+        "tick": 1114011,
+        "result": "meal-result:settlement:11/resident:11-5/27",
+        "facts": {
+          "dependsOnResult": "owner-result:RESOURCE_CUSTODY/settlement:11/SETTLEMENT_ACTIVITY/settlement:11/RESOURCE_CONSUME/579",
+          "lots": {
+            "lot:station-station-structure-11-workshop-bakery-east-20579": 1
+          },
+          "mealsAfter": 27,
+          "mealsBefore": 26,
+          "resultKey": "meal-result:settlement:11/resident:11-5/27",
+          "satietyAfter": 500,
+          "satietyBefore": 0
+        }
+      },
+      {
+        "actor": "resident:10-24",
+        "tick": 1114512,
+        "result": "meal-result:settlement:10/resident:10-24/17",
+        "facts": {
+          "dependsOnResult": "owner-result:RESOURCE_CUSTODY/settlement:10/SETTLEMENT_ACTIVITY/settlement:10/RESOURCE_CONSUME/526",
+          "lots": {
+            "lot:station-station-structure-10-workshop-bakery-40682": 2
+          },
+          "mealsAfter": 17,
+          "mealsBefore": 16,
+          "resultKey": "meal-result:settlement:10/resident:10-24/17",
+          "satietyAfter": 1000,
+          "satietyBefore": 0
+        }
+      },
+      {
+        "actor": "resident:10-6",
+        "tick": 1115378,
+        "result": "meal-result:settlement:10/resident:10-6/16",
+        "facts": {
+          "dependsOnResult": "owner-result:RESOURCE_CUSTODY/settlement:10/SETTLEMENT_ACTIVITY/settlement:10/RESOURCE_CONSUME/527",
+          "lots": {
+            "lot:station-station-structure-10-workshop-bakery-40682": 1
+          },
+          "mealsAfter": 16,
+          "mealsBefore": 15,
+          "resultKey": "meal-result:settlement:10/resident:10-6/16",
+          "satietyAfter": 500,
+          "satietyBefore": 0
+        }
+      }
+    ]
+  },
+  "matched": {
+    "window": {
+      "start": 1127834,
+      "end": 1129635
+    },
+    "personTicks": {
+      "7": {
+        "unknown": 0,
+        "meals": 0,
+        "eaters": 0,
+        "empty": 55831
+      },
+      "six": {
+        "unknown": 256,
+        "meals": 0,
+        "eaters": 0,
+        "empty": 291506
+      },
+      "all": {
+        "unknown": 375,
+        "meals": 0,
+        "eaters": 0,
+        "empty": 574728,
+        "hungry": 19227
+      },
+      "5": {
+        "unknown": 0,
+        "meals": 0,
+        "eaters": 0,
+        "empty": 54030
+      },
+      "1": {
+        "unknown": 0,
+        "meals": 0,
+        "eaters": 0,
+        "empty": 58216,
+        "hungry": 8421
+      },
+      "others": {
+        "unknown": 119,
+        "meals": 0,
+        "eaters": 0,
+        "empty": 283222,
+        "hungry": 19227
+      },
+      "11": {
+        "unknown": 0,
+        "meals": 0,
+        "eaters": 0,
+        "empty": 48627,
+        "hungry": 3602
+      },
+      "3": {
+        "unknown": 119,
+        "meals": 0,
+        "eaters": 0,
+        "empty": 52110
+      },
+      "6": {
+        "unknown": 0,
+        "meals": 0,
+        "eaters": 0,
+        "empty": 46826
+      },
+      "8": {
+        "unknown": 46,
+        "meals": 0,
+        "eaters": 0,
+        "empty": 37775
+      },
+      "9": {
+        "unknown": 0,
+        "meals": 0,
+        "eaters": 0,
+        "empty": 34219,
+        "hungry": 1801
+      },
+      "4": {
+        "unknown": 210,
+        "meals": 0,
+        "eaters": 0,
+        "empty": 53820
+      },
+      "2": {
+        "unknown": 0,
+        "meals": 0,
+        "eaters": 0,
+        "empty": 39622
+      },
+      "10": {
+        "unknown": 0,
+        "meals": 0,
+        "eaters": 0,
+        "empty": 50428,
+        "hungry": 5403
+      },
+      "12": {
+        "unknown": 0,
+        "meals": 0,
+        "eaters": 0,
+        "empty": 43224
+      }
+    },
+    "crossCheck": [],
+    "meals": []
+  }
+}

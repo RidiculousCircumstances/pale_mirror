@@ -1,0 +1,10 @@
+[food=148] VARIANT:0/ROOT:0/PROBE:21 toolReached=false steps=12000 {food=0}
+[food=446, tool=1] VARIANT:0/ROOT:0/PROBE:18 toolReached=true steps=12000 {food=0, tool=1}
+[food=148] VARIANT:0/ROOT:0/PROBE:21 toolReached=false steps=12000 {food=0}
+[food=298, tool=1] VARIANT:0/ROOT:0/PROBE:18 toolReached=true steps=12000 {food=0, tool=1}
+[food=148] VARIANT:0/ROOT:0/PROBE:21 toolReached=false steps=12000 {food=0}
+[food=297, tool=1] VARIANT:0/ROOT:0/PROBE:18 toolReached=true steps=12000 {food=0, tool=1}
+[food=148] VARIANT:0/ROOT:0/PROBE:21 toolReached=false steps=12000 {food=0}
+[food=298, tool=0] VARIANT:0/ROOT:0/PROBE:18 toolReached=false steps=12000 {food=0, tool=0}
+slices=24
+1 446 {food=0, tool=1} WORK_LIMIT 12000 {food=0, tool=1} WORK_LIMIT cap=1

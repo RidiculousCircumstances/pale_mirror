@@ -1,0 +1,536 @@
+{
+  "all": {
+    "n": 330,
+    "workers": 22,
+    "concurrent": 12.845,
+    "pct": {
+      "UNKNOWN": 0.052,
+      "NO_CURRENT_GRANT": 95.752,
+      "COURIER": 1.289,
+      "HANDOFF": 0.001,
+      "EXTRACTION": 1.089,
+      "FIELD_HARVEST": 1.053,
+      "FORESTRY": 0.303,
+      "GUARD": 0.303,
+      "PRODUCTION": 0.158
+    },
+    "outputs": {
+      "minecraft:coal": 1,
+      "minecraft:wheat": 12,
+      "minecraft:raw_iron": 1,
+      "minecraft:spruce_planks": 4
+    },
+    "results": {
+      "EXTRACTION": 14,
+      "STATION_RECIPE": 1
+    },
+    "satiety": [
+      0,
+      15,
+      315
+    ],
+    "meals": 4830,
+    "ticks": [
+      1103836,
+      1104165
+    ],
+    "queue": [
+      49,
+      5622.9,
+      36912.5
+    ],
+    "cpu": [
+      49,
+      865.2,
+      4405.0
+    ]
+  },
+  "six": {
+    "n": 162,
+    "workers": 0,
+    "concurrent": 0.0,
+    "pct": {
+      "UNKNOWN": 0.055,
+      "NO_CURRENT_GRANT": 99.328,
+      "GUARD": 0.617
+    },
+    "outputs": {},
+    "results": {},
+    "satiety": [
+      0,
+      0,
+      162
+    ],
+    "meals": 2159,
+    "ticks": [
+      1103836,
+      1104165
+    ],
+    "queue": [
+      31,
+      5321.3,
+      12491.3
+    ],
+    "cpu": [
+      31,
+      773.6,
+      1199.0
+    ]
+  },
+  "others": {
+    "n": 168,
+    "workers": 22,
+    "concurrent": 12.845,
+    "pct": {
+      "UNKNOWN": 0.049,
+      "NO_CURRENT_GRANT": 92.303,
+      "COURIER": 2.532,
+      "HANDOFF": 0.002,
+      "EXTRACTION": 2.139,
+      "FIELD_HARVEST": 2.069,
+      "FORESTRY": 0.595,
+      "PRODUCTION": 0.311
+    },
+    "outputs": {
+      "minecraft:coal": 1,
+      "minecraft:wheat": 12,
+      "minecraft:raw_iron": 1,
+      "minecraft:spruce_planks": 4
+    },
+    "results": {
+      "EXTRACTION": 14,
+      "STATION_RECIPE": 1
+    },
+    "satiety": [
+      0,
+      15,
+      153
+    ],
+    "meals": 2671,
+    "ticks": [
+      1103897,
+      1104141
+    ],
+    "queue": [
+      18,
+      7185.4,
+      36912.5
+    ],
+    "cpu": [
+      18,
+      1108.2,
+      4405.0
+    ]
+  },
+  "1": {
+    "n": 37,
+    "workers": 5,
+    "concurrent": 2.369,
+    "pct": {
+      "UNKNOWN": 0.047,
+      "NO_CURRENT_GRANT": 93.551,
+      "FIELD_HARVEST": 2.431,
+      "COURIER": 1.269,
+      "EXTRACTION": 2.701
+    },
+    "outputs": {
+      "minecraft:coal": 1,
+      "minecraft:wheat": 2
+    },
+    "results": {
+      "EXTRACTION": 3
+    },
+    "satiety": [
+      0,
+      4,
+      33
+    ],
+    "meals": 551,
+    "ticks": [
+      1103897,
+      1103933
+    ],
+    "queue": [
+      1,
+      3222.5,
+      3222.5
+    ],
+    "cpu": [
+      1,
+      256.9,
+      256.9
+    ]
+  },
+  "2": {
+    "n": 22,
+    "workers": 1,
+    "concurrent": 0.78,
+    "pct": {
+      "UNKNOWN": 0.045,
+      "NO_CURRENT_GRANT": 96.41,
+      "FIELD_HARVEST": 3.546
+    },
+    "outputs": {},
+    "results": {},
+    "satiety": [
+      0,
+      0,
+      22
+    ],
+    "meals": 8,
+    "ticks": [
+      1104089,
+      1104110
+    ],
+    "queue": [
+      7,
+      7200.5,
+      11354.9
+    ],
+    "cpu": [
+      7,
+      1141.7,
+      1698.2
+    ]
+  },
+  "3": {
+    "n": 29,
+    "workers": 3,
+    "concurrent": 2.089,
+    "pct": {
+      "UNKNOWN": 0.039,
+      "NO_CURRENT_GRANT": 92.757,
+      "COURIER": 1.002,
+      "HANDOFF": 0.002,
+      "EXTRACTION": 6.2
+    },
+    "outputs": {
+      "minecraft:raw_iron": 1
+    },
+    "results": {
+      "EXTRACTION": 1
+    },
+    "satiety": [
+      0,
+      0,
+      29
+    ],
+    "meals": 520,
+    "ticks": [
+      1103963,
+      1103991
+    ],
+    "queue": [
+      3,
+      10591.6,
+      17143.3
+    ],
+    "cpu": [
+      3,
+      1537.2,
+      1963.6
+    ]
+  },
+  "4": {
+    "n": 30,
+    "workers": 0,
+    "concurrent": 0.0,
+    "pct": {
+      "UNKNOWN": 0.056,
+      "NO_CURRENT_GRANT": 99.944
+    },
+    "outputs": {},
+    "results": {},
+    "satiety": [
+      0,
+      0,
+      30
+    ],
+    "meals": 262,
+    "ticks": [
+      1104059,
+      1104088
+    ],
+    "queue": [
+      4,
+      5606.1,
+      6646.9
+    ],
+    "cpu": [
+      4,
+      888.7,
+      1009.9
+    ]
+  },
+  "5": {
+    "n": 30,
+    "workers": 0,
+    "concurrent": 0.0,
+    "pct": {
+      "UNKNOWN": 0.056,
+      "NO_CURRENT_GRANT": 99.944
+    },
+    "outputs": {},
+    "results": {},
+    "satiety": [
+      0,
+      0,
+      30
+    ],
+    "meals": 339,
+    "ticks": [
+      1103867,
+      1103896
+    ],
+    "queue": [
+      4,
+      7018.5,
+      8291.2
+    ],
+    "cpu": [
+      4,
+      1033.6,
+      1199.0
+    ]
+  },
+  "6": {
+    "n": 26,
+    "workers": 0,
+    "concurrent": 0.0,
+    "pct": {
+      "UNKNOWN": 0.056,
+      "NO_CURRENT_GRANT": 99.944
+    },
+    "outputs": {},
+    "results": {},
+    "satiety": [
+      0,
+      0,
+      26
+    ],
+    "meals": 442,
+    "ticks": [
+      1103992,
+      1104017
+    ],
+    "queue": [
+      6,
+      4550.8,
+      9481.1
+    ],
+    "cpu": [
+      6,
+      718.7,
+      807.2
+    ]
+  },
+  "7": {
+    "n": 31,
+    "workers": 0,
+    "concurrent": 0.0,
+    "pct": {
+      "UNKNOWN": 0.056,
+      "NO_CURRENT_GRANT": 99.944
+    },
+    "outputs": {},
+    "results": {},
+    "satiety": [
+      0,
+      0,
+      31
+    ],
+    "meals": 367,
+    "ticks": [
+      1103836,
+      1103866
+    ],
+    "queue": [
+      7,
+      5622.9,
+      12491.3
+    ],
+    "cpu": [
+      7,
+      963.7,
+      1184.1
+    ]
+  },
+  "8": {
+    "n": 21,
+    "workers": 0,
+    "concurrent": 0.0,
+    "pct": {
+      "UNKNOWN": 0.056,
+      "NO_CURRENT_GRANT": 95.185,
+      "GUARD": 4.759
+    },
+    "outputs": {},
+    "results": {},
+    "satiety": [
+      0,
+      0,
+      21
+    ],
+    "meals": 331,
+    "ticks": [
+      1104018,
+      1104038
+    ],
+    "queue": [
+      5,
+      4900.8,
+      6844.9
+    ],
+    "cpu": [
+      5,
+      637.2,
+      1032.0
+    ]
+  },
+  "9": {
+    "n": 20,
+    "workers": 4,
+    "concurrent": 1.764,
+    "pct": {
+      "UNKNOWN": 0.056,
+      "NO_CURRENT_GRANT": 91.114,
+      "COURIER": 6.209,
+      "HANDOFF": 0.008,
+      "PRODUCTION": 2.613
+    },
+    "outputs": {
+      "minecraft:spruce_planks": 4
+    },
+    "results": {
+      "STATION_RECIPE": 1
+    },
+    "satiety": [
+      0,
+      1,
+      19
+    ],
+    "meals": 497,
+    "ticks": [
+      1104039,
+      1104058
+    ],
+    "queue": [
+      1,
+      36912.5,
+      36912.5
+    ],
+    "cpu": [
+      1,
+      4405.0,
+      4405.0
+    ]
+  },
+  "10": {
+    "n": 31,
+    "workers": 4,
+    "concurrent": 2.784,
+    "pct": {
+      "UNKNOWN": 0.055,
+      "NO_CURRENT_GRANT": 90.965,
+      "COURIER": 3.512,
+      "EXTRACTION": 2.568,
+      "FIELD_HARVEST": 2.9
+    },
+    "outputs": {
+      "minecraft:wheat": 6
+    },
+    "results": {
+      "EXTRACTION": 6
+    },
+    "satiety": [
+      0,
+      5,
+      26
+    ],
+    "meals": 522,
+    "ticks": [
+      1104111,
+      1104141
+    ],
+    "queue": [
+      3,
+      2701.9,
+      10311.6
+    ],
+    "cpu": [
+      3,
+      445.4,
+      1535.6
+    ]
+  },
+  "11": {
+    "n": 29,
+    "workers": 5,
+    "concurrent": 3.06,
+    "pct": {
+      "UNKNOWN": 0.053,
+      "NO_CURRENT_GRANT": 89.391,
+      "FIELD_HARVEST": 3.094,
+      "COURIER": 4.011,
+      "HANDOFF": 0.004,
+      "FORESTRY": 3.446
+    },
+    "outputs": {
+      "minecraft:wheat": 4
+    },
+    "results": {
+      "EXTRACTION": 4
+    },
+    "satiety": [
+      0,
+      5,
+      24
+    ],
+    "meals": 573,
+    "ticks": [
+      1103934,
+      1103962
+    ],
+    "queue": [
+      3,
+      7170.3,
+      8472.3
+    ],
+    "cpu": [
+      3,
+      1074.7,
+      1167.7
+    ]
+  },
+  "12": {
+    "n": 24,
+    "workers": 0,
+    "concurrent": 0.0,
+    "pct": {
+      "UNKNOWN": 0.051,
+      "NO_CURRENT_GRANT": 99.949
+    },
+    "outputs": {},
+    "results": {},
+    "satiety": [
+      0,
+      0,
+      24
+    ],
+    "meals": 418,
+    "ticks": [
+      1104142,
+      1104165
+    ],
+    "queue": [
+      5,
+      5321.3,
+      6545.2
+    ],
+    "cpu": [
+      5,
+      773.6,
+      973.2
+    ]
+  }
+}

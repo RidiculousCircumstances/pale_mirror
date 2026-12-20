@@ -106,3 +106,27 @@ share the buckets; adding supply replaces its item bucket. Locality, fuel classi
 release dates, exact carry and remaining quantities still govern each draw. Inventory
 construction and speculative copy traffic are charged too (bulk-copy work in blocks of
 64 entries); reduced foreign-item scanning is not obtained by suppressing those costs.
+
+## Coverage and recovery
+
+After accepted quantities and process minima are scheduled, the first viable variant
+may spend at most half its remaining work probing one unit of each positive optional
+root. The other half and unused shares remain available for ordinary quantity probes.
+Single roots and required groups use their original path. A private joint draft uses
+one dated material and worker schedule. Exhausting a local share discards only that
+attempt. Global work, cancellation and event limits still apply. Deepening starts
+from the checked obligations. Repairs stay available for that search.
+
+The portfolio compares a complete draft with the deepened witness using the same
+service and cost order. A winning draft waits for terminal comparison. Checked
+urgent work can be handed off earlier. A retry may pool the sweep for a previously
+unvisited or interrupted root with matching item, allowed processes, priority and
+relative deadline. Its turn rotates even if that share is insufficient. Progress
+means a chance to check a route. It cannot guarantee selection or execution.
+
+The settlement owns the ordinary domestic and outlook review dates. Empty unchanged
+decisions and terminal incomplete attempts are reconsidered by the existing owner
+audit after one, two, then at most four strategic intervals. Relevant fact changes
+can wake domestic work sooner. Current deliveries, source withdrawal, published
+allocation agreement and generation checks retain their own gates. Retry state is
+disposable. Charges and admitted work are reconstructed from their canonical owners.

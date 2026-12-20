@@ -1,0 +1,590 @@
+{
+  "all": {
+    "n": 330,
+    "workers": 61,
+    "concurrent": 38.987,
+    "pct": {
+      "UNKNOWN": 0.108,
+      "NO_CURRENT_GRANT": 87.764,
+      "FORESTRY": 1.854,
+      "FIELD_HARVEST": 1.115,
+      "EXTRACTION": 4.283,
+      "COURIER": 3.973,
+      "HANDOFF": 0.011,
+      "PRODUCTION": 0.589,
+      "GUARD": 0.303
+    },
+    "outputs": {
+      "minecraft:wheat": 14,
+      "minecraft:coal": 2,
+      "minecraft:dirt": 5,
+      "minecraft:cobblestone": 4,
+      "minecraft:oak_log": 3,
+      "minecraft:spruce_log": 1,
+      "minecraft:birch_log": 2,
+      "minecraft:raw_iron": 2,
+      "minecraft:stick": 4,
+      "minecraft:acacia_log": 2
+    },
+    "results": {
+      "EXTRACTION": 35,
+      "STATION_RECIPE": 1
+    },
+    "satiety": [
+      0,
+      11,
+      319
+    ],
+    "meals": 4856,
+    "ticks": [
+      1127838,
+      1128167
+    ],
+    "queue": [
+      33,
+      12877.3,
+      45746.1
+    ],
+    "cpu": [
+      33,
+      1237.6,
+      4734.8
+    ]
+  },
+  "six": {
+    "n": 162,
+    "workers": 30,
+    "concurrent": 19.838,
+    "pct": {
+      "UNKNOWN": 0.11,
+      "EXTRACTION": 5.658,
+      "NO_CURRENT_GRANT": 87.013,
+      "COURIER": 4.311,
+      "HANDOFF": 0.014,
+      "PRODUCTION": 0.426,
+      "FORESTRY": 1.85,
+      "GUARD": 0.617
+    },
+    "outputs": {
+      "minecraft:cobblestone": 4,
+      "minecraft:oak_log": 3,
+      "minecraft:coal": 1,
+      "minecraft:birch_log": 2,
+      "minecraft:dirt": 1,
+      "minecraft:raw_iron": 1,
+      "minecraft:stick": 4
+    },
+    "results": {
+      "EXTRACTION": 12,
+      "STATION_RECIPE": 1
+    },
+    "satiety": [
+      0,
+      0,
+      162
+    ],
+    "meals": 2159,
+    "ticks": [
+      1127838,
+      1128167
+    ],
+    "queue": [
+      20,
+      21096.6,
+      45746.1
+    ],
+    "cpu": [
+      20,
+      1579.1,
+      4734.8
+    ]
+  },
+  "others": {
+    "n": 168,
+    "workers": 31,
+    "concurrent": 19.149,
+    "pct": {
+      "UNKNOWN": 0.106,
+      "NO_CURRENT_GRANT": 88.487,
+      "FORESTRY": 1.859,
+      "FIELD_HARVEST": 2.189,
+      "EXTRACTION": 2.957,
+      "COURIER": 3.647,
+      "HANDOFF": 0.009,
+      "PRODUCTION": 0.746
+    },
+    "outputs": {
+      "minecraft:wheat": 14,
+      "minecraft:coal": 1,
+      "minecraft:dirt": 4,
+      "minecraft:spruce_log": 1,
+      "minecraft:acacia_log": 2,
+      "minecraft:raw_iron": 1
+    },
+    "results": {
+      "EXTRACTION": 23
+    },
+    "satiety": [
+      0,
+      11,
+      157
+    ],
+    "meals": 2697,
+    "ticks": [
+      1127899,
+      1128143
+    ],
+    "queue": [
+      13,
+      5946.0,
+      36222.0
+    ],
+    "cpu": [
+      13,
+      689.4,
+      3385.0
+    ]
+  },
+  "1": {
+    "n": 37,
+    "workers": 5,
+    "concurrent": 2.696,
+    "pct": {
+      "UNKNOWN": 0.108,
+      "NO_CURRENT_GRANT": 92.605,
+      "COURIER": 3.322,
+      "HANDOFF": 0.001,
+      "FIELD_HARVEST": 2.7,
+      "EXTRACTION": 1.263
+    },
+    "outputs": {
+      "minecraft:wheat": 5
+    },
+    "results": {
+      "EXTRACTION": 5
+    },
+    "satiety": [
+      0,
+      5,
+      32
+    ],
+    "meals": 559,
+    "ticks": [
+      1127899,
+      1127935
+    ],
+    "queue": [],
+    "cpu": []
+  },
+  "2": {
+    "n": 22,
+    "workers": 3,
+    "concurrent": 1.42,
+    "pct": {
+      "UNKNOWN": 0.11,
+      "NO_CURRENT_GRANT": 93.429,
+      "FIELD_HARVEST": 3.551,
+      "COURIER": 2.905,
+      "HANDOFF": 0.004
+    },
+    "outputs": {},
+    "results": {},
+    "satiety": [
+      0,
+      0,
+      22
+    ],
+    "meals": 8,
+    "ticks": [
+      1128091,
+      1128112
+    ],
+    "queue": [
+      8,
+      5547.7,
+      18792.1
+    ],
+    "cpu": [
+      8,
+      756.7,
+      2452.8
+    ]
+  },
+  "3": {
+    "n": 29,
+    "workers": 3,
+    "concurrent": 1.859,
+    "pct": {
+      "UNKNOWN": 0.111,
+      "NO_CURRENT_GRANT": 93.475,
+      "EXTRACTION": 2.724,
+      "COURIER": 0.243,
+      "HANDOFF": 0.002,
+      "FORESTRY": 3.444
+    },
+    "outputs": {
+      "minecraft:spruce_log": 1,
+      "minecraft:dirt": 1
+    },
+    "results": {
+      "EXTRACTION": 2
+    },
+    "satiety": [
+      0,
+      0,
+      29
+    ],
+    "meals": 520,
+    "ticks": [
+      1127965,
+      1127993
+    ],
+    "queue": [],
+    "cpu": []
+  },
+  "4": {
+    "n": 30,
+    "workers": 5,
+    "concurrent": 3.97,
+    "pct": {
+      "UNKNOWN": 0.111,
+      "NO_CURRENT_GRANT": 86.649,
+      "EXTRACTION": 6.659,
+      "COURIER": 6.574,
+      "HANDOFF": 0.007
+    },
+    "outputs": {
+      "minecraft:coal": 1
+    },
+    "results": {
+      "EXTRACTION": 1
+    },
+    "satiety": [
+      0,
+      0,
+      30
+    ],
+    "meals": 262,
+    "ticks": [
+      1128061,
+      1128090
+    ],
+    "queue": [
+      3,
+      21617.9,
+      26867.4
+    ],
+    "cpu": [
+      3,
+      1600.2,
+      2373.2
+    ]
+  },
+  "5": {
+    "n": 30,
+    "workers": 5,
+    "concurrent": 3.836,
+    "pct": {
+      "UNKNOWN": 0.111,
+      "FORESTRY": 3.33,
+      "NO_CURRENT_GRANT": 87.098,
+      "EXTRACTION": 5.348,
+      "COURIER": 4.108,
+      "HANDOFF": 0.005
+    },
+    "outputs": {
+      "minecraft:cobblestone": 1,
+      "minecraft:oak_log": 2,
+      "minecraft:birch_log": 2
+    },
+    "results": {
+      "EXTRACTION": 5
+    },
+    "satiety": [
+      0,
+      0,
+      30
+    ],
+    "meals": 339,
+    "ticks": [
+      1127869,
+      1127898
+    ],
+    "queue": [
+      4,
+      11271.6,
+      44144.7
+    ],
+    "cpu": [
+      4,
+      1198.8,
+      4734.8
+    ]
+  },
+  "6": {
+    "n": 26,
+    "workers": 5,
+    "concurrent": 2.36,
+    "pct": {
+      "UNKNOWN": 0.111,
+      "EXTRACTION": 6.405,
+      "HANDOFF": 0.037,
+      "NO_CURRENT_GRANT": 90.776,
+      "COURIER": 1.805,
+      "PRODUCTION": 0.867
+    },
+    "outputs": {
+      "minecraft:dirt": 1
+    },
+    "results": {
+      "EXTRACTION": 1
+    },
+    "satiety": [
+      0,
+      0,
+      26
+    ],
+    "meals": 442,
+    "ticks": [
+      1127994,
+      1128019
+    ],
+    "queue": [
+      5,
+      12877.3,
+      22415.7
+    ],
+    "cpu": [
+      5,
+      1146.9,
+      3245.9
+    ]
+  },
+  "7": {
+    "n": 31,
+    "workers": 3,
+    "concurrent": 2.744,
+    "pct": {
+      "UNKNOWN": 0.111,
+      "NO_CURRENT_GRANT": 91.037,
+      "EXTRACTION": 5.63,
+      "FORESTRY": 3.222
+    },
+    "outputs": {
+      "minecraft:cobblestone": 1,
+      "minecraft:raw_iron": 1
+    },
+    "results": {
+      "EXTRACTION": 2
+    },
+    "satiety": [
+      0,
+      0,
+      31
+    ],
+    "meals": 367,
+    "ticks": [
+      1127838,
+      1127868
+    ],
+    "queue": [
+      1,
+      45746.1,
+      45746.1
+    ],
+    "cpu": [
+      1,
+      4651.7,
+      4651.7
+    ]
+  },
+  "8": {
+    "n": 21,
+    "workers": 8,
+    "concurrent": 4.709,
+    "pct": {
+      "UNKNOWN": 0.111,
+      "EXTRACTION": 5.499,
+      "NO_CURRENT_GRANT": 72.692,
+      "GUARD": 4.757,
+      "COURIER": 15.489,
+      "HANDOFF": 0.015,
+      "PRODUCTION": 1.438
+    },
+    "outputs": {
+      "minecraft:cobblestone": 1,
+      "minecraft:stick": 4
+    },
+    "results": {
+      "EXTRACTION": 1,
+      "STATION_RECIPE": 1
+    },
+    "satiety": [
+      0,
+      0,
+      21
+    ],
+    "meals": 331,
+    "ticks": [
+      1128020,
+      1128040
+    ],
+    "queue": [
+      4,
+      22470.7,
+      27174.2
+    ],
+    "cpu": [
+      4,
+      1840.0,
+      2493.5
+    ]
+  },
+  "9": {
+    "n": 20,
+    "workers": 8,
+    "concurrent": 5.697,
+    "pct": {
+      "UNKNOWN": 0.111,
+      "NO_CURRENT_GRANT": 71.356,
+      "EXTRACTION": 8.561,
+      "FORESTRY": 4.994,
+      "PRODUCTION": 6.267,
+      "HANDOFF": 0.05,
+      "COURIER": 8.66
+    },
+    "outputs": {
+      "minecraft:acacia_log": 2,
+      "minecraft:dirt": 2,
+      "minecraft:raw_iron": 1
+    },
+    "results": {
+      "EXTRACTION": 5
+    },
+    "satiety": [
+      0,
+      1,
+      19
+    ],
+    "meals": 500,
+    "ticks": [
+      1128041,
+      1128060
+    ],
+    "queue": [
+      5,
+      5946.0,
+      36222.0
+    ],
+    "cpu": [
+      5,
+      657.2,
+      3385.0
+    ]
+  },
+  "10": {
+    "n": 31,
+    "workers": 3,
+    "concurrent": 2.263,
+    "pct": {
+      "UNKNOWN": 0.096,
+      "NO_CURRENT_GRANT": 92.603,
+      "FORESTRY": 1.178,
+      "FIELD_HARVEST": 2.899,
+      "EXTRACTION": 3.223
+    },
+    "outputs": {
+      "minecraft:wheat": 5,
+      "minecraft:coal": 1
+    },
+    "results": {
+      "EXTRACTION": 6
+    },
+    "satiety": [
+      0,
+      3,
+      28
+    ],
+    "meals": 528,
+    "ticks": [
+      1128113,
+      1128143
+    ],
+    "queue": [],
+    "cpu": []
+  },
+  "11": {
+    "n": 29,
+    "workers": 9,
+    "concurrent": 5.214,
+    "pct": {
+      "UNKNOWN": 0.102,
+      "EXTRACTION": 3.445,
+      "NO_CURRENT_GRANT": 81.909,
+      "COURIER": 8.47,
+      "HANDOFF": 0.009,
+      "FIELD_HARVEST": 3.445,
+      "FORESTRY": 2.621
+    },
+    "outputs": {
+      "minecraft:wheat": 4,
+      "minecraft:dirt": 1
+    },
+    "results": {
+      "EXTRACTION": 5
+    },
+    "satiety": [
+      0,
+      2,
+      27
+    ],
+    "meals": 582,
+    "ticks": [
+      1127936,
+      1127964
+    ],
+    "queue": [],
+    "cpu": []
+  },
+  "12": {
+    "n": 24,
+    "workers": 4,
+    "concurrent": 2.219,
+    "pct": {
+      "UNKNOWN": 0.106,
+      "EXTRACTION": 4.162,
+      "NO_CURRENT_GRANT": 90.622,
+      "COURIER": 0.241,
+      "HANDOFF": 0.026,
+      "PRODUCTION": 0.68,
+      "FORESTRY": 4.162
+    },
+    "outputs": {
+      "minecraft:cobblestone": 1,
+      "minecraft:oak_log": 1
+    },
+    "results": {
+      "EXTRACTION": 2
+    },
+    "satiety": [
+      0,
+      0,
+      24
+    ],
+    "meals": 418,
+    "ticks": [
+      1128144,
+      1128167
+    ],
+    "queue": [
+      3,
+      24598.7,
+      27244.9
+    ],
+    "cpu": [
+      3,
+      2240.8,
+      2803.0
+    ]
+  }
+}
