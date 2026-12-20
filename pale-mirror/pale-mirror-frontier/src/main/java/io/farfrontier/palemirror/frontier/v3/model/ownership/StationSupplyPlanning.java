@@ -205,7 +205,7 @@ public final class StationSupplyPlanning {
         if (order.maintenance().isPresent()) {
             var target = order.maintenance().orElseThrow();
             if (equipment.stream().noneMatch(value -> value.owner().subject().equals(target.id()) && !value.nativePending() && value.reservation().isEmpty()
-                    && value.currentItem().filter(item -> item.custody().equals(new InventoryCustody.ContainerSlot(station.station().containerId(), station.station().maintenanceSlot().orElseThrow()))).isPresent())) return false;
+                    && value.currentItem().filter(order::matchesMaintenance).filter(item -> item.custody().equals(new InventoryCustody.ContainerSlot(station.station().containerId(), station.station().maintenanceSlot().orElseThrow()))).isPresent())) return false;
         }
         return true;
     }
@@ -271,12 +271,20 @@ public final class StationSupplyPlanning {
     /** Book the job while the exact tool is still in use. Release it at the
      * next safe boundary only when the workshop has the stationary supplies. */
     public static boolean maintenanceBacked(ResourceStockState stock, SubjectId item) {
+        return maintenanceBacked(stock, item, Optional.empty());
+    }
+    static boolean maintenanceBacked(ResourceStockState stock, ExactEquipmentState owner) {
+        if (owner.nativePending() || owner.retired() || owner.maintenance().isPresent()) return false;
+        return maintenanceBacked(stock, owner.owner().subject(), owner.currentItem());
+    }
+    private static boolean maintenanceBacked(ResourceStockState stock, SubjectId item, Optional<ExactItemStack> actual) {
         var allocation = stock.allocations();
         var step = allocation.plan().stream().flatMap(plan -> plan.steps().stream())
                 .filter(value -> value.id().equals(item) && value.preparation().filter(order ->
                         order.maintenance().isPresent() && allocation.acceptsPreparation(order)).isPresent()).findFirst().orElse(null);
         if (step == null) return false;
         var order = step.preparation().orElseThrow();
+        if (actual.isPresent() && !order.matchesMaintenance(actual.get())) return false;
         if (order.materials().entrySet().stream().anyMatch(input ->
                 SettlementProductionPlanning.present(stock, step.input(), input.getKey()) < input.getValue())) return false;
         if (step.fuelPort().isEmpty()) return true;

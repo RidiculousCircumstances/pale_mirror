@@ -1118,7 +1118,7 @@ public final class OwnedProductionDemand {
         }
         return List.copyOf(result);
     }
-    private RepairService repairService(Request request, Map<String, Integer> materials) {
+    private RepairService repairService(Request request, Map<String, Integer> materials, long deadline) {
         var target = request.maintenance().orElseThrow(); var recipe = request.recipe();
         String key = repairServiceProduct(request, false);
         var template = process(recipe, materials);
@@ -1132,7 +1132,7 @@ public final class OwnedProductionDemand {
                     template.firstOutputDelayTicks(), template.operationTicks(), template.labourTicksPerOperation()));
             workplaces.put(id, localStock(station));
         }
-        return new RepairService(request, new FiniteProductionService(key, alternatives, workplaces, input.window().ticks()));
+        return new RepairService(request, new FiniteProductionService(key, alternatives, workplaces, deadline));
     }
     /** Both new work and retained completions consume the same one-item repair service. */
     private static SupplyPlanner.Process repairProcess(Request request, boolean completion, SubjectId station,
@@ -1434,6 +1434,7 @@ public final class OwnedProductionDemand {
         restores.replaceAll((item, consumers) -> Set.copyOf(consumers));
         var targets = new TreeMap<>(input.consumableTargets()); var blocked = new TreeMap<String, String>();
         var equipmentBounds = new TreeMap<String, Long>();
+        var equipmentDates = new TreeMap<String, Long>();
         var repairByKey = new TreeMap<String, RepairService>();
         for (var continuation : retainedRepairs) repairByKey.put(continuation.service().key(), continuation);
         var equipmentServices = new ArrayList<ProductionServiceDemand>();
@@ -1450,6 +1451,8 @@ public final class OwnedProductionDemand {
                 if (!local && deficit.demand().acquisition() == EquipmentDemand.Acquisition.PRODUCE_LOCAL) continue;
                 long quantity = Math.min(input.rules().goodsTrade().supplyPlanning().maximumOrderItems(),
                         Math.max(deficit.missingUnits(), Math.ceilDiv(deficit.missingWear(), usable)));
+                equipmentDates.merge(tool.itemKind(), EquipmentWearValuation.serviceDeadline(deficit, input.rules(),
+                        input.sources(), tool.itemKind(), input.window().ticks()), Math::min);
                 serviceOptions.add(tool.itemKind(), quantity, usable, 1, EquipmentWearValuation.workPerWear(deficit.demand(), tool, labourValue));
             }
             for (var recipe : repairRecipes) {
@@ -1468,7 +1471,8 @@ public final class OwnedProductionDemand {
                     boolean readyNow = input.stations().stream().anyMatch(station -> ready(input.rules(), input.stock(), input.stores(), station, recipe, 1000, input.tick()));
                     var materials = recipe.allocate(available, 1).map(ProductionMaterialAllocation::quantities)
                             .orElseGet(() -> ProductionRecipeInputs.select(recipe, references::get));
-                    var candidate = repairService(new Request(recipe, 1, readyNow, Optional.of(item)), materials);
+                    var candidate = repairService(new Request(recipe, 1, readyNow, Optional.of(item)), materials,
+                            EquipmentWearValuation.serviceDeadline(deficit, input.rules(), input.sources(), tool.itemKind(), input.window().ticks()));
                     var service = repairByKey.computeIfAbsent(candidate.service().key(), ignored -> candidate);
                     serviceOptions.add(service.service().key(), 1, after - before, before == 0 ? 1 : 0,
                             EquipmentWearValuation.workPerWear(deficit.demand(), tool, labourValue));
@@ -1549,7 +1553,7 @@ public final class OwnedProductionDemand {
             productionRoots.add(new ProductionChainAllocation.Request(root.getKey(), wanted, input.window().ticks(), scoped.ids(alternatives), priority));
         }
         equipmentBounds.forEach((item, quantity) -> productionRoots.add(new ProductionChainAllocation.Request(item, quantity,
-                input.window().ticks(), scoped.ids(processes.stream().filter(process -> process.product().equals(item))
+                equipmentDates.getOrDefault(item, input.window().ticks()), scoped.ids(processes.stream().filter(process -> process.product().equals(item))
                         .map(SupplyPlanner.Process::id).collect(java.util.stream.Collectors.toSet())), 1)));
         // Equal economic repair service should leave the less worn spare available.
         repairServices.stream().sorted(Comparator.comparingInt((RepairService service) -> service.request().maintenance().orElseThrow().condition().remaining())

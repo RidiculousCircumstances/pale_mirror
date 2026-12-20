@@ -118,7 +118,8 @@ public record CultivationWorkload(Staffing staffing, List<ResidentProfile> poten
         if (!candidates.isEmpty()) for (var tool : cells.keySet().stream().sorted(Comparator.comparing(ToolRequirement::canonicalText)).toList())
             equipment.add(new EquipmentDemand("field:" + tool.canonicalText(), requirements.get(tool), Math.min(candidates.size(), cells.get(tool)),
                     Optional.of(new EquipmentDemand.Wear(wear.get(tool), Math.max(1, Math.ceilDiv(effort.get(tool), tool.wear())))),
-                    EquipmentDemand.Acquisition.PRODUCE_LOCAL, consumers.getOrDefault(tool, Set.of()), Optional.empty()));
+                    EquipmentDemand.Acquisition.PRODUCE_LOCAL, consumers.getOrDefault(tool, Set.of()),
+                    Optional.of(io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.FIELD_HARVEST)));
         return new CultivationWorkload(new Staffing(readyWork, readyCells, target), candidates, equipment);
     }
 }

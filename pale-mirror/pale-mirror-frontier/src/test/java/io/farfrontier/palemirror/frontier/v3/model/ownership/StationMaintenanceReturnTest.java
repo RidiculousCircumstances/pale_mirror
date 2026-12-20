@@ -86,6 +86,20 @@ class StationMaintenanceReturnTest {
         var released = borrowed.apply(new ExactEquipmentChange.Release(tool.owner(), new OwnerOperationId(LOGISTICS, OwnerOperationId.Kind.EQUIPMENT_RELEASE, 2), claim.operation()));
         assertEquals(1, returns(station, released).size());
     }
+    @Test void staleWearAfterBookingReleasesTheUnstartedTargetAcrossRestart() {
+        var station = station();
+        var tool = tool(station, maintenance(station), "minecraft:stone_hoe");
+        var recipe = RULES.production().recipes().stream().filter(r -> r.outcome() instanceof ProductionRecipeOutcome.Repair
+                && r.product().itemKind().equals(tool.item().itemKind())).findFirst().orElseThrow();
+        var before = tool.item().withCondition(tool.item().condition().restore(1));
+        var order = new StationSupplyOrder(station.owner(), 1, recipe.id(), 1, ProductionRecipeInputs.select(recipe, k -> 0L),
+                Optional.of(before), tool.item().id());
+        assertTrue(order.matchesMaintenance(before.withCustody(new InventoryCustody.Actor(ACTOR))));
+        assertFalse(order.matchesMaintenance(tool.item()));
+        var prepared = station.prepared(order).apply(station);
+        assertEquals(1, returns(ProductionStationOwnerCodec.snapshot(ProductionStationOwnerCodec.snapshot(prepared)), tool).size());
+    }
+
     @Test void maintenanceWearCannotBackOrdinaryWorkButAConfirmedOutputCan() {
         var station = station();
         for (String kind : List.of("minecraft:stone_hoe", "minecraft:stone_pickaxe", "minecraft:iron_axe")) {

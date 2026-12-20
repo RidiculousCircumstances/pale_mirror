@@ -90,13 +90,16 @@ public final class StationDeliveryNeeds {
         if (state.station().maintenanceSlot().isEmpty() || state.pending().isPresent()) return;
         var slot = new InventoryCustody.ContainerSlot(state.station().containerId(), state.station().maintenanceSlot().orElseThrow());
         var accepted = stock.allocations().plan().flatMap(plan -> plan.step(state.owner()))
-                .flatMap(SettlementProductionPlan.Step::preparation).flatMap(StationSupplyOrder::maintenance);
+                .flatMap(SettlementProductionPlan.Step::preparation);
         for (var target : equipment) {
             var item = target.currentItem().orElse(null);
             if (item == null || !item.economicOwnerId().equals(state.home()) || !item.custody().equals(slot)
                     || target.nativePending() || target.reservation().isPresent()) continue;
-            if (state.supply().flatMap(StationSupplyOrder::maintenance).filter(value -> value.id().equals(item.id())).isPresent()
-                    || accepted.filter(value -> value.id().equals(item.id())).isPresent()
+            boolean preparing = accepted.filter(order -> order.matchesMaintenance(item)).isPresent()
+                    || state.supply().filter(order -> order.matchesMaintenance(item)).isPresent();
+            // If backing disappeared after the physical handoff, only an active
+            // operation or in-flight reservation can keep the item locked.
+            if (preparing && (stock.allocations().plan().isEmpty() || StationSupplyPlanning.maintenanceBacked(stock, target))
                     || state.machine().operation().flatMap(operation -> operation.inputCustody().maintenanceTarget())
                         .filter(value -> value.id().equals(item.id())).isPresent()) continue;
             result.add(new CargoDeliveryNeed(state.owner(), id(state, 0, "return-maintenance-" + item.id().value()),
@@ -260,7 +263,8 @@ public final class StationDeliveryNeeds {
         }
         if (order != null && StationSupplyPlanning.readyForMaintenanceDelivery(rules, state, stock, order, speed)) {
             order.maintenance().ifPresent(target -> equipment.stream().filter(value -> value.owner().subject().equals(target.id()) && !value.nativePending() && value.reservation().isEmpty())
-                    .flatMap(value -> value.currentItem().stream()).filter(item -> item.custody() instanceof InventoryCustody.ContainerSlot slot
+                    .flatMap(value -> value.currentItem().stream()).filter(order::matchesMaintenance)
+                    .filter(item -> item.custody() instanceof InventoryCustody.ContainerSlot slot
                             && !(slot.containerId().equals(state.station().containerId()) && slot.slot() == state.station().maintenanceSlot().orElse(-1)))
                     .forEach(item -> {
                         var slot = (InventoryCustody.ContainerSlot) item.custody();

@@ -103,6 +103,7 @@ public final class CultivationWorkReview {
         else if (tool.retired()) reason = "TOOL_RETIRED";
         else if (tool.nativePending()) reason = "TOOL_NATIVE_PENDING";
         else if (tool.reservation().isPresent()) reason = "TOOL_RESERVED";
+        else if (StationSupplyPlanning.maintenanceBacked(input.stock(), tool)) reason = "TOOL_MAINTENANCE_READY";
         else if (state.jobs().values().stream().anyMatch(job -> job.retainsToolClaim() && job.toolClaim().target().equals(tool.owner()))) reason = "TOOL_RETAINED_BY_ANOTHER_JOB";
         else if (!state.fields().declarations().containsKey(offered.site())) reason = "FIELD_REMOVED";
         else if (!FieldWorkDemand.available(state.fields().cycle(offered.site()), input.harvestDemand())) reason = "NO_AVAILABLE_FIELD_WORK";
@@ -477,6 +478,9 @@ public final class CultivationWorkReview {
         if (partial.isPresent() && economy.permissions().permits(ResidentWorkKind.AGRICULTURE, job.actor())
                 && !tool.retired() && FieldEquipment.requirements(kind).serviceable(rules.tools(), tool.item()))
             return ordinaryWork ? FieldBoundary.RESUME_CELL : held > 0 ? FieldBoundary.DELIVER : FieldBoundary.WAIT_NEXT_SHIFT;
+        // Retain an earned cell and deposit real cargo before releasing the exact claim.
+        if (StationSupplyPlanning.maintenanceBacked(stock, tool))
+            return held > 0 ? FieldBoundary.DELIVER : FieldBoundary.RETURN_TOOL;
         if (ordinaryWork && economy.permissions().permits(ResidentWorkKind.AGRICULTURE, job.actor())
                 && !tool.retired() && FieldEquipment.requirements(kind).serviceable(rules.tools(), tool.item())
                 && FieldWorkDemand.available(state.fields().cycle(job.site()), harvestDemand

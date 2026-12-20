@@ -8,6 +8,13 @@ import java.util.*;
  * never custody or permission to consume a warehouse's stock. */
 public record StationSupplyOrder(CanonicalOwnerId producer, long sequence, ProductionRecipe.Id recipe, int batches,
         Map<String, Integer> materials, Optional<ExactItemStack> maintenance, SubjectId output) {
+    /** Travel changes custody. It cannot refresh an old quotation after work or repair. */
+    boolean matchesMaintenance(ExactItemStack actual) {
+        return maintenance.filter(expected -> expected.id().equals(actual.id())
+                && expected.economicOwnerId().equals(actual.economicOwnerId())
+                && expected.itemKind().equals(actual.itemKind()) && expected.condition().equals(actual.condition())).isPresent();
+    }
+
     public OwnerIntentReference intent() { return new OwnerIntentReference(producer, output, sequence); }
     public StationSupplyOrder {
         Objects.requireNonNull(producer); Objects.requireNonNull(recipe); Objects.requireNonNull(output);

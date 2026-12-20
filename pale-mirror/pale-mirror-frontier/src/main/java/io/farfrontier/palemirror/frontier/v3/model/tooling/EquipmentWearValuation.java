@@ -22,6 +22,32 @@ public final class EquipmentWearValuation {
         }
     }
 
+    /** First dated wave whose wear exceeds the service still available to
+     * this demand. The commodity lead is a planning allowance for handoff,
+     * never a receipt. If already late, keep the recovery alternative open. */
+    public static long serviceDeadline(EquipmentStockProjection.Deficit deficit, FrontierRuleset rules,
+            List<io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Process> sources,
+            String item, long horizon) {
+        var demand = deficit.demand();
+        var policy = rules.goodsTrade().supplyPlanning().commodities().get(item);
+        if (policy == null || demand.plannedWear() == 0 || deficit.missingWear() == 0) return horizon;
+        long remaining = Math.max(0, demand.plannedWear() - deficit.missingWear());
+        if (remaining == 0) return horizon;
+        long next = horizon;
+        for (var source : sources) {
+            if (!demand.capacityConsumers().contains(source.product()) || source.finite().isEmpty()) continue;
+            for (var requirement : source.finite().get().requirements()) {
+                // Worker and land constraints are not units of equipment wear.
+                if (requirement.available().keySet().stream().noneMatch(id -> id.startsWith("item:") || id.startsWith("lot:"))) continue;
+                for (var wave : requirement.cumulative()) if (wave.units() > remaining) {
+                    next = Math.min(next, source.completionTicks(wave.recipes()));
+                    break;
+                }
+            }
+        }
+        return next < horizon && next > policy.leadTicks() ? next - policy.leadTicks() : horizon;
+    }
+
     public static long workPerWear(EquipmentDemand demand, ToolDefinition tool, long labourValuePerTick) {
         return Math.ceilDiv(Math.multiplyExact(Math.multiplyExact(demand.labourTicksPerWear(), 1000L), labourValuePerTick), tool.speedPermille());
     }
