@@ -59,7 +59,7 @@ public final class ActivityTrace {
         }
     }
     public static final class Session implements AutoCloseable {
-        private static final int MAX_KEYS = 4096, MAX_FACT_CHARS = 4096;
+        private static final int MAX_KEYS = 8192, MAX_FACT_CHARS = 4096;
         public final UUID id = UUID.randomUUID();
         public final Scope scope;
         public final Set<SubjectId> settlements;

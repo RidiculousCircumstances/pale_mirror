@@ -21,6 +21,20 @@ class ActivityTraceTest {
     private static ActivityTrace.Session start(Path file) throws java.io.IOException {
         return ActivityTrace.start(SCOPE,file,Duration.ofMinutes(1),1024*1024,Map.of("fixture",true));
     }
+    @Test void regionalTraceRetains8192KeysAndReportsOverflow(@TempDir Path dir) throws Exception {
+        try (var trace = ActivityTrace.start(SCOPE, dir.resolve("regional.jfr"), Duration.ofMinutes(1),
+                16 * 1024 * 1024, Map.of())) {
+            for (int i = 0; i < 8192; i++) {
+                ActivityTrace.record(SCOPE, null, "field", ActivityTrace.Kind.STATE, "READY", "", "site:" + i, 1, 1, "", Map.of());
+            }
+            assertEquals(0L, trace.status().get("evictedKeys"));
+            var events = trace.status().get("events");
+            ActivityTrace.record(SCOPE, null, "field", ActivityTrace.Kind.STATE, "READY", "", "site:0", 2, 1, "", Map.of());
+            assertEquals(events, trace.status().get("events"));
+            ActivityTrace.record(SCOPE, null, "field", ActivityTrace.Kind.STATE, "READY", "", "site:8192", 2, 1, "", Map.of());
+            assertEquals(1L, trace.status().get("evictedKeys"));
+        }
+    }
     @Test void anActiveTownCaptureCannotAffectUnselectedOrMissingScopes(@TempDir Path dir) throws Exception {
         var file = dir.resolve("town-scope.jfr");
         var other = new ActivityTrace.Scope(SCOPE.incarnation(), SCOPE.world(), new SubjectId("settlement:other"));
