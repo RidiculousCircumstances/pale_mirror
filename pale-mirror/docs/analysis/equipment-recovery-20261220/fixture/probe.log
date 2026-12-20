@@ -1,0 +1,22 @@
+coal=0 extra=0 {bread=3, hoe=0} early=1 cap=0 work=3724 slices=22
+coal=0 extra=1 {bread=3, hoe=0} early=1 cap=0 work=6144 slices=34
+coal=1 extra=0 {bread=3, hoe=0} early=1 cap=0 work=3740 slices=22
+coal=1 extra=1 {bread=3, hoe=1} early=1 cap=1 work=6218 slices=35
+50 {bread=1} 1 {bread=1} 1
+60 {bread=2} 2 {bread=3} 3
+70 {bread=2} 2 {bread=3} 3
+80 {bread=3} 3 {bread=3} 3
+90 {bread=3} 3 {bread=3} 3
+100 {bread=3} 3 {bread=3} 3
+110 {bread=3} 3 {bread=3} 3
+120 {bread=3} 3 {bread=3} 3
+130 {bread=3} 3 {bread=3} 3
+140 {bread=3} 3 {bread=3} 4
+150 {bread=3} 3 {bread=3} 4
+160 {bread=3} 3 {bread=3} 4
+180 {bread=3} 3 {bread=3} 4
+200 {bread=3} 4 {bread=3} 4
+220 {bread=3} 4 {bread=3} 5
+240 {bread=3} 4 {bread=3} 5
+260 {bread=3} 4 {bread=3} 5
+300 {bread=3} 4 {bread=3} 5

@@ -130,3 +130,41 @@ audit after one, two, then at most four strategic intervals. Relevant fact chang
 can wake domestic work sooner. Current deliveries, source withdrawal, published
 allocation agreement and generation checks retain their own gates. Retry state is
 disposable. Charges and admitted work are reconstructed from their canonical owners.
+
+## Equipment recovery and current work
+
+A planner yield keeps the same budget. A terminal full-demand attempt records the
+stop reason, quantity sampling and rescheduling limits independently. Only a step
+cut can leave a probe cursor. The settlement keeps at most one such entry per
+planning purpose. A later review must match both the owner's basis (including
+execution) and the exact trial query. It rebuilds the prefix at the new attempt's
+expense and rechecks the interrupted probe. There is no calendar translation,
+budget refund or persisted search state. A changed capture starts a fresh trial.
+A sampled result with steps left does not by itself justify another pass.
+
+The source owner quotes workers, work rates, exact tools, usable wear and dated
+output. A joint crew holds its quoted tools until the release. Repair holds the
+same item, and a missing return date never releases it for ordinary work. For a
+field loan the worker finishes the safe boundary and delivers cargo before
+returning a tool for a backed workshop order. Recheck owner, identity, kind,
+condition and actual backing before transfer and work. Withdrawal of backing
+releases an unstarted target through normal returns, subject to active custody.
+
+The batch scheduler may extend an eligible quoted itinerary with one manufactured
+tool or one incremental repair per source. Only a fresh provider event can pay
+that edge. Use the commodity lead for the provisional delivery interval. Retain
+the source's remaining travel, growth, labour and release constraints and charge
+the other finite limits. Slower substitutes require a fresh owner estimate.
+Forestry can quote one more visit to an unclaimed tree of the same product.
+Known mining can quote one deferred prospect at a separate contact. Current
+physical capacity and discovery do not use these extra visits.
+
+Protect accepted goals, early requests and minimum production from contingent
+work. A tool installed by the schedule can cover its equipment service goal once.
+A material consumer may have a separately scheduled physical prefix. On projection
+withhold contingent source events, releases beyond the owner's quota, missing
+witnesses and all their material and heat descendants. Mark those events unbound
+in the material programme. Keep independent work and preparation. An actual
+receipt requires fresh owner review against current progress, stock and claims.
+No forecast can mint a tool, complete a repair, move a deadline, grant a source
+job, sell its prospective output or erase an existing execution charge.

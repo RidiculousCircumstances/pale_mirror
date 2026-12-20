@@ -1,0 +1,56 @@
+{
+  "order": "lot:station-station-structure-6-forge-2167",
+  "tick": 1375915,
+  "harvest": {
+    "item": "lot:station-station-structure-6-forge-2167",
+    "tick": 1377161,
+    "actor": "resident:6-3",
+    "result": "HARVESTED",
+    "output": 1,
+    "sequence": 49988,
+    "lot": "lot:crop-7fdc95e1-475e-4416-b8dc-6b3591566ba7"
+  },
+  "bakery": {
+    "output": "lot:station-station-structure-6-workshop-bakery-38592",
+    "inputs": {
+      "SubjectId[value=lot:crop-7fdc95e1-475e-4416-b8dc-6b3591566ba7]": 3
+    },
+    "seq": 38700,
+    "tick": 1380184,
+    "quantity": 1
+  },
+  "consume": {
+    "seq": 38478,
+    "timeUTC": "2026-12-20 12:17:33.241717+00",
+    "lots": {
+      "SubjectId[value=lot:station-station-structure-6-workshop-bakery-38592]": 1
+    },
+    "actor": "resident:6-23"
+  },
+  "before": {
+    "id": "resident:6-23",
+    "worldTick": 1379766,
+    "owner": "settlement:6",
+    "life": "ALIVE",
+    "homeMealsConsumed": 521,
+    "nutritionSatiety": 0,
+    "nutritionCurrentSatiety": 0,
+    "nutritionEvaluatedAtTick": 1355893,
+    "nutritionFractionalProgress": 0,
+    "nutritionMetabolismPermille": 1044,
+    "mealsConsumed": 22
+  },
+  "after": {
+    "id": "resident:6-23",
+    "worldTick": 1381218,
+    "owner": "settlement:6",
+    "life": "ALIVE",
+    "homeMealsConsumed": 522,
+    "nutritionSatiety": 500,
+    "nutritionCurrentSatiety": 464,
+    "nutritionEvaluatedAtTick": 1380370,
+    "nutritionFractionalProgress": 0,
+    "nutritionMetabolismPermille": 1044,
+    "mealsConsumed": 23
+  }
+}

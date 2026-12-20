@@ -1,0 +1,716 @@
+{
+  "start": 1377618,
+  "end": 1379419,
+  "complete": false,
+  "issues": [
+    "JFR integrity check incomplete: {'eventsTruncated': False, 'limitReached': False, 'missingSequencesInsideWindow': 0, 'jfrDataLossEvents': 0, 'producerErrors': 0, 'dedupCacheEvictions': 794}",
+    "bounded observation cache evictions"
+  ],
+  "identity": {
+    "world": "frontier:graybox",
+    "incarnation": "0203ae44-2db0-4025-bb6e-ed3ca6dfe92a",
+    "process": "c3483c0b-823c-4831-a81a-bb3abc471dc3",
+    "capture": "f8172388-935f-4730-9de2-b23ccebb6a67",
+    "version": "0.3.0-SNAPSHOT",
+    "source_tree": "unavailable",
+    "installed_jar_sha256": "860e87cff51272a6245447cfc2a3e46994f298d9526d1d54cfa925d2b0b2fd8a"
+  },
+  "censuses": [
+    [
+      1377623,
+      1377953
+    ],
+    [
+      1379596,
+      1379925
+    ],
+    [
+      1377957,
+      1377976
+    ],
+    [
+      1379568,
+      1379591
+    ]
+  ],
+  "towns": {
+    "0": {
+      "n": 330,
+      "workers": 106,
+      "idle_pct": 78.84,
+      "unknown_pct": 0.11,
+      "economic": 66.17,
+      "work": 7.13,
+      "field": 9.54,
+      "fieldWork": 2.66,
+      "grain": 29,
+      "baked": 10,
+      "receipts": {
+        "pale_mirror:iron_smelting": 1,
+        "pale_mirror:sticks": 4,
+        "pale_mirror:bread": 9
+      },
+      "ops": {
+        "HARVESTED": 29,
+        "PLANTED": 20
+      },
+      "confirmed": {
+        "minecraft:wheat": 29,
+        "minecraft:bread": 10,
+        "minecraft:dirt": 12,
+        "minecraft:oak_log": 1,
+        "minecraft:coal": 2,
+        "minecraft:cobblestone": 2,
+        "minecraft:stick": 4,
+        "minecraft:iron_ingot": 1,
+        "minecraft:raw_iron": 1
+      },
+      "consequences": {
+        "transfer:OWNER_CLOSED": 103,
+        "resource:STATION_FUEL": 9,
+        "resource-consumption:APPLIED": 10,
+        "meal-consequence:APPLIED": 10
+      },
+      "food0": [
+        4,
+        283
+      ],
+      "food1": [
+        2,
+        280
+      ],
+      "meals": 12,
+      "eaters": 12,
+      "wear": [
+        790,
+        761
+      ],
+      "grainDelta": 29,
+      "hoeExcluded": 352,
+      "hoeReviews": 88,
+      "mineRejected": 84,
+      "fieldExhausted": 95,
+      "noPickup": 89,
+      "noPickupTowns": 12,
+      "queue": [
+        11,
+        6480.5,
+        32208.7
+      ],
+      "cpu": [
+        11,
+        963.7,
+        3157.0
+      ]
+    },
+    "1": {
+      "n": 37,
+      "workers": 8,
+      "idle_pct": 81.93,
+      "unknown_pct": 0.11,
+      "economic": 6.53,
+      "work": 1.49,
+      "field": 1.0,
+      "fieldWork": 0.5,
+      "grain": 4,
+      "baked": 1,
+      "receipts": {},
+      "ops": {
+        "HARVESTED": 4,
+        "PLANTED": 4
+      },
+      "confirmed": {
+        "minecraft:wheat": 4,
+        "minecraft:bread": 1
+      },
+      "consequences": {
+        "transfer:OWNER_CLOSED": 10,
+        "resource:STATION_FUEL": 1,
+        "resource-consumption:APPLIED": 1,
+        "meal-consequence:APPLIED": 1
+      },
+      "food0": [
+        0,
+        33
+      ],
+      "food1": [
+        0,
+        33
+      ],
+      "meals": 1,
+      "eaters": 1,
+      "wear": [
+        56,
+        51
+      ],
+      "grainDelta": 5,
+      "hoeExcluded": 32,
+      "hoeReviews": 8,
+      "mineRejected": 27,
+      "fieldExhausted": 8,
+      "noPickup": 8,
+      "noPickupTowns": 1,
+      "queue": [],
+      "cpu": []
+    },
+    "2": {
+      "n": 22,
+      "workers": 5,
+      "idle_pct": 91.7,
+      "unknown_pct": 0.11,
+      "economic": 1.8,
+      "work": 0.0,
+      "field": 1.55,
+      "fieldWork": 0.0,
+      "grain": 0,
+      "baked": 0,
+      "receipts": {},
+      "ops": {},
+      "confirmed": {},
+      "consequences": {
+        "transfer:OWNER_CLOSED": 5
+      },
+      "food0": [
+        0,
+        22
+      ],
+      "food1": [
+        0,
+        22
+      ],
+      "meals": 0,
+      "eaters": 0,
+      "wear": [
+        128,
+        128
+      ],
+      "grainDelta": 0,
+      "hoeExcluded": 0,
+      "hoeReviews": 0,
+      "mineRejected": 0,
+      "fieldExhausted": 7,
+      "noPickup": 1,
+      "noPickupTowns": 1,
+      "queue": [
+        8,
+        4604.2,
+        7874.3
+      ],
+      "cpu": [
+        8,
+        614.9,
+        1112.2
+      ]
+    },
+    "3": {
+      "n": 29,
+      "workers": 13,
+      "idle_pct": 74.06,
+      "unknown_pct": 0.11,
+      "economic": 7.22,
+      "work": 0.69,
+      "field": 1.0,
+      "fieldWork": 0.22,
+      "grain": 3,
+      "baked": 3,
+      "receipts": {
+        "pale_mirror:bread": 3
+      },
+      "ops": {
+        "HARVESTED": 3,
+        "PLANTED": 2
+      },
+      "confirmed": {
+        "minecraft:bread": 3,
+        "minecraft:coal": 1,
+        "minecraft:wheat": 3
+      },
+      "consequences": {
+        "resource-consumption:APPLIED": 3,
+        "meal-consequence:APPLIED": 3,
+        "transfer:OWNER_CLOSED": 9,
+        "resource:STATION_FUEL": 2
+      },
+      "food0": [
+        0,
+        26
+      ],
+      "food1": [
+        0,
+        25
+      ],
+      "meals": 3,
+      "eaters": 3,
+      "wear": [
+        48,
+        45
+      ],
+      "grainDelta": 3,
+      "hoeExcluded": 32,
+      "hoeReviews": 8,
+      "mineRejected": 7,
+      "fieldExhausted": 8,
+      "noPickup": 8,
+      "noPickupTowns": 1,
+      "queue": [],
+      "cpu": []
+    },
+    "4": {
+      "n": 30,
+      "workers": 12,
+      "idle_pct": 70.17,
+      "unknown_pct": 0.11,
+      "economic": 8.78,
+      "work": 0.93,
+      "field": 1.0,
+      "fieldWork": 0.0,
+      "grain": 0,
+      "baked": 1,
+      "receipts": {
+        "pale_mirror:bread": 1
+      },
+      "ops": {},
+      "confirmed": {
+        "minecraft:bread": 1
+      },
+      "consequences": {
+        "transfer:OWNER_CLOSED": 16,
+        "resource:STATION_FUEL": 2,
+        "resource-consumption:APPLIED": 1,
+        "meal-consequence:APPLIED": 1
+      },
+      "food0": [
+        0,
+        24
+      ],
+      "food1": [
+        0,
+        22
+      ],
+      "meals": 2,
+      "eaters": 2,
+      "wear": [
+        25,
+        24
+      ],
+      "grainDelta": 1,
+      "hoeExcluded": 32,
+      "hoeReviews": 8,
+      "mineRejected": 0,
+      "fieldExhausted": 8,
+      "noPickup": 8,
+      "noPickupTowns": 1,
+      "queue": [],
+      "cpu": []
+    },
+    "5": {
+      "n": 30,
+      "workers": 17,
+      "idle_pct": 67.97,
+      "unknown_pct": 0.11,
+      "economic": 8.52,
+      "work": 0.72,
+      "field": 1.0,
+      "fieldWork": 0.17,
+      "grain": 2,
+      "baked": 2,
+      "receipts": {
+        "pale_mirror:bread": 2
+      },
+      "ops": {
+        "HARVESTED": 2,
+        "PLANTED": 1
+      },
+      "confirmed": {
+        "minecraft:bread": 2,
+        "minecraft:dirt": 5,
+        "minecraft:wheat": 2
+      },
+      "consequences": {
+        "transfer:OWNER_CLOSED": 12,
+        "resource-consumption:APPLIED": 2,
+        "meal-consequence:APPLIED": 2,
+        "resource:STATION_FUEL": 2
+      },
+      "food0": [
+        0,
+        23
+      ],
+      "food1": [
+        0,
+        22
+      ],
+      "meals": 3,
+      "eaters": 3,
+      "wear": [
+        30,
+        27
+      ],
+      "grainDelta": 3,
+      "hoeExcluded": 32,
+      "hoeReviews": 8,
+      "mineRejected": 14,
+      "fieldExhausted": 8,
+      "noPickup": 8,
+      "noPickupTowns": 1,
+      "queue": [],
+      "cpu": []
+    },
+    "6": {
+      "n": 26,
+      "workers": 9,
+      "idle_pct": 80.58,
+      "unknown_pct": 0.11,
+      "economic": 5.02,
+      "work": 0.89,
+      "field": 1.0,
+      "fieldWork": 0.78,
+      "grain": 7,
+      "baked": 0,
+      "receipts": {},
+      "ops": {
+        "HARVESTED": 7,
+        "PLANTED": 5
+      },
+      "confirmed": {
+        "minecraft:wheat": 7,
+        "minecraft:dirt": 1
+      },
+      "consequences": {
+        "transfer:OWNER_CLOSED": 11
+      },
+      "food0": [
+        0,
+        26
+      ],
+      "food1": [
+        0,
+        26
+      ],
+      "meals": 0,
+      "eaters": 0,
+      "wear": [
+        245,
+        238
+      ],
+      "grainDelta": 7,
+      "hoeExcluded": 32,
+      "hoeReviews": 8,
+      "mineRejected": 0,
+      "fieldExhausted": 8,
+      "noPickup": 8,
+      "noPickupTowns": 1,
+      "queue": [],
+      "cpu": []
+    },
+    "7": {
+      "n": 31,
+      "workers": 6,
+      "idle_pct": 86.74,
+      "unknown_pct": 0.11,
+      "economic": 4.06,
+      "work": 0.35,
+      "field": 0.0,
+      "fieldWork": 0.0,
+      "grain": 0,
+      "baked": 0,
+      "receipts": {},
+      "ops": {},
+      "confirmed": {
+        "minecraft:cobblestone": 1,
+        "minecraft:raw_iron": 1
+      },
+      "consequences": {
+        "transfer:OWNER_CLOSED": 2
+      },
+      "food0": [
+        0,
+        29
+      ],
+      "food1": [
+        0,
+        29
+      ],
+      "meals": 0,
+      "eaters": 0,
+      "wear": [
+        0,
+        0
+      ],
+      "grainDelta": 0,
+      "hoeExcluded": 32,
+      "hoeReviews": 8,
+      "mineRejected": 10,
+      "fieldExhausted": 8,
+      "noPickup": 8,
+      "noPickupTowns": 1,
+      "queue": [],
+      "cpu": []
+    },
+    "8": {
+      "n": 21,
+      "workers": 11,
+      "idle_pct": 63.56,
+      "unknown_pct": 0.1,
+      "economic": 6.29,
+      "work": 0.18,
+      "field": 1.0,
+      "fieldWork": 0.17,
+      "grain": 3,
+      "baked": 1,
+      "receipts": {
+        "pale_mirror:bread": 1
+      },
+      "ops": {
+        "HARVESTED": 3,
+        "PLANTED": 1
+      },
+      "confirmed": {
+        "minecraft:bread": 1,
+        "minecraft:wheat": 3
+      },
+      "consequences": {
+        "transfer:OWNER_CLOSED": 12,
+        "resource-consumption:APPLIED": 1,
+        "meal-consequence:APPLIED": 1
+      },
+      "food0": [
+        1,
+        15
+      ],
+      "food1": [
+        1,
+        16
+      ],
+      "meals": 1,
+      "eaters": 1,
+      "wear": [
+        76,
+        75
+      ],
+      "grainDelta": 1,
+      "hoeExcluded": 32,
+      "hoeReviews": 8,
+      "mineRejected": 0,
+      "fieldExhausted": 8,
+      "noPickup": 8,
+      "noPickupTowns": 1,
+      "queue": [],
+      "cpu": []
+    },
+    "9": {
+      "n": 20,
+      "workers": 7,
+      "idle_pct": 74.0,
+      "unknown_pct": 0.11,
+      "economic": 5.0,
+      "work": 0.22,
+      "field": 0.0,
+      "fieldWork": 0.0,
+      "grain": 0,
+      "baked": 0,
+      "receipts": {},
+      "ops": {},
+      "confirmed": {
+        "minecraft:dirt": 4
+      },
+      "consequences": {
+        "transfer:OWNER_CLOSED": 3
+      },
+      "food0": [
+        2,
+        14
+      ],
+      "food1": [
+        1,
+        14
+      ],
+      "meals": 0,
+      "eaters": 0,
+      "wear": [
+        0,
+        0
+      ],
+      "grainDelta": 0,
+      "hoeExcluded": 32,
+      "hoeReviews": 8,
+      "mineRejected": 0,
+      "fieldExhausted": 8,
+      "noPickup": 8,
+      "noPickupTowns": 1,
+      "queue": [
+        1,
+        27845.5,
+        27845.5
+      ],
+      "cpu": [
+        1,
+        3086.5,
+        3086.5
+      ]
+    },
+    "10": {
+      "n": 31,
+      "workers": 7,
+      "idle_pct": 82.57,
+      "unknown_pct": 0.11,
+      "economic": 5.27,
+      "work": 0.82,
+      "field": 1.0,
+      "fieldWork": 0.5,
+      "grain": 5,
+      "baked": 1,
+      "receipts": {
+        "pale_mirror:bread": 1
+      },
+      "ops": {
+        "PLANTED": 4,
+        "HARVESTED": 5
+      },
+      "confirmed": {
+        "minecraft:wheat": 5,
+        "minecraft:dirt": 2,
+        "minecraft:oak_log": 1,
+        "minecraft:bread": 1
+      },
+      "consequences": {
+        "transfer:OWNER_CLOSED": 7,
+        "resource:STATION_FUEL": 1,
+        "resource-consumption:APPLIED": 1,
+        "meal-consequence:APPLIED": 1
+      },
+      "food0": [
+        1,
+        26
+      ],
+      "food1": [
+        0,
+        26
+      ],
+      "meals": 1,
+      "eaters": 1,
+      "wear": [
+        29,
+        25
+      ],
+      "grainDelta": 4,
+      "hoeExcluded": 32,
+      "hoeReviews": 8,
+      "mineRejected": 16,
+      "fieldExhausted": 8,
+      "noPickup": 8,
+      "noPickupTowns": 1,
+      "queue": [],
+      "cpu": []
+    },
+    "11": {
+      "n": 29,
+      "workers": 5,
+      "idle_pct": 86.4,
+      "unknown_pct": 0.11,
+      "economic": 3.81,
+      "work": 0.57,
+      "field": 1.0,
+      "fieldWork": 0.33,
+      "grain": 5,
+      "baked": 1,
+      "receipts": {
+        "pale_mirror:bread": 1
+      },
+      "ops": {
+        "HARVESTED": 5,
+        "PLANTED": 3
+      },
+      "confirmed": {
+        "minecraft:bread": 1,
+        "minecraft:wheat": 5,
+        "minecraft:coal": 1
+      },
+      "consequences": {
+        "transfer:OWNER_CLOSED": 8,
+        "resource-consumption:APPLIED": 1,
+        "meal-consequence:APPLIED": 1
+      },
+      "food0": [
+        0,
+        24
+      ],
+      "food1": [
+        0,
+        24
+      ],
+      "meals": 1,
+      "eaters": 1,
+      "wear": [
+        153,
+        148
+      ],
+      "grainDelta": 5,
+      "hoeExcluded": 32,
+      "hoeReviews": 8,
+      "mineRejected": 4,
+      "fieldExhausted": 8,
+      "noPickup": 8,
+      "noPickupTowns": 1,
+      "queue": [],
+      "cpu": []
+    },
+    "12": {
+      "n": 24,
+      "workers": 6,
+      "idle_pct": 83.79,
+      "unknown_pct": 0.11,
+      "economic": 3.86,
+      "work": 0.26,
+      "field": 0.0,
+      "fieldWork": 0.0,
+      "grain": 0,
+      "baked": 0,
+      "receipts": {
+        "pale_mirror:iron_smelting": 1,
+        "pale_mirror:sticks": 4
+      },
+      "ops": {},
+      "confirmed": {
+        "minecraft:cobblestone": 1,
+        "minecraft:stick": 4,
+        "minecraft:iron_ingot": 1
+      },
+      "consequences": {
+        "transfer:OWNER_CLOSED": 8,
+        "resource:STATION_FUEL": 1
+      },
+      "food0": [
+        0,
+        21
+      ],
+      "food1": [
+        0,
+        21
+      ],
+      "meals": 0,
+      "eaters": 0,
+      "wear": [
+        0,
+        0
+      ],
+      "grainDelta": 0,
+      "hoeExcluded": 32,
+      "hoeReviews": 8,
+      "mineRejected": 6,
+      "fieldExhausted": 8,
+      "noPickup": 8,
+      "noPickupTowns": 1,
+      "queue": [
+        2,
+        26697.4,
+        32208.7
+      ],
+      "cpu": [
+        2,
+        2808.9,
+        3157.0
+      ]
+    }
+  }
+}

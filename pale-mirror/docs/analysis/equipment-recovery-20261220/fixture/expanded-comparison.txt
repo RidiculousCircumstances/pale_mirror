@@ -1,0 +1,8 @@
+coal=0 extra=0 {bread=3, hoe=0} early=1 cap=0 work=7480 slices=22
+coal=0 extra=1 {bread=3, hoe=0} early=1 cap=0 work=12468 slices=34
+coal=1 extra=0 {bread=3, hoe=0} early=1 cap=0 work=7496 slices=22
+coal=1 extra=1 {bread=3, hoe=1} early=1 cap=1 work=12542 slices=35
+coal=0 extra=0 {bread=3, hoe=0} early=1 cap=0 work=17532 slices=22
+coal=0 extra=1 {bread=3, hoe=0} early=1 cap=0 work=29713 slices=33
+coal=1 extra=0 {bread=6, hoe=0} early=1 cap=0 work=2496 slices=27
+coal=1 extra=1 {bread=6, hoe=1} early=1 cap=1 work=4016 slices=43

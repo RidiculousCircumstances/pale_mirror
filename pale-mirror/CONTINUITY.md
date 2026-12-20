@@ -1,8 +1,14 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
-## [PM-EQUIPMENT-RECOVERY-20261220](docs/work-orders/PM-EQUIPMENT-RECOVERY-20261220.md) — active I–V
+## [PM-EQUIPMENT-RECOVERY-20261220](docs/work-orders/PM-EQUIPMENT-RECOVERY-20261220.md) — delivered I–V
 
-Implementation assigned to the existing production recovery Codex task 01a29288-b379-7821-b84a-7155b26f66af. Start from 31f with fixed inputs and stage I. Preserve live world and DB. Previous review and observations below are baseline evidence.
+[Report, fixed inputs, costs, matched windows and one verified meal](docs/analysis/equipment-recovery-20261220/README.md) · [Contract](docs/economy-planning.md)
+
+20 Dec 17:19 Almaty substantive. Sole executor, detached clean 200205ac5a628fecf5daac6d68c241580f25955b from 31f. I 91f055508, II 8b7626635, III 70e01335c, IV 200205ac5. Frontier 505 passed, NeoForge 955 passed, 7 skipped. Build, packaged verification, clean resume and pack verification passed. No balance, limits, pack or JVM changes. No push. No active capture or deployment.
+
+One hoe, dated curve 18 with usable wear 10. With fuel, 3 → 6 forecast bread, 3 immediately eligible plus tool preparation. Without fuel both 3, more search work. Two 60-step attempts advance 2 → 3 on compatible input. Frozen Northwatch unchanged 19 bread, early 3, wheat 50. Warm thread CPU median 1.23 → 1.35 s.
+
+V matched work phase 1353620 and 1377618, 1801 ticks each. Both incomplete due to cache evictions. Assigned economic concurrency 73.20 → 66.17, field 9.79 → 9.54, wheat 31 → 29, bread 9 → 10, meals between censuses 9 → 12. End nourished 9 → 2 and empty 286 → 280. No regional recovery claim. Of four towns with no remaining hoe wear at restart, 6 regained working capacity. Hoe 2167 produced 1375915, 11 harvests, bakery 38592 transformed three new wheat after the window and 6-23 consumed its bread at 1380370, satiety 0 → 500. No confirmed completed repair in sampled records. 7, 9 and 12 still had no observed recovery by the final matched census. In 7, investigate repeated preparation changes if resumed. Plan 10872 in 7 dropped order 1507 with no transformation. Cause of reselection unknown.
 
 ## [Production plan review](docs/analysis/production-recovery-20261220/plan-review.md)
 
@@ -33,18 +39,18 @@ thread CPU in five warm runs rose from 1.17 to 1.34 s.
 
 ## Running world
 
-Leave far-frontier-v3-live.service running. Wrapper 1912860, Java 1912891,
+Leave far-frontier-v3-live.service running. Wrapper 2793305, Java 2793348,
 22.0.2+9 in /home/rd/far-frontier-server, port 25565, process
-d21dcb73-0282-4e86-a1ce-16df1c37eaa4. Installed SHA256
-6e47eafc4ab48d70a3a19195c7038cfb8d79fc4af1108d4da6e5019266fbb270.
+c3483c0b-823c-4831-a81a-bb3abc471dc3. Installed SHA256
+860e87cff51272a6245447cfc2a3e46994f298d9526d1d54cfa925d2b0b2fd8a.
 Verified deploy, clean-stop, resume-clean, fresh readiness and 330 registrations.
 Ordinary frontier-v3-natural-twelve-r43, economy-observation-current-seed140-20261216,
 namespace 0203ae44-2db0-4025-bb6e-ed3ca6dfe92a, PostgreSQL
 pm_economy_observation_20261216 in pm-persistent-owner-combined-20261112.
 Same live pair without rollback or reset. Raw evidence under
-/home/rd/proj/pale-mirror-work/production-recovery-20261220.
+/home/rd/proj/pale-mirror-work/equipment-recovery-20261220.
 
-## Observations and limits
+## Previous 31f observations and limits
 
 Before and next-day matched shift openings, each 1801 ticks. Regional economic
 workers 22 to 61, previous six 0 to 30. Separate first window after deployment
@@ -59,9 +65,7 @@ Two local follow-up windows in Hearthvale confirm 12 wheat within the windows,
 14 across owner snapshots. Two bread receipts. Order 35620 used two new wheat
 and one other, resident 6-2 consumed that lot at 1134218, satiety 0 to 500.
 Order 35485 used three new wheat. Consumption of that second lot unknown.
-No proof for all six or long-term stability. No active assignment or observer.
-Last substantive report 20 Dec 14:21 Almaty. Source and tracked pack clean,
-unrelated governance and pack WIP preserved. No additional rollout was planned for that earlier assignment.
+No proof for all six or long-term stability. These observations predate the equipment assignment.
 
 ## Earlier work
 

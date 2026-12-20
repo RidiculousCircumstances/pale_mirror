@@ -1,0 +1,745 @@
+{
+  "bread6": [],
+  "start": 1370165,
+  "end": 1379568,
+  "operations": {
+    "pale_mirror:iron_smelting": 2,
+    "pale_mirror:bread": 42,
+    "pale_mirror:make_stone_axe": 1,
+    "pale_mirror:oak_planks": 3,
+    "pale_mirror:sticks": 1,
+    "pale_mirror:spruce_planks": 1,
+    "pale_mirror:birch_planks": 2,
+    "pale_mirror:make_iron_hoe": 1
+  },
+  "tools": [
+    {
+      "id": "production:station-station-structure-7-forge-1394",
+      "recipe": "pale_mirror:make_stone_axe",
+      "station": "station:structure-7-forge",
+      "output": "lot:station-station-structure-7-forge-1394",
+      "quantity": 1,
+      "tick": 1370409,
+      "sequence": 1504,
+      "materials": {
+        "SubjectId[value=lot:mineral-mining-work-settlement-7-38-14]": 2,
+        "SubjectId[value=lot:mineral-mining-work-settlement-7-38-6]": 1,
+        "SubjectId[value=lot:station-station-structure-7-woodshop-133]": 2
+      },
+      "uses": []
+    },
+    {
+      "id": "production:station-station-structure-6-forge-2167",
+      "recipe": "pale_mirror:make_iron_hoe",
+      "station": "station:structure-6-forge",
+      "output": "lot:station-station-structure-6-forge-2167",
+      "quantity": 1,
+      "tick": 1375915,
+      "sequence": 2290,
+      "materials": {
+        "SubjectId[value=lot:station-station-structure-6-smeltery-1086]": 1,
+        "SubjectId[value=lot:station-station-structure-6-smeltery-922]": 1,
+        "SubjectId[value=lot:station-station-structure-6-woodshop-1693]": 2
+      },
+      "uses": [
+        {
+          "item": "lot:station-station-structure-6-forge-2167",
+          "tick": 1377161,
+          "actor": "resident:6-3",
+          "result": "HARVESTED",
+          "output": 1,
+          "sequence": 49988,
+          "lot": "lot:crop-7fdc95e1-475e-4416-b8dc-6b3591566ba7"
+        },
+        {
+          "item": "lot:station-station-structure-6-forge-2167",
+          "tick": 1377248,
+          "actor": "resident:6-3",
+          "result": "PLANTED",
+          "output": 0,
+          "sequence": 49995,
+          "lot": null
+        },
+        {
+          "item": "lot:station-station-structure-6-forge-2167",
+          "tick": 1377377,
+          "actor": "resident:6-3",
+          "result": "HARVESTED",
+          "output": 1,
+          "sequence": 50001,
+          "lot": "lot:crop-f302cad4-1aab-49a2-ab86-7bdd70d7dd3d"
+        },
+        {
+          "item": "lot:station-station-structure-6-forge-2167",
+          "tick": 1377464,
+          "actor": "resident:6-3",
+          "result": "PLANTED",
+          "output": 0,
+          "sequence": 50007,
+          "lot": null
+        },
+        {
+          "item": "lot:station-station-structure-6-forge-2167",
+          "tick": 1377593,
+          "actor": "resident:6-3",
+          "result": "HARVESTED",
+          "output": 1,
+          "sequence": 50013,
+          "lot": "lot:crop-17d071e5-1c4b-42bd-88fb-319670e77236"
+        },
+        {
+          "item": "lot:station-station-structure-6-forge-2167",
+          "tick": 1377777,
+          "actor": "resident:6-3",
+          "result": "HARVESTED",
+          "output": 1,
+          "sequence": 50028,
+          "lot": "lot:crop-5bd06136-e5e3-4991-b7d3-dbc6e52ec1f8"
+        },
+        {
+          "item": "lot:station-station-structure-6-forge-2167",
+          "tick": 1377864,
+          "actor": "resident:6-3",
+          "result": "PLANTED",
+          "output": 0,
+          "sequence": 50034,
+          "lot": null
+        },
+        {
+          "item": "lot:station-station-structure-6-forge-2167",
+          "tick": 1378005,
+          "actor": "resident:6-3",
+          "result": "HARVESTED",
+          "output": 1,
+          "sequence": 50040,
+          "lot": "lot:crop-f8fb34ca-2b8f-46a5-9a74-cb8f89a47862"
+        },
+        {
+          "item": "lot:station-station-structure-6-forge-2167",
+          "tick": 1378092,
+          "actor": "resident:6-3",
+          "result": "PLANTED",
+          "output": 0,
+          "sequence": 50046,
+          "lot": null
+        },
+        {
+          "item": "lot:station-station-structure-6-forge-2167",
+          "tick": 1378221,
+          "actor": "resident:6-3",
+          "result": "HARVESTED",
+          "output": 1,
+          "sequence": 50052,
+          "lot": "lot:crop-5222c43c-689e-4412-91b1-ca33d7752934"
+        },
+        {
+          "item": "lot:station-station-structure-6-forge-2167",
+          "tick": 1378443,
+          "actor": "resident:6-3",
+          "result": "HARVESTED",
+          "output": 1,
+          "sequence": 50066,
+          "lot": "lot:crop-285432a5-175c-4e03-b706-339ab8f54c43"
+        },
+        {
+          "item": "lot:station-station-structure-6-forge-2167",
+          "tick": 1378530,
+          "actor": "resident:6-3",
+          "result": "PLANTED",
+          "output": 0,
+          "sequence": 50072,
+          "lot": null
+        },
+        {
+          "item": "lot:station-station-structure-6-forge-2167",
+          "tick": 1378671,
+          "actor": "resident:6-3",
+          "result": "HARVESTED",
+          "output": 1,
+          "sequence": 50078,
+          "lot": "lot:crop-33cd6dcf-c63d-4f42-83f4-a3c456db4e5b"
+        },
+        {
+          "item": "lot:station-station-structure-6-forge-2167",
+          "tick": 1378759,
+          "actor": "resident:6-3",
+          "result": "PLANTED",
+          "output": 0,
+          "sequence": 50084,
+          "lot": null
+        },
+        {
+          "item": "lot:station-station-structure-6-forge-2167",
+          "tick": 1378970,
+          "actor": "resident:6-3",
+          "result": "HARVESTED",
+          "output": 1,
+          "sequence": 50091,
+          "lot": "lot:crop-50aac285-bf79-425d-9bef-53c68b86cd14"
+        },
+        {
+          "item": "lot:station-station-structure-6-forge-2167",
+          "tick": 1379231,
+          "actor": "resident:6-3",
+          "result": "HARVESTED",
+          "output": 1,
+          "sequence": 50104,
+          "lot": "lot:crop-108acf09-7e75-422b-b2e4-8e9ce838e5dc"
+        },
+        {
+          "item": "lot:station-station-structure-6-forge-2167",
+          "tick": 1379337,
+          "actor": "resident:6-3",
+          "result": "PLANTED",
+          "output": 0,
+          "sequence": 50110,
+          "lot": null
+        },
+        {
+          "item": "lot:station-station-structure-6-forge-2167",
+          "tick": 1379466,
+          "actor": "resident:6-3",
+          "result": "HARVESTED",
+          "output": 1,
+          "sequence": 50117,
+          "lot": "lot:crop-90e32ecc-8443-427d-99a7-e9db9f103b5a"
+        },
+        {
+          "item": "lot:station-station-structure-6-forge-2167",
+          "tick": 1379559,
+          "actor": "resident:6-3",
+          "result": "PLANTED",
+          "output": 0,
+          "sequence": 50123,
+          "lot": null
+        }
+      ]
+    }
+  ],
+  "orders": [
+    {
+      "station": "station:structure-7-forge",
+      "order": 1507,
+      "item": "lot:station-station-structure-7-forge-1507",
+      "recipe": "pale_mirror:make_stone_hoe",
+      "timeUTC": "2026-12-20 12:09:59.843448+00"
+    },
+    {
+      "station": "station:structure-7-forge",
+      "order": 1509,
+      "item": "lot:station-station-structure-7-forge-1509",
+      "recipe": "pale_mirror:make_stone_hoe",
+      "timeUTC": "2026-12-20 12:11:53.54462+00"
+    },
+    {
+      "station": "station:structure-7-forge",
+      "order": 1511,
+      "item": "item:bootstrap-field-tool-settlement-7-0",
+      "recipe": "pale_mirror:repair_wooden_hoe",
+      "timeUTC": "2026-12-20 12:15:13.888544+00"
+    },
+    {
+      "station": "station:structure-7-forge",
+      "order": 1513,
+      "item": "lot:station-station-structure-7-forge-1513",
+      "recipe": "pale_mirror:make_stone_hoe",
+      "timeUTC": "2026-12-20 12:16:39.892017+00"
+    },
+    {
+      "station": "station:structure-7-forge",
+      "order": 1515,
+      "item": "item:bootstrap-field-tool-settlement-7-0",
+      "recipe": "pale_mirror:repair_wooden_hoe",
+      "timeUTC": "2026-12-20 12:17:00.690615+00"
+    },
+    {
+      "station": "station:structure-2-forge",
+      "order": 1401,
+      "item": "item:bootstrap-native-mineral-settlement-2-2",
+      "recipe": "pale_mirror:repair_stone_shovel",
+      "timeUTC": "2026-12-20 12:09:20.796599+00"
+    },
+    {
+      "station": "station:structure-2-forge",
+      "order": 1403,
+      "item": "lot:station-station-structure-2-forge-1403",
+      "recipe": "pale_mirror:make_stone_shovel",
+      "timeUTC": "2026-12-20 12:09:36.993799+00"
+    },
+    {
+      "station": "station:structure-2-forge",
+      "order": 1405,
+      "item": "item:bootstrap-native-mineral-settlement-2-2",
+      "recipe": "pale_mirror:repair_stone_shovel",
+      "timeUTC": "2026-12-20 12:10:02.839289+00"
+    },
+    {
+      "station": "station:structure-2-forge",
+      "order": 1407,
+      "item": "lot:station-station-structure-2-forge-1407",
+      "recipe": "pale_mirror:make_stone_shovel",
+      "timeUTC": "2026-12-20 12:10:17.789437+00"
+    },
+    {
+      "station": "station:structure-2-forge",
+      "order": 1409,
+      "item": "item:bootstrap-native-mineral-settlement-2-2",
+      "recipe": "pale_mirror:repair_stone_shovel",
+      "timeUTC": "2026-12-20 12:10:42.34012+00"
+    },
+    {
+      "station": "station:structure-2-forge",
+      "order": 1411,
+      "item": "lot:station-station-structure-2-forge-1411",
+      "recipe": "pale_mirror:make_stone_shovel",
+      "timeUTC": "2026-12-20 12:10:59.438659+00"
+    },
+    {
+      "station": "station:structure-2-forge",
+      "order": 1413,
+      "item": "item:bootstrap-native-mineral-settlement-2-2",
+      "recipe": "pale_mirror:repair_stone_shovel",
+      "timeUTC": "2026-12-20 12:11:40.641345+00"
+    },
+    {
+      "station": "station:structure-2-forge",
+      "order": 1415,
+      "item": "item:bootstrap-native-mineral-settlement-2-2",
+      "recipe": "pale_mirror:repair_stone_shovel",
+      "timeUTC": "2026-12-20 12:12:07.490246+00"
+    },
+    {
+      "station": "station:structure-2-forge",
+      "order": 1417,
+      "item": "item:bootstrap-native-mineral-settlement-2-2",
+      "recipe": "pale_mirror:repair_stone_shovel",
+      "timeUTC": "2026-12-20 12:12:29.489037+00"
+    },
+    {
+      "station": "station:structure-2-forge",
+      "order": 1419,
+      "item": "item:bootstrap-native-mineral-settlement-2-2",
+      "recipe": "pale_mirror:repair_stone_shovel",
+      "timeUTC": "2026-12-20 12:12:50.38862+00"
+    },
+    {
+      "station": "station:structure-2-forge",
+      "order": 1421,
+      "item": "item:bootstrap-native-mineral-settlement-2-2",
+      "recipe": "pale_mirror:repair_stone_shovel",
+      "timeUTC": "2026-12-20 12:13:12.093936+00"
+    },
+    {
+      "station": "station:structure-2-forge",
+      "order": 1423,
+      "item": "item:bootstrap-native-mineral-settlement-2-2",
+      "recipe": "pale_mirror:repair_stone_shovel",
+      "timeUTC": "2026-12-20 12:13:38.491329+00"
+    },
+    {
+      "station": "station:structure-2-forge",
+      "order": 1425,
+      "item": "item:bootstrap-native-mineral-settlement-2-2",
+      "recipe": "pale_mirror:repair_stone_shovel",
+      "timeUTC": "2026-12-20 12:13:58.287647+00"
+    },
+    {
+      "station": "station:structure-2-forge",
+      "order": 1427,
+      "item": "item:bootstrap-native-mineral-settlement-2-2",
+      "recipe": "pale_mirror:repair_stone_shovel",
+      "timeUTC": "2026-12-20 12:14:17.590632+00"
+    },
+    {
+      "station": "station:structure-2-forge",
+      "order": 1429,
+      "item": "item:bootstrap-native-mineral-settlement-2-2",
+      "recipe": "pale_mirror:repair_stone_shovel",
+      "timeUTC": "2026-12-20 12:14:39.141167+00"
+    },
+    {
+      "station": "station:structure-2-forge",
+      "order": 1431,
+      "item": "item:bootstrap-native-mineral-settlement-2-2",
+      "recipe": "pale_mirror:repair_stone_shovel",
+      "timeUTC": "2026-12-20 12:14:59.392529+00"
+    },
+    {
+      "station": "station:structure-2-forge",
+      "order": 1433,
+      "item": "item:bootstrap-native-mineral-settlement-2-2",
+      "recipe": "pale_mirror:repair_stone_shovel",
+      "timeUTC": "2026-12-20 12:15:50.837847+00"
+    },
+    {
+      "station": "station:structure-2-forge",
+      "order": 1435,
+      "item": "item:bootstrap-field-tool-settlement-2-0",
+      "recipe": "pale_mirror:repair_wooden_hoe",
+      "timeUTC": "2026-12-20 12:16:17.492452+00"
+    },
+    {
+      "station": "station:structure-2-forge",
+      "order": 1437,
+      "item": "item:bootstrap-native-mineral-settlement-2-2",
+      "recipe": "pale_mirror:repair_stone_shovel",
+      "timeUTC": "2026-12-20 12:16:33.587513+00"
+    },
+    {
+      "station": "station:structure-2-forge",
+      "order": 1439,
+      "item": "item:bootstrap-native-mineral-settlement-2-2",
+      "recipe": "pale_mirror:repair_stone_shovel",
+      "timeUTC": "2026-12-20 12:16:55.037692+00"
+    },
+    {
+      "station": "station:structure-12-forge",
+      "order": 842,
+      "item": "item:bootstrap-native-mineral-settlement-12-1",
+      "recipe": "pale_mirror:repair_stone_pickaxe",
+      "timeUTC": "2026-12-20 12:09:38.740775+00"
+    },
+    {
+      "station": "station:structure-12-forge",
+      "order": 844,
+      "item": "item:bootstrap-native-mineral-settlement-12-0",
+      "recipe": "pale_mirror:repair_stone_pickaxe",
+      "timeUTC": "2026-12-20 12:10:51.09119+00"
+    },
+    {
+      "station": "station:structure-12-forge",
+      "order": 846,
+      "item": "item:bootstrap-native-mineral-settlement-12-1",
+      "recipe": "pale_mirror:repair_stone_pickaxe",
+      "timeUTC": "2026-12-20 12:12:34.339257+00"
+    },
+    {
+      "station": "station:structure-12-forge",
+      "order": 848,
+      "item": "lot:station-station-structure-12-forge-848",
+      "recipe": "pale_mirror:make_wooden_hoe_oak",
+      "timeUTC": "2026-12-20 12:14:33.136855+00"
+    },
+    {
+      "station": "station:structure-12-forge",
+      "order": 850,
+      "item": "item:bootstrap-field-tool-settlement-12-0",
+      "recipe": "pale_mirror:repair_wooden_hoe",
+      "timeUTC": "2026-12-20 12:15:33.588706+00"
+    },
+    {
+      "station": "station:structure-12-forge",
+      "order": 852,
+      "item": "lot:station-station-structure-12-forge-140",
+      "recipe": "pale_mirror:repair_iron_hoe",
+      "timeUTC": "2026-12-20 12:16:11.286308+00"
+    },
+    {
+      "station": "station:structure-9-forge",
+      "order": 1234,
+      "item": "item:bootstrap-native-mineral-settlement-9-1",
+      "recipe": "pale_mirror:repair_stone_pickaxe",
+      "timeUTC": "2026-12-20 12:12:47.139523+00"
+    },
+    {
+      "station": "station:structure-9-forge",
+      "order": 1236,
+      "item": "item:bootstrap-native-mineral-settlement-9-0",
+      "recipe": "pale_mirror:repair_stone_pickaxe",
+      "timeUTC": "2026-12-20 12:14:44.188155+00"
+    },
+    {
+      "station": "station:structure-9-forge",
+      "order": 1238,
+      "item": "lot:station-station-structure-9-forge-1238",
+      "recipe": "pale_mirror:make_stone_hoe",
+      "timeUTC": "2026-12-20 12:16:14.686848+00"
+    },
+    {
+      "station": "station:structure-9-forge",
+      "order": 1240,
+      "item": "item:bootstrap-native-mineral-settlement-9-1",
+      "recipe": "pale_mirror:repair_stone_pickaxe",
+      "timeUTC": "2026-12-20 12:17:06.592515+00"
+    },
+    {
+      "station": "station:structure-6-forge",
+      "order": 2163,
+      "item": "lot:station-station-structure-6-forge-2163",
+      "recipe": "pale_mirror:make_wooden_shovel_oak",
+      "timeUTC": "2026-12-20 12:10:15.99258+00"
+    },
+    {
+      "station": "station:structure-6-forge",
+      "order": 2165,
+      "item": "lot:station-station-structure-6-forge-2165",
+      "recipe": "pale_mirror:make_wooden_axe_birch",
+      "timeUTC": "2026-12-20 12:10:51.140184+00"
+    },
+    {
+      "station": "station:structure-6-forge",
+      "order": 2167,
+      "item": "lot:station-station-structure-6-forge-2167",
+      "recipe": "pale_mirror:make_iron_hoe",
+      "timeUTC": "2026-12-20 12:12:03.441584+00"
+    }
+  ],
+  "towns": [
+    {
+      "home": 1,
+      "t0": 1370387,
+      "t1": 1379568,
+      "wheat": 26,
+      "wear0": 77,
+      "wear1": 51,
+      "fields0": 1,
+      "fields1": 1
+    },
+    {
+      "home": 2,
+      "t0": 1370389,
+      "t1": 1379571,
+      "wheat": 0,
+      "wear0": 128,
+      "wear1": 128,
+      "fields0": 0,
+      "fields1": 0
+    },
+    {
+      "home": 3,
+      "t0": 1370390,
+      "t1": 1379573,
+      "wheat": 26,
+      "wear0": 71,
+      "wear1": 45,
+      "fields0": 1,
+      "fields1": 1
+    },
+    {
+      "home": 4,
+      "t0": 1370393,
+      "t1": 1379574,
+      "wheat": 25,
+      "wear0": 49,
+      "wear1": 24,
+      "fields0": 1,
+      "fields1": 1
+    },
+    {
+      "home": 5,
+      "t0": 1370396,
+      "t1": 1379575,
+      "wheat": 29,
+      "wear0": 56,
+      "wear1": 27,
+      "fields0": 1,
+      "fields1": 1
+    },
+    {
+      "home": 6,
+      "t0": 1370398,
+      "t1": 1379578,
+      "wheat": 11,
+      "wear0": 0,
+      "wear1": 238,
+      "fields0": 0,
+      "fields1": 1
+    },
+    {
+      "home": 7,
+      "t0": 1370400,
+      "t1": 1379580,
+      "wheat": 0,
+      "wear0": 0,
+      "wear1": 0,
+      "fields0": 0,
+      "fields1": 0
+    },
+    {
+      "home": 8,
+      "t0": 1370402,
+      "t1": 1379582,
+      "wheat": 24,
+      "wear0": 99,
+      "wear1": 75,
+      "fields0": 1,
+      "fields1": 1
+    },
+    {
+      "home": 9,
+      "t0": 1370405,
+      "t1": 1379583,
+      "wheat": 0,
+      "wear0": 0,
+      "wear1": 0,
+      "fields0": 0,
+      "fields1": 0
+    },
+    {
+      "home": 10,
+      "t0": 1370407,
+      "t1": 1379585,
+      "wheat": 30,
+      "wear0": 55,
+      "wear1": 25,
+      "fields0": 1,
+      "fields1": 1
+    },
+    {
+      "home": 11,
+      "t0": 1370410,
+      "t1": 1379587,
+      "wheat": 19,
+      "wear0": 167,
+      "wear1": 148,
+      "fields0": 1,
+      "fields1": 1
+    },
+    {
+      "home": 12,
+      "t0": 1370413,
+      "t1": 1379591,
+      "wheat": 0,
+      "wear0": 0,
+      "wear1": 0,
+      "fields0": 0,
+      "fields1": 0
+    }
+  ],
+  "plans7": [
+    {
+      "timeUTC": "2026-12-20 12:09:57.710059+00",
+      "revision": 31283,
+      "plan": 10866,
+      "hoeTargets": [
+        "minecraft:iron_hoe",
+        "minecraft:stone_hoe",
+        "minecraft:wooden_hoe"
+      ],
+      "steps": [
+        "lot:station-station-structure-7-forge-1507"
+      ],
+      "shortfalls": {
+        "minecraft:coal": 1,
+        "minecraft:oak_log": 1,
+        "minecraft:raw_iron": 2
+      }
+    },
+    {
+      "timeUTC": "2026-12-20 12:09:59.423728+00",
+      "revision": 31284,
+      "plan": 10867,
+      "hoeTargets": [
+        "minecraft:iron_hoe",
+        "minecraft:stone_hoe",
+        "minecraft:wooden_hoe"
+      ],
+      "steps": [
+        "lot:station-station-structure-7-forge-1507"
+      ],
+      "shortfalls": {
+        "minecraft:coal": 1,
+        "minecraft:oak_log": 1,
+        "minecraft:raw_iron": 2
+      }
+    },
+    {
+      "timeUTC": "2026-12-20 12:10:04.721632+00",
+      "revision": 31286,
+      "plan": 10868,
+      "hoeTargets": [
+        "minecraft:iron_hoe",
+        "minecraft:stone_hoe",
+        "minecraft:wooden_hoe"
+      ],
+      "steps": [
+        "lot:station-station-structure-7-forge-1507"
+      ],
+      "shortfalls": {
+        "minecraft:coal": 1,
+        "minecraft:oak_log": 1,
+        "minecraft:raw_iron": 2
+      }
+    },
+    {
+      "timeUTC": "2026-12-20 12:10:11.228457+00",
+      "revision": 31287,
+      "plan": 10869,
+      "hoeTargets": [
+        "minecraft:iron_hoe",
+        "minecraft:stone_hoe",
+        "minecraft:wooden_hoe"
+      ],
+      "steps": [
+        "lot:station-station-structure-7-forge-1507"
+      ],
+      "shortfalls": {
+        "minecraft:coal": 1,
+        "minecraft:oak_log": 1,
+        "minecraft:raw_iron": 2
+      }
+    },
+    {
+      "timeUTC": "2026-12-20 12:10:19.168517+00",
+      "revision": 31291,
+      "plan": 10870,
+      "hoeTargets": [
+        "minecraft:iron_hoe",
+        "minecraft:stone_hoe",
+        "minecraft:wooden_hoe"
+      ],
+      "steps": [
+        "lot:station-station-structure-7-forge-1507"
+      ],
+      "shortfalls": {
+        "minecraft:coal": 1,
+        "minecraft:oak_log": 1,
+        "minecraft:raw_iron": 2
+      }
+    },
+    {
+      "timeUTC": "2026-12-20 12:10:20.509955+00",
+      "revision": 31295,
+      "plan": 10871,
+      "hoeTargets": [
+        "minecraft:iron_hoe",
+        "minecraft:stone_hoe",
+        "minecraft:wooden_hoe"
+      ],
+      "steps": [
+        "lot:station-station-structure-7-forge-1507"
+      ],
+      "shortfalls": {
+        "minecraft:coal": 1,
+        "minecraft:oak_log": 1,
+        "minecraft:raw_iron": 2
+      }
+    },
+    {
+      "timeUTC": "2026-12-20 12:10:29.824365+00",
+      "revision": 31300,
+      "plan": 10872,
+      "hoeTargets": [
+        "minecraft:iron_hoe"
+      ],
+      "steps": [],
+      "shortfalls": {
+        "minecraft:coal": 1,
+        "minecraft:raw_iron": 2
+      }
+    },
+    {
+      "timeUTC": "2026-12-20 12:10:52.958885+00",
+      "revision": 31310,
+      "plan": 10873,
+      "hoeTargets": [
+        "minecraft:iron_hoe"
+      ],
+      "steps": [],
+      "shortfalls": {
+        "minecraft:coal": 1,
+        "minecraft:raw_iron": 2
+      }
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+coal=0 extra=0 {bread=3, hoe=0} early=1 cap=0 work=7480 slices=22
+[PlannedProcess[process=bakery, product=bread, batches=3, inputs={grain=9}, fuels={}], PlannedProcess[process=field, product=grain, batches=9, inputs={}, fuels={}]]
+coal=0 extra=1 {bread=3, hoe=0} early=1 cap=0 work=12468 slices=34
+[PlannedProcess[process=bakery, product=bread, batches=3, inputs={grain=9}, fuels={}], PlannedProcess[process=field, product=grain, batches=9, inputs={}, fuels={}]]
+coal=1 extra=0 {bread=3, hoe=0} early=1 cap=0 work=7496 slices=22
+[PlannedProcess[process=bakery, product=bread, batches=3, inputs={grain=9}, fuels={}], PlannedProcess[process=field, product=grain, batches=9, inputs={}, fuels={}]]
+coal=1 extra=1 {bread=3, hoe=1} early=1 cap=1 work=12542 slices=35
+[PlannedProcess[process=bakery, product=bread, batches=3, inputs={grain=9}, fuels={}], PlannedProcess[process=field, product=grain, batches=9, inputs={}, fuels={}], PlannedProcess[process=forge, product=hoe, batches=1, inputs={iron=1}, fuels={coal=1}]]
