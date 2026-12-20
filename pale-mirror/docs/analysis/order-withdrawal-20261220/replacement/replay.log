@@ -1,0 +1,31 @@
+coal=0 planks=2 delivered=false
+initial chain=[PlannedProcess[process=pale_mirror:bread, product=minecraft:bread, batches=1, inputs={minecraft:wheat=3}, fuels={minecraft:birch_planks=1}]]
+prefix early=1 score=6666668 steps=[pale_mirror:bread] charges=1 withdrawn=true
+final early=2 score=13333336 steps=[pale_mirror:bread] charges=1 withdrawn=true
+bread fuel={minecraft:birch_planks=2}
+after withdrawal, same invocation: remaining={pale_mirror:bread=1} steps=[pale_mirror:bread] allowance=true completions=0
+new calculation: woodshop=Optional.empty original=1
+coal=1 planks=2 delivered=false
+initial chain=[PlannedProcess[process=pale_mirror:bread, product=minecraft:bread, batches=1, inputs={minecraft:wheat=3}, fuels={minecraft:coal=1}]]
+prefix early=1 score=4500000 steps=[pale_mirror:bread] charges=1 withdrawn=true
+prefix early=2 score=11000000 steps=[pale_mirror:bread] charges=1 withdrawn=true
+prefix early=2 score=14300000 steps=[pale_mirror:bread, pale_mirror:sticks_birch] charges=1 withdrawn=false
+prefix early=2 score=26300000 steps=[pale_mirror:bread, pale_mirror:sticks_birch] charges=1 withdrawn=false
+prefix early=2 score=38300000 steps=[pale_mirror:bread, pale_mirror:sticks_birch] charges=1 withdrawn=false
+final early=2 score=50300000 steps=[pale_mirror:bread, pale_mirror:sticks_birch] charges=1 withdrawn=false
+bread fuel={minecraft:coal=1}
+probe only: quota=1 wood=false original allowance accepts=true
+after withdrawal, same invocation: remaining={pale_mirror:bread=1, pale_mirror:cloth_arrows=1, pale_mirror:sticks_birch=0} steps=[pale_mirror:bread] allowance=true completions=1
+new calculation: woodshop=Optional[pale_mirror:sticks_birch #3] original=1
+coal=1 planks=2 delivered=true
+initial chain=[PlannedProcess[process=pale_mirror:bread, product=minecraft:bread, batches=1, inputs={minecraft:wheat=3}, fuels={minecraft:coal=1}]]
+prefix early=1 score=4500000 steps=[pale_mirror:bread] charges=1 withdrawn=true
+prefix early=2 score=11000000 steps=[pale_mirror:bread] charges=1 withdrawn=true
+prefix early=2 score=14300000 steps=[pale_mirror:bread, pale_mirror:sticks_birch] charges=1 withdrawn=false
+prefix early=2 score=26300000 steps=[pale_mirror:bread, pale_mirror:sticks_birch] charges=1 withdrawn=false
+prefix early=2 score=38300000 steps=[pale_mirror:bread, pale_mirror:sticks_birch] charges=1 withdrawn=false
+final early=2 score=50300000 steps=[pale_mirror:bread, pale_mirror:sticks_birch] charges=1 withdrawn=false
+bread fuel={minecraft:coal=1}
+probe only: quota=1 wood=true original allowance accepts=false
+after withdrawal, same invocation: remaining={pale_mirror:bread=1, pale_mirror:cloth_arrows=1, pale_mirror:sticks_birch=0} steps=[pale_mirror:bread] allowance=true completions=1
+new calculation: woodshop=Optional[pale_mirror:sticks_birch #3] original=1
