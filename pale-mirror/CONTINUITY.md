@@ -1,5 +1,21 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
+## Completed — fresh live proof at20Dec12:10Almaty
+
+[Fresh report](docs/analysis/production-search-live-verification-20261220/fresh-1210.md).
+420s native capture13ff87ed-3d92-4716-9707-c3097725cb9c,1005047–1013448,37residents,
+complete/issuesempty/closedDURATION,20154nativeevents/no loss. New samekey8072870
+owner-admits bread1→8→12→16. NEW order33354/plan12985/3wheat admitted12:06:35,
+worker1-15 starts1012997,1bread result1013233/RESOURCE_STATION_USE33389; same lot
+NUTRITION_APPLIED1013415/12:10:08 resident1-13,meals14→15/satiety0→500.
+NEW next33392 admitted12:10:00/started1013320; completion outside window/unconfirmed.
+One fresh completed cycle; morning three-cycle proof remains separate.191s
+admission→start wait unexplained, no throughput/all-population claim.
+Raw `/home/rd/proj/pale-mirror-work/production-search-fresh-20261220.bqx8crnk`.
+Server1170081 still RUNNING/on811, SHA256 rechecked, no code/world interventions,
+no new delivery/no push. No task collector remains. Last substantive update
+20Dec12:12Almaty: fresh evidence/report complete, no further programme started.
+
 ## Completed — requested live production-search verification
 
 [Report](docs/analysis/production-search-live-verification-20261220/README.md).

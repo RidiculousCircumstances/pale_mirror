@@ -1,0 +1,13 @@
+{
+  "epoch": 1797750189.623592,
+  "seconds": 420,
+  "settlement": "settlement:1",
+  "priorTick": 1004715,
+  "nextWorkTick": 1008000,
+  "purpose": "Fresh post-uptime evidence: accepted improvement, newly admitted order, worker, confirmed bread, lot-linked nutrition; no morning carry-in as new order",
+  "stop": "native420s or90000events or32MiB, no extension",
+  "leaveServerRunning": true,
+  "mutations": false,
+  "build": "811831813",
+  "javaPid": 1170081
+}
