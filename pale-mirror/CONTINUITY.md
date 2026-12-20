@@ -1,5 +1,9 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
+## Design only — [production recovery plan](docs/work-orders/PM-PRODUCTION-RECOVERY-20261220.md)
+
+Proposed bounded first pass, unchanged food priorities, owner retry and recovery, separate reserve policy decision. No implementation, deployment or experiments requested in this step. Await user decision.
+
 ## Completed — [static idle audit](docs/analysis/idle-static-20261220/README.md)
 
 Offline identical-input regression 435→811. With no baking fuel, independent equipment 1→0. Three residual trials exhaust budget before second root. No attribution to six towns. No game changes or runtime intervention. Await user decision.
