@@ -1,5 +1,9 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
+## Completed — [static idle audit](docs/analysis/idle-static-20261220/README.md)
+
+Offline identical-input regression 435→811. With no baking fuel, independent equipment 1→0. Three residual trials exhaust budget before second root. No attribution to six towns. No game changes or runtime intervention. Await user decision.
+
 ## Completed — [regional labour and nutrition impact](docs/analysis/economy-impact-20261220/README.md)
 
 811 running unchanged. Read-only census330 alive, 0 nourished /18 hungry /312 empty. Regional economic grants 56.5→27.3 concurrent across different-age branches, six towns without economic work in last full shift. No causal attribution. Next discriminator is last decision and wakeup in affected towns. No collectors left.

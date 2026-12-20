@@ -1,0 +1,10 @@
+0 0 {food=0, tool=1} REQUEST_SATISFIED 60 {food=0, tool=1} CHECKED_OPTIONS cap=1
+0 4 {food=0, tool=1} CHECKED_OPTIONS 212 {food=0, tool=1} CHECKED_OPTIONS cap=1
+0 40 {food=0, tool=1} WORK_LIMIT 7192 {food=0, tool=1} WORK_LIMIT cap=1
+0 298 {food=0, tool=1} WORK_LIMIT 10708 {food=0, tool=1} WORK_LIMIT cap=1
+0 446 {food=0, tool=1} WORK_LIMIT 10708 {food=0, tool=1} WORK_LIMIT cap=1
+1 0 {food=0, tool=1} REQUEST_SATISFIED 60 {food=0, tool=1} CHECKED_OPTIONS cap=1
+1 4 {food=0, tool=1} CHECKED_OPTIONS 1212 {food=0, tool=1} CHECKED_OPTIONS cap=1
+1 40 {food=0, tool=0} WORK_LIMIT 12000 {food=0, tool=0} WORK_LIMIT cap=0
+1 298 {food=0, tool=0} WORK_LIMIT 12000 {food=0, tool=0} WORK_LIMIT cap=0
+1 446 {food=0, tool=0} WORK_LIMIT 12000 {food=0, tool=0} WORK_LIMIT cap=0
