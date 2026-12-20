@@ -1,0 +1,44 @@
+stations 41 gaps 3 [('station:structure-1-workshop-bakery', 39994, 40065), ('station:structure-9-workshop-bakery', 39675, 39809), ('station:structure-4-workshop-bakery-east', 9329, 9473)]
+all Counter({'removed': 145, 'finished': 45, 'open': 16, 'gap': 3, 'started': 2}) Counter({8: 22, 5: 22, 2: 21, 4: 21, 3: 16, 10: 10, 7: 8, 11: 7, 12: 6, 9: 5, 6: 5, 1: 2}) 3
+bread Counter({'removed': 62, 'finished': 37, 'open': 7, 'gap': 3, 'started': 2}) Counter({5: 14, 3: 14, 8: 11, 10: 10, 4: 5, 11: 5, 6: 3}) 3
+tools Counter({'removed': 38, 'open': 3, 'finished': 1}) Counter({2: 21, 12: 6, 7: 5, 9: 4, 6: 2}) 0
+hoe Counter({'removed': 10, 'open': 2, 'finished': 1}) Counter({7: 5, 12: 3, 2: 1, 9: 1}) 0
+repair Counter({'removed': 28, 'open': 2}) Counter({2: 18, 12: 5, 9: 3, 7: 2}) 0
+removed Counter({'bread': 62, 'birch_planks': 26, 'repair_stone_shovel': 17, 'acacia_planks': 11, 'repair_stone_pickaxe': 6, 'oak_planks': 5, 'make_stone_hoe': 4, 'repair_wooden_hoe': 4, 'make_stone_shovel': 3, 'dark_oak_planks': 2, 'make_wooden_hoe_oak': 1, 'repair_iron_hoe': 1, 'iron_smelting': 1, 'make_wooden_shovel_oak': 1, 'make_wooden_axe_birch': 1})
+(7, 'station:structure-7-forge', 1507, 'make_stone_hoe', 'removed', '12:09:59.843', '12:10:29.833', False, False)
+(7, 'station:structure-7-forge', 1509, 'make_stone_hoe', 'removed', '12:11:53.544', '12:13:24.926', False, False)
+(7, 'station:structure-7-forge', 1511, 'repair_wooden_hoe', 'removed', '12:15:13.888', '12:16:30.270', False, False)
+(7, 'station:structure-7-forge', 1513, 'make_stone_hoe', 'removed', '12:16:39.892', '12:16:51.679', False, False)
+(7, 'station:structure-7-forge', 1515, 'repair_wooden_hoe', 'removed', '12:17:00.690', '12:17:12.164', False, False)
+(7, 'station:structure-7-forge', 1517, 'make_wooden_hoe_birch', 'open', '12:17:18.889', '12:17:18.889', False, False)
+before 29 0 Counter({'STOCK_ALLOCATION_WITHDRAWN': 29})
+prepare 21 18 Counter({'STOCK_ALLOCATION_WITHDRAWN': 21})
+forge 18 18 Counter({'STOCK_ALLOCATION_WITHDRAWN': 18})
+after 25 25 Counter({'STOCK_ALLOCATION_WITHDRAWN': 25})
+confirmed 64 [(('station:structure-7-forge', 1509), 10882), (('station:structure-7-forge', 1511), 10894)]
+sameStationNext
+all Counter({'sameRecipe': 115, 'repeatRemoved': 92, 'different': 23, 'noNext': 7})
+hoe Counter({'different': 9, 'sameRecipe': 1, 'repeatRemoved': 1})
+repair Counter({'sameRecipe': 16, 'repeatRemoved': 15, 'different': 11, 'noNext': 1})
+absent station:structure-4-workshop-bakery-east 9331 []
+absent station:structure-4-workshop-bakery-east 9333 []
+absent station:structure-4-workshop-bakery-east 9335 []
+1401 repair_stone_shovel item:bootstrap-native-mineral-settlement-2-2 None 12:09:20.796 12:09:34.665
+1405 repair_stone_shovel item:bootstrap-native-mineral-settlement-2-2 None 12:10:02.839 12:10:16.456
+1409 repair_stone_shovel item:bootstrap-native-mineral-settlement-2-2 None 12:10:42.340 12:10:58.748
+1413 repair_stone_shovel item:bootstrap-native-mineral-settlement-2-2 14893 12:11:40.641 12:11:52.551
+1415 repair_stone_shovel item:bootstrap-native-mineral-settlement-2-2 14897 12:12:07.490 12:12:16.048
+1417 repair_stone_shovel item:bootstrap-native-mineral-settlement-2-2 None 12:12:29.489 12:12:40.213
+1419 repair_stone_shovel item:bootstrap-native-mineral-settlement-2-2 None 12:12:50.388 12:12:59.604
+1421 repair_stone_shovel item:bootstrap-native-mineral-settlement-2-2 14912 12:13:12.093 12:13:22.610
+1423 repair_stone_shovel item:bootstrap-native-mineral-settlement-2-2 14917 12:13:38.491 12:13:47.209
+1425 repair_stone_shovel item:bootstrap-native-mineral-settlement-2-2 14923 12:13:58.287 12:14:08.103
+1427 repair_stone_shovel item:bootstrap-native-mineral-settlement-2-2 None 12:14:17.590 12:14:26.204
+1429 repair_stone_shovel item:bootstrap-native-mineral-settlement-2-2 None 12:14:39.141 12:14:47.106
+1431 repair_stone_shovel item:bootstrap-native-mineral-settlement-2-2 None 12:14:59.392 12:15:06.849
+1433 repair_stone_shovel item:bootstrap-native-mineral-settlement-2-2 14951 12:15:50.837 12:16:00.652
+1435 repair_wooden_hoe item:bootstrap-field-tool-settlement-2-0 14956 12:16:17.492 12:16:21.958
+1437 repair_stone_shovel item:bootstrap-native-mineral-settlement-2-2 14961 12:16:33.587 12:16:41.255
+1439 repair_stone_shovel item:bootstrap-native-mineral-settlement-2-2 None 12:16:55.037 12:17:05.567
+1441 repair_stone_shovel item:bootstrap-native-mineral-settlement-2-2 None 12:17:14.143 12:17:24.357
+1443 repair_stone_shovel item:bootstrap-native-mineral-settlement-2-2 None 12:17:34.087 12:17:34.087

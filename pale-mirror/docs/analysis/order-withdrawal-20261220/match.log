@@ -1,0 +1,70 @@
+same before settlement:11 20695 3528 20709 3530 dark_oak_planks None None 3736021
+same before settlement:3 18130 3097 18133 3099 oak_planks LOCAL_RENEWAL True 3738058
+same before settlement:3 18130 35190 18135 35192 bread LOCAL_RENEWAL True 3738058
+detail before settlement:2 14681 1379 make_stone_hoe COMPLETE 0 8
+same before settlement:4 9964 1096 9966 1098 birch_planks LOCAL_RENEWAL False 3740479
+same before settlement:4 9964 9163 9965 9165 bread LOCAL_RENEWAL False 3740479
+same before settlement:3 18140 3099 18141 3101 oak_planks LOCAL_RENEWAL False 3744990
+same before settlement:4 9975 1098 9978 1100 birch_planks LOCAL_RENEWAL True 3747107
+detail before settlement:2 14687 1381 repair_stone_shovel COMPLETE 0 8
+same before settlement:5 10480 1942 10481 1945 birch_planks LOCAL_RENEWAL False 3748541
+same before settlement:11 20716 3530 20722 3533 dark_oak_planks LOCAL_RENEWAL True 3748855
+same before settlement:8 10543 1653 10544 1655 acacia_planks LOCAL_RENEWAL False 3749676
+same before settlement:3 18144 3101 18147 3103 oak_planks LOCAL_RENEWAL False 3751553
+same before settlement:10 16903 17105 16907 17107 bread LOCAL_RENEWAL True 3752515
+same before settlement:4 9989 1100 9991 1102 birch_planks LOCAL_RENEWAL False 3755016
+same before settlement:11 20727 3533 20729 3535 dark_oak_planks LOCAL_RENEWAL False 3755919
+same before settlement:5 10489 19130 10493 19132 bread LOCAL_RENEWAL True 3755263
+same before settlement:5 10489 1945 10490 1947 birch_planks LOCAL_RENEWAL False 3755263
+same before settlement:8 10554 1655 10555 1657 acacia_planks LOCAL_RENEWAL False 3756549
+same before settlement:3 18154 35194 18158 35196 bread None None 3757490
+same before settlement:3 18154 3103 18155 3105 oak_planks LOCAL_RENEWAL False 3757490
+same before settlement:4 9999 1102 10003 1104 birch_planks LOCAL_RENEWAL True 3760548
+before receipts Counter({('LOCAL_RENEWAL', True): 86, ('LOCAL_RENEWAL', False): 82, ('COMPLETE', True): 27, ('COMPLETE', False): 24}) withdrawn Counter({('LOCAL_RENEWAL', False): 27, 'pending': 27, ('same', 'LOCAL_RENEWAL'): 22, ('sameKey', 'LOCAL_RENEWAL'): 20, ('COMPLETE', False): 2, ('empty', 'COMPLETE'): 2, ('same', 'COMPLETE'): 1}) repairs/hoes Counter({('LOCAL_RENEWAL', 'bread'): 11, ('LOCAL_RENEWAL', 'birch_planks'): 6, ('LOCAL_RENEWAL', 'dark_oak_planks'): 4, ('LOCAL_RENEWAL', 'oak_planks'): 4, 'COMPLETE': 2, ('LOCAL_RENEWAL', 'acacia_planks'): 2, ('COMPLETE', 'make_stone_hoe'): 1, ('COMPLETE', 'repair_stone_shovel'): 1}) localTowns 6
+same prepare settlement:3 18446 19396 18452 19398 bread None None 56808
+same prepare settlement:4 10291 1138 10293 1140 birch_planks LOCAL_RENEWAL False 56812
+same prepare settlement:4 10291 9331 10298 9333 bread LOCAL_RENEWAL True 56812
+same prepare settlement:10 17162 44440 17164 44442 bread LOCAL_RENEWAL False 56833
+same prepare settlement:5 10851 19194 10856 19196 bread LOCAL_RENEWAL True 58039
+detail prepare settlement:2 14893 1413 repair_stone_shovel COMPLETE 0 4
+same prepare settlement:10 17167 44442 17169 44444 bread LOCAL_RENEWAL False 62101
+detail prepare settlement:12 12489 844 repair_stone_pickaxe COMPLETE 1 None
+same prepare settlement:3 18455 19398 18456 19400 bread LOCAL_RENEWAL True 61718
+same prepare settlement:4 10302 9333 10304 9335 bread LOCAL_RENEWAL False 62994
+same prepare settlement:4 10302 1140 10304 1142 birch_planks LOCAL_RENEWAL False 62994
+same prepare settlement:8 10870 20628 10874 20630 bread LOCAL_RENEWAL True 63810
+same prepare settlement:5 10857 2017 10860 2019 birch_planks LOCAL_RENEWAL True 64817
+detail prepare settlement:2 14897 1415 repair_stone_shovel COMPLETE 0 8
+same prepare settlement:4 10313 9335 10315 9337 bread None None 69589
+prepare receipts Counter({('LOCAL_RENEWAL', True): 60, ('LOCAL_RENEWAL', False): 58, ('COMPLETE', True): 9, ('COMPLETE', False): 8}) withdrawn Counter({('LOCAL_RENEWAL', False): 18, 'pending': 18, ('same', 'LOCAL_RENEWAL'): 13, ('sameKey', 'LOCAL_RENEWAL'): 12, ('COMPLETE', False): 3, ('empty', 'COMPLETE'): 2, ('same', 'COMPLETE'): 1}) repairs/hoes Counter({('LOCAL_RENEWAL', 'bread'): 12, ('LOCAL_RENEWAL', 'birch_planks'): 3, 'COMPLETE': 3, ('LOCAL_RENEWAL', 'oak_planks'): 2, ('COMPLETE', 'repair_stone_shovel'): 2, ('LOCAL_RENEWAL', 'dark_oak_planks'): 1, ('COMPLETE', 'repair_stone_pickaxe'): 1}) localTowns 6
+detail forge settlement:12 12499 846 repair_stone_pickaxe COMPLETE 2 None
+detail forge settlement:2 14912 1421 repair_stone_shovel COMPLETE 0 8
+detail forge settlement:7 10882 1509 make_stone_hoe LOCAL_RENEWAL 1 None
+same forge settlement:4 10348 1152 10349 1154 birch_planks LOCAL_RENEWAL False 91469
+same forge settlement:8 10914 1714 10917 1716 acacia_planks LOCAL_RENEWAL True 91987
+same forge settlement:8 10914 29178 10918 29180 bread LOCAL_RENEWAL True 91987
+same forge settlement:5 10907 19202 10909 19204 bread LOCAL_RENEWAL True 91957
+detail forge settlement:2 14917 1423 repair_stone_shovel COMPLETE 0 8
+same forge settlement:8 10924 1716 10926 1718 acacia_planks LOCAL_RENEWAL False 97897
+same forge settlement:4 10360 1154 10364 1156 birch_planks LOCAL_RENEWAL True 98219
+same forge settlement:5 10914 19204 10915 19206 bread LOCAL_RENEWAL True 97594
+detail forge settlement:2 14923 1425 repair_stone_shovel COMPLETE 0 8
+same forge settlement:5 10922 19206 10925 19208 bread LOCAL_RENEWAL False 103798
+same forge settlement:8 10935 1718 10937 1720 acacia_planks LOCAL_RENEWAL True 104018
+same forge settlement:8 10935 29217 10937 29219 bread LOCAL_RENEWAL True 104018
+same forge settlement:4 10377 1156 10380 1158 birch_planks LOCAL_RENEWAL True 105009
+forge receipts Counter({('LOCAL_RENEWAL', True): 65, ('LOCAL_RENEWAL', False): 55, ('COMPLETE', True): 16, ('COMPLETE', False): 14}) withdrawn Counter({('LOCAL_RENEWAL', False): 14, 'pending': 14, ('same', 'LOCAL_RENEWAL'): 13, ('sameKey', 'LOCAL_RENEWAL'): 11, ('COMPLETE', False): 4, ('empty', 'COMPLETE'): 3, ('same', 'COMPLETE'): 3}) repairs/hoes Counter({('LOCAL_RENEWAL', 'bread'): 7, 'COMPLETE': 4, ('COMPLETE', 'repair_stone_shovel'): 3, ('LOCAL_RENEWAL', 'birch_planks'): 3, ('LOCAL_RENEWAL', 'acacia_planks'): 3, ('COMPLETE', 'repair_stone_pickaxe'): 1, ('LOCAL_RENEWAL', 'make_stone_hoe'): 1, 'LOCAL_RENEWAL': 1}) localTowns 5
+same after settlement:5 10971 2025 10973 2027 birch_planks LOCAL_RENEWAL True 124296
+same after settlement:3 18549 19545 18551 19547 bread LOCAL_RENEWAL False 129701
+same after settlement:10 17251 17207 17253 17209 bread LOCAL_RENEWAL False 130154
+same after settlement:5 10984 2027 10987 2029 birch_planks LOCAL_RENEWAL True 133132
+detail after settlement:2 14951 1433 repair_stone_shovel COMPLETE 0 8
+same after settlement:4 10422 1164 10429 1166 birch_planks LOCAL_RENEWAL True 140372
+detail after settlement:9 17301 1236 repair_stone_pickaxe COMPLETE 0 None
+detail after settlement:12 12529 850 repair_wooden_hoe COMPLETE 2 None
+detail after settlement:2 14956 1435 repair_wooden_hoe COMPLETE 0 8
+same after settlement:8 10988 20745 10990 20747 bread LOCAL_RENEWAL True 146570
+same after settlement:4 10433 1166 10437 1168 birch_planks None None 147253
+detail after settlement:7 10894 1511 repair_wooden_hoe LOCAL_RENEWAL 0 None
+detail after settlement:2 14961 1437 repair_stone_shovel COMPLETE 0 8
+after receipts Counter({('LOCAL_RENEWAL', True): 87, ('LOCAL_RENEWAL', False): 76, ('COMPLETE', True): 25, ('COMPLETE', False): 19}) withdrawn Counter({('LOCAL_RENEWAL', False): 19, 'pending': 19, ('same', 'LOCAL_RENEWAL'): 12, ('sameKey', 'LOCAL_RENEWAL'): 7, ('COMPLETE', False): 6, ('empty', 'COMPLETE'): 5, ('empty', 'LOCAL_RENEWAL'): 2}) repairs/hoes Counter({('LOCAL_RENEWAL', 'bread'): 10, ('LOCAL_RENEWAL', 'birch_planks'): 6, 'COMPLETE': 5, ('COMPLETE', 'repair_stone_shovel'): 2, ('COMPLETE', 'repair_wooden_hoe'): 2, ('COMPLETE', 'iron_smelting'): 1, ('COMPLETE', 'repair_stone_pickaxe'): 1, ('LOCAL_RENEWAL', 'oak_planks'): 1, ('LOCAL_RENEWAL', 'repair_wooden_hoe'): 1, 'LOCAL_RENEWAL': 1, ('LOCAL_RENEWAL', 'acacia_planks'): 1}) localTowns 8

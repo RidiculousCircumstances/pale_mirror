@@ -1,5 +1,9 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
+## [Station order withdrawal audit](docs/analysis/order-withdrawal-20261220/README.md)
+
+Read-only 64c617f3b. Three 200205ac5 captures show 64 withdrawals, 51 on LOCAL_RENEWAL, 30 same-recipe reissues by the same calculation, eight proven cargo returns. Compare retained preparation against replacement before admission. No implementation assigned.
+
 ## Activity trace cache — deployed 64c617f3b on 20 Dec 17:24 Almaty
 
 8192 keys per capture. NeoForge 956 passed, 7 skipped, packaged verification passed. Boundary test covers duplicate suppression and first eviction. Previous two regional traces had 4866 and 4856 keys. No new regional capture. No economy changes or push.
