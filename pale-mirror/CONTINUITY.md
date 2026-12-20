@@ -1,5 +1,9 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
+## [Production plan review](docs/analysis/production-recovery-20261220/plan-review.md)
+
+Static review on 31f. Separate budget causes, conditional source quantities and safe return before implementation. No game changes.
+
 ## [Food capacity, 20 Dec 14:21 Almaty](docs/analysis/production-recovery-20261220/capacity.md)
 
 31f unchanged. 307 wheat across nearly two shifts. Full second shift 81.8% without grant, 8.47 field shifts. Five towns at hoe reserve after work, four by night. Night census 3 nourished, 35 hungry, 292 empty. Next diagnostic question is timely parallel hoe replacement and repair. No observer or active rollout.
