@@ -1,5 +1,9 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
+## [Food capacity, 20 Dec 14:21 Almaty](docs/analysis/production-recovery-20261220/capacity.md)
+
+31f unchanged. 307 wheat across nearly two shifts. Full second shift 81.8% without grant, 8.47 field shifts. Five towns at hoe reserve after work, four by night. Night census 3 nourished, 35 hungry, 292 empty. Next diagnostic question is timely parallel hoe replacement and repair. No observer or active rollout.
+
 ## Recheck 14:14 Almaty — [nutrition and jobs](docs/analysis/production-recovery-20261220/recheck-1414.md)
 
 31f running unchanged. Census 1 nourished, 19 hungry, 310 empty. 57 meals for 40 people over ~1.29 days. Six towns show work, but Redwillow, Ashcross and Ironmeadow have no meals over that interval. No active observer.
@@ -48,7 +52,7 @@ Two local follow-up windows in Hearthvale confirm 12 wheat within the windows,
 and one other, resident 6-2 consumed that lot at 1134218, satiety 0 to 500.
 Order 35485 used three new wheat. Consumption of that second lot unknown.
 No proof for all six or long-term stability. No active assignment or observer.
-Last substantive report 20 Dec 13:52 Almaty. Source and tracked pack clean,
+Last substantive report 20 Dec 14:21 Almaty. Source and tracked pack clean,
 unrelated governance and pack WIP preserved. No additional rollout planned.
 
 ## Earlier work
