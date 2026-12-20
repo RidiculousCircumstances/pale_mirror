@@ -1,8 +1,8 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
-## Design only — [production recovery plan](docs/work-orders/PM-PRODUCTION-RECOVERY-20261220.md)
+## Active — [PM-PRODUCTION-RECOVERY-20261220](docs/work-orders/PM-PRODUCTION-RECOVERY-20261220.md)
 
-Proposed bounded first pass, unchanged food priorities, owner retry and recovery, separate reserve policy decision. No implementation, deployment or experiments requested in this step. Await user decision.
+User approved implementation I + II. Dedicated Codex task owns code, verification, delivery and progress. Start from clean 811831813 with Idle/Phases regression. Preserve world, balances and limits. Stage III deferred, no push. See assignment for acceptance and handoff.
 
 ## Completed — [static idle audit](docs/analysis/idle-static-20261220/README.md)
 
