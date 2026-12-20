@@ -510,6 +510,8 @@ final class FrontierV3OwnedProductionAllocation {
         // accepted choice supersedes it; Plan still fences the current sequence.
         if (preparation.choiceGeneration().get() != home.choiceGeneration) gate = "DECISION_GENERATION_CHANGED";
         if (gate.equals("READY") && tick >= selected.orElseThrow().validUntil()) gate = "INTENT_EXPIRED";
+        if (gate.equals("READY") && ProductionExecutionProgramme.needsFreshForecast(proposal,
+                snapshot.input().stock(), snapshot.input().stations())) gate = "PREPARATION_BASIS_CHANGED";
         home.admissionGate = gate;
         if (!gate.equals("READY")) {
             // This invocation is pure over its captured inputs. More solver
@@ -591,6 +593,12 @@ final class FrontierV3OwnedProductionAllocation {
             FrontierV3ActivityTrace.choiceOutcome(level, home.id, preparation.identity().resultKey(),
                     () -> Map.of("outcome", home.outcome, "tick", tick, "plan", plan,
                             "originalProposal", proposal.withoutPortfolio(), "projectedResult", result.withoutPortfolio()));
+            describe(home, economy); return;
+        }
+        if (prefix && deferReplacement(selected.orElseThrow().checkpoint(), input.stock(), input.stations(), plan)) {
+            home.outcome = "AWAITING_JOINT_PRODUCTION";
+            FrontierV3ActivityTrace.choiceOutcome(level, home.id, preparation.identity().resultKey(),
+                    () -> Map.of("outcome", home.outcome, "tick", tick, "plan", plan));
             describe(home, economy); return;
         }
         var existing = ProductionExecutionProgramme.existing(input.economy(), input.stations());
@@ -806,6 +814,11 @@ final class FrontierV3OwnedProductionAllocation {
         // A peer withdrawal alone must release its unused preparation, even
         // without stock/station changes or another newly admitted recipe.
         if (!withdraw && snapshot.basis().sameExecution(home.continuationBasis) && home.materialContinuation.current(tick)) return;
+        if (!withdraw && ProductionExecutionProgramme.needsFreshForecast(choice.advice().demand(), input.stock(), input.stations())) {
+            home.continuationGate = "PREPARATION_BASIS_CHANGED";
+            home.nextAudit = 0;
+            return;
+        }
         // Changed physical prerequisites prohibit new work, but do not make an
         // unused advisory reservation irrevocable. Reconcile cleanup only.
         var remaining = current && physicalBasisCurrent ? programme.remaining() : Map.<String, Long>of();
@@ -1013,6 +1026,17 @@ final class FrontierV3OwnedProductionAllocation {
         }
         return result;
     }
+    /** A local checkpoint is a lower bound on service. While the same
+     * search is still visiting goals, omission is not a decision to abandon
+     * an admitted preparation. Keep the first joint witness eligible, without
+     * merging quotas or delaying an unrelated bootstrap. The terminal answer
+     * is consumed separately and can replace conflicting or obsolete work. */
+    static boolean deferReplacement(DomesticCheckpoint checkpoint, ResourceStockState stock,
+            Collection<ProductionStationOwnerState> stations, SettlementProductionPlan plan) {
+        return checkpoint == DomesticCheckpoint.LOCAL_RENEWAL
+                && ProductionExecutionProgramme.omitsUncontestedPreparation(stock, stations, plan);
+    }
+
     /** A partial food witness cannot cancel still-authorized recipe work.
      * Source forecast limits are not charged as station orders; they alone
      * cannot keep an otherwise exhausted programme alive. */

@@ -29,6 +29,68 @@ public record ProductionExecutionProgramme(CanonicalOwnerId owner, long generati
         if (spent.entrySet().stream().anyMatch(value -> value.getValue() > ceiling.getOrDefault(value.getKey(), 0L)))
             throw new IllegalArgumentException("production allowance exceeded");
     }
+    /** Protect the identity of already authorized work while a partial
+     * result is being improved. A lower bound on immediate competing demand
+     * above the entire physical stock proves a conflict even with all ports
+     * and deliveries available. An inconclusive comparison cannot grant work. */
+    public static boolean omitsUncontestedPreparation(ResourceStockState stock,
+            Collection<ProductionStationOwnerState> stations, SettlementProductionPlan plan) {
+        if (stock.allocations().plan().isEmpty()) return false;
+        var omitted = new ArrayList<StationSupplyOrder>();
+        for (var station : stations) {
+            var order = StationSupplyPlanning.promisedOrder(station, stock).orElse(null);
+            if (order == null || !stock.allocations().acceptsPreparation(order)) continue;
+            if (plan.step(station.owner()).flatMap(SettlementProductionPlan.Step::preparation).filter(order::equals).isEmpty())
+                omitted.add(order);
+        }
+        if (omitted.isEmpty()) return false;
+        // A mandatory allocation can already demonstrate contention. Count
+        // only the admitted operation, never its speculative later batches.
+        var required = new HashMap<String, Long>();
+        for (var group : plan.allocations()) if (group.required()) {
+            group.materials().forEach((kind, count) -> required.merge(kind, count, Math::addExact));
+            group.fuel().forEach((kind, count) -> required.merge(kind, count, Math::addExact));
+        }
+        var totals = new HashMap<String, Long>();
+        for (var lot : stock.resources().lots().values()) {
+            if (lot.economicOwnerId().equals(stock.owner().subject()) && required.containsKey(lot.itemKind()))
+                totals.merge(lot.itemKind(), (long) lot.quantity(), Math::addExact);
+        }
+        for (var order : omitted) {
+            var allocation = stock.allocations().plan().orElseThrow().operationAdmission(order);
+            if (allocation.isEmpty()) return true;
+            boolean contested = false;
+            for (var part : allocation.orElseThrow().operationMaterials().entrySet()) {
+                long wanted = required.getOrDefault(part.getKey(), 0L);
+                if (wanted > 0 && wanted + part.getValue() > totals.getOrDefault(part.getKey(), 0L)) {
+                    contested = true; break;
+                }
+            }
+            if (!contested) return true;
+        }
+        return false;
+    }
+
+    /** A forecast debits its captured preparations before issuing any new
+     * allowance. If a successor has withdrawn one, projecting with those
+     * ceilings cannot repair the missing dependency. A new forecast must
+     * establish the actual balance; never refund a disappeared order. */
+    public static boolean needsFreshForecast(OwnedProductionDemand.Result proposal, ResourceStockState stock,
+            Collection<ProductionStationOwnerState> stations) {
+        var definition = proposal.definition().filter(value -> value.stage() == OwnedProductionDemand.ProgrammeStage.FORECAST);
+        if (definition.isEmpty() || stock.allocations().plan().isEmpty()) return false;
+        for (var completion : definition.orElseThrow().completions()) {
+            var order = completion.preparation().orElse(null);
+            if (order == null || !stock.allocations().currentIntent(order.intent()).equals(Optional.of(false))) continue;
+            // The stock owner can have moved on after binding. A running
+            // or transformed operation is physical evidence of that handoff.
+            var station = stations.stream().filter(value -> value.owner().equals(order.producer())).findFirst();
+            if (station.flatMap(value -> value.machine().operation()).filter(operation ->
+                    operation.recipeId().equals(order.recipe()) && operation.outputId().equals(order.output())).isEmpty()) return true;
+        }
+        return false;
+    }
+
     public static Map<String, Long> limits(OwnedProductionDemand.Result demand) {
         var result = new TreeMap<String, Long>();
         demand.chain().forEach(process -> result.merge(process.process(), process.batches(), Math::addExact));

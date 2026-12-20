@@ -917,7 +917,7 @@ public final class OwnedProductionDemand {
                         process.maximumBatches(), process.labourTicksPerOperation(), process.labourCapacity(), process.recipesPerOperation(),
                         process.releases(), process.finite(), process.labourLimits()));
                 aliases.put(id, process.id()); locals.put(id, stationStocks.computeIfAbsent(station.station().id(), ignored -> localStock(station)));
-                if (!physicalProjection) StationSupplyPlanning.promisedOrder(station, input.stock())
+                if (!physicalProjection) effectiveOrder(station)
                         .filter(order -> order.recipe().equals(recipe.orElseThrow().id()) && order.maintenance().isEmpty())
                         .ifPresent(order -> completions.put(id, new CompletionBinding(station, Optional.of(order), Optional.empty(),
                                 recipe.orElseThrow().outcome() instanceof ProductionRecipeOutcome.Fungible ? Integer.MAX_VALUE : 1)));
@@ -1106,7 +1106,7 @@ public final class OwnedProductionDemand {
         if (physicalProjection) return List.of();
         var result = new ArrayList<RepairService>();
         for (var station : input.stations()) {
-            var preparation = StationSupplyPlanning.promisedOrder(station, input.stock())
+            var preparation = effectiveOrder(station)
                     .filter(order -> order.maintenance().isPresent());
             var operation = station.machine().operation().filter(value -> !value.transformed()
                     && value.inputCustody() instanceof ProductionOperation.RepairInput
@@ -1338,23 +1338,32 @@ public final class OwnedProductionDemand {
      * are duplicated as another production request. */
     private Optional<ProductionCompletion> currentCompletion(Definition definition, ProductionStationOwnerState station) {
         var selectedCompletion = definition.completions().stream().flatMap(value -> value.current(station, input.stock()).stream()).findFirst();
-    if (selectedCompletion.isEmpty()) {
-            var candidate = StationSupplyPlanning.promisedOrder(station, input.stock()).filter(value -> !definition.observedProduction().contains(value.output()))
+        if (selectedCompletion.isPresent()) return selectedCompletion;
+        // A previous handoff of this search may already have launched a
+        // preparation. Keep the stock owner's selected fuel as the preferred
+        // input. A generic tie between burnable items can otherwise spend an
+        // unrelated station's boards. Provision still checks actual supply.
+        var candidate = StationSupplyPlanning.promisedOrder(station, input.stock())
+                .filter(value -> !definition.observedProduction().contains(value.output()))
                 .filter(value -> input.stock().allocations().retains(station.owner(), value.output()));
         if (candidate.isPresent()) {
             var value = candidate.orElseThrow(); var recipe = input.rules().production().require(value.recipe());
             int limit = input.stock().allocations().plan().flatMap(plan -> plan.operationAdmission(value))
                     .map(SettlementProductionPlan.Allocation::operationBatches).orElse(value.batches());
+            var fuel = input.stock().allocations().fuel(station.owner())
+                    .map(held -> Map.of(held.item(), held.quantity())).orElse(Map.of());
             selectedCompletion = Optional.of(new ProductionCompletion(station.owner(), value.recipe(), value.output(), Optional.of(value), Optional.empty(),
-                        Math.multiplyExact(limit, recipe.product().quantity()), limit, Map.of()));
+                    Math.multiplyExact(limit, recipe.product().quantity()), limit, fuel));
         }
-    }
         return selectedCompletion;
     }
     /** The same effective prefix feeds coverage, local reservations and physical
      * continuation. An old declined preparation is not incoming stock. */
     private Optional<StationSupplyOrder> effectiveOrder(ProductionStationOwnerState station) {
-        if (!physicalProjection) return StationSupplyPlanning.promisedOrder(station, input.stock());
+        if (!physicalProjection) return StationSupplyPlanning.promisedOrder(station, input.stock())
+                // The stock receipt can precede station cleanup. Never capture
+                // a known superseded preparation as a new forecast debit.
+                .filter(order -> !input.stock().allocations().currentIntent(order.intent()).equals(Optional.of(false)));
         return Optional.ofNullable(physicalCompletions.get(station.owner())).filter(value -> value.preparation().isPresent())
                 .map(value -> {
                     var order = value.preparation().orElseThrow();

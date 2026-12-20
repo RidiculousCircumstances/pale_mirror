@@ -796,7 +796,7 @@ final class FrontierV3OwnedManufacturing {
         private void publishDomesticPrefix(OwnedProductionDemand.Result decision, DomesticCheckpoint checkpoint, String pending) {
             publishDomesticPrefix(decision, checkpoint, pending, Optional.empty());
         }
-        private void publishDomesticPrefix(OwnedProductionDemand.Result decision, DomesticCheckpoint checkpoint, String pending,
+        void publishDomesticPrefix(OwnedProductionDemand.Result decision, DomesticCheckpoint checkpoint, String pending,
                 Optional<DomesticWitness> quality) {
             boolean localWork = decision.sourcingSelections().isEmpty() && decision.exportOrders().isEmpty()
                     && (!decision.requests().isEmpty() || !decision.chain().isEmpty());
