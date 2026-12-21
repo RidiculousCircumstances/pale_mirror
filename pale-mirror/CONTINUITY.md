@@ -1,8 +1,8 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
-## [PM-PRODUCTION-CHAIN-20261221](docs/work-orders/PM-PRODUCTION-CHAIN-20261221.md) — ready for assignment
+## [PM-PRODUCTION-CHAIN-20261221](docs/work-orders/PM-PRODUCTION-CHAIN-20261221.md) — stages 0–1 active
 
-21 Dec 12:43 Almaty substantive. Detailed implementation order on 4b2b16f14. Start with linked decision evidence and baseline costs, then local haul, calendars, fields, heat, station continuity, batching and joint acceptance. Historical Frontier probes and night journal checks passed again. No coder started or game change in this planning task.
+Executor programme_replacement. 21 Dec 13:56 Almaty substantive. [Report](docs/analysis/production-chain-20261221/README.md). Base 4b2b16f14 verified probes and CPU. 1d16877a5 linked decisions and targeted tests passed. Working on dated haul. Baseline [2859200,2931200), session 15193, observers 1188318/1188319, SQL 1194867–1194869 in /home/rd/proj/pale-mirror-work/production-chain-20261221. V remains live. No push.
 
 ## [Production chain audit](docs/analysis/production-chain-audit-20261221/README.md) · [Implementation plan](docs/analysis/production-chain-audit-20261221/plan.md)
 

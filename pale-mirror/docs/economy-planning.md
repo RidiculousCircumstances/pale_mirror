@@ -272,3 +272,18 @@ attendance advances work, the equipment owner fences the target, stock
 applies the station debit exactly once, the item owner applies the completed
 repair to the original ID and releases the loan. Replaying a retained
 request uses the same identity across recovery.
+
+## Dated local inputs
+
+A physical domestic quote distinguishes the price stock total from its
+finite pickup sources. A local input or fuel slot serves its own station
+without a trip. Stock at a warehouse and an output at a different station
+require dated transport, including any required intermediate depot.
+A forecast trip has a single carrier, a pickup location, a destination,
+a quantity and a release time. Approach, any committed waiting, pickup,
+loaded movement and placement occupy the same worker ledger as production.
+Reusing the worker starts at its last location and release. A failed branch
+returns all provisional quantities, dates, work and trips to the previous
+checkpoint. Geometric estimates do not grant physical access. Missing
+geometry cannot certify a zero-duration transfer. Physical ownership and
+dispatch remain with the stock and logistics owners.
