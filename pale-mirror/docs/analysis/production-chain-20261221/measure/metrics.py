@@ -56,8 +56,8 @@ def run(s,days):
  save(s+'-overview',overview)
  print('overview',overview[0])
 
-def labour():
- for suffix in ('','night'):
+def labour(suffixes=('','night')):
+ for suffix in suffixes:
   sides=('before'+suffix,'after'+suffix)
   cfg=[json.load(open('range-'+s+'.json'))['start'] for s in sides]
   windows=[json.load(open(s+'-report/report.json'))['window']for s in sides]
