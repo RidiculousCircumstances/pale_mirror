@@ -76,7 +76,7 @@ final class BatchPortfolioPlanning
                             : ProductionPortfolioChoice.Evaluation.unavailable(
                                     ProductionPortfolioChoice.Feasibility.UNKNOWN,
                                     a.essentialServices());
-            trials = trials(a);
+            trials = List.of(new Trial(a.production().requests, List.of()));
             cursor = 0;
             checkedTrial = false;
         }
@@ -97,6 +97,13 @@ final class BatchPortfolioPlanning
                 limited |= candidate.allocation().next().searchStatus() == ProductionSearchStatus.WORK_LIMIT;
             } catch (ProductionPlanningIncomplete unavailable) {
                 limited |= unavailable.reason() == ProductionPlanningIncomplete.Reason.WORK_LIMIT;
+            }
+            if (cursor == 0) {
+                // Generate local alternatives only after the first complete joint proof.
+                // A held sweep can guide a probe without becoming a public checkpoint.
+                var guide = held != null && ProductionPortfolioChoice.compare(held, best) > 0 ? held : best;
+                trials = trials(a, guide, pending != null && pending.late && pending.search.complete()
+                        ? pending.search.review() : null);
             }
             pending = null;
             cursor++;
@@ -140,9 +147,57 @@ final class BatchPortfolioPlanning
                 incumbent.purchases());
     }
 
-    private List<Trial> trials(ProductionPortfolioChoice.Alternative a) {
+    private static Request capped(Request root, long maximum) {
+        return new Request(root.item(), Math.min(root.maximum(), maximum),
+                root.deadline(), root.allowed(), root.priority());
+    }
+
+    // The guide is a quantity hint only. Replay both phases against the original
+    // basis, including all accepted obligations. Never copy its residual stock.
+    private static void addCompletions(ProductionPortfolioChoice.Alternative a,
+            ProductionPortfolioChoice.Evaluation guide, ProductionSearchReview review,
+            Set<List<Request>> settings) {
+        if (review == null || !guide.feasible() || !review.commitmentsChecked()) return;
         var p = a.production();
-        var settings = new ArrayList<List<Request>>();
+        var achieved = guide.allocation().quantities();
+        var visits = new HashMap<String, ProductionSearchReview.Visit>();
+        for (var visit : review.roots()) visits.put(visit.item(), visit);
+        Request anchor = null;
+        long ceiling = 0;
+        Request competing = null;
+        for (var root : p.requests) {
+            var visit = visits.get(root.item());
+            if (visit == null) continue;
+            long net = achieved.getOrDefault(root.item(), 0L) - p.fixedConsumer.getOrDefault(root.item(), 0L);
+            if (net > 0 && net < root.maximum() && visit.deepened()
+                    && (anchor == null || root.maximum() - net > anchor.maximum() - ceiling)) {
+                anchor = root;
+                ceiling = net;
+            }
+            if (net == 0 && root.maximum() > 1 && !visit.conflict().isEmpty()
+                    && a.serviceDemands().stream().anyMatch(d -> d.optionLimits().containsKey(root.item()))
+                    && (competing == null || root.maximum() > competing.maximum())) competing = root;
+        }
+        if (anchor == null || visits.values().stream().noneMatch(v -> v.selected() == 0 && v.requested() > 0)) return;
+        var fixed = new ArrayList<>(p.requests);
+        fixed.set(fixed.indexOf(anchor), capped(anchor, ceiling));
+        settings.add(List.copyOf(fixed));
+        if (competing == null) return;
+        int batch = Integer.MAX_VALUE;
+        for (var process : p.basis.processes())
+            if (process.product().equals(competing.item())
+                    && (competing.allowed().isEmpty() || competing.allowed().contains(process.id())))
+                batch = Math.min(batch, process.outputPerBatch());
+        // Leave the other materials and repair routes open, even on a failed probe.
+        if (batch >= competing.maximum()) return;
+        fixed.set(fixed.indexOf(competing), capped(competing, batch));
+        settings.add(List.copyOf(fixed));
+    }
+
+    private List<Trial> trials(ProductionPortfolioChoice.Alternative a,
+            ProductionPortfolioChoice.Evaluation guide, ProductionSearchReview review) {
+        var p = a.production();
+        var settings = new LinkedHashSet<List<Request>>();
         settings.add(p.requests);
         var essential =
                 p.requests.stream()
@@ -171,6 +226,8 @@ final class BatchPortfolioPlanning
                                                 r.priority()))
                         .toList();
         if (!essential.equals(p.requests)) settings.add(essential);
+        var improved = new LinkedHashSet<>(settings);
+        addCompletions(a, guide, review, improved);
         // Reclaim a marginal redundant batch before considering another service option.
         for (var root : essential) {
             if (root.maximum() > 0 && settings.size() < 16)
@@ -191,6 +248,7 @@ final class BatchPortfolioPlanning
         // One local substitution at a time; other demands and all hard obligations remain fixed.
         for (var demand : a.serviceDemands())
             for (var option : new TreeSet<>(demand.optionLimits().keySet())) {
+                if (settings.size() >= 16) break;
                 long cap = 0;
                 for (var metric : demand.metrics()) {
                     var contribution = metric.contributions().get(option);
@@ -228,7 +286,10 @@ final class BatchPortfolioPlanning
         var trials = new LinkedHashSet<Trial>();
         // Keep both comparison bases, then the combined input purchases. Single-lot
         // trials cannot demonstrate a recipe requiring two independently bought inputs.
-        for (var setting : settings.stream().distinct().limit(16).toList())
+        // Replace marginal probes, never enlarge the existing local shortlist
+        // or move purchase comparisons out of the global budget.
+        improved.addAll(settings);
+        for (var setting : improved.stream().limit(settings.size()).toList())
             trials.add(new Trial(setting, List.of()));
         for (var purchase : purchases) {
             trials.add(new Trial(p.requests, purchase));
