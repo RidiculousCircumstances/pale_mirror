@@ -191,3 +191,15 @@ destination while the exact tool and compatible deficit remain and no competing
 station step or shortage displaces it. Check the held lot, account and intended
 port. This preserves the trip alone. It cannot grant another pickup, authorize
 the old repair, or count the cargo as delivered. Reassess work on physical receipt.
+
+## Completing a checked programme
+
+After the first joint trial, its checked result or a stronger retained witness
+may guide bounded local alternatives. A partial deepened root may be capped at
+its achieved quantity less fixed consumer coverage. This still includes the
+early tranche. The ordinary late pass subtracts that tranche once. A second
+probe may reduce an unfilled competing service option to one recipe batch.
+Keep the original service targets and prices for comparison. Rebuild each
+schedule with the original obligations. The hints replace marginal local
+probes within the existing shortlist. They grant no deadline, capacity or
+publication privilege. A held sweep remains private until comparison closes.

@@ -1,8 +1,8 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
-## [PM-PRODUCTIVE-CAPACITY-20261221](docs/work-orders/PM-PRODUCTIVE-CAPACITY-20261221.md) — plan prepared
+## [PM-PRODUCTIVE-CAPACITY-20261221](docs/work-orders/PM-PRODUCTIVE-CAPACITY-20261221.md) — stage II, active
 
-21 Dec 08:21 Almaty. Planning only on c93e68cc4. I bounded programme improvement, II dated expansion of field crews, III field assignment and tool pickup, IV integrated verification. No implementation, rollout or observation started.
+Executor programme_replacement. 21 Dec 09:48 Almaty. [Report](docs/analysis/productive-capacity-20261221/README.md). I 690 passed, Northwatch cap 29 to 32, 19 bread, 3 early, 384000 work. II map conditional field crew. No rollout.
 
 ## [Hoe choice and field staffing](docs/analysis/hoe-choice-20261221/README.md)
 
