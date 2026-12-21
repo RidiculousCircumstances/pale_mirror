@@ -1,5 +1,9 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
+## [Implementation plan](docs/analysis/economy-design-20261221/plan.md) · 21 Dec 20:38 Almaty
+
+Plan delivered for bounded search, repair continuity, station and fuel choices, equipment renewal and local supply. Planning only. No coder started or implementation changed.
+
 ## [Economy design evidence](docs/analysis/economy-design-20261221/README.md) · complete 21 Dec 20:32 Almaty
 
 37b4ac376 review only. B [3168000,3288000) no gaps, five days 3783 grain, 1234 baked/eaten, 23/36 bakeries issued output, no west. №2 two cells, one bread, needs land or imports. Offline B12 identical-input continuation stuck on residual 274 despite valid Tail. Intermediate sizes raise early 8→12 and total 24→44 with 35 harvest. Fixed per-probe caps mixed. №10 after fourth withdrawal ingot held by courier with RESTOCK only. Exact cancellation triggers still require per-transition evidence. Ready to plan bounded search, repair tracing and continuity, fuel alternatives and local supply separately. No server change, all diagnostic processes exited. Evidence /home/rd/proj/pale-mirror-work/economy-design-20261221.
