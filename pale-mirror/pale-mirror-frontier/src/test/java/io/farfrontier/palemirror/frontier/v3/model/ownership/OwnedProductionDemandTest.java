@@ -2167,6 +2167,37 @@ class OwnedProductionDemandTest {
         }
     }
 
+    @Test void aTemporaryFuelSubstitutionLeavesTheOtherSelectedRecipeItsFeedstock() {
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var oven = station("fuel_feedstock_oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var mill = station("fuel_feedstock_mill", ProductionEquipment.WOODWORKING, ProductionStationSpec.Capability.WOODWORKING);
+        var before = batchStock(Map.of("minecraft:wheat", 12, "minecraft:coal", 4, "minecraft:oak_planks", 2));
+        var targets = Map.of(FoodCatalog.BREAD, 4L, "minecraft:stick", 4L);
+        var input = new OwnedProductionDemand.Input(RULES, HOME, before.stock(), before.stores(), List.of(), List.of(), household,
+                List.of(oven, mill), List.of(worker), targets, List.of(), 0, new SupplyPlanningWindow(24000));
+        var proposal = OwnedProductionDemand.calculateDomestic(input, SourcingMarket.none(), Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+        assertTrue(proposal.chain().stream().anyMatch(value -> value.product().equals("minecraft:stick")
+                && value.inputs().getOrDefault("minecraft:oak_planks", 0L) == 2), () -> diagnostic(proposal));
+        assertTrue(proposal.chain().stream().anyMatch(value -> value.product().equals(FoodCatalog.BREAD)
+                && value.fuels().containsKey("minecraft:coal")), () -> diagnostic(proposal));
+        var after = batchStock(Map.of("minecraft:wheat", 12, "minecraft:oak_planks", 4));
+        var current = new OwnedProductionDemand.Input(RULES, HOME, after.stock(), after.stores(), List.of(), List.of(), household,
+                List.of(oven, mill), List.of(worker), targets, List.of(), 1, new SupplyPlanningWindow(24000));
+        var execution = OwnedProductionDemand.projectExecution(current, proposal, Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+        var projected = execution.demand();
+        var bread = projected.chain().stream().filter(value -> value.product().equals(FoodCatalog.BREAD)).findFirst().orElseThrow();
+        assertTrue(bread.fuels().getOrDefault("minecraft:oak_planks", 0L) <= 2, () -> diagnostic(projected));
+        var plan = SettlementProductionPlanning.choose(RULES, guardEconomy(0), after.stock(), after.stores(), List.of(), List.of(worker), household,
+                List.of(oven, mill), List.of(), execution, 1);
+        assertTrue(plan.steps().stream().anyMatch(step -> step.producer().equals(mill.owner()) && step.preparation().isPresent()),
+                () -> diagnostic(projected));
+        long oakForFuel = plan.allocations().stream().mapToLong(value -> value.fuel().getOrDefault("minecraft:oak_planks", 0L)).sum();
+        long oakForInput = plan.allocations().stream().mapToLong(value -> value.materials().getOrDefault("minecraft:oak_planks", 0L)).sum();
+        assertTrue(oakForFuel <= 2);
+        assertEquals(2, oakForInput);
+    }
+
     @Test void aProjectedStationCanUseItsDeliveredInputsWithoutWarehouseStock() {
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
         var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());

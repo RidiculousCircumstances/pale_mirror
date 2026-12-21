@@ -29,6 +29,45 @@ class SupplyResourcesFuelTest {
         assertTrue(resources.readyAt(second, 1, 0).isEmpty(), "the other oven cannot spend the first oven's sixteen planks");
         assertEquals(Map.of("coal", 8L), resources.requirements(first, 36, 15).fuelQuantities());
     }
+    @Test void fallbackFuelLeavesTheSelectedToolFeedstockForItsReadyRecipe() {
+        var bakery = new SupplyPlanner.Process("bakery", "bread", 1, Map.of("wheat", 3), 300,
+                Map.of("birch", 300L, "oak", 300L), 0, 1, 1, 4);
+        var sticks = new SupplyPlanner.Process("sticks", "stick", 4, Map.of("oak", 2), 0, Map.of(), 0, 1, 1, 1);
+        var reserve = Map.of(bakery.id(), new SupplyPlanner.ProcessLimit("bread", 4, Set.of("birch")),
+                sticks.id(), new SupplyPlanner.ProcessLimit("sticks", 1));
+        var stock = Map.of("wheat", stock(12), "birch", stock(0), "oak", stock(4), "stick", stock(1));
+        var resources = new SupplyResources(stock, List.of(bakery, sticks), Map.of(), Map.of(), reserve);
+        assertEquals(OptionalLong.of(0), resources.readyAt(bakery, 2, 0));
+        assertTrue(resources.readyAt(bakery, 3, 0).isEmpty());
+        assertEquals(Map.of("oak", 2L, "birch", 2L), resources.requirements(bakery, 4, 0).fuelQuantities());
+        resources.commit(bakery, 2, 2, 0);
+        resources.allocateLabour(bakery, 2, 0);
+        assertEquals(OptionalLong.of(0), resources.readyAt(sticks, 1, 0));
+        resources.commit(sticks, 1, 1, 0);
+        resources.allocateLabour(sticks, 1, 0);
+        assertTrue(resources.readyAt(bakery, 1, 2).isEmpty());
+
+        var unselected = new SupplyResources(stock, List.of(bakery, sticks), Map.of(), Map.of(),
+                Map.of(bakery.id(), reserve.get(bakery.id())));
+        assertEquals(OptionalLong.of(0), unselected.readyAt(bakery, 4, 0));
+    }
+
+    @Test void unavailableOrAlreadyProvisionedInputsDoNotWithholdFallbackFuel() {
+        var bakery = new SupplyPlanner.Process("bakery", "bread", 1, Map.of("wheat", 3), 300,
+                Map.of("birch", 300L, "oak", 300L), 0, 1, 1, 4);
+        var tool = new SupplyPlanner.Process("tool", "hoe", 1, Map.of("oak", 2, "stone", 1), 0, Map.of(), 0, 1, 1, 1);
+        var reserve = Map.of(bakery.id(), new SupplyPlanner.ProcessLimit("bread", 4, Set.of("birch")),
+                tool.id(), new SupplyPlanner.ProcessLimit("tool", 1));
+        var stock = Map.of("wheat", stock(12), "birch", stock(0), "oak", stock(4), "stone", stock(0), "hoe", stock(0));
+        var resources = new SupplyResources(stock, List.of(bakery, tool), Map.of(), Map.of(), reserve);
+        assertEquals(OptionalLong.of(0), resources.readyAt(bakery, 4, 0));
+
+        var port = new ProductionChainAllocation.ProcessStock("forge", Map.of("oak", 2L, "stone", 1L), Map.of(), 0);
+        var delivered = new SupplyResources(stock, List.of(bakery, tool), Map.of(), Map.of(tool.id(), port), reserve);
+        assertEquals(OptionalLong.of(0), delivered.readyAt(bakery, 4, 0));
+        assertEquals(OptionalLong.of(0), delivered.readyAt(tool, 1, 0));
+    }
+
     @Test void delayedFuelKeepsItsDateAndRoundedHeatBelongsToTheSameStation() {
         var first = oven("first");
         var laterCoal = new SupplyPlanner.Stock(0, 1, 0, 0, 0, 0, 1, POLICY, List.of(new SupplyPlanner.Arrival(1, 500)));

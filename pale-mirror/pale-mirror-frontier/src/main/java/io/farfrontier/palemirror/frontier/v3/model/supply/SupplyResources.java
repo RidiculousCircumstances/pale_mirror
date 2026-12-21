@@ -9,6 +9,7 @@ final class SupplyResources {
     private final Map<String, Long> unsecuredOutput = new HashMap<>();
     private final Map<String, String> fuels = new HashMap<>();
     private final Map<String, SupplyPlanner.ProcessLimit> limits;
+    private final Map<String, List<SupplyPlanner.Process>> selectedConsumers = new HashMap<>();
     private final Map<String, Long> remaining = new HashMap<>();
     private final Map<String, ProductionChainAllocation.PlannedProcess> planned = new TreeMap<>();
     private final Map<String, Long> processReady = new HashMap<>();
@@ -78,6 +79,8 @@ final class SupplyResources {
             var prior = remaining.putIfAbsent(limit.group(), limit.batches());
             if (prior != null && prior != limit.batches()) throw new IllegalArgumentException("inconsistent shared recipe ceiling");
         });
+        for (var process : processes) if (limits.containsKey(process.id()) && limits.get(process.id()).batches() > 0)
+            process.inputs().keySet().forEach(item -> selectedConsumers.computeIfAbsent(item, ignored -> new ArrayList<>()).add(process));
         this.directUses = Map.copyOf(directUses); this.local = Map.copyOf(local);
         var scopes = new HashMap<String, ProductionChainAllocation.ProcessStock>();
         local.values().forEach(value -> {
@@ -195,12 +198,57 @@ final class SupplyResources {
                 // Actual stock may fund a finite prefix without replacing the
                 // selected source of the entire remaining programme. Future
                 // arrivals retain their dates through readyAt, never "held now".
-                var provision = FuelRequirement.provision(heat, process.fuels(), item, kind -> Math.max(0,
-                        available.get(kind).getOrDefault(0L, 0L) - inputs.getOrDefault(kind, 0L) - currentFuels.getOrDefault(kind, 0L)));
+                var availableFuel = new HashMap<String, Long>();
+                for (String kind : process.fuels().keySet()) {
+                    long free = available.get(kind).getOrDefault(0L, 0L) - inputs.getOrDefault(kind, 0L) - currentFuels.getOrDefault(kind, 0L);
+                    if (!selected.recoveryFuels().contains(kind) && free > 0)
+                        free -= selectedInputReserve(selected.group(), kind);
+                    availableFuel.put(kind, Math.max(0, free));
+                }
+                var provision = FuelRequirement.provision(heat, process.fuels(), item, availableFuel::get);
                 provision.held().forEach((kind, quantity) -> currentFuels.merge(kind, quantity, Math::addExact)); fuel = provision.recovery();
             }
         }
         return new Requirements(inputs, fuel, currentFuels, takenInputs, takenFuels);
+    }
+
+    /**
+     * A temporary fuel substitution must leave the materials of another
+     * immediately provisionable selected recipe available. Variants of one
+     * recipe share their remaining ceiling, and already local inputs do not
+     * consume free stock. A selected fuel itself is still allocated normally.
+     */
+    private long selectedInputReserve(String fuelGroup, String item) {
+        var consumers = selectedConsumers.get(item);
+        if (consumers == null) return 0;
+        var byGroup = new HashMap<String, Long>();
+        for (var consumer : consumers) {
+            var limit = limits.get(consumer.id());
+            if (fuelGroup.equals(limit.group()) || remaining.get(limit.group()) == 0) continue;
+            var previous = planned.get(consumer.id());
+            long allocated = previous == null ? 0 : previous.batches();
+            long batches = labourBatches(consumer, allocated);
+            var scope = local.get(consumer.id());
+            var held = scope == null ? Map.<String, Long>of() : localInputs.get(scope.scope());
+            for (var input : consumer.inputs().entrySet()) {
+                long present = Math.addExact(available.get(input.getKey()).getOrDefault(0L, 0L), held.getOrDefault(input.getKey(), 0L));
+                batches = Math.min(batches, present / input.getValue());
+            }
+            if (consumer.burnTicksPerBatch() > 0) {
+                // Do not hold a speculative recipe's input merely because its
+                // selected heat may arrive later.
+                long heat = Math.max(0, consumer.availableFuelTicks() - Math.multiplyExact(allocated, consumer.burnTicksPerBatch()));
+                if (scope != null) {
+                    heat = Math.addExact(heat, localHeat.getOrDefault(scope.scope(), 0L));
+                    for (var fuel : localFuels.get(scope.scope()).entrySet())
+                        heat = Math.addExact(heat, Math.multiplyExact(fuel.getValue(), consumer.fuels().getOrDefault(fuel.getKey(), 0L)));
+                }
+                batches = Math.min(batches, heat / consumer.burnTicksPerBatch());
+            }
+            long needed = Math.max(0, Math.multiplyExact(batches, consumer.inputs().get(item)) - held.getOrDefault(item, 0L));
+            byGroup.merge(limit.group(), needed, Math::max);
+        }
+        return byGroup.values().stream().mapToLong(Long::longValue).reduce(0L, Math::addExact);
     }
 
     void sourceRecoveryFuel(SupplyPlanner.Process process, FuelRequirement current,
