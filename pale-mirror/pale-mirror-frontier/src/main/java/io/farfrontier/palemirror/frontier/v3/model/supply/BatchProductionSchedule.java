@@ -24,6 +24,7 @@ final class BatchProductionSchedule {
     private record Heat(String predecessor, long amount, long at) {}
 
     final Basis basis;
+    private final Map<String, Integer> eligibleProcesses;
     final Budget budget;
     final int variant;
     Map<String, String> preferredProducers = new TreeMap<>();
@@ -66,6 +67,11 @@ final class BatchProductionSchedule {
             Budget budget,
             int variant) {
         basis = b;
+        // Worker versatility is constant across speculative branches of this basis.
+        var counts = new HashMap<String, Integer>();
+        for (var process : b.processes())
+            for (var worker : process.labourCapacity().keySet()) counts.merge(worker, 1, Integer::sum);
+        eligibleProcesses = Map.copyOf(counts);
         this.budget = budget;
         this.variant = variant;
         this.reservations = reservations;
@@ -144,6 +150,7 @@ final class BatchProductionSchedule {
 
     BatchProductionSchedule(BatchProductionSchedule s) {
         basis = s.basis;
+        eligibleProcesses = s.eligibleProcesses;
         protect = s.protect;
         s.budget.copyWork(s.supply.size() + s.events.size() + s.needs.size() + s.transfers.size() + s.supplyByItem.size());
         supplyByItem = new HashMap<>(s.supplyByItem);
@@ -1071,16 +1078,8 @@ final class BatchProductionSchedule {
                 ? Optional.<LabourCalendar>empty() : basis.labourCalendar();
         long end = start;
         var people = new ArrayList<>(p.labourCapacity().keySet());
-        people.sort(
-                Comparator.<String>comparingLong(
-                                id ->
-                                        basis.processes().stream()
-                                                .filter(
-                                                        other ->
-                                                                other.labourCapacity()
-                                                                        .containsKey(id))
-                                                .count())
-                        .thenComparing(id -> id));
+        people.sort(Comparator.<String>comparingInt(id -> eligibleProcesses.getOrDefault(id, 0))
+                .thenComparing(id -> id));
         if (variant >= 2) Collections.reverse(people);
         if (calendar.isEmpty() && basis.haul().isPresent()) people.sort(Comparator.comparingLong(id ->
                 Math.max(start, workerAt.getOrDefault(id, 0L))));
