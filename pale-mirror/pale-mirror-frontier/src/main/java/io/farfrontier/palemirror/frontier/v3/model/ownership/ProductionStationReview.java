@@ -6,6 +6,25 @@ import java.util.*;
 /** One small station decision. It does no routing, resident selection, inventory
  * mutation or world scan. Waiting is a retained effect and a peer publication. */
 public final class ProductionStationReview {
+    /** Both worker admission and station Start bind the exact retained lots.
+     * An equal aggregate elsewhere cannot supply this operation. */
+    public static Optional<Map<String, Integer>> boundInputs(ProductionStationOwnerState station,
+            ResourceStockState stock, ProductionOperation operation) {
+        var materials = operation.inputCustody().materials().orElse(null);
+        if (materials == null || !materials.claims().isEmpty()) return Optional.empty();
+        var spec = station.station();
+        var account = stock.resources().accounts().get(materials.accountId());
+        if (account == null || !account.custody().equals(spec.custody(ActorContainerItemOrder.StationPort.INPUT))
+                || !account.claimQuantities().isEmpty()) return Optional.empty();
+        var quantities = new TreeMap<String, Integer>();
+        for (var entry : materials.lots().entrySet()) {
+            var lot = stock.resources().lots().get(entry.getKey());
+            if (lot == null || !lot.economicOwnerId().equals(station.home())
+                    || account.lotQuantities().getOrDefault(entry.getKey(), 0) < entry.getValue()) return Optional.empty();
+            quantities.merge(lot.itemKind(), entry.getValue(), Math::addExact);
+        }
+        return Optional.of(Collections.unmodifiableMap(quantities));
+    }
     private ProductionStationReview() { }
     public enum Reason {
         IDLE, REVIEW_NOW, ALLOCATION, SUPPLIED_BATCH, OUTPUT_CREATION, OUTPUT_DISPATCH,

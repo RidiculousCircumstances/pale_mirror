@@ -479,6 +479,11 @@ class ProductionStationOwnerTest {
     }
     private static Optional<SettlementActivityState.Changed> productionStep(Fixture f, SettlementActivityState home, ProductionStationOwnerState station, ResourceStockState stock,
             ActorBodyOwnerState body, boolean meal, long tick, List<StationSupplyPlanning.Delivery> approaching, Optional<ExactEquipmentState> equipment) {
+        return productionStep(f, home, station, stock, body, meal, tick, approaching, equipment, Optional.empty(), Optional.empty());
+    }
+    private static Optional<SettlementActivityState.Changed> productionStep(Fixture f, SettlementActivityState home, ProductionStationOwnerState station, ResourceStockState stock,
+            ActorBodyOwnerState body, boolean meal, long tick, List<StationSupplyPlanning.Delivery> approaching, Optional<ExactEquipmentState> equipment,
+            Optional<ExactEquipmentChange> action, Optional<ExactEquipmentChange> rejected) {
         var old = f.attendance().authority();
         var authority = new ResidentAuthorityState(old.owner(), old.death(), old.acceptedSequences(), old.permittedActivities(), old.generation(), old.current(), old.continuations(),
                 old.pending(), old.lastCompleted(), Optional.of(workerProfile()));
@@ -486,7 +491,7 @@ class ProductionStationOwnerTest {
         var actor = new ResourceStockColdChange.Actor(body, new ActorBodyTravel.Vacancy(body.body().owner(), ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
         return SettlementProductionReview.review(home, new SettlementProductionReview.Input(home.people().get(ACTOR), authority, body, stock, economy, Optional.of(station),
                 Optional.empty(), Optional.empty(), Optional.of(actor), Optional.empty(), Optional.empty(), Optional.empty(), false, tick, Optional.empty(),
-                equipment, Optional.empty(), Optional.empty(), Optional.of(new SettlementProductionReview.AttendancePlan(RULES, meal, List.of(), approaching))));
+                equipment, action, rejected, Optional.of(new SettlementProductionReview.AttendancePlan(RULES, meal, List.of(), approaching))));
     }
     @Test void anUnpoweredBatchWritesOneWaitAndResumesOnCurrentFuel() {
         var f = fixture();
@@ -1465,6 +1470,187 @@ class ProductionStationOwnerTest {
         assertTrue(home.people().get(ACTOR).production().isEmpty()); assertTrue(authority.current().isEmpty());
         assertEquals(0, stock.resources().totalQuantity(HOME, "minecraft:cobblestone"));
         assertFalse(station.machine().outputAdmission().isPresent());
+    }
+
+    // The owner may have received both target and material before assigning
+    // the operator. A retained SUPPLY then precedes both reservation and Start.
+    private static final ResidentWorkPermissions REPAIR_PERMISSION = new ResidentWorkPermissions(Map.of(ResidentWorkKind.PRODUCTION, Set.of(ACTOR)));
+    private record DeliveredRepair(Fixture world, ExactEquipmentState item, SettlementActivityState home) {
+        SettlementActivityState advance(SettlementActivityState current, ExactEquipmentState actual, long tick) {
+            return productionStep(world, current, world.station(), world.stock(), world.attendance().body(), false,
+                    tick, List.of(), Optional.of(actual)).orElseThrow().apply(current);
+        }
+    }
+    private static HouseholdProductionJob repairJob(SettlementActivityState state) {
+        return state.people().get(ACTOR).production().orElseThrow();
+    }
+    private static ExactEquipmentChange equipmentRequest(SettlementActivityState state) {
+        return repairJob(state).equipmentTransport().request().orElseThrow();
+    }
+    private static DeliveredRepair deliveredRepair() {
+        var f = repairFixture(); var base = f.world(); var spec = base.station().station();
+        var registration = ((ProductionOutputAuthority.Independent) base.station().machine().outputAuthority()).world();
+        var station = ProductionStationOwnerState.fresh(registration, HOME, spec);
+        var item = ExactEquipmentState.fresh(f.target().owner(), f.target().item(), f.target().permittedUses());
+        var order = new StationSupplyOrder(station.owner(), 1, f.complete().recipeId(), 1, Map.of("minecraft:cobblestone", 1),
+                Optional.of(item.item()), item.item().id());
+        station = station.prepared(order).apply(station);
+        var step = new SettlementProductionPlan.Step(order.output(), station.owner(), order.recipe(), SettlementProductionPlan.Phase.SUPPLY,
+                spec.custody(ActorContainerItemOrder.StationPort.INPUT), Optional.empty(), order.materials(), Optional.of(order),
+                Map.of(), Optional.empty(), 0, 0, Map.of());
+        var owner = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME);
+        var plan = new SettlementProductionPlan(owner, 1, Set.of(), Set.of("minecraft:cobblestone"), List.of(step), Map.of(), List.of(),
+                new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan(Map.of()), Map.of(),
+                List.of(new SettlementProductionPlan.Allocation(order.output(), true, Map.of(), Map.of())));
+        var stock = base.stock().apply(new ResourceAllocationChanged(base.stock().owner(),
+                new OwnerOperationId(owner, OwnerOperationId.Kind.RESOURCE_ALLOCATE, 1), plan));
+        var port = new ShipmentEndpoint.ProductionPort(HOME, spec, ActorContainerItemOrder.StationPort.MAINTENANCE_TARGET, spec.workerStation());
+        var maintenance = new HouseholdProductionJob.Maintenance(new HouseholdProductionJob.EquipmentDelivery(
+                item.owner(), port, port, Optional.empty(), Optional.empty()), true);
+        var done = f.complete();
+        var initial = new ProductionOperation(done.id(), spec.id(), done.orderId(), order.recipe(), done.inputCustody(), order.output(),
+                1, 1, Optional.empty(), false, done.initiator(), Optional.empty(), Optional.of(order.intent()));
+        var job = new HouseholdProductionJob(base.station().worker().orElseThrow().request(), spec, initial, List.of(),
+                new HouseholdProductionJob.StationOutput(order.output()), SettlementActivityState.Stage.ACTIVE, 0,
+                HouseholdProductionJob.Phase.WORK, spec.workerStation(), Optional.empty(), 0, 1, Optional.empty(), Optional.of(maintenance));
+        return new DeliveredRepair(new Fixture(station, base.installed(), stock, base.attendance()), item, productionHome(job));
+    }
+    @Test void deliveredRepairReservesBeforeTheMachineStarts() {
+        var f = deliveredRepair(); var w = f.world();
+        assertTrue(w.station().machine().operation().isEmpty() && w.station().pending().isEmpty());
+        assertTrue(StationSupplyPlanning.maintenanceBacked(w.stock(), f.item()));
+        var requesting = f.advance(f.home(), f.item(), 1);
+        var job = requesting.people().get(ACTOR).production().orElseThrow();
+        assertEquals(SettlementActivityState.Stage.ACTIVE, job.stage());
+        var reserve = assertInstanceOf(ExactEquipmentChange.Reserve.class, job.equipmentTransport().request().orElseThrow());
+        assertFalse(ProductionMaintenanceReview.canStart(job, w.station(), w.stock(), REPAIR_PERMISSION));
+        requesting = SettlementActivityCodec.snapshot(SettlementActivityCodec.snapshot(requesting));
+        assertTrue(productionStep(w, requesting, w.station(), w.stock(), w.attendance().body(), false,
+                2, List.of(), Optional.of(f.item())).isEmpty(), "keep the same reservation during a delayed answer");
+        var claimed = ExactEquipmentCodec.snapshot(ExactEquipmentCodec.snapshot(f.item().apply(reserve)));
+        assertEquals(claimed, claimed.apply(reserve));
+        var confirmed = f.advance(requesting, claimed, 3);
+        var current = repairJob(confirmed);
+        assertEquals(claimed.reservation(), current.equipmentTransport().reservation());
+        assertTrue(current.equipmentTransport().request().isEmpty());
+        assertFalse(ProductionMaintenanceReview.canStart(current, w.station(), w.stock(), ResidentWorkPermissions.none()));
+        assertTrue(ProductionMaintenanceReview.canStart(current, w.station(), w.stock(), REPAIR_PERMISSION));
+        assertTrue(productionStep(w, confirmed, w.station(), w.stock(), w.attendance().body(), false,
+                4, List.of(), Optional.of(claimed)).isEmpty(), "hold the reservation while awaiting Start");
+
+        var station = w.station().started(current.operation(), w.attendance().authority().current().orElseThrow(), 4).apply(w.station());
+        long tick = 5;
+        while (!station.machine().operation().orElseThrow().complete() && tick < 10000) {
+            var change = ProductionStationReview.review(station, w.stock(), Optional.of(w.attendance()), w.installed(),
+                    RULES.production(), RULES.workCatalog(), RULES.tools(), tick, Optional.of(claimed));
+            if (change.isPresent()) station = change.orElseThrow().apply(station);
+            tick += 20;
+        }
+        var completed = station.machine().operation().orElseThrow();
+        assertTrue(completed.complete());
+        assertTrue(station.pending().isEmpty());
+        var after = ProductionIndividualResult.resolve(RULES.production().require(completed.recipeId()), RULES.tools(),
+                claimed.item().id(), HOME, new InventoryCustody.ContainerSlot(current.station().containerId(), current.station().outputSlot()),
+                claimed.currentItem());
+        var action = new EquipmentMaintenance.Prepared(claimed.owner(),
+                new OwnerOperationId(HOUSE, OwnerOperationId.Kind.EQUIPMENT_MAINTENANCE_PREPARE, 2), claimed.revision(),
+                reserve, current.station(), completed, after);
+        var preparing = productionStep(w, confirmed, station, w.stock(), w.attendance().body(), false, tick, List.of(),
+                Optional.of(claimed), Optional.of(action), Optional.empty()).orElseThrow().apply(confirmed);
+        var fenced = claimed.apply(equipmentRequest(preparing));
+        var armed = productionStep(w, preparing, station, w.stock(), w.attendance().body(), false, ++tick, List.of(),
+                Optional.of(fenced)).orElseThrow().apply(preparing);
+        station = ProductionStationReview.review(station, w.stock(), Optional.of(w.attendance()), w.installed(),
+                RULES.production(), RULES.workCatalog(), RULES.tools(), ++tick, Optional.of(fenced)).orElseThrow().apply(station);
+        var use = station.pending().orElseThrow().cold().orElseThrow();
+        var stock = w.stock().apply(use);
+        assertEquals(stock, stock.apply(use));
+        station = ProductionStationReview.review(station, stock, Optional.of(w.attendance()), w.installed(),
+                RULES.production(), RULES.workCatalog(), RULES.tools(), ++tick, Optional.of(fenced)).orElseThrow().apply(station);
+        var finished = new DeliveredRepair(new Fixture(station, w.installed(), stock, w.attendance()), fenced, armed);
+        var applying = finished.advance(armed, fenced, ++tick);
+        var repaired = fenced.apply(equipmentRequest(applying));
+        var settled = finished.advance(applying, repaired, ++tick);
+        var releasing = finished.advance(settled, repaired, ++tick);
+        var free = repaired.apply(equipmentRequest(releasing));
+        var released = finished.advance(releasing, free, ++tick);
+        assertTrue(repairJob(released).maintenance().isEmpty());
+        assertTrue(free.reservation().isEmpty());
+        assertEquals(f.item().item().id(), free.item().id());
+        assertEquals(after, free.item());
+        assertEquals(w.stock().resources().totalQuantity(HOME, "minecraft:cobblestone") - 1,
+                stock.resources().totalQuantity(HOME, "minecraft:cobblestone"));
+    }
+
+    @Test void deliveredRepairCancelsOnlyItsOwnLoanAcrossDelayedConfirmationAndFailedStart() {
+        var f = deliveredRepair(); var w = f.world();
+        var station = new ProductionStationOwnerState.Changed(w.station().revision(), w.station().machine(), Optional.empty(),
+                Optional.empty(), 0, Optional.empty()).apply(w.station());
+        var revoked = new DeliveredRepair(new Fixture(station, w.installed(), w.stock(), w.attendance()), f.item(), f.home());
+        assertEquals(SettlementActivityState.Stage.RELEASING, repairJob(revoked.advance(f.home(), f.item(), 1)).stage());
+        var requesting = f.advance(f.home(), f.item(), 1);
+        var claim = assertInstanceOf(ExactEquipmentChange.Reserve.class, equipmentRequest(requesting));
+        var claimed = f.item().apply(claim);
+        var confirmed = f.advance(requesting, claimed, 2);
+        var rejectedStart = productionHome(repairJob(confirmed).clearing(3));
+        for (var current : List.of(requesting, confirmed, rejectedStart)) {
+            var path = current == rejectedStart ? f : revoked;
+            var releasing = path.advance(current, claimed, 4);
+            var release = assertInstanceOf(ExactEquipmentChange.Release.class, equipmentRequest(releasing));
+            assertEquals(claim.operation(), release.reservation());
+            var free = claimed.apply(release);
+            assertEquals(f.item().item(), free.item());
+            assertTrue(free.reservation().isEmpty());
+            var ended = path.advance(releasing, free, 5);
+            assertEquals(SettlementActivityState.Stage.RELEASING, repairJob(ended).stage());
+        }
+        var denied = productionStep(w, requesting, w.station(), w.stock(), w.attendance().body(), false, 7,
+                List.of(), Optional.of(f.item()), Optional.empty(), Optional.of(claim)).orElseThrow().apply(requesting);
+        assertEquals(SettlementActivityState.Stage.RELEASING, repairJob(denied).stage());
+        assertTrue(repairJob(denied).equipmentTransport().reservation().isEmpty());
+    }
+
+    @Test void deliveredRepairFollowsTheRetainedOrderRatherThanThePlanNumberOrSimilarMaterials() {
+        var f = deliveredRepair(); var w = f.world(); var old = w.stock().allocations().plan().orElseThrow();
+        var operation = repairJob(f.home()).operation();
+        for (boolean retain : List.of(true, false)) {
+            var plan = new SettlementProductionPlan(old.owner(), 2, old.stores(), old.managedItems(),
+                    retain ? old.steps() : List.of(), Map.of(), old.chain(), old.supply(), old.targets(), retain ? old.allocations() : List.of());
+            var stock = w.stock().apply(new ResourceAllocationChanged(w.stock().owner(),
+                    new OwnerOperationId(old.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, 2), plan));
+            assertEquals(retain, ProductionMaintenanceReview.prepared(w.station(), stock, operation));
+        }
+        var spec = w.station().station();
+        var loss = ResourceStockOperatorWithdrawal.prepare(w.stock(), spec.containerId(), "minecraft:cobblestone",
+                w.stock().resources().totalQuantity(HOME, "minecraft:cobblestone")).orElseThrow();
+        assertFalse(ProductionMaintenanceReview.prepared(w.station(), w.stock().apply(loss), operation));
+        var target = f.item().item();
+        var changed = new ExactItemStack(target.id(), HOME, target.itemKind(), target.count(), target.custody(), new ItemCondition(131, 125));
+        var substitute = ExactEquipmentState.fresh(f.item().owner(), changed, f.item().permittedUses());
+        assertEquals(SettlementActivityState.Stage.RELEASING, repairJob(f.advance(f.home(), substitute, 1)).stage());
+    }
+
+    @Test void deliveredRepairNeverReleasesACompetingLoanOrReissuesASettledReservation() {
+        var f = deliveredRepair(); var w = f.world(); var requesting = f.advance(f.home(), f.item(), 1);
+        var claim = assertInstanceOf(ExactEquipmentChange.Reserve.class, equipmentRequest(requesting));
+        var rival = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.ACTOR_EXECUTION, new SubjectId("resident:other"));
+        var acquire = new ResidentAuthorityChange.Acquire(rival, new OwnerOperationId(HOUSE, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 2),
+                0, Optional.empty(), new ResidentAuthorityChange.Activity(ActorActivityKind.PRODUCTION, new SubjectId("work:rival"),
+                ActorActivityCapability.Interruption.RETAIN_CONTINUATION), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        var other = new ExactEquipmentChange.Reserve(claim.target(), claim.operation(), claim.expectedRevision(),
+                claim.expectedItem(), acquire, claim.source());
+        var competing = f.item().apply(other);
+        var held = f.item().apply(claim); var settled = f.advance(requesting, held, 2);
+        for (var state : List.of(f.home(), requesting, settled)) {
+            var next = repairJob(f.advance(state, competing, 3));
+            assertEquals(SettlementActivityState.Stage.RELEASING, next.stage());
+            assertTrue(next.equipmentTransport().request().isEmpty());
+            assertFalse(ProductionMaintenanceReview.canStart(next, w.station(), w.stock(), REPAIR_PERMISSION));
+        }
+        var delayed = productionStep(w, requesting, w.station(), w.stock(), w.attendance().body(), false,
+                4, List.of(), Optional.of(held), Optional.empty(), Optional.of(claim)).orElseThrow().apply(requesting);
+        assertEquals(held.reservation(), repairJob(delayed).equipmentTransport().reservation());
+        assertTrue(ProductionMaintenanceReview.canStart(repairJob(delayed), w.station(), w.stock(), REPAIR_PERMISSION));
     }
 
     @Test void repairCannotDebitMaterialsBeforeExactFenceAndPreservesOneIdentityAcrossRecovery() {

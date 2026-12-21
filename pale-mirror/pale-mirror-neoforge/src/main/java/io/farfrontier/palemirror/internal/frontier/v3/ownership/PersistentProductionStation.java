@@ -102,20 +102,15 @@ public final class PersistentProductionStation extends EventSourcedBehavior<Pers
                         if (operation.inputCustody().materials().isEmpty() || !operation.inputCustody().materials().orElseThrow().claims().isEmpty() || operation.progress().isPresent() || operation.transformed()
                                 || !(operation.initiator() instanceof ProductionOperation.SettlementInitiator home) || !home.settlementId().equals(state.home()))
                             throw new IllegalArgumentException("station start lacks its declared attended material operation");
-                        var input = operation.inputCustody().materials().orElseThrow();
+                        if (operation.inputCustody() instanceof ProductionOperation.RepairInput
+                                && !ProductionMaintenanceReview.prepared(state, resources, operation))
+                            return Effect().reply(command.reply(), receipt(false, state));
                         if ((recipe.outcome() instanceof ProductionRecipeOutcome.Repair) != (operation.inputCustody() instanceof ProductionOperation.RepairInput)
                                 || operation.inputCustody().maintenanceTarget().filter(target -> !target.custody().equals(new InventoryCustody.ContainerSlot(
                                     state.station().containerId(), state.station().maintenanceSlot().orElseThrow()))).isPresent())
                             throw new IllegalArgumentException("repair target lacks its declared maintenance port");
-                        var account = resources.resources().accounts().get(input.accountId());
-                        if (account == null || !account.custody().equals(state.station().custody(ActorContainerItemOrder.StationPort.INPUT)) || !account.claimQuantities().isEmpty())
-                            throw new IllegalArgumentException("station start lost its current input port");
-                        var quantities = new TreeMap<String,Integer>();
-                        input.lots().forEach((id, count) -> {
-                            var lot = resources.resources().lots().get(id);
-                            if (lot == null || !lot.economicOwnerId().equals(state.home()) || account.lotQuantities().getOrDefault(id, 0) < count) throw new IllegalArgumentException("station start lost its finite input");
-                            quantities.merge(lot.itemKind(), count, Math::addExact);
-                        });
+                        var quantities = ProductionStationReview.boundInputs(state, resources, operation)
+                                .orElseThrow(() -> new IllegalArgumentException("station start lost its finite input"));
                         if (state.supply().isPresent()) {
                             var order = state.supply().orElseThrow(); order.require(recipes, state.station());
                             if (!order.permits(recipe, operation, quantities))

@@ -103,6 +103,12 @@ public final class SettlementProductionReview {
             if (job.release().filter(input.authority()::released).isPresent() || !input.authority().alive()) return changed(state, actor, person.withProduction(Optional.empty()), state.stock());
             return Optional.empty();
         }
+        // A rejected Start clears the job at the station. Retire its exact
+        // reservation through the equipment owner before releasing the worker.
+        if (job.stage() == SettlementActivityState.Stage.CLEARING && job.maintenance()
+                .filter(value -> value.delivered() && value.transport().reservation().isPresent()).isPresent())
+            return ProductionMaintenanceReview.advance(job, input)
+                    .map(next -> new SettlementActivityState.Changed(state.revision(), actor, person.withProduction(Optional.of(next)), state.stock()));
         if (job.maintenance().isPresent() && job.stage() == SettlementActivityState.Stage.ACTIVE) {
             var resumed = input.authority().current().filter(value -> value.controller().equals(state.owner())
                     && value.execution().activityOwnerId().equals(job.admission().successor().activityOwnerId())

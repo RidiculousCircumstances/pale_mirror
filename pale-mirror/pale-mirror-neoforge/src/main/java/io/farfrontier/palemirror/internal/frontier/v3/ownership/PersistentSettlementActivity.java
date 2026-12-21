@@ -28,7 +28,7 @@ public final class PersistentSettlementActivity extends EventSourcedBehavior<Per
     public record StockChanged(ResourceStockState state) implements Command { }
     private record AuthorityDelivered(UUID lifetime, ResidentAuthorityChange request, PersistentResidentAuthority.Receipt receipt, Throwable failure) implements Command { }
     private record StockDelivered(UUID lifetime, ResourceStockChange request, PersistentResourceStock.Receipt receipt, Throwable failure) implements Command { }
-    private record Starting(ProductionOperation operation, ResidentAuthorityState.Grant worker, long stockRevision) { }
+    private record Starting(ProductionOperation operation, ResidentAuthorityState.Grant worker) { }
     private record StationDelivered(UUID lifetime, Starting request, PersistentProductionStation.Receipt receipt, Throwable failure) implements Command { }
     private record CheckpointDelivered(UUID lifetime, ResidentAuthorityChange.Checkpoint request, PersistentResidentAuthority.Receipt receipt, Throwable failure) implements Command { }
     public record Receipt(boolean accepted, SettlementActivityState state) { }
@@ -108,6 +108,21 @@ public final class PersistentSettlementActivity extends EventSourcedBehavior<Per
                             || economy.permissions().permits(ResidentWorkKind.PRODUCTION, actor) != input.economy().permissions().permits(ResidentWorkKind.PRODUCTION, actor)
                             || state.stock().filter(value -> value.resident().equals(actor)).isPresent() && resources != null && !sameClient(state.owner(), resources, input.resources()))
                         return Effect().reply(command.reply(), new Receipt(false, state));
+                    // An admitted Start may already be executing. Let its reply
+                    // settle before withdrawing the exact loan on older facts.
+                    var repair = input.expected().production().filter(job -> job.maintenance().isPresent()
+                            && job.stage() == SettlementActivityState.Stage.ACTIVE && job.phase() == HouseholdProductionJob.Phase.WORK);
+                    if (repair.isPresent()) {
+                        var job = repair.orElseThrow();
+                        if (delivering.stream().anyMatch(request -> request instanceof Starting start
+                                && start.operation().equals(job.operation()) && start.worker().execution().equals(job.admission().successor())))
+                            return Effect().reply(command.reply(), new Receipt(true, state));
+                        var machine = machines.get(job.station().id());
+                        if (machine != null && input.station().filter(value -> value.revision() >= machine.revision()).isEmpty()
+                                && machine.machine().operation().filter(job.operation()::samePlan).isPresent()
+                                && input.station().flatMap(value -> value.machine().operation()).filter(job.operation()::samePlan).isEmpty())
+                            return Effect().reply(command.reply(), new Receipt(false, state));
+                    }
                     var changed = SettlementProductionReview.review(state, input);
                     if (changed.isEmpty()) return Effect().reply(command.reply(), new Receipt(true, state));
                     return Effect().persist(changed.orElseThrow()).thenRun(this::publishAndResume).thenReply(command.reply(), next -> new Receipt(true, next));
@@ -120,7 +135,12 @@ public final class PersistentSettlementActivity extends EventSourcedBehavior<Per
                 })
                 .onCommand(EconomyChanged.class, (state, command) -> {
                     if (!command.state().owner().world().equals(state.owner().world()) || !command.state().owner().subject().equals(state.owner().subject())) throw new IllegalArgumentException("foreign household economy");
-                    if (economy == null || command.state().revision() >= economy.revision()) economy = command.state(); return Effect().none();
+                    if (economy == null || command.state().revision() >= economy.revision()) {
+                        boolean changed = economy == null || !economy.permissions().equals(command.state().permissions());
+                        economy = command.state();
+                        if (changed) resume(state);
+                    }
+                    return Effect().none();
                 })
                 .onCommand(AuthorityChanged.class, (state, command) -> {
                     var next = command.projection().state(); var actor = next.owner().subject();
@@ -183,6 +203,9 @@ public final class PersistentSettlementActivity extends EventSourcedBehavior<Per
                         if (person != null && person.production().filter(job -> job.stage() == SettlementActivityState.Stage.ACTIVE && job.phase() == HouseholdProductionJob.Phase.WORK
                                 && job.processing().isPresent() && job.operation().id().equals(request.operation().id()) && job.admission().successor().equals(request.worker().execution())).isPresent()) {
                             var job = person.production().orElseThrow();
+                            var published = machines.get(request.operation().stationId());
+                            if (published != null && published.machine().operation().filter(request.operation()::samePlan).isPresent()
+                                    && published.worker().filter(request.worker()::equals).isPresent()) return Effect().none();
                             return Effect().persist(new SettlementActivityState.Changed(state.revision(), actor, person.withProduction(Optional.of(job.clearing(job.changedAt()))), state.stock()))
                                     .thenRun(this::publishAndResume);
                         }
@@ -262,14 +285,14 @@ public final class PersistentSettlementActivity extends EventSourcedBehavior<Per
                 }
                 var currentWorker = authority.get(actor);
                 if (job.stage() == SettlementActivityState.Stage.ACTIVE && job.phase() == HouseholdProductionJob.Phase.WORK && job.processing().isPresent() && !job.operation().transformed()
-                        && job.maintenance().filter(value -> !value.delivered() || value.transport().reservation().isEmpty() || value.transport().request().isPresent()).isEmpty()
                         && resources != null && currentWorker != null
                         && currentWorker.permitsActuation(job.admission().successor()) && state.stock().filter(value -> value.resident().equals(actor)).isEmpty()) {
                     var worker = currentWorker.current().orElseThrow(); var machine = machines.get(job.station().id());
                     if (machine != null && machine.machine().operation().filter(value -> value.id().equals(job.operation().id())).isPresent()
                             && machine.worker().filter(value -> value.execution().equals(worker.execution())).isPresent()) return;
-                    if (machine == null) return;
-                    var start = new Starting(job.operation(), worker, resources.revision()); retained.add(start);
+                    if (machine == null || job.maintenance().isPresent()
+                            && (economy == null || !ProductionMaintenanceReview.canStart(job, machine, resources, economy.permissions()))) return;
+                    var start = new Starting(job.operation(), worker); retained.add(start);
                     if (!delivering.contains(start) && !delivered.contains(start)) {
                         var station = stations.get(job.station().id()); if (station == null) throw new IllegalStateException("production job lost its registered station peer");
                         delivering.add(start);
