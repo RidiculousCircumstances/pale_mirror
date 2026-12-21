@@ -529,11 +529,17 @@ final class BatchProductionSchedule {
                                                                 ? 0
                                                                 : 1)
                                         .thenComparingLong(p -> variant % 2 == 1 ? inputCost(p) : p.completionTicks(1))
-                                        .thenComparingLong(p -> p.completionTicks(1))
-                                        .thenComparingLong(p -> localMissing(p))
+                                        .thenComparingLong(this::firstRelease)
+                                        .thenComparingLong(this::localMissing)
                                         .thenComparing(SupplyPlanner.Process::id))
                         .toList();
+        // The first two variants keep whole runs. In the later variants
+        // split once at an operation boundary, then charge the same worker,
+        // courier and material calendars to the second station.
+        boolean split = variant >= 2 && producers.size() >= 2 && missing > 1
+                && parallelStations(producers.getFirst(), producers.get(1));
         for (var p : producers) {
+            boolean divide = split && p == producers.getFirst();
             while (missing > 0) {
                 long prior = used.getOrDefault(p.id(), 0L),
                         max =
@@ -541,6 +547,11 @@ final class BatchProductionSchedule {
                                         Math.ceilDiv(missing, p.outputPerBatch()),
                                         p.recipesAvailableBy(deadline) - prior);
                 if (max <= 0) break;
+                if (divide) {
+                    long group = p.recipesPerOperation();
+                    long half = Math.ceilDiv(max, 2);
+                    max = Math.min(max, Math.ceilDiv(half, group) * group);
+                }
                 long low = 0;
                 BatchProductionSchedule chosen = null;
                 var batchSizes = BatchQuantityProbes.fullFirst(max, p.recipesPerOperation());
@@ -560,10 +571,25 @@ final class BatchProductionSchedule {
                 draws.addAll(more);
                 missing -= more.stream().mapToLong(Draw::quantity).sum();
                 if (missing == 0) return draws;
+                if (divide) break;
             }
         }
         blockedItems.add(item);
         return null;
+    }
+
+    private boolean parallelStations(SupplyPlanner.Process first, SupplyPlanner.Process second) {
+        var a = basis.local().get(first.id());
+        var b = basis.local().get(second.id());
+        return a != null && b != null && !a.scope().equals(b.scope());
+    }
+
+    private long firstRelease(SupplyPlanner.Process process) {
+        var local = basis.local().get(process.id());
+        if (local == null) return process.completionTicks(1);
+        long duration = process.completionTicks(1);
+        long start = slot(local.scope(), stationReady(process, 0), duration);
+        return start > Long.MAX_VALUE - duration ? Long.MAX_VALUE : start + duration;
     }
 
     private long inputCost(SupplyPlanner.Process p) {
@@ -853,6 +879,9 @@ final class BatchProductionSchedule {
         while (usable + freshHeat < needed && scope != null) {
             boolean found = false;
             for (var f : choices) {
+                // One scoped feed has one physical slot. A shorter run may
+                // clear it and a later run can then load another fuel.
+                if (!fuels.isEmpty() && !fuels.containsKey(f.getKey())) continue;
                 var trial = new BatchProductionSchedule(this);
                 long n = Math.ceilDiv(needed - usable - freshHeat, f.getValue());
                 var draws =
@@ -1136,6 +1165,11 @@ final class BatchProductionSchedule {
         checkedProducers = new LinkedHashSet<>();
         blockedWorkers = new TreeSet<>();
         blockedStations = new TreeSet<>();
+    }
+
+    long lastService() {
+        return needs.stream().filter(need -> need.use() == Use.CONSUMER)
+                .mapToLong(Requirement::neededAt).max().orElse(0);
     }
 
     long cost() {

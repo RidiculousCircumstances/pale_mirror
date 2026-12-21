@@ -5,6 +5,34 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class BatchProductionPlanningTest {
+    @Test void equalCostParallelStationsReleaseTheLastUnitEarlier() {
+        var a = new SupplyPlanner.Process("a", "x", 1, Map.of("in", 1), 0, Map.of(), 0, 5, 5, 4);
+        var b = new SupplyPlanner.Process("b", "x", 1, Map.of("in", 1), 0, Map.of(), 0, 5, 5, 4);
+        var stock = Map.of("in", 4L, "x", 0L);
+        var plan = new ProductionChainAllocation(List.of(a,b), stock, Map.of(), Map.of(), Map.of(), stock,
+                Map.of("a", new ProductionChainAllocation.ProcessStock("left", Map.of(), Map.of(), 0),
+                        "b", new ProductionChainAllocation.ProcessStock("right", Map.of(), Map.of(), 0)));
+        var chosen = plan.allocate("x", 4, 30, Set.of("a", "b"));
+        assertEquals(4, chosen.quantity());
+        var witness = chosen.next().materialWitness().orElseThrow();
+        assertEquals(4, witness.balance().stockDraw().get("in"));
+        assertEquals(10, witness.events().stream().mapToLong(ProductionMaterialWitness.Event::releasedAt).max().orElseThrow());
+    }
+
+    @Test void localFuelClearsBeforeAnotherKindCanEnterTheSameSlot() {
+        var bake = new SupplyPlanner.Process("bake", "x", 1, Map.of(), 5, Map.of("a", 5L, "b", 5L), 0, 5, 5, 2);
+        var stock = Map.of("x", 0L, "a", 0L, "b", 1L);
+        var plan = new ProductionChainAllocation(List.of(bake), stock, Map.of(), Map.of(), Map.of(), stock,
+                Map.of("bake", new ProductionChainAllocation.ProcessStock("oven", Map.of(), Map.of("a", 1L), 0)));
+        var chosen = plan.allocate("x", 2, 20, Set.of("bake"));
+        assertEquals(2, chosen.quantity());
+        var releases = chosen.next().releases();
+        assertEquals(2, releases.size());
+        assertEquals(Map.of("a", 1L), releases.getFirst().fuels());
+        assertEquals(Map.of("b", 1L), releases.getLast().fuels());
+        assertTrue(releases.getFirst().releasedAt() <= releases.getLast().startsAt());
+    }
+
     @Test void budgetBeforeFirstResultIsUnknownAndAfterFirstResultKeepsItsMaterialProgramme() {
         var a = new SupplyPlanner.Process("a", "a", 1, Map.of("input", 1), 0, Map.of(), 0, 1, 1, 1);
         var b = new SupplyPlanner.Process("b", "b", 1, Map.of("input", 1), 0, Map.of(), 0, 1, 1, 1);

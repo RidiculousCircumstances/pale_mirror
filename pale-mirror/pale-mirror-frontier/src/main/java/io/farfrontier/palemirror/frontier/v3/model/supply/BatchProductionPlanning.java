@@ -524,7 +524,9 @@ final class BatchProductionPlanning {
 
         private void keep(BatchProductionSchedule candidate, Map<String, Long> counts) {
             int improvement = compare(counts, bestQuantities, query);
-            if (best == null || improvement > 0 || improvement == 0 && candidate.cost() < best.cost()) {
+            if (best == null || improvement > 0 || improvement == 0
+                    && (candidate.cost() < best.cost() || candidate.cost() == best.cost()
+                            && candidate.lastService() < best.lastService())) {
                 best = candidate;
                 bestQuantities = Map.copyOf(counts);
             }
