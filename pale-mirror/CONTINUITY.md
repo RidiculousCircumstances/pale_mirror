@@ -1,8 +1,10 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
-## [PM-PRODUCTIVE-CAPACITY-20261221](docs/work-orders/PM-PRODUCTIVE-CAPACITY-20261221.md) — stages IV and V, active
+## [PM-PRODUCTIVE-CAPACITY-20261221](docs/work-orders/PM-PRODUCTIVE-CAPACITY-20261221.md) — I–V, deployed 4b2b16f14
 
-Executor programme_replacement. 21 Dec 11:38 Almaty substantive. [Report](docs/analysis/productive-capacity-20261221/README.md). I 64f33d958, II 970dcade1, III d7dbdbf02, IV c4f5e0c43, b5188e411 deployed cleanly to same world. 710 Frontier and 963 NeoForge passed, 7 skipped. Baseline 2571200–2643200, +727 wheat, 212 meals, 0 above 1000. V 4b2b16f14 repair loan before Start. 714 Frontier, 963 NeoForge passed, 7 skipped. Replay 389 old admissions match 2167, none match 2317. Isolated r43 actor test passed including recovery, withdrawal and release. Deploy only after IV session 60953 and separate stock observer 931983. Trace complete 1796 matched ticks. Day 1 +820 wheat, 160 meals, 25 above 1000. Warmup 22 of 25 new hoes used. After 2667200–2739200 to 12:12, journal to 12:14. Compare and verify V, watch repairs in 7 and 10. [Early grain and bakery analysis](docs/analysis/food-after-20261221/README.md).
+Executor programme_replacement. 21 Dec 12:21 Almaty substantive. [Report](docs/analysis/productive-capacity-20261221/README.md) · [Three days](docs/analysis/productive-capacity-20261221/region.md) · [Time and food](docs/analysis/productive-capacity-20261221/shift.md). I 64f33d958, II 970dcade1, III d7dbdbf02, IV c4f5e0c43 and b5188e411, V 4b2b16f14. Final 714 Frontier, 963 NeoForge passed, 7 skipped. Verified build, packaging, install and same world restart. No push, no active capture or deployment.
+
+c93e68cc4 vs b5188e411, ticks 2571200–2643200 and 2667200–2739200. Observatory 727→2245 wheat, 226→639 bread, census 212→463 meals, 115→190 distinct eaters, 0→25 above 1000. New wheat covers 37.69% of maintenance. Real repairs verified separately after V in 7 (1346, 14 wear after release) and 9 (1139, 19 earlier cycles). Order 2167 in 10 had changed. Remaining losses include returns without wear in 2 and 12 and insufficient grain. [Early grain and bakery analysis](docs/analysis/food-after-20261221/README.md) · [Bakery and fields](docs/analysis/bakery-throughput-20261221/README.md).
 
 ## [Hoe choice and field staffing](docs/analysis/hoe-choice-20261221/README.md)
 
@@ -61,10 +63,10 @@ thread CPU in five warm runs rose from 1.17 to 1.34 s.
 
 ## Running world
 
-Leave far-frontier-v3-live.service running. Wrapper 930846, Java 930871,
+Leave far-frontier-v3-live.service running. Wrapper 1064655, Java 1064680,
 22.0.2+9 in /home/rd/far-frontier-server, port 25565, process
-6868d5a5-fef1-4d39-9c1f-be38ee987fd4. Installed SHA256
-1ebdc5d1ba8c56c643bdd4a7b83b29a9de5526795e139d3f3b1d8f892cd2ce91.
+e970e386-4aae-4ecf-b62c-f9bf4c059422. Installed SHA256
+337915d9ec4e1da69ca7c225e3b846cbed4920b6d718bd2e94f331d756cb33e1.
 Verified deploy, clean-stop, resume-clean, fresh readiness and world registration.
 Ordinary frontier-v3-natural-twelve-r43, economy-observation-current-seed140-20261216,
 namespace 0203ae44-2db0-4025-bb6e-ed3ca6dfe92a, PostgreSQL

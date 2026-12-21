@@ -63,6 +63,7 @@ def stocks(s,t):
       item=r['lots'][lot]['itemKind'].split(':')[-1]
       if item in ['bread','wheat','coal']:
        c[item]+=n;c[item+'_'+a['custody']['_type']]+=n
+       if a['custody']['_type']=='Container':c[item+'_'+a['custody']['section']['value']]+=n
   assert not seq
  assert len(z)==12
  rows=[dict(version=s,offset=t,town=int(h.split(':')[1]),**v)for h,v in z.items()]

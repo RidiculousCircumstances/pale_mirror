@@ -23,6 +23,10 @@ def run(s):
       rec.setdefault('firstWork',ex['activityOwnerId']['value']);rec.setdefault('firstWorker',ex['actorId']['value']);rec.setdefault('usedAt',x['time']);rec['wear']+=q['use']['wear']
     if q['_type']=='Closed'and q['applied']:
      request=q['request'];src=request.get('source',{});k=src.get('item',{}).get('id',{}).get('value')
+     if k in out and src['direction']=='PLACE':
+      out[k].setdefault('firstPlacement',x['time'])
+     if k in out and src['direction']=='TAKE' and request['activity']['execution']['activityKind']=='FIELD_HARVEST':
+      out[k].setdefault('firstFieldTake',request['activity']['execution']['activityOwnerId']['value'])
      if k in out and src['direction']=='TAKE':
       out[k].setdefault('firstTake',request['activity']['execution']['activityOwnerId']['value'])
  print(s,len(out),sum(x['wear']>0 for x in out.values()),sum(x['wear'] for x in out.values()))
