@@ -15,6 +15,20 @@ public final class ActivityTrace {
     private static final Gson JSON = new Gson();
     private static volatile Session active;
     private ActivityTrace() { }
+    /** Only the producer knows which optional examples can be omitted.
+     * Oversized required facts still follow the normal error path. */
+    public static Map<String, Object> boundedSamples(Map<String, Object> facts, String... optional) {
+        if (JSON.toJson(facts).length() <= Session.MAX_FACT_CHARS) return Map.copyOf(facts);
+        var reduced = new LinkedHashMap<>(facts);
+        var omitted = new ArrayList<String>();
+        for (var key : optional) {
+            if (reduced.remove(key) == null) continue;
+            omitted.add(key);
+            reduced.put("omittedSamples", List.copyOf(omitted));
+            if (JSON.toJson(reduced).length() <= Session.MAX_FACT_CHARS) break;
+        }
+        return Map.copyOf(reduced);
+    }
     public record Scope(UUID incarnation, WorldId world, SubjectId settlement) {
         public Scope { Objects.requireNonNull(incarnation); Objects.requireNonNull(world); Objects.requireNonNull(settlement); }
     }

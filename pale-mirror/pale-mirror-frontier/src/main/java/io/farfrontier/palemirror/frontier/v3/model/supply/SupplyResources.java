@@ -87,12 +87,7 @@ final class SupplyResources {
             localFuels.computeIfAbsent(value.scope(), ignored -> new TreeMap<>(value.fuels()));
             localHeat.put(value.scope(), value.heat()); operating.put(value.scope(), value.operatingTicks());
         }); finite = new FiniteProductionCapacity.Budget(processes);
-        var capacity = new TreeMap<String, Long>();
-        for (var process : processes) process.labourCapacity().forEach((worker, ticks) -> {
-            var previous = capacity.putIfAbsent(worker, ticks);
-            if (previous != null && !previous.equals(ticks)) throw new IllegalArgumentException("inconsistent shared labour horizon");
-        });
-        labour = new ProductionLabour(processes, capacity);
+        labour = ProductionLabour.quote(processes);
         stocks.forEach((item, stock) -> {
             var quantities = new TreeMap<Long, Long>(); quantities.put(0L, stock.available());
             stock.arrivals().forEach(arrival -> quantities.merge(arrival.afterTicks(), arrival.quantity(), Math::addExact));

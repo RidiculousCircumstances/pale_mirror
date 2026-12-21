@@ -11,6 +11,18 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3LogisticsPlanningDemandTest {
+    @Test void aLargeWorkerSampleCannotEraseTheDecisionOrThePickupLimit() {
+        var facts = new LinkedHashMap<String, Object>();
+        facts.put("courierJob", "work:courier-1");
+        facts.put("allocationLimit", 3);
+        facts.put("workerPoolSize", 7);
+        facts.put("workerPool", List.of("worker"));
+        assertEquals(facts, FrontierV3OwnedLogisticsPlanning.boundedObservation(facts));
+        facts.put("workerPool", List.of("x".repeat(4242)));
+        var observed = FrontierV3OwnedLogisticsPlanning.boundedObservation(facts);
+        assertEquals(Map.of("courierJob", "work:courier-1", "allocationLimit", 3, "workerPoolSize", 7,
+                "omittedSamples", List.of("workerPool")), observed);
+    }
     @Test void aReplacementOrderCannotInheritTheOldTripButAPartialTripAndItsCleanupRetainTheirCause() {
         var base = need(20);
         var before = new DeliveryObligation(new OwnerIntentReference(base.requester(), new SubjectId("item:same-repaired-hoe"), 7),

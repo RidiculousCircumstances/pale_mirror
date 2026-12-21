@@ -5,6 +5,18 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SupplyResourcesLabourTest {
+    @Test void ordinaryJobsShareOneWindowInsideTheFlexibleWorkerBudget() {
+        var field = new SupplyPlanner.Process("field", "grain", 1, Map.of(), 0, Map.of(), 0, 1, 1, 10, 1, Map.of("p", 4L));
+        var timber = new SupplyPlanner.Process("forest", "wood", 1, Map.of(), 0, Map.of(), 0, 1, 1, 10, 1, Map.of("p", 4L));
+        var bake = new SupplyPlanner.Process("bake", "bread", 1, Map.of(), 0, Map.of(), 0, 1, 1, 10, 1, Map.of("p", 10L));
+        var quote = new SupplyResources(Map.of(), List.of(field, timber, bake), Map.of(), Map.of(), Map.of());
+        assertEquals(4, quote.labourBatches(field, 0));
+        quote.allocateLabour(bake, 5, 0);
+        assertEquals(4, quote.labourBatches(field, 0), "the flexible work can move outside ordinary hours");
+        quote.allocateLabour(field, 3, 0);
+        assertEquals(1, quote.labourBatches(timber, 0));
+        assertEquals(2, quote.labourBatches(bake, 5), "a worker has only ten ticks in total");
+    }
     private static SupplyPlanner.Process finiteProcess(String id, FiniteProductionCapacity finite) {
         return new SupplyPlanner.Process(id, id, 1, Map.of(), 0, Map.of(), 0, 1, 1, 1, 0, Map.of(),
                 1, List.of(), Optional.of(finite), List.of());

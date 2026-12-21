@@ -995,7 +995,11 @@ final class FrontierV3OwnedLogisticsPlanning {
             }).toList());
         }
         view.transfer().ifPresent(value -> facts.put("transferProgress", value)); view.approach().ifPresent(value -> facts.put("workerProgress", value));
-        return Map.copyOf(facts);
+        return boundedObservation(facts);
+    }
+    static Map<String, Object> boundedObservation(Map<String, Object> facts) {
+        return io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.boundedSamples(
+                facts, "workerPool", "milestones", "routeWait");
     }
     private void retire(Planning cursor) {
         if (observed == cursor) observed = null;
