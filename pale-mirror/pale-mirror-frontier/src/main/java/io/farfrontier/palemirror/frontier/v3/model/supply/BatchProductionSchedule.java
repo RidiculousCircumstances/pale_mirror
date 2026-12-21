@@ -879,9 +879,11 @@ final class BatchProductionSchedule {
         while (usable + freshHeat < needed && scope != null) {
             boolean found = false;
             for (var f : choices) {
-                // One scoped feed has one physical slot. A shorter run may
-                // clear it and a later run can then load another fuel.
-                if (!fuels.isEmpty() && !fuels.containsKey(f.getKey())) continue;
+                // A courier at the port can wait for ignition to free the slot
+                // when even one recipe needs a top-up (StationSupplyPlanning).
+                // A larger run must instead split at the local fuel boundary.
+                if (!fuels.isEmpty() && !fuels.containsKey(f.getKey())
+                        && (batches > 1 || fuels.size() > 1)) continue;
                 var trial = new BatchProductionSchedule(this);
                 long n = Math.ceilDiv(needed - usable - freshHeat, f.getValue());
                 var draws =
