@@ -95,7 +95,12 @@ def main():
     output = csv.writer(sys.stdout, lineterminator='\n')
     output.writerow('version day town pop need wheat baked eaten newHoes wearStart wearEnd zero low fed meals eaters'.split())
     if args.reference_flows:
-        table(output, args.reference_version, counts(load(args.reference_flows), args.start, args.end), snap, False)
+        reference = load(args.reference_flows)
+        if reference and isinstance(reference[0], dict):
+            assert all(row['world'] == args.world for row in reference)
+            assert len(reference) == len({row['id'] for row in reference})
+            reference = [(row['tick'], row['town'], row['item'], row['category'], row['quantity']) for row in reference]
+        table(output, args.reference_version, counts(reference, args.start, args.end), snap, False)
     table(output, args.version, counts(flows, args.start, args.end), snap, True)
 
 
