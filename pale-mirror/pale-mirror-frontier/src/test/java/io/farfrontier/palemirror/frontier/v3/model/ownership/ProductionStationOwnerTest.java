@@ -823,8 +823,54 @@ class ProductionStationOwnerTest {
         assertEquals(SettlementActivityState.Stage.RELEASING, yielded.orElseThrow().apply(household).people().get(ACTOR).production().orElseThrow().stage());
         var acknowledged = state.machine().acknowledgeOutput(restored);
         assertSame(acknowledged, acknowledged.acknowledgeOutput(restored));
+        assertCrewExpansionAfterReceipt(restored.initial(), state, stock);
         assertSame(state, review(f, state, stock, 10001, false), "an uncollected exact output cannot be cleared as an empty fungible port");
     }
+    /** Use the recovered product from the station above. Two symmetric
+     * cells, two equally skilled workers, time for just one round. */
+    private static void assertCrewExpansionAfterReceipt(ExactEquipmentState received,
+            ProductionStationOwnerState station, ResourceStockState stock) {
+        var boot = FrontierBootstrapper.create(WORLD, 140, FrontierRulesets.installed("frontier-v3-clinical-care-r35"));
+        var seed = HumanPopulation.initialProfile(boot, boot.settlements().getFirst().residents().getFirst(), 0);
+        var crew = List.of("one", "two").stream().map(id -> new ResidentProfile(new SubjectId("resident:" + id),
+                seed.householdId(), HOME, seed.role(), seed.name(), seed.birthTick(), seed.skills(), seed.capabilities(),
+                seed.characteristics(), seed.combatStyle(), seed.combatProfile())).toList();
+        var floor = new SurfaceAnchor(new BlockPosition(0, 64, 0));
+        var site = new SubjectId("site:wheat");
+        var a = new ResourceFieldLayout.CellId(1); var b = new ResourceFieldLayout.CellId(2);
+        var layout = new ResourceFieldLayout(1, 3, List.of(
+                new ResourceFieldLayout.Cell(a, floor.support().offset(-1, 1, 0), floor.offset(-1, 0, 0), floor.offset(-1, 0, 0)),
+                new ResourceFieldLayout.Cell(b, floor.support().offset(1, 1, 0), floor.offset(1, 0, 0), floor.offset(1, 0, 0))), List.of());
+        var mature = new ResourceFieldCycle.CellState(ResourceFieldCycle.Soil.FARMLAND, ResourceFieldCycle.Crop.MATURE,
+                ResourceSiteLifecycle.MATURE_STAGE, false, false);
+        var declaration = new ResourceSiteDeclaration(site, HOME, new SubjectId("structure:farm"),
+                ResourceSiteKind.WHEAT_FIELD, new FieldLandOrigin(FieldLandOrigin.Kind.SURVEYED,
+                        Map.of(a, ResourceFieldCycle.Soil.DIRT, b, ResourceFieldCycle.Soil.DIRT)));
+        var soil = new ResourceFieldCycle.CellState(ResourceFieldCycle.Soil.DIRT, ResourceFieldCycle.Crop.ABSENT, 0, false, false);
+        var bare = new ResourceSiteState(Map.of(), Map.of(), Map.of())
+                .declare(declaration, ResourceFieldCycle.restore(site, layout, 1, Map.of(a, soil, b, soil)));
+        var fields = bare.replace(bare.site(site), ResourceFieldCycle.restore(site, layout, 1, Map.of(a, mature, b, mature)));
+        var stores = Map.of(ResourceSiteKind.WHEAT_FIELD, List.of(floor.support()));
+        var item = received.item();
+        var original = new ExactItemStack(new SubjectId("item:original"), HOME, item.itemKind(), 1,
+                new InventoryCustody.Actor(crew.getFirst().id()), item.condition());
+        var first = FieldSupplyCapacity.quote(boot, HOME, fields, crew, List.of(original), stores,
+                Map.of(), new SupplyPlanningWindow(24000), Map.of(), OptionalLong.of(3200));
+        var interval = new SupplyPlanningWindow(first.processes().getFirst().releases().getFirst().afterTicks());
+        var prior = FieldSupplyCapacity.quote(boot, HOME, fields, crew, List.of(original), stores,
+                Map.of(), interval, Map.of(), OptionalLong.of(3200));
+        assertFalse(prior.expansions().isEmpty());
+        var exact = ProductionEquipmentCoverage.read(RULES, HOME, List.of(received), List.of(station), stock, List.of());
+        assertEquals(1, exact.physical().size());
+        assertTrue(EquipmentSourceAccess.workPortAvailable(item, List.of(station)));
+        var current = FieldSupplyCapacity.quote(boot, HOME, fields, crew, List.of(original, item), stores,
+                Map.of(), interval, Map.of(), OptionalLong.of(3200));
+        var supported = current.processes().getFirst();
+        assertTrue(current.expansions().isEmpty());
+        assertEquals(2 * prior.processes().getFirst().maximumBatches(), supported.maximumBatches());
+        assertEquals(Set.of(item.id().value(), original.id().value()), supported.finite().orElseThrow().available().keySet());
+    }
+
     @Test void exactStationPickupUsesOnlyItsDeclaredOutputAndReturnsToOrdinaryStorage() {
         var f = productFixture("minecraft:iron_hoe", ProductionEquipment.FORGE); var spec = f.station().station();
         var item = ProductionIndividualResult.resolve(RULES.production().require(f.station().machine().operation().orElseThrow().recipeId()), RULES.tools(),
