@@ -1,8 +1,8 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
-## [Implementation plan](docs/analysis/economy-design-20261221/plan.md) · 21 Dec 20:38 Almaty
+## [Economy implementation](docs/analysis/economy-design-20261221/implementation.md) · 21 Dec 21:02 Almaty
 
-Plan delivered for bounded search, repair continuity, station and fuel choices, equipment renewal and local supply. Planning only. No coder started or implementation changed.
+Executor economy_implementation, substantive 21:02. [Plan](docs/analysis/economy-design-20261221/plan.md) stages 0–6, detached 37b4ac376 → e6c279a3d (43 tests), 9bb5f32bc (166 tests). B12 8/24 → 12/44, 35 harvest. Active next station/fuel comparisons, equipment, land and trade, integration. Server unchanged. Evidence /home/rd/proj/pale-mirror-work/economy-implementation-20261221.
 
 ## [Economy design evidence](docs/analysis/economy-design-20261221/README.md) · complete 21 Dec 20:32 Almaty
 
