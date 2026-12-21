@@ -1515,6 +1515,19 @@ class ProductionStationOwnerTest {
                 HouseholdProductionJob.Phase.WORK, spec.workerStation(), Optional.empty(), 0, 1, Optional.empty(), Optional.of(maintenance));
         return new DeliveredRepair(new Fixture(station, base.installed(), stock, base.attendance()), item, productionHome(job));
     }
+    @Test void admissionEvidenceReportsTheDecidingInputWithoutChangingTheOrder() {
+        var f = deliveredRepair(); var w = f.world();
+        var recipe = RULES.production().require(repairJob(f.home()).operation().recipeId());
+        var evidence = new ArrayList<StationDecision>();
+        int plain = OwnedProductionDemand.executableBatches(RULES, w.stock(), List.of(), w.station(), recipe, 2, 1000, 0);
+        int observed = OwnedProductionDemand.executableBatches(RULES, w.stock(), List.of(), w.station(), recipe, 2, 1000, 0, 0, evidence::add);
+        assertEquals(plain, observed);
+        assertEquals(1, evidence.size());
+        assertEquals(1, evidence.getFirst().facts().get("limit"));
+        assertEquals(plain, evidence.getFirst().facts().get("accepted"));
+        assertEquals(w.station().station().id().value(), evidence.getFirst().station());
+    }
+
     @Test void deliveredRepairReservesBeforeTheMachineStarts() {
         var f = deliveredRepair(); var w = f.world();
         assertTrue(w.station().machine().operation().isEmpty() && w.station().pending().isEmpty());

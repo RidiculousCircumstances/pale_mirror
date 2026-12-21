@@ -9,6 +9,7 @@ import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.internal.frontier.v3.ownership.*;
 import java.time.Duration;
 import java.util.*;
+import io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.server.level.ServerLevel;
 import org.apache.pekko.actor.typed.ActorSystem;
@@ -267,6 +268,21 @@ final class FrontierV3OwnedProductionAllocation {
             owner.executionPreparations = () -> preparationStates(home);
             owner.planDelivery = () -> Optional.ofNullable(home.delivery).map(FrontierV3ProductionPlanDelivery::observation);
         });
+    }
+    private static StationDecision.Sink decisionSink(ServerLevel level, Home home, String result, long generation, long tick, long revision) {
+        var scope = FrontierV3ActivityTrace.scope(level, home.id);
+        if (!ActivityTrace.enabled(scope)) return null;
+        return new StationDecision.Sink() {
+            int count;
+            public void accept(StationDecision decision) {
+                if (++count > 65) return;
+                var facts = new LinkedHashMap<String,Object>(decision.facts());
+                facts.put("resultKey", result); facts.put("choiceGeneration", generation);
+                facts.put("station", decision.station()); facts.put("recipe", decision.recipe());
+                ActivityTrace.record(scope, null, "production-checkpoint", ActivityTrace.Kind.DECISION, "PROJECTION",
+                        count == 65 ? "EVIDENCE_TRUNCATED" : decision.reason(), decision.station(), tick, revision, "ADVISORY", facts);
+            }
+        };
     }
     private static void traceReleases(ServerLevel level, Home home, Prepared prepared, long tick) {
         var scope = FrontierV3ActivityTrace.scope(level, prepared.plan().owner().subject());
@@ -585,7 +601,8 @@ final class FrontierV3OwnedProductionAllocation {
         // already netted actionable source needs and additional recipe volumes;
         // the resource owner grants only actual stock, never the old CP image.
         var plan = SettlementProductionPlanning.choose(bootstrap.ruleset(), input.economy(), input.stock(), input.stores(),
-                input.equipment(), input.living(), input.activities(), input.stations(), snapshot.couriers(), execution, tick);
+                input.equipment(), input.living(), input.activities(), input.stations(), snapshot.couriers(), execution, tick,
+                decisionSink(level, home, preparation.identity().resultKey(), home.choiceGeneration + 1, tick, input.stock().revision()));
         if (selected.orElseThrow().checkpoint() == DomesticCheckpoint.COMPATIBLE
                 && selected.orElseThrow().demand().definition().filter(definition -> definition.materialProgramme().equals(plan.materialProgramme())
                     && definition.sourceRequests().equals(plan.sourceRequests())).isEmpty()) {
@@ -843,7 +860,8 @@ final class FrontierV3OwnedProductionAllocation {
         home.projections++; long cpu = FrontierV3CpuTime.read() - began;
         home.projectionCpuNanos = cpu; home.maxProjectionCpuNanos = Math.max(home.maxProjectionCpuNanos, cpu);
         var plan = SettlementProductionPlanning.choose(bootstrap.ruleset(), input.economy(), input.stock(), input.stores(),
-                input.equipment(), input.living(), input.activities(), input.stations(), snapshot.couriers(), execution, tick);
+                input.equipment(), input.living(), input.activities(), input.stations(), snapshot.couriers(), execution, tick,
+                decisionSink(level, home, choice.origin().resultKey(), programme.generation(), tick, input.stock().revision()));
         var next = programme.admit(plan, existing);
         if (next.isEmpty()) { home.continuationGate = "ALLOWANCE_EXHAUSTED"; return; }
         if (!withdraw && next.orElseThrow().charges().size() == programme.charges().size()

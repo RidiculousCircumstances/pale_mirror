@@ -2112,21 +2112,36 @@ public final class OwnedProductionDemand {
     }
     static int executableBatches(FrontierRuleset rules, ResourceStockState stock, Collection<ContainerRecord> stores,
             ProductionStationOwnerState station, ProductionRecipe recipe, long requested, int speed, long tick, long futureHeat) {
+        return executableBatches(rules, stock, stores, station, recipe, requested, speed, tick, futureHeat, null);
+    }
+    static int executableBatches(FrontierRuleset rules, ResourceStockState stock, Collection<ContainerRecord> stores,
+            ProductionStationOwnerState station, ProductionRecipe recipe, long requested, int speed, long tick, long futureHeat, StationDecision.Sink trace) {
         if (requested < 1 || futureHeat < 0) throw new IllegalArgumentException("invalid planned station batches");
         int limit = Math.toIntExact(Math.min(requested, Math.min(64 / recipe.inputUnitsPerBatch(), 64 / recipe.product().quantity())));
         if (!(recipe.outcome() instanceof ProductionRecipeOutcome.Fungible)) limit = Math.min(1, limit);
-        for (int batches = limit; batches > 0; batches--) if (ready(rules, stock, stores, station, recipe, batches, speed, tick, futureHeat)) return batches;
-        return 0;
+        int batches = limit;
+        String rejected = "NONE";
+        for (; batches > 0; batches--) {
+            var reason = unavailable(rules, stock, stores, station, recipe, batches, speed, tick, futureHeat);
+            if (reason == null) break;
+            rejected = reason;
+        }
+        if (trace != null) trace.accept(new StationDecision(station.station().id().value(), recipe.id().value(), rejected,
+                Map.of("requested", requested, "limit", limit, "accepted", batches, "lastRejected", batches == limit ? 0 : batches + 1,
+                        "speed", speed, "burnRemaining", station.machine().burnRemaining(tick), "futureHeat", futureHeat,
+                        "stockRevision", stock.revision(), "stationRevision", station.revision(),
+                        "fuelAtPort", recipe.requiresCombustion() ? StationSupplyPlanning.fuelAtPort(rules.production(), station, stock) : 0)));
+        return batches;
     }
     public static boolean ready(FrontierRuleset rules, ResourceStockState stock, Collection<ContainerRecord> stores, ProductionStationOwnerState station,
             ProductionRecipe recipe, int speed, long tick) {
-        return ready(rules, stock, stores, station, recipe, 1, speed, tick, 0);
+        return unavailable(rules, stock, stores, station, recipe, 1, speed, tick, 0) == null;
     }
-    private static boolean ready(FrontierRuleset rules, ResourceStockState stock, Collection<ContainerRecord> stores, ProductionStationOwnerState station,
+    private static String unavailable(FrontierRuleset rules, ResourceStockState stock, Collection<ContainerRecord> stores, ProductionStationOwnerState station,
             ProductionRecipe recipe, int batches, int speed, long tick, long futureHeat) {
-        if (!station.canPrepare() || station.machine().outputAdmission().isPresent() || !rules.production().supports(station.station(), recipe)) return false;
-        var materials = recipe.allocate(materialsAt(stock, stores, station.station()), batches); if (materials.isEmpty()) return false;
-        if (!recipe.requiresCombustion()) return true;
+        if (!station.canPrepare() || station.machine().outputAdmission().isPresent() || !rules.production().supports(station.station(), recipe)) return "STATION_BUSY_OR_INCOMPATIBLE";
+        var materials = recipe.allocate(materialsAt(stock, stores, station.station()), batches); if (materials.isEmpty()) return "MATERIALS";
+        if (!recipe.requiresCombustion()) return null;
         var available = new TreeMap<>(OwnedStockAvailability.stored(stock, stores)); var resources = stock.resources(); var home = stock.owner().subject();
         var input = ContainerResourceAccounts.id(station.station().custody(ActorContainerItemOrder.StationPort.INPUT));
         materials.orElseThrow().quantities().forEach((kind, count) -> {
@@ -2141,6 +2156,6 @@ public final class OwnedProductionDemand {
             heat = Math.addExact(heat, Math.multiplyExact(quantity, definition.burnTicks()));
         }
         long perBatch = Math.ceilDiv(Math.multiplyExact(rules.workCatalog().require(recipe.product().itemKind(), WorkOperation.PRODUCE).workUnits(), 1000L), speed);
-        return Math.addExact(heat, futureHeat) >= Math.multiplyExact(perBatch, batches);
+        return Math.addExact(heat, futureHeat) >= Math.multiplyExact(perBatch, batches) ? null : "HEAT";
     }
 }

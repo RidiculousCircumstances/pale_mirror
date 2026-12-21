@@ -93,19 +93,28 @@ final class SettlementWorkAllocation {
     Optional<StationSupplyOrder.ReadyBatch> prepare(SettlementProductionPlan.Step step, ProductionRecipe recipe,
             int maximum, Collection<LogisticsJob> couriers,
             long heatPerBatch, long combustionAndIncoming) {
+        return prepare(step, recipe, maximum, couriers, heatPerBatch, combustionAndIncoming, null);
+    }
+    Optional<StationSupplyOrder.ReadyBatch> prepare(SettlementProductionPlan.Step step, ProductionRecipe recipe,
+            int maximum, Collection<LogisticsJob> couriers,
+            long heatPerBatch, long combustionAndIncoming, StationDecision.Sink trace) {
         var order = step.preparation().orElseThrow();
         var arrivedOrEnRoute = new HashMap<String, Integer>();
         var available = new HashMap<String, Integer>();
         var allowed = new TreeMap<>(order.materials());
+        var funding = trace == null ? null : new TreeMap<String, Object>();
         allowed.forEach((item, count) -> {
             int incoming = SettlementProductionPlanning.incoming(couriers, step.id(), step.producer(), step.input(), item);
             arrivedOrEnRoute.put(item, incoming);
             var use = use(step, step.input(), item);
+            if (funding != null) funding.put(item, Map.of("required", count, "incoming", incoming,
+                    "covered", budget.covered(use), "free", budget.free(item)));
             available.put(item, Math.toIntExact(Math.min(count, incoming + budget.covered(use) + budget.free(item))));
         });
+        String last = "LIMIT";
         for (int count = maximum; count > 0; count--) {
             var inputs = recipe.allocate(available, count);
-            if (inputs.isEmpty()) continue;
+            if (inputs.isEmpty()) { last = "MATERIALS"; continue; }
             var quantities = inputs.orElseThrow().quantities();
             var targets = new TreeMap<String, Long>();
             quantities.forEach((item, quantity) -> {
@@ -114,10 +123,18 @@ final class SettlementWorkAllocation {
             });
             long needed = Math.max(0, Math.multiplyExact(heatPerBatch, count) - combustionAndIncoming);
             if (support(step, targets, needed, recipe.processingMode() == ProductionRecipe.ProcessingMode.ATTENDED)) {
+                if (trace != null) trace.accept(new StationDecision(step.producer().subject().value(), recipe.id().value(), "BACKED",
+                        Map.of("intentKey", order.intent().resultKey(), "inputBudget", funding, "limit", maximum,
+                                "batches", count, "backedHeat", combustionAndIncoming, "missingHeat", needed,
+                                "lastRejection", count == maximum ? "NONE" : last)));
                 groups.add(new SettlementProductionPlan.Allocation(step.id(), true, Map.of(), Map.of(), count, quantities));
                 return Optional.of(new StationSupplyOrder.ReadyBatch(count, quantities));
             }
+            last = "SUPPORT";
         }
+        if (trace != null) trace.accept(new StationDecision(step.producer().subject().value(), recipe.id().value(), last,
+                Map.of("intentKey", order.intent().resultKey(), "inputBudget", funding, "limit", maximum,
+                        "batches", 0, "backedHeat", combustionAndIncoming, "heatPerBatch", heatPerBatch)));
         return Optional.empty();
     }
 

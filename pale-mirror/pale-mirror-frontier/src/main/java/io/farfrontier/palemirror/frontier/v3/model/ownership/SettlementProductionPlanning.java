@@ -74,6 +74,12 @@ public final class SettlementProductionPlanning {
             ResourceStockState stock, List<ContainerRecord> stores, List<ExactEquipmentState> equipment,
             Collection<ResidentProfile> living, SettlementActivityState activity, List<ProductionStationOwnerState> stations,
             Collection<LogisticsJob> couriers, OwnedProductionDemand.Execution execution, long tick) {
+        return choose(rules, economy, stock, stores, equipment, living, activity, stations, couriers, execution, tick, null);
+    }
+    public static SettlementProductionPlan choose(FrontierRuleset rules, SettlementEconomyState economy,
+            ResourceStockState stock, List<ContainerRecord> stores, List<ExactEquipmentState> equipment,
+            Collection<ResidentProfile> living, SettlementActivityState activity, List<ProductionStationOwnerState> stations,
+            Collection<LogisticsJob> couriers, OwnedProductionDemand.Execution execution, long tick, StationDecision.Sink trace) {
         var demand = execution.demand();
         var selected = demand.chain().stream().collect(java.util.stream.Collectors.toMap(value -> value.process(), java.util.function.Function.identity()));
         var requests = demand.requests().stream().filter(request -> request.maintenance().isPresent() || selected.containsKey(request.recipe().id().value()))
@@ -127,7 +133,7 @@ public final class SettlementProductionPlanning {
             var order = priorOrders.get(state.owner());
             if (order != null) retained.add(order.output());
             if (order == null && state.canPrepare())
-                order = StationSupplyPlanning.prepare(rules, state, stock, stores, equipment, living, stationDemand, tick, forecastFuel.availableHeat())
+                order = StationSupplyPlanning.prepare(rules, state, stock, stores, equipment, living, stationDemand, tick, forecastFuel.availableHeat(), trace)
                         .filter(proposed -> proposed.maintenance().isEmpty() || repairTargets.add(proposed.output())).orElse(null);
             if (order != null) steps.add(step(rules, state, order.output(), order.recipe(), SettlementProductionPlan.Phase.SUPPLY,
                     order.materials(), Optional.of(order), stock, living, couriers, demand, food, stations, stores, tick));
@@ -187,10 +193,12 @@ public final class SettlementProductionPlanning {
             long backed = backedHeat(step.id(), step.fuels(), step.fuelPort(), station, couriers, tick);
             if (order.maintenance().isPresent() && step.fuelPort().isPresent()) backed -= station.machine().burnRemaining(tick);
             var supplied = allocation.prepare(step, recipe, limit,
-                    couriers, perBatch, backed);
+                    couriers, perBatch, backed, trace);
             if (supplied.isEmpty()) {
                 boolean repairCapacity = order.maintenance().isPresent() && restorations.contains(recipe.product().itemKind());
                 if (limit > 0 && allocation.stageInputs(step, recipe, limit, couriers, perBatch, backed, repairCapacity, forecastFuel)) {
+                    if (trace != null) trace.accept(new StationDecision(station.station().id().value(), recipe.id().value(), "TRANSPORT_ONLY",
+                            Map.of("intentKey", order.intent().resultKey(), "limit", limit, "step", step.id().value())));
                     staged.add(step.id());
                     if (!existing && order.maintenance().isEmpty())
                         remaining.merge(step.recipe().value(), -(long) limit, Math::addExact);

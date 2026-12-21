@@ -877,7 +877,9 @@ final class FrontierV3OwnedLogistics {
                         Map.of("resultKey", attempt.resultKey(), "capturedAllocationSequence", selected.basis().allocation(),
                                 "requesterKind", need.requester().kind().name(), "requester", need.requester().subject().value(),
                                 "request", need.id().value(), "intentKey", need.obligation().map(value -> value.consumer().resultKey()).orElse(""),
-                                "requiredQuantity", need.obligation().map(DeliveryObligation::quantity).orElse(0)));
+                                "requiredQuantity", need.obligation().map(DeliveryObligation::quantity).orElse(0),
+                                "payload", need.payload(), "route", need.route().getClass().getSimpleName(),
+                                "usefulByTick", need.timing().map(value -> value.usefulByTick()).orElse(-1L)));
             }
         }
 

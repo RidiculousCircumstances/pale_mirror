@@ -98,7 +98,7 @@ final class FrontierV3OwnedLogisticsPlanning {
         ContactSupport(List<SurfaceAnchor> potential, WorldBounds area) { this.potential = potential; this.area = area; }
     }
     private record Transfer(ShipmentEndpoint pickup, PedestrianContactComponents.Component pickupContacts, ShipmentEndpoint receiving,
-            Optional<FungibleResourceCustodySupport.LotSelection> portion) { }
+            Optional<FungibleResourceCustodySupport.LotSelection> portion, long limit, int available, int excluded) { }
     private record CatalogProgress(int source, int sourceCount, int receiver, int receiverCount,
             int contact, int contactCount, int pairSource, int pairReceiver) { }
     private record Observation(String phase, int sources, int receivers, Optional<PedestrianRouteCandidates.Progress> transfer,
@@ -113,6 +113,11 @@ final class FrontierV3OwnedLogisticsPlanning {
         volatile Input latest;
         long plannedAtTick;
         int deadlineRejectedDetours;
+        // Scalar observations travel with the chosen job, never the last rejected candidate.
+        int availableAtPickup, excludedAtPickup, offeredQuantity, acceptedQuantity;
+        long permittedAtPickup;
+        boolean capacityApplies;
+        SubjectId pickupAccount, courierJob;
         boolean waitingForWorker;
         PreparedJob offer;
         Input input;
@@ -491,17 +496,23 @@ final class FrontierV3OwnedLogisticsPlanning {
             if (!currentSources.contains(pickup) || !currentReceivers.contains(receiver)) return Optional.empty();
             var contacts = pair.pickupAt(index - range.getKey());
             var portion = Optional.<FungibleResourceCustodySupport.LotSelection>empty();
+            long permitted = 0;
+            int available = 0, excluded = 0;
             if (currentNeed.payload() instanceof CargoDeliveryNeed.Material material) {
                 var allocations = input.stock().allocations();
                 var purpose = allocations.purpose(currentNeed.requester(), receiver.custody(), material.kind());
-                int limit = (int) Math.min(Math.min(material.quantity(), receivingRoom(receiver, material.kind())),
-                        allocations.pickupLimit(pickup.custody(), material.kind(), purpose));
+                permitted = allocations.pickupLimit(pickup.custody(), material.kind(), purpose);
+                int limit = (int) Math.min(Math.min(material.quantity(), receivingRoom(receiver, material.kind())), permitted);
                 if (limit == 0) return Optional.empty();
                 var account = FungibleResourceCustodySupport.accountsAt(input.stock().resources(), pickup.custody()).stream()
                         .filter(value -> pickupQuantity(value, material.kind()) > 0).max(Comparator.comparingInt(value -> pickupQuantity(value, material.kind()))).orElse(null);
                 if (account == null) return Optional.empty();
+                var omitted = unavailablePickupLots(account);
+                excluded = omitted.size();
+                available = FungibleResourceCustodySupport.unclaimedQuantity(input.stock().resources(), account.id(),
+                        input.owner().owner().subject(), material.kind(), omitted);
                 portion = FungibleResourceCustodySupport.selectAtAccount(input.stock().resources(), account.id(), input.owner().owner().subject(), material.kind(),
-                        Math.min(limit, pickupQuantity(account, material.kind())), unavailablePickupLots(account));
+                        Math.min(limit, available), omitted);
                 if (portion.isEmpty()) return Optional.empty();
             } else {
                 var exact = (CargoDeliveryNeed.Equipment) selected.value().payload();
@@ -522,10 +533,10 @@ final class FrontierV3OwnedLogisticsPlanning {
                 // starts the real onward search while approaching the pickup.
                 // Retained negative results exclude this pair before admission.
                 var target = receivingContact(pickup, receiver, from, targets);
-                var offered = new Transfer(pickup, PedestrianContactComponents.Component.single(from), receiver, portion);
+                var offered = new Transfer(pickup, PedestrianContactComponents.Component.single(from), receiver, portion, permitted, available, excluded);
                 return target.map(point -> new PedestrianRouteCandidates.Choice<>(offered, route, Optional.of(point)));
             }
-            return Optional.of(new PedestrianRouteCandidates.Choice<>(new Transfer(pickup, contacts, receiver, portion), route));
+            return Optional.of(new PedestrianRouteCandidates.Choice<>(new Transfer(pickup, contacts, receiver, portion, permitted, available, excluded), route));
         }
         private Optional<SurfaceAnchor> receivingContact(ShipmentEndpoint pickup, ShipmentEndpoint receiver,
                 SurfaceAnchor from, List<SurfaceAnchor> targets) {
@@ -622,7 +633,13 @@ final class FrontierV3OwnedLogisticsPlanning {
                         new ActorContainerItemOrder.Portion.Fungible(cargoAccount, carried, ContainerResourceAccounts.id(container(transfer.receiving())), transfer.receiving().custody(), Optional.empty(), material.kind(), portion.lotQuantities()),
                         transfer.receiving().receivingPort(), destination, pocket, 4, 1);
                 var trip = new CargoTrip(take, place);
-                cargo = new LogisticsJob.Materials(extraPickup(transfer, trip, material, pickup, confirmedRoute, worker));
+                var manifest = extraPickup(transfer, trip, material, pickup, confirmedRoute, worker);
+                cargo = new LogisticsJob.Materials(manifest);
+                pickupAccount = portion.accountId(); courierJob = claim;
+                capacityApplies = !(transfer.receiving() instanceof ShipmentEndpoint.ProductionPort);
+                availableAtPickup = transfer.available(); excludedAtPickup = transfer.excluded();
+                permittedAtPickup = transfer.limit();
+                offeredQuantity = manifest.place().portion().quantity();
             } else cargo = new LogisticsJob.Equipment(((CargoDeliveryNeed.Equipment) selected.value().payload()).item(), transfer.pickup().withStation(pickup), transfer.receiving().withStation(destination), Optional.empty(), Optional.empty());
             return new LogisticsJob(admission, selected.value().requester(), selected.value().id(), cargo, LogisticsJob.Phase.ADMITTING,
                     worker.body().location().supportingSurface(), Optional.empty(), 1).forObligation(selected.value().obligation());
@@ -864,6 +881,8 @@ final class FrontierV3OwnedLogisticsPlanning {
             current = Optional.of(job.cargo(new LogisticsJob.Materials(material.trip().firstOnly()), job.phase()));
         }
         if (current.isEmpty() || !sourceCurrent(current.orElseThrow(), input.stock())) { retry(cursor, input, tick, "NEED_OR_SOURCE_CHANGED"); return Optional.empty(); }
+        if (current.orElseThrow().cargo() instanceof LogisticsJob.Materials materials)
+            cursor.acceptedQuantity = materials.trip().place().portion().quantity();
         cursor.trace.mark("OFFERED", offered.id().value(), 0);
         event("OFFER", "WORKER_MATCHED", cursor);
         return current;
@@ -930,6 +949,17 @@ final class FrontierV3OwnedLogisticsPlanning {
         facts.put("catalogProgress", view.catalog());
         facts.put("waiting", cursor.continuation.awaitingInputs()); facts.put("preparationPending", cursor.future != null && !cursor.future.isDone());
         facts.put("deadlineRejectedDetours", cursor.deadlineRejectedDetours);
+        if (cursor.selected.value().payload() instanceof CargoDeliveryNeed.Material material) {
+            facts.put("item", material.kind()); facts.put("remainingAfter", material.quantity());
+            facts.put("usefulQuantity", material.usefulQuantity());
+            cursor.selected.value().timing().ifPresent(t -> facts.put("usefulByTick", t.usefulByTick()));
+        }
+        if (cursor.pickupAccount != null) {
+            facts.put("pickupAccount", cursor.pickupAccount.value()); facts.put("courierJob", cursor.courierJob.value());
+            facts.put("availableAtPickup", cursor.availableAtPickup); facts.put("excludedLotCount", cursor.excludedAtPickup);
+            facts.put("allocationLimit", cursor.permittedAtPickup); facts.put("receivingRoomApplies", cursor.capacityApplies);
+            facts.put("offeredQuantity", cursor.offeredQuantity); facts.put("acceptedQuantity", cursor.acceptedQuantity);
+        }
         facts.put("workerWaitProven", cursor.waitingForWorker);
         facts.put("routeWait", FrontierV3ResidentNavigation.diagnostic(cursor.key, 1));
         var current = witness;

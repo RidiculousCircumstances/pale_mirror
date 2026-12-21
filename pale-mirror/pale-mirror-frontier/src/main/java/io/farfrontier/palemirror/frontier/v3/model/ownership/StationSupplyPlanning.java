@@ -307,7 +307,7 @@ public final class StationSupplyPlanning {
                 : Math.addExact(station.machine().burnRemaining(tick), fuelAtPort(catalog, station, stock));
     }
 
-    private static long fuelAtPort(ProductionCatalog catalog, ProductionStationOwnerState station, ResourceStockState stock) {
+    static long fuelAtPort(ProductionCatalog catalog, ProductionStationOwnerState station, ResourceStockState stock) {
         var account = ContainerResourceAccounts.id(station.station().custody(ActorContainerItemOrder.StationPort.FUEL));
         if (!stock.resources().accounts().containsKey(account)) return 0;
         long heat = 0;
@@ -329,6 +329,11 @@ public final class StationSupplyPlanning {
     static Optional<StationSupplyOrder> prepare(FrontierRuleset rules, ProductionStationOwnerState station, ResourceStockState stock,
             List<ContainerRecord> stores, List<ExactEquipmentState> equipment, Collection<ResidentProfile> workers, OwnedProductionDemand.Result demand,
             long tick, long forecastHeat) {
+        return prepare(rules, station, stock, stores, equipment, workers, demand, tick, forecastHeat, null);
+    }
+    static Optional<StationSupplyOrder> prepare(FrontierRuleset rules, ProductionStationOwnerState station, ResourceStockState stock,
+            List<ContainerRecord> stores, List<ExactEquipmentState> equipment, Collection<ResidentProfile> workers, OwnedProductionDemand.Result demand,
+            long tick, long forecastHeat, StationDecision.Sink trace) {
         if (!station.canPrepare()) return Optional.empty();
         for (var request : demand.requests()) {
             var recipe = request.recipe();
@@ -338,6 +343,18 @@ public final class StationSupplyPlanning {
             var selected = workplace.orElseThrow();
             var actualMaterials = OwnedProductionDemand.materialsAt(stock, stores, station.station());
             long selectedBatches = selected.availableBatches(actualMaterials, Math.min(request.batches(), selected.nextOperationBatches()));
+            if (trace != null) {
+                var stored = OwnedStockAvailability.stored(stock, stores);
+                var local = new TreeMap<String,Long>();
+                selected.materials().keySet().forEach(kind -> local.put(kind,
+                        (long) actualMaterials.getOrDefault(kind, 0) - stored.getOrDefault(kind, 0)));
+                trace.accept(new StationDecision(station.station().id().value(), recipe.id().value(),
+                        selectedBatches == 0 ? "NO_SELECTED_INPUT" : "WORKPLACE",
+                        Map.of("request", request.batches(), "workplaceLimit", selected.nextOperationBatches(),
+                                "availableBatches", selectedBatches, "atPort", local, "stockRevision", stock.revision(),
+                                "stored", selected.materials().keySet().stream().collect(java.util.stream.Collectors.toMap(
+                                        kind -> kind, kind -> stored.getOrDefault(kind, 0))))));
+            }
             if (selectedBatches < 1) continue;
             boolean restore = request.maintenance().isPresent() && demand.capacityRestoration().containsKey(recipe.product().itemKind());
             // Aggregate warehouse readiness is only a hint: this station may
@@ -347,10 +364,10 @@ public final class StationSupplyPlanning {
             if (station.machine().operation().isPresent() && !(request.recipe().outcome() instanceof ProductionRecipeOutcome.Fungible)) continue;
             if (request.maintenance().filter(item -> !OwnedProductionDemand.maintenanceStationAvailable(equipment, station.station(), item)).isPresent()) continue;
             int speed = provisioningSpeed(rules, request.recipe(), workers); if (speed == 0) continue;
-            int batches = OwnedProductionDemand.executableBatches(rules, stock, stores, station, request.recipe(), Math.min(request.batches(), selectedBatches), speed, tick);
+            int batches = OwnedProductionDemand.executableBatches(rules, stock, stores, station, request.recipe(), Math.min(request.batches(), selectedBatches), speed, tick, 0, trace);
             if (batches == 0 && recipe.requiresCombustion()) {
                 long future = restore ? ProductionFuelPolicy.batchBurnTicks(rules.workCatalog(), recipe, speed) : forecastHeat;
-                batches = OwnedProductionDemand.executableBatches(rules, stock, stores, station, recipe, 1, speed, tick, future);
+                batches = OwnedProductionDemand.executableBatches(rules, stock, stores, station, recipe, 1, speed, tick, future, trace);
             }
             if (batches < 1) continue;
             var chosenMaterials = request.recipe().allocate(selected.restrictMaterials(actualMaterials, batches), batches);
