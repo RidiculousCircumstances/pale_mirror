@@ -1,6 +1,6 @@
 # Проверка производственной цепочки
 
-[Заказ](../../work-orders/PM-PRODUCTION-CHAIN-20261221.md) · [Аудит](../production-chain-audit-20261221/README.md)
+[Заказ](../../work-orders/PM-PRODUCTION-CHAIN-20261221.md) · [Аудит](../production-chain-audit-20261221/README.md) · [Метод проверки и поставка](measurement.md)
 
 ## 0. Контроль и решения
 
