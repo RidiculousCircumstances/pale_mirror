@@ -1,0 +1,46 @@
+input,probes,work,phases,early,essential,capability,items,harvestBatches,bakedBy12000,lastBread
+a12,baseline,384000,32,16,32,22,"{minecraft:bread=32, minecraft:iron_shovel=1, minecraft:stone_hoe=4}",0,16,96000
+a12,"20,24",384000,32,16,40,19,"{minecraft:bread=40, minecraft:iron_hoe=1}",23,16,51092
+a12,"24,32,48,64",384000,32,16,64,18,{minecraft:bread=64},95,16,95498
+a12,"32,64",384000,32,16,80,18,"{minecraft:bread=80, minecraft:iron_shovel=1}",143,16,96000
+a12,"64,32",384000,32,16,80,18,"{minecraft:bread=80, minecraft:iron_shovel=1}",143,16,96000
+a12,root18,384000,32,16,34,19,"{minecraft:bread=34, minecraft:iron_hoe=1}",5,16,49266
+a12,"root20,24",384000,32,16,40,19,"{minecraft:bread=40, minecraft:iron_hoe=1}",23,16,51092
+a12,root20,384000,32,16,36,19,"{minecraft:bread=36, minecraft:iron_hoe=1}",11,16,49862
+a12,root21,384000,32,16,37,19,"{minecraft:bread=37, minecraft:iron_hoe=1}",14,16,50198
+a12,root24,384000,32,16,40,19,"{minecraft:bread=40, minecraft:iron_hoe=1}",23,16,51092
+a12,root28,384000,32,16,44,19,"{minecraft:bread=44, minecraft:iron_hoe=1, minecraft:iron_shovel=1}",35,16,52322
+a12,"root32,64",384000,32,16,80,18,{minecraft:bread=80},143,16,96000
+a12,root32,384000,32,16,48,19,"{minecraft:bread=48, minecraft:iron_hoe=1, minecraft:iron_shovel=1}",47,16,53552
+a12,root40,384000,32,16,56,19,"{minecraft:bread=56, minecraft:iron_hoe=1, minecraft:iron_shovel=1}",71,16,73954
+a12,root48,384000,32,16,64,18,{minecraft:bread=64},95,16,95498
+a12,root64,384000,32,16,80,18,"{minecraft:bread=80, minecraft:iron_shovel=1}",143,16,96000
+b12,baseline,384000,32,8,24,17,{minecraft:bread=24},0,8,36313
+b12,"20,24",384000,32,8,32,17,{minecraft:bread=32},0,8,54135
+b12,"24,32,48,64",384000,32,8,56,17,{minecraft:bread=56},71,8,94105
+b12,"32,64",384000,32,8,40,17,{minecraft:bread=40},23,8,56595
+b12,"64,32",384000,32,8,24,17,{minecraft:bread=24},0,8,36313
+b12,"early10,12,24,32,48",384000,32,12,44,17,{minecraft:bread=44},35,12,58051
+b12,early10,384000,32,10,26,17,{minecraft:bread=26},0,10,38430
+b12,early11,384000,32,11,27,17,{minecraft:bread=27},0,11,38430
+b12,"early12,24,32,48",384000,32,12,44,17,{minecraft:bread=44},35,12,58051
+b12,early12,384000,32,12,28,17,{minecraft:bread=28},0,12,38430
+b12,early14,384000,32,14,30,17,{minecraft:bread=30},0,14,39010
+b12,early15,384000,32,8,24,17,{minecraft:bread=24},0,8,36313
+b12,early20,384000,32,8,28,17,{minecraft:bread=28},0,8,52905
+b12,early24,384000,32,8,32,17,{minecraft:bread=32},0,8,54135
+b12,early32,384000,32,8,40,17,{minecraft:bread=40},23,8,56595
+b12,early9,384000,32,9,25,17,{minecraft:bread=25},0,9,38430
+frozen,baseline,384000,32,3,19,32,"{minecraft:bread=19, minecraft:iron_axe=1, minecraft:stone_hoe=3}",50,3,59564
+frozen,"20,24",384000,32,3,27,33,"{minecraft:bread=27, minecraft:iron_hoe=1, minecraft:stone_hoe=3}",74,3,83470
+frozen,"24,32,48,64",384000,32,3,67,29,{minecraft:bread=67},194,3,95063
+frozen,"32,64",384000,32,3,67,29,{minecraft:bread=67},194,3,95063
+frozen,"64,32",384000,32,3,67,29,{minecraft:bread=67},194,3,95063
+trial,baseline,384000,32,2,18,29,{minecraft:bread=18},47,2,49067
+trial,"12,24,48",384000,32,2,26,29,{minecraft:bread=26},71,2,73049
+trial,"20,24",384000,32,2,26,29,{minecraft:bread=26},71,2,73049
+trial,"24,32,48,64",384000,32,2,34,29,{minecraft:bread=34},95,2,95832
+trial,"32,64",384000,32,2,34,29,{minecraft:bread=34},95,2,95832
+trial,"4,8,16,32",384000,32,2,34,29,{minecraft:bread=34},95,2,95832
+trial,"48,64",384000,32,2,18,29,{minecraft:bread=18},47,2,49067
+trial,"64,32",384000,32,2,18,29,{minecraft:bread=18},47,2,49067
