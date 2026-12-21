@@ -1,5 +1,9 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
+## [P0–P2 implementation plan](docs/analysis/degradation-20261221/plan.md) · 21 Dec 22:45 Almaty
+
+Planning only, base 5a2ef042d. Verified the 78-row comparison and referenced tests. First step on implementation is tracing №1 repair limit through actual admission and receipt. Existing observation unchanged.
+
 ## [Three-day degradation analysis](docs/analysis/degradation-20261221/README.md) · 21 Dec 22:36 Almaty
 
 Read-only review, ongoing five-day observation unchanged. B → C [3168000,3240000) grain 2353 → 4121, bread eaten 760 → 1181, new hoes 10 → 4. C available uses 7059 → 3435. Zero satiety 118 → 135 on day three, №1 9 → 24 with exhausted hoes and no harvest. Next isolate renewal and local supply.
