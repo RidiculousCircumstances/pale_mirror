@@ -533,4 +533,27 @@ class ProductionChainAllocationTest {
         assertEquals(2, original.allocate("bread", 2, 100, Set.of(a.id(), b.id())).quantity(), "trials leave their predecessor untouched");
     }
 
+
+    @Test void sharedCarrierCannotSpendTheSameTimeOrStockTwice() {
+        var depot = new LocalHaul.Point(0, 0, 0);
+        var oven = new LocalHaul.Point(8, 0, 0);
+        var haul = new LocalHaul(depot, Map.of("oven", oven, "other", oven),
+                Map.of("x", List.of(new LocalHaul.Lot("far", new LocalHaul.Point(40, 0, 0), 1),
+                        new LocalHaul.Lot("near", depot, 1))), Map.of("person", new LocalHaul.Courier(depot, 0, 1, 20)),
+                Map.of("x", 1));
+        var workers = Map.of("person", 20L);
+        var p = new SupplyPlanner.Process("p", "a", 1, Map.of("x", 1), 0, Map.of(), 0, 10, 10, 1, 10, workers);
+        var q = new SupplyPlanner.Process("q", "b", 1, Map.of("x", 1), 0, Map.of(), 0, 10, 10, 1);
+        var stock = Map.of("x", 2L, "a", 0L, "b", 0L);
+        var plan = new ProductionChainAllocation(List.of(p, q), stock, Map.of(), workers, Map.of(), stock, Map.of(
+                "p", new ProductionChainAllocation.ProcessStock("oven", Map.of(), Map.of(), 0, 100),
+                "q", new ProductionChainAllocation.ProcessStock("other", Map.of(), Map.of(), 0, 100)))
+                .withHaul(Optional.of(haul));
+        assertEquals(0, plan.allocate("a", 1, 19, Set.of("p")).quantity());
+        var next = plan.allocate("a", 1, 20, Set.of("p")).next();
+        assertEquals(Map.of("person", 20L), next.footprint().orElseThrow().workerTicks());
+        assertEquals(0, next.allocate("b", 1, 100, Set.of("q")).quantity());
+        var unknown = plan.withHaul(Optional.of(new LocalHaul(depot, Map.of(), haul.stores(), haul.couriers(), haul.loads())));
+        assertEquals(0, unknown.allocate("a", 1, 200, Set.of("p")).quantity());
+    }
 }

@@ -59,4 +59,12 @@ class ProductionMaterialAllocationTest {
         assertEquals(2, ProductionBatchSizing.batchesForDemand(recipe, 5, 16));
         assertEquals(16, ProductionBatchSizing.batchesForDemand(recipe, Long.MAX_VALUE, 16));
     }
+
+    @Test void separateDeliveriesOnlyEnableTheRecipeAfterTheFinalPortion() {
+        var recipe = recipe(List.of(input("head", 2, "minecraft:iron_ingot"), input("handle", 1, "minecraft:stick")));
+        var slot = new TreeMap<>(Map.of("minecraft:iron_ingot", 1, "minecraft:stick", 1));
+        assertTrue(ProductionMaterialAllocation.select(recipe, slot, 1).isEmpty());
+        slot.merge("minecraft:iron_ingot", 1, Math::addExact);
+        assertEquals(slot, ProductionMaterialAllocation.select(recipe, slot, 1).orElseThrow().quantities());
+    }
 }

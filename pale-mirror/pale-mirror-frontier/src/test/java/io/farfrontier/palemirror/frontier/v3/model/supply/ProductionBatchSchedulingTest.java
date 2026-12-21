@@ -125,4 +125,44 @@ class ProductionBatchSchedulingTest {
         assertEquals(1, second.quantity());
         assertEquals(1, second.next().allocate("c", 1, 10, Set.of("c")).quantity());
     }
+
+    @Test void warehouseDeliveryAndBakingShareTheSameClock() {
+        var depot = new LocalHaul.Point(0, 0, 0);
+        var oven = new LocalHaul.Point(398, 0, 0);
+        var p = new SupplyPlanner.Process("bake", "bread", 1, Map.of("grain", 1), 298, Map.of("board", 300L),
+                0, 298, 298, 1, 298, Map.of("baker", 298L), 1);
+        for (long free : List.of(0L, 200L)) for (boolean local : List.of(false, true)) {
+            var haul = new LocalHaul(depot, Map.of("oven", oven),
+                    Map.of("grain", List.of(new LocalHaul.Lot("store", depot, 1))),
+                    Map.of("porter", new LocalHaul.Courier(depot, free, 1, 400)), Map.of("grain", 1));
+            var port = new ProductionChainAllocation.ProcessStock("oven", local ? Map.of("grain", 1L) : Map.of(),
+                    Map.of("board", 1L), 0, 1000);
+            var stock = Map.of("bread", 0L, "grain", local ? 0L : 1L, "board", 0L);
+            var draft = new ProductionChainAllocation(List.of(p), stock, Map.of(), Map.of("baker", 298L),
+                    Map.of(), stock, Map.of("bake", port)).withHaul(Optional.of(haul));
+            long expected = local ? 298 : free + 698;
+            assertEquals(0, draft.allocate("bread", 1, expected - 1, Set.of("bake")).quantity());
+            var proof = draft.allocate("bread", 1, expected, Set.of("bake")).next().materialWitness().orElseThrow();
+            assertEquals(expected - 298, proof.events().getFirst().startsAt());
+            assertEquals(expected, proof.events().getFirst().releasedAt());
+        }
+    }
+
+    @Test void aSplitInputNeedsBothTripsAndHeatAtArrival() {
+        var a = new LocalHaul.Point(0, 0, 0);
+        var b = new LocalHaul.Point(8, 0, 0);
+        var haul = new LocalHaul(a, Map.of("oven", b),
+                Map.of("grain", List.of(new LocalHaul.Lot("a", a, 1), new LocalHaul.Lot("b", a, 1))),
+                Map.of("worker", new LocalHaul.Courier(a, 0, 1, 28)), Map.of("grain", 1));
+        var bake = process("bake", "bread", 1, Map.of("grain", 2), 10, Map.of("board", 10L), 10, 1, 1);
+        for (long boards : List.of(0L, 1L)) {
+            var port = new ProductionChainAllocation.ProcessStock("oven", Map.of(), boards > 0 ? Map.of("board", boards) : Map.of(), 27, 100);
+            var draft = plan(List.of(bake), Map.of("grain", 2L, "bread", 0L, "board", 0L), Map.of("bake", port))
+                    .withHaul(Optional.of(haul));
+            assertEquals(0, draft.allocate("bread", 1, 37, Set.of("bake")).quantity());
+            var result = draft.allocate("bread", 1, 38, Set.of("bake"));
+            assertEquals(boards, result.quantity());
+            if (boards > 0) assertEquals(28, result.next().footprint().orElseThrow().workerTicks().get("worker"));
+        }
+    }
 }

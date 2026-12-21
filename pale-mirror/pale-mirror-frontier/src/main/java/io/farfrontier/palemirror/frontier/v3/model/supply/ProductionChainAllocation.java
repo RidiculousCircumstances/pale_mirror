@@ -89,7 +89,12 @@ public final class ProductionChainAllocation {
     }
     record Basis(List<SupplyPlanner.Process> processes, Map<String, Long> stock, Map<String, Long> used,
             Map<String, Long> labour, Map<String, Long> heat, Map<String, Long> prices, Map<String, ProcessStock> local,
+            Map<String, List<Absence>> absences, Optional<Costing> costing, Map<String, List<SupplyPlanner.Arrival>> purchases, Map<String, Long> serviceCaps, Optional<LabourCalendar> labourCalendar, Optional<LocalHaul> haul) {
+        Basis(List<SupplyPlanner.Process> processes, Map<String, Long> stock, Map<String, Long> used,
+            Map<String, Long> labour, Map<String, Long> heat, Map<String, Long> prices, Map<String, ProcessStock> local,
             Map<String, List<Absence>> absences, Optional<Costing> costing, Map<String, List<SupplyPlanner.Arrival>> purchases, Map<String, Long> serviceCaps, Optional<LabourCalendar> labourCalendar) {
+            this(processes, stock, used, labour, heat, prices, local, absences, costing, purchases, serviceCaps, labourCalendar, Optional.empty());
+        }
         Basis(List<SupplyPlanner.Process> processes, Map<String, Long> stock, Map<String, Long> used,
                 Map<String, Long> labour, Map<String, Long> heat, Map<String, Long> prices, Map<String, ProcessStock> local,
                 Map<String, List<Absence>> absences, Optional<Costing> costing, Map<String, List<SupplyPlanner.Arrival>> purchases, Map<String, Long> serviceCaps) {
@@ -110,6 +115,8 @@ public final class ProductionChainAllocation {
             this(processes, stock, used, labour, heat, prices, local, Map.of());
         }
         Basis {
+            // Historical detached traces predate the physical haul snapshot.
+            if (haul == null) haul = Optional.empty();
             Objects.requireNonNull(costing); Objects.requireNonNull(labourCalendar); serviceCaps = Map.copyOf(serviceCaps);
             if (!stock.keySet().containsAll(serviceCaps.keySet()) || serviceCaps.values().stream().anyMatch(value -> value != 1))
                 throw new IllegalArgumentException("invalid finite service limits");
@@ -180,7 +187,7 @@ public final class ProductionChainAllocation {
             });
         }
         return new ProductionChainAllocation(new Basis(processes, stock, basis.used(), basis.labour(), basis.heat(), prices,
-                local, basis.absences(), basis.costing(), basis.purchases(), caps, basis.labourCalendar()), goals, arrivals, labourReservations, outcome);
+                local, basis.absences(), basis.costing(), basis.purchases(), caps, basis.labourCalendar(), basis.haul()), goals, arrivals, labourReservations, outcome);
     }
     /** Extra positions are options in a private schedule, never source permits. */
     public ProductionChainAllocation withExpansion(List<EquipmentTimeline.Expansion> candidates,
@@ -201,7 +208,7 @@ public final class ProductionChainAllocation {
         if (processes.size() == basis.processes().size()) return this;
         return new ProductionChainAllocation(new Basis(processes, basis.stock(), basis.used(), basis.labour(),
                 basis.heat(), basis.prices(), basis.local(), basis.absences(), basis.costing(), basis.purchases(),
-                basis.serviceCaps(), basis.labourCalendar()), goals, arrivals, labourReservations, outcome);
+                basis.serviceCaps(), basis.labourCalendar(), basis.haul()), goals, arrivals, labourReservations, outcome);
     }
     public ProductionChainAllocation withRecovery(Map<String, List<EquipmentTimeline.Recovery>> offers) {
         if (offers.isEmpty()) return this;
@@ -223,13 +230,20 @@ public final class ProductionChainAllocation {
         }).toList();
         return new ProductionChainAllocation(new Basis(processes, basis.stock(), basis.used(), basis.labour(), basis.heat(),
                 basis.prices(), basis.local(), basis.absences(), basis.costing(), basis.purchases(), basis.serviceCaps(),
-                basis.labourCalendar()), goals, arrivals, labourReservations, outcome);
+                basis.labourCalendar(), basis.haul()), goals, arrivals, labourReservations, outcome);
+    }
+
+    public ProductionChainAllocation withHaul(Optional<LocalHaul> haul) {
+        if (!goals.isEmpty() || !outcome.planned().isEmpty()) throw new IllegalStateException("haul must precede allocation");
+        return new ProductionChainAllocation(new Basis(basis.processes(), basis.stock(), basis.used(), basis.labour(),
+                basis.heat(), basis.prices(), basis.local(), basis.absences(), basis.costing(), basis.purchases(),
+                basis.serviceCaps(), basis.labourCalendar(), Objects.requireNonNull(haul)), goals, arrivals, labourReservations, outcome);
     }
 
     public ProductionChainAllocation withLabourCalendar(Optional<LabourCalendar> calendar) {
         if (!goals.isEmpty() || !outcome.planned().isEmpty()) throw new IllegalStateException("work calendar must precede allocation");
         return new ProductionChainAllocation(new Basis(basis.processes(), basis.stock(), basis.used(), basis.labour(), basis.heat(), basis.prices(),
-                basis.local(), basis.absences(), basis.costing(), basis.purchases(), basis.serviceCaps(), calendar), goals, arrivals, labourReservations, outcome);
+                basis.local(), basis.absences(), basis.costing(), basis.purchases(), basis.serviceCaps(), calendar, basis.haul()), goals, arrivals, labourReservations, outcome);
     }
     public ProductionChainAllocation reserveLabour(Map<String, Long> backedRecipes) {
         var reserved = new TreeMap<>(labourReservations);
@@ -240,7 +254,7 @@ public final class ProductionChainAllocation {
         if (absences.isEmpty()) return this;
         var copy = new TreeMap<String, List<Absence>>(); absences.forEach((worker, dates) -> copy.put(worker, List.copyOf(dates)));
         return new ProductionChainAllocation(new Basis(basis.processes(), basis.stock(), basis.used(), basis.labour(), basis.heat(), basis.prices(),
-             basis.local(), copy,basis.costing(), basis.purchases(), basis.serviceCaps(), basis.labourCalendar()),
+             basis.local(), copy,basis.costing(), basis.purchases(), basis.serviceCaps(), basis.labourCalendar(), basis.haul()),
                 goals, arrivals, labourReservations, outcome);
     }
     public ProductionChainAllocation withArrivals(Map<String, List<SupplyPlanner.Arrival>> deliveries) {
@@ -263,7 +277,7 @@ public final class ProductionChainAllocation {
             bought.put(item, List.copyOf(combined));
         });
         return new ProductionChainAllocation(new Basis(basis.processes(), basis.stock(), basis.used(), basis.labour(), basis.heat(), basis.prices(), basis.local(),
-                basis.absences(), basis.costing(), bought, basis.serviceCaps(), basis.labourCalendar()), goals, arrivals, labourReservations, outcome);
+                basis.absences(), basis.costing(), bought, basis.serviceCaps(), basis.labourCalendar(), basis.haul()), goals, arrivals, labourReservations, outcome);
     }
     public ProductionChainAllocation withAdditionalHeat(Set<String> stations, long ticks) {
         if (ticks <= 0 || !basis.local().values().stream().map(ProcessStock::scope).collect(java.util.stream.Collectors.toSet()).containsAll(stations))
@@ -272,14 +286,14 @@ public final class ProductionChainAllocation {
         basis.local().forEach((id, value) -> locals.put(id, stations.contains(value.scope())
                 ? new ProcessStock(value.scope(), value.inputs(), value.fuels(), Math.addExact(value.heat(), ticks), value.operatingTicks(), value.predecessors()) : value));
         return new ProductionChainAllocation(new Basis(basis.processes(), basis.stock(), basis.used(), basis.labour(), basis.heat(), basis.prices(), locals, basis.absences(),basis.costing(), basis.purchases(), basis.serviceCaps(),
-            basis.labourCalendar()),
+            basis.labourCalendar(), basis.haul()),
                 goals, arrivals, labourReservations, outcome);
     }
     public Map<String, Long> additionalProduction() { return outcome.produced(); }
     public ProductionChainAllocation costing(Costing costing) {
         if(!goals.isEmpty()) throw new IllegalStateException("costing must precede batch selection");
         return new ProductionChainAllocation(new Basis(basis.processes(),basis.stock(),basis.used(),basis.labour(),basis.heat(),basis.prices(),basis.local(),basis.absences(),Optional.of(costing), basis.purchases(),
-            basis.serviceCaps(), basis.labourCalendar()),goals,arrivals,labourReservations,outcome);
+            basis.serviceCaps(), basis.labourCalendar(), basis.haul()),goals,arrivals,labourReservations,outcome);
     }
     /** Cost of this feasible selected branch, not stock, payment or a production grant. */
     public long monetaryCost() {

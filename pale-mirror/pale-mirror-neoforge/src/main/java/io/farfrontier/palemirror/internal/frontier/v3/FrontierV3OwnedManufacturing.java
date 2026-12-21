@@ -24,6 +24,7 @@ import io.farfrontier.palemirror.frontier.v3.model.tooling.EquipmentDemand;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.ToolRequirement;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.EquipmentWearValuation;
 import java.util.*;
+import io.farfrontier.palemirror.frontier.v3.model.supply.LocalHaul;
 import io.farfrontier.palemirror.frontier.v3.model.forestry.TreeFelling;
 
 /** Composition of domain work needs, over immutable independent-owner publications.
@@ -1033,7 +1034,17 @@ final class FrontierV3OwnedManufacturing {
             Optional<CultivationOwnerState> field, Optional<ForestryOwnerState> forest, Optional<ExtractionOwnerState> mining, long tick, Map<String, Long> incoming,
             Map<Region, SurveyedTerrain> surveys, TradeOwnerState.ShipmentOutlook shipment, List<MiningSourceOpportunity> mineralOpportunities,
             SupplyPlanningWindow window, Map<SubjectId, ActorBodyOwnerState> sourceBodies,
-            List<SourceProductionPursuit> sourcePursuits, List<ProductionMaterialTransit> materialTransits) implements ProductionPlanningContinuation.Preparation<Input.Prepared> {
+            List<SourceProductionPursuit> sourcePursuits, List<ProductionMaterialTransit> materialTransits, Map<SubjectId, LogisticsJob> courierJobs) implements ProductionPlanningContinuation.Preparation<Input.Prepared> {
+        Input(FrontierBootstrap bootstrap, SubjectId home, ResourceStockState stock, List<ContainerRecord> stores,
+            List<ExactEquipmentState> equipment, SettlementActivityState activities, List<ProductionStationOwnerState> stations,
+            List<ResidentProfile> living, ClinicalOwnerState clinical, SettlementEconomyState economy, GuardRecruitmentState security,
+            Optional<CultivationOwnerState> field, Optional<ForestryOwnerState> forest, Optional<ExtractionOwnerState> mining, long tick, Map<String, Long> incoming,
+            Map<Region, SurveyedTerrain> surveys, TradeOwnerState.ShipmentOutlook shipment, List<MiningSourceOpportunity> mineralOpportunities,
+            SupplyPlanningWindow window, Map<SubjectId, ActorBodyOwnerState> sourceBodies,
+            List<SourceProductionPursuit> sourcePursuits, List<ProductionMaterialTransit> materialTransits) {
+            this(bootstrap, home, stock, stores, equipment, activities, stations, living, clinical, economy, security, field, forest, mining,
+                    tick, incoming, surveys, shipment, mineralOpportunities, window, sourceBodies, sourcePursuits, materialTransits, Map.of());
+        }
         Input(FrontierBootstrap bootstrap, SubjectId home, ResourceStockState stock, List<ContainerRecord> stores,
                 List<ExactEquipmentState> equipment, SettlementActivityState activities, List<ProductionStationOwnerState> stations,
                 List<ResidentProfile> living, ClinicalOwnerState clinical, SettlementEconomyState economy, GuardRecruitmentState security,
@@ -1085,7 +1096,7 @@ final class FrontierV3OwnedManufacturing {
             this(bootstrap, home, stock, stores, equipment, activities, stations, living, clinical, economy, security, field, forest, mining, tick, incoming, Map.of(), TradeOwnerState.ShipmentOutlook.EMPTY);
         }
         Input {
-            Objects.requireNonNull(window); sourceBodies = Map.copyOf(sourceBodies); sourcePursuits = List.copyOf(sourcePursuits); materialTransits = List.copyOf(materialTransits);
+            Objects.requireNonNull(window); sourceBodies = Map.copyOf(sourceBodies); sourcePursuits = List.copyOf(sourcePursuits); materialTransits = List.copyOf(materialTransits); courierJobs = Map.copyOf(courierJobs);
             surveys = Map.copyOf(surveys); mineralOpportunities = List.copyOf(mineralOpportunities);
             incoming = Map.copyOf(incoming); stores = List.copyOf(stores); equipment = List.copyOf(equipment); stations = List.copyOf(stations); living = List.copyOf(living);
         }
@@ -1114,7 +1125,7 @@ final class FrontierV3OwnedManufacturing {
         private Input withWindow(SupplyPlanningWindow next) {
             return window.equals(next) ? this : ProductionPlanningContinuation.prepared(new WindowKey(this, next), () ->
                     new Input(bootstrap, home, stock, stores, equipment, activities, stations, living,
-                            clinical, economy, security, field, forest, mining, tick, incoming, surveys, shipment, mineralOpportunities, next, sourceBodies, sourcePursuits, materialTransits));
+                            clinical, economy, security, field, forest, mining, tick, incoming, surveys, shipment, mineralOpportunities, next, sourceBodies, sourcePursuits, materialTransits, courierJobs));
         }
         long resultHorizon(OwnedProductionDemand.Result result) {
             return result.definition().map(value -> value.window().ticks()).orElseGet(() -> result.supply().economy().map(value -> value.horizonTicks())
@@ -1466,7 +1477,7 @@ final class FrontierV3OwnedManufacturing {
                 conditional.allArrivals().forEach((item, lots) -> {
                     var combined = new ArrayList<>(purchases.getOrDefault(item, List.of())); combined.addAll(lots); purchases.put(item, List.copyOf(combined));
                 });
-                timber = new OwnedProductionDemand.TimedSupply(timber.accounts(), timber.arrivals(), purchases);
+                timber = new OwnedProductionDemand.TimedSupply(timber.accounts(), timber.arrivals(), purchases, timber.haul());
             }
             if (comparisonFrame) return OwnedProductionDemand.prepareComparison(input, market, undated, timber);
             if (purpose == OwnedProductionDemand.Purpose.DOMESTIC)
@@ -1476,6 +1487,52 @@ final class FrontierV3OwnedManufacturing {
             return OwnedProductionDemand.calculate(input, market, undated, timber, exports);
         }
         private record Supplies(Map<String, Long> incoming, OwnedProductionDemand.TimedSupply timed) { }
+        private static LocalHaul.Point point(SurfaceAnchor anchor) {
+            var p = anchor.support();
+            return new LocalHaul.Point(p.x(), p.y(), p.z());
+        }
+
+        private Optional<LocalHaul> localHaul() {
+            if (sourceBodies.isEmpty() || stations.isEmpty()) return Optional.empty();
+            var depot = stores.stream().filter(c -> c.ownerId().equals(home)).flatMap(c -> c.storage().stream())
+                    .filter(s -> s.role() == ResourceStorageRole.WAREHOUSE).map(s -> s.endpoint().station())
+                    .findFirst().orElse(null);
+            if (depot == null) return Optional.empty();
+            var endpoints = new TreeMap<String, LocalHaul.Point>();
+            stations.forEach(state -> endpoints.put(state.station().id().value(), point(state.station().workerStation())));
+            var lots = new TreeMap<String, List<LocalHaul.Lot>>();
+            for (String item : OwnedStockAvailability.stored(stock, stores).keySet()) {
+                var sources = OwnedStockAvailability.withdrawable(bootstrap, home, stock.resources(), stores, item, true);
+                lots.put(item, sources.stream().sorted(Comparator.comparing(ResourceStorageSelection.Source::accountId))
+                        .map(s -> new LocalHaul.Lot(s.accountId().value(), point(s.contact()), s.quantity())).toList());
+            }
+            var loads = new TreeMap<String, Integer>();
+            rules().goodsTrade().supplyPlanning().commodities().keySet().forEach(item -> loads.put(item, 64));
+            lots.keySet().forEach(item -> loads.put(item, 64));
+            var couriers = new TreeMap<String, LocalHaul.Courier>();
+            long work = window.workTicks(SettlementDailySchedule.from(rules().residentLife()));
+            for (var worker : living) {
+                var body = sourceBodies.get(worker.id());
+                if (body == null || worker.capability(HumanCapability.LOGISTICS) <= 0) continue;
+                var position = body.body().location().supportingSurface();
+                double speed = ResidentWalkingPace.read(rules(), worker,
+                        io.farfrontier.palemirror.frontier.v3.model.navigation.LocomotionMode.WALK).blocksPerTick();
+                long delay = 0;
+                var job = courierJobs.get(worker.id());
+                if (job != null) {
+                    if (job.phase() == LogisticsJob.Phase.RELEASING) delay = 1;
+                    else {
+                        long distance = position.manhattanDistance(job.target());
+                        if (job.pendingPickup()) distance += job.cargo().source().manhattanDistance(job.cargo().destination());
+                        delay = (long)Math.ceil(distance / speed) + (job.pendingPickup() ? 2 : 1);
+                        position = job.pendingPickup() ? job.cargo().destination() : job.target();
+                    }
+                }
+                couriers.put(worker.id().value(), new LocalHaul.Courier(point(position), delay, speed, Math.max(0, work - delay)));
+            }
+            return Optional.of(new LocalHaul(point(depot), endpoints, lots, couriers, loads));
+        }
+
         private Supplies supplies() {
             var timber = retainedTimber().deliveries();
             var undated = incoming;
@@ -1493,7 +1550,7 @@ final class FrontierV3OwnedManufacturing {
                 } else undated = anticipatedPurchases();
                 timber = new OwnedProductionDemand.TimedSupply(accounts, arrivals);
             }
-            return new Supplies(undated, timber);
+            return new Supplies(undated, new OwnedProductionDemand.TimedSupply(timber.accounts(), timber.arrivals(), timber.purchases(), localHaul()));
         }
         private long breadTarget(HouseholdFoodDemand.Demand food, long provisions) {
             long continuing = Math.addExact(food.breadImmediate(), HouseholdFoodDemand.breadConsumption(rules(), living, tick).over(window().ticks()));
@@ -1618,10 +1675,9 @@ final class FrontierV3OwnedManufacturing {
             List<ContainerRecord> stores, SettlementActivityState activities, List<ProductionStationOwnerState> stations, List<ResidentProfile> living, long tick,
             Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents) {
         var bodies = new HashMap<SubjectId, ActorBodyOwnerState>();
-        Optional.ofNullable(bindings.forestries().get(home)).flatMap(FrontierV3SecurityOwners.ForestryHandle::state).ifPresent(forest -> {
-            for (var actor : forest.jobs().keySet()) Optional.ofNullable(residents.get(actor)).flatMap(FrontierV3ResidentOwners.ResidentHandle::bodyView)
-                    .ifPresent(view -> bodies.put(actor, view.state()));
-        });
+        for (var worker : living) Optional.ofNullable(residents.get(worker.id())).flatMap(FrontierV3ResidentOwners.ResidentHandle::bodyView)
+                .ifPresent(view -> bodies.put(worker.id(), view.state()));
+        var courier = bindings.logistics().get(home);
         var trade = bindings.trades().get(home).state();
         var shipment = trade.flatMap(TradeOwnerState::group).flatMap(order -> bindings.transports()
                 .get(order.proposal().controller().subject()).state()).flatMap(TransportOwnerState::job);
@@ -1632,7 +1688,8 @@ final class FrontierV3OwnedManufacturing {
                 Optional.ofNullable(bindings.extractions().get(home)).flatMap(FrontierV3SecurityOwners.ExtractionHandle::state), tick,
                             trade.map(TradeOwnerState::incoming).orElse(Map.of()), bindings.landSurveys(),
                 trade.map(state -> state.shipment(shipment, stock, tick)).orElse(TradeOwnerState.ShipmentOutlook.EMPTY),
-                mineralOpportunities(bindings, home, tick), Input.baseWindow(bootstrap.ruleset()), bodies, bindings.sourcePursuits(home, tick), bindings.materialTransits(home));
+                mineralOpportunities(bindings, home, tick), Input.baseWindow(bootstrap.ruleset()), bodies, bindings.sourcePursuits(home, tick), bindings.materialTransits(home),
+                courier == null ? Map.of() : courier.state().map(state -> state.jobs()).orElse(Map.of()));
     }
     private static List<MiningSourceOpportunity> mineralOpportunities(FrontierV3SecurityOwners.Bindings bindings, SubjectId home, long tick) {
         var mine = bindings.extractions().get(home);

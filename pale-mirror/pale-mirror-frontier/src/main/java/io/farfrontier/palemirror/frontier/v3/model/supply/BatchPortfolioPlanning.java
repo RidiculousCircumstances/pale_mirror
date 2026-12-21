@@ -498,7 +498,7 @@ final class BatchPortfolioPlanning
                         basis.costing(),
                         bought,
                         basis.serviceCaps(),
-                        basis.labourCalendar());
+                        basis.labourCalendar(), basis.haul());
         requests = new ArrayList<>(trial.requests());
         if (requests.isEmpty())
             requests.add(
