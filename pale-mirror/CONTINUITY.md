@@ -1,5 +1,9 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
+## [P0–P2 execution](docs/analysis/degradation-20261221/execution.md) · 21 Dec 23:29 Almaty
+
+Executor economy_00_09, active 00–09. C five-day complete, 5490 grain / 1729 eaten / 15 new hoes / 3544 wear / 195 zero. Source 28a0495dc from C, focused mining tests PASS, broad build in progress (mining-gate.log, build.log). №1 last harvest 3203289; four snapshots accepted ore request with no progress, extraction revision 10117. Complete C trace [3299110,3300911] confirms sequentially checking 41 of 88 tools before work window closes; 40 TOOL_UNAVAILABLE and 1 SOURCE_NOT_ADMITTED, no offer. Exact quoted tool index implemented. Next verify broader build and ordinary physical mining/repair; then 03–09. Evidence /home/rd/proj/pale-mirror-work/economy-degradation-20261221, C flows archived with checksums. Runtime C remains installed, wrapper 2099143 Java 2099168, trace saved. Prior observers exited. No push.
+
 ## [P0–P2 implementation plan](docs/analysis/degradation-20261221/plan.md) · 21 Dec 22:45 Almaty
 
 Planning only, base 5a2ef042d. Verified the 78-row comparison and referenced tests. First step on implementation is tracing №1 repair limit through actual admission and receipt. Existing observation unchanged.
