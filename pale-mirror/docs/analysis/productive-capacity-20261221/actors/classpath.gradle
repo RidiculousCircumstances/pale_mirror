@@ -1,0 +1,7 @@
+allprojects {
+ if (name == 'pale-mirror-neoforge') {
+  tasks.register('repairProofClasspath') {
+   doLast { println 'REPAIR_CP=' + project.sourceSets.test.runtimeClasspath.asPath }
+  }
+ }
+}

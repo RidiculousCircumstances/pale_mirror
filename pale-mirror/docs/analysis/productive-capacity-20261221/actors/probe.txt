@@ -1,0 +1,145 @@
+    static ActorSystem<Void> system;
+    static ActorRef<PersistentProductionStation.Command> oven;
+    static ActorRef<PersistentSettlementActivity.Command> household;
+    static Fixture f;
+    static ProductionStationOwnerState station;
+    static SettlementActivityState home;
+    static ExactEquipmentState item;
+    static ResourceStockState stock;
+    static ResidentAuthorityState worker;
+    static SettlementEconomyState economy;
+    static final Duration window = Duration.ofSeconds(5);
+    static final BlockingQueue<PersistentResourceStock.Change> debit = new LinkedBlockingQueue<>();
+    static final BlockingQueue<PersistentProductionStation.Start> launches = new LinkedBlockingQueue<>();
+    static void inspect(java.util.function.Function<ActorRef<PersistentProductionStation.Receipt>,PersistentProductionStation.Command> request) throws Exception {
+        var response = AskPattern.<PersistentProductionStation.Command,PersistentProductionStation.Receipt>ask(oven, request::apply,window,system.scheduler()).toCompletableFuture().get();
+        assertTrue(response.accepted(),"station declined");
+        station=response.state();
+        if(household!=null) household.tell(new PersistentSettlementActivity.StationChanged(station));
+    }
+    static void review(long tick, ExactEquipmentChange action) throws Exception {
+        var body=f.attendance().body();
+        var actor=new ResourceStockColdChange.Actor(body,new ActorBodyTravel.Vacancy(body.body().owner(),ActorBodyTravel.Vacancy.Kind.NEVER_CREATED,0,0,0));
+        var input=new SettlementProductionReview.Input(home.people().get(ACTOR),worker,body,stock,economy,Optional.of(station),
+              Optional.empty(),Optional.empty(),Optional.of(actor),Optional.empty(),Optional.empty(),Optional.empty(),false,tick,Optional.empty(),
+              Optional.of(item),Optional.ofNullable(action),Optional.empty(),Optional.of(new SettlementProductionReview.AttendancePlan(RULES,false,List.of(),List.of())));
+        var response=AskPattern.<PersistentSettlementActivity.Command,PersistentSettlementActivity.Receipt>ask(household,reply -> new PersistentSettlementActivity.ProductionReview(input,reply),window,system.scheduler()).toCompletableFuture().get();
+        assertTrue(response.accepted(),"household rejected");
+        home=response.state();
+        System.out.println("job "+tick+" revision "+home.revision()+" "+repairJob(home).stage()+" "+repairJob(home).maintenance().map(m->m.transport().request().map(a->a.operation().kind().name()).orElse("confirmed")).orElse("done"));
+    }
+    static void restore(ActorRef<PersistentResourceStock.Command> stockRef, ActorRef<PersistentProductionStation.Command> peer,
+            UUID id, SettlementActivityState genesis) throws Exception {
+        var stopped=new CompletableFuture<Boolean>();var old=household;
+        system.systemActorOf(Behaviors.<String>setup(ctx->{
+            ctx.watchWith(old,"stopped");
+            old.tell(OwnerStop.INSTANCE);
+            return Behaviors.receiveMessage(m->{stopped.complete(true);return Behaviors.stopped();});
+        }),"watch"+home.revision(),Props.empty());
+        stopped.get(3,TimeUnit.SECONDS);
+        household=system.systemActorOf(PersistentSettlementActivity.create(id,genesis,Set.of(),RULES.residentLife(),Map.of(ACTOR,system.ignoreRef()),stockRef,Map.of(station.station().id(),peer),system.ignoreRef()),"house"+home.revision(),Props.empty());
+        household.tell(new PersistentSettlementActivity.StationChanged(station));
+        household.tell(new PersistentSettlementActivity.AuthorityChanged(new PersistentResidentAuthority.Projection(1,worker)));
+        household.tell(new PersistentSettlementActivity.StockChanged(stock));
+        household.tell(new PersistentSettlementActivity.EconomyChanged(economy));
+        assertEquals(home,readHome());
+        System.out.println("restored revision "+home.revision());
+    }
+    static SettlementActivityState readHome() throws Exception {
+        return AskPattern.<PersistentSettlementActivity.Command,PersistentSettlementActivity.Receipt>ask(household,PersistentSettlementActivity.Read::new,window,system.scheduler()).toCompletableFuture().get().state();
+    }
+    public static void main(String[] args) throws Exception {
+        var config=com.typesafe.config.ConfigFactory.parseString("""
+              pekko.persistence.journal.plugin="pekko.persistence.journal.inmem"
+              pekko.persistence.snapshot-store.plugin="pekko.persistence.snapshot-store.local"
+              pekko.persistence.snapshot-store.local.dir="snap"
+              """).withFallback(com.typesafe.config.ConfigFactory.load()).resolve();
+        system=ActorSystem.create(Behaviors.empty(),"repair",config);
+        try {
+            var test=deliveredRepair();f=test.world();home=test.home();item=test.item();stock=f.stock();
+            var old=f.attendance().authority();
+            worker=new ResidentAuthorityState(old.owner(),old.death(),old.acceptedSequences(),old.permittedActivities(),old.generation(),old.current(),old.continuations(),old.pending(),old.lastCompleted(),Optional.of(workerProfile()));
+            economy=SettlementEconomyState.fresh(new CanonicalOwnerId(WORLD,CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY,HOME),REPAIR_PERMISSION);
+            var id=UUID.randomUUID();
+            var registration=((ProductionOutputAuthority.Independent)f.station().machine().outputAuthority()).world();
+            var idle=ProductionStationOwnerState.fresh(registration,HOME,f.station().station());
+            var stockRef=system.systemActorOf(Behaviors.<PersistentResourceStock.Command>receiveMessage(cmd->{debit.add((PersistentResourceStock.Change)cmd);return Behaviors.same();}),"stock",Props.empty());
+            oven=system.systemActorOf(PersistentProductionStation.create(id,idle,f.installed(),RULES.production(),RULES.workCatalog(),RULES.tools(),stockRef,system.ignoreRef()),"forge",Props.empty());
+            oven.tell(new PersistentProductionStation.StockChanged(stock));
+            inspect(reply->new PersistentProductionStation.Prepare(f.station().supply().orElseThrow(),reply));
+            assertEquals(f.station(),station);
+            var peer=system.systemActorOf(Behaviors.<PersistentProductionStation.Command>receiveMessage(cmd->{launches.add((PersistentProductionStation.Start)cmd);return Behaviors.same();}),"delivery",Props.empty());
+            household=system.systemActorOf(PersistentSettlementActivity.create(id,home,Set.of(),RULES.residentLife(),Map.of(ACTOR,system.ignoreRef()),stockRef,Map.of(station.station().id(),peer),system.ignoreRef()),"house",Props.empty());
+            household.tell(new PersistentSettlementActivity.StationChanged(station));
+            household.tell(new PersistentSettlementActivity.AuthorityChanged(new PersistentResidentAuthority.Projection(1,worker)));
+            household.tell(new PersistentSettlementActivity.StockChanged(stock));
+            household.tell(new PersistentSettlementActivity.EconomyChanged(economy));
+            review(1,null);
+            var reserve=assertInstanceOf(ExactEquipmentChange.Reserve.class,equipmentRequest(home));
+            review(2,null);
+            assertEquals(1,home.revision());assertTrue(launches.isEmpty());
+            restore(stockRef,peer,id,test.home());
+            item=item.apply(reserve);
+            review(3,null);
+            var start=launches.poll(2,TimeUnit.SECONDS);assertNotNull(start);
+            assertEquals(repairJob(home).operation(),start.operation());
+            household.tell(new PersistentSettlementActivity.StockChanged(stock));
+            review(4,null);assertEquals(2,home.revision());
+            if(Boolean.getBoolean("withdraw")) {
+                var plan=stock.allocations().plan().orElseThrow();
+                var empty=new SettlementProductionPlan(plan.owner(),2,plan.stores(),plan.managedItems(),List.of(),Map.of(),plan.chain(),plan.supply(),plan.targets(),List.of());
+                stock=stock.apply(new ResourceAllocationChanged(stock.owner(),new OwnerOperationId(plan.owner(),OwnerOperationId.Kind.RESOURCE_ALLOCATE,2),empty));
+                household.tell(new PersistentSettlementActivity.StockChanged(stock));
+                oven.tell(new PersistentProductionStation.StockChanged(stock));
+                inspect(PersistentProductionStation.Read::new);
+                assertTrue(station.supply().isEmpty());
+                review(5,null);assertEquals(2,home.revision());
+                oven.tell(start);
+                for(int i=0;i<100 && home.revision()==2;i++) { Thread.sleep(10);home=readHome(); }
+                assertEquals(SettlementActivityState.Stage.CLEARING,repairJob(home).stage());
+                review(6,null);
+                var release=assertInstanceOf(ExactEquipmentChange.Release.class,equipmentRequest(home));
+                assertEquals(reserve.operation(),release.reservation());
+                item=item.apply(release);
+                review(7,null);
+                assertEquals(SettlementActivityState.Stage.RELEASING,repairJob(home).stage());
+                inspect(PersistentProductionStation.Read::new);
+                assertTrue(station.machine().operation().isEmpty()&&item.reservation().isEmpty());
+                assertTrue(launches.isEmpty()&&debit.isEmpty());
+                assertEquals(test.item().item(),item.item());
+                System.out.println("OK rejected, 0 debit, free "+item.item());
+                return;
+            }
+            oven.tell(start);
+            inspect(PersistentProductionStation.Read::new);
+            assertTrue(station.machine().operation().isPresent());
+            System.out.println("Start "+station.machine().operation().orElseThrow().id());
+            restore(stockRef,peer,id,test.home());
+            long tick=5;
+            while(!station.machine().operation().orElseThrow().complete() && tick<10000) {
+                long now=tick;
+                inspect(reply->new PersistentProductionStation.Review(now,Optional.of(f.attendance()),Optional.of(item),reply));
+                tick+=20;
+            }
+            var done=station.machine().operation().orElseThrow();assertTrue(done.complete());
+            var result=ProductionIndividualResult.resolve(RULES.production().require(done.recipeId()),RULES.tools(),item.item().id(),HOME,new InventoryCustody.ContainerSlot(station.station().containerId(),station.station().outputSlot()),item.currentItem());
+            var prepare=new EquipmentMaintenance.Prepared(item.owner(),new OwnerOperationId(HOUSE,OwnerOperationId.Kind.EQUIPMENT_MAINTENANCE_PREPARE,2),item.revision(),reserve,station.station(),done,result);
+            review(++tick,prepare);
+            item=item.apply(equipmentRequest(home));review(++tick,null);
+            long now=++tick;
+            inspect(reply->new PersistentProductionStation.Review(now,Optional.of(f.attendance()),Optional.of(item),reply));
+            var change=debit.poll(2,TimeUnit.SECONDS);assertNotNull(change);
+            stock=stock.apply(change.request());assertEquals(stock,stock.apply(change.request()));
+            change.reply().tell(new PersistentResourceStock.Receipt(PersistentResourceStock.Status.CURRENT,stock));
+            oven.tell(new PersistentProductionStation.StockChanged(stock));household.tell(new PersistentSettlementActivity.StockChanged(stock));
+            inspect(reply->new PersistentProductionStation.Review(now+1,Optional.of(f.attendance()),Optional.of(item),reply));
+            assertTrue(station.machine().operation().orElseThrow().transformed());
+            tick=now+1;review(++tick,null);item=item.apply(equipmentRequest(home));review(++tick,null);review(++tick,null);item=item.apply(equipmentRequest(home));review(++tick,null);
+            assertTrue(repairJob(home).maintenance().isEmpty());assertTrue(item.reservation().isEmpty());
+            assertEquals(test.item().item().id(),item.item().id());assertEquals(65,item.item().condition().damage());
+            assertEquals(f.stock().resources().totalQuantity(HOME,"minecraft:cobblestone")-1,stock.resources().totalQuantity(HOME,"minecraft:cobblestone"));
+            assertTrue(launches.isEmpty()&&debit.isEmpty());
+            System.out.println("OK 1 Start, 1 debit, free "+item.item());
+        } finally {system.terminate();system.getWhenTerminated().toCompletableFuture().get(8,TimeUnit.SECONDS);}
+    }
+}

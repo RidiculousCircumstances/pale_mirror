@@ -1,0 +1,23 @@
+job 1 revision 1 ACTIVE EQUIPMENT_RESERVE
+job 2 revision 1 ACTIVE EQUIPMENT_RESERVE
+restored revision 1
+job 3 revision 2 ACTIVE confirmed
+job 4 revision 2 ACTIVE confirmed
+Start Id[value=SubjectId[value=production:repair]]
+restored revision 2
+job 186 revision 3 ACTIVE EQUIPMENT_MAINTENANCE_PREPARE
+job 187 revision 4 ACTIVE confirmed
+job 190 revision 5 ACTIVE EQUIPMENT_MAINTENANCE_APPLIED
+job 191 revision 6 ACTIVE confirmed
+job 192 revision 7 ACTIVE EQUIPMENT_RELEASE
+job 193 revision 8 ACTIVE done
+OK 1 Start, 1 debit, free ExactItemStack[id=SubjectId[value=item:damaged-hoe], economicOwnerId=SubjectId[value=settlement:bakery], itemKind=minecraft:stone_hoe, count=1, custody=ContainerSlot[containerId=SubjectId[value=container:bakery], slot=2], condition=ItemCondition[maximumDamage=131, damage=65]]
+job 1 revision 1 ACTIVE EQUIPMENT_RESERVE
+job 2 revision 1 ACTIVE EQUIPMENT_RESERVE
+restored revision 1
+job 3 revision 2 ACTIVE confirmed
+job 4 revision 2 ACTIVE confirmed
+job 5 revision 2 ACTIVE confirmed
+job 6 revision 4 CLEARING EQUIPMENT_RELEASE
+job 7 revision 5 RELEASING confirmed
+OK rejected, 0 debit, free ExactItemStack[id=SubjectId[value=item:damaged-hoe], economicOwnerId=SubjectId[value=settlement:bakery], itemKind=minecraft:stone_hoe, count=1, custody=ContainerSlot[containerId=SubjectId[value=container:bakery], slot=4], condition=ItemCondition[maximumDamage=131, damage=130]]

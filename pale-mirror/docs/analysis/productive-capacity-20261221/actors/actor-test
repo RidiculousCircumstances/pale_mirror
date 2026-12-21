@@ -1,0 +1,10 @@
+set -eu
+src=$1
+cpentry=.:$(cat cp.txt):$(cat ../../production-search-20261220/classpath.txt)
+{
+sed 's/^class ProductionStationOwnerTest {/import io.farfrontier.palemirror.internal.frontier.v3.ownership.*;\nimport org.apache.pekko.actor.typed.*;\nimport org.apache.pekko.actor.typed.javadsl.*;\nimport java.time.Duration;\nimport java.util.concurrent.*;\nclass RepairActors {/; s/frontier-v3-natural-resources-r41/frontier-v3-natural-twelve-r43/' "$src" |sed '$d'
+cat probe.txt
+} > RepairActors.java
+"$JAVA_HOME/bin/javac" -proc:none -cp "$cpentry" -d . RepairActors.java
+"$JAVA_HOME/bin/java" -Xmx700m -cp "$cpentry" io.farfrontier.palemirror.frontier.v3.model.ownership.RepairActors
+"$JAVA_HOME/bin/java" -Xmx700m -Dwithdraw=true -cp "$cpentry" io.farfrontier.palemirror.frontier.v3.model.ownership.RepairActors
