@@ -42,6 +42,8 @@ public final class CultivationActivityTrace {
             facts.put("selectionKey", value.selectionKey()); facts.put("preparationKey", value.attempt().resultKey());
             facts.put("resultKey", "field-admission-review:" + execution);
         });
+        facts.put("toolId", input.tool().owner().subject().value());
+        if (job != null) facts.put("site", job.site().value());
         facts.put("selectedCell", input.selection().isPresent()); facts.put("returnDestination", input.toolReturn().isPresent());
         facts.put("ordinaryWork", input.ordinaryWork()); facts.put("staffing", input.economy().permissions().permits(ResidentWorkKind.AGRICULTURE, input.actor()));
         facts.put("authorityPermits", execution != null && input.authority().permitsActuation(execution)); facts.put("arrival", input.arrival().isPresent());
@@ -54,6 +56,17 @@ public final class CultivationActivityTrace {
         facts.put("harvestDeliveryQuantity", input.harvestDeliveryQuantity());
         if (job != null && job.work().isPresent()) {
             var work = job.work().orElseThrow(); var surface = state.surfaces().get(job.site());var cycle=state.fields().cycle(job.site());
+            // Capture the actual retirement predicates before the owner drops
+            // its target. Later staffing and equipment events cannot recover them.
+            var cell = work.target().cellId();
+            boolean current = work.target().current(cycle);
+            facts.put("cell", cell.value());
+            facts.put("operation", work.outcome().name());
+            facts.put("targetCurrent", current);
+            facts.put("cellUnchanged", current && work.before().equals(cycle.cell(cell)));
+            facts.put("workAvailable", current && cycle.workAvailable(cell));
+            facts.put("sowingIntent", cycle.sowing().cells().contains(cell));
+            facts.put("unreachable", input.unreachableTarget().filter(work.target()::equals).isPresent());
             facts.put("atWorkstation", input.body().body().location().supportingSurface().equals(work.cell().workstation()));
             facts.put("coldSource", surface != null && surface.permitsCold(cycle,work.target().cellId()));
             facts.put("nativeSource", surface != null && surface.permitsNative(cycle,work.target().cellId()));
