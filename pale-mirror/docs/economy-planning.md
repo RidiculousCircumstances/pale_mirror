@@ -314,3 +314,13 @@ Loaded station cargo in a forecast is an ARRIVAL restricted to its actual
 recipient and port. Its current courier is busy through placement. Do not
 schedule a second pickup. Reprojection excludes this prospective arrival,
 because the retained order and its physical delivery are rechecked by owners.
+
+The preliminary supply quote must support the same mixed ordinary and
+flexible eligibility as the dated plan. For one worker, the ordinary budget
+is a subset of the flexible budget. Two ordinary jobs cannot each consume
+the ordinary window. Splitting the flexible budget into non-overlapping
+bands allows contested work to move without duplicating worker capacity.
+A quote remains subject to the dated scheduler and physical owner admission.
+Without an explicit station scope, all jobs in an inquiry must publish
+the same horizon for a shared person. A caller cannot increase a person's
+capacity by quoting a second unrelated process with a larger number.
