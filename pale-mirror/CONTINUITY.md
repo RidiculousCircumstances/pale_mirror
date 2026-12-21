@@ -2,7 +2,7 @@ Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114
 
 ## [Economy implementation](docs/analysis/economy-design-20261221/implementation.md) · 21 Dec 21:02 Almaty
 
-Executor economy_implementation, substantive 21:23. [Plan](docs/analysis/economy-design-20261221/plan.md) stages 0–6. 37b4ac376 → e6c279a3d, 9bb5f32bc, 84804cac5, e9b4530d0, ff793838f. B12 8/24 → 12/44, 35 harvest. №2 exhausted walk 4096, zero new cells. Paired baseline verify PASS. NeoForge 965 passed, 7 skipped, packaged. Full Frontier session 37251 ongoing. First six failures also failed on clean 37b4ac376 with shared unchanged native library. Baseline comparison session 13876. Exact day B balance grain/bread/logs/planks closes, wear above reserve 7178 → 6622. Next scoped gate and paired deployment. Server unchanged. Evidence /home/rd/proj/pale-mirror-work/economy-implementation-20261221.
+Executor economy_implementation, substantive 21:28. [Plan](docs/analysis/economy-design-20261221/plan.md) stages 0–6. 37b4ac376 → e6c279a3d, 9bb5f32bc, 84804cac5, e9b4530d0, ff793838f. B12 8/24 → 12/44, 35 harvest. №2 exhausted walk 4096, zero new cells. Paired baseline verify PASS. NeoForge 965 passed, 7 skipped, packaged. Full Frontier 2410 passed, 23 failures, 22 also on base. Fixed new top-up failure 0c1ab6eaa and two baseline export failures 5a2ef042d, 40 and 55 tests passed respectively. Scoped gate 769 Frontier, 965 NeoForge passed, 7 skipped. Preflight PASS, next joint rollback, deployment and measurement. Evidence /home/rd/proj/pale-mirror-work/economy-implementation-20261221.
 
 ## [Economy design evidence](docs/analysis/economy-design-20261221/README.md) · complete 21 Dec 20:32 Almaty
 
