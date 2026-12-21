@@ -243,3 +243,32 @@ physical pickup. On loss of work release an uncollected claim. Observe the
 ordinary partial work, cargo deposit, tool return and acknowledgement
 boundaries once possession changes. Route preparation still decides actual
 reachability and cell adoption validates the exact target.
+
+## Repair at a supplied station
+
+A delivered maintenance target and an idle machine with no pending effect
+can be a valid preparation. The activity owner checks the retained station
+order, intent, recipe, output, target and maintenance port against the
+current allocation and the actual unclaimed material lots at the input.
+A change of plan sequence alone does not withdraw that order. The current
+item must match its expected identity, owner, custody and condition.
+
+The household retains one exact reservation request. Its item owner
+confirms or refuses the request. A matching live claim takes precedence
+over an older refusal. A foreign loan must never be released. Until the
+matching receipt is persisted the household cannot send Start. A current
+worker grant and production permission are required for new work.
+Station, stock, permission and authority publications resume dispatch.
+Rechecking a retained Start uses the operation and worker, independently
+of unrelated stock publications. Let a pending reply settle before acting
+on a stale idle station. The station revalidates the order and bound inputs
+on first start. A matching existing operation resumes through the ordinary
+attendance protocol.
+
+Withdrawal before admission retires the job. Withdrawal with a request in
+flight first reconciles its result. Refused Start and abandoned preparation
+release any owned reservation before releasing the worker. Once started,
+attendance advances work, the equipment owner fences the target, stock
+applies the station debit exactly once, the item owner applies the completed
+repair to the original ID and releases the loan. Replaying a retained
+request uses the same identity across recovery.

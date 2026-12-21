@@ -1,8 +1,8 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
-## [PM-PRODUCTIVE-CAPACITY-20261221](docs/work-orders/PM-PRODUCTIVE-CAPACITY-20261221.md) — stage IV, active
+## [PM-PRODUCTIVE-CAPACITY-20261221](docs/work-orders/PM-PRODUCTIVE-CAPACITY-20261221.md) — stages IV and V, active
 
-Executor programme_replacement. 21 Dec 10:54 Almaty substantive. [Report](docs/analysis/productive-capacity-20261221/README.md). I 64f33d958, II 970dcade1, III d7dbdbf02, IV c4f5e0c43, b5188e411 deployed cleanly to same world. 710 Frontier and 963 NeoForge passed, 7 skipped. Baseline 2571200–2643200, +727 wheat, 212 meals, 0 above 1000. Separate repair cycle #10 confirmed. After session 75397, observers 931982 and 931983, warmup then 2667200–2739200. Check three days and report.
+Executor programme_replacement. 21 Dec 11:22 Almaty substantive. [Report](docs/analysis/productive-capacity-20261221/README.md). I 64f33d958, II 970dcade1, III d7dbdbf02, IV c4f5e0c43, b5188e411 deployed cleanly to same world. 710 Frontier and 963 NeoForge passed, 7 skipped. Baseline 2571200–2643200, +727 wheat, 212 meals, 0 above 1000. V 4b2b16f14 repair loan before Start. 714 Frontier, 963 NeoForge passed, 7 skipped. Replay 389 old admissions match 2167, none match 2317. Deploy only after IV session 60953 and separate stock observer 931983. Trace complete 1796 matched ticks. Warmup 22 of 25 new hoes used. After 2667200–2739200 to 12:12, journal to 12:14. Compare and verify V, watch repairs in 7 and 10. [Early grain and bakery analysis](docs/analysis/food-after-20261221/README.md).
 
 ## [Hoe choice and field staffing](docs/analysis/hoe-choice-20261221/README.md)
 
