@@ -1,0 +1,111 @@
+{
+  "single": {
+    "version": "after",
+    "town": "settlement:3",
+    "harvest": "2668328",
+    "worker": "resident:3-25",
+    "grant": "field-work:settlement-3-223",
+    "work": "47e5b040-07bc-48c4-b470-da057ab4aa90",
+    "tool": "lot:station-station-structure-3-forge-2010",
+    "manufactured": "2654696",
+    "grain": "lot:crop-47e5b040-07bc-48c4-b470-da057ab4aa90",
+    "harvested": "3",
+    "spent": "3",
+    "knownOfInput": "3",
+    "inputQty": "3",
+    "oven": "station:structure-3-workshop-bakery-east",
+    "bake": "2671841",
+    "fuel": "minecraft:oak_planks",
+    "lit": "2671607",
+    "burnsTo": "2671907",
+    "bread": "lot:station-station-structure-3-workshop-bakery-east-27520",
+    "outputQty": "1",
+    "meals": "[[2672050, \"resident:3-23\", 1, 500, 0, 1]]"
+  },
+  "receipts": [
+    {
+      "intent": "47e5b040-07bc-48c4-b470-da057ab4aa90",
+      "tick": 2668328,
+      "damage": 8,
+      "debit": 1,
+      "quantity": 1,
+      "receipt": "owner-result:RESOURCE_CUSTODY/settlement:3/CULTIVATION/settlement:3/RESOURCE_EXTRACTION_ACCRUED/3859"
+    },
+    {
+      "intent": "af87e23b-99f5-48c8-b15f-f82687572f8b",
+      "tick": 2668665,
+      "damage": 9,
+      "debit": 1,
+      "quantity": 1,
+      "receipt": "owner-result:RESOURCE_CUSTODY/settlement:3/CULTIVATION/settlement:3/RESOURCE_EXTRACTION_ACCRUED/3862"
+    },
+    {
+      "intent": "83586ff7-1954-4537-885b-59d68b92871c",
+      "tick": 2668943,
+      "damage": 10,
+      "debit": 1,
+      "quantity": 1,
+      "receipt": "owner-result:RESOURCE_CUSTODY/settlement:3/CULTIVATION/settlement:3/RESOURCE_EXTRACTION_ACCRUED/3864"
+    }
+  ],
+  "pooled": {
+    "version": "after",
+    "town": "settlement:4",
+    "harvest": "2667707",
+    "worker": "resident:4-28",
+    "grant": "field-work:settlement-4-138",
+    "work": "c4a21050-0bd3-4774-9ffd-5ed4590658c4",
+    "tool": "lot:station-station-structure-4-forge-2024",
+    "manufactured": "2665281",
+    "grain": "lot:crop-c4a21050-0bd3-4774-9ffd-5ed4590658c4",
+    "harvested": "5",
+    "spent": "10",
+    "knownOfInput": "18",
+    "inputQty": "24",
+    "oven": "station:structure-4-workshop-bakery",
+    "bake": "2681331",
+    "fuel": "minecraft:oak_planks",
+    "lit": "2681087",
+    "burnsTo": "2681387",
+    "bread": "lot:station-station-structure-4-workshop-bakery-35333",
+    "outputQty": "8",
+    "meals": "[[2681515, \"resident:4-11\", 2, 1000, 0, 2]]"
+  },
+  "deposit": [
+    {
+      "seq": 46459,
+      "phase": "DEPOSIT",
+      "tick": 2670673,
+      "destination": "custody:container-authored-75cbe2c6-43d3-38c4-86be-19479ab04abb",
+      "command": null
+    },
+    {
+      "seq": 46460,
+      "phase": "DEPOSIT",
+      "tick": 2670674,
+      "destination": "custody:container-authored-75cbe2c6-43d3-38c4-86be-19479ab04abb",
+      "command": "Borrow"
+    },
+    {
+      "seq": 46461,
+      "phase": "DEPOSIT",
+      "tick": 2670676,
+      "destination": "custody:container-authored-75cbe2c6-43d3-38c4-86be-19479ab04abb",
+      "command": "Transfer"
+    },
+    {
+      "seq": 46462,
+      "phase": "SELECT_CELL",
+      "tick": 2670677,
+      "destination": null,
+      "command": "Release"
+    },
+    {
+      "seq": 46463,
+      "phase": "SELECT_CELL",
+      "tick": 2670677,
+      "destination": null,
+      "command": null
+    }
+  ]
+}
