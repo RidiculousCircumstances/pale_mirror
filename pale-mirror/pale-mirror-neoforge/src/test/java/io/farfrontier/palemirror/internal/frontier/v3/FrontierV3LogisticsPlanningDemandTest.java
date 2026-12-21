@@ -18,6 +18,12 @@ class FrontierV3LogisticsPlanningDemandTest {
         facts.put("workerPoolSize", 7);
         facts.put("workerPool", List.of("worker"));
         assertEquals(facts, FrontierV3OwnedLogisticsPlanning.boundedObservation(facts));
+        int overhead = new com.google.gson.Gson().toJson(facts).length() - "worker".length();
+        facts.put("workerPool", List.of("x".repeat(4084 - overhead)));
+        assertEquals(facts, FrontierV3OwnedLogisticsPlanning.boundedObservation(facts));
+        assertEquals(Map.of("courierJob", "work:courier-1", "allocationLimit", 3, "workerPoolSize", 7,
+                "economyRevision", 60487L, "omittedSamples", List.of("workerPool")),
+                FrontierV3OwnedLogisticsPlanning.preparationObservation(facts, 60487));
         facts.put("workerPool", List.of("x".repeat(4242)));
         var observed = FrontierV3OwnedLogisticsPlanning.boundedObservation(facts);
         assertEquals(Map.of("courierJob", "work:courier-1", "allocationLimit", 3, "workerPoolSize", 7,

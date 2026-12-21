@@ -926,7 +926,7 @@ final class FrontierV3OwnedLogisticsPlanning {
         event("RETIRED", reason, cursor); tasks.remove(cursor.selected.key()); retire(cursor);
         retryAfter.put(cursor.selected.key(), tick + Math.max(1, input.geometry().bootstrap().ruleset().cadence().resourceHarvestRetryInterval()));
     }
-    Map<String, Object> observation() { return observed == null ? Map.of("gate", "NO_RETAINED_SELECTION", "requests", tasks.size()) : observation(observed); }
+    Map<String, Object> observation() { return observed == null ? Map.of("gate", "NO_RETAINED_SELECTION", "requests", tasks.size()) : boundedObservation(observation(observed)); }
     /** Copies actual retained gates, not only the last cursor selected for a visit.
      * No readiness predicate, native query, matching or new admission runs here. */
     List<PreparationState> preparationStates() {
@@ -995,11 +995,16 @@ final class FrontierV3OwnedLogisticsPlanning {
             }).toList());
         }
         view.transfer().ifPresent(value -> facts.put("transferProgress", value)); view.approach().ifPresent(value -> facts.put("workerProgress", value));
-        return boundedObservation(facts);
+        return facts;
+    }
+    static Map<String, Object> preparationObservation(Map<String, Object> facts, long economyRevision) {
+        var complete = new TreeMap<>(facts);
+        complete.put("economyRevision", economyRevision);
+        return boundedObservation(complete);
     }
     static Map<String, Object> boundedObservation(Map<String, Object> facts) {
         return io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.boundedSamples(
-                facts, "workerPool", "milestones", "routeWait");
+                facts, "workerPool", "milestones", "routeWait", "workerProgress", "transferProgress", "catalogProgress");
     }
     private void retire(Planning cursor) {
         if (observed == cursor) observed = null;
