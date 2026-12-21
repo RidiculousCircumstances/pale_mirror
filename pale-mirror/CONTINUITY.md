@@ -1,5 +1,9 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
+## [Bread and field capacity](docs/analysis/bread-chain-20261221/README.md)
+
+21 Dec 07:06 Almaty. Read-only c93e68cc4, same process. 4531 wheat in 16.4 days covers about 13.9% of maintenance. Late inventory 17 of 433 hoes above reserve. Early trace confirms pickup refusals and separate staffing withdrawals in 2. Fuel and delivery delayed baking. Why extra hoes lose planning choices remains open. No active capture or code change.
+
 ## [PM-PROGRAMME-REPLACEMENT-20261220](docs/work-orders/PM-PROGRAMME-REPLACEMENT-20261220.md) — I–V, deployed c93e68cc4
 
 Executor programme_replacement. 21 Dec 01:37 Almaty substantive. [Report and measured limits](docs/analysis/programme-replacement-20261221/README.md). 499eb398a provisional admission, forecast and fuel, c93e68cc4 repair manifest. Clean candidate 689 Frontier and 959 NeoForge passed, 7 skipped. All 22 wider intermediate failures reproduced on base 64c617f3b. Package and clean restart verified. No push, no capture or rollout active.
