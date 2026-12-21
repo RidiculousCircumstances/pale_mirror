@@ -1,8 +1,8 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
-## [PM-PRODUCTIVE-CAPACITY-20261221](docs/work-orders/PM-PRODUCTIVE-CAPACITY-20261221.md) — stage III, active
+## [PM-PRODUCTIVE-CAPACITY-20261221](docs/work-orders/PM-PRODUCTIVE-CAPACITY-20261221.md) — stage IV, active
 
-Executor programme_replacement. 21 Dec 09:59 Almaty substantive. [Report](docs/analysis/productive-capacity-20261221/README.md). I 64f33d958, 690 passed, Northwatch cap 29 to 32, 19 bread, 3 early, 384000 work. II conditional crew 700 Frontier and 69 NeoForge passed, 1 skipped. III initial field work review. Baseline PID 821461 session 88215 in /home/rd/proj/pale-mirror-work/productive-capacity-20261221 at ticks 2571200–2643200 with one 90s trace. No rollout.
+Executor programme_replacement. 21 Dec 10:13 Almaty substantive. [Report](docs/analysis/productive-capacity-20261221/README.md). I 64f33d958, 690 passed, Northwatch cap 29 to 32, 19 bread, 3 early, 384000 work. II 970dcade1 conditional crew 700 Frontier and 69 NeoForge passed, 1 skipped. III d7dbdbf02 departure and staffing checks, 710 Frontier and 963 NeoForge passed, 7 skipped. IV candidate build, baseline day 1 +299 wheat, 82 meals, 1 above 1000. Town 2 traces show 4 ready prep cells to 0 with harvest 0. Baseline PID 821461 session 88215 in /home/rd/proj/pale-mirror-work/productive-capacity-20261221 at ticks 2571200–2643200 with one 90s trace. No rollout.
 
 ## [Hoe choice and field staffing](docs/analysis/hoe-choice-20261221/README.md)
 

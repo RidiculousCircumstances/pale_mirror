@@ -224,3 +224,22 @@ witness, a cell claim or a staffing permit. Recapture from equipment, land,
 stock and labour facts following a change. Spare work excluded by this
 conservative partition remains unexamined, including reallocating a cell
 already scheduled by the original crew.
+
+### Field departures and current staffing
+
+Count a selected cell once, through its active worker. Exclude pending cell
+mutations, occupied and growing cells from free work. Sowing and tillage
+depend on current land intent. Harvest needs a positive residual crop quota
+within the quoted geometry. Cap current staffing by serviceable physical
+tools, retained departures and active workers. Preserve long-term equipment
+demand independently. Check the captured field inputs again before changing
+field permissions.
+
+Use the cultivation owner's retained job sequence to order preparations
+before a cell is selected. Earlier departures consume interchangeable
+openings and claimed tools. They do not own another worker's cell. Review
+the operation before proposing a departure, at owner adoption and before
+physical pickup. On loss of work release an uncollected claim. Observe the
+ordinary partial work, cargo deposit, tool return and acknowledgement
+boundaries once possession changes. Route preparation still decides actual
+reachability and cell adoption validates the exact target.
