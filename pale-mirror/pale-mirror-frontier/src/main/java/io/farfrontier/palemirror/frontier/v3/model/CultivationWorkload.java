@@ -4,6 +4,7 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.*;
 import io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain;
+import io.farfrontier.palemirror.frontier.v3.model.supply.RenewableWorkForecast;
 import java.util.*;
 
 /** One captured cultivation assessment for staffing, equipment and supply candidates.
@@ -11,6 +12,8 @@ import java.util.*;
  * Candidate workers and equipment needs are intentions, never execution grants. */
 public record CultivationWorkload(Staffing staffing, List<ResidentProfile> potentialWorkers,
                                   List<EquipmentDemand> equipmentNeeds) {
+    private static final RenewableWorkForecast.Memo RENEWAL = new RenewableWorkForecast.Memo(32);
+
     public record Staffing(long workTicks, int cells, int targetWorkers, Map<String, Integer> operations) {
         public Staffing { operations = Map.copyOf(operations); }
         public Staffing(long workTicks, int cells, int targetWorkers) { this(workTicks, cells, targetWorkers, Map.of()); }
@@ -72,6 +75,7 @@ public record CultivationWorkload(Staffing staffing, List<ResidentProfile> poten
         var requirements = new HashMap<ToolRequirement, List<EquipmentRequirement>>();
         var effort = new HashMap<ToolRequirement, Long>(); var consumers = new HashMap<ToolRequirement, Set<String>>();
         var operations = new TreeMap<String, Integer>();
+        var renewable = new HashMap<ToolRequirement, List<RenewableWorkForecast.Source>>();
         long readyWork = 0; int readyCells = 0;
         for (var declaration : fields.declarations().values()) {
             if (!declaration.settlementId().equals(home)) continue;
@@ -100,12 +104,15 @@ public record CultivationWorkload(Staffing staffing, List<ResidentProfile> poten
                     supported.add(kind.resourceKind());
                     if (kind == ResourceSiteKind.WHEAT_FIELD) supported.add(FoodCatalog.BREAD);
                 }
-                if (!actionable || fields.hasPendingCellMutation(declaration.id(), cell.id())
+                if (fields.hasPendingCellMutation(declaration.id(), cell.id())
                         || stores.getOrDefault(kind, List.of()).isEmpty()) continue;
                 var forecast = forecasts.computeIfAbsent(kind, crop -> new FieldWorkForecast(bootstrap, schedule,
                         workers, crop, Optional.empty(), stores.get(kind), surveys));
                 var source = forecast.source(new FieldSupplyCapacity.Cell(cell.crop(), condition,
                         cycle.sowing().cells().contains(cell.id()), kind));
+                if (execution.isEmpty() && cropNeeded)
+                    renewable.computeIfAbsent(tool, ignored -> new ArrayList<>()).add(source);
+                if (!actionable) continue;
                 readyWork = Math.addExact(readyWork, condition.crop() == ResourceFieldCycle.Crop.MATURE
                         ? Math.addExact(source.harvest(), source.renew() ? source.repeatPreparation() : 0) : source.preparation());
                 readyCells = Math.incrementExact(readyCells);
@@ -126,6 +133,17 @@ public record CultivationWorkload(Staffing staffing, List<ResidentProfile> poten
                 .sorted(Comparator.comparingInt((ResidentProfile worker) -> permissions.permits(workKind, worker.id()) ? 0 : 1)
                         .thenComparing(Comparator.comparingInt((ResidentProfile worker) -> worker.capability(HumanCapability.AGRICULTURE)).reversed())
                         .thenComparing(ResidentProfile::id)).limit(limit).toList();
+        // A renewed plot can consume several uses of the same tool. The
+        // dated aggregate includes its first harvest, so never add it to
+        // the one-pass estimate. This does not grant a quota or a worker.
+        if (!candidates.isEmpty()) rules.goodsTrade().supplyPlanning().economics().ifPresent(policyWindow -> {
+            long horizon = Math.multiplyExact(schedule.dayTicks(), policyWindow.horizonDays());
+            renewable.forEach((tool, sources) -> {
+                int crew = Math.min(candidates.size(), sources.size());
+                var curve = RENEWAL.forecast(sources, crew, schedule.dayTicks(), dailyWork, horizon).wear();
+                if (!curve.isEmpty()) wear.merge(tool, curve.getLast().units(), Math::max);
+            });
+        });
         var equipment = new ArrayList<EquipmentDemand>();
         if (!candidates.isEmpty()) for (var tool : cells.keySet().stream().sorted(Comparator.comparing(ToolRequirement::canonicalText)).toList())
             equipment.add(new EquipmentDemand("field:" + tool.canonicalText(), requirements.get(tool), Math.min(candidates.size(), cells.get(tool)),

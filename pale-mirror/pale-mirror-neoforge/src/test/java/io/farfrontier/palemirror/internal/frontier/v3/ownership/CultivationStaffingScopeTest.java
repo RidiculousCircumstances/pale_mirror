@@ -65,6 +65,9 @@ class CultivationStaffingScopeTest {
         assertEquals(1, work(f, sowing, supply.person(), Optional.of(sowingScope)).staffing().cells());
         cycle = cycle.planted(cell); fields = fields.replace(fields.site(f.job().site()), cycle);
         var growing = new CultivationOwnerState.Changed(sowing.revision(), fields, sowing.grants(), Optional.empty(), 0).apply(sowing);
+        var future = work(f, growing, supply.person(), Optional.empty()).equipmentNeeds().getFirst();
+        assertEquals(1, future.concurrentUnits());
+        assertTrue(future.plannedWear() > ResourceSiteKind.WHEAT_FIELD.crop().harvestTool().wear());
         assertEquals(0, work(f, growing, supply.person(), Optional.of(CultivationProductionRequests.staffingScope(
                 bootstrap(f), growing, f.stock(), Map.of()))).staffing().targetWorkers());
     }
