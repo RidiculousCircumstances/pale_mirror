@@ -32,6 +32,8 @@ final class FrontierV3OwnedMiningWork {
         FrontierWorldState geometry;
         List<Person> people;
         List<OwnedMiningWork.Candidate> faces;
+        final Map<SubjectId, Tool> toolsById = new HashMap<>();
+        List<Tool> faceTools;
         MiningProductionRequests.Selection selection;
         Map<String, Long> missing = Map.of();
         KnownPedestrianRouteKnowledge knowledge;
@@ -42,13 +44,16 @@ final class FrontierV3OwnedMiningWork {
         int traceBlocked = -1, traceSaved = -1;
         boolean traceCold;
         long traceProjectWork, traceTargetCell;
-        Preparation(Input input) { this.input = input; geometry = input.geometry(); latestGeometry = geometry; }
+        Preparation(Input input) {
+            this.input = input; geometry = input.geometry(); latestGeometry = geometry;
+            input.tools().forEach(tool -> toolsById.put(tool.state().owner().subject(), tool));
+        }
         Optional<Result> advance() {
             var result = advanceStep();
             if (ActivityTrace.enabled(traceScope)) {
                 var facts = new TreeMap<String, Object>();
                 facts.put("peopleEligible", people == null ? -1 : people.size()); facts.put("tools", input.tools().size()); facts.put("faces", faces == null ? -1 : faces.size());
-                facts.put("personCursor", person); facts.put("toolCursor", tool); facts.put("faceCursor", face); facts.put("routeReason", routeReason);
+                facts.put("personCursor", person); facts.put("toolCursor", tool); facts.put("quotedTools", faceTools == null ? -1 : faceTools.size()); facts.put("faceCursor", face); facts.put("routeReason", routeReason);
                 facts.put("missing", missing); facts.put("source", traceSource); facts.put("sourceCold", traceCold); facts.put("sourceBlocked", traceBlocked); facts.put("sourceSaved", traceSaved);
                 facts.put("projectWorkTicks", traceProjectWork); facts.put("targetCell", traceTargetCell);
                 ActivityTrace.record(traceScope, result.flatMap(Result::job).map(job -> job.admission().successor()).orElse(null), "mining-work-selection", ActivityTrace.Kind.DECISION,
@@ -78,9 +83,11 @@ final class FrontierV3OwnedMiningWork {
                 faces = ordered.orElseThrow();
             }
             if (person >= people.size() || faces.isEmpty() || input.mines().jobs().size() >= rules.labour().entries().get(ResidentWorkKind.EXTRACTION).targetWorkers()) return Optional.of(new Result(Optional.empty()));
-            if (face >= faces.size()) { PedestrianRoutePlanning.retireCompletedReadPhase(); person++; tool = 0; face = 0; knowledge = null; return Optional.empty(); }
-            if (tool >= input.tools().size()) { PedestrianRoutePlanning.retireCompletedReadPhase(); face++; tool = 0; knowledge = null; return Optional.empty(); }
-            var worker = people.get(person); var selected = faces.get(face); var source = input.tools().get(tool); var item = source.state();
+            if (face >= faces.size()) { PedestrianRoutePlanning.retireCompletedReadPhase(); person++; tool = 0; face = 0; faceTools = null; knowledge = null; return Optional.empty(); }
+            var selected = faces.get(face);
+            if (faceTools == null) faceTools = selection.quotedTools(selected).stream().map(toolsById::get).filter(Objects::nonNull).toList();
+            if (tool >= faceTools.size()) { traceGate = "QUOTED_TOOLS_EXHAUSTED"; nextFace(); return Optional.empty(); }
+            var worker = people.get(person); var source = faceTools.get(tool); var item = source.state();
             if (ActivityTrace.enabled(traceScope)) {
                 traceSource = selected.source().deposit().site().id().value(); var surface = selected.source().surface().orElse(null);
                 traceProjectWork = selected.projectWorkTicks(); traceTargetCell = selected.targetCell();
@@ -89,7 +96,7 @@ final class FrontierV3OwnedMiningWork {
             // Planning selects a known destination, not the effect executor.
             if (!selected.source().surface().map(value -> value.permitsCold(selected.source().deposit())
                     || !value.cold() && value.loading().isEmpty()).orElse(worker.hot())) {
-                traceGate = "SOURCE_UNAVAILABLE"; PedestrianRoutePlanning.retireCompletedReadPhase(); face++; knowledge = null; return Optional.empty();
+                traceGate = "SOURCE_UNAVAILABLE"; nextFace(); return Optional.empty();
             }
             if (!(source.hot() || source.cold()) || item.retired() || item.nativePending() || item.reservation().isPresent()
                     || !(item.item().custody() instanceof InventoryCustody.ContainerSlot slot) || !slot.containerId().equals(source.storage().container().id())
@@ -135,6 +142,7 @@ final class FrontierV3OwnedMiningWork {
             return Optional.of(new Result(Optional.of(new MiningJob(acquire, MiningJob.Phase.ADMITTING, claim, returnEndpoint, returnSlot, Optional.empty(), Optional.of(work),
                     Optional.empty(), Optional.empty(), worker.body().body().location().supportingSurface(), Optional.empty(), 1, input.tick()))));
         }
+        private void nextFace() { PedestrianRoutePlanning.retireCompletedReadPhase(); face++; tool = 0; faceTools = null; knowledge = null; }
         private void rejectTool() { PedestrianRoutePlanning.retireCompletedReadPhase(); tool++; knowledge = null; }
         private void refused(String leg, KnownPedestrianNavigation.RouteUnavailable wait) {
             traceGate = leg + "_" + wait.status() + (wait.awaitable() ? "_WAIT" : "_TERMINAL");

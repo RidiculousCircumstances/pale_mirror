@@ -62,6 +62,8 @@ class MiningProductionContractTest {
         assertNotEquals(chosen.source().deposit().site().id(), newlyCheaper.source().deposit().site().id());
         var pick = tools.stream().filter(tool -> tool.itemKind().endsWith("pickaxe")).findFirst().orElseThrow();
         var shovel = tools.stream().filter(tool -> tool.itemKind().endsWith("shovel")).findFirst().orElseThrow();
+        assertEquals(Set.of(pick.id()), selection.quotedTools(chosen),
+                "route preparation should consider only the exact tools in the selected project, independently of depot size");
         assertEquals(Optional.of(request.use()), selection.bind(person, pick, RULES, chosen.source().deposit().site().id(), chosen.cell().id(), chosen.targetCell()));
         assertTrue(selection.bind(person, shovel, RULES, chosen.source().deposit().site().id(), chosen.cell().id(), chosen.targetCell()).isEmpty());
         var slowed = person.withCharacteristics(person.characteristics().withWorkModifiers(ResidentWorkModifiers.initial().with(
@@ -79,6 +81,8 @@ class MiningProductionContractTest {
         assertEquals(0, MiningProductionRequests.progress(request, stock, opened).outputItems(), "access coproduct is not coal production");
         var next = new MiningProductionRequests.Selection(stock, opened).advance(PreparationSliceBudget.inline()).orElseThrow().getFirst();
         assertEquals(2, next.cell().id()); assertEquals(chosen.targetCell(), next.targetCell());
+        assertEquals(Set.of(shovel.id()), new MiningProductionRequests.Selection(stock, opened).quotedTools(next),
+                "clearing the next cut changes the quoted tool without opening a new project");
         assertEquals(Optional.of(request.use()), new MiningProductionRequests.Selection(stock, opened)
                 .bind(person, shovel, RULES, next.source().deposit().site().id(), next.cell().id(), next.targetCell()), "tool change retains the selected ore project");
     }

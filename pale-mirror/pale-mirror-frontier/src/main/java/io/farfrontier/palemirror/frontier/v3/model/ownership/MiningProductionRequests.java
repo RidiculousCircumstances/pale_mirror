@@ -113,6 +113,20 @@ public final class MiningProductionRequests {
             }
             return cursor == selected.size() ? Optional.of(List.copyOf(candidates)) : Optional.empty();
         }
+        /** Only these exact tools can bind this target's selected cut. Worker
+         * readiness, tool custody and physical admission must still be checked. */
+        public Set<SubjectId> quotedTools(OwnedMiningWork.Candidate candidate) {
+            var site = candidate.source().deposit().site().id();
+            var key = new MiningProductionWitness.Key(site, candidate.cell().id());
+            var targetKey = new MiningProductionWitness.Key(site, candidate.targetCell());
+            var tools = new TreeSet<SubjectId>();
+            for (var bound : selected) {
+                if (!bound.target().key().equals(targetKey) || !bound.target().required().contains(key)) continue;
+                var quote = (MiningProductionWitness) bound.request().witness();
+                tools.add(quote.cuts().get(key).tool());
+            }
+            return Collections.unmodifiableSet(tools);
+        }
         public Optional<SourceProductionRequest.Use> bind(ResidentProfile worker, ExactItemStack tool, FrontierRuleset rules,
                 SubjectId site, long cell, long targetCell) {
             return bind(worker, tool, rules, site, cell, targetCell, cut -> cut.tool().equals(tool.id()));
