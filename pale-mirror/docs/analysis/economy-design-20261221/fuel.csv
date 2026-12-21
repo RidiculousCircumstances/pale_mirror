@@ -1,0 +1,9 @@
+case,cap,refine,work,early,total,tools,field,logs,planks
+b12,0,noLogs,384000,8,24,17,0,0,24
+a12,0,noLogs,384000,16,32,22,0,0,16
+frozen,0,noLogs,384000,3,19,32,50,0,19
+geo,0,noLogs,384000,2,18,29,47,0,18
+b12,0,logsFirst,384000,8,24,17,0,16,8
+a12,0,logsFirst,384000,16,32,18,0,0,16
+frozen,0,logsFirst,384000,3,19,32,50,16,3
+geo,0,logsFirst,384000,2,18,29,47,16,2

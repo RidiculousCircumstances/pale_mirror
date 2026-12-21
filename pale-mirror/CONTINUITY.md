@@ -1,5 +1,9 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
+## [Economy design evidence](docs/analysis/economy-design-20261221/README.md) · complete 21 Dec 20:32 Almaty
+
+37b4ac376 review only. B [3168000,3288000) no gaps, five days 3783 grain, 1234 baked/eaten, 23/36 bakeries issued output, no west. №2 two cells, one bread, needs land or imports. Offline B12 identical-input continuation stuck on residual 274 despite valid Tail. Intermediate sizes raise early 8→12 and total 24→44 with 35 harvest. Fixed per-probe caps mixed. №10 after fourth withdrawal ingot held by courier with RESTOCK only. Exact cancellation triggers still require per-transition evidence. Ready to plan bounded search, repair tracing and continuity, fuel alternatives and local supply separately. No server change, all diagnostic processes exited. Evidence /home/rd/proj/pale-mirror-work/economy-design-20261221.
+
 ## [Paired chain review](docs/analysis/chain-review-20261221/README.md) · complete 21 Dec 19:03 Almaty
 
 Joint world + PG production-chain-pair-20261221 tick 3162943 verified. A 4b2b16f14 → B 37b4ac376, [3168000,3192000) no gaps. Grain 938→1006, baked 213→254, eaten 213→250 vs need 660, zero satiety 207→189, fed 45→46 from 54→57 initially. B restored and verified pid 1842892 process ebe7979c-5cde-43af-83c3-8863556bee2c. All observers exited. /home/rd/proj/pale-mirror-work/chain-review-20261221. Recorded B12 same-budget root scheduling probes improve urgent 8→14 or 8→12 and total 24→44 with 35 harvest. Historical №10 four withdrawn preparations then fifth repaired and used. Review only, no gameplay edits. Next decision concerns bounded search and continuity of tool repairs.

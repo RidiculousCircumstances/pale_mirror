@@ -1,0 +1,34 @@
+normal-a12-..log
+CPU ms=1111.986068 firstCompletedPositivePhaseMs=201.524337 work=384000 queries=32 early=16 essential=32 cap=22 {minecraft:bread=32, minecra
+pale_mirror:bread@station:structure-12-workshop-bakery 16 6576 11344 {minecraft:wheat=48} {minecraft:oak_planks=16}
+pale_mirror:bread@station:structure-12-workshop-bakery 16 87833 96000 {minecraft:wheat=48} {minecraft:coal=3}
+normal-a12-early14.log
+CPU ms=1172.059931 firstCompletedPositivePhaseMs=189.803483 work=384000 queries=32 early=16 essential=32 cap=22 {minecraft:bread=32, minecra
+pale_mirror:bread@station:structure-12-workshop-bakery 16 6576 11344 {minecraft:wheat=48} {minecraft:oak_planks=16}
+pale_mirror:bread@station:structure-12-workshop-bakery 16 87833 96000 {minecraft:wheat=48} {minecraft:coal=3}
+flip-a12-..log
+CPU ms=1159.294369 firstCompletedPositivePhaseMs=203.584244 work=384000 queries=32 early=16 essential=32 cap=22 {minecraft:bread=32, minecra
+pale_mirror:bread@station:structure-12-workshop-bakery 16 6576 11344 {minecraft:wheat=48} {minecraft:oak_planks=16}
+pale_mirror:bread@station:structure-12-workshop-bakery 16 87833 96000 {minecraft:wheat=48} {minecraft:coal=3}
+flip-a12-early14.log
+CPU ms=1244.523776 firstCompletedPositivePhaseMs=214.493711 work=384000 queries=32 early=16 essential=32 cap=22 {minecraft:bread=32, minecra
+pale_mirror:bread@station:structure-12-workshop-bakery 16 6576 11344 {minecraft:wheat=48} {minecraft:oak_planks=16}
+pale_mirror:bread@station:structure-12-workshop-bakery 16 87833 96000 {minecraft:wheat=48} {minecraft:coal=3}
+normal-b12-..log
+CPU ms=1269.135177 firstCompletedPositivePhaseMs=233.133066 work=384000 queries=32 early=8 essential=24 cap=17 {minecraft:bread=24}
+pale_mirror:bread@station:structure-12-workshop-bakery 8 5079 7463 {minecraft:wheat=24} {minecraft:oak_planks=8}
+pale_mirror:bread@station:structure-12-workshop-bakery 16 31545 36313 {minecraft:wheat=48} {minecraft:oak_planks=16}
+normal-b12-early14.log
+CPU ms=1231.842535 firstCompletedPositivePhaseMs=228.466203 work=384000 queries=32 early=14 essential=30 cap=17 {minecraft:bread=30}
+pale_mirror:bread@station:structure-12-workshop-bakery 10 8896 11876 {minecraft:wheat=30} {minecraft:oak_planks=10}
+pale_mirror:bread@station:structure-12-workshop-bakery-east 4 8916 10108 {minecraft:wheat=12} {minecraft:oak_planks=4}
+pale_mirror:bread@station:structure-12-workshop-bakery 16 34242 39010 {minecraft:wheat=48} {minecraft:oak_planks=16}
+flip-b12-..log
+CPU ms=1261.526264 firstCompletedPositivePhaseMs=244.975948 work=384000 queries=32 early=8 essential=24 cap=17 {minecraft:bread=24}
+pale_mirror:bread@station:structure-12-workshop-bakery 8 5079 7463 {minecraft:wheat=24} {minecraft:oak_planks=8}
+pale_mirror:bread@station:structure-12-workshop-bakery 16 31545 36313 {minecraft:wheat=48} {minecraft:oak_planks=16}
+flip-b12-early14.log
+CPU ms=1194.318714 firstCompletedPositivePhaseMs=211.593534 work=384000 queries=32 early=14 essential=30 cap=17 {minecraft:bread=30}
+pale_mirror:bread@station:structure-12-workshop-bakery 10 8896 11876 {minecraft:wheat=30} {minecraft:oak_planks=10}
+pale_mirror:bread@station:structure-12-workshop-bakery-west 4 8876 10068 {minecraft:wheat=12} {minecraft:oak_planks=4}
+pale_mirror:bread@station:structure-12-workshop-bakery 16 34242 39010 {minecraft:wheat=48} {minecraft:oak_planks=16}
