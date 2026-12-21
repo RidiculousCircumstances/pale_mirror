@@ -156,6 +156,58 @@ class ProductionPortfolioChoiceTest {
         assertEquals(1, chosen.capabilityService());
         assertEquals(0, chosen.continuityService());
     }
+    @Test void equalCurrentMealsPreferTheReserveThatCanActuallySupplyTheNextHarvest() {
+        var stock = Map.of("bread", 1L, "ore", 1L, "tool", 0L, "better", 0L);
+        var planner = new ProductionChainAllocation(List.of(
+                new SupplyPlanner.Process("make_tool", "tool", 1, Map.of("ore", 1), 0, Map.of(), 0, 1, 1, 1),
+                new SupplyPlanner.Process("make_better", "better", 1, Map.of("ore", 1), 0, Map.of(), 0, 1, 1, 1)),
+                stock, Map.of(), Map.of(), Map.of(), stock).costing(new ProductionChainAllocation.Costing(1, Map.of()));
+        var metric = new ProductionServiceDemand.Metric("reserve", 3, new ProductionPortfolioChoice.ServiceValue(0, Map.of()),
+                Map.of("tool", new ProductionServiceDemand.Contribution(1, 0),
+                        "better", new ProductionServiceDemand.Contribution(3, 0)),
+                false, ProductionServiceDemand.Minimum.CONTINUITY);
+        var service = new ProductionServiceDemand("field", Map.of("tool", 1L, "better", 1L), List.of(metric));
+        var meal = new ProductionChainAllocation.Request("bread", 1, 10, Set.of(), 0);
+        var alternatives = new ArrayList<ProductionPortfolioChoice.Alternative>();
+        for (String tool : List.of("tool", "better")) {
+            var root = new ProductionChainAllocation.Request(tool, 1, 10, Set.of("make_" + tool), 1);
+            alternatives.add(new ProductionPortfolioChoice.Alternative(planner.requiredPortfolio(List.of(meal, root), List.of()),
+                    Map.of(), Map.of("bread", 1L), 0, Map.of("bread", 1L), List.of(service), 1, 0,
+                    Map.of("bread", new ProductionRequirement(1, 1)), Map.of()));
+        }
+        var result = ProductionPortfolioChoice.choose(alternatives.get(0), alternatives.get(1),
+                Map.of("bread", 1L, "tool", 1L, "better", 1L));
+        assertTrue(result.commonWitness());
+        assertEquals(1, result.selected());
+        var nextHarvests = new ArrayList<Long>();
+        for (int index = 0; index < alternatives.size(); index++) {
+            var evaluated = result.alternatives().get(index);
+            assertEquals(1, evaluated.earlyService());
+            assertEquals(1, evaluated.essentialService());
+            assertEquals(1, evaluated.capabilityService());
+            assertEquals(1, evaluated.materials().get("ore").productionUse());
+            String product = index == 0 ? "tool" : "better";
+            assertEquals(1, evaluated.materials().get(product).produced());
+            assertEquals(1, evaluated.allocation().serviceAssignments().get("field").get(product));
+            var release = evaluated.allocation().next().releases().stream()
+                    .filter(value -> value.process().equals("make_" + product)).findFirst().orElseThrow();
+            assertTrue(release.releasedAt() <= 10);
+            // Both programmes have the same consumed meal and no field work yet.
+            // Continue with only the delivered tool's remaining wear.
+            long wear = index == 0 ? 1 : 3;
+            var capacity = new FiniteProductionCapacity(Map.of(product, wear), List.of(
+                    new FiniteProductionCapacity.Limit(1, 1), new FiniteProductionCapacity.Limit(2, 2),
+                    new FiniteProductionCapacity.Limit(3, 3))).timed(new EquipmentTimeline.Use(
+                    List.of(new EquipmentTimeline.Item(product, "field", 1000, 0)), false, OptionalLong.empty()));
+            var field = new SupplyPlanner.Process("field", "grain", 1, Map.of(), 0, Map.of(), 0, 1, 1, 3,
+                    1, Map.of("farmer", 3L), 1, List.of(), Optional.of(capacity));
+            var next = new ProductionChainAllocation(List.of(field), Map.of("grain", 0L), Map.of(),
+                    Map.of("farmer", 3L), Map.of(), Map.of("grain", 1L));
+            nextHarvests.add(next.allocate("grain", 3, 3, Set.of("field")).quantity());
+        }
+        assertEquals(List.of(1L, 3L), nextHarvests);
+    }
+
     @Test void minimumAvailabilityAndIndependentWorkBudgetDoNotDisappearInsideCapitalValue() {
         var unit = new ProductionServiceDemand.Metric("units", 1, new ProductionPortfolioChoice.ServiceValue(1, Map.of()),
                 Map.of("tool", new ProductionServiceDemand.Contribution(1, 0)), false, ProductionServiceDemand.Minimum.AVAILABILITY);
