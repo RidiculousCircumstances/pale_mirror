@@ -49,7 +49,7 @@ final class BatchProductionSchedule {
     Map<String, List<Absence>> occupied = new TreeMap<>();
     FiniteProductionCapacity.Budget finite;
     boolean protect;
-    private record Recovery(int index, long prefix, EquipmentTimeline.Recovery quote, long availableAt, Event provider) {}
+    private record Recovery(int index, long prefix, EquipmentTimeline.Recovery quote, long availableAt, Event provider, Optional<RenewableWorkForecast.Forecast> dated) {}
     private Set<String> conditional = Set.of();
     private Map<String, Recovery> recovered = Map.of();
     EquipmentTimeline equipment = new EquipmentTimeline();
@@ -645,7 +645,18 @@ final class BatchProductionSchedule {
                 long date = Math.addExact(trial.date(draws), option.delivery());
                 var event = trial.supply.get(draws.getFirst().source()).event().orElseThrow();
                 var provider = trial.events.stream().filter(e -> e.id().equals(event)).findFirst().orElseThrow();
-                var recovery = new Recovery(index, prefix, option, date, provider);
+                Optional<RenewableWorkForecast.Forecast> dated = Optional.empty();
+                if (use.partition().isPresent()) {
+                    var split = use.partition().get();
+                    if (basis.labourCalendar().isEmpty() || date >= split.horizon()) continue;
+                    var calendar = basis.labourCalendar().get();
+                    budget.copyWork(split.sources().size());
+                    long available = Math.max(date, trial.workerAt.getOrDefault(p.labourCapacity().keySet().iterator().next(), 0L));
+                    var quote = RenewableWorkForecast.delayed(split, calendar, available, budget);
+                    budget.copyWork(quote.wear().size());
+                    dated = Optional.of(quote);
+                }
+                var recovery = new Recovery(index, prefix, option, date, provider, dated);
                 if (!trial.schedule(p, prefix, batches - physical, deadline, ancestors, recovery,
                         Map.of(option.product(), draws))) continue;
                 var next = new HashMap<>(trial.recovered);
@@ -696,6 +707,12 @@ final class BatchProductionSchedule {
         // behind delivery. Do not make an immature crop immediately available.
         if (recovery != null)
             duration = Math.max(duration, p.completionTicks(total) - (prior == 0 ? 0 : p.completionTicks(prior)));
+        if (recovery != null && recovery.dated().isPresent()) {
+            var actual = recovery.dated().get();
+            var release = actual.releases().stream().filter(value -> value.recipes() >= total).findFirst();
+            if (release.isEmpty() || FiniteProductionCapacity.required(actual.wear(), total) > recovery.quote().wear()) return false;
+            duration = Math.max(0, release.get().afterTicks() - Math.max(recovery.availableAt(), machineAt.getOrDefault(p.id(), 0L)));
+        }
         long latest = deadline == Long.MAX_VALUE ? Long.MAX_VALUE : deadline - duration;
         if (latest < 0) return false;
         long start = recovery == null ? 0 : Math.max(recovery.availableAt(), machineAt.getOrDefault(p.id(), 0L));
@@ -866,6 +883,10 @@ final class BatchProductionSchedule {
                 p.labourLimits().isEmpty()
                         ? p.labourTicks(batches)
                         : p.labourTicks(total) - p.labourTicks(prior);
+        if (recovery != null && recovery.dated().isPresent()) {
+            var labour = recovery.dated().get().labour();
+            eventWork = FiniteProductionCapacity.required(labour, total) - FiniteProductionCapacity.required(labour, prior);
+        }
         long coveredWork = Math.max(0, p.labourTicks(base + reserve) - p.labourTicks(prior));
         long charge = Math.max(0, eventWork - coveredWork);
         var staffEnd = staff(p, charge, start, deadline);

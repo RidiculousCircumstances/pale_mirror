@@ -62,4 +62,20 @@ class RenewableWorkForecastTest {
                 new SupplyPlanner.OutputRelease(240, 3), new SupplyPlanner.OutputRelease(255, 4)), forecast);
         assertTrue(RenewableWorkForecast.assess(List.of(BARE), 1, 1000, 500, 500).isEmpty());
     }
+
+    @Test void aSecondWorkerOnlyChangesHarvestAfterRelease() {
+        var calendar = io.farfrontier.palemirror.frontier.v3.model.SettlementDailySchedule.initial();
+        var cells = java.util.Collections.nCopies(6, new RenewableWorkForecast.Source(1, 0, 100, 0, 1000, 10, true, false, 0, 1));
+        var memo = new RenewableWorkForecast.Memo(8);
+        for (long horizon : List.of(300L, 550L, 800L)) {
+            var single = memo.forecast(cells, 1, calendar, 0, horizon);
+            var both = memo.forecast(cells, List.of(0L, 0L), calendar, 0, horizon);
+            var delayed = memo.forecast(cells, List.of(0L, 300L), calendar, 0, horizon);
+            assertEquals(Math.min(6, horizon / 100), single.releases().getLast().recipes());
+            assertEquals(6, both.releases().getLast().recipes());
+            assertEquals(6, both.wear().getLast().units());
+            assertEquals(horizon == 300 ? 3 : 6, delayed.releases().getLast().recipes());
+            assertEquals(6, both.firstRecipe().size());
+        }
+    }
 }

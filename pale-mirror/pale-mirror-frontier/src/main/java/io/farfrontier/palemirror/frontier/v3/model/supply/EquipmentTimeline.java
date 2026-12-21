@@ -20,9 +20,32 @@ public final class EquipmentTimeline {
                 throw new IllegalArgumentException("invalid equipment recovery");
         }
     }
+    /** Earliest original harvest touching a partition. A zero overlap means all cells were idle. */
+    public record Partition(String original, int firstOverlap, List<RenewableWorkForecast.Source> sources, long horizon) {
+        public Partition {
+            sources = List.copyOf(sources);
+            if (original.isBlank() || firstOverlap < 0 || sources.isEmpty() || sources.size() > 4096 || horizon <= 0)
+                throw new IllegalArgumentException("invalid renewable partition");
+        }
+    }
     /** An extra worker with its own disjoint work. Each speed quotes a different
      * calendar for the same position. All rates spend the same first-use limit. */
-    public record Expansion(String position, int speedPermille, SupplyPlanner.Process process) {
+    public record Expansion(String position, int speedPermille, SupplyPlanner.Process process, Optional<Partition> partition) {
+        public Expansion(String position, int speedPermille, SupplyPlanner.Process process) {
+            this(position, speedPermille, process, Optional.empty());
+        }
+        SupplyPlanner.Process fence(SupplyPlanner.Process original) {
+            int overlap = partition.orElseThrow().firstOverlap();
+            var curve = new ArrayList<FiniteProductionCapacity.Limit>();
+            if (overlap > 1) curve.add(new FiniteProductionCapacity.Limit(overlap - 1, 0));
+            curve.add(new FiniteProductionCapacity.Limit(original.maximumBatches(), 1));
+            var fence = new FiniteProductionCapacity(Map.of(position + "/exclusive", 1L), curve);
+            return new SupplyPlanner.Process(original.id(), original.product(), original.outputPerBatch(), original.inputs(),
+                    original.burnTicksPerBatch(), original.fuels(), original.availableFuelTicks(), original.firstOutputDelayTicks(),
+                    original.operationTicks(), original.maximumBatches(), original.labourTicksPerOperation(), original.labourCapacity(),
+                    original.recipesPerOperation(), original.releases(), Optional.of(original.finite().orElseThrow().and(fence)),
+                    original.labourLimits());
+        }
         public Expansion {
             if (position.isBlank() || speedPermille < 1 || process.labourCapacity().size() != 1
                     || process.releases().isEmpty() || process.finite().isEmpty()
@@ -36,7 +59,7 @@ public final class EquipmentTimeline {
             var exclusive = new FiniteProductionCapacity(Map.of(position + "/exclusive", 1L),
                     List.of(new FiniteProductionCapacity.Limit(p.maximumBatches(), 1)));
             var finite = p.finite().orElseThrow().and(exclusive)
-                    .timed(new Use(List.of(), false, OptionalLong.empty(), options));
+                    .timed(new Use(List.of(), false, OptionalLong.empty(), options, partition));
             return new SupplyPlanner.Process(p.id(), p.product(), p.outputPerBatch(), p.inputs(),
                     p.burnTicksPerBatch(), p.fuels(), p.availableFuelTicks(), p.firstOutputDelayTicks(),
                     p.operationTicks(), p.maximumBatches(), p.labourTicksPerOperation(), p.labourCapacity(),
@@ -44,7 +67,10 @@ public final class EquipmentTimeline {
         }
     }
 
-    public record Use(List<Item> items, boolean service, OptionalLong returnTravel, List<Recovery> options) {
+    public record Use(List<Item> items, boolean service, OptionalLong returnTravel, List<Recovery> options, Optional<Partition> partition) {
+        public Use(List<Item> items, boolean service, OptionalLong returnTravel, List<Recovery> options) {
+            this(items, service, returnTravel, options, Optional.empty());
+        }
         public Use(List<Item> items, boolean service, OptionalLong returnTravel) {
             this(items, service, returnTravel, List.of());
         }
@@ -52,6 +78,7 @@ public final class EquipmentTimeline {
         public boolean requiresDelivery() { return items.isEmpty(); }
         public Use {
             items = List.copyOf(items);
+            if (partition == null) partition = Optional.empty();
             options = options == null ? List.of() : List.copyOf(options);
             if (options.size() > 256 || service && !options.isEmpty())
                 throw new IllegalArgumentException("invalid equipment alternatives");

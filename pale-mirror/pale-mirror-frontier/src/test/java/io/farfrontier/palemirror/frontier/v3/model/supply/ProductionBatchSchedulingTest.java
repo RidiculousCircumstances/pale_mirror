@@ -189,4 +189,30 @@ class ProductionBatchSchedulingTest {
             assertEquals(10, next.footprint().orElseThrow().workerTicks().get("baker"));
         }
     }
+
+    @Test void boardHeatIsDatedAfterSawingAndTheLoadedTrip() {
+        var saw = process("saw", "board", 4, Map.of("log", 1), 0, Map.of(), 100, 1, 1);
+        var atSaw = new LocalHaul.Point(0, 0, 0);
+        var atOven = new LocalHaul.Point(98, 0, 0);
+        var haul = new LocalHaul(atSaw, Map.of("saw", atSaw, "oven", atOven), Map.of(),
+                Map.of("porter", new LocalHaul.Courier(atSaw, 0, 1, 100)), Map.of("board", 4));
+        var stock = Map.of("grain", 0L, "log", 0L, "board", 0L, "bread", 0L);
+        var ports = Map.of("oven", new ProductionChainAllocation.ProcessStock("oven", Map.of("grain", 12L), Map.of(), 0, 2000),
+                "saw", new ProductionChainAllocation.ProcessStock("saw", Map.of("log", 1L), Map.of(), 0, 2000));
+        var oven = process("oven", "bread", 1, Map.of("grain", 3), 298, Map.of("board", 300L), 298, 4, 1);
+        var draft = plan(List.of(saw, oven), stock, ports);
+        assertEquals(0, draft.allocate("bread", 1, 298, Set.of("oven")).quantity());
+        assertEquals(4, draft.allocate("bread", 4, 1292, Set.of("oven")).quantity());
+        var delivery = draft.withHaul(Optional.of(haul));
+        assertEquals(0, delivery.allocate("bread", 1, 497, Set.of("oven")).quantity());
+        var result = delivery.allocate("bread", 4, 1400, Set.of("oven"));
+        assertEquals(4, result.quantity());
+        assertEquals(1392, result.next().releases().getLast().releasedAt());
+        assertEquals(100, result.next().footprint().orElseThrow().workerTicks().get("porter"));
+        var direct = process("oven", "bread", 1, Map.of("grain", 3), 298, Map.of("board", 300L, "log", 300L), 298, 4, 1);
+        var alternative = plan(List.of(saw, direct), Map.of("grain", 12L, "log", 1L, "board", 0L, "bread", 0L),
+                Map.of("oven", new ProductionChainAllocation.ProcessStock("oven", Map.of(), Map.of(), 0, 2000)));
+        assertEquals(1, alternative.allocate("bread", 4, 298, Set.of("oven")).quantity());
+        assertEquals(4, alternative.allocate("bread", 4, 1400, Set.of("oven")).quantity());
+    }
 }

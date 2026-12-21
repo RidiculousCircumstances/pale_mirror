@@ -137,4 +137,29 @@ class EquipmentRecoveryOutputTest {
         // One of ten physically available units can seed the forge, leaving 17.
         assertEquals(5, plan(0, 1000, 50, 180, true).quantity());
     }
+
+    @Test void aHoeCanAccelerateTheSameSixCellsButCannotCreateASeventh() {
+        var cells = Collections.nCopies(6, new RenewableWorkForecast.Source(1, 0, 100, 0, 1000, 10, true, false, 0, 1));
+        var schedule = io.farfrontier.palemirror.frontier.v3.model.SettlementDailySchedule.initial();
+        var base = new RenewableWorkForecast.Memo(1).forecast(cells, 1, schedule, 0, 800);
+        var field = new SupplyPlanner.Process("field", "grain", 1, Map.of(), 0, Map.of(), 0, 100, 100, 6, 100,
+                Map.of("farmer", 800L), 1, base.releases(), Optional.of(new FiniteProductionCapacity(Map.of("old", 6L), base.wear())), base.labour());
+        var part = cells.subList(3, 6);
+        var quote = new RenewableWorkForecast.Memo(1).forecast(part, 1, schedule, 0, 800);
+        var extra = new SupplyPlanner.Process("extra", "grain", 1, Map.of(), 0, Map.of(), 0, 100, 100, 3, 100,
+                Map.of("other", 800L), 1, quote.releases(), Optional.of(new FiniteProductionCapacity(Map.of("extra", 0L), quote.wear())), quote.labour());
+        var forge = new SupplyPlanner.Process("forge", "hoe", 1, Map.of("iron", 1), 0, Map.of(), 0, 10, 10, 1);
+        var bakery = new SupplyPlanner.Process("oven", "bread", 1, Map.of("grain", 1), 0, Map.of(), 0, 1, 1, 7);
+        var stock = Map.of("grain", 0L, "bread", 0L, "hoe", 0L, "iron", 1L);
+        var split = new EquipmentTimeline.Partition("field", 4, part, 800);
+        var plan = new ProductionChainAllocation(List.of(field, bakery, forge), stock, Map.of(),
+                Map.of("farmer", 800L, "other", 800L), Map.of(), stock)
+                .withLabourCalendar(Optional.of(LabourCalendar.at(schedule, 0)))
+                .withExpansion(List.of(new EquipmentTimeline.Expansion("extra", 1000, extra, Optional.of(split))),
+                        Map.of("extra", List.of(new EquipmentTimeline.Recovery("hoe", 3, 1000, 20))));
+        var early = plan.allocate("bread", 6, 350, Set.of("oven"));
+        assertEquals(6, early.quantity());
+        assertTrue(early.next().releases().stream().anyMatch(r -> r.process().equals("forge")));
+        assertEquals(6, plan.allocate("bread", 7, 800, Set.of("oven")).quantity());
+    }
 }

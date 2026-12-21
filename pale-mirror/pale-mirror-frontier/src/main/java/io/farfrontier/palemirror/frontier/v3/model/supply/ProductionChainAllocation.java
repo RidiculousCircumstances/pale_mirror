@@ -195,6 +195,7 @@ public final class ProductionChainAllocation {
         if (candidates.isEmpty()) return this;
         if (!goals.isEmpty()) throw new IllegalStateException("expansion must precede allocation");
         var processes = new ArrayList<>(basis.processes());
+        var fenced = new HashSet<String>();
         for (var candidate : candidates) {
             if (processes.size() >= 256) break;
             var process = candidate.process();
@@ -203,7 +204,16 @@ public final class ProductionChainAllocation {
             var options = offers.getOrDefault(process.id(), List.of()).stream()
                     .filter(option -> option.speedPermille() == candidate.speedPermille()
                             && basis.stock().containsKey(option.product())).distinct().limit(256).toList();
-            if (!options.isEmpty()) processes.add(candidate.bind(options));
+            if (options.isEmpty()) continue;
+            if (candidate.partition().filter(part -> part.firstOverlap() > 0).isPresent() && !fenced.contains(candidate.position())) {
+                var partition = candidate.partition().orElseThrow();
+                int base = -1;
+                for (int i = 0; i < processes.size(); i++) if (processes.get(i).id().equals(partition.original())) base = i;
+                if (base < 0 || processes.get(base).maximumBatches() < partition.firstOverlap()) continue;
+                processes.set(base, candidate.fence(processes.get(base)));
+                fenced.add(candidate.position());
+            }
+            processes.add(candidate.bind(options));
         }
         if (processes.size() == basis.processes().size()) return this;
         return new ProductionChainAllocation(new Basis(processes, basis.stock(), basis.used(), basis.labour(),
