@@ -436,6 +436,9 @@ class ProductionStationOwnerTest {
         var waiting = active.waitingForOrder(10); var home = productionHome(waiting);
         var continued = productionStep(f, home, next, f.stock(), f.attendance().body(), false, 12).orElseThrow().person().production().orElseThrow();
         assertEquals(active.admission(), continued.admission()); assertTrue(continued.awaitingSupply().isPresent());
+        var night = productionStep(f, home, next, f.stock(), f.attendance().body(), false, 17043).orElseThrow().person().production().orElseThrow();
+        assertEquals(active.admission(), night.admission());
+        assertTrue(night.awaitingSupply().isPresent());
         var fedBoundary = productionStep(f, home, next, f.stock(), f.attendance().body(), true, 13).orElseThrow().person().production().orElseThrow();
         assertEquals(SettlementActivityState.Stage.CLEARING, fedBoundary.stage(), "an executable meal must be reachable between batches");
         var unstocked = ResourceStockState.fresh(f.stock().owner(), FungibleResourceLedger.empty(), f.stock().controllers(), f.stock().sources());

@@ -69,6 +69,7 @@ final class BatchProductionSchedule {
         this.variant = variant;
         this.reservations = reservations;
         used.putAll(b.used());
+        b.haul().ifPresent(haul -> workerAt.putAll(haul.busyUntil()));
         finite = new FiniteProductionCapacity.Budget(b.processes());
         b.stock().entrySet().stream()
                 .sorted(Map.Entry.comparingByKey())
@@ -266,27 +267,13 @@ final class BatchProductionSchedule {
             var absent = LabourCalendar.union(basis.absences().getOrDefault(worker, List.of()));
             long duration = walk + loaded + 2;
             if (duration > cap) continue;
-            long searchFrom = start;
-            while (start <= latest - duration && (best == null || start + duration < best.arrival())) {
+            for (var absence : absent) {
                 budget.step();
-                long end = start + duration;
-                long resume = start;
-                for (var absence : absent) {
-                    if (absence.from() >= end) break;
-                    if (absence.until() > start) { resume = absence.until(); break; }
-                }
-                if (resume > start) { start = searchFrom = resume; continue; }
-                if (basis.labourCalendar().isPresent()) {
-                    var calendar = basis.labourCalendar().get();
-                    var schedule = calendar.schedule();
-                    if (start - searchFrom >= schedule.dayTicks()) break;
-                    long tick = start + calendar.phase();
-                    long boundary = schedule.nextWindowBoundaryAfter(tick) - calendar.phase();
-                    if (schedule.windowAt(tick) == io.farfrontier.palemirror.frontier.v3.model.SettlementDailySchedule.Window.FREE
-                            || end > boundary) { start = boundary; continue; }
-                }
-                best = new Trip(index, scope, worker, Math.min(quantity, capacity), start, start + walk, end);
-                break;
+                if (absence.from() >= start + duration) break;
+                start = Math.max(start, absence.until());
+            }
+            if (start <= latest - duration && (best == null || start + duration < best.arrival())) {
+                best = new Trip(index, scope, worker, Math.min(quantity, capacity), start, start + walk, start + duration);
             }
         }
         return best;
@@ -321,7 +308,14 @@ final class BatchProductionSchedule {
         for (var e : process.labourCapacity().entrySet()) {
             String id = e.getKey();
             if (spent.getOrDefault(id, 0L) < e.getValue() && workerUsed.getOrDefault(id, 0L) < basis.labour().getOrDefault(id, 0L))
-                earliest = Math.min(earliest, workerAt.getOrDefault(id, 0L));
+            {
+                long ready = Math.max(start, workerAt.getOrDefault(id, 0L));
+                for (var absence : LabourCalendar.union(basis.absences().getOrDefault(id, List.of()))) {
+                    if (absence.from() > ready) break;
+                    ready = Math.max(ready, absence.until());
+                }
+                earliest = Math.min(earliest, ready);
+            }
         }
         return earliest == Long.MAX_VALUE ? start : Math.max(start, earliest);
     }
@@ -1032,6 +1026,8 @@ final class BatchProductionSchedule {
 
     OptionalLong staff(SupplyPlanner.Process p, long wanted, long start, long deadline) {
         if (wanted == 0 || p.labourCapacity().isEmpty()) return OptionalLong.of(start);
+        var calendar = basis.haul().isPresent() && basis.local().containsKey(p.id())
+                ? Optional.<LabourCalendar>empty() : basis.labourCalendar();
         long end = start;
         var people = new ArrayList<>(p.labourCapacity().keySet());
         people.sort(
@@ -1045,6 +1041,8 @@ final class BatchProductionSchedule {
                                                 .count())
                         .thenComparing(id -> id));
         if (variant >= 2) Collections.reverse(people);
+        if (calendar.isEmpty() && basis.haul().isPresent()) people.sort(Comparator.comparingLong(id ->
+                Math.max(start, workerAt.getOrDefault(id, 0L))));
         var spent = eligibilityUsed.computeIfAbsent(p.id(), k -> new TreeMap<>());
         for (String person : people) {
             budget.step();
@@ -1063,18 +1061,18 @@ final class BatchProductionSchedule {
             long available =
                     Math.max(
                             0,
-                            LabourCalendar.availableUntil(basis.labourCalendar(), absent, until)
+                            LabourCalendar.availableUntil(calendar, absent, until)
                                     - LabourCalendar.availableUntil(
-                                            basis.labourCalendar(), absent, from));
+                                            calendar, absent, from));
             long n = Math.min(wanted, Math.min(cap, available));
             if (n <= 0) continue;
             long low = from, high = until;
             while (low < high) {
                 budget.step();
                 long mid = low + (high - low) / 2;
-                if (LabourCalendar.availableUntil(basis.labourCalendar(), absent, mid)
+                if (LabourCalendar.availableUntil(calendar, absent, mid)
                                 - LabourCalendar.availableUntil(
-                                        basis.labourCalendar(), absent, from)
+                                        calendar, absent, from)
                         >= n) high = mid;
                 else low = mid + 1;
             }

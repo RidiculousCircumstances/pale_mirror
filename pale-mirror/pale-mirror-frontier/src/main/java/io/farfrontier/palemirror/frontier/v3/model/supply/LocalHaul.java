@@ -4,10 +4,16 @@ import java.util.*;
 
 /** Detached geometry and handling limits. Quantities here only partition the authoritative stock. */
 public record LocalHaul(Point depot, Map<String, Point> stations, Map<String, List<Lot>> stores,
-        Map<String, Courier> couriers, Map<String, Integer> loads) {
+        Map<String, Courier> couriers, Map<String, Integer> loads, Map<String, Long> busyUntil) {
+    public LocalHaul(Point depot, Map<String, Point> stations, Map<String, List<Lot>> stores,
+            Map<String, Courier> couriers, Map<String, Integer> loads) {
+        this(depot, stations, stores, couriers, loads, Map.of());
+    }
     public LocalHaul {
         Objects.requireNonNull(depot);
         stations = Map.copyOf(stations);
+        busyUntil = Map.copyOf(busyUntil);
+        if (busyUntil.values().stream().anyMatch(n -> n < 0)) throw new IllegalArgumentException("negative release");
         var lots = new TreeMap<String, List<Lot>>();
         stores.forEach((item, sources) -> lots.put(item, List.copyOf(sources)));
         stores = Map.copyOf(lots);

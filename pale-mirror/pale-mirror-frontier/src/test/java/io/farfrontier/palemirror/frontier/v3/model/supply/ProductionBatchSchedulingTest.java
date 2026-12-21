@@ -165,4 +165,28 @@ class ProductionBatchSchedulingTest {
             if (boards > 0) assertEquals(28, result.next().footprint().orElseThrow().workerTicks().get("worker"));
         }
     }
+
+    @Test void stationWindowsRespectMealsAbsencesAndOneSharedWorker() {
+        var worker = Map.of("baker", 20L);
+        var place = new LocalHaul.Point(0, 0, 0);
+        var haul = new LocalHaul(place, Map.of("oven", place), Map.of(), Map.of(), Map.of(), Map.of("baker", 4L));
+        var p = new SupplyPlanner.Process("p", "x", 1, Map.of(), 0, Map.of(), 0, 10, 10, 1, 10, worker);
+        var schedule = new io.farfrontier.palemirror.frontier.v3.model.SettlementDailySchedule(24000, List.of(
+                new io.farfrontier.palemirror.frontier.v3.model.SettlementDailySchedule.Segment(0, 12000,
+                        io.farfrontier.palemirror.frontier.v3.model.SettlementDailySchedule.Window.WORK),
+                new io.farfrontier.palemirror.frontier.v3.model.SettlementDailySchedule.Segment(12000, 24000,
+                        io.farfrontier.palemirror.frontier.v3.model.SettlementDailySchedule.Window.FREE)));
+        assertEquals(12000, LabourCalendar.flexibleBudget(schedule, 24000));
+        for (long phase : List.of(11999L, 12000L, 17043L, 23999L)) {
+            var draft = new ProductionChainAllocation(List.of(p), Map.of("x", 0L), Map.of(), worker, Map.of(), Map.of("x", 1L),
+                    Map.of("p", new ProductionChainAllocation.ProcessStock("oven", Map.of(), Map.of(), 0, 20)))
+                    .withLabourCalendar(Optional.of(LabourCalendar.at(schedule, phase))).withHaul(Optional.of(haul))
+                    .excludingLabour(Map.of("baker", List.of(new ProductionChainAllocation.Absence(0, 5),
+                            new ProductionChainAllocation.Absence(3, 7))));
+            assertEquals(0, draft.allocate("x", 1, 16, Set.of("p")).quantity());
+            var next = draft.allocate("x", 1, 17, Set.of("p")).next();
+            assertEquals(7, next.materialWitness().orElseThrow().events().getFirst().startsAt());
+            assertEquals(10, next.footprint().orElseThrow().workerTicks().get("baker"));
+        }
+    }
 }

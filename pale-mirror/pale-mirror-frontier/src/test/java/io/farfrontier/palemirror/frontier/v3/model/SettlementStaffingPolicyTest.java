@@ -270,4 +270,15 @@ class SettlementStaffingPolicyTest {
     private static FrontierWorldState initial() {
         return FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:staffing-policy"), 71));
     }
+
+    @Test void anOccupiedResidentCannotCoverASecondVacancy() {
+        var resident = authorities().stream().map(value -> value.profile().orElseThrow())
+                .filter(value -> value.capability(HumanCapability.INDUSTRY) > 0).findFirst().orElseThrow();
+        var demand = List.of(new SettlementStaffingPort.Demand(ResidentWorkKind.PRODUCTION, HumanCapability.INDUSTRY, 1, 1, 1, Set.of()));
+        for (boolean idle : List.of(false, true)) {
+            var people = List.of(new SettlementStaffingPolicy.Worker(resident, true, true, idle, false));
+            var chosen = SettlementStaffingPolicy.allocate(resident.settlementId(), ResidentWorkPermissions.none(), people, demand);
+            assertEquals(idle, chosen.permits(ResidentWorkKind.PRODUCTION, resident.id()));
+        }
+    }
 }

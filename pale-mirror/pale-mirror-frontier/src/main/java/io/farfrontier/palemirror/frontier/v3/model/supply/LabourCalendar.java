@@ -14,6 +14,11 @@ public record LabourCalendar(SettlementDailySchedule schedule, long phase) {
         if (tick < 0) throw new IllegalArgumentException("negative labour capture tick");
         return new LabourCalendar(schedule, tick % schedule.dayTicks());
     }
+    /** FREE changes priority. Scoped work may move within the existing daily labour envelope. */
+    public static long flexibleBudget(SettlementDailySchedule schedule, long horizon) {
+        return Math.addExact(Math.multiplyExact(horizon / schedule.dayTicks(), schedule.workTicksPerDay()),
+                Math.min(horizon % schedule.dayTicks(), schedule.workTicksPerDay()));
+    }
     public long workUntil(long afterTicks) { return schedule.workTicksBetween(phase, afterTicks); }
     public static List<ProductionChainAllocation.Absence> union(List<ProductionChainAllocation.Absence> dates) {
         var result = new ArrayList<ProductionChainAllocation.Absence>();

@@ -1107,7 +1107,11 @@ public final class OwnedProductionDemand {
         if (!automatic) {
             Long workBudget = null;
             for (var worker : input.workers()) if (worker.capability(HumanCapability.INDUSTRY) > 0) {
-                if (workBudget == null) workBudget = input.window().workTicks(SettlementDailySchedule.from(input.rules().residentLife()));
+                if (workBudget == null) {
+                    var schedule = SettlementDailySchedule.from(input.rules().residentLife());
+                    workBudget = timed.haul().isPresent() ? LabourCalendar.flexibleBudget(schedule, input.window().ticks())
+                            : input.window().workTicks(schedule);
+                }
                 labour.put(worker.id().value(), workBudget);
             }
         }
@@ -2072,7 +2076,7 @@ public final class OwnedProductionDemand {
         return Optional.of(LabourCalendar.at(SettlementDailySchedule.from(input.rules().residentLife()), input.tick()));
     }
     private Map<String, Long> labour(List<SupplyPlanner.Process> processes) {
-        var result = new TreeMap<String, Long>(); processes.forEach(process -> process.labourCapacity().forEach(result::putIfAbsent));
+        var result = new TreeMap<String, Long>(); processes.forEach(process -> process.labourCapacity().forEach((id, ticks) -> result.merge(id, ticks, Math::max)));
         if (!physicalProjection) input.expansions().forEach(extra -> extra.process().labourCapacity().forEach(result::putIfAbsent));
         timed.haul().ifPresent(haul -> haul.couriers().forEach((id, person) -> result.putIfAbsent(id, person.budget())));
         return input.commitments().remainingLabour(result);

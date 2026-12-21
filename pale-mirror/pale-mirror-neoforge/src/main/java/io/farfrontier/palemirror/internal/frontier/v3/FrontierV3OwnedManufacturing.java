@@ -1510,8 +1510,17 @@ final class FrontierV3OwnedManufacturing {
             rules().goodsTrade().supplyPlanning().commodities().keySet().forEach(item -> loads.put(item, 64));
             lots.keySet().forEach(item -> loads.put(item, 64));
             var couriers = new TreeMap<String, LocalHaul.Courier>();
-            long work = window.workTicks(SettlementDailySchedule.from(rules().residentLife()));
+            var busyUntil = new TreeMap<String, Long>();
+            long work = io.farfrontier.palemirror.frontier.v3.model.supply.LabourCalendar.flexibleBudget(
+                    SettlementDailySchedule.from(rules().residentLife()), window.ticks());
             for (var worker : living) {
+                var member = activities.people().get(worker.id());
+                if (member != null) member.meal().ifPresent(meal -> {
+                    long duration = rules().residentLife().routines().eatingTicks();
+                    long remaining = meal.activity().phase() == ResidentMeal.Phase.CONSUME
+                            ? Math.max(1, meal.phaseAt() + duration - tick) : duration;
+                    busyUntil.put(worker.id().value(), remaining);
+                });
                 var body = sourceBodies.get(worker.id());
                 if (body == null || worker.capability(HumanCapability.LOGISTICS) <= 0) continue;
                 var position = body.body().location().supportingSurface();
@@ -1528,9 +1537,10 @@ final class FrontierV3OwnedManufacturing {
                         position = job.pendingPickup() ? job.cargo().destination() : job.target();
                     }
                 }
+                if (delay > 0) busyUntil.merge(worker.id().value(), delay, Math::max);
                 couriers.put(worker.id().value(), new LocalHaul.Courier(point(position), delay, speed, Math.max(0, work - delay)));
             }
-            return Optional.of(new LocalHaul(point(depot), endpoints, lots, couriers, loads));
+            return Optional.of(new LocalHaul(point(depot), endpoints, lots, couriers, loads, busyUntil));
         }
 
         private Supplies supplies() {
