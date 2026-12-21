@@ -13,6 +13,15 @@ import static org.junit.jupiter.api.Assertions.*;
 /** A viable crop may mature after the demand stability period. That period
  * cannot prevent all development while the declared economic horizon covers it. */
 class OwnedFieldLandPlanningTest {
+    @Test void aFullPantryDoesNotCancelProspectingWhenLandCannotRenewConsumption() {
+        var rate = Rate.of(1, 3000);
+        var shortage = new CultivationLandPlanning.Observation(ResourceSiteKind.WHEAT_FIELD, 0, 1, 1, 1,
+                1, 0, 1, 600, 24000, 1,
+                io.farfrontier.palemirror.frontier.v3.model.agriculture.CultivationAreaPlanner.Reason.SUITABLE_LAND_LIMIT,
+                "SEARCH_LIMIT_REACHED", rate, rate, Rate.of(1, 21000), FieldDevelopmentLand.SearchObservation.absent());
+        assertTrue(shortage.needsProspecting());
+    }
+
     private static CultivationWorkload.Staffing staffing(FrontierBootstrap bootstrap, SettlementDailySchedule schedule,
             ResourceSiteState fields, SubjectId home, List<ResidentProfile> workers, Map<ResourceSiteKind, Long> missing,
             List<BlockPosition> stores) {

@@ -13,7 +13,13 @@ public final class CultivationLandPlanning {
     public record Observation(ResourceSiteKind crop, long missingOutput, int workers, int stores, int newCellLimit,
             int originStarts, int surveyedCells, int candidateCells, long minimumHarvestTicks, long horizonTicks,
             int sowCells, CultivationAreaPlanner.Reason selection, String outcome, Rate consumption, Rate requiredRenewal, Rate selectedRenewal,
-            FieldDevelopmentLand.SearchObservation search) { }
+            FieldDevelopmentLand.SearchObservation search) {
+        public boolean needsProspecting() {
+            return newCellLimit > 0 && (missingOutput > 0 || selectedRenewal.compareTo(requiredRenewal) < 0)
+                    && Set.of("NO_REGISTERED_PARCEL_IN_RANGE", "NO_REACHABLE_CELLS_FOUND", "NO_SUITABLE_CONFIRMED_CELLS",
+                            "UNCONFIRMED_APPROACHES", "SEARCH_LIMIT_REACHED").contains(outcome);
+        }
+    }
     public record Result(ResourceSiteState fields, Optional<LandUseOwnerState.Admit> request, Observation observation) { }
     private final FieldDevelopmentLand.Input input;
     private final CultivationOwnerState owner;

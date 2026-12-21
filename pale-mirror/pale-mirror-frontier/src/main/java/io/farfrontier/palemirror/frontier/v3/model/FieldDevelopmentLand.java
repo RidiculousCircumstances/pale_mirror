@@ -88,7 +88,7 @@ public final class FieldDevelopmentLand {
             Object geometryVersion,
             Optional<PedestrianGeometryRevision> regional,
             Set<Region> regions,
-            KnownBlockReadWitness<NavigationBlockState> blocks, List<FieldDevelopmentCell> cells, SearchObservation observation) { }
+            KnownBlockReadWitness<NavigationBlockState> blocks, List<FieldDevelopmentCell> cells, SearchObservation observation, boolean redirected) { }
     private static final int MAX_ENTRIES = SimulationCapacity.MAX_SETTLEMENTS * 2, MAX_QUERY_READS = 16_384, MAX_RETAINED_READS = 131_072;
     private static final Map<Query, Facts> LAND = new LinkedHashMap<>(16, .75f, true);
     private static int retainedReads;
@@ -249,9 +249,16 @@ public final class FieldDevelopmentLand {
             boolean sameGeometry = retained != null && (currentRegional.isPresent() && retained.regional().isPresent()
                     ? currentRegional.orElseThrow().matches(retained.regional().orElseThrow(), retained.regions())
                     : Objects.equals(geometry.version(), retained.geometryVersion()));
-            if (retained != null && retained.bootstrap() == state.bootstrap()
+            boolean reusable = retained != null && retained.bootstrap() == state.bootstrap()
                     && retained.fields().equals(fields) && retained.origin().equals(selectedOrigin)
-                    && retained.search().equals(search) && sameGeometry && retained.blocks().matches(knowledge)) {
+                    && retained.search().equals(search) && sameGeometry && retained.blocks().matches(knowledge);
+            // An exhausted walk is not evidence of an empty parcel. Give
+            // a spatially distinct target one fresh bounded review before
+            // waiting for geometry/rights changes.
+            boolean redirect = reusable && search.extended() && retained.cells().isEmpty() && !retained.redirected()
+                        && retained.observation().walkLimitReached()
+                        && retained.observation().checks().getOrDefault("WALK_TARGETS", 0L) > 1;
+            if (reusable && !redirect) {
                 // Only selection facts are reused. Refresh each admitted sample's
                 // revision from this exact state; old observation metadata cannot
                 // become permission for new development.
@@ -268,13 +275,13 @@ public final class FieldDevelopmentLand {
             var footprint = regions(search, selectedOrigin);
             var regionalBlocks=KnownBlockReadWitness.regional(knowledge,footprint);
             var reads = new KnownBlockReadWitness.Recorder<NavigationBlockState>(knowledge, MAX_QUERY_READS);
-            discovery = new Discovery(state,cropKind,selectedOrigin,search,limit,regionalBlocks.isPresent()?knowledge:reads,geometry);
+            discovery = new Discovery(state,cropKind,selectedOrigin,search,limit,regionalBlocks.isPresent()?knowledge:reads,geometry,redirect);
             finish = cells -> {
                 Optional<Facts> evidence=Optional.empty();
                 var complete = regionalBlocks.or(reads::completed);
                 if (complete.isPresent()) {
                     var facts = new Facts(state.bootstrap(), List.copyOf(fields), selectedOrigin, search, currentRegional.isPresent() ? null : geometry.version(),
-                            currentRegional.map(revision -> revision.restrictedTo(footprint)), footprint, complete.orElseThrow(), cells, discovery.observation());
+                            currentRegional.map(revision -> revision.restrictedTo(footprint)), footprint, complete.orElseThrow(), cells, discovery.observation(), redirect);
                     evidence=Optional.of(facts);
                     synchronized (LAND) {
                         var old = LAND.put(query, facts);
@@ -334,12 +341,14 @@ public final class FieldDevelopmentLand {
         private final LinkedHashSet<SurfaceAnchor> suitableExamples = new LinkedHashSet<>();
         private int walkExamined;
         private boolean walkLimitReached, surveyLimitReached;
+        private final boolean redirect;
         private SearchObservation observation() {
             return new SearchObservation(radius, search.parcels().size(), samples, walkExamined, walkLimitReached,
                     surveyLimitReached, checks, List.copyOf(suitableExamples));
         }
         private Discovery(Input state,ResourceSiteKind crop,Origin source,SearchArea search,int limit,
-                KnownBlockGeometry<NavigationBlockState> knowledge,PedestrianRouteGeometry geometry) {
+                KnownBlockGeometry<NavigationBlockState> knowledge,PedestrianRouteGeometry geometry, boolean redirect) {
+            this.redirect = redirect;
             this.state=state;this.crop=crop;starts=source.starts();this.search=search;this.limit=limit;
             this.knowledge=knowledge;this.geometry=geometry;
             var rules=state.bootstrap().ruleset().fields().cultivation().orElseThrow();
@@ -448,7 +457,11 @@ public final class FieldDevelopmentLand {
         }
         private void beginFlood() {
             surfaces=Collections.emptyIterator();
-            var hints = List.copyOf(observedCandidates);
+            checks.put("WALK_TARGETS", (long) observedCandidates.size());
+            var hints = redirect && !observedCandidates.isEmpty()
+                    ? List.of(observedCandidates.stream().max(Comparator.comparingLong(observedCandidates.first()::manhattanDistance)).orElseThrow())
+                    : List.copyOf(observedCandidates);
+            if (redirect) checks.put("REDIRECTED_WALK", 1L);
             Comparator<SurfaceAnchor> guide = null;
             if (search.extended()) {
                 // Guide reachability by observed agricultural candidates,
