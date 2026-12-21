@@ -1,5 +1,9 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
+## [Production chain audit](docs/analysis/production-chain-audit-20261221/README.md) · [Implementation plan](docs/analysis/production-chain-audit-20261221/plan.md)
+
+21 Dec 12:33 Almaty substantive. Read-only 4b2b16f14. Frontier probes and retained night journal comparison passed. Warehouse input has no local haul delay in batch scheduling. FREE excludes forecast labour despite 36 observed night starts and completions before V. Repartitioning dispatched cells can accelerate harvest. First proposed task is linked decision evidence, then dated local haul and work calendars. No implementation, deployment or capture started.
+
 ## [PM-PRODUCTIVE-CAPACITY-20261221](docs/work-orders/PM-PRODUCTIVE-CAPACITY-20261221.md) — I–V, deployed 4b2b16f14
 
 Executor programme_replacement. 21 Dec 12:21 Almaty substantive. [Report](docs/analysis/productive-capacity-20261221/README.md) · [Three days](docs/analysis/productive-capacity-20261221/region.md) · [Time and food](docs/analysis/productive-capacity-20261221/shift.md). I 64f33d958, II 970dcade1, III d7dbdbf02, IV c4f5e0c43 and b5188e411, V 4b2b16f14. Final 714 Frontier, 963 NeoForge passed, 7 skipped. Verified build, packaging, install and same world restart. No push, no active capture or deployment.

@@ -1,0 +1,26 @@
+first=2 due=0 efficient=true timely=true
+first=2 due=500 efficient=true timely=true
+first=3 due=0 efficient=true timely=false
+first=3 due=500 efficient=true timely=true
+logs=true requested=1 deadline=298 bread=1 processes=[oven@298]
+logs=true requested=1 deadline=1400 bread=1 processes=[saw@100, oven@398]
+logs=true requested=4 deadline=298 bread=1 processes=[oven@298]
+logs=true requested=4 deadline=1400 bread=4 processes=[saw@100, oven@1292]
+logs=false requested=1 deadline=298 bread=0 processes=[]
+logs=false requested=1 deadline=1400 bread=1 processes=[saw@100, oven@398]
+logs=false requested=4 deadline=298 bread=0 processes=[]
+logs=false requested=4 deadline=1400 bread=4 processes=[saw@100, oven@1292]
+oven deadline=298 bread=1 [Event[id=oven#0, process=oven, scope=Optional[oven], heatScope=Optional[oven], product=bread, batches=1, output=1, rank=0, startsAt=0, releasedAt=298]]
+oven deadline=698 bread=1 [Event[id=oven#0, process=oven, scope=Optional[oven], heatScope=Optional[oven], product=bread, batches=1, output=1, rank=0, startsAt=0, releasedAt=298]]
+store deadline=298 bread=1 [Event[id=oven#0, process=oven, scope=Optional[oven], heatScope=Optional[oven], product=bread, batches=1, output=1, rank=0, startsAt=0, releasedAt=298]]
+store deadline=698 bread=1 [Event[id=oven#0, process=oven, scope=Optional[oven], heatScope=Optional[oven], product=bread, batches=1, output=1, rank=0, startsAt=0, releasedAt=298]]
+dated deadline=298 bread=0 []
+dated deadline=698 bread=1 [Event[id=oven#0, process=oven, scope=Optional[oven], heatScope=Optional[oven], product=bread, batches=1, output=1, rank=0, startsAt=400, releasedAt=698]]
+night deadline=298 bread=0 []
+night deadline=698 bread=0 []
+workers=1 visited=6 by300=3 by550=5
+workers=2 visited=6 by300=6 by550=6
+workers=3 visited=6 by300=6 by550=6
+workers=1 visited=6 by300=3 by800=6
+workers=2 visited=6 by300=6 by800=6
+workers=3 visited=6 by300=6 by800=6
