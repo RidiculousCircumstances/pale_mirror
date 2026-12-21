@@ -27,6 +27,20 @@ final class BatchQuantityProbes {
         return List.copyOf(points);
     }
 
+    // Root probes share the same sample bound as nested production. Keep two
+    // places for the physical ceiling and its neighbour even for very large goals.
+    static List<Long> roots(long maximum) {
+        if (maximum <= 8) return ascending(maximum);
+        var points = new LinkedHashSet<Long>();
+        for (long n = 1; n <= 4; n++) points.add(n);
+        for (long n = 8; n <= maximum && points.size() < MAX_PROBES - 2; n *= 2) {
+            points.add(n);
+            if (n + n / 2 <= maximum) points.add(n + n / 2);
+        }
+        points.addAll(ascending(maximum));
+        return points.stream().limit(MAX_PROBES).toList();
+    }
+
     static List<Long> fullFirst(long maximum, long group) {
         var points = new LinkedHashSet<Long>();
         if (maximum > 0) points.add(maximum);

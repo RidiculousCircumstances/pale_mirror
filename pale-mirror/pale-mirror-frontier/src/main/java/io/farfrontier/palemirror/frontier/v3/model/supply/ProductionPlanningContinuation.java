@@ -39,15 +39,21 @@ public final class ProductionPlanningContinuation {
     @FunctionalInterface public interface EvidenceSink { void accept(Evidence evidence); }
     private EvidenceSink evidenceSink;
     private ProductionSearchReview.Focus focus;
-    // Only the first full-demand residual trial survives a strategic review.
+    // Only the first full-demand trial survives a strategic review.
     // Bounds follow Basis (256 products/processes), never a chain of earlier searches.
     public static final class ProgressToken {
-        private final Tail tail;
-        private ProgressToken(Tail tail) { this.tail = tail; }
+        private final Phases tail;
+        private ProgressToken(Phases tail) { this.tail = tail; }
     }
     record Tail(BatchProductionPlanning.Query input, int variant, int root, int probe,
-                long chosen, Map<String, Long> prefix) {}
-    private Tail previous, pendingTail;
+                long chosen, Map<String, Long> prefix, Map<Integer, Integer> deferred) {
+        Tail {
+            prefix = Map.copyOf(prefix);
+            deferred = Map.copyOf(deferred);
+        }
+    }
+    record Phases(Tail early, Tail residual) {}
+    private Phases previous, pendingTail;
     public void carry(ProgressToken token) {
         if (visits != 0) throw new IllegalStateException("invocation already started");
         previous = token == null ? null : token.tail;
@@ -55,7 +61,11 @@ public final class ProductionPlanningContinuation {
     public Optional<ProgressToken> progressToken() {
         return Optional.ofNullable(pendingTail).map(ProgressToken::new);
     }
-    static Tail previous() { var scope = ACTIVE.get(); return scope == null ? null : scope.previous; }
+    static Tail previous(boolean residual) {
+        var scope = ACTIVE.get();
+        if (scope == null || scope.previous == null) return null;
+        return residual ? scope.previous.residual() : scope.previous.early();
+    }
     private ProductionSearchReview review;
     private ProductionPortfolioChoice.Assessment assessment;
     private long searchWork;

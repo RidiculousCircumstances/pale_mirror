@@ -69,6 +69,34 @@ class BatchProductionPlanningTest {
         assertTrue(witness.events().stream().filter(e->e.product().equals("b")).allMatch(e->e.releasedAt()<=1));
     }
 
+    @Test void oversizedHaulDoesNotStallRepeatedSearchAfterSmallDeliveries() {
+        var depot = new LocalHaul.Point(0, 0, 0);
+        var haul = new LocalHaul(depot, Map.of("oven", new LocalHaul.Point(8, 0, 0)),
+                Map.of("grain", List.of(new LocalHaul.Lot("store", depot, 274))),
+                Map.of("worker", new LocalHaul.Courier(depot, 0, 1, 60000)), Map.of("grain", 1));
+        var p = new SupplyPlanner.Process("bake", "bread", 1, Map.of("grain", 1), 0, Map.of(), 0, 5, 5, 274);
+        var stock = Map.of("grain", 274L, "bread", 0L);
+        var port = new ProductionChainAllocation.ProcessStock("oven", Map.of(), Map.of(), 0, 10000);
+        var basis = new ProductionChainAllocation.Basis(List.of(p), stock, Map.of(), Map.of("worker", 60000L),
+                Map.of(), stock, Map.of("bake", port), Map.of(), Optional.empty(), Map.of(), Map.of(), Optional.empty(), Optional.of(haul));
+        var query = new BatchProductionPlanning.Query(basis, List.of(), List.of(
+                new ProductionChainAllocation.Goal("bread", 274, 10000, Set.of("bake"), false)), List.of(0), Map.of(), Map.of(), false);
+
+        ProductionPlanningContinuation.Tail previous = null;
+        for (int round = 0; round < 4; round++) {
+            var search = new BatchProductionPlanning.Search(query, 200);
+            search.resume(previous);
+            while (!search.advance()) {}
+            long delivered = search.result().quantities().get("bread");
+            assertTrue(delivered >= 16, "lost checked delivery of 16, got " + delivered);
+            if (delivered > 16) return;
+            assertNotNull(search.tail());
+            assertNotEquals(previous, search.tail());
+            previous = search.tail();
+        }
+        fail("No larger shipment checked after repeated attempts");
+    }
+
     @Test void resumingADeliveryBranchPreservesBothWitnessAndRemainingBudget() {
         var depot = new LocalHaul.Point(0, 0, 0);
         var haul = new LocalHaul(depot, Map.of("oven", new LocalHaul.Point(8, 0, 0)),

@@ -340,6 +340,10 @@ final class BatchProductionPlanning {
         private List<Long> probes;
         private RootAttempt chosen;
         private long chosenQuantity;
+        // The first unvisited index plus sparse exceptions reconstructs the
+        // checked set in the deterministic sample. Costs are lower bounds.
+        private final TreeMap<Integer, Integer> deferred = new TreeMap<>();
+        private int probing = -1;
         private int variant, hardCursor, requestCursor, probeCursor;
         private boolean minimaReady, limited, done, stepsSpent, interrupted, resumed;
         private ProductionPlanningContinuation.Tail prior, tail;
@@ -409,7 +413,8 @@ final class BatchProductionPlanning {
             int share = (budget.remaining - reserve) / (pooled && sweepCursor == 1 ? 1 : left);
             if (share == 0) return;
             lastIndex = index;
-            budget.floor = budget.remaining - share;
+            int previousFloor = budget.floor;
+            budget.floor = Math.max(previousFloor, budget.remaining - share);
             try {
                 attempts.put(index, Attempt.DEFERRED);
                 if (physicalUpper(goal) == 0) {
@@ -428,10 +433,10 @@ final class BatchProductionPlanning {
                             .findFirst().orElse("NO_CHECKED_ROUTE"));
                 }
                 attempts.put(index, Attempt.CHECKED);
-            } catch (ShareExhausted deferred) {
+            } catch (ShareExhausted exhausted) {
                 // The private branch dies here. The common counter is never restored.
             } finally {
-                budget.floor = 0;
+                budget.floor = previousFloor;
             }
         }
 
@@ -456,7 +461,7 @@ final class BatchProductionPlanning {
             }
             return new ProductionSearchReview(invocation, best != null, visits, lastIndex, next,
                     workLimit - budget.remaining, stop(), budget.sampleTruncated, budget.repairTruncated,
-                    variant, probeCursor, resumed);
+                    variant, deferred.isEmpty() ? probeCursor : deferred.firstKey(), resumed);
         }
 
         private boolean truncated() {
@@ -623,7 +628,8 @@ final class BatchProductionPlanning {
                 var goal = query.requests().get(lastIndex);
                 if (probes == null) {
                     long upper = physicalUpper(goal);
-                    probes = BatchQuantityProbes.ascending(upper);
+                    deferred.clear();
+                    probes = BatchQuantityProbes.roots(upper);
                     if (upper == 0) deepened.set(lastIndex);
                     chosen = new RootAttempt(state, history, state);
                     chosenQuantity = 0;
@@ -641,6 +647,20 @@ final class BatchProductionPlanning {
                             chosen = attempt;
                             chosenQuantity = replay;
                             probeCursor = skip;
+                            if (!prefix) {
+                                deferred.putAll(prior.deferred());
+                                // At most one borrowed probe on each fresh budget.
+                                // Others remain exceptions until the next review.
+                                while (!deferred.isEmpty()) {
+                                    var entry = deferred.pollFirstEntry();
+                                    if (probes.get(entry.getKey()) <= replay) continue;
+                                    if (entry.getValue() < budget.remaining) {
+                                        probing = entry.getKey();
+                                        break;
+                                    }
+                                    budget.sampleTruncated = true;
+                                }
+                            }
                             if (skip > 0) deepened.set(lastIndex);
                             if (replay > 0) {
                                 var counts = new TreeMap<>(quantities);
@@ -652,10 +672,37 @@ final class BatchProductionPlanning {
                         return false;
                     }
                 }
-                if (probeCursor < probes.size()) {
-                    long n = probes.get(probeCursor);
+                // A local deferral waits for a fresh invocation. Never retry
+                // under the same or smaller allowance, even on repeated Tail.
+                if (probing >= 0 || probeCursor < probes.size()) {
+                    int index = probing >= 0 ? probing : probeCursor++;
+                    boolean retry = probing >= 0;
+                    probing = -1;
+                    long n = probes.get(index);
                     if (n > chosenQuantity) {
-                        var trial = tryRoot(state, history, goal, n);
+                        int probeStart = budget.remaining;
+                        int floor = budget.floor;
+                        // Keep room for another size and for later requests after
+                        // a useful prefix. Replays can borrow the full remainder.
+                        if (!retry && chosenQuantity > 0 && n - chosenQuantity > chosenQuantity
+                                && probeCursor < probes.size()) {
+                            int waiting = order.size() - requestCursor;
+                            int share = Math.max(1, (probeStart - floor) / (waiting + 1));
+                            budget.floor = probeStart - share;
+                        }
+                        RootAttempt trial;
+                        try {
+                            trial = tryRoot(state, history, goal, n);
+                        } catch (ShareExhausted exhausted) {
+                            budget.sampleTruncated = true;
+                            deferred.put(index, probeStart - budget.remaining);
+                            return false;
+                        } catch (Limit exhausted) {
+                            deferred.put(index, probeStart - budget.remaining);
+                            throw exhausted;
+                        } finally {
+                            budget.floor = floor;
+                        }
                         deepened.set(lastIndex);
                         if (trial != null) {
                             chosen = trial;
@@ -665,7 +712,6 @@ final class BatchProductionPlanning {
                             keep(trial.state(), counts);
                         }
                     }
-                    probeCursor++; // interrupted probes remain the first untested quantity
                     return false;
                 }
                 history = remember(chosen, goal, chosenQuantity);
@@ -678,9 +724,10 @@ final class BatchProductionPlanning {
                 interrupted = Thread.currentThread().isInterrupted();
                 stepsSpent = !interrupted && budget.remaining == 0;
                 if (stepsSpent && minimaReady && requestCursor < order.size()) {
-                    tail = prior != null ? prior : new ProductionPlanningContinuation.Tail(query, variant,
+                    // Replaying an unaffordable prefix cannot create new progress.
+                    if (prior == null) tail = new ProductionPlanningContinuation.Tail(query, variant,
                             requestCursor, probes == null ? 0 : probeCursor, probes == null ? 0 : chosenQuantity,
-                            Map.copyOf(quantities));
+                            quantities, probes == null ? Map.of() : deferred);
                 }
                 limited = true;
                 finish();

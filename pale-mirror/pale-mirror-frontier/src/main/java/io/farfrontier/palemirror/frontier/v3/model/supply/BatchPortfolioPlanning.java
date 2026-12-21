@@ -22,8 +22,8 @@ final class BatchPortfolioPlanning
     private ProductionPortfolioChoice.Evaluation best;
     private boolean limited;
     private ProductionPortfolioChoice.Evaluation held;
-    private ProductionPlanningContinuation.Tail tail;
-    ProductionPlanningContinuation.Tail tail() { return tail; }
+    private ProductionPlanningContinuation.Phases tail;
+    ProductionPlanningContinuation.Phases tail() { return tail; }
     private ProductionSearchReview fullDemand;
     ProductionSearchReview fullDemand() { return fullDemand; }
     private PlanCalculation pending;
@@ -540,7 +540,7 @@ final class BatchPortfolioPlanning
                     physical, hard, goals(roots, late, alternative), roots.stream().map(Request::priority).toList(),
                     p.arrivals, p.reservations, false, p.productionMinima, late ? query.focus() : null), workLimit,
                     (left, right) -> ProductionPortfolioChoice.compare(evaluation(left, !late), evaluation(right, !late)));
-            if (late && cursor == 0 && evaluated.isEmpty()) next.resume(ProductionPlanningContinuation.previous());
+            if (cursor == 0 && evaluated.isEmpty()) next.resume(ProductionPlanningContinuation.previous(late));
             return next;
         }
 
@@ -570,7 +570,10 @@ final class BatchPortfolioPlanning
                 boolean finished = search.advance();
                 if (finished && cursor == 0 && evaluated.isEmpty()) {
                     fullDemand = search.review();
-                    tail = search.tail();
+                    var early = late ? (tail == null ? null : tail.early()) : search.tail();
+                    var residual = late ? search.tail() : null;
+                    tail = early == null && residual == null ? null
+                            : new ProductionPlanningContinuation.Phases(early, residual);
                 }
                 var checked = finished ? Optional.of(search.result()) : search.improvement();
                 checked.ifPresent(value -> candidate = evaluation(value, !late));
