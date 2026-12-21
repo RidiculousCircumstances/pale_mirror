@@ -1327,7 +1327,7 @@ public final class OwnedProductionDemand {
         var limits = new TreeMap<String, SupplyPlanner.ProcessLimit>();
         scoped.recipes().forEach((alias, original) -> limits.put(alias, new SupplyPlanner.ProcessLimit(original,
                 Math.min(selected.get(original).batches(), remainingBatches.getOrDefault(original, 0L)), selected.get(original).fuels().keySet())));
-        var assessment = new SupplyPlanner().reconcileScoped(facts, scoped.processes(), obligations,
+        var assessment = new SupplyPlanner(scoped.local()).reconcileScoped(facts, scoped.processes(), obligations,
                 proposal.supply(), scoped.market(SourcingMarket.none()).processUnitCosts(), scoped.local(), targets, unsecured, limits);
         var plan = scoped.publicPlan(assessment.plan());
         // The current pass owns both quantities and resource choices. Scaling
@@ -1588,7 +1588,7 @@ public final class OwnedProductionDemand {
             quoteFacts.put(item, new SupplyPlanner.Stock(stock.available(), stock.incoming(), Math.max(0, stock.promisedProduction() - quantity),
                     stock.target(), stock.protectedMinimum(), stock.consumptionUnits(), stock.consumptionPeriodTicks(), stock.policy(), stock.arrivals(), stock.plannedReorderPoint(), stock.requiredInput()));
         });
-        var discovery = new SupplyPlanner().quoteAlternatives(quoteFacts, scoped.processes(), targets, equipmentServices, input.window().ticks());
+        var discovery = new SupplyPlanner(scoped.local()).quoteAlternatives(quoteFacts, scoped.processes(), targets, equipmentServices, input.window().ticks());
         var sourceLimits = new TreeMap<String, Long>();
         for (var source : input.sources()) {
             var witness = input.sourceWitnesses().get(source.id());
@@ -1824,7 +1824,7 @@ public final class OwnedProductionDemand {
             var residualFacts = new TreeMap<String, SupplyPlanner.Stock>();
             facts.forEach((item, stock) -> residualFacts.put(item, new SupplyPlanner.Stock(residual.getOrDefault(item, 0L), Math.max(0, backedCoverage.getOrDefault(item, 0L)), 0,
                     0, 0, 0, 1, stock.policy())));
-            var openSources = new SupplyPlanner().quoteAlternatives(residualFacts, scoped.processes(), openTargets, openServices, input.window().ticks());
+            var openSources = new SupplyPlanner(scoped.local()).quoteAlternatives(residualFacts, scoped.processes(), openTargets, openServices, input.window().ticks());
             for (var entry : openSources.entrySet()) if (recipes.stream().noneMatch(recipe -> recipe.product().itemKind().equals(entry.getKey()))) {
                 long missing = entry.getValue().purchase();
                 if (missing > 0) raw.put(entry.getKey(), missing);

@@ -5,6 +5,15 @@ import java.util.*;
 
 /** Pure supply advice. No jobs, physical endpoints, reservations or inventory authority. */
 public final class SupplyPlanner {
+    private final Set<String> stationHours;
+
+    public SupplyPlanner() { stationHours = Set.of(); }
+
+    /** The owner identifies which scoped jobs may use the extended window.
+     * A bare pair of inconsistent capacities cannot grant extra time. */
+    public SupplyPlanner(Map<String, ProductionChainAllocation.ProcessStock> workplaces) {
+        stationHours = Set.copyOf(workplaces.keySet());
+    }
     public enum Reason { STOCK_REPLENISHMENT, CONSUMPTION_DEADLINE, PRODUCTION_INPUT, PRODUCTION_FUEL, CRITICAL_PRODUCTION_DEADLINE, UNSECURED_PRODUCTION, ECONOMIC_PURCHASE }
     /** Quantity already included in Stock.incoming, with an owner-supplied relative planning ETA. */
     public record Arrival(long quantity, long afterTicks) {
@@ -419,14 +428,14 @@ public final class SupplyPlanner {
         });
         return Map.copyOf(result);
     }
-    private record QuoteKey(Map<String, Stock> facts, List<Process> capacities, Map<String, Long> targets, Set<String> localOnly, long horizon)
+    private record QuoteKey(Map<String, Stock> facts, List<Process> capacities, Map<String, Long> targets, Set<String> localOnly, long horizon, Set<String> stationHours)
             implements ProductionPlanningContinuation.ValueKey<Map<String, Demand>> {
         QuoteKey { facts = Map.copyOf(facts); capacities = List.copyOf(capacities); targets = Map.copyOf(targets); localOnly = Set.copyOf(localOnly); }
         @Override public int hashCode() { return Objects.hash(targets, localOnly, horizon); }
     }
     private Map<String, Demand> quotePrepared(Map<String, Stock> facts, List<Process> capacities,
             Map<String, Long> targets, Set<String> localOnly, long horizon) {
-        return ProductionPlanningContinuation.prepared(new QuoteKey(facts, capacities, targets, localOnly, horizon),
+        return ProductionPlanningContinuation.prepared(new QuoteKey(facts, capacities, targets, localOnly, horizon, stationHours),
                 () -> quoteBranch(facts, capacities, targets, localOnly, horizon));
     }
     private static Demand quoteNeed(Demand first, Demand second, boolean independent) {
@@ -491,6 +500,20 @@ public final class SupplyPlanner {
             process.fuels().keySet().forEach(item -> requireStock(observed, item));
         }
         validateDependencies(observed, processes, commitments);
+        var ordinary = new HashMap<String, Long>();
+        var flexible = new HashMap<String, Long>();
+        for (var process : processes) {
+            var window = stationHours.contains(process.id()) ? flexible : ordinary;
+            process.labourCapacity().forEach((worker, ticks) -> {
+                var previous = window.putIfAbsent(worker, ticks);
+                if (previous != null && !previous.equals(ticks))
+                    throw new IllegalArgumentException("inconsistent shared labour horizon");
+            });
+        }
+        flexible.forEach((worker, ticks) -> {
+            if (ticks < ordinary.getOrDefault(worker, 0L))
+                throw new IllegalArgumentException("flexible window shorter than ordinary labour horizon");
+        });
         var resources = new SupplyResources(observed, processes, directUses, local, limits);
         var unsecured = resources.retain(commitments);
         var pendingUnsecured = new HashMap<>(unsecuredOutput);

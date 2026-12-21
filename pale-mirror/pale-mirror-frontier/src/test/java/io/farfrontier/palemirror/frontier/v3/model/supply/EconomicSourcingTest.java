@@ -132,6 +132,10 @@ class EconomicSourcingTest {
         var forged = new SupplyPlanner.Process("b", "b", 1, Map.of(), 0, Map.of(), 0, 1, 1, 100, 10, Map.of("worker", 100L));
         assertThrows(IllegalArgumentException.class, () -> new SupplyPlanner().plan(
                 Map.of("a", stock(0, 4), "b", stock(0, 4)), List.of(first, forged)));
+        var scoped = new SupplyPlanner(Map.of("b", new ProductionChainAllocation.ProcessStock("oven", Map.of(), Map.of(), 0)));
+        var extended = scoped.plan(Map.of("a", stock(0, 4), "b", stock(0, 4)), List.of(first, forged));
+        assertEquals(4, extended.require("a").production());
+        assertEquals(4, extended.require("b").production(), "a scoped flexible station can use the extra time");
     }
     @Test void procurementBudgetPaysFixedFreightBeforeChoosingAnAffordableQuantity() {
         var offer = new SourcingMarket.Offer("trip", "grain", 64, 2, 2, 0, 6, 6);
