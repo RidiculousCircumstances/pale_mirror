@@ -228,6 +228,20 @@ final class BatchPortfolioPlanning
         if (!essential.equals(p.requests)) settings.add(essential);
         var improved = new LinkedHashSet<>(settings);
         addCompletions(a, guide, review, improved);
+        // Large lists of exact repair targets must not spend every comparison
+        // on marginal reductions before a currently provisionable service is
+        // considered. Reuse the existing shortlist and the same joint proof.
+        if (essential.stream().filter(root -> root.maximum() > 0).count() >= 16 - settings.size()) {
+            var candidates = new HashSet<String>();
+            a.serviceDemands().forEach(demand -> candidates.addAll(demand.optionLimits().keySet()));
+            var dates = BatchProductionSchedule.directlyProvisionedDates(p.basis, candidates);
+            for (var demand : a.serviceDemands()) {
+                if (settings.size() >= 16) break;
+                demand.optionLimits().keySet().stream().filter(dates::containsKey)
+                        .min(Comparator.<String>comparingLong(dates::get).thenComparing(Comparator.naturalOrder()))
+                        .ifPresent(option -> settings.add(serviceSubstitution(essential, demand, option)));
+            }
+        }
         // Reclaim a marginal redundant batch before considering another service option.
         for (var root : essential) {
             if (root.maximum() > 0 && settings.size() < 16)
@@ -249,33 +263,7 @@ final class BatchPortfolioPlanning
         for (var demand : a.serviceDemands())
             for (var option : new TreeSet<>(demand.optionLimits().keySet())) {
                 if (settings.size() >= 16) break;
-                long cap = 0;
-                for (var metric : demand.metrics()) {
-                    var contribution = metric.contributions().get(option);
-                    if (contribution != null)
-                        cap =
-                                Math.max(
-                                        cap,
-                                        Math.ceilDiv(
-                                                metric.maximum(), contribution.unitsPerItem()));
-                }
-                final long count = Math.min(cap, demand.optionLimits().get(option));
-                settings.add(
-                        essential.stream()
-                                .map(
-                                        r ->
-                                                demand.optionLimits().containsKey(r.item())
-                                                        ? new Request(
-                                                                r.item(),
-                                                                r.item().equals(option)
-                                                                        ? Math.min(
-                                                                                r.maximum(), count)
-                                                                        : 0,
-                                                                r.deadline(),
-                                                                r.allowed(),
-                                                                r.priority())
-                                                        : r)
-                                .toList());
+                settings.add(serviceSubstitution(essential, demand, option));
                 if (settings.size() >= 16) break;
             }
         var wanted = new TreeMap<String, Long>();
@@ -297,6 +285,14 @@ final class BatchPortfolioPlanning
         }
         if (trials.size() > MAX_TRIALS) limited = true;
         return trials.stream().limit(MAX_TRIALS).toList();
+    }
+
+    private static List<Request> serviceSubstitution(List<Request> roots, ProductionServiceDemand demand, String option) {
+        long count = demand.metrics().stream().filter(metric -> metric.contributions().containsKey(option))
+                .mapToLong(metric -> Math.ceilDiv(metric.maximum(), metric.contributions().get(option).unitsPerItem())).max().orElse(0);
+        long cap = Math.min(count, demand.optionLimits().get(option));
+        return roots.stream().map(root -> demand.optionLimits().containsKey(root.item())
+                ? capped(root, root.item().equals(option) ? cap : 0) : root).toList();
     }
 
     private record RankedLot(ProductionPurchaseOptions.Lot lot, double unitCost, long useful) {}

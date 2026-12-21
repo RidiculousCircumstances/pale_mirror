@@ -601,17 +601,8 @@ final class BatchProductionSchedule {
                     use.options().forEach(option -> products.add(option.product()));
                 });
         if (products.isEmpty()) return Map.of();
-        var dates = new HashMap<String, Long>();
         budget.copyWork(basis.processes().size());
-        for (var process : basis.processes()) {
-            if (!products.contains(process.product()) || process.maximumBatches() < 1) continue;
-            var local = basis.local().get(process.id());
-            long heat = local == null ? process.availableFuelTicks() : local.heat();
-            if (heat < process.burnTicksPerBatch()) continue;
-            if (!process.inputs().entrySet().stream().allMatch(input -> input.getValue() <= basis.stock().getOrDefault(input.getKey(), 0L)
-                    + (local == null ? 0 : local.inputs().getOrDefault(input.getKey(), 0L)))) continue;
-            dates.merge(process.product(), process.completionTicks(1), Math::min);
-        }
+        var dates = directlyProvisionedDates(basis, products);
         var first = new HashMap<String, Long>();
         for (var process : basis.processes()) process.finite().flatMap(FiniteProductionCapacity::equipment)
                 .filter(EquipmentTimeline.Use::requiresDelivery).ifPresent(use -> {
@@ -625,6 +616,21 @@ final class BatchProductionSchedule {
                     first.put(process.id(), earliest == Long.MAX_VALUE ? earliest : Math.addExact(earliest, process.completionTicks(1)));
                 });
         return Map.copyOf(first);
+    }
+
+    /** A direct stock-backed source is an ordering hint, never admission. */
+    static Map<String, Long> directlyProvisionedDates(Basis basis, Set<String> products) {
+        var dates = new HashMap<String, Long>();
+        for (var process : basis.processes()) {
+            if (!products.contains(process.product()) || process.maximumBatches() < 1) continue;
+            var local = basis.local().get(process.id());
+            long heat = local == null ? process.availableFuelTicks() : local.heat();
+            if (heat < process.burnTicksPerBatch()) continue;
+            if (!process.inputs().entrySet().stream().allMatch(input -> input.getValue() <= basis.stock().getOrDefault(input.getKey(), 0L)
+                    + (local == null ? 0 : local.inputs().getOrDefault(input.getKey(), 0L)))) continue;
+            dates.merge(process.product(), process.completionTicks(1), Math::min);
+        }
+        return Map.copyOf(dates);
     }
 
     private long recoveryFirstRelease(SupplyPlanner.Process process) {

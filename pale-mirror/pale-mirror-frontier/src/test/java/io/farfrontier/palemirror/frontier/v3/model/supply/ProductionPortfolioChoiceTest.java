@@ -21,6 +21,31 @@ class ProductionPortfolioChoiceTest {
         return new ProductionPortfolioChoice.Alternative(prefix.portfolioProblem(roots, List.of(), empty, empty.next()),
                 Map.of(), Map.of(), 0, Map.of(), services);
     }
+    @Test void manyIndependentRootsDoNotCrowdOutAProvisionableServiceSubstitution() {
+        var stock = new TreeMap<>(Map.of("ore", 1L, "tool", 0L, "better", 0L));
+        var roots = new ArrayList<ProductionChainAllocation.Request>();
+        for (int index = 0; index < 16; index++) {
+            String item = "unavailable-" + index;
+            stock.put(item, 0L);
+            roots.add(new ProductionChainAllocation.Request(item, 1, 100, Set.of(), 1));
+        }
+        roots.add(new ProductionChainAllocation.Request("tool", 2, 100, Set.of("make_tool"), 1));
+        roots.add(new ProductionChainAllocation.Request("better", 1, 100, Set.of("make_better"), 1));
+        var planner = new ProductionChainAllocation(List.of(
+                new SupplyPlanner.Process("make_tool", "tool", 1, Map.of("ore", 1), 0, Map.of(), 0, 10, 10, 2),
+                new SupplyPlanner.Process("make_better", "better", 1, Map.of("ore", 1), 0, Map.of(), 0, 1, 1, 1)),
+                stock, Map.of(), Map.of(), Map.of(), stock).costing(new ProductionChainAllocation.Costing(1, Map.of()));
+        var metric = new ProductionServiceDemand.Metric("continuity", 2, new ProductionPortfolioChoice.ServiceValue(0, Map.of()),
+                Map.of("tool", new ProductionServiceDemand.Contribution(1, 0), "better", new ProductionServiceDemand.Contribution(2, 0)),
+                false, ProductionServiceDemand.Minimum.CONTINUITY);
+        var demand = new ProductionServiceDemand("field", Map.of("tool", 2L, "better", 1L), List.of(metric));
+        var chosen = ProductionPortfolioChoice.optimize(services(planner, roots, List.of(demand)), Map.of("tool", 1L, "better", 1L)).alternatives().getFirst();
+        assertEquals(2, chosen.continuityService());
+        assertEquals(1, chosen.allocation().quantities().get("better"));
+        assertEquals(0, chosen.allocation().quantities().get("tool"));
+        assertEquals(1, chosen.materials().get("ore").productionUse());
+    }
+
     @Test void oneProducedToolCannotBeCreditedToTwoConcurrentServicePools() {
         var contribution = new ProductionServiceDemand.Contribution(1, 0);
         var metric = new ProductionServiceDemand.Metric("units", 1, new ProductionPortfolioChoice.ServiceValue(0, Map.of("tool", 1L)), Map.of("tool", contribution));
