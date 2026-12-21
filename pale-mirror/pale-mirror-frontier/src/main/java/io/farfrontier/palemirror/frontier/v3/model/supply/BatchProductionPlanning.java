@@ -585,6 +585,19 @@ final class BatchProductionPlanning {
                     budget.step();
                     long count = Math.max(0, process.recipesAvailableBy(goal.deadline())
                             - query.basis().used().getOrDefault(process.id(), 0L));
+                    // A plain, unpaid operation cannot exceed the entire
+                    // eligible workforce even if all competing jobs disappear.
+                    // Recovery curves and prepaid work keep their wider bound.
+                    if (count > 0 && process.labourTicksPerOperation() > 0
+                            && !process.labourCapacity().isEmpty() && process.labourLimits().isEmpty()
+                            && process.finite().isEmpty() && query.reservations().getOrDefault(process.id(), 0L) == 0) {
+                        budget.copyWork(process.labourCapacity().size());
+                        long ticks = 0;
+                        for (var worker : process.labourCapacity().entrySet())
+                            ticks = Math.addExact(ticks, Math.min(worker.getValue(),
+                                    query.basis().labour().getOrDefault(worker.getKey(), 0L)));
+                        count = Math.min(count, process.recipesForLabour(ticks));
+                    }
                     upper = Math.addExact(upper, Math.multiplyExact(count, process.outputPerBatch()));
                 }
                 return Math.min(upper, goal.quantity());
