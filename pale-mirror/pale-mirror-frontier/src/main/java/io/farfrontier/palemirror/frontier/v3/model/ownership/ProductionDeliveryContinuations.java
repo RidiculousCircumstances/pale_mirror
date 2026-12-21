@@ -48,7 +48,7 @@ final class ProductionDeliveryContinuations {
     /** A part in a courier's hands is unavailable to the new forecast. A
      * still-needed repair can finish just that delivery, without promising a
      * repair, borrowing the tool or spending anything from the new plan. */
-    private static boolean usefulRepairDelivery(FrontierRuleset rules, ResourceStockState stock,
+    static boolean usefulRepairDelivery(FrontierRuleset rules, ResourceStockState stock,
             SettlementProductionPlan.Step prior, List<SettlementProductionPlan.Step> current,
             Collection<LogisticsJob> couriers, OwnedProductionDemand.Result demand, Collection<ExactEquipmentState> equipment) {
         var recipe = rules.production().require(prior.recipe());

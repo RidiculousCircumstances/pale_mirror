@@ -248,6 +248,42 @@ public final class SettlementProductionPlanning {
             finalSteps.add(step);
         }
         var withBuffers = ProductionDeliveryContinuations.retainBufferedInputs(stock, finalSteps, couriers, demand);
+        // Revalidate the exact order *after* allocating the selected programme.
+        // Holding identity during PLACE cannot renew TAKE or fund an operation.
+        if (!couriers.isEmpty()) {
+            withBuffers = withBuffers.stream().map(step -> {
+                if (step.phase() != SettlementProductionPlan.Phase.RESTOCK) return step;
+                var station = stationStates.get(step.producer());
+                if (station == null || station.supply().isEmpty()) return step;
+                var order = station.supply().orElseThrow();
+                if (order.maintenance().isEmpty() || !order.output().equals(step.id())
+                        || !order.recipe().equals(step.recipe())
+                        || !stock.allocations().currentIntent(order.intent()).orElse(false)
+                        || demand.workplaces().stream().anyMatch(work -> work.station().equals(station.station().id())
+                                || work.maintenanceTarget().filter(order.output()::equals).isPresent())
+                        || StationSupplyPlanning.provisioningSpeed(rules, rules.production().require(step.recipe()), living) == 0)
+                    return step;
+                var prior = stock.allocations().plan().orElseThrow().step(station.owner()).orElseThrow();
+                if (!ProductionDeliveryContinuations.usefulRepairDelivery(rules, stock, prior, steps, couriers, demand, equipment))
+                    return step;
+                return new SettlementProductionPlan.Step(step.id(), step.producer(), step.recipe(),
+                        SettlementProductionPlan.Phase.SUPPLY, step.input(), step.fuelPort(), step.materials(),
+                        Optional.of(order), step.fuels(), step.preferredFuel(), 0, 0, Map.of());
+            }).toList();
+        }
+        if (trace != null) for (var station : ordered) {
+            var order = station.supply().filter(value -> value.maintenance().isPresent()).orElse(null);
+            if (order == null) continue;
+            var next = withBuffers.stream().filter(step -> step.id().equals(order.output())).findFirst();
+            trace.accept(new StationDecision(station.station().id().value(), order.recipe().value(), "REPAIR_REVIEW",
+                    Map.of("step", order.output().value(), "intentKey", order.intent().resultKey(),
+                            "stockRevision", stock.revision(), "stationRevision", station.revision(),
+                            "continuing", execution.continuing().contains(order.output()),
+                            "retained", retained.contains(order.output()), "delivering", delivering.contains(order.output()),
+                            "nextPhase", next.map(step -> step.phase().name()).orElse("NONE"),
+                            "nextProducer", next.map(step -> step.producer().subject().value()).orElse("NONE"),
+                            "ready", ready.contains(order.output()))));
+        }
         return new SettlementProductionPlan(economy.owner(), economy.production().map(SettlementProductionPlan::sequence).orElse(0L) + 1,
                 warehouses, managed, withBuffers, demand.rawShortfalls(), demand.chain(), demand.supply(), demand.targets(), allocation.groups(), demand.consumptions(),
                 demand.definition().map(value -> value.commitments().minimumUrgent()).orElse(List.of()),

@@ -929,6 +929,9 @@ class OwnedProductionDemandTest {
         assertTrue(plan.step(oven.owner()).isPresent());
         assertFalse(accepted.allocations().acceptsPreparation(repair));
         assertEquals(needed, accepted.allocations().retainsDelivery(use));
+        assertEquals(needed, staged.withdrawUnbacked(accepted.allocations()).isEmpty());
+        assertFalse(StationSupplyPlanning.maintenanceBacked(accepted, gear));
+        assertTrue(plan.operationAdmission(repair).isEmpty());
         var receiver = ProductionDeliveryContinuations.retain(rules, accepted, List.of(), List.of(delivery), next, List.of(gear));
         assertEquals(needed, receiver.stream().anyMatch(step -> step.id().equals(target.id())
                 && step.phase() == SettlementProductionPlan.Phase.RESTOCK));
