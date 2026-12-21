@@ -1,5 +1,9 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
+## [PM-PRODUCTION-CHAIN-20261221](docs/work-orders/PM-PRODUCTION-CHAIN-20261221.md) — ready for assignment
+
+21 Dec 12:43 Almaty substantive. Detailed implementation order on 4b2b16f14. Start with linked decision evidence and baseline costs, then local haul, calendars, fields, heat, station continuity, batching and joint acceptance. Historical Frontier probes and night journal checks passed again. No coder started or game change in this planning task.
+
 ## [Production chain audit](docs/analysis/production-chain-audit-20261221/README.md) · [Implementation plan](docs/analysis/production-chain-audit-20261221/plan.md)
 
 21 Dec 12:33 Almaty substantive. Read-only 4b2b16f14. Frontier probes and retained night journal comparison passed. Warehouse input has no local haul delay in batch scheduling. FREE excludes forecast labour despite 36 observed night starts and completions before V. Repartitioning dispatched cells can accelerate harvest. First proposed task is linked decision evidence, then dated local haul and work calendars. No implementation, deployment or capture started.
