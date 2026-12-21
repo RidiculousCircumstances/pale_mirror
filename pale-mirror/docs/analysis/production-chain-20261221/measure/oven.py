@@ -26,7 +26,14 @@ def evaluate(s,days):
   previous[x['pid']]=x;burn(x['value']['machine'])
  for f in sorted(P('.').glob(s+'-[0-9]*/production-station-decoded.jsonl')):
   for x in data(f):
-   pid=x['pid'];prior=previous[pid]
+   pid=x['pid']
+   if pid not in previous:
+    # A station first used in this window may have no base snapshot.
+    m=x['value']['machine'];previous[pid]=x;burn(m)
+    errors[home(m['stationId']['value'])]+=x['seq']-1
+    print('first observed station',m['stationId']['value'],x['seq'])
+    continue
+   prior=previous[pid]
    if prior['seq']>=x['seq']:continue
    t=lo+round(20*(float(x['time'])-cfg['epoch']))
    if t>=hi:continue
