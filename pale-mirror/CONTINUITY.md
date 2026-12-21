@@ -1,5 +1,9 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
+## [PM-PRODUCTIVE-CAPACITY-20261221](docs/work-orders/PM-PRODUCTIVE-CAPACITY-20261221.md) — plan prepared
+
+21 Dec 08:21 Almaty. Planning only on c93e68cc4. I bounded programme improvement, II dated expansion of field crews, III field assignment and tool pickup, IV integrated verification. No implementation, rollout or observation started.
+
 ## [Hoe choice and field staffing](docs/analysis/hoe-choice-20261221/README.md)
 
 21 Dec 07:16 Almaty. Read-only c93e68cc4. Frozen Northwatch same 16 trials, replacing one finds strictly preferred 19 bread plus 3 stone hoes and iron axe. Recovery extends wear within fixed crew. Settlement 2 lacked free cells when permits were withdrawn. Settlement 7 trace ended without full choice packet. No active capture or implementation.
