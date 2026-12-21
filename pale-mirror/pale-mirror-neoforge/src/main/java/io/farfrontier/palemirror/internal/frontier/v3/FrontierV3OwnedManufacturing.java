@@ -1511,6 +1511,7 @@ final class FrontierV3OwnedManufacturing {
             lots.keySet().forEach(item -> loads.put(item, 64));
             var couriers = new TreeMap<String, LocalHaul.Courier>();
             var busyUntil = new TreeMap<String, Long>();
+            var inbound = new ArrayList<LocalHaul.Inbound>();
             long work = io.farfrontier.palemirror.frontier.v3.model.supply.LabourCalendar.flexibleBudget(
                     SettlementDailySchedule.from(rules().residentLife()), window.ticks());
             for (var worker : living) {
@@ -1537,10 +1538,24 @@ final class FrontierV3OwnedManufacturing {
                         position = job.pendingPickup() ? job.cargo().destination() : job.target();
                     }
                 }
+                if (job != null && (job.phase() == LogisticsJob.Phase.TO_DESTINATION || job.phase() == LogisticsJob.Phase.PLACE)
+                        && job.cargo() instanceof LogisticsJob.Materials materials
+                        && job.economicUse().filter(stock.allocations()::retainsDelivery).isPresent()) {
+                    var transit = new ProductionMaterialTransit(job.admission().successor(), materials.trip().place());
+                    var portion = transit.portion();
+                    long held = transit.heldQuantity(stock.resources(), home);
+                    if (held == portion.quantity()) for (var state : stations) {
+                        if (!state.owner().equals(job.requester())) continue;
+                        var station = state.station();
+                        boolean fuel = station.fuelSlot().isPresent() && portion.destinationCustody().equals(station.custody(ActorContainerItemOrder.StationPort.FUEL));
+                        if (!fuel && !portion.destinationCustody().equals(station.custody(ActorContainerItemOrder.StationPort.INPUT))) continue;
+                        inbound.add(new LocalHaul.Inbound(portion.sourceAccountId().value(), portion.itemKind(), held, station.id().value(), fuel, delay));
+                    }
+                }
                 if (delay > 0) busyUntil.merge(worker.id().value(), delay, Math::max);
                 couriers.put(worker.id().value(), new LocalHaul.Courier(point(position), delay, speed, Math.max(0, work - delay)));
             }
-            return Optional.of(new LocalHaul(point(depot), endpoints, lots, couriers, loads, busyUntil));
+            return Optional.of(new LocalHaul(point(depot), endpoints, lots, couriers, loads, busyUntil, inbound));
         }
 
         private Supplies supplies() {

@@ -69,4 +69,12 @@ class ProductionPlanningProgressTest {
                 ProductionPlanningProgress.compare(start, List.of(original), stock(Map.of(DEST, Map.of(X, 4, Y, 4))), List.of(original)),
                 "a not-yet-published PLACE is still a destination change, not a pickup");
     }
+
+    @Test void aLoadedPortionCannotMoveBackToStorageUnderTheSameManifest() {
+        var original = job();
+        var carried = stock(Map.of(HAND, Map.of(X, 4, Y, 4)));
+        var partialReturn = stock(Map.of(HAND, Map.of(X, 4, Y, 2), B, Map.of(Y, 2)));
+        assertEquals(ProductionPlanningProgress.Result.CUSTODY_CHANGED,
+                ProductionPlanningProgress.compare(carried, List.of(original), partialReturn, List.of(original)));
+    }
 }

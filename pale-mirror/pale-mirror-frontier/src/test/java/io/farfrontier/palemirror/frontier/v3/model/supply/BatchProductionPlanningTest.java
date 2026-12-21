@@ -68,4 +68,27 @@ class BatchProductionPlanningTest {
         var witness=chosen.next().materialWitness().orElseThrow();assertEquals(2,witness.events().size());
         assertTrue(witness.events().stream().filter(e->e.product().equals("b")).allMatch(e->e.releasedAt()<=1));
     }
+
+    @Test void resumingADeliveryBranchPreservesBothWitnessAndRemainingBudget() {
+        var depot = new LocalHaul.Point(0, 0, 0);
+        var haul = new LocalHaul(depot, Map.of("oven", new LocalHaul.Point(8, 0, 0)),
+                Map.of("grain", List.of(new LocalHaul.Lot("store", depot, 3))),
+                Map.of("worker", new LocalHaul.Courier(depot, 0, 1, 60)), Map.of("grain", 1));
+        var p = new SupplyPlanner.Process("bake", "bread", 1, Map.of("grain", 1), 0, Map.of(), 0, 5, 5, 3);
+        var stock = Map.of("grain", 3L, "bread", 0L);
+        var port = new ProductionChainAllocation.ProcessStock("oven", Map.of(), Map.of(), 0, 100);
+        var basis = new ProductionChainAllocation.Basis(List.of(p), stock, Map.of(), Map.of("worker", 60L),
+                Map.of(), stock, Map.of("bake", port), Map.of(), Optional.empty(), Map.of(), Map.of(), Optional.empty(), Optional.of(haul));
+        var query = new BatchProductionPlanning.Query(basis, List.of(), List.of(
+                new ProductionChainAllocation.Goal("bread", 3, 100, Set.of("bake"), false)), List.of(0), Map.of(), Map.of(), false);
+        var normal = BatchProductionPlanning.calculate(query, 12000);
+        var sliced = new BatchProductionPlanning.Search(query, 12000);
+        while (!sliced.complete()) sliced.advance();
+        var proof = normal.outcome().materialWitness().orElseThrow();
+        var resumed = sliced.result().outcome().materialWitness().orElseThrow();
+        assertEquals(proof, new ProductionMaterialWitness(proof.invocation(), resumed.events(), resumed.supplies(),
+                resumed.requirements(), resumed.transfers(), resumed.heat()));
+        assertEquals(normal.outcome().workUnits(), sliced.result().outcome().workUnits());
+        assertEquals(46, normal.outcome().footprint().orElseThrow().workerTicks().get("worker"));
+    }
 }

@@ -969,7 +969,7 @@ public final class OwnedProductionDemand {
             locals.replaceAll((alias, stock) -> stock.scope().equals(normal.scope()) ? occupied : stock); locals.put(id, occupied);
         }
         return new ScopedAllocation(new ProductionChainAllocation(expanded, present(), Map.of(), labour(candidates), Map.of(),
-                referencesForPresent(), locals).withLabourCalendar(labourCalendar()).withHaul(timed.haul()), Map.copyOf(aliases), List.copyOf(expanded), Map.copyOf(locals), Map.of(), Map.copyOf(completions));
+                referencesForPresent(), locals).withLabourCalendar(labourCalendar()).withHaul(physicalProjection ? timed.haul().map(LocalHaul::withoutInbound) : timed.haul()), Map.copyOf(aliases), List.copyOf(expanded), Map.copyOf(locals), Map.of(), Map.copyOf(completions));
     }
     private Map<String, Long> port(ProductionStationOwnerState station, ActorContainerItemOrder.StationPort port) {
         var result = new TreeMap<String, Long>();
@@ -1952,7 +1952,7 @@ public final class OwnedProductionDemand {
         scoped.local().forEach((id, stock) -> stations.put(id, new ProductionChainAllocation.ProcessStock(
                 stock.scope(), Map.of(), Map.of(), 0, stock.operatingTicks(), stock.predecessors())));
         var sources = new ProductionChainAllocation(scoped.processes(), empty, Map.of(), labour(processes), Map.of(),
-                referencesForPresent(), stations).withLabourCalendar(labourCalendar()).withHaul(timed.haul());
+                referencesForPresent(), stations).withLabourCalendar(labourCalendar()).withHaul(timed.haul().map(LocalHaul::withoutInbound));
         var freshProducers = scoped.recipes().keySet().stream().filter(id -> !scoped.runningCompletion(id)).collect(java.util.stream.Collectors.toSet());
         long fresh = estimatedCapacity(sources.allocate(bread, Math.max(1, consumption.over(horizon)), horizon, freshProducers));
         var fuel = new TreeMap<String, Long>();

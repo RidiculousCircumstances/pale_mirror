@@ -4,13 +4,31 @@ import java.util.*;
 
 /** Detached geometry and handling limits. Quantities here only partition the authoritative stock. */
 public record LocalHaul(Point depot, Map<String, Point> stations, Map<String, List<Lot>> stores,
-        Map<String, Courier> couriers, Map<String, Integer> loads, Map<String, Long> busyUntil) {
+        Map<String, Courier> couriers, Map<String, Integer> loads, Map<String, Long> busyUntil, List<Inbound> inbound) {
+    public LocalHaul(Point depot, Map<String, Point> stations, Map<String, List<Lot>> stores,
+            Map<String, Courier> couriers, Map<String, Integer> loads, Map<String, Long> busyUntil) {
+        this(depot, stations, stores, couriers, loads, busyUntil, List.of());
+    }
+    public record Inbound(String account, String item, long quantity, String scope, boolean fuel, long ready) {
+        public Inbound {
+            if (account.isBlank() || item.isBlank() || scope.isBlank() || quantity < 1 || ready < 1)
+                throw new IllegalArgumentException("invalid loaded station delivery");
+        }
+    }
+    public LocalHaul withoutInbound() {
+        return inbound.isEmpty() ? this : new LocalHaul(depot, stations, stores, couriers, loads, busyUntil);
+    }
+
     public LocalHaul(Point depot, Map<String, Point> stations, Map<String, List<Lot>> stores,
             Map<String, Courier> couriers, Map<String, Integer> loads) {
         this(depot, stations, stores, couriers, loads, Map.of());
     }
     public LocalHaul {
         Objects.requireNonNull(depot);
+        if (inbound == null) inbound = List.of();
+        inbound = List.copyOf(inbound);
+        if (inbound.stream().map(Inbound::account).distinct().count() != inbound.size())
+            throw new IllegalArgumentException("repeated loaded account");
         stations = Map.copyOf(stations);
         busyUntil = Map.copyOf(busyUntil);
         if (busyUntil.values().stream().anyMatch(n -> n < 0)) throw new IllegalArgumentException("negative release");

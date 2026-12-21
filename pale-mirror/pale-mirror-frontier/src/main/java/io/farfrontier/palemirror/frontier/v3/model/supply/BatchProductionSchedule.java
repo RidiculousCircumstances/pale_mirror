@@ -15,6 +15,7 @@ final class BatchProductionSchedule {
     private record Draw(int source, long quantity, List<Trip> trips) {
         Draw(int source, long quantity) { this(source, quantity, new ArrayList<>()); }
     }
+    private Map<Integer, LocalHaul.Inbound> inbound = Map.of();
     private Map<Integer, LocalHaul.Lot> stores = new HashMap<>();
     private Map<Integer, LocalHaul.Point> outputs = new HashMap<>();
     private Map<String, LocalHaul.Point> positions = new HashMap<>();
@@ -74,6 +75,15 @@ final class BatchProductionSchedule {
         b.stock().entrySet().stream()
                 .sorted(Map.Entry.comparingByKey())
                 .forEach(e -> stock(e.getKey(), e.getValue()));
+        if (b.haul().isPresent() && !b.haul().get().inbound().isEmpty()) {
+            var loaded = new HashMap<Integer, LocalHaul.Inbound>();
+            for (var cargo : b.haul().get().inbound()) {
+                if (!b.stock().containsKey(cargo.item())) continue;
+                loaded.put(supply.size(), cargo);
+                add(Origin.ARRIVAL, cargo.item(), cargo.quantity(), cargo.ready(), null, null);
+            }
+            inbound = Map.copyOf(loaded);
+        }
         arrivals.entrySet().stream()
                 .sorted(Map.Entry.comparingByKey())
                 .forEach(
@@ -153,6 +163,7 @@ final class BatchProductionSchedule {
         heatFlows = new ArrayList<>(s.heatFlows);
         used = new TreeMap<>(s.used);
         workerUsed = new TreeMap<>(s.workerUsed);
+        inbound = s.inbound;
         stores = s.stores; // completed during capture
         s.budget.copyWork(s.outputs.size() + s.positions.size() + s.deliveries.size());
         outputs = new HashMap<>(s.outputs);
@@ -253,8 +264,10 @@ final class BatchProductionSchedule {
         int capacity = haul.loads().getOrDefault(lot.item(), 0);
         if (to == null || from == null || capacity == 0) return null;
         Trip best = null;
+        // Charge a bounded pass over scalar lower bounds, then one full check for
+        // each courier that can still improve the best known arrival.
+        budget.copyWork(haul.couriers().size());
         for (var entry : haul.couriers().entrySet()) {
-            budget.step();
             String worker = entry.getKey();
             var courier = entry.getValue();
             long free = Math.max(workerAt.getOrDefault(worker, 0L), courier.freeAt());
@@ -264,9 +277,11 @@ final class BatchProductionSchedule {
             long loaded = courier.travel(from, to);
             if (free >= latest || walk > latest - free || loaded > latest - free - walk - 2) continue;
             long start = Math.max(free, lot.availableAt() - walk);
-            var absent = LabourCalendar.union(basis.absences().getOrDefault(worker, List.of()));
             long duration = walk + loaded + 2;
-            if (duration > cap) continue;
+            if (duration > cap || start > latest - duration || best != null && start + duration >= best.arrival()) continue;
+            budget.step();
+            var dates = basis.absences().getOrDefault(worker, List.of());
+            var absent = dates.size() < 2 ? dates : LabourCalendar.union(dates);
             for (var absence : absent) {
                 budget.step();
                 if (absence.from() >= start + duration) break;
@@ -283,7 +298,7 @@ final class BatchProductionSchedule {
         if (scope == null || basis.haul().isEmpty()) return date(draws);
         long ready = date(draws);
         for (var draw : draws) {
-            if (supply.get(draw.source()).scope().isPresent()) continue;
+            if (supply.get(draw.source()).scope().isPresent() || inbound.containsKey(draw.source())) continue;
             long left = draw.quantity();
             while (left > 0) {
                 var trip = earliest(draw.source(), scope, left, latest);
@@ -404,7 +419,7 @@ final class BatchProductionSchedule {
     long available(String item, long deadline) {
         long n = 0;
         for (int i : supplyByItem.getOrDefault(item, List.of()))
-            if (supply.get(i).scope().isEmpty()
+            if (!inbound.containsKey(i) && supply.get(i).scope().isEmpty()
                     && supply.get(i).availableAt() <= deadline) n += remaining.get(i);
         return n;
     }
@@ -427,7 +442,7 @@ final class BatchProductionSchedule {
         var dates = new HashMap<Integer, Long>();
         if (scope != null && basis.haul().isPresent() && ids.size() > 1) {
             for (int i : ids) {
-                if (remaining.get(i) == 0 || supply.get(i).scope().isPresent()) continue;
+                if (remaining.get(i) == 0 || supply.get(i).scope().isPresent() || inbound.containsKey(i)) continue;
                 var trip = earliest(i, scope, remaining.get(i), deadline);
                 dates.put(i, trip == null ? Long.MAX_VALUE : trip.arrival());
             }
@@ -445,6 +460,8 @@ final class BatchProductionSchedule {
             if (s.scope().isPresent()
                     && (!s.scope().equals(Optional.ofNullable(scope))
                             || (s.origin() == Origin.LOCAL_FUEL) != fuel)) continue;
+            var load = inbound.get(i);
+            if (load != null && (!load.scope().equals(scope) || load.fuel() != fuel)) continue;
             long carryLimit = Long.MAX_VALUE;
             if (allowed != null
                     && s.origin() == Origin.PRODUCTION
@@ -574,7 +591,10 @@ final class BatchProductionSchedule {
         for (var d : draws) {
             transfers.add(new Transfer(d.source(), id, d.quantity()));
             var s = supply.get(d.source());
-            if (basis.haul().isPresent() && scope != null && s.scope().isEmpty()) {
+            var loaded = inbound.get(d.source());
+            if (loaded != null && (!loaded.scope().equals(scope) || loaded.fuel() != (use == Use.FUEL) || loaded.ready() > at))
+                throw new IllegalStateException("misdirected loaded transfer");
+            if (loaded == null && basis.haul().isPresent() && scope != null && s.scope().isEmpty()) {
                 if (d.trips().stream().mapToLong(Trip::quantity).sum() != d.quantity()
                         || d.trips().stream().anyMatch(t -> t.source() != d.source() || !t.scope().equals(scope)
                             || t.pickup() < s.availableAt() || t.arrival() > at))

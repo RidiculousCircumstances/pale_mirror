@@ -691,6 +691,7 @@ public final class ProductionChainAllocation {
         if (ready != null) return ready;
         var seeds = new HashMap<String, Long>();
         basis.stock().forEach((item, count) -> { if (count > 0) seeds.put(item, 1L); });
+        basis.haul().ifPresent(haul -> haul.inbound().forEach(load -> seeds.put(load.item(), 1L)));
         basis.local().values().forEach(local -> {
             local.inputs().forEach((item, count) -> { if (count > 0) seeds.put(item, 1L); });
             local.fuels().forEach((item, count) -> { if (count > 0) seeds.put(item, 1L); });

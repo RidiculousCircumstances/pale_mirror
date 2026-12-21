@@ -215,4 +215,20 @@ class ProductionBatchSchedulingTest {
         assertEquals(1, alternative.allocate("bread", 4, 298, Set.of("oven")).quantity());
         assertEquals(4, alternative.allocate("bread", 4, 1400, Set.of("oven")).quantity());
     }
+
+    @Test void loadedManifestHasItsOwnPortDateAndNoSecondPickup() {
+        var bake = process("bake", "bread", 1, Map.of("grain", 1), 0, Map.of(), 5, 1, 1);
+        var loaded = new LocalHaul.Inbound("hand", "grain", 1, "oven", false, 9);
+        var depot = new LocalHaul.Point(0, 0, 0);
+        var haul = new LocalHaul(depot, Map.of("oven", depot), Map.of(), Map.of(), Map.of(), Map.of(), List.of(loaded));
+        for (String target : List.of("oven", "other")) {
+            var port = new ProductionChainAllocation.ProcessStock(target, Map.of(), Map.of(), 0, 20);
+            var draft = plan(List.of(bake), Map.of("grain", 0L, "bread", 0L), Map.of("bake", port)).withHaul(Optional.of(haul));
+            assertEquals(0, draft.allocate("bread", 1, 13, Set.of("bake")).quantity());
+            var choice = draft.allocate("bread", 1, 14, Set.of("bake"));
+            assertEquals(target.equals("oven") ? 1 : 0, choice.quantity());
+            if (target.equals("oven")) assertTrue(choice.next().footprint().orElseThrow().workerTicks().isEmpty());
+            assertEquals(0, draft.withHaul(Optional.of(haul.withoutInbound())).allocate("bread", 1, 100, Set.of("bake")).quantity());
+        }
+    }
 }

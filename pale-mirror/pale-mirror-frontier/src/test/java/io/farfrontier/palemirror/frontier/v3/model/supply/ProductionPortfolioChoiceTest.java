@@ -416,4 +416,32 @@ class ProductionPortfolioChoiceTest {
         assertEquals(10, chosen.allocation().nearTerm().get("bread"));
         assertEquals(32, chosen.materials().get("grain").productionUse(), "event refinement retains the urgent load and adds the later load");
     }
+
+    @Test void theLastWorkerCarriesForEarlyBreadUnlessGrainIsAlreadyAtTheOven() {
+        var depot = new LocalHaul.Point(0, 0, 0);
+        var oven = new LocalHaul.Point(8, 0, 0);
+        var baker = new SupplyPlanner.Process("bake", "bread", 1, Map.of("grain", 1), 0, Map.of(), 0, 5, 5, 1);
+        var targets = Map.of("bread", 1L, "fresh", 1L);
+        for (boolean local : List.of(false, true)) {
+            var options = new ArrayList<ProductionPortfolioChoice.Alternative>();
+            for (boolean harvest : List.of(false, true)) {
+                var stock = Map.of("grain", local ? 0L : 1L, "bread", 0L, "fresh", 0L);
+                var haul = new LocalHaul(depot, Map.of("oven", oven), Map.of("grain", List.of(new LocalHaul.Lot("store", depot, 1))),
+                        Map.of("worker", new LocalHaul.Courier(depot, 0, 1, 10)), Map.of("grain", 1));
+                var port = new ProductionChainAllocation.ProcessStock("oven", local ? Map.of("grain", 1L) : Map.of(), Map.of(), 0, 20);
+                var field = new SupplyPlanner.Process("field", "fresh", 1, Map.of(), 0, Map.of(), 0, 10, 10, 1, 10, Map.of("worker", 10L));
+                var plan = new ProductionChainAllocation(List.of(baker, field), stock, Map.of(), Map.of("worker", 10L),
+                        Map.of(), stock, Map.of("bake", port)).withHaul(Optional.of(haul)).costing(new ProductionChainAllocation.Costing(1, Map.of()));
+                var gather = new ProductionChainAllocation.Requirement("fresh", new ProductionChainAllocation.Request(
+                        "fresh", 1, 10, Set.of("field"), 1), false);
+                var root = new ProductionChainAllocation.Request("bread", 1, 15, BAKE, 0);
+                options.add(new ProductionPortfolioChoice.Alternative(plan.requiredPortfolio(List.of(root), harvest ? List.of(gather) : List.of()),
+                        harvest ? Map.of("fresh", 1L) : Map.of(), targets, 0, targets, List.of(), 0, 0,
+                        Map.of("bread", new ProductionRequirement(1, 15)), Map.of()));
+            }
+            var result = ProductionPortfolioChoice.choose(options.getFirst(), options.getLast(), targets);
+            assertEquals(local ? 1 : 0, result.selected());
+            assertEquals(1, result.alternatives().get(result.selected()).earlyService());
+        }
+    }
 }

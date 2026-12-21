@@ -34,4 +34,22 @@ class ProductionPlanningPublicationTest {
         assertEquals(Optional.of(true), scope.advance(invocation));
         assertEquals(List.of(2, 7, 4), delivered, "a later stage supersedes the local stage, whose late improvement stays retired");
     }
+
+    @Test void retiredCaptureCannotPublishAnImprovedManifest() {
+        var accepted = new ArrayList<Integer>();
+        var run = new ProductionPlanningContinuation(Integer.class, accepted::add);
+        assertThrows(java.util.concurrent.CancellationException.class, () -> run.advance(() -> {
+            ProductionPlanningContinuation.publishStage(Integer.class, 0, 2);
+            run.cancel();
+            ProductionPlanningContinuation.publishStage(Integer.class, 0, 5, (old, next) -> next > old);
+            return true;
+        }));
+        assertEquals(List.of(2), accepted);
+        var next = new ProductionPlanningContinuation(Integer.class, accepted::add);
+        next.advance(() -> {
+            ProductionPlanningContinuation.publishStage(Integer.class, 0, 1);
+            return true;
+        });
+        assertEquals(List.of(2, 1), accepted);
+    }
 }
