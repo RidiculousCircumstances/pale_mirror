@@ -11,12 +11,21 @@ import java.util.*;
  * Candidate workers and equipment needs are intentions, never execution grants. */
 public record CultivationWorkload(Staffing staffing, List<ResidentProfile> potentialWorkers,
                                   List<EquipmentDemand> equipmentNeeds) {
-    public record Staffing(long workTicks, int cells, int targetWorkers) { }
+    public record Staffing(long workTicks, int cells, int targetWorkers, Map<String, Integer> operations) {
+        public Staffing { operations = Map.copyOf(operations); }
+        public Staffing(long workTicks, int cells, int targetWorkers) { this(workTicks, cells, targetWorkers, Map.of()); }
+    }
     /** Current execution work, distinct from potential capacity/equipment demand. */
-    public record ExecutionScope(Map<SubjectId, Set<ResourceFieldLayout.CellId>> harvestCells, Set<SubjectId> activeWorkers) {
+    public record ExecutionScope(Map<SubjectId, Set<ResourceFieldLayout.CellId>> harvestCells, Set<SubjectId> activeWorkers,
+            Map<SubjectId, Set<ResourceFieldLayout.CellId>> occupied) {
+        public ExecutionScope(Map<SubjectId, Set<ResourceFieldLayout.CellId>> harvestCells, Set<SubjectId> activeWorkers) {
+            this(harvestCells, activeWorkers, Map.of());
+        }
         public ExecutionScope {
             var copy = new HashMap<SubjectId, Set<ResourceFieldLayout.CellId>>();
             harvestCells.forEach((site, cells) -> copy.put(site, Set.copyOf(cells)));
+            occupied = occupied.entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(
+                    Map.Entry::getKey, entry -> Set.copyOf(entry.getValue())));
             harvestCells = Map.copyOf(copy); activeWorkers = Set.copyOf(activeWorkers);
         }
         public boolean permits(SubjectId site, ResourceFieldLayout.CellId cell) { return harvestCells.getOrDefault(site, Set.of()).contains(cell); }
@@ -62,6 +71,7 @@ public record CultivationWorkload(Staffing staffing, List<ResidentProfile> poten
         var cells = new HashMap<ToolRequirement, Integer>(); var wear = new HashMap<ToolRequirement, Long>();
         var requirements = new HashMap<ToolRequirement, List<EquipmentRequirement>>();
         var effort = new HashMap<ToolRequirement, Long>(); var consumers = new HashMap<ToolRequirement, Set<String>>();
+        var operations = new TreeMap<String, Integer>();
         long readyWork = 0; int readyCells = 0;
         for (var declaration : fields.declarations().values()) {
             if (!declaration.settlementId().equals(home)) continue;
@@ -71,7 +81,8 @@ public record CultivationWorkload(Staffing staffing, List<ResidentProfile> poten
             boolean cropNeeded = missing.getOrDefault(kind, 0L) > 0;
             for (var cell : cycle.layout().cells()) {
                 var condition = cycle.cell(cell.id());
-                if (execution.isPresent() && (condition.crop() == ResourceFieldCycle.Crop.GROWING
+                if (execution.isPresent() && (execution.get().occupied().getOrDefault(declaration.id(), Set.of()).contains(cell.id())
+                        || condition.crop() == ResourceFieldCycle.Crop.GROWING
                         || condition.crop() == ResourceFieldCycle.Crop.MATURE && !execution.orElseThrow().permits(declaration.id(), cell.id()))) continue;
                 if (condition.workAccessBlocked() || cycle.pendingPlayerBreaks().containsKey(cell.id())
                         || !condition.soil().cultivable() && !condition.soil().untilled()
@@ -98,6 +109,7 @@ public record CultivationWorkload(Staffing staffing, List<ResidentProfile> poten
                 readyWork = Math.addExact(readyWork, condition.crop() == ResourceFieldCycle.Crop.MATURE
                         ? Math.addExact(source.harvest(), source.renew() ? source.repeatPreparation() : 0) : source.preparation());
                 readyCells = Math.incrementExact(readyCells);
+                if (execution.isPresent()) operations.merge(kind.name() + "/" + cycle.expectedWorkOutcome(cell.id()).name(), 1, Math::addExact);
             }
             requirements.put(tool, List.copyOf(FieldEquipment.requirements(kind).alternatives().getFirst()));
             effort.merge(tool, rules.workCatalog().require(kind.resourceKind(), WorkOperation.HARVEST).workUnits(), Math::max);
@@ -120,6 +132,6 @@ public record CultivationWorkload(Staffing staffing, List<ResidentProfile> poten
                     Optional.of(new EquipmentDemand.Wear(wear.get(tool), Math.max(1, Math.ceilDiv(effort.get(tool), tool.wear())))),
                     EquipmentDemand.Acquisition.PRODUCE_LOCAL, consumers.getOrDefault(tool, Set.of()),
                     Optional.of(io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.FIELD_HARVEST)));
-        return new CultivationWorkload(new Staffing(readyWork, readyCells, target), candidates, equipment);
+        return new CultivationWorkload(new Staffing(readyWork, readyCells, target, operations), candidates, equipment);
     }
 }

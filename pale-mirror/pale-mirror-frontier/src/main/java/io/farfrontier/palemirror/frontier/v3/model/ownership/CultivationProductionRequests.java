@@ -73,7 +73,7 @@ public final class CultivationProductionRequests {
             });
         }
         if (cropAvailable.values().stream().noneMatch(quota -> quota > 0))
-            return new CultivationWorkload.ExecutionScope(Map.of(), active);
+            return new CultivationWorkload.ExecutionScope(Map.of(), active, occupied);
         var cells = new HashMap<SubjectId, Set<ResourceFieldLayout.CellId>>();
         for (var declaration : owner.fields().declarations().values().stream().sorted(Comparator.comparing(ResourceSiteDeclaration::id)).toList()) {
             var phase = owner.fields().site(declaration.id()).phase();
@@ -83,6 +83,7 @@ public final class CultivationProductionRequests {
             for (var cell : cycle.layout().cells()) {
                 if (cropAvailable.getOrDefault(declaration.kind(), 0L) == 0) break;
                 if (cycle.cell(cell.id()).crop() != ResourceFieldCycle.Crop.MATURE || !cycle.workAvailable(cell.id())
+                        || owner.fields().hasPendingCellMutation(declaration.id(), cell.id())
                         || occupied.getOrDefault(declaration.id(), Set.of()).contains(cell.id())) continue;
                 int yield = FieldAgronomy.yield(bootstrap, declaration.kind(), cell.crop(), surveys);
                 if (yield <= 0) continue;
@@ -100,7 +101,7 @@ public final class CultivationProductionRequests {
                 }
             }
         }
-        return new CultivationWorkload.ExecutionScope(cells, active);
+        return new CultivationWorkload.ExecutionScope(cells, active, occupied);
     }
     /** A boundary may wait/select only actual accepted harvest work. Existing
      * partial work and cargo have their own continuation before this check. */
@@ -108,11 +109,15 @@ public final class CultivationProductionRequests {
         var declaration = owner.fields().declarations().get(site);
         if (declaration == null) return false;
         var cycle = owner.fields().cycle(site);
+        var occupied = owner.jobs().values().stream().filter(job -> job.site().equals(site))
+                .flatMap(job -> job.work().stream()).map(work -> work.target().cellId())
+                .collect(java.util.stream.Collectors.toSet());
         for (var request : read(stock, owner)) {
             var witness = (CultivationProductionWitness) request.witness();
             if (witness.crop() != declaration.kind() || remaining(request, owner, stock) <= CultivationProductionProgress.pendingOutput(owner, stock, witness.crop())) continue;
             long limit = quotedCellLimit(cycle.layout(), witness.layouts().get(site));
             if (cycle.layout().cells().stream().anyMatch(cell -> cell.id().value() < limit
+                    && !occupied.contains(cell.id()) && !owner.fields().hasPendingCellMutation(site, cell.id())
                     && cycle.cell(cell.id()).crop() == ResourceFieldCycle.Crop.MATURE && cycle.workAvailable(cell.id()))) return true;
         }
         return false;

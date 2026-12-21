@@ -482,8 +482,14 @@ class CultivationOwnerContinuationTest {
                 false, false, false, 64, tick, Optional.empty(), Optional.empty());
     }
     @Test void aWithdrawnFieldAssignmentReleasesAnUncollectedHoeWithoutWalkingToIt() {
+        cancelledBeforePickup(false, CultivationJob.Phase.TO_TOOL);
+    }
+    @Test void lostWorkReleasesTheUncollectedHoeEvenWithPermissionAtPickup() {
+        cancelledBeforePickup(true, CultivationJob.Phase.TAKE_TOOL);
+    }
+    private void cancelledBeforePickup(boolean permitted, CultivationJob.Phase phase) {
         var f = fixture();
-        var job = f.job().transition(CultivationJob.Phase.TO_TOOL, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), 2);
+        var job = f.job().transition(phase, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), 2);
         var state = new CultivationOwnerState.JobChanged(job.actor(), Optional.of(f.job()), Optional.of(job)).apply(f.fields());
         var grant = f.resources().grant();
         var authority = ResidentAuthorityState.vacant(job.admission().target(), Map.of(state.owner(), Set.of(ActorActivityKind.FIELD_HARVEST)))
@@ -491,7 +497,8 @@ class CultivationOwnerContinuationTest {
         var claim = job.toolClaim();
         var stored = ExactEquipmentState.fresh(claim.target(), claim.expectedItem(), f.resources().tool().permittedUses()).apply(claim);
         var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(state.owner().world(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, state.owner().subject()),
-                ResidentWorkPermissions.none());
+                permitted ? new ResidentWorkPermissions(Map.of(ResidentWorkKind.AGRICULTURE, Set.of(job.actor())))
+                        : ResidentWorkPermissions.none());
         assertTrue(authority.permitsActuation(grant.execution()));
         var input = new CultivationWorkReview.Input(job.actor(), Optional.of(job), authority, f.resources().body(), economy, stored, f.resources().stock(),
                 Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
@@ -534,7 +541,8 @@ class CultivationOwnerContinuationTest {
         assertEquals(held.reservation(), placed.reservation(), "custody completion must still release the retained loan normally");
         assertEquals(new InventoryCustody.Actor(job.actor()), held.item().custody(), "receiving advice must not move the item");
     }
-    static Fixture fixture() {
+    static Fixture fixture() { return withPreparationCells(0); }
+    private static Fixture withPreparationCells(int count) {
         var f = CompletedWorkConsequenceTest.fixture(); var controller = f.grant().controller(); var site = new SubjectId("site:owned-field");
         var cellId = new ResourceFieldLayout.CellId(1); var support = f.body().body().location().supportingSurface();
         var cell = new ResourceFieldLayout.Cell(cellId, support.support().offset(0, 1, 0), support, support);
@@ -547,6 +555,19 @@ class CultivationOwnerContinuationTest {
         cycle = cycle.tilled(cellId).planted(cellId);
         for (int stage = 0; stage < 7; stage++) cycle = cycle.advanceGrowth(cellId);
         fields = fields.replace(fields.site(site), cycle);
+        for (int i = 2; i <= count + 1; i++) {
+            var at = support.offset(i, 0, 0);
+            var key = new ResourceFieldLayout.CellId(i);
+            var point = new ResourceFieldLayout.Cell(key, at.support().offset(0, 1, 0), at, at);
+            var soil = Map.of(key, ResourceFieldCycle.Soil.DIRT);
+            layout = cycle.layout().extend(List.of(point), i + 1L, soil);
+            fields = fields.extend(site, layout, soil);
+            cycle = fields.cycle(site);
+            var sowing = new HashSet<>(cycle.sowing().cells());
+            sowing.add(key);
+            fields = fields.replace(fields.site(site), cycle.withSowing(cycle.sowing().revise(sowing)));
+            cycle = fields.cycle(site);
+        }
         var loan = new ResourceStockChange.Borrow(f.stock().owner(), new OwnerOperationId(controller, OwnerOperationId.Kind.RESOURCE_BORROW, 1), controller, f.grant());
         var stock = f.stock().apply(loan); var intent = UUID.randomUUID();
         var extraction = FieldHarvestExtraction.prepareKnown(cycle, cellId, intent.toString(), f.grant().execution());
@@ -696,8 +717,43 @@ class CultivationOwnerContinuationTest {
         assertTrue(resumed.work().orElseThrow().progress().running());
         assertTrue(resumed.work().orElseThrow().execution().isEmpty(), "resumption starts only unpaid labour, not a harvest effect");
     }
+    @Test void oneOccupiedHarvestCannotSendAnotherWorkerForASeparateTool() {
+        var f = fixture();
+        var input = admission(f, f.fields(), new SubjectId("resident:another-farmer"), spareTool(f, "unused", 2));
+        var rules = FrontierRulesets.installed("frontier-v3-clinical-care-r35");
+        assertFalse(CultivationWorkReview.admission(f.fields(), rules, input).permitted());
+        assertTrue(CultivationWorkReview.review(f.fields(), rules, input).isEmpty());
+    }
+
+    @Test void staffingCountsAClaimedHoeOnlyOnceAndKeepsTheWorkerWithCargo() {
+        var f = withPreparationCells(2);
+        var rules = FrontierRulesets.installed("frontier-v3-clinical-care-r35");
+        var first = spareTool(f, "available", 2);
+        var second = spareTool(f, "unreachable", 3);
+        var active = Set.of(f.job().actor());
+        var offer = admission(f, f.fields(), new SubjectId("resident:earlier-farmer"), first);
+        var booked = CultivationWorkReview.review(f.fields(), rules, offer).orElseThrow().apply(f.fields());
+        assertEquals(1, CultivationStart.staffable(f.fields(), f.stock(), rules, List.of(first), active, 3, tool -> false));
+        assertEquals(2, CultivationStart.staffable(booked, f.stock(), rules, List.of(first, second), active, 3, tool -> tool == first));
+        assertEquals(3, CultivationStart.staffable(booked, f.stock(), rules, List.of(first, second), active, 3, tool -> true));
+    }
+
+    @Test void twoSeparateLoansCannotBothUseTheLastFreePreparationCell() {
+        var f = withPreparationCells(1);
+        var rules = FrontierRulesets.installed("frontier-v3-clinical-care-r35");
+        var first = admission(f, f.fields(), new SubjectId("resident:earlier-farmer"), spareTool(f, "first", 2));
+        var booked = CultivationWorkReview.review(f.fields(), rules, first).orElseThrow().apply(f.fields());
+        booked = CultivationOwnerCodec.snapshot(CultivationOwnerCodec.snapshot(booked));
+        var second = admission(f, booked, new SubjectId("resident:later-farmer"), spareTool(f, "second", 3));
+        assertFalse(CultivationWorkReview.admission(booked, rules, second).permitted());
+        var previous = booked.jobs().get(first.actor());
+        var released = new CultivationOwnerState.JobChanged(first.actor(), Optional.of(previous),
+                Optional.of(previous.phase(CultivationJob.Phase.CLEARING, 4))).apply(booked);
+        assertTrue(CultivationWorkReview.admission(released, rules, second).permitted());
+    }
+
     @Test void anotherWorkersStockLoanDoesNotBlockAdmissionButUnissuedToolClaimsStayExclusive() {
-        var f = fixture(); var original = f.resources().claim().expectedItem();
+        var f = withPreparationCells(2); var original = f.resources().claim().expectedItem();
         var second = new ExactItemStack(new SubjectId("item:second-hoe"), original.economicOwnerId(), original.itemKind(), 1,
                 new InventoryCustody.ContainerSlot(f.resources().claim().source().containerId(), 1), original.condition());
         var tool = ExactEquipmentState.fresh(new CanonicalOwnerId(f.fields().owner().world(), CanonicalOwnerId.Kind.EXACT_CUSTODY, second.id()),
@@ -717,7 +773,7 @@ class CultivationOwnerContinuationTest {
         assertTrue(CultivationWorkReview.review(cleared, rules, competing).isPresent(), "a closing job cannot keep already released equipment unavailable");
     }
     @Test void aFieldCohortKeepsIndependentProgressWhenAnotherAdmissionIsOvertaken() {
-        var f = fixture(); var rules = FrontierRulesets.installed("frontier-v3-clinical-care-r35");
+        var f = withPreparationCells(2); var rules = FrontierRulesets.installed("frontier-v3-clinical-care-r35");
         var tool = spareTool(f, "batch-hoe", 2);
         var valid = admission(f, f.fields(), new SubjectId("resident:valid-farmer"), tool);
         var afterValid = CultivationWorkReview.review(f.fields(), rules, valid).orElseThrow().apply(f.fields());
@@ -733,7 +789,7 @@ class CultivationOwnerContinuationTest {
         assertEquals(f.job().stock(), result.jobs().get(f.job().actor()).stock());
     }
     @Test void aFieldCohortSharesUpdatedToolClaimsWithoutBlockingAnIndependentWorker() {
-        var f = fixture(); var rules = FrontierRulesets.installed("frontier-v3-clinical-care-r35");
+        var f = withPreparationCells(2); var rules = FrontierRulesets.installed("frontier-v3-clinical-care-r35");
         var shared = spareTool(f, "shared-hoe", 2); var other = spareTool(f, "independent-hoe", 3);
         var first = admission(f, f.fields(), new SubjectId("resident:first-farmer"), shared);
         var afterFirst = CultivationWorkReview.review(f.fields(), rules, first).orElseThrow().apply(f.fields());

@@ -87,11 +87,18 @@ final class FrontierV3ResidentStaffing {
                     var workload = CultivationWorkload.admitted(input.geometry().bootstrap(), SettlementDailySchedule.from(rules.residentLife()),
                             field.fields(), home, living, crops, input.economy().permissions(),
                             CultivationWorkload.receivingStores(rules, home, production.containers()), production.manufacturing().surveys(), scope).staffing();
+                    int staffable = CultivationStart.staffable(field, production.stock(), rules, production.manufacturing().equipment(),
+                            scope.activeWorkers(), workload.targetWorkers(), tool -> {
+                                var source = (InventoryCustody.ContainerSlot) tool.item().custody();
+                                return Optional.ofNullable(production.stock().sources().containers().get(source.containerId()))
+                                        .filter(ResourceStockSource::available).isPresent()
+                                        && EquipmentSourceAccess.workPortAvailable(tool.item(), production.stations());
+                            });
                     agriculturalWork = workload; agriculturalScope = scope;
                     var yieldable = new HashSet<>(field.jobs().keySet()); yieldable.removeAll(scope.activeWorkers());
                     var policy = rules.labour().entries().get(ResidentWorkKind.AGRICULTURE);
                     demands.add(new SettlementStaffingPort.Demand(ResidentWorkKind.AGRICULTURE, HumanCapability.AGRICULTURE,
-                            workload.targetWorkers(), Math.min(workload.targetWorkers(), policy.minimumLocalStaff()), policy.priority(), field.jobs().keySet(), Set.copyOf(yieldable)));
+                            staffable, Math.min(staffable, policy.minimumLocalStaff()), policy.priority(), field.jobs().keySet(), Set.copyOf(yieldable)));
                 }
                 phase++; return Optional.empty();
             }
@@ -275,8 +282,24 @@ final class FrontierV3ResidentStaffing {
     }
     private record Readiness(Set<SubjectId> suppliedStations, Set<SubjectId> vacantResidents, Set<CargoDeliveryNeed> deliveries,
             Set<SubjectId> couriers, Set<GuardStaffingAvailability.Weapon> weapons, Set<String> rawNeeds, long timberSources,
-            boolean tradeOpportunity, int proposedCrew, Map<SubjectId, Long> cropAllowances,
-            Map<SubjectId, List<Long>> fieldWorkScope, long cropGrowthTick, Set<SubjectId> committedFarmers) { }
+            boolean tradeOpportunity, int proposedCrew, FieldReadiness fields, long cropGrowthTick) { }
+    private record FieldReadiness(Map<SubjectId, Long> allowances, Map<SubjectId, List<Long>> sites,
+            Set<SubjectId> active, Set<ResourceFieldWorkTarget> occupied) { }
+    private static FieldReadiness fieldReadiness(CultivationOwnerState cultivation, ResourceStockState readinessStock) {
+        var cropAllowances = cultivation == null ? Map.<SubjectId, Long>of() : CultivationProductionRequests.read(readinessStock, cultivation).stream()
+                .collect(java.util.stream.Collectors.toUnmodifiableMap(SourceProductionRequest::id,
+                        request -> CultivationProductionRequests.remaining(request, cultivation, readinessStock)));
+        var fieldWorkScope = cultivation == null ? Map.<SubjectId, List<Long>>of() : cultivation.fields().cycles().entrySet().stream()
+                .collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey,
+                        entry -> List.of(entry.getValue().layout().revision(), entry.getValue().sowing().revision(),
+                                entry.getValue().epoch(), (long) entry.getValue().accountedCount(),
+                                (long) entry.getValue().pendingPlayerBreaks().size(),
+                                (long) cultivation.fields().site(entry.getKey()).phase().ordinal())));
+        return new FieldReadiness(cropAllowances, fieldWorkScope,
+                cultivation == null ? Set.of() : CultivationProductionRequests.activeWorkers(cultivation, readinessStock),
+                cultivation == null ? Set.of() : cultivation.jobs().values().stream().flatMap(job -> job.work().stream())
+                        .map(CultivationJob.CellWork::target).collect(java.util.stream.Collectors.toUnmodifiableSet()));
+    }
     private final FrontierBootstrap bootstrap;
     private final FrontierV3SecurityOwners.Bindings bindings;
     private final Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents;
@@ -327,6 +350,18 @@ final class FrontierV3ResidentStaffing {
             }
             if (!plan.future.isDone()) return;
             var decision = plan.future.join(); plans.remove(home.id());
+            // Review only facts affecting changed field permissions. Unrelated
+            // ownership publications and growth clock advances may proceed.
+            if (!decision.permissions().workers(ResidentWorkKind.AGRICULTURE)
+                    .equals(state.permissions().workers(ResidentWorkKind.AGRICULTURE))) {
+                var field = bindings.cultivations().get(home.id()).state().orElse(null);
+                var stock = bindings.resources().get(home.id()).state().orElse(null);
+                if (stock == null || !plan.readiness.fields().equals(fieldReadiness(field, stock))) {
+                    nextReview.remove(home.id());
+                    ready.run();
+                    return;
+                }
+            }
             var scope = FrontierV3ActivityTrace.scope(level, home.id());
             if (io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.enabled(scope)) {
                 var preparation = plan.preparation; var field = preparation.agriculturalWork;
@@ -340,6 +375,8 @@ final class FrontierV3ResidentStaffing {
                         level.getGameTime(), state.revision(), "ADVISORY", Map.of("capturedAtTick", preparation.input.tick(),
                                 "demands", demands, "fieldWorkTicks", field == null ? 0 : field.workTicks(),
                                 "fieldActionableCells", field == null ? 0 : field.cells(),
+                                "fieldOperations", field == null ? Map.of() : field.operations(),
+                                "occupiedCells", plan.readiness.fields().occupied().size(),
                                 "admittedHarvestCells", preparation.agriculturalScope == null ? 0 : preparation.agriculturalScope.harvestCells().values().stream().mapToInt(Set::size).sum(),
                                 "activeFieldWorkers", preparation.agriculturalScope == null ? 0 : preparation.agriculturalScope.activeWorkers().size()));
             }
@@ -386,16 +423,8 @@ final class FrontierV3ResidentStaffing {
         int proposedCrew = bindings.transports().get(home.id()).offers.values().stream().mapToInt(Set::size).max().orElse(0);
         var trade = bindings.trades().get(home.id());
         var cultivation = bindings.cultivations().get(home.id()).state().orElse(null);
-        var cropAllowances = cultivation == null ? Map.<SubjectId, Long>of() : CultivationProductionRequests.read(readinessStock, cultivation).stream()
-                .collect(java.util.stream.Collectors.toUnmodifiableMap(SourceProductionRequest::id,
-                        request -> CultivationProductionRequests.remaining(request, cultivation, readinessStock)));
-        var fieldWorkScope = cultivation == null ? Map.<SubjectId, List<Long>>of() : cultivation.fields().cycles().entrySet().stream()
-                .collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey,
-                        entry -> List.of(entry.getValue().layout().revision(), entry.getValue().sowing().revision(),
-                                (long) cultivation.fields().site(entry.getKey()).phase().ordinal())));
         var readiness = new Readiness(supplied, vacant, Set.copyOf(remainingNeeds), logisticsState.jobs().keySet(), Set.copyOf(armament), rawNeeds,
-                timberSources, trade.opportunity, proposedCrew, cropAllowances, fieldWorkScope, cultivation == null ? -1 : cultivation.plantTick(),
-                cultivation == null ? Set.of() : CultivationProductionRequests.activeWorkers(cultivation, readinessStock));
+                timberSources, trade.opportunity, proposedCrew, fieldReadiness(cultivation, readinessStock), cultivation == null ? -1 : cultivation.plantTick());
         if (level.getGameTime() < nextReview.getOrDefault(home.id(), 0L) && readiness.equals(reviewedReadiness.get(home.id()))) return;
         var scope = FrontierV3ActivityTrace.scope(level, home.id());
         if (io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.enabled(scope)) {

@@ -240,13 +240,21 @@ final class FrontierV3OwnedFieldWork {
                     .sorted(Comparator.comparingLong(value -> value.facts().location().supportingSurface().manhattanDistance(target.station())))
                     .toList()).get(person);
             var rules = input.geometry().bootstrap().ruleset();
+            var checked = new HashSet<Optional<SourceProductionRequest.Use>>();
             var source = pickup.alternatives().stream().filter(value -> {
                 var harvest = CultivationProductionRequests.admission(input.stock(), input.field(), id,
                         worker.authority().profile().orElseThrow(), value.tool().state().item(), rules, input.equipment());
                 // Lack of harvest allowance still permits useful TILL/SOW work.
                 excluded.merge("HARVEST_CHECK_" + harvest.reason().name(), 1L, Long::sum);
-                return harvest.use().isPresent();
-            }).findFirst().orElse(pickup.alternatives().getFirst()).tool();
+                if (!checked.add(harvest.use())) return false;
+                var kind = input.field().fields().declarations().get(id).kind();
+                return CultivationStart.available(input.field(), input.stock(), id, worker.authority().owner().subject(),
+                        cropDemand.getOrDefault(kind, 0L) > 0, harvest);
+            }).findFirst().map(Pickup::tool).orElse(null);
+            if (source == null) {
+                eligible("NO_UNCLAIMED_FIELD_WORK");
+                return Optional.empty();
+            }
             var home = input.field().owner().subject();
             var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, home, worker.body().body().location().supportingSurface()));
             passages.addAll(ShipmentEndpointComposition.passages(geometry, endpoint));
@@ -291,7 +299,7 @@ final class FrontierV3OwnedFieldWork {
         long selectionInputsRevision;
         void invalidateCapacity(CultivationOwnerState state) {
             selectionInputsRevision++;
-            state.jobs().values().stream().filter(job -> job.phase() == CultivationJob.Phase.SELECT_CELL || job.phase() == CultivationJob.Phase.ACKNOWLEDGE).forEach(job -> {
+            state.jobs().values().stream().filter(job -> CultivationStart.preparing(job) || job.phase() == CultivationJob.Phase.ACKNOWLEDGE).forEach(job -> {
                 selections.remove(job.actor()); markReady(job.actor());
             });
         }
@@ -891,6 +899,10 @@ final class FrontierV3OwnedFieldWork {
         var household = bindings.activities().get(owner.owner.subject()).state().orElse(null);
         var readiness = OrdinaryWorkReadiness.admission(bootstrap.ruleset(), household, authority.profile().orElseThrow(), level.getGameTime());
         boolean ordinary = readiness.permitted();
+        if (ordinary && demandAdvice.isEmpty() && job != null && job.toolRequest().isEmpty()
+                && (job.phase() == CultivationJob.Phase.TO_TOOL || job.phase() == CultivationJob.Phase.TAKE_TOOL)
+                && tool.state().orElseThrow().bodyCustodyReleased(actor)
+                && economy.state().orElseThrow().permissions().permits(ResidentWorkKind.AGRICULTURE, actor)) return;
         var item = tool.state().orElseThrow();
         OwnedCropDemand.Dispatch dispatch = null;
         CultivationWorkReview.FieldBoundary nextBoundary = null;
@@ -974,7 +986,8 @@ final class FrontierV3OwnedFieldWork {
             }
         }
         boolean mayTakeTool = job == null || job.phase() != CultivationJob.Phase.TAKE_TOOL
-                || economy.state().orElseThrow().permissions().permits(ResidentWorkKind.AGRICULTURE, actor);
+                || ordinary && economy.state().orElseThrow().permissions().permits(ResidentWorkKind.AGRICULTURE, actor)
+                && CultivationStart.available(state, currentStock, job.site(), actor, harvestDemand, harvestAdmission);
         if (job != null && mayTakeTool && OwnedFieldEquipmentVisit.requiresTransfer(job, item) && arrival.isPresent() && hot.isPresent()) {
             boolean taking = job.phase() == CultivationJob.Phase.TAKE_TOOL;
             var endpoint = taking ? job.toolClaim().source() : job.toolReturn().endpoint(); var storage = bindings.equipmentSources().get(endpoint.containerId());
@@ -1642,6 +1655,9 @@ final class FrontierV3OwnedFieldWork {
         home.demand.advance(input, slice -> environment.<FrontierV3OwnedCropDemand.Advice>prepareOwnerSlices(home.key.owner(), ScheduledExecutionUrgency.ORDINARY, future -> {
             future.trace(home.traceScope, Map.of("scope", "FIELD_DEMAND", "capturedTick", input.tick())); return slice;
         }), home.ready);
+        if (previous.isEmpty() && home.demand.current().isPresent())
+            owner.state().orElseThrow().jobs().values().stream().filter(CultivationStart::preparing)
+                    .forEach(job -> home.markReady(job.actor()));
         if (ActivityTrace.enabled(home.traceScope) && !home.demand.current().equals(previous)) home.demand.current().ifPresent(advice ->
                 ActivityTrace.record(home.traceScope, null, "field-demand", ActivityTrace.Kind.DECISION, "PUBLISHED", "ECONOMIC_PROJECTION_INDEPENDENT_OF_ROUTES",
                         owner.owner.subject().value(), level.getGameTime(), owner.state().orElseThrow().revision(), "",
