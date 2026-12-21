@@ -6,6 +6,8 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
 import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionCost;
 import io.farfrontier.palemirror.frontier.v3.model.supply.RenewableWorkForecast;
+import io.farfrontier.palemirror.frontier.v3.model.supply.EquipmentTimeline;
+import io.farfrontier.palemirror.frontier.v3.model.supply.FiniteProductionCapacity;
 import java.util.*;
 
 /** Field owner supplies finite biological capacity and labour separately; never starts work or routes. */
@@ -28,8 +30,12 @@ public final class FieldSupplyCapacity implements SupplyCapacityPort {
             List<io.farfrontier.palemirror.frontier.v3.model.supply.FiniteProductionCapacity.Limit> harvestWear) {
         public Quote { layouts = Map.copyOf(layouts); harvestWear = List.copyOf(harvestWear); }
     }
-    public record Capacity(List<SupplyPlanner.Process> processes, Map<ResourceSiteKind, Quote> quotes) {
-        public Capacity { processes = List.copyOf(processes); quotes = Map.copyOf(quotes); }
+    public record Capacity(List<SupplyPlanner.Process> processes, Map<ResourceSiteKind, Quote> quotes,
+            List<EquipmentTimeline.Expansion> expansions) {
+        public Capacity(List<SupplyPlanner.Process> processes, Map<ResourceSiteKind, Quote> quotes) {
+            this(processes, quotes, List.of());
+        }
+        public Capacity { processes = List.copyOf(processes); quotes = Map.copyOf(quotes); expansions = List.copyOf(expansions); }
         public static final Capacity EMPTY = new Capacity(List.of(), Map.of());
     }
     @Override public Key key() { return Key.FIELD; }
@@ -135,6 +141,11 @@ public final class FieldSupplyCapacity implements SupplyCapacityPort {
     public static Capacity quote(FrontierBootstrap bootstrap, SubjectId home, ResourceSiteState fields,
             List<ResidentProfile> workers, List<ExactItemStack> equipment, Map<ResourceSiteKind, List<BlockPosition>> stores,
             Map<String, Long> promised, SupplyPlanningWindow window, Map<Region, SurveyedTerrain> surveys, OptionalLong tick) {
+        return quote(bootstrap, home, fields, workers, equipment, stores, promised, window, surveys, tick, Set.of());
+    }
+    public static Capacity quote(FrontierBootstrap bootstrap, SubjectId home, ResourceSiteState fields,
+            List<ResidentProfile> workers, List<ExactItemStack> equipment, Map<ResourceSiteKind, List<BlockPosition>> stores,
+            Map<String, Long> promised, SupplyPlanningWindow window, Map<Region, SurveyedTerrain> surveys, OptionalLong tick, Set<BlockPosition> occupied) {
         if (!FieldAgronomy.supportsEconomicPlanning(bootstrap)) return Capacity.EMPTY;
         if (workers.stream().anyMatch(worker -> !worker.settlementId().equals(home))
                 || fields.declarations().values().stream().anyMatch(field -> !field.settlementId().equals(home))
@@ -142,6 +153,7 @@ public final class FieldSupplyCapacity implements SupplyCapacityPort {
             throw new IllegalArgumentException("field forecast received foreign owner facts");
         var schedule = SettlementDailySchedule.from(bootstrap.ruleset().residentLife());
         var result = new ArrayList<SupplyPlanner.Process>();
+        var expansions = new ArrayList<EquipmentTimeline.Expansion>();
         var quotes = new EnumMap<ResourceSiteKind, Quote>(ResourceSiteKind.class);
         for (var policy : bootstrap.ruleset().fields().crops()) {
             var kind = policy.kind(); var cells = new ArrayList<Cell>();
@@ -163,27 +175,56 @@ public final class FieldSupplyCapacity implements SupplyCapacityPort {
             var heldBy = tools.stream().map(ExactItemStack::custody).filter(InventoryCustody.Actor.class::isInstance)
                     .map(InventoryCustody.Actor.class::cast).map(InventoryCustody.Actor::actorId).collect(java.util.stream.Collectors.toSet());
             eligible = eligible.stream().sorted(Comparator.comparingInt((ResidentProfile worker) -> heldBy.contains(worker.id()) ? 0 : 1)
-                    .thenComparing(ResidentProfile::id)).limit(tools.size()).toList();
-            if (cells.isEmpty() || eligible.isEmpty() || stores.getOrDefault(kind, List.of()).isEmpty() || SupplyPlanningWindow.dailyWork(schedule) == 0) continue;
-            var estimate = new FieldWorkForecast(bootstrap, schedule, eligible, kind, Optional.of(tools), stores.get(kind), surveys);
-            var assessed = assessCrop(bootstrap, home, window, cells, kind, eligible, schedule, estimate, tools,
-                    promised.getOrDefault(kind.resourceKind(), 0L), tick);
-            result.addAll(assessed.processes());
-            for (var process : assessed.processes()) quotes.put(kind, new Quote(process, layouts,
-                    FieldWorkForecast.workerSpeed(bootstrap, kind, eligible, WorkOperation.HARVEST), assessed.harvestWear()));
+                    .thenComparing(ResidentProfile::id)).toList();
+            var depots = stores.getOrDefault(kind, List.of());
+            if (cells.isEmpty() || eligible.isEmpty() || depots.isEmpty() || SupplyPlanningWindow.dailyWork(schedule) == 0) continue;
+            var crew = eligible.stream().limit(tools.size()).toList();
+            var reserved = new HashSet<>(occupied);
+            long committed = promised.getOrDefault(kind.resourceKind(), 0L);
+            if (!crew.isEmpty()) {
+                var estimate = new FieldWorkForecast(bootstrap, schedule, crew, kind, Optional.of(tools), depots, surveys);
+                var assessed = assessCrop(bootstrap, home, window, cells, kind, crew, schedule, estimate, tools, committed, tick);
+                result.addAll(assessed.processes());
+                reserved.addAll(assessed.dispatched());
+                for (var process : assessed.processes()) quotes.put(kind, new Quote(process, layouts,
+                        FieldWorkForecast.workerSpeed(bootstrap, kind, crew, WorkOperation.HARVEST), assessed.harvestWear()));
+            }
+            // A conservative partition preserves every previously quoted operation,
+            // including preparation that has not produced anything yet.
+            if (eligible.size() <= crew.size() || committed > 0 || tick.isEmpty()) continue;
+            var extra = List.of(eligible.get(crew.size()));
+            var spare = cells.stream().filter(cell -> !reserved.contains(cell.crop())).toList();
+            if (spare.isEmpty()) continue;
+            var rates = bootstrap.ruleset().tools().definitions().values().stream()
+                    .filter(tool -> FieldEquipment.requirements(kind).alternatives().stream()
+                            .anyMatch(group -> group.stream().allMatch(requirement -> requirement.supports(tool))))
+                    .map(tool -> tool.speedPermille()).distinct().sorted(Comparator.reverseOrder()).limit(3).toList();
+            String position = processId(home, kind) + "/additional";
+            for (int rate : rates) {
+                var estimate = new FieldWorkForecast(bootstrap, schedule, extra, kind, Optional.empty(), depots, surveys, OptionalInt.of(rate));
+                var quote = assessCrop(bootstrap, home, window, spare, kind, extra, schedule, estimate, List.of(), 0, tick);
+                for (var p : quote.processes()) {
+                    var process = new SupplyPlanner.Process(position + "/" + rate, p.product(), p.outputPerBatch(),
+                            p.inputs(), p.burnTicksPerBatch(), p.fuels(), p.availableFuelTicks(), p.firstOutputDelayTicks(),
+                            p.operationTicks(), p.maximumBatches(), p.labourTicksPerOperation(), p.labourCapacity(),
+                            p.recipesPerOperation(), p.releases(), p.finite(), p.labourLimits());
+                    expansions.add(new EquipmentTimeline.Expansion(position, rate, process));
+                }
+            }
         }
-        return new Capacity(result, quotes);
+        return new Capacity(result, quotes, expansions);
     }
     private record Assessment(List<SupplyPlanner.Process> processes,
-            List<io.farfrontier.palemirror.frontier.v3.model.supply.FiniteProductionCapacity.Limit> harvestWear) {
-        private static final Assessment EMPTY = new Assessment(List.of(), List.of());
+            List<io.farfrontier.palemirror.frontier.v3.model.supply.FiniteProductionCapacity.Limit> harvestWear, Set<BlockPosition> dispatched) {
+        private static final Assessment EMPTY = new Assessment(List.of(), List.of(), Set.of());
     }
     private static Assessment assessCrop(FrontierBootstrap bootstrap, SubjectId home, SupplyPlanningWindow window,
             List<Cell> cells, ResourceSiteKind kind, List<ResidentProfile> workers, SettlementDailySchedule schedule,
             FieldWorkForecast estimate, List<ExactItemStack> equipment, long promised, OptionalLong tick) {
         if (cells.size() > ResourceFieldLayout.MAX_CELLS || cells.stream().map(Cell::crop).distinct().count() != cells.size())
             throw new IllegalArgumentException("field capacity option has duplicate or unbounded land");
-        var sources = sources(cells, estimate);
+        var ordered = orderedCells(cells, estimate);
+        var sources = ordered.stream().map(estimate::source).toList();
         if (sources.isEmpty()) return Assessment.EMPTY;
         long labour = labour(sources), workWindow = SupplyPlanningWindow.dailyWork(schedule);
         long period = Math.max(1, Math.ceilDiv(Math.multiplyExact(labour, schedule.dayTicks()),
@@ -201,7 +242,8 @@ public final class FieldSupplyCapacity implements SupplyCapacityPort {
                 releases.add(new SupplyPlanner.OutputRelease(release.afterTicks(), Math.toIntExact(available)));
             }
         }
-        if (releases.isEmpty()) return Assessment.EMPTY;
+        var dispatched = forecast.dispatched().stream().map(i -> ordered.get(i).crop()).collect(java.util.stream.Collectors.toSet());
+        if (releases.isEmpty()) return new Assessment(List.of(), List.of(), dispatched);
         for (var prefix : forecast.wear()) if (prefix.recipes() > promised)
             wear.add(new io.farfrontier.palemirror.frontier.v3.model.supply.FiniteProductionCapacity.Limit(Math.toIntExact(prefix.recipes() - promised), prefix.units()));
         for (var prefix : forecast.harvestWear()) if (prefix.recipes() > promised)
@@ -214,18 +256,19 @@ public final class FieldSupplyCapacity implements SupplyCapacityPort {
         var usable = new TreeMap<String, Long>();
         equipment.forEach(item -> usable.put(item.id().value(), (long) Math.max(0,
                 item.condition().remaining() - bootstrap.ruleset().tools().require(item.itemKind()).maintenanceReserve())));
-        var finite = new io.farfrontier.palemirror.frontier.v3.model.supply.FiniteProductionCapacity(usable, wear);
+        if (equipment.isEmpty()) usable.put(processId(home, kind) + "/additional", 0L);
+        var finite = new FiniteProductionCapacity(usable, wear);
         var capacity = new TreeMap<String, Long>(); long work = window.workTicks(schedule);
         workers.forEach(worker -> capacity.put(worker.id().value(), work));
         return new Assessment(List.of(new SupplyPlanner.Process(processId(home, kind), kind.resourceKind(), 1,
                 Map.of(), 0, Map.of(), 0, releases.getFirst().afterTicks(), period,
-                releases.getLast().recipes(), labour, capacity, 1, releases, Optional.of(finite), labourLimits)), harvestWear);
+                releases.getLast().recipes(), labour, capacity, 1, releases, Optional.of(finite), labourLimits)), harvestWear, dispatched);
     }
-    private static List<RenewableWorkForecast.Source> sources(List<Cell> cells, FieldWorkForecast estimate) {
+    private static List<Cell> orderedCells(List<Cell> cells, FieldWorkForecast estimate) {
         return cells.stream().filter(FieldSupplyCapacity::productive).filter(estimate::productive).sorted(Comparator.comparingInt((Cell c) -> c.condition().crop() == ResourceFieldCycle.Crop.MATURE ? 0
                 : c.condition().crop() == ResourceFieldCycle.Crop.GROWING ? 1 : 2)
                 .thenComparingInt(c -> c.crop().x()).thenComparingInt(c -> c.crop().z()).thenComparingInt(c -> c.crop().y()))
-                .map(estimate::source).toList();
+                .toList();
     }
     private static boolean productive(Cell cell) {
         var value = cell.condition();

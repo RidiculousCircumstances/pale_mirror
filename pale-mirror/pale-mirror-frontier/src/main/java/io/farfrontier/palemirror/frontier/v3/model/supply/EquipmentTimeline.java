@@ -20,16 +20,42 @@ public final class EquipmentTimeline {
                 throw new IllegalArgumentException("invalid equipment recovery");
         }
     }
+    /** An extra worker with its own disjoint work. Each speed quotes a different
+     * calendar for the same position. All rates spend the same first-use limit. */
+    public record Expansion(String position, int speedPermille, SupplyPlanner.Process process) {
+        public Expansion {
+            if (position.isBlank() || speedPermille < 1 || process.labourCapacity().size() != 1
+                    || process.releases().isEmpty() || process.finite().isEmpty()
+                    || process.finite().get().equipment().isPresent()
+                    || process.finite().get().requirements().size() != 1
+                    || !process.finite().get().available().equals(Map.of(position, 0L)))
+                throw new IllegalArgumentException("invalid additional production position");
+        }
+        SupplyPlanner.Process bind(List<Recovery> options) {
+            var p = process;
+            var exclusive = new FiniteProductionCapacity(Map.of(position + "/exclusive", 1L),
+                    List.of(new FiniteProductionCapacity.Limit(p.maximumBatches(), 1)));
+            var finite = p.finite().orElseThrow().and(exclusive)
+                    .timed(new Use(List.of(), false, OptionalLong.empty(), options));
+            return new SupplyPlanner.Process(p.id(), p.product(), p.outputPerBatch(), p.inputs(),
+                    p.burnTicksPerBatch(), p.fuels(), p.availableFuelTicks(), p.firstOutputDelayTicks(),
+                    p.operationTicks(), p.maximumBatches(), p.labourTicksPerOperation(), p.labourCapacity(),
+                    p.recipesPerOperation(), p.releases(), Optional.of(finite), p.labourLimits());
+        }
+    }
+
     public record Use(List<Item> items, boolean service, OptionalLong returnTravel, List<Recovery> options) {
         public Use(List<Item> items, boolean service, OptionalLong returnTravel) {
             this(items, service, returnTravel, List.of());
         }
+        /** No owned item. Execution must wait for the supplying event and a fresh quote. */
+        public boolean requiresDelivery() { return items.isEmpty(); }
         public Use {
             items = List.copyOf(items);
             options = options == null ? List.of() : List.copyOf(options);
             if (options.size() > 256 || service && !options.isEmpty())
                 throw new IllegalArgumentException("invalid equipment alternatives");
-            if (items.isEmpty() || items.size() > 256 || service && items.size() != 1
+            if ((items.isEmpty() && (options.isEmpty() || service || returnTravel.isPresent())) || items.size() > 256 || service && items.size() != 1
                     || items.stream().map(Item::id).distinct().count() != items.size()
                     || returnTravel.orElse(0) < 0)
                 throw new IllegalArgumentException("invalid equipment assignment");

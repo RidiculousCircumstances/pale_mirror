@@ -1084,6 +1084,38 @@ class OwnedProductionDemandTest {
 
         var equipment = CultivationWorkload.assess(BOOTSTRAP, SettlementDailySchedule.from(RULES.residentLife()), state.fields(), HOME, List.of(worker),
                 Map.of(ResourceSiteKind.WHEAT_FIELD, 3L), permissions, Map.of(ResourceSiteKind.WHEAT_FIELD, List.of(FLOOR.support())), Map.of()).equipmentNeeds();
+        var stores = Map.of(ResourceSiteKind.WHEAT_FIELD, List.of(FLOOR.support()));
+        var window = new SupplyPlanningWindow(RULES.residentLife().dayTicks() * 4L);
+        var surveyed = FrontierBootstrapper.create(BOOTSTRAP.worldId(), 140, FrontierRulesets.installed("frontier-v3-clinical-care-r35"));
+        var first = FieldSupplyCapacity.quote(surveyed, HOME, fields, List.of(worker), List.of(),
+                stores, Map.of(), window, Map.of(), OptionalLong.of(0));
+        assertTrue(first.processes().isEmpty());
+        assertFalse(first.expansions().isEmpty());
+        assertTrue(CultivationProductionRequests.witnesses(state, batchStock(Map.of("minecraft:coal", 1)).stock(), first, 0).isEmpty());
+        var position = layout.cells().getFirst().crop();
+        var occupied = FieldSupplyCapacity.quote(surveyed, HOME, fields, List.of(worker), List.of(),
+                stores, Map.of(), window, Map.of(), OptionalLong.of(0), Set.of(position));
+        assertTrue(occupied.expansions().isEmpty());
+
+        var held = batchStock(Map.of("minecraft:cobblestone", 2, "minecraft:stick", 2,
+                "minecraft:wheat", 2, "minecraft:coal", 1));
+        var home = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var stations = List.of(station("work", ProductionEquipment.WOODWORKING, ProductionStationSpec.Capability.WOODWORKING),
+                station("bread", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING),
+                station("forge", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION));
+        var input = new OwnedProductionDemand.Input(RULES, HOME, held.stock(), held.stores(), equipment, List.of(), home,
+                stations, List.of(worker), Map.of(FoodCatalog.BREAD, 1L), first.processes(), 0, window)
+                .withExpansions(first.expansions());
+        var advice = OwnedProductionDemand.prepareComparison(input, SourcingMarket.none(), Map.of(),
+                OwnedProductionDemand.TimedSupply.EMPTY).portfolio().orElseThrow();
+        var best = ProductionPortfolioChoice.optimize(advice.alternative(0),
+                Map.of(FoodCatalog.BREAD, 1000000L, "minecraft:stone_hoe", 1000L)).alternatives().getFirst().allocation();
+        assertEquals(1L, best.quantities().get(FoodCatalog.BREAD), () -> best.next().releases().toString());
+        var projected = advice.project(best);
+        assertEquals(List.of("minecraft:stone_hoe"), projected.requests().stream()
+                .map(request -> request.recipe().product().itemKind()).toList());
+        assertTrue(projected.sourceCapacity().isEmpty());
+        assertTrue(projected.definition().orElseThrow().sourceRequests().isEmpty());
         var production = demand(Map.of("minecraft:oak_planks", 2, "minecraft:stick", 2),
                 new ResourceCustody.Container(STORE), equipment.getFirst(), false);
         assertEquals(Set.of("minecraft:wheat", FoodCatalog.BREAD), production.capacityRestoration().get("minecraft:wooden_hoe"));

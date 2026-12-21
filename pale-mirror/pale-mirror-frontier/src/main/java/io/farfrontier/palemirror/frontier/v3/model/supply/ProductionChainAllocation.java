@@ -182,6 +182,27 @@ public final class ProductionChainAllocation {
         return new ProductionChainAllocation(new Basis(processes, stock, basis.used(), basis.labour(), basis.heat(), prices,
                 local, basis.absences(), basis.costing(), basis.purchases(), caps, basis.labourCalendar()), goals, arrivals, labourReservations, outcome);
     }
+    /** Extra positions are options in a private schedule, never source permits. */
+    public ProductionChainAllocation withExpansion(List<EquipmentTimeline.Expansion> candidates,
+            Map<String, List<EquipmentTimeline.Recovery>> offers) {
+        if (candidates.isEmpty()) return this;
+        if (!goals.isEmpty()) throw new IllegalStateException("expansion must precede allocation");
+        var processes = new ArrayList<>(basis.processes());
+        for (var candidate : candidates) {
+            if (processes.size() >= 256) break;
+            var process = candidate.process();
+            if (!basis.stock().containsKey(process.product())
+                    || !basis.labour().keySet().containsAll(process.labourCapacity().keySet())) continue;
+            var options = offers.getOrDefault(process.id(), List.of()).stream()
+                    .filter(option -> option.speedPermille() == candidate.speedPermille()
+                            && basis.stock().containsKey(option.product())).distinct().limit(256).toList();
+            if (!options.isEmpty()) processes.add(candidate.bind(options));
+        }
+        if (processes.size() == basis.processes().size()) return this;
+        return new ProductionChainAllocation(new Basis(processes, basis.stock(), basis.used(), basis.labour(),
+                basis.heat(), basis.prices(), basis.local(), basis.absences(), basis.costing(), basis.purchases(),
+                basis.serviceCaps(), basis.labourCalendar()), goals, arrivals, labourReservations, outcome);
+    }
     public ProductionChainAllocation withRecovery(Map<String, List<EquipmentTimeline.Recovery>> offers) {
         if (offers.isEmpty()) return this;
         if (!goals.isEmpty()) throw new IllegalStateException("recovery must precede allocation");
@@ -190,6 +211,7 @@ public final class ProductionChainAllocation {
             var options = offers.get(p.id());
             if (use.isEmpty() || options == null) return p;
             var crew = use.get();
+            if (crew.requiresDelivery()) return p;
             int rate = crew.items().stream().mapToInt(EquipmentTimeline.Item::speedPermille).max().orElseThrow();
             var eligible = options.stream().filter(option -> option.speedPermille() >= rate)
                     .filter(option -> basis.stock().containsKey(option.product())).distinct().toList();
@@ -275,10 +297,14 @@ public final class ProductionChainAllocation {
             Map<String, Long> conditionalDemand) {}
     public Execution executable(Map<String, Long> sourceLimits) {
         var complete = new Execution(this, Set.of(), Map.of(), Map.of());
-        if (sourceLimits.isEmpty() || outcome.materialWitness().isEmpty()) return complete;
+        if (outcome.materialWitness().isEmpty()) return complete;
         var witness = outcome.materialWitness().get();
         var deferred = new HashSet<String>();
         var left = new HashMap<>(sourceLimits);
+        for (var process : basis.processes())
+            if (process.finite().flatMap(FiniteProductionCapacity::equipment)
+                    .filter(EquipmentTimeline.Use::requiresDelivery).isPresent()) left.put(process.id(), 0L);
+        if (left.isEmpty()) return complete;
         var tools = new TreeMap<String, Long>();
         var children = new HashMap<String, List<String>>();
         for (var edge : witness.transfers()) {

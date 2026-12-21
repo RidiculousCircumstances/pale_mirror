@@ -19,8 +19,8 @@ public final class RenewableWorkForecast {
     }
     private record Task(int source, boolean harvest, long readyAt, long work) { }
     public record Forecast(List<SupplyPlanner.OutputRelease> releases, List<FiniteProductionCapacity.Limit> wear,
-                           List<FiniteProductionCapacity.Limit> labour, List<FiniteProductionCapacity.Limit> harvestWear) {
-        public Forecast { releases = List.copyOf(releases); wear = List.copyOf(wear); labour = List.copyOf(labour); harvestWear = List.copyOf(harvestWear); }
+                           List<FiniteProductionCapacity.Limit> labour, List<FiniteProductionCapacity.Limit> harvestWear, Set<Integer> dispatched) {
+        public Forecast { dispatched = Set.copyOf(dispatched); releases = List.copyOf(releases); wear = List.copyOf(wear); labour = List.copyOf(labour); harvestWear = List.copyOf(harvestWear); }
     }
     private record Harvest(long completed, int source, int yield, long wear, long work) { }
     private record Input(List<Source> sources, int workers, long day, long dailyWork, long horizon,
@@ -63,6 +63,7 @@ public final class RenewableWorkForecast {
                 .thenComparing(Task::harvest, Comparator.reverseOrder()).thenComparingInt(Task::source));
         var ready = new PriorityQueue<Task>(Comparator.comparing(Task::harvest, Comparator.reverseOrder())
                 .thenComparingInt(Task::source));
+        var dispatched = new HashSet<Integer>();
         var free = new PriorityQueue<Long>();
         for (int i = 0; i < input.workers(); i++) free.add(0L);
         for (int i = 0; i < sources.size(); i++) {
@@ -95,7 +96,7 @@ public final class RenewableWorkForecast {
             }
             if (at >= horizon) break;
             while (!waiting.isEmpty() && waiting.peek().readyAt() <= at) ready.add(waiting.remove());
-            var task = ready.remove(); var source = sources.get(task.source());
+            var task = ready.remove(); dispatched.add(task.source()); var source = sources.get(task.source());
             long completed = input.schedule().isPresent()
                     ? input.schedule().orElseThrow().workCompletionTick(Math.addExact(input.tickOfDay(), at), task.work()) - input.tickOfDay()
                     : finish(at, task.work(), input.day(), input.dailyWork());
@@ -133,7 +134,7 @@ public final class RenewableWorkForecast {
             total = Math.addExact(total, release.getValue());
             result.add(new SupplyPlanner.OutputRelease(release.getKey(), total));
         }
-        return new Forecast(result, limits, labour, harvestWear);
+        return new Forecast(result, limits, labour, harvestWear, dispatched);
     }
     /** Pessimistic unknown phase: day's non-work time precedes its work window. */
     private static long finish(long at, long work, long day, long dailyWork) {

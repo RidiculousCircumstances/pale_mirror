@@ -4,6 +4,7 @@ import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometry
 import io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.api.FixedScalar;
+import io.farfrontier.palemirror.frontier.v3.model.supply.EquipmentTimeline;
 import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicExchangePlanning;
 import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicExportPlanning;
 import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicPortfolioValue;
@@ -1256,10 +1257,11 @@ final class FrontierV3OwnedManufacturing {
         record Prepared(HouseholdFoodDemand.Demand food, List<EquipmentDemand> initialNeeds,
                 List<EquipmentDemand> weapons, List<SupplyPlanner.Process> sources, Map<String, Long> expenses,
                 long fuel, long burn, boolean continuingTimber, Supplies supplies,
-                Map<String, ProductionSourceCatalog.SourceUse> sourceUses, Map<String, ProductionSourceWitness> sourceWitnesses) {
+                Map<String, ProductionSourceCatalog.SourceUse> sourceUses, Map<String, ProductionSourceWitness> sourceWitnesses,
+                List<EquipmentTimeline.Expansion> expansions) {
             Prepared {
                 initialNeeds = List.copyOf(initialNeeds); weapons = List.copyOf(weapons);
-                sources = List.copyOf(sources); expenses = Map.copyOf(expenses); sourceUses = Map.copyOf(sourceUses); sourceWitnesses = Map.copyOf(sourceWitnesses);
+                sources = List.copyOf(sources); expenses = Map.copyOf(expenses); sourceUses = Map.copyOf(sourceUses); sourceWitnesses = Map.copyOf(sourceWitnesses); expansions = List.copyOf(expansions);
             }
             ProductionSourceCatalog.SourceUse sourceUse(OwnedProductionDemand.Result result) {
                 var selected = result.chain().stream().map(value -> value.process()).collect(java.util.stream.Collectors.toSet());
@@ -1312,7 +1314,7 @@ final class FrontierV3OwnedManufacturing {
                     .map(need -> continuingTimber ? need.supporting(Set.of(FoodCatalog.BREAD), ActorActivityKind.FORESTRY) : need).toList());
             var witnesses = new HashMap<String, ProductionSourceWitness>(timber.witnesses()); witnesses.putAll(mineralWitnesses);
             field.ifPresent(value -> witnesses.putAll(CultivationProductionRequests.witnesses(value, stock, fieldSources, tick)));
-            return new Prepared(food, needs, weapons, sources, expenses, fuel, burn, continuingTimber, supplies(), sourceUses, witnesses);
+            return new Prepared(food, needs, weapons, sources, expenses, fuel, burn, continuingTimber, supplies(), sourceUses, witnesses, fieldSources.expansions());
         }
         private Optional<CultivationWorkload> cultivationWorkload(Map<ResourceSiteKind, Long> cropNeeds) {
             return field.map(value -> ProductionPlanningContinuation.prepared(new CultivationKey(this, cropNeeds),
@@ -1344,9 +1346,13 @@ final class FrontierV3OwnedManufacturing {
                                     && Optional.ofNullable(stock.sources().containers().get(slot.containerId())).filter(ResourceStockSource::available).isPresent())
                         .toList();
                 var owner = field.orElseThrow();
+                var occupied = owner.jobs().values().stream()
+                        .flatMap(job -> job.work().flatMap(work -> owner.fields().cycle(job.site()).layout()
+                                .cell(work.target().cellId())).stream())
+                        .map(cell -> cell.crop()).collect(java.util.stream.Collectors.toSet());
                 return FieldSupplyCapacity.quote(bootstrap, home, CultivationProductionRequests.forecastFields(owner, stock), workers,
                         CultivationProductionRequests.forecastTools(owner, tools),
-                        CultivationWorkload.receivingStores(rules(), home, stores), Map.of(), window(), surveys, OptionalLong.of(tick));
+                        CultivationWorkload.receivingStores(rules(), home, stores), Map.of(), window(), surveys, OptionalLong.of(tick), occupied);
             });
         }
         private record FieldCapacityKey(Input captured, List<SubjectId> workers)
@@ -1414,7 +1420,7 @@ final class FrontierV3OwnedManufacturing {
             // replenishment reserve alone is not this window's consumption.
             // Provisioning is a separate one-time root, added exactly once.
             long breadTarget = breadTarget(food, provisionTarget);
-            var result = plan(prepared, prepared.sourceWitnesses(), breadTarget, needs, sources, expenses, market, exports, portfolioReceivables, purpose, commitments, conditional, comparisonFrame);
+            var result = plan(prepared, prepared.sourceWitnesses(), prepared.expansions(), breadTarget, needs, sources, expenses, market, exports, portfolioReceivables, purpose, commitments, conditional, comparisonFrame);
             var cropNeeds = OwnedCropDemand.read(rules, food, result.rawShortfalls(), result.supply());
             var refinedCultivation = cultivationWorkload(cropNeeds);
             var fields = refinedCultivation.map(CultivationWorkload::equipmentNeeds).orElse(List.of());
@@ -1431,8 +1437,8 @@ final class FrontierV3OwnedManufacturing {
             withTimber.addAll(forest.map(value -> OwnedForestryEquipmentDemand.read(rules, value, living, logs, continuingTimber)).orElse(List.of()).stream()
                     .map(need -> continuingTimber ? need.supporting(Set.of(FoodCatalog.BREAD), ActorActivityKind.FORESTRY) : need).toList());
             withTimber.addAll(mining.map(value -> OwnedMiningEquipmentDemand.read(rules, value, living, result.rawShortfalls())).orElse(List.of()));
-            if (withTimber.equals(needs) && refinedSources.equals(sources)) return result;
-            try { return plan(prepared, refinedWitnesses, breadTarget, withTimber, refinedSources, expenses, market, exports, portfolioReceivables, purpose, commitments, conditional, comparisonFrame); }
+            if (withTimber.equals(needs) && refinedSources.equals(sources) && refinedFields.expansions().equals(prepared.expansions())) return result;
+            try { return plan(prepared, refinedWitnesses, refinedFields.expansions(), breadTarget, withTimber, refinedSources, expenses, market, exports, portfolioReceivables, purpose, commitments, conditional, comparisonFrame); }
             catch (ProductionPlanningIncomplete incomplete) {
                 // Additional tool demand refines the already feasible plan; a
                 // terminal search timeout cannot revoke that plan. Source wear
@@ -1444,13 +1450,14 @@ final class FrontierV3OwnedManufacturing {
             var rules = rules();
             return rules.forestry().harvests().stream().mapToLong(profile -> result.rawShortfalls().getOrDefault(profile.outputItem(), 0L)).sum();
         }
-        private OwnedProductionDemand.Result plan(Prepared prepared, Map<String, ProductionSourceWitness> witnesses, long breadTarget, List<EquipmentDemand> needs, List<SupplyPlanner.Process> sources, Map<String, Long> expenses,
+        private OwnedProductionDemand.Result plan(Prepared prepared, Map<String, ProductionSourceWitness> witnesses,
+                List<EquipmentTimeline.Expansion> expansions, long breadTarget, List<EquipmentDemand> needs, List<SupplyPlanner.Process> sources, Map<String, Long> expenses,
             SourcingMarket market,
                 List<TradeMarketPricing.ProspectiveExport> exports, OptionalLong portfolioReceivables, OwnedProductionDemand.Purpose purpose, ProductionCommitments commitments,
                 OwnedProductionDemand.TimedSupply conditional, boolean comparisonFrame) {
             var rules = rules();
             var input = new OwnedProductionDemand.Input(rules, home, stock, stores, needs, equipment, activities, stations,
-                    living, consumableTargets(breadTarget), sources, tick, window(), expenses, planningCommitments(commitments)).withSourceWitnesses(witnesses);
+                    living, consumableTargets(breadTarget), sources, tick, window(), expenses, planningCommitments(commitments)).withSourceWitnesses(witnesses).withExpansions(expansions);
             var supplies = prepared.supplies(); var undated = supplies.incoming(); var timber = supplies.timed();
             if (!conditional.allArrivals().isEmpty()) {
                 // These are explicit prospective paid supplies. They are not

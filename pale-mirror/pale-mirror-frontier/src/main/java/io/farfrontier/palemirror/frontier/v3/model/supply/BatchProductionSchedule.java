@@ -372,7 +372,9 @@ final class BatchProductionSchedule {
                                                 && (allowed == null || allowed.contains(p.id())))
                         .sorted(
                                 Comparator.<SupplyPlanner.Process>comparingInt(
-                                                p ->
+                                                p -> p.finite().flatMap(FiniteProductionCapacity::equipment)
+                                                        .filter(EquipmentTimeline.Use::requiresDelivery).isPresent() ? 1 : 0)
+                                        .thenComparingInt(p ->
                                                         p.id().equals(preferredProducers.get(item))
                                                                 ? 0
                                                                 : 1)
@@ -474,7 +476,8 @@ final class BatchProductionSchedule {
         if (events.size() >= MAX_EVENTS) throw new Limit();
         long prior = used.getOrDefault(p.id(), 0L), total = prior + batches;
         if (total > p.recipesAvailableBy(deadline)) return false;
-        if (recovered.containsKey(p.id()) || !finite.permits(p, prior, batches))
+        if (recovered.containsKey(p.id()) || p.finite().flatMap(FiniteProductionCapacity::equipment)
+                .filter(EquipmentTimeline.Use::requiresDelivery).isPresent() || !finite.permits(p, prior, batches))
             return recover(p, prior, batches, deadline, ancestors);
         return schedule(p, prior, batches, deadline, ancestors, null, Map.of());
     }
@@ -487,7 +490,7 @@ final class BatchProductionSchedule {
             return schedule(p, prior, batches, deadline, ancestors, previous, Map.of());
         if (use.options().isEmpty() || !p.inputs().isEmpty() || p.burnTicksPerBatch() != 0
                 || p.labourCapacity().isEmpty() || basis.local().containsKey(p.id())) return false;
-        long physical = finite.maximum(p, prior, batches);
+        long physical = use.requiresDelivery() ? 0 : finite.maximum(p, prior, batches);
         budget.copyWork(Long.SIZE - Long.numberOfLeadingZeros(batches));
         if (physical > 0 && !produceBatch(p, physical, deadline, ancestors)) return false;
         long prefix = prior + physical;
@@ -495,7 +498,7 @@ final class BatchProductionSchedule {
         var ids = use.items().stream().map(EquipmentTimeline.Item::id).collect(java.util.stream.Collectors.toSet());
         for (int index = 0; index < curves.size(); index++) {
             var curve = curves.get(index);
-            if (!ids.containsAll(curve.available().keySet())) continue;
+            if (use.requiresDelivery() ? index != 0 : !ids.containsAll(curve.available().keySet())) continue;
             long wear = curve.required(prior + batches) - curve.required(prefix);
             for (var option : use.options()) {
                 budget.step();

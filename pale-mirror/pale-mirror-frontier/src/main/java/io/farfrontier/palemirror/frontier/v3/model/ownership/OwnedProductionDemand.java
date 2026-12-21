@@ -18,7 +18,21 @@ public final class OwnedProductionDemand {
             List<EquipmentDemand> equipmentNeeds, List<ExactEquipmentState> equipment, SettlementActivityState activities,
             List<ProductionStationOwnerState> stations, List<ResidentProfile> workers, Map<String, Long> consumableTargets,
             List<SupplyPlanner.Process> sources, long tick, SupplyPlanningWindow window, Map<String, Long> sourceExpenses,
+            ProductionCommitments commitments, Map<String, ProductionSourceWitness> sourceWitnesses, List<SourceProductionPursuit> sourcePursuits, List<ProductionMaterialTransit> materialTransits,
+            List<EquipmentTimeline.Expansion> expansions) {
+        public Input(FrontierRuleset rules, SubjectId home, ResourceStockState stock, List<ContainerRecord> stores,
+            List<EquipmentDemand> equipmentNeeds, List<ExactEquipmentState> equipment, SettlementActivityState activities,
+            List<ProductionStationOwnerState> stations, List<ResidentProfile> workers, Map<String, Long> consumableTargets,
+            List<SupplyPlanner.Process> sources, long tick, SupplyPlanningWindow window, Map<String, Long> sourceExpenses,
             ProductionCommitments commitments, Map<String, ProductionSourceWitness> sourceWitnesses, List<SourceProductionPursuit> sourcePursuits, List<ProductionMaterialTransit> materialTransits) {
+            this(rules, home, stock, stores, equipmentNeeds, equipment, activities, stations, workers, consumableTargets,
+                    sources, tick, window, sourceExpenses, commitments, sourceWitnesses, sourcePursuits, materialTransits, List.of());
+        }
+        public Input withExpansions(List<EquipmentTimeline.Expansion> options) {
+            return new Input(rules, home, stock, stores, equipmentNeeds, equipment, activities, stations, workers, consumableTargets,
+                    sources, tick, window, sourceExpenses, commitments, sourceWitnesses, sourcePursuits, materialTransits, options);
+        }
+
         public Input(FrontierRuleset rules, SubjectId home, ResourceStockState stock, List<ContainerRecord> stores,
                 List<EquipmentDemand> equipmentNeeds, List<ExactEquipmentState> equipment, SettlementActivityState activities,
                 List<ProductionStationOwnerState> stations, List<ResidentProfile> workers, Map<String, Long> consumableTargets,
@@ -29,7 +43,7 @@ public final class OwnedProductionDemand {
         }
         public Input withMaterialTransits(List<ProductionMaterialTransit> transits) {
             return new Input(rules, home, stock, stores, equipmentNeeds, equipment, activities, stations, workers, consumableTargets,
-                    sources, tick, window, sourceExpenses, commitments, sourceWitnesses, sourcePursuits, transits);
+                    sources, tick, window, sourceExpenses, commitments, sourceWitnesses, sourcePursuits, transits, expansions);
         }
         public Input(FrontierRuleset rules, SubjectId home, ResourceStockState stock, List<ContainerRecord> stores,
                 List<EquipmentDemand> equipmentNeeds, List<ExactEquipmentState> equipment, SettlementActivityState activities,
@@ -41,7 +55,7 @@ public final class OwnedProductionDemand {
         }
         public Input withSourcePursuits(List<SourceProductionPursuit> pursuits) {
             return new Input(rules, home, stock, stores, equipmentNeeds, equipment, activities, stations, workers, consumableTargets,
-                    sources, tick, window, sourceExpenses, commitments, sourceWitnesses, pursuits, materialTransits);
+                    sources, tick, window, sourceExpenses, commitments, sourceWitnesses, pursuits, materialTransits, expansions);
         }
         public Input(FrontierRuleset rules, SubjectId home, ResourceStockState stock, List<ContainerRecord> stores,
                 List<EquipmentDemand> equipmentNeeds, List<ExactEquipmentState> equipment, SettlementActivityState activities,
@@ -53,7 +67,7 @@ public final class OwnedProductionDemand {
         }
         public Input withSourceWitnesses(Map<String, ProductionSourceWitness> witnesses) {
             return new Input(rules, home, stock, stores, equipmentNeeds, equipment, activities, stations, workers, consumableTargets,
-                    sources, tick, window, sourceExpenses, commitments, witnesses, sourcePursuits, materialTransits);
+                    sources, tick, window, sourceExpenses, commitments, witnesses, sourcePursuits, materialTransits, expansions);
         }
         public Input(FrontierRuleset rules, SubjectId home, ResourceStockState stock, List<ContainerRecord> stores,
                 List<EquipmentDemand> equipmentNeeds, List<ExactEquipmentState> equipment, SettlementActivityState activities,
@@ -69,7 +83,7 @@ public final class OwnedProductionDemand {
         }
         public Input {
             Objects.requireNonNull(window); Objects.requireNonNull(commitments); sourceExpenses = Map.copyOf(sourceExpenses); sourceWitnesses = Map.copyOf(sourceWitnesses); sourcePursuits = List.copyOf(sourcePursuits);
-                materialTransits = List.copyOf(materialTransits);
+                materialTransits = List.copyOf(materialTransits); expansions = List.copyOf(expansions);
             stores = List.copyOf(stores); equipmentNeeds = List.copyOf(equipmentNeeds); equipment = List.copyOf(equipment);
             stations = List.copyOf(stations); workers = List.copyOf(workers); consumableTargets = Map.copyOf(consumableTargets); sources = List.copyOf(sources);
             if (tick < 0 || sourceExpenses.values().stream().anyMatch(value -> value < 0) || !stock.owner().subject().equals(home) || !activities.owner().equals(new CanonicalOwnerId(stock.owner().world(),
@@ -844,9 +858,15 @@ public final class OwnedProductionDemand {
     /** Enrich only the private schedule. Persisted source witnesses retain
      * their own canonical wear curves and exact owner admission contract. */
     private void offerRecovery(Map<String, List<EquipmentTimeline.Recovery>> offers, EquipmentDemand demand,
-            ToolDefinition tool, String product, long wear) {
+            ToolDefinition tool, String product, long wear, boolean addsPosition) {
         var policy = input.rules().goodsTrade().supplyPlanning().commodities().get(tool.itemKind());
         if (policy == null) return;
+        if (addsPosition) for (var position : input.expansions()) {
+            if (position.speedPermille() != tool.speedPermille()
+                    || !demand.capacityConsumers().contains(position.process().product())) continue;
+            offers.computeIfAbsent(position.process().id(), ignored -> new ArrayList<>())
+                    .add(new EquipmentTimeline.Recovery(product, wear, tool.speedPermille(), policy.leadTicks()));
+        }
         for (var source : input.sources()) {
             var witness = input.sourceWitnesses().get(source.id());
             if (witness == null) continue;
@@ -1491,7 +1511,7 @@ public final class OwnedProductionDemand {
                         Math.max(deficit.missingUnits(), Math.ceilDiv(deficit.missingWear(), usable)));
                 equipmentDates.merge(tool.itemKind(), EquipmentWearValuation.serviceDeadline(deficit, input.rules(),
                         datedSources, tool.itemKind(), input.window().ticks()), Math::min);
-                if (local) offerRecovery(recovery, deficit.demand(), tool, tool.itemKind(), usable);
+                if (local) offerRecovery(recovery, deficit.demand(), tool, tool.itemKind(), usable, true);
                 serviceOptions.add(tool.itemKind(), quantity, usable, 1, EquipmentWearValuation.workPerWear(deficit.demand(), tool, labourValue));
             }
             for (var recipe : repairRecipes) {
@@ -1513,7 +1533,7 @@ public final class OwnedProductionDemand {
                     var candidate = repairService(new Request(recipe, 1, readyNow, Optional.of(item)), materials,
                             EquipmentWearValuation.serviceDeadline(deficit, input.rules(), datedSources, tool.itemKind(), input.window().ticks()));
                     var service = repairByKey.computeIfAbsent(candidate.service().key(), ignored -> candidate);
-                    offerRecovery(recovery, deficit.demand(), tool, service.service().key(), after - before);
+                    offerRecovery(recovery, deficit.demand(), tool, service.service().key(), after - before, before == 0);
                     serviceOptions.add(service.service().key(), 1, after - before, before == 0 ? 1 : 0,
                             EquipmentWearValuation.workPerWear(deficit.demand(), tool, labourValue));
                 }
@@ -1568,7 +1588,8 @@ public final class OwnedProductionDemand {
             var witness = input.sourceWitnesses().get(source.id());
             sourceLimits.put(source.id(), witness == null ? 0L : witness.capacity());
         }
-        var prefix = scoped.planner().withRecovery(recovery).costing(new ProductionChainAllocation.Costing(
+        var prefix = scoped.planner().withRecovery(recovery)
+                .withExpansion(physicalProjection ? List.of() : input.expansions(), recovery).costing(new ProductionChainAllocation.Costing(
                 input.rules().goodsTrade().supplyPlanning().sourcing().orElseThrow().labourValuePerTick(), input.sourceExpenses()))
                 .excludingLabour(input.commitments().absences()).withArrivals(timed.arrivals()).withPurchases(timed.purchases());
         var beforeDomestic = prefix;
@@ -2050,6 +2071,7 @@ public final class OwnedProductionDemand {
     }
     private Map<String, Long> labour(List<SupplyPlanner.Process> processes) {
         var result = new TreeMap<String, Long>(); processes.forEach(process -> process.labourCapacity().forEach(result::putIfAbsent));
+        if (!physicalProjection) input.expansions().forEach(extra -> extra.process().labourCapacity().forEach(result::putIfAbsent));
         return input.commitments().remainingLabour(result);
     }
     private Map<String, Long> referencesForPresent() {

@@ -6,6 +6,55 @@ import java.util.*;
 import org.junit.jupiter.api.Test;
 
 class EquipmentRecoveryOutputTest {
+    private ProductionChainAllocation.Selection expand(boolean established, int coal, long arrival,
+            boolean secondWorker, int speed, boolean circular) {
+        var lines = new ArrayList<SupplyPlanner.Process>();
+        if (established) {
+            var wear = new FiniteProductionCapacity(Map.of("existing", 18L),
+                    List.of(new FiniteProductionCapacity.Limit(10, 10)));
+            lines.add(new SupplyPlanner.Process("field", "grain", 1, Map.of(), 0, Map.of(), 0, 100, 10, 10, 10,
+                    Map.of("farmer", 100L), 1, List.of(new SupplyPlanner.OutputRelease(100, 10)), Optional.of(wear)));
+        }
+        lines.add(new SupplyPlanner.Process("bakery", "bread", 1, Map.of("grain", 3), 0, Map.of(), 0, 5, 5, 6));
+        lines.add(new SupplyPlanner.Process("forge", "hoe", 1, Map.of("iron", 1), 1,
+                Map.of(circular ? "grain" : "coal", 50L), 0, 120, 120, 1));
+        var work = Math.ceilDiv(80000L, speed);
+        var wear = new FiniteProductionCapacity(Map.of("position", 0L), java.util.stream.IntStream.rangeClosed(1, 8)
+                .mapToObj(n -> new FiniteProductionCapacity.Limit(n, n)).toList());
+        var extra = new SupplyPlanner.Process("extra", "grain", 1, Map.of(), 0, Map.of(), 0, work, work / 8,
+                8, work / 8, Map.of("other", 100L), 1, List.of(new SupplyPlanner.OutputRelease(work, 8)), Optional.of(wear));
+        var stock = Map.of("iron", 1L, "coal", (long) coal, "grain", 0L, "hoe", 0L, "bread", 0L);
+        var labour = secondWorker ? Map.of("farmer", 100L, "other", 100L) : Map.of("farmer", 100L);
+        var planner = new ProductionChainAllocation(lines, stock, Map.of(), labour, Map.of(), stock)
+                .withExpansion(List.of(new EquipmentTimeline.Expansion("position", speed, extra)),
+                        Map.of("extra", List.of(new EquipmentTimeline.Recovery("hoe", 8, speed, arrival))));
+        return planner.allocate("bread", 6, 1000, Set.of("bakery"));
+    }
+
+    @Test void extraWorkerRequiresSeparateDatedToolEvenWhenFirstHasSpareWear() {
+        for (int speed : List.of(1000, 2000)) {
+            var choice = expand(true, 1, 50, true, speed, false);
+            assertEquals(6, choice.quantity());
+            var extra = choice.next().releases().stream().filter(r -> r.process().equals("extra")).findFirst().orElseThrow();
+            assertEquals(170, extra.startsAt());
+            assertEquals(170 + 80000 / speed, extra.releasedAt());
+            var current = choice.next().executable(Map.of("field", 10L));
+            assertEquals(Map.of("field", 10L, "forge", 1L, "bakery", 3L), current.current().plannedProcesses().stream()
+                    .collect(java.util.stream.Collectors.toMap(p -> p.process(), p -> p.batches())));
+        }
+        assertEquals(3, expand(true, 1, 50, false, 1000, false).quantity());
+        assertEquals(3, expand(true, 0, 50, true, 1000, false).quantity());
+        assertEquals(3, expand(true, 1, 950, true, 1000, false).quantity());
+        assertTrue(expand(true, 1, 50, true, 500, false).quantity() < 6);
+    }
+
+    @Test void firstToolCanOpenProductionButItsOwnFutureHarvestCannotFinanceIt() {
+        var start = expand(false, 1, 50, true, 1000, false);
+        assertEquals(2, start.quantity());
+        assertEquals(List.of("forge"), start.next().executable(Map.of()).current().releases().stream()
+                .map(ProductionChainAllocation.Release::process).toList());
+        assertEquals(0, expand(false, 0, 50, true, 1000, true).quantity());
+    }
     private ProductionChainAllocation.Selection plan(int coal, long labour, long delivery, int ripe, boolean cycle) {
         var use = new EquipmentTimeline.Use(List.of(new EquipmentTimeline.Item("existing", "field", 1000, 0)), false, OptionalLong.empty());
         var wear = new FiniteProductionCapacity(Map.of("existing", 10L), java.util.stream.IntStream.rangeClosed(1, 18)
