@@ -31,6 +31,32 @@ class EquipmentRecoveryOutputTest {
         return planner.allocate("bread", 6, 1000, Set.of("bakery"));
     }
 
+    @Test void directlyProvisionableToolPrecedesAQuickerFieldWithLongMaterialChain() {
+        var fastWear = new FiniteProductionCapacity(Map.of("field-position", 0L),
+                List.of(new FiniteProductionCapacity.Limit(1, 1))).timed(new EquipmentTimeline.Use(
+                List.of(), false, OptionalLong.empty(), List.of(new EquipmentTimeline.Recovery("iron-hoe", 1, 1500, 5))));
+        var slowWear = new FiniteProductionCapacity(Map.of("field-position", 0L),
+                List.of(new FiniteProductionCapacity.Limit(1, 1))).timed(new EquipmentTimeline.Use(
+                List.of(), false, OptionalLong.empty(), List.of(new EquipmentTimeline.Recovery("stone-hoe", 1, 1000, 5))));
+        var fast = new SupplyPlanner.Process("fast-field", "grain", 1, Map.of(), 0, Map.of(), 0, 10, 10, 1,
+                10, Map.of("farmer", 1000L), 1, List.of(), Optional.of(fastWear));
+        var slow = new SupplyPlanner.Process("slow-field", "grain", 1, Map.of(), 0, Map.of(), 0, 20, 20, 1,
+                20, Map.of("farmer", 1000L), 1, List.of(), Optional.of(slowWear));
+        var processes = List.of(fast, slow,
+                new SupplyPlanner.Process("mine", "iron", 1, Map.of(), 0, Map.of(), 0, 500, 500, 1),
+                new SupplyPlanner.Process("iron-forge", "iron-hoe", 1, Map.of("iron", 1), 0, Map.of(), 0, 10, 10, 1),
+                new SupplyPlanner.Process("stone-forge", "stone-hoe", 1, Map.of("stone", 1), 0, Map.of(), 0, 10, 10, 1));
+        for (long stone : List.of(1L, 0L)) {
+            var stock = Map.of("grain", 0L, "iron", 0L, "iron-hoe", 0L, "stone-hoe", 0L, "stone", stone);
+            var basis = new ProductionChainAllocation.Basis(processes, stock, Map.of(), Map.of("farmer", 1000L), Map.of(), stock, Map.of());
+            var schedule = new BatchProductionSchedule(basis, Map.of(), Map.of(), new BatchProductionPlanning.Budget(12000), 0);
+            assertTrue(schedule.root(new ProductionChainAllocation.Goal("grain", 1, 1000, Set.of("fast-field", "slow-field"), false), 1));
+            var field = schedule.events.stream().filter(event -> event.product().equals("grain")).findFirst().orElseThrow();
+            assertEquals(stone > 0 ? "slow-field" : "fast-field", field.process());
+            assertEquals(stone > 0 ? 35 : 525, field.releasedAt());
+        }
+    }
+
     @Test void extraWorkerRequiresSeparateDatedToolEvenWhenFirstHasSpareWear() {
         for (int speed : List.of(1000, 2000)) {
             var choice = expand(true, 1, 50, true, speed, false);

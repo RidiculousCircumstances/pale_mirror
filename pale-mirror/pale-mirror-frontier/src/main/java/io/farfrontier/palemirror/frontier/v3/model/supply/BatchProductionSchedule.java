@@ -25,6 +25,7 @@ final class BatchProductionSchedule {
 
     final Basis basis;
     private final Map<String, Integer> eligibleProcesses;
+    private final Map<String, Long> directRecoveryDates;
     final Budget budget;
     final int variant;
     Map<String, String> preferredProducers = new TreeMap<>();
@@ -72,6 +73,7 @@ final class BatchProductionSchedule {
         for (var process : b.processes())
             for (var worker : process.labourCapacity().keySet()) counts.merge(worker, 1, Integer::sum);
         eligibleProcesses = Map.copyOf(counts);
+        directRecoveryDates = variant != 1 ? directRecoveryDates(b, budget) : Map.of();
         this.budget = budget;
         this.variant = variant;
         this.reservations = reservations;
@@ -151,6 +153,7 @@ final class BatchProductionSchedule {
     BatchProductionSchedule(BatchProductionSchedule s) {
         basis = s.basis;
         eligibleProcesses = s.eligibleProcesses;
+        directRecoveryDates = s.directRecoveryDates;
         protect = s.protect;
         s.budget.copyWork(s.supply.size() + s.events.size() + s.needs.size() + s.transfers.size() + s.supplyByItem.size());
         supplyByItem = new HashMap<>(s.supplyByItem);
@@ -528,6 +531,7 @@ final class BatchProductionSchedule {
                                                         p.id().equals(preferredProducers.get(item))
                                                                 ? 0
                                                                 : 1)
+                                        .thenComparingLong(this::recoveryFirstRelease)
                                         .thenComparingLong(p -> variant % 2 == 1 ? inputCost(p) : p.completionTicks(1))
                                         .thenComparingLong(this::firstRelease)
                                         .thenComparingLong(this::localMissing)
@@ -582,6 +586,49 @@ final class BatchProductionSchedule {
         var a = basis.local().get(first.id());
         var b = basis.local().get(second.id());
         return a != null && b != null && !a.scope().equals(b.scope());
+    }
+
+    /** Date-oriented comparison starts from a directly provisionable recovery path.
+     * A nominal field release omits the prerequisite tool entirely. This hint
+     * only orders candidates; the same joint scheduler must still prove the
+     * delivery, work, wear, station and consumer deadlines. One cost-oriented
+     * variant retains the established ordering, including indirect recovery. */
+    private static Map<String, Long> directRecoveryDates(Basis basis, Budget budget) {
+        var products = new HashSet<String>();
+        for (var process : basis.processes()) process.finite().flatMap(FiniteProductionCapacity::equipment)
+                .filter(EquipmentTimeline.Use::requiresDelivery).ifPresent(use -> {
+                    budget.copyWork(use.options().size());
+                    use.options().forEach(option -> products.add(option.product()));
+                });
+        if (products.isEmpty()) return Map.of();
+        var dates = new HashMap<String, Long>();
+        budget.copyWork(basis.processes().size());
+        for (var process : basis.processes()) {
+            if (!products.contains(process.product()) || process.maximumBatches() < 1) continue;
+            var local = basis.local().get(process.id());
+            long heat = local == null ? process.availableFuelTicks() : local.heat();
+            if (heat < process.burnTicksPerBatch()) continue;
+            if (!process.inputs().entrySet().stream().allMatch(input -> input.getValue() <= basis.stock().getOrDefault(input.getKey(), 0L)
+                    + (local == null ? 0 : local.inputs().getOrDefault(input.getKey(), 0L)))) continue;
+            dates.merge(process.product(), process.completionTicks(1), Math::min);
+        }
+        var first = new HashMap<String, Long>();
+        for (var process : basis.processes()) process.finite().flatMap(FiniteProductionCapacity::equipment)
+                .filter(EquipmentTimeline.Use::requiresDelivery).ifPresent(use -> {
+                    budget.copyWork(use.options().size());
+                    long earliest = Long.MAX_VALUE;
+                    for (var option : use.options()) {
+                        long ready = dates.getOrDefault(option.product(), Long.MAX_VALUE);
+                        if (ready == Long.MAX_VALUE) continue;
+                        earliest = Math.min(earliest, Math.addExact(ready, option.delivery()));
+                    }
+                    first.put(process.id(), earliest == Long.MAX_VALUE ? earliest : Math.addExact(earliest, process.completionTicks(1)));
+                });
+        return Map.copyOf(first);
+    }
+
+    private long recoveryFirstRelease(SupplyPlanner.Process process) {
+        return directRecoveryDates.getOrDefault(process.id(), 0L);
     }
 
     private long firstRelease(SupplyPlanner.Process process) {
