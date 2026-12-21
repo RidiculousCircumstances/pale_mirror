@@ -203,3 +203,24 @@ Keep the original service targets and prices for comparison. Rebuild each
 schedule with the original obligations. The hints replace marginal local
 probes within the existing shortlist. They grant no deadline, capacity or
 publication privilege. A held sweep remains private until comparison closes.
+
+## Conditional crew expansion
+
+A field may quote one additional eligible person per crop on cells left
+untouched by the entire present crew's forecast and by current assignments.
+This includes the first position when the physical crew is empty. Preserve
+the existing crew's dated production unchanged. Exclude pending mutations
+and retain actual sowing intent, biological delays, terrain and labour costs.
+A position without a delivered item has zero available wear. Its speed quotes
+share an exclusive finite position. They cannot add their outputs together.
+Only an earlier compatible production or eligible spare repair event can
+supply the missing wear. Schedule service, delivery, labour and downstream
+operations in the ordinary joint calculation.
+
+Carry the supplier through execution. Withhold the additional position and
+all dependent operations until the owners publish a new physical quote.
+The forecast position never receives an inventory ID, a current source
+witness, a cell claim or a staffing permit. Recapture from equipment, land,
+stock and labour facts following a change. Spare work excluded by this
+conservative partition remains unexamined, including reallocating a cell
+already scheduled by the original crew.
