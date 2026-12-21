@@ -7,6 +7,7 @@ import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.model.geometry.BlockInteractionReach;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.frontier.v3.model.supply.LocalHaul;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 
@@ -112,7 +113,8 @@ final class FrontierV3OwnedLogisticsPlanning {
         volatile Observation observation = new Observation("PREPARING_ENDPOINTS", 0, 0, Optional.empty(), Optional.empty(), 0, 0, 0, 0, new CatalogProgress(0, 0, 0, 0, 0, 0, 0, 0));
         volatile Input latest;
         long plannedAtTick;
-        int deadlineRejectedDetours;
+        int deadlineRejectedDetours, effortRejectedDetours;
+        long directTicks, selectedPickupTicks;
         // Scalar observations travel with the chosen job, never the last rejected candidate.
         int availableAtPickup, excludedAtPickup, offeredQuantity, acceptedQuantity;
         long permittedAtPickup;
@@ -561,6 +563,7 @@ final class FrontierV3OwnedLogisticsPlanning {
             return Optional.of(knowledge.localPlaceRequest(input.owner().owner().subject(), worker.body().location().supportingSurface(), transfer.pickupContacts().contacts(), PedestrianRouteExtent.ACTIVITY_SEGMENT));
         }
         private CargoTrip extraPickup(Transfer first, CargoTrip trip, CargoDeliveryNeed.Material material, SurfaceAnchor pickup, List<SurfaceAnchor> confirmedRoute, Worker worker) {
+            directTicks = selectedPickupTicks = 0;
             if (!(currentNeed.route() instanceof CargoDeliveryNeed.Supply supply)) return trip;
             var allocations = input.stock().allocations();
             var purpose = allocations.purpose(currentNeed.requester(), supply.receiving().custody(), material.kind());
@@ -570,7 +573,9 @@ final class FrontierV3OwnedLogisticsPlanning {
             var destination = trip.place().station();
             long approach = worker.body().location().supportingSurface().manhattanDistance(pickup);
             double pace = ResidentWalkingPace.read(input.geometry().bootstrap().ruleset(), worker.authority().profile().orElseThrow(), LocomotionMode.WALK).blocksPerTick();
-            long direct = Math.max(1, approach + Math.max(pickup.manhattanDistance(destination), confirmedRoute.size() - 1L));
+            long confirmed = Math.max(pickup.manhattanDistance(destination), confirmedRoute.size() - 1L);
+            long direct = LocalHaul.directTicks(approach, confirmed, pace);
+            directTicks = selectedPickupTicks = direct;
             record Addition(ShipmentEndpoint endpoint, SurfaceAnchor contact, FungibleResourceCustodySupport.LotSelection portion, long work) { }
             var choices = new ArrayList<Addition>();
             for (var alternative : latestSources) {
@@ -581,17 +586,20 @@ final class FrontierV3OwnedLogisticsPlanning {
                 var account = FungibleResourceCustodySupport.accountsAt(input.stock().resources(), alternative.custody()).stream()
                         .max(Comparator.comparingInt(value -> pickupQuantity(value, material.kind()))).orElse(null);
                 if (account == null) continue;
-                int quantity = Math.min(headroom, pickupQuantity(account, material.kind()));
+                long allowed = allocations.pickupLimit(alternative.custody(), material.kind(), purpose);
+                int quantity = (int) Math.min(Math.max(0L, allowed - firstQuantity), Math.min(headroom, pickupQuantity(account, material.kind())));
                 if (quantity <= 0) continue;
                 var portion = FungibleResourceCustodySupport.selectAtAccount(input.stock().resources(), account.id(),
                         input.owner().owner().subject(), material.kind(), quantity, unavailablePickupLots(account));
                 if (portion.isEmpty()) continue;
                 var contact = confirmedRoute.stream().filter(point -> BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN
                         .contains(point, declaration.surface().position())).findFirst().orElse(alternative.station());
-                long work = Math.max(1, approach + pickup.manhattanDistance(contact) + contact.manhattanDistance(destination));
+                long work = LocalHaul.gatheredTicks(approach, pickup.manhattanDistance(contact),
+                        contact.manhattanDistance(destination), confirmed, pace);
                 boolean efficient = DeliveryBatching.worthwhile(firstQuantity, firstQuantity + quantity, material.usefulQuantity(), direct, work);
                 boolean timely = currentNeed.timing().map(dates -> DeliveryBatching.keepsUsefulDeadline(firstQuantity, material.usefulQuantity(),
-                        Math.max(1, (long)Math.ceil(direct / pace)), Math.max(1, (long)Math.ceil(work / pace)), dates.usefulByTick() - plannedAtTick)).orElse(true);
+                        direct, work, dates.usefulByTick() - plannedAtTick)).orElse(true);
+                if (!efficient) effortRejectedDetours++;
                 if (efficient && !timely) deadlineRejectedDetours++;
                 if (efficient && timely)
                     choices.add(new Addition(alternative, contact, portion.orElseThrow(), work));
@@ -611,6 +619,7 @@ final class FrontierV3OwnedLogisticsPlanning {
                         choice.endpoint().pickupPort(), choice.contact(), trip.take().actorSlot(), trip.take().goalOrdinal() + 1, trip.take().goalRevision());
                 // Only the next stop is advisory. Its normal staged route and
                 // pickup checks still apply; failure delivers the gathered cargo.
+                selectedPickupTicks = choice.work();
                 return trip.addPickup(next);
             }
             return trip;
@@ -949,6 +958,9 @@ final class FrontierV3OwnedLogisticsPlanning {
         facts.put("catalogProgress", view.catalog());
         facts.put("waiting", cursor.continuation.awaitingInputs()); facts.put("preparationPending", cursor.future != null && !cursor.future.isDone());
         facts.put("deadlineRejectedDetours", cursor.deadlineRejectedDetours);
+        facts.put("effortRejectedDetours", cursor.effortRejectedDetours);
+        facts.put("directTicks", cursor.directTicks);
+        facts.put("pickupTicks", cursor.selectedPickupTicks);
         if (cursor.selected.value().payload() instanceof CargoDeliveryNeed.Material material) {
             facts.put("item", material.kind()); facts.put("remainingAfter", material.quantity());
             facts.put("usefulQuantity", material.usefulQuantity());

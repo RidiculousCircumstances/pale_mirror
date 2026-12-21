@@ -5,6 +5,7 @@ import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.frontier.v3.model.supply.LocalHaul;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -567,5 +568,17 @@ class FrontierV3LogisticsPlanningDemandTest {
                 new OwnerOperationId(new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.LOGISTICS, HOME), OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
                 new ResidentAuthorityChange.Activity(ActorActivityKind.COURIER, work, ActorActivityCapability.Interruption.RETAIN_CONTINUATION), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
         return new LogisticsJob(grant, need(quantity).requester(), need(quantity).id(), new LogisticsJob.Materials(new CargoTrip(take, place)), LogisticsJob.Phase.ADMITTING, FROM, Optional.empty(), 1);
+    }
+
+    @Test void aSecondStopPaysForHandlingAndCannotShortenTheConfirmedRoute() {
+        long direct = LocalHaul.directTicks(100, 298, 1);
+        long combined = LocalHaul.gatheredTicks(100, 200, 147, 298, 1);
+        assertEquals(400, direct);
+        assertEquals(450, combined);
+        assertTrue(DeliveryBatching.worthwhile(3, 6, 3, direct, combined));
+        assertFalse(DeliveryBatching.keepsUsefulDeadline(3, 3, direct, combined, 0));
+        assertTrue(DeliveryBatching.keepsUsefulDeadline(3, 3, direct, combined, 500));
+        assertTrue(DeliveryBatching.keepsUsefulDeadline(2, 3, direct, combined, 0));
+        assertEquals(401, LocalHaul.gatheredTicks(100, 90, 60, 298, 1));
     }
 }

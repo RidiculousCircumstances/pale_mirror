@@ -7,6 +7,7 @@ import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.frontier.v3.model.security.*;
 import io.farfrontier.palemirror.internal.frontier.v3.ownership.*;
 import java.time.Duration;
+import io.farfrontier.palemirror.frontier.v3.model.supply.LocalHaul;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.server.level.ServerLevel;
@@ -215,15 +216,20 @@ final class FrontierV3ResidentStaffing {
                 var commodity = rules.goodsTrade().supplyPlanning().commodities().get(material.kind());
                 if (commodity != null) service = Math.max(1, commodity.leadTicks());
             }
-            // Include deadheading; this is a spatial estimate, not a route proof.
-            long ticks = Math.multiplyExact(2 * haul, rules.resourceHarvestColdTravelTicksPerEdge()) + 2;
-            work.addAll(DeliveryWorkload.requests(need, ticks, pickup.orElseThrow().trips(), pickup.orElseThrow().unitsPerTrip(), input.tick(), service));
+            long ticks = Long.MAX_VALUE;
             for (var person : input.people()) {
+                var worker = person.authority().profile().orElseThrow();
+                if (worker.capability(HumanCapability.LOGISTICS) <= 0) continue;
                 var id = person.authority().owner().subject();
                 var release = release(input, person);
-                long cost = release.afterTicks() + travelTicks(rules, person, release.position().manhattanDistance(source) + haul);
-                completion.merge(id, cost, Math::min);
+                double pace = ResidentWalkingPace.read(rules, worker,
+                        io.farfrontier.palemirror.frontier.v3.model.navigation.LocomotionMode.WALK).blocksPerTick();
+                long trip = LocalHaul.directTicks(release.position().manhattanDistance(source), haul, pace);
+                ticks = Math.min(ticks, trip);
+                completion.merge(id, Math.addExact(release.afterTicks(), trip), Math::min);
             }
+            if (ticks != Long.MAX_VALUE)
+                work.addAll(DeliveryWorkload.requests(need, ticks, pickup.orElseThrow().trips(), pickup.orElseThrow().unitsPerTrip(), input.tick(), service));
         }
         int localTarget = DeliveryWorkload.target(busy.values(), work, policy.targetWorkers());
         if (input.tradeOpportunity() || input.proposedCrew() > 0) input.people().forEach(person ->
@@ -445,6 +451,12 @@ final class FrontierV3ResidentStaffing {
                 facts.put("batches", order == null ? 0 : order.batches());
                 facts.put("inputBatches", inputBatch.map(StationSupplyOrder.ReadyBatch::batches).orElse(0));
                 facts.put("retainedAllocation", order != null && readinessStock.allocations().retains(machine.owner(), order.output()));
+                facts.put("ports", portInventory(machine, readinessStock));
+                facts.put("burnRemaining", machine.machine().burnRemaining(level.getGameTime()));
+                facts.put("arrivedCouriers", arrivedSupplies.stream().filter(job -> job.requester().equals(machine.owner()))
+                        .map(job -> job.actor().value()).limit(8).toList());
+                facts.put("approaching", approaching.stream().filter(load -> load.job().requester().equals(machine.owner()))
+                        .limit(8).map(load -> Map.of("actor", load.job().actor().value(), "arrival", load.arrivalTick())).toList());
                 facts.put("heatAtPort", heat); facts.put("provisioningSpeedPermille", speed);
                 facts.put("heatPerBatchAtProvisioningSpeed", recipe == null || speed == 0 ? -1L : ProductionFuelPolicy.batchBurnTicks(rules.workCatalog(), recipe, speed));
                 facts.put("worker", machine.worker().map(value -> value.execution().toString()).orElse(""));
@@ -490,4 +502,20 @@ final class FrontierV3ResidentStaffing {
         deliveries.put(home, new Delivery(decision, readiness, response)); response.whenComplete((ignored, failure) -> bindings.signalEconomicReady(economy.owner, ready));
     }
 
+
+    private static Map<String, Integer> portInventory(ProductionStationOwnerState station, ResourceStockState stock) {
+        var quantities = new TreeMap<String, Integer>();
+        for (var port : List.of(ActorContainerItemOrder.StationPort.INPUT, ActorContainerItemOrder.StationPort.OUTPUT,
+                ActorContainerItemOrder.StationPort.FUEL)) {
+            if (port == ActorContainerItemOrder.StationPort.FUEL && station.station().fuelSlot().isEmpty()) continue;
+            var id = ContainerResourceAccounts.id(station.station().custody(port));
+            var account = stock.resources().accounts().get(id);
+            if (account == null) continue;
+            for (var lot : account.lotQuantities().entrySet()) {
+                String kind = stock.resources().lots().get(lot.getKey()).itemKind();
+                quantities.merge(port.name() + "/" + kind, lot.getValue(), Math::addExact);
+            }
+        }
+        return Map.copyOf(quantities);
+    }
 }

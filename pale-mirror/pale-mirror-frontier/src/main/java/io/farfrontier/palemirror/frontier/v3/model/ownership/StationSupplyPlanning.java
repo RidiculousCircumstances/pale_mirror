@@ -27,9 +27,17 @@ public final class StationSupplyPlanning {
     }
     public static OptionalLong approachReadyAt(FrontierRuleset rules, ProductionStationOwnerState station, ResourceStockState stock,
             Collection<ExactEquipmentState> equipment, int speed, long tick, List<LogisticsJob> arrived, List<Delivery> deliveries) {
-        if (ready(rules, station, stock, equipment, speed, tick, arrived)) return OptionalLong.of(tick);
         var order = station.supply().orElse(null);
-        if (order == null || order.maintenance().isPresent() || speed <= 0 || !requiresWorker(rules.production(), station)
+        return order == null ? OptionalLong.empty() : approachOrderAt(rules, station, stock, equipment, speed, tick, arrived, deliveries, order);
+    }
+    /** The caller checks the exact published or resource-authorized successor. A loaded
+     * manifest supports travel and continued attendance only. */
+    static OptionalLong approachOrderAt(FrontierRuleset rules, ProductionStationOwnerState station, ResourceStockState stock,
+            Collection<ExactEquipmentState> equipment, int speed, long tick, List<LogisticsJob> arrived, List<Delivery> deliveries,
+            StationSupplyOrder order) {
+        if (speed <= 0) return OptionalLong.empty();
+        if (readyForOrder(rules, station, stock, equipment, speed, tick, arrived, order)) return OptionalLong.of(tick);
+        if (order.maintenance().isPresent() || rules.production().require(order.recipe()).processingMode() != ProductionRecipe.ProcessingMode.ATTENDED
                 || !stock.allocations().retains(station.owner(), order.output()) || station.pending().isPresent()
                 || station.machine().operation().filter(operation -> !operation.transformed()).isPresent()) return OptionalLong.empty();
         var recipe = rules.production().require(order.recipe());
@@ -129,9 +137,10 @@ public final class StationSupplyPlanning {
                 var suppliedAt = approachReadyAt(rules, station, stock, equipment, speed, tick, arrivedSupplies, approaching);
                 if (suppliedAt.isEmpty()) continue;
                 var position = positions.getOrDefault(worker.id(), target);
-                long edges = Math.abs((long) position.x() - target.x()) + Math.abs((long) position.z() - target.z());
-                long perEdge = (long) Math.ceil(1.0 / ResidentWalkingPace.read(rules, worker, LocomotionMode.WALK).blocksPerTick());
-                long elapsed = Math.addExact(Math.max(Math.addExact(availableAfter.getOrDefault(worker.id(), 0L), Math.multiplyExact(edges, perEdge)), suppliedAt.orElseThrow() - tick), Math.ceilDiv(work, speed));
+                long walk = (long) Math.ceil(position.manhattanDistance(target)
+                        / ResidentWalkingPace.read(rules, worker, LocomotionMode.WALK).blocksPerTick());
+                long atPort = Math.addExact(availableAfter.getOrDefault(worker.id(), 0L), walk);
+                long elapsed = Math.addExact(Math.max(atPort, suppliedAt.orElseThrow() - tick), Math.ceilDiv(work, speed));
                 completion.merge(worker.id(), elapsed, Math::min);
             }
         }

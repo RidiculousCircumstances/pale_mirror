@@ -359,6 +359,14 @@ class ProductionStationOwnerTest {
         var stock = carryingWheat(f, courier);
         var delivery = loadedWheat(station, courier);
         var loaded = List.of(new StationSupplyPlanning.Delivery(delivery, 200));
+        var beforePublication = new ProductionStationOwnerState(station.owner(), HOME, station.station(), station.revision(),
+                station.machine(), Optional.empty(), Optional.empty(), Long.MAX_VALUE);
+        assertEquals(200, StationSupplyPlanning.approachOrderAt(RULES, beforePublication, stock, List.of(), 1000, 1,
+                List.of(), loaded, station.supply().orElseThrow()).orElseThrow());
+        assertFalse(StationSupplyPlanning.readyForOrder(RULES, beforePublication, stock, List.of(), 1000, 1,
+                List.of(), station.supply().orElseThrow()));
+        assertTrue(StationSupplyPlanning.approachReadyAt(RULES, beforePublication, stock, List.of(), 1000, 1,
+                List.of(), loaded).isEmpty(), "only an existing appointment can bridge station publication");
         assertFalse(StationSupplyPlanning.ready(RULES, station, stock, List.of(), 1000, 1));
         assertEquals(200, StationSupplyPlanning.approachReadyAt(RULES, station, stock, List.of(), 1000, 1, List.of(), loaded).orElseThrow());
         assertTrue(StationSupplyPlanning.approachReadyAt(RULES, station, stock, List.of(), 1000, 1, List.of(), List.of()).isEmpty(),

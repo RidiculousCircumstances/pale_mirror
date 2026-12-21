@@ -223,7 +223,7 @@ public final class SettlementProductionReview {
         return changed(state, actor, person.withProduction(Optional.of(job.attendanceCompleted(input.tick()))), state.stock());
     }
     /** The same decision drives the transition and its diagnostic explanation.
-     * An unpublished successor retains attendance only on physically ready stock. */
+     * A loaded delivery can support attendance without authorizing operation start. */
     public static AttendanceContinuation attendanceContinuation(Input input) {
         var plan = input.attendancePlan().orElse(null); var station = input.station().orElse(null);
         if (plan == null || station == null) return new AttendanceContinuation(ContinuationOutcome.NO_SUCCESSOR, Optional.empty());
@@ -243,10 +243,9 @@ public final class SettlementProductionReview {
         var rules = plan.rules();
         if (order.maintenance().isPresent() || rules.production().require(order.recipe()).processingMode() != ProductionRecipe.ProcessingMode.ATTENDED) return false;
         int speed = StationSupplyPlanning.attendanceSpeed(rules, order.recipe(), input.authority().profile().orElseThrow());
-        if (station.supply().equals(Optional.of(order)))
-            return StationSupplyPlanning.approachReadyAt(rules, station, input.resources(), List.of(), speed, input.tick(), plan.couriers(), plan.approaching()).isPresent();
         return StationSupplyPlanning.promisedOrder(station, input.resources()).equals(Optional.of(order))
-                && StationSupplyPlanning.readyForOrder(rules, station, input.resources(), List.of(), speed, input.tick(), plan.couriers(), order);
+                && StationSupplyPlanning.approachOrderAt(rules, station, input.resources(), List.of(), speed, input.tick(),
+                        plan.couriers(), plan.approaching(), order).isPresent();
     }
     private static HouseholdProductionJob reapproach(HouseholdProductionJob job, long tick) {
         return job.active(job.phase() == HouseholdProductionJob.Phase.TAKE ? HouseholdProductionJob.Phase.TO_SOURCE : HouseholdProductionJob.Phase.TO_DESTINATION, job.trip(), tick);

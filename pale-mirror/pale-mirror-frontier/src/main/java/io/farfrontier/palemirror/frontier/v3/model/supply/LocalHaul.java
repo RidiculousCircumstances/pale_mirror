@@ -32,6 +32,18 @@ public record LocalHaul(Point depot, Map<String, Point> stations, Map<String, Li
             if (account.isBlank() || quantity <= 0) throw new IllegalArgumentException("invalid haul lot");
         }
     }
+    public static long walkTicks(long edges, double pace) {
+        if (edges < 0 || !Double.isFinite(pace) || pace <= 0) throw new IllegalArgumentException("invalid delivery pace");
+        return (long)Math.ceil(edges / pace);
+    }
+    public static long directTicks(long approach, long loaded, double pace) {
+        return Math.addExact(2L, Math.addExact(walkTicks(approach, pace), walkTicks(loaded, pace)));
+    }
+    public static long gatheredTicks(long approach, long firstLeg, long lastLeg, long confirmedDistance, double pace) {
+        long loaded = Math.max(walkTicks(confirmedDistance, pace), Math.addExact(walkTicks(firstLeg, pace), walkTicks(lastLeg, pace)));
+        return Math.addExact(3L, Math.addExact(walkTicks(approach, pace), loaded));
+    }
+
     public record Courier(Point position, long freeAt, double blocksPerTick, long budget) {
         public Courier {
             Objects.requireNonNull(position);
@@ -39,7 +51,7 @@ public record LocalHaul(Point depot, Map<String, Point> stations, Map<String, Li
                 throw new IllegalArgumentException("invalid courier");
         }
         long travel(Point from, Point to) {
-            return (long)Math.ceil(from.distance(to) / blocksPerTick);
+            return walkTicks(from.distance(to), blocksPerTick);
         }
     }
 }
