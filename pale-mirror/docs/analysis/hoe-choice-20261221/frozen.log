@@ -1,0 +1,46 @@
+best {minecraft:bread=19} work=384000 early=3 cap=29 queries=32
+COMPARE minecraft:iron_hoe {minecraft:bread=19, minecraft:iron_hoe=1} early=3 essential=19 baselineEssential=19 cap=30 feasible=true vsBest=1
+COMPARE minecraft:stone_hoe {minecraft:bread=19, minecraft:stone_hoe=1} early=3 essential=19 baselineEssential=19 cap=30 feasible=true vsBest=1
+COMPARE minecraft:wooden_hoe {minecraft:bread=19, minecraft:wooden_hoe=1} early=3 essential=19 baselineEssential=19 cap=30 feasible=true vsBest=1
+1 {minecraft:bread=148} -> {minecraft:bread=3} WORK_LIMIT 12000
+2 {minecraft:bread=443, minecraft:iron_hoe=17, minecraft:stone_hoe=17, minecraft:wooden_hoe=17} -> {minecraft:bread=16} WORK_LIMIT 12000
+Visit[index=1, item=minecraft:bread, requested=443, firstPass=ADDED, deepened=true, selected=16, conflict=]
+Visit[index=5, item=minecraft:iron_hoe, requested=17, firstPass=CHECKED, deepened=false, selected=0, conflict=minecraft:iron_ingot]
+Visit[index=10, item=minecraft:stone_hoe, requested=17, firstPass=CHECKED, deepened=false, selected=0, conflict=NO_CHECKED_ROUTE]
+Visit[index=13, item=minecraft:wooden_hoe, requested=17, firstPass=ADDED, deepened=false, selected=0, conflict=]
+isolated minecraft:iron_hoe and 0 bread: {minecraft:iron_hoe=1} REQUEST_SATISFIED
+isolated minecraft:iron_hoe and 16 bread: {minecraft:bread=16, minecraft:iron_hoe=1} REQUEST_SATISFIED
+isolated minecraft:stone_hoe and 0 bread: {minecraft:stone_hoe=1} REQUEST_SATISFIED
+isolated minecraft:stone_hoe and 16 bread: {minecraft:bread=16, minecraft:stone_hoe=1} REQUEST_SATISFIED
+isolated minecraft:wooden_hoe and 0 bread: {minecraft:wooden_hoe=1} REQUEST_SATISFIED
+isolated minecraft:wooden_hoe and 16 bread: {minecraft:bread=16, minecraft:wooden_hoe=1} REQUEST_SATISFIED
+3 {minecraft:bread=148} -> {minecraft:bread=3} WORK_LIMIT 12000
+4 {minecraft:bread=295, minecraft:iron_hoe=17, minecraft:stone_hoe=17, minecraft:wooden_hoe=17} -> {minecraft:bread=16} WORK_LIMIT 12000
+5 {minecraft:bread=148} -> {minecraft:bread=3} WORK_LIMIT 12000
+6 {minecraft:bread=295, minecraft:iron_hoe=17, minecraft:stone_hoe=17, minecraft:wooden_hoe=17} -> {minecraft:bread=16} WORK_LIMIT 12000
+7 {minecraft:bread=148} -> {minecraft:bread=3} WORK_LIMIT 12000
+8 {minecraft:bread=294, minecraft:iron_hoe=17, minecraft:stone_hoe=17, minecraft:wooden_hoe=17} -> {minecraft:bread=16} WORK_LIMIT 12000
+9 {minecraft:bread=148} -> {minecraft:bread=3} WORK_LIMIT 12000
+10 {minecraft:bread=295, minecraft:iron_hoe=17, minecraft:stone_hoe=17, minecraft:wooden_hoe=17} -> {minecraft:bread=16} WORK_LIMIT 12000
+11 {minecraft:bread=148} -> {minecraft:bread=3} WORK_LIMIT 12000
+12 {minecraft:bread=295, minecraft:iron_hoe=17, minecraft:stone_hoe=17, minecraft:wooden_hoe=17} -> {minecraft:bread=16} WORK_LIMIT 12000
+13 {minecraft:bread=148} -> {minecraft:bread=3} WORK_LIMIT 12000
+14 {minecraft:bread=295, minecraft:iron_hoe=17, minecraft:stone_hoe=17, minecraft:wooden_hoe=17} -> {minecraft:bread=16} WORK_LIMIT 12000
+15 {minecraft:bread=148} -> {minecraft:bread=3} WORK_LIMIT 12000
+16 {minecraft:bread=295, minecraft:iron_hoe=16, minecraft:stone_hoe=17, minecraft:wooden_hoe=17} -> {minecraft:bread=16} WORK_LIMIT 12000
+17 {minecraft:bread=148} -> {minecraft:bread=3} WORK_LIMIT 12000
+18 {minecraft:bread=295, minecraft:iron_hoe=17, minecraft:stone_hoe=17, minecraft:wooden_hoe=17} -> {minecraft:bread=16} WORK_LIMIT 12000
+19 {minecraft:bread=148} -> {minecraft:bread=3} WORK_LIMIT 12000
+20 {minecraft:bread=295, minecraft:iron_hoe=17, minecraft:stone_hoe=17, minecraft:wooden_hoe=17} -> {minecraft:bread=16} WORK_LIMIT 12000
+21 {minecraft:bread=148} -> {minecraft:bread=3} WORK_LIMIT 12000
+22 {minecraft:bread=295, minecraft:iron_hoe=17, minecraft:stone_hoe=17, minecraft:wooden_hoe=17} -> {minecraft:bread=16} WORK_LIMIT 12000
+23 {minecraft:bread=148} -> {minecraft:bread=3} WORK_LIMIT 12000
+24 {minecraft:bread=295, minecraft:iron_hoe=17, minecraft:stone_hoe=17, minecraft:wooden_hoe=17} -> {minecraft:bread=16} WORK_LIMIT 12000
+25 {minecraft:bread=148} -> {minecraft:bread=3} WORK_LIMIT 12000
+26 {minecraft:bread=295, minecraft:iron_hoe=17, minecraft:stone_hoe=16, minecraft:wooden_hoe=17} -> {minecraft:bread=16} WORK_LIMIT 12000
+27 {minecraft:bread=148} -> {minecraft:bread=3} WORK_LIMIT 12000
+28 {minecraft:bread=295, minecraft:iron_hoe=17, minecraft:stone_hoe=17, minecraft:wooden_hoe=17} -> {minecraft:bread=16} WORK_LIMIT 12000
+29 {minecraft:bread=148} -> {minecraft:bread=3} WORK_LIMIT 12000
+30 {minecraft:bread=295, minecraft:iron_hoe=17, minecraft:stone_hoe=17, minecraft:wooden_hoe=17} -> {minecraft:bread=16} WORK_LIMIT 12000
+31 {minecraft:bread=148} -> {minecraft:bread=3} WORK_LIMIT 12000
+32 {minecraft:bread=295, minecraft:iron_hoe=17, minecraft:stone_hoe=17, minecraft:wooden_hoe=16} -> {minecraft:bread=16} WORK_LIMIT 12000

@@ -1,0 +1,5 @@
+set -eu
+J=$HOME/.gradle/jdks/eclipse_adoptium-22-amd64-linux.2/bin
+C=.:$(tr ':' '\n' < ../production-search-20261220/classpath.txt|grep -E '(/build/classes/java/(main|testFixtures|test)$|/src/main/resources$|\.jar$)'|paste -sd: -)
+"$J/javac" -proc:none -cp "$C" -d . "$1.java"
+"$J/java" -Xmx750m -cp "$C" io.farfrontier.palemirror.frontier.v3.model.supply."$@"

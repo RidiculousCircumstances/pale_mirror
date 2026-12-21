@@ -1,0 +1,2 @@
+probes=16 feasible=true early=3 essential=19 capability=29 selected={minecraft:bread=19}
+probes=16 feasible=true early=3 essential=19 capability=32 selected={minecraft:bread=19, minecraft:iron_axe=1, minecraft:stone_hoe=3}

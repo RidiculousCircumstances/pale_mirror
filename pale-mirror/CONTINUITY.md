@@ -1,5 +1,9 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
+## [Hoe choice and field staffing](docs/analysis/hoe-choice-20261221/README.md)
+
+21 Dec 07:16 Almaty. Read-only c93e68cc4. Frozen Northwatch same 16 trials, replacing one finds strictly preferred 19 bread plus 3 stone hoes and iron axe. Recovery extends wear within fixed crew. Settlement 2 lacked free cells when permits were withdrawn. Settlement 7 trace ended without full choice packet. No active capture or implementation.
+
 ## [Bread and field capacity](docs/analysis/bread-chain-20261221/README.md)
 
 21 Dec 07:06 Almaty. Read-only c93e68cc4, same process. 4531 wheat in 16.4 days covers about 13.9% of maintenance. Late inventory 17 of 433 hoes above reserve. Early trace confirms pickup refusals and separate staffing withdrawals in 2. Fuel and delivery delayed baking. Why extra hoes lose planning choices remains open. No active capture or code change.
