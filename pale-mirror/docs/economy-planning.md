@@ -206,10 +206,11 @@ publication privilege. A held sweep remains private until comparison closes.
 
 ## Conditional crew expansion
 
-A field may quote one additional eligible person per crop on cells left
-untouched by the entire present crew's forecast and by current assignments.
-This includes the first position when the physical crew is empty. Preserve
-the existing crew's dated production unchanged. Exclude pending mutations
+A field may quote up to two additional eligible people per crop. Current
+assignments remain exclusive. A conditionally reassigned cell blocks every
+original prefix containing it through one shared finite limit. Earlier
+independent harvests remain executable. Keep the original branch available.
+Exclude pending mutations
 and retain actual sowing intent, biological delays, terrain and labour costs.
 A position without a delivered item has zero available wear. Its speed quotes
 share an exclusive finite position. They cannot add their outputs together.
@@ -221,9 +222,8 @@ Carry the supplier through execution. Withhold the additional position and
 all dependent operations until the owners publish a new physical quote.
 The forecast position never receives an inventory ID, a current source
 witness, a cell claim or a staffing permit. Recapture from equipment, land,
-stock and labour facts following a change. Spare work excluded by this
-conservative partition remains unexamined, including reallocating a cell
-already scheduled by the original crew.
+stock and labour facts following a change. With undated aggregate promises, keep the original crew and mark expansion
+unexamined. Additional partitions beyond the sampled crews remain unknown.
 
 ### Field departures and current staffing
 
@@ -287,3 +287,30 @@ returns all provisional quantities, dates, work and trips to the previous
 checkpoint. Geometric estimates do not grant physical access. Missing
 geometry cannot certify a zero-duration transfer. Physical ownership and
 dispatch remain with the stock and logistics owners.
+
+### Station and courier availability
+
+The activity ranking permits a new attended operation or local delivery in FREE.
+Keep the labour volume of a complete scheduled day. Short forecasts may place
+that envelope in either window, subject to current release, merged absences,
+known competing activities, process eligibility and shared worker spending.
+Only scoped work and local haul use this flexibility. A projected assignment
+is conditional. It never renews the owner's bounded attendance lease or
+prevents meal relief. Machines without attendance spend no human labour.
+Field, timber and mining admission keep their domain calendars.
+
+### Successor preparation and delivery effort
+
+An admitted successor with an exactly matched loaded manifest may keep the
+current appointment during the interval before the station acknowledges it.
+Actual binding still requires the published station order, the physical recipe,
+output room and usable heat. Loss of backing or a ready meal ends the handoff.
+A direct delivery spends its approach, loaded leg and two handling actions.
+An additional stop spends its handling action even on a confirmed route.
+Do not reduce the length of a known route to an optimistic straight line
+when comparing these alternatives. Protect the first useful deadline.
+
+Loaded station cargo in a forecast is an ARRIVAL restricted to its actual
+recipient and port. Its current courier is busy through placement. Do not
+schedule a second pickup. Reprojection excludes this prospective arrival,
+because the retained order and its physical delivery are rechecked by owners.

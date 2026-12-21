@@ -1,8 +1,8 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
-## [PM-PRODUCTION-CHAIN-20261221](docs/work-orders/PM-PRODUCTION-CHAIN-20261221.md) — stages 0–1 active
+## [PM-PRODUCTION-CHAIN-20261221](docs/work-orders/PM-PRODUCTION-CHAIN-20261221.md) — stage 7 active
 
-Executor programme_replacement. 21 Dec 13:56 Almaty substantive. [Report](docs/analysis/production-chain-20261221/README.md). Base 4b2b16f14 verified probes and CPU. 1d16877a5 linked decisions and targeted tests passed. Working on dated haul. Baseline [2859200,2931200), session 15193, observers 1188318/1188319, SQL 1194867–1194869 in /home/rd/proj/pale-mirror-work/production-chain-20261221. V remains live. No push.
+Executor programme_replacement. 21 Dec 14:46 Almaty substantive. [Report](docs/analysis/production-chain-20261221/README.md). Base 4b2b16f14 verified probes and CPU. 1d16877a5 linked decisions and targeted tests passed. 335a3822e dated haul, e77becd7e scoped work passed controls and adapter compile. 720c430a7 field split, hoe selection and fuel dates passed controls. a1c9e5a3f handoff and shared delivery estimates, fdc9de8c0 inbound and joint controls passed. Build and packaged jar passed (734 Frontier and 964 NeoForge tests passed, 7 skipped). 6db77d658 repeated build and packaged tests passed, Northwatch CPU median 1344 → 353 ms. Night trace complete, no integrity issues. Deploy only after baseline, then observe matched after window. First 48k ticks 1724 wheat, 641 baked, 633 eaten, all balances reconciled including tools. Baseline [2859200,2931200), session 15193, observers 1188318/1188319, SQL 1194867–1194869 in /home/rd/proj/pale-mirror-work/production-chain-20261221. V remains live. No push.
 
 ## [Production chain audit](docs/analysis/production-chain-audit-20261221/README.md) · [Implementation plan](docs/analysis/production-chain-audit-20261221/plan.md)
 
