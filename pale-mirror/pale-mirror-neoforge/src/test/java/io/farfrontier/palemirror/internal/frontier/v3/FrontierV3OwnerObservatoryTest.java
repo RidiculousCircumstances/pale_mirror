@@ -122,7 +122,7 @@ class FrontierV3OwnerObservatoryTest {
         var receiving = new ShipmentEndpoint.Storage(buyer, new SubjectId("container:buyer"), SurfaceAnchor.at(8,64,0), Optional.empty(), SurfaceAnchor.at(8,64,0));
         var split = new SubjectId("lot:exported-bread");
         var permit = new ResourceCargoPermit(new SubjectId("delivery:bread"), STOCK, destination,
-                new ResidentAuthorityState.Grant(request, request.successor()), ContainerResourceAccounts.id(pickup.custody()), ACCOUNT, claim,
+                new ResidentAuthorityState.Grant(request, request.successor()), ContainerResourceAccounts.id(new ResourceCustody.Container(CONTAINER)), ACCOUNT, claim,
                 pickup, receiving, Map.of(LOT,split));
         var export = new ResourceCargoChange.Export(STOCK, new OwnerOperationId(transport, OwnerOperationId.Kind.CARGO_EXPORT, 1), permit);
         var account = new CustodyAccount(ACCOUNT, permit.carriedCustody(), Map.of(split,2), Map.of(), Optional.of(new ActorItemSlot.Pocket(0)));
