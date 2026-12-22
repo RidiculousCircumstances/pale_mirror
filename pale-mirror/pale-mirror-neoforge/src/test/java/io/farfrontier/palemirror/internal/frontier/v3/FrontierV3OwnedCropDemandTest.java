@@ -123,6 +123,24 @@ class FrontierV3OwnedCropDemandTest {
                 base.shipment(), List.of(), base.window(), Map.of(), List.of(pursuit));
         assertFalse(FrontierV3OwnedProductionAllocation.keepsCanonicalIncumbent(urgent, exhausted), "a late old pursuit cannot revive fulfilled source allowance");
         assertTrue(exhausted.canonicalRemainder().orElseThrow().sources().isEmpty(), "known completion releases the source obligation");
+        var renewal = FrontierV3OwnedManufacturing.Market.DomesticCheckpoint.LOCAL_RENEWAL;
+        var omitted = new SettlementProductionPlan(plan.owner(), 2, Set.of(), Set.of(), List.of(), Map.of(),
+                List.of(), new SupplyPlanner.Plan(Map.of()), Map.of(), List.of());
+        assertTrue(FrontierV3OwnedProductionAllocation.deferReplacement(renewal, queued, omitted),
+                "an unfinished and physically backed source remains admitted until the local comparison completes");
+        assertFalse(FrontierV3OwnedProductionAllocation.deferReplacement(renewal, queued, plan),
+                "a prefix carrying the compatible source can publish");
+        assertTrue(FrontierV3OwnedProductionAllocation.deferReplacement(renewal, lost, omitted),
+                "missing equipment facts do not prove loss of source backing");
+        assertTrue(FrontierV3OwnedProductionAllocation.deferReplacement(renewal, unpublished, omitted),
+                "an absent producer publication does not prove completion");
+        assertFalse(FrontierV3OwnedProductionAllocation.deferReplacement(renewal, impaired, omitted),
+                "confirmed backing loss permits local repair and replacement");
+        assertFalse(FrontierV3OwnedProductionAllocation.deferReplacement(renewal, exhausted, omitted),
+                "completed output is not protected as unfinished source work");
+        assertFalse(FrontierV3OwnedProductionAllocation.deferReplacement(
+                FrontierV3OwnedManufacturing.Market.DomesticCheckpoint.COMPLETE, queued, omitted),
+                "a terminal decision may replace the earlier source");
         var readyBakery = bakery(12, 4, 0, 2); var fresh = readyBakery.stock();
         // The earlier recovery fixture deliberately has a future three-unit
         // promise. Here there is one physically ripe cell, hence one real unit.

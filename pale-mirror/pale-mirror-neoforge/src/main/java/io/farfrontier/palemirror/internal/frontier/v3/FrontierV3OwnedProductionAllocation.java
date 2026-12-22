@@ -612,7 +612,7 @@ final class FrontierV3OwnedProductionAllocation {
                             "originalProposal", proposal.withoutPortfolio(), "projectedResult", result.withoutPortfolio()));
             describe(home, economy); return;
         }
-        if (prefix && deferReplacement(selected.orElseThrow().checkpoint(), input.stock(), input.stations(), plan)) {
+        if (prefix && deferReplacement(selected.orElseThrow().checkpoint(), input, plan)) {
             home.outcome = "AWAITING_JOINT_PRODUCTION";
             FrontierV3ActivityTrace.choiceOutcome(level, home.id, preparation.identity().resultKey(),
                     () -> Map.of("outcome", home.outcome, "tick", tick, "plan", plan));
@@ -1053,6 +1053,26 @@ final class FrontierV3OwnedProductionAllocation {
                 && ProductionExecutionProgramme.omitsUncontestedPreparation(stock, stations, plan);
     }
 
+    static boolean deferReplacement(DomesticCheckpoint checkpoint, FrontierV3OwnedManufacturing.Input input,
+            SettlementProductionPlan plan) {
+        if (deferReplacement(checkpoint, input.stock(), input.stations(), plan)) return true;
+        if (checkpoint != DomesticCheckpoint.LOCAL_RENEWAL) return false;
+        var canonical = input.canonicalProduction().orElse(null);
+        if (canonical == null) return false;
+        // Local prefixes have not compared all source work yet. Dropping a
+        // still-admitted source can remove its staffing scope before the next
+        // checkpoint restores it, even when there is no station preparation.
+        for (var request : canonical.plan().sourceRequests()) {
+            var progress = canonical.sourceProgress(request);
+            long remaining = progress.producerMatches() ? progress.remaining().orElse(request.quantity()) : request.quantity();
+            if (remaining == 0) continue;
+            var unfinished = new ProductionRemainder.Source(request, remaining);
+            if (plan.sourceRequests().stream().noneMatch(next -> unfinished.matches(next.witness())))
+                return !canonicalSourceBackingLost(input, canonical.plan());
+        }
+        return false;
+    }
+
     /** A partial food witness cannot cancel still-authorized recipe work.
      * Source forecast limits are not charged as station orders; they alone
      * cannot keep an otherwise exhausted programme alive. */
@@ -1080,11 +1100,7 @@ final class FrontierV3OwnedProductionAllocation {
         // Rate drift calls for a fresh forecast, not erasure of work still
         // allowed to proceed at its actual rate. Only lost physical backing
         // bypasses protection before the ordinary comparison has completed.
-        var cropChange = input.field().flatMap(field -> CultivationProductionRequests.supportChange(field, input.stock(), input.rules(), input.equipment()));
-        var miningChange = input.mining().flatMap(mines -> MiningProductionRequests.supportChange(mines, input.stock(), input.rules(), input.equipment()));
-        boolean toolFacts = canonicalSourceToolsKnown(plan, input.equipment());
-        if (cropChange.filter(change -> change == CultivationProductionRequests.SupportChange.FIELD_LAYOUT_CHANGED || toolFacts).isPresent()
-                || miningChange.filter(change -> change == MiningProductionRequests.SupportChange.DEPLETED || toolFacts).isPresent()) return false;
+        if (canonicalSourceBackingLost(input, plan)) return false;
         for (var step : plan.steps()) for (var station : input.stations()) if (step.producer().equals(station.owner())) {
             if (station.machine().operation().filter(operation -> !operation.transformed() && operation.outputId().equals(step.id())).isPresent()) return true;
             if (step.preparation().filter(order -> StationSupplyPlanning.promisedOrder(station, input.stock()).filter(order::equals).isPresent()).isPresent()) return true;
@@ -1104,6 +1120,13 @@ final class FrontierV3OwnedProductionAllocation {
             if (remaining.isEmpty() || remaining.orElseThrow() > 0) return true;
         }
         return false;
+    }
+    private static boolean canonicalSourceBackingLost(FrontierV3OwnedManufacturing.Input input, SettlementProductionPlan plan) {
+        var cropChange = input.field().flatMap(field -> CultivationProductionRequests.supportChange(field, input.stock(), input.rules(), input.equipment()));
+        var miningChange = input.mining().flatMap(mines -> MiningProductionRequests.supportChange(mines, input.stock(), input.rules(), input.equipment()));
+        boolean toolFacts = canonicalSourceToolsKnown(plan, input.equipment());
+        return cropChange.filter(change -> change == CultivationProductionRequests.SupportChange.FIELD_LAYOUT_CHANGED || toolFacts).isPresent()
+                || miningChange.filter(change -> change == MiningProductionRequests.SupportChange.DEPLETED || toolFacts).isPresent();
     }
     private static boolean canonicalSourceToolsKnown(SettlementProductionPlan plan, List<ExactEquipmentState> equipment) {
         var known = equipment.stream().filter(item -> !item.nativePending()).map(item -> item.owner().subject().value())
