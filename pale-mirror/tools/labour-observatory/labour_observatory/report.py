@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from .archive import MAX_BYTES, EvidenceError
 
-SECTIONS = {"summary", "settlement", "resident", "compare", "blockers", "productivity", "planning"}
+SECTIONS = {"summary", "settlement", "resident", "compare", "blockers", "productivity", "planning", "movement_recovery"}
 
 
 def view(report, section, subjects=()):
@@ -13,7 +13,7 @@ def view(report, section, subjects=()):
     if section == "resident":
         return dict(residents=[x for x in report["residents"] if not subjects or x["resident"] in subjects],
                     timeline=[x for x in report["timeline"] if not subjects or x["resident"] in subjects])
-    if section in ("blockers", "decision_evidence", "productivity", "planning", "correlations"):
+    if section in ("blockers", "decision_evidence", "productivity", "planning", "correlations", "movement_recovery"):
         return [x for x in report[section] if not subjects or x["settlement"] in subjects]
     return dict(identity=report["identity"], window=report["window"], complete=report["complete"],
                 settlements=report["settlements"], productivity=report["productivity"],
@@ -44,7 +44,7 @@ def export(report, path: Path):
     path.mkdir(parents=True)
     (path / "report.json").write_bytes(payload)
     (path / "summary.txt").write_text(text(view(report, "summary")) + "\n", encoding="utf-8")
-    for name in ("residents", "settlements", "timeline", "domain_phases", "blockers", "decision_evidence", "productivity", "planning", "correlations"):
+    for name in ("residents", "settlements", "timeline", "domain_phases", "blockers", "decision_evidence", "productivity", "planning", "correlations", "movement_recovery"):
         rows = report[name]
         if not rows:
             (path / (name + ".csv")).write_text("", encoding="utf-8")

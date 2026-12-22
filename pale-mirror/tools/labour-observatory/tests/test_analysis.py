@@ -91,6 +91,45 @@ class AnalysisTests(unittest.TestCase):
         self.assertEqual((a["starts"],a["completions"],a["interruptions"]),(1,1,1))
         self.assertEqual(sum(a["domains"].values()),12)
 
+    def test_movement_recovery_uses_order_origin_geometry_and_generation(self):
+        base = dict(settlement="north", resident="a", execution="claim", generation=7)
+        refusal = dict(base, id="no-path", tick=1, kind="decision", source="movement-refusal",
+                       observed_inputs=dict(failure="NO_PATH", order="goalOrdinal=0, legalStations=[closed]",
+                                            origin="near", geometryRevision=4))
+        recovery = dict(base, id="alternative", tick=3, kind="decision", source="meal-pickup-recovery",
+                        observed_inputs=dict(rejectedGoal="[closed]", origin="near",
+                                             geometryRevision=4, destination="open"))
+        effect = dict(base, id="meal", tick=5, kind="effect", result_key="meal-1", confirmed=True,
+                      outcome="meal-consequence:APPLIED", inputs=dict(lots={"bread": 2}))
+        events = [refusal, dict(refusal, id="retry", tick=2),
+                  dict(refusal, id="new-version", generation=8),
+                  dict(refusal, id="new-origin", observed_inputs=dict(refusal["observed_inputs"], origin="far")),
+                  dict(refusal, id="wait", observed_inputs=dict(refusal["observed_inputs"], failure="UNKNOWN_GEOMETRY")),
+                  dict(refusal, id="forecast", observed_inputs=dict(refusal["observed_inputs"], failure="FORECAST_EXHAUSTED")),
+                  recovery, effect, dict(effect, id="replay")]
+        rows = analyze(self.archive(events))["movement_recovery"]
+        self.assertEqual(len(rows), 3)
+        actual = next(r for r in rows if r["generation"] == 7 and r["origin"] == "near")
+        self.assertEqual(actual["status"], "RECOVERY_AND_EFFECT_OBSERVED")
+        self.assertEqual(actual["observations"], 2)
+        self.assertTrue(actual["repeated_same_attempt"])
+        self.assertEqual((actual["first_refusal_tick"], actual["last_refusal_tick"],
+                          actual["recovery_tick"], actual["effect_tick"]), (1, 2, 3, 5))
+        self.assertEqual(actual["effect_inputs"], {"lots": {"bread": 2}})
+        self.assertEqual([r["status"] for r in rows if r is not actual], ["RECOVERY_UNKNOWN"] * 2)
+
+    def test_repeated_unresolved_refusal_reports_observation_even_if_capture_incomplete(self):
+        event = dict(id="first", tick=1, kind="decision", source="movement-refusal", settlement="north",
+                     resident="a", execution="claim", generation=2,
+                     observed_inputs=dict(failure="NO_PATH", order="closed", origin="near", geometryRevision=1))
+        meta = manifest()
+        meta["complete"] = False
+        report = analyze(self.archive([event, dict(event, id="again", tick=2)], meta))
+        row, = report["movement_recovery"]
+        self.assertFalse(report["complete"])
+        self.assertEqual(row["status"], "REPEATED_REFUSAL_NO_RECOVERY_OBSERVED")
+        self.assertNotIn("effect_tick", row)
+
     def test_stream_limits_preserve_partial_manifest(self):
         with patch("labour_observatory.archive.MAX_EVENTS",2):
             path=self.archive([authority(str(i),i) for i in range(4)])

@@ -129,7 +129,8 @@ def import_trace(source: Path, output: Path, control=None):
         if not actor and component == "authority":
             actor = point["reference"]
         base = dict(id=f"{capture}:{point['sequence']}",tick=tick,sequence=point["sequence"],
-                    settlement=point["settlement"],resident=actor,execution=point["execution"])
+                    settlement=point["settlement"],resident=actor,execution=point["execution"],
+                    generation=point.get("generation"))
         if phase in ("PRODUCER_ERROR", "SAMPLE_FAILED"):
             events.append(dict(base, kind="gap", resident="", reason="PRODUCER_OBSERVATION_FAILED"))
         elif component == "labour-resident":

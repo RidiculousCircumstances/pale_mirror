@@ -26,6 +26,75 @@ def authority_state(event):
     return "HANDOFF" if state.get("pending") else state.get("domain", "UNKNOWN")
 
 
+def movement_recovery(events, start, end):
+    """Relate exact refusal observations to later owner decisions and effects.
+
+    No-path witnesses are scoped to an execution, order, origin and geometry.
+    An incomplete archive may still prove a positive recovery; an absent
+    decision or receipt cannot prove that an actor is permanently stuck.
+    """
+    attempts = {}
+    outcomes = defaultdict(list)
+    for event in events:
+        if not start <= event["tick"] < end:
+            continue
+        execution = (event.get("settlement"), event.get("resident"),
+                     event.get("execution"), event.get("generation"))
+        if not all(execution[:3]) or execution[3] is None:
+            continue
+        if event["kind"] == "decision" and event.get("source") == "movement-refusal":
+            facts = event.get("observed_inputs", {})
+            if facts.get("failure") != "NO_PATH" or not facts.get("order") or not facts.get("origin"):
+                continue
+            key = execution + (facts["order"], facts["origin"], facts.get("geometryRevision"))
+            row = attempts.setdefault(key, dict(settlement=execution[0], resident=execution[1],
+                execution=execution[2], generation=execution[3], order=facts["order"], origin=facts["origin"],
+                geometry_revision=facts.get("geometryRevision"), first_refusal_tick=event["tick"],
+                last_refusal_tick=event["tick"], observations=0, truncated=False))
+            row["observations"] += 1
+            row["first_refusal_tick"] = min(row["first_refusal_tick"], event["tick"])
+            row["last_refusal_tick"] = max(row["last_refusal_tick"], event["tick"])
+            row["truncated"] |= facts.get("truncated", False)
+        elif event["kind"] == "decision" and event.get("source") == "meal-pickup-recovery":
+            outcomes[execution].append(event)
+        elif event["kind"] == "effect" and event.get("confirmed") and event.get("outcome") == "meal-consequence:APPLIED":
+            outcomes[execution].append(event)
+    for observations in outcomes.values():
+        observations.sort(key=lambda e: e["tick"])
+    comparisons = 0
+    for execution_order, row in attempts.items():
+        for event in outcomes[execution_order[:4]]:
+            comparisons += 1
+            if comparisons > 250_000:
+                raise EvidenceError("movement-recovery correlation work limit; narrow the capture")
+            if event["tick"] < row["last_refusal_tick"]:
+                continue
+            if event["kind"] == "decision":
+                facts = event.get("observed_inputs", {})
+                # The same claim could have a new goal; check the exact
+                # rejected station list as well as execution generation.
+                rejected_goal = facts.get("rejectedGoal")
+                if (rejected_goal and rejected_goal in row["order"]
+                        and facts.get("geometryRevision") == row["geometry_revision"]
+                        and facts.get("origin") == row["origin"]):
+                    row.setdefault("recovery_tick", event["tick"])
+                    row.setdefault("recovery_destination", facts.get("destination"))
+            elif "recovery_tick" in row and event["tick"] >= row["recovery_tick"]:
+                row.setdefault("effect_tick", event["tick"])
+                row.setdefault("effect_key", event["result_key"])
+                row.setdefault("effect_inputs", event.get("inputs", {}))
+        row["repeated_same_attempt"] = row["observations"] > 1
+        if "effect_tick" in row:
+            row["status"] = "RECOVERY_AND_EFFECT_OBSERVED"
+        elif "recovery_tick" in row:
+            row["status"] = "RECOVERY_OBSERVED_EFFECT_UNKNOWN"
+        elif row["repeated_same_attempt"]:
+            row["status"] = "REPEATED_REFUSAL_NO_RECOVERY_OBSERVED"
+        else:
+            row["status"] = "RECOVERY_UNKNOWN"
+    return list(attempts.values())
+
+
 def analyze(path):
     manifest, events, integrity = load(path)
     start, end = manifest["window"]["start"], manifest["window"]["end"]
@@ -275,7 +344,8 @@ def analyze(path):
                 accuracy=manifest.get("accuracy", {}), integrity=integrity,
                 residents=people, settlements=settlements, timeline=timeline, domain_phases=phase_rows,
                 blockers=[dict(settlement=k[0], reason=k[1], observations=n, explained_ticks=None) for k, n in blockers.items()],
-                decision_evidence=decisions, productivity=productivity, requests=list(requests.values()),
+                decision_evidence=decisions, movement_recovery=movement_recovery(events, start, end),
+                productivity=productivity, requests=list(requests.values()),
                 planning=list(planning.values()), correlations=correlations, duplicate_results=duplicate_results,
                 knowledge_limits=["Refusals are observations, not explanations of entire idle intervals.",
                                   "Authority exposure is not useful work, travel completion or CPU time.",
