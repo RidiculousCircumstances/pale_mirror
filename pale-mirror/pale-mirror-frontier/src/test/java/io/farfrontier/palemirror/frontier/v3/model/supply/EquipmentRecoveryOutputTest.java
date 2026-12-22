@@ -6,6 +6,33 @@ import java.util.*;
 import org.junit.jupiter.api.Test;
 
 class EquipmentRecoveryOutputTest {
+    @Test void protectedSearchDoesNotSpendWorkProbingSourcesThatRequireNewTools() {
+        var physical = new SupplyPlanner.Process("field", "grain", 1, Map.of(), 0, Map.of(), 0, 10, 10, 1);
+        var wear = new FiniteProductionCapacity(Map.of("position", 0L),
+                List.of(new FiniteProductionCapacity.Limit(1, 1))).timed(new EquipmentTimeline.Use(
+                List.of(), false, OptionalLong.empty(), List.of(new EquipmentTimeline.Recovery("hoe", 1, 1000, 5))));
+        var extra = new SupplyPlanner.Process("extra", "grain", 1, Map.of(), 0, Map.of(), 0, 10, 10, 1,
+                10, Map.of("farmer", 100L), 1, List.of(), Optional.of(wear));
+        var forge = new SupplyPlanner.Process("forge", "hoe", 1, Map.of("board", 1), 0, Map.of(), 0, 10, 10, 1);
+        var stock = Map.of("grain", 0L, "hoe", 0L, "board", 1L);
+        var goal = new ProductionChainAllocation.Goal("grain", 2, 100, Set.of("field", "extra"), false,
+                List.of(), ProductionChainAllocation.Purpose.PROTECTED);
+        var costs = new ArrayList<Integer>();
+        for (var processes : List.of(List.of(physical, forge), List.of(physical, extra, forge))) {
+            var basis = new ProductionChainAllocation.Basis(processes, stock, Map.of(), Map.of("farmer", 100L), Map.of(), stock, Map.of());
+            var budget = new BatchProductionPlanning.Budget(12000);
+            var schedule = new BatchProductionSchedule(basis, Map.of(), Map.of(), budget, 0);
+            int before = budget.remaining;
+            assertFalse(schedule.root(goal, 2));
+            costs.add(before - budget.remaining);
+            if (processes.contains(extra)) {
+                var ordinary = new BatchProductionSchedule(basis, Map.of(), Map.of(), new BatchProductionPlanning.Budget(12000), 0);
+                assertTrue(ordinary.root(new ProductionChainAllocation.Goal("grain", 2, 100, Set.of("field", "extra"), false), 2));
+            }
+        }
+        assertEquals(costs.getFirst(), costs.getLast(), "a conditional source cannot satisfy a protected root");
+    }
+
     @Test void recoveredToolSatisfiesOnlyOneEquipmentServiceRoot() {
         var wear = new FiniteProductionCapacity(Map.of("position", 0L),
                 List.of(new FiniteProductionCapacity.Limit(1, 1))).timed(new EquipmentTimeline.Use(

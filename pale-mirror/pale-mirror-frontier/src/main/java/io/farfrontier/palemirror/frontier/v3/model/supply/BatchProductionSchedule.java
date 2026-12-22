@@ -534,6 +534,11 @@ final class BatchProductionSchedule {
                                 p ->
                                         p.product().equals(item)
                                                 && (allowed == null || allowed.contains(p.id())))
+                        // Recovery is forbidden while proving the protected prefix. A
+                        // source that has no owned tool can only enter through recovery.
+                        // Leave the finite work budget for admissible material paths.
+                        .filter(p -> !protect || p.finite().flatMap(FiniteProductionCapacity::equipment)
+                                .filter(EquipmentTimeline.Use::requiresDelivery).isEmpty())
                         .sorted(
                                 Comparator.<SupplyPlanner.Process>comparingInt(
                                                 p -> p.finite().flatMap(FiniteProductionCapacity::equipment)
