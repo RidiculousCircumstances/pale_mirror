@@ -283,7 +283,7 @@ final class BatchProductionSchedule {
         for (var entry : haul.couriers().entrySet()) {
             String worker = entry.getKey();
             var courier = entry.getValue();
-            long free = Math.max(workerAt.getOrDefault(worker, 0L), courier.freeAt());
+            long free = Math.max(workerReady(worker, ""), courier.freeAt());
             long cap = Math.min(courier.budget(), basis.labour().getOrDefault(worker, Long.MAX_VALUE))
                     - workerUsed.getOrDefault(worker, 0L);
             long walk = courier.travel(positions.getOrDefault(worker, courier.position()), from);
@@ -329,6 +329,13 @@ final class BatchProductionSchedule {
         return ready;
     }
 
+    private long workerReady(String worker, String process) {
+        long ready = workerAt.getOrDefault(worker, 0L);
+        var occupation = basis.haul().map(haul -> haul.sourceOccupations().get(worker)).orElse(null);
+        if (occupation != null && !occupation.process().equals(process)) ready = Math.max(ready, occupation.availableAt());
+        return ready;
+    }
+
     private long stationReady(SupplyPlanner.Process process, long start) {
         if (basis.haul().isEmpty() || process.labourCapacity().isEmpty()) return start;
         long earliest = Long.MAX_VALUE;
@@ -337,7 +344,7 @@ final class BatchProductionSchedule {
             String id = e.getKey();
             if (spent.getOrDefault(id, 0L) < e.getValue() && workerUsed.getOrDefault(id, 0L) < basis.labour().getOrDefault(id, 0L))
             {
-                long ready = Math.max(start, workerAt.getOrDefault(id, 0L));
+                long ready = Math.max(start, workerReady(id, process.id()));
                 for (var absence : LabourCalendar.union(basis.absences().getOrDefault(id, List.of()))) {
                     if (absence.from() > ready) break;
                     ready = Math.max(ready, absence.until());
@@ -773,7 +780,7 @@ final class BatchProductionSchedule {
                     if (basis.labourCalendar().isEmpty() || date >= split.horizon()) continue;
                     var calendar = basis.labourCalendar().get();
                     budget.copyWork(split.sources().size());
-                    long available = Math.max(date, trial.workerAt.getOrDefault(p.labourCapacity().keySet().iterator().next(), 0L));
+                    long available = Math.max(date, trial.workerReady(p.labourCapacity().keySet().iterator().next(), p.id()));
                     var quote = RenewableWorkForecast.delayed(split, calendar, available, budget);
                     budget.copyWork(quote.wear().size());
                     dated = Optional.of(quote);
@@ -1200,7 +1207,7 @@ final class BatchProductionSchedule {
                 .thenComparing(id -> id));
         if (variant >= 2) Collections.reverse(people);
         if (calendar.isEmpty() && basis.haul().isPresent()) people.sort(Comparator.comparingLong(id ->
-                Math.max(start, workerAt.getOrDefault(id, 0L))));
+                Math.max(start, workerReady(id, p.id()))));
         var spent = eligibilityUsed.computeIfAbsent(p.id(), k -> new TreeMap<>());
         for (String person : people) {
             budget.step();
@@ -1209,7 +1216,7 @@ final class BatchProductionSchedule {
                             basis.labour().getOrDefault(person, 0L)
                                     - workerUsed.getOrDefault(person, 0L),
                             p.labourCapacity().get(person) - spent.getOrDefault(person, 0L));
-            long from = Math.max(start, workerAt.getOrDefault(person, 0L));
+            long from = Math.max(start, workerReady(person, p.id()));
             var absent = LabourCalendar.union(basis.absences().getOrDefault(person, List.of()));
             long until =
                     deadline == Long.MAX_VALUE

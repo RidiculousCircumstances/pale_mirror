@@ -190,6 +190,35 @@ class ProductionBatchSchedulingTest {
         }
     }
 
+    @Test void aRetainedSourceOccupationDatesOnlyOtherWorkAndDelivery() {
+        var worker = Map.of("miner", 40L);
+        var at = new LocalHaul.Point(0, 0, 0);
+        var mining = new SupplyPlanner.Process("mining", "coal", 1, Map.of(), 0, Map.of(), 0, 10, 10, 1, 10, worker);
+        var forestry = new SupplyPlanner.Process("forestry", "log", 1, Map.of(), 0, Map.of(), 0, 10, 10, 1, 10, worker);
+        var haul = new LocalHaul(at, Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), List.of(),
+                Map.of("miner", new LocalHaul.SourceOccupation("mining", 20, true)));
+        var draft = new ProductionChainAllocation(List.of(mining, forestry), Map.of("coal", 0L, "log", 0L), Map.of(), worker, Map.of(),
+                Map.of("coal", 1L, "log", 1L)).withHaul(Optional.of(haul));
+        assertEquals(1, draft.allocate("coal", 1, 10, Set.of("mining")).quantity(),
+                "the admitted current source must not be charged its own handoff twice");
+        assertEquals(0, draft.allocate("log", 1, 29, Set.of("forestry")).quantity());
+        var next = draft.allocate("log", 1, 30, Set.of("forestry"));
+        assertEquals(1, next.quantity());
+        assertEquals(30, next.next().materialWitness().orElseThrow().events().getFirst().releasedAt());
+        var combined = draft.allocateAll(List.of(new ProductionChainAllocation.Request("coal", 1, 10, Set.of("mining"), 0),
+                new ProductionChainAllocation.Request("log", 1, 30, Set.of("forestry"), 0)));
+        assertEquals(Map.of("coal", 1L, "log", 1L), combined.quantities());
+        var oven = new LocalHaul.Point(1, 0, 0);
+        var supply = new LocalHaul(at, Map.of("oven", oven), Map.of("grain", List.of(new LocalHaul.Lot("grain-store", at, 1))),
+                Map.of("miner", new LocalHaul.Courier(at, 0, 1, 40)), Map.of("grain", 1), Map.of(), List.of(),
+                Map.of("miner", new LocalHaul.SourceOccupation("mining", 20, true)));
+        var bake = process("bake", "bread", 1, Map.of("grain", 1), 0, Map.of(), 1, 1, 1);
+        var local = new ProductionChainAllocation.ProcessStock("oven", Map.of(), Map.of(), 0, 40);
+        var delivery = plan(List.of(bake), Map.of("bread", 0L, "grain", 1L), Map.of("bake", local)).withHaul(Optional.of(supply));
+        assertEquals(0, delivery.allocate("bread", 1, 23, Set.of("bake")).quantity());
+        assertEquals(1, delivery.allocate("bread", 1, 24, Set.of("bake")).quantity());
+    }
+
     @Test void boardHeatIsDatedAfterSawingAndTheLoadedTrip() {
         var saw = process("saw", "board", 4, Map.of("log", 1), 0, Map.of(), 100, 1, 1);
         var atSaw = new LocalHaul.Point(0, 0, 0);

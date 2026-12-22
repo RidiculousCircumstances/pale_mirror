@@ -41,11 +41,27 @@ class FrontierV3EconomicPreparationRecoveryTest {
         return result;
     }
     private static FrontierV3OwnedProductionAllocation.Basis basis(Object resources, Object field) {
+        return basis(resources, field, Map.of());
+    }
+    private static FrontierV3OwnedProductionAllocation.Basis basis(Object resources, Object field,
+            Map<io.farfrontier.palemirror.frontier.v3.api.SubjectId, String> occupied) {
         var empty = Map.of();
         return new FrontierV3OwnedProductionAllocation.Basis(resources, empty, empty, field, empty, empty,
                 List.of(), new ProductionSourceCatalog(Map.of(), Map.of(), Map.of(), Map.of()), empty, 0, empty, 0, Set.of(),
                 List.of(), List.of(), List.of(), List.of(), empty, empty, List.of(), List.of(), Map.of(),
-                new HouseholdFoodDemand.Demand(0, 0, 0, 0, SupplyReservePlanner.Rate.ZERO, 0), List.of(), List.of());
+                new HouseholdFoodDemand.Demand(0, 0, 0, 0, SupplyReservePlanner.Rate.ZERO, 0), List.of(), List.of(), occupied);
+    }
+    @Test void aChangedSourceOccupationMakesFreshAdviceDueWithoutRewritingOwnerWork() {
+        var resources = new Object(); var field = new Object();
+        var worker = new io.farfrontier.palemirror.frontier.v3.api.SubjectId("resident:miner");
+        var busy = basis(resources, field, Map.of(worker, "mining-work:1/mining:coal"));
+        var same = basis(resources, field, Map.of(worker, "mining-work:1/mining:coal"));
+        var available = basis(resources, field);
+        assertTrue(busy.same(same));
+        assertFalse(available.same(busy));
+        assertFalse(available.sameExecution(busy));
+        assertFalse(available.sameRenewalInputs(busy));
+        assertEquals(Set.of("SOURCE_WORKER_OCCUPANCY"), available.changesFrom(busy));
     }
     @Test void changedInputsCanRecoverWithoutAnAlreadyAcceptedReplacementButAnUnchangedFailureDoesNotSpin() {
         var resources = new Object(); var field = new Object(); var before = basis(resources, field);

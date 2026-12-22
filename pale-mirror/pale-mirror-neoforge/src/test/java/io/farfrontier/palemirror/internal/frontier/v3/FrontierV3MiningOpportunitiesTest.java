@@ -49,7 +49,7 @@ class FrontierV3MiningOpportunitiesTest {
         return new FrontierV3OwnedProductionAllocation.Basis(empty, empty, empty, empty, empty, empty, opportunities,
                 ProductionSourceCatalog.read(Optional.empty(), Optional.empty(), Optional.empty(), opportunities), empty, 0, empty, 0, Set.of(),
                 List.of(), List.of(), List.of(), List.of(), empty, empty, List.of(), List.of(), Map.of(),
-                new HouseholdFoodDemand.Demand(0, 0, 0, 0, io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner.Rate.ZERO, 0), List.of(), List.of());
+                new HouseholdFoodDemand.Demand(0, 0, 0, 0, io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner.Rate.ZERO, 0), List.of(), List.of(), Map.of());
     }
     @Test void firstRevocationRetainsTheActualPredicateInputsInsteadOfInferringThemFromALaterArchive() {
         var surveys = Map.of(LOCAL, terrain(LOCAL, "minecraft:stone")); var reviews = published(surveys);

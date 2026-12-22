@@ -43,18 +43,24 @@ public final class OwnedForestrySupplyCapacity {
             List<ResidentProfile> living, List<ExactItemStack> tools, Map<String, List<BlockPosition>> receivers,
             SupplyPlanningWindow window, long tick, Map<String, Long> wearPrices,
             Map<SubjectId, ForestrySupplyContinuation> retained) {
-        return capacity(rules, forest, origin, living, tools, receivers, window, tick, wearPrices, retained, false);
+        return capacity(rules, forest, origin, living, tools, receivers, window, tick, wearPrices, retained, false, Set.of());
     }
     public static Capacity planningCapacity(FrontierRuleset rules, ForestryOwnerState forest, BlockPosition origin,
             List<ResidentProfile> living, List<ExactItemStack> tools, Map<String, List<BlockPosition>> receivers,
             SupplyPlanningWindow window, long tick, Map<String, Long> wearPrices,
             Map<SubjectId, ForestrySupplyContinuation> retained) {
-        return capacity(rules, forest, origin, living, tools, receivers, window, tick, wearPrices, retained, true);
+        return capacity(rules, forest, origin, living, tools, receivers, window, tick, wearPrices, retained, true, Set.of());
+    }
+    public static Capacity planningCapacity(FrontierRuleset rules, ForestryOwnerState forest, BlockPosition origin,
+            List<ResidentProfile> living, List<ExactItemStack> tools, Map<String, List<BlockPosition>> receivers,
+            SupplyPlanningWindow window, long tick, Map<String, Long> wearPrices,
+            Map<SubjectId, ForestrySupplyContinuation> retained, Set<SubjectId> occupiedElsewhere) {
+        return capacity(rules, forest, origin, living, tools, receivers, window, tick, wearPrices, retained, true, occupiedElsewhere);
     }
     private static Capacity capacity(FrontierRuleset rules, ForestryOwnerState forest, BlockPosition origin,
             List<ResidentProfile> living, List<ExactItemStack> tools, Map<String, List<BlockPosition>> receivers,
             SupplyPlanningWindow window, long tick, Map<String, Long> wearPrices,
-            Map<SubjectId, ForestrySupplyContinuation> retained, boolean quoteRecovery) {
+            Map<SubjectId, ForestrySupplyContinuation> retained, boolean quoteRecovery, Set<SubjectId> occupiedElsewhere) {
         var people = new ArrayList<>(living.stream().filter(p -> p.capability(HumanCapability.EXTRACTION) > 0)
                 .filter(person -> {
                     var job = forest.jobs().get(person.id()); var visit = retained.get(person.id());
@@ -63,7 +69,8 @@ public final class OwnedForestrySupplyCapacity {
                     return visit.cut().isPresent() && visit.receiver().isPresent() || visit.carrying()
                             || job.phase() == io.farfrontier.palemirror.frontier.v3.model.ownership.ForestryJob.Phase.DRAIN && job.work().isEmpty();
                 })
-                .sorted(Comparator.comparing((ResidentProfile p) -> !forest.jobs().containsKey(p.id())).thenComparing(ResidentProfile::id)).toList());
+                .sorted(Comparator.comparing((ResidentProfile p) -> !forest.jobs().containsKey(p.id()))
+                        .thenComparing(p -> occupiedElsewhere.contains(p.id())).thenComparing(ResidentProfile::id)).toList());
         var workers = new ArrayList<Worker>();
         for (var axe : tools.stream().filter(item -> rules.tools().serviceable(item, rules.forestry().tool()))
                 .filter(item -> item.custody() instanceof InventoryCustody.ContainerSlot

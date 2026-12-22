@@ -47,6 +47,20 @@ class OwnedForestrySupplyCapacityTest {
         RULES.forestry().harvests().forEach(profile -> receivers.put(profile.outputItem(), List.of(ORIGIN)));
         return OwnedForestrySupplyCapacity.read(RULES, forest, ORIGIN, List.of(PERSON, second), List.of(axes), receivers, WINDOW, 0, Map.of());
     }
+    @Test void anUnoccupiedCandidateGetsTheAxeBeforeAWorkerWithAnotherSourceJob() {
+        var second = new ResidentProfile(new SubjectId("resident:forest-second"), PERSON.householdId(), HOME, PERSON.role(), PERSON.name(), PERSON.birthTick(),
+                PERSON.skills(), PERSON.capabilities(), PERSON.characteristics(), PERSON.combatStyle(), PERSON.combatProfile());
+        var forest = forest(new Tree(20, 0, 4, "minecraft:oak"));
+        var receivers = Map.of("minecraft:oak_log", List.of(ORIGIN));
+        var profiles = List.of(PERSON, second).stream().sorted(Comparator.comparing(ResidentProfile::id)).toList();
+        var first = profiles.getFirst();
+        var free = profiles.getLast();
+        var baseline = OwnedForestrySupplyCapacity.planningCapacity(RULES, forest, ORIGIN, profiles, List.of(axe(1, 30)), receivers, WINDOW, 0, Map.of(), Map.of());
+        var current = OwnedForestrySupplyCapacity.planningCapacity(RULES, forest, ORIGIN, profiles, List.of(axe(1, 30)), receivers, WINDOW, 0, Map.of(), Map.of(), Set.of(first.id()));
+        assertEquals(first.id(), ((TimberProductionWitness) baseline.witnesses().values().iterator().next()).worker());
+        assertEquals(free.id(), ((TimberProductionWitness) current.witnesses().values().iterator().next()).worker());
+    }
+
     private static long available(OwnedForestrySupplyCapacity.Capacity capacity, long tick) {
         return capacity.processes().stream().mapToLong(process -> process.recipesAvailableBy(tick)).sum();
     }

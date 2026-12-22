@@ -56,6 +56,25 @@ class AbandonedMiningToolReturnTest {
                     Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, false, 10, Optional.empty()));
         }
     }
+    @Test void forecastUsesTheAdmittedReturnRouteAndDoesNotInventAReleaseFromAnUnknownWorksite() {
+        var f = new Fixture();
+        var job = new MiningJob(f.acquire, MiningJob.Phase.TO_RETURN_TOOL, f.claim, f.endpoint,
+                new InventoryCustody.ContainerSlot(f.endpoint.containerId(), 0), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty(), AT, Optional.empty(), 1, 0);
+        var from = SurfaceAnchor.at(1, 64, 0);
+        var order = new io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder(f.acquire.activity().owner(), ACTOR, 1, 1,
+                List.of(AT), TraversalCapability.PEDESTRIAN,
+                io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.EXACT_STATION);
+        var grant = f.authority.current().orElseThrow();
+        var route = new io.farfrontier.palemirror.frontier.v3.model.navigation.TimedKnownRoute(order, List.of(from, AT), 0, 20, grant.execution().generation());
+        var travel = new ActorBodyTravel(grant, route, new ActorBodyTravel.Vacancy(f.body.body().owner(), ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+        var calendar = SettlementDailySchedule.from(RULES.residentLife());
+        var forecast = job.forecastHandoff(from, Optional.of(travel), 10, .1, OptionalLong.empty(), false, List.of(), calendar).orElseThrow();
+        assertEquals(12, forecast.afterTicks());
+        assertEquals(AT, forecast.position());
+        assertTrue(job.phase(MiningJob.Phase.ADMITTING, 10).forecastHandoff(from, Optional.empty(), 10, .1, OptionalLong.empty(), false, List.of(), calendar).isEmpty());
+    }
+
     @ParameterizedTest @EnumSource(value = MiningJob.Phase.class, names = {"TO_RETURN_TOOL", "RETURN_TOOL"})
     void neverBorrowedToolCannotPinTheWorkerAtStorage(MiningJob.Phase phase) {
         var f = new Fixture();

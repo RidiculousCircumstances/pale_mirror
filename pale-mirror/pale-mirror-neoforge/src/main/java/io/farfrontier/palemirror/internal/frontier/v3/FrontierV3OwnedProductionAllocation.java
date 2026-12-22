@@ -35,9 +35,10 @@ final class FrontierV3OwnedProductionAllocation {
             List<ExactEquipmentState> equipment, List<ResidentProfile> living, List<StationBasis> stations, List<ProductionStationSpec> stationDeclarations, Object incoming, Object market,
             List<SettlementProductionPlanning.DeliveryCommitment> deliveries, List<ResourceConsumptionCommitment> consumptions,
             Map<SubjectId, List<SourcingMarket.Selection>> peerSelections, HouseholdFoodDemand.Demand foodDemand,
-            List<SourceProductionPursuit> sourcePursuits, List<ProductionMaterialTransit> materialTransits) {
+            List<SourceProductionPursuit> sourcePursuits, List<ProductionMaterialTransit> materialTransits,
+            Map<SubjectId, String> sourceWorkerBasis) {
         boolean same(Basis other) {
-            return other != null && resources == other.resources && stockBorrows == other.stockBorrows && stockPending == other.stockPending
+            return other != null && sourceWorkerBasis.equals(other.sourceWorkerBasis) && resources == other.resources && stockBorrows == other.stockBorrows && stockPending == other.stockPending
                     && field == other.field && forest == other.forest && mine == other.mine
                     && mineralOpportunities.equals(other.mineralOpportunities) && permissions.equals(other.permissions)
                     && equipment.equals(other.equipment) && living.equals(other.living)
@@ -47,14 +48,14 @@ final class FrontierV3OwnedProductionAllocation {
                     && deliveries.equals(other.deliveries);
         }
         boolean sameExecution(Basis other) {
-            return other != null && sourcePursuits.equals(other.sourcePursuits) && materialTransits.equals(other.materialTransits) && resources == other.resources && stockBorrows == other.stockBorrows && stockPending == other.stockPending
+            return other != null && sourceWorkerBasis.equals(other.sourceWorkerBasis) && sourcePursuits.equals(other.sourcePursuits) && materialTransits.equals(other.materialTransits) && resources == other.resources && stockBorrows == other.stockBorrows && stockPending == other.stockPending
                     && stations.equals(other.stations) && equipment.equals(other.equipment) && foodDemand.equals(other.foodDemand)
                     && availableStores.equals(other.availableStores) && deliveries.equals(other.deliveries) && permissions.equals(other.permissions)
                     && incoming.equals(other.incoming);
         }
         /** Clock/market changes alone cannot retry a fruitless local renewal. */
         boolean sameRenewalInputs(Basis other) {
-            return other != null && sourcePursuits.equals(other.sourcePursuits) && materialTransits.equals(other.materialTransits) && resources == other.resources && stockBorrows == other.stockBorrows && stockPending == other.stockPending
+            return other != null && sourceWorkerBasis.equals(other.sourceWorkerBasis) && sourcePursuits.equals(other.sourcePursuits) && materialTransits.equals(other.materialTransits) && resources == other.resources && stockBorrows == other.stockBorrows && stockPending == other.stockPending
                     && field == other.field && forest == other.forest && mine == other.mine
                     && mineralOpportunities.equals(other.mineralOpportunities) && catalog.equals(other.catalog)
                     && equipment.equals(other.equipment) && stations.equals(other.stations) && incoming.equals(other.incoming)
@@ -87,6 +88,7 @@ final class FrontierV3OwnedProductionAllocation {
             if (!weapons.equals(before.weapons)) changes.add("GUARD_POLICY");
             if (!consumptions.equals(before.consumptions)) changes.add("CONSUMPTION_INTENT");
             if (!sourcePursuits.equals(before.sourcePursuits)) changes.add("SOURCE_EXECUTION_PURSUIT");
+            if (!sourceWorkerBasis.equals(before.sourceWorkerBasis)) changes.add("SOURCE_WORKER_OCCUPANCY");
             if (!materialTransits.equals(before.materialTransits)) changes.add("MATERIAL_TRANSIT");
             if (!peerSelections.equals(before.peerSelections)) changes.add("PEER_SELECTION");
             return Set.copyOf(changes);
@@ -1248,7 +1250,7 @@ final class FrontierV3OwnedProductionAllocation {
                         station.canPrepare() ? station.revision() : -1L)).toList(), stations.stream().map(ProductionStationOwnerState::station).toList(),
                 List.of(input.incoming(), input.shipment()), sourcing.basis(),
                 SettlementProductionPlanning.deliveryCommitments(couriers), sourcing.activeConsumptions(), sourcing.peerSelections(),
-                HouseholdFoodDemand.calculate(bootstrap.ruleset(), living, activity, state, level.getGameTime()), input.sourcePursuits(), input.materialTransits());
+                HouseholdFoodDemand.calculate(bootstrap.ruleset(), living, activity, state, level.getGameTime()), input.sourcePursuits(), input.materialTransits(), input.sourceWorkerBasis());
         return new Snapshot(input, sourcing, couriers, basis);
     }
     private static void describe(Home home, FrontierV3SecurityOwners.EconomyHandle economy) {

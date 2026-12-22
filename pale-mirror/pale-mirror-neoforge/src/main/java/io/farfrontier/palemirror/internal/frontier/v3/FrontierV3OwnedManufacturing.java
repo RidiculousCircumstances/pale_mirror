@@ -1492,6 +1492,40 @@ final class FrontierV3OwnedManufacturing {
             return new LocalHaul.Point(p.x(), p.y(), p.z());
         }
 
+        private Optional<MiningJob.Handoff> miningHandoff(MiningJob job, ResidentProfile worker, ActorBodyOwnerState body, double speed) {
+            var output = new HashSet<String>();
+            var cargo = stock.resources().accounts().get(job.cargoAccount());
+            if (cargo != null) cargo.lotQuantities().keySet().stream().map(stock.resources().lots()::get)
+                    .map(ResourceLot::itemKind).forEach(output::add);
+            boolean cutting = switch (job.phase()) {
+                case ADMITTING, RESERVING_TOOL, TO_TOOL, TAKE_TOOL, TO_FACE, WORK, EFFECT, ACKNOWLEDGE -> true;
+                default -> false;
+            };
+            if (cutting) job.work().ifPresent(work -> work.extraction().output().forEach(value -> output.add(value.itemKind())));
+            if (output.size() > 1) return Optional.empty();
+            var receivers = output.stream().findFirst().map(this::storageContacts).orElse(List.of());
+            var remaining = OptionalLong.empty();
+            if (job.work().isPresent()) {
+                var work = job.work().orElseThrow();
+                var progress = work.progress();
+                long unpaid = progress.requiredMilliWork() - progress.completedAt(Math.max(tick, progress.evaluatedAtTick()));
+                int rate = progress.ratePermille();
+                if (rate == 0 && unpaid > 0) {
+                    var tool = equipment.stream().filter(value -> value.owner().equals(job.toolClaim().target()) && !value.nativePending())
+                            .flatMap(value -> value.currentItem().stream()).findFirst().orElse(null);
+                    if (tool != null) {
+                        var definition = rules().workCatalog().require(work.extraction().definition().before().kind(), WorkOperation.EXTRACT);
+                        rate = io.farfrontier.palemirror.frontier.v3.model.tooling.ToolWorkRate.speedPermille(
+                                ResidentWorkStatistics.speedPermille(worker, definition, rules().workCatalog()), rules().tools(), tool,
+                                work.extraction().definition().toolRequirement());
+                    }
+                }
+                if (unpaid == 0 || rate > 0) remaining = OptionalLong.of(unpaid == 0 ? 0 : Math.ceilDiv(unpaid, rate));
+            }
+            return job.forecastHandoff(body.body().location().supportingSurface(), body.travel(), tick, speed, remaining, !output.isEmpty(), receivers,
+                    SettlementDailySchedule.from(rules().residentLife()));
+        }
+
         private Optional<LocalHaul> localHaul() {
             if (sourceBodies.isEmpty() || stations.isEmpty()) return Optional.empty();
             var depot = stores.stream().filter(c -> c.ownerId().equals(home)).flatMap(c -> c.storage().stream())
@@ -1511,6 +1545,7 @@ final class FrontierV3OwnedManufacturing {
             lots.keySet().forEach(item -> loads.put(item, 64));
             var couriers = new TreeMap<String, LocalHaul.Courier>();
             var busyUntil = new TreeMap<String, Long>();
+            var occupations = new TreeMap<String, LocalHaul.SourceOccupation>();
             var inbound = new ArrayList<LocalHaul.Inbound>();
             long work = io.farfrontier.palemirror.frontier.v3.model.supply.LabourCalendar.flexibleBudget(
                     SettlementDailySchedule.from(rules().residentLife()), window.ticks());
@@ -1548,10 +1583,21 @@ final class FrontierV3OwnedManufacturing {
                         inbound.add(new LocalHaul.Inbound(portion.sourceAccountId().value(), portion.itemKind(), held, station.id().value(), fuel, delay));
                     }
                 }
+                if (job == null) {
+                    var miningJob = mining.map(value -> value.jobs().get(worker.id())).orElse(null);
+                    if (miningJob != null) {
+                        var handoff = miningHandoff(miningJob, worker, body, speed);
+                        String process = miningJob.work().flatMap(MiningJob.Work::sourceUse).map(SourceProductionRequest.Use::process)
+                                .orElse(miningJob.id().value());
+                        long release = handoff.map(MiningJob.Handoff::afterTicks).orElse(window.ticks());
+                        occupations.put(worker.id().value(), new LocalHaul.SourceOccupation(process, Math.max(1, release), handoff.isPresent()));
+                        if (handoff.isPresent()) position = handoff.orElseThrow().position();
+                    }
+                }
                 if (delay > 0) busyUntil.merge(worker.id().value(), delay, Math::max);
                 couriers.put(worker.id().value(), new LocalHaul.Courier(point(position), delay, speed, Math.max(0, work - delay)));
             }
-            return Optional.of(new LocalHaul(point(depot), endpoints, lots, couriers, loads, busyUntil, inbound));
+            return Optional.of(new LocalHaul(point(depot), endpoints, lots, couriers, loads, busyUntil, inbound, occupations));
         }
 
         private Supplies supplies() {
@@ -1644,6 +1690,13 @@ final class FrontierV3OwnedManufacturing {
                     .map(store -> store.storage().orElseThrow().endpoint().station().support()).toList();
         }
 
+        Map<SubjectId, String> sourceWorkerBasis() {
+            var occupied = new HashMap<SubjectId, String>();
+            field.ifPresent(value -> value.jobs().keySet().forEach(actor -> occupied.put(actor, "cultivation")));
+            mining.ifPresent(value -> value.jobs().forEach((actor, job) -> occupied.put(actor,
+                    job.id().value() + "/" + job.work().flatMap(MiningJob.Work::sourceUse).map(SourceProductionRequest.Use::process).orElse(""))));
+            return Map.copyOf(occupied);
+        }
         private OwnedForestrySupplyCapacity.Capacity timberCapacity(ForestryOwnerState forest, Map<String, Long> wearCosts) {
             var rules = rules();
             var tools = equipment.stream().filter(value -> !value.nativePending())
@@ -1656,8 +1709,9 @@ final class FrontierV3OwnedManufacturing {
                     .filter(item -> rules.tools().serviceable(item, rules.forestry().tool())).toList();
             var receivers = new HashMap<String, List<BlockPosition>>();
             for (var harvest : rules.forestry().harvests()) receivers.put(harvest.outputItem(), storageContacts(harvest.outputItem()));
+            var occupiedElsewhere = sourceWorkerBasis().keySet();
             var capacity = OwnedForestrySupplyCapacity.planningCapacity(rules, forest, FrontierWorldStateSupport.settlement(bootstrap, home).anchor(),
-                    living, tools, receivers, window(), tick, wearCosts, retainedTimber().visits());
+                    living, tools, receivers, window(), tick, wearCosts, retainedTimber().visits(), occupiedElsewhere);
             return capacity;
         }
         Optional<CanonicalProduction> canonicalProduction() {

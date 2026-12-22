@@ -4,7 +4,19 @@ import java.util.*;
 
 /** Detached geometry and handling limits. Quantities here only partition the authoritative stock. */
 public record LocalHaul(Point depot, Map<String, Point> stations, Map<String, List<Lot>> stores,
-        Map<String, Courier> couriers, Map<String, Integer> loads, Map<String, Long> busyUntil, List<Inbound> inbound) {
+        Map<String, Courier> couriers, Map<String, Integer> loads, Map<String, Long> busyUntil, List<Inbound> inbound,
+        Map<String, SourceOccupation> sourceOccupations) {
+    public LocalHaul(Point depot, Map<String, Point> stations, Map<String, List<Lot>> stores,
+            Map<String, Courier> couriers, Map<String, Integer> loads, Map<String, Long> busyUntil, List<Inbound> inbound) {
+        this(depot, stations, stores, couriers, loads, busyUntil, inbound, Map.of());
+    }
+    /** The current owner retains its own paid work. Other duties must wait
+     * for the captured handoff estimate, or for a subsequent observation. */
+    public record SourceOccupation(String process, long availableAt, boolean estimatedHandoff) {
+        public SourceOccupation {
+            if (process.isBlank() || availableAt < 1) throw new IllegalArgumentException("invalid source occupation");
+        }
+    }
     public LocalHaul(Point depot, Map<String, Point> stations, Map<String, List<Lot>> stores,
             Map<String, Courier> couriers, Map<String, Integer> loads, Map<String, Long> busyUntil) {
         this(depot, stations, stores, couriers, loads, busyUntil, List.of());
@@ -16,7 +28,7 @@ public record LocalHaul(Point depot, Map<String, Point> stations, Map<String, Li
         }
     }
     public LocalHaul withoutInbound() {
-        return inbound.isEmpty() ? this : new LocalHaul(depot, stations, stores, couriers, loads, busyUntil);
+        return inbound.isEmpty() ? this : new LocalHaul(depot, stations, stores, couriers, loads, busyUntil, List.of(), sourceOccupations);
     }
 
     public LocalHaul(Point depot, Map<String, Point> stations, Map<String, List<Lot>> stores,
@@ -31,6 +43,7 @@ public record LocalHaul(Point depot, Map<String, Point> stations, Map<String, Li
             throw new IllegalArgumentException("repeated loaded account");
         stations = Map.copyOf(stations);
         busyUntil = Map.copyOf(busyUntil);
+        sourceOccupations = sourceOccupations == null ? Map.of() : Map.copyOf(sourceOccupations);
         if (busyUntil.values().stream().anyMatch(n -> n < 0)) throw new IllegalArgumentException("negative release");
         var lots = new TreeMap<String, List<Lot>>();
         stores.forEach((item, sources) -> lots.put(item, List.copyOf(sources)));

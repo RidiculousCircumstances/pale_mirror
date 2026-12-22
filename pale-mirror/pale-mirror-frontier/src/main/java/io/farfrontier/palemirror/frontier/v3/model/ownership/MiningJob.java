@@ -6,6 +6,8 @@ import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtraction;
 import io.farfrontier.palemirror.frontier.v3.model.extraction.*;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.ToolUse;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.TimedKnownRoute;
+import io.farfrontier.palemirror.frontier.v3.model.supply.LocalHaul;
 import java.util.*;
 
 /** One worker at a finite surveyed cut, with one paid block retained at a time.
@@ -162,6 +164,58 @@ public record MiningJob(ResidentAuthorityChange.Acquire admission, Phase phase,
             default -> Optional.empty();
         };
     }
+    public record Handoff(long afterTicks, SurfaceAnchor position) { }
+
+    /** Estimate the earliest ordinary handoff after the current paid block,
+     * its cargo and the exact tool return. A retained journey contributes its
+     * actual remaining clock; unprepared onward legs use the local haul estimate. */
+    public Optional<Handoff> forecastHandoff(SurfaceAnchor from, Optional<ActorBodyTravel> travel, long tick, double pace,
+            OptionalLong remainingWorkTicks, boolean depositRequired, List<BlockPosition> receivers,
+            SettlementDailySchedule calendar) {
+        long elapsed = 0;
+        var retained = travel.filter(route -> route.grant().execution().equals(admission.successor()))
+                .map(ActorBodyTravel::journey).filter(TimedKnownRoute.class::isInstance).map(TimedKnownRoute.class::cast);
+        if (retained.isPresent()) {
+            var journey = retained.orElseThrow();
+            elapsed = Math.max(0, journey.arrivalTick() - tick);
+            from = journey.route().getLast();
+        }
+        if (phase == Phase.RELEASE_TOOL || phase == Phase.CLEARING || phase == Phase.RELEASING)
+            return Optional.of(new Handoff(Math.addExact(elapsed, 1), from));
+        boolean beforeTool = switch (phase) {
+            case ADMITTING, RESERVING_TOOL, TO_TOOL, TAKE_TOOL -> true;
+            default -> false;
+        };
+        if (beforeTool) {
+            var tool = toolClaim.source().station();
+            elapsed = Math.addExact(elapsed, Math.addExact(LocalHaul.walkTicks(from.manhattanDistance(tool), pace), 1));
+            from = tool;
+        }
+        if (beforeTool || phase == Phase.TO_FACE || phase == Phase.WORK) {
+            if (work.isEmpty() || remainingWorkTicks.isEmpty()) return Optional.empty();
+            var face = work.orElseThrow().station();
+            elapsed = Math.addExact(elapsed, LocalHaul.walkTicks(from.manhattanDistance(face), pace));
+            long start = Math.addExact(tick, elapsed);
+            long remaining = remainingWorkTicks.getAsLong();
+            if (remaining > 0) {
+                if (calendar.windowAt(start) != SettlementDailySchedule.Window.WORK) start = calendar.nextWindowBoundaryAfter(start);
+                elapsed = calendar.workCompletionTick(start, remaining) - tick;
+            }
+            from = face;
+        }
+        if (depositRequired && phase != Phase.TO_RETURN_TOOL && phase != Phase.RETURN_TOOL) {
+            var contact = from;
+            var destination = delivery.map(ActorContainerItemOrder::station)
+                    .or(() -> receivers.stream().min(Comparator.comparingLong(contact.support()::manhattanDistance)).map(SurfaceAnchor::new));
+            if (destination.isEmpty()) return Optional.empty();
+            elapsed = Math.addExact(elapsed, Math.addExact(LocalHaul.walkTicks(from.manhattanDistance(destination.orElseThrow()), pace), 1));
+            from = destination.orElseThrow();
+        }
+        var returning = toolReturn.station();
+        elapsed = Math.addExact(elapsed, Math.addExact(LocalHaul.walkTicks(from.manhattanDistance(returning), pace), 2));
+        return Optional.of(new Handoff(elapsed, returning));
+    }
+
     public MiningJob transition(Phase next, Optional<ExactEquipmentChange> tool, Optional<Work> labour, Optional<ResourceStockChange> resources,
             Optional<ActorContainerItemOrder> deposit, Optional<ResidentAuthorityChange.Release> released, long tick) {
         return new MiningJob(admission, next, toolClaim, toolReturn, returnSlot, tool, labour, resources, deposit, returnTo, released,
