@@ -25,6 +25,12 @@ public final class ProductionPlanningContinuation {
          * a timeout interpreted as success. The calculation remains pending. */
         default Optional<T> checkpoint() { return Optional.empty(); }
     }
+    /** Reports are exposed through the calculation contract; a legacy retry
+     * token can never be substituted for another search's retained agenda. */
+    interface PortfolioCalculation extends Calculation<ProductionPortfolioChoice.Result> {
+        default ProductionSearchReview fullDemand() { return null; }
+        default Phases tail() { return null; }
+    }
     /** Replay retains the immutable outcome, not finished search state. A terminal optional
      * refusal must replay too, without restarting that search. */
     private record Finished<T>(T value, ProductionPlanningIncomplete failure) implements Calculation<T> {
@@ -308,7 +314,7 @@ public final class ProductionPlanningContinuation {
                 throw YIELD;
             }
             scope.finished++;
-            if (calculation instanceof BatchPortfolioPlanning portfolio && (checkpoint != null || scope.review == null)) {
+            if (calculation instanceof PortfolioCalculation portfolio && (checkpoint != null || scope.review == null)) {
                 // Only the named domestic baseline supersedes the first comparison.
                 // Counterfactuals contribute cost, never a new retry position.
                 scope.review = portfolio.fullDemand();

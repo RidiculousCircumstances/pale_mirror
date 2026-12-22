@@ -469,6 +469,26 @@ public final class ProductionChainAllocation {
                 List<ProductionPurchaseOptions.Choice> purchases, List<Release> releases, Expenditure expenditure, boolean incumbentFeasible,
                 List<ProductionMinimum> productionMinima) { }
         private final Key key;
+        /** Detached counterfactual facts invalidate the incumbent's proof. The
+         * accepted obligations remain exactly the same for both search engines. */
+        PortfolioProblem withEvidenceBasis(Basis changed) {
+            return new PortfolioProblem(this, changed);
+        }
+        private PortfolioProblem(PortfolioProblem original, Basis changed) {
+            basis = changed;
+            accepted = original.accepted;
+            arrivals = original.arrivals;
+            reservations = original.reservations;
+            requests = original.requests;
+            fixedConsumer = original.fixedConsumer;
+            incumbent = original.incumbent;
+            incumbentFeasible = false;
+            purchaseOptions = original.purchaseOptions;
+            productionMinima = original.productionMinima;
+            key = new Key(basis, accepted, arrivals, reservations, requests, fixedConsumer, incumbent.nearTerm(),
+                    incumbent.quantities(), incumbent.serviceAssignments(), purchaseOptions, incumbent.purchases(),
+                    incumbent.next().releases(), incumbent.next().expenditure().orElseThrow(), false, productionMinima);
+        }
         private PortfolioProblem(PortfolioProblem original, JointSelection next) {
             this(original, next, original.purchaseOptions, true);
         }

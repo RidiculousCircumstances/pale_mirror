@@ -1,0 +1,159 @@
+package io.farfrontier.palemirror.frontier.v3.model.supply;
+
+import static io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation.*;
+import static org.junit.jupiter.api.Assertions.*;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+
+class IndependentPortfolioPlanningTest {
+    private static ProductionChainAllocation chain(List<SupplyPlanner.Process> processes, Map<String, Long> stock, Map<String, Long> labour) {
+        var prices = new TreeMap<String, Long>(); stock.keySet().forEach(item -> prices.put(item, 1L));
+        return new ProductionChainAllocation(processes, stock, Map.of(), labour, Map.of(), prices).costing(new Costing(1, Map.of()));
+    }
+    private static ProductionPortfolioChoice.Alternative frame(ProductionChainAllocation chain, List<Request> roots,
+            List<Requirement> accepted, Map<String, Long> essential, Map<String, ProductionRequirement> early) {
+        return new ProductionPortfolioChoice.Alternative(chain.requiredPortfolio(roots, accepted), Map.of(), essential, 0,
+                essential, List.of(), 0, 0, early, Map.of());
+    }
+    private static PortfolioEngineEvidence.Run open(ProductionPortfolioChoice.Query query, int width) {
+        return PortfolioEngineEvidence.create(PortfolioEngineEvidence.Engine.INDEPENDENT, query,
+                new PortfolioEngineEvidence.Limits(12000, width, 12000, 2_000_000));
+    }
+    private static ProductionPortfolioChoice.Result finish(PortfolioEngineEvidence.Run run) {
+        ProductionPortfolioChoice.Result previous = null;
+        while (!run.advance()) {
+            var current = run.checkpoint().orElse(null);
+            if (previous != null && current != null) assertTrue(ProductionPortfolioChoice.compare(current.alternatives().getFirst(), previous.alternatives().getFirst()) >= 0);
+            if (current != null) previous = current;
+        }
+        return run.result();
+    }
+    private static ProductionPortfolioChoice.Evaluation solve(ProductionPortfolioChoice.Alternative a, Map<String, Long> values) {
+        return finish(open(new ProductionPortfolioChoice.Query(List.of(a), values), 4)).alternatives().getFirst();
+    }
+    private static ProductionPortfolioChoice.Alternative kitchen(long deadline) {
+        var mill = new SupplyPlanner.Process("sawmill", "boards", 4, Map.of("log", 1), 0, Map.of(), 0, 5, 5, 1);
+        var oven = new SupplyPlanner.Process("oven", "food", 1, Map.of("grain", 1), 1, Map.of("log", 1L, "boards", 1L), 0, 2, 2, 4);
+        return frame(chain(List.of(mill, oven), Map.of("log", 1L, "boards", 0L, "grain", 4L, "food", 0L), Map.of()),
+                List.of(new Request("food", 4, deadline, Set.of("oven"), 0)), List.of(), Map.of("food", 4L), Map.of("food", new ProductionRequirement(4, deadline)));
+    }
+    @Test void deadlineChangesDirectFuelVersusACompleteUpstreamChain() {
+        var tight = solve(kitchen(2), Map.of("food", 100L));
+        var longWindow = solve(kitchen(20), Map.of("food", 100L));
+        assertEquals(1, tight.earlyService()); assertEquals(4, longWindow.earlyService());
+        assertEquals(1, tight.materials().get("log").productionUse());
+        assertTrue(tight.allocation().next().plannedProcesses().stream().noneMatch(p -> p.process().equals("sawmill")));
+        assertEquals(1, longWindow.allocation().next().plannedProcesses().stream().filter(p -> p.process().equals("sawmill")).findFirst().orElseThrow().batches());
+        assertEquals(4, longWindow.materials().get("boards").productionUse());
+        assertEquals(0, longWindow.materials().get("boards").remainder());
+    }
+    @Test void genericIndustrialProcessesShareOneExactIntermediateLot() {
+        var mine = new SupplyPlanner.Process("mine", "ore", 2, Map.of(), 0, Map.of(), 0, 2, 2, 1, 2, Map.of("worker", 30L));
+        var spindle = new SupplyPlanner.Process("spindle", "thread", 2, Map.of("ore", 1), 0, Map.of(), 0, 2, 2, 2, 2, Map.of("worker", 30L));
+        var loom = new SupplyPlanner.Process("loom", "fabric", 1, Map.of("thread", 1), 0, Map.of(), 0, 2, 2, 4, 2, Map.of("worker", 30L));
+        var a = frame(chain(List.of(mine, spindle, loom), Map.of("ore", 0L, "thread", 0L, "fabric", 0L), Map.of("worker", 30L)),
+                List.of(new Request("fabric", 4, 30, Set.of("loom"), 0), new Request("thread", 1, 30, Set.of("spindle"), 1)), List.of(),
+                Map.of("fabric", 4L, "thread", 1L), Map.of());
+        var selected = solve(a, Map.of("fabric", 100L, "thread", 10L));
+        assertEquals(4, selected.essentialService());
+        assertEquals(4, selected.materials().get("thread").produced());
+        assertEquals(4, selected.materials().get("thread").productionUse() + selected.materials().get("thread").consumerAllocation());
+        var events = selected.allocation().next().materialWitness().orElseThrow().events();
+        for (int i = 1; i < events.size(); i++) assertTrue(events.get(i).startsAt() >= events.get(i - 1).releasedAt());
+    }
+    @Test void sharedWorkerOccupationExemptsOnlyTheActualSourceProcess() {
+        var mine = new SupplyPlanner.Process("mine", "ore", 1, Map.of(), 0, Map.of(), 0, 2, 2, 1, 2, Map.of("worker", 100L));
+        var craft = new SupplyPlanner.Process("craft", "cloth", 1, Map.of("fiber", 1), 0, Map.of(), 0, 2, 2, 1, 2, Map.of("worker", 100L));
+        var haul = new LocalHaul(new LocalHaul.Point(0, 64, 0), Map.of(), Map.of(), Map.of(), Map.of());
+        var local = chain(List.of(mine, craft), Map.of("ore", 0L, "fiber", 1L, "cloth", 0L), Map.of("worker", 100L)).withHaul(Optional.of(haul));
+        var a = frame(local, List.of(new Request("ore", 1, 4, Set.of("mine"), 0), new Request("cloth", 1, 4, Set.of("craft"), 0)),
+                List.of(), Map.of("ore", 1L, "cloth", 1L), Map.of());
+        var q = new ProductionPortfolioChoice.Query(List.of(a), Map.of("ore", 100L, "cloth", 100L));
+        var corrected = (ProductionPortfolioChoice.Query)PortfolioEngineEvidence.withOccupations(q, Map.of("worker", new LocalHaul.SourceOccupation("mine", 10, true)));
+        var normal = finish(open(q, 4)).alternatives().getFirst();
+        var occupied = finish(open(corrected, 4)).alternatives().getFirst();
+        assertEquals(2, normal.essentialService()); assertEquals(1, occupied.essentialService());
+        assertEquals(1, occupied.allocation().quantities().getOrDefault("ore", 0L));
+        assertEquals(0, occupied.allocation().quantities().getOrDefault("cloth", 0L));
+    }
+    @Test void repairOutputIsDeliveredBeforeTheRenewedOperationAndCreditedOnce() {
+        var wear = new FiniteProductionCapacity(Map.of("position", 0L), List.of(new FiniteProductionCapacity.Limit(1, 1)))
+                .timed(new EquipmentTimeline.Use(List.of(), false, OptionalLong.empty(), List.of(new EquipmentTimeline.Recovery("tool", 1, 1000, 5))));
+        var extraction = new SupplyPlanner.Process("source", "ore", 1, Map.of(), 0, Map.of(), 0, 10, 10, 1, 10, Map.of("worker", 100L), 1, List.of(), Optional.of(wear));
+        var repair = new SupplyPlanner.Process("repair", "tool", 1, Map.of("part", 1), 0, Map.of(), 0, 10, 10, 1);
+        var local = chain(List.of(extraction, repair), Map.of("ore", 0L, "tool", 0L, "part", 1L), Map.of("worker", 100L));
+        var metric = new ProductionServiceDemand.Metric("units", 2, new ProductionPortfolioChoice.ServiceValue(0, Map.of("tool", 1L)),
+                Map.of("tool", new ProductionServiceDemand.Contribution(1, 0)), false, ProductionServiceDemand.Minimum.AVAILABILITY);
+        var a = new ProductionPortfolioChoice.Alternative(local.requiredPortfolio(List.of(new Request("ore", 1, 100, Set.of("source"), 0),
+                new Request("tool", 2, 100, Set.of("repair"), 1)), List.of()), Map.of(), Map.of("ore", 1L), 0,
+                Map.of("ore", 1L), List.of(new ProductionServiceDemand("work", Map.of("tool", 2L), List.of(metric))));
+        var selected = solve(a, Map.of("ore", 100L, "tool", 100L));
+        assertEquals(1, selected.essentialService()); assertEquals(1, selected.capabilityService());
+        var events = selected.allocation().next().materialWitness().orElseThrow().events();
+        assertEquals(2, events.size()); assertTrue(events.get(1).startsAt() >= events.getFirst().releasedAt() + 5);
+        assertEquals(1, selected.materials().get("part").productionUse());
+    }
+    @Test void journeyWithoutDatedRationsCannotBorrowLaterPurchasedGoods() {
+        var local = chain(List.of(), Map.of("ration", 1L, "cargo", 0L), Map.of());
+        var root = new Request("cargo", 2, 20, Set.of(), 0);
+        var road = new Requirement("road-rations", new Request("ration", 2, 2, Set.of(), 0), false);
+        var home = frame(local, List.of(root), List.of(), Map.of("cargo", 2L), Map.of());
+        var away = frame(local.withPurchases(Map.of("ration", List.of(new SupplyPlanner.Arrival(1, 10)))), List.of(root), List.of(road), Map.of("cargo", 2L), Map.of());
+        var result = finish(open(new ProductionPortfolioChoice.Query(List.of(home, away), Map.of("cargo", 100L)), 4));
+        assertEquals(0, result.selected()); assertFalse(result.alternatives().get(1).feasible());
+    }
+    @Test void capturedPurchaseMayBePartiallyAcceptedButCashAndLotAreUnique() {
+        var local = chain(List.of(), Map.of("cargo", 0L), Map.of());
+        var root = new Request("cargo", 3, 20, Set.of(), 0);
+        var offer = new SourcingMarket.Offer("lot", "cargo", 5, 2, 2, 10, 0);
+        var p = local.requiredPortfolio(List.of(root), List.of()).withPurchaseOptions(new ProductionPurchaseOptions(6,
+                List.of(new ProductionPurchaseOptions.Lot(offer, false))));
+        var a = new ProductionPortfolioChoice.Alternative(p, Map.of(), Map.of("cargo", 3L), 0, Map.of("cargo", 3L), List.of());
+        var selected = solve(a, Map.of("cargo", 100L));
+        assertEquals(3, selected.essentialService());
+        assertEquals(1, selected.allocation().purchases().size()); assertEquals(6, selected.allocation().purchases().getFirst().cash());
+        assertEquals(3, selected.materials().get("cargo").purchased());
+    }
+    @Test void checkedCheckpointsSurviveInterleavingAndRetirementFencesFurtherWork() {
+        var q = new ProductionPortfolioChoice.Query(List.of(kitchen(20)), Map.of("food", 100L));
+        var a = open(q, 4); var b = open(q, 4);
+        for (int i = 0; i < 9; i++) { a.advance(); if (i % 2 == 0) b.advance(); }
+        var result = finish(a); var other = finish(b);
+        assertEquals(0, ProductionPortfolioChoice.compare(result.alternatives().getFirst(), other.alternatives().getFirst()));
+        assertEquals(result.alternatives().getFirst().allocation().next().releases(), other.alternatives().getFirst().allocation().next().releases());
+        var retired = open(q, 4); retired.advance(); retired.retire(); assertThrows(IllegalStateException.class, retired::advance);
+    }
+    @Test void independentAuditRejectsForeignCapturedStock() {
+        var basis = new Basis(List.of(), Map.of("ore", 1L), Map.of(), Map.of(), Map.of(), Map.of("ore", 1L), Map.of());
+        var invalid = new ProductionMaterialWitness("x", List.of(), List.of(new ProductionMaterialWitness.Supply(
+                ProductionMaterialWitness.Origin.STOCK, "ore", 2, 0, Optional.empty(), Optional.empty())), List.of(), List.of(), List.of());
+        assertThrows(IllegalArgumentException.class, () -> PortfolioWitnessAudit.check(basis, Map.of(), invalid,
+                new Footprint(Map.of(), Map.of(), Map.of(), Map.of(), Map.of())));
+    }
+
+    @Test void smallExactEnumerationChecksSharedMaterialAndWorkerBounds() {
+        for (int ore = 0; ore <= 5; ore++) {
+            var first = new SupplyPlanner.Process("press", "plate", 1, Map.of("ore", 2), 0, Map.of(), 0, 2, 2, 3, 2, Map.of("shared", 8L));
+            var second = new SupplyPlanner.Process("lathe", "pin", 1, Map.of("ore", 1), 0, Map.of(), 0, 3, 3, 3, 3, Map.of("shared", 8L));
+            var local = chain(List.of(first, second), Map.of("ore", (long)ore, "plate", 0L, "pin", 0L), Map.of("shared", 8L));
+            var roots = List.of(new Request("plate", 3, 8, Set.of("press"), 0), new Request("pin", 3, 8, Set.of("lathe"), 0));
+            var a = frame(local, roots, List.of(), Map.of("plate", 3L, "pin", 3L), Map.of("plate", new ProductionRequirement(2, 8)));
+            var query = new ProductionPortfolioChoice.Query(List.of(a), Map.of("plate", 100L, "pin", 50L));
+            var chosen = finish(open(query, 4)).alternatives().getFirst();
+            long[] exact = {-1, -1, Long.MIN_VALUE};
+            // Enumerate every integer pair. There is one worker, no intermediate
+            // storage or transport and the two operations have constant duration.
+            for (int x = 0; x <= 3; x++) for (int y = 0; y <= 3; y++) {
+                if (2*x + y > ore || 2*x + 3*y > 8) continue;
+                long[] option = {Math.min(x, 2), x + y, 100L*x + 50L*y - 4L*x - 4L*y};
+                if (Arrays.compare(option, exact) > 0) exact = option;
+            }
+            assertArrayEquals(exact, new long[]{chosen.earlyService(), chosen.essentialService(), chosen.score()});
+            var bounds = PortfolioFrameFacts.analyze(query).getFirst();
+            assertEquals(1, bounds.conflictComponents().size(), "the same worker joins otherwise different process roots");
+            for (var bound : bounds.roots()) assertTrue(chosen.allocation().quantities().getOrDefault(bound.item(), 0L) >= 0);
+            for (var bound : bounds.roots()) if (bound.demand() == 3)
+                assertTrue(chosen.allocation().quantities().getOrDefault(bound.item(), 0L) <= bound.optimistic());
+        }
+    }
+}

@@ -1,0 +1,78 @@
+package io.farfrontier.palemirror.frontier.v3.model.supply;
+
+import static io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation.*;
+import static io.farfrontier.palemirror.frontier.v3.model.supply.ProductionMaterialWitness.*;
+import java.util.*;
+
+/** Independent arithmetic and authority check on a programme reconstructed with
+ * fresh calendars. The mutable insertion state is not consulted. */
+final class PortfolioWitnessAudit {
+    private PortfolioWitnessAudit() {}
+    static void check(Basis basis, Map<String, List<SupplyPlanner.Arrival>> arrivals,
+                      ProductionMaterialWitness witness, Footprint footprint) {
+        // Run the immutable witness verifier independently of its originating schedule.
+        new ProductionMaterialWitness(witness.invocation(), witness.events(), witness.supplies(), witness.requirements(), witness.transfers(), witness.heat());
+        var scopes = new TreeMap<String, ProcessStock>();
+        basis.local().values().forEach(local -> scopes.put(local.scope(), local));
+        var allowed = new HashMap<List<Object>, Long>();
+        basis.stock().forEach((item, quantity) -> add(allowed, Origin.STOCK, item, null, 0, quantity));
+        for (var local : scopes.values()) {
+            local.inputs().forEach((item, quantity) -> add(allowed, Origin.LOCAL_INPUT, item, local.scope(), 0, quantity));
+            local.fuels().forEach((item, quantity) -> add(allowed, Origin.LOCAL_FUEL, item, local.scope(), 0, quantity));
+        }
+        arrivals.forEach((item, lots) -> lots.forEach(lot -> add(allowed, Origin.ARRIVAL, item, null, lot.afterTicks(), lot.quantity())));
+        basis.purchases().forEach((item, lots) -> lots.forEach(lot -> add(allowed, Origin.PURCHASE, item, null, lot.afterTicks(), lot.quantity())));
+        basis.haul().ifPresent(haul -> haul.inbound().forEach(lot -> add(allowed, Origin.ARRIVAL, lot.item(), null, lot.ready(), lot.quantity())));
+        for (var source : witness.supplies()) if (source.origin() != Origin.PRODUCTION) {
+            var key = key(source.origin(), source.item(), source.scope().orElse(null), source.availableAt());
+            long left = allowed.getOrDefault(key, 0L) - source.capturedQuantity();
+            if (left < 0) throw new IllegalArgumentException("programme captured foreign or excess stock");
+            allowed.put(key, left);
+        }
+        var processes = new HashMap<String, SupplyPlanner.Process>();
+        basis.processes().forEach(process -> processes.put(process.id(), process));
+        var used = new TreeMap<>(basis.used());
+        var intervals = new HashMap<String, List<Absence>>();
+        for (var event : witness.events()) {
+            var process = processes.get(event.process());
+            if (process == null || !process.product().equals(event.product()) || event.output() != Math.multiplyExact(event.batches(), process.outputPerBatch()))
+                throw new IllegalArgumentException("programme used undeclared process or output");
+            long count = used.merge(process.id(), event.batches(), Math::addExact);
+            if (count > process.recipesAvailableBy(event.releasedAt())) throw new IllegalArgumentException("programme exceeded dated process capacity");
+            var local = basis.local().get(process.id());
+            if (!event.scope().equals(Optional.ofNullable(local == null ? null : local.scope()))) throw new IllegalArgumentException("programme at foreign station");
+            String clock = event.scope().orElse(process.id());
+            if (event.releasedAt() > event.startsAt()) {
+                var times = intervals.computeIfAbsent(clock, ignored -> new ArrayList<>());
+                for (var time : times) if (event.startsAt() < time.until() && time.from() < event.releasedAt())
+                    throw new IllegalArgumentException("programme overlapped exclusive station intervals");
+                times.add(new Absence(event.startsAt(), event.releasedAt()));
+            }
+            var inputs = new HashMap<String, Long>();
+            long heat = 0;
+            for (var requirement : witness.requirements()) if (requirement.event().equals(Optional.of(event.id()))) {
+                if (requirement.use() == Use.INPUT) inputs.merge(requirement.item(), requirement.quantity(), Math::addExact);
+                else if (requirement.use() == Use.FUEL) {
+                    long value = process.fuels().getOrDefault(requirement.item(), 0L);
+                    if (value == 0) throw new IllegalArgumentException("programme used foreign fuel");
+                    heat = Math.addExact(heat, Math.multiplyExact(value, requirement.quantity()));
+                }
+            }
+            for (var input : process.inputs().entrySet()) if (inputs.getOrDefault(input.getKey(), 0L) != Math.multiplyExact(event.batches(), input.getValue()))
+                throw new IllegalArgumentException("programme recipe inputs do not agree with declared quantity");
+            for (var transfer : witness.heat()) if (transfer.consumer().equals(event.id())) heat = Math.addExact(heat, transfer.quantity());
+            if (heat < Math.multiplyExact(process.burnTicksPerBatch(), event.batches())) throw new IllegalArgumentException("programme lacked heat at start");
+        }
+        footprint.workerTicks().forEach((worker, ticks) -> {
+            long budget = basis.labour().getOrDefault(worker, basis.haul().flatMap(haul -> Optional.ofNullable(haul.couriers().get(worker)))
+                    .map(LocalHaul.Courier::budget).orElse(0L));
+            if (ticks > budget) throw new IllegalArgumentException("programme exceeded worker budget");
+        });
+    }
+    private static List<Object> key(Origin origin, String item, String scope, long at) {
+        return List.of(origin, item, Optional.ofNullable(scope), at);
+    }
+    private static void add(Map<List<Object>, Long> allowed, Origin origin, String item, String scope, long at, long quantity) {
+        allowed.merge(key(origin, item, scope, at), quantity, Math::addExact);
+    }
+}

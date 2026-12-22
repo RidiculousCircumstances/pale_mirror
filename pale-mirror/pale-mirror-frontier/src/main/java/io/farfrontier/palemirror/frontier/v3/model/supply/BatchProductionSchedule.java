@@ -28,6 +28,15 @@ final class BatchProductionSchedule {
     private final Map<String, Long> directRecoveryDates;
     final Budget budget;
     final int variant;
+    /** In explicit mode the agenda owns every discretionary producer choice. The
+     * calendar still checks exact stock, scope, custody, work, wear and dates. */
+    final boolean explicit;
+    record Shortfall(String item, long quantity, long deadline, Set<String> allowed, String scope, boolean fuel, boolean fresh) {}
+    record Mode(String process, String fuel, String worker, String courier) {
+        static final Mode DEFAULT = new Mode("", "", "", "");
+    }
+    Set<Shortfall> shortfalls = new LinkedHashSet<>();
+    Mode mode = Mode.DEFAULT;
     Map<String, String> preferredProducers = new TreeMap<>();
     Set<String> blockedItems = new TreeSet<>();
     // Shared ONLY within one failed inquiry. These hints carry no resources or schedule
@@ -68,13 +77,19 @@ final class BatchProductionSchedule {
             Map<String, Long> reservations,
             Budget budget,
             int variant) {
+        this(b, arrivals, reservations, budget, variant, false);
+    }
+
+    BatchProductionSchedule(Basis b, Map<String, List<SupplyPlanner.Arrival>> arrivals,
+            Map<String, Long> reservations, Budget budget, int variant, boolean explicit) {
         basis = b;
         // Worker versatility is constant across speculative branches of this basis.
         var counts = new HashMap<String, Integer>();
         for (var process : b.processes())
             for (var worker : process.labourCapacity().keySet()) counts.merge(worker, 1, Integer::sum);
         eligibleProcesses = Map.copyOf(counts);
-        directRecoveryDates = variant != 1 ? directRecoveryDates(b, budget) : Map.of();
+        this.explicit = explicit;
+        directRecoveryDates = !explicit && variant != 1 ? directRecoveryDates(b, budget) : Map.of();
         this.budget = budget;
         this.variant = variant;
         this.reservations = reservations;
@@ -152,19 +167,26 @@ final class BatchProductionSchedule {
     }
 
     BatchProductionSchedule(BatchProductionSchedule s) {
+        this(s, s.budget);
+    }
+
+    BatchProductionSchedule(BatchProductionSchedule s, Budget budget) {
         basis = s.basis;
         eligibleProcesses = s.eligibleProcesses;
         directRecoveryDates = s.directRecoveryDates;
         protect = s.protect;
-        s.budget.copyWork(s.supply.size() + s.events.size() + s.needs.size() + s.transfers.size() + s.supplyByItem.size());
+        budget.copyWork(s.supply.size() + s.events.size() + s.needs.size() + s.transfers.size() + s.supplyByItem.size());
         supplyByItem = new HashMap<>(s.supplyByItem);
         preferredProducers = new TreeMap<>(s.preferredProducers);
         blockedItems = s.blockedItems;
         checkedProducers = s.checkedProducers;
         blockedWorkers = s.blockedWorkers;
         blockedStations = s.blockedStations;
-        budget = s.budget;
+        this.budget = budget;
         variant = s.variant;
+        explicit = s.explicit;
+        shortfalls = s.shortfalls;
+        mode = s.mode;
         reservations = s.reservations;
         supply = new ArrayList<>(s.supply);
         remaining = new ArrayList<>(s.remaining);
@@ -176,7 +198,7 @@ final class BatchProductionSchedule {
         workerUsed = new TreeMap<>(s.workerUsed);
         inbound = s.inbound;
         stores = s.stores; // completed during capture
-        s.budget.copyWork(s.outputs.size() + s.positions.size() + s.deliveries.size());
+        budget.copyWork(s.outputs.size() + s.positions.size() + s.deliveries.size());
         outputs = new HashMap<>(s.outputs);
         positions = new HashMap<>(s.positions);
         deliveries = new ArrayList<>(s.deliveries);
@@ -280,10 +302,13 @@ final class BatchProductionSchedule {
         // Charge a bounded pass over scalar lower bounds, then one full check for
         // each courier that can still improve the best known arrival.
         budget.copyWork(haul.couriers().size());
-        for (var entry : haul.couriers().entrySet()) {
+        var candidates = new ArrayList<>(haul.couriers().entrySet());
+        if (explicit && !mode.courier().isBlank())
+            candidates.sort(Comparator.comparing(entry -> !entry.getKey().equals(mode.courier())));
+        for (var entry : candidates) {
             String worker = entry.getKey();
             var courier = entry.getValue();
-            long free = Math.max(workerAt.getOrDefault(worker, 0L), courier.freeAt());
+            long free = Math.max(workerReady(worker, ""), courier.freeAt());
             long cap = Math.min(courier.budget(), basis.labour().getOrDefault(worker, Long.MAX_VALUE))
                     - workerUsed.getOrDefault(worker, 0L);
             long walk = courier.travel(positions.getOrDefault(worker, courier.position()), from);
@@ -302,6 +327,7 @@ final class BatchProductionSchedule {
             }
             if (start <= latest - duration && (best == null || start + duration < best.arrival())) {
                 best = new Trip(index, scope, worker, Math.min(quantity, capacity), start, start + walk, start + duration);
+                if (explicit && worker.equals(mode.courier())) return best;
             }
         }
         return best;
@@ -329,6 +355,13 @@ final class BatchProductionSchedule {
         return ready;
     }
 
+    private long workerReady(String worker, String process) {
+        long ready = workerAt.getOrDefault(worker, 0L);
+        var occupation = basis.haul().map(haul -> haul.sourceOccupations().get(worker)).orElse(null);
+        if (occupation != null && !occupation.process().equals(process)) ready = Math.max(ready, occupation.availableAt());
+        return ready;
+    }
+
     private long stationReady(SupplyPlanner.Process process, long start) {
         if (basis.haul().isEmpty() || process.labourCapacity().isEmpty()) return start;
         long earliest = Long.MAX_VALUE;
@@ -337,7 +370,7 @@ final class BatchProductionSchedule {
             String id = e.getKey();
             if (spent.getOrDefault(id, 0L) < e.getValue() && workerUsed.getOrDefault(id, 0L) < basis.labour().getOrDefault(id, 0L))
             {
-                long ready = Math.max(start, workerAt.getOrDefault(id, 0L));
+                long ready = Math.max(start, workerReady(id, process.id()));
                 for (var absence : LabourCalendar.union(basis.absences().getOrDefault(id, List.of()))) {
                     if (absence.from() > ready) break;
                     ready = Math.max(ready, absence.until());
@@ -398,7 +431,7 @@ final class BatchProductionSchedule {
                             rootCarry.put(c.event(), c.quantity());
                             rootCarryDates.put(c.event(), c.releasedBy());
                         });
-        if (variant % 2 == 1)
+        if (!explicit && variant % 2 == 1)
             for (var p : basis.processes())
                 if (allowed.contains(p.id())
                         && p.product().equals(goal.item())
@@ -525,6 +558,11 @@ final class BatchProductionSchedule {
         var draws = take(item, quantity, deadline, allowed, scope, fuel, fresh);
         long missing = quantity - draws.stream().mapToLong(Draw::quantity).sum();
         if (missing == 0) return draws;
+        if (explicit) {
+            shortfalls.add(new Shortfall(item, missing, deadline, allowed == null ? null : Set.copyOf(allowed), scope, fuel, fresh));
+            blockedItems.add(item);
+            return null;
+        }
         if (ancestors.contains(item) || ancestors.size() >= 64) return null;
         var chain = new HashSet<>(ancestors);
         chain.add(item);
@@ -773,7 +811,7 @@ final class BatchProductionSchedule {
                     if (basis.labourCalendar().isEmpty() || date >= split.horizon()) continue;
                     var calendar = basis.labourCalendar().get();
                     budget.copyWork(split.sources().size());
-                    long available = Math.max(date, trial.workerAt.getOrDefault(p.labourCapacity().keySet().iterator().next(), 0L));
+                    long available = Math.max(date, trial.workerReady(p.labourCapacity().keySet().iterator().next(), p.id()));
                     var quote = RenewableWorkForecast.delayed(split, calendar, available, budget);
                     budget.copyWork(quote.wear().size());
                     dated = Optional.of(quote);
@@ -916,6 +954,8 @@ final class BatchProductionSchedule {
         var fuels = new TreeMap<String, List<Draw>>();
         long freshHeat = 0;
         var choices = new ArrayList<>(p.fuels().entrySet());
+        if (explicit && mode.process().equals(p.id()) && !mode.fuel().isBlank())
+            choices.removeIf(choice -> !choice.getKey().equals(mode.fuel()));
         choices.sort(
                 Comparator.<Map.Entry<String, Long>>comparingDouble(
                                 e ->
@@ -1200,7 +1240,9 @@ final class BatchProductionSchedule {
                 .thenComparing(id -> id));
         if (variant >= 2) Collections.reverse(people);
         if (calendar.isEmpty() && basis.haul().isPresent()) people.sort(Comparator.comparingLong(id ->
-                Math.max(start, workerAt.getOrDefault(id, 0L))));
+                Math.max(start, workerReady(id, p.id()))));
+        if (explicit && mode.process().equals(p.id()) && !mode.worker().isBlank())
+            people.sort(Comparator.comparing(id -> !id.equals(mode.worker())));
         var spent = eligibilityUsed.computeIfAbsent(p.id(), k -> new TreeMap<>());
         for (String person : people) {
             budget.step();
@@ -1209,7 +1251,7 @@ final class BatchProductionSchedule {
                             basis.labour().getOrDefault(person, 0L)
                                     - workerUsed.getOrDefault(person, 0L),
                             p.labourCapacity().get(person) - spent.getOrDefault(person, 0L));
-            long from = Math.max(start, workerAt.getOrDefault(person, 0L));
+            long from = Math.max(start, workerReady(person, p.id()));
             var absent = LabourCalendar.union(basis.absences().getOrDefault(person, List.of()));
             long until =
                     deadline == Long.MAX_VALUE
@@ -1254,6 +1296,7 @@ final class BatchProductionSchedule {
         checkedProducers = new LinkedHashSet<>();
         blockedWorkers = new TreeSet<>();
         blockedStations = new TreeSet<>();
+        shortfalls = new LinkedHashSet<>();
     }
 
     long lastService() {
