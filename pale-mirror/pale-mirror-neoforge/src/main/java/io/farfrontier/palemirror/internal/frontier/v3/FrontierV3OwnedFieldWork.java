@@ -31,6 +31,20 @@ final class FrontierV3OwnedFieldWork {
     private sealed interface Choice permits ToolChoice, SowingChoice { Person worker(); SubjectId site(); }
     private record ToolChoice(Person worker, SubjectId site, Tool source, ShipmentEndpoint endpoint) implements Choice { }
     private record SowingChoice(Person worker, SubjectId site, List<ResourceFieldLayout.Cell> cells) implements Choice { }
+    record FieldDeparture(SubjectId site, boolean sowing, boolean deferred) { }
+
+    /** Keep demanded equipped work ahead of optional renewal. For crops with
+     * no current demand, prove direct sowing routes before borrowing a tool
+     * for another cell. Exhaustion still opens every ordinary fallback. */
+    static List<FieldDeparture> fieldDepartures(List<SubjectId> fields, java.util.function.Predicate<SubjectId> demanded) {
+        var ordered = new ArrayList<FieldDeparture>();
+        fields.stream().filter(demanded).forEach(site -> ordered.add(new FieldDeparture(site, false, false)));
+        fields.stream().filter(demanded.negate()).forEach(site -> ordered.add(new FieldDeparture(site, true, false)));
+        fields.stream().filter(demanded.negate()).forEach(site -> ordered.add(new FieldDeparture(site, false, true)));
+        fields.stream().filter(demanded).forEach(site -> ordered.add(new FieldDeparture(site, true, true)));
+        return List.copyOf(ordered);
+    }
+
     private static final class Preparation {
         final Input input;
         OwnerPreparationOrigin origin;
@@ -62,7 +76,7 @@ final class FrontierV3OwnedFieldWork {
         private record SowingCandidates(SubjectId site, List<ResourceFieldLayout.Cell> cells) { }
         final NavigableMap<Long, SowingCandidates> sowing = new TreeMap<>();
         final Map<ShipmentEndpoint, List<Person>> workersByPickup = new HashMap<>();
-        long candidateCount;
+        long candidateCount, directPriorityEnd, routeOffset;
         Map<ResourceSiteKind, Long> cropDemand;
         Map<ResourceSiteKind, Long> cropDeadlines;
         int person, tool, field;
@@ -108,7 +122,7 @@ final class FrontierV3OwnedFieldWork {
                 facts.put("peopleSeen", input.people().size()); facts.put("peopleEligible", people == null ? -1 : people.size());
                 facts.put("toolsSeen", input.tools().size()); facts.put("fields", candidates.size());
                 facts.put("exclusions", exclusions()); facts.put("allCandidatesExamined", traceGate.equals("CANDIDATES_EXHAUSTED"));
-                facts.put("candidateCount", candidateCount);
+                facts.put("candidateCount", candidateCount); facts.put("directPriorityEnd", directPriorityEnd); facts.put("routeOffset", routeOffset);
                 if (routes != null) facts.put("routes", routes.progress());
                 facts.put("personCursor", person); facts.put("fieldCursor", field); facts.put("toolCursor", tool);
                 facts.put("routePending", knowledge != null); facts.put("rejectedRoute", rejectedRoute);
@@ -145,12 +159,20 @@ final class FrontierV3OwnedFieldWork {
                 ordered.sort(Comparator.comparing(id -> input.field().fields().declarations().get(id).kind(),
                         OwnedCropDemand.priority(cropDemand, cropDeadlines)));
                 collectCandidates(ordered);
-                routes = new PedestrianRouteCandidates<>(candidateCount, 4);
+                long first = directPriorityEnd > 0 ? directPriorityEnd : candidateCount;
+                routes = new PedestrianRouteCandidates<>(first, 4);
                 return Optional.empty();
             }
-            var result = routes.advance(this::candidate, PreparationSliceBudget.bounded(4));
+            var result = routes.advance(index -> candidate(routeOffset + index), PreparationSliceBudget.bounded(4));
             if (result.isEmpty()) { traceGate = routes.pendingCount() > 0 ? "ROUTE_PLANNING" : "FILTERING"; return Optional.empty(); }
-            if (result.orElseThrow().isEmpty()) { traceGate = "CANDIDATES_EXHAUSTED"; return Optional.of(new Result(Optional.empty(), origin)); }
+            if (result.orElseThrow().isEmpty()) {
+                if (routeOffset == 0 && directPriorityEnd > 0 && directPriorityEnd < candidateCount) {
+                    routeOffset = directPriorityEnd;
+                    routes = new PedestrianRouteCandidates<>(candidateCount - routeOffset, 4);
+                    return Optional.empty();
+                }
+                traceGate = "CANDIDATES_EXHAUSTED"; return Optional.of(new Result(Optional.empty(), origin));
+            }
             var found = result.orElseThrow().orElseThrow();
             var selected = found.value();
             var worker = selected.worker(); var id = selected.site();
@@ -211,8 +233,23 @@ final class FrontierV3OwnedFieldWork {
                         return item.condition().remaining() - catalog.require(item.itemKind()).maintenanceReserve();
                     }).reversed().thenComparing(pickup -> pickup.tool().state().item().id());
             var byCrop = new EnumMap<ResourceSiteKind, List<PickupGroup>>(ResourceSiteKind.class);
-            for (var id : fields) {
+            var departures = fieldDepartures(fields, site -> cropDemand.getOrDefault(input.field().fields().declarations().get(site).kind(), 0L) > 0);
+            boolean optionalSowing = false;
+            for (var departure : departures) {
+                var id = departure.site();
                 var kind = input.field().fields().declarations().get(id).kind();
+                if (departure.deferred() && optionalSowing && directPriorityEnd == 0) directPriorityEnd = candidateCount;
+                if (departure.sowing()) {
+                    long before = candidateCount;
+                    var cells = CultivationStart.sowingCells(input.field(), id, null, Integer.MAX_VALUE);
+                    for (int offset = 0; offset < cells.size(); offset += PedestrianRouteRequest.MAX_TARGETS) {
+                        var contacts = cells.subList(offset, Math.min(cells.size(), offset + PedestrianRouteRequest.MAX_TARGETS));
+                        sowing.put(candidateCount, new SowingCandidates(id, contacts));
+                        candidateCount += people.size();
+                    }
+                    optionalSowing |= !departure.deferred() && candidateCount > before;
+                    continue;
+                }
                 if (!eligible(FieldWorkDemand.available(input.field().fields().cycle(id), cropDemand.getOrDefault(kind, 0L) > 0)
                         ? null : "FIELD_NO_CURRENT_WORK", input.field().owner(), input.field().revision(), Map.of("site", id.value(), "crop", kind.name()))) continue;
                 var valid = byCrop.computeIfAbsent(kind, crop -> {
@@ -233,20 +270,12 @@ final class FrontierV3OwnedFieldWork {
                 candidates.put(candidateCount, new FieldCandidates(id, candidates.size(), valid));
                 candidateCount += (long) people.size() * valid.size();
             }
-            // Keep urgent tool-equipped work in the existing order. Direct
-            // sowing gives additionally permitted residents a lawful departure.
-            for (var id : fields) {
-                var cells = CultivationStart.sowingCells(input.field(), id, null, Integer.MAX_VALUE);
-                for (int offset = 0; offset < cells.size(); offset += PedestrianRouteRequest.MAX_TARGETS) {
-                    var contacts = cells.subList(offset, Math.min(cells.size(), offset + PedestrianRouteRequest.MAX_TARGETS));
-                    sowing.put(candidateCount, new SowingCandidates(id, contacts));
-                    candidateCount += people.size();
-                }
-            }
         }
         private Optional<PedestrianRouteCandidates.Choice<Choice>> candidate(long index) {
-            if (!sowing.isEmpty() && index >= sowing.firstKey()) {
-                var group = sowing.floorEntry(index); var field = group.getValue();
+            var sowingGroup = sowing.floorEntry(index);
+            var toolGroup = candidates.floorEntry(index);
+            if (sowingGroup != null && (toolGroup == null || sowingGroup.getKey() > toolGroup.getKey())) {
+                var group = sowingGroup; var field = group.getValue();
                 var worker = people.get(Math.toIntExact(index - group.getKey()));
                 var home = input.field().owner().subject();
                 var start = worker.body().body().location().supportingSurface();
@@ -264,7 +293,7 @@ final class FrontierV3OwnedFieldWork {
             }
             // The field and tool predicates are constant for the captured advice.
             // Only usable triples enter the bounded overlap of route requests.
-            var group = candidates.floorEntry(index);
+            var group = Objects.requireNonNull(toolGroup);
             long relative = index - group.getKey();
             var pickups = group.getValue().pickups();
             // Give each depot its nearest eligible worker before opening
