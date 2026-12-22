@@ -22,6 +22,21 @@ class EquipmentAdmissionTest {
         var wrong = needs.admission(new ToolCatalog(Map.of("test:hoe", new ToolDefinition("test:hoe", Map.of("test:mine", 1),59,1000,2))), item(0));
         assertFalse(wrong.permitted()); assertEquals("ABILITY_OR_GRADE", wrong.reason());
     }
+    @Test void conditionMetricCountsOnlyWholeOperationsBeyondTheReserve() {
+        var tool = new ToolDefinition("test:hoe", Map.of("test:field", 1), 59, 1000, 2);
+        var catalog = new ToolCatalog(Map.of(tool.itemKind(), tool));
+        for (int remaining : List.of(0, 1, 2, 3, 4, 5, 59)) {
+            var item = item(59 - remaining);
+            for (int wear : List.of(1, 3)) {
+                int expected = Math.max(0, remaining - 2) / wear * wear;
+                assertEquals(expected, tool.usableWear(item.condition(), wear));
+                var requirement = new ToolRequirement("test:field", 1, wear);
+                assertEquals(expected > 0, catalog.serviceable(item, requirement));
+                var demand = new EquipmentDemand("field", List.of(requirement), 1, 20, 100);
+                assertEquals(expected, demand.usableWear(tool, item.condition()));
+            }
+        }
+    }
     private static ExactItemStack item(int damage) {
         return new ExactItemStack(new SubjectId("item:hoe"), new SubjectId("settlement:1"), "test:hoe", 1,
                 new InventoryCustody.ContainerSlot(new SubjectId("container:test"), 0), new ItemCondition(59, damage));

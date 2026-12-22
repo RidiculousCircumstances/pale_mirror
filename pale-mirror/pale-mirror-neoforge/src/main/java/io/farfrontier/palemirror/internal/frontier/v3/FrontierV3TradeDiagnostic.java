@@ -177,13 +177,25 @@ final class FrontierV3TradeDiagnostic {
         var equipment = new TreeMap<String, long[]>();
         bindings.homeEquipment(home).stream().flatMap(handle -> handle.state().stream()).forEach(item -> item.currentItem()
                 .filter(value -> value.economicOwnerId().equals(home) && value.condition().durable()).ifPresent(value -> {
-                    var totals = equipment.computeIfAbsent(value.itemKind(), ignored -> new long[4]);
+                    var totals = equipment.computeIfAbsent(value.itemKind(), ignored -> new long[7]);
                     totals[0]++; if (value.condition().usable()) totals[1]++;
                     totals[2] += value.condition().remaining(); if (item.nativePending()) totals[3]++;
+                    // Keep the older physical integrity figures for consumers.
+                    // Unit wear is a condition metric, not a custody or route grant.
+                    rules.tools().find(value.itemKind()).ifPresent(tool -> {
+                        int useful = tool.usableWear(value.condition(), 1);
+                        if (value.count() == 1 && useful > 0) {
+                            totals[4]++;
+                            totals[5] += useful;
+                            if (!item.nativePending() && item.maintenance().isEmpty()) totals[6]++;
+                        }
+                    });
                 }));
         var wear = new com.google.gson.JsonObject();
         equipment.entrySet().stream().limit(REQUEST_LIMIT).forEach(entry -> wear.add(entry.getKey(), FrontierV3ServerDiagnostic.jsonTree(Map.of(
-                "items", entry.getValue()[0], "usableItems", entry.getValue()[1], "remainingWear", entry.getValue()[2], "nativePending", entry.getValue()[3]))));
+                "items", entry.getValue()[0], "usableItems", entry.getValue()[1], "remainingWear", entry.getValue()[2], "nativePending", entry.getValue()[3],
+                "unitWearServiceableItems", entry.getValue()[4], "wearAboveReserve", entry.getValue()[5],
+                "unitWearUnpendingItems", entry.getValue()[6]))));
         result.add("equipmentWear", wear); result.addProperty("equipmentKindsTruncated", equipment.size() > REQUEST_LIMIT);
         result.addProperty("status", current.flatMap(OwnedProductionDemand.Result::definition).isPresent() ? "ok" : "pending");
         // Keep the latest same-capture pair accessible independently of the

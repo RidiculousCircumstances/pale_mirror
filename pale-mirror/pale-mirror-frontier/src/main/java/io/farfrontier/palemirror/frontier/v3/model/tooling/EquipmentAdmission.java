@@ -21,7 +21,7 @@ public record EquipmentAdmission(boolean permitted, String reason, Map<String, S
                 : !requirement.supports(definition) ? "ABILITY_OR_GRADE"
                 : !item.condition().durable() ? "NOT_DURABLE"
                 : item.condition().remaining() < wear ? "WORK_WEAR"
-                : item.condition().remaining() < (long) definition.maintenanceReserve() + Math.max(1, wear) ? "MAINTENANCE_RESERVE" : null;
+                : definition.usableWear(item.condition(), Math.max(1, wear)) == 0 ? "MAINTENANCE_RESERVE" : null;
         if (reason == null) return PERMITTED;
         return new EquipmentAdmission(false, reason, Map.of("item", item.itemKind(), "count", "" + item.count(),
                 "remaining", "" + item.condition().remaining(), "requiredAbility", ability, "minimumGrade", "" + grade,
