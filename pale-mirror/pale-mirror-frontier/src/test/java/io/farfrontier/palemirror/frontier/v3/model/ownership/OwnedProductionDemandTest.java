@@ -942,8 +942,10 @@ class OwnedProductionDemandTest {
         assertEquals(0, accepted.allocations().available(board, Optional.empty()));
     }
 
-    @ParameterizedTest @CsvSource({"47,2,2", "47,1,1", "1,2,0"})
-    void distinctRestorationTargetsCanShareOneMaterialFamily(int reserve, int cobble, int expectedRepairs) {
+    @ParameterizedTest @CsvSource({"47,2,10,600,false,2", "47,1,10,600,false,1", "1,2,10,600,false,0",
+            "47,2,1,65,false,1", "47,2,10,600,true,2"})
+    void distinctRestorationTargetsCanShareOneMaterialFamily(int reserve, int cobble, int places, long wear,
+            boolean reversed, int expectedRepairs) {
         var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r43");
         var workers = BOOTSTRAP.settlements().getFirst().residents().stream().limit(24)
                 .map(value -> HumanPopulation.initialProfile(BOOTSTRAP, value, 0)).toList();
@@ -959,7 +961,8 @@ class OwnedProductionDemandTest {
             items.add(ExactEquipmentState.fresh(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.EXACT_CUSTODY, item.id()),
                     item, Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION))));
         }
-        var needs = List.of(new EquipmentDemand("field", List.of(new ToolRequirement(ToolAbilities.TILL, 0, 1)), 10, 600, 100));
+        if (reversed) Collections.reverse(items);
+        var needs = List.of(new EquipmentDemand("field", List.of(new ToolRequirement(ToolAbilities.TILL, 0, 1)), places, wear, 100));
         var input = new OwnedProductionDemand.Input(rules, HOME, stock.stock(), stock.stores(), needs, items, household,
                 List.of(forge, oven), workers, Map.of(FoodCatalog.BREAD, 100L), List.of(), 0, new SupplyPlanningWindow(96000));
         var result = OwnedProductionDemand.calculateDomestic(input, SourcingMarket.none(), Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
@@ -972,6 +975,8 @@ class OwnedProductionDemandTest {
         assertEquals(expectedRepairs, repairs.size());
         assertEquals(expectedRepairs, repairs.stream().mapToLong(value -> value.materials().getOrDefault("minecraft:cobblestone", 0L)).sum());
         if (expectedRepairs == 2) {
+            assertEquals(Set.of(new SubjectId("item:reserve-0"), new SubjectId("item:reserve-1")),
+                    repair.stream().map(ExactItemStack::id).collect(java.util.stream.Collectors.toSet()));
             // Two serial repairs restore 2 × 65 useful operations, exactly the
             // wear of one new stone hoe, while making two field positions usable.
             assertFalse(result.requests().stream().anyMatch(request -> request.maintenance().isEmpty()
