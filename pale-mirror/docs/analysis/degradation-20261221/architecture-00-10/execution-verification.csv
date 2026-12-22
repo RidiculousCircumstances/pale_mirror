@@ -1,0 +1,45 @@
+test,task,status,verified_evidence,artifact_or_test,remaining
+V00.1,00.1,ПРОВЕРЕНО,"15 frozen SHA inputs, verified archive identities, exact choice packet replay",A/*-verify.json; A/input-bound/source-churn-tail/town-7/exact-replay.json,
+V00.2,00.2,ПРОВЕРЕНО,test_partial_receipt_deduplicates_exact_identity_without_inventing_harvest; distinct receipt keys,b6d8006c0; a482ab659; test_flow_ledger.py,
+V00.3,00.3,ПРОВЕРЕНО,"Independent stock close 12/12, 3 branches 1026/978/1003 accounts, residual0","A/protected{,-control}/flow-ledger.json; A/input-bound/flow-ledger.json",
+V00.4,00.4,ПРОВЕРЕНО,3 equal windows 16000/16000; missing sample explicit in haul late,A/three-branch-comparison.csv; A/*/matched-panel,
+V01.1,01.1,ПРОВЕРЕНО,Bounded material prerequisite view and accepted #7/#9 witnesses,e90f34ce2; test_chain_view.py; A/first-material-programmes.jsonl,
+V01.2,01.2,ПРОВЕРЕНО,Deduplicate whole source release across split allocations; red→green,70709dd79; BatchProductionPlanningTest.oneProductionReleaseCannotBeCapturedAsTwoFullSupplies,
+V01.3,01.3,ЧАСТИЧНО,Shared source group / half-open station overlap checked in four real joint plans,259b224a5; test_shared_requirements.py; A/haul/town2-observation/repair-bread-shared.jsonl,Worker-calendar cross-owner attribution remains unknown in these material witnesses
+V01.4,01.4,ПРОВЕРЕНО,Bounded traversal retains origin and budget; actual #2 insufficient field capacity,test_chain_view.py; A/haul/town2-observation/choice,
+V02.1,02.1,ЧАСТИЧНО,Current retained item/custody and actual wear verified at next shift,887f8396d; A/protected*/equipment-balance.csv,No full replay of the distinct waiting second worker for all field jobs
+V02.2,02.2,ПРОВЕРЕНО,Confirmed and speculative depletion separated,887f8396d; depletion_timeline.py; test_depletion_timeline.py,
+V02.3,02.3,ПРОВЕРЕНО,First unbacked requirement found after all preceding covered debits,test_depletion_timeline.py,
+V02.4,02.4,ЧАСТИЧНО,Same-tick order kept uncertain without receipts; actual owner order retained,887f8396d; A/*/replay,Dedicated same-tick replenishment/consumption scenario remains to be confirmed
+V03.1,03.1,ПРОВЕРЕНО,"Initial stock, exact receipt and independent closing balances",a482ab659; A/reclaim/late/programme-trace.json,
+V03.2,03.2,ПРОВЕРЕНО,Joint restrictions counted once; known/unknown duration,1d9eda62d; test_parallel_restrictions_count_the_same_ticks_once,
+V03.3,03.3,ЧАСТИЧНО,"Actual #7 heat transport, #9 unnecessary retrieval + matched live results",35fb2e730; 7bcfc9419; A/*/constraint-report.json,No exhaustive paired replacement on every bakery with both port and worker constraints
+V03.4,03.4,ЧАСТИЧНО,Actual readiness traces show simultaneous restrictions and short ready-to-start,A/first-replay; A/protected*/constraint-report.json,No complete joint counterfactual for every concurrent restriction
+V04.1,04.1,ПРОВЕРЕНО,"P0–P2 direct sow under real demand, actual equipment and crop work; no fictitious worker",../harvest-20261222/execution-p0-p2.md; A/protected*/opening-shift-stock/physical.csv,
+V04.2,04.2,ПРОВЕРЕНО,"Double service credit fixed; exact repair assets checked, new tool trials same basis",d7fc10257; A/haul/town4-conflict-choice/service-trial-probe.jsonl,
+V04.3,04.3,ЧАСТИЧНО,"P0 repaired IDs actually used, same-source new/repair comparison #4; no new hoes in later paired windows",../harvest-20261222/execution-p0-p2.md; A/protected*/paired-tool-chains.json,Both exact #6 alternatives not completed through meals in current branch
+V04.4,04.4,ЧАСТИЧНО,Canonical compare across 18 saved inputs; model gains and live results reported separately,A/protected-supply-audit/comparison.json; A/protected-input-refined/comparison.json,Goal not met; actual fourth worker from each planned variant not established
+V05.1,05.1,ПРОВЕРЕНО,Actual shared source release and finite material allocation; double count regression,259b224a5; 70709dd79; d7fc10257,
+V05.2,05.2,ЧАСТИЧНО,Actual #7 conditional fuel mix and full local choice; same inputs unchanged budget,A/haul/town7-choice; A/input-bound/source-churn-tail/town-7/ordinary-full.json,No independent timely coal substitution pair showing freed planks through additional tool work
+V05.3,05.3,ПРОВЕРЕНО,Existing continuation checkpoint tests and fresh exact packet advance replay,ProductionChoiceJsonTest; FrontierV3EconomicPreparationRecoveryTest; exact-replay.json,
+V05.4,05.4,ПРОВЕРЕНО,"1690 and 0c exact inputs, compare objective and rejected finite cap variant documented",A/protected-supply-audit; A/protected-input-refined; A/protected-finite-cap-audit,Live effects remain insufficient
+V06.1,06.1,ЧАСТИЧНО,"24 station replay, duration and unknown, #7 Start and #9 rights",b6d8006c0; 1d9eda62d; A/*/constraint-report.json,Large unknown duration retained; exhaustive cause attribution not possible
+V06.2,06.2,ЧАСТИЧНО,"Actual route clocks39, persistent journey and stock custody tests, pairs",7bcfc9419; FrontierV3LogisticsPlanningDemandTest; A/current-haul-compare.log,No separate matched unload-region traversal of same actual delivery
+V06.3,06.3,ЧАСТИЧНО,Existing deadline-aware batching/scoped logistics; actual reclaim and haul paired,FrontierV3LogisticsPlanningDemandTest.batchingPreservesTheUsefulDateAndAChangedDatePreservesPreparedWork; 35fb2e730,No proven playthrough gain for two vs one useful input stop
+V06.4,06.4,ЧАСТИЧНО,P2 actual localization and work-carrying chain; no proven more timely bare-worker handoff,../harvest-20261222/execution-p0-p2.md,No independent nursery/field route under all geography
+V07.1,07.1,ПРОВЕРЕНО,Actual applied receipt trace #12 exact lot/intent; retained cargo across allocations,259b224a5; ProgrammeTrace; A/reclaim/late/programme-trace.json,
+V07.2,07.2,ЧАСТИЧНО,"Exact #7 omitted backed source, red test, stopped #6 full-contact boundary repaired and exact replay",e5683392b; c04636cfb; A/input-bound/source-churn-tail/town-7; A/source-prefix-failed-facts,New candidate live retry pending; failed e568 branch excluded
+V07.3,07.3,ЧАСТИЧНО,Multiple actual verified checkpoint resumes; existing resource/equipment/trade recovery tests,A/*-verify.json; ResourceStockColdRecoveryTest; ExactEquipmentOwnerRecoveryTest,No new deliberately interposed restart between a specific production Start and its reply
+V07.4,07.4,ЧАСТИЧНО,Existing exact publication wake tests; observations of live continued producer waits,FrontierV3ActivityContinuationsTest; FrontierV3PublicationNotificationsTest,No independent owner wake intervention on bakery in matched branch
+V08.1,08.1,ПРОВЕРЕНО,Unknown separated from physical deficit in actual #4; no flexible spend to displace,887f8396d; A/haul/town4-conflict-choice/full-ordinary.json,
+V08.2,08.2,ОТКРЫТО,"Actual 12 service variants and joint recovery probes, no eligible option preserving compare found","A/haul/town4-conflict-choice/{service-trial-probe,recovery-query-probe}.jsonl",A real mutually feasible allocation with flexible material spend is required before a deferral policy
+V08.3,08.3,ОТКРЫТО,No new deferral admitted; existing limits unchanged,execution.md,Need actual qualifying bounded deferral case
+V08.4,08.4,ОТКРЫТО,No new deferral admitted; existing limits unchanged,execution.md,Need actual qualifying restoration and restart
+V09.1,09.1,ПРОВЕРЕНО,"132 current directed pairs, complete quote and goods/ration rejection; no route admitted",A/trade-current/trade-raw/directed-pairs.csv,
+V09.2,09.2,ЧАСТИЧНО,Both chosen-side optimistic ration bounds and existing transport valuation tests,A/trade-current/trade-raw/pair-items.csv; GoodsTransportValuationTest,No current physically funded candidate reaches full route comparison
+V09.3,09.3,ЧАСТИЧНО,Existing finite admission/crew tests; 0 current funded/provisioned physical trades,TransportFleetTest; GroupTradeJourneyTest; A/trade-current,No two actual admitted competing crews on current map
+V09.4,09.4,ЧАСТИЧНО,Existing partial recovery and receipt tests; no current sale,TradeJourneyTest; FrontierV3OwnerObservatoryTest; A/*/matched-sales.json,No qualifying actual current sale to trace through meal
+V10.1,10.1,ПРОВЕРЕНО,"Identical exact saved input before/after diagnostic-only changes, separate causal model changes",d7fc10257; 18 actual baseline replays; A/first-material-programmes.jsonl,
+V10.2,10.2,ЧАСТИЧНО,"Budgets fixed, finite bound regressions caught, full test failure signatures compared",1690f91e2; 0c0598cc6; A/protected-input-refined/full-frontier-comparison.json,"e568 live crash caught, corrected candidate needs gameplay gate and current performance comparison"
+V10.3,10.3,ЧАСТИЧНО,"Three branches same exact late pair with identical interval, full household coverage",A/three-branch-comparison.csv; A/protected-common-verify.json,Corrected fourth branch pending; separate interaction A+B design not exhausted
+V10.4,10.4,ОТКРЫТО,Every full matched tick >90 in all three branches; no sustained accepted outcome,A/three-branch-comparison.csv; execution.md,Five-day acceptance remains unmet
