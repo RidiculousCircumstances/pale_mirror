@@ -400,7 +400,8 @@ public final class SettlementProductionPlanning {
         Optional<String> preferred = Optional.empty();
         var dependencies = new TreeMap<String, Long>();
         var target = recipe.outcome() instanceof ProductionRecipeOutcome.Repair ? Optional.of(id) : Optional.<SubjectId>empty();
-        var branch = ProductionWorkplace.find(demand.workplaces(), station.station().id(), recipeId.value(), target).stream()
+        var workplace = ProductionWorkplace.find(demand.workplaces(), station.station().id(), recipeId.value(), target);
+        var branch = workplace.stream()
                 .map(value -> new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation.PlannedProcess(value.recipe(), recipe.product().itemKind(), value.batches(), value.materials(), value.fuels()))
                 .findFirst().or(() -> demand.chain().stream().filter(value -> value.process().equals(recipeId.value())).findFirst());
         branch.ifPresent(value -> { dependencies.putAll(value.inputs()); value.fuels().forEach((kind, count) -> dependencies.merge(kind, count, Math::addExact)); });
@@ -423,6 +424,8 @@ public final class SettlementProductionPlanning {
                         ? 0 : backedHeat(id, fuels, fuelPort, station, couriers, tick);
                 currentHeat = Math.max(0, ProductionFuelPolicy.requiredBurnTicks(rules.workCatalog(), recipe, station.machine(), batches, speed, tick, 0) - backed);
                 long floor = HouseholdFuelDemand.nextLoadBurnTicks(rules, food, stock, stations, station, stores, speed);
+                if (recipe.id().equals(BakeryRecipes.BREAD) && workplace.isPresent())
+                    floor = Math.max(floor, selectedBakeryFuelLoad(rules, food, demand, workplace.orElseThrow(), stations, recipe, speed));
                 heat = Math.max(currentHeat, Math.max(0, ProductionFuelPolicy.requiredBurnTicks(rules.workCatalog(), recipe, station.machine(), batches, speed, tick, floor) - backed));
             }
         }
@@ -433,6 +436,24 @@ public final class SettlementProductionPlanning {
         }
         return new SettlementProductionPlan.Step(id, station.owner(), recipeId, phase, input, fuelPort,
                 outstanding, preparation, fuels, preferred, heat, currentHeat, dependencies);
+    }
+
+    /** A funded bakery may stage one lead-time load of its selected future heat.
+     * This remains an optional actual fuel allocation after mandatory groups,
+     * never an ingredient grant or evidence of the next batch's availability. */
+    private static long selectedBakeryFuelLoad(FrontierRuleset rules, HouseholdFoodDemand.Demand food,
+            OwnedProductionDemand.Result demand, ProductionWorkplace selected, List<ProductionStationOwnerState> stations,
+            ProductionRecipe recipe, int speed) {
+        if (food.breadMissing() == 0 || selected.fuels().isEmpty()
+                || demand.chain().stream().anyMatch(process -> process.inputs().keySet().stream().anyMatch(selected.fuels()::containsKey))
+                || stations.stream().flatMap(station -> station.supply().stream())
+                    .anyMatch(order -> order.materials().keySet().stream().anyMatch(selected.fuels()::containsKey))) return 0;
+        long heat = selected.fuels().entrySet().stream().mapToLong(entry ->
+                Math.multiplyExact(entry.getValue(), rules.production().requireFuel(entry.getKey()).burnTicks())).reduce(0, Math::addExact);
+        long need = Math.multiplyExact(Math.ceilDiv(food.breadMissing(), recipe.product().quantity()),
+                ProductionFuelPolicy.batchBurnTicks(rules.workCatalog(), recipe, speed));
+        long lead = rules.goodsTrade().supplyPlanning().require(FoodCatalog.BREAD).leadTicks();
+        return Math.min(heat, Math.min(need, lead));
     }
     private static long backedHeat(SubjectId step, Map<String, Long> fuels, Optional<ResourceCustody.Container> port,
             ProductionStationOwnerState station, Collection<LogisticsJob> couriers, long tick) {

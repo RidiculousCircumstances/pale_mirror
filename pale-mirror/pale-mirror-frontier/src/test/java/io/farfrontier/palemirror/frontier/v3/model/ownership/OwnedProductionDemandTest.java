@@ -1819,6 +1819,58 @@ class OwnedProductionDemandTest {
         assertEquals(oakAvailable && supportsFood ? "pale_mirror:oak_planks" : "pale_mirror:birch_planks", preparation.recipe().value());
         assertTrue(plan.step(forge.owner()).isEmpty(), "one available stick cannot start the selected hoe");
     }
+
+    @ParameterizedTest @CsvSource({"true,false", "true,true", "false,false"})
+    void anAdmittedBakeryCanStageItsSelectedFuelBeforeTheNextGrainLoad(boolean fuelPresent, boolean competingIngredient) {
+        var people = BOOTSTRAP.settlements().getFirst().residents().stream().limit(15)
+                .map(resident -> HumanPopulation.initialProfile(BOOTSTRAP, resident, 0)).toList();
+        var household = SettlementActivityState.fresh(HOUSE, people.stream().map(ResidentProfile::id).toList(), RULES.residentLife());
+        var oven = station("future_grain_oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var mill = station("future_grain_mill", ProductionEquipment.WOODWORKING, ProductionStationSpec.Capability.WOODWORKING);
+        String wheat = "minecraft:wheat", planks = "minecraft:oak_planks";
+        var held = batchStock(fuelPresent ? Map.of(wheat, 3, planks, 20) : Map.of(wheat, 3));
+        var bread = RULES.production().require(BakeryRecipes.BREAD);
+        var programmes = new ArrayList<>(List.of(new ProductionChainAllocation.PlannedProcess("field:selected-future-grain", wheat, 57, Map.of(), Map.of()),
+                new ProductionChainAllocation.PlannedProcess(bread.id().value(), FoodCatalog.BREAD, 20, Map.of(wheat, 60L), Map.of(planks, 20L))));
+        var workplaces = new ArrayList<>(List.of(new ProductionWorkplace(oven.station().id(), bread.id().value(), 20,
+                Map.of(wheat, 60L), Map.of(planks, 20L), List.of(), 1, Optional.empty())));
+        var requests = new ArrayList<>(List.of(new OwnedProductionDemand.Request(bread, 20, true)));
+        if (competingIngredient) {
+            var sticks = RULES.production().require(new ProductionRecipe.Id("pale_mirror:sticks"));
+            programmes.add(new ProductionChainAllocation.PlannedProcess(sticks.id().value(), "minecraft:stick", 1, Map.of(planks, 2L), Map.of()));
+            workplaces.add(new ProductionWorkplace(mill.station().id(), sticks.id().value(), 1, Map.of(planks, 2L), Map.of()));
+            requests.add(new OwnedProductionDemand.Request(sticks, 1, true));
+        }
+        var demand = new OwnedProductionDemand.Result(requests, Map.of(), Map.of(), List.of(), new SupplyPlanner.Plan(Map.of()),
+                new GoodsProductionPricing.Assessment(Map.of(), Map.of(), List.of()), programmes, Map.of(FoodCatalog.BREAD, 20L),
+                Map.of(), List.of(), List.of(), IndependentFoodSupply.EMPTY, Map.of(), List.of(), Optional.empty(), workplaces, Set.of());
+        var economy = guardEconomy(0);
+        var plan = SettlementProductionPlanning.choose(RULES, economy, held.stock(), held.stores(), List.of(), people, household,
+                List.of(oven, mill), List.of(), demand, 0);
+        if (!fuelPresent) {
+            assertTrue(plan.step(oven.owner()).isEmpty(), "forecast fuel alone cannot fund the first operation");
+            return;
+        }
+        var order = plan.step(oven.owner()).flatMap(SettlementProductionPlan.Step::preparation).orElseThrow();
+        assertEquals(1, order.batches(), "the future grain must not fund another admitted batch");
+        var admitted = held.stock().apply(new ResourceAllocationChanged(STOCK,
+                new OwnerOperationId(economy.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, plan.sequence()), plan));
+        assertTrue(admitted.allocations().acceptsPreparation(order));
+        var fuel = admitted.allocations().remaining().entrySet().stream().filter(entry -> entry.getKey().producer().equals(oven.owner())
+                && entry.getKey().destination().section().equals(ContainerSectionId.FUEL)).mapToLong(Map.Entry::getValue).sum();
+        if (competingIngredient) {
+            assertTrue(fuel <= 2, "an enlarged fuel trip cannot consume a selected competing ingredient");
+            assertTrue(plan.step(mill.owner()).flatMap(SettlementProductionPlan.Step::preparation).isPresent());
+        } else {
+            assertEquals(20, fuel, "one bounded delivery can stage the actual fuel of the dated programme");
+            var deliveries = StationDeliveryNeeds.read(RULES, oven.prepared(order).apply(oven), admitted, held.stores(), List.of(),
+                    FLOOR, 1000, 0, 0, Map.of(), List.of(), List.of());
+            assertTrue(deliveries.stream().anyMatch(need -> need.payload() instanceof CargoDeliveryNeed.Material material
+                    && material.kind().equals(planks) && material.quantity() == 20), () -> deliveries.toString());
+        }
+        assertEquals(3, admitted.resources().totalQuantity(HOME, wheat));
+        assertEquals(0, admitted.resources().totalQuantity(HOME, FoodCatalog.BREAD));
+    }
     @Test void fieldReplenishmentValuesTheTimeUsingTheToolAsWellAsMakingIt() {
         var stores = new ResourceCustody.Container(STORE);
         var till = List.of(new ToolRequirement(ToolAbilities.TILL, 0, 1));
