@@ -252,6 +252,15 @@ joint prefixes where two service groups compete for the
 same station, retaining the original material and labour accounting and
 the fixed comparison budget. Preserve all required obligations and compare
 the same timely food, capacity, continuity and economic results.
+A bounded repair-prefix trial may require two different exact restoration
+options after its early food witness, when the availability deficit
+requires at least two positions and the family is directly provisionable.
+At most two material paths replace marginal comparisons in the existing
+shortlist. These temporary goals are confined to the hypothetical late
+schedule. Credit each service once only in its fully checked witness,
+subtracting its quantity from ordinary late requests. An infeasible pair
+grants no service, and the early witness and other ordinary trials
+remain available for comparison.
 
 ## Conditional crew expansion
 
