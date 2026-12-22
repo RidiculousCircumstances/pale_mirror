@@ -1,0 +1,49 @@
+# Матрица текущей проверки
+
+| ID | Уровень | Результат и остаток |
+|---|---|---|
+| D01 | А, М | А: повтор исторических B/D и полный контрольный короткий capture, 167 структурированных записей. Новые случаи candidate pending. |
+| D02 | М, И | М: типизированная регистрация/публикация/разрешение owner waits; предыдущий trace 33 WAIT_RESOLVED. Полевой набор нового кода впереди. |
+| D03 | М | М/Python тесты; стоимость сравнительного JFR/CPU pending. |
+| D04 | М, И | М: различены released authority и точно удерживаемый инструмент; интеграционная сверка candidate pending. |
+| D05 | М, А | М/А: 83 exclusion в контрольном capture; точная связка спроса и невыпуска требует полевых данных. |
+| D06 | М, И | М: возраст и физический прогресс отдельно, наблюдение 51 obligations; native candidate pending. |
+| D07 | А, С | А: контрольный [435563,436876] complete, 0 issues; ранее event-limited captures признаны неполными. Нужен candidate. |
+| D08 | А, С | А: 7200 synthetic; живой A >4599 срезов без gaps, 30 суток ещё в процессе. |
+| P01 | М, И | М: отсутствие груза допускает release; полевая проверка pending. |
+| P02 | М, И | М: accepted cold/native receipt before reconsideration, scoped suites; полевой replay pending. |
+| P03 | М, И, С | М: альтернативная разрешённая точка порта сохраняет исходную portion, grant, trip; native pending. |
+| P04 | М, И | М: точный возврат 3 пшеницы, 6 суммарно, no second take, release after stock receipt, snapshot+event roundtrip PASS. |
+| P05 | М, И | М: durable WAITING_RETURN без receiver; склад принят и единственная сдача; отдельно native closure/reopening pending. |
+| P06 | М, И | М: пересмотр остатка от фактического account, существующие LogisticsOwnerWorkTest PASS. Нужен native. |
+| P07 | М, И, С | М: PARKING, exact progress/fuel, release, другой worker и один выход PASS; native+restart pending. |
+| P08 | М, И | М: активный recipe не отдаёт worker до Park; точный maintenance отдельные регрессии, native pending. |
+| P09 | М, И | М: station recipe receipt и output separate; прогоны existing ProductionStationOwnerTest PASS, native pending. |
+| P10 | М, И | М: event/snapshot format14 read13, roundtrip return/parking; replay across restart pending. |
+| P11 | И, С | М: production/logistics/trace suites PASS; реальные отмены между выдачей и эффектом pending. |
+| P12 | И, С | Исторические B/D 10+2; модельные regression PASS, полевая проверка второго этапа pending. |
+| H01 | И, К | М: body travel/stock custody suites PASS; требуется контролируемый игрок. |
+| H02 | И, К | М: ActorItemColdStorage/ColdEquipmentUse/ResourceStockColdRecovery PASS; native pending. |
+| H03 | И, К | М: native effect closure and resource recovery fixtures PASS; native pending. |
+| H04 | И, К | М: production owner and equipment recovery tests PASS; native pending. |
+| H05 | И, К | М: ResourceStockColdRecovery tests delayed exposure and cancellation PASS; native pending. |
+| H06 | И, С | М: codecs/stock recovery PASS; paired restart pending. |
+| F01 | М, А | М/А: test_forecast_accuracy 12−8=4, revision 9 separately, duplicate event ignored. |
+| F02 | М, А | М/А: zero actual/null WAPE, missing window, capacity/upper-bound distinct. |
+| F03 | М, И | М/И: FrontierV3OwnedCropDemandTest.currentMealGrantsExcludeTwoRetainedWorkersFromSourceCapacityUntilRelease PASS; live condition pending. |
+| F04 | М, И | М/И: owned crop demand/production chain/economic assessments scoped PASS; реальные общие ресурсы сверить B. |
+| F05 | А, С | А: new immutable forecast event implemented; A foodOutlook absent, ждём candidate publication and full horizons. |
+| F06 | М, А | М/А: no algorithm change before supported cause. Deferred input comparison pending. |
+| G01 | И, С | М/И: TransportJourney/GroupedCargoHandoff/PersistentPilotTransport PASS; actual trade group pending. |
+| G02 | М, И | М/И: TransportDispatchReservation/SavedProvision PASS; isolated scenario pending. |
+| G03 | М, И | М/И: actual cargo owner handoff/recovery tests PASS; explicit partial mission native pending. |
+| G04 | М, И | М/И: GroupedCargoHandoff and TransportRecovery PASS; persistent game restart pending. |
+| G05 | М, И, С | М: 65144c22b changes rejected loaded segment to group PAUSED and preserves admissions/cargo, starts alternate once; native pending. |
+| G06 | М, И | М: rejected receiver replacement test PASS; partial acceptance plus return remainder not yet evidenced. |
+| G07 | М, И | М: AttachedCargoFatality and TransportGroupResponsibility PASS; actual group scenario pending. |
+| G08 | И, К | М: body/resource recovery suites; client materialized, native group change pending. |
+| G09 | А, С | М/А: manifest projection and trace custody; long group receipts pending. |
+| L01 | Одно, 30 жителей, 30 суток | A in progress t452112, (2403,722403], 30/60 bread opening; B pending. |
+| L02 | Одно поселение с клиентом | Current client pack materialized, prepare exact candidate and 20TPS visit pending. |
+| L03 | Три поселения, 30 суток | Three-profile c13ac89b0 / control baea73f43 derived. Generation connectivity and A/B pending. |
+| L04 | Штатные 12 поселений, 30 суток | 12-town A/B pending; old archives protected. |
