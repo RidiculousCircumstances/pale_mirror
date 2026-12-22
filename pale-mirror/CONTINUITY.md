@@ -20,7 +20,7 @@ First result 09:55: [execution](docs/analysis/degradation-20261221/causes/execut
 
 ## [Hoe renewal and harvest speed](docs/analysis/degradation-20261221/harvest-20261222/README.md) · 22 Dec 13:14 Almaty
 
-Research report. Z after shift 31/826 serviceable, local wear covers 1460/5722 ripe cells. B five days 33 made, usable 37→41. In 260 observed intervals median 263 ticks without store vs 460 with store, different distances. Paired repair choice improved concurrency in fixture only. Live impact belongs to ongoing 1–4 work.
+Research report. Z after shift 31/826 serviceable, local wear covers 1460/5722 ripe cells. B five days 33 made, usable 37→41. In 260 observed intervals median 263 ticks without store vs 460 with store, different distances. Paired repair choice improved concurrency in fixture only. 13:19 [P0–P2 implementation](docs/analysis/degradation-20261221/harvest-20261222/implementation-p0-p2.md) accepted by economy_recovery_1_4, continuing from Z. First gate protects ordinary recipes while pairing distinct repairs.
 
 ## [Harvest and hunger causes](docs/analysis/degradation-20261221/causes/README.md) · 22 Dec 09:43 Almaty
 
