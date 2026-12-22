@@ -98,7 +98,7 @@ final class OwnerJournalReplay {
             }
             holdings("opening");
             long openingTime = ticks.entrySet().stream().filter(entry -> entry.getValue() >= openingTick).findFirst().orElseThrow().getKey();
-            stationFacts(null, openingTime);
+            stationFacts(null, openingTime, null, -1, null);
             // The database clock establishes only an observation order across owners.
             // A single owner is always replayed in its persisted sequence order.
             var queues = new TreeMap<String, ArrayDeque<Row>>();
@@ -200,10 +200,11 @@ final class OwnerJournalReplay {
         }
         Object previous = states.get(pid); byte[] data = bytes(fields);
         SubjectId town;
-        Object next;
+        Object next; String stockOperation = null;
         switch (previous) {
             case ResourceStockState stock -> {
                 var event = ResourceStockCodec.event(data); var updated = stock.apply(event);
+                stockOperation = event.operation().toString();
                 if (observe && !stock.resources().equals(updated.resources())) effects(pid, sequence, time, stock, updated, event);
                 town = stock.owner().subject(); next = updated;
             }
@@ -219,7 +220,7 @@ final class OwnerJournalReplay {
             default -> throw new IllegalArgumentException("unsupported owner event");
         }
         update(pid, sequence, next);
-        if (observe) stationFacts(town, time);
+        if (observe) stationFacts(town, time, pid, sequence, stockOperation);
     }
 
     private static Map<Holding, Integer> holdings(ResourceStockState state) {
@@ -269,7 +270,7 @@ final class OwnerJournalReplay {
         if (free) quantities.replaceAll((kind, amount) -> (long) stock.resources().unclaimedQuantity(account.id(), station.home(), kind));
         return quantities;
     }
-    private void stationFacts(SubjectId town, long time) throws IOException {
+    private void stationFacts(SubjectId town, long time, String eventOwner, long eventSequence, String stockOperation) throws IOException {
         for (var station : stations.values()) {
             if (town != null && !station.home().equals(town)) continue;
             var stock = stocks.get(station.home()); if (stock == null || unavailable.contains(ownerIds.get(stock.owner())) || unavailable.contains(ownerIds.get(station.owner()))) continue;
@@ -340,10 +341,31 @@ final class OwnerJournalReplay {
                 boolean upper = StationSupplyPlanning.ready(rules, station, stock, List.of(), 1000, bound.upper());
                 facts.put("ready1000", lower == upper ? lower : null);
             } else facts.put("ready1000", null);
+            if (order.isPresent() && order.orElseThrow().maintenance().isEmpty()) {
+                var supply = order.orElseThrow(); var recipe = rules.production().require(supply.recipe());
+                facts.put("firstBatchInputsReady", supply.readyBatch(recipe, stock, station.station(), station.home()).isPresent());
+                boolean space = recipe.outcome() instanceof ProductionRecipeOutcome.Fungible
+                        ? StationOutputCapacity.remaining(stock.resources(), station.station(), station.home(), recipe.product().itemKind()) >= recipe.product().quantity()
+                        : !stock.resources().accounts().containsKey(ContainerResourceAccounts.id(station.station().custody(ActorContainerItemOrder.StationPort.OUTPUT)));
+                facts.put("outputSpaceReady", space);
+                if (!recipe.requiresCombustion()) facts.put("firstBatchHeatReady", true);
+                else if (bound.lower() >= ignition && bound.upper() >= bound.lower()) {
+                    long required = ProductionFuelPolicy.batchBurnTicks(rules.workCatalog(), recipe, 1000);
+                    long earlyHeat = StationSupplyPlanning.heatAtPort(rules.production(), station, stock, bound.lower());
+                    long lateHeat = StationSupplyPlanning.heatAtPort(rules.production(), station, stock, bound.upper());
+                    facts.put("firstBatchHeatReady", (earlyHeat >= required) == (lateHeat >= required) ? earlyHeat >= required : null);
+                    long unlit = earlyHeat - station.machine().burnRemaining(bound.lower());
+                    if (unlit < required && station.machine().combustion().isPresent())
+                        facts.put("readyUntilTick", station.machine().combustion().orElseThrow().endsAtTick() - (required - unlit));
+                }
+            }
+            facts.put("rawShortfalls", stock.allocations().rawRequirements());
+            facts.put("requiredAllocationBlocked", step.filter(value -> stock.allocations().shortfalls().contains(value.id())).isPresent());
             if (facts.equals(lastStation.get(station.station().id()))) continue;
             lastStation.put(station.station().id(), new LinkedHashMap<>(facts));
             facts.put("observedMillis", time); facts.put("ticks", bound);
             facts.put("stockRevision", stock.revision()); facts.put("stationRevision", station.revision());
+            facts.put("eventOwner", eventOwner); facts.put("eventSequence", eventSequence); facts.put("stockOperation", stockOperation);
             write(timeline, facts);
         }
     }

@@ -182,3 +182,12 @@ already validated material witness, not a new schedule. Use
 `python3 chain_view.py PROGRAMMES.jsonl --item minecraft:bread --budget 32768 --out CHAINS.jsonl`
 for a bounded backwards traversal. Producer/arrival bindings that are missing
 stay uncertain, and a budget-limited traversal supplies a resumable cursor.
+
+`python3 depletion_timeline.py PROGRAMMES.jsonl --out GAPS.jsonl` evaluates the
+first unsupported material use under current facts and a distinct speculative
+arrival scenario. A failed selected programme does not exclude alternatives.
+`python3 constraint_report.py STATIONS.jsonl START END --native EVENTS.jsonl --out REPORT.json`
+reports non-overlapping known intervals of simultaneous station restrictions.
+Exact confirmed stock-operation identities may refine timestamp brackets;
+unsupported time remains unknown. Readiness is sampled at the documented
+assumed worker speed and is not a receipt of Start.
