@@ -147,4 +147,17 @@ class BatchProductionPlanningTest {
         assertEquals(normal.outcome().workUnits(), sliced.result().outcome().workUnits());
         assertEquals(46, normal.outcome().footprint().orElseThrow().workerTicks().get("worker"));
     }
+    @Test void oneProductionReleaseCannotBeCapturedAsTwoFullSupplies() {
+        var event = new ProductionMaterialWitness.Event("make", "recipe", Optional.empty(), Optional.empty(), "ore", 1, 2, 0, 1, 2);
+        var output = new ProductionMaterialWitness.Supply(ProductionMaterialWitness.Origin.PRODUCTION, "ore", 2, 2, Optional.of(event.id()), Optional.empty());
+        var need = new ProductionMaterialWitness.Requirement(ProductionMaterialWitness.Use.CONSUMER, "ore", 2, 2, Optional.empty(), Optional.empty());
+        var uses = List.of(new ProductionMaterialWitness.Transfer(0, 0, 2), new ProductionMaterialWitness.Transfer(1, 1, 2));
+        assertThrows(IllegalArgumentException.class, () -> new ProductionMaterialWitness("duplicate-release", List.of(event),
+                List.of(output, output), List.of(need, need), uses, List.of()));
+        var half = new ProductionMaterialWitness.Supply(ProductionMaterialWitness.Origin.PRODUCTION, "ore", 1, 2, Optional.of(event.id()), Optional.empty());
+        var one = new ProductionMaterialWitness.Requirement(ProductionMaterialWitness.Use.CONSUMER, "ore", 1, 2, Optional.empty(), Optional.empty());
+        assertDoesNotThrow(() -> new ProductionMaterialWitness("split-release", List.of(event), List.of(half, half), List.of(one, one),
+                List.of(new ProductionMaterialWitness.Transfer(0, 0, 1), new ProductionMaterialWitness.Transfer(1, 1, 1)), List.of()));
+    }
+
 }

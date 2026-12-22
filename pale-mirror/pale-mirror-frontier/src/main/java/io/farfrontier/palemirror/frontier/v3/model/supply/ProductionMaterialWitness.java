@@ -68,12 +68,14 @@ public record ProductionMaterialWitness(String invocation, List<Event> events, L
                     && require(byId, source.event().orElseThrow()).rank() >= require(byId, need.event().orElseThrow()).rank())
                 throw new IllegalArgumentException("material flow cannot seed its own production cycle");
         }
+        var capturedOutput = new HashMap<String, Long>();
         for (int i = 0; i < supplies.size(); i++) {
             var source = supplies.get(i);
             source.event().ifPresent(id -> {
                 var event = require(byId, id);
-                if (!source.item().equals(event.product()) || source.availableAt() != event.releasedAt() || source.capturedQuantity() > event.output())
-                    throw new IllegalArgumentException("material source lost its production result");
+                if (!source.item().equals(event.product()) || source.availableAt() != event.releasedAt()
+                        || capturedOutput.merge(id, source.capturedQuantity(), Math::addExact) > event.output())
+                    throw new IllegalArgumentException("material source lost its unique production result");
             });
             if (used[i] > source.capturedQuantity()) throw new IllegalArgumentException("material source was assigned twice");
         }
