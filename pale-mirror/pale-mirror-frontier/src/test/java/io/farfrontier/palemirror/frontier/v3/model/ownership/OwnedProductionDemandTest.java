@@ -10,6 +10,7 @@ import io.farfrontier.palemirror.frontier.v3.model.supply.FiniteProductionCapaci
 import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
+import io.farfrontier.palemirror.frontier.v3.model.supply.LocalHaul;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner;
 import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicExchangePlanning;
 import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicExportPlanning;
@@ -2304,6 +2305,70 @@ class OwnedProductionDemandTest {
             assertTrue(projected.chain().stream().noneMatch(value -> value.process().equals(coal.id())),
                     "using held coal must not admit the unselected coal producer");
         }
+    }
+
+
+    @Test void aRetainedBakingOrderKeepsTheCurrentStockInputOfItsSelectedFuelProducer() {
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var oven = station("retained_fuel_oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var mill = station("retained_fuel_mill", ProductionEquipment.WOODWORKING, ProductionStationSpec.Capability.WOODWORKING);
+        var prior = batchStock(Map.of("minecraft:wheat", 6, "minecraft:oak_planks", 2));
+        var targets = Map.of(FoodCatalog.BREAD, 2L);
+        var economy = guardEconomy(0);
+        var before = new OwnedProductionDemand.Input(RULES, HOME, prior.stock(), prior.stores(), List.of(), List.of(), household,
+                List.of(oven, mill), List.of(worker), targets, List.of(), 0, new SupplyPlanningWindow(24000));
+        var priorDemand = OwnedProductionDemand.calculateDomestic(before, SourcingMarket.none(), Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+        var plan = SettlementProductionPlanning.choose(RULES, economy, prior.stock(), prior.stores(), List.of(), List.of(worker), household,
+                List.of(oven, mill), List.of(), priorDemand, 0);
+        var order = plan.step(oven.owner()).flatMap(SettlementProductionPlan.Step::preparation).orElseThrow();
+        var retained = oven.prepared(order).apply(oven);
+        var after = batchStock(Map.of("minecraft:wheat", 30, "minecraft:oak_log", 1));
+        var ledger = after.stock().resources();
+        var wheat = ledger.lots().values().stream().filter(lot -> lot.itemKind().equals("minecraft:wheat")).findFirst().orElseThrow();
+        var source = ledger.accounts().values().stream().filter(account -> account.lotQuantities().containsKey(wheat.id())).findFirst().orElseThrow();
+        var port = oven.station().custody(ActorContainerItemOrder.StationPort.INPUT);
+        ledger = ledger.transferToNewAccount(source.id(), new CustodyAccount(ContainerResourceAccounts.id(port), port,
+                Map.of(wheat.id(), order.materials().get("minecraft:wheat").intValue()), Map.of()));
+        var current = OwnedStockFixtures.fresh(STOCK, ledger, after.stock().controllers()).apply(new ResourceAllocationChanged(STOCK,
+                new OwnerOperationId(economy.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, plan.sequence()), plan));
+        var point = new LocalHaul.Point(0, 0, 0);
+        var lots = new HashMap<String, List<LocalHaul.Lot>>();
+        for (var account : current.resources().accounts().values()) for (var entry : account.lotQuantities().entrySet()) {
+            String item = current.resources().lots().get(entry.getKey()).itemKind();
+            if (!account.id().equals(ContainerResourceAccounts.id(port))) lots.computeIfAbsent(item, ignored -> new ArrayList<>()).add(new LocalHaul.Lot(account.id().value(), point, entry.getValue()));
+        }
+        var haul = new LocalHaul(point, Map.of(oven.owner().subject().value(), point, mill.owner().subject().value(), point), lots,
+                Map.of(worker.id().value(), new LocalHaul.Courier(point, 0, 1.0, 12000)), Map.of("minecraft:wheat", 64, "minecraft:oak_log", 64, "minecraft:oak_planks", 64, FoodCatalog.BREAD, 64));
+        var timed = new OwnedProductionDemand.TimedSupply(Set.of(), Map.of(), Map.of(), Optional.of(haul));
+        var input = new OwnedProductionDemand.Input(RULES, HOME, current, after.stores(), List.of(), List.of(), household,
+                List.of(retained, mill), List.of(worker), Map.of(FoodCatalog.BREAD, 20L), List.of(), 1, new SupplyPlanningWindow(24000));
+        var selected = OwnedProductionDemand.calculateDomestic(input, SourcingMarket.none(), Map.of(), timed);
+        var programme = selected.definition().orElseThrow().materialProgramme().orElseThrow(() -> new AssertionError(diagnostic(selected)));
+        assertTrue(programme.producers().values().stream().anyMatch(producer -> producer instanceof ProductionMaterialProgramme.Station binding
+                && binding.continuing().filter(value -> value.output().equals(order.output())).isPresent()), () -> diagnostic(selected));
+        assertTrue(selected.chain().stream().anyMatch(process -> process.product().equals("minecraft:oak_planks")
+                && process.inputs().containsKey("minecraft:oak_log")), () -> diagnostic(selected));
+        var execution = OwnedProductionDemand.projectExecution(input, selected, Map.of(), timed);
+        var completionFuel = execution.completionFuels().get(order.output());
+        assertNotNull(completionFuel);
+        assertFalse(completionFuel.containsKey("minecraft:oak_log"), "the selected plank producer must retain the single log");
+        assertTrue(completionFuel.containsKey("minecraft:oak_planks"));
+        var resumed = SettlementProductionPlanning.choose(RULES, economy, current, after.stores(), List.of(), List.of(worker), household,
+                List.of(retained, mill), List.of(), execution, 1);
+        assertTrue(resumed.steps().stream().anyMatch(step -> step.producer().equals(mill.owner()) && step.preparation().isPresent()), () -> diagnostic(execution.demand()));
+
+        var unavailableMill = new OwnedProductionDemand.Input(RULES, HOME, current, after.stores(), List.of(), List.of(), household,
+                List.of(retained), List.of(worker), input.consumableTargets(), List.of(), input.tick(), input.window());
+        var fallback = OwnedProductionDemand.projectExecution(unavailableMill, selected, Map.of(), timed);
+        assertEquals(1L, fallback.completionFuels().get(order.output()).getOrDefault("minecraft:oak_log", 0L),
+                "a vanished fuel producer cannot reserve the alternative");
+        long expiredAt = input.tick() + RULES.goodsTrade().supplyPlanning().require(FoodCatalog.BREAD).leadTicks() + 1;
+        var expired = new OwnedProductionDemand.Input(RULES, HOME, current, after.stores(), List.of(), List.of(), household,
+                List.of(retained, mill), List.of(worker), input.consumableTargets(), List.of(), expiredAt, input.window());
+        var later = OwnedProductionDemand.projectExecution(expired, selected, Map.of(), timed);
+        assertEquals(1L, later.completionFuels().get(order.output()).getOrDefault("minecraft:oak_log", 0L),
+                "an expired selected service deadline does not prevent a current fuel substitution");
     }
 
     @Test void aTemporaryFuelSubstitutionLeavesTheOtherSelectedRecipeItsFeedstock() {

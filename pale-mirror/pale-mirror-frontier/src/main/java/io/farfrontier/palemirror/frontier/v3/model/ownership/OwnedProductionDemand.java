@@ -1411,6 +1411,7 @@ public final class OwnedProductionDemand {
                             heldFuel.computeIfPresent(item, (ignored, held) -> Math.max(0,
                                     held - Math.max(0, count - materials.getOrDefault(item, 0L))))));
         }
+        var feedstock = selectedFuelFeedstock(proposal, heldFuel);
         for (var station : input.stations().stream().sorted(Comparator.comparing(value -> value.station().id())).toList()) {
             var heating = new ArrayList<Heating>();
             var operation = station.machine().operation().filter(value -> !value.transformed())
@@ -1459,7 +1460,8 @@ public final class OwnedProductionDemand {
                         .forEach(item -> selectedFuels.put(item, fuels.get(item)));
                 var selected = FuelRequirement.select(heat, selectedFuels.isEmpty() ? fuels : selectedFuels,
                         item -> Math.addExact(heldFuel.getOrDefault(item, 0L), incoming.getOrDefault(item, 0L)));
-                var provision = FuelRequirement.provision(heat, fuels, selected.item(), item -> heldFuel.getOrDefault(item, 0L));
+                var provision = FuelRequirement.provision(heat, fuels, selected.item(), item ->
+                        Math.max(0, heldFuel.getOrDefault(item, 0L) - (item.equals(selected.item()) ? 0 : feedstock.getOrDefault(item, 0L))));
                 var quantities = new TreeMap<>(provision.quantities());
                 quantities.forEach((item, count) -> {
                     result.add(new SupplyPlanner.Dependency(need.product(), item, count, SupplyPlanner.Reason.PRODUCTION_FUEL));
@@ -1472,6 +1474,90 @@ public final class OwnedProductionDemand {
             }
         }
         return List.copyOf(result);
+    }
+
+    /** Temporary substitution may spend held fuel, but must not destroy the
+     * available input of the selected, still timely fuel producer for this
+     * very completion. No protection is inferred for an unknown producer,
+     * an unbacked future input, or an already admitted ingredient. */
+    private Map<String, Long> selectedFuelFeedstock(Result proposal, Map<String, Long> held) {
+        var programme = proposal.definition().flatMap(Definition::materialProgramme).orElse(null);
+        if (programme == null || timed.haul().isEmpty() || programme.capturedAtTick() > input.tick()) return Map.of();
+        var witness = programme.witness();
+        var progress = input.stock().allocations().materialProgress();
+        if (progress.programme().filter(programme::equals).isPresent() && !progress.complete()) return Map.of();
+        var fulfilled = progress.programme().filter(programme::equals).isPresent() ? progress.fulfilled() : Map.<String, Long>of();
+        var completionFuels = new HashMap<String, String>();
+        for (var station : input.stations()) {
+            var completion = physicalCompletions.get(station.owner());
+            if (completion == null || completion.fuels().isEmpty()) continue;
+            var recipe = input.rules().production().require(completion.recipe());
+            var policy = input.rules().goodsTrade().supplyPlanning().commodities().get(recipe.product().itemKind());
+            int speed = StationSupplyPlanning.provisioningSpeed(input.rules(), recipe, input.workers());
+            if (!recipe.requiresCombustion() || policy == null || speed == 0) continue;
+            long required = completion.operation().isPresent()
+                    ? ProductionFuelPolicy.remainingBurnTicks(input.rules().workCatalog(), recipe, station.machine(), speed, input.tick())
+                    : Math.multiplyExact(completion.nextBatches(), ProductionFuelPolicy.batchBurnTicks(input.rules().workCatalog(), recipe, speed));
+            long missing = Math.max(0, required - StationSupplyPlanning.heatAtPort(input.rules().production(), station, input.stock(), input.tick()));
+            if (missing == 0) continue;
+            var fuels = new TreeMap<String, Long>();
+            var selectedFuels = new TreeMap<String, Long>();
+            for (var fuel : input.rules().production().fuels()) if (!fuel.itemKind().equals(recipe.product().itemKind())) {
+                fuels.put(fuel.itemKind(), fuel.burnTicks());
+                if (completion.fuels().containsKey(fuel.itemKind())) selectedFuels.put(fuel.itemKind(), fuel.burnTicks());
+            }
+            if (selectedFuels.isEmpty()) continue;
+            var selected = FuelRequirement.select(missing, selectedFuels,
+                    item -> Math.addExact(held.getOrDefault(item, 0L), incoming.getOrDefault(item, 0L)));
+            if (Math.multiplyExact(held.getOrDefault(selected.item(), 0L), fuels.get(selected.item())) >= missing
+                    || fuels.keySet().stream().noneMatch(item -> !item.equals(selected.item()) && held.getOrDefault(item, 0L) > 0)) continue;
+            long remainingTime = Math.min(input.window().ticks(), policy.leadTicks() - (input.tick() - programme.capturedAtTick()));
+            for (var event : witness.events()) {
+                if (event.releasedAt() <= remainingTime && fulfilled.getOrDefault(event.id(), 0L) < event.output()
+                        && programme.producers().get(event.id()) instanceof ProductionMaterialProgramme.Station binding
+                        && binding.continuing().filter(value -> value.output().equals(completion.output())).isPresent())
+                    completionFuels.put(event.id(), selected.item());
+            }
+        }
+        if (completionFuels.isEmpty()) return Map.of();
+        var upstream = new HashSet<String>();
+        for (var flow : witness.transfers()) {
+            var need = witness.requirements().get(flow.consumer());
+            var supply = witness.supplies().get(flow.source());
+            if (need.use() == ProductionMaterialWitness.Use.FUEL
+                    && need.event().map(completionFuels::get).filter(need.item()::equals).isPresent())
+                supply.event().ifPresent(upstream::add);
+        }
+        if (upstream.isEmpty()) return Map.of();
+        var notBacked = new HashSet<String>();
+        for (var flow : witness.transfers()) {
+            if (witness.supplies().get(flow.source()).origin() != ProductionMaterialWitness.Origin.STOCK)
+                witness.requirements().get(flow.consumer()).event().filter(upstream::contains).ifPresent(notBacked::add);
+        }
+        // Only a directly stock-backed producer is projected here. A further
+        // speculative predecessor needs the full joint replan.
+        upstream.removeAll(notBacked);
+        var requirements = new HashMap<String, List<ProductionMaterialWitness.Requirement>>();
+        for (var need : witness.requirements()) need.event().filter(upstream::contains)
+                .ifPresent(event -> requirements.computeIfAbsent(event, ignored -> new ArrayList<>()).add(need));
+        var reserved = new TreeMap<String, Long>();
+        for (var event : witness.events()) {
+            if (!upstream.contains(event.id()) || fulfilled.getOrDefault(event.id(), 0L) >= event.output()
+                    || !(programme.producers().get(event.id()) instanceof ProductionMaterialProgramme.Station binding)) continue;
+            var station = input.stations().stream().filter(value -> value.owner().subject().equals(binding.station())).findFirst().orElse(null);
+            if (station == null || !station.canPrepare() || effectiveOrder(station).isPresent()) continue;
+            var recipe = input.rules().production().require(new ProductionRecipe.Id(binding.recipe()));
+            if (StationSupplyPlanning.provisioningSpeed(input.rules(), recipe, input.workers()) == 0
+                    && recipe.processingMode() != ProductionRecipe.ProcessingMode.AUTOMATIC) continue;
+            long batches = event.batches() - fulfilled.getOrDefault(event.id(), 0L) / (event.output() / event.batches());
+            var stock = new TreeMap<String, Long>();
+            for (var need : requirements.getOrDefault(event.id(), List.of()))
+                stock.merge(need.item(), Math.ceilDiv(Math.multiplyExact(need.quantity(), batches), event.batches()), Math::addExact);
+            if (stock.entrySet().stream().allMatch(entry -> entry.getValue()
+                    <= held.getOrDefault(entry.getKey(), 0L) - reserved.getOrDefault(entry.getKey(), 0L)))
+                stock.forEach((item, quantity) -> reserved.merge(item, quantity, Math::addExact));
+        }
+        return Map.copyOf(reserved);
     }
     private Result calculate() {
         return calculate(false);
