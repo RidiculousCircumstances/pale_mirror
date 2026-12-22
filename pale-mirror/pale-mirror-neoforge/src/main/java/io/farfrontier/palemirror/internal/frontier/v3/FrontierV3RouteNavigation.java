@@ -50,7 +50,8 @@ final class FrontierV3RouteNavigation {
     record Leg(FrontierV3GoalNavigation.Goal goal, List<SurfaceAnchor> route,
                int startIndex, List<SurfaceAnchor> stations) { }
     private record Retry(FrontierV3GoalNavigation.Goal goal, long at,
-                         FrontierV3MinecraftGoalNavigation.Result result, FrontierV3GoalNavigation.ProviderPermission permission) { }
+                         FrontierV3MinecraftGoalNavigation.Result result, FrontierV3GoalNavigation.ProviderPermission permission,
+                         SurfaceAnchor origin, Object version) { }
     private FrontierV3RouteNavigation() { }
 
     static FrontierV3MinecraftGoalNavigation.Result pursue(ServerLevel level, Mob actor,
@@ -147,7 +148,9 @@ final class FrontierV3RouteNavigation {
                     goal.scope(), goal.order(), permission, true);
         }
         var retry = RETRIES.get(actor);
-        if (retry != null && continuedGoal(goal, retry.goal()) == retry.goal() && level.getGameTime() < retry.at())
+        if (retry != null && continuedGoal(goal, retry.goal()) == retry.goal() && level.getGameTime() < retry.at()
+                && FrontierV3SupportedBodyCapture.observe(level, actor).filter(body -> body.supportingSurface().equals(retry.origin())).isPresent()
+                && permission.routeKnowledge(goal).filter(knowledge -> knowledge.geometry().version().equals(retry.version())).isPresent())
             return retry.result();
         RETRIES.remove(actor);
         if (leg == null) {
@@ -344,7 +347,8 @@ final class FrontierV3RouteNavigation {
                         "known-route-unavailable:" + unavailable.getMessage(), Optional.of(
                             unavailable.status() == io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.SAFETY_LIMIT
                                 ? FrontierV3GoalNavigation.BlockReason.SEARCH_BUDGET_EXHAUSTED : FrontierV3GoalNavigation.BlockReason.KNOWN_NO_PATH));
-                RETRIES.put(actor, new Retry(goal, level.getGameTime() + FrontierV3MinecraftGoalNavigation.retryIntervalTicks(), blocked, permission));
+                RETRIES.put(actor, new Retry(goal, level.getGameTime() + FrontierV3MinecraftGoalNavigation.retryIntervalTicks(), blocked, permission,
+                        body.orElseThrow().supportingSurface(), knowledge.orElseThrow().geometry().version()));
                 return new Planned(List.of(), Optional.of(blocked));
             }
             return new Planned(List.of(), Optional.of(waiting("route-" + unavailable.status() + ":" + unavailable.getMessage())));

@@ -11,6 +11,59 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Quantity closure, nutrition and interruption meet at this changed ownership boundary. */
 class SettlementMealConsequenceTest {
+    @Test void rejectedPickupRetainsOnePromiseAcrossAnotherContactAndReleasesItWhenExhausted() {
+        var f = fixture(ResidentMeal.Phase.TAKE);
+        var actor = f.authority().owner().subject();
+        var original = f.home().people().get(actor);
+        var job = original.meal().orElseThrow();
+        var origin = f.body().body().location().supportingSurface();
+        var blocked = SurfaceAnchor.at(origin.x() + 2, origin.y(), origin.z());
+        var alternative = SurfaceAnchor.at(origin.x() + 3, origin.y(), origin.z());
+        var walking = job.active(job.activity().reapproach(), NOW).reapproachPickup(blocked, NOW);
+        var person = original.withMeal(Optional.of(walking));
+        var home = new SettlementActivityState(HOUSEHOLD, 0, Map.of(actor, person), Optional.empty());
+        var stock = ResourceStockState.fresh(STOCK, f.stock().resources(), f.stock().controllers(), f.stock().sources());
+        // The original owner had no path from a pre-take MOVE to recovery, even
+        // after repeated review, while its unissued portion remained promised.
+        assertTrue(SettlementMealReview.review(home, withoutArrival(f.input(home, stock, f.authority(), false)), LIFE, Set.of()).isEmpty());
+        var refusal = new SettlementMealReview.PickupRecovery(f.access().activity(), walking.pickupMovement(), origin,
+                io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.NO_PATH, Optional.of(alternative));
+        var recovery = pickupInput(f, home, stock, refusal);
+        var rerouted = SettlementMealReview.review(home, recovery, LIFE, Set.of()).orElseThrow().apply(home);
+        rerouted = SettlementActivityCodec.snapshot(SettlementActivityCodec.snapshot(rerouted));
+        var next = rerouted.people().get(actor).meal().orElseThrow();
+        assertEquals(alternative, next.supply().station());
+        assertEquals(walking.supply().portion(), next.supply().portion());
+        assertEquals(walking.activity().executionId(), next.activity().executionId());
+        assertEquals(walking.routeRevision() + 1, next.routeRevision());
+        assertEquals(SettlementMealReview.pendingStoragePortions(home, stock.resources()), SettlementMealReview.pendingStoragePortions(rerouted, stock.resources()));
+        assertTrue(SettlementMealReview.review(rerouted, pickupInput(f, rerouted, stock, refusal), LIFE, Set.of()).isEmpty());
+        var exhausted = new SettlementMealReview.PickupRecovery(f.access().activity(), next.pickupMovement(), origin,
+                io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.NO_PATH, Optional.empty());
+        var releasing = SettlementMealReview.review(rerouted, pickupInput(f, rerouted, stock, exhausted), LIFE, Set.of()).orElseThrow().apply(rerouted);
+        releasing = SettlementActivityCodec.snapshot(SettlementActivityCodec.snapshot(releasing));
+        assertEquals(SettlementActivityState.Stage.RELEASING, releasing.people().get(actor).meal().orElseThrow().stage());
+        assertTrue(SettlementMealReview.pendingStoragePortions(releasing, stock.resources()).isEmpty());
+        assertEquals(PORTION, stock.resources().totalQuantity(HOME.id(), FoodCatalog.BREAD));
+        assertEquals(0, releasing.people().get(actor).mealsConsumed());
+        assertTrue(SettlementMealReview.review(releasing, pickupInput(f, releasing, stock, exhausted), LIFE, Set.of()).isEmpty());
+        var release = releasing.people().get(actor).meal().orElseThrow().release().orElseThrow();
+        var released = f.authority().opened(release)
+                .checkpointed(new ResidentAuthorityChange.Checkpoint(release, ResidentAuthorityChange.Party.ACTIVITY, HOUSEHOLD))
+                .checkpointed(new ResidentAuthorityChange.Checkpoint(release, ResidentAuthorityChange.Party.PHYSICAL, f.body().body().owner())).completed();
+        var finished = SettlementMealReview.review(releasing, f.input(releasing, stock, released, false), LIFE, Set.of()).orElseThrow().apply(releasing);
+        assertTrue(finished.people().get(actor).meal().isEmpty());
+        assertTrue(released.current().isEmpty());
+    }
+
+    private static SettlementMealReview.Input pickupInput(Fixture f, SettlementActivityState home, ResourceStockState resources,
+            SettlementMealReview.PickupRecovery refusal) {
+        var input = f.input(home, resources, f.authority(), false);
+        return new SettlementMealReview.Input(input.expectedRevision(), input.expectedPerson(), input.authority(), input.body(), input.resources(),
+                input.actuation(), Optional.empty(), input.coldActor(), input.coldAction(), input.sourceAction(), input.offer(), input.transfer(),
+                input.transferUnavailable(), input.tick(), input.publicClearance(), input.dining(), input.seatProgress(), Optional.of(refusal));
+    }
+
     @Test void ordinaryNutritionThresholdClosesItsExactStarvationIntervalAcrossRecovery() {
         var f = fixture(ResidentMeal.Phase.TAKE); var actor = f.authority().owner().subject();
         var person = new SettlementActivityState.Person(new ResidentNutrition(ResidentNutritionStatus.STARVING, 0, 0, 0),

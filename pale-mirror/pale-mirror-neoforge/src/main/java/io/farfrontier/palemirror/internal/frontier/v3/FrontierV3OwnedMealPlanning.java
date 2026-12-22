@@ -143,16 +143,14 @@ final class FrontierV3OwnedMealPlanning {
     FrontierV3OwnedMealPlanning(Runnable ready) { this.ready = ready; supply = new FrontierV3OwnedSupplyPlanning(ready, true); }
     Optional<SettlementMealReview.Offer> advance(FrontierV3ResidentEnvironment environment, Input input, long tick) {
         clearDining();
-        if (sourceRejectionGeometry != null && !KnownPedestrianRouteKnowledge.sameGeometryInputs(sourceRejectionGeometry, input.geometry()))
-            rejectedSources.clear();
-        sourceRejectionGeometry = input.geometry();
+        refreshSourceRejections(input);
         var authority = input.authority(); var controller = input.controller(); var actor = authority.owner().subject();
         var life = input.geometry().bootstrap().ruleset().residentLife();
         var food = life.foods().require(FoodCatalog.BREAD);
         long sequence = authority.acceptedSequences().getOrDefault(controller, 0L) + 1;
         var claim = new SubjectId("claim:household-meal-" + actor.value().replace(':', '-') + "-" + sequence);
         var execution = new ActorExecutionId(actor, ActorActivityKind.MEAL, claim, authority.generation() + 1);
-        var found = supply.advance(environment, new FrontierV3OwnedSupplyPlanning.Input(input.geometry(), controller.subject(), execution,
+        var found = supply.advanceAssigned(environment, new FrontierV3OwnedSupplyPlanning.Input(input.geometry(), controller.subject(), execution,
                 FrontierWireTags.tag(ResidentMeal.Phase.TAKE), 1, new SubjectId("custody:household-food-" + actor.value().replace(':', '-')), FoodCatalog.BREAD,
                 input.body(), input.stock(), input.sources(), current -> PedestrianLocalDeparture.forOwnedResident(current, authority.profile().orElseThrow(),
                         input.body(), sourcePassages(input, current)), food.portionFor(input.nutrition().nutritionWanted(life), 64), 1,
@@ -183,6 +181,52 @@ final class FrontierV3OwnedMealPlanning {
             gate = "SOURCE_OFFERED";
             return new SettlementMealReview.Offer(request, meal, order, clearance, returnTo);
         });
+    }
+
+    private void refreshSourceRejections(Input input) {
+        if (sourceRejectionGeometry != null && !rejectedSources.isEmpty()) {
+            var from = input.body().location().supportingSurface();
+            rejectedSources.removeIf(point -> {
+                int minX = Math.min(point.x(), from.x()) - 4, minZ = Math.min(point.z(), from.z()) - 4;
+                int width = Math.max(point.x(), from.x()) - minX + 5, depth = Math.max(point.z(), from.z()) - minZ + 5;
+                return !KnownPedestrianRouteKnowledge.sameGeometryInputs(sourceRejectionGeometry, input.geometry(),
+                        new WorldBounds(minX, minZ, width, depth));
+            });
+        }
+        sourceRejectionGeometry = input.geometry();
+    }
+
+    /** An admitted pickup keeps its exact lot promise while another contact of
+     * that source is prepared. Other sources are considered only after the owner
+     * has retired this attempt and released its authority. */
+    Optional<SettlementMealReview.PickupRecovery> recoverPickup(FrontierV3ResidentEnvironment environment, Input input,
+            SettlementActivityState.Meal meal, PedestrianRouteResult.Status failure, long tick) {
+        refreshSourceRejections(input);
+        rejectSource(meal.supply().station());
+        clearDining();
+        var grant = input.authority().current().orElseThrow();
+        var order = meal.supply();
+        var portion = (ActorContainerItemOrder.Portion.Fungible) order.portion();
+        var source = input.sources().get(order.containerEndpoint().containerId());
+        var origin = input.body().location().supportingSurface();
+        if (source == null) return Optional.of(new SettlementMealReview.PickupRecovery(grant, meal.pickupMovement(), origin, failure, Optional.empty()));
+        var pending = new HashMap<>(input.pendingPortions());
+        var otherPromises = new HashMap<>(pending.getOrDefault(portion.sourceAccountId(), Map.of()));
+        portion.lotQuantities().forEach((lot, count) -> otherPromises.computeIfPresent(lot, (ignored, total) -> total > count ? total - count : null));
+        pending.put(portion.sourceAccountId(), Map.copyOf(otherPromises));
+        var localSources = Map.of(source.container().id(), source);
+        var result = supply.advanceAssigned(environment, new FrontierV3OwnedSupplyPlanning.Input(input.geometry(), input.controller().subject(),
+                grant.execution(), FrontierWireTags.tag(ResidentMeal.Phase.TAKE), Math.incrementExact(meal.routeRevision()), portion.destinationAccountId(),
+                portion.itemKind(), input.body(), input.stock(), localSources,
+                current -> PedestrianLocalDeparture.forOwnedResident(current, input.authority().profile().orElseThrow(), input.body(),
+                        ShipmentEndpointComposition.withdrawal(current.bootstrap(), source.container(), input.controller().subject(), portion.sourceCustody(), true)
+                            .stream().flatMap(endpoint -> ShipmentEndpointComposition.passages(current, endpoint).stream()).toList()),
+                portion.quantity(), portion.quantity(), rejectedSources, List.of(), Optional.empty(), pending, true, true), tick);
+        gate = "PICKUP_RECOVERY/" + result.gate();
+        preparing = !result.complete();
+        if (!result.complete()) return Optional.empty();
+        return Optional.of(new SettlementMealReview.PickupRecovery(grant, meal.pickupMovement(), origin, failure,
+                result.selected().map(selection -> selection.order().station())));
     }
 
     Optional<SettlementMealReview.DiningUpdate> dining(FrontierV3ResidentEnvironment environment, DiningInput input, SettlementActivityState.Meal meal) {
@@ -304,8 +348,7 @@ final class FrontierV3OwnedMealPlanning {
     }
     void rejectSource(SurfaceAnchor station) {
         lastReset = "NATIVE_SOURCE:" + station;
-        rejectedSources.add(station);
-        supply.clear();
+        if (rejectedSources.add(station)) supply.clear();
     }
     void rejectDining(SurfaceAnchor station) {
         lastReset = "NATIVE_DINING:" + station;

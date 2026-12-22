@@ -180,8 +180,15 @@ final class FrontierV3OwnedActivityNavigation {
                     current.routeHint(), current.departure());
             var result = FrontierV3GoalNavigation.pursue(level, actor, goal, actuation);
             gate = result.status() + ":" + result.reason();
-            if (result.blockReason().equals(Optional.of(FrontierV3GoalNavigation.BlockReason.KNOWN_NO_PATH)))
-                resident.rejectedRoute(new FrontierV3OwnedRouteRejection(current.grant(), current.order(), facts.location().supportingSurface(), knowledgeGeometry));
+            var failure = result.blockReason().flatMap(reason -> switch (reason) {
+                case KNOWN_NO_PATH -> Optional.of(PedestrianRouteResult.Status.NO_PATH);
+                case SEARCH_BUDGET_EXHAUSTED -> Optional.of(PedestrianRouteResult.Status.SAFETY_LIMIT);
+                default -> Optional.empty();
+            });
+            failure.ifPresent(status -> FrontierV3SupportedBodyCapture.observe(level, actor)
+                    .filter(observed -> observed.supportingSurface().equals(facts.location().supportingSurface()))
+                    .ifPresent(observed -> resident.rejectedRoute(new FrontierV3OwnedRouteRejection(current.grant(), current.order(),
+                            observed.supportingSurface(), knowledgeGeometry, status, Optional.empty()))));
             if (report) {
                 overtakenReported = true;
                 io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info("PMV3_ACTIVITY_KNOWLEDGE_ADOPTED actor={} preparedGeometry={} currentGeometry={} localArrived={} navigation={}:{}",

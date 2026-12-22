@@ -927,6 +927,7 @@ final class FrontierV3ResidentEconomy {
             var pickup = currentMeal != null && currentMeal.storageSupply().isPresent()
                     ? stock.sources.get(currentMeal.activity().depotId()) : null;
             var dining = Optional.<SettlementMealReview.DiningUpdate>empty();
+            var pickupRecovery = Optional.<SettlementMealReview.PickupRecovery>empty();
             if (currentMeal != null && currentMeal.stage() == SettlementActivityState.Stage.CLEARING
                     && authority.permitsActuation(currentMeal.activity().executionId()) && body.travel().isEmpty()
                     && !at.equals(currentMeal.returnTo())
@@ -940,7 +941,15 @@ final class FrontierV3ResidentEconomy {
                 var resident = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), actor));
                 var movement = navigation.get(actor);
                 boolean rejected = movement != null && movement.goalRejected();
-                if (pendingDining && currentMeal.activity().phase() == ResidentMeal.Phase.CLEAR_ACCESS && body.travel().isEmpty()
+                var failure = movement == null ? Optional.<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status>empty()
+                        : movement.movementFailure(environment.geometry());
+                if (currentMeal.activity().phase() == ResidentMeal.Phase.MOVE && failure.isPresent() && body.travel().isEmpty()
+                        && !at.equals(currentMeal.supply().station())) {
+                    var foodStock = stock.read().orElseThrow();
+                    pickupRecovery = planner.recoverPickup(environment, new FrontierV3OwnedMealPlanning.Input(environment.geometry(), home.owner,
+                            authority, facts, foodStock, stock.sources, activity.nutrition(), Set.of(),
+                            SettlementMealReview.pendingStoragePortions(state, foodStock.state().resources())), currentMeal, failure.orElseThrow(), level.getGameTime());
+                } else if (pendingDining && currentMeal.activity().phase() == ResidentMeal.Phase.CLEAR_ACCESS && body.travel().isEmpty()
                         && (at.equals(currentMeal.supply().station()) || at.equals(currentMeal.activity().clearingSurface()) || rejected)
                         && !FrontierV3MealContact.safeParking(environment.geometry(), body.body().location().navigationProfile(), pickup, at)
                         && (rejected || !planner.parkingSelected(currentMeal, environment.geometry(), body.body().location().navigationProfile(), pickup))) {
@@ -1024,7 +1033,7 @@ final class FrontierV3ResidentEconomy {
                 }
             }
             var input = new SettlementMealReview.Input(state.revision(), activity, authority, body, stock.state().orElseThrow(), hot, arrival, coldActor, coldAction, sourceAction,
-                    offer, step, unavailable, level.getGameTime(), publicClearance, dining, seatProgress);
+                    offer, step, unavailable, level.getGameTime(), publicClearance, dining, seatProgress, pickupRecovery);
             seatProgress.ifPresent(progress -> seatReviews.put(actor, progress));
             var traceScope = FrontierV3ActivityTrace.scope(level, home.owner.subject());
             if (io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.enabled(traceScope)

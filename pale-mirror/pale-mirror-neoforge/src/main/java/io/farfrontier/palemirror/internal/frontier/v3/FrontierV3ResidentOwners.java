@@ -49,7 +49,10 @@ final class FrontierV3ResidentOwners {
                 io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder order,
                 io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState geometry,
                 Optional<java.util.function.Supplier<io.farfrontier.palemirror.frontier.v3.model.KnownPedestrianRouteKnowledge>> knowledge) {
-            return routeRejection != null && bodyView != null
+            return routeRejection != null && bodyView != null && bodyView.state().travel().isEmpty()
+                    && authorityView != null && authorityView.state().current().filter(grant::equals).isPresent()
+                    && authorityView.state().permitsActuation(grant.execution())
+                    && !order.arrivedAt(bodyView.state().body().location().supportingSurface())
                     && routeRejection.matches(grant, order, bodyView.state().body().location().supportingSurface(), geometry, knowledge)
                     ? Optional.of(routeRejection.failure()) : Optional.empty();
         }

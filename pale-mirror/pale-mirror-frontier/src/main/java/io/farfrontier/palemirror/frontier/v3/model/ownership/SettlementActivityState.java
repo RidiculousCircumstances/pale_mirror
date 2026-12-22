@@ -3,6 +3,7 @@ package io.farfrontier.palemirror.frontier.v3.model.ownership;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder;
 import java.util.*;
 import io.farfrontier.palemirror.frontier.v3.model.seating.*;
 
@@ -83,6 +84,17 @@ public record SettlementActivityState(CanonicalOwnerId owner, long revision, Map
                     activity.actorAccountId(), activity.portion(), activity.claimId(), activity.retainedWorkOwner(), ResidentMeal.Phase.CONSUME,
                     activity.startedAtTick(), Optional.empty(), Optional.empty(), Optional.empty(), activity.executionId());
             return new Meal(admission, next, Optional.empty(), stage, tick, point, point, release, Optional.empty(), Math.incrementExact(routeRevision));
+        }
+        public MovementOrder pickupMovement() {
+            if (stage != Stage.ACTIVE || activity.phase() != ResidentMeal.Phase.MOVE)
+                throw new IllegalStateException("pickup movement requires an active moving meal");
+            return new MovementOrder(activity.claimId(), activity.residentId(), FrontierWireTags.tag(activity.phase()), routeRevision,
+                    List.of(supply().station()), TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION);
+        }
+        public Meal reapproachPickup(SurfaceAnchor station, long tick) {
+            pickupMovement();
+            return new Meal(admission, activity, Optional.of(supply().withStation(station)), stage, tick, dining, returnTo,
+                    release, seat, Math.incrementExact(routeRevision));
         }
         public Meal active(ResidentMeal next, long tick) { return new Meal(admission, next, storageSupply, Stage.ACTIVE, tick, dining, returnTo, Optional.empty(), seat, routeRevision); }
         public Meal clearing(long tick) { return new Meal(admission, activity, storageSupply, Stage.CLEARING, tick, dining, returnTo, Optional.empty(), seat, routeRevision); }

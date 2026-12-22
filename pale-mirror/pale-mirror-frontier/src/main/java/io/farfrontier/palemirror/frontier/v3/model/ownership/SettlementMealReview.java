@@ -3,6 +3,7 @@ package io.farfrontier.palemirror.frontier.v3.model.ownership;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
 import java.util.*;
 import io.farfrontier.palemirror.frontier.v3.model.seating.*;
 
@@ -28,11 +29,31 @@ public final class SettlementMealReview {
         record Rejected(SurfaceAnchor station) implements DiningUpdate { }
         record Clearance(SurfaceAnchor from, SurfaceAnchor previous, SurfaceAnchor destination) implements DiningUpdate { }
     }
+    /** A completed refusal of the current pickup and the bounded source planner's answer.
+     * The adapter verifies geometry against the route owner's evidence before submitting it. */
+    public record PickupRecovery(ResidentAuthorityState.Grant grant, MovementOrder order, SurfaceAnchor origin,
+            PedestrianRouteResult.Status failure, Optional<SurfaceAnchor> alternative) {
+        public PickupRecovery {
+            Objects.requireNonNull(grant); Objects.requireNonNull(order); Objects.requireNonNull(origin);
+            Objects.requireNonNull(alternative);
+            if (failure != PedestrianRouteResult.Status.NO_PATH && failure != PedestrianRouteResult.Status.FORECAST_EXHAUSTED
+                    && failure != PedestrianRouteResult.Status.SAFETY_LIMIT)
+                throw new IllegalArgumentException("pickup recovery requires a completed route refusal");
+        }
+    }
     public record Input(long expectedRevision, SettlementActivityState.Person expectedPerson, ResidentAuthorityState authority, ActorBodyOwnerState body,
             ResourceStockState resources, Optional<ActorActuationId> actuation, Optional<ActorStationArrival> arrival, Optional<ResourceStockColdChange.Actor> coldActor, Optional<ResourceStockColdChange> coldAction,
             Optional<ResourceStockSourceTransfer> sourceAction, Optional<Offer> offer,
             Optional<ActorItemTransferStep> transfer, boolean transferUnavailable, long tick, Optional<SurfaceAnchor> publicClearance, Optional<DiningUpdate> dining,
-            Optional<ResidentSeatProgress> seatProgress) {
+            Optional<ResidentSeatProgress> seatProgress, Optional<PickupRecovery> pickupRecovery) {
+        public Input(long expectedRevision, SettlementActivityState.Person expectedPerson, ResidentAuthorityState authority, ActorBodyOwnerState body,
+                ResourceStockState resources, Optional<ActorActuationId> actuation, Optional<ActorStationArrival> arrival, Optional<ResourceStockColdChange.Actor> coldActor,
+                Optional<ResourceStockColdChange> coldAction, Optional<ResourceStockSourceTransfer> sourceAction, Optional<Offer> offer,
+                Optional<ActorItemTransferStep> transfer, boolean transferUnavailable, long tick, Optional<SurfaceAnchor> publicClearance, Optional<DiningUpdate> dining,
+                Optional<ResidentSeatProgress> seatProgress) {
+            this(expectedRevision, expectedPerson, authority, body, resources, actuation, arrival, coldActor, coldAction, sourceAction, offer,
+                    transfer, transferUnavailable, tick, publicClearance, dining, seatProgress, Optional.empty());
+        }
         public Input(long expectedRevision, SettlementActivityState.Person expectedPerson, ResidentAuthorityState authority, ActorBodyOwnerState body,
                 ResourceStockState resources, Optional<ActorActuationId> actuation, Optional<ActorStationArrival> arrival, Optional<ResourceStockColdChange.Actor> coldActor,
                 Optional<ResourceStockColdChange> coldAction, Optional<ResourceStockSourceTransfer> sourceAction, Optional<Offer> offer,
@@ -52,7 +73,7 @@ public final class SettlementMealReview {
             this(expectedRevision, expectedPerson, authority, body, resources, actuation, arrival, coldActor, coldAction, sourceAction, offer, transfer, transferUnavailable, tick, publicClearance, Optional.empty());
         }
         public Input {
-            Objects.requireNonNull(expectedPerson); Objects.requireNonNull(authority); Objects.requireNonNull(seatProgress); Objects.requireNonNull(dining); Objects.requireNonNull(body); Objects.requireNonNull(resources);
+            Objects.requireNonNull(pickupRecovery); Objects.requireNonNull(expectedPerson); Objects.requireNonNull(authority); Objects.requireNonNull(seatProgress); Objects.requireNonNull(dining); Objects.requireNonNull(body); Objects.requireNonNull(resources);
             Objects.requireNonNull(actuation); Objects.requireNonNull(arrival); Objects.requireNonNull(coldActor); Objects.requireNonNull(coldAction); Objects.requireNonNull(offer); Objects.requireNonNull(publicClearance);
             if (coldActor.filter(value -> !value.state().equals(body)).isPresent() || coldAction.filter(value -> !coldActor.equals(Optional.of(value.actor()))).isPresent())
                 throw new IllegalArgumentException("COLD meal input has another current body witness"); Objects.requireNonNull(transfer);
@@ -316,6 +337,24 @@ public final class SettlementMealReview {
         // Meal offers do not reserve food. Another actual diner/player may
         // consume the selected lots before arrival. With no retained effect,
         // stop this attempt and let the ordinary authority handoff resume work.
+        boolean ownStockAccess = Optional.ofNullable(input.resources().access().get(state.owner())).filter(value -> value.activity().equals(grant)).isPresent();
+        if ((phase == ResidentMeal.Phase.MOVE || phase == ResidentMeal.Phase.TAKE) && !ownStockAccess
+                && meal.storageSupply().isPresent() && carriesPortion(input.resources().resources(), meal.activity())) {
+            var acquired = phase == ResidentMeal.Phase.MOVE ? meal.activity().advance(ResidentMeal.Phase.TAKE) : meal.activity();
+            return changed(state, actor, before.withMeal(Optional.of(meal.active(acquired.advance(ResidentMeal.Phase.CLEAR_ACCESS), input.tick()))), state.stock());
+        }
+        if (phase == ResidentMeal.Phase.MOVE && meal.storageSupply().isPresent() && input.body().travel().isEmpty() && !ownStockAccess) {
+            var recovery = input.pickupRecovery().filter(value -> value.grant().equals(grant)
+                    && value.order().equals(meal.pickupMovement())
+                    && value.origin().equals(input.body().body().location().supportingSurface())
+                    && !value.order().arrivedAt(value.origin())).orElse(null);
+            if (recovery != null && !arrived(input, meal.supply().station())) {
+                var next = recovery.alternative().filter(point -> !point.equals(meal.supply().station()))
+                            .map(point -> meal.reapproachPickup(point, input.tick()))
+                            .orElseGet(() -> meal.releasing(release(state, input, meal), input.tick()));
+                return changed(state, actor, before.withMeal(Optional.of(next)), state.stock());
+            }
+        }
         if (supplyFailure(state, meal, input.resources().resources()).isPresent())
             return changed(state, actor, before.withMeal(Optional.of(meal.clearing(input.tick()))), state.stock());
         var safe = input.publicClearance().filter(point -> arrived(input, point));

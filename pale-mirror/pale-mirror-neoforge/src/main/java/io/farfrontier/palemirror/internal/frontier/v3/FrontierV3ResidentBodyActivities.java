@@ -234,7 +234,8 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
                 && meal.phase() == ResidentMeal.Phase.CLEAR_ACCESS && meal.destination() instanceof MealDestination.Pending;
         var pickup = job.storageSupply().isPresent()
                 ? addresses.resources().get(grant.controller().subject()).sources.get(meal.depotId()) : null;
-        var order = new io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder(meal.claimId(), meal.residentId(), job.stage() == SettlementActivityState.Stage.CLEARING ? 100 : FrontierWireTags.tag(meal.phase()), job.routeRevision(),
+        var order = job.stage() == SettlementActivityState.Stage.ACTIVE && meal.phase() == ResidentMeal.Phase.MOVE
+                ? job.pickupMovement() : new io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder(meal.claimId(), meal.residentId(), job.stage() == SettlementActivityState.Stage.CLEARING ? 100 : FrontierWireTags.tag(meal.phase()), job.routeRevision(),
                 List.of(station), TraversalCapability.PEDESTRIAN, io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.EXACT_STATION);
         long ticks = Math.max(1L, (long) Math.ceil(1.0 / ResidentWalkingPace.read(geometry.bootstrap().ruleset(), authority.profile().orElseThrow(), LocomotionMode.WALK).blocksPerTick()));
         var goal = new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, LocomotionMode.WALK, ScheduledExecutionUrgency.ORDINARY, geometry,
