@@ -915,8 +915,6 @@ final class FrontierV3OwnedProductionAllocation {
         var evidence = FrontierV3ActivityTrace.choice(level, home.id);
         boolean captureChoice = evidence != null && snapshot.basis().foodDemand().breadMissing() > 0
                 && snapshot.input().economy().production().isPresent()
-                && snapshot.input().economy().production().orElseThrow().sourceRequests().stream()
-                    .noneMatch(request -> request.witness().item().equals("minecraft:wheat"))
                 && evidence.claim(choiceContext(snapshot, home, tick));
         if (captureChoice) continuation.evidence(evidence);
         long generation = home.choiceGeneration;

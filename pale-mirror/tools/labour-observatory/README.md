@@ -151,8 +151,8 @@ replay, measurements, revisions and deferred operational acceptance.
 Add `--choice` to `capture start` with **one exact settlement**, for example
 `--settlement settlement:1`. Native command `activity_trace bounded_choice`
 has the same finite arguments as `bounded`. It claims the first naturally
-submitted `LOCAL_RENEWAL` with positive missing bread and no wheat source request
-in the previous plan. Queue refusal releases an unsubmitted claim. It changes
+submitted `LOCAL_RENEWAL` with positive missing bread and a previous plan.
+An active wheat source request is eligible. Queue refusal releases an unsubmitted claim. It changes
 neither forecast service priority nor economic work limits and creates no work.
 
 The packet streams the concrete portfolio/Basis inputs, inner batch probes,
