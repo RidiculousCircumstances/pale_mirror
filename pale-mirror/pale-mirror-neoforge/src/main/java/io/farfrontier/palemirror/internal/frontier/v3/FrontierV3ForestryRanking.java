@@ -17,8 +17,7 @@ final class FrontierV3ForestryRanking {
 
     static List<ForestryOwnerState.Source> rankTrees(FrontierRuleset rules, List<ForestryOwnerState.Source> sources,
             ExactItemStack tool, boolean hot, SurfaceAnchor start, SubjectId home, ResourceStockState stock,
-            List<ContainerRecord> stores) {
-        var requested = stock.allocations().rawRequirements();
+            List<ContainerRecord> stores, Set<String> availableItems) {
         var receivers = new HashMap<String, List<BlockPosition>>();
         record Trip(ForestryOwnerState.Source source, long ticksPerLog) { }
         var trips = new ArrayList<Trip>(sources.size());
@@ -28,7 +27,7 @@ final class FrontierV3ForestryRanking {
             if (logs == 0 || !sourceUsable(source, hot)) continue;
             var descriptor = tree.declaration();
             var profile = rules.forestry().requireHarvest(descriptor.species(), descriptor.logs().block(0).kind());
-            if (requested.getOrDefault(profile.outputItem(), 0L) <= 0) continue;
+            if (!availableItems.contains(profile.outputItem())) continue;
             var depots = receivers.computeIfAbsent(profile.outputItem(), item -> stores.stream()
                     .filter(store -> ResourceStorageSelection.permits(store, home, item,
                             Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)))

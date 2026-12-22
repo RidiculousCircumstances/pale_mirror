@@ -22,6 +22,8 @@ public final class TimberProductionRequests {
         private final Map<TreeId, Integer> credited;
         private final Set<SubjectId> quotedTools;
         private final Set<TreeReference> quotedTrees;
+        private final Set<Key> availableVisits;
+        private final Set<String> availableItems;
         private Selection(List<SourceProductionRequest> requests, ResourceStockState stock, ForestryOwnerState forest) {
             this.credited = pendingCredits(stock, forest);
             var index = new HashMap<Key, Bound>();
@@ -36,7 +38,17 @@ public final class TimberProductionRequests {
             sources = Map.copyOf(index);
             quotedTools = sources.keySet().stream().map(Key::tool).collect(java.util.stream.Collectors.toUnmodifiableSet());
             quotedTrees = sources.keySet().stream().map(Key::source).collect(java.util.stream.Collectors.toUnmodifiableSet());
+            availableVisits = sources.entrySet().stream().filter(entry -> {
+                var key = entry.getKey();
+                var source = forest.sources().get(key.source().id());
+                return source != null && source.tree().reference().equals(key.source()) && source.tree().remaining() > 0
+                        && entry.getValue().remaining(source.tree(), credited.getOrDefault(key.source().id(), 0)) > 0;
+            }).map(Map.Entry::getKey).collect(java.util.stream.Collectors.toUnmodifiableSet());
+            availableItems = availableVisits.stream().map(key -> sources.get(key).request().witness().item())
+                    .collect(java.util.stream.Collectors.toUnmodifiableSet());
         }
+        public Set<String> availableItems() { return availableItems; }
+        public boolean available(SubjectId tool, TreeReference tree) { return availableVisits.contains(new Key(tool, tree)); }
         public Set<SubjectId> quotedTools() { return quotedTools; }
         public Set<TreeReference> quotedTrees() { return quotedTrees; }
         private Staffing staffing(ForestryOwnerState forest, FrontierRuleset rules, List<ResidentProfile> people,

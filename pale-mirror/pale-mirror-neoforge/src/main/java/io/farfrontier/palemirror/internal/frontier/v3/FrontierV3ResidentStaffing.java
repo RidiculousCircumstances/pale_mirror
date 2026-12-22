@@ -106,10 +106,8 @@ final class FrontierV3ResidentStaffing {
             if (phase == 3) {
                 if (input.production().isPresent() && input.forestry().isPresent() && rules.labour().entries().containsKey(ResidentWorkKind.FORESTRY)) {
                     var production = input.production().orElseThrow(); var forest = input.forestry().orElseThrow();
-                    var rawRequirements = production.stock().allocations().rawRequirements();
-                    boolean timber = rules.forestry().harvests().stream().anyMatch(profile -> rawRequirements.getOrDefault(profile.outputItem(), 0L) > 0);
                     var selectedWorkers = TimberProductionRequests.staffing(production.stock(), forest, rules, production.manufacturing().living(), production.manufacturing().equipment(), input.tick());
-                    int target = !timber ? 0 : Math.min(selectedWorkers.positions(), Math.min(rules.forestry().workersPerSettlement(), rules.labour().entries().get(ResidentWorkKind.FORESTRY).targetWorkers()));
+                    int target = Math.min(selectedWorkers.positions(), Math.min(rules.forestry().workersPerSettlement(), rules.labour().entries().get(ResidentWorkKind.FORESTRY).targetWorkers()));
                     target = Math.max(target, forest.jobs().size());
                     demands.add(new SettlementStaffingPort.Demand(ResidentWorkKind.FORESTRY, HumanCapability.EXTRACTION, target, target,
                             rules.labour().entries().get(ResidentWorkKind.FORESTRY).priority(), forest.jobs().keySet(), Set.of(), Optional.of(selectedWorkers.timeToOutput())));
@@ -288,7 +286,7 @@ final class FrontierV3ResidentStaffing {
     }
     private record Readiness(Set<SubjectId> suppliedStations, Set<SubjectId> vacantResidents, Set<CargoDeliveryNeed> deliveries,
             Set<SubjectId> couriers, Set<GuardStaffingAvailability.Weapon> weapons, Set<String> rawNeeds, long timberSources,
-            boolean tradeOpportunity, int proposedCrew, FieldReadiness fields, long cropGrowthTick) { }
+            Set<SubjectId> acceptedTimberTools, boolean tradeOpportunity, int proposedCrew, FieldReadiness fields, long cropGrowthTick) { }
     private record FieldReadiness(Map<SubjectId, Long> allowances, Map<SubjectId, List<Long>> sites,
             Set<SubjectId> active, Set<ResourceFieldWorkTarget> occupied) { }
     private static FieldReadiness fieldReadiness(CultivationOwnerState cultivation, ResourceStockState readinessStock) {
@@ -425,12 +423,17 @@ final class FrontierV3ResidentStaffing {
         var armament = weapons.orElseThrow().stream().map(FrontierV3GuardEquipmentAvailability.Stock::weapon).toList();
         var rawNeeds = resource.state().orElseThrow().allocations().rawRequirements().entrySet().stream()
                 .filter(entry -> entry.getValue() > 0).map(Map.Entry::getKey).collect(java.util.stream.Collectors.toSet());
-        long timberSources = bindings.forestries().get(home.id()).state().stream().flatMap(forest -> forest.sources().values().stream()).filter(source -> source.tree().remaining() > 0).count();
+        var forestry = bindings.forestries().get(home.id()).state();
+        long timberSources = forestry.stream().flatMap(forest -> forest.sources().values().stream())
+                .filter(source -> source.tree().remaining() > 0).count();
+        var acceptedTimberTools = forestry.map(forest -> TimberProductionRequests.read(readinessStock, forest).stream()
+                .map(request -> ((TimberProductionWitness) request.witness()).tool())
+                .collect(java.util.stream.Collectors.toUnmodifiableSet())).orElse(Set.of());
         int proposedCrew = bindings.transports().get(home.id()).offers.values().stream().mapToInt(Set::size).max().orElse(0);
         var trade = bindings.trades().get(home.id());
         var cultivation = bindings.cultivations().get(home.id()).state().orElse(null);
         var readiness = new Readiness(supplied, vacant, Set.copyOf(remainingNeeds), logisticsState.jobs().keySet(), Set.copyOf(armament), rawNeeds,
-                timberSources, trade.opportunity, proposedCrew, fieldReadiness(cultivation, readinessStock), cultivation == null ? -1 : cultivation.plantTick());
+                timberSources, acceptedTimberTools, trade.opportunity, proposedCrew, fieldReadiness(cultivation, readinessStock), cultivation == null ? -1 : cultivation.plantTick());
         if (level.getGameTime() < nextReview.getOrDefault(home.id(), 0L) && readiness.equals(reviewedReadiness.get(home.id()))) return;
         var scope = FrontierV3ActivityTrace.scope(level, home.id());
         if (io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.enabled(scope)) {
@@ -475,7 +478,8 @@ final class FrontierV3ResidentStaffing {
                     readiness.equals(reviewedReadiness.get(home.id())) ? "REVIEW_DEADLINE" : "EXECUTABLE_INPUT_CHANGED", home.id().value(),
                     level.getGameTime(), state.revision(), "", Map.of("suppliedStations", supplied.stream().sorted().map(SubjectId::value).toList(),
                             "vacantResidents", vacant.size(), "deliveryNeeds", deliveryNeeds.size(), "previousDeadline", nextReview.getOrDefault(home.id(), 0L),
-                            "rawNeeds", new TreeSet<>(rawNeeds), "stockPlan", resource.state().orElseThrow().allocations().sequence(),
+                            "rawNeeds", new TreeSet<>(rawNeeds), "acceptedTimberTools", acceptedTimberTools.stream().sorted().map(SubjectId::value).toList(),
+                            "stockPlan", resource.state().orElseThrow().allocations().sequence(),
                             "economyPlan", state.production().map(SettlementProductionPlan::sequence).orElse(0L),
                             "permitted", state.permissions().workers().entrySet().stream().collect(java.util.stream.Collectors.toMap(
                                     entry -> entry.getKey().name(), entry -> entry.getValue().size())), "foresters", state.permissions().workers().getOrDefault(ResidentWorkKind.FORESTRY, Set.of()).size()));

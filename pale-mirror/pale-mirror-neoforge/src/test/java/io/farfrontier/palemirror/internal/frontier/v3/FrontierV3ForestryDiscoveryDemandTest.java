@@ -32,15 +32,15 @@ class FrontierV3ForestryDiscoveryDemandTest {
                 new OwnerOperationId(economy, OwnerOperationId.Kind.RESOURCE_ALLOCATE, 1), plan));
         var origin = SurfaceAnchor.at(6, 65, 0);
         assertEquals(ordered, FrontierV3ForestryRanking.rankTrees(RULES, List.of(ordered.get(1), ordered.get(0)),
-                tool, true, origin, OWNER.subject(), stock, List.of()), "equal travel and yield use ascending TreeId");
+                tool, true, origin, OWNER.subject(), stock, List.of(), Set.of("minecraft:oak_log")), "equal travel and yield use ascending TreeId");
         var storeId = new SubjectId("container:unavailable-timber-store");
         var station = SurfaceAnchor.at(8, 65, 0);
         var endpoint = new ShipmentEndpoint.Storage(OWNER.subject(), storeId, station, Optional.empty(), station);
         var store = ContainerRecord.storage(storeId, OWNER.subject(), 27, StorageBlockKind.CHEST,
                 new ResourceStoragePolicy(endpoint, ResourceStorageFilter.all(), 0, ResourceStorageRole.WAREHOUSE));
-        assertEquals(ordered, FrontierV3ForestryRanking.rankTrees(RULES, ordered, tool, true, origin, OWNER.subject(), stock, List.of(store)),
+        assertEquals(ordered, FrontierV3ForestryRanking.rankTrees(RULES, ordered, tool, true, origin, OWNER.subject(), stock, List.of(store), Set.of("minecraft:oak_log")),
                 "a store without available stock-source authority must not change candidate travel costs");
-        assertTrue(FrontierV3ForestryRanking.rankTrees(RULES, ordered, tool, false, origin, OWNER.subject(), stock, List.of()).isEmpty());
+        assertTrue(FrontierV3ForestryRanking.rankTrees(RULES, ordered, tool, false, origin, OWNER.subject(), stock, List.of(), Set.of("minecraft:oak_log")).isEmpty());
         var first = ordered.getFirst(); var tree = first.tree();
         var saved = new HashMap<Integer, BlockExtraction.Block>();
         for (int i = 0; i < tree.declaration().logs().size(); i++) saved.put(i, tree.declaration().logs().block(i));
@@ -62,8 +62,43 @@ class FrontierV3ForestryDiscoveryDemandTest {
         var stock = ResourceStockState.fresh(new CanonicalOwnerId(OWNER.world(), CanonicalOwnerId.Kind.RESOURCE_CUSTODY, OWNER.subject()),
                 FungibleResourceLedger.empty(), Map.of(OWNER, Set.of(io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.FORESTRY)), ResourceStockSources.fresh(List.of()));
         assertTrue(FrontierV3ForestryRanking.rankTrees(RULES, List.copyOf(sources.values()), tool, true,
-                SurfaceAnchor.at(0, 64, 0), OWNER.subject(), stock, List.of()).isEmpty(),
-                "no raw timber need means no source to admit, rather than an axe pickup immediately followed by return");
+                SurfaceAnchor.at(0, 64, 0), OWNER.subject(), stock, List.of(), Set.of()).isEmpty(),
+                "no accepted timber scope means no source to admit");
+    }
+
+    @Test void anAdmittedTimberVisitDoesNotDependOnAnImmediateRawShortfall() {
+        var sources = new HashMap<TreeId, ForestryOwnerState.Source>();
+        add(sources, "oak", 2);
+        var forest = forest(sources);
+        var source = sources.values().iterator().next();
+        var tool = new ExactItemStack(new SubjectId("item:accepted-axe"), OWNER.subject(), "minecraft:iron_axe", 1,
+                new InventoryCustody.ContainerSlot(new SubjectId("container:tools"), 0), new ItemCondition(250, 0));
+        var stock = ResourceStockState.fresh(new CanonicalOwnerId(OWNER.world(), CanonicalOwnerId.Kind.RESOURCE_CUSTODY, OWNER.subject()),
+                FungibleResourceLedger.empty(), Map.of(OWNER, Set.of(io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.FORESTRY)),
+                ResourceStockSources.fresh(List.of()));
+        var witness = new TimberProductionWitness(OWNER, "test:accepted-oak", "minecraft:oak_log", 0,
+                new SubjectId("resident:1-1"), tool.id(), "minecraft:oak_log", 1000,
+                List.of(new TimberProductionWitness.Visit(source.tree().reference(), 0, 2, 200, 500)));
+        var request = SourceProductionRequest.selected(witness, 1);
+        var economy = new CanonicalOwnerId(OWNER.world(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, OWNER.subject());
+        var plan = new SettlementProductionPlan(economy, 1, Set.of(), Set.of("minecraft:oak_log"), List.of(),
+                Map.of(), List.of(), new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan(Map.of()),
+                Map.of(), List.of(), List.of(), List.of(), List.of(request));
+        var admitted = stock.apply(new ResourceAllocationChanged(stock.owner(),
+                new OwnerOperationId(economy, OwnerOperationId.Kind.RESOURCE_ALLOCATE, 1), plan));
+        assertTrue(admitted.allocations().rawRequirements().isEmpty());
+        var selected = TimberProductionRequests.select(admitted, forest);
+        assertEquals(Set.of("minecraft:oak_log"), selected.availableItems());
+        assertTrue(selected.available(tool.id(), source.tree().reference()));
+        assertFalse(selected.available(new SubjectId("item:other-axe"), source.tree().reference()));
+        assertEquals(List.of(source), FrontierV3ForestryRanking.rankTrees(RULES, List.of(source), tool, true,
+                SurfaceAnchor.at(0, 64, 0), OWNER.subject(), admitted, List.of(), selected.availableItems()));
+        assertTrue(TimberProductionRequests.select(stock, forest).availableItems().isEmpty());
+        var cut = source.tree().extract(0, "test:accepted-first-log");
+        var completed = forest(Map.of(cut.declaration().id(), new ForestryOwnerState.Source(cut, source.operation(), source.area(), source.grant(), Optional.empty())));
+        assertEquals(1, cut.remaining());
+        assertTrue(TimberProductionRequests.select(admitted, completed).availableItems().isEmpty(),
+                "a standing remainder beyond the accepted quantity cannot grant extra work");
     }
 
     @Test void unrelatedAlternativesCannotHideMissingTimberOrMultiplyTheirOwnAdmissions() {
