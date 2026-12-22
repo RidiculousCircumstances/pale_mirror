@@ -600,10 +600,71 @@ final class BatchProductionPlanning {
                     }
                     upper = Math.addExact(upper, Math.multiplyExact(count, process.outputPerBatch()));
                 }
+                if (goal.purpose() == Purpose.PROTECTED) upper = Math.min(upper, protectedInputUpper(goal, upper));
                 return Math.min(upper, goal.quantity());
             } catch (ArithmeticException overflow) {
                 return goal.quantity(); // Overflow must never manufacture a restrictive bound.
             }
+        }
+
+        /** A necessary material bound. All other uses, hauling, alternative schedules and
+         * shared capacities are deliberately overcounted. It cannot assert feasibility. */
+        private long protectedInputUpper(Goal goal, long bound) {
+            var basis = query.basis();
+            boolean solelyProtected = query.accepted().stream().allMatch(root -> root.purpose() == Purpose.PROTECTED)
+                    && query.requests().stream().allMatch(root -> root.purpose() == Purpose.PROTECTED);
+            budget.copyWork(basis.processes().size());
+            var eligible = basis.processes().stream().filter(process -> !solelyProtected || process.finite()
+                    .flatMap(FiniteProductionCapacity::equipment).filter(EquipmentTimeline.Use::requiresDelivery).isEmpty()).toList();
+            var outputs = eligible.stream().filter(process -> process.product().equals(goal.item())).toList();
+            if (outputs.isEmpty()) return bound;
+            var ingredients = new TreeSet<String>();
+            outputs.forEach(process -> ingredients.addAll(process.inputs().keySet()));
+            ingredients.remove(goal.item());
+            if (ingredients.isEmpty()) return bound;
+            long captured = capturedInputUpper(goal.item(), goal.deadline());
+            for (String item : ingredients) {
+                long source = capturedInputUpper(item, goal.deadline());
+                budget.copyWork(eligible.size());
+                for (var process : eligible) if (process.product().equals(item))
+                    source = Math.addExact(source, Math.multiplyExact(process.recipesAvailableBy(goal.deadline()), process.outputPerBatch()));
+                long exempt = 0, numerator = 0, denominator = 1;
+                for (var process : outputs) {
+                    budget.step();
+                    int input = process.inputs().getOrDefault(item, 0);
+                    if (input == 0) {
+                        exempt = Math.addExact(exempt, Math.multiplyExact(process.recipesAvailableBy(goal.deadline()), process.outputPerBatch()));
+                    } else if (Math.multiplyExact(process.outputPerBatch(), denominator) > Math.multiplyExact(numerator, input)) {
+                        numerator = process.outputPerBatch();
+                        denominator = input;
+                    }
+                }
+                long fromIngredient = Math.floorDiv(Math.multiplyExact(source, numerator), denominator);
+                bound = Math.min(bound, Math.addExact(captured, Math.addExact(exempt, fromIngredient)));
+            }
+            return bound;
+        }
+
+        private long capturedInputUpper(String item, long deadline) {
+            var basis = query.basis();
+            long quantity = basis.stock().getOrDefault(item, 0L);
+            for (var arrivals : List.of(query.arrivals(), basis.purchases())) for (var lot : arrivals.getOrDefault(item, List.of())) {
+                budget.step();
+                if (lot.afterTicks() <= deadline) quantity = Math.addExact(quantity, lot.quantity());
+            }
+            // Several recipe choices may refer to the same physical port. Take
+            // the largest captured amount for that scope, never their sum.
+            var local = new HashMap<String, Long>();
+            budget.copyWork(basis.local().size());
+            for (var scope : basis.local().values())
+                local.merge(scope.scope(), scope.inputs().getOrDefault(item, 0L), Math::max);
+            for (long count : local.values()) quantity = Math.addExact(quantity, count);
+            if (basis.haul().isPresent()) for (var inbound : basis.haul().orElseThrow().inbound()) {
+                budget.step();
+                if (inbound.item().equals(item) && !inbound.fuel() && inbound.ready() <= deadline)
+                    quantity = Math.addExact(quantity, inbound.quantity());
+            }
+            return quantity;
         }
 
         public boolean advance() {
