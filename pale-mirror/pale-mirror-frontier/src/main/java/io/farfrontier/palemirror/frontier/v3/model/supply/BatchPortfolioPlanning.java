@@ -10,7 +10,11 @@ final class BatchPortfolioPlanning
     private static final int MAX_TRIALS = 32;
 
     private record Trial(
-            List<Request> requests, List<ProductionPurchaseOptions.Choice> purchases) {}
+            List<Request> requests, List<ProductionPurchaseOptions.Choice> purchases, Map<String, Long> servicePrefix) {
+        Trial(List<Request> requests, List<ProductionPurchaseOptions.Choice> purchases) {
+            this(requests, purchases, Map.of());
+        }
+    }
 
     private final ProductionPortfolioChoice.Query query;
     private final int workLimit;
@@ -231,8 +235,9 @@ final class BatchPortfolioPlanning
         // Large lists of exact repair targets must not spend every comparison
         // on marginal reductions before a currently provisionable service is
         // considered. Reuse the existing shortlist and the same joint proof.
+        List<Trial> repairProbes = List.of();
         if (essential.stream().filter(root -> root.maximum() > 0).count() >= 16 - settings.size()) {
-            diverseServiceTrials(a, p.requests, essential, settings);
+            repairProbes = diverseServiceTrials(a, p.requests, essential, settings);
         }
         // Reclaim a marginal redundant batch before considering another service option.
         for (var root : essential) {
@@ -269,8 +274,12 @@ final class BatchPortfolioPlanning
         // Replace marginal probes, never enlarge the existing local shortlist
         // or move purchase comparisons out of the global budget.
         improved.addAll(settings);
-        for (var setting : improved.stream().limit(settings.size()).toList())
-            trials.add(new Trial(setting, List.of()));
+        var localTrials = new ArrayList<>(improved.stream().limit(settings.size())
+                .map(setting -> new Trial(setting, List.of())).toList());
+        // Keep the ordinary first comparisons and replace later marginal
+        // trials with checked repair prefixes. There is no extra work budget.
+        localTrials.addAll(Math.min(2, localTrials.size()), repairProbes);
+        localTrials.stream().limit(settings.size()).forEach(trials::add);
         for (var purchase : purchases) {
             trials.add(new Trial(p.requests, purchase));
             if (!essential.equals(p.requests)) trials.add(new Trial(essential, purchase));
@@ -285,7 +294,7 @@ final class BatchPortfolioPlanning
     /** Exact repair targets with the same material path and productive role
      * share a bounded family probe. Distinct manufacture/repair paths remain
      * open even if an earlier material family owns many target IDs. */
-    private static void diverseServiceTrials(ProductionPortfolioChoice.Alternative alternative, List<Request> roots, List<Request> essential,
+    private static List<Trial> diverseServiceTrials(ProductionPortfolioChoice.Alternative alternative, List<Request> roots, List<Request> essential,
             Set<List<Request>> settings) {
         var basis = alternative.production().basis;
         var products = new HashSet<String>();
@@ -326,7 +335,20 @@ final class BatchPortfolioPlanning
         // competing service on the original economic basis.
         var anchor = alternatives.entrySet().stream().filter(entry -> !entry.getValue().isEmpty())
                 .max(Comparator.comparingInt(entry -> entry.getKey().optionLimits().size())).orElse(null);
+        List<Trial> repairProbes = List.of();
         if (anchor != null) {
+            var demand = anchor.getKey();
+            if (demand.metrics().stream().anyMatch(metric -> metric.minimum() == ProductionServiceDemand.Minimum.AVAILABILITY
+                    && metric.maximum() >= 2)) {
+                // Individually provisionable repairs can still contend for
+                // one stock or station. Require the pair only in this private
+                // candidate so the joint schedule must prove both targets.
+                repairProbes = anchor.getValue().stream().filter(family -> family.size() == 2
+                        && family.stream().allMatch(option -> recipes.get(option).stream().allMatch(ServiceRecipe::repair)
+                                && dates.containsKey(option) && minimumContribution(demand, option, ProductionServiceDemand.Minimum.AVAILABILITY) > 0))
+                        .limit(2).map(options -> new Trial(serviceSubstitution(roots, demand, options), List.of(),
+                                Map.of(options.get(0), 1L, options.get(1), 1L))).toList();
+            }
             var option = anchor.getValue().getFirst();
             var narrowed = serviceSubstitution(essential, anchor.getKey(), option);
             for (var competitor : alternatives.entrySet()) {
@@ -344,6 +366,7 @@ final class BatchPortfolioPlanning
             if (settings.size() >= 16) break;
             if (round < entry.getValue().size()) settings.add(serviceSubstitution(roots, entry.getKey(), entry.getValue().get(round)));
         }
+        return repairProbes;
     }
 
     private static long minimumContribution(ProductionServiceDemand demand, String option, ProductionServiceDemand.Minimum minimum) {
@@ -535,6 +558,7 @@ final class BatchPortfolioPlanning
         private final List<Request> requests;
         private final List<Goal> hard;
         private final Map<String, Long> timely, first = new TreeMap<>();
+        private final Map<String, Long> probedServices = new TreeMap<>();
         private BatchProductionPlanning.Search search;
         private BatchProductionPlanning.JointResult prefix;
         private ProductionPortfolioChoice.Evaluation candidate;
@@ -614,8 +638,17 @@ final class BatchPortfolioPlanning
 
         private void startLate() {
             late = true;
+            // Early essential coverage is already protected by hard goals.
+            // These additional goals belong only to this hypothetical trial.
+            for (var request : requests) {
+                long n = Math.max(0, Math.min(trial.servicePrefix().getOrDefault(request.item(), 0L), request.maximum())
+                        - first.getOrDefault(request.item(), 0L));
+                if (n == 0) continue;
+                probedServices.put(request.item(), n);
+                hard.add(new Goal(request.item(), n, request.deadline(), request.allowed(), false, List.of(), Purpose.EQUIPMENT_SERVICE));
+            }
             search = search(requests.stream().map(r -> new Request(r.item(),
-                    r.maximum() - first.getOrDefault(r.item(), 0L), r.deadline(),
+                    r.maximum() - first.getOrDefault(r.item(), 0L) - probedServices.getOrDefault(r.item(), 0L), r.deadline(),
                     r.allowed(), r.priority())).toList());
         }
 
@@ -676,7 +709,12 @@ final class BatchPortfolioPlanning
             if (earlyOnly) {
                 near = new TreeMap<>(p.fixedConsumer);
                 for (var e : found.quantities().entrySet()) near.merge(e.getKey(), e.getValue(), Math::addExact);
-            } else first.forEach((item, n) -> quantities.merge(item, n, Math::addExact));
+            } else {
+                first.forEach((item, n) -> quantities.merge(item, n, Math::addExact));
+                // The late result has verified every hard goal. Its optional
+                // quantities exclude this prefix, so credit each proved service once.
+                probedServices.forEach((item, n) -> quantities.merge(item, n, Math::addExact));
+            }
             boolean full = p.requests.stream().allMatch(r -> quantities.getOrDefault(r.item(), 0L) >= r.maximum());
             var outcome = calculationLimited ? found.outcome().withStatus(ProductionSearchStatus.WORK_LIMIT) : found.outcome();
             var selected = p.selection(outcome.withCoverage(full), quantities, found.query(), trial.purchases()).withNearTerm(near);
