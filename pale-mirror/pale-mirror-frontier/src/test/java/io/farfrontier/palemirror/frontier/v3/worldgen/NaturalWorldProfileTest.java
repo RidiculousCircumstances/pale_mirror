@@ -21,6 +21,34 @@ class NaturalWorldProfileTest {
         assertEquals(InitialSitePreparation.VANILLA_VEGETATION_V2,InitialSitePreparation.require(4));
     }
 
+    @Test void deeperThreeTownSurveyPreservesSitesAndEconomicRules() {
+        var old = FrontierRulesets.installed("frontier-v3-natural-three-r43");
+        var deeper = FrontierRulesets.installed("frontier-v3-natural-three-r44");
+        var before = old.genesis().natural().orElseThrow();
+        var after = deeper.genesis().natural().orElseThrow();
+        assertEquals(8, before.depthBelowGround());
+        assertEquals(32, after.depthBelowGround());
+        assertEquals(old.worldLayout(), deeper.worldLayout());
+        assertEquals(old.genesis().foundingResidents(), deeper.genesis().foundingResidents());
+        assertEquals(before.connections(3), after.connections(3));
+        assertEquals(NaturalPreparationAreas.compile(old.worldLayout().bounds(), old.worldLayout().settlements(),
+                old.genesis().hiveAnchors(), before),
+                NaturalPreparationAreas.compile(deeper.worldLayout().bounds(), deeper.worldLayout().settlements(),
+                        deeper.genesis().hiveAnchors(), after));
+        assertEquals(old.production(), deeper.production());
+        assertEquals(old.extraction(), deeper.extraction());
+        assertEquals(old.forestry(), deeper.forestry());
+        assertEquals(old.fields(), deeper.fields());
+        assertEquals(old.tools(), deeper.tools());
+        assertEquals(old.goodsTrade(), deeper.goodsTrade());
+        assertEquals(old.initialSettlementStocks(), deeper.initialSettlementStocks());
+        assertEquals(old.workCatalog(), deeper.workCatalog());
+        assertEquals(old.labour(), deeper.labour());
+        assertEquals(old.residentLife(), deeper.residentLife());
+        assertEquals(old.expedition(), deeper.expedition());
+        assertNotEquals(old.contentSha256(), deeper.contentSha256());
+    }
+
     @Test void initialNaturalWorldHasNoInventedReadyFieldsQuarriesOrAuthoredTrees() {
         var rules=FrontierRulesets.installed("frontier-v3-natural-world-r39");
         var areas=NaturalPreparationAreas.compile(rules.worldLayout().bounds(),rules.worldLayout().settlements(),
