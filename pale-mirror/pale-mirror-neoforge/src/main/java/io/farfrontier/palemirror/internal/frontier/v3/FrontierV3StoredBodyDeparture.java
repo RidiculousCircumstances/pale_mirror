@@ -57,9 +57,8 @@ final class FrontierV3StoredBodyDeparture {
         var saved = FrontierV3StoredBodyImage.from(raw);
         boolean imageMatches = receipt != null && saved.filter(value -> value.matches(receipt)).isPresent();
         boolean fenced = ledger.fencesBody(declaration);
-        boolean renewable = state.location().condition().status() == ActorLifeStatus.ALIVE && state.recovery().current().isEmpty()
-                && retired.disposition() == FencedRecoveryDisposition.RESUME_COLD && receipt != null
-                && declaration.epoch() == retired.retiredEpoch() && fenced && imageMatches;
+        boolean renewable = permitsRetiredReturnRenewal(state, declaration.epoch()) && receipt != null
+                && fenced && imageMatches;
         if (!FrontierV3GoalNavigation.retireIncarnation(body, new ActorBodyId(declaration.actorId(), declaration.epoch()))) return false;
         body.stopRiding(); body.discard();
         boolean renewed = renewable && body.isRemoved() && ledger.confirmFencedReturnDiscarded(receipt);
@@ -67,6 +66,19 @@ final class FrontierV3StoredBodyDeparture {
         io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info("PMV3_BODY_RETIRED_RETURN actor={} epoch={} residence={} absenceRenewed={} imageMatches={} fenced={} removed={}",
                 declaration.actorId().value(), declaration.epoch(), residence, renewed, imageMatches, fenced, body.isRemoved());
         return true;
+    }
+
+    /** A successor may have been prepared while its saved predecessor was
+     * still loading. The exact inactive fence and the discarded returning
+     * replica renew that predecessor's receipt before any adoption can occur. */
+    static boolean permitsRetiredReturnRenewal(ActorBodyState state, long returningEpoch) {
+        var key = ActorBodyId.recoveryBindingId(state.owner().subject());
+        var retired = state.recovery().tombstones().get(key);
+        var successor = state.recovery().current().get(key);
+        return state.location().condition().status() == ActorLifeStatus.ALIVE && retired != null
+                && retired.disposition() == FencedRecoveryDisposition.RESUME_COLD && returningEpoch == retired.retiredEpoch()
+                && (successor == null || successor.phase() == FencedRecoveryPhase.PREPARED
+                        && successor.authorityEpoch() > returningEpoch);
     }
 
     static Optional<FrontierV3ActorBodyDeparture> from(Access access, ActorBodyId id,

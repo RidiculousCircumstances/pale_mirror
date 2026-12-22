@@ -117,10 +117,22 @@ class FrontierV3IndependentStoredBodyTest {
         assertFalse(ledger.confirmFencedReturnDiscarded(receipt), "returning data alone is not fenced absence");
         assertTrue(ledger.returnRead(actor), "failed proof cannot consume the return fence");
         assertTrue(ledger.fence(receipt.identity(), 1, 0));
+        var physical = new ActorBodyState(new CanonicalOwnerId(world, CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, actor),
+                ActorLocation.standingOn(position.supportingSurface(), ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER),
+                FencedRecoveryState.empty()).prepare(new ActorBodyId(actor, 1)).running(new ActorBodyId(actor, 1));
+        var retired = physical.unloaded(receipt.unload(new ActorBodyOwnerState(physical, Optional.empty())),
+                new WorldBounds(-10, -10, 30, 30));
+        var prepared = retired.prepare(new ActorBodyId(actor, 2));
+        var next = FrontierV3ActorOwnerBinding.body(live.liveBody(live.owner(), 0, 2));
+        assertFalse(ledger.adopt(next), "the newly prepared body must wait for the returning replica");
+        assertTrue(FrontierV3StoredBodyDeparture.permitsRetiredReturnRenewal(prepared, 1),
+                "the canonical preparation cannot prevent the exact returning replica from renewing its receipt");
         assertTrue(ledger.confirmFencedReturnDiscarded(receipt));
         assertTrue(ledger.savedBodyDeparture(receipt));
         assertFalse(ledger.returnRead(actor));
         assertFalse(ledger.confirmFencedReturnDiscarded(receipt), "a duplicate callback cannot renew a later read");
+        assertTrue(ledger.adopt(next), "the prepared body may now consume the restored custody exactly once");
+        assertFalse(ledger.retainedSavedBodyCustody(receipt));
     }
     @Test void ownedPublicationNeedsItsExactSavedIncarnationAndCannotRestampAnExistingDeparture() {
         var actor = new SubjectId("resident:independent"); var world = new WorldId("test:stored-body");
@@ -152,6 +164,13 @@ class FrontierV3IndependentStoredBodyTest {
         var prepared = retired.prepare(new ActorBodyId(actor, 2));
         assertFalse(FrontierV3BodyVacancy.retiredForHandoff(new ActorBodyOwnerState(prepared, Optional.empty())),
                 "a superseding prepared incarnation still has its own physical effect fence");
+        assertTrue(FrontierV3StoredBodyDeparture.permitsRetiredReturnRenewal(retired, 1));
+        assertTrue(FrontierV3StoredBodyDeparture.permitsRetiredReturnRenewal(prepared, 1),
+                "an exactly fenced retired replica must renew its receipt even after the next body is prepared");
+        assertFalse(FrontierV3StoredBodyDeparture.permitsRetiredReturnRenewal(prepared, 2),
+                "the new prepared incarnation is not the retired predecessor");
+        assertFalse(FrontierV3StoredBodyDeparture.permitsRetiredReturnRenewal(prepared.running(new ActorBodyId(actor, 2)), 1),
+                "a running successor cannot reuse predecessor custody");
         var wrong=state.inspected(new ActorBodyInspected(id,ActorBodyInspected.Source.INDEXED_LIVING,state.location().body(),state.location().condition().health(),
                 new BodyPosition(3,64,4),state.location().condition().health(),Optional.of(successor),Optional.empty(),Optional.empty()),new WorldBounds(-10,-10,30,30));
         assertThrows(IllegalArgumentException.class,()->receipt.unload(new ActorBodyOwnerState(wrong,Optional.empty())),"changed task does not excuse a changed physical body");
