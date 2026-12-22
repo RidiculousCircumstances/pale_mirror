@@ -237,7 +237,8 @@ final class BatchPortfolioPlanning
         // considered. Reuse the existing shortlist and the same joint proof.
         List<Trial> repairProbes = List.of();
         if (essential.stream().filter(root -> root.maximum() > 0).count() >= 16 - settings.size()) {
-            repairProbes = diverseServiceTrials(a, p.requests, essential, settings);
+            var guided = improved.stream().filter(setting -> !settings.contains(setting)).findFirst();
+            repairProbes = diverseServiceTrials(a, p.requests, essential, settings, guided);
         }
         // Reclaim a marginal redundant batch before considering another service option.
         for (var root : essential) {
@@ -295,7 +296,7 @@ final class BatchPortfolioPlanning
      * share a bounded family probe. Distinct manufacture/repair paths remain
      * open even if an earlier material family owns many target IDs. */
     private static List<Trial> diverseServiceTrials(ProductionPortfolioChoice.Alternative alternative, List<Request> roots, List<Request> essential,
-            Set<List<Request>> settings) {
+            Set<List<Request>> settings, Optional<List<Request>> guided) {
         var basis = alternative.production().basis;
         var products = new HashSet<String>();
         alternative.serviceDemands().forEach(demand -> products.addAll(demand.optionLimits().keySet()));
@@ -350,6 +351,11 @@ final class BatchPortfolioPlanning
                                 Map.of(options.get(0), 1L, options.get(1), 1L))).toList();
             }
             var option = anchor.getValue().getFirst();
+            // Reuse a checked quantity hint with the ranked material family.
+            // The original service targets and hard food prefix still govern
+            // the joint evaluation; only this probe's request bounds change.
+            if (settings.size() < 16)
+                guided.ifPresent(base -> settings.add(serviceSubstitution(base, anchor.getKey(), option)));
             var narrowed = serviceSubstitution(essential, anchor.getKey(), option);
             for (var competitor : alternatives.entrySet()) {
                 if (settings.size() >= 16) break;
