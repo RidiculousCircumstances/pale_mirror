@@ -7,6 +7,7 @@ import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityCapabi
 import io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.*;
 import io.farfrontier.palemirror.frontier.v3.model.supply.FiniteProductionCapacity;
+import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner;
@@ -1775,6 +1776,48 @@ class OwnedProductionDemandTest {
         for (String item : List.of("minecraft:oak_planks", "minecraft:stick"))
             assertTrue(deliveries.stream().anyMatch(need -> need.payload() instanceof CargoDeliveryNeed.Material material
                     && material.kind().equals(item) && material.quantity() == 8), () -> deliveries.toString());
+    }
+    @ParameterizedTest @CsvSource({"true,true", "false,true", "true,false"})
+    void aSelectedToolPredecessorCanUseTheSharedWoodshopBeforeAnotherFuelBatch(boolean oakAvailable, boolean supportsFood) {
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var mill = station("restoration_mill", ProductionEquipment.WOODWORKING, ProductionStationSpec.Capability.WOODWORKING);
+        var forge = station("restoration_forge", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION);
+        var oven = station("restoration_oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var quantities = new TreeMap<>(Map.of("minecraft:birch_log", 5, "minecraft:cobblestone", 3,
+                "minecraft:stick", 1, "minecraft:wheat", 12));
+        if (oakAvailable) quantities.put("minecraft:oak_log", 1);
+        var held = batchStock(quantities);
+        var processes = List.of(
+                new ProductionChainAllocation.PlannedProcess("pale_mirror:birch_planks",
+                        "minecraft:birch_planks", 2, Map.of("minecraft:birch_log", 2L), Map.of()),
+                new ProductionChainAllocation.PlannedProcess("pale_mirror:oak_planks",
+                        "minecraft:oak_planks", 1, Map.of("minecraft:oak_log", 1L), Map.of()),
+                new ProductionChainAllocation.PlannedProcess("pale_mirror:sticks",
+                        "minecraft:stick", 1, Map.of("minecraft:oak_planks", 2L), Map.of()),
+                new ProductionChainAllocation.PlannedProcess("pale_mirror:make_stone_hoe",
+                        "minecraft:stone_hoe", 1, Map.of("minecraft:stick", 2L, "minecraft:cobblestone", 2L), Map.of()),
+                new ProductionChainAllocation.PlannedProcess(BakeryRecipes.BREAD.value(),
+                        FoodCatalog.BREAD, 4, Map.of("minecraft:wheat", 12L), Map.of("minecraft:birch_planks", 4L)));
+        var workplaces = processes.stream().map(process -> new ProductionWorkplace(
+                process.product().equals("minecraft:stone_hoe") ? forge.station().id()
+                        : process.product().equals(FoodCatalog.BREAD) ? oven.station().id() : mill.station().id(),
+                process.process(), process.batches(), process.inputs(), process.fuels())).toList();
+        var requests = processes.stream().map(process -> new OwnedProductionDemand.Request(
+                RULES.production().require(new ProductionRecipe.Id(process.process())), process.batches(), true)).toList();
+        var foodNeed = new SupplyPlanner.Demand(0, 4, 0, 0, Set.of(SupplyPlanner.Reason.CONSUMPTION_DEADLINE), Optional.of(BakeryRecipes.BREAD.value()));
+        var shortfalls = new HashMap<>(Map.of(FoodCatalog.BREAD, foodNeed));
+        if (!supportsFood) shortfalls.put("minecraft:cotton", new SupplyPlanner.Demand(0, 1, 0, 1000,
+                Set.of(SupplyPlanner.Reason.CONSUMPTION_DEADLINE), Optional.empty()));
+        var demand = new OwnedProductionDemand.Result(requests, Map.of(), Map.of(), List.of(), new SupplyPlanner.Plan(shortfalls),
+                new GoodsProductionPricing.Assessment(Map.of(), Map.of(), List.of()), processes, Map.of(FoodCatalog.BREAD, 4L),
+                Map.of("minecraft:stone_hoe", Set.of(supportsFood ? FoodCatalog.BREAD : "minecraft:cotton")), List.of(), List.of(), IndependentFoodSupply.EMPTY,
+                Map.of(), List.of(), Optional.empty(), workplaces, Set.of());
+        var plan = SettlementProductionPlanning.choose(RULES, guardEconomy(0), held.stock(), held.stores(), List.of(), List.of(worker), household,
+                List.of(mill, forge, oven), List.of(), demand, 0);
+        var preparation = plan.step(mill.owner()).flatMap(SettlementProductionPlan.Step::preparation).orElseThrow();
+        assertEquals(oakAvailable && supportsFood ? "pale_mirror:oak_planks" : "pale_mirror:birch_planks", preparation.recipe().value());
+        assertTrue(plan.step(forge.owner()).isEmpty(), "one available stick cannot start the selected hoe");
     }
     @Test void fieldReplenishmentValuesTheTimeUsingTheToolAsWellAsMakingIt() {
         var stores = new ResourceCustody.Container(STORE);

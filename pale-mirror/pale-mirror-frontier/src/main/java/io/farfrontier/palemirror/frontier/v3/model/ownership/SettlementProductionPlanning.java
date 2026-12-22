@@ -91,13 +91,16 @@ public final class SettlementProductionPlanning {
         var steps = new ArrayList<SettlementProductionPlan.Step>();
         var retained = new HashSet<SubjectId>();
         var ordered = stations.stream().sorted(Comparator.comparing(value -> value.station().id())).toList();
-        var priorities = priorities(rules, demand);
         var restorations = demand.capacityRestoration().keySet();
+        var dependencies = selectedDependencies(demand);
+        var recoveryPredecessors = recoveryPredecessors(dependencies, restorations);
+        var priorities = priorities(rules, demand, dependencies);
         var forecastFuel = ProductionFuelArrivals.read(rules.production(), stock, ordered, couriers);
         var ranked = requests.stream()
                 .sorted(Comparator.comparing((OwnedProductionDemand.Request request) -> priorities.get(request.recipe().product().itemKind()),
                         Comparator.nullsLast(Comparator.naturalOrder()))
-                    .thenComparing(request -> !restorations.contains(request.recipe().product().itemKind()))).toList();
+                    .thenComparing(request -> !restorations.contains(request.recipe().product().itemKind()))
+                    .thenComparing(request -> !recoveryPredecessors.contains(request.recipe().product().itemKind()))).toList();
         var stationDemand = new OwnedProductionDemand.Result(ranked, demand.rawShortfalls(), demand.blocked(),
                 demand.toolDeficits(), demand.supply(), demand.valuation(), demand.chain(), demand.targets(), demand.capacityRestoration(),
                 demand.consumptions(), demand.sourcingSelections(), demand.independentFoodSupply(), demand.sourceCapacity(), demand.exportOrders(), demand.foodOutlook(), demand.workplaces(), demand.pendingAssessments());
@@ -164,6 +167,7 @@ public final class SettlementProductionPlanning {
                                 || !restorations.contains(rules.production().require(step.recipe()).product().itemKind()))
                         .thenComparing(step -> step.phase() != SettlementProductionPlan.Phase.WORK)
                         .thenComparing(step -> !restorations.contains(rules.production().require(step.recipe()).product().itemKind()))
+                        .thenComparing(step -> !recoveryPredecessors.contains(rules.production().require(step.recipe()).product().itemKind()))
                         .thenComparingInt(step -> missingFirstInputs.getOrDefault(step.id(), 0))
                         .thenComparing(step -> !retained.contains(step.id()))
                         .thenComparing(step -> !fuelsToProduce.contains(rules.production().require(step.recipe()).product().itemKind()))
@@ -321,7 +325,8 @@ public final class SettlementProductionPlanning {
     }
 
     /** The earliest downstream shortage also sets the priority of its selected inputs. */
-    private static Map<String, SupplyPriority> priorities(FrontierRuleset rules, OwnedProductionDemand.Result demand) {
+    private static Map<String, SupplyPriority> priorities(FrontierRuleset rules, OwnedProductionDemand.Result demand,
+            Map<String, Set<String>> inputs) {
         var priorities = new HashMap<String, SupplyPriority>();
         demand.supply().demands().forEach((item, need) -> {
             long missing = Math.addExact(need.purchase(), Math.addExact(need.production(), need.recoveryProduction()));
@@ -329,12 +334,6 @@ public final class SettlementProductionPlanning {
             var policy = rules.goodsTrade().supplyPlanning().commodities().get(item);
             priorities.put(item, SupplyPriority.from(missing, demand.targets().getOrDefault(item, missing),
                     Optional.of(need), policy == null ? 0 : policy.leadTicks()));
-        });
-        var inputs = new HashMap<String, Set<String>>();
-        demand.chain().forEach(process -> {
-            var dependencies = inputs.computeIfAbsent(process.product(), key -> new TreeSet<>());
-            dependencies.addAll(process.inputs().keySet());
-            dependencies.addAll(process.fuels().keySet());
         });
         demand.capacityRestoration().forEach((tool, consumers) ->
                 consumers.forEach(consumer -> inputs.computeIfAbsent(consumer, ignored -> new TreeSet<>()).add(tool)));
@@ -351,6 +350,29 @@ public final class SettlementProductionPlanning {
             }
         }
         return priorities;
+    }
+
+    private static Map<String, Set<String>> selectedDependencies(OwnedProductionDemand.Result demand) {
+        var inputs = new HashMap<String, Set<String>>();
+        for (var process : demand.chain()) {
+            var dependencies = inputs.computeIfAbsent(process.product(), ignored -> new TreeSet<>());
+            dependencies.addAll(process.inputs().keySet());
+            dependencies.addAll(process.fuels().keySet());
+        }
+        return inputs;
+    }
+
+    /** At equal downstream urgency, complete selected prerequisites of productive
+     * equipment before another consumer's competing new operation at the same
+     * workplace. Only the already selected material chain can contribute. */
+    private static Set<String> recoveryPredecessors(Map<String, Set<String>> inputs, Set<String> restorations) {
+        var pending = new ArrayDeque<>(restorations.stream().filter(inputs::containsKey).toList());
+        var reached = new HashSet<String>();
+        while (!pending.isEmpty()) {
+            var item = pending.removeFirst();
+            if (reached.add(item)) inputs.getOrDefault(item, Set.of()).stream().filter(inputs::containsKey).forEach(pending::addLast);
+        }
+        return Set.copyOf(reached);
     }
 
     private static SettlementProductionPlan.Step step(FrontierRuleset rules, ProductionStationOwnerState station, SubjectId id, ProductionRecipe.Id recipeId,
