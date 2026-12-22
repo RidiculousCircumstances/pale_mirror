@@ -5,7 +5,7 @@
 | D01 | А, М | А: повтор исторических B/D и полный контрольный короткий capture, 167 структурированных записей. Candidate e51: два отказа с восстановлением и точным TAKE2/consume2/meal, одна попытка UNKNOWN. [Свидетельство](diagnostic-game.md). |
 | D02 | М, И | М: типизированная регистрация/публикация/разрешение owner waits; предыдущий trace 33 WAIT_RESOLVED. И: реальные зависимости stock и physical publication, 111 WAIT_RESOLVED, 3 открытых. [Свидетельство](diagnostic-game.md). |
 | D03 | М | М/Python тесты; A/B bounded off/on/off 200 TPS, изменение CPU между off окнами не позволяет выделить инкрементальную стоимость; статус.md 03:56. |
-| D04 | М, И | М: различены released authority и точно удерживаемый инструмент; интеграционная сверка candidate pending. |
+| D04 | М, И | М: exact released authority/held tool, continuation/nativePending excluded; e1b4d5c3c incomplete trace even without local gap now HOLD_COVERAGE_INCOMPLETE, 34 Python PASS. [Тесты](owner-regressions.md), native положительная orphan граница не воспроизведена. |
 | D05 | М, А | М/А: 83 exclusion в контрольном capture; точная связка спроса и невыпуска требует полевых данных. |
 | D06 | М, И | М: возраст и физический прогресс отдельно, наблюдение 51 obligations; native B 41 ages, имеются новые effects/physical progress при возрасте1000, длинный цикл двух целей отдельно не воспроизведён. |
 | D07 | А, С | А: контрольный [435563,436876] complete, 0 issues; ранее event-limited captures признаны неполными. Candidate e51: два полных игровых архива, 0 integrity issues. B off/on/off exact 200 TPS; полный [436439,437460], 6441 events, 0 issues; event-limited day14 отдельно incomplete. |
@@ -19,7 +19,7 @@
 | P07 | М, И, С | М: PARKING, exact progress/fuel, release, другой worker и один выход PASS; native+restart pending. |
 | P08 | М, И | М: активный recipe не отдаёт worker до Park; точный maintenance отдельные регрессии, native pending. |
 | P09 | М, И | М: station recipe receipt и output separate; прогоны existing ProductionStationOwnerTest PASS, native pending. |
-| P10 | М, И | М: event/snapshot format14 read13, roundtrip return/parking; replay across restart pending. |
+| P10 | М, И | М/И: exact stale goal/grant/profile/geometry отказ отклонён FrontierV3RouteNavigationTest; late stock receipt recovery и format14 read13. [Точные тесты](owner-regressions.md), native stale+material replay недостаточно подтверждён. |
 | P11 | И, С | И, С: clean pair restart при TO_STORE dirt1, exact journal seq4244→4279, одна PLACE после рестарта, инструмент возвращён. Производственная выдача pending. [Свидетельство](game-h06-restart.md). |
 | P12 | И, С | И, С: e51 два реальных отказа, последние 4 bread taken/consumed без дублирования, stock0/meals30. Сам рельеф изолированной опоры ранее установлен в B/D. [Свидетельство](diagnostic-game.md). |
 | H01 | И, К | И, К PASS: полный клиент, 20 TPS, resident:1-24, t22046 COLD MOVE → t22073 RUNNING/INDEXED → t22111 RETIRED/NOT_INDEXED → t23202 ровно одна еда (TAKE 2 → consume 2 → nutrition); [игровое свидетельство](game-h01.md). |
@@ -47,3 +47,5 @@
 | L02 | Одно поселение с клиентом | H01 PASS с полным клиентом e51 и 20TPS. H04 PASS, H02 точный предмет и канонический груз, H05 PASS, финальный 0dd повтор H01 и PREPARED successor, H03 частичная граница ACK; [игровое свидетельство](game-h01.md). |
 | L03 | Три поселения, 30 суток | Three-profile c13ac89b0 / control baea73f43 derived. Generation connectivity and A/B COMPLETE 7200/7200 on 0dd, no gaps/issues; terminal SHA b36b405d…, paired mean hungry A8.342/B11.340, summary [L01](solo-pair.md). |
 | L04 | Штатные 12 поселений, 30 суток | 12-town A/B pending; old archives protected. |
+
+Точные имена тестов, команды, observed model states, дополнительные test-only/analysis-only commits и ограничения — [owner-regressions.md](owner-regressions.md).
