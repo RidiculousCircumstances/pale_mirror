@@ -150,6 +150,15 @@ returning a tool for a backed workshop order. Recheck owner, identity, kind,
 condition and actual backing before transfer and work. Withdrawal of backing
 releases an unstarted target through normal returns, subject to active custody.
 
+When selected production for productive equipment shares a workplace or
+admission stock with another selected consumer at equal downstream urgency,
+give feasible predecessors of the equipment completion the same opportunity
+to execute as the completion itself. Follow only material and fuel edges in
+the selected chain. Keep the ordinary urgency order, current machine work,
+exact repair targets and retained physical commitments ahead of new competing
+preparations. An unavailable predecessor leaves the workplace open to the
+next feasible selected operation. No priority changes its admitted quantity.
+
 The batch scheduler may extend an eligible quoted itinerary with one manufactured
 tool or one incremental repair per source. Only a fresh provider event can pay
 that edge. Use the commodity lead for the provisional delivery interval. Retain
