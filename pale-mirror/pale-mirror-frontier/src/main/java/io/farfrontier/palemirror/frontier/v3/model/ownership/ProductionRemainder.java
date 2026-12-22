@@ -46,7 +46,16 @@ public record ProductionRemainder(CanonicalOwnerId owner, String programme, long
         var sources = new LinkedHashMap<SourceProductionRequest.Use, Source>();
         for (var request : plan.sourceRequests()) {
             var remaining = sourceRemaining.get(request.use());
-            if (remaining == null || remaining < 0 || remaining > request.quantity()) return Optional.empty();
+            if (remaining == null || remaining < 0) return Optional.empty();
+            if (remaining > request.quantity()) {
+                // The mining owner completes a whole contact before releasing
+                // its output, even when the selected demand is smaller. Only
+                // that witnessed physical excess can be normalized to the
+                // economic quota; other oversized progress remains unknown.
+                if (!(request.witness() instanceof MiningProductionWitness mine)
+                        || remaining > mine.prefix(request.quantity()).size()) return Optional.empty();
+                remaining = request.quantity();
+            }
             if (remaining > 0) sources.put(request.use(), new Source(request, remaining));
         }
         var selected = plan.materialProgramme();

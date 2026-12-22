@@ -268,6 +268,15 @@ class MiningClearingTest {
                 List.of(), List.of(), List.of(), List.of(selectedSource));
         var stoneStock = borrowed.apply(stoneCompletion.output().orElseThrow()).apply(new ResourceAllocationChanged(borrowed.owner(),
                 new OwnerOperationId(economy.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, 1), rawCoalPlan));
+        var coalProgress = MiningProductionRequests.progress(selectedSource, stoneStock, mixedState);
+        assertEquals(2, coalProgress.remainingBatches(), "physical progress counts both cuts in the admitted contact");
+        var retainedCoal = ProductionRemainder.capture(rawCoalPlan, stoneStock,
+                Map.of(selectedSource.use(), coalProgress.remainingBatches())).orElseThrow();
+        var remainder = retainedCoal.sources().get(selectedSource.use());
+        assertEquals(1, remainder.batches(), "compatible comparison retains the selected economic quantity");
+        assertEquals(2, coalWitness.prefix(remainder.batches()).size(), "the retained quantity still pays the full contact visit");
+        assertTrue(ProductionRemainder.capture(rawCoalPlan, stoneStock, Map.of(selectedSource.use(), 3L)).isEmpty(),
+                "an unproved excess beyond the quoted visit remains invalid");
         var appliedJob = stoneJob.transition(MiningJob.Phase.EFFECT, Optional.empty(), Optional.of(stoneWork.prepare(stoneEffect).finish(stoneCompletion)),
                 stoneJob.stock(), Optional.empty(), Optional.empty(), 10);
         mixedState = new ExtractionOwnerState.JobChanged(actor, Optional.of(stoneJob), Optional.of(appliedJob)).apply(mixedState);
