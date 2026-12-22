@@ -78,11 +78,12 @@ public final class FrontierRulesets {
     private static final FrontierRuleset NATURAL_TOOL_REPAIR = GrayboxToolProduction.renewableTools(NATURAL_TWELVE,
             "frontier-v3-natural-twelve-r43", NATURAL_TWELVE.initialSettlementStocks().stream()
                     .filter(stock -> NATURAL_TWELVE.residentLife().foods().find(stock.itemKind()).isEmpty()).toList());
-    private static final FrontierRuleset NATURAL_THREE = naturalThree();
-    private static FrontierRuleset naturalThree() {
+    private static final FrontierRuleset NATURAL_THREE = naturalThree("seed140-three", "frontier-v3-natural-three-r43");
+    private static final FrontierRuleset NATURAL_THREE_DEEP_SURVEY = naturalThree("seed140-three-depth32", "frontier-v3-natural-three-r44");
+    private static FrontierRuleset naturalThree(String description, String id) {
         var base = io.farfrontier.palemirror.frontier.v3.worldgen.NaturalWorldProfile.createSelected(
-                FURNISHED_RESTAURANT, "seed140-three", "frontier-v3-natural-three-base");
-        return GrayboxToolProduction.renewableTools(base, "frontier-v3-natural-three-r43", base.initialSettlementStocks().stream()
+                FURNISHED_RESTAURANT, description, "frontier-v3-natural-three-base");
+        return GrayboxToolProduction.renewableTools(base, id, base.initialSettlementStocks().stream()
                 .filter(stock -> base.residentLife().foods().find(stock.itemKind()).isEmpty()).toList());
     }
     private static final FrontierRuleset SOLO_THIRTY = soloThirty();
@@ -155,6 +156,7 @@ public final class FrontierRulesets {
             Map.entry(NATURAL_TOOL_REPAIR.id(), NATURAL_TOOL_REPAIR),
             Map.entry(SOLO_THIRTY.id(), SOLO_THIRTY),
             Map.entry(NATURAL_THREE.id(), NATURAL_THREE),
+            Map.entry(NATURAL_THREE_DEEP_SURVEY.id(), NATURAL_THREE_DEEP_SURVEY),
             Map.entry(TEXTILES_TERRAIN.id(), TEXTILES_TERRAIN),
             Map.entry(RANGED_GUARDS.id(), RANGED_GUARDS),
             Map.entry(CLINICAL_CARE.id(), CLINICAL_CARE),
