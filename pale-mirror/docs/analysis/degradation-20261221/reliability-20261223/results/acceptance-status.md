@@ -37,9 +37,9 @@
 | G01 | И, С | М/И: TransportJourney/GroupedCargoHandoff/PersistentPilotTransport PASS; actual trade group pending. |
 | G02 | М, И | М/И: TransportDispatchReservation/SavedProvision PASS; isolated scenario pending. |
 | G03 | М, И | М/И: actual cargo owner handoff/recovery tests PASS; explicit partial mission native pending. |
-| G04 | М, И | М/И: GroupedCargoHandoff and TransportRecovery PASS; persistent game restart pending. |
+| G04 | М, И | М/И: GroupedCargoHandoff and TransportRecovery PASS; detached 1ff30c73c repeats exact export/import/acknowledge/complete after snapshots, quantity verified at each title boundary 2/0 fail; persistent game restart pending. |
 | G05 | М, И, С | М: 65144c22b changes rejected loaded segment to group PAUSED and preserves admissions/cargo, starts alternate once; native pending. |
-| G06 | М, И | М: receiver replacement PASS; 1ef6e176f normal + two blocked second receipt variants PASS, сохранены exact remainder и финансовое удержание. Обратная передача импортированного остатка поставщику не предусмотрена действующими правами, требуемый G06 возврат не закрыт. |
+| G06 | М, И | М: receiver replacement PASS; 1ef6e176f normal + two blocked second receipt variants PASS, сохранены exact remainder и финансовое удержание. Additional a1fc07c6a 3/0 fail: second remainder retarget to actual buyer overflow after first receipt, two unavailable intervals; exact lot0/lot1 different accounts, one paid sale and released roles/claims. Обратная передача импортированного остатка поставщику не предусмотрена действующими правами, требуемый G06 возврат к продавцу не закрыт. |
 | G07 | М, И | М: AttachedCargoFatality and TransportGroupResponsibility PASS; actual group scenario pending. |
 | G08 | И, К | М: body/resource recovery suites; client materialized, native group change pending. |
 | G09 | А, С | М/А: manifest projection and trace custody; long group receipts pending. |
