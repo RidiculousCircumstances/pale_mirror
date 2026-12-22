@@ -31,6 +31,14 @@ final class BatchProductionSchedule {
     /** In explicit mode the agenda owns every discretionary producer choice. The
      * calendar still checks exact stock, scope, custody, work, wear and dates. */
     final boolean explicit;
+    final boolean traceAssignments;
+    record WorkerSpan(String worker, String process, long from, long until, long work, boolean haul) {}
+    record ToolSpan(String item, String process, long from, long until, boolean conditional) {}
+    record HaulSpan(String item, int source, String scope, String courier, LocalHaul.Point origin, LocalHaul.Point destination,
+                    long quantity, long start, long pickup, long arrival) {}
+    List<WorkerSpan> workerSpans = new ArrayList<>();
+    List<ToolSpan> toolSpans = new ArrayList<>();
+    List<HaulSpan> haulSpans = new ArrayList<>();
     record Shortfall(String item, long quantity, long deadline, Set<String> allowed, String scope, boolean fuel, boolean fresh) {}
     record Mode(String process, String fuel, String worker, String courier) {
         static final Mode DEFAULT = new Mode("", "", "", "");
@@ -82,6 +90,11 @@ final class BatchProductionSchedule {
 
     BatchProductionSchedule(Basis b, Map<String, List<SupplyPlanner.Arrival>> arrivals,
             Map<String, Long> reservations, Budget budget, int variant, boolean explicit) {
+        this(b, arrivals, reservations, budget, variant, explicit, false);
+    }
+
+    BatchProductionSchedule(Basis b, Map<String, List<SupplyPlanner.Arrival>> arrivals,
+            Map<String, Long> reservations, Budget budget, int variant, boolean explicit, boolean traceAssignments) {
         basis = b;
         // Worker versatility is constant across speculative branches of this basis.
         var counts = new HashMap<String, Integer>();
@@ -89,6 +102,7 @@ final class BatchProductionSchedule {
             for (var worker : process.labourCapacity().keySet()) counts.merge(worker, 1, Integer::sum);
         eligibleProcesses = Map.copyOf(counts);
         this.explicit = explicit;
+        this.traceAssignments = traceAssignments;
         directRecoveryDates = !explicit && variant != 1 ? directRecoveryDates(b, budget) : Map.of();
         this.budget = budget;
         this.variant = variant;
@@ -185,6 +199,13 @@ final class BatchProductionSchedule {
         this.budget = budget;
         variant = s.variant;
         explicit = s.explicit;
+        traceAssignments = s.traceAssignments;
+        if (traceAssignments) {
+            budget.copyWork(s.workerSpans.size() + s.toolSpans.size() + s.haulSpans.size());
+            workerSpans = new ArrayList<>(s.workerSpans);
+            toolSpans = new ArrayList<>(s.toolSpans);
+            haulSpans = new ArrayList<>(s.haulSpans);
+        }
         shortfalls = s.shortfalls;
         mode = s.mode;
         reservations = s.reservations;
@@ -241,6 +262,9 @@ final class BatchProductionSchedule {
         workerUsed = s.workerUsed;
         outputs = s.outputs;
         positions = s.positions;
+        workerSpans = s.workerSpans;
+        toolSpans = s.toolSpans;
+        haulSpans = s.haulSpans;
         deliveries = s.deliveries;
         workerAt = s.workerAt;
         processWork = s.processWork;
@@ -350,6 +374,12 @@ final class BatchProductionSchedule {
                 workerAt.put(trip.courier(), trip.arrival());
                 positions.put(trip.courier(), basis.haul().get().stations().get(scope));
                 workerUsed.merge(trip.courier(), cost, Math::addExact);
+                if (traceAssignments) {
+                    workerSpans.add(new WorkerSpan(trip.courier(), "", trip.start(), trip.arrival(), cost, true));
+                    var haul = basis.haul().orElseThrow();
+                    haulSpans.add(new HaulSpan(supply.get(trip.source()).item(), trip.source(), scope, trip.courier(),
+                            source(haul, trip.source()), haul.stations().get(scope), trip.quantity(), trip.start(), trip.pickup(), trip.arrival()));
+                }
                 work = Math.addExact(work, cost);
                 left -= trip.quantity();
                 ready = Math.max(ready, trip.arrival());
@@ -1024,19 +1054,30 @@ final class BatchProductionSchedule {
                 long low = 0;
                 BatchProductionSchedule chosen = null;
                 List<Draw> selected = null;
-                var fuelSizes = BatchQuantityProbes.fullFirst(want, 1);
-                for (long n : fuelSizes) {
-                    if (n <= low) continue;
+                if (explicit) {
                     var trial = new BatchProductionSchedule(this);
-                    var d = trial.supply(f.getKey(), n, latest, ancestors, null, null, true, false);
-                    if (d != null) {
-                        low = n;
+                    var d = trial.take(f.getKey(), want, latest, null, null, true, false);
+                    low = d.stream().mapToLong(Draw::quantity).sum();
+                    if (low < want) trial.shortfalls.add(new Shortfall(f.getKey(), want - low, latest, null, null, true, false));
+                    if (low > 0) {
                         chosen = trial;
                         selected = d;
-                        if (low == want) break;
                     }
+                } else {
+                    var fuelSizes = BatchQuantityProbes.fullFirst(want, 1);
+                    for (long n : fuelSizes) {
+                        if (n <= low) continue;
+                        var trial = new BatchProductionSchedule(this);
+                        var d = trial.supply(f.getKey(), n, latest, ancestors, null, null, true, false);
+                        if (d != null) {
+                            low = n;
+                            chosen = trial;
+                            selected = d;
+                            if (low == want) break;
+                        }
+                    }
+                    if (low < want && want > fuelSizes.size()) budget.sampleTruncated = true;
                 }
-                if (low < want && want > fuelSizes.size()) budget.sampleTruncated = true;
                 if (low > 0) {
                     copy(chosen);
                     fuels.put(f.getKey(), selected);
@@ -1077,6 +1118,13 @@ final class BatchProductionSchedule {
             return false;
         }
         if (use.isPresent() && !equipment.occupy(use.get(), start, end)) return false;
+        if (traceAssignments && use.isPresent()) {
+            var reserved = use.get();
+            long free = reserved.service() && reserved.returnTravel().isEmpty() ? Long.MAX_VALUE : Math.addExact(end, reserved.returnTravel().orElse(0));
+            for (var item : reserved.items()) toolSpans.add(new ToolSpan(item.id(), p.id(), start, free, false));
+        }
+        if (traceAssignments && recovery != null)
+            toolSpans.add(new ToolSpan(recovery.provider().id(), p.id(), start, end, true));
         if (recovery == null) finite.consume(p, prior, batches);
         else if (!finite.substitute(p, prior, batches, recovery.index())) return false;
         if (local != null) operating.put(scope, operating.get(scope) - duration);
@@ -1281,6 +1329,7 @@ final class BatchProductionSchedule {
                 else low = mid + 1;
             }
             workerUsed.merge(person, n, Math::addExact);
+            if (traceAssignments) workerSpans.add(new WorkerSpan(person, p.id(), from, low, n, false));
             spent.merge(person, n, Math::addExact);
             workerAt.put(person, low);
             if (basis.haul().isPresent() && basis.local().containsKey(p.id())) {

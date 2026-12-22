@@ -75,6 +75,13 @@ class IndependentPortfolioPlanningTest {
         assertEquals(2, normal.essentialService()); assertEquals(1, occupied.essentialService());
         assertEquals(1, occupied.allocation().quantities().getOrDefault("ore", 0L));
         assertEquals(0, occupied.allocation().quantities().getOrDefault("cloth", 0L));
+        var traced = PortfolioEngineEvidence.create(PortfolioEngineEvidence.Engine.INDEPENDENT, corrected,
+                new PortfolioEngineEvidence.Limits(12000, 4, 12000, 2_000_000, true));
+        var tracedResult = finish(traced).alternatives().getFirst();
+        assertEquals(0, ProductionPortfolioChoice.compare(occupied, tracedResult));
+        var proof = ((IndependentPortfolioPlanning.Review)traced.review().detail()).proof().orElseThrow();
+        assertTrue(proof.workers().stream().anyMatch(span -> span.worker().equals("worker") && span.process().equals("mine")));
+        assertTrue(proof.workers().stream().filter(span -> !span.process().equals("mine")).allMatch(span -> span.from() >= 10));
     }
     @Test void repairOutputIsDeliveredBeforeTheRenewedOperationAndCreditedOnce() {
         var wear = new FiniteProductionCapacity(Map.of("position", 0L), List.of(new FiniteProductionCapacity.Limit(1, 1)))
@@ -167,6 +174,20 @@ class IndependentPortfolioPlanningTest {
         assertEquals(4, result.earlyService());
         assertTrue(run.review().checked() > 0);
         assertEquals(1, result.materials().get("log").productionUse());
+    }
+
+    @Test void anAcceptedNextCycleRequirementKeepsItsDeadlineWhenFreeWorkCompetes() {
+        var repair = new SupplyPlanner.Process("repair", "tool", 1, Map.of("part", 1), 0, Map.of(), 0, 8, 8, 1);
+        var ornament = new SupplyPlanner.Process("ornament", "decor", 1, Map.of("part", 1), 0, Map.of(), 0, 1, 1, 1);
+        var local = chain(List.of(repair, ornament), Map.of("part", 1L, "tool", 0L, "decor", 0L), Map.of());
+        var due = new Requirement("retained-next-cycle", new Request("tool", 1, 10, Set.of("repair"), 0), false);
+        var frame = frame(local, List.of(new Request("decor", 1, 5, Set.of("ornament"), 0)), List.of(due),
+                Map.of("decor", 1L), Map.of());
+        var chosen = solve(frame, Map.of("decor", 10000L, "tool", 1L));
+        assertTrue(chosen.feasible()); assertEquals(0, chosen.essentialService());
+        assertEquals(1, chosen.materials().get("part").productionUse());
+        assertEquals(1, chosen.materials().get("tool").consumerAllocation());
+        assertTrue(chosen.allocation().next().releases().getFirst().releasedAt() <= 10);
     }
 
     @Test void stressThirteenAndTwoNinetyTwoUseFullCalendarAndExactFeasibleUpperWitness() {

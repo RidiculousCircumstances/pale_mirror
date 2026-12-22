@@ -8,7 +8,8 @@ import java.util.*;
 public final class PortfolioEngineEvidence {
     private PortfolioEngineEvidence() {}
     public enum Engine { CONTROL, INDEPENDENT }
-    public record Limits(int insertionWork, int width, int advances, long work) {
+    public record Limits(int insertionWork, int width, int advances, long work, boolean traceAssignments) {
+        public Limits(int insertionWork, int width, int advances, long work) { this(insertionWork, width, advances, work, false); }
         public Limits {
             if (insertionWork < 1 || insertionWork > BatchProductionPlanning.WORK_LIMIT || width < 1
                     || width > 32 || advances < 1 || work < 1) throw new IllegalArgumentException("invalid autonomous limits");
@@ -29,7 +30,7 @@ public final class PortfolioEngineEvidence {
             this.engine = engine; this.query = query;
             calculation = switch (engine) {
                 case CONTROL -> new BatchPortfolioPlanning(query, limits.insertionWork());
-                case INDEPENDENT -> new IndependentPortfolioPlanning(query, limits.insertionWork(), limits.width(), limits.advances(), limits.work());
+                case INDEPENDENT -> new IndependentPortfolioPlanning(query, limits.insertionWork(), limits.width(), limits.advances(), limits.work(), limits.traceAssignments());
             };
         }
         public boolean advance() {
@@ -72,6 +73,29 @@ public final class PortfolioEngineEvidence {
             var haul = b.haul().orElseThrow(() -> new IllegalArgumentException("capture has no physical haul basis"));
             var corrected = new LocalHaul(haul.depot(), haul.stations(), haul.stores(), haul.couriers(),
                     haul.loads(), haul.busyUntil(), haul.inbound(), occupations);
+            var basis = new ProductionChainAllocation.Basis(b.processes(), b.stock(), b.used(), b.labour(), b.heat(),
+                    b.prices(), b.local(), b.absences(), b.costing(), b.purchases(), b.serviceCaps(), b.labourCalendar(), Optional.of(corrected));
+            alternatives.add(new ProductionPortfolioChoice.Alternative(p.withEvidenceBasis(basis), old.serviceCredits(),
+                    old.serviceLimits(), old.cash(), old.essentialServices(), old.serviceDemands(), old.capabilityCredit(),
+                    old.continuityCredit(), old.earlyServices(), old.earlyCredits()));
+        }
+        return new ProductionPortfolioChoice.Query(alternatives, query.values(), query.focus());
+    }
+
+    /** Explicit timing sensitivity on the captured geometry; no extra route or
+     * ownership fact is invented. Both engines receive the same counterfactual. */
+    public static Object withDeliverySpeed(Object capturedQuery, double multiplier) {
+        if (!(capturedQuery instanceof ProductionPortfolioChoice.Query query) || !Double.isFinite(multiplier) || multiplier <= 0)
+            throw new IllegalArgumentException("invalid captured route sensitivity");
+        var alternatives = new ArrayList<ProductionPortfolioChoice.Alternative>();
+        for (var old : query.alternatives()) {
+            var p = old.production(); var b = p.basis;
+            var haul = b.haul().orElseThrow(() -> new IllegalArgumentException("capture has no physical haul basis"));
+            var couriers = new TreeMap<String, LocalHaul.Courier>();
+            haul.couriers().forEach((worker, courier) -> couriers.put(worker, new LocalHaul.Courier(courier.position(),
+                    courier.freeAt(), courier.blocksPerTick() * multiplier, courier.budget())));
+            var corrected = new LocalHaul(haul.depot(), haul.stations(), haul.stores(), couriers,
+                    haul.loads(), haul.busyUntil(), haul.inbound(), haul.sourceOccupations());
             var basis = new ProductionChainAllocation.Basis(b.processes(), b.stock(), b.used(), b.labour(), b.heat(),
                     b.prices(), b.local(), b.absences(), b.costing(), b.purchases(), b.serviceCaps(), b.labourCalendar(), Optional.of(corrected));
             alternatives.add(new ProductionPortfolioChoice.Alternative(p.withEvidenceBasis(basis), old.serviceCredits(),

@@ -59,7 +59,8 @@ final class IndependentPortfolioPlanning implements ProductionPlanningContinuati
     }
 
     record Review(int alternative, int advances, long work, long validationWork, int checked,
-                  int open, int peakOpen, int discarded, int blocked, String stop, boolean complete) {}
+                  int open, int peakOpen, int discarded, int blocked, String stop, boolean complete, Optional<Proof> proof) {}
+    record Proof(List<WorkerSpan> workers, List<ToolSpan> tools, List<HaulSpan> hauls) {}
     private static final class Validation {
         final Node candidate;
         final ProductionPortfolioChoice.Evaluation proposed;
@@ -72,25 +73,33 @@ final class IndependentPortfolioPlanning implements ProductionPlanningContinuati
     private final ProductionPortfolioChoice.Query query;
     private final int insertionLimit, width, maxAdvances, maxOpen;
     private final long maxWork;
+    private final boolean traceAssignments;
     private final String invocation = UUID.randomUUID().toString();
     private final ArrayDeque<Node> open = new ArrayDeque<>();
     private final List<ProductionPortfolioChoice.Evaluation> evaluated = new ArrayList<>();
+    private final List<Proof> proofs = new ArrayList<>();
     private ProductionPortfolioChoice.Evaluation best;
     private List<Root> roots = List.of();
     private PortfolioProblem problem;
     private ProductionPortfolioChoice.Alternative alternative;
     private ProductionPortfolioChoice.Result result;
     private Validation validation;
+    private Proof selectedProof;
     private int advances, checked, dropped, blocked, peakOpen, remainingAtStop;
     private long work, validationWork;
     private boolean limited;
     private String stop = "RUNNING";
 
     IndependentPortfolioPlanning(ProductionPortfolioChoice.Query query, int insertionLimit, int width, int maxAdvances, long maxWork) {
+        this(query, insertionLimit, width, maxAdvances, maxWork, false);
+    }
+
+    IndependentPortfolioPlanning(ProductionPortfolioChoice.Query query, int insertionLimit, int width, int maxAdvances, long maxWork, boolean traceAssignments) {
         if (insertionLimit < 1 || insertionLimit > BatchProductionPlanning.WORK_LIMIT || width < 1 || width > 32
                 || maxAdvances < 1 || maxWork < 1) throw new IllegalArgumentException("invalid independent search limits");
         this.query = query; this.insertionLimit = insertionLimit; this.width = width;
         this.maxAdvances = maxAdvances; this.maxWork = maxWork;
+        this.traceAssignments = traceAssignments;
         maxOpen = 32 * width;
     }
 
@@ -107,7 +116,7 @@ final class IndependentPortfolioPlanning implements ProductionPlanningContinuati
                 ProductionPortfolioChoice.Assessment.WORK_LIMIT, invocation));
     }
     Review review() { return new Review(evaluated.size(), advances, work, validationWork, checked,
-            complete() ? remainingAtStop : open.size() + (validation == null ? 0 : 1), peakOpen, dropped, blocked, stop, complete()); }
+            complete() ? remainingAtStop : open.size() + (validation == null ? 0 : 1), peakOpen, dropped, blocked, stop, complete(), Optional.ofNullable(selectedProof)); }
     void discard() { open.clear(); validation = null; }
 
     @Override public boolean advance() {
@@ -126,8 +135,10 @@ final class IndependentPortfolioPlanning implements ProductionPlanningContinuati
         }
         if (open.isEmpty()) {
             evaluated.add(best);
+            proofs.add(selectedProof);
             alternative = null;
             best = null;
+            selectedProof = null;
             if (evaluated.size() == query.alternatives().size()) return finish("FRONTIER_EMPTY");
             return false;
         }
@@ -140,15 +151,17 @@ final class IndependentPortfolioPlanning implements ProductionPlanningContinuati
 
     private boolean finish(String reason) {
         if (reason.equals("BUDGET")) limited = true;
-        if (alternative != null) evaluated.add(best);
+        if (alternative != null) { evaluated.add(best); proofs.add(selectedProof); }
         while (evaluated.size() < query.alternatives().size()) {
             var a = query.alternatives().get(evaluated.size());
             evaluated.add(ProductionPortfolioChoice.Evaluation.unavailable(ProductionPortfolioChoice.Feasibility.UNKNOWN, a.essentialServices()));
+            proofs.add(null);
         }
         int selected = 0;
         for (int i = 1; i < evaluated.size(); i++)
             if (ProductionPortfolioChoice.compare(evaluated.get(i), evaluated.get(selected)) > 0) selected = i;
         boolean feasible = evaluated.get(selected).feasible();
+        selectedProof = proofs.get(selected);
         stop = reason;
         result = new ProductionPortfolioChoice.Result(selected, evaluated, feasible,
                 limited ? ProductionPortfolioChoice.Assessment.WORK_LIMIT : feasible
@@ -188,7 +201,7 @@ final class IndependentPortfolioPlanning implements ProductionPlanningContinuati
         for (var chosen : purchases) {
             var budget = budget();
             try {
-                var schedule = new BatchProductionSchedule(physical(chosen), problem.arrivals, problem.reservations, budget, 0, true);
+                var schedule = new BatchProductionSchedule(physical(chosen), problem.arrivals, problem.reservations, budget, 0, true, traceAssignments);
                 var empty = new Node(schedule, chosen, List.of(), List.of(), Set.of(), Map.of(), problem.fixedConsumer, new Probe());
                 open.addLast(empty);
                 if (problem.incumbentFeasible && chosen.equals(problem.incumbent.purchases()) && !problem.incumbent.next().releases().isEmpty()) {
@@ -443,7 +456,7 @@ final class IndependentPortfolioPlanning implements ProductionPlanningContinuati
         if (current.replay == null) {
             var budget = budget();
             try {
-                current.replay = new BatchProductionSchedule(physical(node.purchases()), problem.arrivals, problem.reservations, budget, 0, true);
+                current.replay = new BatchProductionSchedule(physical(node.purchases()), problem.arrivals, problem.reservations, budget, 0, true, traceAssignments);
             } catch (BatchProductionPlanning.Limit | ProductionPlanningIncomplete unavailable) {
                 limited = true; validation = null;
             } finally { validationWork += insertionLimit - budget.remaining; }
@@ -472,6 +485,13 @@ final class IndependentPortfolioPlanning implements ProductionPlanningContinuati
         PortfolioWitnessAudit.check(physical(node.purchases()), problem.arrivals,
                 checkedValue.allocation().next().materialWitness().orElseThrow(),
                 checkedValue.allocation().next().footprint().orElseThrow());
+        if (traceAssignments) {
+            var proof = new Proof(List.copyOf(current.replay.workerSpans), List.copyOf(current.replay.toolSpans), List.copyOf(current.replay.haulSpans));
+            if (!proof.equals(new Proof(node.schedule().workerSpans, node.schedule().toolSpans, node.schedule().haulSpans)))
+                throw new IllegalStateException("clean agenda validation changed assignments");
+            PortfolioWitnessAudit.checkAssignments(current.replay.basis, proof, checkedValue.allocation().next().footprint().orElseThrow());
+            selectedProof = proof;
+        }
         checked++;
         best = checkedValue;
         validation = null;

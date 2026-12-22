@@ -63,7 +63,8 @@ public final class PlannerReplacementReplay {
         var input = ProductionChoiceJson.read(Path.of(args[0]));
         var engine = PortfolioEngineEvidence.Engine.valueOf(args[1]);
         int width = Integer.parseInt(args[2]), advances = Integer.parseInt(args[4]);
-        var limits = new PortfolioEngineEvidence.Limits(input.workLimit(), width, advances, Long.parseLong(args[5]));
+        var limits = new PortfolioEngineEvidence.Limits(input.workLimit(), width, advances, Long.parseLong(args[5]),
+                "1".equals(System.getenv("PLANNER_TRACE_ASSIGNMENTS")));
         String warmup = System.getenv("PLANNER_WARMUP_INPUT");
         if (warmup != null && !warmup.isBlank()) {
             var warm = ProductionChoiceJson.read(Path.of(warmup));
@@ -75,6 +76,8 @@ public final class PlannerReplacementReplay {
                     new TypeToken<Map<String, LocalHaul.SourceOccupation>>() {}.getType());
             query = PortfolioEngineEvidence.withOccupations(query, occupations);
         }
+        String sensitivity = System.getenv("PLANNER_DELIVERY_SPEED_MULTIPLIER");
+        if (sensitivity != null && !sensitivity.isBlank()) query = PortfolioEngineEvidence.withDeliverySpeed(query, Double.parseDouble(sensitivity));
         var report = run(query, engine, limits, Long.parseLong(args[3]) * 1_000_000L, advances);
         ProductionChoiceJson.write(Path.of(args[6]), ProductionChoiceJson.MAX_BYTES, report);
         System.out.println(ProductionChoiceJson.JSON.toJson(report.last().metrics()));

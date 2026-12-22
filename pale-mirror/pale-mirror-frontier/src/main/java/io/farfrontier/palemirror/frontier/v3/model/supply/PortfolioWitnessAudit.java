@@ -76,6 +76,47 @@ final class PortfolioWitnessAudit {
     private static List<Object> key(Origin origin, String item, String scope, long at) {
         return List.of(origin, item, Optional.ofNullable(scope), at);
     }
+    static void checkAssignments(Basis basis, IndependentPortfolioPlanning.Proof proof, Footprint footprint) {
+        var spans = new HashMap<String, List<BatchProductionSchedule.WorkerSpan>>();
+        var charged = new TreeMap<String, Long>();
+        for (var span : proof.workers()) {
+            if (span.from() < 0 || span.until() < span.from() || span.work() < 1 || span.work() > span.until() - span.from())
+                throw new IllegalArgumentException("invalid dated worker reservation");
+            var haul = basis.haul().orElse(null);
+            if (haul != null) {
+                var occupation = haul.sourceOccupations().get(span.worker());
+                long release = haul.busyUntil().getOrDefault(span.worker(), 0L);
+                if (occupation != null && !occupation.process().equals(span.process())) release = Math.max(release, occupation.availableAt());
+                if (span.from() < release) throw new IllegalArgumentException("incompatible source occupation overlapped another duty");
+            }
+            spans.computeIfAbsent(span.worker(), ignored -> new ArrayList<>()).add(span);
+            charged.merge(span.worker(), span.work(), Math::addExact);
+        }
+        for (var actor : spans.values()) {
+            actor.sort(Comparator.comparingLong(BatchProductionSchedule.WorkerSpan::from));
+            long free = 0;
+            for (var span : actor) {
+                if (span.from() < free) throw new IllegalArgumentException("programme assigned an actor twice");
+                free = span.until();
+            }
+        }
+        if (!charged.equals(footprint.workerTicks())) throw new IllegalArgumentException("worker trace and labour footprint differ");
+        var tools = new HashMap<String, Long>();
+        for (var span : proof.tools().stream().filter(s -> !s.conditional()).sorted(Comparator.comparingLong(BatchProductionSchedule.ToolSpan::from)).toList()) {
+            if (span.from() < tools.getOrDefault(span.item(), 0L) || span.until() < span.from())
+                throw new IllegalArgumentException("programme assigned an owned tool twice");
+            tools.put(span.item(), span.until());
+        }
+        for (var trip : proof.hauls()) {
+            var haul = basis.haul().orElseThrow();
+            var courier = haul.couriers().get(trip.courier());
+            if (courier == null || trip.origin() == null || !trip.destination().equals(haul.stations().get(trip.scope()))
+                    || trip.quantity() < 1 || trip.quantity() > haul.loads().getOrDefault(trip.item(), 0)
+                    || trip.start() > trip.pickup() || trip.start() < courier.freeAt()
+                    || trip.arrival() - trip.pickup() < courier.travel(trip.origin(), trip.destination()) + 2)
+                throw new IllegalArgumentException("programme violated captured delivery capacity or travel duration");
+        }
+    }
     private static void add(Map<List<Object>, Long> allowed, Origin origin, String item, String scope, long at, long quantity) {
         allowed.merge(key(origin, item, scope, at), quantity, Math::addExact);
     }
