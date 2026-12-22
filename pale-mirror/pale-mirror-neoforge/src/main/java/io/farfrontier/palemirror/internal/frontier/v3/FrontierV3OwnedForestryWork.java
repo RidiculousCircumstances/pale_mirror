@@ -7,6 +7,8 @@ import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.model.forestry.ForestTree;
 import io.farfrontier.palemirror.frontier.v3.model.forestry.TreeFelling;
 import io.farfrontier.palemirror.frontier.v3.model.forestry.TreeId;
+import io.farfrontier.palemirror.frontier.v3.model.forestry.TreeReference;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.BlockWorkAccess;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.internal.frontier.v3.ownership.*;
@@ -112,9 +114,41 @@ final class FrontierV3OwnedForestryWork {
         return ExitPreparation.stableFooting(knowledge, point)
                 && felling.batch().effects().stream().noneMatch(effect -> effect.target().equals(point.support()));
     }
-    private record Result(Optional<ForestryJob> job, Set<TreeId> explorationSources) {
-        Result(Optional<ForestryJob> job) { this(job, Set.of()); }
+    record ContactSurvey(SubjectId tool, TreeReference tree,
+            Map<PedestrianGeometryRevision.Region, Set<BlockPosition>> missing, Object revision) {
+        static Optional<ContactSurvey> from(SubjectId tool, TreeReference tree, BlockWorkAccess.Assessment access,
+                KnownPedestrianRouteKnowledge knowledge) {
+            return access.coverageComplete() ? Optional.empty() : Optional.of(new ContactSurvey(tool, tree,
+                    access.missingGeometry(), knowledge.stationRevision(access.missingGeometry().keySet())));
+        }
+    }
+    private record Result(Optional<ForestryJob> job, Set<TreeId> explorationSources, Optional<ContactSurvey> contactSurvey) {
+        Result(Optional<ForestryJob> job) { this(job, Set.of(), Optional.empty()); }
         Result { explorationSources = Set.copyOf(explorationSources); }
+    }
+    /** A geometry publication is a real external wait; no worker or tree is
+     * reserved before the refreshed contact is positively checked. */
+    static final class ContactSurveyWork {
+        enum State { PENDING, READY, FAILED }
+        final ContactSurvey request;
+        private final Map<PedestrianGeometryRevision.Region, CompletableFuture<FrontierV3NavigationTerrain.Prospect>> surveys = new HashMap<>();
+        ContactSurveyWork(ContactSurvey request) { this.request = request; }
+        boolean terminal() {
+            return surveys.values().stream().anyMatch(CompletableFuture::isCompletedExceptionally)
+                    || surveys.size() == request.missing().size() && surveys.values().stream().allMatch(CompletableFuture::isDone);
+        }
+        State advance(java.util.function.BiFunction<PedestrianGeometryRevision.Region, Set<BlockPosition>,
+                Optional<CompletableFuture<FrontierV3NavigationTerrain.Prospect>>> submit, Runnable wake) {
+            if (surveys.values().stream().anyMatch(CompletableFuture::isCompletedExceptionally)) return State.FAILED;
+            for (var entry : request.missing().entrySet()) if (!surveys.containsKey(entry.getKey())) {
+                submit.apply(entry.getKey(), entry.getValue()).ifPresent(future -> {
+                    surveys.put(entry.getKey(), future);
+                    future.whenComplete((ignored, failure) -> wake.run());
+                });
+            }
+            if (surveys.values().stream().anyMatch(CompletableFuture::isCompletedExceptionally)) return State.FAILED;
+            return terminal() ? State.READY : State.PENDING;
+        }
     }
     /** One exhausted candidate pass permits exploration of one alternative. It
      * does not certify current unreachability or grant depletion/work/land rights.
@@ -155,6 +189,7 @@ final class FrontierV3OwnedForestryWork {
         SurfaceAnchor rankedFrom;
         int person, tool, treeIndex;
         final Set<TreeId> explorationSources = new HashSet<>();
+        Optional<ContactSurvey> contactSurvey = Optional.empty();
         boolean mixedGeometry;
         volatile ActivityTrace.Scope traceScope;
         String traceGate = "FILTERING", routeReason = "", traceSource = "", traceTool = "";
@@ -208,7 +243,7 @@ final class FrontierV3OwnedForestryWork {
                 return Optional.of(new Result(Optional.empty()));
             }
             if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latestGeometry)) {
-                geometry = latestGeometry; resetContacts(); mixedGeometry = true;
+                geometry = latestGeometry; resetContacts(); contactSurvey = Optional.empty(); mixedGeometry = true;
             }
             if (people == null) {
                 people = input.people().stream().filter(value -> (value.hot() || value.cold().isPresent()) && value.authority().alive()
@@ -225,7 +260,7 @@ final class FrontierV3OwnedForestryWork {
             }
             if (person >= people.size() || trees.isEmpty() || input.forest().jobs().size() >= rules.forestry().workersPerSettlement()) {
                 traceGate = person >= people.size() ? "WORKERS_EXHAUSTED" : trees.isEmpty() ? "NO_AVAILABLE_TREE" : "WORKER_LIMIT";
-                return Optional.of(new Result(Optional.empty(), person >= people.size() && !people.isEmpty() ? explorationSources : Set.of()));
+                return Optional.of(new Result(Optional.empty(), person >= people.size() && !people.isEmpty() ? explorationSources : Set.of(), contactSurvey));
             }
             if (tools.isEmpty()) { traceGate = "NO_SELECTED_TOOL_AVAILABLE"; return Optional.of(new Result(Optional.empty())); }
             if (tool >= tools.size()) { person++; tool = 0; treeIndex = 0; resetContacts(); return Optional.empty(); }
@@ -305,7 +340,9 @@ final class FrontierV3OwnedForestryWork {
                         .min(Comparator.comparingLong(point -> point.support().manhattanDistance(pickup.support())));
                 if (station.isPresent())
                     return offer(rules, worker, item, endpoint, returnEndpoint, returnSlot, acquire, candidate, station.orElseThrow(), logs);
-                explorationSources.add(selected.declaration().id());
+                if (!access.coverageComplete()) {
+                    if (contactSurvey.isEmpty()) contactSurvey = ContactSurvey.from(item.owner().subject(), selected.reference(), access, knowledge);
+                } else explorationSources.add(selected.declaration().id());
             }
             return Optional.empty();
         }
@@ -334,6 +371,8 @@ final class FrontierV3OwnedForestryWork {
     private static final class Home {
         Preparation preparation;
         Discovery discovery;
+        ContactSurveyWork contactSurvey;
+        ContactSurvey completedContactSurvey;
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Result>>> planning;
         final PedestrianPreparationWaitIndex.Key key;
         final Runnable ready;
@@ -740,6 +779,12 @@ final class FrontierV3OwnedForestryWork {
                 }
                 home.preparation = null; FrontierV3ResidentNavigation.releaseNative(home.key);
                 home.nextPlan = level.getGameTime() + (offer.isPresent() ? 0 : Math.max(1, bootstrap.ruleset().cadence().resourceHarvestRetryInterval()));
+                if (offer.isEmpty()) result.contactSurvey()
+                        .filter(survey -> !survey.equals(home.completedContactSurvey) && currentSources.available(survey.tool(), survey.tree()))
+                        .ifPresent(survey -> {
+                            home.contactSurvey = new ContactSurveyWork(survey);
+                            home.nextPlan = reviewTick;
+                        });
             }
         }
         // Retire only speculative admission. Existing jobs must still deposit,
@@ -749,7 +794,27 @@ final class FrontierV3OwnedForestryWork {
             FrontierV3ResidentNavigation.releaseNative(home.key);
             home.nextPlan = level.getGameTime();
         }
-        if (admissionOpen && offer.isEmpty() && home.planning == null && !home.preparationWait.awaitingInputs() && level.getGameTime() >= home.nextPlan) {
+        if (home.contactSurvey != null) {
+            var survey = home.contactSurvey;
+            if (!admissionOpen || !TimberProductionRequests.select(resources.state().orElseThrow(), state)
+                    .available(survey.request.tool(), survey.request.tree())) home.contactSurvey = null;
+            else if (reviewTick >= home.nextPlan || survey.terminal()) {
+                var result = survey.advance(environment::geometry, home.ready);
+                if (result != ContactSurveyWork.State.PENDING) {
+                    home.contactSurvey = null;
+                    if (result == ContactSurveyWork.State.READY) home.completedContactSurvey = survey.request;
+                }
+                home.nextPlan = result == ContactSurveyWork.State.READY ? reviewTick
+                        : reviewTick + Math.max(1, bootstrap.ruleset().cadence().resourceHarvestRetryInterval());
+                ActivityTrace.record(FrontierV3ActivityTrace.scope(level, owner.owner.subject()), null,
+                        "forestry-contact-geometry", ActivityTrace.Kind.DECISION, result.name(), "TREE_CONTACT_OBSERVATION",
+                        survey.request.tree().id().toString(), reviewTick, state.revision(), "",
+                        Map.of("regions", survey.request.missing().keySet().toString(), "points",
+                                survey.request.missing().values().stream().mapToInt(Set::size).sum()));
+            }
+        }
+        if (admissionOpen && offer.isEmpty() && home.contactSurvey == null && home.planning == null
+                && !home.preparationWait.awaitingInputs() && level.getGameTime() >= home.nextPlan) {
             if (home.preparation == null) {
                 home.admissionRetired = false;
                 var people = new ArrayList<Person>();

@@ -91,4 +91,64 @@ class FrontierV3ForestryContactsTest {
         var refused = FrontierV3ResidentNavigation.captureStep(forbidden, PedestrianCalculationMemory.empty(), () -> cursor.advance(blocked)).orElseThrow();
         assertTrue(refused.observation().result().orElseThrow().isEmpty());
     }
+
+    @Test void unknownTreeContactRequestsOnlyMissingGeometryAndCanResumeAfterPublication() {
+        var target = new BlockPosition(15, 70, 10);
+        var support = SurfaceAnchor.at(14, 69, 10);
+        var head = support.support().offset(0, 2, 0);
+        var unknownColumn = new PedestrianGeometryRevision.Region(1, 0);
+        var unknownClearance = PedestrianGeometryRevision.Region.at(head);
+        class Knowledge implements PedestrianRouteGeometry {
+            boolean known;
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 32, 32); }
+            public SurfaceAnchor supportAt(int x, int z) {
+                return x == support.x() && z == support.z() ? support : null;
+            }
+            public boolean supportColumnKnown(int x, int z) { return known || x != 16 || z != 10; }
+            public boolean clearanceKnown(SurfaceAnchor surface) { return known; }
+            public Set<BlockPosition> missingGeometry(SurfaceAnchor surface) {
+                return known ? Set.of() : Set.of(head);
+            }
+            public boolean blocked(SurfaceAnchor surface) { return true; }
+        }
+        var knowledge = new Knowledge();
+        var missing = BlockWorkAccess.assess(knowledge, target, BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN);
+        assertTrue(missing.candidates().isEmpty());
+        assertFalse(missing.coverageComplete());
+        assertEquals(Map.of(unknownColumn, Set.of(), unknownClearance, Set.of(head)), missing.missingGeometry());
+
+        var tree = fixture().felling().tree();
+        var request = new FrontierV3OwnedForestryWork.ContactSurvey(new SubjectId("item:test-axe"), tree, missing.missingGeometry(), "revision");
+        var work = new FrontierV3OwnedForestryWork.ContactSurveyWork(request);
+        var futures = new HashMap<PedestrianGeometryRevision.Region, java.util.concurrent.CompletableFuture<FrontierV3NavigationTerrain.Prospect>>();
+        var wakes = new java.util.concurrent.atomic.AtomicInteger();
+        var pending = work.advance((region, points) -> {
+            assertEquals(missing.missingGeometry().get(region), points);
+            if (region.equals(unknownColumn)) return Optional.empty();
+            assertFalse(futures.containsKey(region));
+            var future = new java.util.concurrent.CompletableFuture<FrontierV3NavigationTerrain.Prospect>();
+            futures.put(region, future);
+            return Optional.of(future);
+        }, wakes::incrementAndGet);
+        assertEquals(FrontierV3OwnedForestryWork.ContactSurveyWork.State.PENDING, pending);
+        futures.get(unknownClearance).complete(null);
+        assertEquals(1, wakes.get());
+        assertEquals(FrontierV3OwnedForestryWork.ContactSurveyWork.State.PENDING, work.advance((region, points) -> {
+            assertEquals(unknownColumn, region);
+            var future = new java.util.concurrent.CompletableFuture<FrontierV3NavigationTerrain.Prospect>();
+            futures.put(region, future);
+            return Optional.of(future);
+        }, wakes::incrementAndGet));
+        futures.get(unknownColumn).complete(null);
+        assertTrue(work.terminal());
+        assertEquals(FrontierV3OwnedForestryWork.ContactSurveyWork.State.READY,
+                work.advance((region, points) -> { throw new AssertionError("observed contact must not resubmit"); }, wakes::incrementAndGet));
+        assertEquals(2, wakes.get());
+        knowledge.known = true;
+        var observed = BlockWorkAccess.assess(knowledge, target, BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN);
+        assertTrue(observed.coverageComplete());
+        assertTrue(observed.candidates().isEmpty(), "known blocked clearance does not become admissible from survey alone");
+        assertTrue(observed.missingGeometry().isEmpty());
+    }
+
 }
