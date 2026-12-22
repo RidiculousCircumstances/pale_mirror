@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from .archive import MAX_BYTES, EvidenceError
 
-SECTIONS = {"summary", "settlement", "resident", "compare", "blockers", "productivity", "planning", "movement_recovery"}
+SECTIONS = {"summary", "settlement", "resident", "compare", "blockers", "productivity", "planning", "movement_recovery", "reliability"}
 
 
 def view(report, section, subjects=()):
@@ -13,7 +13,10 @@ def view(report, section, subjects=()):
     if section == "resident":
         return dict(residents=[x for x in report["residents"] if not subjects or x["resident"] in subjects],
                     timeline=[x for x in report["timeline"] if not subjects or x["resident"] in subjects])
-    if section in ("blockers", "decision_evidence", "productivity", "planning", "correlations", "movement_recovery"):
+    if section == "reliability":
+        rows = [x for x in report["reliability"] if not subjects or x["settlement"] in subjects or x.get("resident") in subjects]
+        return dict(incidents=rows, complete=report["complete"])
+    if section in ("blockers", "decision_evidence", "productivity", "planning", "correlations", "movement_recovery", "reliability"):
         return [x for x in report[section] if not subjects or x["settlement"] in subjects]
     return dict(identity=report["identity"], window=report["window"], complete=report["complete"],
                 settlements=report["settlements"], productivity=report["productivity"],
@@ -21,6 +24,16 @@ def view(report, section, subjects=()):
 
 
 def text(value):
+    if isinstance(value, dict) and "incidents" in value:
+        rows = value["incidents"]
+        counts = {}
+        for row in rows:
+            counts[row["status"]] = counts.get(row["status"], 0) + 1
+        return "\n".join([f"Reliability observations (complete source: {value['complete']})",
+                          *[f"{status}: {count}" for status, count in sorted(counts.items())],
+                          "", "Settlement | Resident | Type | First / last | Status",
+                          *[f"{row['settlement']} | {row.get('resident') or '-'} | {row['kind']} | "
+                            f"{row['first_tick']:g} / {row['last_tick']:g} | {row['status']}" for row in rows]])
     if not isinstance(value, dict) or "settlements" not in value:
         return json.dumps(value, indent=2, ensure_ascii=False)
     output = ["Labour Observatory v1", f"Window: {value['window']}; complete source: {value['complete']}"]
@@ -44,7 +57,7 @@ def export(report, path: Path):
     path.mkdir(parents=True)
     (path / "report.json").write_bytes(payload)
     (path / "summary.txt").write_text(text(view(report, "summary")) + "\n", encoding="utf-8")
-    for name in ("residents", "settlements", "timeline", "domain_phases", "blockers", "decision_evidence", "productivity", "planning", "correlations", "movement_recovery"):
+    for name in ("residents", "settlements", "timeline", "domain_phases", "blockers", "decision_evidence", "productivity", "planning", "correlations", "movement_recovery", "reliability"):
         rows = report[name]
         if not rows:
             (path / (name + ".csv")).write_text("", encoding="utf-8")

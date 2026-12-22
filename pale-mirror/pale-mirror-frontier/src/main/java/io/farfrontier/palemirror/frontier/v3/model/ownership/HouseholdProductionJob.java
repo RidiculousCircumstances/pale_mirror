@@ -8,7 +8,18 @@ import java.util.*;
  * the processing clock; the stock owner alone owns every carried portion. */
 public record HouseholdProductionJob(ResidentAuthorityChange.Acquire admission, ProductionStationSpec station, Work work,
         List<Trip> materials, Output output, SettlementActivityState.Stage stage, int trip, Phase phase, SurfaceAnchor returnTo,
-        Optional<ResidentAuthorityChange.Release> release, long changedAt, long transitionSequence, Optional<Trip> refuelling, Optional<Maintenance> maintenance) {
+        Optional<ResidentAuthorityChange.Release> release, long changedAt, long transitionSequence, Optional<Trip> refuelling, Optional<Maintenance> maintenance,
+        Optional<MaterialReturn> materialReturn) {
+    /** A separate obligation to retain and safely discharge previously taken
+     * goods. No destination exists until a reachable receiver is observed. */
+    public record MaterialReturn(Optional<ActorContainerItemOrder> placement) {
+        public MaterialReturn { Objects.requireNonNull(placement); }
+    }
+    public HouseholdProductionJob(ResidentAuthorityChange.Acquire admission, ProductionStationSpec station, Work work,
+            List<Trip> materials, Output output, SettlementActivityState.Stage stage, int trip, Phase phase, SurfaceAnchor returnTo,
+            Optional<ResidentAuthorityChange.Release> release, long changedAt, long transitionSequence, Optional<Trip> refuelling, Optional<Maintenance> maintenance) {
+        this(admission, station, work, materials, output, stage, trip, phase, returnTo, release, changedAt, transitionSequence, refuelling, maintenance, Optional.empty());
+    }
     /** An approach is a promise, never physical input custody or a running clock. */
     public sealed interface Work permits AwaitingSupply, Processing { }
     public record AwaitingSupply(StationSupplyOrder order) implements Work {
@@ -28,7 +39,7 @@ public record HouseholdProductionJob(ResidentAuthorityChange.Acquire admission, 
     public sealed interface Output permits Delivery, EquipmentDelivery, StationOutput { }
     public record StationOutput(io.farfrontier.palemirror.frontier.v3.api.SubjectId item) implements Output { public StationOutput { Objects.requireNonNull(item); } }
     /** Returning home retains the worker, not the released machine. */
-    public boolean occupiesStation() { return stage != SettlementActivityState.Stage.CLEARING && stage != SettlementActivityState.Stage.RELEASING; }
+    public boolean occupiesStation() { return materialReturn.isEmpty() && stage != SettlementActivityState.Stage.CLEARING && stage != SettlementActivityState.Stage.RELEASING; }
     public record Delivery(Trip trip) implements Output { public Delivery { Objects.requireNonNull(trip); } }
     public record EquipmentDelivery(CanonicalOwnerId target, ShipmentEndpoint source, ShipmentEndpoint destination,
             Optional<ExactEquipmentChange.Reserve> reservation, Optional<ExactEquipmentChange> request) implements Output {
@@ -70,7 +81,7 @@ public record HouseholdProductionJob(ResidentAuthorityChange.Acquire admission, 
         this(admission, station, operation, materials, new Delivery(output), stage, trip, phase, returnTo, release, changedAt, transitionSequence, refuelling);
     }
     public enum Phase {
-        TO_SOURCE(1), TAKE(2), TO_DESTINATION(3), PLACE(4), WORK(5), WAITING_ORDER(6);
+        TO_SOURCE(1), TAKE(2), TO_DESTINATION(3), PLACE(4), WORK(5), WAITING_ORDER(6), WAITING_RETURN(7), PARKING(8);
         private final int tag;
         Phase(int tag) { this.tag = tag; }
         public int tag() { return tag; }
@@ -82,7 +93,7 @@ public record HouseholdProductionJob(ResidentAuthorityChange.Acquire admission, 
     }
     public HouseholdProductionJob {
         Objects.requireNonNull(admission); Objects.requireNonNull(station); Objects.requireNonNull(work); materials = List.copyOf(materials); Objects.requireNonNull(output);
-        Objects.requireNonNull(maintenance); Objects.requireNonNull(stage); Objects.requireNonNull(phase); Objects.requireNonNull(returnTo); Objects.requireNonNull(release); Objects.requireNonNull(refuelling);
+        Objects.requireNonNull(maintenance); Objects.requireNonNull(materialReturn); Objects.requireNonNull(stage); Objects.requireNonNull(phase); Objects.requireNonNull(returnTo); Objects.requireNonNull(release); Objects.requireNonNull(refuelling);
         var operation = work instanceof Processing value ? value.operation() : null;
         if (admission.activity().kind() != ActorActivityKind.PRODUCTION
                 || operation != null && (!operation.stationId().equals(station.id()) || !operation.orderId().equals(admission.successor().activityOwnerId()))
@@ -116,6 +127,26 @@ public record HouseholdProductionJob(ResidentAuthorityChange.Acquire admission, 
             if (!move.take().actorId().equals(admission.target().subject()) || !move.take().ownerId().equals(admission.successor().activityOwnerId()))
                 throw new IllegalArgumentException("production trip belongs to another worker or job");
         }
+        if (phase == Phase.PARKING && (!(output instanceof StationOutput) || maintenance.isPresent() || operation == null))
+            throw new IllegalArgumentException("station parking requires an independent attended operation");
+        if (phase == Phase.WAITING_RETURN && materialReturn.isEmpty()) throw new IllegalArgumentException("return wait lost its cargo obligation");
+        if (materialReturn.isPresent()) {
+            var returning = materialReturn.orElseThrow();
+            var original = refuelling.isPresent() ? refuelling.orElseThrow() : trip < materials.size() ? materials.get(trip) : output instanceof Delivery delivery ? delivery.trip() : null;
+            if (original == null || work instanceof AwaitingSupply || maintenance.isPresent()
+                    || phase != Phase.WAITING_RETURN && phase != Phase.TO_DESTINATION && phase != Phase.PLACE
+                    || (phase == Phase.WAITING_RETURN) == returning.placement().isPresent())
+                throw new IllegalArgumentException("return does not retain an exact material trip");
+            returning.placement().ifPresent(place -> {
+                new CargoTrip(original.take(), place);
+                var portion = CargoTrip.material(place);
+                if (!(place.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleContainer container)
+                        || !portion.destinationCustody().equals(new ResourceCustody.Container(container.containerId()))
+                        || !portion.destinationAccountId().equals(ContainerResourceAccounts.id((ResourceCustody.Container) portion.destinationCustody()))
+                        || portion.claimId().isPresent() || portion.delegation().isPresent())
+                    throw new IllegalArgumentException("material return requires ordinary storage custody");
+            });
+        }
         if (output instanceof Delivery delivery && (!(delivery.trip().take().containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation from)
                 || !from.spec().equals(station) || from.port() != ActorContainerItemOrder.StationPort.OUTPUT))
             throw new IllegalArgumentException("production output has no explicit installed output port");
@@ -138,17 +169,22 @@ public record HouseholdProductionJob(ResidentAuthorityChange.Acquire admission, 
         return delivery.trip();
     }
     public ActorContainerItemOrder interaction() {
+        if (materialReturn.isPresent()) {
+            if (phase != Phase.PLACE) throw new IllegalArgumentException("material return is not placing");
+            return materialReturn.orElseThrow().placement().orElseThrow();
+        }
         var current = refuelling.orElseGet(() -> trip < materials.size() ? materials.get(trip) : delivery());
         if (phase != Phase.TAKE && phase != Phase.PLACE) throw new IllegalArgumentException("production job is not interacting");
         return phase == Phase.TAKE ? current.take() : current.place();
     }
     public SurfaceAnchor target() {
         if (stage == SettlementActivityState.Stage.CLEARING || stage == SettlementActivityState.Stage.RELEASING) return returnTo;
+        if (materialReturn.isPresent()) return materialReturn.orElseThrow().placement().map(ActorContainerItemOrder::station).orElse(returnTo);
         if (maintenance.filter(value -> !value.delivered()).isPresent()) {
             var move = maintenance.orElseThrow().transport();
             return phase == Phase.TO_SOURCE || phase == Phase.TAKE ? move.source().station() : move.destination().station();
         }
-        if (phase == Phase.WORK || phase == Phase.WAITING_ORDER) return station.workerStation();
+        if (phase == Phase.WORK || phase == Phase.WAITING_ORDER || phase == Phase.PARKING) return station.workerStation();
         if (output instanceof EquipmentDelivery delivery && trip == materials.size() && refuelling.isEmpty())
             return phase == Phase.TO_SOURCE || phase == Phase.TAKE ? delivery.source().station() : delivery.destination().station();
         var current = refuelling.orElseGet(() -> trip < materials.size() ? materials.get(trip) : delivery());
@@ -162,11 +198,13 @@ public record HouseholdProductionJob(ResidentAuthorityChange.Acquire admission, 
     }
     public ActorContainerItemOrder movingMaterial() {
         if (phase != Phase.TO_SOURCE && phase != Phase.TO_DESTINATION) throw new IllegalStateException("production is not carrying or approaching material");
+        if (materialReturn.isPresent()) return materialReturn.orElseThrow().placement().orElseThrow();
         var current = refuelling.orElseGet(() -> trip < materials.size() ? materials.get(trip) : delivery());
         return phase == Phase.TO_SOURCE ? current.take() : current.place();
     }
     public HouseholdProductionJob reapproachMaterial(SurfaceAnchor contact, long tick) {
         var current = movingMaterial();
+        if (materialReturn.isPresent()) return returningTo(current.withStation(contact), tick);
         var prior = refuelling.orElseGet(() -> trip < materials.size() ? materials.get(trip) : delivery());
         var replacement = phase == Phase.TO_SOURCE ? new Trip(current.withStation(contact), prior.place()) : new Trip(prior.take(), current.withStation(contact));
         var nextMaterials = new ArrayList<>(materials);
@@ -178,6 +216,46 @@ public record HouseholdProductionJob(ResidentAuthorityChange.Acquire admission, 
         return new HouseholdProductionJob(admission, station, work, nextMaterials, nextOutput, stage, trip, phase, returnTo,
                 release, tick, Math.incrementExact(transitionSequence), nextFuel, maintenance);
     }
+    public ActorContainerItemOrder originalPlacement() {
+        return refuelling.orElseGet(() -> trip < materials.size() ? materials.get(trip) : delivery()).place();
+    }
+    public boolean materialTrip() {
+        return maintenance.isEmpty() && (refuelling.isPresent() || trip < materials.size() || output instanceof Delivery)
+                && (phase == Phase.TO_SOURCE || phase == Phase.TAKE || phase == Phase.TO_DESTINATION
+                    || phase == Phase.PLACE || phase == Phase.WAITING_RETURN);
+    }
+    public HouseholdProductionJob waitingReturn(long tick) {
+        if (!materialTrip())
+            throw new IllegalStateException("material return requires a retained pickup");
+        return new HouseholdProductionJob(admission, station, work, materials, output, SettlementActivityState.Stage.ACTIVE, trip, Phase.WAITING_RETURN,
+                returnTo, Optional.empty(), tick, Math.incrementExact(transitionSequence), refuelling, maintenance,
+                Optional.of(new MaterialReturn(Optional.empty())));
+    }
+    public HouseholdProductionJob returningTo(ActorContainerItemOrder placement, long tick) {
+        if (materialReturn.isEmpty()) throw new IllegalStateException("no material return obligation");
+        return new HouseholdProductionJob(admission, station, work, materials, output, stage, trip, Phase.TO_DESTINATION,
+                returnTo, release, tick, Math.incrementExact(transitionSequence), refuelling, maintenance,
+                Optional.of(new MaterialReturn(Optional.of(placement))));
+    }
+    public HouseholdProductionJob revisePlacement(Map<io.farfrontier.palemirror.frontier.v3.api.SubjectId, Integer> remaining, long tick) {
+        if (phase != Phase.PLACE && phase != Phase.TO_DESTINATION) throw new IllegalStateException("no carried delivery");
+        var current = phase == Phase.PLACE ? interaction() : movingMaterial();
+        var portion = CargoTrip.material(current);
+        var next = current.withPortion(new ActorContainerItemOrder.Portion.Fungible(portion.sourceAccountId(), portion.sourceCustody(),
+                portion.destinationAccountId(), portion.destinationCustody(), portion.claimId(), portion.itemKind(), remaining, portion.delegation()));
+        if (materialReturn.isPresent()) return returningTo(next, tick);
+        var tripToReplace = refuelling.orElseGet(() -> trip < materials.size() ? materials.get(trip) : delivery());
+        var replacement = new Trip(tripToReplace.take(), next);
+        var nextMaterials = new ArrayList<>(materials);
+        var fuel = refuelling;
+        var nextOutput = output;
+        if (fuel.isPresent()) fuel = Optional.of(replacement);
+        else if (trip < materials.size()) nextMaterials.set(trip, replacement);
+        else nextOutput = new Delivery(replacement);
+        return new HouseholdProductionJob(admission, station, work, nextMaterials, nextOutput, stage, trip,
+                Phase.TO_DESTINATION, returnTo, release, tick, Math.incrementExact(transitionSequence), fuel, maintenance);
+    }
+
     public HouseholdProductionJob active(Phase next, int index, long tick) {
         return changed(SettlementActivityState.Stage.ACTIVE, next, index, Optional.empty(), refuelling, tick);
     }
@@ -235,7 +313,7 @@ public record HouseholdProductionJob(ResidentAuthorityChange.Acquire admission, 
     public HouseholdProductionJob resumed(ResidentAuthorityState.Grant grant, long tick) {
         return new HouseholdProductionJob(grant.request(), station, work, materials, output,
                 stage == SettlementActivityState.Stage.RELEASING ? SettlementActivityState.Stage.CLEARING : stage,
-                trip, phase, returnTo, Optional.empty(), tick, Math.incrementExact(transitionSequence), refuelling, maintenance);
+                trip, phase, returnTo, Optional.empty(), tick, Math.incrementExact(transitionSequence), refuelling, maintenance, materialReturn);
     }
     public HouseholdProductionJob refuelUnused(long tick) {
         if (refuelling.isEmpty() || phase != Phase.TAKE) throw new IllegalArgumentException("fuel trip has no unused pickup");
@@ -244,11 +322,12 @@ public record HouseholdProductionJob(ResidentAuthorityChange.Acquire admission, 
     private HouseholdProductionJob changed(SettlementActivityState.Stage nextStage, Phase nextPhase, int nextTrip,
             Optional<ResidentAuthorityChange.Release> nextRelease, Optional<Trip> nextFuel, long tick) {
         return new HouseholdProductionJob(admission, station, work, materials, output, nextStage, nextTrip, nextPhase, returnTo, nextRelease, tick,
-                Math.incrementExact(transitionSequence), nextFuel, maintenance);
+                Math.incrementExact(transitionSequence), nextFuel, maintenance, materialReturn);
     }
     public HouseholdProductionJob transferred(long tick) {
         if (phase == Phase.TAKE) return active(Phase.TO_DESTINATION, trip, tick);
         if (phase != Phase.PLACE) throw new IllegalArgumentException("production consequence has another interaction phase");
+        if (materialReturn.isPresent()) return clearing(tick);
         if (refuelling.isPresent()) return changed(SettlementActivityState.Stage.ACTIVE, Phase.WORK, trip, Optional.empty(), Optional.empty(), tick);
         if (trip == materials.size()) return clearing(tick);
         return active(trip + 1 == materials.size() ? Phase.WORK : Phase.TO_SOURCE, trip + 1, tick);

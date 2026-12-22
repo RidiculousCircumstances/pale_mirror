@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 import math
 from .archive import EvidenceError, load
+from .reliability import analyze_incidents
 
 ECONOMIC = {"FIELD_HARVEST", "PRODUCTION", "EQUIPMENT_SERVICE", "COURIER", "FORESTRY", "EXTRACTION", "TRANSPORT", "TRADE_TRANSPORT"}
 
@@ -345,6 +346,7 @@ def analyze(path):
                 residents=people, settlements=settlements, timeline=timeline, domain_phases=phase_rows,
                 blockers=[dict(settlement=k[0], reason=k[1], observations=n, explained_ticks=None) for k, n in blockers.items()],
                 decision_evidence=decisions, movement_recovery=movement_recovery(events, start, end),
+                reliability=analyze_incidents(events, start, end, manifest.get("complete", False) and not integrity["issues"]),
                 productivity=productivity, requests=list(requests.values()),
                 planning=list(planning.values()), correlations=correlations, duplicate_results=duplicate_results,
                 knowledge_limits=["Refusals are observations, not explanations of entire idle intervals.",

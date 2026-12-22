@@ -398,20 +398,7 @@ final class FrontierV3OwnedLogistics {
                     .filter(current -> ResourceStockResponses.ready(current, request, owner.refusedStock())).isPresent())) signalCurrent();
         }
         private void traceContinuation(FrontierV3ActivityContinuations.Observation observation, String phase) {
-            var scope = traceScope;
-            if (scope == null || !ActivityTrace.enabled(scope)) return;
-            if (observation.condition().isEmpty()) {
-                ActivityTrace.record(scope, observation.execution(), "owner-service", ActivityTrace.Kind.STATE, phase, "OWNER_SERVICE_QUEUED",
-                        observation.execution().toString(), -1, -1, "REVIEW", Map.of("consumer", owner.owner.toString(),
-                                "statusSource", "ACTUAL_CONTINUATION_QUEUE", "meaning", "SERVICE_NOT_WORK_OR_RESOURCE_AUTHORITY"));
-                return;
-            }
-            var condition = observation.condition().orElseThrow();
-            if (!(condition.dependency() instanceof OwnerStockRequestDependency result)) return;
-            ActivityTrace.record(scope, observation.execution(), "owner-continuation", ActivityTrace.Kind.STATE, phase, condition.reason(), result.resultKey(),
-                    phase.equals("ARMED") ? condition.sinceTick() : -1, -1, "REVIEW", Map.of("resultKey", result.resultKey(),
-                            "sinceTick", condition.sinceTick(), "expectedResult", condition.expectedResult().name(),
-                            "producer", result.request().target().toString(), "replyOwner", result.replyOwner().toString()));
+            FrontierV3ActivityContinuations.trace(traceScope, owner.owner, "logistics", observation, phase);
         }
         private void retireTransfers(LogisticsOwnerState state) {
             sourcePins.entrySet().removeIf(entry -> {

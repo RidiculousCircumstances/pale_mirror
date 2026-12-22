@@ -148,6 +148,7 @@ def import_trace(source: Path, output: Path, control=None):
             if "routeArrivalTick" in facts:
                 action = ("ROUTE_TIMER:" if tick < facts["routeArrivalTick"] else "OVERDUE_ROUTE_CONFIRMATION:") + action
             events.append(dict(base,id=base["id"]+":phase",kind="phase",state=action,valid_until=tick+150))
+            events.append(dict(base,id=base["id"]+":obligation",kind="obligation",facts=facts,valid_until=tick+150))
         elif component == "authority" and actor in residents:
             transition = "PUBLICATION"
             key = facts.get("transitionKey")
@@ -157,14 +158,22 @@ def import_trace(source: Path, output: Path, control=None):
                 previous_transition[actor] = key
             events.append(dict(base,kind="authority",transition=transition,transition_key=key,
                                state=dict(domain=point["activity"] if phase in ("ACTIVE","HANDOFF") else "NO_CURRENT_GRANT",
-                                          pending=phase=="HANDOFF",alive=phase!="DEAD",execution=point["execution"])))
+                                          pending=phase=="HANDOFF",alive=phase!="DEAD",execution=point["execution"]),
+                               facts=facts))
         elif component == "labour-request" and phase in ("ADMITTED", "RETAINED_PLAN"):
             events.append(dict(base, kind="request", request_key=facts["requestKey"], quantity=facts["quantity"],
                                item=facts["item"], accepted=True, admission_observed=phase=="ADMITTED", producer=facts["producer"], plan=facts["plan"],
                                captured_tick=facts.get("capturedTick")))
+        elif component in ("owner-continuation", "owner-service"):
+            events.append(dict(base,kind="wait_transition",phase=phase,source=component,
+                               reason=point["reason"],facts=facts))
+        elif component == "equipment":
+            events.append(dict(base,kind="equipment_observation",phase=phase,
+                               equipment=point["reference"],revision=point["revision"],facts=facts))
         elif point["kind"] == "DECISION":
             events.append(dict(base,kind="decision",reason=point["reason"] or "UNSPECIFIED",source=component,
-                               decision_key=facts.get("resultKey",point["reference"]),observed_inputs=facts))
+                               decision_key=facts.get("resultKey",point["reference"]),observed_inputs=facts,
+                               phase=phase,revision=point["revision"],reference=point["reference"]))
         elif component == "economic-calculation":
             service = facts.get("service",{})
             events.append(dict(base,kind="planning",calculation_key=facts["resultKey"],phase=phase,

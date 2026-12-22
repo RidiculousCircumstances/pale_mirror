@@ -378,7 +378,7 @@ final class FrontierV3OwnedProductionStations {
             }
             if (state.machine().operation().isEmpty()) return;
             var recipe = bootstrap.ruleset().production().require(state.machine().operation().orElseThrow().recipeId());
-            if (recipe.processingMode() == ProductionRecipe.ProcessingMode.AUTOMATIC || state.machine().operation().orElseThrow().transformed()) {
+            if (recipe.processingMode() == ProductionRecipe.ProcessingMode.AUTOMATIC || state.worker().isEmpty() || state.machine().operation().orElseThrow().transformed()) {
                 reviewWithoutAttendance(level, state, observed); return;
             }
             var worker = residents.get(state.worker().orElseThrow().execution().actorId());

@@ -54,9 +54,22 @@ final class FrontierV3ResidentOwners {
         Map<String, Object> routeRefusalDiagnostic() {
             var value = routeRejection;
             if (value == null) return Map.of("observed", false);
-            return Map.of("observed", true, "execution", value.grant().execution().toString(), "order", value.order().toString(),
-                    "origin", value.origin().toString(), "failure", value.failure().name(), "geometryRevision", value.geometry().navigationGeometry().revision(),
-                    "lastTick", refusalAt, "publications", refusals, "differentOrders", refusedOrders.size(), "truncated", refusalOrdersTruncated);
+            var facts = new java.util.TreeMap<String, Object>();
+            facts.put("observed", true);
+            facts.put("execution", value.grant().execution().toString());
+            facts.put("order", value.order().toString());
+            facts.put("goalRevision", value.order().goalRevision());
+            facts.put("goalOrdinal", value.order().goalOrdinal());
+            facts.put("targets", value.order().legalStations().stream().map(Object::toString).sorted().toList());
+            facts.put("origin", value.origin().toString());
+            facts.put("profile", value.profile().toString());
+            facts.put("failure", value.failure().name());
+            facts.put("geometryRevision", value.geometry().navigationGeometry().revision());
+            facts.put("lastTick", refusalAt);
+            facts.put("publications", refusals);
+            facts.put("differentOrders", refusedOrders.size());
+            facts.put("truncated", refusalOrdersTruncated);
+            return Map.copyOf(facts);
         }
         boolean rejectedRoute(ResidentAuthorityState.Grant grant, io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder order,
                 io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState geometry) {

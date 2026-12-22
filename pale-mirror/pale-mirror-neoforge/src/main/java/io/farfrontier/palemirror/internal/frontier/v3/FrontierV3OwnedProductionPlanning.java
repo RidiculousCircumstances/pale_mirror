@@ -20,7 +20,7 @@ final class FrontierV3OwnedProductionPlanning {
             List<ResidentProfile> living, SettlementActivityState household, Set<SubjectId> busyStations, List<LogisticsJob> arrivedSupplies,
             List<StationSupplyPlanning.Delivery> approaching, FrontierV3OwnedManufacturing.Input manufacturing) { }
     private record Step(Optional<HouseholdProductionJob> job) { }
-    private record StationOffer(SubjectId station, StationSupplyOrder order) { }
+    private record StationOffer(SubjectId station, Optional<StationSupplyOrder> order, Optional<ProductionOperation.Id> parked) { }
     record PreparationState(SubjectId actor, CommandId command, String phase, Optional<OwnerWait> condition, String failure) { }
     private record Failed(ResidentAuthorityState authority, ActorLocation location, List<StationOffer> offered,
             PreparationState observation) {
@@ -29,14 +29,22 @@ final class FrontierV3OwnedProductionPlanning {
     private static List<StationOffer> offers(Input input) {
         return input.stations().stream().filter(value -> value.home().equals(input.controller().subject())
                         && !input.busyStations().contains(value.station().id()) && value.pending().isEmpty()
-                        && value.machine().operation().filter(operation -> !operation.transformed()).isEmpty())
+                        && (value.machine().operation().filter(operation -> !operation.transformed()).isEmpty()
+                            || value.parkedOperation(input.geometry().bootstrap().ruleset().production()).isPresent()))
                 .filter(value -> StationSupplyPlanning.requiresWorker(input.geometry().bootstrap().ruleset().production(), value))
                 .filter(value -> ready(input, value))
-                .map(value -> new StationOffer(value.station().id(), value.supply().orElseThrow()))
+                .map(value -> new StationOffer(value.station().id(), value.supply(),
+                        value.parkedOperation(input.geometry().bootstrap().ruleset().production()).map(ProductionOperation::id)))
                 .sorted(Comparator.comparing(StationOffer::station)).toList();
     }
     private static boolean ready(Input input, ProductionStationOwnerState station) {
         var rules = input.geometry().bootstrap().ruleset();
+        var parked = station.parkedOperation(rules.production());
+        if (parked.isPresent()) {
+            int speed = StationSupplyPlanning.attendanceSpeed(rules, parked.orElseThrow().recipeId(), input.authority().profile().orElseThrow());
+            return StationSupplyPlanning.parkedReady(rules, station, input.stock().state(), speed, input.manufacturing().tick());
+        }
+        if (station.supply().isEmpty()) return false;
         int speed = StationSupplyPlanning.attendanceSpeed(rules, station.supply().orElseThrow().recipe(), input.authority().profile().orElseThrow());
         return StationSupplyPlanning.approachReadyAt(rules, station, input.stock().state(), input.manufacturing().equipment(), speed,
                 input.manufacturing().tick(), input.arrivedSupplies(), input.approaching()).isPresent();
@@ -82,11 +90,19 @@ final class FrontierV3OwnedProductionPlanning {
             if (result.isEmpty()) return Optional.empty();
             if (result.orElseThrow().isEmpty()) { exhausted = true; return Optional.of(new Step(Optional.empty())); }
             var selected = result.orElseThrow().orElseThrow().value();
-            var rules = geometry.bootstrap().ruleset(); var order = selected.supply().orElseThrow();
-            var recipe = rules.production().require(order.recipe());
+            var rules = geometry.bootstrap().ruleset();
+            var parked = selected.parkedOperation(rules.production());
+            var workId = parked.map(ProductionOperation::orderId).orElse(claim);
             var admission = new ResidentAuthorityChange.Acquire(input.authority().owner(), new OwnerOperationId(input.controller(), OwnerOperationId.Kind.ACTIVITY_ACQUIRE, sequence),
-                    input.authority().generation(), Optional.empty(), new ResidentAuthorityChange.Activity(ActorActivityKind.PRODUCTION, claim,
+                    input.authority().generation(), Optional.empty(), new ResidentAuthorityChange.Activity(ActorActivityKind.PRODUCTION, workId,
                         ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.PRODUCTION).interruption()), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+            if (parked.isPresent()) {
+                var operation = parked.orElseThrow();
+                return Optional.of(new Step(Optional.of(new HouseholdProductionJob(admission, selected.station(), operation, List.of(),
+                        new HouseholdProductionJob.StationOutput(operation.outputId()), SettlementActivityState.Stage.ADMITTING, 0,
+                        HouseholdProductionJob.Phase.WORK, input.body().location().supportingSurface(), Optional.empty(), tick, 1, Optional.empty()))));
+            }
+            var order = selected.supply().orElseThrow(); var recipe = rules.production().require(order.recipe());
             if (order.maintenance().isEmpty())
                 return Optional.of(new Step(Optional.of(HouseholdProductionJob.approaching(admission, selected.station(), order, input.body().location().supportingSurface(), tick))));
             var batch = order.readyBatch(recipe, latestInput.stock().state(), selected.station(), selected.home()).orElseThrow();
@@ -156,7 +172,10 @@ final class FrontierV3OwnedProductionPlanning {
                 var offered = step.observation().result().orElseThrow().job();
                 if (offered.isPresent()) {
                     var job = offered.orElseThrow();
-                    var station = input.stations().stream().filter(value -> value.station().equals(job.station()) && value.supply().filter(value2 -> value2.output().equals(job.outputId())).isPresent()
+                    var station = input.stations().stream().filter(value -> value.station().equals(job.station())
+                            && (value.supply().filter(value2 -> value2.output().equals(job.outputId())).isPresent()
+                                || job.processing().isPresent() && value.parkedOperation(input.geometry().bootstrap().ruleset().production())
+                                    .filter(operation -> operation.samePlan(job.operation())).isPresent())
                             && ready(input, value)).findFirst();
                     clear(); stage = "SUPPLIED_ORDER_READY";
                     return station.isPresent() && !input.busyStations().contains(job.station().id()) ? offered : Optional.empty();

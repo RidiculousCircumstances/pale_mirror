@@ -1278,6 +1278,175 @@ class ProductionStationOwnerTest {
         }
     }
 
+    @Test void refusedAttendanceParksExactRecipeAcrossRecoveryAndAnotherWorkerCompletesOnce() {
+        var f = fixture();
+        var station = f.station(); var stock = f.stock(); var original = station.machine().operation().orElseThrow();
+        long tick = 0;
+        for (; tick < 80; tick++) {
+            station = review(f, station, stock, tick, true);
+            if (station.pending().isPresent()) stock = stock.apply(station.pending().orElseThrow().cold().orElseThrow());
+            var work = station.machine().operation().orElseThrow().progress();
+            if (station.pending().isEmpty() && work.filter(value -> value.completedMilliWork() > 0 && !value.complete()).isPresent()) break;
+        }
+        assertTrue(tick < 80); var current = station; var oldWorker = station.worker().orElseThrow();
+        var origin = SurfaceAnchor.at(100, 64, 0);
+        var body = new ActorBodyOwnerState(new ActorBodyState(f.attendance().body().body().owner(),
+                ActorLocation.standingOn(origin, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
+        var job = new HouseholdProductionJob(oldWorker.request(), station.station(), original, List.of(), new HouseholdProductionJob.StationOutput(original.outputId()),
+                SettlementActivityState.Stage.ACTIVE, 0, HouseholdProductionJob.Phase.WORK, origin, Optional.empty(), 0, 1, Optional.empty());
+        var home = productionHome(job);
+        var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME), new ResidentWorkPermissions(Map.of(ResidentWorkKind.PRODUCTION, Set.of(ACTOR))));
+        var refusal = new ActivityRouteRefusal(oldWorker, job.movementOrder(), origin,
+                io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.NO_PATH);
+        var in = new SettlementProductionReview.Input(home.people().get(ACTOR), f.attendance().authority(), body, stock, economy, Optional.of(station),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, tick,
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.of(new SettlementProductionReview.ApproachRecovery(refusal, Optional.empty())));
+        home = SettlementActivityCodec.snapshot(SettlementActivityCodec.snapshot(SettlementProductionReview.review(home, in).orElseThrow().apply(home)));
+        assertEquals(HouseholdProductionJob.Phase.PARKING, home.people().get(ACTOR).production().orElseThrow().phase());
+        var awaiting = new SettlementProductionReview.Input(home.people().get(ACTOR), f.attendance().authority(), body, stock, economy, Optional.of(station),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, tick);
+        assertTrue(SettlementProductionReview.review(home, awaiting).isEmpty());
+        var parkedEvent = station.parked(oldWorker, original, tick);
+        station = ProductionStationOwnerCodec.snapshot(ProductionStationOwnerCodec.snapshot(ProductionStationOwnerCodec.event(ProductionStationOwnerCodec.event(parkedEvent)).apply(station)));
+        assertTrue(station.worker().isEmpty()); assertEquals(current.machine().combustion(), station.machine().combustion());
+        var paused = station.machine().operation().orElseThrow();
+        assertTrue(paused.samePlan(original));
+        assertEquals(current.machine().operation().orElseThrow().progress().orElseThrow().pause(tick), paused.progress().orElseThrow());
+        assertFalse(paused.progress().orElseThrow().running());
+        var parkedInput = new SettlementProductionReview.Input(home.people().get(ACTOR), f.attendance().authority(), body, stock, economy, Optional.of(station),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, tick + 1);
+        assertEquals(SettlementActivityState.Stage.RELEASING, SettlementProductionReview.review(home, parkedInput).orElseThrow().person().production().orElseThrow().stage());
+
+        var other = new SubjectId("resident:other-baker"); var authorityOwner = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.ACTOR_EXECUTION, other);
+        var request = new ResidentAuthorityChange.Acquire(authorityOwner, new OwnerOperationId(HOUSE, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
+                oldWorker.request().activity(), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        var authority = ResidentAuthorityState.vacant(authorityOwner, Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION))).opened(request).completed();
+        var newcomer = authority.current().orElseThrow();
+        long resumeAt = tick + 40;
+        station = review(f, station, stock, resumeAt, false);
+        assertEquals(paused.progress().orElseThrow().completedMilliWork(), station.machine().operation().orElseThrow().progress().orElseThrow().completedMilliWork());
+        var ready = station;
+        assertThrows(IllegalArgumentException.class, () -> ready.resumed(RULES.production(), original, oldWorker, OptionalLong.of(current.revision()), resumeAt),
+                "old Start cannot reacquire the detached worker relationship");
+        assertTrue(StationSupplyPlanning.parkedReady(RULES, station, stock, 1000, resumeAt));
+        station = station.resumed(RULES.production(), original, newcomer, OptionalLong.of(station.revision()), resumeAt).apply(station);
+        assertEquals(Optional.of(newcomer), station.worker());
+        var otherBody = new ActorBodyOwnerState(new ActorBodyState(new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, other),
+                ActorLocation.standingOn(station.station().workerStation(), ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
+        var reappointed = new Fixture(station, f.installed(), stock, new ProductionStationReview.Attendance(authority, otherBody, true, 1000));
+        int recipeEffects = 0;
+        for (long at = resumeAt; at < resumeAt + 2000; at++) {
+            station = review(reappointed, station, stock, at, true);
+            if (station.pending().isPresent()) {
+                var effect = station.pending().orElseThrow();
+                if (effect.use() instanceof StationStockUse.Recipe) recipeEffects++;
+                stock = stock.apply(effect.cold().orElseThrow());
+            }
+            if (station.machine().operation().filter(ProductionOperation::transformed).isPresent()) break;
+        }
+        assertEquals(1, recipeEffects);
+        assertEquals(1, stock.resources().totalQuantity(HOME, FoodCatalog.BREAD));
+        assertEquals(3, stock.resources().totalQuantity(HOME, "minecraft:wheat"));
+        assertTrue(station.machine().operation().orElseThrow().samePlan(original));
+    }
+
+    @Test void unreachableLoadedProductionDeliveryRetainsExactCargoUntilWarehouseAcknowledgesIt() {
+        var f = fixture(); var spec = f.station().station(); var operation = f.station().machine().operation().orElseThrow();
+        var grant = f.station().worker().orElseThrow(); var depot = new SubjectId("container:producer-depot"); var depotAccount = ContainerResourceAccounts.id(new ResourceCustody.Container(depot));
+        var input = (ProductionOperation.FungibleInput) operation.inputCustody(); var pocket = new SubjectId("custody:producer-carried"); var outputPocket = new SubjectId("custody:producer-output");
+        var contact = new SurfaceAnchor(new BlockPosition(-4, 64, 0)); var slot = new ActorItemSlot.Pocket(0);
+        var take = new ActorContainerItemOrder(grant.execution().activityOwnerId(), ACTOR, ActorContainerItemOrder.Direction.TAKE,
+                new ActorContainerItemOrder.Portion.Fungible(depotAccount, new ResourceCustody.Container(depot), pocket, new ResourceCustody.Actor(ACTOR), Optional.empty(), "minecraft:wheat", Map.of(WHEAT, 3)),
+                new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(depot), contact, slot, 2, 1);
+        var place = new ActorContainerItemOrder(take.ownerId(), ACTOR, ActorContainerItemOrder.Direction.PLACE,
+                new ActorContainerItemOrder.Portion.Fungible(pocket, new ResourceCustody.Actor(ACTOR), input.accountId(), spec.custody(ActorContainerItemOrder.StationPort.INPUT), Optional.empty(), "minecraft:wheat", Map.of(WHEAT, 3)),
+                new ActorContainerItemOrder.ContainerEndpoint.FungibleStation(spec, ActorContainerItemOrder.StationPort.INPUT), spec.workerStation(), slot, 4, 1);
+        var output = spec.custody(ActorContainerItemOrder.StationPort.OUTPUT);
+        var collect = new ActorContainerItemOrder(take.ownerId(), ACTOR, ActorContainerItemOrder.Direction.TAKE,
+                new ActorContainerItemOrder.Portion.Fungible(ContainerResourceAccounts.id(output), output, outputPocket, new ResourceCustody.Actor(ACTOR), Optional.empty(), FoodCatalog.BREAD, Map.of(operation.outputId(), 1)),
+                new ActorContainerItemOrder.ContainerEndpoint.FungibleStation(spec, ActorContainerItemOrder.StationPort.OUTPUT), spec.workerStation(), slot, 12, 1);
+        var deliver = new ActorContainerItemOrder(take.ownerId(), ACTOR, ActorContainerItemOrder.Direction.PLACE,
+                new ActorContainerItemOrder.Portion.Fungible(outputPocket, new ResourceCustody.Actor(ACTOR), depotAccount, new ResourceCustody.Container(depot), Optional.empty(), FoodCatalog.BREAD, Map.of(operation.outputId(), 1)),
+                new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(depot), contact, slot, 14, 1);
+        var initial = f.stock().resources().transferToNewAccount(input.accountId(), new CustodyAccount(depotAccount, new ResourceCustody.Container(depot), Map.of(WHEAT, 3), Map.of()));
+        var permissions = new ResidentWorkPermissions(Map.of(ResidentWorkKind.PRODUCTION, Set.of(ACTOR)));
+        var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME), permissions);
+        var loaded = initial.transferActorOrderCold(take);
+        var stock = ResourceStockState.fresh(f.stock().owner(), loaded, f.stock().controllers(),
+                ResourceStockSources.fresh(List.of(ResourceStockSource.fresh(f.stock().owner(), spec.containerId()), ResourceStockSource.fresh(f.stock().owner(), depot))));
+        var job = new HouseholdProductionJob(grant.request(), spec, operation, List.of(new HouseholdProductionJob.Trip(take, place)), new HouseholdProductionJob.Trip(collect, deliver),
+                SettlementActivityState.Stage.ACTIVE, 0, HouseholdProductionJob.Phase.TO_DESTINATION, contact, Optional.empty(), 0, 1, Optional.empty());
+        var home = productionHome(job);
+        var physical = f.attendance().body().body().owner();
+        var body = new ActorBodyOwnerState(new ActorBodyState(physical, ActorLocation.standingOn(contact, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
+        var actor = new ResourceStockColdChange.Actor(body, new ActorBodyTravel.Vacancy(physical, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+        var refusal = new ActivityRouteRefusal(grant, job.movementOrder(), contact,
+                io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.NO_PATH);
+        var recovery = new SettlementProductionReview.ApproachRecovery(refusal, Optional.empty());
+        var alternative = ProductionInteractionStations.potential(spec, UnitNavigationProfile.VILLAGER).stream()
+                .filter(point -> !point.equals(spec.workerStation())).findFirst().orElseThrow();
+        var alternate = new SettlementProductionReview.Input(home.people().get(ACTOR), f.attendance().authority(), body, stock, economy, Optional.of(f.station()),
+                Optional.empty(), Optional.empty(), Optional.of(actor), Optional.empty(), Optional.empty(), Optional.empty(), false, 1,
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.of(new SettlementProductionReview.ApproachRecovery(refusal, Optional.of(alternative))));
+        var revised = SettlementProductionReview.review(home, alternate).orElseThrow().person().production().orElseThrow();
+        assertEquals(alternative, revised.target()); assertEquals(job.admission(), revised.admission());
+        assertEquals(job.originalPlacement().portion(), revised.originalPlacement().portion());
+
+        var in = new SettlementProductionReview.Input(home.people().get(ACTOR), f.attendance().authority(), body, stock, economy, Optional.of(f.station()),
+                Optional.empty(), Optional.empty(), Optional.of(actor), Optional.empty(), Optional.empty(), Optional.empty(), false, 1,
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(recovery));
+        var change = SettlementProductionReview.review(home, in).orElseThrow();
+        home = SettlementActivityCodec.snapshot(SettlementActivityCodec.snapshot(SettlementActivityCodec.event(SettlementActivityCodec.event(change)).apply(home)));
+        var waiting = home.people().get(ACTOR).production().orElseThrow();
+        assertEquals(HouseholdProductionJob.Phase.WAITING_RETURN, waiting.phase()); assertFalse(waiting.occupiesStation());
+        assertEquals(job.materials(), waiting.materials()); assertEquals(grant.request(), waiting.admission());
+        assertEquals(Map.of(WHEAT, 3), stock.resources().accounts().get(pocket).lotQuantities());
+        in = new SettlementProductionReview.Input(home.people().get(ACTOR), f.attendance().authority(), body, stock, economy, Optional.of(f.station()),
+                Optional.empty(), Optional.empty(), Optional.of(actor), Optional.empty(), Optional.empty(), Optional.empty(), false, 2);
+        assertTrue(SettlementProductionReview.review(home, in).isEmpty(), "no receiver leaves a durable loaded obligation");
+        var portion = (ActorContainerItemOrder.Portion.Fungible) place.portion();
+        var returned = new ActorContainerItemOrder(take.ownerId(), ACTOR, ActorContainerItemOrder.Direction.PLACE,
+                new ActorContainerItemOrder.Portion.Fungible(portion.sourceAccountId(), portion.sourceCustody(), depotAccount, new ResourceCustody.Container(depot),
+                        Optional.empty(), portion.itemKind(), portion.lotQuantities()), take.containerEndpoint(), contact, slot, 6, 1);
+        in = new SettlementProductionReview.Input(home.people().get(ACTOR), f.attendance().authority(), body, stock, economy, Optional.of(f.station()),
+                Optional.empty(), Optional.empty(), Optional.of(actor), Optional.empty(), Optional.empty(), Optional.empty(), false, 3,
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(returned));
+        home = SettlementProductionReview.review(home, in).orElseThrow().apply(home);
+        assertEquals(Optional.of(returned), home.people().get(ACTOR).production().orElseThrow().materialReturn().orElseThrow().placement());
+        assertEquals(job.materials(), home.people().get(ACTOR).production().orElseThrow().materials());
+        for (long tick = 4; tick <= 5; tick++) {
+            in = new SettlementProductionReview.Input(home.people().get(ACTOR), f.attendance().authority(), body, stock, economy,
+                    Optional.of(f.station()), Optional.empty(), Optional.empty(), Optional.of(actor), Optional.empty(), Optional.empty(), Optional.empty(), false, tick);
+            home = SettlementProductionReview.review(home, in).orElseThrow().apply(home);
+        }
+        var access = assertInstanceOf(ResourceStockChange.Borrow.class, home.stock().orElseThrow().request());
+        assertTrue(access.economicUse().isEmpty());
+        stock = stock.apply(access);
+        var receiver = stock.sources().containers().get(depot);
+        var capacity = new ColdContainerCapacity(new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, HOME), receiver, ContainerCompartmentLayout.stock(27), Set.of(0));
+        var deposit = new ResourceStockColdChange.Transfer(stock.owner(), new OwnerOperationId(HOUSE, OwnerOperationId.Kind.RESOURCE_TRANSFER, 1),
+                access, actor, home.people().get(ACTOR).production().orElseThrow().interaction(), receiver, Optional.of(capacity));
+        in = new SettlementProductionReview.Input(home.people().get(ACTOR), f.attendance().authority(), body, stock, economy, Optional.of(f.station()),
+                Optional.empty(), Optional.empty(), Optional.of(actor), Optional.of(deposit), Optional.empty(), Optional.empty(), false, 6);
+        home = SettlementProductionReview.review(home, in).orElseThrow().apply(home);
+        stock = stock.apply(deposit);
+        assertTrue(stock.accepted(deposit));
+        assertEquals(3, stock.resources().accounts().get(depotAccount).lotQuantities().get(WHEAT));
+        assertFalse(stock.resources().accounts().containsKey(pocket));
+        for (long tick = 7; tick <= 9; tick++) {
+            in = new SettlementProductionReview.Input(home.people().get(ACTOR), f.attendance().authority(), body, stock, economy, Optional.of(f.station()),
+                    Optional.empty(), Optional.empty(), Optional.of(actor), Optional.empty(), Optional.empty(), Optional.empty(), false, tick);
+            home = SettlementProductionReview.review(home, in).orElseThrow().apply(home);
+            if (home.stock().isPresent() && home.stock().orElseThrow().request() instanceof ResourceStockChange.Release release) stock = stock.apply(release);
+        }
+        assertEquals(SettlementActivityState.Stage.RELEASING, home.people().get(ACTOR).production().orElseThrow().stage());
+        assertEquals(grant.execution(), home.people().get(ACTOR).production().orElseThrow().release().orElseThrow().execution());
+        assertEquals(6, stock.resources().totalQuantity(HOME, "minecraft:wheat"));
+        assertEquals(0, stock.resources().totalQuantity(HOME, FoodCatalog.BREAD));
+    }
+
     @Test void aSuppliedBatchStartsOnlyTheNumberItsHeatCanFinish() {
         var f = fixture(); var spec = f.station().station();
         var registration = ((ProductionOutputAuthority.Independent) f.station().machine().outputAuthority()).world();

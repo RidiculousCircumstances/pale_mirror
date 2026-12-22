@@ -127,8 +127,14 @@ public final class ActivityTraceOwners {
         var facts = new TreeMap<String, Object>();
         facts.put("continuations", state.continuations().size());
         facts.put("continuationGrants", state.continuations().stream().map(value -> value.controller() + "/" + value.execution()).toList());
+        facts.put("continuationExecutions", state.continuations().stream().map(value -> Map.of(
+                "obligation", value.execution().activityOwnerId().value(), "generation", value.execution().generation())).toList());
         state.lastCompleted().ifPresent(change -> {
             facts.put("transitionKey", change.operation().toString());
+            if (change instanceof ResidentAuthorityChange.Release release) {
+                facts.put("releasedObligation", release.execution().activityOwnerId().value());
+                facts.put("releasedGeneration", release.execution().generation());
+            }
             facts.put("transitionKind", change instanceof ResidentAuthorityChange.Acquire acquire
                     ? acquire.predecessor().isPresent() ? "INTERRUPT" : "START"
                     : change instanceof ResidentAuthorityChange.Release ? "COMPLETE" : "OTHER");
@@ -149,6 +155,8 @@ public final class ActivityTraceOwners {
         var facts = new TreeMap<String, Object>();
         facts.put("custody", state.lastItem().custody().toString()); facts.put("item", state.lastItem().itemKind());
         facts.put("condition", state.lastItem().condition().toString()); facts.put("reserved", state.reservation().isPresent());
+        facts.put("nativePending", state.nativePending());
+        if (state.lastItem().custody() instanceof InventoryCustody.Actor holder) facts.put("holder", holder.actorId().value());
         state.lastWork().ifPresent(work -> {
             facts.put("lastWorkResultKey", OwnerWorkResultDependency.resultKey(work.effect()));
             facts.put("lastWorkOperation", new OwnerOperationDependency(work.target(), work.operation()).resultKey());

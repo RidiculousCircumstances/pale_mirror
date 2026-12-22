@@ -79,7 +79,15 @@ public final class StationSupplyPlanning {
         return policy == null ? rules.residentLife().workTicks() : Math.max(1, policy.leadTicks());
     }
     public static boolean requiresWorker(ProductionCatalog recipes, ProductionStationOwnerState station) {
-        return station.supply().filter(order -> recipes.require(order.recipe()).processingMode() == ProductionRecipe.ProcessingMode.ATTENDED).isPresent();
+        return station.parkedOperation(recipes).isPresent()
+                || station.supply().filter(order -> recipes.require(order.recipe()).processingMode() == ProductionRecipe.ProcessingMode.ATTENDED).isPresent();
+    }
+    public static boolean parkedReady(FrontierRuleset rules, ProductionStationOwnerState station, ResourceStockState stock, int speed, long tick) {
+        var operation = station.parkedOperation(rules.production()).orElse(null);
+        if (operation == null || speed <= 0 || ProductionStationReview.boundInputs(station, stock, operation).isEmpty()) return false;
+        var recipe = rules.production().require(operation.recipeId());
+        long required = ProductionFuelPolicy.remainingBurnTicks(rules.workCatalog(), recipe, station.machine(), speed, tick);
+        return required == 0 || heatAtPort(rules.production(), station, stock, tick) >= required;
     }
     public static int provisioningSpeed(FrontierRuleset rules, ProductionRecipe recipe, Collection<ResidentProfile> workers) {
         if (recipe.processingMode() == ProductionRecipe.ProcessingMode.AUTOMATIC) return 1000;
@@ -127,14 +135,17 @@ public final class StationSupplyPlanning {
             if (occupiedStations.contains(id) || waiting.contains(id)
                     || !readyForStaffing(rules, station, stock, equipment, candidates, tick, arrivedSupplies, approaching)) continue;
             waiting.add(id);
-            var recipe = rules.production().require(station.supply().orElseThrow().recipe());
+            var parked = station.parkedOperation(rules.production());
+            var recipe = rules.production().require(parked.map(ProductionOperation::recipeId).orElseGet(() -> station.supply().orElseThrow().recipe()));
             var def = rules.workCatalog().require(recipe.product().itemKind(), WorkOperation.PRODUCE);
             var work = Math.multiplyExact(def.workUnits(), 1000L);
             var target = station.station().workerStation();
             for (var worker : candidates) {
                 if (worker.capability(HumanCapability.INDUSTRY) == 0) continue;
                 int speed = ResidentWorkStatistics.speedPermille(worker, def, rules.workCatalog());
-                var suppliedAt = approachReadyAt(rules, station, stock, equipment, speed, tick, arrivedSupplies, approaching);
+                var suppliedAt = parked.isPresent()
+                        ? parkedReady(rules, station, stock, speed, tick) ? OptionalLong.of(tick) : OptionalLong.empty()
+                        : approachReadyAt(rules, station, stock, equipment, speed, tick, arrivedSupplies, approaching);
                 if (suppliedAt.isEmpty()) continue;
                 var position = positions.getOrDefault(worker.id(), target);
                 long walk = (long) Math.ceil(position.manhattanDistance(target)
@@ -153,6 +164,9 @@ public final class StationSupplyPlanning {
     }
     public static boolean readyForStaffing(FrontierRuleset rules, ProductionStationOwnerState station, ResourceStockState stock,
             Collection<ExactEquipmentState> equipment, Collection<ResidentProfile> living, long tick, List<LogisticsJob> arrivedSupplies, List<Delivery> approaching) {
+        var parked = station.parkedOperation(rules.production());
+        if (parked.isPresent()) return parkedReady(rules, station, stock,
+                attendanceSpeeds(rules, rules.production().require(parked.orElseThrow().recipeId()), living).max().orElse(0), tick);
         return station.supply().filter(order -> {
             var recipe = rules.production().require(order.recipe());
             if (recipe.processingMode() != ProductionRecipe.ProcessingMode.ATTENDED) return false;

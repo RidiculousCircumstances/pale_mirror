@@ -8,13 +8,13 @@ import java.util.*;
 
 /** Closed local household schema, reusing the existing meal, grant and custody encodings. */
 public final class SettlementActivityCodec {
-    private static final int FORMAT = 13, MAX_BYTES = 4 * 1024 * 1024;
+    private static final int FORMAT = 14, MAX_BYTES = 4 * 1024 * 1024;
     private SettlementActivityCodec() { }
     public static byte[] event(SettlementActivityState.Changed event) {
         return write(out -> { out.writeByte(FORMAT); out.writeLong(event.expectedRevision()); out.writeUTF(event.resident().value()); person(out, event.person()); stock(out, event.stock()); });
     }
     public static SettlementActivityState.Changed event(byte[] bytes) {
-        return read(bytes, in -> { format(in); return new SettlementActivityState.Changed(in.readLong(), new SubjectId(in.readUTF()), person(in), stock(in)); });
+        return read(bytes, in -> { int format = format(in); return new SettlementActivityState.Changed(in.readLong(), new SubjectId(in.readUTF()), person(in, format), stock(in)); });
     }
     public static byte[] snapshot(SettlementActivityState state) {
         return write(out -> {
@@ -25,10 +25,10 @@ public final class SettlementActivityCodec {
     }
     public static SettlementActivityState snapshot(byte[] bytes) {
         return read(bytes, in -> {
-            format(in); var owner = ResidentAuthorityCodec.owner(in); long revision = in.readLong(); int count = in.readInt();
+            int format = format(in); var owner = ResidentAuthorityCodec.owner(in); long revision = in.readLong(); int count = in.readInt();
             if (count < 1 || count > SimulationCapacity.MAX_RESIDENTS) throw new IOException("invalid household size");
             var people = new LinkedHashMap<SubjectId, SettlementActivityState.Person>();
-            for (int index = 0; index < count; index++) if (people.putIfAbsent(new SubjectId(in.readUTF()), person(in)) != null) throw new IOException("duplicate household member");
+            for (int index = 0; index < count; index++) if (people.putIfAbsent(new SubjectId(in.readUTF()), person(in, format)) != null) throw new IOException("duplicate household member");
             return new SettlementActivityState(owner, revision, people, stock(in));
         });
     }
@@ -47,7 +47,7 @@ public final class SettlementActivityCodec {
         }
         out.writeBoolean(person.production().isPresent()); if (person.production().isPresent()) HouseholdProductionCodec.write(out, person.production().orElseThrow());
     }
-    private static SettlementActivityState.Person person(DataInputStream in) throws IOException {
+    private static SettlementActivityState.Person person(DataInputStream in, int format) throws IOException {
         var nutrition = new ResidentNutrition(ResidentNutritionStatus.valueOf(in.readUTF()), in.readInt(), in.readLong(), in.readLong());
         var starvation = new ResidentStarvation(in.readInt(), in.readLong(), in.readLong()); long consumed = in.readLong();
         Optional<SettlementActivityState.Meal> meal = Optional.empty();
@@ -65,7 +65,7 @@ public final class SettlementActivityCodec {
             long routeRevision = in.readLong(); var seat = in.readBoolean() ? Optional.of(SeatStateCodec.use(in)) : Optional.<io.farfrontier.palemirror.frontier.v3.model.seating.SeatUse>empty();
             meal = Optional.of(new SettlementActivityState.Meal(acquire, activity, supply, stage, tick, dining, returnTo, release, seat, routeRevision));
         }
-        return new SettlementActivityState.Person(nutrition, starvation, meal, consumed, in.readBoolean() ? Optional.of(HouseholdProductionCodec.read(in)) : Optional.empty());
+        return new SettlementActivityState.Person(nutrition, starvation, meal, consumed, in.readBoolean() ? Optional.of(HouseholdProductionCodec.read(in, format >= 14)) : Optional.empty());
     }
     private static void stock(DataOutputStream out, Optional<SettlementActivityState.StockUse> value) throws IOException {
         out.writeBoolean(value.isPresent()); if (value.isPresent()) { out.writeUTF(value.orElseThrow().resident().value()); ResourceStockCodec.change(out, value.orElseThrow().request()); }
@@ -76,7 +76,11 @@ public final class SettlementActivityCodec {
     }
     private static void surface(DataOutputStream out, SurfaceAnchor value) throws IOException { out.writeInt(value.x()); out.writeInt(value.y()); out.writeInt(value.z()); }
     private static SurfaceAnchor surface(DataInputStream in) throws IOException { return new SurfaceAnchor(new BlockPosition(in.readInt(), in.readInt(), in.readInt())); }
-    private static void format(DataInputStream in) throws IOException { if (in.readUnsignedByte() != FORMAT) throw new IOException("unsupported household schema"); }
+    private static int format(DataInputStream in) throws IOException {
+        int format = in.readUnsignedByte();
+        if (format != 13 && format != FORMAT) throw new IOException("unsupported household schema");
+        return format;
+    }
     private interface Writer { void write(DataOutputStream out) throws IOException; }
     private interface Reader<T> { T read(DataInputStream in) throws IOException; }
     private static byte[] write(Writer writer) {

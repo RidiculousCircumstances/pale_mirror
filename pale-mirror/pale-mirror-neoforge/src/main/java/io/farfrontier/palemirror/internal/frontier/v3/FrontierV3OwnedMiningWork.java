@@ -163,7 +163,7 @@ final class FrontierV3OwnedMiningWork {
 
     private static final class Home {
         final Runnable ready;
-        final FrontierV3ActivityContinuations cargoContinuations = new FrontierV3ActivityContinuations();
+        final FrontierV3ActivityContinuations cargoContinuations;
         final PedestrianPreparationWaitIndex.Key key;
         Preparation preparation;
         boolean admissionRetired;
@@ -186,8 +186,10 @@ final class FrontierV3OwnedMiningWork {
 
         int cursor, nativeCursor;
         long nextPlan;
+        volatile ActivityTrace.Scope continuationTraceScope;
         Home(CanonicalOwnerId owner, Runnable ready) {
             this.ready = ready;
+            cargoContinuations = FrontierV3ActivityContinuations.traced(owner, "mining-cargoContinuations", () -> continuationTraceScope);
             key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, owner.subject()),
                     new CommandId("executor:mineral-worker-admission"));
         }
@@ -245,6 +247,7 @@ final class FrontierV3OwnedMiningWork {
                         && (job.phase() == MiningJob.Phase.RETURN_TOOL || job.phase() == MiningJob.Phase.TO_RETURN_TOOL)).forEach(job -> created.ready.run()));
             return created;
         });
+        home.continuationTraceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
         boolean replyOnly = adoptCompleted(level, owner, resources, home);
         var state = owner.state().orElseThrow();
         var requests = MiningProductionRequests.read(resources.state().orElseThrow(), state);

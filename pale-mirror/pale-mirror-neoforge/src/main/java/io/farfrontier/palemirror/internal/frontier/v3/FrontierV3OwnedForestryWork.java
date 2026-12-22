@@ -378,8 +378,11 @@ final class FrontierV3OwnedForestryWork {
         final Runnable ready;
         boolean admissionRetired;
         final FrontierV3PreparationContinuation preparationWait = new FrontierV3PreparationContinuation();
+        volatile ActivityTrace.Scope continuationTraceScope;
         Home(CanonicalOwnerId owner, Runnable ready) {
             this.ready = ready;
+            continuations = FrontierV3ActivityContinuations.traced(owner, "forestry-continuations", () -> continuationTraceScope);
+            routeContinuations = FrontierV3ActivityContinuations.traced(owner, "forestry-route", () -> continuationTraceScope);
             key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, owner.subject()),
                     new CommandId("executor:forestry-selection/" + owner.subject().value().replace(':', '/')));
         }
@@ -400,8 +403,8 @@ final class FrontierV3OwnedForestryWork {
         final Map<SubjectId, ColdEquipmentUse.Prepared> coldTools = new HashMap<>();
         Optional<UUID> cancelledTicket = Optional.empty(); UUID cancelledIntent;
 
-        final FrontierV3ActivityContinuations continuations = new FrontierV3ActivityContinuations();
-        final FrontierV3ActivityContinuations routeContinuations = new FrontierV3ActivityContinuations();
+        final FrontierV3ActivityContinuations continuations;
+        final FrontierV3ActivityContinuations routeContinuations;
         final FrontierV3FairTurn<SubjectId> workTurns = new FrontierV3FairTurn<>();
         void wake(ActorExecutionId execution) {
             if (continuations.signal(execution)) ready.run();
@@ -680,6 +683,7 @@ final class FrontierV3OwnedForestryWork {
                         && (job.phase() == ForestryJob.Phase.RETURN_TOOL || job.phase() == ForestryJob.Phase.TO_RETURN_TOOL)).forEach(job -> created.ready.run()));
             return created;
         });
+        home.continuationTraceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
         boolean replyOnly = adoptCompleted(level, owner, resources, home);
         var state = owner.state().orElseThrow();
         home.returning.entrySet().removeIf(entry -> {

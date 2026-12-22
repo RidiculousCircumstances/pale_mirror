@@ -199,6 +199,23 @@ final class FrontierV3OwnedCargo {
     private final Map<SubjectId, Choice> choices = new HashMap<>();
     private final Map<SubjectId, Long> unavailable = new HashMap<>();
     private final Map<SurfaceAnchor, FrontierWorldState> unavailableContacts = new HashMap<>();
+    /** A household already owns its resource executor. Reuse the exact
+     * receiving preparation without opening another native operation channel. */
+    FrontierV3OwnedCargo(CanonicalOwnerId owner, java.util.function.Supplier<Set<SubjectId>> activeActors,
+            FrontierV3SecurityOwners.ResourceHandle resource, FrontierV3SecurityOwners.Bindings bindings,
+            Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, Runnable ready,
+            java.util.function.Consumer<ActorExecutionId> actorReady) {
+        this.owner = owner;
+        this.activeActors = activeActors;
+        this.admitted = ignored -> false;
+        this.resource = resource;
+        this.bindings = bindings;
+        this.residents = residents;
+        this.ready = ready;
+        this.actorReady = Objects.requireNonNull(actorReady);
+        this.executor = null;
+    }
+
     FrontierV3OwnedCargo(CanonicalOwnerId owner, java.util.function.Supplier<Set<SubjectId>> activeActors, java.util.function.Predicate<ResourceStockChange.Prepared> admitted,
             FrontierV3SecurityOwners.ResourceHandle resource,
             FrontierV3SecurityOwners.Bindings bindings, Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready, java.util.function.Consumer<ActorExecutionId> actorReady) {
@@ -247,7 +264,7 @@ final class FrontierV3OwnedCargo {
         }, ready, Duration.ofSeconds(3));
     }
     void releaseNativeSources(ServerLevel level) {
-        executor.releaseNativeSources(level);
+        if (executor != null) executor.releaseNativeSources(level);
         choices.values().forEach(choice -> { if (choice.receivingRules != null) choice.receivingRules.close(); choice.receivingRules = null; });
     }
     void advance(ServerLevel level) {
@@ -257,7 +274,7 @@ final class FrontierV3OwnedCargo {
             clear(actor); var removed = choices.remove(actor); if (removed.receivingRules != null) removed.receivingRules.close();
         }
         if (active.isEmpty()) unavailableContacts.clear();
-        if (executor.advance(level) == FrontierV3OwnedResourceExecutor.Step.CONFLICT) throw new IllegalStateException("owned cargo transfer has an ambiguous native result");
+        if (executor != null && executor.advance(level) == FrontierV3OwnedResourceExecutor.Step.CONFLICT) throw new IllegalStateException("owned cargo transfer has an ambiguous native result");
     }
     Receiving destination(ServerLevel level, FrontierV3ResidentEnvironment environment, Job job, boolean cold) {
         return destination(level, environment, job, cold, false);

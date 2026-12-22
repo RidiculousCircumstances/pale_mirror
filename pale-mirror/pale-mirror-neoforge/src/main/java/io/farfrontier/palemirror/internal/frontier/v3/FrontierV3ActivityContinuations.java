@@ -3,8 +3,11 @@ package io.farfrontier.palemirror.internal.frontier.v3;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId;
-import io.farfrontier.palemirror.frontier.v3.model.ownership.OwnerDependency;
-import io.farfrontier.palemirror.frontier.v3.model.ownership.OwnerWait;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.function.Supplier;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -30,6 +33,72 @@ final class FrontierV3ActivityContinuations {
     private final java.util.concurrent.atomic.AtomicBoolean observerFailed = new java.util.concurrent.atomic.AtomicBoolean();
     FrontierV3ActivityContinuations() { observer = null; }
     FrontierV3ActivityContinuations(java.util.function.BiConsumer<Observation, String> observer) { this.observer = observer; }
+    static FrontierV3ActivityContinuations traced(CanonicalOwnerId owner, String channel, Supplier<ActivityTrace.Scope> scope) {
+        return new FrontierV3ActivityContinuations((observation, phase) -> trace(scope.get(), owner, channel, observation, phase));
+    }
+
+    static void trace(ActivityTrace.Scope scope, CanonicalOwnerId owner, String channel, Observation observation, String phase) {
+        if (scope == null || !ActivityTrace.enabled(scope)) return;
+        var facts = new TreeMap<String, Object>();
+        facts.put("consumer", owner.toString());
+        facts.put("channel", channel);
+        facts.put("queuePhase", observation.phase().name());
+        if (observation.condition().isEmpty()) {
+            facts.put("statusSource", "ACTUAL_CONTINUATION_QUEUE");
+            ActivityTrace.record(scope, observation.execution(), "owner-service", ActivityTrace.Kind.STATE, phase, "OWNER_SERVICE_QUEUED",
+                    observation.execution().toString(), -1, -1, "REVIEW", facts);
+            return;
+        }
+        var condition = observation.condition().orElseThrow();
+        var dependency = condition.dependency();
+        facts.put("sinceTick", condition.sinceTick());
+        facts.put("expectedResult", condition.expectedResult().name());
+        facts.put("dependencyType", dependency.getClass().getSimpleName());
+        facts.put("producers", dependency.producers().stream().map(Object::toString).sorted().toList());
+        String resultKey = switch (dependency) {
+            case OwnerOperationDependency value -> value.resultKey();
+            case OwnerNativeEffectDependency value -> value.resultKey();
+            case OwnerStockRequestDependency value -> {
+                facts.put("producer", value.request().target().toString());
+                facts.put("replyOwner", value.replyOwner().toString());
+                yield value.resultKey();
+            }
+            case OwnerReplyDependency value -> value.resultKey();
+            case OwnerCalculationDependency value -> value.resultKey();
+            case OwnerCalculationPartDependency value -> value.resultKey();
+            case OwnerWorkResultDependency value -> value.resultKey();
+            case OwnerProductionPlanDependency value -> value.resultKey();
+            case OwnerNavigationDependency value -> value.calculation().resultKey() + "/navigation";
+            case OwnerReviewDependency value -> {
+                value.deadline().ifPresent(deadline -> facts.put("deadlineTick", deadline));
+                facts.put("observedVersions", versions(value.publications()));
+                yield "review/" + versions(value.publications()) + "/" + value.deadline();
+            }
+            case OwnerVersionDependency value -> {
+                facts.put("observedVersions", versions(value));
+                yield "publication/" + versions(value);
+            }
+            case OwnerResultDependency value -> {
+                facts.put("observedVersions", versions(value.reconsideration()));
+                yield switch (value.result()) {
+                    case OwnerOperationDependency operation -> operation.resultKey();
+                    case OwnerNativeEffectDependency effect -> effect.resultKey();
+                    default -> throw new IllegalArgumentException("unsupported exact result");
+                };
+            }
+            case OwnerPublicationDependency value -> "publication/" + facts.get("producers");
+        };
+        facts.put("resultKey", resultKey);
+        ActivityTrace.record(scope, observation.execution(), "owner-continuation", ActivityTrace.Kind.STATE, phase, condition.reason(), resultKey,
+                phase.equals("ARMED") ? condition.sinceTick() : -1, -1, "REVIEW", facts);
+    }
+
+    private static Map<String, Long> versions(OwnerVersionDependency dependency) {
+        var result = new TreeMap<String, Long>();
+        dependency.observed().forEach((owner, revision) -> result.put(owner.toString(), revision));
+        return result;
+    }
+
     private void observe(Waiting value, String phase) {
         if (value != null && observer != null && !observerFailed.get()) observe(new Observation(value.execution(), value.condition(), value.execution().equals(pending.get(value.execution().actorId()))
                 ? Phase.QUEUED_FOR_REVIEW : Phase.WAITING), phase);

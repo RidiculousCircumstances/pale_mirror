@@ -28,8 +28,14 @@ final class HouseholdProductionCodec {
         out.writeLong(job.transitionSequence()); out.writeBoolean(job.refuelling().isPresent()); if (job.refuelling().isPresent()) trip(out, job.refuelling().orElseThrow());
         out.writeBoolean(job.maintenance().isPresent());
         if (job.maintenance().isPresent()) { var target = job.maintenance().orElseThrow(); equipment(out, target.transport()); out.writeBoolean(target.delivered()); }
+        out.writeBoolean(job.materialReturn().isPresent());
+        if (job.materialReturn().isPresent()) {
+            var receiver = job.materialReturn().orElseThrow().placement();
+            out.writeBoolean(receiver.isPresent());
+            if (receiver.isPresent()) ResourceItemOrderCodec.write(out, receiver.orElseThrow());
+        }
     }
-    static HouseholdProductionJob read(DataInputStream in) throws IOException {
+    static HouseholdProductionJob read(DataInputStream in, boolean hasMaterialReturn) throws IOException {
         if (!(ResidentAuthorityCodec.change(in) instanceof ResidentAuthorityChange.Acquire admission)) throw new IOException("production has no activity admission");
         var station = ProductionStationSpecCodec.read(in); var identity = FrontierValueCodec.readString(in);
         HouseholdProductionJob.Work work = identity.isEmpty() ? new HouseholdProductionJob.AwaitingSupply(ProductionStationOwnerCodec.supply(in))
@@ -46,7 +52,16 @@ final class HouseholdProductionCodec {
         if (in.readBoolean()) { if (!(ResidentAuthorityCodec.change(in) instanceof ResidentAuthorityChange.Release value)) throw new IOException("production lost its activity release"); release = Optional.of(value); }
         long changed = in.readLong(), sequence = in.readLong(); var fuel = in.readBoolean() ? Optional.of(trip(in)) : Optional.<HouseholdProductionJob.Trip>empty();
         var maintenance = in.readBoolean() ? Optional.of(new HouseholdProductionJob.Maintenance(equipment(in), in.readBoolean())) : Optional.<HouseholdProductionJob.Maintenance>empty();
-        return new HouseholdProductionJob(admission, station, work, materials, output, stage, index, phase, returnTo, release, changed, sequence, fuel, maintenance);
+        var returning = Optional.<HouseholdProductionJob.MaterialReturn>empty();
+        if (hasMaterialReturn && in.readBoolean()) {
+            var placement = Optional.<ActorContainerItemOrder>empty();
+            if (in.readBoolean()) {
+                if (!(ResourceItemOrderCodec.read(in) instanceof ActorContainerItemOrder value)) throw new IOException("material return has no actor placement");
+                placement = Optional.of(value);
+            }
+            returning = Optional.of(new HouseholdProductionJob.MaterialReturn(placement));
+        }
+        return new HouseholdProductionJob(admission, station, work, materials, output, stage, index, phase, returnTo, release, changed, sequence, fuel, maintenance, returning);
     }
     private static void trip(DataOutputStream out, HouseholdProductionJob.Trip trip) throws IOException { ResourceItemOrderCodec.write(out, trip.take()); ResourceItemOrderCodec.write(out, trip.place()); }
     private static void equipment(DataOutputStream out, HouseholdProductionJob.EquipmentDelivery delivery) throws IOException {

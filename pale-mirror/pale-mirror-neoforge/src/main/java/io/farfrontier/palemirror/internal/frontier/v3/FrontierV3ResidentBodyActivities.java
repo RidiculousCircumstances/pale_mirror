@@ -263,7 +263,7 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
         var job = home.state().map(value -> value.people().get(authority.owner().subject())).flatMap(SettlementActivityState.Person::production).orElse(null);
         if (job == null || !job.admission().successor().equals(grant.execution())
                 || job.stage() != SettlementActivityState.Stage.ACTIVE && job.stage() != SettlementActivityState.Stage.CLEARING
-                || job.stage() == SettlementActivityState.Stage.ACTIVE && (job.phase() == HouseholdProductionJob.Phase.TAKE || job.phase() == HouseholdProductionJob.Phase.PLACE)) return Optional.empty();
+                || job.stage() == SettlementActivityState.Stage.ACTIVE && (job.phase() == HouseholdProductionJob.Phase.TAKE || job.phase() == HouseholdProductionJob.Phase.PLACE || job.phase() == HouseholdProductionJob.Phase.WAITING_RETURN || job.phase() == HouseholdProductionJob.Phase.PARKING)) return Optional.empty();
         var order = job.movementOrder();
         long ticks = Math.max(1L, (long) Math.ceil(1.0 / ResidentWalkingPace.read(geometry.bootstrap().ruleset(), authority.profile().orElseThrow(), LocomotionMode.WALK).blocksPerTick()));
         return Optional.of(new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, LocomotionMode.WALK, ScheduledExecutionUrgency.ORDINARY, geometry, () -> {
@@ -282,6 +282,10 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
         job.maintenance().ifPresent(target -> {
             passages.addAll(ShipmentEndpointComposition.passages(geometry, target.transport().source()));
             passages.addAll(ShipmentEndpointComposition.passages(geometry, target.transport().destination()));
+        });
+        job.materialReturn().flatMap(HouseholdProductionJob.MaterialReturn::placement).ifPresent(order -> {
+            var source = resources.sources.get(order.containerEndpoint().containerId());
+            if (source != null && source.container().storage().isPresent()) passages.addAll(ShipmentEndpointComposition.passages(geometry, source.container().storage().orElseThrow().endpoint()));
         });
         for (var trip : job.transports()) {
             for (var endpoint : List.of(trip.take().containerEndpoint(), trip.place().containerEndpoint())) {

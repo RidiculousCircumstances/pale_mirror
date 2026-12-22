@@ -103,6 +103,38 @@ public record ProductionStationOwnerState(CanonicalOwnerId owner, SubjectId home
         var available = machine.operation().isPresent() ? machine.release(machine.operation().orElseThrow().id()) : machine;
         return new Changed(revision, available.start(operation), grant, Optional.empty(), tick);
     }
+    public boolean canPark(ResidentAuthorityState.Grant grant, ProductionOperation expected) {
+        return worker.filter(grant::equals).isPresent() && pending.isEmpty()
+                && machine.pendingFuel().isEmpty() && machine.pendingRecipe().isEmpty()
+                && machine.operation().filter(value -> value.samePlan(expected) && !value.transformed()
+                        && !(value.inputCustody() instanceof ProductionOperation.RepairInput)).isPresent();
+    }
+    public Changed parked(ResidentAuthorityState.Grant grant, ProductionOperation expected, long tick) {
+        if (!canPark(grant, expected)) throw new IllegalArgumentException("station cannot detach this worker");
+        var current = machine.operation().orElseThrow();
+        var retained = current.progress().map(progress -> machine.suspendAttendance(current,
+                progress.pause(Math.max(tick, progress.evaluatedAtTick())))).orElse(machine);
+        return new Changed(revision, retained, Optional.empty(), Optional.empty(), tick, supply);
+    }
+    public Optional<ProductionOperation> parkedOperation(ProductionCatalog recipes) {
+        return worker.isEmpty() && pending.isEmpty() && machine.pendingFuel().isEmpty() && machine.pendingRecipe().isEmpty()
+                ? machine.operation().filter(value -> !value.transformed() && !value.complete()
+                    && !(value.inputCustody() instanceof ProductionOperation.RepairInput)
+                    && value.progress().filter(WorkProgress::running).isEmpty()
+                    && recipes.require(value.recipeId()).processingMode() == ProductionRecipe.ProcessingMode.ATTENDED)
+                : Optional.empty();
+    }
+    public Changed resumed(ProductionCatalog recipes, ProductionOperation expected, ResidentAuthorityState.Grant grant,
+            OptionalLong expectedStationRevision, long tick) {
+        var prior = machine.operation().filter(expected::samePlan).orElseThrow(() -> new IllegalArgumentException("different recipe"));
+        if (worker.isEmpty() && (parkedOperation(recipes).isEmpty() || expectedStationRevision.orElse(-1) != revision)
+                || worker.filter(value -> !value.execution().actorId().equals(grant.execution().actorId())
+                    || value.execution().generation() >= grant.execution().generation()).isPresent())
+            throw new IllegalArgumentException("station attendance handoff is stale");
+        var next = prior.transformed() || prior.progress().isEmpty() ? machine : machine.suspendAttendance(prior,
+                prior.progress().orElseThrow().pause(Math.max(tick, prior.progress().orElseThrow().evaluatedAtTick())));
+        return new Changed(revision, next, Optional.of(grant), pending, tick, supply);
+    }
     public boolean adopted(UUID intent, StationStockUse use) {
         return pending.filter(value -> value.intent().equals(intent) && value.use().equals(use) && value.adopted()).isPresent()
                 && (!(use instanceof StationStockUse.Manufacture) || machine.outputAdmission().filter(ProductionOutputAdmission::acknowledged).isPresent());

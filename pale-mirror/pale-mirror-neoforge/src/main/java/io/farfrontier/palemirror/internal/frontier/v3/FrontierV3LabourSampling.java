@@ -49,7 +49,16 @@ final class FrontierV3LabourSampling {
             String domain = authority == null ? "UNKNOWN" : authority.current().map(value -> value.execution().activityKind().name()).orElse("NO_CURRENT_GRANT");
             var facts = new TreeMap<String, Object>();
             facts.put("resident", id.value()); facts.put("domain", domain); facts.put("authorityKnown", authority != null);
-            if (authority != null) authority.lastCompleted().ifPresent(change -> facts.put("transitionKey", change.operation().toString()));
+            if (authority != null) {
+                authority.lastCompleted().ifPresent(change -> facts.put("transitionKey", change.operation().toString()));
+                facts.put("authorityGeneration", authority.generation());
+                facts.put("continuations", authority.continuations().stream().map(value -> Map.of(
+                        "obligation", value.execution().activityOwnerId().value(), "generation", value.execution().generation())).toList());
+            }
+            if (body != null) {
+                facts.put("position", body.body().location().supportingSurface().toString());
+                facts.put("bodyPhase", body.body().recovery().current().values().stream().findFirst().map(value -> value.phase().name()).orElse("COLD"));
+            }
             facts.put("pending", authority != null && authority.pending().isPresent());
             facts.put("alive", authority != null && authority.alive());
             facts.put("householdObserved", person != null); facts.put("bodyObserved", body != null);
@@ -69,24 +78,64 @@ final class FrontierV3LabourSampling {
                 var job = owner == null ? null : owner.state().map(value -> value.jobs().get(id)).orElse(null);
                 if (job != null) {
                     phase = job.phase().name();
+                    facts.put("jobChangedAt", job.changedAt());
+                    job.work().ifPresent(work -> progress(facts, work.intent().toString(), work.progress()));
                     job.work().flatMap(work -> work.sourceUse()).ifPresent(use -> facts.put("requestKey", use.id().value()));
                 }
             } else if (domain.equals("FORESTRY")) {
                 var owner = bindings.forestries().get(scope.settlement());
                 var job = owner == null ? null : owner.state().map(value -> value.jobs().get(id)).orElse(null);
-                if (job != null) phase = job.phase().name();
+                if (job != null) {
+                    phase = job.phase().name();
+                    facts.put("jobChangedAt", job.changedAt());
+                    job.work().ifPresent(work -> progress(facts, work.felling().tree().toString(), work.progress()));
+                }
             } else if (domain.equals("EXTRACTION")) {
                 var owner = bindings.extractions().get(scope.settlement());
                 var job = owner == null ? null : owner.state().map(value -> value.jobs().get(id)).orElse(null);
-                if (job != null) phase = job.phase().name();
+                if (job != null) {
+                    phase = job.phase().name();
+                    facts.put("jobChangedAt", job.changedAt());
+                    job.work().ifPresent(work -> progress(facts, work.site().value() + "/" + work.cell(), work.progress()));
+                }
             } else if (domain.equals("COURIER")) {
                 var owner = bindings.logistics().get(scope.settlement());
                 var job = owner == null ? null : owner.state().map(value -> value.jobs().get(id)).orElse(null);
-                if (job != null) phase = job.phase().name();
-            } else if (domain.equals("MEAL") && person != null) phase = person.meal().map(value -> value.activity().phase().name()).orElse("UNKNOWN");
-            else if ((domain.equals("PRODUCTION") || domain.equals("EQUIPMENT_SERVICE")) && person != null)
-                phase = person.production().map(value -> value.phase().name()).orElse("UNKNOWN");
+                if (job != null) {
+                    phase = job.phase().name();
+                    var state = owner.state().orElseThrow();
+                    var execution = job.admission().successor();
+                    state.stock().filter(request -> LogisticsOwnerState.access(request).activity().execution().equals(execution))
+                            .ifPresent(request -> {
+                                var condition = new OwnerStockRequestDependency(request, owner.owner);
+                                var registered = owner.continuations.get().stream().filter(observation -> observation.execution().equals(execution)).findFirst();
+                                facts.put("stockWaitKey", condition.resultKey());
+                                facts.put("stockWaitOwner", request.target().toString());
+                                facts.put("stockWaitRegistration", registered.map(value -> value.phase().name()).orElse("NOT_OBSERVED"));
+                                stock.state().ifPresent(current -> facts.put("stockResultReady", ResourceStockResponses.ready(current, request, owner.refusedStock())));
+                            });
+                }
+            } else if (domain.equals("MEAL") && person != null) {
+                var meal = person.meal().orElse(null);
+                if (meal != null) {
+                    phase = meal.activity().phase().name();
+                    facts.put("jobChangedAt", meal.phaseAt());
+                    facts.put("obligationStartedAt", meal.activity().startedAtTick());
+                    facts.put("goalRevision", meal.routeRevision());
+                    facts.put("stage", meal.stage().name());
+                    facts.put("mealConsumed", person.mealsConsumed());
+                }
+            } else if ((domain.equals("PRODUCTION") || domain.equals("EQUIPMENT_SERVICE")) && person != null) {
+                var job = person.production().orElse(null);
+                if (job != null) {
+                    phase = job.phase().name();
+                    facts.put("jobChangedAt", job.changedAt());
+                    facts.put("goalRevision", job.transitionSequence());
+                    facts.put("stage", job.stage().name());
+                }
+            }
             facts.put("phase", phase);
+            facts.put("jobObserved", !phase.equals("UNKNOWN"));
             if (body != null && authority != null && authority.current().isPresent()) {
                 var execution = authority.current().orElseThrow().execution();
                 body.travel().filter(value -> value.grant().execution().equals(execution)).ifPresent(travel -> {
@@ -98,5 +147,10 @@ final class FrontierV3LabourSampling {
                     "labour-resident", ActivityTrace.Kind.STATE, "OBSERVED", "READ_ONLY_OWNER_PUBLICATIONS", id.value(), tick,
                     authority == null ? -1 : authority.generation(), "DIAGNOSTIC", facts);
         }
+    }
+    private static void progress(Map<String, Object> facts, String key, WorkProgress progress) {
+        facts.put("workKey", key);
+        facts.put("completedMilliWork", progress.completedMilliWork());
+        facts.put("requiredMilliWork", progress.requiredMilliWork());
     }
 }

@@ -15,11 +15,17 @@ import org.apache.pekko.persistence.typed.javadsl.*;
 /** One installed machine. Its retained stock request sleeps in Pekko while
  * native work or persistence completes; no worker thread waits for a peer. */
 public final class PersistentProductionStation extends EventSourcedBehavior<PersistentProductionStation.Command, ProductionStationOwnerState.Changed, ProductionStationOwnerState> {
-    public sealed interface Command permits OwnerStop, Prepare, Start, Review, Read, StockChanged, Delivered, RetryDelivery, OutputCreated, OutputDeparted { }
+    public sealed interface Command permits OwnerStop, Prepare, Start, Park, Review, Read, StockChanged, Delivered, RetryDelivery, OutputCreated, OutputDeparted { }
     public record Prepare(StationSupplyOrder order, Optional<ProductionStationOwnerState.Changed> basis, ActorRef<Receipt> reply) implements Command {
         public Prepare(StationSupplyOrder order, ActorRef<Receipt> reply) { this(order, Optional.empty(), reply); }
     }
-    public record Start(ProductionOperation operation, ResidentAuthorityState.Grant worker, long tick, ActorRef<Receipt> reply) implements Command { }
+    public record Start(ProductionOperation operation, ResidentAuthorityState.Grant worker, long tick, OptionalLong expectedStationRevision,
+            ActorRef<Receipt> reply) implements Command {
+        public Start(ProductionOperation operation, ResidentAuthorityState.Grant worker, long tick, ActorRef<Receipt> reply) {
+            this(operation, worker, tick, OptionalLong.empty(), reply);
+        }
+    }
+    public record Park(ProductionOperation operation, ResidentAuthorityState.Grant worker, long tick, ActorRef<Receipt> reply) implements Command { }
     public record Review(long tick, Optional<ProductionStationReview.Attendance> attendance, Optional<ExactEquipmentState> target, ActorRef<Receipt> reply) implements Command {
         public Review(long tick, Optional<ProductionStationReview.Attendance> attendance, ActorRef<Receipt> reply) { this(tick, attendance, Optional.empty(), reply); }
     }
@@ -78,22 +84,20 @@ public final class PersistentProductionStation extends EventSourcedBehavior<Pers
                             .thenReply(command.reply(), next -> receipt(true, next));
                 })
                 .onCommand(Start.class, (state, command) -> {
-                    if (resources != null && resources.allocations().plan().isPresent()
-                            && resources.allocations().plan().flatMap(plan -> plan.step(state.owner()))
-                                .filter(step -> step.id().equals(command.operation().outputId()) && step.recipe().equals(command.operation().recipeId())).isEmpty())
-                        return Effect().reply(command.reply(), receipt(false, state));
                     if (recipes.require(command.operation().recipeId()).processingMode() != ProductionRecipe.ProcessingMode.ATTENDED)
                         return Effect().reply(command.reply(), receipt(false, state));
                     var prior = state.machine().operation().orElse(null);
                     if (prior != null && prior.samePlan(command.operation())) {
                         if (state.worker().equals(Optional.of(command.worker()))) return Effect().reply(command.reply(), receipt(true, state));
-                        var next = prior.transformed() || prior.progress().isEmpty() ? prior : prior.withAttendance(prior.progress().orElseThrow().pause(Math.max(command.tick(), prior.progress().orElseThrow().evaluatedAtTick())), Optional.empty());
-                        var machine = prior.equals(next) ? state.machine() : state.machine().suspendAttendance(prior, next.progress().orElseThrow());
-                        var change = new ProductionStationOwnerState.Changed(state.revision(), machine, Optional.of(command.worker()), state.pending(), command.tick(), state.supply());
-                        try { change.apply(state); } catch (IllegalArgumentException invalid) { return Effect().reply(command.reply(), receipt(false, state)); }
+                        ProductionStationOwnerState.Changed change;
+                        try { change = state.resumed(recipes, command.operation(), command.worker(), command.expectedStationRevision(), command.tick()); change.apply(state); }
+                        catch (IllegalArgumentException invalid) { return Effect().reply(command.reply(), receipt(false, state)); }
                         return Effect().persist(change).thenRun(this::publishAndResume).thenReply(command.reply(), value -> receipt(true, value));
                     }
-                    if (resources == null) return Effect().reply(command.reply(), receipt(false, state));
+                    if (resources == null || resources.allocations().plan().isPresent()
+                            && resources.allocations().plan().flatMap(plan -> plan.step(state.owner()))
+                                .filter(step -> step.id().equals(command.operation().outputId()) && step.recipe().equals(command.operation().recipeId())).isEmpty())
+                        return Effect().reply(command.reply(), receipt(false, state));
                     ProductionStationOwnerState.Changed change;
                     try {
                         var operation = command.operation(); var recipe = recipes.require(operation.recipeId()); recipes.requireEquipment(state.station().equipmentType()).require(recipe);
@@ -123,6 +127,15 @@ public final class PersistentProductionStation extends EventSourcedBehavior<Pers
                         if (!outputReady) throw new IllegalArgumentException("station output has no compatible capacity");
                         change = state.started(operation, command.worker(), command.tick()); change.apply(state);
                     } catch (IllegalArgumentException invalid) { return Effect().reply(command.reply(), receipt(false, state)); }
+                    var observedStock = resources;
+                    return Effect().persist(change).thenRun(next -> publishTransition(state, next, observedStock, command.tick()))
+                            .thenReply(command.reply(), next -> receipt(true, next));
+                })
+                .onCommand(Park.class, (state, command) -> {
+                    if (state.worker().isEmpty() && state.machine().operation().filter(command.operation()::samePlan).isPresent())
+                        return Effect().reply(command.reply(), receipt(true, state));
+                    if (!state.canPark(command.worker(), command.operation())) return Effect().reply(command.reply(), receipt(false, state));
+                    var change = state.parked(command.worker(), command.operation(), command.tick());
                     var observedStock = resources;
                     return Effect().persist(change).thenRun(next -> publishTransition(state, next, observedStock, command.tick()))
                             .thenReply(command.reply(), next -> receipt(true, next));

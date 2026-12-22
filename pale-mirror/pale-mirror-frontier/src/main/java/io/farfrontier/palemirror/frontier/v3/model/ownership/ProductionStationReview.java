@@ -93,7 +93,7 @@ public final class ProductionStationReview {
         }
         var recipe = recipes.require(operation.recipeId());
         boolean automatic = recipe.processingMode() == ProductionRecipe.ProcessingMode.AUTOMATIC;
-        if (!automatic && !operation.transformed() && attendance.filter(value -> value.authority().owner().subject().equals(state.worker().orElseThrow().execution().actorId())
+        if (!automatic && state.worker().isPresent() && !operation.transformed() && attendance.filter(value -> value.authority().owner().subject().equals(state.worker().orElseThrow().execution().actorId())
                 && value.authority().owner().world().equals(state.owner().world()) && (!value.authority().alive()
                     || value.authority().lastCompleted().filter(completed -> completed instanceof ResidentAuthorityChange.Release release
                         && release.execution().activityOwnerId().equals(operation.orderId())).isPresent())).isPresent())
@@ -124,7 +124,7 @@ public final class ProductionStationReview {
                 .anyMatch(entry -> storedInput.lotQuantities().getOrDefault(entry.getKey(), 0) < entry.getValue()))
             return changed(new ProductionStationOwnerState.Changed(state.revision(), machine.cancel(operation.id()),
                     Optional.empty(), Optional.empty(), Long.MAX_VALUE), Reason.IDLE);
-        var present = automatic ? Optional.<ProductionStationClock.Attendance>empty() : attendance.filter(value -> value.permits(state)).map(value -> new ProductionStationClock.Attendance(value.speedPermille(), Math.addExact(tick, 20)));
+        var present = automatic ? Optional.<ProductionStationClock.Attendance>empty() : attendance.filter(value -> state.worker().isPresent() && value.permits(state)).map(value -> new ProductionStationClock.Attendance(value.speedPermille(), Math.addExact(tick, 20)));
         long poweredUntil = recipe.requiresCombustion() ? machine.combustion().filter(value -> value.burningAt(tick)).map(FuelCombustion::endsAtTick).orElse(tick) : Long.MAX_VALUE;
         var progress = ProductionStationClock.next(recipes, work, operation, tick, present, poweredUntil);
         var source = stock.sources().containers().get(state.station().containerId());
@@ -290,7 +290,7 @@ public final class ProductionStationReview {
         var operation = ignited.operation().orElseThrow();
         boolean automatic = recipes.require(operation.recipeId()).processingMode() == ProductionRecipe.ProcessingMode.AUTOMATIC;
         var present = automatic ? Optional.<ProductionStationClock.Attendance>empty()
-                : attendance.filter(value -> value.permits(state)).map(value -> new ProductionStationClock.Attendance(value.speedPermille(), Math.addExact(tick, 20)));
+                : attendance.filter(value -> state.worker().isPresent() && value.permits(state)).map(value -> new ProductionStationClock.Attendance(value.speedPermille(), Math.addExact(tick, 20)));
         var progress = ProductionStationClock.next(recipes, work, operation, tick, present, ignited.combustion().orElseThrow().endsAtTick());
         return ignited.replace(operation, operation.withAttendance(progress, present));
     }
