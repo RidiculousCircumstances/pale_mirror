@@ -186,6 +186,22 @@ forecast omits superseded intents even before the station has released them.
 For newly observed preparations the authoritative fuel reservation supplies
 the preference for current heat reconciliation, subject to actual availability.
 
+An attended single batch or an ongoing operation can require two sequential
+fuel tranches. Retain both selected quantities in one stock-owner allocation
+when no single tranche fully backs the required heat. Charge the common free
+material budget once, including competing ingredient use and prior grants.
+Each port still admits only its physical compatible contents. An awaited
+second tranche may contribute to operation admission only through the
+existing arrived-courier check. Future arrivals can justify staging
+ingredients but cannot grant fuel withdrawals. Any expired physical grant is
+reconciled through the normal owner protocol.
+
+The timber executor narrows its tool and source search to the exact accepted
+timber witness before ranking physical approaches. A tool or tree outside
+the quoted identity and generation remains unavailable to this request.
+The executor rechecks the worker, equipment, remaining selected work and
+actual contact before admission; a changed selected source reopens review.
+
 A courier already carrying a repair ingredient may keep a finite RESTOCK
 destination while the exact tool and compatible deficit remain and no competing
 station step or shortage displaces it. Check the held lot, account and intended
@@ -203,6 +219,15 @@ Keep the original service targets and prices for comparison. Rebuild each
 schedule with the original obligations. The hints replace marginal local
 probes within the existing shortlist. They grant no deadline, capacity or
 publication privilege. A held sweep remains private until comparison closes.
+
+When many exact equipment service roots crowd the shortlist, compare
+representatives of distinct material/heat paths and productive roles. A
+directly provisionable date is an ordering hint. Equal exact repairs do
+not each consume a distinct local probe merely because their target IDs
+differ. Include joint prefixes where two service groups compete for the
+same station, retaining the original material and labour accounting and
+the fixed comparison budget. Preserve all required obligations and compare
+the same timely food, capacity, continuity and economic results.
 
 ## Conditional crew expansion
 
@@ -230,10 +255,11 @@ unexamined. Additional partitions beyond the sampled crews remain unknown.
 Count a selected cell once, through its active worker. Exclude pending cell
 mutations, occupied and growing cells from free work. Sowing and tillage
 depend on current land intent. Harvest needs a positive residual crop quota
-within the quoted geometry. Cap current staffing by serviceable physical
-tools, retained departures and active workers. Preserve long-term equipment
-demand independently. Check the captured field inputs again before changing
-field permissions.
+within the quoted geometry. Only operations with an equipment requirement
+consume tool-backed openings. Count additional ready sowing openings after
+retained preparations and active cells, and bound the total by the captured
+labour demand. Preserve long-term equipment demand independently. Check the
+captured field inputs again before changing field permissions.
 
 Use the cultivation owner's retained job sequence to order preparations
 before a cell is selected. Earlier departures consume interchangeable
@@ -243,6 +269,34 @@ physical pickup. On loss of work release an uncollected claim. Observe the
 ordinary partial work, cargo deposit, tool return and acknowledgement
 boundaries once possession changes. Route preparation still decides actual
 reachability and cell adoption validates the exact target.
+
+A tool-free sowing departure reserves its chosen prepared cell and the ordinary
+resident activity without an equipment loan or station visit. The job's typed
+equipment accompaniment is absent for its whole continuation. The shared
+assigned-action route preparation and owner review must agree on the current
+cell and sowing intent. At arrival, effects and after recovery, use the same
+operation requirement as the equipped worker. A tool-free continuation cannot
+prepare soil, harvest, or account for a tool return. A future operation that
+requires an item must be admitted through the ordinary equipment-backed path.
+The dated field forecast may schedule additional workers for tool-free sowing,
+while harvest and tool-using preparation remain limited to the equipped crew.
+Biological waits, shared labour and actual wear still constrain grain release.
+Each completed harvest prefix retains its cumulative work for the equipped
+crew and the unequipped sowing crew separately. If no unequipped preparation
+contributes to released harvests, only the equipped workers belong to the
+production labour quote. Both eligible groups spend the same underlying
+resident labour budgets as other jobs, and the dated schedule charges each
+scope to its workers. A sower's unspent labour cannot be reassigned to an
+equipment-dependent harvest. No growing time is labour.
+
+Size replenishment demand from future harvest waves as well as current
+labour. A growing crop can create a dated need for equipment without
+granting current work. Count one concurrent position per distinct retained
+worker plus freely available units. A worker holding several usable items
+can provide their serial useful wear, but cannot supply multiple concurrent
+positions. A pending exact effect or unavailable storage source does not
+grant current capacity. A confirmed station-output item remains physical
+coverage, and future selected station completions remain projected coverage.
 
 ## Repair at a supplied station
 
@@ -324,3 +378,24 @@ A quote remains subject to the dated scheduler and physical owner admission.
 Without an explicit station scope, all jobs in an inquiry must publish
 the same horizon for a shared person. A caller cannot increase a person's
 capacity by quoting a second unrelated process with a larger number.
+
+## Dated external purchases
+
+Rank available expedition members by food required for the complete provisional
+round trip, including current nutrition, metabolism and carried rations.
+Use the prospective unfed requirement and free cargo slots to resolve ties.
+Recheck the exact itinerary and current crew before departure, retaining an
+approved crew while still available and verifying its physical authority.
+Neither the provisional road nor optimistic provisioning grants a mission.
+
+The route inquiry carries its own preparation, delivery and return dates.
+When re-netting a selected programme, a READY purchase retains its delivery
+delay and source identity. It can cover local demand at a deadline only if
+the delivery is timely; a later purchase remains available for uncovered
+replenishment after all executable timely local work. A partially retained
+line keeps the approved invoice ceiling once, including fixed freight, until
+the current trade quotation proves the new partial lot. Reprojection may
+release an unnecessary purchase. A deferred line is a conditional inquiry
+and creates no receipt, arrival, debit or local stock. Existing trade,
+transport, finance and resource owners retain authorization of the exact
+shipment and its consequences.
