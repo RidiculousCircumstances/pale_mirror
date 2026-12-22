@@ -252,7 +252,7 @@ final class FrontierV3ResidentStaffing {
             var drop = farmer.delivery().orElseThrow().station();
             delay += travelTicks(rules, person, position.manhattanDistance(drop)); position = drop;
         }
-        var readyAt = farmer.toolReturn().endpoint().station();
+        var readyAt = farmer.equipment().map(value -> value.returning().endpoint().station()).orElse(position);
         delay += travelTicks(rules, person, position.manhattanDistance(readyAt));
         if (farmer.work().isPresent()) {
             var clock = farmer.work().orElseThrow().progress();

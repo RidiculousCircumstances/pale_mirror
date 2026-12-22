@@ -738,6 +738,63 @@ class CultivationOwnerContinuationTest {
         assertEquals(3, CultivationStart.staffable(booked, f.stock(), rules, List.of(first, second), active, 3, tool -> true));
     }
 
+    @Test void sowingWithoutEquipmentRetainsCellAndCompletedLabourAcrossRecovery() {
+        var f = fixture(); var rules = FrontierRulesets.installed("frontier-v3-clinical-care-r35");
+        var harvested = f.job().transition(CultivationJob.Phase.EFFECT, Optional.empty(),
+                Optional.of(f.job().work().orElseThrow().finish(f.completion())), f.job().stock(), Optional.empty(), Optional.empty(), 2);
+        var state = new CultivationOwnerState.JobChanged(f.job().actor(), Optional.of(f.job()), Optional.of(harvested)).apply(f.fields());
+        state = new CultivationOwnerState.CellApplied(harvested, 2).apply(state);
+        state = new CultivationOwnerState.JobChanged(harvested.actor(), Optional.of(state.jobs().get(harvested.actor())), Optional.empty()).apply(state);
+        var site = harvested.site(); var cell = harvested.work().orElseThrow().target().cellId();
+        var cycle = state.fields().cycle(site); cycle = cycle.withSowing(cycle.sowing().revise(Set.of(cell)));
+        state = new CultivationOwnerState.Changed(state.revision(), state.fields().replace(state.fields().site(site), cycle), state.grants(), Optional.empty(), 0).apply(state);
+        var person = cropSupply(f).person(); var owner = state.owner();
+        var authority = ResidentAuthorityState.vacant(f.job().admission().target(), Map.of(owner, Set.of(ActorActivityKind.FIELD_HARVEST))).withInitialProfile(person);
+        var acquire = new ResidentAuthorityChange.Acquire(authority.owner(), new OwnerOperationId(owner, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1),
+                authority.generation(), Optional.empty(), new ResidentAuthorityChange.Activity(ActorActivityKind.FIELD_HARVEST,
+                    state.jobId(state.workSequence() + 1), ActorActivityCapability.Interruption.RETAIN_CONTINUATION), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        var sow = CultivationWorkReview.sowingWork(state, rules, site, cell, 3);
+        var job = new CultivationJob(acquire, site, CultivationJob.Phase.ADMITTING, Optional.empty(), Optional.empty(), Optional.of(sow), Optional.empty(), Optional.empty(),
+                f.job().returnTo(), Optional.empty(), 3);
+        var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(owner.world(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, owner.subject()),
+                new ResidentWorkPermissions(Map.of(ResidentWorkKind.AGRICULTURE, Set.of(job.actor()))));
+        var actor = new OwnedWorkEffect.ColdResult(f.resources().body(), f.resources().vacancy());
+        var stock = f.resources().stock();
+        var admitted = bareReview(job, Optional.empty(), authority, economy, stock, actor, Optional.of(job), Optional.empty(), 3);
+        state = CultivationWorkReview.review(state, rules, admitted).orElseThrow().apply(state);
+        state = CultivationOwnerCodec.snapshot(CultivationOwnerCodec.snapshot(state));
+        assertEquals(job, state.jobs().get(job.actor()));
+        assertTrue(CultivationStart.sowingCells(state, site, new SubjectId("resident:other-sower"), 1).isEmpty());
+        assertFalse(OwnedFieldEquipmentVisit.requiresTransfer(job, null));
+        authority = authority.opened(acquire).completed();
+        state = CultivationWorkReview.review(state, rules, bareReview(job, Optional.of(job), authority, economy, stock, actor, Optional.empty(), Optional.empty(), 4)).orElseThrow().apply(state);
+        job = state.jobs().get(job.actor()); assertEquals(CultivationJob.Phase.TO_CELL, job.phase());
+        state = CultivationWorkReview.review(state, rules, bareReview(job, Optional.of(job), authority, economy, stock, actor, Optional.empty(), Optional.empty(), 5)).orElseThrow().apply(state);
+        job = state.jobs().get(job.actor()); assertEquals(CultivationJob.Phase.WORK, job.phase());
+        var progress = job.work().orElseThrow().progress(); long tick = progress.activeUntilTick();
+        var preview = job.transition(job.phase(), Optional.empty(), Optional.of(job.work().orElseThrow().labour(progress.pause(tick))), Optional.empty(), Optional.empty(), Optional.empty(), tick);
+        var boot = FrontierBootstrapper.create(owner.world(), 140, rules);
+        var effect = OwnedFieldColdWork.prepare(boot, state, preview, authority.current().orElseThrow(), null, stock, actor, CultivationJob.Source.Access.DETACHED).orElseThrow();
+        assertTrue(effect.tool().isEmpty()); assertTrue(effect.output().isEmpty());
+        state = CultivationWorkReview.review(state, rules, bareReview(job, Optional.of(job), authority, economy, stock, actor, Optional.empty(), Optional.of(effect), tick)).orElseThrow().apply(state);
+        state = CultivationOwnerCodec.snapshot(CultivationOwnerCodec.snapshot(state));
+        job = state.jobs().get(job.actor()); assertEquals(CultivationJob.Phase.EFFECT, job.phase());
+        var change = new CultivationOwnerState.CellApplied(job, tick);
+        var planted = change.apply(state);
+        assertEquals(ResourceFieldCycle.Crop.GROWING, planted.fields().cycle(site).cell(cell).crop());
+        assertEquals(state.produced(), planted.produced()); assertEquals(state.harvests(), planted.harvests());
+        assertThrows(IllegalArgumentException.class, () -> change.apply(planted));
+        assertTrue(planted.jobs().get(job.actor()).equipment().isEmpty());
+    }
+
+    private static CultivationWorkReview.Input bareReview(CultivationJob job, Optional<CultivationJob> expected,
+            ResidentAuthorityState authority, SettlementEconomyState economy, ResourceStockState stock, OwnedWorkEffect.ColdResult actor,
+            Optional<CultivationJob> offer, Optional<CultivationJob.Execution> effect, long tick) {
+        return new CultivationWorkReview.Input(job.actor(), expected, authority, actor.actor(), economy, Optional.empty(), stock, Optional.empty(),
+                Optional.of(actor), offer, Optional.empty(), Optional.empty(), effect, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                false, true, false, 64, tick, Optional.empty(), Optional.empty(), 0, List.of());
+    }
+
     @Test void twoSeparateLoansCannotBothUseTheLastFreePreparationCell() {
         var f = withPreparationCells(1);
         var rules = FrontierRulesets.installed("frontier-v3-clinical-care-r35");

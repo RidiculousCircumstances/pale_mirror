@@ -29,7 +29,12 @@ public final class CultivationStart {
         int positions = active.size();
         if (positions >= desired) return desired;
         var claimed = new HashSet<CanonicalOwnerId>();
+        int awaitingSowers = 0;
         for (var job : owner.jobs().values()) {
+            if (job.equipment().isEmpty() && preparing(job) && !active.contains(job.actor())) {
+                awaitingSowers++;
+                if (++positions >= desired) return desired;
+            }
             if (!job.retainsToolClaim() || !claimed.add(job.toolClaim().target())) continue;
             if (preparing(job) && !active.contains(job.actor()) && ++positions >= desired) return desired;
         }
@@ -45,18 +50,54 @@ public final class CultivationStart {
             claimed.add(tool.owner());
             if (++positions >= desired) return desired;
         }
+        // The remaining openings can perform sowing directly. They do not
+        // provide harvesting capacity, and an existing cell claim is excluded.
+        int sowing = 0;
+        for (var site : owner.fields().declarations().keySet()) {
+            sowing += sowingCells(owner, site, null, desired - positions + awaitingSowers - sowing).size();
+            if (positions + sowing - awaitingSowers >= desired) return desired;
+        }
+        positions += Math.max(0, sowing - awaitingSowers);
         return positions;
     }
 
-    static boolean preparationAvailable(CultivationOwnerState owner, SubjectId site) {
-        return preparations(owner, site, 1) > 0;
+    /** Captured, currently unclaimed operations whose actual next step has no
+     * equipment requirement. This does not grant the cell or the worker. */
+    public static List<ResourceFieldLayout.Cell> sowingCells(CultivationOwnerState owner, SubjectId site, SubjectId actor, int limit) {
+        var fields = owner.fields(); var declaration = fields.declarations().get(site);
+        if (declaration == null || limit <= 0 || fields.site(site).phase() == ResourceSitePhase.CONFLICT
+                || fields.site(site).phase() == ResourceSitePhase.DESTROYED) return List.of();
+        var occupied = new HashSet<ResourceFieldLayout.CellId>();
+        owner.jobs().values().stream().filter(job -> job.site().equals(site) && !job.actor().equals(actor))
+                .flatMap(job -> job.work().stream()).forEach(work -> occupied.add(work.target().cellId()));
+        var cycle = fields.cycle(site); var result = new ArrayList<ResourceFieldLayout.Cell>();
+        for (var cell : cycle.layout().cells()) {
+            if (occupied.contains(cell.id()) || !sowingAllowed(owner, site, cell.id())) continue;
+            result.add(cell);
+            if (result.size() >= limit) break;
+        }
+        return List.copyOf(result);
     }
 
-    private static int preparations(CultivationOwnerState owner, SubjectId site, int limit) {
+    public static boolean sowingAllowed(CultivationOwnerState owner, SubjectId site, ResourceFieldLayout.CellId cell) {
+        var fields = owner.fields(); var declaration = fields.declarations().get(site);
+        if (declaration == null || fields.site(site).phase() == ResourceSitePhase.CONFLICT
+                || fields.site(site).phase() == ResourceSitePhase.DESTROYED) return false;
+        var cycle = fields.cycle(site);
+        return !fields.hasPendingCellMutation(site, cell) && FieldWorkDemand.allowed(cycle, cell, false)
+                && FieldEquipment.requirement(declaration.kind(), cycle, cell).isEmpty();
+    }
+
+    static boolean preparationAvailable(CultivationOwnerState owner, SubjectId site) {
+        return preparations(owner, site, 1, false) > 0;
+    }
+
+    private static int preparations(CultivationOwnerState owner, SubjectId site, int limit, boolean equipmentRequired) {
         var cycle = owner.fields().cycle(site);
         int count = 0;
         for (var cell : cycle.layout().cells()) {
-            if (!FieldWorkDemand.allowed(cycle, cell.id(), false) || owner.fields().hasPendingCellMutation(site, cell.id())) continue;
+            if (!FieldWorkDemand.allowed(cycle, cell.id(), false) || owner.fields().hasPendingCellMutation(site, cell.id())
+                    || equipmentRequired && FieldEquipment.requirement(owner.fields().declarations().get(site).kind(), cycle, cell.id()).isEmpty()) continue;
             if (owner.jobs().values().stream().anyMatch(job -> job.site().equals(site)
                     && job.work().filter(work -> work.target().cellId().equals(cell.id())).isPresent())) continue;
             if (++count >= limit) break;
@@ -86,7 +127,8 @@ public final class CultivationStart {
         boolean allowed = harvestDemand && admission != null && admission.use().isPresent();
         for (var cell : cycle.layout().cells()) {
             if (occupied.contains(cell.id()) || fields.hasPendingCellMutation(site, cell.id())
-                    || !FieldWorkDemand.allowed(cycle, cell.id(), allowed)) continue;
+                    || !FieldWorkDemand.allowed(cycle, cell.id(), allowed)
+                    || FieldEquipment.requirement(declaration.kind(), cycle, cell.id()).isEmpty()) continue;
             if (cycle.cell(cell.id()).crop() == ResourceFieldCycle.Crop.MATURE) {
                 if (admission.forCell(cell.id()).use().isEmpty()) continue;
                 if (earlier == 0 && others.isEmpty()) return true;
@@ -107,7 +149,7 @@ public final class CultivationStart {
             for (var entry : others.entrySet()) {
                 var layout = fields.cycle(entry.getKey()).layout();
                 if (CultivationProductionRequests.quotedCellLimit(layout, quote.layouts().get(entry.getKey())) > 0)
-                    earlier += entry.getValue() - preparations(owner, entry.getKey(), entry.getValue());
+                    earlier += entry.getValue() - preparations(owner, entry.getKey(), entry.getValue(), true);
             }
             long consumed = request.quantity() - left;
             for (var harvest : quote.harvestWear()) {

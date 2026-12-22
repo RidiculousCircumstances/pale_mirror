@@ -78,4 +78,16 @@ class RenewableWorkForecastTest {
             assertEquals(6, both.firstRecipe().size());
         }
     }
+    @Test void additionalSowersDoNotMultiplyTheAvailableHarvestTools() {
+        var memo = new RenewableWorkForecast.Memo(8);
+        var ripe = new RenewableWorkForecast.Source(1, 0, 10, 0, 100, 5, true, false, 0, 1);
+        var prepared = new RenewableWorkForecast.Source(1, 15, 10, 100, 100, 5, false, false, 0, 1);
+        var untilled = new RenewableWorkForecast.Source(1, 15, 10, 100, 100, 5, false, false, 1, 1);
+        assertEquals(List.of(new SupplyPlanner.OutputRelease(10, 1), new SupplyPlanner.OutputRelease(125, 2)),
+                memo.forecast(List.of(ripe, prepared), 2, 1, 1000, 1000, 150).releases());
+        assertEquals(memo.forecast(List.of(ripe, untilled), 1, 1000, 1000, 150).releases(),
+                memo.forecast(List.of(ripe, untilled), 2, 1, 1000, 1000, 150).releases());
+        assertEquals(List.of(new SupplyPlanner.OutputRelease(10, 1), new SupplyPlanner.OutputRelease(20, 2)),
+                memo.forecast(List.of(ripe, ripe), 2, 1, 1000, 1000, 150).releases());
+    }
 }

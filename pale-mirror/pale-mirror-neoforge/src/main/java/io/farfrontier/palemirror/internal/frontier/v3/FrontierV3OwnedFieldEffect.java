@@ -24,11 +24,11 @@ final class FrontierV3OwnedFieldEffect {
     static Optional<CultivationJob.Execution> prepare(ServerLevel level, FrontierBootstrap bootstrap, CultivationOwnerState fields, CultivationJob job,
             ResidentAuthorityState.Grant grant, ActorActuationId hot, ExactEquipmentState tool, ResourceStockState stock, Villager body, Map<Region, SurveyedTerrain> surveys) {
         var work = job.work().orElseThrow();
-        if (work.execution().isPresent() || !work.progress().complete() || tool.retired() || tool.nativePending()) return Optional.empty();
+        if (work.execution().isPresent() || !work.progress().complete() || !CultivationWorkReview.toolReady(job, tool)) return Optional.empty();
         var cycle=fields.fields().cycle(job.site());var source=fields.surfaces().get(job.site());
         if(source==null || !source.permitsNative(cycle,work.target().cellId()))return Optional.empty();
         var required = FieldEquipment.requirement(fields.fields().declarations().get(job.site()).kind(), fields.fields().cycle(job.site()), work.target().cellId());
-        if (required.filter(value -> !bootstrap.ruleset().tools().serviceable(tool.item(), value)).isPresent()) return Optional.empty();
+        if (required.filter(value -> tool == null || !bootstrap.ruleset().tools().serviceable(tool.item(), value)).isPresent()) return Optional.empty();
         var use = required.map(value -> new CultivationJob.Tool(tool.owner(), job.toolClaim().operation(), ToolUse.prepare(tool.item(), bootstrap.ruleset().tools(), value)));
         var output = Optional.<CultivationJob.Output>empty();
         if (work.outcome() == ResourceFieldCycle.WorkOutcome.HARVESTED) {
@@ -106,7 +106,7 @@ final class FrontierV3OwnedFieldEffect {
             var liveFacts = resident.actuationFacts().orElse(null);
             return liveFacts != null && FrontierV3ActorActuation.current(liveFacts, hot, body)
                     && FrontierV3SemanticMovement.arrived(level, body, work.cell().workstation())
-                    && !tool.nativePending() && execution.tool().map(value -> value.use().before().equals(tool.lastItem())
+                    && CultivationWorkReview.toolReady(job, tool) && execution.tool().map(value -> value.use().before().equals(tool.lastItem())
                         && tool.reservation().filter(loan -> loan.operation().equals(value.reservation())).isPresent()
                         && FrontierV3ToolUse.before(body.getMainHandItem(), value.use())).orElse(true)
                     && (work.outcome() != ResourceFieldCycle.WorkOutcome.PLANTED || level.getBlockState(crop).is(Blocks.AIR))
@@ -160,8 +160,7 @@ final class FrontierV3OwnedFieldEffect {
                     || !resident.authorityView().map(view -> view.state().current()).equals(Optional.of(Optional.of(execution.worker())))
                     || !FrontierV3BodyVacancy.read(level,actor.actor()).equals(Optional.of(actor.vacancy()))
                     || !actor.actor().body().location().supportingSurface().equals(work.cell().workstation())
-                    || tool.nativePending() || !tool.item().custody().equals(new InventoryCustody.Actor(job.actor()))
-                    || !tool.reservation().equals(Optional.of(job.toolClaim()))
+                    || !CultivationWorkReview.toolReady(job, tool)
                     || execution.tool().filter(value -> !value.use().before().equals(tool.lastItem())).isPresent()
                     || FrontierV3FieldBlocks.soil(level.getBlockState(soil))!=work.before().soil()) return false;
             if (work.outcome()==ResourceFieldCycle.WorkOutcome.TILLED)

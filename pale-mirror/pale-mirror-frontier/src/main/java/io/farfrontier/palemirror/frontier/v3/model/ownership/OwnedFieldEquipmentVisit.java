@@ -33,7 +33,7 @@ public final class OwnedFieldEquipmentVisit {
      * RETURN_TOOL for one continuation; its next action is loan release, not a
      * second transfer from a hand which no longer owns the tool. */
     public static boolean requiresTransfer(CultivationJob job, ExactEquipmentState equipment) {
-        if (!job.toolClaim().target().equals(equipment.owner()) || job.toolRequest().isPresent() || equipment.retired() || equipment.nativePending() || !equipment.reservation().equals(Optional.of(job.toolClaim()))) return false;
+        if (job.equipment().isEmpty() || equipment == null || !job.toolClaim().target().equals(equipment.owner()) || job.toolRequest().isPresent() || equipment.retired() || equipment.nativePending() || !equipment.reservation().equals(Optional.of(job.toolClaim()))) return false;
         return switch (job.phase()) {
             case TAKE_TOOL -> equipment.item().custody() instanceof InventoryCustody.ContainerSlot slot && slot.containerId().equals(job.toolClaim().source().containerId());
             case RETURN_TOOL -> equipment.item().custody().equals(new InventoryCustody.Actor(job.actor()));

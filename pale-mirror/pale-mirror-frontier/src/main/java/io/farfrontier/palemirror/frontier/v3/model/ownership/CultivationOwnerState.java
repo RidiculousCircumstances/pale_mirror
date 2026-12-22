@@ -86,7 +86,8 @@ public record CultivationOwnerState(CanonicalOwnerId owner, long revision, long 
                     throw new IllegalArgumentException("farmer admission skipped its declared owner sequence");
                 if (state.pending().filter(value -> !value.proposed().cycle(offered.site()).layout().equals(state.fields().cycle(offered.site()).layout())).isPresent())
                     throw new IllegalArgumentException("farmer cannot enter a field with a pending layout change");
-            } else if (next.filter(value -> !value.id().equals(expected.orElseThrow().id()) || !value.site().equals(expected.orElseThrow().site())).isPresent())
+            } else if (next.filter(value -> !value.id().equals(expected.orElseThrow().id()) || !value.site().equals(expected.orElseThrow().site())
+                    || value.equipment().isPresent() != expected.orElseThrow().equipment().isPresent()).isPresent())
                 throw new IllegalArgumentException("farmer continuation replaced its retained work identity");
             next.flatMap(CultivationJob::work).filter(work -> work.execution().isPresent()
                     && expected.flatMap(CultivationJob::work).flatMap(CultivationJob.CellWork::execution).isEmpty()).ifPresent(work -> {

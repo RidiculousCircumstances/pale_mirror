@@ -315,8 +315,8 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
         if (!workRetryQueued) { workRetryQueued = true; context.getSelf().tell(WorkRetry.INSTANCE); }
     }
     private Optional<CultivationOwnerState.JobChanged> peerSettlement(CultivationOwnerState state, CultivationJob job) {
-        var authority = authorities.get(job.actor()); var tool = equipment.get(job.toolClaim().target().subject());
-        if (authority == null || tool == null || stock == null) return Optional.empty();
+        var authority = authorities.get(job.actor()); var tool = job.equipment().map(value -> equipment.get(value.claim().target().subject())).orElse(null);
+        if (authority == null || job.equipment().isPresent() && tool == null || stock == null) return Optional.empty();
         return CultivationWorkReview.settlePeers(state, job, authority.state(), tool, stock, Math.max(traceTick, job.changedAt()));
     }
     private List<CultivationOwnerState.JobChanged> peerSettlements(CultivationOwnerState state) {
@@ -380,7 +380,8 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
             var current = publication.state(); var pending = current.pending().orElse(null); var job = state.jobs().get(current.owner().subject());
             if (pending == null || job == null || job.toolRequest().isPresent() || job.stock().isPresent()
                     || job.work().filter(work -> work.execution().isPresent() || work.progress().running()).isPresent()) continue;
-            var tool = equipment.get(job.toolClaim().target().subject()); if (tool == null || tool.nativePending()) continue;
+            var tool = job.equipment().map(value -> equipment.get(value.claim().target().subject())).orElse(null);
+            if (job.equipment().isPresent() && (tool == null || tool.nativePending())) continue;
             var parties = new ArrayList<ResidentAuthorityChange.Party>();
             if (current.current().filter(value -> value.controller().equals(state.owner())).isPresent()) parties.add(ResidentAuthorityChange.Party.ACTIVITY);
             if (pending.change() instanceof ResidentAuthorityChange.Acquire acquire && acquire.admission() == ResidentAuthorityChange.Admission.RESUME && job.admission().equals(acquire)

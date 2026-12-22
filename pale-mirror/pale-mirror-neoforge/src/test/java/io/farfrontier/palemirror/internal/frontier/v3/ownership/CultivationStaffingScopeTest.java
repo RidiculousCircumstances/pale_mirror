@@ -71,6 +71,26 @@ class CultivationStaffingScopeTest {
         assertEquals(0, work(f, growing, supply.person(), Optional.of(CultivationProductionRequests.staffingScope(
                 bootstrap(f), growing, f.stock(), Map.of()))).staffing().targetWorkers());
     }
+    @Test void preparedSowingOpensAWorkerWithoutAnAvailableHoe() {
+        var f = fixture(); var person = cropSupply(f).person();
+        var idle = new CultivationOwnerState.JobChanged(f.job().actor(), Optional.of(f.job()), Optional.empty()).apply(f.fields());
+        var site = f.job().site(); var cycle = idle.fields().cycle(site); var cell = cycle.layout().cells().getFirst().id();
+        cycle = cycle.worked(cell, ResourceFieldCycle.WorkOutcome.HARVESTED);
+        cycle = cycle.withSowing(cycle.sowing().revise(Set.of(cell)));
+        var fields = idle.fields().replace(idle.fields().site(site), cycle);
+        var sowing = new CultivationOwnerState.Changed(idle.revision(), fields, idle.grants(), Optional.empty(), 0).apply(idle);
+        assertTrue(FieldWorkDemand.allowed(cycle, cell, false));
+        assertEquals(ResourceFieldCycle.WorkOutcome.PLANTED, cycle.expectedWorkOutcome(cell));
+        assertTrue(FieldEquipment.requirement(ResourceSiteKind.WHEAT_FIELD, cycle, cell).isEmpty());
+        var scope = CultivationProductionRequests.staffingScope(bootstrap(f), sowing, f.stock(), Map.of());
+        var desired = work(f, sowing, person, Optional.of(scope)).staffing().targetWorkers();
+        assertEquals(1, desired);
+        assertEquals(desired, CultivationStart.staffable(sowing, f.stock(), RULES, List.of(), Set.of(), desired, tool -> false));
+        assertEquals(0, CultivationStart.staffable(idle, f.stock(), RULES, List.of(), Set.of(), 1, tool -> false), "mature crop requires a tool and an accepted harvest");
+        var unplanned = cycle.withSowing(cycle.sowing().revise(Set.of()));
+        var withoutIntent = new CultivationOwnerState.Changed(sowing.revision(), fields.replace(fields.site(site), unplanned), sowing.grants(), Optional.empty(), 0).apply(sowing);
+        assertTrue(CultivationStart.sowingCells(withoutIntent, site, null, 1).isEmpty());
+    }
     @Test void pendingWholeCellUsesQuotaOnceWhileItsRealWorkerRemains() {
         var f = fixture(); var supply = cropSupply(f, 3); var original = f.job().work().orElseThrow();
         var work = new CultivationJob.CellWork(original.intent(), original.target(), original.cell(), original.before(), original.outcome(),

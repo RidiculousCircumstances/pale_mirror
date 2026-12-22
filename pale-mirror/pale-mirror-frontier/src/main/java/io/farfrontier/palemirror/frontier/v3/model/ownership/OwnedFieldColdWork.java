@@ -45,11 +45,10 @@ public final class OwnedFieldColdWork {
                 || work.execution().isPresent() || !work.progress().complete() || !work.target().current(cycle) || !work.before().equals(cycle.cell(work.target().cellId()))
                 || surface == null || !(sourceAccess == CultivationJob.Source.Access.DETACHED ? surface.permitsCold(cycle, work.target().cellId()) : surface.permitsNative(cycle, work.target().cellId()))
                 || !actor.actor().body().location().supportingSurface().equals(work.cell().workstation())
-                || !actor.actor().body().owner().subject().equals(job.actor()) || tool.retired() || tool.nativePending()
-                || !tool.reservation().equals(Optional.of(job.toolClaim())) || !tool.item().custody().equals(new InventoryCustody.Actor(job.actor()))) return Optional.empty();
+                || !actor.actor().body().owner().subject().equals(job.actor()) || !CultivationWorkReview.toolReady(job, tool)) return Optional.empty();
         var kind = state.fields().declarations().get(job.site()).kind();
         var requirement = FieldEquipment.requirement(kind, cycle, work.target().cellId());
-        if (requirement.filter(value -> !bootstrap.ruleset().tools().serviceable(tool.item(), value)).isPresent()) return Optional.empty();
+        if (requirement.filter(value -> tool == null || !bootstrap.ruleset().tools().serviceable(tool.item(), value)).isPresent()) return Optional.empty();
         var use = requirement.map(required -> new CultivationJob.Tool(tool.owner(), job.toolClaim().operation(), ToolUse.prepare(tool.item(), bootstrap.ruleset().tools(), required)));
         var output = Optional.<CultivationJob.Output>empty();
         if (work.outcome() == ResourceFieldCycle.WorkOutcome.HARVESTED) {

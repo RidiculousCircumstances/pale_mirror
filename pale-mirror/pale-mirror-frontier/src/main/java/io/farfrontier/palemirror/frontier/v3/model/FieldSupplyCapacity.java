@@ -123,7 +123,7 @@ public final class FieldSupplyCapacity implements SupplyCapacityPort {
         var estimate = new FieldWorkForecast(state, home, workers, kind, true, FieldWorkForecast.storagePositions(state, home, kind));
         var equipment = EquipmentProductiveCapacity.items(state, home, workers.stream().map(ResidentProfile::id)
                 .collect(java.util.stream.Collectors.toSet()), FieldEquipment.requirements(kind));
-        return assessCrop(state.bootstrap(), home, window, cells, kind, workers, schedule, estimate, equipment,
+        return assessCrop(state.bootstrap(), home, window, cells, kind, workers, workers.size(), schedule, estimate, equipment,
                 stocks.get(kind.resourceKind()).promisedProduction(), OptionalLong.empty()).processes();
     }
     /** Independent-owner facts for already admitted land. No survey candidates,
@@ -182,8 +182,8 @@ public final class FieldSupplyCapacity implements SupplyCapacityPort {
             Map<BlockPosition, Integer> first = Map.of();
             long committed = promised.getOrDefault(kind.resourceKind(), 0L);
             if (!crew.isEmpty()) {
-                var estimate = new FieldWorkForecast(bootstrap, schedule, crew, kind, Optional.of(tools), depots, surveys);
-                var assessed = assessCrop(bootstrap, home, window, cells, kind, crew, schedule, estimate, tools, committed, tick);
+                var estimate = new FieldWorkForecast(bootstrap, schedule, crew, eligible, kind, Optional.of(tools), depots, surveys, OptionalInt.empty());
+                var assessed = assessCrop(bootstrap, home, window, cells, kind, eligible, crew.size(), schedule, estimate, tools, committed, tick);
                 result.addAll(assessed.processes());
                 first = assessed.firstRecipe();
                 for (var process : assessed.processes()) quotes.put(kind, new Quote(process, layouts,
@@ -218,7 +218,7 @@ public final class FieldSupplyCapacity implements SupplyCapacityPort {
                 int overlap = part.stream().map(Cell::crop).filter(firstRecipe::containsKey).mapToInt(firstRecipe::get).min().orElse(0);
                 for (int rate : rates) {
                     var estimate = new FieldWorkForecast(bootstrap, schedule, extra, kind, Optional.empty(), depots, surveys, OptionalInt.of(rate));
-                    var quote = assessCrop(bootstrap, home, window, part, kind, extra, schedule, estimate, List.of(), 0, tick);
+                    var quote = assessCrop(bootstrap, home, window, part, kind, extra, extra.size(), schedule, estimate, List.of(), 0, tick);
                     for (var p : quote.processes()) {
                         var finite = new FiniteProductionCapacity(Map.of(position, 0L), p.finite().orElseThrow().requirements().getFirst().cumulative());
                         var process = new SupplyPlanner.Process(position + "/" + rate, p.product(), p.outputPerBatch(),
@@ -239,7 +239,7 @@ public final class FieldSupplyCapacity implements SupplyCapacityPort {
         private static final Assessment EMPTY = new Assessment(List.of(), List.of(), Map.of());
     }
     private static Assessment assessCrop(FrontierBootstrap bootstrap, SubjectId home, SupplyPlanningWindow window,
-            List<Cell> cells, ResourceSiteKind kind, List<ResidentProfile> workers, SettlementDailySchedule schedule,
+            List<Cell> cells, ResourceSiteKind kind, List<ResidentProfile> workers, int equippedWorkers, SettlementDailySchedule schedule,
             FieldWorkForecast estimate, List<ExactItemStack> equipment, long promised, OptionalLong tick) {
         if (cells.size() > ResourceFieldLayout.MAX_CELLS || cells.stream().map(Cell::crop).distinct().count() != cells.size())
             throw new IllegalArgumentException("field capacity option has duplicate or unbounded land");
@@ -250,8 +250,8 @@ public final class FieldSupplyCapacity implements SupplyCapacityPort {
         long period = Math.max(1, Math.ceilDiv(Math.multiplyExact(labour, schedule.dayTicks()),
                 Math.multiplyExact(workWindow, workers.size())));
         var memo = FORECASTS.get(bootstrap, home, List.of(bootstrap), () -> new RenewableWorkForecast.Memo(4));
-        var forecast = tick.isPresent() ? memo.forecast(sources, workers.size(), schedule, tick.getAsLong(), window.ticks())
-                : memo.forecast(sources, workers.size(), schedule.dayTicks(), workWindow, window.ticks());
+        var forecast = tick.isPresent() ? memo.forecast(sources, workers.size(), equippedWorkers, schedule, tick.getAsLong(), window.ticks())
+                : memo.forecast(sources, workers.size(), equippedWorkers, schedule.dayTicks(), workWindow, window.ticks());
         var releases = new ArrayList<SupplyPlanner.OutputRelease>();
         var wear = new ArrayList<io.farfrontier.palemirror.frontier.v3.model.supply.FiniteProductionCapacity.Limit>();
         var labourLimits = new ArrayList<io.farfrontier.palemirror.frontier.v3.model.supply.FiniteProductionCapacity.Limit>();

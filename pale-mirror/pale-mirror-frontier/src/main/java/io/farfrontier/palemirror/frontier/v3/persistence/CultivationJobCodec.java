@@ -22,8 +22,13 @@ public final class CultivationJobCodec {
     }
     static Optional<CultivationJob> optional(DataInputStream in) throws IOException { return in.readBoolean() ? Optional.of(read(in)) : Optional.empty(); }
     static void write(DataOutputStream out, CultivationJob job) throws IOException {
-        ResidentAuthorityCodec.change(out, job.admission()); CombatWire.id(out, job.site()); out.writeByte(job.phase().wireTag());
-        ExactEquipmentCodec.change(out, job.toolClaim()); ShipmentStateCodec.endpoint(out, job.toolReturn().endpoint()); slot(out, job.toolReturn().slot());
+        ResidentAuthorityCodec.change(out, job.admission()); CombatWire.id(out, job.site());
+        // Existing equipment-bearing records retain their original bytes. The
+        // high bit of the phase denotes the new form without an equipment loan.
+        out.writeByte(job.phase().wireTag() | (job.equipment().isEmpty() ? 0x80 : 0));
+        if (job.equipment().isPresent()) {
+            ExactEquipmentCodec.change(out, job.toolClaim()); ShipmentStateCodec.endpoint(out, job.toolReturn().endpoint()); slot(out, job.toolReturn().slot());
+        }
         out.writeBoolean(job.toolRequest().isPresent()); if (job.toolRequest().isPresent()) ExactEquipmentCodec.change(out, job.toolRequest().orElseThrow());
         out.writeBoolean(job.work().isPresent()); if (job.work().isPresent()) work(out, job.work().orElseThrow());
         out.writeBoolean(job.stock().isPresent()); if (job.stock().isPresent()) ResourceStockCodec.change(out, job.stock().orElseThrow().request());
@@ -33,9 +38,13 @@ public final class CultivationJobCodec {
     }
     static CultivationJob read(DataInputStream in) throws IOException {
         if (!(ResidentAuthorityCodec.change(in) instanceof ResidentAuthorityChange.Acquire admission)) throw new IOException("farmer lost its typed admission");
-        var site = CombatWire.id(in); var phase = CultivationJob.Phase.require(in.readUnsignedByte());
-        if (!(ExactEquipmentCodec.change(in) instanceof ExactEquipmentChange.Reserve claim)) throw new IOException("farmer lost its typed tool loan");
-        var returning = new CultivationJob.ToolReturn(ShipmentStateCodec.endpoint(in), slot(in));
+        var site = CombatWire.id(in); int phaseTag = in.readUnsignedByte(); var phase = CultivationJob.Phase.require(phaseTag & 0x7f);
+        var equipment = Optional.<CultivationJob.Equipment>empty();
+        if ((phaseTag & 0x80) == 0) {
+            if (!(ExactEquipmentCodec.change(in) instanceof ExactEquipmentChange.Reserve claim)) throw new IOException("farmer lost its typed tool loan");
+            var returning = new CultivationJob.ToolReturn(ShipmentStateCodec.endpoint(in), slot(in));
+            equipment = Optional.of(new CultivationJob.Equipment(claim, returning));
+        }
         var tool = in.readBoolean() ? Optional.of(ExactEquipmentCodec.change(in)) : Optional.<ExactEquipmentChange>empty();
         var work = in.readBoolean() ? Optional.of(work(in)) : Optional.<CultivationJob.CellWork>empty();
         var stock = in.readBoolean() ? Optional.of(new CultivationJob.Stock(ResourceStockCodec.change(in, 0))) : Optional.<CultivationJob.Stock>empty();
@@ -43,7 +52,7 @@ public final class CultivationJobCodec {
         if (in.readBoolean()) { if (!(ResourceItemOrderCodec.read(in) instanceof ActorContainerItemOrder order)) throw new IOException("farmer lost its personal delivery order"); delivery = Optional.of(order); }
         var home = new SurfaceAnchor(FrontierValueCodec.readPosition(in)); var release = Optional.<ResidentAuthorityChange.Release>empty();
         if (in.readBoolean()) { if (!(ResidentAuthorityCodec.change(in) instanceof ResidentAuthorityChange.Release request)) throw new IOException("farmer lost its typed release"); release = Optional.of(request); }
-        return new CultivationJob(admission, site, phase, claim, returning, tool, work, stock, delivery, home, release, in.readLong());
+        return new CultivationJob(admission, site, phase, equipment, tool, work, stock, delivery, home, release, in.readLong());
     }
     static void cell(DataOutputStream out, ResourceFieldCycle.CellState cell) throws IOException {
         out.writeByte(ResourceFieldCycleStateCodec.soilTag(cell.soil())); out.writeByte(ResourceFieldCycleStateCodec.cropTag(cell.crop())); out.writeInt(cell.growthStage());

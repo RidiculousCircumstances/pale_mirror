@@ -11,12 +11,23 @@ import java.util.*;
 public final class CultivationWorkReview {
     private CultivationWorkReview() { }
     public record Input(SubjectId actor, Optional<CultivationJob> expected, ResidentAuthorityState authority, ActorBodyOwnerState body,
-            SettlementEconomyState economy, ExactEquipmentState tool, ResourceStockState stock, Optional<ActorStationArrival> arrival, Optional<OwnedWorkEffect.ColdResult> coldActor,
+            SettlementEconomyState economy, Optional<ExactEquipmentState> equipment, ResourceStockState stock, Optional<ActorStationArrival> arrival, Optional<OwnedWorkEffect.ColdResult> coldActor,
             Optional<CultivationJob> offer, Optional<ResourceFieldWorkTarget> selection, Optional<ExactEquipmentChange> toolAction,
             Optional<CultivationJob.Execution> effect, Optional<ActorContainerItemOrder> deposit, Optional<ActorItemTransferStep> transfer, Optional<ResourceStockColdChange.Transfer> coldTransfer,
             Optional<ResourceStockSourceTransfer> sourceTransfer, boolean transferUnavailable,
                     boolean ordinaryWork, boolean harvestDemand, int harvestDeliveryQuantity, long tick, Optional<CultivationJob.ToolReturn> toolReturn,
                     Optional<ResourceFieldWorkTarget> unreachableTarget, int selectedHarvestYield, List<ExactEquipmentState> tools) {
+        public Input(SubjectId actor, Optional<CultivationJob> expected, ResidentAuthorityState authority, ActorBodyOwnerState body,
+                SettlementEconomyState economy, ExactEquipmentState tool, ResourceStockState stock, Optional<ActorStationArrival> arrival, Optional<OwnedWorkEffect.ColdResult> coldActor,
+                Optional<CultivationJob> offer, Optional<ResourceFieldWorkTarget> selection, Optional<ExactEquipmentChange> toolAction,
+                Optional<CultivationJob.Execution> effect, Optional<ActorContainerItemOrder> deposit, Optional<ActorItemTransferStep> transfer, Optional<ResourceStockColdChange.Transfer> coldTransfer,
+                Optional<ResourceStockSourceTransfer> sourceTransfer, boolean transferUnavailable, boolean ordinaryWork, boolean harvestDemand, int harvestDeliveryQuantity,
+                long tick, Optional<CultivationJob.ToolReturn> toolReturn, Optional<ResourceFieldWorkTarget> unreachableTarget, int selectedHarvestYield, List<ExactEquipmentState> tools) {
+            this(actor, expected, authority, body, economy, Optional.of(tool), stock, arrival, coldActor, offer, selection, toolAction,
+                    effect, deposit, transfer, coldTransfer, sourceTransfer, transferUnavailable, ordinaryWork, harvestDemand, harvestDeliveryQuantity,
+                    tick, toolReturn, unreachableTarget, selectedHarvestYield, tools);
+        }
+        public ExactEquipmentState tool() { return equipment.orElseThrow(); }
         public Input(SubjectId actor, Optional<CultivationJob> expected, ResidentAuthorityState authority, ActorBodyOwnerState body,
                 SettlementEconomyState economy, ExactEquipmentState tool, ResourceStockState stock, Optional<ActorStationArrival> arrival, Optional<OwnedWorkEffect.ColdResult> coldActor,
                 Optional<CultivationJob> offer, Optional<ResourceFieldWorkTarget> selection, Optional<ExactEquipmentChange> toolAction,
@@ -36,6 +47,7 @@ public final class CultivationWorkReview {
                     transfer, coldTransfer, sourceTransfer, transferUnavailable, ordinaryWork, harvestDemand, harvestDeliveryQuantity, tick, toolReturn, unreachableTarget, 0);
         }
         public Input {
+            Objects.requireNonNull(equipment);
             tools = List.copyOf(tools);
             Objects.requireNonNull(toolReturn); Objects.requireNonNull(unreachableTarget);
             if (harvestDeliveryQuantity < 1 || harvestDeliveryQuantity > 64) throw new IllegalArgumentException("invalid harvest delivery batch");
@@ -83,7 +95,7 @@ public final class CultivationWorkReview {
                         "authorityActor", input.authority().owner().subject().value(), "authorityWorld", input.authority().owner().world().value(),
                         "bodyActor", input.body().body().owner().subject().value(), "bodyWorld", input.body().body().owner().world().value(),
                         "economyOwner", input.economy().owner().subject().value(), "inputTick", "" + input.tick()))));
-        var offered = input.offer().orElse(null); var authority = input.authority(); var tool = input.tool();
+        var offered = input.offer().orElse(null); var authority = input.authority(); var tool = input.equipment().orElse(null);
         if (state.jobs().containsKey(input.actor())) reason = "WORKER_ALREADY_ASSIGNED";
         else if (offered == null) reason = "NO_OFFER";
         else if (!offered.actor().equals(input.actor())) reason = "OFFER_ACTOR_CHANGED";
@@ -97,7 +109,18 @@ public final class CultivationWorkReview {
         else if (offered.admission().expectedGeneration() != authority.generation()) reason = "OFFER_GENERATION_CHANGED";
         else if (offered.phase() != CultivationJob.Phase.ADMITTING) reason = "OFFER_PHASE_CHANGED";
         else if (!offered.returnTo().equals(input.body().body().location().supportingSurface())) reason = "WORKER_ORIGIN_CHANGED";
-        else if (!offered.toolClaim().target().equals(tool.owner())) reason = "OFFER_TOOL_CHANGED";
+        else if (!state.fields().declarations().containsKey(offered.site())) reason = "FIELD_REMOVED";
+        else if (offered.equipment().isEmpty()) {
+            var sow = offered.work().orElse(null);
+            if (tool != null || sow == null || !currentCell(state, sow)
+                    || sow.progress().running() || sow.progress().completedMilliWork() != 0 || sow.execution().isPresent()
+                    || sow.progress().evaluatedAtTick() > input.tick()
+                    || sow.progress().requiredMilliWork() != Math.multiplyExact(sowingUnits(state, rules, offered.site()), 1000L)
+                    || !CultivationStart.sowingAllowed(state, offered.site(), sow.target().cellId())
+                    || state.jobs().values().stream().flatMap(job -> job.work().stream()).anyMatch(work -> work.target().siteId().equals(offered.site())
+                        && work.target().cellId().equals(sow.target().cellId()))) reason = "NO_UNCLAIMED_SOWING";
+        }
+        else if (tool == null || !offered.toolClaim().target().equals(tool.owner())) reason = "OFFER_TOOL_CHANGED";
         else if (offered.toolClaim().expectedRevision() != tool.revision()) reason = "TOOL_REVISION_CHANGED";
         else if (!offered.toolClaim().expectedItem().equals(tool.lastItem())) reason = "TOOL_ITEM_CHANGED";
         else if (tool.retired()) reason = "TOOL_RETIRED";
@@ -105,7 +128,6 @@ public final class CultivationWorkReview {
         else if (tool.reservation().isPresent()) reason = "TOOL_RESERVED";
         else if (StationSupplyPlanning.maintenanceBacked(input.stock(), tool)) reason = "TOOL_MAINTENANCE_READY";
         else if (state.jobs().values().stream().anyMatch(job -> job.retainsToolClaim() && job.toolClaim().target().equals(tool.owner()))) reason = "TOOL_RETAINED_BY_ANOTHER_JOB";
-        else if (!state.fields().declarations().containsKey(offered.site())) reason = "FIELD_REMOVED";
         else if (!FieldWorkDemand.available(state.fields().cycle(offered.site()), input.harvestDemand())) reason = "NO_AVAILABLE_FIELD_WORK";
         else {
             var checked = FieldEquipment.requirements(state.fields().declarations().get(offered.site()).kind()).admission(rules.tools(), tool.item());
@@ -127,7 +149,7 @@ public final class CultivationWorkReview {
         return reason == null ? OwnerAdmissionDecision.permitted(input.tick()) : OwnerAdmissionDecision.declined(reason, input.tick()).withEvidence(List.of(
                 new OwnerAdmissionEvidence(authority.owner(), -1, reason, Map.of("generation", "" + authority.generation(),
                         "expectedGeneration", "" + (offered == null ? -1 : offered.admission().expectedGeneration()),
-                        "tool", tool.owner().subject().value(), "toolRevision", "" + tool.revision(), "bodySequence", "" + input.body().sequence(),
+                        "tool", tool == null ? "" : tool.owner().subject().value(), "toolRevision", "" + (tool == null ? -1 : tool.revision()), "bodySequence", "" + input.body().sequence(),
                         "fieldRevision", "" + state.revision(), "stockRevision", "" + input.stock().revision()))));
     }
     private static boolean canDepart(CultivationOwnerState state, FrontierRuleset rules, Input input, CultivationJob job) {
@@ -141,10 +163,10 @@ public final class CultivationWorkReview {
     }
 
     public static Optional<CultivationOwnerState.JobChanged> review(CultivationOwnerState state, FrontierRuleset rules, Input input) {
-        var job = state.jobs().get(input.actor()); var authority = input.authority(); var tool = input.tool(); long tick = input.tick();
+        var job = state.jobs().get(input.actor()); var authority = input.authority(); var tool = input.equipment().orElse(null); long tick = input.tick();
         if (job == null) return admission(state, rules, input).permitted() ? change(input, input.offer()) : Optional.empty();
         if (basisReason(state, input) != null) return Optional.empty();
-        if (!job.toolClaim().target().equals(tool.owner())) return Optional.empty();
+        if (!matchesTool(job, tool)) return Optional.empty();
         // Completed effects settle before responding to a later suspension/death.
         if (job.phase() == CultivationJob.Phase.EFFECT || job.phase() == CultivationJob.Phase.ACKNOWLEDGE) return Optional.empty();
         if (job.stock().isPresent()) {
@@ -205,6 +227,7 @@ public final class CultivationWorkReview {
         if (settled.isPresent() || job.phase() == CultivationJob.Phase.RELEASING || job.phase() == CultivationJob.Phase.RELEASE_TOOL
                 || job.toolRequest().orElse(null) instanceof ColdEquipmentUse.Prepared && !tool.nativePending()) return settled;
         if (!authority.alive()) {
+            if (job.equipment().isEmpty()) return change(input, Optional.empty());
             if (!tool.nativePending() && tool.bodyCustodyReleased(input.actor()) && job.stock().isEmpty()) {
                 if (tool.reservation().equals(Optional.of(job.toolClaim()))) {
                     if (job.toolRequest().isPresent()) return Optional.empty();
@@ -221,7 +244,9 @@ public final class CultivationWorkReview {
         boolean assigned = input.economy().permissions().permits(ResidentWorkKind.AGRICULTURE, input.actor());
         if (job.phase() == CultivationJob.Phase.ADMITTING) {
             if (!assigned && grant != null && authority.permitsActuation(grant.execution()))
-                return change(input, Optional.of(job.phase(CultivationJob.Phase.CLEARING, tick)));
+                return change(input, Optional.of(job.transition(CultivationJob.Phase.CLEARING, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), tick)));
+            if (job.equipment().isEmpty() && grant != null && authority.permitsActuation(grant.execution()))
+                return change(input, Optional.of(job.phase(job.work().isPresent() ? CultivationJob.Phase.TO_CELL : CultivationJob.Phase.SELECT_CELL, tick)));
             if (grant != null && authority.permitsActuation(grant.execution())) return change(input, Optional.of(job.transition(CultivationJob.Phase.RESERVING_TOOL,
                     Optional.of(job.toolClaim()), job.work(), job.stock(), job.delivery(), Optional.empty(), tick)));
             return Optional.empty();
@@ -322,6 +347,7 @@ public final class CultivationWorkReview {
             // already earned result. The clock caps accrual at its own boundary.
             boolean completedLabour = job.phase() == CultivationJob.Phase.WORK
                     && work.progress().completedAt(tick) == work.progress().requiredMilliWork();
+            if (job.equipment().isEmpty() && !assigned && !completedLabour) return returnTool(input, job);
             // Keep the exact partially worked cell through a calendar pause.
             // The ordinary attendance branch below pauses its sparse clock;
             // FREE time awards no labour and source changes still invalidate it.
@@ -352,8 +378,8 @@ public final class CultivationWorkReview {
             var profile = authority.profile().orElseThrow(); var kind = state.fields().declarations().get(job.site()).kind();
             var definition = rules.workCatalog().require(kind.resourceKind(), operation(work.outcome(), work.before()));
             var requirement = FieldEquipment.requirement(kind, cycle, work.target().cellId());
-            if (!tool.reservation().equals(Optional.of(job.toolClaim())) || tool.retired() || tool.nativePending() || !tool.item().custody().equals(new InventoryCustody.Actor(input.actor()))) return Optional.empty();
-            if (requirement.filter(value -> !rules.tools().serviceable(tool.item(), value)).isPresent()) return depositBeforeReturn(input, job);
+            if (!toolReady(job, tool)) return Optional.empty();
+            if (requirement.filter(value -> tool == null || !rules.tools().serviceable(tool.item(), value)).isPresent()) return depositBeforeReturn(input, job);
             if (progress.running() && tick < progress.activeUntilTick()) return Optional.empty();
             if (progress.running()) progress = progress.pause(tick);
             if (progress.complete()) {
@@ -366,14 +392,16 @@ public final class CultivationWorkReview {
                 }
                 var prepared = input.effect().orElse(null);
                 if (prepared != null && prepared.hot().isPresent() && prepared.worker().equals(grant)
-                        && prepared.tool().filter(value -> !value.owner().equals(tool.owner()) || !value.reservation().equals(job.toolClaim().operation())
+                        && prepared.tool().isPresent() == requirement.isPresent()
+                        && prepared.tool().filter(value -> tool == null || !value.owner().equals(tool.owner()) || !value.reservation().equals(job.toolClaim().operation())
                             || !value.use().before().equals(tool.item()) || requirement.filter(required -> required.wear() != value.use().wear()).isPresent()).isEmpty()
                                     && input.arrival().filter(value -> value.observation().actuation().equals(prepared.hot().orElseThrow())).isPresent())
                     return change(input, Optional.of(job.transition(CultivationJob.Phase.EFFECT, Optional.empty(), Optional.of(work.prepare(prepared)), job.stock(), job.delivery(), job.release(), tick)));
                 if (prepared != null && prepared.cold().isPresent() && prepared.worker().equals(grant)
                         && input.coldActor().equals(prepared.cold()) && prepared.source().site().equals(job.site())
                         && prepared.source().available(state.surfaces().get(job.site()),cycle,work.target().cellId())
-                        && prepared.tool().filter(value -> !value.owner().equals(tool.owner()) || !value.reservation().equals(job.toolClaim().operation())
+                        && prepared.tool().isPresent() == requirement.isPresent()
+                        && prepared.tool().filter(value -> tool == null || !value.owner().equals(tool.owner()) || !value.reservation().equals(job.toolClaim().operation())
                             || !value.use().before().equals(tool.item()) || requirement.filter(required -> required.wear() != value.use().wear()).isPresent()).isEmpty()) {
                     var completed = work.prepare(prepared);
                     if (prepared.source().access()==CultivationJob.Source.Access.DETACHED)
@@ -395,7 +423,7 @@ public final class CultivationWorkReview {
     public static Optional<CultivationOwnerState.JobChanged> settlePeers(CultivationOwnerState state, CultivationJob job,
             ResidentAuthorityState authority, ExactEquipmentState tool, ResourceStockState stock, long tick) {
         if (!job.equals(state.jobs().get(job.actor())) || !authority.owner().subject().equals(job.actor())
-                || !authority.owner().world().equals(state.owner().world()) || !job.toolClaim().target().equals(tool.owner())
+                || !authority.owner().world().equals(state.owner().world()) || !matchesTool(job, tool)
                 || !stock.owner().subject().equals(state.owner().subject()) || !stock.owner().world().equals(state.owner().world())
                 || tick < job.changedAt() || job.phase() == CultivationJob.Phase.EFFECT || job.phase() == CultivationJob.Phase.ACKNOWLEDGE) return Optional.empty();
         if (job.stock().isPresent()) {
@@ -414,6 +442,7 @@ public final class CultivationWorkReview {
         if (job.phase() == CultivationJob.Phase.RELEASING) {
             return job.release().filter(authority::released).isPresent() || !authority.alive() ? peerChange(job, Optional.empty()) : Optional.empty();
         }
+        if (job.equipment().isEmpty()) return Optional.empty();
         // A revoked grant does not prevent an already submitted item operation
         // from reaching its terminal/unused result and releasing the checkpoint.
         if (job.toolRequest().orElse(null) instanceof ExactEquipmentChange.TransferRequest transfer && !tool.nativePending()) {
@@ -445,6 +474,13 @@ public final class CultivationWorkReview {
     private static Optional<CultivationOwnerState.JobChanged> peerChange(CultivationJob job, Optional<CultivationJob> next) {
         return Optional.of(new CultivationOwnerState.JobChanged(job.actor(), Optional.of(job), next));
     }
+    private static boolean matchesTool(CultivationJob job, ExactEquipmentState tool) {
+        return job.equipment().map(value -> tool != null && value.claim().target().equals(tool.owner())).orElse(tool == null);
+    }
+    public static boolean toolReady(CultivationJob job, ExactEquipmentState tool) {
+        return matchesTool(job, tool) && (tool == null || tool.reservation().equals(Optional.of(job.toolClaim()))
+                && !tool.retired() && !tool.nativePending() && tool.item().custody().equals(new InventoryCustody.Actor(job.actor())));
+    }
     private static boolean sourceAvailable(CultivationOwnerState state, CultivationJob job) {
         var work=job.work().orElseThrow(); var cycle=state.fields().cycle(job.site());var source=state.surfaces().get(job.site());
         return source!=null && (source.permitsCold(cycle,work.target().cellId()) || source.permitsNative(cycle,work.target().cellId()));
@@ -474,6 +510,16 @@ public final class CultivationWorkReview {
         return switch (outcome) { case TILLED -> ResourceFieldCycle.Soil.catalog().step(before.soil()).operation(); case PLANTED -> WorkOperation.SOW;
             case HARVESTED -> WorkOperation.HARVEST; default -> throw new IllegalArgumentException("excluded cell has no labour operation"); };
     }
+    public static CultivationJob.CellWork sowingWork(CultivationOwnerState state, FrontierRuleset rules, SubjectId site,
+            ResourceFieldLayout.CellId cell, long tick) {
+        if (!CultivationStart.sowingAllowed(state, site, cell)) throw new IllegalArgumentException("unavailable tool-free sowing");
+        var cycle = state.fields().cycle(site); var before = cycle.cell(cell);
+        return new CultivationJob.CellWork(UUID.randomUUID(), cycle.target(cell), cycle.layout().requireCell(cell), before,
+                ResourceFieldCycle.WorkOutcome.PLANTED, WorkProgress.pending(sowingUnits(state, rules, site), tick), Optional.empty(), Optional.empty());
+    }
+    private static long sowingUnits(CultivationOwnerState state, FrontierRuleset rules, SubjectId site) {
+        return rules.workCatalog().require(state.fields().declarations().get(site).kind().resourceKind(), WorkOperation.SOW).workUnits();
+    }
     public enum FieldBoundary { SELECT_CELL, DELIVER, RETURN_TOOL, RESUME_CELL, WAIT_NEXT_SHIFT }
 
     /** Both route preparation and the owner use the same disposition of the held crop. */
@@ -488,6 +534,12 @@ public final class CultivationWorkReview {
         var partial = job.work().filter(work -> work.execution().isEmpty() && work.completed().isEmpty()
                 && !work.progress().running() && work.progress().completedMilliWork() > 0 && !work.progress().complete()
                 && currentCell(state, work));
+        if (job.equipment().isEmpty()) {
+            if (!economy.permissions().permits(ResidentWorkKind.AGRICULTURE, job.actor())) return FieldBoundary.RETURN_TOOL;
+            if (partial.isPresent()) return ordinaryWork ? FieldBoundary.RESUME_CELL : FieldBoundary.WAIT_NEXT_SHIFT;
+            return ordinaryWork && !CultivationStart.sowingCells(state, job.site(), job.actor(), 1).isEmpty()
+                    ? FieldBoundary.SELECT_CELL : FieldBoundary.RETURN_TOOL;
+        }
         if (partial.isPresent() && economy.permissions().permits(ResidentWorkKind.AGRICULTURE, job.actor())
                 && !tool.retired() && FieldEquipment.requirements(kind).serviceable(rules.tools(), tool.item()))
             return ordinaryWork ? FieldBoundary.RESUME_CELL : held > 0 ? FieldBoundary.DELIVER : FieldBoundary.WAIT_NEXT_SHIFT;
@@ -536,7 +588,8 @@ public final class CultivationWorkReview {
                 job.stock(), Optional.empty(), Optional.empty(), input.tick())));
     }
     private static Optional<CultivationOwnerState.JobChanged> returnTool(Input input, CultivationJob job) {
-        return change(input, Optional.of(job.transition(CultivationJob.Phase.TO_RETURN_TOOL, Optional.empty(), Optional.empty(), job.stock(), Optional.empty(), Optional.empty(), input.tick())));
+        return change(input, Optional.of(job.transition(job.equipment().isEmpty() ? CultivationJob.Phase.CLEARING : CultivationJob.Phase.TO_RETURN_TOOL,
+                Optional.empty(), Optional.empty(), job.stock(), Optional.empty(), Optional.empty(), input.tick())));
     }
     private static Optional<CultivationOwnerState.JobChanged> selectCell(CultivationOwnerState state, FrontierRuleset rules,
             Input input, CultivationJob job, ExactEquipmentState tool, long tick) {
@@ -558,7 +611,11 @@ public final class CultivationWorkReview {
         if (!target.current(cycle) || !FieldWorkDemand.allowed(cycle, target.cellId(), input.harvestDemand()) || state.jobs().values().stream().filter(value -> !value.actor().equals(input.actor()))
                 .flatMap(value -> value.work().stream()).anyMatch(value -> value.target().siteId().equals(target.siteId()) && value.target().cellId().equals(target.cellId()))) return Optional.empty();
         var outcome = cycle.expectedWorkOutcome(target.cellId()); var before = cycle.cell(target.cellId());
-        if (!new CultivationToolSupport(state, input.stock(), rules, input.tools()).allows(tool.item().id(),
+        if (job.equipment().isEmpty()) {
+            if (!CultivationStart.sowingAllowed(state, job.site(), target.cellId())) return Optional.empty();
+            var sowing = sowingWork(state, rules, job.site(), target.cellId(), tick);
+            return change(input, Optional.of(job.transition(CultivationJob.Phase.TO_CELL, Optional.empty(), Optional.of(sowing), Optional.empty(), Optional.empty(), Optional.empty(), tick)));
+        } else if (!new CultivationToolSupport(state, input.stock(), rules, input.tools()).allows(tool.item().id(),
                 state.fields().declarations().get(job.site()).kind(), before.soil(), outcome, input.selectedHarvestYield())) return Optional.empty();
         var sourceUse = outcome == ResourceFieldCycle.WorkOutcome.HARVESTED
                 ? input.authority().profile().flatMap(worker -> CultivationProductionRequests.admission(input.stock(), state, job.site(), worker, tool.item(), rules, input.tools())

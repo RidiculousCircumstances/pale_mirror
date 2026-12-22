@@ -23,12 +23,12 @@ public final class RenewableWorkForecast {
         public Forecast { firstRecipe = Map.copyOf(firstRecipe); dispatched = Set.copyOf(dispatched); releases = List.copyOf(releases); wear = List.copyOf(wear); labour = List.copyOf(labour); harvestWear = List.copyOf(harvestWear); }
     }
     private record Harvest(long completed, int source, int yield, long wear, long work) { }
-    private record Input(List<Source> sources, List<Long> available, long day, long dailyWork, long horizon,
+    private record Input(List<Source> sources, List<Long> available, int equippedWorkers, long day, long dailyWork, long horizon,
                          Optional<SettlementDailySchedule> schedule, long tickOfDay) {
         Input {
             sources = List.copyOf(sources);
             available = List.copyOf(available);
-            if (available.stream().anyMatch(at -> at < 0)) throw new IllegalArgumentException("negative field release");
+            if (available.stream().anyMatch(at -> at < 0) || equippedWorkers < 1 || equippedWorkers > available.size()) throw new IllegalArgumentException("invalid field crew release");
         }
     }
     /** One owner can retain its changing planning windows without evicting every
@@ -42,7 +42,10 @@ public final class RenewableWorkForecast {
             return forecast(sources, workers, day, workPerDay, horizon).releases();
         }
         public Forecast forecast(List<Source> sources, int workers, long day, long workPerDay, long horizon) {
-            return forecast(new Input(sources, initial(workers), day, workPerDay, horizon, Optional.empty(), 0));
+            return forecast(sources, workers, workers, day, workPerDay, horizon);
+        }
+        public Forecast forecast(List<Source> sources, int workers, int equippedWorkers, long day, long workPerDay, long horizon) {
+            return forecast(new Input(sources, initial(workers), equippedWorkers, day, workPerDay, horizon, Optional.empty(), 0));
         }
         public Forecast forecast(List<Source> sources, int workers, SettlementDailySchedule schedule, long now, long horizon) {
             return forecast(sources, initial(workers), schedule, now, horizon);
@@ -52,8 +55,14 @@ public final class RenewableWorkForecast {
             return Collections.nCopies(workers, 0L);
         }
         public Forecast forecast(List<Source> sources, List<Long> available, SettlementDailySchedule schedule, long now, long horizon) {
+            return forecast(sources, available, available.size(), schedule, now, horizon);
+        }
+        public Forecast forecast(List<Source> sources, int workers, int equippedWorkers, SettlementDailySchedule schedule, long now, long horizon) {
+            return forecast(sources, initial(workers), equippedWorkers, schedule, now, horizon);
+        }
+        private Forecast forecast(List<Source> sources, List<Long> available, int equippedWorkers, SettlementDailySchedule schedule, long now, long horizon) {
             if (now < 0) throw new IllegalArgumentException("negative field assessment tick");
-            return forecast(new Input(sources, available, schedule.dayTicks(), schedule.workTicksPerDay(), horizon,
+            return forecast(new Input(sources, available, equippedWorkers, schedule.dayTicks(), schedule.workTicksPerDay(), horizon,
                     Optional.of(schedule), now % schedule.dayTicks()));
         }
         private Forecast forecast(Input input) {
@@ -70,27 +79,30 @@ public final class RenewableWorkForecast {
     static Forecast delayed(EquipmentTimeline.Partition partition, LabourCalendar calendar, long available,
             BatchProductionPlanning.Budget budget) {
         var schedule = calendar.schedule();
-        return calculate(new Input(partition.sources(), List.of(available), schedule.dayTicks(), schedule.workTicksPerDay(),
+        return calculate(new Input(partition.sources(), List.of(available), 1, schedule.dayTicks(), schedule.workTicksPerDay(),
                 partition.horizon(), Optional.of(schedule), calendar.phase()), budget);
     }
     private static Forecast calculate(Input input, BatchProductionPlanning.Budget budget) {
         var sources = input.sources();
         long horizon = input.horizon();
-        var waiting = new PriorityQueue<Task>(Comparator.comparingLong(Task::readyAt)
-                .thenComparing(Task::harvest, Comparator.reverseOrder()).thenComparingInt(Task::source));
-        var ready = new PriorityQueue<Task>(Comparator.comparing(Task::harvest, Comparator.reverseOrder())
-                .thenComparingInt(Task::source));
+        var waitingOrder = Comparator.comparingLong(Task::readyAt)
+                .thenComparing(Task::harvest, Comparator.reverseOrder()).thenComparingInt(Task::source);
+        var readyOrder = Comparator.comparing(Task::harvest, Comparator.reverseOrder()).thenComparingInt(Task::source);
+        var waiting = new PriorityQueue<Task>(waitingOrder); var sowing = new PriorityQueue<Task>(waitingOrder);
+        var ready = new PriorityQueue<Task>(readyOrder); var readySowing = new PriorityQueue<Task>(readyOrder);
         var dispatched = new HashSet<Integer>();
         record Worker(long at, int index) {}
         var free = new PriorityQueue<Worker>(Comparator.comparingLong(Worker::at).thenComparingInt(Worker::index));
-        for (int i = 0; i < input.available().size(); i++) free.add(new Worker(input.available().get(i), i));
+        var sowers = new PriorityQueue<Worker>(free.comparator());
+        for (int i = 0; i < input.available().size(); i++) (i < input.equippedWorkers() ? free : sowers).add(new Worker(input.available().get(i), i));
         for (int i = 0; i < sources.size(); i++) {
             var source = sources.get(i);
             if (source.planted() || source.preparation() == 0) {
                 long maturity = source.planted() ? source.remainingGrowth() : source.fullGrowth();
                 waiting.add(new Task(i, true, maturity, source.harvest()));
             } else {
-                waiting.add(new Task(i, false, 0, source.preparation()));
+                boolean equipment = source.preparationWear() > 0;
+                (equipment ? waiting : sowing).add(new Task(i, false, 0, source.preparation()));
             }
         }
         var output = new TreeMap<Long, Integer>(); var harvested = new ArrayList<Harvest>();
@@ -99,29 +111,26 @@ public final class RenewableWorkForecast {
         var preparation = new long[sources.size()];
         // A truncated forecast is less capacity, never invented supply or an unbounded planning turn.
         long at = 0;
-        for (int operation = 0; operation < 32768 && (!waiting.isEmpty() || !ready.isEmpty()); operation++) {
+        for (int operation = 0; operation < 32768 && (!waiting.isEmpty() || !ready.isEmpty() || !sowing.isEmpty() || !readySowing.isEmpty()); operation++) {
             if (budget != null) budget.step();
-            var worker = free.remove();
-            at = Math.max(at, worker.at());
-            if (ready.isEmpty() && !waiting.isEmpty()) at = Math.max(at, waiting.peek().readyAt());
-            // Tasks already moved to ready belong to this dispatch instant or earlier,
-            // even when another idle worker has an older availability timestamp.
-            if (input.schedule().isPresent()) {
-                var schedule = input.schedule().orElseThrow();
-                long tick = Math.addExact(input.tickOfDay(), at);
-                if (schedule.windowAt(tick) != SettlementDailySchedule.Window.WORK)
-                    at = schedule.nextWindowBoundaryAfter(tick) - input.tickOfDay();
-            } else {
-                long idle = input.day() - input.dailyWork();
-                at = Math.addExact(at, Math.max(0, idle - at % input.day()));
-            }
+            long sowAt = nextTask(sowing, readySowing, at);
+            long equippedAt = workStart(input, Math.max(Math.max(at, free.element().at()), Math.min(sowAt, nextTask(waiting, ready, at))));
+            long bareAt = sowers.isEmpty() ? Long.MAX_VALUE : workStart(input, Math.max(Math.max(at, sowers.element().at()), sowAt));
+            // Tools are a capacity constraint for harvesting and tool-using
+            // preparation. A bare worker may only consume ready sowing labour.
+            boolean bare = bareAt < equippedAt;
+            at = Math.min(bareAt, equippedAt);
             if (at >= horizon) break;
+            var crew = bare ? sowers : free;
+            var worker = crew.remove();
             while (!waiting.isEmpty() && waiting.peek().readyAt() <= at) ready.add(waiting.remove());
-            var task = ready.remove(); dispatched.add(task.source()); var source = sources.get(task.source());
+            while (!sowing.isEmpty() && sowing.peek().readyAt() <= at) readySowing.add(sowing.remove());
+            var selected = bare || ready.isEmpty() || !readySowing.isEmpty() && readyOrder.compare(readySowing.element(), ready.element()) < 0 ? readySowing : ready;
+            var task = selected.remove(); dispatched.add(task.source()); var source = sources.get(task.source());
             long completed = input.schedule().isPresent()
                     ? input.schedule().orElseThrow().workCompletionTick(Math.addExact(input.tickOfDay(), at), task.work()) - input.tickOfDay()
                     : finish(at, task.work(), input.day(), input.dailyWork());
-            free.add(new Worker(completed, worker.index()));
+            crew.add(new Worker(completed, worker.index()));
             if (completed > horizon) continue;
             if (task.harvest()) {
                 output.merge(completed, source.yield(), Math::addExact);
@@ -130,7 +139,7 @@ public final class RenewableWorkForecast {
                 preparation[task.source()] = 0;
                 firstHarvest[task.source()] = true;
                 if (harvested.size() >= 4096) break;
-                if (source.renew()) waiting.add(new Task(task.source(), false, completed, source.repeatPreparation()));
+                if (source.renew()) sowing.add(new Task(task.source(), false, completed, source.repeatPreparation()));
             } else {
                 preparation[task.source()] = Math.addExact(preparation[task.source()], task.work());
                 waiting.add(new Task(task.source(), true, Math.addExact(completed, source.fullGrowth()), source.harvest()));
@@ -157,6 +166,18 @@ public final class RenewableWorkForecast {
             result.add(new SupplyPlanner.OutputRelease(release.getKey(), total));
         }
         return new Forecast(result, limits, labour, harvestWear, dispatched, firstRecipe);
+    }
+    private static long nextTask(PriorityQueue<Task> waiting, PriorityQueue<Task> ready, long at) {
+        return !ready.isEmpty() ? at : waiting.isEmpty() ? Long.MAX_VALUE : waiting.element().readyAt();
+    }
+    private static long workStart(Input input, long at) {
+        if (at >= input.horizon()) return Long.MAX_VALUE;
+        if (input.schedule().isPresent()) {
+            var schedule = input.schedule().orElseThrow(); long tick = Math.addExact(input.tickOfDay(), at);
+            return schedule.windowAt(tick) == SettlementDailySchedule.Window.WORK ? at : schedule.nextWindowBoundaryAfter(tick) - input.tickOfDay();
+        }
+        long idle = input.day() - input.dailyWork();
+        return Math.addExact(at, Math.max(0, idle - at % input.day()));
     }
     /** Pessimistic unknown phase: day's non-work time precedes its work window. */
     private static long finish(long at, long work, long day, long dailyWork) {

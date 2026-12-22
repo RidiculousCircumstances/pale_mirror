@@ -56,9 +56,14 @@ final class FieldWorkForecast {
     FieldWorkForecast(FrontierBootstrap bootstrap, SettlementDailySchedule schedule, List<ResidentProfile> workers,
             ResourceSiteKind kind, Optional<List<ExactItemStack>> equipmentState, List<BlockPosition> storagePositions,
             Map<Region, SurveyedTerrain> surveys, OptionalInt prospectiveSpeed) {
+        this(bootstrap, schedule, workers, workers, kind, equipmentState, storagePositions, surveys, prospectiveSpeed);
+    }
+    FieldWorkForecast(FrontierBootstrap bootstrap, SettlementDailySchedule schedule, List<ResidentProfile> workers,
+            List<ResidentProfile> sowingWorkers, ResourceSiteKind kind, Optional<List<ExactItemStack>> equipmentState, List<BlockPosition> storagePositions,
+            Map<Region, SurveyedTerrain> surveys, OptionalInt prospectiveSpeed) {
         this.surveys = Map.copyOf(surveys);
         this.kind = Objects.requireNonNull(kind); this.bootstrap = Objects.requireNonNull(bootstrap); this.schedule = Objects.requireNonNull(schedule);
-        sowTicks = duration(bootstrap, equipmentState, prospectiveSpeed, kind, workers, WorkOperation.SOW, null, 1000);
+        sowTicks = duration(bootstrap, equipmentState, prospectiveSpeed, kind, sowingWorkers, WorkOperation.SOW, null, 1000);
         harvestTicks = duration(bootstrap, equipmentState, prospectiveSpeed, kind, workers, WorkOperation.HARVEST, kind.crop().harvestTool(), 1000);
         var stages = new HashMap<PreparationCost, Long>();
         var preparations = new HashMap<ResourceFieldCycle.Soil, Long>();

@@ -40,7 +40,7 @@ public final class CultivationToolSupport {
             if (use.isPresent()) {
                 var value = use.orElseThrow();
                 if (value.before().equals(items.get(value.before().id()))) items.put(value.before().id(), value.after());
-            } else if (job.phase() == CultivationJob.Phase.TO_CELL || job.phase() == CultivationJob.Phase.WORK) {
+            } else if (job.equipment().isPresent() && (job.phase() == CultivationJob.Phase.TO_CELL || job.phase() == CultivationJob.Phase.WORK)) {
                 pendingWear.merge(job.toolClaim().target().subject(), wear(work.outcome(), work.before().soil(), owner.fields().declarations().get(job.site()).kind()), Math::addExact);
             }
         });
