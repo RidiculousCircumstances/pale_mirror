@@ -22,7 +22,7 @@
 | P10 | М, И | М: event/snapshot format14 read13, roundtrip return/parking; replay across restart pending. |
 | P11 | И, С | М: production/logistics/trace suites PASS; реальные отмены между выдачей и эффектом pending. |
 | P12 | И, С | Исторические B/D 10+2; модельные regression PASS, полевая проверка второго этапа pending. |
-| H01 | И, К | М: body travel/stock custody suites PASS; требуется контролируемый игрок. |
+| H01 | И, К | И, К PASS: полный клиент, 20 TPS, resident:1-24, t22046 COLD MOVE → t22073 RUNNING/INDEXED → t22111 RETIRED/NOT_INDEXED → t23202 ровно одна еда (TAKE 2 → consume 2 → nutrition); [игровое свидетельство](game-h01.md). |
 | H02 | И, К | М: ActorItemColdStorage/ColdEquipmentUse/ResourceStockColdRecovery PASS; native pending. |
 | H03 | И, К | М: native effect closure and resource recovery fixtures PASS; native pending. |
 | H04 | И, К | М: production owner and equipment recovery tests PASS; native pending. |
@@ -44,6 +44,6 @@
 | G08 | И, К | М: body/resource recovery suites; client materialized, native group change pending. |
 | G09 | А, С | М/А: manifest projection and trace custody; long group receipts pending. |
 | L01 | Одно, 30 жителей, 30 суток | A COMPLETE 7200/7200, 30/30 0 gaps, published terminal pair SHA996ef28e…; [контроль](solo-a.md). B pending. |
-| L02 | Одно поселение с клиентом | Current client pack materialized, prepare exact candidate and 20TPS visit pending. |
+| L02 | Одно поселение с клиентом | H01 PASS с полным клиентом e51 и 20TPS. H02–H05 продолжаются; [игровое свидетельство](game-h01.md). |
 | L03 | Три поселения, 30 суток | Three-profile c13ac89b0 / control baea73f43 derived. Generation connectivity and A/B pending. |
 | L04 | Штатные 12 поселений, 30 суток | 12-town A/B pending; old archives protected. |
