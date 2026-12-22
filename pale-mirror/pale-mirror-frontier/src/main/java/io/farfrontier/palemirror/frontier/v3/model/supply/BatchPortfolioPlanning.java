@@ -235,7 +235,7 @@ final class BatchPortfolioPlanning
         // Large lists of exact repair targets must not spend every comparison
         // on marginal reductions before a currently provisionable service is
         // considered. Reuse the existing shortlist and the same joint proof.
-        List<Trial> repairProbes = List.of();
+        var repairProbes = new RepairProbes(List.of(), List.of());
         if (essential.stream().filter(root -> root.maximum() > 0).count() >= 16 - settings.size()) {
             var guided = improved.stream().filter(setting -> !settings.contains(setting)).findFirst();
             repairProbes = diverseServiceTrials(a, p.requests, essential, settings, guided);
@@ -279,7 +279,11 @@ final class BatchPortfolioPlanning
                 .map(setting -> new Trial(setting, List.of())).toList());
         // Keep the ordinary first comparisons and replace later marginal
         // trials with checked repair prefixes. There is no extra work budget.
-        localTrials.addAll(Math.min(2, localTrials.size()), repairProbes);
+        localTrials.addAll(Math.min(2, localTrials.size()), repairProbes.pairs());
+        // Reserve the later part of the same local shortlist for larger or
+        // single exact repair proofs after the established comparisons.
+        if (localTrials.size() >= 16 && !repairProbes.pairs().isEmpty())
+            localTrials.addAll(10, repairProbes.extended());
         localTrials.stream().limit(settings.size()).forEach(trials::add);
         for (var purchase : purchases) {
             trials.add(new Trial(p.requests, purchase));
@@ -289,13 +293,14 @@ final class BatchPortfolioPlanning
         return trials.stream().limit(MAX_TRIALS).toList();
     }
 
+    private record RepairProbes(List<Trial> pairs, List<Trial> extended) { }
     private record ServiceRecipe(Map<String, Integer> inputs, long heat, boolean repair) { }
     private record ServiceFamily(Set<ServiceRecipe> recipes, boolean addsPosition, long workExpense) { }
 
     /** Exact repair targets with the same material path and productive role
      * share a bounded family probe. Distinct manufacture/repair paths remain
      * open even if an earlier material family owns many target IDs. */
-    private static List<Trial> diverseServiceTrials(ProductionPortfolioChoice.Alternative alternative, List<Request> roots, List<Request> essential,
+    private static RepairProbes diverseServiceTrials(ProductionPortfolioChoice.Alternative alternative, List<Request> roots, List<Request> essential,
             Set<List<Request>> settings, Optional<List<Request>> guided) {
         var basis = alternative.production().basis;
         var products = new HashSet<String>();
@@ -310,6 +315,7 @@ final class BatchPortfolioPlanning
             if (workplace != null) stations.computeIfAbsent(process.product(), ignored -> new HashSet<>()).add(workplace.scope());
         }
         var alternatives = new LinkedHashMap<ProductionServiceDemand, List<List<String>>>();
+        var repairFamilies = new HashMap<ProductionServiceDemand, List<List<String>>>();
         for (var demand : alternative.serviceDemands()) {
             var ranked = Comparator.<String>comparingLong(option -> dates.getOrDefault(option, Long.MAX_VALUE))
                     .thenComparing(Comparator.comparingLong((String option) -> minimumContribution(demand, option, ProductionServiceDemand.Minimum.CONTINUITY)).reversed())
@@ -325,6 +331,9 @@ final class BatchPortfolioPlanning
             // Keep a bounded prefix of distinct service options in each family.
             // One exact repair can restore only one target; two jointly feasible
             // repairs may open two concurrent positions for the same material.
+            repairFamilies.put(demand, families.entrySet().stream()
+                    .filter(entry -> entry.getKey().recipes().stream().allMatch(ServiceRecipe::repair))
+                    .map(entry -> entry.getValue().stream().limit(4).toList()).toList());
             alternatives.put(demand, families.entrySet().stream().map(entry -> {
                 int limit = entry.getKey().recipes().stream().allMatch(ServiceRecipe::repair) ? 2 : 1;
                 return entry.getValue().stream().limit(limit).toList();
@@ -337,6 +346,7 @@ final class BatchPortfolioPlanning
         var anchor = alternatives.entrySet().stream().filter(entry -> !entry.getValue().isEmpty())
                 .max(Comparator.comparingInt(entry -> entry.getKey().optionLimits().size())).orElse(null);
         List<Trial> repairProbes = List.of();
+        var extended = new ArrayList<Trial>();
         if (anchor != null) {
             var demand = anchor.getKey();
             if (demand.metrics().stream().anyMatch(metric -> metric.minimum() == ProductionServiceDemand.Minimum.AVAILABILITY
@@ -349,6 +359,23 @@ final class BatchPortfolioPlanning
                                 && dates.containsKey(option) && minimumContribution(demand, option, ProductionServiceDemand.Minimum.AVAILABILITY) > 0))
                         .limit(2).map(options -> new Trial(serviceSubstitution(roots, demand, options), List.of(),
                                 Map.of(options.get(0), 1L, options.get(1), 1L))).toList();
+            }
+            if (!repairProbes.isEmpty()) {
+                long missing = demand.metrics().stream().filter(metric -> metric.minimum() == ProductionServiceDemand.Minimum.AVAILABILITY)
+                        .mapToLong(ProductionServiceDemand.Metric::maximum).max().orElse(0);
+                for (int count : new int[]{3, 4, 1}) {
+                    if (count > missing || extended.size() >= 6) continue;
+                    for (var family : repairFamilies.get(demand)) {
+                        if (family.size() < count) continue;
+                        var targets = family.subList(0, count);
+                        if (!targets.stream().allMatch(option -> dates.containsKey(option)
+                                && minimumContribution(demand, option, ProductionServiceDemand.Minimum.AVAILABILITY) > 0)) continue;
+                        var forced = new TreeMap<String, Long>();
+                        targets.forEach(option -> forced.put(option, 1L));
+                        extended.add(new Trial(serviceSubstitution(roots, demand, targets), List.of(), forced));
+                        if (extended.size() >= 6) break;
+                    }
+                }
             }
             var option = anchor.getValue().getFirst();
             // Reuse a checked quantity hint with the ranked material family.
@@ -372,7 +399,7 @@ final class BatchPortfolioPlanning
             if (settings.size() >= 16) break;
             if (round < entry.getValue().size()) settings.add(serviceSubstitution(roots, entry.getKey(), entry.getValue().get(round)));
         }
-        return repairProbes;
+        return new RepairProbes(repairProbes, List.copyOf(extended));
     }
 
     private static long minimumContribution(ProductionServiceDemand demand, String option, ProductionServiceDemand.Minimum minimum) {

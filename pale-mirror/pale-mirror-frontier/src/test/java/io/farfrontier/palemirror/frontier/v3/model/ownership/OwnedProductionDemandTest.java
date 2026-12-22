@@ -943,7 +943,7 @@ class OwnedProductionDemandTest {
     }
 
     @ParameterizedTest @CsvSource({"47,2,10,600,false,2", "47,1,10,600,false,1", "1,2,10,600,false,0",
-            "47,2,1,65,false,1", "47,2,10,600,true,2"})
+            "47,2,1,65,false,1", "47,2,10,600,true,2", "47,3,10,600,false,3", "47,4,10,600,false,4", "47,4,10,600,true,4", "47,4,2,130,false,2"})
     void distinctRestorationTargetsCanShareOneMaterialFamily(int reserve, int cobble, int places, long wear,
             boolean reversed, int expectedRepairs) {
         var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r43");
@@ -974,11 +974,13 @@ class OwnedProductionDemandTest {
         var repairs = result.workplaces().stream().filter(value -> value.maintenanceTarget().isPresent()).toList();
         assertEquals(expectedRepairs, repairs.size());
         assertEquals(expectedRepairs, repairs.stream().mapToLong(value -> value.materials().getOrDefault("minecraft:cobblestone", 0L)).sum());
-        if (expectedRepairs == 2) {
-            assertEquals(Set.of(new SubjectId("item:reserve-0"), new SubjectId("item:reserve-1")),
-                    repair.stream().map(ExactItemStack::id).collect(java.util.stream.Collectors.toSet()));
-            // Two serial repairs restore 2 × 65 useful operations, exactly the
-            // wear of one new stone hoe, while making two field positions usable.
+        if (expectedRepairs >= 2) {
+            var expectedTargets = java.util.stream.IntStream.range(0, reserve)
+                    .mapToObj(index -> "item:reserve-" + index).sorted().limit(expectedRepairs)
+                    .map(SubjectId::new).collect(java.util.stream.Collectors.toSet());
+            assertEquals(expectedTargets, repair.stream().map(ExactItemStack::id).collect(java.util.stream.Collectors.toSet()));
+            // Each serial repair restores 65 useful operations and one distinct
+            // concurrently available field position.
             assertFalse(result.requests().stream().anyMatch(request -> request.maintenance().isEmpty()
                     && request.recipe().product().itemKind().equals("minecraft:stone_hoe")));
         }
