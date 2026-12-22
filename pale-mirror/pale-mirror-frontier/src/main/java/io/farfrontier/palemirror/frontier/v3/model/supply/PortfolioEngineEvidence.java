@@ -43,7 +43,10 @@ public final class PortfolioEngineEvidence {
         public Optional<ProductionPortfolioChoice.Result> checkpoint() { return Optional.ofNullable(checkpoint); }
         public boolean complete() { return result != null; }
         public ProductionPortfolioChoice.Result result() { return Objects.requireNonNull(result); }
-        public void retire() { retired = true; continuation.cancel(); checkpoint = null; }
+        public void retire() {
+            retired = true; continuation.cancel(); checkpoint = null;
+            if (calculation instanceof IndependentPortfolioPlanning independent) independent.discard();
+        }
         public Review review() {
             if (calculation instanceof IndependentPortfolioPlanning independent) {
                 var r = independent.review();

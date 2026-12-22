@@ -156,4 +156,76 @@ class IndependentPortfolioPlanningTest {
                 assertTrue(chosen.allocation().quantities().getOrDefault(bound.item(), 0L) <= bound.optimistic());
         }
     }
+
+    @Test void existingCapturedProgrammeIsRecheckedBeforeItCanSeedRefinement() {
+        var a = kitchen(20);
+        var incumbent = solve(a, Map.of("food", 100L));
+        var retained = a.withIncumbent(incumbent.allocation());
+        var query = new ProductionPortfolioChoice.Query(List.of(retained), Map.of("food", 100L));
+        var run = open(query, 4);
+        var result = finish(run).alternatives().getFirst();
+        assertEquals(4, result.earlyService());
+        assertTrue(run.review().checked() > 0);
+        assertEquals(1, result.materials().get("log").productionUse());
+    }
+
+    @Test void stressThirteenAndTwoNinetyTwoUseFullCalendarAndExactFeasibleUpperWitness() {
+        checkStress(13, 5500, new long[]{12,18,9}, new long[]{0,600,600}, 12,5,2,0,17);
+        checkStress(292, 2700, new long[]{2,6,25}, new long[]{0,0,0},5,2,0,1,7);
+    }
+
+    private static void checkStress(int id, long arrival, long[] localGrain, long[] localHeat,
+                                    long grain, long boards, long logs, long coal, long exact) {
+        var processes = new ArrayList<SupplyPlanner.Process>();
+        var scopes = new TreeMap<String, ProcessStock>();
+        var bakeries = new TreeSet<String>();
+        for (int i = 0; i < 3; i++) {
+            String station = "oven-" + i;
+            bakeries.add(station);
+            processes.add(new SupplyPlanner.Process(station, "food", 1, Map.of("grain", 3), 298,
+                    Map.of("boards", 300L, "log", 300L, "coal", 1600L), 0, 298, 298, 40));
+            scopes.put(station, new ProcessStock(station, Map.of("grain", localGrain[i]), Map.of(), localHeat[i], 12000, Set.of()));
+        }
+        processes.add(new SupplyPlanner.Process("sawmill", "boards", 4, Map.of("log", 1), 0, Map.of(), 0, 38, 38, 8));
+        var stock = Map.of("grain", 0L, "boards", 0L, "log", 0L, "coal", 0L, "food", 0L);
+        var arrivals = new TreeMap<String, List<SupplyPlanner.Arrival>>();
+        Map.of("grain", grain, "boards", boards, "log", logs, "coal", coal).forEach((item, amount) -> {
+            if (amount > 0) arrivals.put(item, List.of(new SupplyPlanner.Arrival(amount, arrival)));
+        });
+        var local = new ProductionChainAllocation(processes, stock, Map.of(), Map.of(), Map.of(), stock, scopes)
+                .costing(new Costing(1, Map.of())).withArrivals(arrivals);
+        var a = frame(local, List.of(new Request("food", 80, 12000, bakeries, 0)), List.of(), Map.of("food", 80L),
+                Map.of("food", new ProductionRequirement(80, 12000)));
+        var p = a.production();
+        // Exact upper from total grain and heat. The dated stock arrival is
+        // explicit, local heat decays on the real calendar. No travel is assumed.
+        long upper = Math.min((grain + Arrays.stream(localGrain).sum()) / 3,
+                (Arrays.stream(localHeat).sum() + 300 * (boards + 4*logs) + 1600*coal) / 298);
+        assertEquals(exact, upper);
+        var schedule = new BatchProductionSchedule(p.basis, p.arrivals, p.reservations, new BatchProductionPlanning.Budget(12000), 0, true);
+        if (id == 13) {
+            assertTrue(schedule.produce(processes.get(1), 2, 12000, Set.of("food")));
+            assertTrue(schedule.produce(processes.get(2), 2, 12000, Set.of("food")));
+            assertTrue(schedule.produce(processes.get(3), 2, 12000, Set.of("boards")));
+            for (int i = 0; i < 3; i++) {
+                schedule.mode = new BatchProductionSchedule.Mode(processes.get(i).id(), "boards", "", "");
+                assertTrue(schedule.produce(processes.get(i), i == 2 ? 5 : 4, 12000, Set.of("food")));
+            }
+        } else {
+            for (var choice : List.of(Map.entry("coal", 5L), Map.entry("boards", 2L))) {
+                schedule.mode = new BatchProductionSchedule.Mode("oven-2", choice.getKey(), "", "");
+                assertTrue(schedule.produce(processes.get(2), choice.getValue(), 12000, Set.of("food")));
+            }
+        }
+        assertTrue(schedule.root(new Goal("food", exact, 12000, bakeries, false), exact));
+        assertEquals(exact, schedule.events.stream().filter(e -> e.product().equals("food")).mapToLong(ProductionMaterialWitness.Event::output).sum());
+        var query = new ProductionPortfolioChoice.Query(List.of(a), Map.of("food", 100L));
+        for (int width : List.of(1,4,16)) {
+            var run = open(query, width);
+            var selected = finish(run).alternatives().getFirst();
+            assertTrue(selected.earlyService() <= exact);
+            System.out.println("stress " + id + " width=" + width + " exact=" + exact + " selected=" + selected.earlyService()
+                    + " work=" + run.review().work() + " validation=" + run.review().validationWork());
+        }
+    }
 }

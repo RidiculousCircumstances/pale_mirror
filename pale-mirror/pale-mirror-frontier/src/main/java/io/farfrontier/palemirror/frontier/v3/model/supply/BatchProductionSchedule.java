@@ -302,9 +302,12 @@ final class BatchProductionSchedule {
         // Charge a bounded pass over scalar lower bounds, then one full check for
         // each courier that can still improve the best known arrival.
         budget.copyWork(haul.couriers().size());
-        var candidates = new ArrayList<>(haul.couriers().entrySet());
-        if (explicit && !mode.courier().isBlank())
-            candidates.sort(Comparator.comparing(entry -> !entry.getKey().equals(mode.courier())));
+        Collection<Map.Entry<String, LocalHaul.Courier>> candidates = haul.couriers().entrySet();
+        if (explicit && !mode.courier().isBlank()) {
+            var ranked = new ArrayList<>(candidates);
+            ranked.sort(Comparator.comparing(entry -> !entry.getKey().equals(mode.courier())));
+            candidates = ranked;
+        }
         for (var entry : candidates) {
             String worker = entry.getKey();
             var courier = entry.getValue();
@@ -514,6 +517,7 @@ final class BatchProductionSchedule {
             if (s.scope().isPresent()
                     && (!s.scope().equals(Optional.ofNullable(scope))
                             || (s.origin() == Origin.LOCAL_FUEL) != fuel)) continue;
+            if (explicit && protect && s.event().filter(conditional::contains).isPresent()) continue;
             var load = inbound.get(i);
             if (load != null && (!load.scope().equals(scope) || load.fuel() != fuel)) continue;
             long carryLimit = Long.MAX_VALUE;

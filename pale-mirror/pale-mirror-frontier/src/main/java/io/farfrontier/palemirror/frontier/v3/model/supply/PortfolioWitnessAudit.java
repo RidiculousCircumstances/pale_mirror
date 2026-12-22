@@ -33,6 +33,11 @@ final class PortfolioWitnessAudit {
         basis.processes().forEach(process -> processes.put(process.id(), process));
         var used = new TreeMap<>(basis.used());
         var intervals = new HashMap<String, List<Absence>>();
+        var requirements = new HashMap<String, List<ProductionMaterialWitness.Requirement>>();
+        for (var requirement : witness.requirements()) requirement.event().ifPresent(event ->
+                requirements.computeIfAbsent(event, ignored -> new ArrayList<>()).add(requirement));
+        var inheritedHeat = new HashMap<String, Long>();
+        for (var transfer : witness.heat()) inheritedHeat.merge(transfer.consumer(), transfer.quantity(), Math::addExact);
         for (var event : witness.events()) {
             var process = processes.get(event.process());
             if (process == null || !process.product().equals(event.product()) || event.output() != Math.multiplyExact(event.batches(), process.outputPerBatch()))
@@ -49,8 +54,8 @@ final class PortfolioWitnessAudit {
                 times.add(new Absence(event.startsAt(), event.releasedAt()));
             }
             var inputs = new HashMap<String, Long>();
-            long heat = 0;
-            for (var requirement : witness.requirements()) if (requirement.event().equals(Optional.of(event.id()))) {
+            long heat = inheritedHeat.getOrDefault(event.id(), 0L);
+            for (var requirement : requirements.getOrDefault(event.id(), List.of())) {
                 if (requirement.use() == Use.INPUT) inputs.merge(requirement.item(), requirement.quantity(), Math::addExact);
                 else if (requirement.use() == Use.FUEL) {
                     long value = process.fuels().getOrDefault(requirement.item(), 0L);
@@ -60,7 +65,6 @@ final class PortfolioWitnessAudit {
             }
             for (var input : process.inputs().entrySet()) if (inputs.getOrDefault(input.getKey(), 0L) != Math.multiplyExact(event.batches(), input.getValue()))
                 throw new IllegalArgumentException("programme recipe inputs do not agree with declared quantity");
-            for (var transfer : witness.heat()) if (transfer.consumer().equals(event.id())) heat = Math.addExact(heat, transfer.quantity());
             if (heat < Math.multiplyExact(process.burnTicksPerBatch(), event.batches())) throw new IllegalArgumentException("programme lacked heat at start");
         }
         footprint.workerTicks().forEach((worker, ticks) -> {
