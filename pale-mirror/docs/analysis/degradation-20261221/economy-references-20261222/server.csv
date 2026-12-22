@@ -1,0 +1,3 @@
+tag,panel_start,panel_end,covered,mean,grain,grain_used,baked,eaten,repairs,harvested,opening_usable,closing_usable,closing_wear,condition_gain,unresolved_net_wear
+p0-r,3920957,3936000,15041,281.044,206,468,156,164,10,10,32,46,2169,434,100
+p02,3920957,3936000,15041,286.57,207,468,156,162,13,13,32,46,2310,665,21

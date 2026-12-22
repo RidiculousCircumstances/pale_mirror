@@ -1,0 +1,18 @@
+case,slots,wear,trial,recipe,start,end,quantity,inputs,until_shift,left
+1,3,174,6,pale_mirror:make_wooden_hoe_oak,2196,2643,3,{minecraft:oak_planks=6; minecraft:stick=6},11962,9319
+1,4,232,6,pale_mirror:make_wooden_hoe_oak,2234,2830,4,{minecraft:oak_planks=8; minecraft:stick=8},11962,9132
+1,3,87,10,pale_mirror:repair_wooden_hoe,828,977,1,{minecraft:oak_planks=1},11962,10985
+1,3,87,10,pale_mirror:repair_wooden_hoe,1292,1441,1,{minecraft:oak_planks=1},11962,10521
+1,3,87,10,pale_mirror:repair_wooden_hoe,1441,1590,1,{minecraft:oak_planks=1},11962,10372
+1,4,116,12,pale_mirror:repair_wooden_hoe,828,977,1,{minecraft:oak_planks=1},11962,10985
+1,4,116,12,pale_mirror:repair_wooden_hoe,1292,1441,1,{minecraft:oak_planks=1},11962,10521
+1,4,116,12,pale_mirror:repair_wooden_hoe,1441,1590,1,{minecraft:oak_planks=1},11962,10372
+1,4,116,12,pale_mirror:repair_wooden_hoe,1590,1739,1,{minecraft:oak_planks=1},11962,10223
+11,3,174,5,pale_mirror:make_wooden_hoe_oak,1562,2009,3,{minecraft:oak_planks=6; minecraft:stick=6},3378,1369
+11,3,87,10,pale_mirror:repair_wooden_hoe,122,271,1,{minecraft:oak_planks=1},3378,3107
+11,3,87,10,pale_mirror:repair_wooden_hoe,762,911,1,{minecraft:oak_planks=1},3378,2467
+11,3,87,10,pale_mirror:repair_wooden_hoe,911,1060,1,{minecraft:oak_planks=1},3378,2318
+11,4,116,12,pale_mirror:repair_wooden_hoe,122,271,1,{minecraft:oak_planks=1},3378,3107
+11,4,116,12,pale_mirror:repair_wooden_hoe,762,911,1,{minecraft:oak_planks=1},3378,2467
+11,4,116,12,pale_mirror:repair_wooden_hoe,911,1060,1,{minecraft:oak_planks=1},3378,2318
+11,4,116,12,pale_mirror:repair_wooden_hoe,1060,1209,1,{minecraft:oak_planks=1},3378,2169
