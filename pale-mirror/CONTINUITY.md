@@ -1,5 +1,9 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
+## [Production and supply 1–4](docs/analysis/degradation-20261221/causes/implementation-1-4.md) · 22 Dec 09:52 Almaty
+
+User assigned implementation to one GPT-6.2 Sol high agent, economy_recovery_1_4. Base D2 86d9beb73. Target ≤90 hungry of 330. Preserve late paired input, reproduce sowing without a spare hoe, then deliver field admission, tool renewal, material supply and trade with measured results.
+
 ## [Harvest and hunger causes](docs/analysis/degradation-20261221/causes/README.md) · 22 Dec 09:43 Almaty
 
 D2 read-only. 26 days 24918 wheat vs 19520 new wear, 181 new hoes. Day 27 only 35 of 803 above reserve, 32 carried, three at №2. Planned empty wheat cells 499 → 4036. 206 staffing reviews, none below target. №9 later resumed harvest with quota. No historical matched full planner replay. Next isolate tool concurrency vs sowing. Traces closed.
