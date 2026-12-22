@@ -108,4 +108,43 @@ class FrontierV3OwnerObservatoryTest {
         assertEquals(1, rows.size()); assertEquals("EXTRACTION", rows.getFirst().get("category"));
         assertEquals(2, rows.getFirst().get("quantity"), "five carried wheat plus two harvested must report two new wheat");
     }
+    @Test void transferTitleAndRecipientReceiptAreDistinctDatedFlowRecords() {
+        var buyer = new SubjectId("settlement:buyer");
+        var destination = owner(CanonicalOwnerId.Kind.RESOURCE_CUSTODY, buyer);
+        var transport = owner(CanonicalOwnerId.Kind.TRANSPORT, buyer);
+        var mission = new SubjectId("transport:mission");
+        var request = new ResidentAuthorityChange.Acquire(owner(CanonicalOwnerId.Kind.ACTOR_EXECUTION, ACTOR),
+                new OwnerOperationId(transport, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
+                new ResidentAuthorityChange.Activity(ActorActivityKind.GROUP_MEMBER, mission, ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.GROUP_MEMBER).interruption()),
+                ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        var claim = new ClaimAllocation(new SubjectId("claim:cargo"), mission, HOME, FoodCatalog.BREAD, 2, Map.of(LOT, 2), ClaimPurpose.GOODS_TRADE);
+        var pickup = new ShipmentEndpoint.Storage(HOME, CONTAINER, SurfaceAnchor.at(0,64,0), Optional.empty(), SurfaceAnchor.at(0,64,0));
+        var receiving = new ShipmentEndpoint.Storage(buyer, new SubjectId("container:buyer"), SurfaceAnchor.at(8,64,0), Optional.empty(), SurfaceAnchor.at(8,64,0));
+        var split = new SubjectId("lot:exported-bread");
+        var permit = new ResourceCargoPermit(new SubjectId("delivery:bread"), STOCK, destination,
+                new ResidentAuthorityState.Grant(request, request.successor()), ContainerResourceAccounts.id(pickup.custody()), ACCOUNT, claim,
+                pickup, receiving, Map.of(LOT,split));
+        var export = new ResourceCargoChange.Export(STOCK, new OwnerOperationId(transport, OwnerOperationId.Kind.CARGO_EXPORT, 1), permit);
+        var account = new CustodyAccount(ACCOUNT, permit.carriedCustody(), Map.of(split,2), Map.of(), Optional.of(new ActorItemSlot.Pocket(0)));
+        var parcel = new FungibleCargoParcel(permit.delivery(), HOME, buyer, account,
+                Map.of(split,new ResourceLot(split,buyer,FoodCatalog.BREAD,2,"trade",List.of(LOT))), List.of());
+        var imported = new ResourceCargoChange.Import(destination, new OwnerOperationId(transport, OwnerOperationId.Kind.CARGO_IMPORT, 1), permit, parcel);
+        var receipt = new ResourceCargoChange.Complete(destination,new OwnerOperationId(transport,OwnerOperationId.Kind.CARGO_COMPLETE,1),permit);
+        var changes = List.of(export, imported, receipt);
+        var categories = List.of("CARGO_EXPORT","CARGO_IMPORT","CARGO_RECEIVED");
+        var identifiers = new HashSet<>();
+        for (int n=0;n<changes.size();n++) {
+            var change = changes.get(n);
+            assertTrue(FrontierV3ObservatoryEvents.relevant(change));
+            var event = new FrontierV3ObservatoryEvents.Stock(change, stock(), n+1, 100+n);
+            var row = FrontierV3ObservatoryEvents.stock(event).getFirst();
+            assertEquals(categories.get(n),row.get("category")); assertEquals(2,row.get("quantity"));
+            assertEquals(change.target().subject().value(),row.get("town"));
+            assertTrue(row.get("id").toString().contains(permit.delivery().value()));
+            assertTrue(identifiers.add(row.get("id")));
+        }
+        assertFalse(FrontierV3ObservatoryEvents.relevant(new ResourceCargoChange.Acknowledge(STOCK,
+                new OwnerOperationId(transport,OwnerOperationId.Kind.CARGO_ACKNOWLEDGE,1),permit)));
+    }
+
 }

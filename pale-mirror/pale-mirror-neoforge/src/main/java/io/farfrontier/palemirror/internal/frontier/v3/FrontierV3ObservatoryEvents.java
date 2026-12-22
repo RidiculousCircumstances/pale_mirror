@@ -14,6 +14,11 @@ final class FrontierV3ObservatoryEvents {
     // The applied observation debits the stock. By closure an exhausted lot has disappeared.
     static boolean relevant(ResourceStockChange change) {
         return change instanceof ResourceExtractionAccrued || change instanceof StationStockCold || change instanceof ResourceStockColdChange.Consume
+                || change instanceof ResourceCargoChange.Export || change instanceof ResourceCargoChange.Import
+                || change instanceof ResourceCargoChange.Complete || change instanceof ResourceCargoChange.ReceiveCarried
+                || change instanceof ResourceStockColdChange.Transfer transfer && supply(transfer.access(), transfer.order())
+                || change instanceof ResourceStockChange.Observed observation && observation.outcome() == ResourceStockChange.Outcome.APPLIED
+                    && observation.request() instanceof ResourceStockChange.Transfer transfer && supply(transfer.access(), transfer.order())
                 || change instanceof ResourceStockChange.Observed observed && observed.outcome() == ResourceStockChange.Outcome.APPLIED && observed.request() instanceof ResourceStockChange.Consume
                 || change instanceof ResourceStockNativeChange.Observed observed && observed.outcome() == ResourceStockChange.Outcome.APPLIED && observed.request().effect() instanceof StationStockNative;
     }
@@ -21,6 +26,19 @@ final class FrontierV3ObservatoryEvents {
         var change = event.change(); var rows = new ArrayList<Map<String, Object>>(); var town = change.target().subject();
         String id = change.target() + "/" + change.operation();
         if (change instanceof ResourceExtractionAccrued extraction) flow(rows, id, event, town, extraction.output().itemKind(), "EXTRACTION", extraction.output().quantity());
+        else if (change instanceof ResourceCargoChange.Export export)
+            cargo(rows, id, event, town, export.permit(), "CARGO_EXPORT");
+        else if (change instanceof ResourceCargoChange.Import imported)
+            cargo(rows, id, event, town, imported.permit(), "CARGO_IMPORT");
+        else if (change instanceof ResourceCargoChange.Complete receipt)
+            cargo(rows, id, event, town, receipt.permit(), "CARGO_RECEIVED");
+        else if (change instanceof ResourceCargoChange.ReceiveCarried receipt)
+            cargo(rows, id, event, town, receipt.permit(), "CARGO_RECEIVED_CARRIED");
+        else if (change instanceof ResourceStockColdChange.Transfer transfer && supply(transfer.access(), transfer.order()))
+            supply(rows, id, event, town, transfer.access(), transfer.order());
+        else if (change instanceof ResourceStockChange.Observed observed && observed.outcome() == ResourceStockChange.Outcome.APPLIED
+                && observed.request() instanceof ResourceStockChange.Transfer transfer && supply(transfer.access(), transfer.order()))
+            supply(rows, id, event, town, transfer.access(), transfer.order());
         else if (change instanceof ResourceStockColdChange.Consume consume) inputs(rows, id, event, town, consume.lots(), consumption(consume.access()));
         else if (change instanceof ResourceStockChange.Observed observed && observed.outcome() == ResourceStockChange.Outcome.APPLIED
                 && observed.request() instanceof ResourceStockChange.Consume consume) inputs(rows, id, event, town, consume.lots(), consumption(consume.access()));
@@ -36,6 +54,19 @@ final class FrontierV3ObservatoryEvents {
             }
         }
         return List.copyOf(rows);
+    }
+    private static boolean supply(ResourceStockChange.Borrow access, ActorResourceItemOrder order) {
+        return access.economicUse().isPresent() && order.direction() == ActorContainerItemOrder.Direction.PLACE;
+    }
+    private static void supply(List<Map<String, Object>> rows, String id, Stock event, SubjectId town,
+            ResourceStockChange.Borrow access, ActorResourceItemOrder order) {
+        var use = access.economicUse().orElseThrow();
+        var portion = (ActorContainerItemOrder.Portion.Fungible) order.portion();
+        flow(rows, id + "/use:" + use.step().value(), event, town, portion.itemKind(), "LOCAL_SUPPLY", portion.quantity());
+    }
+    private static void cargo(List<Map<String, Object>> rows, String id, Stock event, SubjectId town,
+            ResourceCargoPermit permit, String category) {
+        flow(rows, id + "/parcel:" + permit.delivery().value(), event, town, permit.claim().itemKind(), category, permit.claim().quantity());
     }
     private static void inputs(List<Map<String, Object>> rows, String id, Stock event, SubjectId town, Map<SubjectId, Integer> lots, String category) {
         var totals = new TreeMap<String, Integer>();
