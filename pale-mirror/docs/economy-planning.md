@@ -205,6 +205,17 @@ existing arrived-courier check. Future arrivals can justify staging
 ingredients but cannot grant fuel withdrawals. Any expired physical grant is
 reconciled through the normal owner protocol.
 
+A funded bakery may optionally stage a lead-time load of real fuel for its
+selected workplace programme before successor grain reaches the port. The
+ordinary grain-backed current batch remains mandatory. The additional heat
+is bounded by selected workplace fuel, remaining household food need and
+the commodity lead time. Exclude fuel kinds also needed as ingredients by
+the selected chain or an existing station preparation. Grant the optional
+load only from free actual stock after mandatory allocations and within
+physical port capacity. The fuel load neither authorizes a future grain
+withdrawal nor begins an unbacked batch; a changed programme reconciles it
+by the normal stock-owner rules.
+
 The timber executor narrows its tool and source search to the exact accepted
 timber witness before ranking physical approaches. A tool or tree outside
 the quoted identity and generation remains unavailable to this request.
