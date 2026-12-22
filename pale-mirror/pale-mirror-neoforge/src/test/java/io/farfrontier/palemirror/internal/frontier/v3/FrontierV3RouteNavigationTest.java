@@ -7,6 +7,10 @@ import io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationGeometryObserved;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationObservation;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell;
+import java.util.Map;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -124,6 +128,14 @@ class FrontierV3RouteNavigationTest {
                 List.of(target), TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION);
         var revised = new MovementOrder(order.ownerId(), order.actorId(), 0, 2, List.of(target),
                 order.capability(), order.arrivalPolicy());
+        var changedGeometry = new NavigationGeometryObserved(geometry.navigationGeometry().revision(),
+                Map.of(target.support().offset(0, 1, 0), NavigationObservation.known(NavigationCell.SOLID)))
+                .apply(geometry, NavigationGeometryObserved.OWNER);
+        assertFalse(KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, changedGeometry));
+        var replacement = new ResidentAuthorityChange.Acquire(authority,
+                new OwnerOperationId(controller, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 2), 1, Optional.of(grant.execution()),
+                request.activity(), ResidentAuthorityChange.Admission.REPLACE, Optional.empty());
+        var newGrant = new ResidentAuthorityState.Grant(replacement, replacement.successor());
         for (var failure : List.of(PedestrianRouteResult.Status.NO_PATH, PedestrianRouteResult.Status.FORECAST_EXHAUSTED)) {
             var refusal = new FrontierV3OwnedRouteRejection(grant, order, origin, UnitNavigationProfile.VILLAGER,
                     geometry, failure, Optional.empty());
@@ -132,6 +144,8 @@ class FrontierV3RouteNavigationTest {
             assertFalse(refusal.matches(grant, revised, origin, UnitNavigationProfile.VILLAGER, geometry, Optional.empty()));
             assertFalse(refusal.matches(grant, order, target, UnitNavigationProfile.VILLAGER, geometry, Optional.empty()));
             assertFalse(refusal.matches(grant, order, origin, UnitNavigationProfile.DONKEY, geometry, Optional.empty()));
+            assertFalse(refusal.matches(grant, order, origin, UnitNavigationProfile.VILLAGER, changedGeometry, Optional.empty()));
+            assertFalse(refusal.matches(newGrant, order, origin, UnitNavigationProfile.VILLAGER, geometry, Optional.empty()));
         }
     }
 
