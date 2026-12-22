@@ -315,7 +315,10 @@ final class BatchPortfolioPlanning
             // Keep a bounded prefix of distinct service options in each family.
             // One exact repair can restore only one target; two jointly feasible
             // repairs may open two concurrent positions for the same material.
-            alternatives.put(demand, families.values().stream().map(members -> members.stream().limit(2).toList()).toList());
+            alternatives.put(demand, families.entrySet().stream().map(entry -> {
+                int limit = entry.getKey().recipes().stream().allMatch(ServiceRecipe::repair) ? 2 : 1;
+                return entry.getValue().stream().limit(limit).toList();
+            }).toList());
         }
         // A narrowly provisionable service may still lose its trial to a
         // second large interchangeable group competing for the same station.
