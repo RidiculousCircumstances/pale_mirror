@@ -82,18 +82,36 @@ public record SourcingMarket(long availableMoney, int switchingSavingsPermille,
         result.replaceAll((item, arrivals) -> List.copyOf(arrivals));
         return Map.copyOf(result);
     }
-    public Allocation allocate() { return new Allocation(this, Optional.empty()); }
+    public Allocation allocate() { return new Allocation(this, Optional.empty(), Optional.empty()); }
     /** Reconsider quantities within an accepted portfolio without inventing
      * offers, arrival dates or another source-selection decision. */
     public static Allocation retained(SupplyPlanner.Plan selected, Map<String, Long> costs) {
+        return retained(selected, costs, Optional.empty());
+    }
+
+    private static Allocation retained(SupplyPlanner.Plan selected, Map<String, Long> costs,
+            Optional<Map<String, List<Selection>>> dates) {
         long budget = selected.preferredPurchaseSpending().values().stream().reduce(0L, Math::addExact);
-        return new Allocation(new SourcingMarket(budget, 0, costs, List.of()), Optional.of(selected));
+        return new Allocation(new SourcingMarket(budget, 0, costs, List.of()), Optional.of(selected), dates);
+    }
+
+    /** Keep the dates of the selected lines when a physical programme is
+     * re-netted. A distant shipment can fund replenishment after its arrival,
+     * but cannot replace a locally executable batch at an earlier deadline. */
+    public static Allocation retained(SupplyPlanner.Plan selected, Map<String, Long> costs, List<Selection> lines) {
+        var byItem = new TreeMap<String, List<Selection>>();
+        lines.stream().filter(line -> line.departure() == Departure.READY)
+                .sorted(Comparator.comparingLong(Selection::deliveryTicks).thenComparing(Selection::offer))
+                .forEach(line -> byItem.computeIfAbsent(line.item(), ignored -> new ArrayList<>()).add(line));
+        byItem.replaceAll((item, purchases) -> List.copyOf(purchases));
+        return retained(selected, costs, Optional.of(Map.copyOf(byItem)));
     }
 
     /** One planning invocation shares the budget and offer capacity across every dependency. */
     public static final class Allocation {
         private final SourcingMarket market;
         private final Optional<SupplyPlanner.Plan> retained;
+        private final Optional<Map<String, List<Selection>>> datedRetained;
         private final Map<String, Long> used = new HashMap<>();
         private final Map<SubjectId, String> preparationGroups = new HashMap<>();
         private final Map<String, LotTransportCost.Cost> transport = new HashMap<>();
@@ -101,11 +119,19 @@ public record SourcingMarket(long availableMoney, int switchingSavingsPermille,
         private final Map<String, Long> purchased = new TreeMap<>();
         private final Map<String, Long> retainedLimits = new HashMap<>();
         private long remaining;
-        private Allocation(SourcingMarket market, Optional<SupplyPlanner.Plan> retained) { this.market = market; this.retained = retained; remaining = market.availableMoney(); }
+        private Allocation(SourcingMarket market, Optional<SupplyPlanner.Plan> retained,
+                Optional<Map<String, List<Selection>>> datedRetained) {
+            this.market = market;
+            this.retained = retained;
+            this.datedRetained = datedRetained;
+            remaining = market.availableMoney();
+        }
         /** Cheap negative before pricing another local recovery alternative.
          * This is quote capacity, not reserved cash or incoming goods. */
         boolean hasAvailableOffer(String item) {
-            if (retained.isPresent()) return purchased.getOrDefault(item, 0L) < retained.orElseThrow().preferredPurchaseQuantities().getOrDefault(item, 0L);
+            if (retained.isPresent()) return purchased.getOrDefault(item, 0L) < retained.orElseThrow().preferredPurchaseQuantities().getOrDefault(item, 0L)
+                    && datedRetained.map(lines -> lines.getOrDefault(item, List.of()).stream()
+                            .anyMatch(line -> used.getOrDefault(line.offer(), 0L) < line.quantity())).orElse(true);
             return market.offers().stream().anyMatch(offer -> offer.item().equals(item)
                     && capacityAvailable(offer) && funded(offer, offer.quantity() - used.getOrDefault(offer.id(), 0L)).isPresent());
         }
@@ -161,6 +187,7 @@ public record SourcingMarket(long availableMoney, int switchingSavingsPermille,
             return market.processUnitCosts().getOrDefault(process.id(), Long.MAX_VALUE);
         }
         public long preferPurchase(String item, long quantity, long deadline, Optional<SupplyPlanner.Process> process) {
+            if (datedRetained.isPresent()) return retainDated(item, quantity, deadline);
             if (retained.isPresent()) {
                 var selected = retained.orElseThrow(); long limit = selected.preferredPurchaseQuantities().getOrDefault(item, 0L);
                 long previous = purchased.getOrDefault(item, 0L); long take = Math.min(quantity, Math.max(0, Math.min(limit, retainedLimits.getOrDefault(item, limit)) - previous));
@@ -209,6 +236,30 @@ public record SourcingMarket(long availableMoney, int switchingSavingsPermille,
             return Math.addExact(offer.deliveredCostPerItem(), Math.ceilDiv(
                     purchase.orElseThrow().totalTransport().economic() - prior.economic(), purchase.orElseThrow().added()));
         }
+        private long retainDated(String item, long quantity, long deadline) {
+            var plan = retained.orElseThrow();
+            long ceiling = plan.preferredPurchaseQuantities().getOrDefault(item, 0L);
+            long requested = Math.min(quantity, Math.max(0, Math.min(ceiling, retainedLimits.getOrDefault(item, ceiling))
+                    - purchased.getOrDefault(item, 0L)));
+            long bought = 0;
+            for (var line : datedRetained.orElseThrow().getOrDefault(item, List.of())) {
+                if (line.deliveryTicks() > deadline || bought == requested) break;
+                long previous = used.getOrDefault(line.offer(), 0L);
+                long cash = Math.min(remaining, plan.preferredPurchaseSpending().getOrDefault(item, 0L) - spending.getOrDefault(item, 0L));
+                // A smaller retained lot still needs its entire agreed invoice
+                // ceiling until a fresh quote prices the actual partial cargo.
+                // Proportional allocation could lose the fixed freight.
+                long cost = previous == 0 ? line.cash() : 0;
+                long take = Math.min(requested - bought, line.quantity() - previous);
+                if (take == 0 || cost > cash) continue;
+                used.put(line.offer(), previous + take);
+                spending.merge(item, cost, Math::addExact);
+                purchased.merge(item, take, Math::addExact);
+                remaining -= cost;
+                bought += take;
+            }
+            return bought;
+        }
         private boolean capacityAvailable(Offer offer) {
             return offer.preparationGroup().isEmpty() || preparationGroups.getOrDefault(offer.preparationGroup().orElseThrow(), offer.id()).equals(offer.id());
         }
@@ -240,7 +291,7 @@ public record SourcingMarket(long availableMoney, int switchingSavingsPermille,
             return this;
         }
         public Allocation fork() {
-            var copy = new Allocation(market, retained);
+            var copy = new Allocation(market, retained, datedRetained);
             copy.used.putAll(used); copy.transport.putAll(transport); copy.spending.putAll(spending);
             copy.purchased.putAll(purchased); copy.retainedLimits.putAll(retainedLimits); copy.preparationGroups.putAll(preparationGroups);
             copy.remaining = remaining;

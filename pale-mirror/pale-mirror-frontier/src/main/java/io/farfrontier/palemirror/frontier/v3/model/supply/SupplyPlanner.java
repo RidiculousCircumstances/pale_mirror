@@ -337,6 +337,12 @@ public final class SupplyPlanner {
             Map<String, Long> unsecuredOutput, Map<String, ProcessLimit> limits) {
         return assess(facts, capacities, commitments, directUses, SourcingMarket.retained(selected, costs), local, unsecuredOutput, limits);
     }
+    public Assessment reconcileScoped(Map<String, Stock> facts, List<Process> capacities, List<Dependency> commitments,
+            Plan selected, Map<String, Long> costs, Map<String, ProductionChainAllocation.ProcessStock> local,
+            Map<String, Long> directUses, Map<String, Long> unsecuredOutput, Map<String, ProcessLimit> limits,
+            List<SourcingMarket.Selection> selectedSources) {
+        return assess(facts, capacities, commitments, directUses, SourcingMarket.retained(selected, costs, selectedSources), local, unsecuredOutput, limits);
+    }
     /** Describe one captured material witness without choosing another recipe,
      * source, fuel or invoice. Uncovered consumer demand remains a purchase need;
      * it is not an unfunded manufacturing job. Native reconciliation separately

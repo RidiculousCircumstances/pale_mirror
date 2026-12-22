@@ -44,6 +44,60 @@ class EconomicSourcingTest {
         assertEquals(2, plan.require("input").protectedInput());
         assertEquals(0, facts.get("food").incoming());
     }
+    @Test void aRetainedLatePurchaseCannotDisplaceNewlyBackedLocalProduction() {
+        var essential = new SupplyPolicy(1000, 1, 64, 100, 500, true);
+        var facts = Map.of("food", new SupplyPlanner.Stock(1, 0, 0, 5, 0, 1, 100, essential),
+                "input", stock(2, 0));
+        var own = process("own", "food", Map.of("input", 1));
+        var late = new SourcingMarket.Offer("late", "food", 4, 2, 2, 200, 0);
+        var planner = new SupplyPlanner();
+        var assessment = planner.assessScoped(facts, List.of(own), List.of(),
+                new SourcingMarket(20, 100, Map.of("own", 10L), List.of(late)), Map.of(), Map.of());
+        var line = new SourcingMarket.Selection("late", "food", 2, 4, 200,
+                io.farfrontier.palemirror.frontier.v3.model.market.ProcurementSelection.Departure.READY, Optional.empty());
+        assertEquals(2L, assessment.plan().preferredPurchaseQuantities().get("food"));
+        assertEquals(2, assessment.plan().require("food").production());
+        var changed = Map.of("food", new SupplyPlanner.Stock(3, 0, 0, 5, 0, 4, 100, essential),
+                "input", stock(2, 0));
+        assertTrue(changed.get("food").deadline() < line.deliveryTicks());
+        var undated = planner.reconcileScoped(changed, List.of(own), List.of(), assessment.plan(),
+                Map.of("own", 10L), Map.of(), Map.of(), Map.of(), Map.of()).plan();
+        assertEquals(0, undated.require("food").production());
+        assertEquals(2L, undated.preferredPurchaseQuantities().get("food"));
+        var current = planner.reconcileScoped(changed, List.of(own), List.of(), assessment.plan(),
+                Map.of("own", 10L), Map.of(), Map.of(), Map.of(), Map.of(), List.of(line)).plan();
+        assertEquals(2, current.require("food").production());
+        assertEquals(0, current.preferredPurchaseQuantities().getOrDefault("food", 0L));
+        var uncovered = planner.reconcileScoped(facts, List.of(own), List.of(), assessment.plan(),
+                Map.of("own", 10L), Map.of(), Map.of(), Map.of(), Map.of(), List.of(line)).plan();
+        assertEquals(2L, uncovered.preferredPurchaseQuantities().get("food"));
+        assertEquals(2, uncovered.require("food").production());
+        assertEquals(0, facts.get("food").incoming());
+    }
+
+    @Test void retainedDatesAndInvoicesShareOneBudgetAcrossPartialLotsAndRepeatedReviews() {
+        var market = new SourcingMarket(20, 0, Map.of(), List.of(
+                new SourcingMarket.Offer("near", "grain", 2, 2, 2, 10, 1, 1),
+                new SourcingMarket.Offer("far", "grain", 3, 3, 3, 200, 2, 2)));
+        var selected = market.allocate();
+        assertEquals(2, selected.purchase("grain", 5, 100));
+        assertEquals(3, selected.purchase("grain", 5, Long.MAX_VALUE));
+        var demand = new SupplyPlanner.Plan(Map.of("grain", new SupplyPlanner.Demand(5, 0, 0, 100,
+                Set.of(SupplyPlanner.Reason.STOCK_REPLENISHMENT), Optional.empty())), Map.of(),
+                selected.spending(), selected.purchased(), Map.of(), Optional.empty());
+        var retained = SourcingMarket.retained(demand, Map.of(), selected.selections());
+        assertEquals(2, retained.purchase("grain", 5, 100));
+        assertEquals(5L, retained.spending().get("grain"));
+        assertEquals(0, retained.purchase("grain", 5, 100));
+        assertEquals(1, retained.purchase("grain", 1, 200));
+        assertEquals(16L, retained.spending().get("grain"));
+        var fork = retained.fork();
+        assertEquals(2, fork.purchase("grain", 5, 200));
+        assertEquals(16L, fork.spending().get("grain"));
+        assertEquals(0, fork.purchase("grain", 5, Long.MAX_VALUE));
+        assertEquals(16L, retained.spending().get("grain"));
+    }
+
     @Test void timelyDeliveryCoversThePartThatCheapLocalWorkCannotDeliverByTheDeadline() {
         var essential = new SupplyPolicy(1000, 1, 64, 100, 500, true);
         var facts = Map.of("food", new SupplyPlanner.Stock(1, 0, 0, 5, 0, 1, 100, essential));

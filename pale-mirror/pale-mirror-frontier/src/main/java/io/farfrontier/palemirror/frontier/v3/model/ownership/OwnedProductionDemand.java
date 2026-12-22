@@ -1328,7 +1328,7 @@ public final class OwnedProductionDemand {
         scoped.recipes().forEach((alias, original) -> limits.put(alias, new SupplyPlanner.ProcessLimit(original,
                 Math.min(selected.get(original).batches(), remainingBatches.getOrDefault(original, 0L)), selected.get(original).fuels().keySet())));
         var assessment = new SupplyPlanner(scoped.local()).reconcileScoped(facts, scoped.processes(), obligations,
-                proposal.supply(), scoped.market(SourcingMarket.none()).processUnitCosts(), scoped.local(), targets, unsecured, limits);
+                proposal.supply(), scoped.market(SourcingMarket.none()).processUnitCosts(), scoped.local(), targets, unsecured, limits, proposal.sourcingSelections());
         var plan = scoped.publicPlan(assessment.plan());
         // The current pass owns both quantities and resource choices. Scaling
         // the old mix could publish planks after reconciliation selected coal

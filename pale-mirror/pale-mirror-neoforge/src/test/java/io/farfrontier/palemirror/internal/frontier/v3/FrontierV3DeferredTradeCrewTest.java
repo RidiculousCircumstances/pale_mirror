@@ -13,6 +13,31 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3DeferredTradeCrewTest {
+    @Test void wholeRoundTripSelectsAnAffordableCrewWhenDepartureMinimumWouldChooseTheOther() {
+        var f = new Fixture();
+        var life = f.boot.ruleset().residentLife();
+        var high = withMetabolism(f, f.original, 1250,
+                ResidentNutrition.nourishedAtTick(0, life));
+        var low = withMetabolism(f, f.replacement, 750,
+                new ResidentNutrition(ResidentNutritionStatus.STARVING, 0, 0, 0));
+        var input = f.input(List.of(high, low), f.homeStock);
+        var home = input.homes().getFirst();
+        long duration = 240000;
+        assertEquals(high, FrontierV3OwnedGroupTradePlanning.rankedCrew(input, home, 500).getFirst());
+        assertEquals(low, FrontierV3OwnedGroupTradePlanning.rankedCrew(input, home, duration).getFirst());
+        var food = life.foods().foods().values().stream().min(Comparator.comparing(FoodCatalog.Food::itemKind)).orElseThrow();
+        int highFood = ExpeditionProvisioning.foodToCollect(duration, high.nutrition().orElseThrow().satietyUnits(), 1250, food, life, 0);
+        int lowFood = ExpeditionProvisioning.foodToCollect(duration, 0, 750, food, life, 0);
+        assertTrue(lowFood < highFood, "a stock of the lower quantity can provision the selected crew only");
+    }
+
+    private static FrontierV3OwnedGroupTradePlanning.Participant withMetabolism(Fixture fixture,
+            FrontierV3OwnedGroupTradePlanning.Participant person, int metabolism, ResidentNutrition nutrition) {
+        var profile = person.authority().profile().orElseThrow();
+        var authority = ResidentAuthorityState.vacant(person.authority().owner(), Map.of(fixture.transport, Set.of(ActorActivityKind.TRADE_TRANSPORT)))
+                .withInitialProfile(profile.withCharacteristics(profile.characteristics().withBaseMetabolism(metabolism)));
+        return new FrontierV3OwnedGroupTradePlanning.Participant(authority, person.body(), Optional.of(nutrition));
+    }
     @Test void provisionedSupplierDeliveryGetsPreparationBeforeTheStarvingBuyersPickupWithoutDiscardingEither() throws Exception {
         var f = new Fixture(); var base = f.priceInput(100, 0);
         var controller = new CanonicalOwnerId(f.boot.worldId(), CanonicalOwnerId.Kind.TRANSPORT, f.neighbour.id());
