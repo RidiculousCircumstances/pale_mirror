@@ -9,7 +9,8 @@ import io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProf
 import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
 import io.farfrontier.palemirror.frontier.v3.persistence.*;
 import java.util.*;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Connected stock/authority/commerce protocol with positive COLD arrival inputs.
@@ -23,7 +24,9 @@ class GroupTradeJourneyTest {
         return new SettlementEconomyState(economy.owner(), 1, economy.permissions(), 0, 0, Optional.empty(), Optional.empty(), Optional.of(plan), 1);
     }
 
-    @Test void consentedTwoParcelMissionRestoresBetweenOwnersAndClosesGoodsMoneyAndParticipants() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void consentedTwoParcelMissionRestoresBetweenOwnersAndClosesGoodsMoneyAndParticipants(boolean blockSecondReceipt) {
         var basis = new TradeJourneyTest.Journey(); var original = basis.offer; var actor = original.actor();
         // A previous paid transport expense exhausted this supplier's treasury.
         // The present buyer's funded sale must not require cash from its payee.
@@ -99,6 +102,7 @@ class GroupTradeJourneyTest {
                 basis.destination, economy, buyingEconomy, Optional.of(offer), Optional.empty(), Optional.empty(), false, tick, consent)).isEmpty(),
                 "exact portfolio consent cannot revive withdrawn buyer interest");
         boolean requoted = false;
+        int blockedReceipts = 0;
         for (; tick < 240 && (basis.buyer.group().isPresent() || basis.buyer.sequence() == 0); tick++) {
             boolean openingPurchase = basis.buyer.sequence() == 0;
             var input = new GroupTradeReview.Input(transport, basis.finance, basis.seller, basis.destination, economy,
@@ -157,7 +161,22 @@ class GroupTradeJourneyTest {
                         : Optional.<ColdContainerCapacity>empty();
                 var transfer = new ResourceStockColdChange.Transfer(stock.owner(), new OwnerOperationId(owner, OwnerOperationId.Kind.RESOURCE_TRANSFER,
                         stock.operationSequences().getOrDefault(new ResourceStockState.Requester(owner, OwnerOperationId.Kind.RESOURCE_TRANSFER), 0L) + 1), borrow, coldActor, order, source, capacity);
-                inventory = new TransportReview.Inventory(Optional.empty(), Optional.empty(), Optional.of(transfer), false);
+                if (blockSecondReceipt && mission.phase() == TransportJob.Phase.PLACE && mission.item() == 1 && blockedReceipts < 2) {
+                    var completed = stock.cargo().entry(owner, mission.cargo().getFirst().delivery());
+                    var remainder = stock.cargo().entry(owner, mission.cargo().get(1).delivery());
+                    assertEquals(ResourceCargoState.Phase.FINISHED, completed.phase());
+                    assertEquals(ResourceCargoState.Phase.IMPORTED, remainder.phase());
+                    assertEquals(remainder.parcel().orElseThrow().account().lotQuantities(),
+                            stock.resources().accounts().get(remainder.permit().cargoAccount()).lotQuantities(),
+                            "the first receipt cannot take custody of the second parcel");
+                    assertEquals(FixedScalar.ZERO, basis.finance.ledger().require(deal.seller().subject()).balance(),
+                            "a blocked partial shipment cannot be settled as the full sale");
+                    assertTrue(basis.finance.ledger().reservations().containsKey(deal.funds().id()));
+                    inventory = new TransportReview.Inventory(Optional.empty(), Optional.empty(), Optional.empty(), true);
+                    blockedReceipts++;
+                } else {
+                    inventory = new TransportReview.Inventory(Optional.empty(), Optional.empty(), Optional.of(transfer), false);
+                }
             }
             var next = TransportReview.review(transport, new TransportReview.Input(members, stocks, journey, inventory, Optional.empty(), tick));
             if (next.isPresent()) transport = TransportOwnerCodec.event(TransportOwnerCodec.event(next.orElseThrow())).apply(transport);
@@ -183,6 +202,7 @@ class GroupTradeJourneyTest {
                     .checkpointed(new ResidentAuthorityChange.Checkpoint(release, ResidentAuthorityChange.Party.PHYSICAL, physical)).completed();
         }
         assertTrue(requoted, "requote must happen after real finance, seller and resource commitments");
+        assertEquals(blockSecondReceipt ? 2 : 0, blockedReceipts, "exercise the unavailable receiving continuation after the first receipt");
         assertTrue(tick < 240, () -> basis.buyer.toString()); assertTrue(basis.buyer.group().isEmpty()); assertTrue(transport.job().isEmpty());
         assertEquals(opening.minus(deal.price()), basis.finance.ledger().require(deal.buyer().subject()).balance()); assertTrue(basis.finance.ledger().reservations().isEmpty());
         assertEquals(deal.price(), basis.finance.ledger().require(deal.seller().subject()).balance(), "a cashless supplier receives only the actual accepted sale");
