@@ -481,6 +481,30 @@ class CultivationOwnerContinuationTest {
                 Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
                 false, false, false, 64, tick, Optional.empty(), Optional.empty());
     }
+    @Test void aRefusedToolApproachClosesTheExactUnissuedHoeClaim() {
+        var f = fixture(); var supply = cropSupply(f, 3);
+        var job = f.job().transition(CultivationJob.Phase.TO_TOOL, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), 2);
+        var state = new CultivationOwnerState.JobChanged(job.actor(), Optional.of(f.job()), Optional.of(job)).apply(f.fields());
+        var authority = ResidentAuthorityState.vacant(job.admission().target(), Map.of(state.owner(), Set.of(ActorActivityKind.FIELD_HARVEST)))
+                .withInitialProfile(supply.person()).opened(job.admission()).completed();
+        var claim = job.toolClaim(); var stored = ExactEquipmentState.fresh(claim.target(), claim.expectedItem(), f.resources().tool().permittedUses()).apply(claim);
+        var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(state.owner().world(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, state.owner().subject()),
+                new ResidentWorkPermissions(Map.of(ResidentWorkKind.AGRICULTURE, Set.of(job.actor()))));
+        var target = job.goal().orElseThrow(); var origin = SurfaceAnchor.at(target.x() + 1, target.y(), target.z());
+        var body = new ActorBodyOwnerState(new ActorBodyState(f.resources().body().body().owner(),
+                ActorLocation.standingOn(origin, ActorKind.RESIDENT, io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.VILLAGER),
+                FencedRecoveryState.empty()), Optional.empty());
+        var refusal = new ActivityRouteRefusal(authority.current().orElseThrow(), job.movementOrder().orElseThrow(), origin,
+                io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.NO_PATH);
+        var input = new CultivationWorkReview.Input(job.actor(), Optional.of(job), authority, body, economy, Optional.of(stored), supply.stock(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                false, true, true, 64, 3, Optional.empty(), Optional.empty(), 0, List.of(stored), Optional.of(refusal));
+        var cancelled = CultivationWorkReview.review(state, FrontierRulesets.installed("frontier-v3-clinical-care-r35"), input).orElseThrow().apply(state).jobs().get(job.actor());
+        assertEquals(CultivationJob.Phase.RELEASE_TOOL, cancelled.phase());
+        var release = assertInstanceOf(ExactEquipmentChange.Release.class, cancelled.toolRequest().orElseThrow());
+        assertEquals(claim.operation(), release.reservation());
+        assertEquals(claim.expectedItem(), stored.apply(release).item());
+    }
     @Test void aWithdrawnFieldAssignmentReleasesAnUncollectedHoeWithoutWalkingToIt() {
         cancelledBeforePickup(false, CultivationJob.Phase.TO_TOOL);
     }

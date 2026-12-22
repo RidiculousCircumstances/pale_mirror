@@ -56,6 +56,125 @@ class SettlementMealConsequenceTest {
         assertTrue(released.current().isEmpty());
     }
 
+    @Test void nineRejectedTwoPortionPromisesReleaseIndependentlyAndAllowACompetingDiner() {
+        var lot = new SubjectId("lot:nine-diners");
+        var f = fixture(ResidentMeal.Phase.TAKE, FoodCatalog.BREAD, Map.of(lot, 18), Map.of(lot, 2), LIFE.foods().require(FoodCatalog.BREAD).nutritionPerItem());
+        var original = f.home().people().values().iterator().next(); var previous = original.meal().orElseThrow();
+        var source = (ActorContainerItemOrder.Portion.Fungible) previous.supply().portion();
+        var stock = ResourceStockState.fresh(STOCK, f.stock().resources(), f.stock().controllers(), f.stock().sources());
+        var people = new LinkedHashMap<SubjectId, SettlementActivityState.Person>();
+        var authorities = new LinkedHashMap<SubjectId, ResidentAuthorityState>(); var bodies = new HashMap<SubjectId, ActorBodyOwnerState>();
+        var origin = previous.supply().station(); var blocked = SurfaceAnchor.at(origin.x() + 2, origin.y(), origin.z());
+        for (var resident : HOME.residents().subList(0, 9)) {
+            var actor = resident.id(); var authorityId = new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, actor);
+            var claim = new SubjectId("claim:stalled-" + actor.value().replace(':','-'));
+            var acquire = new ResidentAuthorityChange.Acquire(authorityId, new OwnerOperationId(HOUSEHOLD, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1),
+                    0, Optional.empty(), new ResidentAuthorityChange.Activity(ActorActivityKind.MEAL, claim,
+                    ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.MEAL).interruption()), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+            var authority = ResidentAuthorityState.vacant(authorityId, Map.of(HOUSEHOLD, Set.of(ActorActivityKind.MEAL)))
+                    .withInitialProfile(HumanPopulation.initialProfile(BOOTSTRAP, resident, 0)).opened(acquire).completed();
+            authorities.put(actor, authority);
+            var body = new ActorBodyState(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, actor),
+                    ActorLocation.standingOn(origin, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty());
+            bodies.put(actor, new ActorBodyOwnerState(body, Optional.empty()));
+            var account = new SubjectId("custody:food-" + actor.value().replace(':','-')); var slot = new ActorItemSlot.Pocket(0);
+            var supply = new ActorContainerItemOrder(claim, actor, ActorContainerItemOrder.Direction.TAKE,
+                    new ActorContainerItemOrder.Portion.Fungible(source.sourceAccountId(), source.sourceCustody(), account, new ResourceCustody.Actor(actor),
+                            Optional.empty(), FoodCatalog.BREAD, Map.of(lot, 2)), previous.supply().containerEndpoint(), blocked, slot, 1, 1);
+            var meal = new ResidentMeal(actor, HOME.id(), new ResidentFoodSource.Storage(HOME.id(), supply.containerEndpoint().containerId(), source.sourceAccountId(), slot),
+                    origin, new MealDestination.Pending(), account, new FoodPortion(FoodCatalog.BREAD, LIFE.foods().require(FoodCatalog.BREAD).nutritionPerItem(), Map.of(lot, 2)),
+                    claim, Optional.empty(), ResidentMeal.Phase.MOVE, 0, Optional.empty(), Optional.empty(), Optional.empty(), acquire.successor());
+            people.put(actor, new SettlementActivityState.Person(original.nutrition(), ResidentStarvation.NONE,
+                    Optional.of(new SettlementActivityState.Meal(acquire, meal, supply, SettlementActivityState.Stage.ACTIVE, 0, origin, origin, Optional.empty())), 0, Optional.empty()));
+        }
+        var home = new SettlementActivityState(HOUSEHOLD, 0, people, Optional.empty());
+        var proposed = people.values().iterator().next().meal().orElseThrow().supply();
+        assertFalse(SettlementMealReview.portionUnpromised(stock.resources(), proposed, SettlementMealReview.pendingStoragePortions(home, stock.resources())));
+        int remaining = 18;
+        for (var actor : people.keySet()) {
+            var person = home.people().get(actor); var meal = person.meal().orElseThrow(); var authority = authorities.get(actor); var body = bodies.get(actor);
+            var recovery = new SettlementMealReview.PickupRecovery(authority.current().orElseThrow(), meal.pickupMovement(), origin,
+                    io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.NO_PATH, Optional.empty());
+            var input = new SettlementMealReview.Input(home.revision(), person, authority, body, stock, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                    Optional.empty(), Optional.empty(), Optional.empty(), false, NOW, Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(recovery));
+            home = SettlementMealReview.review(home, input, LIFE, Set.of()).orElseThrow().apply(home);
+            home = SettlementActivityCodec.snapshot(SettlementActivityCodec.snapshot(home)); remaining -= 2;
+            var pending = SettlementMealReview.pendingStoragePortions(home, stock.resources());
+            assertEquals(remaining, pending.getOrDefault(source.sourceAccountId(), Map.of()).getOrDefault(lot, 0));
+            assertTrue(SettlementMealReview.portionUnpromised(stock.resources(), proposed, pending));
+            assertTrue(SettlementMealReview.review(home, input, LIFE, Set.of()).isEmpty());
+            assertEquals(SettlementActivityState.Stage.RELEASING, home.people().get(actor).meal().orElseThrow().stage());
+            assertEquals(0, home.people().get(actor).mealsConsumed());
+        }
+        assertEquals(18, stock.resources().totalQuantity(HOME.id(), FoodCatalog.BREAD));
+        assertTrue(SettlementMealReview.pendingStoragePortions(home, stock.resources()).isEmpty());
+    }
+
+    @Test void exhaustedPickupResumesTheExactSuspendedToolBorrowerAfterRestart() {
+        for (var kind : List.of(ActorActivityKind.FIELD_HARVEST, ActorActivityKind.FORESTRY, ActorActivityKind.EXTRACTION)) {
+            var f = fixture(ResidentMeal.Phase.TAKE); var actor = f.authority().owner().subject(); var original = f.home().people().get(actor);
+            var previous = original.meal().orElseThrow(); var at = f.body().body().location().supportingSurface();
+            var controller = new CanonicalOwnerId(BOOTSTRAP.worldId(), switch (kind) {
+                case FIELD_HARVEST -> CanonicalOwnerId.Kind.CULTIVATION;
+                case FORESTRY -> CanonicalOwnerId.Kind.FORESTRY;
+                case EXTRACTION -> CanonicalOwnerId.Kind.EXTRACTION;
+                default -> throw new AssertionError(kind);
+            }, HOME.id());
+            var work = new ResidentAuthorityChange.Acquire(f.authority().owner(), new OwnerOperationId(controller, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1),
+                    0, Optional.empty(), new ResidentAuthorityChange.Activity(kind, new SubjectId("work:retained-tool"), ActorActivityCapability.Interruption.RETAIN_CONTINUATION),
+                    ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+            var authority = ResidentAuthorityState.vacant(work.target(), Map.of(controller, Set.of(kind), HOUSEHOLD, Set.of(ActorActivityKind.MEAL)))
+                    .withInitialProfile(f.authority().profile().orElseThrow()).opened(work).completed();
+            var toolSource = new ShipmentEndpoint.Storage(HOME.id(), new SubjectId("container:tools"), at, Optional.empty(), at);
+            var item = new ExactItemStack(new SubjectId("item:retained-tool"), HOME.id(), kind == ActorActivityKind.EXTRACTION ? "minecraft:stone_pickaxe"
+                    : kind == ActorActivityKind.FORESTRY ? "minecraft:iron_axe" : "minecraft:stone_hoe", 1,
+                    new InventoryCustody.ContainerSlot(toolSource.containerId(), 0), new ItemCondition(131, 1));
+            var unissued = ExactEquipmentState.fresh(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.EXACT_CUSTODY, item.id()), item, Map.of(controller, Set.of(kind)));
+            var claim = new ExactEquipmentChange.Reserve(unissued.owner(), new OwnerOperationId(controller, OwnerOperationId.Kind.EQUIPMENT_RESERVE, 1), 0, item, work, toolSource);
+            var reserved = unissued.apply(claim);
+            // Fixture already holds the exact item under its original reservation.
+            var held = new ExactEquipmentState(reserved.owner(), item.withCustody(new InventoryCustody.Actor(actor)), 2, reserved.permittedUses(),
+                    reserved.acceptedSequences(), reserved.reservation(), reserved.lastAccepted(), reserved.transfer(), reserved.lastSettled(), reserved.meleeUse(), reserved.death(),
+                    reserved.rangedUse(), reserved.groundPickup(), reserved.playerToss(), reserved.groundLoss(), reserved.containerMove(), reserved.actorDrop(), reserved.coldUse(), reserved.lastWork());
+            var mealAcquire = new ResidentAuthorityChange.Acquire(authority.owner(), new OwnerOperationId(HOUSEHOLD, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1),
+                    authority.generation(), Optional.of(work.successor()), previous.admission().activity(), ResidentAuthorityChange.Admission.SUSPEND, Optional.empty());
+            authority = authority.opened(mealAcquire).checkpointed(new ResidentAuthorityChange.Checkpoint(mealAcquire, ResidentAuthorityChange.Party.ACTIVITY, controller))
+                    .checkpointed(new ResidentAuthorityChange.Checkpoint(mealAcquire, ResidentAuthorityChange.Party.PHYSICAL, f.body().body().owner())).completed();
+            var prior = previous.activity(); var meal = new ResidentMeal(actor, HOME.id(), prior.source(), at, new MealDestination.Pending(), prior.actorAccountId(),
+                    prior.portion(), prior.claimId(), Optional.of(work.successor().activityOwnerId()), ResidentMeal.Phase.MOVE, NOW,
+                    Optional.empty(), Optional.empty(), Optional.empty(), mealAcquire.successor());
+            var blocked = SurfaceAnchor.at(at.x() + 2, at.y(), at.z());
+            var job = new SettlementActivityState.Meal(mealAcquire, meal, previous.supply().withStation(blocked), SettlementActivityState.Stage.ACTIVE, NOW, at, at, Optional.empty());
+            var person = original.withMeal(Optional.of(job)); var state = new SettlementActivityState(HOUSEHOLD, 0, Map.of(actor, person), Optional.empty());
+            var stock = ResourceStockState.fresh(STOCK, f.stock().resources(), f.stock().controllers(), f.stock().sources());
+            authority = ResidentAuthorityCodec.snapshot(ResidentAuthorityCodec.snapshot(authority));
+            held = ExactEquipmentCodec.snapshot(ExactEquipmentCodec.snapshot(held));
+            assertFalse(authority.permitsActuation(work.successor()));
+            assertTrue(authority.permitsActuation(mealAcquire.successor()));
+            assertTrue(held.reservation().isPresent());
+            var recovery = new SettlementMealReview.PickupRecovery(authority.current().orElseThrow(), job.pickupMovement(), at,
+                    io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.NO_PATH, Optional.empty());
+            var input = new SettlementMealReview.Input(state.revision(), person, authority, f.body(), stock, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                    Optional.empty(), Optional.empty(), Optional.empty(), false, NOW, Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(recovery));
+            var releasing = SettlementMealReview.review(state, input, LIFE, Set.of()).orElseThrow().apply(state);
+            releasing = SettlementActivityCodec.snapshot(SettlementActivityCodec.snapshot(releasing));
+            var release = releasing.people().get(actor).meal().orElseThrow().release().orElseThrow();
+            authority = authority.opened(release).checkpointed(new ResidentAuthorityChange.Checkpoint(release, ResidentAuthorityChange.Party.ACTIVITY, HOUSEHOLD))
+                    .checkpointed(new ResidentAuthorityChange.Checkpoint(release, ResidentAuthorityChange.Party.PHYSICAL, f.body().body().owner())).completed();
+            assertFalse(authority.permitsActuation(mealAcquire.successor()));
+            assertTrue(authority.current().isEmpty());
+            var resume = authority.resumption(controller, work.successor()).orElseThrow();
+            var resumed = authority.opened(resume).checkpointed(new ResidentAuthorityChange.Checkpoint(resume, ResidentAuthorityChange.Party.RESUMING_ACTIVITY, controller)).completed();
+            resumed = ResidentAuthorityCodec.snapshot(ResidentAuthorityCodec.snapshot(resumed));
+            assertTrue(resumed.permitsActuation(resume.successor()));
+            assertFalse(resumed.permitsActuation(mealAcquire.successor()));
+            assertTrue(ExactEquipmentState.borrowerMatches(held.reservation().orElseThrow(), resume.successor()));
+            assertEquals(new InventoryCustody.Actor(actor), held.item().custody());
+            assertEquals(item.condition(), held.item().condition());
+            assertTrue(resumed.continuations().isEmpty());
+        }
+    }
+
     private static SettlementMealReview.Input pickupInput(Fixture f, SettlementActivityState home, ResourceStockState resources,
             SettlementMealReview.PickupRecovery refusal) {
         var input = f.input(home, resources, f.authority(), false);
