@@ -1,0 +1,6 @@
+branch,grain,baked,eaten,baked_per_day,pooled_people,local_people,grain_gap_per_day,bread_gap_per_day
+canonical-mining-remainder-live,1027,331,329,339.49,177,168,352.62,129.16
+forestry-execution-live,938,344,348,352.82,183,172,443.9,115.83
+forestry-contact-geometry-live,887,328,331,336.41,175,167,496.21,132.24
+fuel-feedstock-live,901,336,338,344.62,179,173,481.85,124.03
+blocked-source-discovery-live,870,336,348,344.62,179,171,513.64,124.03

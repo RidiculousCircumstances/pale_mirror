@@ -1,0 +1,992 @@
+[
+  {
+    "id": 1,
+    "source": "economy-recovery-1-4-20261222/p0-w/first-trace/source/choice-fc1a7422-0c0f-46e0-81d4-0deb2a5c97e4/input-1.json",
+    "sha": "7dd3c991db9bb37863c5e84ea1a926bc7fc43ea5f282fc73eb5515d99c38dcef",
+    "sites": [
+      [
+        "station:structure-6-workshop-bakery",
+        9,
+        0,
+        false
+      ],
+      [
+        "station:structure-6-workshop-bakery-east",
+        0,
+        6300,
+        false
+      ],
+      [
+        "station:structure-6-workshop-bakery-west",
+        0,
+        0,
+        false
+      ]
+    ],
+    "grain": 15,
+    "boards": 4,
+    "logs": 1,
+    "coal": 0,
+    "need": 83
+  },
+  {
+    "id": 2,
+    "source": "economy-recovery-1-4-20261222/p0-w/town12-choice/source/choice-fb7de107-5b65-4929-954f-81d3183e4921/input-1.json",
+    "sha": "bc13e09b7f563f4bb1d4b02115a5f1d5bf6d5a794665c50bb528db404a4f5fcd",
+    "sites": [
+      [
+        "station:structure-12-workshop-bakery",
+        24,
+        0,
+        false
+      ],
+      [
+        "station:structure-12-workshop-bakery-east",
+        12,
+        0,
+        false
+      ],
+      [
+        "station:structure-12-workshop-bakery-west",
+        0,
+        0,
+        false
+      ]
+    ],
+    "grain": 21,
+    "boards": 4,
+    "logs": 0,
+    "coal": 0,
+    "need": 87
+  },
+  {
+    "id": 3,
+    "source": "economy-degradation-final-20261222/d2-town1-renewal-choice/source/choice-b0c06014-b6d0-4d3e-a2ed-c9cbb3f8c360/input-1.json",
+    "sha": "cd06376f96c3036e40644eabc0be9af4f2bb26e24ca28c4ce5090e1e749813ce",
+    "sites": [
+      [
+        "station:structure-1-workshop-bakery",
+        63,
+        0,
+        false
+      ],
+      [
+        "station:structure-1-workshop-bakery-east",
+        63,
+        0,
+        false
+      ],
+      [
+        "station:structure-1-workshop-bakery-west",
+        0,
+        0,
+        false
+      ]
+    ],
+    "grain": 55,
+    "boards": 3,
+    "logs": 0,
+    "coal": 0,
+    "need": 120
+  },
+  {
+    "id": 4,
+    "source": "economy-degradation-final-20261222/d2-town1-exhausted-choice/source/choice-e1bdb742-277b-481a-ba98-6f3e62b86066/input-1.json",
+    "sha": "1d9e75bab4c887cd8c36a9eec8bee558cc8c9e9caf02c7ec27960dcc230e414b",
+    "sites": [
+      [
+        "station:structure-1-workshop-bakery",
+        48,
+        1569,
+        true
+      ],
+      [
+        "station:structure-1-workshop-bakery-east",
+        0,
+        2900,
+        true
+      ],
+      [
+        "station:structure-1-workshop-bakery-west",
+        0,
+        0,
+        false
+      ]
+    ],
+    "grain": 23,
+    "boards": 0,
+    "logs": 2,
+    "coal": 0,
+    "need": 126
+  },
+  {
+    "id": 5,
+    "source": "chain-review-20261221/a12/source/choice-3c85944d-3b70-4e3a-b25e-3f6c0e3e2e1f/input-1.json",
+    "sha": "236526509c702d94da10e20ec12865d5a8767db4fb3d53ca25a63a2dcffa1e4f",
+    "sites": [
+      [
+        "station:structure-12-workshop-bakery",
+        63,
+        0,
+        false
+      ],
+      [
+        "station:structure-12-workshop-bakery-east",
+        0,
+        0,
+        false
+      ],
+      [
+        "station:structure-12-workshop-bakery-west",
+        0,
+        0,
+        false
+      ]
+    ],
+    "grain": 34,
+    "boards": 0,
+    "logs": 0,
+    "coal": 0,
+    "need": 91
+  },
+  {
+    "id": 6,
+    "source": "chain-review-20261221/b12/source/choice-d4e79be4-d129-414b-ba9d-79177a2ac7af/input-1.json",
+    "sha": "930885145fd5bcd21f5aa995bd134d02e5abc8f4654c87dc633cebcc359b4c89",
+    "sites": [
+      [
+        "station:structure-12-workshop-bakery",
+        57,
+        0,
+        false
+      ],
+      [
+        "station:structure-12-workshop-bakery-east",
+        0,
+        0,
+        false
+      ],
+      [
+        "station:structure-12-workshop-bakery-west",
+        0,
+        0,
+        false
+      ]
+    ],
+    "grain": 40,
+    "boards": 0,
+    "logs": 0,
+    "coal": 0,
+    "need": 91
+  },
+  {
+    "id": 7,
+    "source": "production-chain-20261221/frozen.json",
+    "sha": "702591c324e78bde6c0b89e113c67d050c4186b39d19ad8e9d06ae14ca712336",
+    "sites": [
+      [
+        "station:structure-1-workshop-bakery",
+        3,
+        0,
+        false
+      ],
+      [
+        "station:structure-1-workshop-bakery-east",
+        0,
+        0,
+        false
+      ],
+      [
+        "station:structure-1-workshop-bakery-west",
+        0,
+        0,
+        false
+      ]
+    ],
+    "grain": 4,
+    "boards": 0,
+    "logs": 1,
+    "coal": 0,
+    "need": 148
+  },
+  {
+    "id": 8,
+    "source": "production-chain-20261221/geo.json",
+    "sha": "e4f4c78635a22d0806321407026cffabe8985ad71beeb84d127d79140e56e1cb",
+    "sites": [
+      [
+        "station:structure-1-workshop-bakery",
+        3,
+        0,
+        false
+      ],
+      [
+        "station:structure-1-workshop-bakery-east",
+        0,
+        0,
+        false
+      ],
+      [
+        "station:structure-1-workshop-bakery-west",
+        0,
+        0,
+        false
+      ]
+    ],
+    "grain": 4,
+    "boards": 0,
+    "logs": 1,
+    "coal": 0,
+    "need": 148
+  },
+  {
+    "id": 9,
+    "source": "economy-recovery-1-4-20261222/p0-r/first-trace/source/choice-0448dd8b-9c88-486d-b711-d5df68d0dd43/input-1.json",
+    "sha": "0c351158805441dd9d034937c4db4b9e80cb99c9a7aec7b59b9b628fbacf4ed1",
+    "sites": [
+      [
+        "station:structure-6-workshop-bakery",
+        9,
+        0,
+        false
+      ],
+      [
+        "station:structure-6-workshop-bakery-east",
+        0,
+        6300,
+        false
+      ],
+      [
+        "station:structure-6-workshop-bakery-west",
+        0,
+        0,
+        false
+      ]
+    ],
+    "grain": 14,
+    "boards": 4,
+    "logs": 1,
+    "coal": 0,
+    "need": 82
+  },
+  {
+    "id": 10,
+    "source": "economy-recovery-1-4-20261222/p0-r/town12-choice/source/choice-1f054eb1-7525-4fab-8d39-f215098b5c84/input-1.json",
+    "sha": "4ce3de239922d7ba9c05cfb962f5c16eacddfbc7cc2ecaa38cd530893a78f435",
+    "sites": [
+      [
+        "station:structure-12-workshop-bakery",
+        21,
+        0,
+        false
+      ],
+      [
+        "station:structure-12-workshop-bakery-east",
+        0,
+        0,
+        false
+      ],
+      [
+        "station:structure-12-workshop-bakery-west",
+        0,
+        0,
+        false
+      ]
+    ],
+    "grain": 33,
+    "boards": 0,
+    "logs": 0,
+    "coal": 0,
+    "need": 87
+  },
+  {
+    "id": 11,
+    "source": "economy-recovery-1-4-20261222/p0-r/town8-choice/source/choice-deaba5e3-beba-4081-a2e5-9168d468a90d/input-1.json",
+    "sha": "a8f9f304031b56119a128f3db98d33a4a309c4409eb0923a1b3ef49f154ea2a4",
+    "sites": [
+      [
+        "station:structure-8-workshop-bakery",
+        0,
+        2700,
+        false
+      ],
+      [
+        "station:structure-8-workshop-bakery-east",
+        0,
+        0,
+        false
+      ],
+      [
+        "station:structure-8-workshop-bakery-west",
+        0,
+        0,
+        false
+      ]
+    ],
+    "grain": 0,
+    "boards": 48,
+    "logs": 0,
+    "coal": 1,
+    "need": 64
+  },
+  {
+    "id": 12,
+    "source": "economy-degradation-20261221/d-choice/source/choice-437a9853-0625-48fe-8c1b-b421ce4cc4b6/input-1.json",
+    "sha": "69c7d18c658790d426c542c6a86bfe8b6974f1208694232183686713db680988",
+    "sites": [
+      [
+        "station:structure-1-workshop-bakery",
+        0,
+        0,
+        false
+      ],
+      [
+        "station:structure-1-workshop-bakery-east",
+        0,
+        0,
+        false
+      ],
+      [
+        "station:structure-1-workshop-bakery-west",
+        0,
+        0,
+        false
+      ]
+    ],
+    "grain": 0,
+    "boards": 8,
+    "logs": 0,
+    "coal": 0,
+    "need": 148
+  },
+  {
+    "id": 13,
+    "source": "economy-degradation-20261221/d2-exhausted-choice/source/choice-9cdee085-eaf7-49b4-8e3b-0aeb8c84a1fa/input-1.json",
+    "sha": "1d6dc63a6d659630da1489c8eab1c6def296bfb153defe74cf19aa9879b2a37d",
+    "sites": [
+      [
+        "station:structure-1-workshop-bakery",
+        15,
+        0,
+        false
+      ],
+      [
+        "station:structure-1-workshop-bakery-east",
+        27,
+        2888,
+        true
+      ],
+      [
+        "station:structure-1-workshop-bakery-west",
+        0,
+        0,
+        false
+      ]
+    ],
+    "grain": 0,
+    "boards": 1,
+    "logs": 2,
+    "coal": 0,
+    "need": 108
+  },
+  {
+    "id": 14,
+    "source": "economy-recovery-1-4-20261222/p02/first-trace/source/choice-68d2b5b3-fcd5-40bc-ae58-e4d2767445ef/input-1.json",
+    "sha": "50c631861db1ddb831d6ac964aa6625a14e0a77d975b00cf7f58e4328af51c7a",
+    "sites": [
+      [
+        "station:structure-6-workshop-bakery",
+        9,
+        0,
+        false
+      ],
+      [
+        "station:structure-6-workshop-bakery-east",
+        3,
+        6600,
+        false
+      ],
+      [
+        "station:structure-6-workshop-bakery-west",
+        0,
+        0,
+        false
+      ]
+    ],
+    "grain": 10,
+    "boards": 4,
+    "logs": 1,
+    "coal": 0,
+    "need": 83
+  },
+  {
+    "id": 15,
+    "source": "economy-recovery-1-4-20261222/p02/town10-choice/source/choice-bbe61574-eb87-4bb6-92f5-4b6152607800/input-1.json",
+    "sha": "4eaae2a0465f6542498073a8d5c284be8a459f1d055d67aef0d2bfcb7c9a0b61",
+    "sites": [
+      [
+        "station:structure-10-workshop-bakery",
+        0,
+        300,
+        false
+      ],
+      [
+        "station:structure-10-workshop-bakery-east",
+        0,
+        0,
+        false
+      ],
+      [
+        "station:structure-10-workshop-bakery-west",
+        0,
+        0,
+        false
+      ]
+    ],
+    "grain": 2,
+    "boards": 8,
+    "logs": 0,
+    "coal": 0,
+    "need": 108
+  },
+  {
+    "id": 16,
+    "source": "economy-architecture-00-10-20261222/blocked-source-discovery-live/source-churn-tail/town-7/source/choice-fe2d2dfc-1057-4fc3-9302-a7d507346c6f/input-1.json",
+    "sha": "c7c73a55eb6076b75df024141e8daf27333404cb94c88456b954eb71a86cc15b",
+    "sites": [
+      [
+        "station:structure-7-workshop-bakery",
+        0,
+        0,
+        false
+      ],
+      [
+        "station:structure-7-workshop-bakery-east",
+        6,
+        0,
+        false
+      ],
+      [
+        "station:structure-7-workshop-bakery-west",
+        0,
+        0,
+        false
+      ]
+    ],
+    "grain": 99,
+    "boards": 0,
+    "logs": 0,
+    "coal": 0,
+    "need": 124
+  },
+  {
+    "id": 17,
+    "source": "economy-architecture-00-10-20261222/canonical-mining-remainder-live/source-churn-tail/town-12/source/choice-30bc1f95-bd56-4575-b53a-93fc837d2cf7/input-1.json",
+    "sha": "2dd5aca554ab9585093288a942a4a2b4c63e663c1dce1967a331c40fa04178f8",
+    "sites": [
+      [
+        "station:structure-12-workshop-bakery",
+        63,
+        0,
+        false
+      ],
+      [
+        "station:structure-12-workshop-bakery-east",
+        63,
+        0,
+        false
+      ],
+      [
+        "station:structure-12-workshop-bakery-west",
+        0,
+        0,
+        false
+      ]
+    ],
+    "grain": 129,
+    "boards": 0,
+    "logs": 0,
+    "coal": 0,
+    "need": 90
+  },
+  {
+    "id": 18,
+    "source": "economy-architecture-00-10-20261222/canonical-mining-remainder-live/source-churn-tail/town-7/source/choice-e6596f22-20f8-4137-b832-b9dff4a95118/input-1.json",
+    "sha": "9e9432dd39263c4356e8b1588a502087cac51f4082110073670975747387e752",
+    "sites": [
+      [
+        "station:structure-7-workshop-bakery",
+        0,
+        0,
+        false
+      ],
+      [
+        "station:structure-7-workshop-bakery-east",
+        6,
+        0,
+        false
+      ],
+      [
+        "station:structure-7-workshop-bakery-west",
+        0,
+        0,
+        false
+      ]
+    ],
+    "grain": 98,
+    "boards": 0,
+    "logs": 0,
+    "coal": 0,
+    "need": 124
+  },
+  {
+    "id": 19,
+    "source": "economy-architecture-00-10-20261222/forestry-contact-geometry-live/source-churn-tail/town-7/source/choice-a78a8427-516b-4dc1-9e7e-f10234b7e921/input-1.json",
+    "sha": "3caab2e6a1193521ecd914102816a2d6fe28ad140df5d6a88041f20efa907017",
+    "sites": [
+      [
+        "station:structure-7-workshop-bakery",
+        0,
+        0,
+        false
+      ],
+      [
+        "station:structure-7-workshop-bakery-east",
+        6,
+        0,
+        false
+      ],
+      [
+        "station:structure-7-workshop-bakery-west",
+        0,
+        0,
+        false
+      ]
+    ],
+    "grain": 83,
+    "boards": 0,
+    "logs": 0,
+    "coal": 0,
+    "need": 124
+  },
+  {
+    "id": 20,
+    "source": "economy-architecture-00-10-20261222/forestry-contact-geometry-live/source-churn-tail/town-9/source/choice-b788051b-76b7-464b-af28-13eed9d2cc22/input-1.json",
+    "sha": "825c1b128c9aa957444424fe5a813af81db86b7a01714d452a5a84bba4b03f57",
+    "sites": [
+      [
+        "station:structure-9-workshop-bakery",
+        69,
+        0,
+        false
+      ],
+      [
+        "station:structure-9-workshop-bakery-east",
+        57,
+        0,
+        false
+      ],
+      [
+        "station:structure-9-workshop-bakery-west",
+        0,
+        0,
+        false
+      ]
+    ],
+    "grain": 35,
+    "boards": 2,
+    "logs": 1,
+    "coal": 1,
+    "need": 76
+  },
+  {
+    "id": 21,
+    "source": "economy-architecture-00-10-20261222/forestry-execution-live/source-churn-tail/town-7/source/choice-4c958986-0ac5-4e27-bb0a-8100e840619e/input-1.json",
+    "sha": "ade391ed1abef13aeec30025291b91d589a7698bc4e763b4480498c0a63ba735",
+    "sites": [
+      [
+        "station:structure-7-workshop-bakery",
+        0,
+        0,
+        false
+      ],
+      [
+        "station:structure-7-workshop-bakery-east",
+        61,
+        0,
+        false
+      ],
+      [
+        "station:structure-7-workshop-bakery-west",
+        0,
+        0,
+        false
+      ]
+    ],
+    "grain": 40,
+    "boards": 0,
+    "logs": 0,
+    "coal": 1,
+    "need": 124
+  },
+  {
+    "id": 22,
+    "source": "economy-architecture-00-10-20261222/forestry-execution-live/source-churn-tail/town-9/source/choice-42c5eeda-56a6-4184-834b-afd6df87dc11/input-1.json",
+    "sha": "efaf2790467325d45682d87ca30295651cec80c5ecaa0ede382e3a0e7f698d14",
+    "sites": [
+      [
+        "station:structure-9-workshop-bakery",
+        63,
+        0,
+        false
+      ],
+      [
+        "station:structure-9-workshop-bakery-east",
+        57,
+        0,
+        false
+      ],
+      [
+        "station:structure-9-workshop-bakery-west",
+        0,
+        0,
+        false
+      ]
+    ],
+    "grain": 47,
+    "boards": 0,
+    "logs": 1,
+    "coal": 0,
+    "need": 74
+  },
+  {
+    "id": 23,
+    "source": "economy-architecture-00-10-20261222/fuel-feedstock-live/source-churn-tail/town-9/source/choice-c7b1a8c6-e5c3-4ff4-bd55-5af85580b9da/input-1.json",
+    "sha": "470278c18c1dbd4445a53ddb4b656f8a446c28ccc6437c43898a3c70501c720e",
+    "sites": [
+      [
+        "station:structure-9-workshop-bakery",
+        54,
+        0,
+        false
+      ],
+      [
+        "station:structure-9-workshop-bakery-east",
+        63,
+        0,
+        false
+      ],
+      [
+        "station:structure-9-workshop-bakery-west",
+        0,
+        0,
+        false
+      ]
+    ],
+    "grain": 48,
+    "boards": 0,
+    "logs": 1,
+    "coal": 0,
+    "need": 73
+  },
+  {
+    "id": 24,
+    "source": "economy-architecture-00-10-20261222/haul/town2-observation/choice/source/choice-83424772-63a5-4452-a3aa-4506a3cacfbd/input-1.json",
+    "sha": "1d51e37764050e7e4975c6dbf16637da0dd730bf09920d5f6b0d10f6af83680a",
+    "sites": [
+      [
+        "station:structure-2-workshop-bakery",
+        0,
+        0,
+        false
+      ],
+      [
+        "station:structure-2-workshop-bakery-east",
+        0,
+        0,
+        false
+      ],
+      [
+        "station:structure-2-workshop-bakery-west",
+        0,
+        0,
+        false
+      ]
+    ],
+    "grain": 1,
+    "boards": 6,
+    "logs": 10,
+    "coal": 1,
+    "need": 88
+  },
+  {
+    "id": 25,
+    "source": "economy-architecture-00-10-20261222/haul/town4-conflict-choice/source/choice-f991c33f-77cf-4856-8ac2-3267c2c30887/input-1.json",
+    "sha": "059e07c721b7e86406bff4a0c78154b975a699ad66d8cb3d48be3430c9e52606",
+    "sites": [
+      [
+        "station:structure-4-workshop-bakery",
+        2,
+        0,
+        false
+      ],
+      [
+        "station:structure-4-workshop-bakery-east",
+        9,
+        0,
+        false
+      ],
+      [
+        "station:structure-4-workshop-bakery-west",
+        0,
+        0,
+        false
+      ]
+    ],
+    "grain": 1,
+    "boards": 12,
+    "logs": 6,
+    "coal": 1,
+    "need": 94
+  },
+  {
+    "id": 26,
+    "source": "economy-architecture-00-10-20261222/haul/town7-choice/source/choice-fb362674-6a68-4a8f-9f38-736813cf3da0/input-1.json",
+    "sha": "5abfeb37d9619d8112842df9d9d73446af75fedd763e7cfd25ce4f6a7229d27f",
+    "sites": [
+      [
+        "station:structure-7-workshop-bakery",
+        60,
+        180,
+        true
+      ],
+      [
+        "station:structure-7-workshop-bakery-east",
+        0,
+        0,
+        false
+      ],
+      [
+        "station:structure-7-workshop-bakery-west",
+        0,
+        0,
+        false
+      ]
+    ],
+    "grain": 20,
+    "boards": 0,
+    "logs": 0,
+    "coal": 0,
+    "need": 121
+  },
+  {
+    "id": 27,
+    "source": "economy-architecture-00-10-20261222/input-bound/source-churn-tail/town-12/source/choice-51ebbdd0-3727-4327-ab2e-328c2fcf640a/input-1.json",
+    "sha": "cb7d4d9568fda5bfe9bff8bc3bc3f26a9d9d35c875d0082fdfe324688b4af3a9",
+    "sites": [
+      [
+        "station:structure-12-workshop-bakery",
+        66,
+        0,
+        false
+      ],
+      [
+        "station:structure-12-workshop-bakery-east",
+        63,
+        0,
+        false
+      ],
+      [
+        "station:structure-12-workshop-bakery-west",
+        0,
+        0,
+        false
+      ]
+    ],
+    "grain": 113,
+    "boards": 0,
+    "logs": 0,
+    "coal": 0,
+    "need": 89
+  },
+  {
+    "id": 28,
+    "source": "economy-architecture-00-10-20261222/input-bound/source-churn-tail/town-7/source/choice-7fac481a-095c-4874-ad60-a9cc07b254c4/input-1.json",
+    "sha": "83034695e9088489e1404eb08a10597374f6ac33fb1816c4f6531463ca9d24ea",
+    "sites": [
+      [
+        "station:structure-7-workshop-bakery",
+        0,
+        0,
+        false
+      ],
+      [
+        "station:structure-7-workshop-bakery-east",
+        6,
+        0,
+        false
+      ],
+      [
+        "station:structure-7-workshop-bakery-west",
+        0,
+        0,
+        false
+      ]
+    ],
+    "grain": 93,
+    "boards": 0,
+    "logs": 0,
+    "coal": 0,
+    "need": 124
+  },
+  {
+    "id": 29,
+    "source": "economy-architecture-00-10-20261222/protected-supply-fresh/town-1/source/choice-f5904619-d221-481d-b634-1143525b99b3/input-1.json",
+    "sha": "512263b589b0bfcaea4960da674ee828473f3461096390ed7be80eb24b79bd38",
+    "sites": [
+      [
+        "station:structure-1-workshop-bakery",
+        9,
+        0,
+        false
+      ],
+      [
+        "station:structure-1-workshop-bakery-east",
+        3,
+        0,
+        false
+      ],
+      [
+        "station:structure-1-workshop-bakery-west",
+        0,
+        0,
+        false
+      ]
+    ],
+    "grain": 1,
+    "boards": 2,
+    "logs": 2,
+    "coal": 0,
+    "need": 120
+  },
+  {
+    "id": 30,
+    "source": "economy-architecture-00-10-20261222/protected-supply-fresh/town-12/source/choice-a709fb29-8fdd-4698-8fc2-cdff42629ff5/input-1.json",
+    "sha": "55e96f6df29c91099be27b45ed9b0679049bf9fbacb2d297ccf7d5d6295bfb17",
+    "sites": [
+      [
+        "station:structure-12-workshop-bakery",
+        63,
+        0,
+        false
+      ],
+      [
+        "station:structure-12-workshop-bakery-east",
+        63,
+        0,
+        false
+      ],
+      [
+        "station:structure-12-workshop-bakery-west",
+        0,
+        0,
+        false
+      ]
+    ],
+    "grain": 128,
+    "boards": 4,
+    "logs": 1,
+    "coal": 0,
+    "need": 89
+  },
+  {
+    "id": 31,
+    "source": "economy-architecture-00-10-20261222/protected-supply-fresh/town-9/source/choice-9802c550-c696-4768-acf2-3a9fb8a2d04f/input-1.json",
+    "sha": "8af0eb092325b0b81066d8ff1f6a0205edb7e44554673bf453974f8d25a638a0",
+    "sites": [
+      [
+        "station:structure-9-workshop-bakery",
+        66,
+        0,
+        false
+      ],
+      [
+        "station:structure-9-workshop-bakery-east",
+        70,
+        0,
+        false
+      ],
+      [
+        "station:structure-9-workshop-bakery-west",
+        0,
+        0,
+        false
+      ]
+    ],
+    "grain": 49,
+    "boards": 0,
+    "logs": 2,
+    "coal": 0,
+    "need": 71
+  },
+  {
+    "id": 32,
+    "source": "economy-architecture-00-10-20261222/source-prefix-retry/source-churn-tail/town-12/source/choice-ed45783c-cdf9-449d-8bad-6d8bc1b6db6d/input-1.json",
+    "sha": "bced3ffa94979a1d5522ee72485e09743753ff9f084380ac7388172e3fcc1714",
+    "sites": [
+      [
+        "station:structure-12-workshop-bakery",
+        63,
+        0,
+        false
+      ],
+      [
+        "station:structure-12-workshop-bakery-east",
+        63,
+        0,
+        false
+      ],
+      [
+        "station:structure-12-workshop-bakery-west",
+        0,
+        0,
+        false
+      ]
+    ],
+    "grain": 128,
+    "boards": 0,
+    "logs": 1,
+    "coal": 0,
+    "need": 91
+  },
+  {
+    "id": 33,
+    "source": "economy-architecture-00-10-20261222/source-prefix-retry/source-churn-tail/town-7/source/choice-2e517d7c-55d1-49c4-b712-1b4b9a91c6c6/input-1.json",
+    "sha": "2e66e04c06f9ec6499847ae68c63bf44c257a573e6c2ecca2756629e745c008a",
+    "sites": [
+      [
+        "station:structure-7-workshop-bakery",
+        0,
+        0,
+        false
+      ],
+      [
+        "station:structure-7-workshop-bakery-east",
+        6,
+        0,
+        false
+      ],
+      [
+        "station:structure-7-workshop-bakery-west",
+        0,
+        0,
+        false
+      ]
+    ],
+    "grain": 91,
+    "boards": 0,
+    "logs": 0,
+    "coal": 0,
+    "need": 124
+  }
+]

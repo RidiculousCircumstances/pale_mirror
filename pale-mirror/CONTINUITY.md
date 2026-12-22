@@ -1,5 +1,9 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
+## [Planner replacement research](docs/analysis/degradation-20261221/planner-replacement/README.md) · 22 Dec 21:18 Almaty
+
+User ended old algorithm experiments. Sol stopped, runtime 0bf6f93aa left running, d953bf89c local only. Last retained t4111256 panel 270/330. [Handoff](docs/analysis/degradation-20261221/architecture-00-10/execution.md). New design and reduced offline study only. 33 queries × 5 latency scenarios plus 512 development and 2048 held-out synthetic cases. No production-performance claim. Next decision needs a complete independent same-frame scheduling comparison.
+
 ## [Production and supply 1–4](docs/analysis/degradation-20261221/causes/implementation-1-4.md) · 22 Dec 09:52 Almaty
 
 User assigned implementation to one GPT-6.2 Sol high agent, economy_recovery_1_4. Base D2 86d9beb73. Target ≤90 hungry of 330. Preserve late paired input, reproduce sowing without a spare hoe, then deliver field admission, tool renewal, material supply and trade with measured results.

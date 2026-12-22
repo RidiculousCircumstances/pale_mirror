@@ -1,0 +1,22 @@
+ref,path,line,definition
+0bf6f93aa,pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/supply/ProductionPortfolioChoice.java,162,"public static int compare(Evaluation first, Evaluation second) {"
+0bf6f93aa,pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/supply/ProductionPortfolioChoice.java,201,"return ProductionPlanningContinuation.evaluate(query, () -> new BatchPortfolioPlanning(query));"
+0bf6f93aa,pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/supply/ProductionPortfolioChoice.java,211,"return ProductionPlanningContinuation.evaluate(query, () -> new BatchPortfolioPlanning(query), checkpoint);"
+0bf6f93aa,pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/supply/ProductionPortfolioChoice.java,216,"return ProductionPlanningContinuation.evaluate(query, () -> new BatchPortfolioPlanning(query));"
+0bf6f93aa,pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/ownership/OwnedProductionDemand.java,1989,"var choice = ProductionPortfolioChoice.optimize(seed.portfolio().orElseThrow().alternative(0), values.unitValues());"
+0bf6f93aa,pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3OwnedManufacturing.java,831,"var choice = ProductionPortfolioChoice.optimize(alternative, values.unitValues(), checkpoint -> {"
+0bf6f93aa,pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3OwnedManufacturing.java,851,"var choice = ProductionPortfolioChoice.optimize(alternative, values.unitValues(), checkpoint -> {"
+0bf6f93aa,pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3OwnedManufacturing.java,948,return ProductionPortfolioChoice.choose(
+0bf6f93aa,pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/supply/ProductionPlanningEvidence.java,43,"public static Replay replay(Object query, int workLimit, int steps) {"
+0bf6f93aa,pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/supply/ProductionPlanningEvidence.java,54,"var calculation = new BatchPortfolioPlanning(portfolio, workLimit);"
+0bf6f93aa,pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/supply/ProductionPlanningContinuation.java,19,interface Calculation<T> {
+0bf6f93aa,pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/supply/ProductionPlanningContinuation.java,48,"record Tail(BatchProductionPlanning.Query input, int variant, int root, int probe,"
+0bf6f93aa,pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/supply/ProductionPlanningContinuation.java,85,"public record SearchSummary(Optional<ProductionSearchReview> demand,"
+0bf6f93aa,pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/supply/ProductionPlanningContinuation.java,311,if (calculation instanceof BatchPortfolioPlanning portfolio && (checkpoint != null || scope.review == null)) {
+0bf6f93aa,pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/supply/BatchPortfolioPlanning.java,72,public boolean advance() {
+0bf6f93aa,pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/supply/BatchProductionSchedule.java,14,final class BatchProductionSchedule {
+0bf6f93aa,pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/supply/ProductionMaterialWitness.java,8,"public record ProductionMaterialWitness(String invocation, List<Event> events, List<Supply> supplies,"
+0bf6f93aa,pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/ownership/ProductionRemainder.java,9,"public record ProductionRemainder(CanonicalOwnerId owner, String programme, long capturedAt,"
+0bf6f93aa,pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/ownership/ProductionExecutionProgramme.java,127,"public Optional<ProductionExecutionProgramme> admit(SettlementProductionPlan plan, Set<OrderId> existing) {"
+0bf6f93aa,pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/ownership/ProductionMaterialProgramme.java,54,public Set<Integer> unboundArrivals() {
+0bf6f93aa,pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/supply/ProductionChainAllocation.java,668,"public Selection allocate(String item, long maximum, long deadline, Set<String> allowed) {"

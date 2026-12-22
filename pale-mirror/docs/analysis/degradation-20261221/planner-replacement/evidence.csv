@@ -1,0 +1,14 @@
+source,sha256
+economy-architecture-00-10-20261222/trade-current/d1.jsonl,03437a20447e1bc19f50e24c4f90e14de8b08b75b1269b3120aa04c639917987
+economy-architecture-00-10-20261222/canonical-mining-remainder-live/matched-gaps.json,4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+economy-architecture-00-10-20261222/canonical-mining-remainder-live/tail-gaps.json,4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+economy-architecture-00-10-20261222/canonical-mining-remainder-live/near-day-flows.json,031f827346dbd1e030d0c9bb2a77bc489043a64ce0b9299a241489f338ebfaab
+economy-architecture-00-10-20261222/forestry-execution-live/matched-gaps.json,4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+economy-architecture-00-10-20261222/forestry-execution-live/tail-gaps.json,4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+economy-architecture-00-10-20261222/forestry-execution-live/near-day-flows.json,3d39f45a8b375a8cfcb34023f36385a0523f8843ebe3e5b6c8de95bf1ccf1ecb
+economy-architecture-00-10-20261222/forestry-contact-geometry-live/near-day-gaps.json,4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+economy-architecture-00-10-20261222/forestry-contact-geometry-live/near-day-flows.json,8c2e1125a2a1b143d315c8cb5e662996504adf25237090a5c19c7caff8e28b54
+economy-architecture-00-10-20261222/fuel-feedstock-live/near-day-gaps.json,4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+economy-architecture-00-10-20261222/fuel-feedstock-live/near-day-flows.json,feb30a01183598c600d69c12983bccbd2da13e2bb3b187b9007ce52018afa6d1
+economy-architecture-00-10-20261222/blocked-source-discovery-live/near-day-gaps.json,4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+economy-architecture-00-10-20261222/blocked-source-discovery-live/near-day-flows.json,dcb8a5cc92ec4e44327cc1377b9e353b919c1d088bf0a2db9969746935622d5e
