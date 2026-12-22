@@ -242,9 +242,13 @@ publication privilege. A held sweep remains private until comparison closes.
 
 When many exact equipment service roots crowd the shortlist, compare
 representatives of distinct material/heat paths and productive roles. A
-directly provisionable date is an ordering hint. Equal exact repairs do
-not each consume a distinct local probe merely because their target IDs
-differ. Include joint prefixes where two service groups compete for the
+directly provisionable date is an ordering hint. Within an exact-repair
+family compare a bounded prefix of up to two service options, with
+distinct ownership and the same original resource and work constraints.
+A manufacture family still uses a single representative and its
+ordinary quantity bound. Equal exact repairs do not each consume a
+distinct local probe merely because their target IDs differ. Include
+joint prefixes where two service groups compete for the
 same station, retaining the original material and labour accounting and
 the fixed comparison budget. Preserve all required obligations and compare
 the same timely food, capacity, continuity and economic results.

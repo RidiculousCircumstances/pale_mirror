@@ -22,6 +22,10 @@ First result 09:55: [execution](docs/analysis/degradation-20261221/causes/execut
 
 Research report. Z after shift 31/826 serviceable, local wear covers 1460/5722 ripe cells. B five days 33 made, usable 37→41. In 260 observed intervals median 263 ticks without store vs 460 with store, different distances. Paired repair choice improved concurrency in fixture only. 13:19 [P0–P2 implementation](docs/analysis/degradation-20261221/harvest-20261222/implementation-p0-p2.md) accepted by economy_recovery_1_4, continuing from Z. First gate protects ordinary recipes while pairing distinct repairs.
 
+
+13:22 [execution-p0-p2](docs/analysis/degradation-20261221/harvest-20261222/execution-p0-p2.md). Z [3890361,3912000) B→Z grain645→819, bread216→284, eaten216→284, hoes6→8, panel303.733→281.554/min264/pk299, 21633/21639 observed >90. Z full Frontier2452 total/2432 PASS/20 exact Y failures. Z physical at new shift35 usable hoes/1834 wear/6430 mature/25 holders. P0.1 #6 real47 reserve stone hoes (8 depot,39 authored), free2 cobble/2 sticks, no selected forge at3906389. Controlled red24 bread+1 new hoe versus two exact repairs+same bread; 2×65 useful wear and two positions. Commit9f548c491, scoped regression continuity2→1 for manufacture then exact-repair-only correction ff6332347; both regressions green offline. 5170d964c opt-in choice allows active wheat; 0351138dc shared whole-operation above-reserve condition metric, legacy diagnostics fields preserved. W updated scoped session98119 running; source clean. Prepare common Z snapshot and short matched control + W, observe two ID effects. Report and normative contract updated. Goal open, no push.
+
+
 ## [Harvest and hunger causes](docs/analysis/degradation-20261221/causes/README.md) · 22 Dec 09:43 Almaty
 
 D2 read-only. 26 days 24918 wheat vs 19520 new wear, 181 new hoes. Day 27 only 35 of 803 above reserve, 32 carried, three at №2. Planned empty wheat cells 499 → 4036. 206 staffing reviews, none below target. №9 later resumed harvest with quota. No historical matched full planner replay. Next isolate tool concurrency vs sowing. Traces closed.
