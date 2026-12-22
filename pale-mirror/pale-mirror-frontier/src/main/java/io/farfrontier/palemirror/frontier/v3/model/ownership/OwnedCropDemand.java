@@ -171,7 +171,10 @@ public final class OwnedCropDemand {
         int restart = Math.max(0, batch.minimum() - stored - committed);
         if (restart > 0) return urgentProducers(restart, ready);
         int remaining = Math.max(0, batch.buffer() - stored - committed);
-        if (remaining == 0) return Set.of();
+        // The immediate recipe is already covered. Keep gathering until at
+        // least one indivisible consumer batch needs replenishment; the owner
+        // still unloads actual cargo when its work or shift ends.
+        if (remaining < batch.minimum()) return Set.of();
         var eligible = ready.entrySet().stream().filter(offer -> offer.getValue() >= replenishment)
                 .collect(java.util.stream.Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
         // Below one normal load, useful ready pockets can refill in stages.

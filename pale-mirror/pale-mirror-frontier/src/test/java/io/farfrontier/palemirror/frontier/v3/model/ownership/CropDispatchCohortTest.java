@@ -41,6 +41,19 @@ class CropDispatchCohortTest {
                 "ordinary buffer refill does not dispatch less than a consumer recipe");
     }
 
+    @Test void aSubRecipeReserveGapDoesNotRecallACompletePocket() {
+        var actor = new SubjectId("resident:ready");
+        for (int buffer : List.of(72, 95)) {
+            var batch = new OwnedCropDemand.DeliveryBatch(3, buffer);
+            assertEquals(Set.of(), dispatch(batch, buffer - 1, 0, Map.of(actor, 3)),
+                    "the covered recipe and nearly full reserve allow another harvest");
+            assertEquals(Set.of(actor), dispatch(batch, buffer - 3, 0, Map.of(actor, 3)),
+                    "a complete consumer batch now needs replenishment");
+            assertEquals(Set.of(actor), dispatch(batch, 2, 0, Map.of(actor, 1)),
+                    "the immediate recipe restart still sends a useful partial pocket");
+        }
+    }
+
     @Test void aggregateLeadReserveCanRequireSeveralBoundedProducerLoads() {
         var rules = FrontierRulesets.installed("frontier-v3-natural-resources-r41");
         long lead = rules.goodsTrade().supplyPlanning().require(FoodCatalog.BREAD).leadTicks();
