@@ -1,5 +1,9 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
+## [Harvest and hunger causes](docs/analysis/degradation-20261221/causes/README.md) · 22 Dec 09:43 Almaty
+
+D2 read-only. 26 days 24918 wheat vs 19520 new wear, 181 new hoes. Day 27 only 35 of 803 above reserve, 32 carried, three at №2. Planned empty wheat cells 499 → 4036. 206 staffing reviews, none below target. №9 later resumed harvest with quota. No historical matched full planner replay. Next isolate tool concurrency vs sowing. Traces closed.
+
 ## [Hunger after 26 days](docs/analysis/degradation-20261221/hunger-26.md) · 22 Dec 09:32 Almaty
 
 User target ≤90 hungry. Panel 290, zero satiety 196 nearby. D2 days 22–26 grain 3854, baked 1330, eaten 1331. Next identify lost harvest opportunities. Read only, server unchanged.
