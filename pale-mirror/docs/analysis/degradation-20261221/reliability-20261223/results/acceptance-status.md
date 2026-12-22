@@ -33,7 +33,7 @@
 | F03 | М, И | М/И: FrontierV3OwnedCropDemandTest.currentMealGrantsExcludeTwoRetainedWorkersFromSourceCapacityUntilRelease PASS; live condition pending. |
 | F04 | М, И | М/И: owned crop demand/production chain/economic assessments scoped PASS; реальные общие ресурсы сверить B. |
 | F05 | А, С | А/С: живые immutable rows B, исправлена ошибочная категория old sourceCapacity (не extraction). [Смысловая коррекция](forecast-scope.md), full horizons и schema2 3/12 предстоят. |
-| F06 | М, А | М/А: no algorithm change before supported cause. Bounded day14 production choice EVENT_LIMIT, no eligible calculation claimed, incomplete export. Retained completed independent dated horizon review pending final B; exact deferred input replay remains unconfirmed. |
+| F06 | М, А | М/А: no algorithm change before supported cause. М/А: семь отложенных input packets из предшествующего исследования, A/B равны 9/9 записанных границ, 3/3 новых 32 advances, 2/2 полных replay (352 и384 advances), оба feasible common witness0. Исторические original outputs не воспроизводятся ни одной из текущих версий; native day14 EVENT_LIMIT до claim. [Отдельное сравнение](forecast-heldout.md). Текущий native admission и фактическая причина полевого расхождения pending. |
 | G01 | И, С | М/И: TransportJourney/GroupedCargoHandoff/PersistentPilotTransport PASS; actual trade group pending. |
 | G02 | М, И | М/И: TransportDispatchReservation/SavedProvision PASS; isolated scenario pending. |
 | G03 | М, И | М/И: actual cargo owner handoff/recovery tests PASS; explicit partial mission native pending. |
