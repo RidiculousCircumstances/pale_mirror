@@ -53,6 +53,63 @@ class FrontierV3FieldSelectionsTest {
             assertFalse(choice.current(ripe, origin, true, ripe.layout().nextCellId(), Set.of()), "a newly admitted harvest must wake the same chooser without a body or crop mutation");
         }
     }
+    @Test void unloadingRecomputesNearestLegalRipeCellFromCurrentPosition() {
+        var previous = SurfaceAnchor.at(0, 63, 0);
+        var middle = previous.offset(5, 0, 0);
+        var receiver = previous.offset(10, 0, 0);
+        var cells = List.of(new ResourceFieldLayout.Cell(new ResourceFieldLayout.CellId(1), previous.support().offset(0, 1, 0), previous, previous),
+                new ResourceFieldLayout.Cell(new ResourceFieldLayout.CellId(2), middle.support().offset(0, 1, 0), middle, middle),
+                new ResourceFieldLayout.Cell(new ResourceFieldLayout.CellId(3), receiver.support().offset(0, 1, 0), receiver, receiver));
+        var cycle = ResourceFieldCycle.seeded(new SubjectId("site:after-deposit"), new ResourceFieldLayout(1, 4, cells, List.of()), 1);
+        for (int stage = 0; stage < 7; stage++) cycle = cycle.advanceGrowthStage();
+        var ripe = cycle;
+        var demand = new FieldWorkRules.Demand(15, 15, 0, 100, 3, 30, 0, 0, 0);
+        var actor = new SubjectId("resident:carrier");
+        var choices = new ArrayList<FrontierV3FieldSelections.Choice>();
+        try (var sessions = new FrontierV3FieldSelections.Sessions()) {
+            var initial = new FrontierV3FieldSelections(List.of(() -> new FrontierV3FieldSelections.Request(actor, ripe, previous, demand,
+                    Set.of(), true, Set.of(), 4)), sessions, choices::add);
+            initial.advance().orElseThrow();
+            var old = choices.removeFirst();
+            assertEquals(cells.getFirst().id(), old.target().orElseThrow().cellId());
+            assertEquals(Optional.of("ORIGIN_CHANGED"), old.rejection(ripe, receiver, true, 4, Set.of()));
+            var unloaded = new FrontierV3FieldSelections(List.of(() -> new FrontierV3FieldSelections.Request(actor, ripe, receiver, demand,
+                    Set.of(), true, Set.of(), 4)), sessions, choices::add);
+            unloaded.advance().orElseThrow();
+            assertEquals(cells.getLast().id(), choices.removeFirst().target().orElseThrow().cellId());
+            var alternative = new FrontierV3FieldSelections(List.of(() -> new FrontierV3FieldSelections.Request(actor, ripe, receiver, demand,
+                    Set.of(), true, Set.of(cells.getLast().id()), 4)), sessions, choices::add);
+            alternative.advance().orElseThrow();
+            assertEquals(cells.get(1).id(), choices.removeFirst().target().orElseThrow().cellId(), "the closest excluded approach must not win again");
+        }
+    }
+
+    @Test void anAdmittedSowerCanClaimRenewalWhileTheEquippedWorkerSelectsHarvest() {
+        var origin = SurfaceAnchor.at(0, 63, 0);
+        var nearby = origin.offset(1, 0, 0);
+        var seed = new ResourceFieldLayout.Cell(new ResourceFieldLayout.CellId(1), origin.support().offset(0, 1, 0), origin, origin);
+        var crop = new ResourceFieldLayout.Cell(new ResourceFieldLayout.CellId(2), nearby.support().offset(0, 1, 0), nearby, nearby);
+        var cycle = ResourceFieldCycle.seeded(new SubjectId("site:renewal-division"), new ResourceFieldLayout(1, 3, List.of(seed, crop), List.of()), 1);
+        for (int stage = 0; stage < 7; stage++) cycle = cycle.advanceGrowthStage();
+        var afterHarvest = cycle.harvested(seed.id());
+        assertEquals(seed.id(), FrontierV3FieldSelections.localRenewal(afterHarvest, origin, Set.of()).orElseThrow().cellId());
+        var demand = new FieldWorkRules.Demand(15, 15, 0, 100, 3, 30, 0, 0, 0);
+        var choices = new ArrayList<FrontierV3FieldSelections.Choice>();
+        var sower = new SubjectId("resident:sower"); var harvester = new SubjectId("resident:harvester");
+        try (var sessions = new FrontierV3FieldSelections.Sessions()) {
+            var batch = new FrontierV3FieldSelections(List.of(() -> new FrontierV3FieldSelections.Request(sower, afterHarvest, nearby, demand,
+                    Set.of(), false, Set.of(crop.id()), 0), () -> new FrontierV3FieldSelections.Request(harvester, afterHarvest, origin, demand,
+                    Set.of(), true, Set.of(), 3)), sessions, choices::add);
+            assertTrue(batch.advance().isEmpty());
+            assertEquals(seed.id(), choices.getFirst().target().orElseThrow().cellId());
+            assertEquals(2, batch.advance().orElseThrow());
+            assertEquals(crop.id(), choices.getLast().target().orElseThrow().cellId());
+            assertTrue(FrontierV3FieldSelections.localRenewal(afterHarvest, origin, Set.of(seed.id())).isEmpty());
+            // A lost sowing claim restores the previous local renewal strategy.
+            assertEquals(seed.id(), FrontierV3FieldSelections.localRenewal(afterHarvest, origin, Set.of()).orElseThrow().cellId());
+        }
+    }
+
     @Test void yieldingCohortDoesNotDoubleBookCellsAndRechecksOnlyTheSelectedFacts() {
         var origin = SurfaceAnchor.at(0, 63, 0);
         var cells = List.of(new ResourceFieldLayout.Cell(new ResourceFieldLayout.CellId(1), origin.support().offset(0, 1, 0), origin, origin),
