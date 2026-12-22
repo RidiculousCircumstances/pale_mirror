@@ -20,6 +20,37 @@ class FrontierV3OwnedCropDemandTest {
     private static CanonicalOwnerId owner(CanonicalOwnerId.Kind kind) { return new CanonicalOwnerId(BOOT.worldId(), kind, HOME); }
     private static final ResidentProfile PERSON = HumanPopulation.initialProfile(BOOT, BOOT.settlements().getFirst().residents().getFirst(), 0);
     private static final SettlementActivityState HOUSE = SettlementActivityState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY), List.of(PERSON.id()), RULES.residentLife());
+    @Test void currentMealGrantsExcludeTwoRetainedWorkersFromSourceCapacityUntilRelease() {
+        var residents = BOOT.settlements().getFirst().residents().stream().limit(3)
+                .map(resident -> HumanPopulation.initialProfile(BOOT, resident, 0)).toList();
+        var household = SettlementActivityState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY), residents.stream().map(ResidentProfile::id).toList(), RULES.residentLife());
+        var grants = new HashMap<SubjectId, ResidentAuthorityState>();
+        for (var person : residents.subList(0, 2)) {
+            var authority = new CanonicalOwnerId(BOOT.worldId(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, person.id());
+            var request = new ResidentAuthorityChange.Acquire(authority, new OwnerOperationId(household.owner(), OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0,
+                    Optional.empty(), new ResidentAuthorityChange.Activity(ActorActivityKind.MEAL, new SubjectId("claim:meal-" + person.id().value().replace(':','-')),
+                        ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.MEAL).interruption()), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+            grants.put(person.id(), ResidentAuthorityState.vacant(authority, Map.of(household.owner(), Set.of(ActorActivityKind.MEAL)))
+                    .withInitialProfile(person).opened(request).completed());
+        }
+        var blocked = FrontierV3OwnedManufacturing.mealObligations(household, grants);
+        assertEquals(Set.of(residents.get(0).id(), residents.get(1).id()), blocked, "authority publications expose an obligation before household projection catches up");
+        var base = input(0, 1);
+        var facts = new FrontierV3OwnedManufacturing.Input(BOOT, HOME, base.stock(), base.stores(), base.equipment(), household, base.stations(), residents,
+                base.clinical(), base.economy(), base.security(), base.field(), base.forest(), base.mining(), 1, Map.of(), base.surveys(), base.shipment(),
+                base.mineralOpportunities(), base.window(), Map.of(), List.of(), List.of(), Map.of(), blocked);
+        assertEquals(List.of(residents.get(2)), facts.productiveWorkers());
+        assertEquals(3, facts.living().size(), "demand still covers all three residents");
+        assertEquals("meal", facts.sourceWorkerBasis().get(residents.get(0).id()));
+        var released = grants.get(residents.getFirst().id()); var grant = released.current().orElseThrow();
+        var release = new ResidentAuthorityChange.Release(released.owner(), new OwnerOperationId(household.owner(), OwnerOperationId.Kind.ACTIVITY_RELEASE, 2),
+                grant.execution().generation(), grant.execution());
+        grants.put(residents.getFirst().id(), released.opened(release)
+                .checkpointed(new ResidentAuthorityChange.Checkpoint(release, ResidentAuthorityChange.Party.ACTIVITY, household.owner()))
+                .checkpointed(new ResidentAuthorityChange.Checkpoint(release, ResidentAuthorityChange.Party.PHYSICAL,
+                        new CanonicalOwnerId(BOOT.worldId(), CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, residents.getFirst().id()))).completed());
+        assertEquals(Set.of(residents.get(1).id()), FrontierV3OwnedManufacturing.mealObligations(household, grants));
+    }
     @Test void economicReceiptWaitsForItsExactStockAllocationThenResumes() {
         var base = input(0, 1);
         var economy = SettlementEconomyState.fresh(base.economy().owner(), ResidentWorkPermissions.none());

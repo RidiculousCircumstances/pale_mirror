@@ -23,8 +23,10 @@ final class FrontierV3OwnerEconomyProjection {
             var cut = home.data(); var money = cut.deliveries().money().map(value -> FinancialAccountReport.read(value.ledger(), home.id())).orElse(null);
             var phases = new TreeMap<String, Integer>();
             cut.stock().ifPresent(value -> value.sources().containers().values().forEach(source -> phases.merge(source.phase().name(), 1, Integer::sum)));
+            var progress = mealProgress(cut);
             towns.add(row("id", home.id(), "name", home.name(), "x", home.x(), "y", home.y(), "z", home.z(), "residents", cut.living().size(),
                     "hungry", cut.household().map(value -> value.people().values().stream().filter(p -> p.nutrition().status() != ResidentNutritionStatus.NOURISHED).count()).orElse(0L),
+                    "mealProgress", progress,
                     "productionPlanSequence", home.planSequence(), "foodOutlook", home.outlook().orElse(null),
                     "hotResidents", home.hotResidents(), "sourcePhases", phases, "asOfTick", cut.tick(),
                     "guards", cut.security().map(value -> value.appointments().size()).orElse(0),
@@ -74,6 +76,35 @@ final class FrontierV3OwnerEconomyProjection {
                 "map", row("schema", 1, "bounds", row("minX", bounds.minX(), "minZ", bounds.minZ(), "width", bounds.width(), "depth", bounds.depth()),
                     "missions", spatial, "activeCount", spatial.size(), "shownCount", spatial.size()),
                 "coverage", "Independent owner publications; each owner revision and settlement capture tick are retained. Flow history starts with this observer session.");
+    }
+    static Map<String, Object> mealProgress(FrontierV3EconomyGraphSnapshot cut) {
+        var household = cut.household().orElse(null);
+        if (household == null) return Map.of("observed", false);
+        var profiles = new HashMap<SubjectId, ResidentProfile>(); cut.living().forEach(profile -> profiles.put(profile.id(), profile));
+        var phases = new TreeMap<String, Integer>(); var diners = new HashSet<SubjectId>();
+        long wants = 0, empty = 0, consumed = 0, oldestMove = 0;
+        for (var entry : household.people().entrySet()) {
+            var profile = profiles.get(entry.getKey()); if (profile == null) continue;
+            var person = entry.getValue();
+            var nutrition = person.nutrition().accrueThrough(cut.tick(), cut.rules().residentLife(), profile.characteristics().effectiveMetabolismPermille(cut.tick()));
+            if (nutrition.wantsFood(cut.rules().residentLife())) wants++;
+            if (nutrition.satietyUnits() == 0) empty++;
+            consumed += person.mealsConsumed();
+            var meal = person.meal().orElse(null); if (meal == null) continue;
+            diners.add(entry.getKey()); phases.merge(meal.stage().name() + "/" + meal.activity().phase().name(), 1, Integer::sum);
+            if (meal.stage() == SettlementActivityState.Stage.ACTIVE && meal.activity().phase() == ResidentMeal.Phase.MOVE)
+                oldestMove = Math.max(oldestMove, cut.tick() - meal.phaseAt());
+        }
+        long promised = cut.stock().map(value -> SettlementMealReview.pendingStoragePortions(household, value.resources()).values().stream()
+                .flatMap(lots -> lots.values().stream()).mapToLong(Integer::longValue).sum()).orElse(-1L);
+        long toolsWithMeal = cut.equipment().stream().filter(value -> !value.retired() && value.item().custody() instanceof InventoryCustody.Actor actor
+                && diners.contains(actor.actorId())).count();
+        long suspended = cut.fields().map(value -> value.jobs().keySet().stream().filter(diners::contains).count()).orElse(0L)
+                + cut.forest().map(value -> value.jobs().keySet().stream().filter(diners::contains).count()).orElse(0L)
+                + cut.mining().map(value -> value.jobs().keySet().stream().filter(diners::contains).count()).orElse(0L);
+        return row("observed", true, "wantsFood", wants, "zeroSatiety", empty, "mealsConsumed", consumed,
+                "phases", phases, "oldestMoveTicks", oldestMove, "pendingStoragePortions", promised,
+                "equipmentHeldDuringMeal", toolsWithMeal, "sourceJobsSuspendedForMeal", suspended);
     }
     private static Map<String, Object> job(SubjectId home, SubjectId actor, String kind, String phase) {
         return row("id", kind + "/" + actor, "town", home, "kind", kind, "item", "", "phase", phase, "actor", actor);

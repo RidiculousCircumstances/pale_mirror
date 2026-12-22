@@ -1034,7 +1034,19 @@ final class FrontierV3OwnedManufacturing {
             Optional<CultivationOwnerState> field, Optional<ForestryOwnerState> forest, Optional<ExtractionOwnerState> mining, long tick, Map<String, Long> incoming,
             Map<Region, SurveyedTerrain> surveys, TradeOwnerState.ShipmentOutlook shipment, List<MiningSourceOpportunity> mineralOpportunities,
             SupplyPlanningWindow window, Map<SubjectId, ActorBodyOwnerState> sourceBodies,
-            List<SourceProductionPursuit> sourcePursuits, List<ProductionMaterialTransit> materialTransits, Map<SubjectId, LogisticsJob> courierJobs) implements ProductionPlanningContinuation.Preparation<Input.Prepared> {
+            List<SourceProductionPursuit> sourcePursuits, List<ProductionMaterialTransit> materialTransits, Map<SubjectId, LogisticsJob> courierJobs,
+            Set<SubjectId> mealBlocked) implements ProductionPlanningContinuation.Preparation<Input.Prepared> {
+        Input(FrontierBootstrap bootstrap, SubjectId home, ResourceStockState stock, List<ContainerRecord> stores,
+                List<ExactEquipmentState> equipment, SettlementActivityState activities, List<ProductionStationOwnerState> stations,
+                List<ResidentProfile> living, ClinicalOwnerState clinical, SettlementEconomyState economy, GuardRecruitmentState security,
+                Optional<CultivationOwnerState> field, Optional<ForestryOwnerState> forest, Optional<ExtractionOwnerState> mining, long tick, Map<String, Long> incoming,
+                Map<Region, SurveyedTerrain> surveys, TradeOwnerState.ShipmentOutlook shipment, List<MiningSourceOpportunity> mineralOpportunities,
+                SupplyPlanningWindow window, Map<SubjectId, ActorBodyOwnerState> sourceBodies,
+                List<SourceProductionPursuit> sourcePursuits, List<ProductionMaterialTransit> materialTransits, Map<SubjectId, LogisticsJob> courierJobs) {
+            this(bootstrap, home, stock, stores, equipment, activities, stations, living, clinical, economy, security, field, forest, mining,
+                    tick, incoming, surveys, shipment, mineralOpportunities, window, sourceBodies, sourcePursuits, materialTransits, courierJobs,
+                    mealObligations(activities, Map.of()));
+        }
         Input(FrontierBootstrap bootstrap, SubjectId home, ResourceStockState stock, List<ContainerRecord> stores,
             List<ExactEquipmentState> equipment, SettlementActivityState activities, List<ProductionStationOwnerState> stations,
             List<ResidentProfile> living, ClinicalOwnerState clinical, SettlementEconomyState economy, GuardRecruitmentState security,
@@ -1096,14 +1108,15 @@ final class FrontierV3OwnedManufacturing {
             this(bootstrap, home, stock, stores, equipment, activities, stations, living, clinical, economy, security, field, forest, mining, tick, incoming, Map.of(), TradeOwnerState.ShipmentOutlook.EMPTY);
         }
         Input {
-            Objects.requireNonNull(window); sourceBodies = Map.copyOf(sourceBodies); sourcePursuits = List.copyOf(sourcePursuits); materialTransits = List.copyOf(materialTransits); courierJobs = Map.copyOf(courierJobs);
+            Objects.requireNonNull(window); mealBlocked = Set.copyOf(mealBlocked); sourceBodies = Map.copyOf(sourceBodies); sourcePursuits = List.copyOf(sourcePursuits); materialTransits = List.copyOf(materialTransits); courierJobs = Map.copyOf(courierJobs);
             surveys = Map.copyOf(surveys); mineralOpportunities = List.copyOf(mineralOpportunities);
             incoming = Map.copyOf(incoming); stores = List.copyOf(stores); equipment = List.copyOf(equipment); stations = List.copyOf(stations); living = List.copyOf(living);
         }
         record EconomicBasis(Input facts, HouseholdFoodDemand.Demand food) { }
         EconomicBasis economicBasis() {
             var facts = new Input(bootstrap, home, stock, stores, equipment, activities, stations, living, clinical,
-                    economy, security, field, forest, mining, 0, incoming, surveys, shipment, mineralOpportunities, window);
+                    economy, security, field, forest, mining, 0, incoming, surveys, shipment, mineralOpportunities, window,
+                    Map.of(), List.of(), List.of(), Map.of(), mealBlocked);
             return new EconomicBasis(facts, HouseholdFoodDemand.calculate(rules(), living, activities, stock, tick));
         }
         Map<String, Long> anticipatedPurchases() {
@@ -1125,7 +1138,7 @@ final class FrontierV3OwnedManufacturing {
         private Input withWindow(SupplyPlanningWindow next) {
             return window.equals(next) ? this : ProductionPlanningContinuation.prepared(new WindowKey(this, next), () ->
                     new Input(bootstrap, home, stock, stores, equipment, activities, stations, living,
-                            clinical, economy, security, field, forest, mining, tick, incoming, surveys, shipment, mineralOpportunities, next, sourceBodies, sourcePursuits, materialTransits, courierJobs));
+                            clinical, economy, security, field, forest, mining, tick, incoming, surveys, shipment, mineralOpportunities, next, sourceBodies, sourcePursuits, materialTransits, courierJobs, mealBlocked));
         }
         long resultHorizon(OwnedProductionDemand.Result result) {
             return result.definition().map(value -> value.window().ticks()).orElseGet(() -> result.supply().economy().map(value -> value.horizonTicks())
@@ -1327,10 +1340,13 @@ final class FrontierV3OwnedManufacturing {
             field.ifPresent(value -> witnesses.putAll(CultivationProductionRequests.witnesses(value, stock, fieldSources, tick)));
             return new Prepared(food, needs, weapons, sources, expenses, fuel, burn, continuingTimber, supplies(), sourceUses, witnesses, fieldSources.expansions());
         }
+        List<ResidentProfile> productiveWorkers() {
+            return living.stream().filter(worker -> !mealBlocked.contains(worker.id())).toList();
+        }
         private Optional<CultivationWorkload> cultivationWorkload(Map<ResourceSiteKind, Long> cropNeeds) {
             return field.map(value -> ProductionPlanningContinuation.prepared(new CultivationKey(this, cropNeeds),
                     () -> CultivationWorkload.assess(bootstrap, SettlementDailySchedule.from(rules().residentLife()),
-                    value.fields(), home, living, cropNeeds, economy.permissions(),
+                    value.fields(), home, productiveWorkers(), cropNeeds, economy.permissions(),
                     CultivationWorkload.receivingStores(rules(), home, stores), surveys)));
         }
         private FieldSupplyCapacity.Capacity cultivationSources(Optional<CultivationWorkload> cultivation) {
@@ -1342,14 +1358,15 @@ final class FrontierV3OwnedManufacturing {
             // comparing them with a faster hypothetical replacement crew.
             var active = field.orElseThrow().jobs().values().stream().filter(CultivationJob::retainsToolClaim)
                     .map(CultivationJob::actor).collect(java.util.stream.Collectors.toSet());
-            living.stream().filter(worker -> active.contains(worker.id()) && worker.capability(HumanCapability.AGRICULTURE) > 0
+            productiveWorkers().stream().filter(worker -> active.contains(worker.id()) && worker.capability(HumanCapability.AGRICULTURE) > 0
                     && economy.permissions().permits(ResidentWorkKind.AGRICULTURE, worker.id())).forEach(worker -> crew.put(worker.id(), worker));
             var workers = List.copyOf(crew.values());
             if (workers.isEmpty()) return FieldSupplyCapacity.Capacity.EMPTY;
             var key = new FieldCapacityKey(this, workers.stream().map(ResidentProfile::id).toList());
             return ProductionPlanningContinuation.prepared(key, () -> {
                 var tools = equipment.stream().filter(value -> !value.nativePending() && value.reservation()
-                                .map(reservation -> reservation.operation().producer().kind() == CanonicalOwnerId.Kind.CULTIVATION).orElse(true))
+                                .map(reservation -> reservation.operation().producer().kind() == CanonicalOwnerId.Kind.CULTIVATION
+                                        && !mealBlocked.contains(reservation.activity().successor().actorId())).orElse(true))
                         .flatMap(value -> value.currentItem().stream())
                         .filter(item -> EquipmentSourceAccess.workPortAvailable(item, stations))
                         .filter(item -> item.custody() instanceof InventoryCustody.Actor
@@ -1554,16 +1571,17 @@ final class FrontierV3OwnedManufacturing {
                 if (member != null) member.meal().ifPresent(meal -> {
                     long duration = rules().residentLife().routines().eatingTicks();
                     long remaining = meal.activity().phase() == ResidentMeal.Phase.CONSUME
-                            ? Math.max(1, meal.phaseAt() + duration - tick) : duration;
+                            && meal.stage() == SettlementActivityState.Stage.ACTIVE ? Math.max(1, meal.phaseAt() + duration - tick) : window.ticks();
                     busyUntil.put(worker.id().value(), remaining);
                 });
+                if (mealBlocked.contains(worker.id())) busyUntil.putIfAbsent(worker.id().value(), window.ticks());
                 var body = sourceBodies.get(worker.id());
                 if (body == null || worker.capability(HumanCapability.LOGISTICS) <= 0) continue;
                 var position = body.body().location().supportingSurface();
                 double speed = ResidentWalkingPace.read(rules(), worker,
                         io.farfrontier.palemirror.frontier.v3.model.navigation.LocomotionMode.WALK).blocksPerTick();
-                long delay = 0;
-                var job = courierJobs.get(worker.id());
+                long delay = busyUntil.getOrDefault(worker.id().value(), 0L);
+                var job = mealBlocked.contains(worker.id()) ? null : courierJobs.get(worker.id());
                 if (job != null) {
                     delay = job.forecastRemainingTicks(body, tick, speed);
                     if (job.phase() != LogisticsJob.Phase.RELEASING)
@@ -1583,7 +1601,7 @@ final class FrontierV3OwnedManufacturing {
                         inbound.add(new LocalHaul.Inbound(portion.sourceAccountId().value(), portion.itemKind(), held, station.id().value(), fuel, delay));
                     }
                 }
-                if (job == null) {
+                if (job == null && !mealBlocked.contains(worker.id())) {
                     var miningJob = mining.map(value -> value.jobs().get(worker.id())).orElse(null);
                     if (miningJob != null) {
                         var handoff = miningHandoff(miningJob, worker, body, speed);
@@ -1650,7 +1668,7 @@ final class FrontierV3OwnedManufacturing {
             // Mining demand itself can create the staffing mandate. Current
             // authorizations apply only to worker admission.
             Long workBudget = null;
-            for (var worker : living) if (worker.capability(HumanCapability.EXTRACTION) > 0) {
+            for (var worker : productiveWorkers()) if (worker.capability(HumanCapability.EXTRACTION) > 0) {
                 if (workBudget == null) workBudget = workTicks();
                 labour.put(worker.id().value(), workBudget);
             }
@@ -1695,6 +1713,7 @@ final class FrontierV3OwnedManufacturing {
             field.ifPresent(value -> value.jobs().keySet().forEach(actor -> occupied.put(actor, "cultivation")));
             mining.ifPresent(value -> value.jobs().forEach((actor, job) -> occupied.put(actor,
                     job.id().value() + "/" + job.work().flatMap(MiningJob.Work::sourceUse).map(SourceProductionRequest.Use::process).orElse(""))));
+            mealBlocked.forEach(actor -> occupied.put(actor, "meal"));
             return Map.copyOf(occupied);
         }
         private OwnedForestrySupplyCapacity.Capacity timberCapacity(ForestryOwnerState forest, Map<String, Long> wearCosts) {
@@ -1711,7 +1730,7 @@ final class FrontierV3OwnedManufacturing {
             for (var harvest : rules.forestry().harvests()) receivers.put(harvest.outputItem(), storageContacts(harvest.outputItem()));
             var occupiedElsewhere = sourceWorkerBasis().keySet();
             var capacity = OwnedForestrySupplyCapacity.planningCapacity(rules, forest, FrontierWorldStateSupport.settlement(bootstrap, home).anchor(),
-                    living, tools, receivers, window(), tick, wearCosts, retainedTimber().visits(), occupiedElsewhere);
+                    productiveWorkers(), tools, receivers, window(), tick, wearCosts, retainedTimber().visits(), occupiedElsewhere);
             return capacity;
         }
         Optional<CanonicalProduction> canonicalProduction() {
@@ -1741,17 +1760,36 @@ final class FrontierV3OwnedManufacturing {
                         .filter(item -> EquipmentSourceAccess.workPortAvailable(item, stations)).toList();
                 var receivers = new HashMap<String, List<BlockPosition>>();
                 for (var harvest : rules().forestry().harvests()) receivers.put(harvest.outputItem(), storageContacts(harvest.outputItem()));
-                return ForestrySupplyContinuation.capture(rules(), trees, stock, living, tools, sourceBodies, receivers, tick);
+                var availableBodies = new HashMap<>(sourceBodies); mealBlocked.forEach(availableBodies::remove);
+                return ForestrySupplyContinuation.capture(rules(), trees, stock, productiveWorkers(), tools, availableBodies, receivers, tick);
             });
         }
 
+    }
+    static Set<SubjectId> mealObligations(SettlementActivityState activities, Map<SubjectId, ResidentAuthorityState> authorities) {
+        var blocked = new HashSet<SubjectId>();
+        if (activities != null) activities.people().forEach((actor, person) -> { if (person.meal().isPresent()) blocked.add(actor); });
+        authorities.forEach((actor, authority) -> {
+            if (authority.current().filter(grant -> grant.execution().activityKind() == ActorActivityKind.MEAL).isPresent()
+                    || authority.pending().filter(value -> value.change() instanceof ResidentAuthorityChange.Acquire acquire
+                            && acquire.activity().kind() == ActorActivityKind.MEAL).isPresent()) blocked.add(actor);
+        });
+        return Set.copyOf(blocked);
     }
     static Input capture(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings, SubjectId home, ResourceStockState stock,
             List<ContainerRecord> stores, SettlementActivityState activities, List<ProductionStationOwnerState> stations, List<ResidentProfile> living, long tick,
             Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents) {
         var bodies = new HashMap<SubjectId, ActorBodyOwnerState>();
-        for (var worker : living) Optional.ofNullable(residents.get(worker.id())).flatMap(FrontierV3ResidentOwners.ResidentHandle::bodyView)
-                .ifPresent(view -> bodies.put(worker.id(), view.state()));
+        var authorities = new HashMap<SubjectId, ResidentAuthorityState>();
+        for (var worker : living) {
+            var resident = residents.get(worker.id());
+            if (resident == null) continue;
+            resident.bodyView().ifPresent(view -> bodies.put(worker.id(), view.state()));
+            resident.authorityView().ifPresent(view -> authorities.put(worker.id(), view.state()));
+        }
+        var blocked = mealObligations(activities, authorities);
+        var pursuits = bindings.sourcePursuits(home, tick).stream().map(value -> value.execution().filter(execution -> blocked.contains(execution.actorId())).isPresent()
+                ? new SourceProductionPursuit(value.source(), value.quantity(), value.execution(), value.actualUse(), value.preparation(), "SUSPENDED_MEAL") : value).toList();
         var courier = bindings.logistics().get(home);
         var trade = bindings.trades().get(home).state();
         var shipment = trade.flatMap(TradeOwnerState::group).flatMap(order -> bindings.transports()
@@ -1763,8 +1801,8 @@ final class FrontierV3OwnedManufacturing {
                 Optional.ofNullable(bindings.extractions().get(home)).flatMap(FrontierV3SecurityOwners.ExtractionHandle::state), tick,
                             trade.map(TradeOwnerState::incoming).orElse(Map.of()), bindings.landSurveys(),
                 trade.map(state -> state.shipment(shipment, stock, tick)).orElse(TradeOwnerState.ShipmentOutlook.EMPTY),
-                mineralOpportunities(bindings, home, tick), Input.baseWindow(bootstrap.ruleset()), bodies, bindings.sourcePursuits(home, tick), bindings.materialTransits(home),
-                courier == null ? Map.of() : courier.state().map(state -> state.jobs()).orElse(Map.of()));
+                mineralOpportunities(bindings, home, tick), Input.baseWindow(bootstrap.ruleset()), bodies, pursuits, bindings.materialTransits(home),
+                courier == null ? Map.of() : courier.state().map(state -> state.jobs()).orElse(Map.of()), blocked);
     }
     private static List<MiningSourceOpportunity> mineralOpportunities(FrontierV3SecurityOwners.Bindings bindings, SubjectId home, long tick) {
         var mine = bindings.extractions().get(home);
