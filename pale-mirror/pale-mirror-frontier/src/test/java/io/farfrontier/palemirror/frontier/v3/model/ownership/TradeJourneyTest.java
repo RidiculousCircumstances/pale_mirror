@@ -4,6 +4,7 @@ import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner;
 import io.farfrontier.palemirror.frontier.v3.persistence.*;
@@ -342,6 +343,8 @@ class TradeJourneyTest {
         Optional<FinanceChange> refusedMoney = Optional.empty();
         Optional<ResourceStockChange> refusedResource = Optional.empty();
         Optional<ActorContainerItemOrder> alternative = Optional.empty(); Optional<ShipmentEndpoint> alternativeEndpoint = Optional.empty();
+        Optional<SurfaceAnchor> forcedPosition = Optional.empty();
+        Optional<ActivityRouteRefusal> routeRefusal = Optional.empty();
         boolean fullReceiver;
         long tick = 1;
         Journey() {
@@ -379,7 +382,7 @@ class TradeJourneyTest {
             return journey;
         }
         TradeReview.Input input() {
-            var job = buyer.job().orElse(offer); var at = job.target();
+            var job = buyer.job().orElse(offer); var at = forcedPosition.orElse(job.target());
             var body = new ActorBodyOwnerState(new ActorBodyState(BODY, ActorLocation.standingOn(at, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
             var actor = new ResourceStockColdChange.Actor(body, new ActorBodyTravel.Vacancy(BODY, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
             var cold = Optional.<ResourceStockColdChange.Transfer>empty();
@@ -396,7 +399,7 @@ class TradeJourneyTest {
             return new TradeReview.Input(authority, body, source, destination, finance, seller,
                     SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, BUYER), new ResidentWorkPermissions(Map.of(ResidentWorkKind.LOGISTICS, Set.of(ACTOR)))),
                     Optional.empty(), Optional.empty(), Optional.of(actor), cold, Optional.empty(), alternative, alternativeEndpoint,
-                    refusedResource, refusedMoney, Optional.empty(), false, false, tick++);
+                    refusedResource, refusedMoney, Optional.empty(), false, false, tick++, routeRefusal);
         }
         void step(boolean refuseMoney) {
             var changed = TradeReview.review(buyer, input());
@@ -423,6 +426,37 @@ class TradeJourneyTest {
         }
         void finish(boolean refuseMoney) { for (int i = 0; i < 160 && (buyer.job().isPresent() || buyer.sequence() == 0); i++) step(refuseMoney); assertTrue(buyer.job().isEmpty(), () -> buyer.toString()); }
     }
+    @Test void refusedPickupCancelsTheExactUnloadedTradeAndRefundsWithoutEffects() {
+        var run = Journey.admitted();
+        var opening = run.finance.ledger().require(BUYER).balance();
+        while (run.buyer.job().orElseThrow().phase() != TradeJob.Phase.TO_SOURCE) {
+            assertTrue(run.tick < 80);
+            run.step(false);
+        }
+        var job = run.buyer.job().orElseThrow();
+        var origin = SurfaceAnchor.at(2, 70, 0);
+        run.forcedPosition = Optional.of(origin);
+        var grant = run.authority.current().orElseThrow();
+        run.routeRefusal = Optional.of(new ActivityRouteRefusal(grant, job.movementOrder(), TO,
+                PedestrianRouteResult.Status.NO_PATH));
+        run.step(false);
+        assertEquals(TradeJob.Phase.TO_SOURCE, run.buyer.job().orElseThrow().phase(), "stale origin cannot cancel a new movement");
+        run.routeRefusal = Optional.of(new ActivityRouteRefusal(grant, job.movementOrder(), origin,
+                PedestrianRouteResult.Status.NO_PATH));
+        run.step(false);
+        assertTrue(run.buyer.job().orElseThrow().cancelled());
+        assertEquals(TradeJob.Phase.CANCELLING, run.buyer.job().orElseThrow().phase());
+        run.routeRefusal = Optional.empty();
+        run.forcedPosition = Optional.empty();
+        run.finish(false);
+        assertTrue(run.authority.current().isEmpty());
+        assertEquals(6, run.source.resources().totalQuantity(SELLER, "minecraft:coal"));
+        assertEquals(0, run.destination.resources().totalQuantity(BUYER, "minecraft:coal"));
+        assertEquals(opening, run.finance.ledger().require(BUYER).balance());
+        assertTrue(run.finance.ledger().reservations().isEmpty());
+        assertTrue(run.source.resources().claims().isEmpty());
+    }
+
     @Test void fullColdCollectionSurvivesSuspensionDuringExportWithoutDuplicatingGoodsOrMoney() {
         var run = Journey.admitted(); var opening = run.finance.ledger().require(BUYER).balance();
         while (run.source.cargo().latest(TRADE).orElse(null) == null || run.source.cargo().latest(TRADE).orElse(null).phase() != ResourceCargoState.Phase.EXPORTED) { assertTrue(run.tick < 80); run.step(false); }
