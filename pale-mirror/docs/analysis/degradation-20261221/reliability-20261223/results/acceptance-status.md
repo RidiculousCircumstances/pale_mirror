@@ -9,7 +9,7 @@
 | D05 | М, А | М/А: 83 exclusion в контрольном capture; точная связка спроса и невыпуска требует полевых данных. |
 | D06 | М, И | М: возраст и физический прогресс отдельно, наблюдение 51 obligations; native B 41 ages, имеются новые effects/physical progress при возрасте1000, длинный цикл двух целей отдельно не воспроизведён. |
 | D07 | А, С | А: контрольный [435563,436876] complete, 0 issues; ранее event-limited captures признаны неполными. Candidate e51: два полных игровых архива, 0 integrity issues. B off/on/off exact 200 TPS; полный [436439,437460], 6441 events, 0 issues; event-limited day14 отдельно incomplete. |
-| D08 | А, С | А/С: живой A 7200/7200, 30/30, 0 gaps/issues, synthetic late receipt PASS. Candidate replay pending. |
+| D08 | А, С | А/С: живой A 7200/7200, 30/30, 0 gaps/issues, synthetic late receipt PASS. B COMPLETE 7200/7200, no gaps/issues; first/last 30 days and exact same-tick wheat boundary documented. [L01](solo-pair.md). |
 | P01 | М, И | М: отсутствие груза допускает release; полевая проверка pending. |
 | P02 | М, И | М: accepted cold/native receipt before reconsideration, scoped suites; полевой replay pending. |
 | P03 | М, И, С | М: альтернативная разрешённая точка порта сохраняет исходную portion, grant, trip; native pending. |
@@ -32,7 +32,7 @@
 | F02 | М, А | М/А: zero actual/null WAPE, missing window, capacity/upper-bound distinct. |
 | F03 | М, И | М/И: FrontierV3OwnedCropDemandTest.currentMealGrantsExcludeTwoRetainedWorkersFromSourceCapacityUntilRelease PASS; live condition pending. |
 | F04 | М, И | М/И: owned crop demand/production chain/economic assessments scoped PASS; реальные общие ресурсы сверить B. |
-| F05 | А, С | А/С: живые immutable rows B, исправлена ошибочная категория old sourceCapacity (не extraction). [Смысловая коррекция](forecast-scope.md), full horizons и schema2 3/12 предстоят. |
+| F05 | А, С | А/С: живые immutable rows B, исправлена ошибочная категория old sourceCapacity (не extraction). [Смысловая коррекция](forecast-scope.md), L01 full 63 publications, 5 independent wheat/bread horizons and other items, plan inputs/logistics schema2 3/12 предстоят. [L01 F05](solo-pair.md). |
 | F06 | М, А | М/А: no algorithm change before supported cause. М/А: семь отложенных input packets из предшествующего исследования, A/B равны 9/9 записанных границ, 3/3 новых 32 advances, 2/2 полных replay (352 и384 advances), оба feasible common witness0. Исторические original outputs не воспроизводятся ни одной из текущих версий; native day14 EVENT_LIMIT до claim. [Отдельное сравнение](forecast-heldout.md). Текущий native admission и фактическая причина полевого расхождения pending. |
 | G01 | И, С | М/И: TransportJourney/GroupedCargoHandoff/PersistentPilotTransport PASS; actual trade group pending. |
 | G02 | М, И | М/И: TransportDispatchReservation/SavedProvision PASS; isolated scenario pending. |
@@ -43,7 +43,7 @@
 | G07 | М, И | М: AttachedCargoFatality and TransportGroupResponsibility PASS; actual group scenario pending. |
 | G08 | И, К | М: body/resource recovery suites; client materialized, native group change pending. |
 | G09 | А, С | М/А: manifest projection and trace custody; long group receipts pending. |
-| L01 | Одно, 30 жителей, 30 суток | A COMPLETE 7200/7200, 30/30 0 gaps, published terminal pair SHA996ef28e…; [контроль](solo-a.md). B запущен на финальном 0dd. |
+| L01 | Одно, 30 жителей, 30 суток | A COMPLETE 7200/7200, 30/30 0 gaps, published terminal pair SHA996ef28e…; [контроль](solo-a.md). B COMPLETE 7200/7200 on 0dd, no gaps/issues; terminal SHA b36b405d…, paired mean hungry A8.342/B11.340, summary [L01](solo-pair.md). |
 | L02 | Одно поселение с клиентом | H01 PASS с полным клиентом e51 и 20TPS. H04 PASS, H02 точный предмет и канонический груз, H05 PASS, финальный 0dd повтор H01 и PREPARED successor, H03 частичная граница ACK; [игровое свидетельство](game-h01.md). |
-| L03 | Три поселения, 30 суток | Three-profile c13ac89b0 / control baea73f43 derived. Generation connectivity and A/B запущен на финальном 0dd. |
+| L03 | Три поселения, 30 суток | Three-profile c13ac89b0 / control baea73f43 derived. Generation connectivity and A/B COMPLETE 7200/7200 on 0dd, no gaps/issues; terminal SHA b36b405d…, paired mean hungry A8.342/B11.340, summary [L01](solo-pair.md). |
 | L04 | Штатные 12 поселений, 30 суток | 12-town A/B pending; old archives protected. |
