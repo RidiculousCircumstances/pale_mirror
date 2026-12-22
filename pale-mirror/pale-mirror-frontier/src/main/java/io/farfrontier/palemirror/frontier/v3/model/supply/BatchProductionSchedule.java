@@ -55,6 +55,7 @@ final class BatchProductionSchedule {
     private record Recovery(int index, long prefix, EquipmentTimeline.Recovery quote, long availableAt, Event provider, Optional<RenewableWorkForecast.Forecast> dated) {}
     private Set<String> conditional = Set.of();
     private Map<String, Recovery> recovered = Map.of();
+    private Set<String> creditedEquipmentService = Set.of();
     EquipmentTimeline equipment = new EquipmentTimeline();
     final Map<String, Long> reservations;
     Map<String, Long> rootCarry = new TreeMap<>(), rootCarryDates = new TreeMap<>();
@@ -189,6 +190,7 @@ final class BatchProductionSchedule {
         finite = new FiniteProductionCapacity.Budget(s.finite);
         equipment = new EquipmentTimeline(s.equipment);
         recovered = s.recovered;
+        creditedEquipmentService = s.creditedEquipmentService;
         conditional = s.conditional;
         ownedExpense = s.ownedExpense;
         work = s.work;
@@ -228,6 +230,7 @@ final class BatchProductionSchedule {
         finite = s.finite;
         equipment = s.equipment;
         recovered = s.recovered;
+        creditedEquipmentService = s.creditedEquipmentService;
         conditional = s.conditional;
         ownedExpense = s.ownedExpense;
         work = s.work;
@@ -369,15 +372,18 @@ final class BatchProductionSchedule {
     boolean root(Goal goal, long quantity) {
         protect = goal.purpose() == Purpose.PROTECTED;
         long serviceAt = 0;
+        var newlyCredited = new HashSet<String>();
         // One installed tool can discharge its equipment service goal once.
         // It is not another stock lot or a second material transfer.
         if (goal.purpose() == Purpose.EQUIPMENT_SERVICE && !recovered.isEmpty()) {
-            for (var entry : new TreeMap<>(recovered).values()) {
-                var provider = entry.provider();
+            for (var entry : new TreeMap<>(recovered).entrySet()) {
+                if (creditedEquipmentService.contains(entry.getKey())) continue;
+                var provider = entry.getValue().provider();
                 if (quantity > 0 && goal.item().equals(provider.product()) && goal.allowed().contains(provider.process())
                         && provider.releasedAt() <= goal.deadline()) {
                     quantity--;
                     serviceAt = Math.max(serviceAt, provider.releasedAt());
+                    newlyCredited.add(entry.getKey());
                 }
             }
         }
@@ -414,6 +420,11 @@ final class BatchProductionSchedule {
                         false,
                         goal.fresh());
         if (draws == null) return false;
+        if (!newlyCredited.isEmpty()) {
+            var credited = new HashSet<>(creditedEquipmentService);
+            credited.addAll(newlyCredited);
+            creditedEquipmentService = Set.copyOf(credited);
+        }
         rootCarry.clear();
         rootCarryDates.clear();
         lastRootReady = Math.max(serviceAt, date(draws));

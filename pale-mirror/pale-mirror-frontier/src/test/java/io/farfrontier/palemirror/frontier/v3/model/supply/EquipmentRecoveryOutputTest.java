@@ -6,6 +6,25 @@ import java.util.*;
 import org.junit.jupiter.api.Test;
 
 class EquipmentRecoveryOutputTest {
+    @Test void recoveredToolSatisfiesOnlyOneEquipmentServiceRoot() {
+        var wear = new FiniteProductionCapacity(Map.of("position", 0L),
+                List.of(new FiniteProductionCapacity.Limit(1, 1))).timed(new EquipmentTimeline.Use(
+                List.of(), false, OptionalLong.empty(), List.of(new EquipmentTimeline.Recovery("hoe", 1, 1000, 5))));
+        var processes = List.of(
+                new SupplyPlanner.Process("field", "grain", 1, Map.of(), 0, Map.of(), 0, 10, 10, 1,
+                        10, Map.of("farmer", 100L), 1, List.of(), Optional.of(wear)),
+                new SupplyPlanner.Process("forge", "hoe", 1, Map.of("board", 1), 0, Map.of(), 0, 10, 10, 1));
+        var stock = Map.of("grain", 0L, "hoe", 0L, "board", 1L);
+        var basis = new ProductionChainAllocation.Basis(processes, stock, Map.of(), Map.of("farmer", 100L), Map.of(), stock, Map.of());
+        var schedule = new BatchProductionSchedule(basis, Map.of(), Map.of(), new BatchProductionPlanning.Budget(12000), 0);
+        assertTrue(schedule.root(new ProductionChainAllocation.Goal("grain", 1, 100, Set.of("field"), false), 1));
+        var service = new ProductionChainAllocation.Goal("hoe", 1, 100, Set.of("forge"), false,
+                List.of(), ProductionChainAllocation.Purpose.EQUIPMENT_SERVICE);
+        assertTrue(schedule.root(service, 1));
+        assertFalse(new BatchProductionSchedule(schedule).root(service, 1));
+        assertFalse(schedule.root(service, 1));
+    }
+
     private ProductionChainAllocation.Selection expand(boolean established, int coal, long arrival,
             boolean secondWorker, int speed, boolean circular) {
         var lines = new ArrayList<SupplyPlanner.Process>();
