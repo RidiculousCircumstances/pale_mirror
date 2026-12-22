@@ -78,6 +78,16 @@ public final class FrontierRulesets {
     private static final FrontierRuleset NATURAL_TOOL_REPAIR = GrayboxToolProduction.renewableTools(NATURAL_TWELVE,
             "frontier-v3-natural-twelve-r43", NATURAL_TWELVE.initialSettlementStocks().stream()
                     .filter(stock -> NATURAL_TWELVE.residentLife().foods().find(stock.itemKind()).isEmpty()).toList());
+    private static final FrontierRuleset SOLO_THIRTY = soloThirty();
+    private static FrontierRuleset soloThirty() {
+        var base = io.farfrontier.palemirror.frontier.v3.worldgen.NaturalWorldProfile.createSelected(
+                FURNISHED_RESTAURANT, "seed140-solo", "frontier-v3-natural-solo-base");
+        var stocks = new java.util.ArrayList<>(base.initialSettlementStocks());
+        stocks.removeIf(stock -> base.residentLife().foods().find(stock.itemKind()).isPresent());
+        stocks.add(new InitialSettlementStock(new io.farfrontier.palemirror.frontier.v3.api.SubjectId("settlement:1"),
+                "minecraft:bread", 60));
+        return GrayboxToolProduction.renewableTools(base, "frontier-v3-natural-solo-30", stocks);
+    }
     private static final FrontierRuleset SIMULATION_SCALE = GrayboxSimulationProfiles.scale(DEMAND_DRIVEN_WOOD_GRAYBOX);
     private static final FrontierRuleset SIMULATION_SCALE_FIFTY = GrayboxSimulationProfiles.scaleFifty(DEMAND_DRIVEN_WOOD_GRAYBOX);
     /** New-world startup references match current recipes; historical profiles stay immutable. */
@@ -136,6 +146,7 @@ public final class FrontierRulesets {
             Map.entry(NATURAL_RESOURCES.id(), NATURAL_RESOURCES),
             Map.entry(NATURAL_TWELVE.id(), NATURAL_TWELVE),
             Map.entry(NATURAL_TOOL_REPAIR.id(), NATURAL_TOOL_REPAIR),
+            Map.entry(SOLO_THIRTY.id(), SOLO_THIRTY),
             Map.entry(TEXTILES_TERRAIN.id(), TEXTILES_TERRAIN),
             Map.entry(RANGED_GUARDS.id(), RANGED_GUARDS),
             Map.entry(CLINICAL_CARE.id(), CLINICAL_CARE),

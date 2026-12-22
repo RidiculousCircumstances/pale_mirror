@@ -5,7 +5,11 @@ import java.util.*;
 
 /** Producer-declared genesis owners and finite preparation policy, persisted through the ruleset digest. */
 public record WorldGenesisSpec(Provider provider, Worksites worksites, List<BlockPosition> hiveAnchors,
-                               Optional<NaturalPreparation> natural, int streetExtent) {
+                               Optional<NaturalPreparation> natural, int streetExtent, OptionalInt foundingResidents) {
+    public WorldGenesisSpec(Provider provider, Worksites worksites, List<BlockPosition> hiveAnchors,
+                            Optional<NaturalPreparation> natural, int streetExtent) {
+        this(provider, worksites, hiveAnchors, natural, streetExtent, OptionalInt.empty());
+    }
     public WorldGenesisSpec(Provider provider,Worksites worksites,List<BlockPosition> hiveAnchors,Optional<NaturalPreparation> natural) {
         this(provider,worksites,hiveAnchors,natural,io.farfrontier.palemirror.frontier.v3.model.SettlementLayoutRules.standard().streetExtent());
     }
@@ -55,6 +59,9 @@ public record WorldGenesisSpec(Provider provider, Worksites worksites, List<Bloc
     public InitialSitePreparation sitePreparation() {return natural.map(NaturalPreparation::sitePreparation).orElse(InitialSitePreparation.NONE);}
     public WorldGenesisSpec {
         Objects.requireNonNull(provider);Objects.requireNonNull(worksites);Objects.requireNonNull(natural);hiveAnchors=List.copyOf(hiveAnchors);
+        Objects.requireNonNull(foundingResidents).ifPresent(count -> {
+            if (count < 20 || count > 40) throw new IllegalArgumentException("founding population outside bootstrap range");
+        });
         if(streetExtent<32 || streetExtent>160)throw new IllegalArgumentException("invalid initial street extent");
         if(hiveAnchors.size()!=2 || hiveAnchors.stream().distinct().count()!=2 || hiveAnchors.stream().anyMatch(p->p.y()!=0))
             throw new IllegalArgumentException("genesis requires two distinct explicit horizontal hive anchors");
@@ -64,5 +71,6 @@ public record WorldGenesisSpec(Provider provider, Worksites worksites, List<Bloc
         };
         if(!valid)throw new IllegalArgumentException("missing or mismatched genesis owner/schema tuple");
     }
-    public String canonicalText() { return provider.wireTag()+":"+worksites.wireTag()+":"+hiveAnchors+":"+natural.map(NaturalPreparation::canonicalText)+":streetExtent="+streetExtent; }
+    public String canonicalText() { return provider.wireTag()+":"+worksites.wireTag()+":"+hiveAnchors+":"+natural.map(NaturalPreparation::canonicalText)+":streetExtent="+streetExtent
+            +(foundingResidents.isPresent() ? ":foundingResidents="+foundingResidents.getAsInt() : ""); }
 }

@@ -65,7 +65,8 @@ public final class FrontierBootstrapper {
             io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingStyleId style) {
         if(index<0 || index>=ruleset.worldLayout().settlements().size())throw new IllegalArgumentException("absent settlement declaration");
         SubjectId settlementId=new SubjectId("settlement:"+(index+1));
-        int residents=20+KeyedRandom.nextInt(new DecisionKey(seed,"bootstrap",settlementId,"resident-count",0L),21);
+        int residents = ruleset.genesis().foundingResidents().orElseGet(() ->
+                20 + KeyedRandom.nextInt(new DecisionKey(seed, "bootstrap", settlementId, "resident-count", 0L), 21));
         var content=io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingCatalog.standard();
         var requests=new ArrayList<SettlementLayoutPlanner.Request>();
         for(var kind:StructureKind.values()) {
@@ -97,11 +98,12 @@ public final class FrontierBootstrapper {
     private static Settlement settlement(long seed, int index, FrontierRuleset ruleset, TerrainSurfacePlan terrain, java.util.Optional<SettlementLayoutPlanner.Result> retained) {
         SubjectId settlementId = new SubjectId("settlement:" + (index + 1));
         BlockPosition horizontalAnchor = ruleset.worldLayout().settlements().get(index);
-        int residents = 20 + KeyedRandom.nextInt(new DecisionKey(seed, "bootstrap", settlementId, "resident-count", 0L), 21);
         var style=retained.map(value -> value.layout().style())
                 .orElseGet(() -> ruleset.worldLayout().settlementStyles().getOrDefault(
                         settlementId, SettlementLayoutRules.standard().styleFor(settlementId)));
-        var requests=settlementProgram(seed,index,ruleset,style).requests();
+        var program = settlementProgram(seed,index,ruleset,style);
+        int residents = program.residents();
+        var requests = program.requests();
         var anchor=new BlockPosition(horizontalAnchor.x(),terrain.supportYAt(horizontalAnchor.x(),horizontalAnchor.z()),horizontalAnchor.z());
         var planned=retained.orElseGet(()->SettlementLayoutPlanner.plan(seed,settlementId,style,anchor,terrain,ruleset.worldLayout().bounds(),requests,ruleset.genesis().streetExtent()));
         SettlementLayoutValidation.validate(planned,terrain,ruleset.worldLayout().bounds());
