@@ -73,12 +73,26 @@ class GroupedCargoHandoffTest {
             source = source.apply(export);
             source = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(source));
             assertSame(source, source.apply(export));
-            var parcel = source.cargo().entry(TRANSPORT, p.delivery()).parcel().orElseThrow();
+            var exportedEntry = source.cargo().entry(TRANSPORT, p.delivery());
+            assertEquals(ResourceCargoState.Phase.EXPORTED, exportedEntry.phase());
+            assertEquals(ResourceCargoState.Phase.RESERVED, receiver.cargo().entry(TRANSPORT, p.delivery()).phase());
+            var parcel = exportedEntry.parcel().orElseThrow();
             assertEquals(Optional.of(PACK), parcel.attachedActor());
+            assertEquals(128, source.resources().totalQuantity(SELLER, "minecraft:wheat")
+                    + receiver.resources().totalQuantity(BUYER, "minecraft:wheat") + parcel.quantity());
             var arrival = new ResourceCargoChange.Import(DESTINATION, op(OwnerOperationId.Kind.CARGO_IMPORT, i + 1), p, parcel);
             receiver = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(receiver.apply(arrival)));
             assertSame(receiver, receiver.apply(arrival));
-            source = source.apply(new ResourceCargoChange.Acknowledge(SOURCE, op(OwnerOperationId.Kind.CARGO_ACKNOWLEDGE, i + 1), p));
+            assertEquals(ResourceCargoState.Phase.IMPORTED, receiver.cargo().entry(TRANSPORT, p.delivery()).phase());
+            assertEquals(ResourceCargoState.Phase.EXPORTED, source.cargo().entry(TRANSPORT, p.delivery()).phase());
+            assertEquals(128, source.resources().totalQuantity(SELLER, "minecraft:wheat")
+                    + receiver.resources().totalQuantity(BUYER, "minecraft:wheat"));
+            var acknowledged = new ResourceCargoChange.Acknowledge(SOURCE, op(OwnerOperationId.Kind.CARGO_ACKNOWLEDGE, i + 1), p);
+            source = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(source.apply(acknowledged)));
+            assertSame(source, source.apply(acknowledged));
+            assertEquals(ResourceCargoState.Phase.FINISHED, source.cargo().entry(TRANSPORT, p.delivery()).phase());
+            assertTrue(source.cargo().entry(TRANSPORT, p.delivery()).parcel().isEmpty());
+            assertEquals(ResourceCargoState.Phase.IMPORTED, receiver.cargo().entry(TRANSPORT, p.delivery()).phase());
         }
         assertEquals(2, receiver.cargo().entries().values().stream().filter(entry -> entry.phase() == ResourceCargoState.Phase.IMPORTED).count());
         assertEquals(128, receiver.resources().lots().values().stream().mapToInt(ResourceLot::quantity).sum()); assertTrue(source.resources().lots().isEmpty());
@@ -88,7 +102,11 @@ class GroupedCargoHandoffTest {
                 new ActorContainerItemOrder.Portion.Fungible(first.cargoAccount(), first.carriedCustody(), ContainerResourceAccounts.id(warehouse), warehouse,
                     Optional.of(first.claim().id()), "minecraft:wheat", parcel.account().lotQuantities()), first.receiving().receivingPort(), first.receiving().station(), new ActorItemSlot.AttachedStorage(CHEST), 2, 1);
         receiver = transfer(receiver, first, place, 1);
-        receiver = receiver.apply(new ResourceCargoChange.Complete(DESTINATION, op(OwnerOperationId.Kind.CARGO_COMPLETE, 1), first));
+        var complete = new ResourceCargoChange.Complete(DESTINATION, op(OwnerOperationId.Kind.CARGO_COMPLETE, 1), first);
+        receiver = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(receiver.apply(complete)));
+        assertSame(receiver, receiver.apply(complete));
+        assertEquals(ResourceCargoState.Phase.FINISHED, receiver.cargo().entry(TRANSPORT, first.delivery()).phase());
+        assertEquals(ResourceCargoState.Phase.IMPORTED, receiver.cargo().entry(TRANSPORT, permits.getLast().delivery()).phase());
         receiver = receiver.apply(new ResourceCargoChange.Admit(DESTINATION, op(OwnerOperationId.Kind.CARGO_ADMIT, 3), permit(2), ResourceCargoChange.Role.DESTINATION));
         var recovered = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(receiver));
         assertNull(recovered.cargo().entry(TRANSPORT, first.delivery()));
