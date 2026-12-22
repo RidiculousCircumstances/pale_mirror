@@ -156,3 +156,22 @@ transactions from that tick, flags gaps or expired detail, and calculates differ
 complete window. The source-only scenario keeps currently usable tools, surveyed resources and
 workplaces. Continued harvest after replanting and repeated settled food sales need observations
 across multiple cycles. Sales appear on both counterparties' rows.
+
+## Offline owner journal balance
+
+`OwnerJournalReplay.java` consumes a read-only capture of station, resource,
+logistics and settlement-economy owners. Compile it with the matching Frontier
+runtime classpath and run it on the workstation. The capture directory contains
+`opening-snapshots.tsv`, `events.tsv` (owner ID, sequence, timestamp, hex payload)
+and `coverage.jsonl` (initial per-owner cursor and observed world tick). Provide
+panel JSONL with observation revision and tick; the optional independent closing
+capture contains `snapshots.tsv` and `events.tsv` through the endpoint cursor.
+The replay checks the persisted sequence of each owner, retains uncertainty at
+cross-owner timestamp boundaries, and emits physical postings, boundary holdings
+and sampled station readiness. It makes no game requests and writes no owner
+state. A closing snapshot acquired independently of the replay is required for a
+checked conservation result.
+
+Run `python3 flow_ledger.py REPLAY_DIRECTORY --branch BRANCH --out RESULT.json`
+to deduplicate accepted effects and reconcile the balances by custody, material
+and economic owner. Unknown owner coverage or unclassified effects are explicit.

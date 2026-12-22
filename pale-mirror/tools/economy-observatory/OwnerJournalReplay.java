@@ -49,16 +49,16 @@ final class OwnerJournalReplay {
     }
 
     public static void main(String[] args) throws Exception {
-        if (args.length != 4) throw new IllegalArgumentException("capture-dir panel-jsonl output-dir ruleset");
+        if (args.length < 4 || args.length > 5) throw new IllegalArgumentException("capture-dir panel-jsonl output-dir ruleset [independent-closing-dir]");
         var replay = new OwnerJournalReplay(FrontierRulesets.installed(args[3]), Path.of(args[1]), Path.of(args[2]));
         try {
-            replay.read(Path.of(args[0]));
+            replay.read(Path.of(args[0]), args.length == 5 ? Optional.of(Path.of(args[4])) : Optional.empty());
         } finally {
             replay.observations.close(); replay.balances.close(); replay.timeline.close();
         }
     }
 
-    private void read(Path path) throws Exception {
+    private void read(Path path, Optional<Path> independentClosing) throws Exception {
         var opening = new HashMap<String, Long>();
         long openingTick;
         try (var coverage = Files.newBufferedReader(path.resolve("coverage.jsonl"))) {
@@ -112,9 +112,61 @@ final class OwnerJournalReplay {
                 apply(new String(bytes, StandardCharsets.US_ASCII).split("\t", -1), true, row.time());
                 var queue = queues.get(row.owner()); if (!queue.isEmpty()) ready.add(queue.remove());
             }
+            if (independentClosing.isPresent()) independentClosing(independentClosing.orElseThrow());
             holdings("closing");
-            write(observations, Map.of("type", "coverage", "unavailableOwners", unavailable, "sequences", sequences));
+            write(observations, Map.of("type", "coverage", "unavailableOwners", unavailable, "sequences", sequences,
+                    "independentClosing", independentClosing.isPresent()));
         }
+    }
+
+    /** Read an independently acquired endpoint and replay any additional
+     * accepted effects needed to reach its per-owner sequence boundary. */
+    private void independentClosing(Path endpoint) throws IOException {
+        var independent = new HashMap<String, ResourceStockState>();
+        var cursor = new HashMap<String, Long>();
+        try (var rows = Files.lines(endpoint.resolve("snapshots.tsv"))) {
+            for (String row : (Iterable<String>) rows::iterator) {
+                var fields = row.split("\t", -1);
+                if (!fields[0].startsWith("fungible-stock-")) continue;
+                independent.put(fields[0], ResourceStockCodec.snapshot(bytes(fields)));
+                cursor.put(fields[0], Long.parseLong(fields[1]));
+            }
+        }
+        // The closing capture keeps all events after the earlier of the
+        // previous cursor and its snapshot. Order is guaranteed per owner;
+        // station timeline is deliberately not extended from mixed boundaries.
+        try (var rows = Files.lines(endpoint.resolve("events.tsv"))) {
+            for (String row : (Iterable<String>) rows::iterator) {
+                var fields = row.split("\t", -1); String owner = fields[0];
+                if (!independent.containsKey(owner)) continue;
+                long next = Long.parseLong(fields[1]);
+                if (next > cursor.get(owner)) {
+                    if (next != cursor.get(owner) + 1) { unavailable.add(owner); continue; }
+                    independent.put(owner, independent.get(owner).apply(ResourceStockCodec.event(bytes(fields))));
+                    cursor.put(owner, next);
+                }
+                if (next > sequences.get(owner) && !unavailable.contains(owner)) {
+                    long time = millis(fields[2]);
+                    if (next != sequences.get(owner) + 1) { unavailable.add(owner); continue; }
+                    var before = (ResourceStockState) states.get(owner); var effect = ResourceStockCodec.event(bytes(fields));
+                    var after = before.apply(effect);
+                    if (!before.resources().equals(after.resources())) effects(owner, next, time, before, after, effect);
+                    update(owner, next, after);
+                }
+            }
+        }
+        var checked = new ArrayList<String>();
+        for (var entry : independent.entrySet()) {
+            String owner = entry.getKey(); var state = entry.getValue();
+            if (unavailable.contains(owner) || !Objects.equals(cursor.get(owner), sequences.get(owner))
+                    || !state.resources().equals(((ResourceStockState) states.get(owner)).resources())) {
+                unavailable.add(owner); continue;
+            }
+            checked.add(owner);
+            for (var holding : holdings(state).entrySet()) write(balances, Map.of("boundary", "independentClosing", "town", state.owner().subject().value(),
+                    "stockOwner", owner, "holding", holding.getKey(), "quantity", holding.getValue()));
+        }
+        write(observations, Map.of("type", "endpoint", "checkedStockOwners", checked, "closingCursors", cursor));
     }
 
     private static byte[] bytes(String[] fields) { return HexFormat.of().parseHex(fields[3]); }
@@ -181,7 +233,8 @@ final class OwnerJournalReplay {
     }
     private void holdings(String boundary) throws IOException {
         for (var entry : stocks.entrySet()) for (var holding : holdings(entry.getValue()).entrySet()) {
-            write(balances, Map.of("boundary", boundary, "town", entry.getKey().value(), "holding", holding.getKey(), "quantity", holding.getValue()));
+            write(balances, Map.of("boundary", boundary, "town", entry.getKey().value(), "stockOwner", ownerIds.get(entry.getValue().owner()),
+                    "holding", holding.getKey(), "quantity", holding.getValue()));
         }
     }
     private void effects(String pid, long sequence, long time, ResourceStockState before, ResourceStockState after, ResourceStockChange effect) throws IOException {
