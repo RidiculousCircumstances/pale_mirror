@@ -280,6 +280,7 @@ final class FrontierV3ResidentEconomy {
         return ",\"economicWorkKinds\":" + workKinds + ",\"householdReviewTick\":" + home.reviewedAt.getOrDefault(actor, -1L) + ",\"householdReviewPending\":" + home.reviews.containsKey(actor)
                 + ",\"householdNextReview\":" + due.orElse(-1) + ",\"bodyStockIdle\":" + FrontierV3OwnedBodyStock.idle(bindings, actor)
                 + ",\"householdColdRequest\":" + home.coldPins.containsKey(actor)
+                + ",\"movementRefusal\":" + DIAGNOSTIC_JSON.toJson(resident.routeRefusalDiagnostic())
                 + ",\"productionPermitted\":" + (economy != null && economy.permissions().permits(ResidentWorkKind.PRODUCTION, actor))
                 + ",\"miningPermitted\":" + (economy != null && economy.permissions().permits(ResidentWorkKind.EXTRACTION, actor))
                 + (producer == null ? "" : producer.diagnostic())
@@ -371,6 +372,8 @@ final class FrontierV3ResidentEconomy {
         final List<FrontierV3SecurityOwners.StationHandle> machines;
         final FrontierV3OwnedEquipmentTransactions equipmentTransactions;
         final Map<SubjectId,FrontierV3OwnedProductionPlanning> producers = new HashMap<>();
+        final Map<SubjectId, FrontierV3FollowingApproach> productionRecovery = new HashMap<>();
+        final Map<FrontierV3RejectedApproach.Contact, FrontierV3RejectedApproach> productionRefusals = new HashMap<>();
         final Map<SubjectId, Long> reviewedAt = new HashMap<>();
         final Map<SubjectId, ResourceStockColdChange> coldPins = new HashMap<>();
         final Map<SubjectId, ResourceStockSourceTransfer> sourcePins = new HashMap<>();
@@ -853,7 +856,7 @@ final class FrontierV3ResidentEconomy {
                         var selected = offer.orElseThrow(); var planner = plans.get(actor);
                         if (loadedContact(level, selected.supply().station())
                                 && !FrontierV3SemanticMovement.targetGeometryIsNavigable(level, resident, selected.supply().station())) {
-                            planner.rejectSource(selected.supply().station());
+                            planner.rejectSource(selected.supply().station(), environment.geometry(), facts, level.getGameTime());
                             offer = Optional.empty();
                         }
                     }
@@ -1036,6 +1039,28 @@ final class FrontierV3ResidentEconomy {
                     offer, step, unavailable, level.getGameTime(), publicClearance, dining, seatProgress, pickupRecovery);
             seatProgress.ifPresent(progress -> seatReviews.put(actor, progress));
             var traceScope = FrontierV3ActivityTrace.scope(level, home.owner.subject());
+            if (io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.enabled(traceScope)) {
+                var planner = plans.get(actor);
+                if (planner != null) {
+                    offer.filter(value -> value.storageSupply().isPresent()).ifPresent(value -> {
+                        var data = new HashMap<>(planner.sourceEvidence());
+                        data.put("source", value.supply().containerEndpoint().containerId().value());
+                        data.put("station", value.supply().station().toString());
+                        io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.record(traceScope, value.meal().executionId(),
+                                "meal-pickup-selection", io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.Kind.DECISION,
+                                "OFFERED", "CONTACT_SET", value.meal().claimId().value(), level.getGameTime(), state.revision(), "", data);
+                    });
+                    pickupRecovery.ifPresent(value -> {
+                        var data = new HashMap<>(planner.sourceEvidence());
+                        data.put("rejectedGoal", value.order().legalStations().toString()); data.put("goalRevision", value.order().goalRevision());
+                        data.put("origin", value.origin().toString()); data.put("failure", value.failure().name());
+                        io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.record(traceScope, value.grant().execution(),
+                                "meal-pickup-recovery", io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.Kind.DECISION,
+                                value.alternative().isPresent() ? "ALTERNATIVE" : "EXHAUSTED", value.failure().name(), value.order().ownerId().value(),
+                                level.getGameTime(), state.revision(), "", data);
+                    });
+                }
+            }
             if (io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.enabled(traceScope)
                     && state.stock().filter(value -> value.resident().equals(actor)).isEmpty()) activity.meal().ifPresent(meal -> {
                 var resources = input.resources().resources();
@@ -1059,6 +1084,44 @@ final class FrontierV3ResidentEconomy {
             var preparation = producers.remove(actor);
             if (preparation != null) preparation.clear();
         }
+        private Optional<SettlementProductionReview.ApproachRecovery> productionRecovery(ServerLevel level, FrontierV3ResidentEnvironment environment,
+                SubjectId actor, HouseholdProductionJob job, ResidentAuthorityState authority, ActorActuationFacts facts, ActivityRouteRefusal refusal) {
+            var origin = facts.location().supportingSurface(); var geometry = environment.geometry();
+            productionRefusals.values().removeIf(value -> value.expired(geometry, level.getGameTime()));
+            var rejected = new FrontierV3RejectedApproach.Contact(actor, origin, job.target());
+            productionRefusals.putIfAbsent(rejected, new FrontierV3RejectedApproach(geometry,
+                    KnownPedestrianRouteKnowledge.geometryFootprint(List.of(origin, job.target()), 3),
+                    SettlementDailySchedule.from(bootstrap.ruleset().residentLife()).nextWindowBoundaryAfter(level.getGameTime())));
+            if (job.stage() == SettlementActivityState.Stage.CLEARING || job.phase() == HouseholdProductionJob.Phase.WORK
+                    || job.phase() == HouseholdProductionJob.Phase.WAITING_ORDER)
+                return Optional.of(new SettlementProductionReview.ApproachRecovery(refusal, Optional.empty()));
+            boolean equipment = job.maintenance().filter(value -> !value.delivered()).isPresent()
+                    || job.output() instanceof HouseholdProductionJob.EquipmentDelivery && job.trip() == job.materials().size() && job.refuelling().isEmpty();
+            if (equipment && job.phase() == HouseholdProductionJob.Phase.TO_SOURCE)
+                return Optional.of(new SettlementProductionReview.ApproachRecovery(refusal, Optional.empty()));
+            List<SurfaceAnchor> contacts;
+            if (equipment) {
+                var destination = job.equipmentTransport().destination();
+                var source = stock.sources.get(destination.containerId());
+                contacts = destination instanceof ShipmentEndpoint.ProductionPort port ? ProductionInteractionStations.potential(port.spec(), facts.location().navigationProfile())
+                        : source == null ? List.of() : StorageInteractionStations.potential(source.surface().position(), destination.station());
+            } else {
+                var order = job.movingMaterial();
+                var source = stock.sources.get(order.containerEndpoint().containerId());
+                contacts = order.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation port
+                        ? ProductionInteractionStations.potential(port.spec(), facts.location().navigationProfile())
+                        : source == null ? List.of() : StorageInteractionStations.potential(source.surface().position(), order.station());
+            }
+            var candidates = contacts.stream().filter(point -> !productionRefusals.containsKey(new FrontierV3RejectedApproach.Contact(actor, origin, point))).toList();
+            if (candidates.isEmpty()) return Optional.of(new SettlementProductionReview.ApproachRecovery(refusal, Optional.empty()));
+            var planner = productionRecovery.computeIfAbsent(actor, ignored -> new FrontierV3FollowingApproach());
+            var result = planner.advance(refusal.grant().execution(), new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, home.owner.subject()),
+                    origin, candidates, facts.location().navigationProfile(), geometry, true, level.getGameTime(),
+                    () -> PedestrianLocalDeparture.forOwnedResident(geometry, authority.profile().orElseThrow(), facts,
+                            FrontierV3ResidentBodyActivities.productionPassages(bindings, geometry, home.owner.subject(), job)), () -> wake(actor));
+            if (result.readiness() == FrontierV3FollowingApproach.Readiness.WAITING) return Optional.empty();
+            return Optional.of(new SettlementProductionReview.ApproachRecovery(refusal, result.contact()));
+        }
         private void reviewProduction(ServerLevel level, FrontierV3ResidentEnvironment environment, SubjectId actor, SettlementActivityState.Person activity,
                 ResidentAuthorityState authority, ActorBodyOwnerState body, ActorActuationFacts facts, Optional<ActorActuationId> hot) {
             var economy = bindings.economies().get(home.owner.subject()).state().orElse(null);
@@ -1068,11 +1131,16 @@ final class FrontierV3ResidentEconomy {
             var approaching = FrontierV3OwnedProductionStations.approachingSupplies(level, bootstrap.ruleset(), bindings.logistics().get(home.owner.subject()), residents);
             var offer = Optional.<HouseholdProductionJob>empty();
             if (job == null) {
+                var oldRecovery = productionRecovery.remove(actor); if (oldRecovery != null) oldRecovery.clear();
+                productionRefusals.values().removeIf(value -> value.expired(environment.geometry(), level.getGameTime()));
                 var living = state.people().keySet().stream().map(residents::get).flatMap(value -> value.authorityView().stream()).map(PersistentResidentAuthority.Projection::state)
                         .filter(ResidentAuthorityState::alive).map(value -> value.profile().orElseThrow()).toList();
                 var stations = machines.stream().flatMap(value -> value.state().stream()).toList();
                 var busy = state.people().values().stream().flatMap(value -> value.production().stream()).filter(HouseholdProductionJob::occupiesStation)
                         .map(value -> value.station().id()).collect(java.util.stream.Collectors.toSet());
+                var origin = facts.location().supportingSurface();
+                stations.stream().filter(value -> productionRefusals.containsKey(new FrontierV3RejectedApproach.Contact(actor, origin, value.station().workerStation())))
+                        .map(value -> value.station().id()).forEach(busy::add);
                 offer = producers.computeIfAbsent(actor, ignored -> new FrontierV3OwnedProductionPlanning(() -> wake(actor))).advance(environment,
                         new FrontierV3OwnedProductionPlanning.Input(environment.geometry(), home.owner, authority, facts, stock.read().orElseThrow(), stock.sources, stations, living, state, busy, arrivedSupplies, approaching,
                             FrontierV3OwnedManufacturing.capture(bootstrap, bindings, home.owner.subject(), stock.state().orElseThrow(),
@@ -1196,10 +1264,26 @@ final class FrontierV3ResidentEconomy {
                     mealReady = meal.isPresent();
                 }
             }
+            var recovery = Optional.<SettlementProductionReview.ApproachRecovery>empty();
+            var navigator = navigation.get(actor);
+            if (job != null && navigator != null && use == null) {
+                var refusal = navigator.routeRefusal(environment.geometry());
+                if (refusal.isPresent()) recovery = productionRecovery(level, environment, actor, job, authority, facts, refusal.orElseThrow());
+                else { var oldRecovery = productionRecovery.remove(actor); if (oldRecovery != null) oldRecovery.clear(); }
+            }
             var attendance = new SettlementProductionReview.AttendancePlan(bootstrap.ruleset(), mealReady, arrivedSupplies, approaching);
             var input = new SettlementProductionReview.Input(activity, authority, body, stock.state().orElseThrow(), economy, station, hot, arrival, coldActor, cold, offer, step,
-                    unavailable, level.getGameTime(), produced, equipment.item(), equipmentAction, equipment.rejected(), Optional.of(attendance));
+                    unavailable, level.getGameTime(), produced, equipment.item(), equipmentAction, equipment.rejected(), Optional.of(attendance), recovery);
             var trace = FrontierV3ActivityTrace.scope(level, home.owner.subject());
+            if (recovery.isPresent() && io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.enabled(trace)) {
+                var result = recovery.orElseThrow();
+                io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.record(trace, result.refusal().grant().execution(),
+                        "production-approach-recovery", io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.Kind.DECISION,
+                        job.phase().name(), result.alternative().isPresent() ? "ALTERNATE_CONTACT" : "CONTACTS_EXHAUSTED",
+                        job.outputId().value(), level.getGameTime(), state.revision(), "", Map.of("target", job.target().toString(),
+                                "origin", result.refusal().origin().toString(), "failure", result.refusal().failure().name(),
+                                "alternative", result.alternative().map(SurfaceAnchor::toString).orElse("")));
+            }
             if (safeBoundary && io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.enabled(trace)) {
                 var continuation = SettlementProductionReview.attendanceContinuation(input);
                 io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.record(trace, job.admission().successor(),

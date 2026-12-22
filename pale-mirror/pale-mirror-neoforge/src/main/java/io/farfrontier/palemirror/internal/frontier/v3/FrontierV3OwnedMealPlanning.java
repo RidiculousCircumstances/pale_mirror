@@ -120,6 +120,8 @@ final class FrontierV3OwnedMealPlanning {
     private Planning task;
     private final FrontierV3OwnedServiceParking parking = new FrontierV3OwnedServiceParking();
     private String gate = "NOT_VISITED";
+    private Map<String, Object> sourceEvidence = Map.of();
+    Map<String, Object> sourceEvidence() { return sourceEvidence; }
     private boolean preparing;
     boolean preparing() { return preparing; }
     String diagnostic() {
@@ -136,14 +138,15 @@ final class FrontierV3OwnedMealPlanning {
     }
     // Rejections range only over this resident's finite declared source/dining contacts.
     // A new geometry/profile discards the evidence; workers receive immutable copies.
-    private final Set<SurfaceAnchor> rejectedSources = new HashSet<>(), rejectedDining = new HashSet<>();
+    private record SourceRefusal(SurfaceAnchor origin, UnitNavigationProfile profile, FrontierV3RejectedApproach evidence) { }
+    private final Map<SurfaceAnchor, SourceRefusal> rejectedSources = new HashMap<>();
+    private final Set<SurfaceAnchor> rejectedDining = new HashSet<>();
     private DiningInput rejectionBasis;
-    private FrontierWorldState sourceRejectionGeometry;
     private String lastReset = "NONE";
     FrontierV3OwnedMealPlanning(Runnable ready) { this.ready = ready; supply = new FrontierV3OwnedSupplyPlanning(ready, true); }
     Optional<SettlementMealReview.Offer> advance(FrontierV3ResidentEnvironment environment, Input input, long tick) {
         clearDining();
-        refreshSourceRejections(input);
+        refreshSourceRejections(input, tick);
         var authority = input.authority(); var controller = input.controller(); var actor = authority.owner().subject();
         var life = input.geometry().bootstrap().ruleset().residentLife();
         var food = life.foods().require(FoodCatalog.BREAD);
@@ -154,10 +157,11 @@ final class FrontierV3OwnedMealPlanning {
                 FrontierWireTags.tag(ResidentMeal.Phase.TAKE), 1, new SubjectId("custody:household-food-" + actor.value().replace(':', '-')), FoodCatalog.BREAD,
                 input.body(), input.stock(), input.sources(), current -> PedestrianLocalDeparture.forOwnedResident(current, authority.profile().orElseThrow(),
                         input.body(), sourcePassages(input, current)), food.portionFor(input.nutrition().nutritionWanted(life), 64), 1,
-                rejectedSources, List.of(), Optional.empty(), input.pendingPortions(), true), tick);
+                rejectedSources.keySet(), List.of(), Optional.empty(), input.pendingPortions(), true, false, Optional.of(authority.profile().orElseThrow())), tick);
         gate = found.gate();
         preparing = found.selected().isEmpty() && !found.complete();
         return found.selected().map(selection -> {
+            sourceEvidence = selection.evidence().facts();
             var order = selection.order();
             var portion = (ActorContainerItemOrder.Portion.Fungible) order.portion();
             var current = authority.current();
@@ -183,17 +187,11 @@ final class FrontierV3OwnedMealPlanning {
         });
     }
 
-    private void refreshSourceRejections(Input input) {
-        if (sourceRejectionGeometry != null && !rejectedSources.isEmpty()) {
-            var from = input.body().location().supportingSurface();
-            rejectedSources.removeIf(point -> {
-                int minX = Math.min(point.x(), from.x()) - 4, minZ = Math.min(point.z(), from.z()) - 4;
-                int width = Math.max(point.x(), from.x()) - minX + 5, depth = Math.max(point.z(), from.z()) - minZ + 5;
-                return !KnownPedestrianRouteKnowledge.sameGeometryInputs(sourceRejectionGeometry, input.geometry(),
-                        new WorldBounds(minX, minZ, width, depth));
-            });
-        }
-        sourceRejectionGeometry = input.geometry();
+    private void refreshSourceRejections(Input input, long tick) {
+        var origin = input.body().location().supportingSurface();
+        var profile = input.body().location().navigationProfile();
+        rejectedSources.entrySet().removeIf(entry -> !entry.getValue().origin().equals(origin)
+                || !entry.getValue().profile().equals(profile) || entry.getValue().evidence().expired(input.geometry(), tick));
     }
 
     /** An admitted pickup keeps its exact lot promise while another contact of
@@ -201,8 +199,8 @@ final class FrontierV3OwnedMealPlanning {
      * has retired this attempt and released its authority. */
     Optional<SettlementMealReview.PickupRecovery> recoverPickup(FrontierV3ResidentEnvironment environment, Input input,
             SettlementActivityState.Meal meal, PedestrianRouteResult.Status failure, long tick) {
-        refreshSourceRejections(input);
-        rejectSource(meal.supply().station());
+        refreshSourceRejections(input, tick);
+        rejectSource(meal.supply().station(), input.geometry(), input.body(), tick);
         clearDining();
         var grant = input.authority().current().orElseThrow();
         var order = meal.supply();
@@ -221,10 +219,11 @@ final class FrontierV3OwnedMealPlanning {
                 current -> PedestrianLocalDeparture.forOwnedResident(current, input.authority().profile().orElseThrow(), input.body(),
                         ShipmentEndpointComposition.withdrawal(current.bootstrap(), source.container(), input.controller().subject(), portion.sourceCustody(), true)
                             .stream().flatMap(endpoint -> ShipmentEndpointComposition.passages(current, endpoint).stream()).toList()),
-                portion.quantity(), portion.quantity(), rejectedSources, List.of(), Optional.empty(), pending, true, true), tick);
+                portion.quantity(), portion.quantity(), rejectedSources.keySet(), List.of(), Optional.empty(), pending, true, true, Optional.of(input.authority().profile().orElseThrow())), tick);
         gate = "PICKUP_RECOVERY/" + result.gate();
         preparing = !result.complete();
         if (!result.complete()) return Optional.empty();
+        sourceEvidence = result.selected().map(selection -> selection.evidence().facts()).orElse(Map.of());
         return Optional.of(new SettlementMealReview.PickupRecovery(grant, meal.pickupMovement(), origin, failure,
                 result.selected().map(selection -> selection.order().station())));
     }
@@ -346,9 +345,14 @@ final class FrontierV3OwnedMealPlanning {
             FrontierV3ResidentNavigation.releaseNative(previous.key);
         }
     }
-    void rejectSource(SurfaceAnchor station) {
-        lastReset = "NATIVE_SOURCE:" + station;
-        if (rejectedSources.add(station)) supply.clear();
+    void rejectSource(SurfaceAnchor station, FrontierWorldState geometry, ActorActuationFacts body, long tick) {
+        lastReset = "PICKUP_SOURCE:" + station;
+        if (rejectedSources.containsKey(station)) return;
+        var origin = body.location().supportingSurface();
+        var regions = KnownPedestrianRouteKnowledge.geometryFootprint(List.of(origin, station), 4);
+        long reconsiderAt = SettlementDailySchedule.from(geometry.bootstrap().ruleset().residentLife()).nextWindowBoundaryAfter(tick);
+        rejectedSources.put(station, new SourceRefusal(origin, body.location().navigationProfile(), new FrontierV3RejectedApproach(geometry, regions, reconsiderAt)));
+        supply.clear();
     }
     void rejectDining(SurfaceAnchor station) {
         lastReset = "NATIVE_DINING:" + station;

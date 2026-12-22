@@ -50,6 +50,10 @@ public record TradeJob(TradeAgreement agreement, ResidentAuthorityChange.Acquire
             default -> cargo.pickup().station();
         };
     }
+    public io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder movementOrder() {
+        return new io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder(id(), actor(), phase.tag(), transition, List.of(target()),
+                TraversalCapability.PEDESTRIAN, io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.EXACT_STATION);
+    }
     public TradeJob phase(Phase next) { return copy(admission, cargo, place, next, release, cancelled); }
     public TradeJob cancelling() { return copy(admission, cargo, place, Phase.CANCELLING, release, true); }
     public TradeJob placement(ActorContainerItemOrder order) { return copy(admission, cargo, Optional.of(order), phase, release, cancelled); }

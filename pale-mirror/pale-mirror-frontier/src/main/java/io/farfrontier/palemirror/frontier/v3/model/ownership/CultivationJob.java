@@ -209,6 +209,11 @@ public record CultivationJob(ResidentAuthorityChange.Acquire admission, SubjectI
     public SubjectId actor() { return admission.target().subject(); }
     public SubjectId id() { return admission.successor().activityOwnerId(); }
     public SubjectId cargoAccount() { return new SubjectId(id().value() + "-crop"); }
+    public Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder> movementOrder() {
+        return goal().map(point -> new io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder(id(), actor(), phase().wireTag(),
+                work().map(value -> value.target().generation() + 1).orElse(1L), List.of(point), TraversalCapability.PEDESTRIAN,
+                io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.EXACT_STATION));
+    }
     public Optional<SurfaceAnchor> goal() {
         return switch (phase) {
             case TO_TOOL, TAKE_TOOL -> Optional.of(toolClaim().source().station());

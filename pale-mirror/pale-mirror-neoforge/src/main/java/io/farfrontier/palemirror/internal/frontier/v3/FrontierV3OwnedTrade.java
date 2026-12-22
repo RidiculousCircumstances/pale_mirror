@@ -199,6 +199,11 @@ final class FrontierV3OwnedTrade {
             if (hot.isPresent() && entity instanceof Villager resident && FrontierV3SemanticMovement.arrived(level, resident, job.target())) arrival = Optional.of(new ActorStationArrival(new ActorHotObservation(hot.orElseThrow(),
                     body.sequence()), job.target()));
             var transfer = Optional.<ActorItemTransferStep>empty(); var cold = Optional.<ResourceStockColdChange.Transfer>empty(); boolean unavailable = false;
+            var refusal = navigation.get(actor).routeRefusal(environment.geometry());
+            if (job.phase() == TradeJob.Phase.TO_DESTINATION && refusal.isPresent() && state.resource().isEmpty()) {
+                rejectedReceiver = true;
+                cargo(destination).rejectedContact(job.place().orElseThrow(), environment.geometry());
+            }
             var receiving = Optional.<ActorContainerItemOrder>empty(); var receivingEndpoint = Optional.<ShipmentEndpoint>empty();
             if (job.phase() == TradeJob.Phase.TO_DESTINATION && rejectedReceiver && state.resource().isEmpty()) {
                 var replacement = cargo(destination).destination(level, environment, new FrontierV3OwnedCargo.Job(job.admission(), job.cargo().cargoAccount(), List.of(job.returnTo())), hot.isEmpty()).order();
@@ -235,7 +240,7 @@ final class FrontierV3OwnedTrade {
                 }
             }
             var input = new TradeReview.Input(authority, body, source.state().orElseThrow(), destination.state().orElseThrow(), finance, seller.state().orElseThrow(), economy, hot, arrival, coldActor, cold, transfer,
-                    receiving, receivingEndpoint, publication.refusedResource(), publication.refusedMoney(), publication.refusedSale(), unavailable, insufficientTravelFood(job, authority, body, level.getGameTime()), level.getGameTime());
+                    receiving, receivingEndpoint, publication.refusedResource(), publication.refusedMoney(), publication.refusedSale(), unavailable, insufficientTravelFood(job, authority, body, level.getGameTime()), level.getGameTime(), refusal);
             reply = FrontierV3RetainedOwnerAsk.<PersistentTrade.Command, PersistentTrade.Receipt>ask(owner.actor,
                     answer -> new PersistentTrade.Review(state.revision(), input, answer), system,
                     owner::failed, error -> reportReplyWait("review"), Duration.ofSeconds(3));

@@ -320,6 +320,29 @@ class ProductionStationOwnerTest {
         assertEquals(1, stock.resources().totalQuantity(HOME, FoodCatalog.BREAD), "releasing attendance cannot collect or consume the independent output");
         assertEquals(original, job.clearing(1004).target(), "ordinary cleanup still retains the original return destination");
     }
+    @Test void rejectedUnstartedAttendanceReleasesWorkerButRetainsStationOrder() {
+        var f = fixture(); var station = promisedStation(f, 2); var origin = SurfaceAnchor.at(100, 64, 0);
+        var authority = f.attendance().authority(); var order = station.supply().orElseThrow();
+        var job = HouseholdProductionJob.approaching(authority.current().orElseThrow().request(), station.station(), order, origin, 0)
+                .active(HouseholdProductionJob.Phase.WORK, 0, 1);
+        var home = productionHome(job);
+        var body = new ActorBodyOwnerState(new ActorBodyState(f.attendance().body().body().owner(),
+                ActorLocation.standingOn(origin, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
+        var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME), new ResidentWorkPermissions(Map.of(ResidentWorkKind.PRODUCTION, Set.of(ACTOR))));
+        var refusal = new ActivityRouteRefusal(authority.current().orElseThrow(), job.movementOrder(), origin,
+                io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.NO_PATH);
+        var input = new SettlementProductionReview.Input(home.people().get(ACTOR), authority, body, f.stock(), economy, Optional.of(station),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, 10, Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.of(new SettlementProductionReview.AttendancePlan(RULES, false, List.of())),
+                Optional.of(new SettlementProductionReview.ApproachRecovery(refusal, Optional.empty())));
+        var next = SettlementProductionReview.review(home, input).orElseThrow().apply(home);
+        next = SettlementActivityCodec.snapshot(SettlementActivityCodec.snapshot(next));
+        assertEquals(SettlementActivityState.Stage.RELEASING, next.people().get(ACTOR).production().orElseThrow().stage());
+        assertEquals(Optional.of(order), station.supply());
+        assertTrue(station.machine().operation().isEmpty());
+        assertEquals(authority.current().orElseThrow().execution(), next.people().get(ACTOR).production().orElseThrow().release().orElseThrow().execution());
+        assertTrue(SettlementProductionReview.review(next, input).isEmpty());
+    }
     @Test void appointmentRequiresSupplyAndReleasesIfItRunsOutBeforeArrival() {
         var f = fixture(); var station = promisedStation(f, 2);
         var order = station.supply().orElseThrow();

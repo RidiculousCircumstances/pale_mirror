@@ -24,7 +24,7 @@ final class FrontierV3OwnedFieldWork {
     private record Person(ResidentAuthorityState authority, ActorBodyOwnerState body, ActorActuationFacts facts, boolean hot, Optional<OwnedWorkEffect.ColdResult> cold, long authorityRevision) { }
     private record Tool(ExactEquipmentState state, EquipmentContainerMove.Source storage, EquipmentContainerMove.Storage returning, boolean hot, boolean cold, boolean canonicalNative) { }
     private record Input(FrontierWorldState geometry, CultivationOwnerState field, SettlementEconomyState economy, List<Person> people, List<Tool> tools,
-            ResourceStockState stock, List<ExactEquipmentState> equipment, SettlementActivityState household, FrontierV3OwnedCropDemand.Advice demand, long tick) { }
+            ResourceStockState stock, List<ExactEquipmentState> equipment, SettlementActivityState household, FrontierV3OwnedCropDemand.Advice demand, Set<FrontierV3RejectedApproach.Contact> rejectedTools, long tick) { }
     private record ObservedCell(SubjectId site, ResourceFieldLayout.Cell cell) { }
     private record RejectedCell(SubjectId actor, ResourceFieldWorkTarget target, SurfaceAnchor origin) { }
     private record Result(Optional<CultivationJob> job, OwnerPreparationOrigin origin, OptionalLong sowingApproachTicks) {
@@ -338,7 +338,9 @@ final class FrontierV3OwnedFieldWork {
                 var contacts = pickupContacts.getIfPresent(key);
                 if (contacts == null) {
                     contacts = EquipmentSourceAccess.pickupContacts(source.storage(), endpoint)
-                            .stream().filter(knowledge::clearStation).toList();
+                            .stream().filter(knowledge::clearStation)
+                            .filter(point -> !input.rejectedTools().contains(new FrontierV3RejectedApproach.Contact(worker.authority().owner().subject(),
+                                    worker.body().body().location().supportingSurface(), point))).toList();
                     pickupContacts.put(key, contacts);
                 }
                 if (contacts.isEmpty()) { eligible("NO_USABLE_PICKUP_CONTACT", source.state().owner(), source.state().revision(),
@@ -501,6 +503,7 @@ final class FrontierV3OwnedFieldWork {
         FrontierV3OwnedCargo cargo;
         final Map<SubjectId, FrontierV3OwnedActivityNavigation> navigation = new HashMap<>();
         final Map<RejectedCell, FrontierV3RejectedApproach> rejectedCells = new HashMap<>();
+        final Map<FrontierV3RejectedApproach.Contact, FrontierV3RejectedApproach> rejectedTools = new HashMap<>();
         final Map<SubjectId, FrontierV3OwnedEquipmentExecutor> equipment = new HashMap<>();
         final Map<SubjectId, FrontierV3OwnedEquipmentReceiving> returning = new HashMap<>();
         final Map<SubjectId, ResourceStockColdChange.Transfer> coldStock = new HashMap<>();
@@ -824,8 +827,9 @@ final class FrontierV3OwnedFieldWork {
                             Optional.ofNullable(resources.state().orElseThrow().sources().containers().get(slot.containerId()))
                                 .filter(source -> source.phase() == ResourceStockSource.Phase.HOT || source.phase() == ResourceStockSource.Phase.LOADING).isPresent()));
                 }
+                home.rejectedTools.values().removeIf(value -> value.expired(environment.geometry(), level.getGameTime()));
                 home.preparation = new Preparation(new Input(environment.geometry(), state, economy.state().orElseThrow(), List.copyOf(people), List.copyOf(tools),
-                        resources.state().orElseThrow(), toolFacts(state, resources.state().orElseThrow()), householdState, home.demand.current().orElseThrow(), level.getGameTime()));
+                        resources.state().orElseThrow(), toolFacts(state, resources.state().orElseThrow()), householdState, home.demand.current().orElseThrow(), Set.copyOf(home.rejectedTools.keySet()), level.getGameTime()));
                 home.preparation.excluded.putAll(captureExclusions); home.preparation.evidence.addAll(captureEvidence);
                 home.admissionBasis = admissionVersions(owner, state, economy.state().orElseThrow(), resources.state().orElseThrow());
             }
@@ -1067,8 +1071,9 @@ final class FrontierV3OwnedFieldWork {
                     level.getGameTime(), state.revision(), hot.isPresent() ? "HOT" : "COLD", Map.of("item", item.owner().subject().value()));
             if (FrontierV3OwnedEquipmentReceiving.needsReselection(available,
                     navigator == null ? Optional.empty() : navigator.movementFailure(environment.geometry()))) {
-                var replacement = home.returning.computeIfAbsent(actor, ignored -> new FrontierV3OwnedEquipmentReceiving(() -> home.wake(actor)))
-                        .advanceAvailable(level, environment, bindings, resources, grant, authority.profile().orElseThrow(), facts, item, hot.isPresent(), level.getGameTime());
+                var receiving = home.returning.computeIfAbsent(actor, ignored -> new FrontierV3OwnedEquipmentReceiving(() -> home.wake(actor)));
+                if (navigator != null) navigator.routeRefusal(environment.geometry()).ifPresent(value -> receiving.rejectContact(value, environment.geometry(), level.getGameTime()));
+                var replacement = receiving.advanceAvailable(level, environment, bindings, resources, grant, authority.profile().orElseThrow(), facts, item, hot.isPresent(), level.getGameTime());
                 returnDestination = replacement.map(endpoint -> new CultivationJob.ToolReturn(endpoint, new InventoryCustody.ContainerSlot(endpoint.containerId(), 0)));
             } else {
                 var prior = home.returning.remove(actor); if (prior != null) prior.clear();
@@ -1241,9 +1246,20 @@ final class FrontierV3OwnedFieldWork {
         }
         int selectedYield = selection.filter(target -> state.fields().cycle(target.siteId()).expectedWorkOutcome(target.cellId()) == ResourceFieldCycle.WorkOutcome.HARVESTED)
                 .map(target -> FieldAgronomy.yield(bootstrap, cropKind, state.fields().cycle(target.siteId()).layout().requireCell(target.cellId()).crop(), bindings.landSurveys())).orElse(0);
+        var refusal = navigator == null ? Optional.<ActivityRouteRefusal>empty() : navigator.routeRefusal(environment.geometry());
+        if (job != null && job.phase() == CultivationJob.Phase.TO_TOOL) refusal.ifPresent(value -> {
+            var point = job.goal().orElseThrow();
+            var key = new FrontierV3RejectedApproach.Contact(actor, value.origin(), point);
+            if (!home.rejectedTools.containsKey(key)) {
+                home.rejectedTools.put(key, new FrontierV3RejectedApproach(environment.geometry(),
+                        KnownPedestrianRouteKnowledge.geometryFootprint(List.of(value.origin(), point), 3),
+                        SettlementDailySchedule.from(bootstrap.ruleset().residentLife()).nextWindowBoundaryAfter(level.getGameTime())));
+                home.retireAdmission();
+            }
+        });
         var input = new CultivationWorkReview.Input(actor, Optional.ofNullable(job), authority, body, economy.state().orElseThrow(), Optional.ofNullable(item), resources.state().orElseThrow(), arrival, coldActor,
                 offer, selection, action, effect, deposit, transfer, coldTransfer, sourceTransfer, unavailable, ordinary, harvestDemand,
-                dispatchBatch, level.getGameTime(), returnDestination, unreachable, selectedYield, currentTools);
+                dispatchBatch, level.getGameTime(), returnDestination, unreachable, selectedYield, currentTools, refusal);
         coldTransfer.ifPresent(prepared -> { resources.prepareCold(prepared); home.coldStock.put(actor, prepared); });
         sourceTransfer.ifPresent(prepared -> { resources.prepareSourceTransfer(prepared); home.sourceStock.put(actor,prepared); });
         if (effect.filter(value -> value.cold().isPresent()).isPresent()) {

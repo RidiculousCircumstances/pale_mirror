@@ -94,7 +94,9 @@ class FrontierV3SupplyWaitIdentityTest {
             throw new IllegalStateException("unexpected calculation failure");
         }), "unexpected errors must remain visible");
     }
-    @Test void mealPickupUsesTheActualContactReachedByOneSharedRequest() throws Exception {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void mealPickupUsesAReachableContactAndRejectsAMultiTargetProposalRefusedByExecution(boolean firstRefused) throws Exception {
         var bootstrap = FrontierBootstrapper.create(new WorldId("test:meal-pickup-contact-fallback"), 140);
         var geometry = FrontierWorldState.initial(bootstrap);
         var seed = FrontierV3InitialResources.from(bootstrap, geometry.inventory()).stock().getFirst();
@@ -115,13 +117,16 @@ class FrontierV3SupplyWaitIdentityTest {
                 .toList();
         var excluded = contacts.getFirst();
         var fallback = contacts.getLast();
-        var actor = new SubjectId("resident:diner");
+        var declaration = bootstrap.settlements().stream().filter(town -> town.id().equals(seed.settlement())).findFirst().orElseThrow().residents().getFirst();
+        var actor = declaration.id();
+        var inaccessible = contacts.stream().filter(point -> !point.equals(excluded) && !point.equals(fallback)).findFirst().orElseThrow();
         var execution = new ActorExecutionId(actor, ActorActivityKind.MEAL, new SubjectId("claim:pickup"), 1);
         var body = new ActorActuationFacts(bootstrap.worldId(), actor, ActorLocation.standingOn(fallback, ActorKind.RESIDENT, profile),
                 Optional.empty(), Optional.empty(), false);
         var input = new FrontierV3OwnedSupplyPlanning.Input(geometry, seed.settlement(), execution, 1, 1,
                 new SubjectId("custody:test-meal"), "minecraft:wheat", body, stockView, Map.of(source.container().id(), source), current -> knowledge,
-                1, 1, Set.of(excluded), Optional.empty());
+                1, 1, Set.of(excluded), List.of(), Optional.empty(), Map.of(), false, false,
+                Optional.of(HumanPopulation.initialProfile(bootstrap, declaration, 0)));
         var clazz = Arrays.stream(FrontierV3OwnedSupplyPlanning.class.getDeclaredClasses())
                 .filter(type -> type.getSimpleName().equals("Planning")).findFirst().orElseThrow();
         var constructor = clazz.getDeclaredConstructor(FrontierV3OwnedSupplyPlanning.Input.class, boolean.class);
@@ -135,6 +140,9 @@ class FrontierV3SupplyWaitIdentityTest {
             }
             public PedestrianRouteResult query(PedestrianRouteRequest request, PedestrianPlanningService service) {
                 seen.add(request);
+                if (firstRefused && seen.size() == 1) return new PedestrianRouteResult(PedestrianRouteResult.Status.SEGMENT_READY, List.of(fallback), 1, 0,
+                        "coarse representative", Optional.empty(), Set.of(), Optional.of(inaccessible));
+                if (firstRefused && seen.size() == 2) return new PedestrianRouteResult(PedestrianRouteResult.Status.NO_PATH, List.of(), 1, 0, "closed component");
                 return new PedestrianRouteResult(PedestrianRouteResult.Status.FOUND, List.of(fallback), 1, 0, "already at contact");
             }
         };
@@ -146,7 +154,12 @@ class FrontierV3SupplyWaitIdentityTest {
             });
             result = prepared.observation().result().map(FrontierV3OwnedSupplyPlanning.Result.class::cast);
         }
-        assertEquals(1, seen.size());
+        assertEquals(firstRefused ? 3 : 1, seen.size());
+        if (firstRefused) {
+            assertEquals(PedestrianRouteExtent.COLD_CONNECTION, seen.get(1).extent());
+            assertEquals(List.of(inaccessible), seen.get(1).targets());
+            assertFalse(seen.get(2).targets().contains(inaccessible));
+        }
         assertTrue(seen.getFirst().multipleTargets());
         assertFalse(seen.getFirst().targets().contains(excluded));
         var order = result.orElseThrow().selected().orElseThrow().order();

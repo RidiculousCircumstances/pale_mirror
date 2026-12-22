@@ -12,7 +12,16 @@ public final class TradeReview {
             FinanceOwnerState finance, TradeOwnerState seller, SettlementEconomyState economy, Optional<ActorActuationId> actuation,
             Optional<ActorStationArrival> arrival, Optional<ResourceStockColdChange.Actor> coldActor, Optional<ResourceStockColdChange.Transfer> coldAction,
             Optional<ActorItemTransferStep> transfer, Optional<ActorContainerItemOrder> receiving, Optional<ShipmentEndpoint> receivingEndpoint,
-            Optional<ResourceStockChange> refusedResource, Optional<FinanceChange> refusedMoney, Optional<TradeSaleChange> refusedSale, boolean unavailable, boolean insufficientTravelFood, long tick) {
+            Optional<ResourceStockChange> refusedResource, Optional<FinanceChange> refusedMoney, Optional<TradeSaleChange> refusedSale, boolean unavailable, boolean insufficientTravelFood, long tick,
+            Optional<ActivityRouteRefusal> routeRefusal) {
+        public Input(ResidentAuthorityState authority, ActorBodyOwnerState body, ResourceStockState source, ResourceStockState destination,
+                FinanceOwnerState finance, TradeOwnerState seller, SettlementEconomyState economy, Optional<ActorActuationId> actuation,
+                Optional<ActorStationArrival> arrival, Optional<ResourceStockColdChange.Actor> coldActor, Optional<ResourceStockColdChange.Transfer> coldAction,
+                Optional<ActorItemTransferStep> transfer, Optional<ActorContainerItemOrder> receiving, Optional<ShipmentEndpoint> receivingEndpoint,
+                Optional<ResourceStockChange> refusedResource, Optional<FinanceChange> refusedMoney, Optional<TradeSaleChange> refusedSale, boolean unavailable, boolean insufficientTravelFood, long tick) {
+            this(authority, body, source, destination, finance, seller, economy, actuation, arrival, coldActor, coldAction, transfer, receiving, receivingEndpoint,
+                    refusedResource, refusedMoney, refusedSale, unavailable, insufficientTravelFood, tick, Optional.empty());
+        }
         ResourceStockState stock(CanonicalOwnerId owner) {
             if (owner.equals(source.owner())) return source;
             if (owner.equals(destination.owner())) return destination;
@@ -83,7 +92,9 @@ public final class TradeReview {
             }
         }
         boolean beforePickup = switch (job.phase()) { case ADMITTING, FUNDING, CONSENT, RESERVING, TO_SOURCE, TAKE -> true; default -> false; };
-        if (in.insufficientTravelFood() && beforePickup && !in.source().resources().accounts().containsKey(job.cargo().cargoAccount())
+        boolean routeRefused = in.routeRefusal().filter(value -> value.current(in.authority(), in.body(), retained.movementOrder())).isPresent()
+                && !arrived(in, job.target());
+        if ((in.insufficientTravelFood() || routeRefused && job.phase() == TradeJob.Phase.TO_SOURCE) && beforePickup && !in.source().resources().accounts().containsKey(job.cargo().cargoAccount())
                 && (sourceEntry == null || sourceEntry.phase() == ResourceCargoState.Phase.RESERVED))
             return phase(state, job.cancelling(), TradeJob.Phase.CANCELLING);
         boolean ownerOnlyCancellation = job.cancelled() && (job.phase() == TradeJob.Phase.CANCELLING || job.phase() == TradeJob.Phase.REFUNDING || job.phase() == TradeJob.Phase.CLEARING);
@@ -187,7 +198,7 @@ public final class TradeReview {
                     return paused ? changed(state, Optional.of(job.releasing(retirement(state, job, in.authority()))), Optional.empty(), Optional.empty(), Optional.empty())
                             : changed(state, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
                 }
-                if (arrived(in, job.returnTo())) {
+                if (arrived(in, job.returnTo()) || routeRefused) {
                     var release = new ResidentAuthorityChange.Release(in.authority().owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.ACTIVITY_RELEASE,
                             in.authority().acceptedSequences().getOrDefault(state.owner(), 0L) + 1), grant.execution().generation(), grant.execution());
                     return changed(state, Optional.of(job.releasing(release)), Optional.empty(), Optional.empty(), Optional.empty());

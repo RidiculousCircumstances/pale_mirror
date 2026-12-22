@@ -341,12 +341,16 @@ final class FrontierV3RouteNavigation {
             return new Planned(route, Optional.empty());
         } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
             if (unavailable.status() == io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.NO_PATH
-                    || unavailable.status() == io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.SAFETY_LIMIT) {
+                    || unavailable.status() == io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.SAFETY_LIMIT
+                    || unavailable.status() == io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.FORECAST_EXHAUSTED) {
                 releaseRouteWait(actor);
                 var blocked = new FrontierV3MinecraftGoalNavigation.Result(FrontierV3MinecraftGoalNavigation.Status.BLOCKED,
                         "known-route-unavailable:" + unavailable.getMessage(), Optional.of(
-                            unavailable.status() == io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.SAFETY_LIMIT
-                                ? FrontierV3GoalNavigation.BlockReason.SEARCH_BUDGET_EXHAUSTED : FrontierV3GoalNavigation.BlockReason.KNOWN_NO_PATH));
+                            switch (unavailable.status()) {
+                                case SAFETY_LIMIT -> FrontierV3GoalNavigation.BlockReason.SEARCH_BUDGET_EXHAUSTED;
+                                case FORECAST_EXHAUSTED -> FrontierV3GoalNavigation.BlockReason.FORECAST_EXHAUSTED;
+                                default -> FrontierV3GoalNavigation.BlockReason.KNOWN_NO_PATH;
+                            }));
                 RETRIES.put(actor, new Retry(goal, level.getGameTime() + FrontierV3MinecraftGoalNavigation.retryIntervalTicks(), blocked, permission,
                         body.orElseThrow().supportingSurface(), knowledge.orElseThrow().geometry().version()));
                 return new Planned(List.of(), Optional.of(blocked));

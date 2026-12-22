@@ -42,6 +42,19 @@ final class ProductionEquipmentReview {
         var grant = input.authority().current().filter(value -> value.execution().equals(job.admission().successor())
                 && value.controller().equals(job.admission().operation().producer()) && input.authority().permitsActuation(value.execution())).orElse(null);
         if (grant == null) return Optional.empty();
+        var refusal = SettlementProductionReview.currentRecovery(input, job).orElse(null);
+        if (refusal != null && !item.nativePending()) {
+            if (job.phase() == HouseholdProductionJob.Phase.TO_SOURCE && item.bodyCustodyReleased(job.admission().target().subject())) {
+                if (claim == null) return Optional.of(relinquish(job, input));
+                if (!item.reservation().equals(Optional.of(claim))) return Optional.empty();
+                var release = new ExactEquipmentChange.Release(item.owner(), operation(item, grant.controller(), OwnerOperationId.Kind.EQUIPMENT_RELEASE), claim.operation());
+                return Optional.of(job.equipment(delivery.progress(Optional.of(claim), Optional.of(release)), job.phase(), tick));
+            }
+            if (claim != null && job.phase() == HouseholdProductionJob.Phase.TO_DESTINATION && item.item().custody().equals(new InventoryCustody.Actor(job.admission().target().subject()))
+                    && item.reservation().equals(Optional.of(claim)) && refusal.alternative().filter(point -> !point.equals(delivery.destination().station())).isPresent())
+                return Optional.of(job.equipment(new HouseholdProductionJob.EquipmentDelivery(delivery.target(), delivery.source(),
+                        delivery.destination().withStation(refusal.alternative().orElseThrow()), delivery.reservation(), Optional.empty()), job.phase(), tick));
+        }
         if (claim == null) {
             if (job.maintenance().isEmpty() && input.produced().filter(value -> value.owner(delivery.target().world()).equals(delivery.target()) && value.operation().samePlan(job.operation())
                     && value.authority().producer().equals(new CanonicalOwnerId(delivery.target().world(), CanonicalOwnerId.Kind.PRODUCTION_STATION, job.station().id()))).isEmpty()

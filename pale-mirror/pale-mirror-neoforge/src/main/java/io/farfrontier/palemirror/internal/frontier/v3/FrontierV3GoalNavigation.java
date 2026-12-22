@@ -132,7 +132,7 @@ final class FrontierV3GoalNavigation {
     }
     enum Status { IN_PROGRESS, WAITING, ARRIVED, BLOCKED, AMBIGUOUS }
     enum BlockReason { PATH_UNAVAILABLE, KNOWN_NO_PATH, PATH_STALLED, TRAFFIC_BLOCKED, TARGET_CHUNK_UNLOADED, OFF_CONTRACT,
-        UNSUPPORTED_CAPABILITY, UNSUPPORTED_MEDIUM, SEARCH_BUDGET_EXHAUSTED }
+        UNSUPPORTED_CAPABILITY, UNSUPPORTED_MEDIUM, SEARCH_BUDGET_EXHAUSTED, FORECAST_EXHAUSTED }
     record Goal(List<SurfaceAnchor> legalStations, TraversalCapability capability, FrontierV3NavigationScope scope,
                 Optional<MovementOrder> order, List<SurfaceAnchor> routeHint, Optional<FrontierV3PreparedDeparture> departure) {
         Goal(List<SurfaceAnchor> stations, TraversalCapability capability, FrontierV3NavigationScope scope,

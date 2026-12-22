@@ -34,11 +34,29 @@ final class FrontierV3ResidentOwners {
         private volatile PersistentBodyOwner.Projection bodyView;
         private volatile boolean failed;
         private FrontierV3OwnedRouteRejection routeRejection;
-        void rejectedRoute(FrontierV3OwnedRouteRejection value) {
-            if (value.equals(routeRejection)) return;
+        private long refusalAt = -1;
+        private long refusals;
+        private final Set<io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder> refusedOrders = new HashSet<>();
+        private boolean refusalOrdersTruncated;
+        boolean rejectedRoute(FrontierV3OwnedRouteRejection value, long tick) {
+            if (value.equals(routeRejection)) return false;
+            if (routeRejection == null || !value.grant().equals(routeRejection.grant())) {
+                refusals = 0; refusedOrders.clear(); refusalOrdersTruncated = false;
+            }
             routeRejection = value;
+            refusals++; refusalAt = tick;
+            if (refusedOrders.size() < 32) refusedOrders.add(value.order());
+            else if (!refusedOrders.contains(value.order())) refusalOrdersTruncated = true;
             var listener = bodyListeners.get(value.grant().controller());
             if (listener != null) listener.run();
+            return true;
+        }
+        Map<String, Object> routeRefusalDiagnostic() {
+            var value = routeRejection;
+            if (value == null) return Map.of("observed", false);
+            return Map.of("observed", true, "execution", value.grant().execution().toString(), "order", value.order().toString(),
+                    "origin", value.origin().toString(), "failure", value.failure().name(), "geometryRevision", value.geometry().navigationGeometry().revision(),
+                    "lastTick", refusalAt, "publications", refusals, "differentOrders", refusedOrders.size(), "truncated", refusalOrdersTruncated);
         }
         boolean rejectedRoute(ResidentAuthorityState.Grant grant, io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder order,
                 io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState geometry) {
@@ -49,12 +67,16 @@ final class FrontierV3ResidentOwners {
                 io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder order,
                 io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState geometry,
                 Optional<java.util.function.Supplier<io.farfrontier.palemirror.frontier.v3.model.KnownPedestrianRouteKnowledge>> knowledge) {
-            return routeRejection != null && bodyView != null && bodyView.state().travel().isEmpty()
-                    && authorityView != null && authorityView.state().current().filter(grant::equals).isPresent()
-                    && authorityView.state().permitsActuation(grant.execution())
-                    && !order.arrivedAt(bodyView.state().body().location().supportingSurface())
-                    && routeRejection.matches(grant, order, bodyView.state().body().location().supportingSurface(), geometry, knowledge)
-                    ? Optional.of(routeRejection.failure()) : Optional.empty();
+            return routeRefusal(grant, order, geometry, knowledge).map(ActivityRouteRefusal::failure);
+        }
+        Optional<ActivityRouteRefusal> routeRefusal(ResidentAuthorityState.Grant grant,
+                io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder order, FrontierWorldState geometry,
+                Optional<java.util.function.Supplier<KnownPedestrianRouteKnowledge>> knowledge) {
+            if (routeRejection == null || bodyView == null || authorityView == null
+                    || !routeRejection.matches(grant, order, bodyView.state().body().location().supportingSurface(), bodyView.state().body().location().navigationProfile(), geometry, knowledge))
+                return Optional.empty();
+            var refusal = new ActivityRouteRefusal(routeRejection.grant(), routeRejection.order(), routeRejection.origin(), routeRejection.failure());
+            return refusal.current(authorityView.state(), bodyView.state(), order) ? Optional.of(refusal) : Optional.empty();
         }
         private final Map<CanonicalOwnerId, Runnable> bodyListeners = new java.util.concurrent.ConcurrentHashMap<>();
         private final Map<CanonicalOwnerId, Runnable> authorityListeners = new java.util.concurrent.ConcurrentHashMap<>();

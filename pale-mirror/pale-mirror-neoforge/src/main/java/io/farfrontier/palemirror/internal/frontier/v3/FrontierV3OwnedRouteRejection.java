@@ -12,14 +12,12 @@ import java.util.function.Supplier;
  * is not a rejection. FORECAST_EXHAUSTED rejects the current coarse proposal,
  * never proves physical NO_PATH. A changed grant, order, origin or geometry invalidates it. */
 record FrontierV3OwnedRouteRejection(ResidentAuthorityState.Grant grant, MovementOrder order, SurfaceAnchor origin,
+        io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile profile,
         FrontierWorldState geometry, PedestrianRouteResult.Status failure, Optional<PedestrianCalculationMemory.Read> proof) {
-    FrontierV3OwnedRouteRejection(ResidentAuthorityState.Grant grant, MovementOrder order, SurfaceAnchor origin, FrontierWorldState geometry) {
-        this(grant, order, origin, geometry, PedestrianRouteResult.Status.NO_PATH, Optional.empty());
-    }
-
-    boolean matches(ResidentAuthorityState.Grant current, MovementOrder goal, SurfaceAnchor from, FrontierWorldState view,
+    boolean matches(ResidentAuthorityState.Grant current, MovementOrder goal, SurfaceAnchor from,
+            io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile bodyProfile, FrontierWorldState view,
             Optional<Supplier<KnownPedestrianRouteKnowledge>> knowledge) {
-        return grant.equals(current) && order.equals(goal) && origin.equals(from) && geometryCurrent(view, knowledge);
+        return grant.equals(current) && order.equals(goal) && origin.equals(from) && profile.equals(bodyProfile) && geometryCurrent(view, knowledge);
     }
 
     boolean geometryCurrent(FrontierWorldState view, Optional<Supplier<KnownPedestrianRouteKnowledge>> knowledge) {

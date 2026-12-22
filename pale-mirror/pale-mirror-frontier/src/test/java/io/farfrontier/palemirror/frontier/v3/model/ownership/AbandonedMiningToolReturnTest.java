@@ -56,6 +56,36 @@ class AbandonedMiningToolReturnTest {
                     Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, false, 10, Optional.empty()));
         }
     }
+    @Test void freshToolRouteRefusalReleasesAnUnissuedLoanWithoutInventingACut() {
+        var f = new Fixture(); var reserved = f.tool.apply(f.claim);
+        var job = new MiningJob(f.acquire, MiningJob.Phase.TO_TOOL, f.claim, f.endpoint, new InventoryCustody.ContainerSlot(f.endpoint.containerId(), 0),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), AT, Optional.empty(), 1, 0);
+        var owner = new ExtractionOwnerState(f.mine, 0, Map.of(), Optional.empty(), 0, 1, Map.of(ACTOR, job));
+        var origin = SurfaceAnchor.at(2, 64, 0);
+        var body = new ActorBodyOwnerState(new ActorBodyState(f.body.body().owner(), ActorLocation.standingOn(origin, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER),
+                FencedRecoveryState.empty()), Optional.empty());
+        var economy = SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME), ResidentWorkPermissions.none());
+        var stock = ResourceStockState.fresh(owner(CanonicalOwnerId.Kind.RESOURCE_CUSTODY, HOME), FungibleResourceLedger.empty(),
+                Map.of(f.mine, Set.of(ActorActivityKind.EXTRACTION)), ResourceStockSources.fresh(List.of()));
+        var refusal = new ActivityRouteRefusal(f.authority.current().orElseThrow(), job.movementOrder().orElseThrow(), origin,
+                io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.NO_PATH);
+        java.util.function.Function<Optional<ActivityRouteRefusal>, MiningWorkReview.Input> input = rejected -> new MiningWorkReview.Input(ACTOR, Optional.of(job),
+                f.authority, body, economy, reserved, stock, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), false, true, 10, Optional.empty(), rejected);
+        assertTrue(MiningWorkReview.review(owner, RULES, input.apply(Optional.empty())).isEmpty());
+        var changed = MiningWorkReview.review(owner, RULES, input.apply(Optional.of(refusal))).orElseThrow().apply(owner);
+        changed = io.farfrontier.palemirror.frontier.v3.persistence.ExtractionOwnerCodec.snapshot(io.farfrontier.palemirror.frontier.v3.persistence.ExtractionOwnerCodec.snapshot(changed));
+        var releasing = changed.jobs().get(ACTOR);
+        assertEquals(MiningJob.Phase.RELEASE_TOOL, releasing.phase());
+        var release = assertInstanceOf(ExactEquipmentChange.Release.class, releasing.toolRequest().orElseThrow());
+        assertEquals(f.claim.operation(), release.reservation());
+        assertEquals(f.tool.item(), reserved.apply(release).item());
+        assertTrue(reserved.apply(release).reservation().isEmpty());
+        assertTrue(MiningWorkReview.review(changed, RULES, input.apply(Optional.of(refusal))).isEmpty());
+        assertFalse(refusal.current(f.authority, f.body, job.movementOrder().orElseThrow()), "arrival invalidates the older origin");
+        assertTrue(stock.resources().accounts().isEmpty());
+    }
+
     @Test void forecastUsesTheAdmittedReturnRouteAndDoesNotInventAReleaseFromAnUnknownWorksite() {
         var f = new Fixture();
         var job = new MiningJob(f.acquire, MiningJob.Phase.TO_RETURN_TOOL, f.claim, f.endpoint,

@@ -154,6 +154,30 @@ public record HouseholdProductionJob(ResidentAuthorityChange.Acquire admission, 
         var current = refuelling.orElseGet(() -> trip < materials.size() ? materials.get(trip) : delivery());
         return phase == Phase.TO_SOURCE || phase == Phase.TAKE ? current.take().station() : current.place().station();
     }
+    public io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder movementOrder() {
+        return new io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder(admission.successor().activityOwnerId(), admission.successor().actorId(),
+                stage == SettlementActivityState.Stage.CLEARING ? 200 : trip * 10L + phase.tag(), transitionSequence,
+                List.of(target()), TraversalCapability.PEDESTRIAN,
+                io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.EXACT_STATION);
+    }
+    public ActorContainerItemOrder movingMaterial() {
+        if (phase != Phase.TO_SOURCE && phase != Phase.TO_DESTINATION) throw new IllegalStateException("production is not carrying or approaching material");
+        var current = refuelling.orElseGet(() -> trip < materials.size() ? materials.get(trip) : delivery());
+        return phase == Phase.TO_SOURCE ? current.take() : current.place();
+    }
+    public HouseholdProductionJob reapproachMaterial(SurfaceAnchor contact, long tick) {
+        var current = movingMaterial();
+        var prior = refuelling.orElseGet(() -> trip < materials.size() ? materials.get(trip) : delivery());
+        var replacement = phase == Phase.TO_SOURCE ? new Trip(current.withStation(contact), prior.place()) : new Trip(prior.take(), current.withStation(contact));
+        var nextMaterials = new ArrayList<>(materials);
+        var nextFuel = refuelling;
+        var nextOutput = output;
+        if (refuelling.isPresent()) nextFuel = Optional.of(replacement);
+        else if (trip < materials.size()) nextMaterials.set(trip, replacement);
+        else nextOutput = new Delivery(replacement);
+        return new HouseholdProductionJob(admission, station, work, nextMaterials, nextOutput, stage, trip, phase, returnTo,
+                release, tick, Math.incrementExact(transitionSequence), nextFuel, maintenance);
+    }
     public HouseholdProductionJob active(Phase next, int index, long tick) {
         return changed(SettlementActivityState.Stage.ACTIVE, next, index, Optional.empty(), refuelling, tick);
     }

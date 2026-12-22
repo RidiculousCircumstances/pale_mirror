@@ -17,7 +17,15 @@ final class FrontierV3OwnedSupplyPlanning {
     record Input(FrontierWorldState geometry, SubjectId home, ActorExecutionId execution, long goalOrdinal, long goalRevision, SubjectId account, String itemKind, ActorActuationFacts body, PersistentResourceStock.Indexed read,
             Map<SubjectId,ResourceStockGenesis.Source> sources, java.util.function.Function<FrontierWorldState, KnownPedestrianRouteKnowledge> knowledge,
             int loadSize, int minimumLoad, Set<SurfaceAnchor> excludedStations, List<SurfaceAnchor> onward, Optional<ActorItemSlot.AttachedStorage> attached,
-            Map<SubjectId, Map<SubjectId, Integer>> unavailable, boolean productionOutput, boolean refillExisting) {
+            Map<SubjectId, Map<SubjectId, Integer>> unavailable, boolean productionOutput, boolean refillExisting, Optional<ResidentProfile> departureProfile) {
+        Input(FrontierWorldState geometry, SubjectId home, ActorExecutionId execution, long goalOrdinal, long goalRevision, SubjectId account, String itemKind,
+                ActorActuationFacts body, PersistentResourceStock.Indexed read, Map<SubjectId, ResourceStockGenesis.Source> sources,
+                java.util.function.Function<FrontierWorldState, KnownPedestrianRouteKnowledge> knowledge, int loadSize, int minimumLoad,
+                Set<SurfaceAnchor> excludedStations, List<SurfaceAnchor> onward, Optional<ActorItemSlot.AttachedStorage> attached,
+                Map<SubjectId, Map<SubjectId, Integer>> unavailable, boolean productionOutput, boolean refillExisting) {
+            this(geometry, home, execution, goalOrdinal, goalRevision, account, itemKind, body, read, sources, knowledge,
+                    loadSize, minimumLoad, excludedStations, onward, attached, unavailable, productionOutput, refillExisting, Optional.empty());
+        }
         Input(FrontierWorldState geometry, SubjectId home, ActorExecutionId execution, long goalOrdinal, long goalRevision, SubjectId account, String itemKind,
                 ActorActuationFacts body, PersistentResourceStock.Indexed read, Map<SubjectId, ResourceStockGenesis.Source> sources,
                 java.util.function.Function<FrontierWorldState, KnownPedestrianRouteKnowledge> knowledge, int loadSize, int minimumLoad,
@@ -53,7 +61,7 @@ final class FrontierV3OwnedSupplyPlanning {
             this(geometry, home, execution, goalOrdinal, goalRevision, account, itemKind, body, read, sources, knowledge, loadSize, minimumLoad, excludedStations, delivery, Optional.empty());
         }
         Input {
-            Objects.requireNonNull(attached); excludedStations = Set.copyOf(excludedStations); onward = List.copyOf(onward);
+            Objects.requireNonNull(departureProfile); Objects.requireNonNull(attached); excludedStations = Set.copyOf(excludedStations); onward = List.copyOf(onward);
             var immutable = new HashMap<SubjectId, Map<SubjectId, Integer>>(); unavailable.forEach((id, lots) -> immutable.put(id, Map.copyOf(lots))); unavailable = Map.copyOf(immutable);
             if (refillExisting && attached.isPresent()) throw new IllegalArgumentException("shared attached loads do not request personal refilling");
             if (minimumLoad < 1 || minimumLoad > loadSize) throw new IllegalArgumentException("supply minimum exceeds its declared load");
@@ -74,7 +82,30 @@ final class FrontierV3OwnedSupplyPlanning {
                     .filter(selection::equals).isPresent() : FungibleResourceCustodySupport.canUseUnclaimed(stock().resources(), selection, unavailable.getOrDefault(selection.accountId(), Map.of()));
         }
     }
-    record Selection(ActorContainerItemOrder order, ShipmentEndpoint endpoint, long onwardEdges) { }
+    record ContactEvidence(FrontierWorldState geometry, SurfaceAnchor origin, UnitNavigationProfile profile,
+            List<SurfaceAnchor> candidates, PedestrianRouteResult route, Optional<PedestrianRouteResult> multiTarget) {
+        ContactEvidence { candidates = List.copyOf(candidates); Objects.requireNonNull(multiTarget); }
+        boolean current(Input input, SurfaceAnchor target) {
+            if (!origin.equals(input.body().location().supportingSurface()) || !profile.equals(input.body().location().navigationProfile())
+                    || !candidates.contains(target) || route.destination().filter(target::equals).isEmpty()
+                    || route.route().isEmpty() || !route.route().getFirst().equals(origin)) return false;
+            var points = new ArrayList<>(route.route()); points.add(target);
+            return KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, input.geometry(),
+                    KnownPedestrianRouteKnowledge.geometryFootprint(points, profile.footprintRadius() + 3));
+        }
+        Map<String, Object> facts() {
+            var facts = new HashMap<String, Object>(Map.of("geometryRevision", geometry.navigationGeometry().revision(), "origin", origin.toString(), "profile", profile.toString(),
+                    "candidates", candidates.stream().map(SurfaceAnchor::toString).toList(), "status", route.status().name(), "reason", route.reason(),
+                    "destination", route.destination().orElseThrow().toString(), "segmentEnd", route.route().getLast().toString(), "segmentSurfaces", route.route().size()));
+            multiTarget.ifPresent(value -> {
+                facts.put("multiStatus", value.status().name()); facts.put("multiReason", value.reason());
+                facts.put("multiSegmentEnd", value.route().getLast().toString()); facts.put("multiSegmentSurfaces", value.route().size());
+                facts.put("confirmationExtent", "COLD_CONNECTION");
+            });
+            return Map.copyOf(facts);
+        }
+    }
+    record Selection(ActorContainerItemOrder order, ShipmentEndpoint endpoint, long onwardEdges, ContactEvidence evidence) { }
     record Result(Optional<Selection> selected, String gate, boolean complete) { }
     static PedestrianPreparationWaitIndex.Key waitKey(WorldId world, SubjectId home, ActorExecutionId execution, long goalOrdinal, long goalRevision) {
         var identity = world.value() + "\0" + execution.actorId().value() + "\0" + execution.activityKind().name() + "\0" + execution.activityOwnerId().value()
@@ -99,7 +130,10 @@ final class FrontierV3OwnedSupplyPlanning {
         Set<PedestrianGeometryRevision.Region> contactRegions = Set.of();
         Object contactRevision;
         PedestrianRouteRequest contactSetRequest;
+        PedestrianRouteRequest confirmationRequest;
+        PedestrianRouteResult multiTargetResult;
         SurfaceAnchor chosenContact;
+        ContactEvidence chosenEvidence;
         FungibleResourceCustodySupport.LotSelection load;
         ResourceStockGenesis.Source source;
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Result>>> future;
@@ -139,7 +173,9 @@ final class FrontierV3OwnedSupplyPlanning {
             if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest)) {
                 geometry = latest; knowledge = null;
                 if (alternatives != null) alternatives.refreshDescriptions();
-                contactSetRequest = null;
+                contactSetRequest = null; confirmationRequest = null; multiTargetResult = null;
+                chosenContact = null;
+                chosenEvidence = null;
             }
             var resources = input.stock().resources();
             if (accounts == null) { initialize(); return Optional.empty(); }
@@ -184,8 +220,9 @@ final class FrontierV3OwnedSupplyPlanning {
                     contact = 0;
                     alternatives = searchContactSet ? null : new PedestrianRouteCandidates<>(contacts.size(), 8);
                     chosenContact = null;
+                    chosenEvidence = null;
                     eligibleContacts.clear();
-                    contactSetRequest = null;
+                    contactSetRequest = null; confirmationRequest = null; multiTargetResult = null;
                     contactRevision = null;
                     if (searchContactSet) contactRegions = contacts.stream().map(SurfaceAnchor::support)
                             .map(PedestrianGeometryRevision.Region::at).collect(java.util.stream.Collectors.toUnmodifiableSet());
@@ -201,7 +238,12 @@ final class FrontierV3OwnedSupplyPlanning {
                             if (!eligible(point)) return Optional.empty();
                             return Optional.of(new PedestrianRouteCandidates.Choice<>(point,
                                     knowledge.localPlaceRequest(input.home(), input.body().location().supportingSurface(), List.of(point), PedestrianRouteExtent.ACTIVITY_SEGMENT)));
-                        }, budget).map(value -> value.map(PedestrianRouteCandidates.Selected::value));
+                        }, budget).map(value -> value.map(selected -> {
+                            var point = selected.value();
+                            chosenEvidence = new ContactEvidence(geometry, input.body().location().supportingSurface(),
+                                    input.body().location().navigationProfile(), List.of(point), selected.route(), Optional.empty());
+                            return point;
+                        }));
                         if (choice.isEmpty()) return Optional.empty();
                         if (choice.orElseThrow().isEmpty()) break;
                         chosenContact = choice.orElseThrow().orElseThrow();
@@ -213,7 +255,7 @@ final class FrontierV3OwnedSupplyPlanning {
                         for (var destination : input.onward()) { onwardEdges = Math.addExact(onwardEdges, knowledge.plannedItinerary(previous, destination).edges()); previous = destination; }
                     } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
                         if (unavailable.awaitable()) throw unavailable;
-                        chosenContact = null; continue;
+                        chosenContact = null; chosenEvidence = null; continue;
                     }
                     var declaredEndpoint = endpoint(currentAccount);
                     var endpoint = declaredEndpoint instanceof ShipmentEndpoint.ProductionPort ? declaredEndpoint : declaredEndpoint.withStation(point);
@@ -223,7 +265,7 @@ final class FrontierV3OwnedSupplyPlanning {
                                     Optional.empty(), input.itemKind(), load.lotQuantities()),
                             endpoint.pickupPort(), point, pocket.orElseThrow(),
                             input.goalOrdinal(), input.goalRevision());
-                    return Optional.of(new Result(Optional.of(new Selection(order, endpoint, onwardEdges)), "SELECTING_STOCK_SOURCE", true));
+                    return Optional.of(new Result(Optional.of(new Selection(order, endpoint, onwardEdges, Objects.requireNonNull(chosenEvidence))), "SELECTING_STOCK_SOURCE", true));
                 }
                 load = null; currentAccount = null;
             }
@@ -252,18 +294,46 @@ final class FrontierV3OwnedSupplyPlanning {
                 contactSetRequest = knowledge.localPlaceRequest(input.home(), input.body().location().supportingSurface(), eligibleContacts,
                         PedestrianRouteExtent.ACTIVITY_SEGMENT);
             }
-            var route = PedestrianRoutePlanning.query(contactSetRequest);
-            if (route.awaitable()) {
-                PedestrianRoutePlanning.await(contactSetRequest);
+            if (confirmationRequest == null) {
+                var route = PedestrianRoutePlanning.query(contactSetRequest);
+                if (route.awaitable()) {
+                    PedestrianRoutePlanning.await(contactSetRequest);
+                    return Optional.empty();
+                }
+                if (route.destination().isEmpty()) {
+                    PedestrianRoutePlanning.retireCompletedReadPhase();
+                    return Optional.of(Optional.empty());
+                }
+                var reached = route.destination().orElseThrow();
+                if (!contactSetRequest.targets().contains(reached)) throw new IllegalStateException("pickup route reached a foreign contact");
+                if (route.status() == PedestrianRouteResult.Status.FOUND && reached.equals(input.body().location().supportingSurface())) {
+                    chosenEvidence = new ContactEvidence(geometry, reached, input.body().location().navigationProfile(), contactSetRequest.targets(), route, Optional.empty());
+                    return Optional.of(Optional.of(reached));
+                }
+                // The shared preparation may have obtained a regional prefix to
+                // one representative contact. The actual meal approaches one
+                // target using only this declared source and departure access.
+                var worker = input.departureProfile().orElseThrow();
+                var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, input.home(), input.body().location().supportingSurface()));
+                passages.addAll(ShipmentEndpointComposition.passages(geometry, endpoint(currentAccount)));
+                var exact = PedestrianLocalDeparture.forOwnedResident(geometry, worker, input.body(), passages);
+                confirmationRequest = exact.localPlaceRequest(input.home(), input.body().location().supportingSurface(), List.of(reached),
+                        PedestrianRouteExtent.COLD_CONNECTION);
+                multiTargetResult = route;
+            }
+            var confirmed = PedestrianRoutePlanning.query(confirmationRequest);
+            if (confirmed.awaitable()) {
+                PedestrianRoutePlanning.await(confirmationRequest);
                 return Optional.empty();
             }
-            if (route.destination().isEmpty()) {
+            var reached = confirmationRequest.target();
+            if (confirmed.destination().filter(reached::equals).isEmpty()) {
+                eligibleContacts.remove(reached); contactSetRequest = null; confirmationRequest = null; multiTargetResult = null;
                 PedestrianRoutePlanning.retireCompletedReadPhase();
-                return Optional.of(Optional.empty());
+                return eligibleContacts.isEmpty() ? Optional.of(Optional.empty()) : Optional.empty();
             }
-            var reached = route.destination().orElseThrow();
-            if (!contactSetRequest.targets().contains(reached))
-                throw new IllegalStateException("pickup route reached a foreign contact");
+            chosenEvidence = new ContactEvidence(geometry, input.body().location().supportingSurface(), input.body().location().navigationProfile(),
+                    contactSetRequest.targets(), confirmed, Optional.of(multiTargetResult));
             return Optional.of(Optional.of(reached));
         }
     }
@@ -342,7 +412,8 @@ final class FrontierV3OwnedSupplyPlanning {
     }
     private static boolean currentSelection(Input current, Input captured, Selection selection) {
         var id = selection.order().containerEndpoint().containerId(); var source = current.sources().get(id);
-        if (source == null || !source.equals(captured.sources().get(id)) || source.surface().status() != ContainerSurfaceStatus.ACTIVE) return false;
+        if (source == null || !source.equals(captured.sources().get(id)) || source.surface().status() != ContainerSurfaceStatus.ACTIVE
+                || !selection.evidence().current(current, selection.order().station())) return false;
         var portion = (ActorContainerItemOrder.Portion.Fungible) selection.order().portion();
         var account = current.stock().resources().accounts().get(portion.sourceAccountId());
         return (current.refillExisting() || !current.stock().resources().accounts().containsKey(current.account()))
@@ -363,7 +434,7 @@ final class FrontierV3OwnedSupplyPlanning {
     }
     private static boolean sameIntent(Input a, Input b) {
         return a.productionOutput() == b.productionOutput() && a.refillExisting() == b.refillExisting() && a.home().equals(b.home()) && a.execution().equals(b.execution()) && a.goalOrdinal() == b.goalOrdinal() && a.goalRevision() ==
-            b.goalRevision() && a.account().equals(b.account())
+            b.goalRevision() && a.account().equals(b.account()) && a.departureProfile().equals(b.departureProfile())
                 && a.geometry().bootstrap() == b.geometry().bootstrap() && a.itemKind().equals(b.itemKind()) && a.body().equals(b.body())
                 && a.read().actors().getOrDefault(a.body().actorId(),List.of()).equals(b.read().actors().getOrDefault(b.body().actorId(),List.of()))
                 && a.attached().equals(b.attached()) && a.onward().equals(b.onward()) && a.loadSize() == b.loadSize() && a.minimumLoad() == b.minimumLoad() && a.excludedStations().equals(b.excludedStations());

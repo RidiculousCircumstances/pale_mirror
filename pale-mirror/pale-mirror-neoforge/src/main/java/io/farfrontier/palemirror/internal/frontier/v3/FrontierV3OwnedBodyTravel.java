@@ -240,7 +240,7 @@ final class FrontierV3OwnedBodyTravel {
             // releasing ownership. Do not start the obsolete remainder again.
             clear(); blocked = null; gate = "WAITING_ACTIVITY_CLEARANCE"; return true;
         }
-        if (blocked != null && blocked.contact().equals(body.location().contact()) && blocked.rejection().matches(selected.grant(), selected.order(), body.location().supportingSurface(), geometry, Optional.of(selected.knowledge()))) {
+        if (blocked != null && blocked.contact().equals(body.location().contact()) && blocked.rejection().matches(selected.grant(), selected.order(), body.location().supportingSurface(), body.location().navigationProfile(), geometry, Optional.of(selected.knowledge()))) {
             gate = blocked.rejection().failure() == PedestrianRouteResult.Status.NO_PATH ? "KNOWN_ROUTE_UNAVAILABLE"
                     : blocked.rejection().failure() == PedestrianRouteResult.Status.FORECAST_EXHAUSTED ? "FORECAST_UNAVAILABLE" : "WAITING_KNOWN_GEOMETRY"; return false;
         }
@@ -309,7 +309,7 @@ final class FrontierV3OwnedBodyTravel {
                                 && read.query().start().equals(origin) && read.query().targets().equals(stations)
                                 && !read.query().extent().estimateOnly()).findFirst()
                         : Optional.<PedestrianCalculationMemory.Read>empty();
-                return new FrontierV3OwnedRouteRejection(route.goal().grant(), route.goal().order(), origin, route.goal().geometry(), status, proof);
+                return new FrontierV3OwnedRouteRejection(route.goal().grant(), route.goal().order(), origin, route.profile(), route.goal().geometry(), status, proof);
             });
             // Retain the completed route while current physical facts prepare.
             // A new crop/job/stock publication is not a failed path. Native
@@ -353,7 +353,14 @@ final class FrontierV3OwnedBodyTravel {
                 clear(); var rejection = failed.orElseThrow(); var failure = rejection.failure();
                 blocked = new Blocked(rejection, route.reason(), body.location().contact());
                 if (failure == PedestrianRouteResult.Status.NO_PATH || failure == PedestrianRouteResult.Status.SAFETY_LIMIT || failure == PedestrianRouteResult.Status.FORECAST_EXHAUSTED)
-                    resident.rejectedRoute(rejection);
+                    {
+                        if (resident.rejectedRoute(rejection, level.getGameTime())) {
+                            var scope = FrontierV3ActivityTrace.scope(level, resident.declaration().settlementId());
+                            io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.record(scope, selected.grant().execution(), "movement-refusal",
+                                    io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.Kind.DECISION, failure.name(), route.reason(),
+                                    selected.order().ownerId().value(), level.getGameTime(), state.sequence(), "COLD", resident.routeRefusalDiagnostic());
+                        }
+                    }
                 gate = failure == PedestrianRouteResult.Status.NO_PATH ? "KNOWN_ROUTE_UNAVAILABLE"
                         : failure == PedestrianRouteResult.Status.FORECAST_EXHAUSTED ? "FORECAST_UNAVAILABLE" : "WAITING_KNOWN_GEOMETRY"; return false;
             }

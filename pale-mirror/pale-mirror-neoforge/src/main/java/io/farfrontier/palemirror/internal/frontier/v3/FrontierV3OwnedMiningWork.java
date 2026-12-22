@@ -24,7 +24,8 @@ final class FrontierV3OwnedMiningWork {
     private record Person(ResidentAuthorityState authority, ActorBodyOwnerState body, ActorActuationFacts facts, boolean hot, Optional<OwnedWorkEffect.ColdResult> cold) { }
     private record Tool(ExactEquipmentState state, EquipmentContainerMove.Source storage, EquipmentContainerMove.Storage returning, boolean hot, boolean cold) { }
     private record Input(FrontierWorldState geometry, ExtractionOwnerState mines, SettlementEconomyState economy, List<Person> people, List<Tool> tools,
-            ResourceStockState stock, List<ContainerRecord> stores, SettlementActivityState household, long tick) { }
+            ResourceStockState stock, List<ContainerRecord> stores, SettlementActivityState household,
+            Set<FrontierV3RejectedApproach.Contact> rejected, long tick) { }
     private record Result(Optional<MiningJob> job) { }
     private static final class Preparation {
         final Input input;
@@ -113,9 +114,18 @@ final class FrontierV3OwnedMiningWork {
                 passages.addAll(ShipmentEndpointComposition.passages(geometry, endpoint));
                 knowledge = PedestrianLocalDeparture.forOwnedResident(geometry, worker.authority().profile().orElseThrow(), worker.facts(), passages);
             }
-            try { knowledge.localPlaceBetween(home, worker.body().body().location().supportingSurface(), endpoint.station()); }
-            catch (KnownPedestrianNavigation.RouteUnavailable wait) { refused("TO_TOOL", wait); return Optional.empty(); }
+            var from = worker.body().body().location().supportingSurface();
+            var contacts = EquipmentSourceAccess.pickupContacts(source.storage(), endpoint).stream().filter(knowledge::clearStation)
+                    .filter(point -> !input.rejected().contains(new FrontierV3RejectedApproach.Contact(worker.authority().owner().subject(), from, point))).toList();
+            if (contacts.isEmpty()) { traceGate = "NO_TOOL_CONTACT"; rejectTool(); return Optional.empty(); }
+            try {
+                var route = KnownPedestrianNavigation.plannedToAny(knowledge.localPlaceRequest(home, from, contacts, PedestrianRouteExtent.COMPLETE));
+                endpoint = endpoint.withStation(route.getLast());
+            } catch (KnownPedestrianNavigation.RouteUnavailable wait) { refused("TO_TOOL", wait); return Optional.empty(); }
             var station = selected.cell().workstation();
+            if (input.rejected().contains(new FrontierV3RejectedApproach.Contact(worker.authority().owner().subject(), endpoint.station(), station))) {
+                traceGate = "FACE_CONTACT_REFUSED"; nextFace(); return Optional.empty();
+            }
             try { knowledge.localPlaceBetween(home, endpoint.station(), station); }
             catch (KnownPedestrianNavigation.RouteUnavailable wait) { refused("MINE_ACCESS", wait); return Optional.empty(); }
             // The retained job cuts one block. If the familiar return route
@@ -166,6 +176,7 @@ final class FrontierV3OwnedMiningWork {
         java.util.function.Function<org.apache.pekko.actor.typed.ActorRef<PersistentExtraction.Receipt>, PersistentExtraction.Command> retry;
         FrontierV3OwnedCargo cargo;
         final Map<SubjectId, FrontierV3OwnedActivityNavigation> navigation = new HashMap<>();
+        final Map<FrontierV3RejectedApproach.Contact, FrontierV3RejectedApproach> rejected = new HashMap<>();
         final Map<SubjectId, FrontierV3OwnedEquipmentExecutor> equipment = new HashMap<>();
         final Map<SubjectId, FrontierV3OwnedEquipmentReceiving> returning = new HashMap<>();
         final Map<SubjectId, ResourceStockColdChange.Transfer> coldStock = new HashMap<>();
@@ -324,8 +335,9 @@ final class FrontierV3OwnedMiningWork {
                     if (storage != null && returning.isPresent()) tools.add(new Tool(value, storage, returning.orElseThrow(), resources.state().orElseThrow().sources().hot(slot.containerId()),
                             Optional.ofNullable(resources.state().orElseThrow().sources().containers().get(slot.containerId())).filter(ResourceStockSource::permitsCold).isPresent()));
                 });
+                home.rejected.values().removeIf(value -> value.expired(environment.geometry(), level.getGameTime()));
                 home.preparation = new Preparation(new Input(environment.geometry(), state, economy.state().orElseThrow(), List.copyOf(people), List.copyOf(tools),
-                        resources.state().orElseThrow(), resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(), householdState, level.getGameTime()));
+                        resources.state().orElseThrow(), resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(), householdState, Set.copyOf(home.rejected.keySet()), level.getGameTime()));
             }
             var preparation = home.preparation;
             preparation.traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
@@ -429,8 +441,11 @@ final class FrontierV3OwnedMiningWork {
         if (job != null && grant != null && (job.phase() == MiningJob.Phase.RETURN_TOOL || job.phase() == MiningJob.Phase.TO_RETURN_TOOL)
                 && job.toolRequest().isEmpty() && !item.nativePending() && item.item().custody().equals(new InventoryCustody.Actor(actor))) {
             var available = FrontierV3OwnedEquipmentTransactions.receiverAvailable(level, bindings, resources, item, job.toolReturn(), hot.isPresent());
-            if (FrontierV3OwnedEquipmentReceiving.needsReselection(available, navigator.movementFailure(environment.geometry()))) returnDestination = home.returning.computeIfAbsent(actor, ignored -> new FrontierV3OwnedEquipmentReceiving(home.ready))
-                    .advanceAvailable(level, environment, bindings, resources, grant, authority.profile().orElseThrow(), facts, item, hot.isPresent(), level.getGameTime());
+            if (FrontierV3OwnedEquipmentReceiving.needsReselection(available, navigator.movementFailure(environment.geometry()))) {
+                var receiving = home.returning.computeIfAbsent(actor, ignored -> new FrontierV3OwnedEquipmentReceiving(home.ready));
+                navigator.routeRefusal(environment.geometry()).ifPresent(value -> receiving.rejectContact(value, environment.geometry(), level.getGameTime()));
+                returnDestination = receiving.advanceAvailable(level, environment, bindings, resources, grant, authority.profile().orElseThrow(), facts, item, hot.isPresent(), level.getGameTime());
+            }
             else { var prior = home.returning.remove(actor); if (prior != null) prior.clear(); }
         }
         if (job != null && requiresTransfer(job, item) && arrival.isPresent() && hot.isPresent()) {
@@ -507,6 +522,19 @@ final class FrontierV3OwnedMiningWork {
                         MiningJob.access(job.stock().orElseThrow()), new ResourceStockColdChange.Actor(body, coldActor.orElseThrow().vacancy()), order, source, capacity));
             }
         }
+        var refusal = navigator.routeRefusal(environment.geometry());
+        if (job != null && job.phase() == MiningJob.Phase.TO_STORE && refusal.isPresent())
+            home.cargo.rejectedContact(job.delivery().orElseThrow(), environment.geometry());
+        if (job != null && (job.phase() == MiningJob.Phase.TO_TOOL || job.phase() == MiningJob.Phase.TO_FACE)) refusal.ifPresent(value -> {
+            var point = job.goal().orElseThrow();
+            var key = new FrontierV3RejectedApproach.Contact(actor, value.origin(), point);
+            if (!home.rejected.containsKey(key)) {
+                home.rejected.put(key, new FrontierV3RejectedApproach(environment.geometry(),
+                        KnownPedestrianRouteKnowledge.geometryFootprint(List.of(value.origin(), point), 3),
+                        SettlementDailySchedule.from(bootstrap.ruleset().residentLife()).nextWindowBoundaryAfter(level.getGameTime())));
+                home.admissionRetired = true;
+            }
+        });
         boolean unavailable = job != null && job.phase() == MiningJob.Phase.DEPOSIT && hot.isPresent() && arrival.isPresent()
                 && job.stock().filter(value -> value instanceof ResourceStockChange.Borrow && resources.state().orElseThrow().accepted(value)).isPresent() && transfer.isEmpty();
         if (currentOnly && deposit.isEmpty()) {
@@ -520,7 +548,7 @@ final class FrontierV3OwnedMiningWork {
                     Map.of("ordinaryWork", ordinary, "nextCell", job.work().map(MiningJob.Work::cell).orElse(-1L), "stockRevision", resources.state().orElseThrow().revision()));
         }
         var input = new MiningWorkReview.Input(actor, Optional.ofNullable(job), authority, body, economy.state().orElseThrow(), item, resources.state().orElseThrow(), arrival, coldActor,
-                offer, action, effect, deposit, transfer, coldTransfer, unavailable, ordinary, level.getGameTime(), returnDestination);
+                offer, action, effect, deposit, transfer, coldTransfer, unavailable, ordinary, level.getGameTime(), returnDestination, refusal);
         coldTransfer.ifPresent(prepared -> { resources.prepareCold(prepared); home.coldStock.put(actor, prepared); });
         if (effect.filter(value -> value.cold().isPresent()).isPresent()) {
             owner.prepareColdWork(job, effect.orElseThrow()); home.coldWork.put(actor, effect.orElseThrow().intent());

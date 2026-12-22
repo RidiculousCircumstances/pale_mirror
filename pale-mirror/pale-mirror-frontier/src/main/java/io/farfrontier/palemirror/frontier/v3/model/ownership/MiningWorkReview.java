@@ -13,7 +13,17 @@ public final class MiningWorkReview {
             SettlementEconomyState economy, ExactEquipmentState tool, ResourceStockState stock, Optional<ActorStationArrival> arrival,
             Optional<OwnedWorkEffect.ColdResult> coldActor, Optional<MiningJob> offer, Optional<ExactEquipmentChange> toolAction,
             Optional<MiningJob.Execution> effect, Optional<ActorContainerItemOrder> deposit, Optional<ActorItemTransferStep> transfer,
-            Optional<ResourceStockColdChange.Transfer> coldTransfer, boolean transferUnavailable, boolean ordinaryWork, long tick, Optional<ShipmentEndpoint> toolReturn) { }
+            Optional<ResourceStockColdChange.Transfer> coldTransfer, boolean transferUnavailable, boolean ordinaryWork, long tick, Optional<ShipmentEndpoint> toolReturn,
+            Optional<ActivityRouteRefusal> routeRefusal) {
+        public Input(SubjectId actor, Optional<MiningJob> expected, ResidentAuthorityState authority, ActorBodyOwnerState body,
+                SettlementEconomyState economy, ExactEquipmentState tool, ResourceStockState stock, Optional<ActorStationArrival> arrival,
+                Optional<OwnedWorkEffect.ColdResult> coldActor, Optional<MiningJob> offer, Optional<ExactEquipmentChange> toolAction,
+                Optional<MiningJob.Execution> effect, Optional<ActorContainerItemOrder> deposit, Optional<ActorItemTransferStep> transfer,
+                Optional<ResourceStockColdChange.Transfer> coldTransfer, boolean transferUnavailable, boolean ordinaryWork, long tick, Optional<ShipmentEndpoint> toolReturn) {
+            this(actor, expected, authority, body, economy, tool, stock, arrival, coldActor, offer, toolAction, effect, deposit, transfer,
+                    coldTransfer, transferUnavailable, ordinaryWork, tick, toolReturn, Optional.empty());
+        }
+    }
     public static Optional<ExtractionOwnerState.JobChanged> review(ExtractionOwnerState state, FrontierRuleset rules, Input input) {
         var job = state.jobs().get(input.actor()); var authority = input.authority(); var tool = input.tool(); long tick = input.tick();
         if (!Optional.ofNullable(job).equals(input.expected()) || !authority.owner().subject().equals(input.actor()) || !authority.owner().world().equals(state.owner().world())
@@ -134,6 +144,18 @@ public final class MiningWorkReview {
                 && tool.bodyCustodyReleased(input.actor())
                 && tool.reservation().filter(value -> value.operation().equals(job.toolClaim().operation())).isEmpty())
             return change(input, job.transition(MiningJob.Phase.CLEARING, Optional.empty(), Optional.empty(), job.stock(), Optional.empty(), Optional.empty(), tick));
+        boolean refused = job.movementOrder().filter(order -> input.routeRefusal().filter(refusal -> refusal.current(authority, input.body(), order)).isPresent())
+                .filter(order -> !arrived(input, order.legalStations().getFirst())).isPresent();
+        if (refused && job.toolRequest().isEmpty() && job.stock().isEmpty() && !tool.nativePending()) {
+            if (job.phase() == MiningJob.Phase.TO_TOOL && tool.bodyCustodyReleased(input.actor())) {
+                if (tool.reservation().equals(Optional.of(job.toolClaim()))) return releaseTool(input, job);
+                return change(input, job.transition(MiningJob.Phase.CLEARING, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), tick));
+            }
+            if (job.phase() == MiningJob.Phase.TO_FACE && job.work().filter(work -> work.execution().isEmpty() && work.completed().isEmpty()).isPresent())
+                return drain(input, job);
+            if (job.phase() == MiningJob.Phase.TO_STORE)
+                return change(input, job.transition(MiningJob.Phase.DRAIN, Optional.empty(), job.work(), Optional.empty(), Optional.empty(), Optional.empty(), tick));
+        }
         // Cleanup has no destination: resource/tool receipts have settled.
         // Waiting for the pre-job position can retain a worker forever when
         // that optional contact is no longer reachable. Retire motion normally.

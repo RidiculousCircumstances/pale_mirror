@@ -16,7 +16,16 @@ public final class CultivationWorkReview {
             Optional<CultivationJob.Execution> effect, Optional<ActorContainerItemOrder> deposit, Optional<ActorItemTransferStep> transfer, Optional<ResourceStockColdChange.Transfer> coldTransfer,
             Optional<ResourceStockSourceTransfer> sourceTransfer, boolean transferUnavailable,
                     boolean ordinaryWork, boolean harvestDemand, int harvestDeliveryQuantity, long tick, Optional<CultivationJob.ToolReturn> toolReturn,
-                    Optional<ResourceFieldWorkTarget> unreachableTarget, int selectedHarvestYield, List<ExactEquipmentState> tools) {
+                    Optional<ResourceFieldWorkTarget> unreachableTarget, int selectedHarvestYield, List<ExactEquipmentState> tools, Optional<ActivityRouteRefusal> routeRefusal) {
+        public Input(SubjectId actor, Optional<CultivationJob> expected, ResidentAuthorityState authority, ActorBodyOwnerState body,
+                SettlementEconomyState economy, Optional<ExactEquipmentState> equipment, ResourceStockState stock, Optional<ActorStationArrival> arrival, Optional<OwnedWorkEffect.ColdResult> coldActor,
+                Optional<CultivationJob> offer, Optional<ResourceFieldWorkTarget> selection, Optional<ExactEquipmentChange> toolAction,
+                Optional<CultivationJob.Execution> effect, Optional<ActorContainerItemOrder> deposit, Optional<ActorItemTransferStep> transfer, Optional<ResourceStockColdChange.Transfer> coldTransfer,
+                Optional<ResourceStockSourceTransfer> sourceTransfer, boolean transferUnavailable, boolean ordinaryWork, boolean harvestDemand, int harvestDeliveryQuantity,
+                long tick, Optional<CultivationJob.ToolReturn> toolReturn, Optional<ResourceFieldWorkTarget> unreachableTarget, int selectedHarvestYield, List<ExactEquipmentState> tools) {
+            this(actor, expected, authority, body, economy, equipment, stock, arrival, coldActor, offer, selection, toolAction, effect, deposit, transfer, coldTransfer,
+                    sourceTransfer, transferUnavailable, ordinaryWork, harvestDemand, harvestDeliveryQuantity, tick, toolReturn, unreachableTarget, selectedHarvestYield, tools, Optional.empty());
+        }
         public Input(SubjectId actor, Optional<CultivationJob> expected, ResidentAuthorityState authority, ActorBodyOwnerState body,
                 SettlementEconomyState economy, ExactEquipmentState tool, ResourceStockState stock, Optional<ActorStationArrival> arrival, Optional<OwnedWorkEffect.ColdResult> coldActor,
                 Optional<CultivationJob> offer, Optional<ResourceFieldWorkTarget> selection, Optional<ExactEquipmentChange> toolAction,
@@ -47,7 +56,7 @@ public final class CultivationWorkReview {
                     transfer, coldTransfer, sourceTransfer, transferUnavailable, ordinaryWork, harvestDemand, harvestDeliveryQuantity, tick, toolReturn, unreachableTarget, 0);
         }
         public Input {
-            Objects.requireNonNull(equipment);
+            Objects.requireNonNull(equipment); Objects.requireNonNull(routeRefusal);
             tools = List.copyOf(tools);
             Objects.requireNonNull(toolReturn); Objects.requireNonNull(unreachableTarget);
             if (harvestDeliveryQuantity < 1 || harvestDeliveryQuantity > 64) throw new IllegalArgumentException("invalid harvest delivery batch");
@@ -258,11 +267,14 @@ public final class CultivationWorkReview {
             return Optional.empty();
         }
         if (!grant.execution().equals(job.admission().successor())) return change(input, Optional.of(job.resumed(grant, tick)));
+        boolean refusedTool = job.phase() == CultivationJob.Phase.TO_TOOL && job.movementOrder()
+                .filter(order -> input.routeRefusal().filter(refusal -> refusal.current(authority, input.body(), order)).isPresent())
+                .filter(order -> !arrived(input, order.legalStations().getFirst())).isPresent();
         // Staffing can withdraw an expandable field offer while the hoe
         // is still in storage. Close that reservation before another trip.
         if ((job.phase() == CultivationJob.Phase.TO_TOOL || job.phase() == CultivationJob.Phase.TAKE_TOOL)
                 && job.toolRequest().isEmpty() && job.stock().isEmpty() && !tool.nativePending()
-                && (!assigned || tool.bodyCustodyReleased(input.actor()) && !canDepart(state, rules, input, job))) {
+                && (refusedTool || !assigned || tool.bodyCustodyReleased(input.actor()) && !canDepart(state, rules, input, job))) {
             if (!tool.bodyCustodyReleased(input.actor())) return returnTool(input, job);
             if (tool.reservation().equals(Optional.of(job.toolClaim()))) return releaseToolClaim(state, input, job, tool);
             return change(input, Optional.of(job.phase(CultivationJob.Phase.CLEARING, tick)));

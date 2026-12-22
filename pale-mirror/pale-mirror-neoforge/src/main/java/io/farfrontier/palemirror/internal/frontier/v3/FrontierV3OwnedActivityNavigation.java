@@ -86,7 +86,10 @@ final class FrontierV3OwnedActivityNavigation {
         return environment == null ? Optional.empty() : movementFailure(environment.geometry());
     }
     Optional<PedestrianRouteResult.Status> movementFailure(FrontierWorldState geometry) {
-        return goal(geometry).flatMap(current -> resident.movementFailure(current.grant(), current.order(), geometry, Optional.of(current.knowledge())));
+        return routeRefusal(geometry).map(ActivityRouteRefusal::failure);
+    }
+    Optional<ActivityRouteRefusal> routeRefusal(FrontierWorldState geometry) {
+        return goal(geometry).flatMap(current -> resident.routeRefusal(current.grant(), current.order(), geometry, Optional.of(current.knowledge())));
     }
 
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment) {
@@ -183,12 +186,19 @@ final class FrontierV3OwnedActivityNavigation {
             var failure = result.blockReason().flatMap(reason -> switch (reason) {
                 case KNOWN_NO_PATH -> Optional.of(PedestrianRouteResult.Status.NO_PATH);
                 case SEARCH_BUDGET_EXHAUSTED -> Optional.of(PedestrianRouteResult.Status.SAFETY_LIMIT);
+                case FORECAST_EXHAUSTED -> Optional.of(PedestrianRouteResult.Status.FORECAST_EXHAUSTED);
                 default -> Optional.empty();
             });
             failure.ifPresent(status -> FrontierV3SupportedBodyCapture.observe(level, actor)
                     .filter(observed -> observed.supportingSurface().equals(facts.location().supportingSurface()))
-                    .ifPresent(observed -> resident.rejectedRoute(new FrontierV3OwnedRouteRejection(current.grant(), current.order(),
-                            observed.supportingSurface(), knowledgeGeometry, status, Optional.empty()))));
+                    .ifPresent(observed -> {
+                        if (resident.rejectedRoute(new FrontierV3OwnedRouteRejection(current.grant(), current.order(),
+                                observed.supportingSurface(), facts.location().navigationProfile(), knowledgeGeometry, status, Optional.empty()), level.getGameTime())) {
+                            var scope = FrontierV3ActivityTrace.scope(level, resident.declaration().settlementId());
+                            ActivityTrace.record(scope, current.grant().execution(), "movement-refusal", ActivityTrace.Kind.DECISION,
+                                    status.name(), result.reason(), current.order().ownerId().value(), level.getGameTime(), -1, "HOT", resident.routeRefusalDiagnostic());
+                        }
+                    }));
             if (report) {
                 overtakenReported = true;
                 io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info("PMV3_ACTIVITY_KNOWLEDGE_ADOPTED actor={} preparedGeometry={} currentGeometry={} localArrived={} navigation={}:{}",
