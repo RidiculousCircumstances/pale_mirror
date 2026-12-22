@@ -47,22 +47,38 @@ def compare(path):
                 (town,lo,min(hi,head,end)))}
             for stage in forecast['rows']:
                 quantity = stage['quantity']
+                category, kind = stage['category'], stage['type']
+                # Schema 1 of the native observer named independent additional
+                # exportable new-output capacity "extraction", even for recipes.
+                # Preserve the original publication; correct only its analytic
+                # interpretation when its provenance identifies that schema.
+                legacy_capacity = (forecast.get('evidenceSchema') is None
+                                   and ('basis' in forecast or forecast.get('provenance') == 'READ_ONLY_DIAGNOSTIC_SAMPLE')
+                                   and category == 'EXTRACTION' and kind == 'FEASIBLE_CAPACITY')
+                if legacy_capacity:
+                    category, kind = 'CARGO_EXPORT', 'EXPORTABLE_NEW_OUTPUT_CAPACITY'
                 row = dict(world=world, session=session, forecast=identity, town=town, publishedTick=published,
                            asOfTick=lo, endTick=hi, horizon=hi-lo, overlapsPrior=overlap, publicationLag=published-lo,
-                           item=stage['item'], category=stage['category'], type=stage['type'], expected=quantity, status=valid)
+                           item=stage['item'], category=category, type=kind, expected=quantity, status=valid)
+                if legacy_capacity:
+                    row.update(recordedCategory=stage['category'], recordedType=stage['type'])
                 if valid == 'COMPLETE':
-                    actual = totals.get((stage['item'],stage['category']),0)
-                    row['actual'] = actual
-                    if stage['type'] == 'FEASIBLE_PLAN':
-                        row['error'] = quantity-actual
-                    elif stage['type'] == 'UPPER_BOUND':
-                        row['boundExceeded'] = max(0,actual-quantity)
-                    elif stage['type'] == 'NEED':
-                        row['unmetNeed'] = max(0,quantity-actual)
+                    actual = totals.get((stage['item'],category),0)
+                    if kind == 'EXPORTABLE_NEW_OUTPUT_CAPACITY':
+                        # Exports include opening stock and mutually exclusive
+                        # choices. They provide context, not realized new output
+                        # attributable to this independently tested capacity.
+                        row.update(observedExports=actual, comparison='CONTEXT_ONLY')
                     else:
-                        # Feasible capacity is a conditional attainable
-                        # estimate, not a prediction or a certified maximum.
-                        row['capacityMinusActual'] = quantity-actual
+                        row['actual'] = actual
+                        if kind == 'FEASIBLE_PLAN':
+                            row['error'] = quantity-actual
+                        elif kind == 'UPPER_BOUND':
+                            row['boundExceeded'] = max(0,actual-quantity)
+                        elif kind == 'NEED':
+                            row['unmetNeed'] = max(0,quantity-actual)
+                        else:
+                            row['capacityMinusActual'] = quantity-actual
                 rows.append(row)
         groups = defaultdict(list)
         for row in rows:

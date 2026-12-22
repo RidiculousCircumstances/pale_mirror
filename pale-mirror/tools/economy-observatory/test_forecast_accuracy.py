@@ -57,6 +57,30 @@ class ForecastAccuracyTests(unittest.TestCase):
         self.assertEqual('IN_PROGRESS',rows['pending']['status'])
         self.assertNotIn('actual',rows['pending'])
 
+    def test_export_capacity_is_not_extraction_or_a_sales_prediction(self):
+        self.samples(500)
+        legacy=self.forecast('legacy',100,200,7,'FEASIBLE_CAPACITY')
+        legacy['evidence']['basis']={'stock':1}
+        legacy['evidence']['rows'][0]['item']='minecraft:bread'
+        modern=self.forecast('modern',200,300,9,'EXPORTABLE_NEW_OUTPUT_CAPACITY')
+        modern['evidence']['evidenceSchema']=2
+        modern['evidence']['rows'][0].update(item='minecraft:bread',category='CARGO_EXPORT')
+        self.ingest(legacy,modern,
+                    dict(id='export:old',kind='flow',tick=150,revision=150,town='town',item='minecraft:bread',category='CARGO_EXPORT',quantity=3),
+                    dict(id='export:new',kind='flow',tick=250,revision=250,town='town',item='minecraft:bread',category='CARGO_EXPORT',quantity=4),
+                    dict(id='bake',kind='flow',tick=150,revision=150,town='town',item='minecraft:bread',category='PRODUCTION_OUTPUT',quantity=11))
+        capture(self.panel,self.archive,'world',0,500)
+        rows={row['forecast']:row for row in compare(self.archive)['rows']}
+        self.assertEqual('EXTRACTION',rows['legacy']['recordedCategory'])
+        for name,quantity in [('legacy',3),('modern',4)]:
+            row=rows[name]
+            self.assertEqual('EXPORTABLE_NEW_OUTPUT_CAPACITY',row['type'])
+            self.assertEqual('CARGO_EXPORT',row['category'])
+            self.assertEqual(quantity,row['observedExports'])
+            self.assertEqual('CONTEXT_ONLY',row['comparison'])
+            for field in ('actual','error','capacityMinusActual','boundExceeded'):
+                self.assertNotIn(field,row)
+
     def test_detail_gap_blocks_comparison(self):
         self.samples(300)
         self.ingest(self.forecast('first',100,300,3),self.flows(200,3))
