@@ -197,7 +197,10 @@ def analyze_incidents(events, start, end, complete):
     result.extend(equipment.values())
     for row in result:
         if row["kind"] == "RELEASED_GRANT_HELD_EQUIPMENT":
-            row["status"] = ("HOLD_RELEASED" if "resolved_tick" in row else
-                             "RELEASED_GRANT_HOLD_OBSERVED" if complete or not any(row["first_tick"] <= gap <= row["last_tick"] for gap in gaps)
-                             else "HOLD_COVERAGE_INCOMPLETE")
+            # Absence of a replacement/continuation publication is meaningful
+            # only within a complete recorded interval. Retention or a missing
+            # end marker can make a trace incomplete without a local gap row.
+            row["status"] = ("HOLD_COVERAGE_INCOMPLETE" if not complete or any(row["first_tick"] <= gap <= row["last_tick"] for gap in gaps)
+                             else "HOLD_RELEASED" if "resolved_tick" in row
+                             else "RELEASED_GRANT_HOLD_OBSERVED")
     return sorted(result, key=lambda row: (row["settlement"] or "", row["kind"], row["first_tick"], row.get("resident") or ""))

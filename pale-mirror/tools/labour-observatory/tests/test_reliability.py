@@ -67,12 +67,18 @@ class ReliabilityTests(unittest.TestCase):
                         equipment='tool')
         row,=analyze_incidents([release,held],0,10,True)
         self.assertEqual('RELEASED_GRANT_HOLD_OBSERVED',row['status'])
+        # A truncated archive can omit a continuation without providing a gap
+        # row; exact item observations must not establish an orphan hold then.
+        row,=analyze_incidents([release,held],0,10,False)
+        self.assertEqual('HOLD_COVERAGE_INCOMPLETE',row['status'])
         continuation=dict(release,facts=dict(release['facts'],continuationExecutions=[dict(obligation='job',generation=3)]))
         self.assertEqual([],analyze_incidents([continuation,held],0,10,True))
         self.assertEqual([],analyze_incidents([release,dict(held,facts=dict(held['facts'],nativePending=True))],0,10,True))
         released=dict(held,tick=5,facts=dict(reserved=False))
         row,=analyze_incidents([release,held,released],0,10,True)
         self.assertEqual('HOLD_RELEASED',row['status'])
+        row,=analyze_incidents([release,held,released],0,10,False)
+        self.assertEqual('HOLD_COVERAGE_INCOMPLETE',row['status'])
 
     def test_admission_reasons_group_by_actual_selection_and_observed_subject(self):
         first=self.event(2,'decision',source='admission-exclusion',observed_inputs=dict(
