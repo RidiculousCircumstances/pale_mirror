@@ -109,6 +109,22 @@ class NaturalWorldProfileTest {
             assertFalse(placed.placement().volume(placed.definition().fabric()).contains(unknown));
 
     }
+    @Test void soloHasOneIndependentTownAndOneFiniteDayOfProvisions() {
+        var rules = FrontierRulesets.installed("frontier-v3-natural-solo-30");
+        var control = FrontierRulesets.installed("frontier-v3-natural-twelve-r43");
+        var home = new SubjectId("settlement:1");
+        assertEquals(List.of(control.worldLayout().settlements().getFirst()),rules.worldLayout().settlements());
+        assertTrue(rules.genesis().natural().orElseThrow().connections(1).isEmpty());
+        assertTrue(control.genesis().foundingResidents().isEmpty());
+        assertEquals(30, FrontierBootstrapper.settlementProgram(140,0,rules,rules.worldLayout().settlementStyles().get(home)).residents());
+        assertEquals(List.of(new InitialSettlementStock(home,"minecraft:bread",60)),
+                rules.initialSettlementStocks().stream().filter(s -> rules.residentLife().foods().find(s.itemKind()).isPresent()).toList());
+        assertEquals(control.production(),rules.production());
+        assertEquals(control.residentLife(),rules.residentLife());
+        assertEquals(control.labour(),rules.labour());
+        assertThrows(IllegalArgumentException.class, () -> new WorldGenesisSpec(rules.genesis().provider(),
+                rules.genesis().worksites(),rules.genesis().hiveAnchors(),rules.genesis().natural(),112,OptionalInt.of(41)));
+    }
     @Test void regionalProductionMustSupplyItsOwnMealsFromFounding() {
         var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r43");
         assertTrue(rules.initialSettlementStocks().stream()

@@ -55,7 +55,7 @@ public final class NaturalWorldProfile {
         var genesis=new WorldGenesisSpec(declared.provider(),declared.worksites(),declared.hiveAnchors(),
                 Optional.of(new WorldGenesisSpec.NaturalPreparation(survey.seed(),survey.settlementSurveyRadius(),survey.hiveSurveyRadius(),
                         survey.routeCorridorHalfWidth(),survey.maximumChunks(),survey.depthBelowGround(),survey.landParcelChunks(),
-                        preparation,survey.connections())),declared.streetExtent());
+                        preparation,survey.connections())),declared.streetExtent(),declared.foundingResidents());
         var timber=NaturalToolContent.create(NaturalTimberContent.create(base,harvests),base.tools(),harvests);
         var work = minerals.map(policy -> NaturalMineralContent.work(timber.work(), policy)).orElse(timber.work());
         return new FrontierRuleset(id,base.schemaVersion(),base.cadence(),base.spatial(),base.rates(),

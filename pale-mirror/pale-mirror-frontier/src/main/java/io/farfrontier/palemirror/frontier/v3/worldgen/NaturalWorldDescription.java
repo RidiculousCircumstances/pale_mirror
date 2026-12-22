@@ -54,7 +54,8 @@ public record NaturalWorldDescription(FrontierWorldLayout layout, WorldGenesisSp
                 reader.integer("survey.corridorHalfWidth"),reader.integer("survey.maximumChunks"),reader.integer("survey.depth"),
                 reader.integer("survey.landParcelChunks"),InitialSitePreparation.VANILLA_VEGETATION_V2,links);
         var genesis=new WorldGenesisSpec(WorldGenesisSpec.Provider.NATURAL_NOISE,WorldGenesisSpec.Worksites.ECONOMIC_DEVELOPMENT,
-                hives,Optional.of(policy),reader.integer("streetExtent"));
+                hives,Optional.of(policy),reader.integer("streetExtent"),
+                values.containsKey("foundingResidents") ? OptionalInt.of(reader.integer("foundingResidents")) : OptionalInt.empty());
         if (!values.isEmpty()) throw new IllegalArgumentException("unknown natural world properties: "+new TreeSet<>(values.keySet()));
         var layout=new FrontierWorldLayout(world,positions,names,FrontierWorldLayout.Roads.LOCAL_ACCESS,Optional.of(Set.of()),
                 FrontierWorldLayout.Terrain.FLAT,FrontierWorldLayout.ProductionSites.ADJACENT,styles);
