@@ -39,3 +39,9 @@
 | Observation/forecast | current panel and stock plan, ActivityTrace; no mutation | published owner versions and explicit dependences | existing event IDs, capture/session and stock effects; compact window export preserves before rotating retention. |
 
 Дополнительные изменения: d76117cb2 точный склад для несомого оборудования/ремонтного назначения без снятия reservation, строгий единственный контакт exact machine, format13 decoding, частичный остаток/пустой источник. Scoped Java71 PASS. 69102b100/387f2b99b/749ea5ad2 — раздельные фактические CARGO_EXPORT, CARGO_IMPORT, CARGO_RECEIVED, LOCAL_SUPPLY, immutable group mission receipts, тесты наблюдателя PASS.
+
+## 02:27 — проверка кандидата в процессе игры
+
+Первое развёртывание 749ea5ad2 на отдельной игровой паре обнаружило реальный аварийный путь. При отсутствии активного JFR `FrontierV3ActivityTrace.scope` возвращает null; получение incarnation из диагностического scope блокировало публикацию прогноза в `FrontierV3OwnedProductionAllocation.adoptCompleted`. Исходные данные сбоя сохранены в `solo-game/failed-start`. Сохранён также неготовый мир/БД этого опыта, поэтому для повторной проверки создана независимая пара `solo-game-r2`.
+
+e51db932d получает incarnation из зарегистрированного PersistentHost, независимо от режима JFR. SHA256 артефакта 47c70ae58648bc19fb1378730a93c3fb0d41dbb56390cb0f5fb73622ade33ca6. Целевые тесты, полный NeoForge, architecture и verifyPackagedJar PASS (e51-final-gate.log). Deployment и bootstrap PASS, чистый stop при t2065, повторный запуск и зарегистрированный observer PASS. В таблице forecasts сохранены четыре публикации мира 3d21aee6-2abf-4687-97be-19b02eb2fd05 (t559–6255), при этом JFR отключён. Повтор аварии за этот интервал отсутствует. Игровой сценарий H01 ещё выполняется; длительные опытные пары не начаты.
