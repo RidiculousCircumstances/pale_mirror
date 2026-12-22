@@ -25,8 +25,10 @@ class GroupTradeJourneyTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void consentedTwoParcelMissionRestoresBetweenOwnersAndClosesGoodsMoneyAndParticipants(boolean blockSecondReceipt) {
+    @ValueSource(ints = {0, 1, 2})
+    void consentedTwoParcelMissionRestoresBetweenOwnersAndClosesGoodsMoneyAndParticipants(int receivingScenario) {
+        boolean blockSecondReceipt = receivingScenario != 0;
+        boolean alternateReceiver = receivingScenario == 2;
         var basis = new TradeJourneyTest.Journey(); var original = basis.offer; var actor = original.actor();
         // A previous paid transport expense exhausted this supplier's treasury.
         // The present buyer's funded sale must not require cash from its payee.
@@ -103,6 +105,8 @@ class GroupTradeJourneyTest {
                 "exact portfolio consent cannot revive withdrawn buyer interest");
         boolean requoted = false;
         int blockedReceipts = 0;
+        var overflow = new SubjectId("container:overflow");
+        boolean retargetedRemainder = false;
         for (; tick < 240 && (basis.buyer.group().isPresent() || basis.buyer.sequence() == 0); tick++) {
             boolean openingPurchase = basis.buyer.sequence() == 0;
             var input = new GroupTradeReview.Input(transport, basis.finance, basis.seller, basis.destination, economy,
@@ -139,7 +143,8 @@ class GroupTradeJourneyTest {
             var at = mission.target(actor).orElse(mission.home());
             if (mission.phase() == TransportJob.Phase.TAKE || mission.phase() == TransportJob.Phase.EXPORTING || mission.phase() == TransportJob.Phase.IMPORTING
                     || mission.phase() == TransportJob.Phase.ACKNOWLEDGING) at = mission.source();
-            if (mission.phase() == TransportJob.Phase.PLACE || mission.phase() == TransportJob.Phase.RECEIPT) at = mission.destination();
+            if ((mission.phase() == TransportJob.Phase.PLACE || mission.phase() == TransportJob.Phase.RECEIPT) && mission.item() < mission.cargo().size())
+                at = mission.cargo().get(mission.item()).receiving().station();
             var physical = TradeJourneyTest.BODY;
             var body = new ActorBodyOwnerState(new ActorBodyState(physical, ActorLocation.standingOn(at, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
             var coldActor = new ResourceStockColdChange.Actor(body, new ActorBodyTravel.Vacancy(physical, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
@@ -178,7 +183,22 @@ class GroupTradeJourneyTest {
                     inventory = new TransportReview.Inventory(Optional.empty(), Optional.empty(), Optional.of(transfer), false);
                 }
             }
-            var next = TransportReview.review(transport, new TransportReview.Input(members, stocks, journey, inventory, Optional.empty(), tick));
+            Optional<ShipmentEndpoint> replacement = Optional.empty();
+            if (alternateReceiver && blockedReceipts == 2 && mission.phase() == TransportJob.Phase.PLACE && mission.item() == 1) {
+                var retained = mission.cargo().get(1);
+                if (retained.receiving().containerId().equals(overflow)) {
+                    retargetedRemainder = true;
+                    assertEquals(TradeJourneyTest.RECEIVER, mission.cargo().getFirst().receiving().containerId());
+                    assertEquals(permits.get(1).delivery(), retained.delivery());
+                    assertEquals(permits.get(1).cargoAccount(), retained.cargoAccount());
+                    assertEquals(permits.get(1).claim(), retained.claim());
+                } else if (transport.resource().isEmpty()) {
+                    var station = new SurfaceAnchor(mission.destination().support().offset(1, 0, 0));
+                    replacement = Optional.of(new ShipmentEndpoint.Storage(deal.buyer().subject(), overflow, station, Optional.empty(), station));
+                }
+            }
+            var next = TransportReview.review(transport, new TransportReview.Input(members, stocks, journey, inventory, Optional.empty(), tick,
+                    Optional.empty(), replacement));
             if (next.isPresent()) transport = TransportOwnerCodec.event(TransportOwnerCodec.event(next.orElseThrow())).apply(transport);
             transport = TransportOwnerCodec.snapshot(TransportOwnerCodec.snapshot(transport));
             if (transport.resource().isPresent()) {
@@ -207,6 +227,13 @@ class GroupTradeJourneyTest {
         assertEquals(opening.minus(deal.price()), basis.finance.ledger().require(deal.buyer().subject()).balance()); assertTrue(basis.finance.ledger().reservations().isEmpty());
         assertEquals(deal.price(), basis.finance.ledger().require(deal.seller().subject()).balance(), "a cashless supplier receives only the actual accepted sale");
         assertEquals(2, basis.destination.resources().totalQuantity(deal.buyer().subject(), "minecraft:coal"));
+        assertEquals(alternateReceiver, retargetedRemainder);
+        if (alternateReceiver) {
+            var firstAccount = basis.destination.resources().accounts().get(ContainerResourceAccounts.id(new ResourceCustody.Container(TradeJourneyTest.RECEIVER)));
+            var overflowAccount = basis.destination.resources().accounts().get(ContainerResourceAccounts.id(new ResourceCustody.Container(overflow)));
+            assertEquals(Map.of(new SubjectId("lot:group-coal-0"), 1), firstAccount.lotQuantities());
+            assertEquals(Map.of(new SubjectId("lot:group-coal-1"), 1), overflowAccount.lotQuantities());
+        }
         assertEquals(4, basis.source.resources().totalQuantity(deal.seller().subject(), "minecraft:coal"));
         assertTrue(basis.source.resources().claims().isEmpty()); assertTrue(basis.destination.resources().claims().isEmpty());
         assertTrue(authority.current().isEmpty()); assertTrue(authority.continuations().isEmpty());
