@@ -9,7 +9,7 @@
 | D05 | М, А | М/А: 83 exclusion в контрольном capture; точная связка спроса и невыпуска требует полевых данных. |
 | D06 | М, И | М: возраст и физический прогресс отдельно, наблюдение 51 obligations; native candidate pending. |
 | D07 | А, С | А: контрольный [435563,436876] complete, 0 issues; ранее event-limited captures признаны неполными. Нужен candidate. |
-| D08 | А, С | А: 7200 synthetic; живой A >4599 срезов без gaps, 30 суток ещё в процессе. |
+| D08 | А, С | А/С: живой A 7200/7200, 30/30, 0 gaps/issues, synthetic late receipt PASS. Candidate replay pending. |
 | P01 | М, И | М: отсутствие груза допускает release; полевая проверка pending. |
 | P02 | М, И | М: accepted cold/native receipt before reconsideration, scoped suites; полевой replay pending. |
 | P03 | М, И, С | М: альтернативная разрешённая точка порта сохраняет исходную portion, grant, trip; native pending. |
@@ -43,7 +43,7 @@
 | G07 | М, И | М: AttachedCargoFatality and TransportGroupResponsibility PASS; actual group scenario pending. |
 | G08 | И, К | М: body/resource recovery suites; client materialized, native group change pending. |
 | G09 | А, С | М/А: manifest projection and trace custody; long group receipts pending. |
-| L01 | Одно, 30 жителей, 30 суток | A in progress t452112, (2403,722403], 30/60 bread opening; B pending. |
+| L01 | Одно, 30 жителей, 30 суток | A COMPLETE 7200/7200, 30/30 0 gaps, published terminal pair SHA996ef28e…; [контроль](solo-a.md). B pending. |
 | L02 | Одно поселение с клиентом | Current client pack materialized, prepare exact candidate and 20TPS visit pending. |
 | L03 | Три поселения, 30 суток | Three-profile c13ac89b0 / control baea73f43 derived. Generation connectivity and A/B pending. |
 | L04 | Штатные 12 поселений, 30 суток | 12-town A/B pending; old archives protected. |
