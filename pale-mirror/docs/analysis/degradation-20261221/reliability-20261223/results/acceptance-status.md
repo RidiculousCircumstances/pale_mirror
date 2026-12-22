@@ -2,13 +2,13 @@
 
 | ID | Уровень | Результат и остаток |
 |---|---|---|
-| D01 | А, М | А: повтор исторических B/D и полный контрольный короткий capture, 167 структурированных записей. Новые случаи candidate pending. |
-| D02 | М, И | М: типизированная регистрация/публикация/разрешение owner waits; предыдущий trace 33 WAIT_RESOLVED. Полевой набор нового кода впереди. |
+| D01 | А, М | А: повтор исторических B/D и полный контрольный короткий capture, 167 структурированных записей. Candidate e51: два отказа с восстановлением и точным TAKE2/consume2/meal, одна попытка UNKNOWN. [Свидетельство](diagnostic-game.md). |
+| D02 | М, И | М: типизированная регистрация/публикация/разрешение owner waits; предыдущий trace 33 WAIT_RESOLVED. И: реальные зависимости stock и physical publication, 111 WAIT_RESOLVED, 3 открытых. [Свидетельство](diagnostic-game.md). |
 | D03 | М | М/Python тесты; стоимость сравнительного JFR/CPU pending. |
 | D04 | М, И | М: различены released authority и точно удерживаемый инструмент; интеграционная сверка candidate pending. |
 | D05 | М, А | М/А: 83 exclusion в контрольном capture; точная связка спроса и невыпуска требует полевых данных. |
 | D06 | М, И | М: возраст и физический прогресс отдельно, наблюдение 51 obligations; native candidate pending. |
-| D07 | А, С | А: контрольный [435563,436876] complete, 0 issues; ранее event-limited captures признаны неполными. Нужен candidate. |
+| D07 | А, С | А: контрольный [435563,436876] complete, 0 issues; ранее event-limited captures признаны неполными. Candidate e51: два полных игровых архива, 0 integrity issues, cost в длинном B pending. |
 | D08 | А, С | А/С: живой A 7200/7200, 30/30, 0 gaps/issues, synthetic late receipt PASS. Candidate replay pending. |
 | P01 | М, И | М: отсутствие груза допускает release; полевая проверка pending. |
 | P02 | М, И | М: accepted cold/native receipt before reconsideration, scoped suites; полевой replay pending. |
@@ -21,10 +21,10 @@
 | P09 | М, И | М: station recipe receipt и output separate; прогоны existing ProductionStationOwnerTest PASS, native pending. |
 | P10 | М, И | М: event/snapshot format14 read13, roundtrip return/parking; replay across restart pending. |
 | P11 | И, С | М: production/logistics/trace suites PASS; реальные отмены между выдачей и эффектом pending. |
-| P12 | И, С | Исторические B/D 10+2; модельные regression PASS, полевая проверка второго этапа pending. |
+| P12 | И, С | И, С: e51 два реальных отказа, последние 4 bread taken/consumed без дублирования, stock0/meals30. Сам рельеф изолированной опоры ранее установлен в B/D. [Свидетельство](diagnostic-game.md). |
 | H01 | И, К | И, К PASS: полный клиент, 20 TPS, resident:1-24, t22046 COLD MOVE → t22073 RUNNING/INDEXED → t22111 RETIRED/NOT_INDEXED → t23202 ровно одна еда (TAKE 2 → consume 2 → nutrition); [игровое свидетельство](game-h01.md). |
 | H02 | И, К | И, К: точная рука и владелец подтверждены при материализации, coal1 сохранён и сдан ровно один раз. Физический карман с fungible не прочитан; [свидетельство](game-h02-h04.md). |
-| H03 | И, К | М: native effect closure and resource recovery fixtures PASS; native pending. |
+| H03 | И, К | Дефект H03-precondition: e51 PREPARED повторного тела, exact old image отброшен без renewal; 0dd82fd9f scoped PASS, live повтор pending. |
 | H04 | И, К | И, К PASS: COLD→HOT→COLD при возврате инструмента, тот же item, damage2, склад slot0. [Свидетельство](game-h02-h04.md). |
 | H05 | И, К | И, К PASS: источник HOT до тела, тело вернулось COLD при HOT источнике; точный item физически один и учёт сохранён через DETACHED. [Свидетельство](game-h05.md). |
 | H06 | И, С | М: codecs/stock recovery PASS; paired restart pending. |
