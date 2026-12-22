@@ -157,6 +157,7 @@ final class FrontierV3OwnedForestryWork {
         volatile FrontierWorldState latestGeometry;
         FrontierWorldState geometry;
         List<Person> people;
+        List<Tool> tools;
         List<ForestryOwnerState.Source> trees;
         List<ForestryOwnerState.Source> rankedTrees;
         KnownPedestrianRouteKnowledge knowledge;
@@ -227,15 +228,18 @@ final class FrontierV3OwnedForestryWork {
                         && OrdinaryWorkReadiness.admission(rules, input.household(), value.authority().profile().orElseThrow(), input.tick()).permitted()).sorted(Comparator.comparing(value -> value.authority().owner().subject())).toList();
                 var occupied = input.forest().jobs().values().stream().flatMap(value -> value.work().stream()).map(work -> work.felling().tree().id()).collect(java.util.stream.Collectors.toSet());
                 trees = input.forest().sources().values().stream().filter(value -> value.tree().remaining() > 0 && value.tree().remaining() <= rules.forestry().cargoItems()
+                        && selectedSources.quotedTrees().contains(value.tree().reference())
                         && !occupied.contains(value.tree().declaration().id()) && !input.exhausted().contains(value.tree().declaration().id())).sorted(Comparator.comparing(value -> value.tree().declaration().id())).toList();
+                tools = input.tools().stream().filter(value -> selectedSources.quotedTools().contains(value.state().owner().subject())).toList();
                 return Optional.empty();
             }
             if (person >= people.size() || trees.isEmpty() || input.forest().jobs().size() >= rules.forestry().workersPerSettlement()) {
                 traceGate = person >= people.size() ? "WORKERS_EXHAUSTED" : trees.isEmpty() ? "NO_AVAILABLE_TREE" : "WORKER_LIMIT";
                 return Optional.of(new Result(Optional.empty(), person >= people.size() && !people.isEmpty() ? explorationSources : Set.of()));
             }
-            if (tool >= input.tools().size()) { person++; tool = 0; treeIndex = 0; resetContacts(); return Optional.empty(); }
-            var worker = people.get(person); var source = input.tools().get(tool); var item = source.state();
+            if (tools.isEmpty()) { traceGate = "NO_SELECTED_TOOL_AVAILABLE"; return Optional.of(new Result(Optional.empty())); }
+            if (tool >= tools.size()) { person++; tool = 0; treeIndex = 0; resetContacts(); return Optional.empty(); }
+            var worker = people.get(person); var source = tools.get(tool); var item = source.state();
             toolRouteReady = false; routeReason = "";
             traceTool = item.lastItem().itemKind();
             traceWorker = worker.authority().owner().subject().value(); traceWorkerHot = worker.hot();
@@ -275,8 +279,8 @@ final class FrontierV3OwnedForestryWork {
                 }
             }
             if (rankedTrees == null || !pickup.equals(rankedFrom)) {
-                rankedTrees = FrontierV3ForestryRanking.rankTrees(rules, trees, item.item(), worker.hot(), pickup, home, input.stock(), input.stores()).stream()
-                        .filter(candidate -> selectedSources.maximumLogs(worker.authority().profile().orElseThrow(), item.item(), rules, candidate.tree()) > 0).toList();
+                var selected = trees.stream().filter(candidate -> selectedSources.maximumLogs(worker.authority().profile().orElseThrow(), item.item(), rules, candidate.tree()) > 0).toList();
+                rankedTrees = FrontierV3ForestryRanking.rankTrees(rules, selected, item.item(), worker.hot(), pickup, home, input.stock(), input.stores());
                 rankedFrom = pickup;
                 treeIndex = 0;
             }
@@ -1278,9 +1282,9 @@ final class FrontierV3OwnedForestryWork {
                     .collect(java.util.stream.Collectors.toSet());
             var candidates = state.sources().values().stream().filter(value -> value.tree().remaining() > 0
                             && value.tree().remaining() <= rules.forestry().cargoItems() && !used.contains(value.tree().declaration().id())
-                            && !exhausted.contains(value.tree().declaration().id())).toList();
-            return FrontierV3ForestryRanking.rankTrees(rules, candidates, tool.item(), hot, origin, state.owner().subject(), stock, stores).stream()
-                    .filter(source -> selectedSources.maximumLogs(authority.profile().orElseThrow(), tool.item(), rules, source.tree()) > 0).toList();
+                            && !exhausted.contains(value.tree().declaration().id())
+                            && selectedSources.maximumLogs(authority.profile().orElseThrow(), tool.item(), rules, value.tree()) > 0).toList();
+            return FrontierV3ForestryRanking.rankTrees(rules, candidates, tool.item(), hot, origin, state.owner().subject(), stock, stores);
         }
 
         Optional<Optional<NextSource>> advance(FrontierWorldState geometry) {

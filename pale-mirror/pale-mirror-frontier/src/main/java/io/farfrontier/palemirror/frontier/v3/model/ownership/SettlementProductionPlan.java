@@ -51,7 +51,9 @@ public record SettlementProductionPlan(CanonicalOwnerId owner, long sequence,
             materials = Map.copyOf(materials);
             fuel = Map.copyOf(fuel);
             operationMaterials = Map.copyOf(operationMaterials);
-            if (materials.size() > 256 || fuel.size() > 1 || materials.isEmpty() && fuel.isEmpty() && !required
+            // Two assigned fuel tranches may be carried independently; the
+            // material/physical owner still permits only one kind in a port.
+            if (materials.size() > 256 || fuel.size() > 2 || materials.isEmpty() && fuel.isEmpty() && !required
                     || materials.values().stream().anyMatch(count -> count < 1)
                     || fuel.values().stream().anyMatch(count -> count < 1 || count > 64)
                     || operationBatches < 0 || operationBatches > 64 || operationBatches > 0 && (!required || !materials.isEmpty() || !fuel.isEmpty() || operationMaterials.isEmpty())

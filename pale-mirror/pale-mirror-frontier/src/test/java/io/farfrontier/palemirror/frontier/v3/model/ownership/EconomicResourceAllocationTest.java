@@ -185,6 +185,28 @@ class EconomicResourceAllocationTest {
         assertEquals(new FuelRequirement(LOG, 4), confirmed.allocations().fuel(OVEN).orElseThrow());
         assertEquals(new FuelRequirement(LOG, 4), confirmed.allocations().fuel(other).orElseThrow());
     }
+    @Test void selectedSequentialFuelTranchesAreBackedTogetherWithoutInjectingHeat() {
+        var oven = new SettlementProductionPlan.Step(new SubjectId("lot:sequential-fuel"), OVEN, BakeryRecipes.BREAD,
+                SettlementProductionPlan.Phase.WORK, INPUT, Optional.of(FUEL), Map.of(), Optional.empty(),
+                Map.of(LOG, 300L, PLANK, 300L), Optional.of(LOG), 1200, 1200, Map.of());
+        var selected = Map.of(oven.id(), Map.of(LOG, 2L, PLANK, 2L));
+        var stock = initial(2, false);
+        var allocation = new SettlementWorkAllocation(stock, Set.of(STORE), Set.of(LOG, PLANK), List.of(), selected);
+        assertTrue(allocation.resume(oven));
+        var assigned = admit(stock, decision(1, List.of(oven), allocation.groups()));
+        assertEquals(Map.of(LOG, 2L, PLANK, 2L), assigned.allocations().fuelQuantities(OVEN));
+        assertEquals(stock.resources(), assigned.resources());
+        assertEquals(6, assigned.allocations().available(LOG, Optional.empty()));
+        assertEquals(0, assigned.allocations().available(PLANK, Optional.empty()));
+        var cancelled = admit(assigned, decision(2, List.of()));
+        assertEquals(8, cancelled.allocations().available(LOG, Optional.empty()));
+        assertEquals(2, cancelled.allocations().available(PLANK, Optional.empty()));
+        assertEquals(stock.resources(), cancelled.resources());
+
+        var shortfall = new SettlementWorkAllocation(initial(1, false), Set.of(STORE), Set.of(LOG, PLANK), List.of(), selected);
+        assertFalse(shortfall.resume(oven));
+        assertTrue(shortfall.groups().isEmpty());
+    }
     @Test void alternativeFuelIsAssignedBeforePreviousKindDrainsWithoutMixingThePhysicalPort() {
         var oven = new SettlementProductionPlan.Step(new SubjectId("lot:bread-order"), OVEN, BakeryRecipes.BREAD, SettlementProductionPlan.Phase.WORK,
                 new ResourceCustody.Container(FUEL.containerId(), new ContainerSectionId("input")), Optional.of(FUEL), Map.of(), Optional.empty(),

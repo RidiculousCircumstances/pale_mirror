@@ -60,21 +60,38 @@ final class ProductionFuelArrivals {
     }
 
     long availableHeat() {
-        return quantities.entrySet().stream().mapToLong(entry -> entry.getValue() * fuelTicks.get(entry.getKey())).max().orElse(0);
+        return quantities.entrySet().stream().map(entry -> Math.multiplyExact(entry.getValue(), fuelTicks.get(entry.getKey())))
+                .sorted(Comparator.reverseOrder()).limit(2).mapToLong(Long::longValue).reduce(0L, Math::addExact);
     }
 
     boolean canCover(Map<String, Long> fuels, long missing) {
-        return fuels.entrySet().stream().anyMatch(fuel -> enough(fuel.getKey(), fuel.getValue(), missing));
+        return !provision(fuels, Optional.empty(), missing).isEmpty();
     }
 
     void commit(Map<String, Long> fuels, Optional<String> preferred, long missing) {
-        var kind = preferred.filter(item -> fuels.containsKey(item) && enough(item, fuels.get(item), missing))
-                .orElseGet(() -> quantities.keySet().stream().filter(item -> fuels.containsKey(item) && enough(item, fuels.get(item), missing))
-                        .findFirst().orElseThrow());
-        quantities.merge(kind, -Math.ceilDiv(missing, fuels.get(kind)), Math::addExact);
+        var selected = provision(fuels, preferred, missing);
+        if (selected.isEmpty()) throw new IllegalArgumentException("future fuel is no longer available");
+        selected.forEach((kind, count) -> quantities.merge(kind, -count, Math::addExact));
     }
 
-    private boolean enough(String kind, long perUnit, long missing) {
-        return quantities.getOrDefault(kind, 0L) >= Math.ceilDiv(missing, perUnit);
+    private Map<String, Long> provision(Map<String, Long> fuels, Optional<String> preferred, long missing) {
+        var candidates = quantities.keySet().stream().filter(kind -> fuels.containsKey(kind) && quantities.get(kind) > 0)
+                .sorted(Comparator.comparing((String kind) -> preferred.filter(kind::equals).isEmpty())
+                        .thenComparing(Comparator.<String>comparingLong(kind -> Math.multiplyExact(quantities.get(kind), fuels.get(kind))).reversed())
+                        .thenComparing(String::compareTo)).toList();
+        for (String kind : candidates) {
+            long count = Math.ceilDiv(missing, fuels.get(kind));
+            if (count <= quantities.get(kind)) return Map.of(kind, count);
+        }
+        for (String first : candidates) {
+            long count = quantities.get(first);
+            long left = missing - Math.multiplyExact(count, fuels.get(first));
+            for (String second : candidates) {
+                if (first.equals(second)) continue;
+                long secondCount = Math.ceilDiv(left, fuels.get(second));
+                if (secondCount <= quantities.get(second)) return Map.of(first, count, second, secondCount);
+            }
+        }
+        return Map.of();
     }
 }

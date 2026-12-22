@@ -58,7 +58,8 @@ public final class SettlementProductionPlanning {
             preferred = Optional.of(preferred.filter(fuelLoads::containsKey).orElseGet(fuelLoads::firstKey));
             long storedHeat = step.fuels().entrySet().stream().mapToLong(fuel -> Math.multiplyExact(fuel.getValue(),
                     present(stock, step.fuelPort().orElseThrow(), fuel.getKey()))).reduce(0L, Math::addExact);
-            heat = Math.max(heat, Math.addExact(storedHeat, Math.multiplyExact(fuelLoads.get(preferred.orElseThrow()), step.fuels().get(preferred.orElseThrow()))));
+            long inTransit = fuelLoads.entrySet().stream().mapToLong(load -> Math.multiplyExact(load.getValue(), step.fuels().get(load.getKey()))).reduce(0L, Math::addExact);
+            heat = Math.max(heat, Math.addExact(storedHeat, inTransit));
         }
         return new SettlementProductionPlan.Step(step.id(), step.producer(), step.recipe(), step.phase(), step.input(), step.fuelPort(),
                 materials, step.preparation(), step.fuels(), preferred, heat, step.currentHeat(), step.dependencies());

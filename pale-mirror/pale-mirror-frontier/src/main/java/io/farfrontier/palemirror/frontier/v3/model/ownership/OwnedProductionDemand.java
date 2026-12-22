@@ -1376,8 +1376,7 @@ public final class OwnedProductionDemand {
             var value = candidate.orElseThrow(); var recipe = input.rules().production().require(value.recipe());
             int limit = input.stock().allocations().plan().flatMap(plan -> plan.operationAdmission(value))
                     .map(SettlementProductionPlan.Allocation::operationBatches).orElse(value.batches());
-            var fuel = input.stock().allocations().fuel(station.owner())
-                    .map(held -> Map.of(held.item(), held.quantity())).orElse(Map.of());
+            var fuel = input.stock().allocations().fuelQuantities(station.owner());
             selectedCompletion = Optional.of(new ProductionCompletion(station.owner(), value.recipe(), value.output(), Optional.of(value), Optional.empty(),
                     Math.multiplyExact(limit, recipe.product().quantity()), limit, fuel));
         }

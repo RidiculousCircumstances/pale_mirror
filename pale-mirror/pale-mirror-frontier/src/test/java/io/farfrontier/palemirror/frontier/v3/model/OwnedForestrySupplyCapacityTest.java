@@ -72,6 +72,14 @@ class OwnedForestrySupplyCapacityTest {
         var recovered = io.farfrontier.palemirror.frontier.v3.persistence.SettlementEconomyCodec.snapshot(
                 io.farfrontier.palemirror.frontier.v3.persistence.SettlementEconomyCodec.snapshot(published));
         assertEquals(requests, recovered.production().orElseThrow().sourceRequests());
+        var accepted = stock.apply(new ResourceAllocationChanged(stockOwner,
+                new OwnerOperationId(economicOwner, OwnerOperationId.Kind.RESOURCE_ALLOCATE, plan.sequence()), plan));
+        var selection = TimberProductionRequests.select(accepted, forest);
+        assertEquals(Set.of(witness.tool()), selection.quotedTools());
+        assertEquals(Set.of(tree.reference()), selection.quotedTrees());
+        assertEquals(3, selection.maximumLogs(PERSON, axe(0, 64), RULES, tree));
+        assertEquals(0, selection.maximumLogs(PERSON, axe(1, 64), RULES, tree));
+        assertTrue(TimberProductionRequests.select(stock, forest).quotedTrees().isEmpty());
         var cut = tree.extract(0, "owned:already-adopted"); var source = forest.sources().values().iterator().next();
         var changed = new ForestryOwnerState(forest.owner(), 1, Map.of(tree.declaration().id(), new ForestryOwnerState.Source(cut,
                 source.operation(), source.area(), source.grant(), Optional.empty())), Optional.empty(), 0, 0, Map.of());

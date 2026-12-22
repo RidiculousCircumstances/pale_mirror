@@ -81,13 +81,13 @@ final class SettlementWorkAllocation {
             long target = SettlementProductionPlanning.present(stock, use.destination(), use.item()) + count;
             if (use.destination().equals(step.input()) && target <= step.materials().getOrDefault(use.item(), 0)
                     && assign(step, Map.of(use.item(), target), Map.of())) pickups.add(step.id());
-            if (step.fuelPort().filter(use.destination()::equals).isPresent() && step.preferredFuel().filter(use.item()::equals).isPresent()
+            if (step.fuelPort().filter(use.destination()::equals).isPresent() && step.fuels().containsKey(use.item())
                     && target <= 64 && assign(step, Map.of(), Map.of(use.item(), target))) pickups.add(step.id());
         });
     }
 
     boolean resume(SettlementProductionPlan.Step step) {
-        return support(step, Map.of(), step.currentHeat(), true);
+        return support(step, Map.of(), step.currentHeat(), true, true);
     }
 
     Optional<StationSupplyOrder.ReadyBatch> prepare(SettlementProductionPlan.Step step, ProductionRecipe recipe,
@@ -122,7 +122,8 @@ final class SettlementWorkAllocation {
                 if (target > 0) targets.put(item, target);
             });
             long needed = Math.max(0, Math.multiplyExact(heatPerBatch, count) - combustionAndIncoming);
-            if (support(step, targets, needed, recipe.processingMode() == ProductionRecipe.ProcessingMode.ATTENDED)) {
+            boolean attended = recipe.processingMode() == ProductionRecipe.ProcessingMode.ATTENDED;
+            if (support(step, targets, needed, attended, attended && count == 1)) {
                 if (trace != null) trace.accept(new StationDecision(step.producer().subject().value(), recipe.id().value(), "BACKED",
                         Map.of("intentKey", order.intent().resultKey(), "inputBudget", funding, "limit", maximum,
                                 "batches", count, "backedHeat", combustionAndIncoming, "missingHeat", needed,
@@ -147,7 +148,9 @@ final class SettlementWorkAllocation {
         var operationMaterials = selected.orElseThrow().quantities();
         long missing = perBatch * batches - combustionAndIncoming - coveredHeat(step);
         if (missing <= 0) return false;
-        boolean forecastBacked = arrivals.canCover(step.fuels(), missing);
+        var fuelOptions = new TreeMap<>(step.fuels());
+        selectedFuels(step).ifPresent(kinds -> fuelOptions.keySet().retainAll(kinds));
+        boolean forecastBacked = arrivals.canCover(fuelOptions, missing);
         if (!restoresCapacity && !forecastBacked) return false;
         var materials = new TreeMap<String, Long>();
         operationMaterials.forEach((item, count) -> {
@@ -155,14 +158,15 @@ final class SettlementWorkAllocation {
             if (target > 0) materials.put(item, target);
         });
         if (!assign(step, materials, Map.of())) return false;
-        if (forecastBacked) arrivals.commit(step.fuels(), step.preferredFuel(), missing);
+        if (forecastBacked) arrivals.commit(fuelOptions, step.preferredFuel(), missing);
         groups.add(new SettlementProductionPlan.Allocation(step.id(), true, Map.of(), Map.of(), batches, operationMaterials));
         return true;
     }
 
-    private boolean support(SettlementProductionPlan.Step step, Map<String, Long> materials, long requiredHeat, boolean compatibleAfterIgnition) {
+    private boolean support(SettlementProductionPlan.Step step, Map<String, Long> materials, long requiredHeat, boolean compatibleAfterIgnition, boolean mixed) {
         long missing = requiredHeat - coveredHeat(step);
         var fuel = reserveFuel(step, materials, missing, true, compatibleAfterIgnition, selectedFuels(step));
+        if (fuel.isEmpty() && missing > 0 && mixed) fuel = mixedFuel(step, materials, missing);
         return (missing <= 0 || !fuel.isEmpty()) && assign(step, materials, fuel);
     }
 
@@ -237,6 +241,43 @@ final class SettlementWorkAllocation {
             var selected = selectedFuelQuantities(step);
             if (selected.isPresent()) units = Math.min(units, Math.max(0, selected.orElseThrow().getOrDefault(kind, 0L) - onPort));
             if (units > 0 && (!complete || wanted == units)) return Map.of(kind, onPort + units);
+        }
+        return Map.of();
+    }
+
+    /** The forecast can fund one attended operation with two sequential
+     * fuel visits. Reserve both contributions together against the same
+     * material budget. Physical delivery still needs an empty/compatible port;
+     * admission verifies the first fuel and an actually arrived second cargo. */
+    private Map<String, Long> mixedFuel(SettlementProductionPlan.Step step, Map<String, Long> materials, long missing) {
+        var selected = selectedFuelQuantities(step).orElse(Map.of());
+        if (selected.size() < 2 || step.fuelPort().isEmpty()) return Map.of();
+        var port = step.fuelPort().orElseThrow();
+        var retained = new HashSet<String>();
+        step.fuels().keySet().forEach(kind -> { if (budget.covered(use(step, port, kind)) > 0) retained.add(kind); });
+        var candidates = selected.keySet().stream().filter(step.fuels()::containsKey)
+                .sorted(Comparator.comparing((String kind) -> !retained.contains(kind))
+                        .thenComparing(kind -> step.preferredFuel().filter(kind::equals).isEmpty()).thenComparing(String::compareTo)).toList();
+        var available = new TreeMap<String, Long>();
+        for (String kind : candidates) {
+            long covered = budget.covered(use(step, port, kind));
+            long otherInput = Math.max(0, materials.getOrDefault(kind, 0L) - budget.covered(use(step, step.input(), kind)));
+            long units = Math.min(Math.min(64 - covered, selected.get(kind) - covered), budget.free(kind) - otherInput);
+            if (units > 0) available.put(kind, units);
+        }
+        for (String first : candidates) {
+            if (!available.containsKey(first)) continue;
+            var kinds = new HashSet<>(retained); kinds.add(first);
+            if (kinds.size() > 2) continue;
+            long firstUnits = Math.min(available.get(first), Math.ceilDiv(missing, step.fuels().get(first)));
+            long left = Math.max(0, missing - Math.multiplyExact(firstUnits, step.fuels().get(first)));
+            long firstTarget = budget.covered(use(step, port, first)) + firstUnits;
+            if (left == 0) return Map.of(first, firstTarget);
+            for (String second : candidates) {
+                if (first.equals(second) || !available.containsKey(second) || kinds.size() == 2 && !kinds.contains(second)) continue;
+                long secondUnits = Math.ceilDiv(left, step.fuels().get(second));
+                if (secondUnits <= available.get(second)) return Map.of(first, firstTarget, second, budget.covered(use(step, port, second)) + secondUnits);
+            }
         }
         return Map.of();
     }

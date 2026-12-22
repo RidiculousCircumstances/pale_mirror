@@ -20,6 +20,8 @@ public final class TimberProductionRequests {
     public static final class Selection {
         private final Map<Key, Bound> sources;
         private final Map<TreeId, Integer> credited;
+        private final Set<SubjectId> quotedTools;
+        private final Set<TreeReference> quotedTrees;
         private Selection(List<SourceProductionRequest> requests, ResourceStockState stock, ForestryOwnerState forest) {
             this.credited = pendingCredits(stock, forest);
             var index = new HashMap<Key, Bound>();
@@ -32,7 +34,11 @@ public final class TimberProductionRequests {
                 }
             }
             sources = Map.copyOf(index);
+            quotedTools = sources.keySet().stream().map(Key::tool).collect(java.util.stream.Collectors.toUnmodifiableSet());
+            quotedTrees = sources.keySet().stream().map(Key::source).collect(java.util.stream.Collectors.toUnmodifiableSet());
         }
+        public Set<SubjectId> quotedTools() { return quotedTools; }
+        public Set<TreeReference> quotedTrees() { return quotedTrees; }
         private Staffing staffing(ForestryOwnerState forest, FrontierRuleset rules, List<ResidentProfile> people,
                 List<ExactEquipmentState> equipment, long tick) {
             var result = new TreeMap<SubjectId, Long>(); var tools = new HashMap<SubjectId, ExactItemStack>(); var active = new HashSet<SubjectId>();

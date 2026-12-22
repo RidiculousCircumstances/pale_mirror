@@ -57,11 +57,16 @@ public record ResourceAllocationState(Optional<SettlementProductionPlan> plan,
                 .map(step -> new EconomicResourceUse(step.id(), producer, container, item));
     }
     public Optional<io.farfrontier.palemirror.frontier.v3.model.supply.FuelRequirement> fuel(CanonicalOwnerId producer) {
-        return plan.flatMap(value -> value.step(producer)).flatMap(step -> remaining.entrySet().stream()
+        return fuelQuantities(producer).entrySet().stream().findFirst()
+                .map(entry -> new io.farfrontier.palemirror.frontier.v3.model.supply.FuelRequirement(entry.getKey(), Math.min(64, entry.getValue())));
+    }
+    public Map<String, Long> fuelQuantities(CanonicalOwnerId producer) {
+        var result = new TreeMap<String, Long>();
+        plan.flatMap(value -> value.step(producer)).ifPresent(step -> remaining.entrySet().stream()
                 .filter(entry -> entry.getValue() > 0 && entry.getKey().step().equals(step.id()) && entry.getKey().producer().equals(producer)
                         && step.fuelPort().filter(entry.getKey().destination()::equals).isPresent())
-                .sorted(Comparator.comparing(entry -> entry.getKey().item())).findFirst()
-                .map(entry -> new io.farfrontier.palemirror.frontier.v3.model.supply.FuelRequirement(entry.getKey().item(), Math.min(64, entry.getValue()))));
+                .forEach(entry -> result.put(entry.getKey().item(), entry.getValue())));
+        return Collections.unmodifiableMap(result);
     }
     public boolean acceptsPreparation(StationSupplyOrder order) {
         return plan.isEmpty() || !shortfalls.contains(order.output())
