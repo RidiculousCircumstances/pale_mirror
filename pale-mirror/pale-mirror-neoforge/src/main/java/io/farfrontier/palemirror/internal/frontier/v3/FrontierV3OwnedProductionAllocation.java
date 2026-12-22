@@ -350,8 +350,7 @@ final class FrontierV3OwnedProductionAllocation {
                 home.reviews.remove(forecast.purpose());
                 home.incompleteReasons.remove(forecast.purpose());
                 if (publishForecast(home, economy, calculated.assessment().forecast(), tick))
-                    FrontierV3Observatory.forecast(FrontierV3ActivityTrace.scope(level, home.id).incarnation(),
-                            home.id, calculated.assessment().forecast(), calculated.assessment().evidence(), tick);
+                    FrontierV3Observatory.forecast(level, home.id, calculated.assessment().forecast(), calculated.assessment().evidence(), tick);
             } else if (result != null) incomplete(home, forecast, result, tick);
             home.nextForecast = tick + bootstrap.ruleset().cadence().strategicReviewInterval();
         }

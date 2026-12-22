@@ -100,8 +100,12 @@ public final class FrontierV3Observatory implements AutoCloseable {
             capturing.clear();
         }
     }
-    static void forecast(UUID world, SubjectId home, ProductionForecast forecast, Map<String, Object> evidence, long acceptedTick) {
-        var observer = ACTIVE.get(world); if (observer == null) return;
+    static void forecast(ServerLevel level, SubjectId home, ProductionForecast forecast, Map<String, Object> evidence, long acceptedTick) {
+        // Continuous economy analytics is independent of an opt-in activity
+        // recording. Resolve the runtime incarnation from its actual host.
+        var host = FrontierV3PersistentHosts.get(level.getServer());
+        if (host == null) return;
+        var observer = ACTIVE.get(host.incarnation()); if (observer == null) return;
         if (evidence.isEmpty()) { observer.flows.invalid(); return; }
         observer.flows.event(row("id", "forecast:" + observer.session + ":" + home.value() + ":" + forecast.asOfTick(),
                 "kind", "forecast", "tick", acceptedTick, "revision", forecast.asOfTick(), "town", home.value(), "evidence", evidence));
