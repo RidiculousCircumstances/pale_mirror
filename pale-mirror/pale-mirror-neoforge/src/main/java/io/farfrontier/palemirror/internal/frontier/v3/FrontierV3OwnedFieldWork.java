@@ -1005,6 +1005,12 @@ final class FrontierV3OwnedFieldWork {
                     factsForRules.put("harvestCellLimit", prepared.request().harvestCellLimit());
                     factsForRules.put("layoutRevision", cycle.layout().revision()); factsForRules.put("layoutCellLimit", cycle.layout().nextCellId());
                     factsForRules.put("harvestSource", harvestAdmission.use().map(use -> use.id().value()).orElse(""));
+                    factsForRules.put("origin", prepared.request().origin().support().toString());
+                    factsForRules.put("priorJobPhase", preparedPart.expected().job().phase().name());
+                    prepared.target().ifPresent(target -> {
+                        factsForRules.put("selectedCellId", target.cellId().value());
+                        factsForRules.put("selectedWorkstation", cycle.layout().cell(target.cellId()).orElseThrow().workstation().support().toString());
+                    });
                     ActivityTrace.record(scope, job.admission().successor(), "field-rules", ActivityTrace.Kind.DECISION, "ELIGIBLE", "INDEPENDENT_CELL_FACTS", job.site().value(),
                             level.getGameTime(), state.revision(), "", factsForRules);
                 }
@@ -1168,10 +1174,15 @@ final class FrontierV3OwnedFieldWork {
         int dispatchBatch = consumerBatch.minimum();
         if (atWorkBoundary) {
             dispatchBatch = dispatch.quantity();
-            if (traceScope != null) ActivityTrace.record(traceScope, retained.admission().successor(), "field-dispatch", ActivityTrace.Kind.DECISION,
-                    job.phase().name(), "CURRENT_CONSUMER_BUFFER", retained.id().value(), level.getGameTime(), state.revision(), "",
-                    Map.of("crop", cropKind.name(), "consumerBatch", consumerBatch.minimum(), "desiredBuffer", dispatch.desiredBuffer(), "committed", dispatch.committed(), "stored", dispatch.stored(), "downstream",
-                        dispatch.downstream(), "producerCargo", dispatch.producerCargo(), "dispatchBatch", dispatchBatch));
+            if (ActivityTrace.enabled(traceScope)) {
+                var pocket = currentStock.resources().accounts().get(job.cargoAccount());
+                int held = pocket == null ? 0 : currentStock.resources().unclaimedQuantity(pocket.id(), state.owner().subject(), cropKind.resourceKind());
+                ActivityTrace.record(traceScope, retained.admission().successor(), "field-dispatch", ActivityTrace.Kind.DECISION,
+                        job.phase().name(), "CURRENT_CONSUMER_BUFFER", retained.id().value(), level.getGameTime(), state.revision(), "",
+                        Map.of("crop", cropKind.name(), "consumerBatch", consumerBatch.minimum(), "desiredBuffer", dispatch.desiredBuffer(), "committed", dispatch.committed(), "stored", dispatch.stored(), "downstream",
+                            dispatch.downstream(), "producerCargo", dispatch.producerCargo(), "dispatchBatch", dispatchBatch,
+                            "actorCargo", held, "jobPhase", job.phase().name()));
+            }
         }
         var unreachable = Optional.<ResourceFieldWorkTarget>empty();
         if (job != null && job.phase() == CultivationJob.Phase.TO_CELL && navigator != null
