@@ -24,7 +24,7 @@
 | P12 | И, С | И, С: e51 два реальных отказа, последние 4 bread taken/consumed без дублирования, stock0/meals30. Сам рельеф изолированной опоры ранее установлен в B/D. [Свидетельство](diagnostic-game.md). |
 | H01 | И, К | И, К PASS: полный клиент, 20 TPS, resident:1-24, t22046 COLD MOVE → t22073 RUNNING/INDEXED → t22111 RETIRED/NOT_INDEXED → t23202 ровно одна еда (TAKE 2 → consume 2 → nutrition); [игровое свидетельство](game-h01.md). |
 | H02 | И, К | И, К: точная рука и владелец подтверждены при материализации, coal1 сохранён и сдан ровно один раз. Физический карман с fungible не прочитан; [свидетельство](game-h02-h04.md). |
-| H03 | И, К | Дефект H03-precondition: e51 PREPARED повторного тела, exact old image отброшен без renewal; 0dd82fd9f scoped PASS, live повтор pending. |
+| H03 | И, К | 0dd: actual ACKNOWLEDGE t30953 (physical coal effect), уход и COLD, единственная сдача того же coal1, tool damage2 и возврат. Точная команда до/после native ack в интервале 3 ticks не установлена; [свидетельство](game-fenced-return.md). |
 | H04 | И, К | И, К PASS: COLD→HOT→COLD при возврате инструмента, тот же item, damage2, склад slot0. [Свидетельство](game-h02-h04.md). |
 | H05 | И, К | И, К PASS: источник HOT до тела, тело вернулось COLD при HOT источнике; точный item физически один и учёт сохранён через DETACHED. [Свидетельство](game-h05.md). |
 | H06 | И, С | М: codecs/stock recovery PASS; paired restart pending. |
@@ -44,6 +44,6 @@
 | G08 | И, К | М: body/resource recovery suites; client materialized, native group change pending. |
 | G09 | А, С | М/А: manifest projection and trace custody; long group receipts pending. |
 | L01 | Одно, 30 жителей, 30 суток | A COMPLETE 7200/7200, 30/30 0 gaps, published terminal pair SHA996ef28e…; [контроль](solo-a.md). B pending. |
-| L02 | Одно поселение с клиентом | H01 PASS с полным клиентом e51 и 20TPS. H04 PASS, H02 точный предмет и канонический груз, H05 PASS, H03 продолжается; [игровое свидетельство](game-h01.md). |
+| L02 | Одно поселение с клиентом | H01 PASS с полным клиентом e51 и 20TPS. H04 PASS, H02 точный предмет и канонический груз, H05 PASS, финальный 0dd повтор H01 и PREPARED successor, H03 частичная граница ACK; [игровое свидетельство](game-h01.md). |
 | L03 | Три поселения, 30 суток | Three-profile c13ac89b0 / control baea73f43 derived. Generation connectivity and A/B pending. |
 | L04 | Штатные 12 поселений, 30 суток | 12-town A/B pending; old archives protected. |
