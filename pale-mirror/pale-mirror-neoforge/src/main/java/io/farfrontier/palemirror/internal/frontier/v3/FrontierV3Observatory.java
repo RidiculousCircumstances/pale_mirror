@@ -96,8 +96,15 @@ public final class FrontierV3Observatory implements AutoCloseable {
                 plan.map(SettlementProductionPlan::sequence).orElse(0L), outlook));
         if (capturing.size() == homes.size()) {
             if (pending.getAndSet(new Cut(capturing, tick)) != null) skippedSnapshots.incrementAndGet();
-            capturing.clear(); nextTick = tick + 100;
+            nextTick = Math.max(tick + 1, capturing.getFirst().data().tick() + 100);
+            capturing.clear();
         }
+    }
+    static void forecast(UUID world, SubjectId home, ProductionForecast forecast, Map<String, Object> evidence, long acceptedTick) {
+        var observer = ACTIVE.get(world); if (observer == null) return;
+        if (evidence.isEmpty()) { observer.flows.invalid(); return; }
+        observer.flows.event(row("id", "forecast:" + observer.session + ":" + home.value() + ":" + forecast.asOfTick(),
+                "kind", "forecast", "tick", acceptedTick, "revision", forecast.asOfTick(), "town", home.value(), "evidence", evidence));
     }
     public static void stock(UUID world, ResourceStockChange change, ResourceStockState before, ResourceStockState after) {
         var observer = ACTIVE.get(world);

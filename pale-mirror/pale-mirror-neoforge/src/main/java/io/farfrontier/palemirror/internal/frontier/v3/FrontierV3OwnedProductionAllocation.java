@@ -121,7 +121,7 @@ final class FrontierV3OwnedProductionAllocation {
     private record Advice(OwnedProductionDemand.Result demand, long validUntil, ProductionSourceCatalog.SourceUse sourceUse, DomesticCheckpoint checkpoint) { }
     private sealed interface Calculation permits ExecutionCalculated, ForecastCalculated, IncompleteCalculation { }
     private record ExecutionCalculated(Advice advice) implements Calculation { }
-    private record ForecastCalculated(ProductionForecast forecast) implements Calculation { }
+    private record ForecastCalculated(FrontierV3OwnedManufacturing.Market.ForecastAssessment assessment) implements Calculation { }
     private record IncompleteCalculation(String reason) implements Calculation { }
     enum PreparationScope { DOMESTIC, CURRENT_SUPPLY, LOCAL_RENEWAL, PORTFOLIO }
     record PreparationState(String scope, long generation, long capturedTick, OwnerWait condition, String phase, String failure, boolean current, String retry,
@@ -349,7 +349,9 @@ final class FrontierV3OwnedProductionAllocation {
             if (result instanceof ForecastCalculated calculated) {
                 home.reviews.remove(forecast.purpose());
                 home.incompleteReasons.remove(forecast.purpose());
-                publishForecast(home, economy, calculated.forecast(), tick);
+                if (publishForecast(home, economy, calculated.assessment().forecast(), tick))
+                    FrontierV3Observatory.forecast(FrontierV3ActivityTrace.scope(level, home.id).incarnation(),
+                            home.id, calculated.assessment().forecast(), calculated.assessment().evidence(), tick);
             } else if (result != null) incomplete(home, forecast, result, tick);
             home.nextForecast = tick + bootstrap.ruleset().cadence().strategicReviewInterval();
         }
@@ -719,11 +721,11 @@ final class FrontierV3OwnedProductionAllocation {
         foodCapacityChanged(home, prior, food.supply());
         wakeTrade(home);
     }
-    private void publishForecast(Home home, FrontierV3SecurityOwners.EconomyHandle economy,
+    private boolean publishForecast(Home home, FrontierV3SecurityOwners.EconomyHandle economy,
             ProductionForecast next, long tick) {
         var prior = economy.forecast(tick);
         var priorFood = economy.independentFoodSupply(tick);
-        if (!economy.forecast(next, tick)) return;
+        if (!economy.forecast(next, tick)) return false;
         home.forecasts++;
         foodCapacityChanged(home, priorFood, next.food());
         var oldCapacity = prior.map(ProductionForecast::sourceCapacity).orElse(Map.of());
@@ -731,6 +733,7 @@ final class FrontierV3OwnedProductionAllocation {
         changed.removeIf(item -> Objects.equals(oldCapacity.get(item), next.sourceCapacity().get(item)));
         if (!changed.isEmpty()) exportCapacityChanged.accept(home.id, changed);
         wakeTrade(home);
+        return true;
     }
     private void foodCapacityChanged(Home home, IndependentFoodSupply prior, IndependentFoodSupply next) {
         if (!prior.equals(next)) preparationCapacityChanged.accept(home.id);
@@ -1186,7 +1189,7 @@ final class FrontierV3OwnedProductionAllocation {
                 () -> continuation.advance(() -> {
                     try {
                         if (purpose == OwnedProductionDemand.Purpose.PORTFOLIO)
-                            return new ForecastCalculated(snapshot.market().forecast(snapshot.input()));
+                            return new ForecastCalculated(snapshot.market().forecastAssessment(snapshot.input()));
                         var result = currentSupplyStage ? snapshot.market().calculateCurrentSupply(snapshot.input())
                                 : snapshot.market().calculate(snapshot.input(), purpose);
                         return qualify(home, snapshot, result);

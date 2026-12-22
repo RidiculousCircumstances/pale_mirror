@@ -18,7 +18,7 @@ DAY = 24_000
 CADENCE = 100
 MAX_WINDOW = 30 * DAY
 MAX_ARCHIVE_PAGES = 1_048_576  # 4 GiB with the standard 4096-byte page size
-TABLES = ('samples', 'events', 'flows', 'sales', 'gaps')
+TABLES = ('samples', 'events', 'flows', 'sales', 'gaps', 'forecasts')
 SCHEMA = '''
 CREATE TABLE IF NOT EXISTS binding(world TEXT, session TEXT, start INTEGER, end INTEGER);
 CREATE TABLE IF NOT EXISTS cursors(name TEXT PRIMARY KEY, source_row INTEGER);
@@ -28,6 +28,7 @@ CREATE INDEX IF NOT EXISTS sample_time ON samples(tick);
 CREATE TABLE IF NOT EXISTS events(id TEXT PRIMARY KEY, tick INTEGER, kind TEXT);
 CREATE TABLE IF NOT EXISTS flows(id TEXT PRIMARY KEY, tick INTEGER, town TEXT, item TEXT, category TEXT, quantity INTEGER);
 CREATE TABLE IF NOT EXISTS sales(id TEXT PRIMARY KEY, tick INTEGER, seller TEXT, buyer TEXT, item TEXT, quantity INTEGER, goods_raw INTEGER, delivery_raw INTEGER);
+CREATE TABLE IF NOT EXISTS forecasts(id TEXT PRIMARY KEY, tick INTEGER, town TEXT, body TEXT);
 CREATE TABLE IF NOT EXISTS gaps(id TEXT, tick INTEGER, reason TEXT, body TEXT, PRIMARY KEY(id,tick));
 CREATE TABLE IF NOT EXISTS export_checks(tick INTEGER, reason TEXT, PRIMARY KEY(tick,reason));
 CREATE INDEX IF NOT EXISTS flow_time ON flows(tick);
@@ -39,6 +40,7 @@ COLUMNS = {
     'flows': ('id', 'tick', 'town', 'item', 'category', 'quantity'),
     'sales': ('id', 'tick', 'seller', 'buyer', 'item', 'quantity', 'goods_raw', 'delivery_raw'),
     'gaps': ('id', 'tick', 'reason', 'body'),
+    'forecasts': ('id', 'tick', 'town', 'body'),
 }
 
 
@@ -53,10 +55,19 @@ def compact_sample(body):
     # available for bounded scene investigations.
     phases = Counter((j.get('town'), j.get('kind'), j.get('phase')) for j in sample.get('jobs', []))
     data = {key: sample[key] for key in
-            ('tick', 'revision', 'status', 'settlements', 'stocks', 'publications', 'missions', 'contracts', 'orders')
+            ('tick', 'revision', 'status', 'sampleCadence', 'settlements', 'stocks', 'publications', 'missions', 'contracts', 'orders')
             if key in sample}
     data['jobPhases'] = [dict(town=k[0], kind=k[1], phase=k[2], count=n) for k, n in phases.items()]
     return json.dumps(data, separators=(',', ':'), sort_keys=True)
+
+
+def sample_cadence(archive):
+    """The old observer starts its wait after finishing a multi-town cut."""
+    first = archive.execute('SELECT body FROM samples ORDER BY tick LIMIT 1').fetchone()
+    if not first:
+        return CADENCE
+    sample = json.loads(first[0])
+    return sample.get('sampleCadence', CADENCE + max(0, len(sample.get('settlements', []))-1))
 
 
 def record_issue(archive, tick, reason):
@@ -88,7 +99,12 @@ def capture(database, output, world, start, end):
             if previous and (tick < previous[0] or revision < previous[1]):
                 raise ValueError('observation watermark rewound')
             counts = {}
+            existing_tables = {row[0] for row in source.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             for table in TABLES:
+                if table not in existing_tables:
+                    if table == 'forecasts':  # old control has no forecast event schema
+                        continue
+                    raise ValueError('missing observation table: ' + table)
                 columns = COLUMNS[table]
                 last = archive.execute('SELECT source_row FROM cursors WHERE name=?', (table,)).fetchone()
                 cursor = last[0] if last else 0
@@ -98,7 +114,7 @@ def capture(database, output, world, start, end):
                     cursor = 0
                 # Gap publications may be updated in-place (retention limit).
                 # Read their retained history on every export, using id+tick.
-                lower = start if table == 'samples' else start + 1
+                lower = start if table in ('samples', 'forecasts') else start + 1
                 query = f'SELECT rowid,{",".join(columns)} FROM {table} WHERE world=? AND tick BETWEEN ? AND ?'
                 args = (world, lower, end)
                 if table != 'gaps':
@@ -125,7 +141,7 @@ def capture(database, output, world, start, end):
             # The panel keeps ledger identifiers for 30 days even if the
             # detailed flow/sale cap is hit. Compare these IDs with exported
             # receipts rather than estimating missing quantities.
-            for kind, table in (('flow', 'flows'), ('sale', 'sales')):
+            for kind, table in (('flow', 'flows'), ('sale', 'sales'), ('forecast', 'forecasts')):
                 missing = archive.execute(f'SELECT count(*) FROM events e LEFT JOIN {table} r ON e.id=r.id '
                                           'WHERE e.kind=? AND r.id IS NULL', (kind,)).fetchone()[0]
                 if missing:
@@ -139,6 +155,7 @@ def daily_report(path):
     with closing(connect_readonly(path)) as archive:
         world, session, start, end = archive.execute('SELECT * FROM binding').fetchone()
         head_tick = archive.execute('SELECT tick FROM head').fetchone()[0]
+        cadence = sample_cadence(archive)
         issues = archive.execute('SELECT tick,reason FROM export_checks ORDER BY tick').fetchall()
         # Exposed gap reasons are never treated as zero production. Detail-row
         # retention by itself may be harmless if all event IDs were preserved.
@@ -148,15 +165,15 @@ def daily_report(path):
             hi = min(lo + DAY, end)
             samples = list(archive.execute('SELECT tick,body FROM samples WHERE tick>? AND tick<=? ORDER BY tick', (lo, hi)))
             times = [t for t, _ in samples]
-            interval = [lo, *times, min(hi, head_tick)] if times else [lo, min(hi, head_tick)]
+            interval = [lo, *times, max(lo, min(hi, head_tick))]
             max_gap = max((b-a for a, b in zip(interval, interval[1:])), default=0)
             day_gaps = [g for g in gaps if lo < g[0] <= hi and g[1] != 'detail_row_retention_limit']
             missing = {}
-            for kind, table in (('flow', 'flows'), ('sale', 'sales')):
+            for kind, table in (('flow', 'flows'), ('sale', 'sales'), ('forecast', 'forecasts')):
                 missing[kind] = archive.execute(f'SELECT count(*) FROM events e LEFT JOIN {table} r ON e.id=r.id '
                                                 'WHERE e.kind=? AND e.tick>? AND e.tick<=? AND r.id IS NULL',
                                                 (kind, lo, hi)).fetchone()[0]
-            complete = (head_tick >= hi and max_gap <= CADENCE and len(times) == len(set(times))
+            complete = (head_tick >= hi and max_gap <= cadence and len(times) == len(set(times))
                         and not day_gaps and not any(missing.values()) and not issues)
             # Persist interval counts and material balance inputs. Opening and
             # closing positions are sampled, so retain their actual ticks.
@@ -164,13 +181,40 @@ def daily_report(path):
                                      'WHERE tick>? AND tick<=? GROUP BY 1,2,3', (lo, hi)).fetchall()
             sales = archive.execute('SELECT seller,buyer,item,sum(quantity),sum(goods_raw),sum(delivery_raw),count(*) '
                                     'FROM sales WHERE tick>? AND tick<=? GROUP BY 1,2,3', (lo, hi)).fetchall()
+            predecessor = archive.execute('SELECT tick,body FROM samples WHERE tick<=? ORDER BY tick DESC LIMIT 1', (lo,)).fetchone()
+            points = ([predecessor] if predecessor and lo-predecessor[0] <= cadence else []) + samples
+            statistics = {}
+            for index, (tick, body) in enumerate(points):
+                begin = max(lo, tick)
+                next_tick = points[index+1][0] if index+1 < len(points) else min(hi, head_tick)
+                duration = max(0, min(hi, next_tick, tick+cadence)-begin)
+                if not duration:
+                    continue
+                for town in json.loads(body).get("settlements", []):
+                    member = statistics.setdefault(town["id"], dict(observedTicks=0, hungryTicks=0, wantsFoodTicks=0,
+                                                                    wantsFoodCoverage=0, zeroSatietyTicks=0, zeroSatietyCoverage=0))
+                    member["observedTicks"] += duration
+                    member["hungryTicks"] += town.get("hungry",0)*duration
+                    meal = town.get("mealProgress") or {}
+                    if "wantsFood" in meal:
+                        member["wantsFoodTicks"] += meal["wantsFood"]*duration
+                        member["wantsFoodCoverage"] += duration
+                    if "zeroSatiety" in meal:
+                        member["zeroSatietyTicks"] += meal["zeroSatiety"]*duration
+                        member["zeroSatietyCoverage"] += duration
+            for member in statistics.values():
+                member["meanHungry"] = member["hungryTicks"]/member["observedTicks"]
+                member["meanWantsFood"] = member["wantsFoodTicks"]/member["wantsFoodCoverage"] if member["wantsFoodCoverage"] else None
+                member["meanZeroSatiety"] = member["zeroSatietyTicks"]/member["zeroSatietyCoverage"] if member["zeroSatietyCoverage"] else None
+            opening = predecessor if predecessor and lo-predecessor[0] <= cadence else (samples[0] if samples else None)
             days.append(dict(start=lo, end=hi, complete=complete, samples=len(times), maxInterval=max_gap,
                              first=times[0] if times else None, last=times[-1] if times else None,
-                             opening=json.loads(samples[0][1]) if samples else None,
+                             opening=json.loads(opening[1]) if opening else None,
+                             openingTick=opening[0] if opening else None,
                              closing=json.loads(samples[-1][1]) if samples else None, flows=totals,
-                             sales=sales, gaps=day_gaps, missingDetails=missing))
+                             sales=sales, statistics=statistics, gaps=day_gaps, missingDetails=missing))
         return dict(world=world, session=session, start=start, end=end, headTick=head_tick,
-                    days=days, issues=issues, gaps=gaps)
+                    days=days, issues=issues, gaps=gaps, cadence=cadence)
 
 
 def main():

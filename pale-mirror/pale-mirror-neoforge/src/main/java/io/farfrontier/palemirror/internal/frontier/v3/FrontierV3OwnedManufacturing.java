@@ -331,11 +331,21 @@ final class FrontierV3OwnedManufacturing {
         }
         /** Capacity discovery has its own result type. It does not select
          * speculative purchases, voyages or commercial exchanges. */
-        ProductionForecast forecast(Input input) {
+        record ForecastAssessment(ProductionForecast forecast, Map<String, Object> evidence) { }
+        ProductionForecast forecast(Input input) { return forecastAssessment(input).forecast(); }
+        ForecastAssessment forecastAssessment(Input input) {
             var resources = input.commitments(activeConsumptions, activeRequirements(input), input.window().ticks(), true);
             long load = activeConsumptions.stream().mapToLong(use -> uncovered(input.stock(), use)).sum();
             var result = input.calculateFixed(SourcingMarket.none(), List.of(), load, OptionalLong.of(receivables), OwnedProductionDemand.Purpose.PORTFOLIO, resources);
-            return ProductionForecast.read(input.tick(), input.resultHorizon(result), result);
+            var forecast = ProductionForecast.read(input.tick(), input.resultHorizon(result), result);
+            Map<String,Object> evidence = Map.of();
+            if (Boolean.getBoolean("pale_mirror.frontier_v3.economy_analytics")) {
+                try { evidence = FrontierV3ForecastEvidence.read(input, result, forecast); }
+                catch (RuntimeException failure) {
+                    io.farfrontier.palemirror.PaleMirrorMod.LOGGER.warn("PMV3_OBSERVATORY forecast evidence unavailable", failure);
+                }
+            }
+            return new ForecastAssessment(forecast, evidence);
         }
         record CurrentSupplyTerms(SubjectId reference, SubjectId buyer, SubjectId seller, SubjectId organizer,
                 String item, int quantity, FixedScalar goods, io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost delivery,

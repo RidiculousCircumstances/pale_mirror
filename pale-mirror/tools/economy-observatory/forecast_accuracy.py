@@ -1,0 +1,91 @@
+"""Compare frozen dated advisory evidence with unique confirmed flow receipts."""
+from collections import defaultdict
+from contextlib import closing
+import argparse
+import json
+from pathlib import Path
+
+from window_archive import connect_readonly, sample_cadence
+
+
+def compare(path):
+    with closing(connect_readonly(path)) as db:
+        world, session, start, end = db.execute('SELECT * FROM binding').fetchone()
+        head = db.execute('SELECT tick FROM head').fetchone()[0]
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE name='forecasts' AND type='table'").fetchone():
+            return dict(world=world, session=session, status='NO_FORECAST_SCHEMA', rows=[], summary=[])
+        cadence = sample_cadence(db)
+        issues = db.execute('SELECT tick,reason FROM export_checks').fetchall()
+        rows = []
+        # Retain one record per publication, never overwrite its horizon with
+        # a new result for the same town. Each original window is evaluated.
+        previous = {}
+        for identity, published, town, body in db.execute('SELECT id,tick,town,body FROM forecasts ORDER BY tick,id'):
+            forecast = json.loads(body)
+            lo, hi = forecast['asOfTick'], forecast['endTick']
+            overlap = lo < previous.get(town, -1)
+            if not overlap:
+                previous[town] = hi
+            valid = 'COMPLETE'
+            if lo < start or hi > end:
+                valid = 'OUTSIDE_WINDOW'
+            elif head < hi:
+                valid = 'IN_PROGRESS'
+            else:
+                samples = [r[0] for r in db.execute('SELECT tick FROM samples WHERE tick>? AND tick<=? ORDER BY tick', (lo,hi))]
+                points = [lo, *samples, hi]
+                if any(b-a > cadence for a,b in zip(points,points[1:])) or len(samples) != len(set(samples)):
+                    valid = 'INCOMPLETE_COVERAGE'
+                elif issues or db.execute("SELECT 1 FROM gaps WHERE tick>? AND tick<=? AND reason!='detail_row_retention_limit' LIMIT 1", (lo,hi)).fetchone():
+                    valid = 'INCOMPLETE_COVERAGE'
+                elif db.execute("SELECT 1 FROM events e LEFT JOIN flows f ON f.id=e.id WHERE e.kind='flow' AND e.tick>? AND e.tick<=? AND f.id IS NULL LIMIT 1", (lo,hi)).fetchone():
+                    valid = 'INCOMPLETE_COVERAGE'
+            if forecast.get('missingProcesses') and valid == 'COMPLETE':
+                valid = 'INCOMPLETE_FORECAST'
+            totals = {(item,category):qty for item,category,qty in db.execute(
+                'SELECT item,category,SUM(quantity) FROM flows WHERE town=? AND tick>? AND tick<=? GROUP BY 1,2',
+                (town,lo,min(hi,head,end)))}
+            for stage in forecast['rows']:
+                quantity = stage['quantity']
+                row = dict(world=world, session=session, forecast=identity, town=town, publishedTick=published,
+                           asOfTick=lo, endTick=hi, horizon=hi-lo, overlapsPrior=overlap, publicationLag=published-lo,
+                           item=stage['item'], category=stage['category'], type=stage['type'], expected=quantity, status=valid)
+                if valid == 'COMPLETE':
+                    actual = totals.get((stage['item'],stage['category']),0)
+                    row['actual'] = actual
+                    if stage['type'] == 'FEASIBLE_PLAN':
+                        row['error'] = quantity-actual
+                    elif stage['type'] == 'UPPER_BOUND':
+                        row['boundExceeded'] = max(0,actual-quantity)
+                    elif stage['type'] == 'NEED':
+                        row['unmetNeed'] = max(0,quantity-actual)
+                    else:
+                        # Feasible capacity is a conditional attainable
+                        # estimate, not a prediction or a certified maximum.
+                        row['capacityMinusActual'] = quantity-actual
+                rows.append(row)
+        groups = defaultdict(list)
+        for row in rows:
+            groups[(row['town'],row['item'],row['category'],row['type'],row['horizon'])].append(row)
+        summary = []
+        for key, group in sorted(groups.items()):
+            matched = [row for row in group if row['status']=='COMPLETE' and not row['overlapsPrior']]
+            item = dict(zip(('town','item','category','type','horizon'),key))
+            item.update(publications=len(group), independentWindows=len(matched),
+                        revisions=sum(row['overlapsPrior'] for row in group),
+                        incomplete=sum(row['status']!='COMPLETE' for row in group))
+            if key[3]=='FEASIBLE_PLAN':
+                actual = sum(row['actual'] for row in matched)
+                absolute = sum(abs(row['error']) for row in matched)
+                item.update(meanError=sum(row['error'] for row in matched)/len(matched) if matched else None,
+                            mae=absolute/len(matched) if matched else None, wape=absolute/actual if actual else None,
+                            zeroActual=sum(row['actual']==0 for row in matched))
+            summary.append(item)
+        return dict(world=world, session=session, status='OBSERVED' if rows else 'NO_FORECAST_PUBLICATIONS',
+                    start=start, end=end, rows=rows, summary=summary)
+
+
+if __name__ == '__main__':
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('archive',type=Path)
+    print(json.dumps(compare(parser.parse_args().archive),ensure_ascii=False,indent=2))

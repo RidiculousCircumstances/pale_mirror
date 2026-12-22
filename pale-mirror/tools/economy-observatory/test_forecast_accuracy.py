@@ -1,0 +1,72 @@
+import tempfile
+import unittest
+from pathlib import Path
+from store import Store
+from window_archive import capture
+from forecast_accuracy import compare
+
+
+class ForecastAccuracyTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.panel = Path(temporary.name)/'panel.sqlite'
+        self.archive = Path(temporary.name)/'archive.sqlite'
+        self.store = Store(self.panel)
+
+    def ingest(self, *records):
+        self.store.ingest(dict(schema=1,world='world',session='session',records=list(records)))
+
+    def forecast(self, identity, lo, hi, quantity, kind='FEASIBLE_PLAN'):
+        return dict(id=identity,kind='forecast',tick=lo,revision=lo,town='town',
+                    evidence=dict(asOfTick=lo,endTick=hi,rows=[dict(item='wheat',category='EXTRACTION',type=kind,quantity=quantity)]))
+
+    def flows(self, tick, quantity):
+        return dict(id=f'flow:{tick}',kind='flow',tick=tick,revision=tick,town='town',item='wheat',category='EXTRACTION',quantity=quantity)
+
+    def samples(self, through):
+        self.ingest(*(dict(id=f'sample:{tick}',kind='snapshot',tick=tick,revision=tick,settlements=[]) for tick in range(0,through+1,100)))
+
+    def test_original_error_dedup_and_revision(self):
+        self.samples(300)
+        original=self.forecast('original',0,200,12)
+        self.ingest(original,original,self.forecast('revision',100,300,9),self.flows(150,8),self.flows(150,8))
+        capture(self.panel,self.archive,'world',0,300)
+        capture(self.panel,self.archive,'world',0,300)
+        report=compare(self.archive)
+        rows={row['forecast']:row for row in report['rows']}
+        self.assertEqual(4, rows['original']['error'])
+        self.assertEqual(1, rows['revision']['error'])
+        self.assertTrue(rows['revision']['overlapsPrior'])
+        self.assertEqual(1,report['summary'][0]['independentWindows'])
+        self.assertEqual(.5,report['summary'][0]['wape'])
+
+    def test_zero_missing_and_capacity_bound_are_distinct(self):
+        self.samples(500)
+        self.ingest(self.forecast('zero',100,200,5), self.forecast('upper',200,300,3,'UPPER_BOUND'),
+                    self.forecast('capacity',300,400,1,'FEASIBLE_CAPACITY'), self.forecast('pending',400,600,4),
+                    self.flows(250,4),self.flows(350,2))
+        capture(self.panel,self.archive,'world',0,600)
+        report=compare(self.archive)
+        rows={row['forecast']:row for row in report['rows']}
+        self.assertEqual(5,rows['zero']['error'])
+        zero=next(row for row in report['summary'] if row['type']=='FEASIBLE_PLAN' and row['horizon']==100)
+        self.assertIsNone(zero['wape'])
+        self.assertEqual(1,rows['upper']['boundExceeded'])
+        self.assertNotIn('error',rows['capacity'])
+        self.assertEqual('IN_PROGRESS',rows['pending']['status'])
+        self.assertNotIn('actual',rows['pending'])
+
+    def test_detail_gap_blocks_comparison(self):
+        self.samples(300)
+        self.ingest(self.forecast('first',100,300,3),self.flows(200,3))
+        with self.store.connect() as db:
+            db.execute('DELETE FROM flows')
+        capture(self.panel,self.archive,'world',0,300)
+        row=compare(self.archive)['rows'][0]
+        self.assertEqual('INCOMPLETE_COVERAGE',row['status'])
+        self.assertNotIn('actual',row)
+
+
+if __name__=='__main__':
+    unittest.main()

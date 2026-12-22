@@ -18,6 +18,8 @@ CREATE TABLE IF NOT EXISTS trade_days(world TEXT, day INTEGER, seller TEXT, buye
 CREATE TABLE IF NOT EXISTS gaps(world TEXT, id TEXT, tick INTEGER, reason TEXT, body TEXT, PRIMARY KEY(world,id));
 CREATE TABLE IF NOT EXISTS flows(world TEXT, id TEXT, tick INTEGER, town TEXT, item TEXT, category TEXT, quantity INTEGER, PRIMARY KEY(world,id));
 CREATE INDEX IF NOT EXISTS flows_time ON flows(world,tick);
+CREATE TABLE IF NOT EXISTS forecasts(world TEXT, id TEXT, tick INTEGER, town TEXT, body TEXT, PRIMARY KEY(world,id));
+CREATE INDEX IF NOT EXISTS forecasts_time ON forecasts(world,tick);
 '''
 
 class Store:
@@ -75,6 +77,11 @@ class Store:
                     raise ValueError('negative canonical watermark')
                 inserted = db.execute('INSERT OR IGNORE INTO events VALUES (?,?,?,?)', (world,identity,tick,kind)).rowcount
                 if not inserted:
+                    if kind == 'forecast':
+                        retained = db.execute('SELECT tick,town,body FROM forecasts WHERE world=? AND id=?', (world,identity)).fetchone()
+                        body = json.dumps(row['evidence'],separators=(',',':'),sort_keys=True)
+                        if retained and tuple(retained) != (tick,row['town'],body):
+                            raise ValueError('forecast publication was revised under its original identity')
                     continue
                 if kind == 'snapshot':
                     old = db.execute('SELECT * FROM worlds WHERE world=?', (world,)).fetchone()
@@ -99,6 +106,12 @@ class Store:
                     db.execute('INSERT OR IGNORE INTO gaps VALUES (?,?,?,?,?)',(world,identity,tick,row['reason'],json.dumps(row)))
                 elif kind == 'flow':
                     db.execute('INSERT INTO flows VALUES (?,?,?,?,?,?,?)',(world,identity,tick,row['town'],row['item'],row['category'],int(row['quantity'])))
+                elif kind == 'forecast':
+                    evidence = row['evidence']
+                    if not 0 <= int(evidence['asOfTick']) <= tick < int(evidence['endTick']):
+                        raise ValueError('invalid dated forecast')
+                    db.execute('INSERT INTO forecasts VALUES (?,?,?,?,?)',
+                               (world,identity,tick,row['town'],json.dumps(evidence,separators=(',',':'),sort_keys=True)))
                 else:
                     raise ValueError('unknown observation kind '+str(kind))
             self.imported += len(batch['records'])
@@ -107,7 +120,7 @@ class Store:
     def rewind(db, world, cut):
         # Future rows belong to the discarded save branch. Their operation IDs
         # can be reused when the same owners resume from the checkpoint.
-        for table in ('events', 'samples', 'sales', 'flows', 'gaps'):
+        for table in ('events', 'samples', 'sales', 'flows', 'gaps', 'forecasts'):
             db.execute(f'DELETE FROM {table} WHERE world=? AND tick>=?', (world, cut))
         first_day = cut // 24000
         db.execute('DELETE FROM trade_days WHERE world=? AND day>=?', (world, first_day))
@@ -121,13 +134,19 @@ class Store:
         with self.connect() as db:
             for world in db.execute('SELECT world,last_tick FROM worlds').fetchall():
                 identity, tick = world['world'], world['last_tick']
-                for table in ('sales','flows','events'):
+                for table in ('sales','flows','forecasts','events'):
                     db.execute(f'DELETE FROM {table} WHERE world=? AND tick<?',(identity,tick-24000*30))
-                for table in ('sales','flows'):
+                for table in ('sales','flows','forecasts'):
                     db.execute(f'DELETE FROM {table} WHERE world=? AND id NOT IN (SELECT id FROM {table} WHERE world=? ORDER BY tick DESC LIMIT 100000)',(identity,identity))
                     if db.execute('SELECT changes()').fetchone()[0]:
                         db.execute('INSERT INTO gaps VALUES (?,?,?,?,?) ON CONFLICT(world,id) DO UPDATE SET tick=excluded.tick,body=excluded.body',
                                    (identity,'retention:'+table,tick,'detail_row_retention_limit',json.dumps({'table':table,'limit':100000})))
+                db.execute('DELETE FROM forecasts WHERE world=? AND rowid IN (SELECT rowid FROM '
+                           '(SELECT rowid,SUM(length(body)) OVER (ORDER BY rowid DESC) retained FROM forecasts WHERE world=?) WHERE retained>?)',
+                           (identity,identity,64*1024*1024))
+                if db.execute('SELECT changes()').fetchone()[0]:
+                    db.execute('INSERT INTO gaps VALUES (?,?,?,?,?) ON CONFLICT(world,id) DO UPDATE SET tick=excluded.tick,body=excluded.body',
+                               (identity,'retention:forecasts',tick,'detail_row_retention_limit',json.dumps({'table':'forecasts','bytes':64*1024*1024})))
                 db.execute('DELETE FROM samples WHERE world=? AND revision NOT IN (SELECT revision FROM samples WHERE world=? ORDER BY revision DESC LIMIT 4096)',(identity,identity))
                 db.execute('DELETE FROM trade_days WHERE world=? AND day<?',(identity,tick//24000-365))
                 db.execute('DELETE FROM gaps WHERE world=? AND tick<?',(identity,tick-24000*365))
@@ -139,7 +158,7 @@ class Store:
             # Bound inactive disposable worlds as well as one running world's history.
             obsolete = db.execute('SELECT world FROM worlds ORDER BY received DESC LIMIT -1 OFFSET 8').fetchall()
             for row in obsolete:
-                for table in ('events','samples','sales','trade_days','gaps','flows','worlds','observer_sessions'):
+                for table in ('events','samples','sales','trade_days','gaps','flows','forecasts','worlds','observer_sessions'):
                     db.execute(f'DELETE FROM {table} WHERE world=?',(row['world'],))
 
     def view(self, params):
