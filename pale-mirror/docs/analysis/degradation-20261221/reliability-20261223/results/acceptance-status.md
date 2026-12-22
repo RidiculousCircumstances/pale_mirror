@@ -4,11 +4,11 @@
 |---|---|---|
 | D01 | А, М | А: повтор исторических B/D и полный контрольный короткий capture, 167 структурированных записей. Candidate e51: два отказа с восстановлением и точным TAKE2/consume2/meal, одна попытка UNKNOWN. [Свидетельство](diagnostic-game.md). |
 | D02 | М, И | М: типизированная регистрация/публикация/разрешение owner waits; предыдущий trace 33 WAIT_RESOLVED. И: реальные зависимости stock и physical publication, 111 WAIT_RESOLVED, 3 открытых. [Свидетельство](diagnostic-game.md). |
-| D03 | М | М/Python тесты; стоимость сравнительного JFR/CPU pending. |
+| D03 | М | М/Python тесты; A/B bounded off/on/off 200 TPS, изменение CPU между off окнами не позволяет выделить инкрементальную стоимость; статус.md 03:56. |
 | D04 | М, И | М: различены released authority и точно удерживаемый инструмент; интеграционная сверка candidate pending. |
 | D05 | М, А | М/А: 83 exclusion в контрольном capture; точная связка спроса и невыпуска требует полевых данных. |
-| D06 | М, И | М: возраст и физический прогресс отдельно, наблюдение 51 obligations; native candidate pending. |
-| D07 | А, С | А: контрольный [435563,436876] complete, 0 issues; ранее event-limited captures признаны неполными. Candidate e51: два полных игровых архива, 0 integrity issues, cost в длинном B запущен на финальном 0dd. |
+| D06 | М, И | М: возраст и физический прогресс отдельно, наблюдение 51 obligations; native B 41 ages, имеются новые effects/physical progress при возрасте1000, длинный цикл двух целей отдельно не воспроизведён. |
+| D07 | А, С | А: контрольный [435563,436876] complete, 0 issues; ранее event-limited captures признаны неполными. Candidate e51: два полных игровых архива, 0 integrity issues. B off/on/off exact 200 TPS; полный [436439,437460], 6441 events, 0 issues; event-limited day14 отдельно incomplete. |
 | D08 | А, С | А/С: живой A 7200/7200, 30/30, 0 gaps/issues, synthetic late receipt PASS. Candidate replay pending. |
 | P01 | М, И | М: отсутствие груза допускает release; полевая проверка pending. |
 | P02 | М, И | М: accepted cold/native receipt before reconsideration, scoped suites; полевой replay pending. |
