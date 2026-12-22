@@ -1530,13 +1530,9 @@ final class FrontierV3OwnedManufacturing {
                 long delay = 0;
                 var job = courierJobs.get(worker.id());
                 if (job != null) {
-                    if (job.phase() == LogisticsJob.Phase.RELEASING) delay = 1;
-                    else {
-                        long distance = position.manhattanDistance(job.target());
-                        if (job.pendingPickup()) distance += job.cargo().source().manhattanDistance(job.cargo().destination());
-                        delay = (long)Math.ceil(distance / speed) + (job.pendingPickup() ? 2 : 1);
+                    delay = job.forecastRemainingTicks(body, tick, speed);
+                    if (job.phase() != LogisticsJob.Phase.RELEASING)
                         position = job.pendingPickup() ? job.cargo().destination() : job.target();
-                    }
                 }
                 if (job != null && (job.phase() == LogisticsJob.Phase.TO_DESTINATION || job.phase() == LogisticsJob.Phase.PLACE)
                         && job.cargo() instanceof LogisticsJob.Materials materials

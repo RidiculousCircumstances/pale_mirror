@@ -599,4 +599,37 @@ class FrontierV3LogisticsPlanningDemandTest {
         assertTrue(DeliveryBatching.keepsUsefulDeadline(2, 3, direct, combined, 0));
         assertEquals(401, LocalHaul.gatheredTicks(100, 90, 60, 298, 1));
     }
+    @Test void remainingHaulUsesRetainedBodyClockAndDoesNotTreatASegmentAsArrival() {
+        var job = offer(3).advance(LogisticsJob.Phase.TO_DESTINATION);
+        var owner = owner(CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, ACTOR.value());
+        var body = new ActorBodyState(owner, ActorLocation.standingOn(FROM, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty());
+        var vacancy = new ActorBodyTravel.Vacancy(owner, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0);
+        var order = new MovementOrder(job.id(), ACTOR, 1, 1, List.of(TO), TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION);
+        var detour = List.of(FROM, FROM.offset(0, 0, 1), FROM.offset(1, 0, 1), FROM.offset(2, 0, 1), FROM.offset(3, 0, 1), TO);
+        var journey = new TimedKnownRoute(order, detour, 100, 10, job.grant().execution().generation());
+        var moving = new ActorBodyOwnerState(body, Optional.empty(), Optional.of(new ActorBodyTravel(job.grant(), journey, vacancy)));
+        assertEquals(41, job.forecastRemainingTicks(moving, 110, .1), "remaining admitted detour plus handling");
+        assertEquals(11, job.forecastRemainingTicks(moving, 140, .1), "do not start the estimate again at the stale body contact");
+        var segmentEnd = FROM.offset(0, 0, 2);
+        var segmentOrder = new MovementOrder(job.id(), ACTOR, 2, 1, List.of(segmentEnd), TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION);
+        var segment = new TimedKnownRoute(segmentOrder, List.of(FROM, FROM.offset(0, 0, 1), segmentEnd), 100, 10, job.grant().execution().generation());
+        var partial = new ActorBodyOwnerState(body, Optional.empty(), Optional.of(new ActorBodyTravel(job.grant(), segment, vacancy)));
+        assertEquals(61, job.forecastRemainingTicks(partial, 110, .1), "remaining segment and lower-bound onward leg plus handling");
+        assertEquals(31, job.forecastRemainingTicks(new ActorBodyOwnerState(body, Optional.empty()), 110, .1), "unchanged fallback without a retained journey");
+        var pickup = offer(3).advance(LogisticsJob.Phase.TO_SOURCE);
+        var fromDestination = new ActorBodyState(owner, ActorLocation.standingOn(TO, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty());
+        var toSource = new MovementOrder(pickup.id(), ACTOR, 1, 1, List.of(FROM), TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION);
+        var pickupTravel = new TimedKnownRoute(toSource, detour.reversed(), 100, 10, pickup.grant().execution().generation());
+        var goingToSource = new ActorBodyOwnerState(fromDestination, Optional.empty(), Optional.of(new ActorBodyTravel(pickup.grant(), pickupTravel, vacancy)));
+        assertEquals(72, pickup.forecastRemainingTicks(goingToSource, 110, .1), "retained approach plus estimated loaded leg and two handling effects");
+        var other = new ResidentAuthorityChange.Acquire(job.admission().target(),
+                new OwnerOperationId(job.admission().operation().producer(), OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 2), 0, Optional.empty(),
+                new ResidentAuthorityChange.Activity(ActorActivityKind.COURIER, new SubjectId("work:other"), ActorActivityCapability.Interruption.RETAIN_CONTINUATION),
+                ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        var unrelated = new MovementOrder(other.successor().activityOwnerId(), ACTOR, 1, 1, List.of(TO), TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION);
+        var unrelatedTravel = new TimedKnownRoute(unrelated, detour, 100, 10, other.successor().generation());
+        var unfamiliarBody = new ActorBodyOwnerState(body, Optional.empty(), Optional.of(new ActorBodyTravel(new ResidentAuthorityState.Grant(other, other.successor()), unrelatedTravel, vacancy)));
+        assertEquals(31, job.forecastRemainingTicks(unfamiliarBody, 110, .1), "a different execution's clock cannot be claimed for this delivery");
+    }
+
 }

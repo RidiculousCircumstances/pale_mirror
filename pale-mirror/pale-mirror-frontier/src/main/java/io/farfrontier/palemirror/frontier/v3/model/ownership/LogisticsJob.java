@@ -3,6 +3,8 @@ package io.farfrontier.palemirror.frontier.v3.model.ownership;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.TimedKnownRoute;
+import io.farfrontier.palemirror.frontier.v3.model.supply.LocalHaul;
 import java.util.*;
 
 /** Courier relationship and cursor. Actual material and exact custody stay with
@@ -70,6 +72,25 @@ public record LogisticsJob(ResidentAuthorityChange.Acquire admission, CanonicalO
     public SubjectId id() { return admission.successor().activityOwnerId(); }
     /** Once TAKE settles, current stock owns the remaining source balance;
      * the retained delivery manifest no longer promises a future withdrawal. */
+    /** Forecast remaining local handling and travel from the current owner facts.
+     * An admitted cold journey already has a clock. A segment that ends before
+     * the job's target only proves its own remaining time; the onward leg is
+     * still estimated with the same geometric policy as an unprepared trip. */
+    public long forecastRemainingTicks(ActorBodyOwnerState body, long tick, double pace) {
+        if (phase == Phase.RELEASING) return 1;
+        long remaining = 0;
+        SurfaceAnchor from = body.body().location().supportingSurface();
+        var retained = body.travel().filter(travel -> travel.grant().execution().equals(admission.successor()))
+                .map(ActorBodyTravel::journey).filter(TimedKnownRoute.class::isInstance).map(TimedKnownRoute.class::cast);
+        if (retained.isPresent()) {
+            var journey = retained.orElseThrow();
+            remaining = Math.max(0, journey.arrivalTick() - tick);
+            from = journey.route().getLast();
+        }
+        long distance = from.manhattanDistance(target());
+        if (pendingPickup()) distance = Math.addExact(distance, cargo.source().manhattanDistance(cargo.destination()));
+        return Math.addExact(remaining, Math.addExact(LocalHaul.walkTicks(distance, pace), pendingPickup() ? 2 : 1));
+    }
     public boolean pendingPickup() { return phase == Phase.ADMITTING || phase == Phase.TO_SOURCE || phase == Phase.TAKE; }
     public ResidentAuthorityState.Grant grant() { return new ResidentAuthorityState.Grant(admission, admission.successor()); }
     public SurfaceAnchor target() { return switch (phase) {
