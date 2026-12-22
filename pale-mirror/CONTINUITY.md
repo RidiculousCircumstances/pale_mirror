@@ -232,3 +232,5 @@ withdrawn. Originalunclean854885 pair+certified420471 archive preserved. Origina
 servercgroup12.2GiB/swappeak1.1GiB, not proof JavaheapOOM/leak. User explicitly
 accepted progress loss for prior recovery; current standing lifecycle authority
 is in AGENTS. Historical runtime/source statements inside prior reports are superseded.
+
+18:54 architecture-00-10 economy_recovery_1_4. 85a active common pair session17445e0c…/processa5cd06f3…, matched end4083600 pending. c046 late clean verified SHA83efa4c7…; near-day same [4067600,4091000) 0c→c046 grain846→818/bread306→325/meal314→317/new hoes0→4/timber66→76/fuel burn ticks82800→89800, gaps0, full late panel unavailable. #7 actual opening97/close97 wheat, no timber extractions,5 bread; #9 opening184/close178,9 bread; #12 opening271/close254,9 bread. 85f26aa11 exact accepted timber job instead of raw gate (ranking actual 0→1), scoped88 PASS, full NeoForge985/978PASS/7skip verified package SHA09dc599c…, Frontier full running. Planned same common paired live only after verified late 85a archive. [Execution](docs/analysis/degradation-20261221/architecture-00-10/execution.md).
