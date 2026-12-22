@@ -32,14 +32,14 @@
 | F02 | М, А | М/А: zero actual/null WAPE, missing window, capacity/upper-bound distinct. |
 | F03 | М, И | М/И: FrontierV3OwnedCropDemandTest.currentMealGrantsExcludeTwoRetainedWorkersFromSourceCapacityUntilRelease PASS; live condition pending. |
 | F04 | М, И | М/И: owned crop demand/production chain/economic assessments scoped PASS; реальные общие ресурсы сверить B. |
-| F05 | А, С | А: new immutable forecast event implemented; A foodOutlook absent, ждём candidate publication and full horizons. |
+| F05 | А, С | А/С: живые immutable rows B, исправлена ошибочная категория old sourceCapacity (не extraction). [Смысловая коррекция](forecast-scope.md), full horizons и schema2 3/12 предстоят. |
 | F06 | М, А | М/А: no algorithm change before supported cause. Deferred input comparison pending. |
 | G01 | И, С | М/И: TransportJourney/GroupedCargoHandoff/PersistentPilotTransport PASS; actual trade group pending. |
 | G02 | М, И | М/И: TransportDispatchReservation/SavedProvision PASS; isolated scenario pending. |
 | G03 | М, И | М/И: actual cargo owner handoff/recovery tests PASS; explicit partial mission native pending. |
 | G04 | М, И | М/И: GroupedCargoHandoff and TransportRecovery PASS; persistent game restart pending. |
 | G05 | М, И, С | М: 65144c22b changes rejected loaded segment to group PAUSED and preserves admissions/cargo, starts alternate once; native pending. |
-| G06 | М, И | М: rejected receiver replacement test PASS; partial acceptance plus return remainder not yet evidenced. |
+| G06 | М, И | М: receiver replacement PASS; 1ef6e176f normal + two blocked second receipt variants PASS, сохранены exact remainder и финансовое удержание. Обратная передача импортированного остатка поставщику не предусмотрена действующими правами, требуемый G06 возврат не закрыт. |
 | G07 | М, И | М: AttachedCargoFatality and TransportGroupResponsibility PASS; actual group scenario pending. |
 | G08 | И, К | М: body/resource recovery suites; client materialized, native group change pending. |
 | G09 | А, С | М/А: manifest projection and trace custody; long group receipts pending. |
