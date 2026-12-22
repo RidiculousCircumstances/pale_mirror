@@ -283,8 +283,8 @@ final class BatchPortfolioPlanning
     private record ServiceFamily(Set<ServiceRecipe> recipes, boolean addsPosition, long workExpense) { }
 
     /** Exact repair targets with the same material path and productive role
-     * compete for a representative probe. Distinct manufacture/repair paths
-     * remain open even if an earlier material family owns many target IDs. */
+     * share a bounded family probe. Distinct manufacture/repair paths remain
+     * open even if an earlier material family owns many target IDs. */
     private static void diverseServiceTrials(ProductionPortfolioChoice.Alternative alternative, List<Request> roots, List<Request> essential,
             Set<List<Request>> settings) {
         var basis = alternative.production().basis;
@@ -299,20 +299,23 @@ final class BatchPortfolioPlanning
             var workplace = basis.local().get(process.id());
             if (workplace != null) stations.computeIfAbsent(process.product(), ignored -> new HashSet<>()).add(workplace.scope());
         }
-        var alternatives = new LinkedHashMap<ProductionServiceDemand, List<String>>();
+        var alternatives = new LinkedHashMap<ProductionServiceDemand, List<List<String>>>();
         for (var demand : alternative.serviceDemands()) {
             var ranked = Comparator.<String>comparingLong(option -> dates.getOrDefault(option, Long.MAX_VALUE))
                     .thenComparing(Comparator.comparingLong((String option) -> minimumContribution(demand, option, ProductionServiceDemand.Minimum.CONTINUITY)).reversed())
                     .thenComparing(Comparator.naturalOrder());
-            var families = new LinkedHashMap<ServiceFamily, String>();
+            var families = new LinkedHashMap<ServiceFamily, List<String>>();
             demand.optionLimits().keySet().stream().filter(recipes::containsKey).sorted(ranked).forEach(option -> {
                 var family = new ServiceFamily(Set.copyOf(recipes.get(option)), minimumContribution(demand, option, ProductionServiceDemand.Minimum.AVAILABILITY) > 0,
                         demand.metrics().stream().filter(ProductionServiceDemand.Metric::independentBenefit)
                                 .map(metric -> metric.contributions().get(option)).filter(Objects::nonNull)
                                 .mapToLong(ProductionServiceDemand.Contribution::expensePerUnit).max().orElse(0));
-                families.putIfAbsent(family, option);
+                families.computeIfAbsent(family, ignored -> new ArrayList<>()).add(option);
             });
-            alternatives.put(demand, List.copyOf(families.values()));
+            // Keep a bounded prefix of distinct service options in each family.
+            // One exact repair can restore only one target; two jointly feasible
+            // repairs may open two concurrent positions for the same material.
+            alternatives.put(demand, families.values().stream().map(members -> members.stream().limit(2).toList()).toList());
         }
         // A narrowly provisionable service may still lose its trial to a
         // second large interchangeable group competing for the same station.
@@ -327,7 +330,7 @@ final class BatchPortfolioPlanning
                 if (settings.size() >= 16) break;
                 if (competitor.getKey().equals(anchor.getKey()) || competitor.getValue().isEmpty()) continue;
                 var other = competitor.getValue().getFirst();
-                if (Collections.disjoint(stations.getOrDefault(option, Set.of()), stations.getOrDefault(other, Set.of()))) continue;
+                if (Collections.disjoint(stations.getOrDefault(option.getFirst(), Set.of()), stations.getOrDefault(other.getFirst(), Set.of()))) continue;
                 settings.add(serviceSubstitution(narrowed, competitor.getKey(), other));
             }
         }
@@ -347,11 +350,18 @@ final class BatchPortfolioPlanning
     }
 
     private static List<Request> serviceSubstitution(List<Request> roots, ProductionServiceDemand demand, String option) {
-        long count = demand.metrics().stream().filter(metric -> metric.contributions().containsKey(option))
-                .mapToLong(metric -> Math.ceilDiv(metric.maximum(), metric.contributions().get(option).unitsPerItem())).max().orElse(0);
-        long cap = Math.min(count, demand.optionLimits().get(option));
+        return serviceSubstitution(roots, demand, List.of(option));
+    }
+
+    private static List<Request> serviceSubstitution(List<Request> roots, ProductionServiceDemand demand, List<String> options) {
+        var caps = new HashMap<String, Long>();
+        for (String option : options) {
+            long count = demand.metrics().stream().filter(metric -> metric.contributions().containsKey(option))
+                    .mapToLong(metric -> Math.ceilDiv(metric.maximum(), metric.contributions().get(option).unitsPerItem())).max().orElse(0);
+            caps.put(option, Math.min(count, demand.optionLimits().get(option)));
+        }
         return roots.stream().map(root -> demand.optionLimits().containsKey(root.item())
-                ? capped(root, root.item().equals(option) ? cap : 0) : root).toList();
+                ? capped(root, caps.getOrDefault(root.item(), 0L)) : root).toList();
     }
 
     private record RankedLot(ProductionPurchaseOptions.Lot lot, double unitCost, long useful) {}
