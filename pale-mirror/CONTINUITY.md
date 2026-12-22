@@ -1,4 +1,8 @@
-Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
+Implementation: /home/rd/proj/pale-mirror-work/economic-execution-20261222/code/pale-mirror
+
+## [Economic execution recovery P0–P3](docs/work-orders/PM-ECONOMIC-EXECUTION-20261222.md) · 22 Dec 23:30 Almaty
+
+User explicitly requested Sol implementation. Agent economic_execution_sol (GPT-6.2 Sol high) owns packages 00–09, implementation, tests, controlled server operations, scoped reports and ledger updates. Last substantive update 23:30. Branch economy/execution-recovery-20261222, control 3ecb226cc (d953bf89c plus the solo profile). No fixes deployed yet. First action trace the actual owners and reproduce refusal during MOVE. Prior runtime below is the baseline evidence. Keep both old worktrees and saved pairs intact.
 
 ## [Solo Northwatch](docs/analysis/degradation-20261221/solo30/README.md) · 22 Dec 22:55 Almaty
 
