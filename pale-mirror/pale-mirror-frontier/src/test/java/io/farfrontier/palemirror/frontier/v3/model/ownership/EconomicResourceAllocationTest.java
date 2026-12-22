@@ -440,4 +440,63 @@ class EconomicResourceAllocationTest {
         assertEquals(Map.of("plank", 43L), planned.stream().filter(step -> step.process().equals("bake")).findFirst().orElseThrow().fuels());
         assertEquals(Map.of("log", 11L), planned.stream().filter(step -> step.process().equals("saw")).findFirst().orElseThrow().inputs());
     }
+    @Test void idlePortIsCollectedOnlyForARealMaterialShortfall() {
+        var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r43");
+        var spec = new ProductionStationSpec(MILL.subject(), new SubjectId("facility:idle-mill"), INPUT.containerId(),
+                ProductionEquipment.BENCH, ProductionStationSpec.Capability.WOODWORKING, new ProductionStationSpec.WorkplaceId("work"),
+                FLOOR, FLOOR.offset(0, 0, 1), FacilityFacing.NORTH, List.of(0), 1, OptionalInt.empty(), OptionalInt.of(2));
+        var registration = new WorldRegistration(new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.WORLD_REGISTRATION,
+                new SubjectId("world:allocation")), UUID.randomUUID(), 1, "a".repeat(64));
+        var idle = ProductionStationOwnerState.fresh(registration, HOME, spec);
+        var seed = initial(false);
+        var lots = new HashMap<>(seed.resources().lots());
+        var local = new SubjectId("lot:idle-input");
+        lots.put(local, new ResourceLot(local, HOME, LOG, 66, "previously-delivered", List.of()));
+        var accounts = new HashMap<>(seed.resources().accounts());
+        var input = ContainerResourceAccounts.id(INPUT);
+        accounts.put(input, new CustodyAccount(input, INPUT, Map.of(local, 66), Map.of()));
+        var stock = ResourceStockState.fresh(STOCK, new FungibleResourceLedger(lots, Map.of(), accounts, Map.of()),
+                seed.controllers(), seed.sources());
+        var chain = List.of(new ProductionChainAllocation.PlannedProcess(mill().recipe().value(), PLANK, 8, Map.of(LOG, 8L), Map.of()));
+        var noGap = new SettlementProductionPlan(ECONOMY, 1, Set.of(STORE), Set.of(LOG, PLANK), List.of(), Map.of(),
+                chain, new SupplyPlanner.Plan(Map.of()), Map.of(PLANK, 32L), List.of());
+        var supplied = admit(stock, noGap);
+        assertEquals(8, supplied.allocations().available(LOG, Optional.empty()));
+        assertTrue(StationDeliveryNeeds.read(rules, idle, supplied, List.of(), List.of(), FLOOR, 1000, 0).stream()
+                .noneMatch(need -> need.id().value().contains("reclaim-input")),
+                "a future recipe using this material does not justify unloading an idle station when no shortage exists");
+        var gap = new SettlementProductionPlan(ECONOMY, 2, Set.of(STORE), Set.of(LOG, PLANK), List.of(), Map.of(LOG, 3L),
+                chain, new SupplyPlanner.Plan(Map.of()), Map.of(PLANK, 32L), List.of());
+        var shortage = admit(supplied, gap);
+        var need = StationDeliveryNeeds.read(rules, idle, shortage, List.of(), List.of(), FLOOR, 1000, 0).stream()
+                .filter(value -> value.id().value().contains("reclaim-input")).findFirst().orElseThrow();
+        assertEquals(3, ((CargoDeliveryNeed.Material) need.payload()).quantity(), "reclaim only the actual missing amount");
+        assertEquals(66, shortage.allocations().stationReclaimable(shortage, spec, ActorContainerItemOrder.StationPort.INPUT, LOG),
+                "delivery advice does not alter physical ownership or legal source capacity");
+        var other = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.PRODUCTION_STATION, new SubjectId("station:other-mill"));
+        var target = new ResourceCustody.Container(new SubjectId("container:other-mill"), INPUT.section());
+        var order = new StationSupplyOrder(other, 1, mill().recipe(), 10, Map.of(LOG, 10), Optional.empty(), new SubjectId("lot:other-planks"));
+        var step = new SettlementProductionPlan.Step(order.output(), other, order.recipe(), SettlementProductionPlan.Phase.SUPPLY,
+                target, Optional.empty(), order.materials(), Optional.of(order), Map.of(), Optional.empty(), 0, 0, Map.of());
+        var blocked = admit(shortage, decision(3, List.of(step)));
+        assertEquals(Set.of(step.id()), blocked.allocations().shortfalls());
+        var immediate = StationDeliveryNeeds.read(rules, idle, blocked, List.of(), List.of(), FLOOR, 1000, 0).stream()
+                .filter(value -> value.id().value().contains("reclaim-input")).findFirst().orElseThrow();
+        assertEquals(2, ((CargoDeliveryNeed.Material) immediate.payload()).quantity(),
+                "an unbacked indivisible allocation can need a released local second source even if the forecast has no raw deficit");
+        String wheat = "minecraft:wheat";
+        var breadOrder = new StationSupplyOrder(OVEN, 1, BakeryRecipes.BREAD, 1, Map.of(wheat, 3), Optional.empty(), new SubjectId("lot:other-bread"));
+        var bread = new SettlementProductionPlan.Step(breadOrder.output(), OVEN, breadOrder.recipe(), SettlementProductionPlan.Phase.SUPPLY,
+                new ResourceCustody.Container(FUEL.containerId(), INPUT.section()), Optional.of(FUEL), breadOrder.materials(), Optional.of(breadOrder),
+                Map.of(LOG, 300L), Optional.of(LOG), 300, 0, Map.of());
+        var joint = new SettlementProductionPlan(ECONOMY, 4, Set.of(STORE), Set.of(LOG, PLANK, wheat), List.of(bread), Map.of(wheat, 3L),
+                List.of(), new SupplyPlanner.Plan(Map.of()), Map.of("minecraft:bread", 1L),
+                List.of(new SettlementProductionPlan.Allocation(bread.id(), true, Map.of(wheat, 3L), Map.of(LOG, 1L))));
+        var oneMissing = admit(blocked, joint);
+        assertEquals(Set.of(bread.id()), oneMissing.allocations().shortfalls());
+        assertTrue(StationDeliveryNeeds.read(rules, idle, oneMissing, List.of(), List.of(), FLOOR, 1000, 0).stream()
+                .noneMatch(value -> value.id().value().contains("reclaim-input")),
+                "missing wheat does not justify collecting wood when the warehouse already covers its portion of a joint allocation");
+    }
+
 }

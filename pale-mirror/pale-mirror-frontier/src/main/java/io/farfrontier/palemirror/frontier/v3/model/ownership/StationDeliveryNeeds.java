@@ -33,7 +33,7 @@ public final class StationDeliveryNeeds {
         reclaimMaintenanceTarget(state, stock, equipment, exterior, result);
         var accepted = stock.allocations().plan().flatMap(plan -> plan.step(state.owner()));
         if (accepted.isEmpty()) {
-            reclaimReleasedInputs(state, stock, exterior, result);
+            reclaimReleasedInputs(state, stock, exterior, couriers, result);
             return obligations(state, stock, StationReplenishmentSchedule.date(rules, state, stock, speed, tick,
                     prioritizeActiveHeat(rules, state, stock, tick, couriers, result), previous));
         }
@@ -49,10 +49,7 @@ public final class StationDeliveryNeeds {
             if (!use.producer().equals(state.owner()) || !use.step().equals(step.id())) continue;
             var target = use.destination().equals(step.input()) ? ActorContainerItemOrder.StationPort.INPUT : ActorContainerItemOrder.StationPort.FUEL;
             long carried = SettlementProductionPlanning.incoming(couriers, step.id(), state.owner(), use.destination(), use.item());
-            long pinned = stock.pending().values().stream().filter(pending -> pending.request().access().economicUse().equals(Optional.of(use)))
-                    .map(pending -> ResourceAllocationState.transfer(pending.request())).filter(Objects::nonNull)
-                    .filter(order -> order.direction() == ActorContainerItemOrder.Direction.TAKE)
-                    .mapToLong(order -> ((ActorContainerItemOrder.Portion.Fungible) order.portion()).lotQuantities().values().stream().mapToLong(Integer::longValue).sum()).sum();
+            long pinned = pinnedPickup(stock, use);
             long quantity = entry.getValue() + carried + pinned;
             long urgent = target == ActorContainerItemOrder.StationPort.FUEL
                     ? urgentFuel(rules, state, stock, speed, tick, use.item(), firstBatch.isPresent())
@@ -156,16 +153,56 @@ public final class StationDeliveryNeeds {
                 >= ProductionFuelPolicy.batchBurnTicks(rules.workCatalog(), recipe, speed);
     }
 
+    private static long pinnedPickup(ResourceStockState stock, EconomicResourceUse use) {
+        return stock.pending().values().stream().filter(pending -> pending.request().access().economicUse().equals(Optional.of(use)))
+                .map(pending -> ResourceAllocationState.transfer(pending.request())).filter(Objects::nonNull)
+                .filter(order -> order.direction() == ActorContainerItemOrder.Direction.TAKE
+                        && order.portion() instanceof ActorContainerItemOrder.Portion.Fungible)
+                .mapToLong(order -> ((ActorContainerItemOrder.Portion.Fungible) order.portion()).lotQuantities().values().stream()
+                        .mapToLong(Integer::longValue).sum()).sum();
+    }
+
     private static void reclaimReleasedInputs(ProductionStationOwnerState state, ResourceStockState stock, SurfaceAnchor exterior,
-            List<CargoDeliveryNeed> result) {
+            Collection<LogisticsJob> couriers, List<CargoDeliveryNeed> result) {
         if (stock.allocations().plan().isEmpty() || state.supply().isPresent()
                 || state.machine().operation().isPresent() || state.pending().isPresent()) return;
         var plan = stock.allocations().plan().orElseThrow();
-        var wanted = new HashSet<>(plan.shortfalls().keySet());
-        plan.chain().forEach(process -> {
-            wanted.addAll(process.inputs().keySet());
-            wanted.addAll(process.fuels().keySet());
+        var wanted = new TreeMap<>(plan.shortfalls());
+        // A selected recipe's input is not itself a shortage. Only a current
+        // under-backed required allocation or the planner's net raw deficit
+        // can justify moving a useful idle buffer back into shared storage.
+        var targets = new HashMap<EconomicResourceUse, Long>();
+        var steps = new HashMap<SubjectId, SettlementProductionPlan.Step>();
+        plan.steps().forEach(step -> steps.put(step.id(), step));
+        for (var group : plan.allocations()) {
+            if (!group.required() || !stock.allocations().shortfalls().contains(group.step())) continue;
+            var step = steps.get(group.step());
+            group.materials().forEach((item, count) -> targets.merge(new EconomicResourceUse(step.id(), step.producer(), step.input(), item), count, Math::max));
+            group.fuel().forEach((item, count) -> targets.merge(new EconomicResourceUse(step.id(), step.producer(), step.fuelPort().orElseThrow(), item), count, Math::max));
+        }
+        var missing = new HashMap<String, Long>();
+        targets.forEach((use, count) -> {
+            long covered = SettlementProductionPlanning.present(stock, use.destination(), use.item())
+                    + stock.allocations().remaining().getOrDefault(use, 0L)
+                    + SettlementProductionPlanning.incoming(couriers, use.step(), use.producer(), use.destination(), use.item())
+                    + pinnedPickup(stock, use);
+            missing.merge(use.item(), Math.max(0, count - covered), Math::addExact);
         });
+        missing.forEach((item, count) -> wanted.merge(item,
+                Math.max(0, count - stock.allocations().unassigned().getOrDefault(item, 0L)), Math::max));
+        // An already requested collection from another idle station may close
+        // this same shortage. Keep the current station's own request visible
+        // so a courier on its way to that source need not start over.
+        for (var job : couriers) {
+            if (job.requester().equals(state.owner()) || job.economicUse().isPresent()
+                    || job.phase() == LogisticsJob.Phase.CLEARING || job.phase() == LogisticsJob.Phase.RELEASING
+                    || !(job.cargo() instanceof LogisticsJob.Materials materials)
+                    || !(materials.trip().take().containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation source)
+                    || source.port() != ActorContainerItemOrder.StationPort.INPUT && source.port() != ActorContainerItemOrder.StationPort.FUEL) continue;
+            var portion = (ActorContainerItemOrder.Portion.Fungible) materials.trip().take().portion();
+            long quantity = portion.lotQuantities().values().stream().mapToLong(Integer::longValue).sum();
+            wanted.computeIfPresent(portion.itemKind(), (item, count) -> Math.max(0, count - quantity));
+        }
         if (wanted.isEmpty()) return;
         for (var section : List.of(ActorContainerItemOrder.StationPort.INPUT, ActorContainerItemOrder.StationPort.FUEL)) {
             if (section == ActorContainerItemOrder.StationPort.FUEL && state.station().fuelSlot().isEmpty()) continue;
@@ -173,11 +210,15 @@ public final class StationDeliveryNeeds {
             var account = stock.resources().accounts().get(ContainerResourceAccounts.id(pickup.custody()));
             if (account == null) continue;
             for (var item : account.lotQuantities().keySet().stream().map(stock.resources().lots()::get)
-                    .map(ResourceLot::itemKind).filter(wanted::contains).distinct().sorted().toList()) {
-                int quantity = Math.toIntExact(stock.allocations().stationReclaimable(stock, state.station(), section, item));
-                if (quantity > 0) result.add(new CargoDeliveryNeed(state.owner(),
-                        id(state, 0, "reclaim-" + (section == ActorContainerItemOrder.StationPort.INPUT ? "input-" : "fuel-") + item),
-                        new CargoDeliveryNeed.Collect(pickup), new CargoDeliveryNeed.Material(item, Math.min(64, quantity)), true));
+                    .map(ResourceLot::itemKind).filter(kind -> wanted.getOrDefault(kind, 0L) > 0).distinct().sorted().toList()) {
+                long count = Math.min(wanted.get(item), stock.allocations().stationReclaimable(stock, state.station(), section, item));
+                int quantity = Math.toIntExact(Math.min(64, count));
+                if (quantity > 0) {
+                    result.add(new CargoDeliveryNeed(state.owner(),
+                            id(state, 0, "reclaim-" + (section == ActorContainerItemOrder.StationPort.INPUT ? "input-" : "fuel-") + item),
+                            new CargoDeliveryNeed.Collect(pickup), new CargoDeliveryNeed.Material(item, quantity), true));
+                    wanted.put(item, wanted.get(item) - quantity);
+                }
             }
         }
     }
