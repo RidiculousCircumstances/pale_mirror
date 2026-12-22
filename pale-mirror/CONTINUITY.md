@@ -49,6 +49,8 @@ Offline only. At fixed search limits H beats P0.2 on 10/13 selected inputs with 
 
 15:20 economy_recovery_1_4. T opening 48 usable/2438 wear, 16 exact repairs later all harvest, seven meal chains. P1A direct sow route removed two no-use loans #2. P1B actual reserve batch cargo3→6 #12, but full matched shift A→B grain1251→1232, baked102→104, eaten100→81, mean307.732→311.231, all >90. Night through3953172 additional116 baked/135 eaten, complete day in progress. P2 candidate 6a463f824 SHA3c952990… NeoForge982/975PASS/7skip, P1B Frontier2463/2443PASS/20 prior, preflight PASS; actual same-pair P2 pending. [Execution and evidence](docs/analysis/degradation-20261221/harvest-20261222/execution-p0-p2.md).
 
+15:27 economy_recovery_1_4. P1B [3936669,3960000) complete 23331 ticks, mean296.027/min269/max317, every tick >90, grain1232/baked322/eaten312; 69 usable/2496 wear/43 holders, wear balance residual0, 616 unclaimed wheat. P2 common verified 8180febd…, control P1B ready3960439, matched [3960679,3964279), process7a6db81e… and session5ccdb008…, planned isolated P2 deployment. B/A transfer lower bounds incomplete (A742/B26 compacted events); clean intervals deposit526→561, bakery wheat449→300, fuel boards111→165. Batch acceptance remains conditional.
+
 ## [Harvest and hunger causes](docs/analysis/degradation-20261221/causes/README.md) · 22 Dec 09:43 Almaty
 
 D2 read-only. 26 days 24918 wheat vs 19520 new wear, 181 new hoes. Day 27 only 35 of 803 above reserve, 32 carried, three at №2. Planned empty wheat cells 499 → 4036. 206 staffing reviews, none below target. №9 later resumed harvest with quota. No historical matched full planner replay. Next isolate tool concurrency vs sowing. Traces closed.
