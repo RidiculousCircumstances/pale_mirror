@@ -27,7 +27,9 @@ final class FrontierV3OwnedFieldWork {
             ResourceStockState stock, List<ExactEquipmentState> equipment, SettlementActivityState household, FrontierV3OwnedCropDemand.Advice demand, long tick) { }
     private record ObservedCell(SubjectId site, ResourceFieldLayout.Cell cell) { }
     private record RejectedCell(SubjectId actor, ResourceFieldWorkTarget target, SurfaceAnchor origin) { }
-    private record Result(Optional<CultivationJob> job, OwnerPreparationOrigin origin) { }
+    private record Result(Optional<CultivationJob> job, OwnerPreparationOrigin origin, OptionalLong sowingApproachTicks) {
+        Result(Optional<CultivationJob> job, OwnerPreparationOrigin origin) { this(job, origin, OptionalLong.empty()); }
+    }
     private sealed interface Choice permits ToolChoice, SowingChoice { Person worker(); SubjectId site(); }
     private record ToolChoice(Person worker, SubjectId site, Tool source, ShipmentEndpoint endpoint) implements Choice { }
     private record SowingChoice(Person worker, SubjectId site, List<ResourceFieldLayout.Cell> cells) implements Choice { }
@@ -187,9 +189,12 @@ final class FrontierV3OwnedFieldWork {
             if (selected instanceof SowingChoice direct) {
                 var cell = direct.cells().stream().filter(value -> value.workstation().equals(destination)).findFirst().orElseThrow();
                 var work = CultivationWorkReview.sowingWork(input.field(), rules, id, cell.id(), input.tick());
+                // A segment alone is not an arrival estimate for the whole
+                // sowing trip. Keep the ordinary offer, without a handoff bid.
+                var walkingTicks = sowingApproachTicks(found.route(), destination, walkingTicksPerEdge(rules, worker.authority().profile().orElseThrow()));
                 return Optional.of(new Result(Optional.of(new CultivationJob(acquire, id, CultivationJob.Phase.ADMITTING, Optional.empty(),
                         Optional.empty(), Optional.of(work), Optional.empty(), Optional.empty(), worker.body().body().location().supportingSurface(),
-                        Optional.empty(), input.tick())), origin));
+                        Optional.empty(), input.tick())), origin, walkingTicks));
             }
             var instrumented = (ToolChoice) selected;
             var source = instrumented.source(); var item = source.state(); var endpoint = instrumented.endpoint().withStation(destination);
@@ -480,6 +485,7 @@ final class FrontierV3OwnedFieldWork {
         List<CultivationWorkReview.Input> reviewInputs = List.of();
         final Map<ActorExecutionId, OwnerPreparationOrigin> reviewOrigins = new HashMap<>();
         OwnerPreparationOrigin offeredOrigin;
+        OptionalLong offeredSowingApproach = OptionalLong.empty();
         Map<String, Object> lastCalculation = Map.of();
         Map<ActorExecutionId, OwnerPreparationOrigin> sentOrigins = Map.of();
         List<OwnerAdmissionEvidence> lastAdmissionEvidence = List.of();
@@ -638,6 +644,7 @@ final class FrontierV3OwnedFieldWork {
             } else {
                 var preparedResult = step.observation().result().orElseThrow();
                 home.offeredOrigin = preparedResult.origin();
+                home.offeredSowingApproach = preparedResult.sowingApproachTicks();
                 var preparedOffer = preparedResult.job();
                 offer = preparedOffer.filter(job -> economy.state().orElseThrow().permissions().permits(ResidentWorkKind.AGRICULTURE, job.actor()));
                 if (offer.isEmpty()) {
@@ -855,7 +862,11 @@ final class FrontierV3OwnedFieldWork {
                 var due = Home.boundary(value);
                 return due != null && due.progress().activeUntilTick() <= level.getGameTime() && !due.equals(home.dispatchedWork.get(value.actor()));
             }).map(CultivationJob::actor).collect(java.util.stream.Collectors.toCollection(ArrayList::new));
-            if (actors.isEmpty()) { actors.addAll(state.jobs().keySet()); admissionCandidate.filter(candidate -> !actors.contains(candidate)).ifPresent(actors::add); }
+            if (actors.isEmpty()) {
+                if (offer.filter(job -> preferSowingHandoff(level, environment, home, state, resources.state().orElseThrow(),
+                        economy.state().orElseThrow(), job)).isPresent()) return admissionCandidate.orElseThrow();
+                actors.addAll(state.jobs().keySet()); admissionCandidate.filter(candidate -> !actors.contains(candidate)).ifPresent(actors::add);
+            }
             return home.turns.nextReady(actors, java.util.function.Function.identity(), candidate -> home.readyActors.contains(candidate) || admissionCandidate.filter(candidate::equals).isPresent()).orElseThrow();
         });
         // Snapshot a finite cohort. New callbacks cannot enlarge this pass.
@@ -1248,6 +1259,8 @@ final class FrontierV3OwnedFieldWork {
         if (job == null && offered != null && offered.actor().equals(actor) && home.offeredOrigin != null)
             home.reviewOrigins.put(offered.admission().successor(), home.offeredOrigin);
         selection.ifPresent(value -> tentative.computeIfAbsent(value.siteId(), ignored -> new HashSet<>()).add(value.cellId()));
+        if (job == null && offered != null && offered.equipment().isEmpty()) offered.work().ifPresent(work ->
+                tentative.computeIfAbsent(offered.site(), ignored -> new HashSet<>()).add(work.target().cellId()));
         if (job != null && job.phase() == CultivationJob.Phase.WORK && job.work().isPresent() && job.work().orElseThrow().progress().activeUntilTick() <= level.getGameTime())
             ActivityTrace.record(home.traceScope, job.admission().successor(), "field-service", ActivityTrace.Kind.DECISION, "SENT", "REVIEW_WORK", job.work().orElseThrow().intent().toString(), level.getGameTime(), state.revision(), "",
                     Map.of("deadline", job.work().orElseThrow().progress().activeUntilTick(), "effectPrepared", input.effect().isPresent(), "toolPending", item != null && item.nativePending(),
@@ -1566,6 +1579,93 @@ final class FrontierV3OwnedFieldWork {
                 .anyMatch(job -> home.readyActors.contains(job.actor()) && currentReady(state, home, job)))
             home.currentReady.run();
     }
+    private static long walkingTicksPerEdge(FrontierRuleset rules, ResidentProfile profile) {
+        return Math.max(1, (long) Math.ceil(1 / ResidentWalkingPace.read(rules, profile, LocomotionMode.WALK).blocksPerTick()));
+    }
+
+    static OptionalLong sowingApproachTicks(PedestrianRouteResult route, SurfaceAnchor destination, long ticksPerEdge) {
+        if (route.status() != PedestrianRouteResult.Status.FOUND || !route.route().getLast().equals(destination)) return OptionalLong.empty();
+        return OptionalLong.of(Math.multiplyExact((long) route.route().size() - 1, ticksPerEdge));
+    }
+
+    static boolean worthwhileSowingHandoff(long sowingApproach, long localSow, long otherSow, long harvestApproach) {
+        if (sowingApproach < 0 || harvestApproach < 0 || localSow <= 0 || otherSow <= 0) return false;
+        long delayedSowing = Math.max(0, Math.addExact(sowingApproach, otherSow) - localSow);
+        return sowingApproach <= localSow && delayedSowing <= localSow && harvestApproach <= localSow;
+    }
+
+    /** The ordinary direct-sowing search has already found a real route and
+     * a prepared seedbed. Only give that offer the first review if it can
+     * release an equipped neighbour for another currently reachable harvest. */
+    private boolean preferSowingHandoff(ServerLevel level, FrontierV3ResidentEnvironment environment, Home home, CultivationOwnerState state,
+            ResourceStockState stock, SettlementEconomyState economy, CultivationJob offer) {
+        if (offer.equipment().isPresent() || offer.work().isEmpty() || home.offeredSowingApproach.isEmpty()
+                || home.preparation == null || !KnownPedestrianRouteKnowledge.sameGeometryInputs(home.preparation.geometry, environment.geometry())) return false;
+        var target = offer.work().orElseThrow().target();
+        var cycle = state.fields().cycle(offer.site());
+        var kind = state.fields().declarations().get(offer.site()).kind();
+        if (!target.current(cycle) || !CultivationStart.sowingAllowed(state, offer.site(), target.cellId())
+                || home.demand.current().filter(advice -> advice.missing().getOrDefault(kind, 0L) > 0).isEmpty()) return false;
+        var sower = residents.get(offer.actor());
+        if (sower == null || sower.authorityView().isEmpty() || sower.bodyView().isEmpty()) return false;
+        var authority = sower.authorityView().orElseThrow().state();
+        if (!authority.alive() || authority.generation() != offer.admission().expectedGeneration() || authority.current().isPresent()
+                || authority.pending().isPresent() || !authority.continuations().isEmpty()
+                || authority.profile().isEmpty() || !economy.permissions().permits(ResidentWorkKind.AGRICULTURE, offer.actor())
+                || !sower.bodyView().orElseThrow().state().body().location().supportingSurface().equals(offer.returnTo())) return false;
+        var rules = bootstrap.ruleset();
+        var household = bindings.activities().get(state.owner().subject()).state().orElse(null);
+        if (!OrdinaryWorkReadiness.admission(rules, household, authority.profile().orElseThrow(), level.getGameTime()).permitted()) return false;
+        var sow = rules.workCatalog().require(kind.resourceKind(), WorkOperation.SOW);
+        long work = Math.multiplyExact(sow.workUnits(), 1000L);
+        long otherSow = Math.ceilDiv(work, ResidentWorkStatistics.speedPermille(authority.profile().orElseThrow(), sow, rules.workCatalog()));
+        var occupied = state.jobs().values().stream().flatMap(job -> job.work().stream()).filter(w -> w.target().siteId().equals(offer.site()))
+                .map(w -> w.target().cellId()).collect(java.util.stream.Collectors.toSet());
+        for (var job : state.jobs().values()) {
+            if (!job.site().equals(offer.site()) || job.phase() != CultivationJob.Phase.SELECT_CELL || job.equipment().isEmpty()
+                    || job.work().isPresent() || !home.readyActors.contains(job.actor()) || !economy.permissions().permits(ResidentWorkKind.AGRICULTURE, job.actor())) continue;
+            var worker = residents.get(job.actor());
+            if (worker == null || worker.bodyView().isEmpty() || worker.authorityView().isEmpty() || worker.actuationFacts().isEmpty()) continue;
+            var harvesterAuthority = worker.authorityView().orElseThrow().state();
+            if (!harvesterAuthority.alive() || harvesterAuthority.current().filter(grant -> grant.execution().equals(job.admission().successor())).isEmpty()) continue;
+            var profile = harvesterAuthority.profile().orElse(null);
+            if (profile == null || !OrdinaryWorkReadiness.admission(rules, household, profile, level.getGameTime()).permitted()) continue;
+            var origin = worker.bodyView().orElseThrow().state().body().location().supportingSurface();
+            if (localRenewal(home, state, job, cycle, origin, occupied).filter(target::equals).isEmpty()) continue;
+            long localSow = Math.ceilDiv(work, ResidentWorkStatistics.speedPermille(profile, sow, rules.workCatalog()));
+            if (!worthwhileSowingHandoff(home.offeredSowingApproach.orElseThrow(), localSow, otherSow, 0)) continue;
+            var toolHandle = bindings.equipment().get(job.toolClaim().target().subject());
+            var tool = toolHandle == null ? null : toolHandle.state().orElse(null);
+            if (tool == null || tool.retired() || tool.nativePending() || !tool.reservation().equals(Optional.of(job.toolClaim()))
+                    || !tool.item().custody().equals(new InventoryCustody.Actor(job.actor()))
+                    || StationSupplyPlanning.maintenanceBacked(stock, tool.item().id())) continue;
+            var tools = toolFacts(state, stock);
+            var admission = CultivationProductionRequests.admission(stock, state, job.site(), profile, tool.item(), rules, tools);
+            if (admission.use().isEmpty()) continue;
+            var candidates = new HashSet<SurfaceAnchor>();
+            for (var cell : cycle.layout().cells()) if (!occupied.contains(cell.id()) && cycle.cell(cell.id()).crop() == ResourceFieldCycle.Crop.MATURE
+                    && FieldWorkDemand.allowed(cycle, cell.id(), true) && admission.forCell(cell.id()).use().isPresent()
+                    && FieldEquipment.requirement(kind, cycle, cell.id()).filter(requirement -> rules.tools().serviceable(tool.item(), requirement)).isPresent())
+                candidates.add(cell.workstation());
+            if (candidates.isEmpty()) continue;
+            List<SurfaceAnchor> route;
+            try {
+                var knowledge = PedestrianLocalDeparture.forOwnedResident(environment.geometry(), profile, worker.actuationFacts().orElseThrow(),
+                        PedestrianLocalDeparture.interiorPassages(environment.geometry(), state.owner().subject(), origin));
+                route = knowledge.localMovementTo(origin, candidates::contains);
+            } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) { continue; }
+            if (route.isEmpty()) continue;
+            long harvestApproach = Math.multiplyExact((long) route.size() - 1, walkingTicksPerEdge(rules, profile));
+            if (!worthwhileSowingHandoff(home.offeredSowingApproach.orElseThrow(), localSow, otherSow, harvestApproach)) continue;
+            ActivityTrace.record(home.traceScope, job.admission().successor(), "field-renewal-handoff", ActivityTrace.Kind.DECISION,
+                    "PREPARED_SOWER_FIRST", "REACHABLE_RENEWAL_AND_HARVEST", offer.actor().value(), level.getGameTime(), state.revision(), "",
+                    Map.of("cell", target.cellId().value(), "sower", offer.actor().value(), "sowingApproach", home.offeredSowingApproach.orElseThrow(),
+                            "localSow", localSow, "otherSow", otherSow, "harvestApproach", harvestApproach));
+            return true;
+        }
+        return false;
+    }
+
     private static Optional<ResourceFieldWorkTarget> localRenewal(Home home, CultivationOwnerState state, CultivationJob job,
             ResourceFieldCycle cycle, SurfaceAnchor origin, Set<ResourceFieldLayout.CellId> occupied) {
         return FrontierV3FieldSelections.localRenewal(cycle, origin, occupied)
