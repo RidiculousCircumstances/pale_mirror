@@ -252,7 +252,73 @@ final class OwnerJournalReplay {
         event.put("operation", effect.operation().toString()); event.put("kind", effect.getClass().getSimpleName());
         event.put("town", before.owner().subject().value()); event.put("observedMillis", time);
         event.put("ticks", bounds(time)); event.put("postings", postings);
+        event.put("references", effectReferences(effect));
         write(observations, event);
+    }
+    /** Only a stock effect that changed the ledger is projected here. In particular, a HOT prepare is not an effect. */
+    private static Map<String, Object> effectReferences(ResourceStockChange effect) {
+        var references = new LinkedHashMap<String, Object>();
+        switch (effect) {
+            case StationStockCold cold -> stationReferences(references, cold.use());
+            case ResourceStockNativeChange.Observed observed -> {
+                if (observed.request().effect() instanceof StationStockNative station)
+                    stationReferences(references, station.use());
+            }
+            case ResourceStockColdChange.Transfer transfer -> transferReferences(references, transfer.access(), transfer.order());
+            case ResourceStockColdChange.MobileTransfer transfer -> transferReferences(references, transfer.access(), transfer.order());
+            case ResourceStockColdChange.Consume consume -> {
+                references.put("action", "CONSUME");
+                references.put("actor", consume.actor().id().value());
+            }
+            case ResourceStockChange.Observed observed -> {
+                switch (observed.request()) {
+                    case ResourceStockChange.Transfer transfer -> transferReferences(references, transfer.access(), transfer.order());
+                    case ResourceStockSourceTransfer transfer -> transferReferences(references, transfer.access(), transfer.order());
+                    case ResourceStockChange.Consume consume -> {
+                        references.put("action", "CONSUME");
+                        references.put("actor", consume.actuation().body().actorId().value());
+                    }
+                    default -> { }
+                }
+            }
+            default -> { }
+        }
+        return references;
+    }
+    private static void transferReferences(Map<String, Object> references, ResourceStockChange.Borrow access,
+            ActorResourceItemOrder order) {
+        references.put("actor", order.actorId().value());
+        references.put("request", order.ownerId().value());
+        references.put("action", order instanceof ActorContainerItemOrder container ? container.direction().name() : "TRANSFER");
+        access.economicUse().ifPresent(use -> references.put("step", use.step().value()));
+        access.obligation().ifPresent(obligation -> {
+            references.put("intent", obligation.consumer().resultKey());
+            references.put("role", obligation.role().name());
+            references.put("obligationQuantity", obligation.quantity());
+        });
+    }
+    private static void stationReferences(Map<String, Object> references, StationStockUse use) {
+        references.put("station", use.station().id().value());
+        references.put("action", use.getClass().getSimpleName());
+        var lots = new TreeMap<String, Integer>();
+        use.lots().forEach((id, quantity) -> lots.put(id.value(), quantity));
+        references.put("inputLots", lots);
+        var operation = switch (use) {
+            case StationStockUse.Recipe recipe -> recipe.operation();
+            case StationStockUse.Manufacture manufacture -> manufacture.operation();
+            case StationStockUse.Repair repair -> repair.operation();
+            case StationStockUse.Fuel fuel -> {
+                fuel.intent().ifPresent(intent -> references.put("intent", intent.resultKey()));
+                yield null;
+            }
+        };
+        if (operation != null) {
+            references.put("order", operation.orderId().value());
+            references.put("productionOperation", operation.id().value().value());
+            references.put("recipe", operation.recipeId().value());
+            references.put("output", operation.outputId().value());
+            operation.intent().ifPresent(intent -> references.put("intent", intent.resultKey()));
+        }
     }
     private TickBounds bounds(long time) {
         var lower = ticks.floorEntry(time); var upper = ticks.ceilingEntry(time);
