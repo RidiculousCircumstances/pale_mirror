@@ -610,6 +610,12 @@ final class FrontierV3OwnedCargo {
     void rejected(ActorContainerItemOrder order, long tick, FrontierRuleset rules) {
         unavailable.put(order.containerEndpoint().containerId(), tick + Math.max(1, rules.cadence().resourceHarvestRetryInterval())); clear(order.actorId());
     }
+    void rejectSelectedReceiver(SubjectId actor, long tick, FrontierRuleset rules) {
+        var choice = choices.get(actor);
+        if (choice == null || choice.selected.isEmpty()) return;
+        unavailable.put(choice.selected.orElseThrow().container(), tick + Math.max(1, rules.cadence().resourceHarvestRetryInterval()));
+        clear(actor);
+    }
     Optional<ActorItemTransferStep> mobileStep(ActorContainerItemOrder order, ActorActuationId recipient, long bodySequence, ResourceStockMobileAccess mobile) {
         List<MaterialSourceSelection.Slice> slices;
         try { slices = MaterialSourceSelection.select(resource.state().orElseThrow().resources(), order); }

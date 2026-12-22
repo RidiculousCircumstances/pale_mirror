@@ -206,7 +206,16 @@ class TransportJourneyTest {
         loaded.state = loaded.state.working(accepted.phase(TransportJob.Phase.TO_DESTINATION), Optional.empty());
         var returning = loaded.state;
         loaded.step(loaded.input(Map.of(PACK, END, GUIDE, STEP), Optional.empty()).withUnavailableJourney());
-        assertEquals(returning, loaded.state, "failure after pickup must retain cargo for receiving/return recovery");
+        var paused = loaded.state.job().orElseThrow();
+        assertEquals(TransportJob.Phase.TO_DESTINATION, paused.phase());
+        assertEquals(UnitGroup.Phase.PAUSED, paused.group().phase(), "retire the impossible segment without losing the delivery");
+        assertEquals(returning.job().orElseThrow().cargo(), paused.cargo());
+        assertEquals(returning.job().orElseThrow().admissions(), paused.admissions());
+        assertTrue(loaded.state.resource().isEmpty());
+        var retry = new UnitGroup.Journey(TransportReview.target(paused), List.of(END, STEP, ZERO), 2, Map.of(PACK, STEP, GUIDE, ZERO));
+        loaded.step(loaded.input(Map.of(PACK, END, GUIDE, STEP), Optional.of(retry)));
+        assertEquals(Optional.of(retry), loaded.state.job().orElseThrow().group().journey());
+        assertEquals(paused.cargo(), loaded.state.job().orElseThrow().cargo());
         loaded.state = loaded.state.working(accepted, Optional.empty());
         var beforeExport = loaded.input(Map.of(PACK, END, GUIDE, STEP), Optional.empty());
         var permit = accepted.cargo().getFirst(); var stock = beforeExport.stock(permit.source());
@@ -216,7 +225,10 @@ class TransportJourneyTest {
         var actual = new HashMap<>(beforeExport.stocks()); actual.put(stock.owner(), OwnedStockFixtures.fresh(stock.owner(), ledger, stock.controllers()));
         var carried = loaded.state;
         loaded.step(new TransportReview.Input(beforeExport.members(), actual, beforeExport.journey(), beforeExport.inventory(), beforeExport.refused(), beforeExport.tick()).withUnavailableJourney());
-        assertEquals(carried, loaded.state, "an applied TAKE is cargo even before its export receipt or phase update");
+        assertEquals(TransportJob.Phase.TO_SOURCE, loaded.state.job().orElseThrow().phase());
+        assertEquals(UnitGroup.Phase.PAUSED, loaded.state.job().orElseThrow().group().phase());
+        assertEquals(carried.job().orElseThrow().cargo(), loaded.state.job().orElseThrow().cargo(),
+                "an applied TAKE is cargo even before its export receipt or phase update");
     }
     @Test void releasingFirstParticipantDoesNotPreventReleaseOfTheSecond() {
         var f = new Fixture(); f.state = f.state.working(f.offer.phase(TransportJob.Phase.RELEASING), Optional.empty());

@@ -1286,6 +1286,9 @@ final class FrontierV3ResidentEconomy {
             }
             var returnReceiver = Optional.<ActorContainerItemOrder>empty();
             if (job != null && job.phase() == HouseholdProductionJob.Phase.WAITING_RETURN
+                    && use != null && use.request() instanceof ResourceStockChange.Release)
+                productionReturns.rejectSelectedReceiver(actor, level.getGameTime(), bootstrap.ruleset());
+            if (job != null && job.phase() == HouseholdProductionJob.Phase.WAITING_RETURN
                     && job.stage() == SettlementActivityState.Stage.ACTIVE && authority.current().filter(value ->
                         value.execution().equals(job.admission().successor()) && authority.permitsActuation(value.execution())).isPresent()
                     && state.stock().isEmpty()) {

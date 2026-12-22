@@ -81,8 +81,8 @@ final class FrontierV3OwnedTransport {
                 var receipt = reply.join(); reply = null; owner.published(new PersistentTransport.Projection(receipt.state().revision(), receipt.state(), publication.refused()));
                 if (receipt.accepted()) ready.run(); return;
             }
-            var job = state.job().orElse(null); if (job == null) { owner.input = null; planning.clear(); supplies.clear(); replenishment.clear(); return; }
-            if (!job.id().equals(recoveryJob)) { recoveryJob = job.id(); unavailableSupplies.clear(); rejectedReceivers.clear(); supplies.clear(); replenishment.clear(); }
+            var job = state.job().orElse(null); if (job == null) { owner.input = null; planning.newMission(); supplies.clear(); replenishment.clear(); return; }
+            if (!job.id().equals(recoveryJob)) { recoveryJob = job.id(); planning.newMission(); unavailableSupplies.clear(); rejectedReceivers.clear(); supplies.clear(); replenishment.clear(); }
             var stocks = new HashMap<CanonicalOwnerId, ResourceStockState>();
             var needed = new HashSet<CanonicalOwnerId>(); needed.add(new CanonicalOwnerId(owner.owner.world(), CanonicalOwnerId.Kind.RESOURCE_CUSTODY, owner.owner.subject()));
             job.allCargo().forEach(permit -> { needed.add(permit.source()); needed.add(permit.destination()); });
@@ -144,7 +144,9 @@ final class FrontierV3OwnedTransport {
             boolean settled = job.group().journey().map(value -> value.stations().entrySet().stream().allMatch(entry -> !members.get(entry.getKey()).authority().alive()
                     || members.get(entry.getKey()).arrived(entry.getValue()))).orElse(true);
             if (job.travelling() && job.rest().isEmpty() && !job.purchasing() && settled && members.values().stream().anyMatch(value -> value.authority().alive())
-                    && job.group().journey().filter(UnitGroup.Journey::terminal).isEmpty()) journey = planning.advance(environment, job, members);
+                    && job.group().journey().filter(UnitGroup.Journey::terminal).isEmpty()
+                    && (job.group().journey().isPresent() || members.values().stream().filter(value -> value.authority().alive()).noneMatch(value -> value.body().travel().isPresent())))
+                journey = planning.advance(environment, job, members, level.getGameTime());
             else planning.clear();
             owner.routePreparation = planning.diagnostic();
             var inventory = TransportReview.Inventory.waiting();
@@ -227,12 +229,6 @@ final class FrontierV3OwnedTransport {
                     boolean unreachable = rejectedContact(job, permit.actor(), currentOrder.movementOrder(), environment.geometry());
                     if (job.phase() == TransportJob.Phase.TO_DESTINATION) {
                         unreachable |= planning.unavailable(job, members, environment.geometry());
-                        if (job.group().journey().isPresent()) for (var participant : job.admissions().keySet()) {
-                            var station = job.target(participant);
-                            if (station.isPresent()) unreachable |= rejectedContact(job, participant,
-                                    new io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder(job.id(), participant, job.group().goalOrdinal(), job.group().revision(),
-                                        List.of(station.orElseThrow()), TraversalCapability.PEDESTRIAN, io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.EXACT_STATION), environment.geometry());
-                        }
                     }
                     if (unreachable) {
                         rejected = permit.receiving(); rejectedReceivers.put(permit.delivery(), rejected);
@@ -279,11 +275,21 @@ final class FrontierV3OwnedTransport {
                 input = new TransportReview.Input(members, stocks, journey, inventory, publication.refused(), level.getGameTime(), provision, receiving, rest, noContact,
                         mobileReady(job, members, actuations), commercial);
             }
-            boolean rejectedJourney = (job.phase() == TransportJob.Phase.ASSEMBLING || job.phase() == TransportJob.Phase.TO_SOURCE)
-                    && job.group().journey().isPresent() && members.entrySet().stream().filter(entry -> entry.getValue().authority().alive())
-                        .anyMatch(entry -> job.target(entry.getKey()).filter(station -> rejectedContact(job, entry.getKey(),
-                                new io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder(job.id(), entry.getKey(), job.group().goalOrdinal(), job.group().revision(),
-                                        List.of(station), TraversalCapability.PEDESTRIAN, io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.EXACT_STATION), environment.geometry())).isPresent());
+            boolean rejectedJourney = false;
+            if (job.travelling() && job.group().journey().isPresent()) {
+                for (var entry : members.entrySet()) {
+                    if (!entry.getValue().authority().alive()) continue;
+                    var actor = entry.getKey();
+                    var station = job.target(actor).orElse(null);
+                    if (station == null || entry.getValue().arrived(station)) continue;
+                    var order = new io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder(job.id(), actor,
+                            job.group().goalOrdinal(), job.group().revision(), List.of(station), TraversalCapability.PEDESTRIAN,
+                            io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.EXACT_STATION);
+                    if (!rejectedContact(job, actor, order, environment.geometry())) continue;
+                    planning.reject(actor, entry.getValue().body().body().location().supportingSurface(), station, environment.geometry(), level.getGameTime());
+                    rejectedJourney = true;
+                }
+            }
             if (job.travelling() && (rejectedJourney || job.group().journey().isEmpty() && planning.unavailable(job, members, environment.geometry())))
                 input = input.withUnavailableJourney();
             if (job.phase() == TransportJob.Phase.ASSEMBLING) {
@@ -350,10 +356,47 @@ final class FrontierV3OwnedTransport {
             return result.selected().map(FrontierV3OwnedSupplyPlanning.Selection::order);
         }
         void trace(ServerLevel level, TransportOwnerState state) {
-            if (traced == state) return; var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
-            if (ActivityTrace.enabled(scope)) state.job().ifPresent(job -> ActivityTrace.record(scope, job.grant(job.group().members().getFirst().actorId()).execution(), "group-transport", ActivityTrace.Kind.STATE,
-                    job.phase().name(), "", job.id().value(), level.getGameTime(), state.revision(), "OWNER_CURSOR", Map.of("request", job.requestId().value(), "members", job.admissions().size(),
-                        "parcels", job.cargo().size(), "item", job.item(), "itinerary", job.itinerary().name(), "group", job.group().phase().name(), "inventoryPending", state.resource().isPresent())));
+            if (traced == state) return;
+            var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
+            if (ActivityTrace.enabled(scope)) state.job().ifPresent(job -> {
+                var execution = job.grant(job.group().members().getFirst().actorId()).execution();
+                var input = owner.input;
+                ActivityTrace.record(scope, execution, "group-transport", ActivityTrace.Kind.STATE,
+                        job.phase().name(), "", job.id().value(), level.getGameTime(), state.revision(), "OWNER_CURSOR",
+                        Map.of("request", job.requestId().value(), "members", job.admissions().size(), "parcels", job.cargo().size(),
+                                "item", job.item(), "itinerary", job.itinerary().name(), "group", job.group().phase().name(),
+                                "inventoryPending", state.resource().isPresent(), "routeUnavailable", input != null && input.journeyUnavailable(),
+                                "plannedFood", job.provisions().foodToLoad(), "plannedDuration", job.provisions().durationTicks()));
+                if (input == null) return;
+                for (var member : job.group().members()) {
+                    var current = input.members().get(member.actorId());
+                    if (current == null) continue;
+                    var grant = job.grant(member.actorId());
+                    var target = job.target(member.actorId());
+                    ActivityTrace.record(scope, grant.execution(), "transport-participant", ActivityTrace.Kind.STATE,
+                            job.phase().name(), member.role().name(), job.id().value(), level.getGameTime(), state.revision(),
+                            current.arrival().isPresent() ? "HOT" : current.cold().isPresent() ? "COLD" : "TRANSITION",
+                            Map.of("grantCurrent", current.authority().permitsActuation(grant.execution()), "alive", current.authority().alive(),
+                                    "generation", current.authority().generation(), "bodyRevision", current.body().sequence(),
+                                    "origin", current.body().body().location().supportingSurface().toString(),
+                                    "target", target.map(SurfaceAnchor::toString).orElse(""), "arrived", target.filter(current::arrived).isPresent(),
+                                    "releaseRequested", job.releases().containsKey(member.actorId())));
+                }
+                for (var permit : job.allCargo()) {
+                    var source = input.stock(permit.source());
+                    var destination = input.stock(permit.destination());
+                    var exported = source.cargo().entry(state.owner(), permit.delivery());
+                    var received = destination.cargo().entry(state.owner(), permit.delivery());
+                    ActivityTrace.record(scope, permit.carrier().execution(), "transport-parcel", ActivityTrace.Kind.STATE,
+                            job.phase().name(), "", permit.delivery().value(), level.getGameTime(), state.revision(), "OWNER_RECEIPTS",
+                            Map.of("mission", job.id().value(), "quantity", permit.claim().quantity(), "item", permit.claim().itemKind(),
+                                    "source", source.owner().toString(), "destination", destination.owner().toString(),
+                                    "sourceRevision", source.revision(), "destinationRevision", destination.revision(),
+                                    "sourcePhase", exported == null ? "ABSENT" : exported.phase().name(),
+                                    "destinationPhase", received == null ? "ABSENT" : received.phase().name(),
+                                    "cargoAccount", permit.cargoAccount().value()));
+                }
+            });
             traced = state;
         }
     }

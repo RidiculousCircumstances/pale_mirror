@@ -149,6 +149,8 @@ public final class TransportReview {
         if (in.journeyUnavailable() && !carryingCargo(job, in)
                 && (job.phase() == TransportJob.Phase.ASSEMBLING || job.phase() == TransportJob.Phase.TO_SOURCE))
             return phase(state, job, TransportJob.Phase.CANCELLING);
+        if (in.journeyUnavailable() && job.travelling() && job.group().journey().isPresent())
+            return changed(state, job.journey(job.group().stopJourney()), Optional.empty());
         if (job.travelling()) return travel(state, job, in);
         switch (job.phase()) {
             case ADMITTING -> { return phase(state, job, TransportJob.Phase.WAITING_FUNDING); }

@@ -99,7 +99,11 @@ public final class GroupFormation {
     /** Only the local destination neighbourhood is exact; no distant supported route is invented. */
     public static Map<SubjectId, SurfaceAnchor> atDestination(List<UnitGroup.Member> members, SurfaceAnchor destination,
             KnownPedestrianRouteKnowledge knowledge, int spacing) {
-        return stations(members, List.of(destination), 0, knowledge, spacing);
+        return atDestination(members, destination, knowledge, spacing, (member, point) -> true);
+    }
+    public static Map<SubjectId, SurfaceAnchor> atDestination(List<UnitGroup.Member> members, SurfaceAnchor destination,
+            KnownPedestrianRouteKnowledge knowledge, int spacing, java.util.function.BiPredicate<UnitGroup.Member, SurfaceAnchor> allowed) {
+        return stations(members, List.of(destination), 0, ignored -> knowledge.geometry(), knowledge.formationSpacing(spacing), allowed);
     }
     /** Group arrival is public staging. Only the inventory actor subsequently
      * approaches the exact port; companions need their own legal waiting places. */
@@ -188,9 +192,13 @@ public final class GroupFormation {
         return first(group.members(), destination, route, knowledge, spacing);
     }
     public static UnitGroup.Journey first(List<UnitGroup.Member> members, SurfaceAnchor destination, List<SurfaceAnchor> route, KnownPedestrianRouteKnowledge knowledge, int spacing) {
+        return first(members, destination, route, knowledge, spacing, (member, point) -> true);
+    }
+    public static UnitGroup.Journey first(List<UnitGroup.Member> members, SurfaceAnchor destination, List<SurfaceAnchor> route,
+            KnownPedestrianRouteKnowledge knowledge, int spacing, java.util.function.BiPredicate<UnitGroup.Member, SurfaceAnchor> allowed) {
         // One accepted bounded regional leg, not a procession of stop-and-wait micro-waypoints.
         int cursor = route.size() - 1;
-        var stations = stations(members, route, cursor, knowledge, spacing);
+        var stations = stations(members, route, cursor, ignored -> knowledge.geometry(), knowledge.formationSpacing(spacing), allowed);
         return new UnitGroup.Journey(destination, route, cursor, stations);
     }
 }

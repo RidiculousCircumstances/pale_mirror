@@ -16,7 +16,9 @@ final class FrontierV3OwnedTransportPlanning {
         static final Step NO_ROUTE = new Step(Optional.empty(), Set.of());
     }
     private static final class Task {
-        final TransportJob job; final Map<SubjectId, TransportReview.Member> members;         final Map<SubjectId, SurfaceAnchor> origins;
+        final TransportJob job; final Map<SubjectId, TransportReview.Member> members;
+        final Map<SubjectId, SurfaceAnchor> origins;
+        final Set<FrontierV3RejectedApproach.Contact> exclusions;
         final Set<PedestrianGeometryRevision.Region> endpoints;
         final PedestrianPreparationWaitIndex.Key key;
         volatile FrontierWorldState geometry, latest;
@@ -28,16 +30,20 @@ final class FrontierV3OwnedTransportPlanning {
         final FrontierV3GeographicTravel.Read geographicRead;
         FrontierV3GeographicTravel.Waiting forecastWait;
         volatile String gate = "ADMITTED", reason = "";
-        Task(TransportJob job, Map<SubjectId, TransportReview.Member> members, FrontierWorldState geometry, FrontierV3GeographicTravel geography) {
+        Task(TransportJob job, Map<SubjectId, TransportReview.Member> members, FrontierWorldState geometry, FrontierV3GeographicTravel geography,
+                Set<FrontierV3RejectedApproach.Contact> exclusions) {
             this.geography = geography;
             this.job = job; this.members = Map.copyOf(members); this.geometry = geometry; latest = geometry;
-            origins = origins(members);
+            origins = origins(members); this.exclusions = Set.copyOf(exclusions);
             var points = new ArrayList<>(origins.values());
             points.add(TransportReview.target(job));
             endpoints = KnownPedestrianRouteKnowledge.geometryFootprint(points, 4);
             key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, job.controller().subject()),
                     new CommandId("executor:transport-route/" + job.id().value().replace(':', '/') + "/" + job.phase().tag() + "/" + job.group().revision()));
             geographicRead = new FrontierV3GeographicTravel.Read(key.owner());
+        }
+        boolean allowed(UnitGroup.Member member, SurfaceAnchor point) {
+            return !exclusions.contains(new FrontierV3RejectedApproach.Contact(member.actorId(), origins.get(member.actorId()), point));
         }
         Optional<Step> advance() {
             gate = "DEPARTURE"; reason = "";
@@ -73,9 +79,9 @@ final class FrontierV3OwnedTransportPlanning {
                     int spacing = geometry.bootstrap().ruleset().expedition().formationSpacing();
                     var stations = endpoint.isPresent() ? GroupFormation.atStaging(living, exterior, KnownPedestrianRouteKnowledge.forFrontier(geometry), spacing,
                             member -> members.get(member.actorId()).body().body().location().navigationProfile(),
-                            (member, point) -> ServiceClearanceRoutes.publicParkingPosition(geometry,
+                            (member, point) -> allowed(member, point) && ServiceClearanceRoutes.publicParkingPosition(geometry,
                                     members.get(member.actorId()).body().body().location().navigationProfile(), point))
-                            : GroupFormation.atDestination(living, destination, knowledge, spacing);
+                            : GroupFormation.atDestination(living, destination, knowledge, spacing, this::allowed);
                     var journey = UnitGroup.Journey.geographic(destination, estimate.corridor(), stations);
                     var points = new ArrayList<>(stations.values()); points.addAll(origins.values());
                     gate = "READY_GEOGRAPHIC";
@@ -95,12 +101,12 @@ final class FrontierV3OwnedTransportPlanning {
                     var stations = GroupFormation.atStaging(living, exterior, KnownPedestrianRouteKnowledge.forFrontier(geometry),
                             geometry.bootstrap().ruleset().expedition().formationSpacing(),
                             member -> members.get(member.actorId()).body().body().location().navigationProfile(),
-                            (member, point) -> ServiceClearanceRoutes.publicParkingPosition(geometry,
+                            (member, point) -> allowed(member, point) && ServiceClearanceRoutes.publicParkingPosition(geometry,
                                     members.get(member.actorId()).body().body().location().navigationProfile(), point));
                     return Optional.of(new Step(Optional.of(new UnitGroup.Journey(destination, combined, combined.size() - 1, stations)),
                             KnownPedestrianRouteKnowledge.geometryFootprint(combined, profile.footprintRadius() + 3)));
                 }
-                var journey = GroupFormation.first(living, destination, route, knowledge, geometry.bootstrap().ruleset().expedition().formationSpacing());
+                var journey = GroupFormation.first(living, destination, route, knowledge, geometry.bootstrap().ruleset().expedition().formationSpacing(), this::allowed);
                 return Optional.of(new Step(Optional.of(journey), KnownPedestrianRouteKnowledge.geometryFootprint(journey.route(), profile.footprintRadius() + 3)));
             } catch (FrontierV3GeographicTravel.Waiting wait) {
                 return Optional.of(new Step(Optional.empty(), Set.of(), Optional.of(wait)));
@@ -114,12 +120,24 @@ final class FrontierV3OwnedTransportPlanning {
         }
     }
     private final Runnable ready; private Task task;
+    private final Map<FrontierV3RejectedApproach.Contact, FrontierV3RejectedApproach> rejected = new HashMap<>();
+    void newMission() { clear(); rejected.clear(); }
+    void reject(SubjectId actor, SurfaceAnchor origin, SurfaceAnchor station, FrontierWorldState geometry, long tick) {
+        var key = new FrontierV3RejectedApproach.Contact(actor, origin, station);
+        rejected.values().removeIf(value -> value.expired(geometry, tick));
+        if (rejected.containsKey(key)) return;
+        rejected.put(key, new FrontierV3RejectedApproach(geometry,
+                KnownPedestrianRouteKnowledge.geometryFootprint(List.of(origin, station), 3),
+                SettlementDailySchedule.from(geometry.bootstrap().ruleset().residentLife()).nextWindowBoundaryAfter(tick)));
+        clear();
+    }
     FrontierV3OwnedTransportPlanning(Runnable ready) { this.ready = ready; }
-    Optional<UnitGroup.Journey> advance(FrontierV3ResidentEnvironment environment, TransportJob job, Map<SubjectId, TransportReview.Member> members) {
+    Optional<UnitGroup.Journey> advance(FrontierV3ResidentEnvironment environment, TransportJob job, Map<SubjectId, TransportReview.Member> members, long tick) {
         var geometry = environment.geometry();
+        if (rejected.values().removeIf(value -> value.expired(geometry, tick))) clear();
         if (task != null && (!task.job.id().equals(job.id()) || task.job.phase() != job.phase() || task.job.group().revision() != job.group().revision()
                 || !task.origins.equals(origins(members)) || !task.job.cargo().equals(job.cargo()))) clear();
-        if (task == null) task = new Task(job, members, geometry, environment.geographicTravel().orElseThrow());
+        if (task == null) task = new Task(job, members, geometry, environment.geographicTravel().orElseThrow(), rejected.keySet());
         var cursor = task;
         if (cursor.future == null) {
             if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(cursor.latest, geometry)) cursor.blocked = false;
