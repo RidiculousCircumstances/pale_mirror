@@ -175,3 +175,10 @@ checked conservation result.
 Run `python3 flow_ledger.py REPLAY_DIRECTORY --branch BRANCH --out RESULT.json`
 to deduplicate accepted effects and reconcile the balances by custody, material
 and economic owner. Unknown owner coverage or unclassified effects are explicit.
+
+`MaterialProgrammeProjection.java` reads explicitly selected accepted plan IDs
+from an existing journal (for example `settlement:7=43901`). It projects the
+already validated material witness, not a new schedule. Use
+`python3 chain_view.py PROGRAMMES.jsonl --item minecraft:bread --budget 32768 --out CHAINS.jsonl`
+for a bounded backwards traversal. Producer/arrival bindings that are missing
+stay uncertain, and a budget-limited traversal supplies a resumable cursor.
