@@ -126,6 +126,13 @@ public final class FrontierV3Observatory implements AutoCloseable {
     }
     public static void transport(UUID world, TransportOwnerState before, TransportOwnerState next) {
         var observer = ACTIVE.get(world); if (observer == null) return;
+        var previous = before.job().orElse(null); var current = next.job().orElse(null);
+        if (current != null && (previous == null || previous.phase() != current.phase() || previous.item() != current.item()
+                || previous.group().phase() != current.group().phase() || !previous.admissions().equals(current.admissions())
+                || !previous.releases().equals(current.releases()) || !previous.cargo().equals(current.cargo())))
+            observer.flows.event(FrontierV3ObservatoryEvents.transport(next, current, current.phase().name(), observer.observedTick));
+        else if (current == null && previous != null)
+            observer.flows.event(FrontierV3ObservatoryEvents.transport(next, previous, "ACKNOWLEDGED", observer.observedTick));
         var purchase = before.job().flatMap(TransportJob::purchase).orElse(null);
         if (purchase == null || purchase.phase() != TransportPurchase.Phase.SALE_RECEIPT) return;
         next.job().flatMap(TransportJob::purchase).filter(p -> p.agreement().equals(purchase.agreement()) && p.phase() == TransportPurchase.Phase.RETIRING_PAID)

@@ -89,6 +89,20 @@ final class FrontierV3ObservatoryEvents {
         rows.add(row("id", id + "/" + category + "/" + item, "kind", "flow", "tick", event.tick(), "revision", event.revision(),
                 "town", town, "item", item, "category", category, "quantity", quantity));
     }
+    static Map<String, Object> transport(TransportOwnerState state, TransportJob job, String phase, long tick) {
+        var manifest = job.cargo().stream().map(permit -> row("delivery", permit.delivery(), "carrier", permit.actor(),
+                "item", permit.claim().itemKind(), "quantity", permit.claim().quantity(), "source", permit.source().subject(),
+                "destination", permit.destination().subject(), "cargoAccount", permit.cargoAccount())).toList();
+        var participants = job.group().members().stream().map(member -> row("actor", member.actorId(), "role", member.role().name(),
+                "generation", job.grant(member.actorId()).execution().generation(), "releaseRequested", job.releases().containsKey(member.actorId()))).toList();
+        return row("id", "transport:" + state.owner() + ":" + job.id().value() + ":" + state.revision(), "kind", "transport",
+                "tick", tick, "revision", state.revision(), "town", state.owner().subject(), "mission", job.id(), "phase", phase,
+                "evidence", row("request", job.requestId(), "requester", job.requester().subject(), "phase", phase, "groupPhase", job.group().phase().name(),
+                        "transition", job.transition(), "roster", participants, "manifest", manifest, "itemCursor", job.item(),
+                        "provisionQuantity", job.provisions().foodToLoad(), "plannedDurationTicks", job.provisions().durationTicks(),
+                        "asset", job.asset().map(asset -> asset.actorId().value()).orElse(""),
+                        "assetReserved", job.asset().filter(asset -> state.assets().get(asset.actorId()).missionId().filter(job.id()::equals).isPresent()).isPresent()));
+    }
     static Map<String, Object> sale(Sale event) {
         var deal = event.agreement();
         return row("id", "paid:" + deal.id(), "kind", "sale", "tick", event.tick(), "revision", event.revision(),

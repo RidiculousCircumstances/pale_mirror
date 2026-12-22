@@ -18,7 +18,7 @@ DAY = 24_000
 CADENCE = 100
 MAX_WINDOW = 30 * DAY
 MAX_ARCHIVE_PAGES = 1_048_576  # 4 GiB with the standard 4096-byte page size
-TABLES = ('samples', 'events', 'flows', 'sales', 'gaps', 'forecasts')
+TABLES = ('samples', 'events', 'flows', 'sales', 'gaps', 'forecasts', 'transports')
 SCHEMA = '''
 CREATE TABLE IF NOT EXISTS binding(world TEXT, session TEXT, start INTEGER, end INTEGER);
 CREATE TABLE IF NOT EXISTS cursors(name TEXT PRIMARY KEY, source_row INTEGER);
@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS events(id TEXT PRIMARY KEY, tick INTEGER, kind TEXT);
 CREATE TABLE IF NOT EXISTS flows(id TEXT PRIMARY KEY, tick INTEGER, town TEXT, item TEXT, category TEXT, quantity INTEGER);
 CREATE TABLE IF NOT EXISTS sales(id TEXT PRIMARY KEY, tick INTEGER, seller TEXT, buyer TEXT, item TEXT, quantity INTEGER, goods_raw INTEGER, delivery_raw INTEGER);
 CREATE TABLE IF NOT EXISTS forecasts(id TEXT PRIMARY KEY, tick INTEGER, town TEXT, body TEXT);
+CREATE TABLE IF NOT EXISTS transports(id TEXT PRIMARY KEY, tick INTEGER, town TEXT, mission TEXT, body TEXT);
 CREATE TABLE IF NOT EXISTS gaps(id TEXT, tick INTEGER, reason TEXT, body TEXT, PRIMARY KEY(id,tick));
 CREATE TABLE IF NOT EXISTS export_checks(tick INTEGER, reason TEXT, PRIMARY KEY(tick,reason));
 CREATE INDEX IF NOT EXISTS flow_time ON flows(tick);
@@ -41,6 +42,7 @@ COLUMNS = {
     'sales': ('id', 'tick', 'seller', 'buyer', 'item', 'quantity', 'goods_raw', 'delivery_raw'),
     'gaps': ('id', 'tick', 'reason', 'body'),
     'forecasts': ('id', 'tick', 'town', 'body'),
+    'transports': ('id', 'tick', 'town', 'mission', 'body'),
 }
 
 
@@ -102,7 +104,7 @@ def capture(database, output, world, start, end):
             existing_tables = {row[0] for row in source.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             for table in TABLES:
                 if table not in existing_tables:
-                    if table == 'forecasts':  # old control has no forecast event schema
+                    if table in ('forecasts', 'transports'):  # old control has no event schema
                         continue
                     raise ValueError('missing observation table: ' + table)
                 columns = COLUMNS[table]
@@ -141,7 +143,7 @@ def capture(database, output, world, start, end):
             # The panel keeps ledger identifiers for 30 days even if the
             # detailed flow/sale cap is hit. Compare these IDs with exported
             # receipts rather than estimating missing quantities.
-            for kind, table in (('flow', 'flows'), ('sale', 'sales'), ('forecast', 'forecasts')):
+            for kind, table in (('flow', 'flows'), ('sale', 'sales'), ('forecast', 'forecasts'), ('transport', 'transports')):
                 missing = archive.execute(f'SELECT count(*) FROM events e LEFT JOIN {table} r ON e.id=r.id '
                                           'WHERE e.kind=? AND r.id IS NULL', (kind,)).fetchone()[0]
                 if missing:
@@ -169,7 +171,7 @@ def daily_report(path):
             max_gap = max((b-a for a, b in zip(interval, interval[1:])), default=0)
             day_gaps = [g for g in gaps if lo < g[0] <= hi and g[1] != 'detail_row_retention_limit']
             missing = {}
-            for kind, table in (('flow', 'flows'), ('sale', 'sales'), ('forecast', 'forecasts')):
+            for kind, table in (('flow', 'flows'), ('sale', 'sales'), ('forecast', 'forecasts'), ('transport', 'transports')):
                 missing[kind] = archive.execute(f'SELECT count(*) FROM events e LEFT JOIN {table} r ON e.id=r.id '
                                                 'WHERE e.kind=? AND e.tick>? AND e.tick<=? AND r.id IS NULL',
                                                 (kind, lo, hi)).fetchone()[0]
