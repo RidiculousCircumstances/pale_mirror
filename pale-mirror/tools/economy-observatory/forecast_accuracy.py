@@ -69,6 +69,11 @@ def compare(path):
                         # choices. They provide context, not realized new output
                         # attributable to this independently tested capacity.
                         row.update(observedExports=actual, comparison='CONTEXT_ONLY')
+                    elif kind == 'SHARED_STOCK_DELIVERY_REQUIREMENT':
+                        # The positive witness covers shared captured stock.
+                        # Observed local supply also includes newly produced
+                        # material and other receipts without this provenance.
+                        row.update(observedLocalSupply=actual, comparison='CONTEXT_ONLY')
                     else:
                         row['actual'] = actual
                         if kind == 'FEASIBLE_PLAN':

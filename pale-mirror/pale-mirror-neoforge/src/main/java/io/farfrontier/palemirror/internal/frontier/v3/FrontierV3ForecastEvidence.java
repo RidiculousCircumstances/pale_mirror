@@ -24,8 +24,6 @@ final class FrontierV3ForecastEvidence {
         result.sourcingSelections().forEach(selection ->
                 plan.merge(new Output(selection.item(), "CARGO_RECEIVED"), selection.quantity(), Math::addExact));
         var witness = result.definition().flatMap(OwnedProductionDemand.Definition::materialProgramme).map(ProductionMaterialProgramme::witness);
-        witness.ifPresent(evidence -> sharedMaterialDeliveries(evidence).forEach((item, quantity) ->
-                plan.merge(new Output(item, "LOCAL_SUPPLY"), quantity, Math::addExact)));
         var rows = new ArrayList<Map<String,Object>>();
         plan.entrySet().stream().sorted(Comparator.comparing((Map.Entry<Output, Long> entry) -> entry.getKey().item())
                 .thenComparing(entry -> entry.getKey().category())).forEach(entry ->
@@ -41,6 +39,8 @@ final class FrontierV3ForecastEvidence {
         });
         forecast.sourceCapacity().entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(entry ->
                 rows.add(exportableOutput(entry.getKey(), entry.getValue())));
+        witness.ifPresent(evidence -> sharedMaterialDeliveries(evidence).forEach((item, quantity) ->
+                rows.add(row("item", item, "category", "LOCAL_SUPPLY", "type", "SHARED_STOCK_DELIVERY_REQUIREMENT", "quantity", quantity))));
         var versions = row("stock", input.stock().revision(), "household", input.activities().revision(), "economy", input.economy().revision(),
                 "field", input.field().map(CultivationOwnerState::revision).orElse(-1L),
                 "forest", input.forest().map(ForestryOwnerState::revision).orElse(-1L),

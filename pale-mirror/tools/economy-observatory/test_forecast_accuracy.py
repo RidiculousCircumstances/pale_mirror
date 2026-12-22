@@ -81,6 +81,18 @@ class ForecastAccuracyTests(unittest.TestCase):
             for field in ('actual','error','capacityMinusActual','boundExceeded'):
                 self.assertNotIn(field,row)
 
+    def test_shared_stock_delivery_requirement_is_a_scoped_subset(self):
+        self.samples(300)
+        selected=self.forecast('stock-delivery',100,200,3,'SHARED_STOCK_DELIVERY_REQUIREMENT')
+        selected['evidence']['rows'][0]['category']='LOCAL_SUPPLY'
+        self.ingest(selected,dict(id='supply',kind='flow',tick=150,revision=150,town='town',item='wheat',category='LOCAL_SUPPLY',quantity=8))
+        capture(self.panel,self.archive,'world',0,300)
+        row=compare(self.archive)['rows'][0]
+        self.assertEqual(8,row['observedLocalSupply'])
+        self.assertEqual('CONTEXT_ONLY',row['comparison'])
+        self.assertNotIn('error',row)
+        self.assertNotIn('actual',row)
+
     def test_detail_gap_blocks_comparison(self):
         self.samples(300)
         self.ingest(self.forecast('first',100,300,3),self.flows(200,3))
