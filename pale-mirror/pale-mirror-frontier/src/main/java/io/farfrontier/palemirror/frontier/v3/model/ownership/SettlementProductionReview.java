@@ -29,7 +29,16 @@ public final class SettlementProductionReview {
             Optional<ActorItemTransferStep> transfer, boolean unavailable, long tick,
             Optional<StationEquipmentOrigin> produced, Optional<ExactEquipmentState> equipment, Optional<ExactEquipmentChange> equipmentAction, Optional<ExactEquipmentChange> equipmentRejected,
             Optional<AttendancePlan> attendancePlan, Optional<ApproachRecovery> approachRecovery,
-            Optional<ActorContainerItemOrder> returnReceiver) {
+            Optional<ActorContainerItemOrder> returnReceiver, Optional<ShipmentEndpoint> equipmentReceiver) {
+        public Input(SettlementActivityState.Person expected, ResidentAuthorityState authority, ActorBodyOwnerState body, ResourceStockState resources,
+                SettlementEconomyState economy, Optional<ProductionStationOwnerState> station, Optional<ActorActuationId> actuation, Optional<ActorStationArrival> arrival,
+                Optional<ResourceStockColdChange.Actor> coldActor, Optional<ResourceStockColdChange.Transfer> coldAction, Optional<HouseholdProductionJob> offer,
+                Optional<ActorItemTransferStep> transfer, boolean unavailable, long tick,
+                Optional<StationEquipmentOrigin> produced, Optional<ExactEquipmentState> equipment, Optional<ExactEquipmentChange> equipmentAction, Optional<ExactEquipmentChange> equipmentRejected,
+                Optional<AttendancePlan> attendancePlan, Optional<ApproachRecovery> approachRecovery, Optional<ActorContainerItemOrder> returnReceiver) {
+            this(expected, authority, body, resources, economy, station, actuation, arrival, coldActor, coldAction, offer, transfer,
+                    unavailable, tick, produced, equipment, equipmentAction, equipmentRejected, attendancePlan, approachRecovery, returnReceiver, Optional.empty());
+        }
         public Input(SettlementActivityState.Person expected, ResidentAuthorityState authority, ActorBodyOwnerState body, ResourceStockState resources,
                 SettlementEconomyState economy, Optional<ProductionStationOwnerState> station, Optional<ActorActuationId> actuation, Optional<ActorStationArrival> arrival,
                 Optional<ResourceStockColdChange.Actor> coldActor, Optional<ResourceStockColdChange.Transfer> coldAction, Optional<HouseholdProductionJob> offer,

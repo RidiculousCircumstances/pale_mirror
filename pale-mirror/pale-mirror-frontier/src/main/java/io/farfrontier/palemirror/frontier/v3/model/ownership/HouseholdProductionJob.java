@@ -39,7 +39,7 @@ public record HouseholdProductionJob(ResidentAuthorityChange.Acquire admission, 
     public sealed interface Output permits Delivery, EquipmentDelivery, StationOutput { }
     public record StationOutput(io.farfrontier.palemirror.frontier.v3.api.SubjectId item) implements Output { public StationOutput { Objects.requireNonNull(item); } }
     /** Returning home retains the worker, not the released machine. */
-    public boolean occupiesStation() { return materialReturn.isEmpty() && stage != SettlementActivityState.Stage.CLEARING && stage != SettlementActivityState.Stage.RELEASING; }
+    public boolean occupiesStation() { return materialReturn.isEmpty() && maintenance.filter(Maintenance::returning).isEmpty() && stage != SettlementActivityState.Stage.CLEARING && stage != SettlementActivityState.Stage.RELEASING; }
     public record Delivery(Trip trip) implements Output { public Delivery { Objects.requireNonNull(trip); } }
     public record EquipmentDelivery(CanonicalOwnerId target, ShipmentEndpoint source, ShipmentEndpoint destination,
             Optional<ExactEquipmentChange.Reserve> reservation, Optional<ExactEquipmentChange> request) implements Output {
@@ -61,9 +61,11 @@ public record HouseholdProductionJob(ResidentAuthorityChange.Acquire admission, 
     public record Maintenance(EquipmentDelivery transport, boolean delivered) {
         public Maintenance {
             Objects.requireNonNull(transport);
-            if (!(transport.destination() instanceof ShipmentEndpoint.ProductionPort port) || port.port() != ActorContainerItemOrder.StationPort.MAINTENANCE_TARGET)
-                throw new IllegalArgumentException("repair target has no declared maintenance destination");
+            if (!(transport.destination() instanceof ShipmentEndpoint.ProductionPort port && port.port() == ActorContainerItemOrder.StationPort.MAINTENANCE_TARGET)
+                    && !(transport.destination() instanceof ShipmentEndpoint.Storage && !delivered))
+                throw new IllegalArgumentException("repair target has no declared maintenance or receiving destination");
         }
+        public boolean returning() { return transport.destination() instanceof ShipmentEndpoint.Storage; }
     }
     public HouseholdProductionJob(ResidentAuthorityChange.Acquire admission, ProductionStationSpec station, ProductionOperation operation,
             List<Trip> materials, Output output, SettlementActivityState.Stage stage, int trip, Phase phase, SurfaceAnchor returnTo,
@@ -108,7 +110,8 @@ public record HouseholdProductionJob(ResidentAuthorityChange.Acquire admission, 
         maintenance.ifPresent(value -> {
             if (operation == null || !(operation.inputCustody() instanceof ProductionOperation.RepairInput target) || !target.target().id().equals(value.transport().target().subject())
                     || !value.transport().target().world().equals(admission.target().world())
-                    || !((ShipmentEndpoint.ProductionPort) value.transport().destination()).spec().equals(station))
+                    || value.transport().destination() instanceof ShipmentEndpoint.ProductionPort port && !port.spec().equals(station)
+                    || value.returning() && !value.transport().destination().settlementId().equals(target.target().economicOwnerId()))
                 throw new IllegalArgumentException("repair transport has another exact target or station");
         });
         refuelling.ifPresent(value -> {

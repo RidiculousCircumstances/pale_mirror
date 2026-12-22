@@ -103,6 +103,7 @@ public final class GroupFormation {
     }
     public static Map<SubjectId, SurfaceAnchor> atDestination(List<UnitGroup.Member> members, SurfaceAnchor destination,
             KnownPedestrianRouteKnowledge knowledge, int spacing, java.util.function.BiPredicate<UnitGroup.Member, SurfaceAnchor> allowed) {
+        if (spacing < 2 || spacing > 16) throw new IllegalArgumentException("undeclared formation spacing");
         return stations(members, List.of(destination), 0, ignored -> knowledge.geometry(), knowledge.formationSpacing(spacing), allowed);
     }
     /** Group arrival is public staging. Only the inventory actor subsequently
@@ -196,6 +197,7 @@ public final class GroupFormation {
     }
     public static UnitGroup.Journey first(List<UnitGroup.Member> members, SurfaceAnchor destination, List<SurfaceAnchor> route,
             KnownPedestrianRouteKnowledge knowledge, int spacing, java.util.function.BiPredicate<UnitGroup.Member, SurfaceAnchor> allowed) {
+        if (spacing < 2 || spacing > 16) throw new IllegalArgumentException("undeclared formation spacing");
         // One accepted bounded regional leg, not a procession of stop-and-wait micro-waypoints.
         int cursor = route.size() - 1;
         var stations = stations(members, route, cursor, ignored -> knowledge.geometry(), knowledge.formationSpacing(spacing), allowed);

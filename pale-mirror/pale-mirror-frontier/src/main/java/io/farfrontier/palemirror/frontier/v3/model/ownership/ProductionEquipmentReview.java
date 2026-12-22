@@ -11,8 +11,11 @@ final class ProductionEquipmentReview {
         var item = input.equipment().filter(value -> value.owner().equals(delivery.target())).orElse(null);
         if (item == null) return Optional.empty();
         var claim = delivery.reservation().orElse(null); var pending = delivery.request().orElse(null); long tick = input.tick();
-        if (pending instanceof ExactEquipmentChange.Release && item.reservation().filter(value -> value.operation().equals(claim.operation())).isEmpty())
+        if (pending instanceof ExactEquipmentChange.Release && item.reservation().filter(value -> value.operation().equals(claim.operation())).isEmpty()) {
+            if (job.maintenance().filter(HouseholdProductionJob.Maintenance::returning).isPresent()
+                    && input.authority().permitsActuation(job.admission().successor())) return Optional.of(relinquish(job, input));
             return Optional.of(job.equipment(delivery.progress(Optional.empty(), Optional.empty()), job.phase(), tick).clearing(tick));
+        }
         if (pending instanceof ExactEquipmentChange.Reserve && item.reservation().equals(Optional.of(claim)))
             return Optional.of(job.equipment(delivery.progress(Optional.of(claim), Optional.empty()), job.phase(), tick));
         if (pending instanceof ExactEquipmentChange.Transfer transfer && !item.nativePending()) {
@@ -42,6 +45,14 @@ final class ProductionEquipmentReview {
         var grant = input.authority().current().filter(value -> value.execution().equals(job.admission().successor())
                 && value.controller().equals(job.admission().operation().producer()) && input.authority().permitsActuation(value.execution())).orElse(null);
         if (grant == null) return Optional.empty();
+        var receiving = input.equipmentReceiver().filter(endpoint -> endpoint instanceof ShipmentEndpoint.Storage
+                && endpoint.settlementId().equals(item.item().economicOwnerId()) && !endpoint.equals(delivery.destination())
+                && input.resources().sources().containers().containsKey(endpoint.containerId()));
+        if (receiving.isPresent() && claim != null && item.reservation().equals(Optional.of(claim)) && !item.nativePending()
+                && item.item().custody().equals(new InventoryCustody.Actor(job.admission().target().subject()))
+                && (job.phase() == HouseholdProductionJob.Phase.TO_DESTINATION || job.phase() == HouseholdProductionJob.Phase.PLACE))
+            return Optional.of(job.equipment(new HouseholdProductionJob.EquipmentDelivery(delivery.target(), delivery.source(),
+                    receiving.orElseThrow(), delivery.reservation(), Optional.empty()), HouseholdProductionJob.Phase.TO_DESTINATION, tick));
         var refusal = SettlementProductionReview.currentRecovery(input, job).orElse(null);
         if (refusal != null && !item.nativePending()) {
             if (job.phase() == HouseholdProductionJob.Phase.TO_SOURCE && item.bodyCustodyReleased(job.admission().target().subject())) {
@@ -51,7 +62,7 @@ final class ProductionEquipmentReview {
                 return Optional.of(job.equipment(delivery.progress(Optional.of(claim), Optional.of(release)), job.phase(), tick));
             }
             if (claim != null && job.phase() == HouseholdProductionJob.Phase.TO_DESTINATION && item.item().custody().equals(new InventoryCustody.Actor(job.admission().target().subject()))
-                    && item.reservation().equals(Optional.of(claim)) && refusal.alternative().filter(point -> !point.equals(delivery.destination().station())).isPresent())
+                    && item.reservation().equals(Optional.of(claim)) && delivery.destination() instanceof ShipmentEndpoint.Storage && refusal.alternative().filter(point -> !point.equals(delivery.destination().station())).isPresent())
                 return Optional.of(job.equipment(new HouseholdProductionJob.EquipmentDelivery(delivery.target(), delivery.source(),
                         delivery.destination().withStation(refusal.alternative().orElseThrow()), delivery.reservation(), Optional.empty()), job.phase(), tick));
         }
@@ -107,7 +118,7 @@ final class ProductionEquipmentReview {
     private static HouseholdProductionJob transferred(HouseholdProductionJob job, ExactEquipmentState item, ActorContainerItemOrder.Direction direction, boolean applied, long tick) {
         var delivery = job.equipmentTransport();
         if (applied && direction == ActorContainerItemOrder.Direction.PLACE) {
-            if (job.maintenance().filter(value -> !value.delivered()).isPresent())
+            if (job.maintenance().filter(value -> !value.delivered() && !value.returning()).isPresent())
                 return job.equipment(delivery.progress(delivery.reservation(), Optional.empty()), job.phase(), tick).targetDelivered(tick);
             var release = new ExactEquipmentChange.Release(item.owner(), operation(item, job.admission().operation().producer(), OwnerOperationId.Kind.EQUIPMENT_RELEASE), delivery.reservation().orElseThrow().operation());
             return job.equipment(delivery.progress(delivery.reservation(), Optional.of(release)), job.phase(), tick);

@@ -846,6 +846,26 @@ class ProductionStationOwnerTest {
                 Optional.of(completed), Optional.empty(), Optional.of(coldUse));
         var progressed = SettlementProductionReview.review(pendingHome, lateFeedback).orElseThrow().apply(pendingHome).people().get(ACTOR).production().orElseThrow();
         assertEquals(HouseholdProductionJob.Phase.TO_DESTINATION, progressed.phase(), "a positively completed pickup cannot become another wait at its empty source");
+        var replacement = new SubjectId("container:tool-fallback");
+        var contact = SurfaceAnchor.at(4, 64, 1);
+        var receiver = new ShipmentEndpoint.Storage(HOME, replacement, contact, Optional.empty(), contact);
+        var sources = new ArrayList<>(materialsState.sources().containers().values());
+        sources.add(ResourceStockSource.fresh(materialsState.owner(), replacement));
+        var receivingStock = ResourceStockState.fresh(materialsState.owner(), materialsState.resources(), materialsState.controllers(), ResourceStockSources.fresh(sources));
+        var carrying = productionHome(progressed);
+        var newReceiver = new SettlementProductionReview.Input(carrying.people().get(ACTOR), f.attendance().authority(), body, receivingStock, economy,
+                Optional.of(machineState), Optional.empty(), Optional.empty(), Optional.of(new ResourceStockColdChange.Actor(body, vacancy)),
+                Optional.empty(), Optional.empty(), Optional.empty(), false, 10004, Optional.of((StationEquipmentOrigin) restored.source()),
+                Optional.of(completed), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(receiver));
+        var retargeted = SettlementActivityCodec.snapshot(SettlementActivityCodec.snapshot(SettlementProductionReview.review(carrying, newReceiver).orElseThrow().apply(carrying)))
+                .people().get(ACTOR).production().orElseThrow();
+        assertEquals(receiver, retargeted.equipmentTransport().destination());
+        assertEquals(progressed.equipmentTransport().reservation(), retargeted.equipmentTransport().reservation());
+        assertEquals(progressed.admission(), retargeted.admission());
+        assertEquals(new InventoryCustody.Actor(ACTOR), completed.item().custody());
+        assertEquals(restored.initial().item().condition(), completed.item().condition());
+        assertTrue(retargeted.equipmentTransport().request().isEmpty());
+
         var consumer = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.ACTOR_EXECUTION, new SubjectId("resident:consumer"));
         var forest = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.FORESTRY, HOME);
         var activity = new ResidentAuthorityChange.Acquire(consumer, new OwnerOperationId(forest, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
@@ -1378,11 +1398,42 @@ class ProductionStationOwnerTest {
         var job = new HouseholdProductionJob(grant.request(), spec, operation, List.of(new HouseholdProductionJob.Trip(take, place)), new HouseholdProductionJob.Trip(collect, deliver),
                 SettlementActivityState.Stage.ACTIVE, 0, HouseholdProductionJob.Phase.TO_DESTINATION, contact, Optional.empty(), 0, 1, Optional.empty());
         var home = productionHome(job);
+        // FORMAT 13's record ended immediately before the new absent return
+        // field. This single-person, no-stock fixture has exactly that suffix.
+        byte[] currentSnapshot = SettlementActivityCodec.snapshot(home);
+        byte[] oldSnapshot = Arrays.copyOf(currentSnapshot, currentSnapshot.length - 1);
+        oldSnapshot[0] = 13;
+        assertEquals(home, SettlementActivityCodec.snapshot(oldSnapshot));
+        var oldChange = new SettlementActivityState.Changed(home.revision(), ACTOR, home.people().get(ACTOR), Optional.empty());
+        byte[] currentEvent = SettlementActivityCodec.event(oldChange);
+        byte[] oldEvent = Arrays.copyOf(currentEvent, currentEvent.length - 1);
+        oldEvent[0] = 13;
+        assertEquals(oldChange, SettlementActivityCodec.event(oldEvent));
+
         var physical = f.attendance().body().body().owner();
         var body = new ActorBodyOwnerState(new ActorBodyState(physical, ActorLocation.standingOn(contact, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
         var actor = new ResourceStockColdChange.Actor(body, new ActorBodyTravel.Vacancy(physical, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
         var refusal = new ActivityRouteRefusal(grant, job.movementOrder(), contact,
                 io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.NO_PATH);
+        var emptyJob = job.active(HouseholdProductionJob.Phase.TO_SOURCE, 0, 1);
+        var emptyHome = productionHome(emptyJob);
+        var emptyStock = ResourceStockState.fresh(stock.owner(), initial, stock.controllers(), stock.sources());
+        var away = SurfaceAnchor.at(100, 64, 1);
+        var awayBody = new ActorBodyOwnerState(new ActorBodyState(physical, ActorLocation.standingOn(away, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
+        var emptyRefusal = new ActivityRouteRefusal(grant, emptyJob.movementOrder(), away,
+                io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.NO_PATH);
+        var emptyInput = new SettlementProductionReview.Input(emptyHome.people().get(ACTOR), f.attendance().authority(), awayBody, emptyStock, economy, Optional.of(f.station()),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, 2,
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.of(new SettlementProductionReview.ApproachRecovery(emptyRefusal, Optional.empty())));
+        assertEquals(SettlementActivityState.Stage.RELEASING, SettlementProductionReview.review(emptyHome, emptyInput).orElseThrow().person().production().orElseThrow().stage());
+        var partialStock = ResourceStockState.fresh(stock.owner(), loaded.destroy(pocket, Map.of(WHEAT, 1), Map.of()), stock.controllers(), stock.sources());
+        var partialInput = new SettlementProductionReview.Input(home.people().get(ACTOR), f.attendance().authority(), body, partialStock, economy, Optional.of(f.station()),
+                Optional.empty(), Optional.empty(), Optional.of(actor), Optional.empty(), Optional.empty(), Optional.empty(), false, 2);
+        var remaining = SettlementProductionReview.review(home, partialInput).orElseThrow().person().production().orElseThrow();
+        assertEquals(Map.of(WHEAT, 2), ((ActorContainerItemOrder.Portion.Fungible) remaining.movingMaterial().portion()).lotQuantities());
+        assertEquals(job.admission(), remaining.admission());
+        assertEquals(take, remaining.materials().getFirst().take(), "a partial remaining load cannot require another take");
         var recovery = new SettlementProductionReview.ApproachRecovery(refusal, Optional.empty());
         var alternative = ProductionInteractionStations.potential(spec, UnitNavigationProfile.VILLAGER).stream()
                 .filter(point -> !point.equals(spec.workerStation())).findFirst().orElseThrow();
