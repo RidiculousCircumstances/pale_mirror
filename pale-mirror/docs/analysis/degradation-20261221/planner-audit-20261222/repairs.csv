@@ -1,0 +1,11 @@
+town,item,id,wear,actor,harvest,meal_traced
+settlement:5,minecraft:stone_hoe,lot:station-station-structure-5-forge-1531,65,resident:5-13,3937958,0
+settlement:12,minecraft:stone_hoe,lot:station-station-structure-12-forge-1,65,resident:12-13,3936989,0
+settlement:8,minecraft:wooden_hoe,item:bootstrap-field-tool-settlement-8-0,29,resident:8-14,3937244,1
+settlement:11,minecraft:wooden_hoe,item:bootstrap-field-tool-settlement-11-0,29,resident:11-19,3937039,1
+settlement:11,minecraft:wooden_hoe,item:bootstrap-field-tool-settlement-11-1,29,resident:11-25,3938680,0
+settlement:1,minecraft:wooden_hoe,item:bootstrap-field-tool-settlement-1-0,29,resident:1-25,3937256,1
+settlement:10,minecraft:wooden_hoe,item:bootstrap-field-tool-settlement-10-0,29,resident:10-25,3939038,0
+settlement:5,minecraft:wooden_hoe,item:bootstrap-field-tool-settlement-5-1,29,resident:5-12,3937092,0
+settlement:12,minecraft:stone_hoe,lot:station-station-structure-12-forge-100,65,resident:12-3,3937648,0
+settlement:9,minecraft:stone_hoe,lot:station-station-structure-9-forge-1041,65,resident:9-13,3937706,0

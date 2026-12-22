@@ -1,0 +1,14 @@
+case,home,tick,early,early_target,target,deadline,field_units,field_wear,continuity,lots,sha256,source
+1,settlement:6,3924038,12000,83,204,96000,17,975,0,0,7dd3c991db9bb37863c5e84ea1a926bc7fc43ea5f282fc73eb5515d99c38dcef,economy-recovery-1-4-20261222/p0-w/first-trace/source/choice-fc1a7422-0c0f-46e0-81d4-0deb2a5c97e4/input-1.json
+2,settlement:12,3926574,12000,87,191,96000,16,967,0,0,bc13e09b7f563f4bb1d4b02115a5f1d5bf6d5a794665c50bb528db404a4f5fcd,economy-recovery-1-4-20261222/p0-w/town12-choice/source/choice-fb7de107-5b65-4929-954f-81d3183e4921/input-1.json
+3,settlement:1,3208668,12000,120,298,96000,26,1671,215,0,cd06376f96c3036e40644eabc0be9af4f2bb26e24ca28c4ce5090e1e749813ce,economy-degradation-final-20261222/d2-town1-renewal-choice/source/choice-b0c06014-b6d0-4d3e-a2ed-c9cbb3f8c360/input-1.json
+4,settlement:1,3226836,12000,126,298,96000,29,1023,157,0,1d9e75bab4c887cd8c36a9eec8bee558cc8c9e9caf02c7ec27960dcc230e414b,economy-degradation-final-20261222/d2-town1-exhausted-choice/source/choice-e1bdb742-277b-481a-ba98-6f3e62b86066/input-1.json
+5,settlement:12,3171226,12000,91,191,96000,14,6,0,0,236526509c702d94da10e20ec12865d5a8767db4fb3d53ca25a63a2dcffa1e4f,chain-review-20261221/a12/source/choice-3c85944d-3b70-4e3a-b25e-3f6c0e3e2e1f/input-1.json
+6,settlement:12,3171478,12000,91,191,96000,15,136,0,0,930885145fd5bcd21f5aa995bd134d02e5abc8f4654c87dc633cebcc359b4c89,chain-review-20261221/b12/source/choice-d4e79be4-d129-414b-ba9d-79177a2ac7af/input-1.json
+7,,,12000,148,298,96000,17,95,0,0,702591c324e78bde6c0b89e113c67d050c4186b39d19ad8e9d06ae14ca712336,production-chain-20261221/frozen.json
+8,,,12000,148,298,96000,17,95,0,0,e4f4c78635a22d0806321407026cffabe8985ad71beeb84d127d79140e56e1cb,production-chain-20261221/geo.json
+9,settlement:6,3922820,12000,82,204,96000,17,818,0,0,0c351158805441dd9d034937c4db4b9e80cb99c9a7aec7b59b9b628fbacf4ed1,economy-recovery-1-4-20261222/p0-r/first-trace/source/choice-0448dd8b-9c88-486d-b711-d5df68d0dd43/input-1.json
+10,settlement:12,3927803,12000,87,191,96000,16,967,0,0,4ce3de239922d7ba9c05cfb962f5c16eacddfbc7cc2ecaa38cd530893a78f435,economy-recovery-1-4-20261222/p0-r/town12-choice/source/choice-1f054eb1-7525-4fab-8d39-f215098b5c84/input-1.json
+11,settlement:8,3932622,12000,64,167,96000,8,666,0,0,a8f9f304031b56119a128f3db98d33a4a309c4409eb0923a1b3ef49f154ea2a4,economy-recovery-1-4-20261222/p0-r/town8-choice/source/choice-deaba5e3-beba-4081-a2e5-9168d468a90d/input-1.json
+12,settlement:1,3310061,12000,148,298,96000,37,1378,210,0,69c7d18c658790d426c542c6a86bfe8b6974f1208694232183686713db680988,economy-degradation-20261221/d-choice/source/choice-437a9853-0625-48fe-8c1b-b421ce4cc4b6/input-1.json
+13,settlement:1,3208569,12000,108,298,96000,32,1755,252,0,1d6dc63a6d659630da1489c8eab1c6def296bfb153defe74cf19aa9879b2a37d,economy-degradation-20261221/d2-exhausted-choice/source/choice-9cdee085-eaf7-49b4-8e3b-0aeb8c84a1fa/input-1.json
