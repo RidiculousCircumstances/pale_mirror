@@ -43,6 +43,30 @@ class FrontierV3OwnedCropDemandTest {
         assertFalse(FrontierV3OwnedProductionAllocation.allocationPublished(accepted, ahead),
                 "a stock publication ahead of the economic receipt also needs reconciliation");
     }
+    @Test void partialMiningRequestKeepsItsWholeUnfinishedVisitWithoutExceedingTheSelectedQuota() {
+        var site = new SubjectId("site:whole-contact");
+        var first = new MiningProductionWitness.Key(site, 1);
+        var second = new MiningProductionWitness.Key(site, 2);
+        var material = RULES.extraction().source();
+        var output = material.coldOutput().getFirst();
+        var tool = new SubjectId("item:whole-contact-pick");
+        var cut = new MiningProductionWitness.Cut(1, material, tool, 1000, 100, 100, Optional.empty());
+        var limits = List.of(new FiniteProductionCapacity.Limit(2, 2));
+        var witness = new MiningProductionWitness(owner(CanonicalOwnerId.Kind.EXTRACTION), "test:whole-contact",
+                output.itemKind(), output.quantity(), 0, Map.of(PERSON.id().value(), 24000L),
+                Map.of(first, cut, second, cut),
+                List.of(new MiningProductionWitness.Target(first, List.of(first)),
+                        new MiningProductionWitness.Target(second, List.of(second))),
+                List.of(new SupplyPlanner.OutputRelease(300, 2)), new FiniteProductionCapacity(Map.of(tool.value(), 2L), limits),
+                Optional.empty());
+        var selected = SourceProductionRequest.selected(witness, 1);
+        long physicalRemaining = witness.prefix(selected.quantity()).size();
+        assertEquals(2, physicalRemaining);
+        assertTrue(FrontierV3OwnedProductionAllocation.omitsUnfinishedSource(selected, physicalRemaining, List.of()));
+        assertFalse(FrontierV3OwnedProductionAllocation.omitsUnfinishedSource(selected, physicalRemaining, List.of(selected)));
+        assertFalse(FrontierV3OwnedProductionAllocation.omitsUnfinishedSource(selected, 0, List.of()));
+    }
+
     @Test void recoveredAdmittedCropWaitCannotBeReplacedByAnUncomparedUrgentToolPrefix() {
         var base = input(0, 1); var producer = owner(CanonicalOwnerId.Kind.CULTIVATION);
         var site = new SubjectId("site:recovered-wheat"); var cell = new ResourceFieldLayout.CellId(1);

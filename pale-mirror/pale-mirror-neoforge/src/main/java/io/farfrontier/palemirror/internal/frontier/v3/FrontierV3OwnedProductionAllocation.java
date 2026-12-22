@@ -1065,12 +1065,20 @@ final class FrontierV3OwnedProductionAllocation {
         for (var request : canonical.plan().sourceRequests()) {
             var progress = canonical.sourceProgress(request);
             long remaining = progress.producerMatches() ? progress.remaining().orElse(request.quantity()) : request.quantity();
-            if (remaining == 0) continue;
-            var unfinished = new ProductionRemainder.Source(request, remaining);
-            if (plan.sourceRequests().stream().noneMatch(next -> unfinished.matches(next.witness())))
+            if (omitsUnfinishedSource(request, remaining, plan.sourceRequests()))
                 return !canonicalSourceBackingLost(input, canonical.plan());
         }
         return false;
+    }
+
+    static boolean omitsUnfinishedSource(SourceProductionRequest request, long remaining,
+            Collection<SourceProductionRequest> successor) {
+        if (remaining == 0) return false;
+        // Mining progress counts the full contact release, which can exceed
+        // its selected demand. Compare only the admitted quantity; the mining
+        // witness still expands its prefix to the complete physical visit.
+        var unfinished = new ProductionRemainder.Source(request, Math.min(request.quantity(), remaining));
+        return successor.stream().noneMatch(next -> unfinished.matches(next.witness()));
     }
 
     /** A partial food witness cannot cancel still-authorized recipe work.
