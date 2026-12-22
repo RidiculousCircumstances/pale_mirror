@@ -5,6 +5,40 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ProductionChainAllocationTest {
+    @Test void anUnequippedSowerCannotPayForAFieldHarvestOrSubstituteForAnotherSharedJob() {
+        var total = List.of(new FiniteProductionCapacity.Limit(1, 10), new FiniteProductionCapacity.Limit(2, 25));
+        var equipped = new SupplyPlanner.Process.LabourScope(Set.of("hoe-worker"),
+                List.of(new FiniteProductionCapacity.Limit(1, 10), new FiniteProductionCapacity.Limit(2, 20)));
+        var sowing = new SupplyPlanner.Process.LabourScope(Set.of("sower"),
+                List.of(new FiniteProductionCapacity.Limit(1, 0), new FiniteProductionCapacity.Limit(2, 5)));
+        var crop = new SupplyPlanner.Process("field", "grain", 1, Map.of(), 0, Map.of(), 0, 10, 10, 2, 10,
+                Map.of("hoe-worker", 100L, "sower", 100L), 1,
+                List.of(new SupplyPlanner.OutputRelease(10, 1), new SupplyPlanner.OutputRelease(30, 2)),
+                Optional.empty(), total, List.of(equipped, sowing));
+        for (var workers : List.of(Map.of("hoe-worker", 0L, "sower", 100L),
+                Map.of("hoe-worker", 10L, "sower", 100L), Map.of("hoe-worker", 20L, "sower", 0L),
+                Map.of("hoe-worker", 20L, "sower", 5L))) {
+            long expected = workers.get("hoe-worker") == 0 ? 0 : workers.get("hoe-worker") == 20 && workers.get("sower") == 5 ? 2 : 1;
+            var allocation = new ProductionChainAllocation(List.of(crop), Map.of("grain", 0L), Map.of(), workers,
+                    Map.of(), Map.of("grain", 1L)).allocate("grain", 2, 100, Set.of("field"));
+            assertEquals(expected, allocation.quantity(), workers.toString());
+            assertEquals(expected, new ProductionLabour(List.of(crop), workers).maximum(crop, 0, 2));
+            if (expected == 2) {
+                var remaining = new ProductionLabour(List.of(crop), workers).allocate(crop, 0, 2).orElseThrow();
+                assertEquals(0, remaining.maximum(crop, 0, 2));
+            }
+        }
+        var bakery = new SupplyPlanner.Process("bakery", "bread", 1, Map.of(), 0, Map.of(), 0, 5, 5, 1, 5, Map.of("sower", 100L));
+        var workers = Map.of("hoe-worker", 20L, "sower", 5L);
+        var shared = new ProductionLabour(List.of(crop, bakery), workers).allocate(bakery, 5).orElseThrow();
+        assertEquals(1, shared.maximum(crop, 0, 2), "a bakery assignment spends the sower's real shared labour");
+        var plan = new ProductionChainAllocation(List.of(crop, bakery), Map.of("grain", 0L, "bread", 0L),
+                Map.of(), workers, Map.of(), Map.of("grain", 1L, "bread", 1L));
+        var baked = plan.allocate("bread", 1, 100, Set.of("bakery"));
+        assertEquals(1, baked.quantity());
+        assertEquals(1, baked.next().allocate("grain", 2, 100, Set.of("field")).quantity());
+    }
+
     @Test void correctedLabourCandidatesCannotBorrowTheNextWorkWindowForAnEarlierDeadline() {
         var worker = Map.of("worker", 200L);
         var first = new SupplyPlanner.Process("first", "first", 1, Map.of(), 0, Map.of(), 0, 50, 50, 2, 50, worker);

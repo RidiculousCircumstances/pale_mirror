@@ -77,7 +77,25 @@ public final class SupplyPlanner {
                           long burnTicksPerBatch, Map<String, Long> fuels, long availableFuelTicks,
                           long firstOutputDelayTicks, long operationTicks, int maximumBatches, long labourTicksPerOperation,
                           Map<String, Long> labourCapacity, int recipesPerOperation, List<OutputRelease> releases,
-                          Optional<FiniteProductionCapacity> finite, List<FiniteProductionCapacity.Limit> labourLimits) {
+                          Optional<FiniteProductionCapacity> finite, List<FiniteProductionCapacity.Limit> labourLimits,
+                          List<LabourScope> labourScopes) {
+        public record LabourScope(Set<String> workers, List<FiniteProductionCapacity.Limit> cumulative) {
+            public LabourScope {
+                workers = Set.copyOf(workers); cumulative = List.copyOf(cumulative);
+                if (workers.isEmpty() || cumulative.isEmpty() || cumulative.size() > 4096)
+                    throw new IllegalArgumentException("invalid scoped production labour");
+            }
+            long work(long recipes) { return FiniteProductionCapacity.required(cumulative, recipes); }
+        }
+        public Process(String id, String product, int outputPerBatch, Map<String, Integer> inputs,
+                long burnTicksPerBatch, Map<String, Long> fuels, long availableFuelTicks, long firstOutputDelayTicks,
+                long operationTicks, int maximumBatches, long labourTicksPerOperation,
+                Map<String, Long> labourCapacity, int recipesPerOperation, List<OutputRelease> releases,
+                Optional<FiniteProductionCapacity> finite, List<FiniteProductionCapacity.Limit> labourLimits) {
+            this(id, product, outputPerBatch, inputs, burnTicksPerBatch, fuels, availableFuelTicks, firstOutputDelayTicks,
+                    operationTicks, maximumBatches, labourTicksPerOperation, labourCapacity, recipesPerOperation, releases,
+                    finite, labourLimits, List.of());
+        }
         public Process(String id, String product, int outputPerBatch, Map<String, Integer> inputs,
                 long burnTicksPerBatch, Map<String, Long> fuels, long availableFuelTicks, long firstOutputDelayTicks,
                 long operationTicks, int maximumBatches, long labourTicksPerOperation,
@@ -123,6 +141,29 @@ public final class SupplyPlanner {
             inputs = Map.copyOf(inputs); fuels = Map.copyOf(fuels);
             labourCapacity = Map.copyOf(labourCapacity);
             releases = List.copyOf(releases); Objects.requireNonNull(finite); labourLimits = List.copyOf(labourLimits);
+            // Earlier retained choice packets predate labour scopes.
+            labourScopes = labourScopes == null ? List.of() : List.copyOf(labourScopes);
+            if (!labourScopes.isEmpty()) {
+                var scopedWorkers = new HashSet<String>();
+                for (var scope : labourScopes) {
+                    if (scope.cumulative().size() != labourLimits.size())
+                        throw new IllegalArgumentException("scoped labour must follow the same output prefixes");
+                    for (String worker : scope.workers()) if (!scopedWorkers.add(worker))
+                        throw new IllegalArgumentException("scoped production labour overlaps workers");
+                    for (int i = 0; i < labourLimits.size(); i++) {
+                        var limit = scope.cumulative().get(i);
+                        if (limit.recipes() != labourLimits.get(i).recipes() || i > 0 && limit.units() < scope.cumulative().get(i - 1).units())
+                            throw new IllegalArgumentException("scoped production labour went backwards");
+                    }
+                }
+                if (!scopedWorkers.equals(labourCapacity.keySet()))
+                    throw new IllegalArgumentException("scoped production labour lost eligible workers");
+                for (int i = 0; i < labourLimits.size(); i++) {
+                    long total = 0;
+                    for (var scope : labourScopes) total = Math.addExact(total, scope.cumulative().get(i).units());
+                    if (total != labourLimits.get(i).units()) throw new IllegalArgumentException("scoped production labour lost work");
+                }
+            }
             // An admitted finite prefix may already have paid its cutting work.
             if (labourLimits.size() > 4096 || !labourLimits.isEmpty()
                     && (labourLimits.getLast().recipes() != maximumBatches || labourLimits.getFirst().units() < 0))

@@ -138,8 +138,8 @@ final class BatchProductionSchedule {
             if (prior > 0) finite.consume(p, 0, prior);
             long reserve = reservations.getOrDefault(p.id(), 0L);
             if (reserve > 0
-                    && !staff(
-                                    p,
+                    && !staffPrefix(
+                                    p, prior, prior + reserve,
                                     p.labourTicks(prior + reserve) - p.labourTicks(prior),
                                     0,
                                     Long.MAX_VALUE)
@@ -1000,7 +1000,8 @@ final class BatchProductionSchedule {
         }
         long coveredWork = Math.max(0, p.labourTicks(base + reserve) - p.labourTicks(prior));
         long charge = Math.max(0, eventWork - coveredWork);
-        var staffEnd = staff(p, charge, start, deadline);
+        long uncoveredPrefix = Math.max(prior, Math.min(total, base + reserve));
+        var staffEnd = staffPrefix(p, uncoveredPrefix, total, charge, start, deadline);
         if (staffEnd.isEmpty()) return false;
         long end =
                 Math.max(
@@ -1156,12 +1157,29 @@ final class BatchProductionSchedule {
         return true;
     }
 
+    private OptionalLong staffPrefix(SupplyPlanner.Process p, long prior, long total, long wanted, long start, long deadline) {
+        if (p.labourScopes().isEmpty()) return staff(p, wanted, start, deadline);
+        long scopedWork = p.labourScopes().stream().mapToLong(scope -> scope.work(total) - scope.work(prior)).sum();
+        if (scopedWork != wanted) return OptionalLong.empty();
+        long end = start;
+        for (var scope : p.labourScopes()) {
+            var finished = staff(p, scope.work(total) - scope.work(prior), start, deadline, scope.workers());
+            if (finished.isEmpty()) return OptionalLong.empty();
+            end = Math.max(end, finished.getAsLong());
+        }
+        return OptionalLong.of(end);
+    }
+
     OptionalLong staff(SupplyPlanner.Process p, long wanted, long start, long deadline) {
+        return staff(p, wanted, start, deadline, p.labourCapacity().keySet());
+    }
+
+    private OptionalLong staff(SupplyPlanner.Process p, long wanted, long start, long deadline, Set<String> eligible) {
         if (wanted == 0 || p.labourCapacity().isEmpty()) return OptionalLong.of(start);
         var calendar = basis.haul().isPresent() && basis.local().containsKey(p.id())
                 ? Optional.<LabourCalendar>empty() : basis.labourCalendar();
         long end = start;
-        var people = new ArrayList<>(p.labourCapacity().keySet());
+        var people = new ArrayList<>(eligible);
         people.sort(Comparator.<String>comparingInt(id -> eligibleProcesses.getOrDefault(id, 0))
                 .thenComparing(id -> id));
         if (variant >= 2) Collections.reverse(people);
@@ -1211,7 +1229,7 @@ final class BatchProductionSchedule {
             wanted -= n;
             if (wanted == 0) return OptionalLong.of(end);
         }
-        blockedWorkers.addAll(p.labourCapacity().keySet());
+        blockedWorkers.addAll(eligible);
         return OptionalLong.empty();
     }
 

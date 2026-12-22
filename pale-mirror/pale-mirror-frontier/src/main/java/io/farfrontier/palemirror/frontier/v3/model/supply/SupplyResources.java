@@ -104,8 +104,7 @@ final class SupplyResources {
 
     long labourBatches(SupplyPlanner.Process process, long allocated) {
         long work = process.labourCapacity().isEmpty() ? process.maximumBatches() - allocated
-                : process.recipesForLabour(Math.addExact(process.labourTicks(allocated),
-                        labour.available(process))) - allocated;
+                : labour.maximum(process, allocated, process.maximumBatches() - allocated);
         long maximum = finite.maximum(process, allocated, Math.min(work, process.maximumBatches() - allocated));
         var limit = limits.get(process.id());
         if (limit != null) maximum = Math.min(maximum, remaining.get(limit.group()));
@@ -127,8 +126,7 @@ final class SupplyResources {
         finite.consume(process, allocated, batches);
         var scope = local.get(process.id()); if (scope != null) operating.merge(scope.scope(), -operatingTicks(process, allocated, batches), Math::addExact);
         if (process.labourCapacity().isEmpty()) return;
-        long needed = Math.subtractExact(process.labourTicks(Math.addExact(allocated, batches)), process.labourTicks(allocated));
-        labour = labour.allocate(process, needed).orElseThrow(() -> new IllegalArgumentException("production overcommits shared labour"));
+        labour = labour.allocate(process, allocated, batches).orElseThrow(() -> new IllegalArgumentException("production overcommits shared labour"));
     }
 
     Set<String> retain(List<SupplyPlanner.Dependency> commitments) {

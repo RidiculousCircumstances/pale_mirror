@@ -306,7 +306,7 @@ public final class OwnedMiningWork {
                 Optional.of(p.finite().orElseThrow().and(new FiniteProductionCapacity(
                         Map.of("mineral-admission:" + state.owner().subject().value(), 1L),
                         List.of(new FiniteProductionCapacity.Limit(p.maximumBatches(), 1))))),
-                p.labourLimits())).toList();
+                p.labourLimits(), p.labourScopes())).toList();
         long wear = value.wearExpenses().values().stream().mapToLong(Long::longValue).max().orElse(0);
         var witnesses = new HashMap<String, MiningProductionWitness>();
         for (var process : processes) {

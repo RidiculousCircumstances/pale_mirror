@@ -236,7 +236,7 @@ public final class ProductionChainAllocation {
             var timed = p.finite().orElseThrow().timed(new EquipmentTimeline.Use(crew.items(), false, OptionalLong.empty(), eligible));
             return new SupplyPlanner.Process(p.id(), p.product(), p.outputPerBatch(), p.inputs(), p.burnTicksPerBatch(),
                     p.fuels(), p.availableFuelTicks(), p.firstOutputDelayTicks(), p.operationTicks(), p.maximumBatches(),
-                    p.labourTicksPerOperation(), p.labourCapacity(), p.recipesPerOperation(), p.releases(), Optional.of(timed), p.labourLimits());
+                    p.labourTicksPerOperation(), p.labourCapacity(), p.recipesPerOperation(), p.releases(), Optional.of(timed), p.labourLimits(), p.labourScopes());
         }).toList();
         return new ProductionChainAllocation(new Basis(processes, basis.stock(), basis.used(), basis.labour(), basis.heat(),
                 basis.prices(), basis.local(), basis.absences(), basis.costing(), basis.purchases(), basis.serviceCaps(),

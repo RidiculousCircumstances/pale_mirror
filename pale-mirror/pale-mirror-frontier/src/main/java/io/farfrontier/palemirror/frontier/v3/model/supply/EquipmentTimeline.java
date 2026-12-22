@@ -44,7 +44,7 @@ public final class EquipmentTimeline {
                     original.burnTicksPerBatch(), original.fuels(), original.availableFuelTicks(), original.firstOutputDelayTicks(),
                     original.operationTicks(), original.maximumBatches(), original.labourTicksPerOperation(), original.labourCapacity(),
                     original.recipesPerOperation(), original.releases(), Optional.of(original.finite().orElseThrow().and(fence)),
-                    original.labourLimits());
+                    original.labourLimits(), original.labourScopes());
         }
         public Expansion {
             if (position.isBlank() || speedPermille < 1 || process.labourCapacity().size() != 1
@@ -63,7 +63,7 @@ public final class EquipmentTimeline {
             return new SupplyPlanner.Process(p.id(), p.product(), p.outputPerBatch(), p.inputs(),
                     p.burnTicksPerBatch(), p.fuels(), p.availableFuelTicks(), p.firstOutputDelayTicks(),
                     p.operationTicks(), p.maximumBatches(), p.labourTicksPerOperation(), p.labourCapacity(),
-                    p.recipesPerOperation(), p.releases(), Optional.of(finite), p.labourLimits());
+                    p.recipesPerOperation(), p.releases(), Optional.of(finite), p.labourLimits(), p.labourScopes());
         }
     }
 

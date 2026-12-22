@@ -225,7 +225,7 @@ public final class FieldSupplyCapacity implements SupplyCapacityPort {
                         var process = new SupplyPlanner.Process(position + "/" + rate, p.product(), p.outputPerBatch(),
                                 p.inputs(), p.burnTicksPerBatch(), p.fuels(), p.availableFuelTicks(), p.firstOutputDelayTicks(),
                                 p.operationTicks(), p.maximumBatches(), p.labourTicksPerOperation(), p.labourCapacity(),
-                                p.recipesPerOperation(), p.releases(), Optional.of(finite), p.labourLimits());
+                                p.recipesPerOperation(), p.releases(), Optional.of(finite), p.labourLimits(), p.labourScopes());
                         var partition = new EquipmentTimeline.Partition(processId(home, kind), overlap,
                                 orderedCells(part, estimate).stream().map(estimate::source).toList(), window.ticks());
                         expansions.add(new EquipmentTimeline.Expansion(position, rate, process, Optional.of(partition)));
@@ -248,8 +248,6 @@ public final class FieldSupplyCapacity implements SupplyCapacityPort {
         var sources = ordered.stream().map(estimate::source).toList();
         if (sources.isEmpty()) return Assessment.EMPTY;
         long labour = labour(sources), workWindow = SupplyPlanningWindow.dailyWork(schedule);
-        long period = Math.max(1, Math.ceilDiv(Math.multiplyExact(labour, schedule.dayTicks()),
-                Math.multiplyExact(workWindow, workers.size())));
         var memo = FORECASTS.get(bootstrap, home, List.of(bootstrap), () -> new RenewableWorkForecast.Memo(4));
         var forecast = tick.isPresent() ? memo.forecast(sources, workers.size(), equippedWorkers, schedule, tick.getAsLong(), window.ticks())
                 : memo.forecast(sources, workers.size(), equippedWorkers, schedule.dayTicks(), workWindow, window.ticks());
@@ -281,10 +279,30 @@ public final class FieldSupplyCapacity implements SupplyCapacityPort {
         if (equipment.isEmpty()) usable.put(processId(home, kind) + "/additional", 0L);
         var finite = new FiniteProductionCapacity(usable, wear);
         var capacity = new TreeMap<String, Long>(); long work = window.workTicks(schedule);
-        workers.forEach(worker -> capacity.put(worker.id().value(), work));
+        var equipped = workers.subList(0, equippedWorkers).stream().map(worker -> worker.id().value()).collect(java.util.stream.Collectors.toSet());
+        equipped.forEach(worker -> capacity.put(worker, work));
+        var scopes = new ArrayList<SupplyPlanner.Process.LabourScope>();
+        if (forecast.bareLabour().getLast().units() > 0) {
+            var bare = workers.subList(equippedWorkers, workers.size()).stream().map(worker -> worker.id().value()).collect(java.util.stream.Collectors.toSet());
+            bare.forEach(worker -> capacity.put(worker, work));
+            var equippedLimits = new ArrayList<FiniteProductionCapacity.Limit>();
+            var bareLimits = new ArrayList<FiniteProductionCapacity.Limit>();
+            for (int index = 0; index < forecast.labour().size(); index++) {
+                var prefix = forecast.labour().get(index);
+                if (prefix.recipes() <= promised) continue;
+                int recipes = Math.toIntExact(prefix.recipes() - promised);
+                long bareWork = forecast.bareLabour().get(index).units();
+                equippedLimits.add(new FiniteProductionCapacity.Limit(recipes, prefix.units() - bareWork));
+                bareLimits.add(new FiniteProductionCapacity.Limit(recipes, bareWork));
+            }
+            scopes.add(new SupplyPlanner.Process.LabourScope(equipped, equippedLimits));
+            scopes.add(new SupplyPlanner.Process.LabourScope(bare, bareLimits));
+        }
+        long period = Math.max(1, Math.ceilDiv(Math.multiplyExact(labour, schedule.dayTicks()),
+                Math.multiplyExact(workWindow, capacity.size())));
         return new Assessment(List.of(new SupplyPlanner.Process(processId(home, kind), kind.resourceKind(), 1,
                 Map.of(), 0, Map.of(), 0, releases.getFirst().afterTicks(), period,
-                releases.getLast().recipes(), labour, capacity, 1, releases, Optional.of(finite), labourLimits)), harvestWear, dispatched);
+                releases.getLast().recipes(), labour, capacity, 1, releases, Optional.of(finite), labourLimits, scopes)), harvestWear, dispatched);
     }
     private static List<Cell> orderedCells(List<Cell> cells, FieldWorkForecast estimate) {
         return cells.stream().filter(FieldSupplyCapacity::productive).filter(estimate::productive).sorted(Comparator.comparingInt((Cell c) -> c.condition().crop() == ResourceFieldCycle.Crop.MATURE ? 0

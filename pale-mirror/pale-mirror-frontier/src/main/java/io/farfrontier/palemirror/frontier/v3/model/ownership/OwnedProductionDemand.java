@@ -920,7 +920,7 @@ public final class OwnedProductionDemand {
         return new SupplyPlanner.Process(process.id(), process.product(), process.outputPerBatch(), process.inputs(),
                 process.burnTicksPerBatch(), process.fuels(), process.availableFuelTicks(), process.firstOutputDelayTicks(),
                 process.operationTicks(), process.maximumBatches(), process.labourTicksPerOperation(), process.labourCapacity(),
-                process.recipesPerOperation(), process.releases(), Optional.of(finite), process.labourLimits());
+                process.recipesPerOperation(), process.releases(), Optional.of(finite), process.labourLimits(), process.labourScopes());
     }
     private ScopedAllocation buildAllocation(List<SupplyPlanner.Process> candidates) {
         var expanded = new ArrayList<SupplyPlanner.Process>(); var aliases = new TreeMap<String, String>();
@@ -937,7 +937,7 @@ public final class OwnedProductionDemand {
                 expanded.add(new SupplyPlanner.Process(id, process.product(), process.outputPerBatch(), process.inputs(),
                         process.burnTicksPerBatch(), process.fuels(), 0, process.firstOutputDelayTicks(), process.operationTicks(),
                         process.maximumBatches(), process.labourTicksPerOperation(), process.labourCapacity(), process.recipesPerOperation(),
-                        process.releases(), process.finite(), process.labourLimits()));
+                        process.releases(), process.finite(), process.labourLimits(), process.labourScopes()));
                 aliases.put(id, process.id()); locals.put(id, stationStocks.computeIfAbsent(station.station().id(), ignored -> localStock(station)));
                 if (!physicalProjection) effectiveOrder(station)
                         .filter(order -> order.recipe().equals(recipe.orElseThrow().id()) && order.maintenance().isEmpty())
