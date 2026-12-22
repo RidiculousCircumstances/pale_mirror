@@ -178,7 +178,8 @@ public final class FieldSupplyCapacity implements SupplyCapacityPort {
                     .thenComparing(ResidentProfile::id)).toList();
             var depots = stores.getOrDefault(kind, List.of());
             if (cells.isEmpty() || eligible.isEmpty() || depots.isEmpty() || SupplyPlanningWindow.dailyWork(schedule) == 0) continue;
-            var crew = eligible.stream().limit(tools.size()).toList();
+            long availablePositions = tools.stream().filter(item -> item.custody() instanceof InventoryCustody.ContainerSlot).count() + heldBy.size();
+            var crew = eligible.stream().limit(availablePositions).toList();
             Map<BlockPosition, Integer> first = Map.of();
             long committed = promised.getOrDefault(kind.resourceKind(), 0L);
             if (!crew.isEmpty()) {

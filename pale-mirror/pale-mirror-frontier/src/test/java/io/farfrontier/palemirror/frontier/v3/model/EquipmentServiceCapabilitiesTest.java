@@ -1,6 +1,7 @@
 package io.farfrontier.palemirror.frontier.v3.model;
 
 import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.model.tooling.*;
 import org.junit.jupiter.api.Test;
 import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -10,6 +11,26 @@ class EquipmentServiceCapabilitiesTest {
     private static final SubjectId ACTOR = new SubjectId("actor:nominal");
     private static final SubjectId ITEM = new SubjectId("item:nominal");
     private static final SubjectId STORE = new SubjectId("warehouse:nominal");
+
+    @Test void equalWearDoesNotImplyEqualNumberOfConcurrentWorkers() {
+        var catalog = FrontierRulesets.installed("frontier-v3-clinical-care-r35").tools();
+        String kind = "minecraft:stone_hoe"; var definition = catalog.require(kind);
+        var need = new EquipmentDemand("harvest", List.of(new ToolRequirement(ToolAbilities.TILL, 0, 1)), 4, 100, 1);
+        var one = new EquipmentStockProjection.Unit(ITEM, kind,
+                new ItemCondition(definition.durability(), definition.durability() - definition.maintenanceReserve() - 100));
+        var sameWorker = new ArrayList<EquipmentStockProjection.Unit>(); var separate = new ArrayList<EquipmentStockProjection.Unit>();
+        for (int i = 0; i < 4; i++) {
+            var id = new SubjectId("item:hoe-" + i);
+            var condition = new ItemCondition(definition.durability(), definition.durability() - definition.maintenanceReserve() - 25);
+            sameWorker.add(new EquipmentStockProjection.Unit(id, kind, condition, Optional.of(ACTOR)));
+            separate.add(new EquipmentStockProjection.Unit(id, kind, condition, Optional.of(new SubjectId("actor:worker-" + i))));
+        }
+        for (var tools : List.of(List.of(one), sameWorker)) {
+            var deficit = EquipmentStockProjection.deficits(catalog, tools, List.of(need)).getFirst();
+            assertEquals(3, deficit.missingUnits()); assertEquals(0, deficit.missingWear());
+        }
+        assertTrue(EquipmentStockProjection.deficits(catalog, separate, List.of(need)).isEmpty());
+    }
 
     @Test void everyDeclaredEquipmentTupleDispatchesWithoutDiscoveringAFamilyFromItsId() {
         for (var roles : List.of(PhysicalIntentRoleBinding.engineeringEquipmentIssue(PROJECT, ACTOR, ITEM, STORE),

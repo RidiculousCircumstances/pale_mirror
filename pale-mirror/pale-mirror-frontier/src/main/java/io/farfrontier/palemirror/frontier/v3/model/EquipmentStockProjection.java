@@ -9,7 +9,14 @@ public final class EquipmentStockProjection {
     private static final ImmutableKeyedInputView<SubjectId, List<Unit>> UNITS = new ImmutableKeyedInputView<>(256);
     private static final ImmutableKeyedInputView<SubjectId, List<Deficit>> DEFICITS = new ImmutableKeyedInputView<>(256);
     private static final ImmutableKeyedInputView<SubjectId, Set<SubjectId>> RETAINED = new ImmutableKeyedInputView<>(256);
-    public record Unit(SubjectId id, String kind, ItemCondition condition) { }
+    public record Unit(SubjectId id, String kind, ItemCondition condition, Optional<SubjectId> assignedWorker) {
+        public Unit(SubjectId id, String kind, ItemCondition condition) { this(id, kind, condition, Optional.empty()); }
+        public Unit { Objects.requireNonNull(assignedWorker); }
+        public Unit(ExactItemStack item) {
+            this(item.id(), item.itemKind(), item.condition(), item.custody() instanceof InventoryCustody.Actor holder
+                    ? Optional.of(holder.actorId()) : Optional.empty());
+        }
+    }
     public record Deficit(EquipmentDemand demand, int missingUnits, long missingWear) {
         public boolean immediate() { return missingUnits > 0; }
     }
@@ -40,7 +47,7 @@ public final class EquipmentStockProjection {
                         && state.actorLocations().get(actor.actorId()).condition().status() == ActorLifeStatus.ALIVE;
                 default -> false;
             };
-            if (available) units.put(item.id(), new Unit(item.id(), item.itemKind(), item.condition()));
+            if (available) units.put(item.id(), new Unit(item));
         }
         for (var job : state.productionJobs().values()) {
             if (!job.rights().resourceOwner().id().equals(home) || job.stationWork().isEmpty()
@@ -89,18 +96,22 @@ public final class EquipmentStockProjection {
                         || item.custody() instanceof InventoryCustody.Actor actor && state.humanPopulation().residents().containsKey(actor.actorId())
                             && state.humanPopulation().resident(actor.actorId()).settlementId().equals(home)
                             && state.actorLocations().get(actor.actorId()).condition().status() == ActorLifeStatus.ALIVE)
-                .map(item -> new Unit(item.id(), item.itemKind(), item.condition())).sorted(Comparator
+                .map(Unit::new).sorted(Comparator
                 .comparing((Unit unit) -> state.inventory().items().containsKey(unit.id())
                         && state.inventory().items().get(unit.id()).custody() instanceof InventoryCustody.ContainerSlot)
                 .thenComparing(Comparator.comparingInt((Unit unit) -> unit.condition().remaining()).reversed())
                 .thenComparing(Unit::id)).toList();
         for (var demand : demands) {
             int count = 0; long wear = 0;
+            var workers = new HashSet<SubjectId>();
             for (var unit : units) {
                 if (count >= demand.concurrentUnits() && wear >= demand.plannedWear()) break;
                 long usable = demand.usableWear(catalog.require(unit.kind()), unit.condition());
                 if (usable == 0 || retained.contains(unit.id())) continue;
-                retained.add(unit.id()); count++; wear = Math.addExact(wear, usable);
+                if (wear >= demand.plannedWear() && unit.assignedWorker().filter(workers::contains).isPresent()) continue;
+                retained.add(unit.id());
+                if (unit.assignedWorker().map(workers::add).orElse(true)) count++;
+                wear = Math.addExact(wear, usable);
             }
         }
         return Set.copyOf(retained);
@@ -118,12 +129,16 @@ public final class EquipmentStockProjection {
         var result = new ArrayList<Deficit>();
         for (var demand : demands) {
             int count = 0; long wear = 0;
+            var workers = new HashSet<SubjectId>();
             for (var unit : units) {
                 if (count >= demand.concurrentUnits() && wear >= demand.plannedWear()) break;
                 var definition = catalog.require(unit.kind());
                 long remaining = demand.usableWear(definition, unit.condition());
                 if (remaining == 0 || used.contains(unit.id())) continue;
-                used.add(unit.id()); count++; wear = Math.addExact(wear, remaining);
+                if (wear >= demand.plannedWear() && unit.assignedWorker().filter(workers::contains).isPresent()) continue;
+                used.add(unit.id());
+                if (unit.assignedWorker().map(workers::add).orElse(true)) count++;
+                wear = Math.addExact(wear, remaining);
             }
             int missingUnits = Math.max(0, demand.concurrentUnits() - count);
             long missingWear = Math.max(0, demand.plannedWear() - wear);

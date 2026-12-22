@@ -787,6 +787,34 @@ class CultivationOwnerContinuationTest {
         assertTrue(planted.jobs().get(job.actor()).equipment().isEmpty());
     }
 
+    @Test void aGrowingHarvestWaveKeepsFutureEquipmentDemandWithoutCreatingCurrentWork() {
+        var f = fixture(); var rules = FrontierRulesets.installed("frontier-v3-clinical-care-r35");
+        var state = f.fields(); var site = f.job().site(); var fields = state.fields(); var cycle = fields.cycle(site);
+        var additions = new ArrayList<ResourceFieldLayout.Cell>(); var grounds = new HashMap<ResourceFieldLayout.CellId, ResourceFieldCycle.Soil>();
+        for (int i = 2; i <= 401; i++) {
+            var id = new ResourceFieldLayout.CellId(i); var at = f.job().returnTo().offset(i, 0, 0);
+            additions.add(new ResourceFieldLayout.Cell(id, at.support().offset(0, 1, 0), at, at)); grounds.put(id, ResourceFieldCycle.Soil.DIRT);
+        }
+        fields = fields.extend(site, cycle.layout().extend(additions, 402, grounds), grounds); cycle = fields.cycle(site);
+        cycle = cycle.withSowing(cycle.sowing().revise(cycle.layout().cells().stream().map(ResourceFieldLayout.Cell::id).collect(java.util.stream.Collectors.toSet())));
+        var first = cycle.layout().cells().getFirst().id();
+        cycle = cycle.worked(first, ResourceFieldCycle.WorkOutcome.HARVESTED);
+        for (var cell : cycle.layout().cells()) {
+            if (cycle.cell(cell.id()).soil().untilled()) cycle = cycle.tilled(cell.id());
+            cycle = cycle.planted(cell.id());
+        }
+        fields = fields.replace(fields.site(site), cycle);
+        var boot = FrontierBootstrapper.create(state.owner().world(), 140, rules);
+        var seed = HumanPopulation.initialProfile(boot, boot.settlements().getFirst().residents().getFirst(), 0);
+        var workers = new ArrayList<ResidentProfile>();
+        for (int i = 0; i < 8; i++) workers.add(new ResidentProfile(new SubjectId("resident:future-" + i), seed.householdId(), state.owner().subject(), seed.role(), seed.name(), 0,
+                seed.skills(), seed.capabilities(), seed.characteristics(), seed.combatStyle(), seed.combatProfile()));
+        var workload = CultivationWorkload.assess(boot, SettlementDailySchedule.from(rules.residentLife()), fields, state.owner().subject(), workers,
+                Map.of(ResourceSiteKind.WHEAT_FIELD, 1000L), ResidentWorkPermissions.none(), Map.of(ResourceSiteKind.WHEAT_FIELD, List.of(f.job().returnTo().support())), Map.of());
+        assertEquals(0, workload.staffing().targetWorkers());
+        assertTrue(workload.equipmentNeeds().getFirst().concurrentUnits() >= 4);
+    }
+
     private static CultivationWorkReview.Input bareReview(CultivationJob job, Optional<CultivationJob> expected,
             ResidentAuthorityState authority, SettlementEconomyState economy, ResourceStockState stock, OwnedWorkEffect.ColdResult actor,
             Optional<CultivationJob> offer, Optional<CultivationJob.Execution> effect, long tick) {

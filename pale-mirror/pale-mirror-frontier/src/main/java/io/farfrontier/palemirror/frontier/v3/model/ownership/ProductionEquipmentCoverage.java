@@ -23,11 +23,17 @@ public record ProductionEquipmentCoverage(List<EquipmentStockProjection.Unit> ph
         var bound = stations.stream().flatMap(station -> station.machine().operation().stream())
                 .filter(operation -> !operation.transformed()).flatMap(operation -> operation.inputCustody().maintenanceTarget().stream())
                 .toList();
-        for (var state : equipment) if (state.maintenance().isEmpty()) state.currentItem().filter(item -> item.economicOwnerId().equals(home)
+        for (var state : equipment) if (state.maintenance().isEmpty() && !state.nativePending()) state.currentItem().filter(item -> item.economicOwnerId().equals(home)
                 && EquipmentSourceAccess.workPortAvailable(item, stations)
                 && bound.stream().noneMatch(item::equals)
-                && (item.custody() instanceof InventoryCustody.ContainerSlot || item.custody() instanceof InventoryCustody.Actor)
-                && rules.tools().find(item.itemKind()).isPresent()).ifPresent(item -> put(units, item));
+                && (item.custody() instanceof InventoryCustody.ContainerSlot slot && Optional.ofNullable(stock.sources().containers().get(slot.containerId()))
+                        .map(ResourceStockSource::available).orElseGet(() -> stations.stream().anyMatch(station -> station.station().containerId().equals(slot.containerId())
+                            && station.station().outputSlot() == slot.slot())) || item.custody() instanceof InventoryCustody.Actor)
+                && rules.tools().find(item.itemKind()).isPresent()).ifPresent(item -> {
+                    var worker = state.reservation().map(value -> value.activity().target().subject())
+                            .or(() -> item.custody() instanceof InventoryCustody.Actor holder ? Optional.of(holder.actorId()) : Optional.empty());
+                    units.put(item.id(), new EquipmentStockProjection.Unit(item.id(), item.itemKind(), item.condition(), worker));
+                });
         var physical = List.copyOf(units.values());
         for (var station : stations) {
             station.machine().outputAdmission().filter(admission -> admission.request().operation().transformed())
@@ -56,6 +62,6 @@ public record ProductionEquipmentCoverage(List<EquipmentStockProjection.Unit> ph
         return new ProductionEquipmentCoverage(physical, List.copyOf(units.values()));
     }
     private static void put(Map<SubjectId, EquipmentStockProjection.Unit> units, ExactItemStack item) {
-        units.put(item.id(), new EquipmentStockProjection.Unit(item.id(), item.itemKind(), item.condition()));
+        units.put(item.id(), new EquipmentStockProjection.Unit(item));
     }
 }

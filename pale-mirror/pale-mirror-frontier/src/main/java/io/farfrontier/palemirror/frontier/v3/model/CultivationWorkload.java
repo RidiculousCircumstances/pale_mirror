@@ -76,6 +76,8 @@ public record CultivationWorkload(Staffing staffing, List<ResidentProfile> poten
         var effort = new HashMap<ToolRequirement, Long>(); var consumers = new HashMap<ToolRequirement, Set<String>>();
         var operations = new TreeMap<String, Integer>();
         var renewable = new HashMap<ToolRequirement, List<RenewableWorkForecast.Source>>();
+        var instrumentedWork = new HashMap<ToolRequirement, Map<Long, Long>>();
+        long horizon = rules.goodsTrade().supplyPlanning().economics().map(value -> Math.multiplyExact(schedule.dayTicks(), value.horizonDays())).orElse(schedule.dayTicks());
         long readyWork = 0; int readyCells = 0;
         for (var declaration : fields.declarations().values()) {
             if (!declaration.settlementId().equals(home)) continue;
@@ -110,8 +112,16 @@ public record CultivationWorkload(Staffing staffing, List<ResidentProfile> poten
                         workers, crop, Optional.empty(), stores.get(kind), surveys));
                 var source = forecast.source(new FieldSupplyCapacity.Cell(cell.crop(), condition,
                         cycle.sowing().cells().contains(cell.id()), kind));
-                if (execution.isEmpty() && cropNeeded)
+                if (execution.isEmpty() && cropNeeded) {
                     renewable.computeIfAbsent(tool, ignored -> new ArrayList<>()).add(source);
+                    // Size the future equipped crew from a complete harvest
+                    // wave, including currently growing cells. Today's lack
+                    // of a ripe cell must not erase the upcoming tool demand.
+                    var dated = instrumentedWork.computeIfAbsent(tool, ignored -> new TreeMap<>());
+                    long maturity = source.planted() ? source.remainingGrowth() : Math.addExact(source.preparation(), source.fullGrowth());
+                    if (maturity < horizon) dated.merge(maturity / schedule.dayTicks(), source.harvest(), Math::addExact);
+                    if (source.preparationWear() > 0) dated.merge(0L, source.preparation(), Math::addExact);
+                }
                 if (!actionable) continue;
                 readyWork = Math.addExact(readyWork, condition.crop() == ResourceFieldCycle.Crop.MATURE
                         ? Math.addExact(source.harvest(), source.renew() ? source.repeatPreparation() : 0) : source.preparation());
@@ -127,7 +137,11 @@ public record CultivationWorkload(Staffing staffing, List<ResidentProfile> poten
         if (execution.isPresent()) target = Math.min(Math.min(workers.size(), ResidentWorkPermissions.MAX_WORKERS_PER_KIND),
                 target + execution.orElseThrow().activeWorkers().size());
         boolean mayStaff = rules.goodsTrade().supplyPlanning().economics().isPresent();
-        int limit = mayStaff ? Math.max(target, Math.max(permissions.workers(workKind).size(), policy.targetWorkers()))
+        var equippedCrew = new HashMap<ToolRequirement, Integer>();
+        instrumentedWork.forEach((tool, windows) -> equippedCrew.put(tool, Math.toIntExact(Math.min(Math.min(workers.size(), ResidentWorkPermissions.MAX_WORKERS_PER_KIND),
+                Math.max(1, Math.max(policy.targetWorkers(), Math.ceilDiv(windows.values().stream().mapToLong(Long::longValue).max().orElse(0), dailyWork)))))));
+        int futureCrew = equippedCrew.values().stream().mapToInt(Integer::intValue).max().orElse(0);
+        int limit = mayStaff ? Math.max(futureCrew, Math.max(target, Math.max(permissions.workers(workKind).size(), policy.targetWorkers())))
                 : permissions.workers(workKind).size();
         var candidates = workers.stream().filter(worker -> mayStaff || permissions.permits(workKind, worker.id()))
                 .sorted(Comparator.comparingInt((ResidentProfile worker) -> permissions.permits(workKind, worker.id()) ? 0 : 1)
@@ -137,7 +151,6 @@ public record CultivationWorkload(Staffing staffing, List<ResidentProfile> poten
         // dated aggregate includes its first harvest, so never add it to
         // the one-pass estimate. This does not grant a quota or a worker.
         if (!candidates.isEmpty()) rules.goodsTrade().supplyPlanning().economics().ifPresent(policyWindow -> {
-            long horizon = Math.multiplyExact(schedule.dayTicks(), policyWindow.horizonDays());
             renewable.forEach((tool, sources) -> {
                 int crew = Math.min(candidates.size(), sources.size());
                 var curve = RENEWAL.forecast(sources, crew, schedule.dayTicks(), dailyWork, horizon).wear();
@@ -146,7 +159,7 @@ public record CultivationWorkload(Staffing staffing, List<ResidentProfile> poten
         });
         var equipment = new ArrayList<EquipmentDemand>();
         if (!candidates.isEmpty()) for (var tool : cells.keySet().stream().sorted(Comparator.comparing(ToolRequirement::canonicalText)).toList())
-            equipment.add(new EquipmentDemand("field:" + tool.canonicalText(), requirements.get(tool), Math.min(candidates.size(), cells.get(tool)),
+            equipment.add(new EquipmentDemand("field:" + tool.canonicalText(), requirements.get(tool), Math.min(Math.min(candidates.size(), cells.get(tool)), equippedCrew.getOrDefault(tool, candidates.size())),
                     Optional.of(new EquipmentDemand.Wear(wear.get(tool), Math.max(1, Math.ceilDiv(effort.get(tool), tool.wear())))),
                     EquipmentDemand.Acquisition.PRODUCE_LOCAL, consumers.getOrDefault(tool, Set.of()),
                     Optional.of(io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.FIELD_HARVEST)));

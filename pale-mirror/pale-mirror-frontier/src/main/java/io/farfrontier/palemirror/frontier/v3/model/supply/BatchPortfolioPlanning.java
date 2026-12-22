@@ -232,15 +232,7 @@ final class BatchPortfolioPlanning
         // on marginal reductions before a currently provisionable service is
         // considered. Reuse the existing shortlist and the same joint proof.
         if (essential.stream().filter(root -> root.maximum() > 0).count() >= 16 - settings.size()) {
-            var candidates = new HashSet<String>();
-            a.serviceDemands().forEach(demand -> candidates.addAll(demand.optionLimits().keySet()));
-            var dates = BatchProductionSchedule.directlyProvisionedDates(p.basis, candidates);
-            for (var demand : a.serviceDemands()) {
-                if (settings.size() >= 16) break;
-                demand.optionLimits().keySet().stream().filter(dates::containsKey)
-                        .min(Comparator.<String>comparingLong(dates::get).thenComparing(Comparator.naturalOrder()))
-                        .ifPresent(option -> settings.add(serviceSubstitution(essential, demand, option)));
-            }
+            diverseServiceTrials(a, p.requests, essential, settings);
         }
         // Reclaim a marginal redundant batch before considering another service option.
         for (var root : essential) {
@@ -285,6 +277,73 @@ final class BatchPortfolioPlanning
         }
         if (trials.size() > MAX_TRIALS) limited = true;
         return trials.stream().limit(MAX_TRIALS).toList();
+    }
+
+    private record ServiceRecipe(Map<String, Integer> inputs, long heat, boolean repair) { }
+    private record ServiceFamily(Set<ServiceRecipe> recipes, boolean addsPosition, long workExpense) { }
+
+    /** Exact repair targets with the same material path and productive role
+     * compete for a representative probe. Distinct manufacture/repair paths
+     * remain open even if an earlier material family owns many target IDs. */
+    private static void diverseServiceTrials(ProductionPortfolioChoice.Alternative alternative, List<Request> roots, List<Request> essential,
+            Set<List<Request>> settings) {
+        var basis = alternative.production().basis;
+        var products = new HashSet<String>();
+        alternative.serviceDemands().forEach(demand -> products.addAll(demand.optionLimits().keySet()));
+        var dates = BatchProductionSchedule.directlyProvisionedDates(basis, products);
+        var recipes = new HashMap<String, Set<ServiceRecipe>>();
+        var stations = new HashMap<String, Set<String>>();
+        for (var process : basis.processes()) if (products.contains(process.product())) {
+            boolean repair = process.finite().flatMap(FiniteProductionCapacity::equipment).map(EquipmentTimeline.Use::service).orElse(false);
+            recipes.computeIfAbsent(process.product(), ignored -> new HashSet<>()).add(new ServiceRecipe(process.inputs(), process.burnTicksPerBatch(), repair));
+            var workplace = basis.local().get(process.id());
+            if (workplace != null) stations.computeIfAbsent(process.product(), ignored -> new HashSet<>()).add(workplace.scope());
+        }
+        var alternatives = new LinkedHashMap<ProductionServiceDemand, List<String>>();
+        for (var demand : alternative.serviceDemands()) {
+            var ranked = Comparator.<String>comparingLong(option -> dates.getOrDefault(option, Long.MAX_VALUE))
+                    .thenComparing(Comparator.comparingLong((String option) -> minimumContribution(demand, option, ProductionServiceDemand.Minimum.CONTINUITY)).reversed())
+                    .thenComparing(Comparator.naturalOrder());
+            var families = new LinkedHashMap<ServiceFamily, String>();
+            demand.optionLimits().keySet().stream().filter(recipes::containsKey).sorted(ranked).forEach(option -> {
+                var family = new ServiceFamily(Set.copyOf(recipes.get(option)), minimumContribution(demand, option, ProductionServiceDemand.Minimum.AVAILABILITY) > 0,
+                        demand.metrics().stream().filter(ProductionServiceDemand.Metric::independentBenefit)
+                                .map(metric -> metric.contributions().get(option)).filter(Objects::nonNull)
+                                .mapToLong(ProductionServiceDemand.Contribution::expensePerUnit).max().orElse(0));
+                families.putIfAbsent(family, option);
+            });
+            alternatives.put(demand, List.copyOf(families.values()));
+        }
+        // A narrowly provisionable service may still lose its trial to a
+        // second large interchangeable group competing for the same station.
+        // Compare bounded joint prefixes for the largest group and each real
+        // competing service on the original economic basis.
+        var anchor = alternatives.entrySet().stream().filter(entry -> !entry.getValue().isEmpty())
+                .max(Comparator.comparingInt(entry -> entry.getKey().optionLimits().size())).orElse(null);
+        if (anchor != null) {
+            var option = anchor.getValue().getFirst();
+            var narrowed = serviceSubstitution(essential, anchor.getKey(), option);
+            for (var competitor : alternatives.entrySet()) {
+                if (settings.size() >= 16) break;
+                if (competitor.getKey().equals(anchor.getKey()) || competitor.getValue().isEmpty()) continue;
+                var other = competitor.getValue().getFirst();
+                if (Collections.disjoint(stations.getOrDefault(option, Set.of()), stations.getOrDefault(other, Set.of()))) continue;
+                settings.add(serviceSubstitution(narrowed, competitor.getKey(), other));
+            }
+        }
+        // A service with many exact options cannot crowd out other demands.
+        // Each round compares another physical family on the unchanged basis.
+        int rounds = alternatives.values().stream().mapToInt(List::size).max().orElse(0);
+        for (int round = 0; round < rounds && settings.size() < 16; round++) for (var entry : alternatives.entrySet()) {
+            if (settings.size() >= 16) break;
+            if (round < entry.getValue().size()) settings.add(serviceSubstitution(roots, entry.getKey(), entry.getValue().get(round)));
+        }
+    }
+
+    private static long minimumContribution(ProductionServiceDemand demand, String option, ProductionServiceDemand.Minimum minimum) {
+        return demand.metrics().stream().filter(metric -> metric.minimum() == minimum)
+                .map(metric -> metric.contributions().get(option)).filter(Objects::nonNull)
+                .mapToLong(ProductionServiceDemand.Contribution::unitsPerItem).sum();
     }
 
     private static List<Request> serviceSubstitution(List<Request> roots, ProductionServiceDemand demand, String option) {
