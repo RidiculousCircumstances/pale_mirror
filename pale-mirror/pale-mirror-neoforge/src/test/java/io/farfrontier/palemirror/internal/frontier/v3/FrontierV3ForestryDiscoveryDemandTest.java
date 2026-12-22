@@ -94,11 +94,21 @@ class FrontierV3ForestryDiscoveryDemandTest {
         assertEquals(List.of(source), FrontierV3ForestryRanking.rankTrees(RULES, List.of(source), tool, true,
                 SurfaceAnchor.at(0, 64, 0), OWNER.subject(), admitted, List.of(), selected.availableItems()));
         assertTrue(TimberProductionRequests.select(stock, forest).availableItems().isEmpty());
+        var unavailable = Set.of(source.tree().declaration().id());
+        assertFalse(FrontierV3OwnedForestry.sourceDemand(RULES, forest,
+                TimberProductionRequests.discoveryRequirements(admitted, forest, Set.of()), Set.of()).needed());
+        var discovery = TimberProductionRequests.discoveryRequirements(admitted, forest, unavailable);
+        assertEquals(Map.of("minecraft:oak_log", 1L), discovery);
+        assertTrue(FrontierV3OwnedForestry.sourceDemand(RULES, forest, discovery, unavailable).accepts("minecraft:oak"));
+        assertTrue(TimberProductionRequests.discoveryRequirements(stock, forest, unavailable).isEmpty(),
+                "without accepted source output, a failed approach does not create demand");
         var cut = source.tree().extract(0, "test:accepted-first-log");
         var completed = forest(Map.of(cut.declaration().id(), new ForestryOwnerState.Source(cut, source.operation(), source.area(), source.grant(), Optional.empty())));
         assertEquals(1, cut.remaining());
         assertTrue(TimberProductionRequests.select(admitted, completed).availableItems().isEmpty(),
                 "a standing remainder beyond the accepted quantity cannot grant extra work");
+        assertTrue(TimberProductionRequests.discoveryRequirements(admitted, completed, unavailable).isEmpty(),
+                "a completed selected visit does not justify discovering its unselected standing remainder");
     }
 
     @Test void unrelatedAlternativesCannotHideMissingTimberOrMultiplyTheirOwnAdmissions() {

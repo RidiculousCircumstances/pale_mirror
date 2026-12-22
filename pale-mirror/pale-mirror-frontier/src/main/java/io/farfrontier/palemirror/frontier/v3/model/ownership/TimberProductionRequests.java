@@ -118,6 +118,33 @@ public final class TimberProductionRequests {
                 .flatMap(request -> performance(request, forest, rules, equipment, workers).stream()).anyMatch(SourceWorkPerformance::slower)
                 ? Optional.of(SupportChange.PRODUCTIVE_RATE_CHANGED) : Optional.empty();
     }
+    /** Supplement discovery only for selected output whose exact source has
+     * been found unavailable by the current execution pass. Quoted output is
+     * already absent from raw shortages, and a consumed visit cannot open
+     * another search. Discovery still requires a fresh source admission. */
+    public static Map<String, Long> discoveryRequirements(ResourceStockState stock, ForestryOwnerState forest, Set<TreeId> unavailable) {
+        var raw = stock.allocations().rawRequirements();
+        if (unavailable.isEmpty()) return raw;
+        var blocked = new HashMap<String, Long>();
+        var credits = pendingCredits(stock, forest);
+        for (var request : read(stock, forest)) {
+            var witness = (TimberProductionWitness) request.witness();
+            for (var visit : witness.prefix(request.quantity())) {
+                var id = visit.source().id();
+                var source = forest.sources().get(id);
+                if (!unavailable.contains(id) || source == null || !source.tree().reference().equals(visit.source())) continue;
+                if (forest.jobs().values().stream().flatMap(job -> job.work().stream())
+                        .anyMatch(work -> work.felling().tree().equals(visit.source()))) continue;
+                int remaining = new Bound(request, visit).remaining(source.tree(), credits.getOrDefault(id, 0));
+                int deliverable = Math.min(remaining, source.tree().remaining());
+                if (deliverable > 0) blocked.merge(witness.item(), (long) deliverable, Math::addExact);
+            }
+        }
+        if (blocked.isEmpty()) return raw;
+        var requirements = new HashMap<>(raw);
+        blocked.forEach((item, quantity) -> requirements.merge(item, quantity, Math::max));
+        return Map.copyOf(requirements);
+    }
     public static Selection select(ResourceStockState stock, ForestryOwnerState forest) { return new Selection(read(stock, forest), stock, forest); }
     public static boolean sameSelection(List<SourceProductionRequest> before, List<SourceProductionRequest> after) {
         return before.size() == after.size() && before.stream().allMatch(old -> after.stream().anyMatch(old::sameWorkAs));

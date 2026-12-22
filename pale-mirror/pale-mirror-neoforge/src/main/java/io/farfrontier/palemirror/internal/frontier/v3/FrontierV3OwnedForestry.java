@@ -193,11 +193,12 @@ final class FrontierV3OwnedForestry {
         sources.advance(level, home); work.advance(level, environment, home); var id = home.owner.subject(); var task = tasks.get(id); long tick = level.getGameTime();
         var stock = bindings.resources().get(id);
         if (stock == null || stock.state().isEmpty()) return;
-        var rawRequirements = stock.state().orElseThrow().allocations().rawRequirements();
+        var currentStock = stock.state().orElseThrow();
+        var explorationSources = work.explorationSources(state);
+        var rawRequirements = TimberProductionRequests.discoveryRequirements(currentStock, state, explorationSources);
         var economy = bindings.economies().get(id);
         var heat = economy == null ? FuelProspect.NONE : economy.foodOutlook(tick).map(OwnedProductionDemand.FoodOutlook::fuelProspect)
                 .orElse(FuelProspect.NONE);
-        var explorationSources = work.explorationSources(state);
         if (task != null) {
             if (task.scouting != null || task.registering != null) {
                 adoptProspect(level, home, land, task, rawRequirements, heat);
@@ -241,7 +242,8 @@ final class FrontierV3OwnedForestry {
             ActivityTrace.record(FrontierV3ActivityTrace.scope(level, id), null, "forestry-discovery", ActivityTrace.Kind.DECISION,
                     explorationSources.isEmpty() ? "ORDINARY" : "EXPLORING_ALTERNATIVE", "", "source-discovery", tick, state.revision(), "",
                     Map.of("explorationSources", explorationSources, "stockPlan", stock.state().orElseThrow().allocations().sequence(),
-                            "rawRequirements", rawRequirements, "selection", work.routeStatus(id)));
+                            "rawRequirements", currentStock.allocations().rawRequirements(),
+                            "discoveryRequirements", rawRequirements, "selection", work.routeStatus(id)));
         tasks.put(id, new Task(new Input(environment.geometry(), state, land.state().orElseThrow().rights(), rawRequirements, explorationSources, heat, !prospectColumns.containsKey(id))));
     }
 
