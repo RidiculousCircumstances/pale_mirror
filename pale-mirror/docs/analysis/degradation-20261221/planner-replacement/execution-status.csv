@@ -1,0 +1,24 @@
+id,status,observed_result,evidence
+R0.1,verified,33 полных источника SHA; 36 полных входов читаются обоими движками,A/results/r0/historical.csv; A/results/r5/
+R0.2,partial,26/26 полных архивов 35/35 границ; 19/20 незакрытых; у 7/8 нет сохранённого результата,A/results/r0/partial-boundaries.json
+R0.3,verified,"Явный PortfolioCalculation/Run, typed legacy tail, независимое сохранённое agenda и proof replay между yield",cffd9f66b;105f1b258
+R0.4,partial,3 ранних не использованных при выборе ширины Northwatch capture; та же world instance и нет отдельного независимого старта,A/results/r0/holdout.json; A/results/r5/holdout
+R1.1,partial,"12 владельцев,330 ставок, запасы/зрелость/прочность; нет полного одновременного captured frame всех 12, неизвестные маршруты/тепло отдельно",A/results/r1/regional-facts.csv
+R1.2,partial,Общий календарь запрещает несовместимую работу; №7 +1360 прогноз vs фактическое освобождение >=2026; №12 unknown до границы горизонта,A/results/r3/assignments/19.json;30.json
+R1.3,verified,"Оптимистические границы по captured catalogue, 6 малых точных integer pair и 2 stress fixture; на 33 witness не выше идеальной границы",A/results/r1/bread-bounds.csv; A/tests-trace.log
+R1.4,partial,"5/10 суток сценарий наблюдённого потока, данные не доказывают воспроизводимую дальнюю мощность",A/results/r1/regional-facts.csv
+R2.1,verified,"Независимое размещение графа producer/root, общей партии и прав, shared physical schedule",cffd9f66b;105f1b258
+R2.2,verified,"Полный №9 chain, скорость 0.3/0.5→2.0 меняет смесь/сроки; synthetic прямое топливо выигрывает при тесном сроке",A/results/r2; A/results/r3/assignments/22.json
+R2.3,verified,"Clean replay каждого checked candidate, material/thermal/custody/actor/tool audit; нет игрового Start",A/tests-trace.log; e285ba39b
+R2.4,verified,"Generic ore→thread→fabric, отдельные shared worker/material roots; нет правил по названиям товара",IndependentPortfolioPlanningTest
+R3.1,partial,"Компоненты typed common resources, bounded competing roots, поиск всё ещё применяет один общий calendar и не решает компоненты отдельно",PortfolioFrameFacts;IndependentPortfolioPlanning
+R3.2,verified,"Ширины 1/4/16, проверенная верхняя граница/точный свидетель stress13 17, стресс292 7; проигрыши раскрыты",A/tests-trace.log;A/results/r5/development
+R3.3,verified,"Возобновляемые agenda и отдельная проверка каждого шага, retirement; сохранение состояния между вызовами в памяти",105f1b258;IndependentPortfolioPlanningTest
+R3.4,verified,"Очередь 6/12 полных запросов с одинаковым CPU; шаг, задержка и время до результата измерены; без игровой dispatcher claim",A/results/r3/queue
+R4.1,partial,"Conditional tool delivery→полезная операция на fixture; №4 4 новых hoes только consumer, будущая работа не доказана; 5/10d дальняя мощность unknown",A/results/r4/town4-deferral.json; tests
+R4.2,partial,30 фактических пар обе стороны без пайка; положительная частичная закупка и hard-ration denial в fixture; в 33 нет двухстороннего query,A/results/r4/trade-negative-pairs.json; tests
+R4.3,partial,"№4 те же 24 срочных, 27→26 основных, 13→17 cap, 360→433 continuity; comparator выбирает лишнюю позднюю буханку; фиксированный срок принятого next-cycle requirement на fixture",A/results/r4/town4-deferral.json; tests
+R4.4,verified,Replay/retire сохраняют принятые hard goals; 111 scoped tests включая существующие owner trade/receipt/continuation; новый автономный код не публикует права,A/results/gradle-scoped/summary.json
+R5.1,verified,"198 developmental +132 final +12 holdout, exact A исходный 0bf jar, два одинаковых сценария фактов, все inputs unchanged",A/results/r5/summary.json;case-comparison.csv
+R5.2,verified,"2 повтора 4 кадров×4 режима, 16 векторов неизменны, CPU/heap/RSS/yield/queue; 32 повторных запуска",A/results/r5/repeat-1;repeat-2;A/results/r3/queue
+R5.3,verified,"NEGATIVE вердикт, 11 побед/22 поражения B/A и D/C, held-out 0/3 побед. R6 не оправдан",A/results/r5/final;holdout
