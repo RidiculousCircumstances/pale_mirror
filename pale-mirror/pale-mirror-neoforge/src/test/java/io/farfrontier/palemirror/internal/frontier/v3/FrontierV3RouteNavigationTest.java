@@ -4,6 +4,9 @@ import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -102,6 +105,34 @@ class FrontierV3RouteNavigationTest {
         assertEquals(102, advanced.lastProgressAt(), "real centering can advance after the path distance has reached zero");
         assertEquals(102, advanced.observed(null, null, new net.minecraft.world.phys.Vec3(1.4, 69, .5), 300).lastProgressAt());
         assertSame(accepted, advanced.progressPath());
+    }
+
+    @Test void anOwnedRefusalCannotBeTransferredAcrossBodyProfilesOrGoalRevisions() {
+        var bootstrap = FrontierBootstrapper.create(new WorldId("test:owned-refusal"), 140);
+        var geometry = FrontierWorldState.initial(bootstrap);
+        var settlement = bootstrap.settlements().getFirst();
+        var actor = settlement.residents().getFirst().id();
+        var controller = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, settlement.id());
+        var authority = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, actor);
+        var request = new ResidentAuthorityChange.Acquire(authority,
+                new OwnerOperationId(controller, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
+                new ResidentAuthorityChange.Activity(ActorActivityKind.MEAL, new SubjectId("claim:refusal"),
+                        ActorActivityCapability.Interruption.RETAIN_CONTINUATION), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        var grant = new ResidentAuthorityState.Grant(request, request.successor());
+        var origin = SurfaceAnchor.at(0, 63, 0); var target = origin.offset(2, 0, 0);
+        var order = new MovementOrder(grant.execution().activityOwnerId(), actor, 0, 1,
+                List.of(target), TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION);
+        var revised = new MovementOrder(order.ownerId(), order.actorId(), 0, 2, List.of(target),
+                order.capability(), order.arrivalPolicy());
+        for (var failure : List.of(PedestrianRouteResult.Status.NO_PATH, PedestrianRouteResult.Status.FORECAST_EXHAUSTED)) {
+            var refusal = new FrontierV3OwnedRouteRejection(grant, order, origin, UnitNavigationProfile.VILLAGER,
+                    geometry, failure, Optional.empty());
+            assertTrue(refusal.matches(grant, order, origin, UnitNavigationProfile.VILLAGER, geometry, Optional.empty()));
+            assertEquals(failure, refusal.failure());
+            assertFalse(refusal.matches(grant, revised, origin, UnitNavigationProfile.VILLAGER, geometry, Optional.empty()));
+            assertFalse(refusal.matches(grant, order, target, UnitNavigationProfile.VILLAGER, geometry, Optional.empty()));
+            assertFalse(refusal.matches(grant, order, origin, UnitNavigationProfile.DONKEY, geometry, Optional.empty()));
+        }
     }
 
     @Test void movementWaitCannotFollowAReplacementBodyOrActivityGeneration() {
