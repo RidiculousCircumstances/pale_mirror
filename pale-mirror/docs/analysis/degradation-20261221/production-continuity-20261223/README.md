@@ -132,3 +132,18 @@ Cold (724003,729403] strict54/gaps0/issues0, terminal27f2ba4e… verified. First
 
 
 15:19. Точный native tool scenario nativeRunId723bcb1f… exit0. Iron hoe lot:station-station-structure-1-forge-2206 depot slot12 t724015, actual player a552c14a… at724895, no source slot then; returned same ID depot slot9 t725202, physical registered count1 damage249/250, economicOwner settlement:1 unchanged, no nativePending or duplicate conflict. Same (724003,729403] guard transient duplicate identical RCON answer accepted only after recovery same process t726375, physical receipts complete, cadence jitter2 ticks, gaps0/issues0/material residual0, terminal b28e8afa… verified. Restore exact tool terminal, canonical same ID/title/damage/slot9, depot COLD so physical not presumed. Second live fullpack player loaded depot; t732498–732670 multiple independent nativePresent observations show one registered physical slot9 exact lot2206 count1 damage249/250. No additional withdrawal. Native scenario exit0, clean terminal a4e79b42… verified. Evidence `solo/player-transfer-50fe-fullpack` and `solo/tool-restart-50fe-fullpack`. Real player/ownership/restart proof complete; caveat previous processing before materialization versus actual separate native economic transfer retained. Isolated 3-settlement scale launched with native baseline fresh common, matched 30-day control and candidate; no deployment to main. Completion criterion of full staffed scale not yet established.
+
+
+## Три поселения, matched 30-day
+
+17:34. Exact baseline three profile frontier-v3-natural-three-r44, fresh native seed140 world56db3b76-36c1-483d-9c86-4379c621cd5d, immutable common `6e67711f31dc542cb0d5d24ef001d9c4a5c31a147e364afdd5a5fa4391f4ceba`. Baseline (3303,723303] full, terminal `0ad47f62511e9577e1f7cd3ece1fe70f5672012b838b2d547e3a0e6c2e3ed0e9` verified, 7200 samples, gaps/issues0, 25 strict/5 qualified cadence days (21 ticks cumulative jitter/no missed full interval). Observed94.64TPS, CPU59.17s/1000t, all90 residents retained.
+
+| Settlement | Middle11–20 hungry / zero / noBread | Late21–30 hungry / zero / noBread | Tail28–30 hungry / zero / noBread |
+|---|---|---|---|
+| Ashcross | 12.107 / 2.083 / 49.86% | 12.675 / 2.734 / 50.80% | 13.655 / 2.599 / 61.57% |
+| Hearthvale | 8.366 / .985 / 35.55% | 7.506 / 1.278 / 34.71% | 17.275 / 4.261 / 67.40% |
+| Clearwater | 8.609 / .720 / 37.62% | 21.040 / 8.838 / 77.92% | 21.989 / 9.891 / 77.32% |
+
+Baseline raw1890 physical daily item balances, exactly two adjacent Hearthvale wheat residuals −1/+1 at579303 and603303, same exact one-unit extraction at owner tick579275 sequence3782 appears in both. Corrected boundary37→38 gives both derived residuals0, raw preserved alongside `three/long-control/boundary-wheat-correction.json`. Equipment actual31 cuts: initialized17163 (opening3603 included), positive5921, used17603, ending5481, unknown/residual/unresolved/missing0; day3 delayed actual80140–80160 vs75303 due transient diagnostic, other captures near their nominal times. Day28 graph similarly captured actual677128–677339 due recovery; raw dates preserved.
+
+Matched 50fe candidate exact bbb35e3e… restored same world/DB common, real window(3301,723301], start difference2t, target200, native processa10ddf02… observer566b6f05…, healthy queue0. Candidate ongoing; no claim of completed three or twelve scale. Main service unchanged.
