@@ -21,6 +21,8 @@ final class FrontierV3PerformanceMetrics implements FrontierExecutionMetrics {
     private static final int MAX_STAGE_ATTRIBUTIONS = 256;
     private static final int MAX_QUEUE_ATTRIBUTIONS = 256;
     enum EconomicPhase { ALLOCATION, CAPTURE, MARKET, STAFFING, APPLY, ROUTE }
+    enum EconomicStep { AUDIT, ORDINARY, RESIDENT, ADOPTION, CURRENT }
+    enum EconomicService { ORDINARY, READY, CLOCK }
     private static final Span DISABLED = () -> { };
     private static final int MAX_ECONOMIC_PHASE_ATTRIBUTIONS =
             io.farfrontier.palemirror.frontier.v3.model.SimulationCapacity.MAX_SETTLEMENTS * EconomicPhase.values().length;
@@ -36,6 +38,8 @@ final class FrontierV3PerformanceMetrics implements FrontierExecutionMetrics {
     }
     boolean economicProfiling() { return economicProfiling; }
     private final Map<Key, Timing> economicStages = new TreeMap<>();
+    private final Map<Key, Timing> economicSteps = new TreeMap<>();
+    private EconomicServiceSpan activeEconomicService;
     private EconomicSpan activeEconomicScope;
     private final Map<String, MarketInputs> marketInputs = new TreeMap<>();
     private final Map<String, CaptureInputs> captureInputs = new TreeMap<>();
@@ -116,6 +120,50 @@ final class FrontierV3PerformanceMetrics implements FrontierExecutionMetrics {
                 io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info(
                         "PMV3_SLOW_READY_TURN durationNanos={} longestStage={} longestNanos={}", elapsed, longestWork, longestWorkNanos);
         };
+    }
+
+    /** Inclusive cost of the one registered operation dispatched by the parent budget.
+     * Do not add this to the exclusive phase totals. */
+    Span economicStep(EconomicStep step, io.farfrontier.palemirror.frontier.v3.api.SubjectId home) {
+        if (!economicProfiling) return DISABLED;
+        var key = new Key(Stage.PHYSICAL, "economy-step/" + step.name().toLowerCase(java.util.Locale.ROOT), home.value());
+        long started = economicClock.getAsLong();
+        return () -> {
+            int maximum = io.farfrontier.palemirror.frontier.v3.model.SimulationCapacity.MAX_SETTLEMENTS * EconomicStep.values().length
+                    + 2 * EconomicService.values().length;
+            var selected = key;
+            if (!economicSteps.containsKey(key) && economicSteps.size() >= maximum) {
+                selected = new Key(Stage.PHYSICAL, "economy-step/other", "other");
+                droppedAttributions++;
+            }
+            long elapsed = Math.max(0L, economicClock.getAsLong() - started);
+            economicSteps.computeIfAbsent(selected, ignored -> new Timing()).record(elapsed);
+            if (activeEconomicService != null) activeEconomicService.attributed += elapsed;
+        };
+    }
+
+    /** The whole native economy service and its world-owned residual, which
+     * includes routing, dispatch, deadlines and accounting overhead. */
+    Span economicService(EconomicService service) {
+        if (!economicProfiling) return DISABLED;
+        if (activeEconomicService != null) throw new IllegalStateException("economic service spans overlap");
+        activeEconomicService = new EconomicServiceSpan(service, economicClock.getAsLong());
+        return activeEconomicService;
+    }
+    private final class EconomicServiceSpan implements Span {
+        private final EconomicService service;
+        private final long started;
+        private long attributed;
+        EconomicServiceSpan(EconomicService service, long started) { this.service = service; this.started = started; }
+        public void close() {
+            if (activeEconomicService != this) throw new IllegalStateException("economic service closed out of order");
+            long elapsed = Math.max(0L, economicClock.getAsLong() - started);
+            activeEconomicService = null;
+            String name = service.name().toLowerCase(java.util.Locale.ROOT);
+            economicSteps.computeIfAbsent(new Key(Stage.PHYSICAL, "economy-service/" + name, "world"), ignored -> new Timing()).record(elapsed);
+            economicSteps.computeIfAbsent(new Key(Stage.PHYSICAL, "economy-overhead/" + name, "world"), ignored -> new Timing())
+                    .record(Math.max(0L, elapsed - attributed));
+        }
     }
 
     /** Exclusive server-thread cost. A nested measured phase is subtracted
@@ -220,6 +268,7 @@ final class FrontierV3PerformanceMetrics implements FrontierExecutionMetrics {
         List<StageSample> stageSamples = new ArrayList<>(stages.size());
         stages.forEach((key, value) -> stageSamples.add(value.snapshot(key)));
         economicStages.forEach((key, value) -> stageSamples.add(value.snapshot(key)));
+        economicSteps.forEach((key, value) -> stageSamples.add(value.snapshot(key)));
         List<QueueSample> queueSamples = new ArrayList<>(queues.size());
         queues.forEach((key, value) -> queueSamples.add(value.snapshot(key)));
         return new Snapshot(stageSamples, queueSamples, droppedAttributions, auditReadyWithoutWake, Optional.ofNullable(pressure));

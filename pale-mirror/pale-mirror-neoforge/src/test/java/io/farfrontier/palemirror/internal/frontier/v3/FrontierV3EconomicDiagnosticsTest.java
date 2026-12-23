@@ -33,6 +33,48 @@ final class FrontierV3EconomicDiagnosticsTest {
         assertEquals(40L, samples.stream().mapToLong(row -> row.totalNanos()).sum());
     }
 
+    @Test void inclusiveServiceCostIncludesNestedPhaseAndKeepsHomeIdentity() {
+        var nanos = new AtomicLong(0);
+        var metrics = new FrontierV3PerformanceMetrics(true, nanos::get);
+        var first = new SubjectId("settlement:1");
+        var second = new SubjectId("settlement:2");
+        try (var step = metrics.economicStep(FrontierV3PerformanceMetrics.EconomicStep.AUDIT, first)) {
+            nanos.set(5);
+            try (var phase = metrics.economicPhase(FrontierV3PerformanceMetrics.EconomicPhase.ALLOCATION, first)) {
+                nanos.set(30);
+            }
+            nanos.set(40);
+        }
+        try (var step = metrics.economicStep(FrontierV3PerformanceMetrics.EconomicStep.ORDINARY, second)) {
+            nanos.set(43);
+        }
+        var samples = metrics.snapshot().stages();
+        assertEquals(40, samples.stream().filter(row -> row.kind().equals("economy-step/audit") && row.owner().equals(first.value())).findFirst().orElseThrow().totalNanos());
+        assertEquals(3, samples.stream().filter(row -> row.kind().equals("economy-step/ordinary") && row.owner().equals(second.value())).findFirst().orElseThrow().totalNanos());
+        assertEquals(25, samples.stream().filter(row -> row.kind().equals("economy-exclusive/allocation")).findFirst().orElseThrow().totalNanos());
+    }
+
+    @Test void areaCostsAndSharedServiceOverheadBalanceTheSameParentSpan() {
+        var nanos = new AtomicLong();
+        var metrics = new FrontierV3PerformanceMetrics(true, nanos::get);
+        var home = new SubjectId("settlement:1");
+        try (var service = metrics.economicService(FrontierV3PerformanceMetrics.EconomicService.ORDINARY)) {
+            nanos.set(3);
+            try (var step = metrics.economicStep(FrontierV3PerformanceMetrics.EconomicStep.AUDIT, home)) {
+                nanos.set(13);
+            }
+            nanos.set(15);
+            try (var step = metrics.economicStep(FrontierV3PerformanceMetrics.EconomicStep.ORDINARY, home)) {
+                nanos.set(22);
+            }
+            nanos.set(25);
+        }
+        var samples = metrics.snapshot().stages();
+        assertEquals(25, samples.stream().filter(row -> row.kind().equals("economy-service/ordinary")).findFirst().orElseThrow().totalNanos());
+        assertEquals(8, samples.stream().filter(row -> row.kind().equals("economy-overhead/ordinary")).findFirst().orElseThrow().totalNanos());
+        assertEquals(17, samples.stream().filter(row -> row.kind().startsWith("economy-step/")).mapToLong(row -> row.totalNanos()).sum());
+    }
+
     @Test void budgetAndDisabledProfilingAreDiagnosticOnly() {
         var metrics = new FrontierV3PerformanceMetrics(true, () -> 0L);
         metrics.completedNativeBudget(9, 12);
@@ -45,6 +87,7 @@ final class FrontierV3EconomicDiagnosticsTest {
         var disabled = new FrontierV3PerformanceMetrics(false, () -> fail("disabled clock must not run"));
         try (var ignored = disabled.economicPhase(FrontierV3PerformanceMetrics.EconomicPhase.CAPTURE,
                 new SubjectId("settlement:1"))) { }
+        try (var ignored = disabled.economicStep(FrontierV3PerformanceMetrics.EconomicStep.ORDINARY, new SubjectId("settlement:1"))) { }
         disabled.completedNativeBudget(9, 12);
         assertTrue(disabled.snapshot().stages().isEmpty());
         assertEquals(Map.of("enabled", false), disabled.economicBudgetDiagnostic());

@@ -69,6 +69,7 @@ final class FrontierV3OwnedProductionStations {
     private final Map<CanonicalOwnerId, Entry> byOwner;
     private final FrontierV3DueQueue<CanonicalOwnerId> currentReviews = new FrontierV3DueQueue<>(Comparator.comparing(CanonicalOwnerId::subject));
     private final FrontierV3DueQueue<CanonicalOwnerId> ownerDeadlines;
+    private final FrontierV3PerformanceMetrics metrics;
     private final Map<SubjectId,FrontierV3ResidentOwners.ResidentHandle> residents;
     private final FrontierBootstrap bootstrap;
     private final ActorSystem<?> system;
@@ -78,9 +79,9 @@ final class FrontierV3OwnedProductionStations {
     FrontierV3OwnedProductionStations(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings,
             Map<SubjectId,FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready,
             java.util.function.Function<ProducedEquipmentOrigin, CompletableFuture<FrontierV3SecurityOwners.CreationReceipt>> manufacture,
-            FrontierV3DueQueue<CanonicalOwnerId> ownerDeadlines) {
+            FrontierV3DueQueue<CanonicalOwnerId> ownerDeadlines, FrontierV3PerformanceMetrics metrics) {
 
-        this.bootstrap = bootstrap; this.residents = residents; this.system = system; this.ready = ready; this.bindings = bindings; this.manufacture = manufacture; this.ownerDeadlines = Objects.requireNonNull(ownerDeadlines);
+        this.bootstrap = bootstrap; this.residents = residents; this.system = system; this.ready = ready; this.bindings = bindings; this.manufacture = manufacture; this.ownerDeadlines = Objects.requireNonNull(ownerDeadlines); this.metrics = Objects.requireNonNull(metrics);
         entries = bindings.stations().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).map(Entry::new).toList();
         byOwner = entries.stream().collect(java.util.stream.Collectors.toUnmodifiableMap(entry -> entry.handle.owner, java.util.function.Function.identity()));
         entries.forEach(entry -> entry.handle.state().ifPresent(entry::scheduleCurrent));
@@ -108,7 +109,8 @@ final class FrontierV3OwnedProductionStations {
         while (visited.size() < entries.size() && currentReviews.ready(level.getGameTime()) && budget.tryStart()) {
             var owner = currentReviews.poll(level.getGameTime()).orElseThrow(); var entry = byOwner.get(owner);
             if (!visited.add(owner)) { deferred.add(entry); continue; }
-            try (var ignored = FrontierV3DelayTrace.ownerService("due-review", owner, level.getGameTime())) {
+            try (var ignored = FrontierV3DelayTrace.ownerService("due-review", owner, level.getGameTime());
+                    var measured = metrics.economicStep(FrontierV3PerformanceMetrics.EconomicStep.CURRENT, entry.handle.stock.owner.subject())) {
                 var state = entry.handle.state().orElse(null);
                 if (state == null || state.machine().operation().isEmpty() || state.machine().operation().orElseThrow().transformed()) continue;
                 if (!entry.continuation.ready(level.getGameTime(), entry::publicationSequence)) { entry.scheduleCurrent(state); continue; }
