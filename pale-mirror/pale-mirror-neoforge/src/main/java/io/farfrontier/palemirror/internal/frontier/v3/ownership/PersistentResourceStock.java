@@ -176,6 +176,7 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
             ActivityTraceOwners.stock(traceScope,command.request(),next.revision());
             io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTraceConsumption.stock(traceScope, command.request(), next.revision());
             ActivityTraceOwners.consumptions(traceScope, state, next);
+            io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTraceReplanEvents.stock(traceScope, command.request(), state, next);
             boolean accessOnly = command.request() instanceof ResourceStockChange.Borrow || command.request() instanceof ResourceStockChange.Release;
             publish(next,clients(command.request()),!accessOnly);
             if (command.request() instanceof ResourceAllocationChanged) ActivityTraceOwners.allocation(traceScope, next);
