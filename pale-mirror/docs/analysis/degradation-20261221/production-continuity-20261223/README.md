@@ -174,3 +174,16 @@ Clearwater late exact decision capture first20s incomplete DURATION (claimed, co
 | Clearwater 28–30 | 21.989→16.034 | 9.891→4.059 | 12 | 72000 | 77.32→60.04% | 86.25% |
 
 All3 late food and hunger targets FAIL. Clearwater relative late improvement insufficient, other two late depletion despite middle recovery. Normal single-settlement core result cannot be extrapolated. See [scaling](scaling/README.md) for actual shared-budget/queue pressure; guard currentQueued is one readiness channel, not aggregate load. No causal attribution to acceleration or budget from correlation alone. Late Clearwater exact choice retry replay passed on packaged50fe JAR with declared runtime libraries, checkpoint advance1, queryInputs2, only fresh invocation ID normalized; output `three/clearwater-late-choice-replay.json`. Initial classpath omissions resolved, no source change. Bounded exact same-state speed comparison next to distinguish rate-dependent delivery/decision effects. Full staffed scale unverified.
+
+
+### Проверка темпа в одном состоянии
+
+19:54. Exact same candidate 30-day terminal9a8f96cb… restored for both target20/200, source50fe/artifactbbb35e3e… identical. Actual windows (724902,730302] and (724904,730304], both STRICT_COMPLETE 54 samples, gaps/issues0, 50 physical material balances/0 residual each. Verified endpoints20 808d1b8b61439df82cc4fbff0c83a3363ecb26bc0eda24c3397330c6425226b0 and200 671e84610fef76290d59bb4ea691356f68c3ad0b227dea8d42273bafc8f355e4. No choice/early trace during either run. Actual20→84.63TPS, CPU185.71→99.52s/1000t; ordinary economy10.064→9.753ms/tick (shared9), pm-ready-continuation5.517→2.195 calls/tick, ready taken/tick/home2.427→2.946, queued median15→23, oldest wall124→42ms, currentQueued0 both.
+
+| Settlement | Wheat | Bread | Meals | Mean hungry | First meal offset |
+|---|---:|---:|---:|---:|---:|
+| Ashcross | 90→89 | 9→15 | 9→9 | 20.188→20.906 | 463→629 |
+| Hearthvale | 87→85 | 6→6 | 6→6 | 23.424→23.349 | 3411→3450 |
+| Clearwater | 74→61 | 15→2 | 15→2 | 19.602→21.662 | 1999→1810 |
+
+Clearwater local supply wheat35→17, physical wheat used45→6; earlier first meal under acceleration does not restore later throughput. No town recovers to target over ordinary5400t, rate effect not uniform; cannot infer one causal budget effect from this experiment. All exact first receipts and phase counters in `three/rate-pair-comparison.json`. Isolated runtime stopped, original main untouched. User has assigned subsequent [P0–P4 settlement scaling](../../../../work-orders/PM-SETTLEMENT-SCALING-20261223.md); this pair becomes its original P0 evidence without repeat. Production continuity implementation delivered locally with solo/native checks, three scale acceptance FAIL, full12 not established; P0–P4 supersedes as next assigned undertaking.
