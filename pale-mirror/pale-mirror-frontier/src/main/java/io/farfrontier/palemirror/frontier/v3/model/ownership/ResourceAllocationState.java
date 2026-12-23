@@ -2,6 +2,7 @@ package io.farfrontier.palemirror.frontier.v3.model.ownership;
 
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionMaterialWitness;
 import java.util.*;
 
 /** Stock-owned spending permissions, not a second inventory. Newly produced or
@@ -103,7 +104,17 @@ public record ResourceAllocationState(Optional<SettlementProductionPlan> plan,
      * A retained input buffer protects its quantity, not every item in the station. */
     public long stationReclaimable(ResourceStockState stock, ProductionStationSpec station, ActorContainerItemOrder.StationPort port, String item) {
         var producer = new CanonicalOwnerId(stock.owner().world(), CanonicalOwnerId.Kind.PRODUCTION_STATION, station.id());
-        if (plan.isEmpty() || plan.orElseThrow().step(producer).isPresent()) return 0;
+        if (plan.isEmpty()) return 0;
+        var selected = plan.orElseThrow();
+        // A preparation reserves only its declared inputs. A running operation
+        // still excludes collection, as do all fuel ports of active stations.
+        for (var step : selected.steps()) {
+            if (!step.producer().equals(producer) || step.phase() == SettlementProductionPlan.Phase.DISPATCH
+                    || step.phase() == SettlementProductionPlan.Phase.RESTOCK) continue;
+            if (port != ActorContainerItemOrder.StationPort.INPUT || step.phase() != SettlementProductionPlan.Phase.SUPPLY
+                    || step.preparation().isEmpty() || step.materials().containsKey(item)
+                    || step.preparation().orElseThrow().materials().containsKey(item)) return 0;
+        }
         var custody = station.custody(port);
         var account = stock.resources().accounts().get(ContainerResourceAccounts.id(custody));
         long present = account == null ? 0 : stock.resources().unclaimedQuantity(account.id(), stock.owner().subject(), item);
@@ -114,6 +125,21 @@ public record ResourceAllocationState(Optional<SettlementProductionPlan> plan,
             // Existing fuel manifests retain their declared kind. fuels stores
             // burn ticks, not a number of items; no new fuel buffer is invented.
             else if (step.fuelPort().filter(custody::equals).isPresent() && step.fuels().containsKey(item)) return 0;
+        }
+        if (present <= protectedQuantity) return 0;
+        // Local supplies in the accepted schedule may outlive a preparation.
+        // Only its assigned quantities are reserved; an unused captured lot is
+        // not a commitment. Use the same witness at advice and at stock TAKE.
+        var origin = port == ActorContainerItemOrder.StationPort.INPUT
+                ? ProductionMaterialWitness.Origin.LOCAL_INPUT : ProductionMaterialWitness.Origin.LOCAL_FUEL;
+        if (selected.materialProgramme().isPresent()) {
+            var witness = selected.materialProgramme().orElseThrow().witness();
+            for (var transfer : witness.transfers()) {
+                var source = witness.supplies().get(transfer.source());
+                if (source.origin() == origin && source.item().equals(item)
+                        && source.scope().filter(producer.subject().value()::equals).isPresent())
+                    protectedQuantity = Math.addExact(protectedQuantity, transfer.quantity());
+            }
         }
         return Math.max(0, present - protectedQuantity);
     }

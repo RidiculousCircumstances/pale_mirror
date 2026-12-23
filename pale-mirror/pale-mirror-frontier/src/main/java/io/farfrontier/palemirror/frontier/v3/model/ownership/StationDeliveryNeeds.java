@@ -32,8 +32,8 @@ public final class StationDeliveryNeeds {
         var result = new ArrayList<>(readPorts(rules, state, stock, stores, equipment, exterior, speed, tick, backedHeatFloor, successorInputs, previous));
         reclaimMaintenanceTarget(state, stock, equipment, exterior, result);
         var accepted = stock.allocations().plan().flatMap(plan -> plan.step(state.owner()));
+        reclaimReleasedInputs(state, stock, exterior, couriers, result);
         if (accepted.isEmpty()) {
-            reclaimReleasedInputs(state, stock, exterior, couriers, result);
             return obligations(state, stock, StationReplenishmentSchedule.date(rules, state, stock, speed, tick,
                     prioritizeActiveHeat(rules, state, stock, tick, couriers, result), previous));
         }
@@ -164,9 +164,12 @@ public final class StationDeliveryNeeds {
 
     private static void reclaimReleasedInputs(ProductionStationOwnerState state, ResourceStockState stock, SurfaceAnchor exterior,
             Collection<LogisticsJob> couriers, List<CargoDeliveryNeed> result) {
-        if (stock.allocations().plan().isEmpty() || state.supply().isPresent()
-                || state.machine().operation().isPresent() || state.pending().isPresent()) return;
+        if (stock.allocations().plan().isEmpty() || state.machine().operation().isPresent() || state.pending().isPresent()) return;
         var plan = stock.allocations().plan().orElseThrow();
+        var accepted = plan.step(state.owner());
+        if (accepted.isPresent() != state.supply().isPresent()
+                || accepted.isPresent() && (accepted.orElseThrow().phase() != SettlementProductionPlan.Phase.SUPPLY
+                    || !accepted.orElseThrow().preparation().equals(state.supply()))) return;
         var wanted = new TreeMap<>(plan.shortfalls());
         // A selected recipe's input is not itself a shortage. Only a current
         // under-backed required allocation or the planner's net raw deficit

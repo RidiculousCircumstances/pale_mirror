@@ -499,4 +499,68 @@ class EconomicResourceAllocationTest {
                 "missing wheat does not justify collecting wood when the warehouse already covers its portion of a joint allocation");
     }
 
+    @Test void unrelatedInputAtAcceptedPreparationCanCoverAnotherStationsShortfall() {
+        var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r43");
+        var spec = new ProductionStationSpec(MILL.subject(), new SubjectId("facility:mill"), INPUT.containerId(),
+                ProductionEquipment.BENCH, ProductionStationSpec.Capability.WOODWORKING, new ProductionStationSpec.WorkplaceId("work"),
+                FLOOR, FLOOR.offset(0, 0, 1), FacilityFacing.NORTH, List.of(0), 1, OptionalInt.empty(), OptionalInt.of(2));
+        var registration = new WorldRegistration(new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.WORLD_REGISTRATION,
+                new SubjectId("world:allocation")), UUID.randomUUID(), 1, "a".repeat(64));
+        var idle = ProductionStationOwnerState.fresh(registration, HOME, spec);
+        var step = mill();
+        var station = idle.prepared(step.preparation().orElseThrow()).apply(idle);
+        var seed = initial(false);
+        var lots = new HashMap<>(seed.resources().lots());
+        var local = new SubjectId("lot:released-planks");
+        var input = ContainerResourceAccounts.id(INPUT);
+        lots.put(local, new ResourceLot(local, HOME, PLANK, 11, "from-previous-order", List.of()));
+        var accounts = new HashMap<>(seed.resources().accounts());
+        accounts.put(input, new CustodyAccount(input, INPUT, Map.of(local, 11), Map.of()));
+        var stock = ResourceStockState.fresh(STOCK, new FungibleResourceLedger(lots, Map.of(), accounts, Map.of()),
+                seed.controllers(), seed.sources());
+        var oven = new SettlementProductionPlan.Step(new SubjectId("lot:bread"), OVEN, BakeryRecipes.BREAD,
+                SettlementProductionPlan.Phase.WORK, new ResourceCustody.Container(FUEL.containerId(), INPUT.section()),
+                Optional.of(FUEL), Map.of(), Optional.empty(), Map.of(PLANK, 2100L), Optional.of(PLANK), 2100, 0, Map.of());
+        var groups = List.of(new SettlementProductionPlan.Allocation(step.id(), true, Map.of(LOG, 8L), Map.of()),
+                new SettlementProductionPlan.Allocation(oven.id(), true, Map.of(), Map.of(PLANK, 7L)));
+        var blocked = admit(stock, decision(1, List.of(step, oven), groups));
+        assertEquals(Set.of(oven.id()), blocked.allocations().shortfalls());
+        assertEquals(11, blocked.allocations().stationReclaimable(blocked, spec, ActorContainerItemOrder.StationPort.INPUT, PLANK));
+        assertEquals(0, blocked.allocations().stationReclaimable(blocked, spec, ActorContainerItemOrder.StationPort.INPUT, LOG));
+        var needs = StationDeliveryNeeds.read(rules, station, blocked, List.of(), List.of(), FLOOR, 1000, 0);
+        var reclaim = needs.stream().filter(need -> need.id().value().contains("reclaim-input")).findFirst().orElseThrow();
+        assertEquals(7, ((CargoDeliveryNeed.Material) reclaim.payload()).quantity());
+        assertTrue(StationDeliveryNeeds.read(rules, idle, blocked, List.of(), List.of(), FLOOR, 1000, 0).stream()
+                .noneMatch(need -> need.id().value().contains("reclaim-input")), "a stale station publication cannot release inputs");
+        var settled = admit(blocked, decision(2, List.of(step)));
+        assertTrue(StationDeliveryNeeds.read(rules, station, settled, List.of(), List.of(), FLOOR, 1000, 0).stream()
+                .noneMatch(need -> need.id().value().contains("reclaim-input")), "unused inventory alone does not justify collection");
+        var event = new ProductionMaterialWitness.Event("successor", "make-tool", Optional.of(MILL.subject().value()),
+                Optional.empty(), "minecraft:wooden_hoe", 1, 1, 0, 100, 200);
+        var witness = new ProductionMaterialWitness("future-tool", List.of(event),
+                List.of(new ProductionMaterialWitness.Supply(ProductionMaterialWitness.Origin.LOCAL_INPUT, PLANK, 11, 0,
+                        Optional.empty(), event.scope())),
+                List.of(new ProductionMaterialWitness.Requirement(ProductionMaterialWitness.Use.INPUT, PLANK, 5, 100,
+                        Optional.of(event.id()), event.scope())), List.of(new ProductionMaterialWitness.Transfer(0, 0, 5)), List.of());
+        var programme = new ProductionMaterialProgramme(STOCK, 0, Optional.empty(), witness,
+                Map.of(event.id(), new ProductionMaterialProgramme.Unbound("future-tool")));
+        var protectedStock = admit(settled, new SettlementProductionPlan(ECONOMY, 3, Set.of(STORE), Set.of(LOG, PLANK),
+                List.of(step, oven), Map.of(), List.of(), new SupplyPlanner.Plan(Map.of()), Map.of(), groups,
+                List.of(), List.of(), List.of(), Optional.of(programme)));
+        assertEquals(6, protectedStock.allocations().stationReclaimable(protectedStock, spec, ActorContainerItemOrder.StationPort.INPUT, PLANK));
+        var protectedNeed = StationDeliveryNeeds.read(rules, station, protectedStock, List.of(), List.of(), FLOOR, 1000, 0).stream()
+                .filter(need -> need.id().value().contains("reclaim-input")).findFirst().orElseThrow();
+        assertEquals(6, ((CargoDeliveryNeed.Material) protectedNeed.payload()).quantity());
+        var take = new ActorContainerItemOrder(new SubjectId("work:reclaim"), ACTOR, ActorContainerItemOrder.Direction.TAKE,
+                new ActorContainerItemOrder.Portion.Fungible(input, INPUT, CARRIED, new ResourceCustody.Actor(ACTOR),
+                        Optional.empty(), PLANK, Map.of(local, 6)),
+                new ActorContainerItemOrder.ContainerEndpoint.FungibleStation(spec, ActorContainerItemOrder.StationPort.INPUT),
+                FLOOR, new ActorItemSlot.Pocket(0), 1, 1);
+        assertTrue(protectedStock.allocations().permitsStationPickup(protectedStock, take));
+        assertFalse(protectedStock.allocations().permitsStationPickup(protectedStock,
+                new ActorContainerItemOrder(take.ownerId(), ACTOR, take.direction(),
+                        new ActorContainerItemOrder.Portion.Fungible(input, INPUT, CARRIED, new ResourceCustody.Actor(ACTOR),
+                                Optional.empty(), PLANK, Map.of(local, 7)), take.containerEndpoint(), FLOOR, new ActorItemSlot.Pocket(0), 1, 1)));
+    }
+
 }
