@@ -221,7 +221,7 @@ final class FrontierV3OwnedMining {
             var authority = resident.authorityView().orElseThrow().state(); if (authority.alive()) living.add(authority.profile().orElseThrow());
         }
         var stations = bindings.stations().values().stream().filter(value -> value.stock.owner.equals(stock.owner)).flatMap(value -> value.state().stream()).toList();
-        var containers = stock.sources.values().stream().filter(value -> value.surface().status() == ContainerSurfaceStatus.ACTIVE).map(ResourceStockGenesis.Source::container).toList();
+        var containers = stock.activeContainers;
         var economy = bindings.economies().get(id);
         var fuel = economy == null ? OwnedProductionDemand.FuelProspect.NONE : economy.foodOutlook(tick).map(OwnedProductionDemand.FoodOutlook::fuelProspect)
                 .orElse(OwnedProductionDemand.FuelProspect.NONE);

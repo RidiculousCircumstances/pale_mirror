@@ -53,6 +53,26 @@ class ForestryOwnerSourceTest {
         var narrow = new SiteUseState.Area(AREA, SiteUseState.Kind.FORESTRY, new BlockVolume(new BlockPosition(-16, 64, 0), new BlockPosition(-1, 96, 15)), Set.of(HOME));
         assertThrows(IllegalArgumentException.class, () -> new ForestryOwnerState.Pending(TREE, proposed.operation(), narrow), "a border tree cannot spend a neighbouring parcel");
     }
+    @Test void catalogueRetainsImmutableDeclarationsAcrossPhysicalProgressButObservesRevocationAndRecovery() {
+        var state = admitted();
+        var source = state.sources().get(TREE.id());
+        var reader = new ProductionSourceCatalog.Reader();
+        var before = reader.read(Optional.empty(), Optional.of(state), Optional.empty(), List.of());
+        assertEquals(ProductionSourceCatalog.read(Optional.empty(), Optional.of(state), Optional.empty(), List.of()), before);
+        assertSame(before.timber(), reader.read(Optional.empty(), Optional.of(state), Optional.empty(), List.of()).timber());
+        var captured = persisted(state, new ForestryOwnerState.SourceCaptured(source, Map.of(0, LOG, 1, LOG, 2, LOG), Set.of(1)));
+        var after = reader.read(Optional.empty(), Optional.of(captured), Optional.empty(), List.of());
+        assertEquals(ProductionSourceCatalog.read(Optional.empty(), Optional.of(captured), Optional.empty(), List.of()), after);
+        assertSame(before.timber(), after.timber(), "physical progress changes the live source, not its retained declaration");
+        assertEquals(1, reader.builds());
+        var removed = ForestryOwnerState.fresh(state.owner());
+        var absent = reader.read(Optional.empty(), Optional.of(removed), Optional.empty(), List.of());
+        assertTrue(absent.timber().isEmpty());
+        assertFalse(before.retainedBy(absent, new ProductionSourceCatalog.SourceUse(Set.of(), true, false, Set.of())));
+        var recovered = reader.read(Optional.empty(), Optional.of(ForestryOwnerCodec.snapshot(ForestryOwnerCodec.snapshot(captured))), Optional.empty(), List.of());
+        assertEquals(after, recovered);
+        assertEquals(3, reader.builds());
+    }
     @Test void foreignFabricPartialImagesAndLoadConflictsCannotRestoreLogsOrReplayAnOldCapture() {
         var state = admitted(); var initial = state.sources().get(TREE.id()); var observed = Map.of(0, LOG, 1, LOG, 2, LOG);
         var firstHot = new ForestrySurface(initial.tree().reference(), 1, Map.of(), Set.of(), false); var nativeCut = initial.tree().extract(0, "forestry:first-hot/log-0");

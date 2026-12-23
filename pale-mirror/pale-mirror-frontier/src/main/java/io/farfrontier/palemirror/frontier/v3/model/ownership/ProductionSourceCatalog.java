@@ -57,6 +57,44 @@ public record ProductionSourceCatalog(Map<SubjectId, Field> fields, Map<TreeId, 
     }
     public static ProductionSourceCatalog read(Optional<CultivationOwnerState> field, Optional<ForestryOwnerState> forest,
             Optional<ExtractionOwnerState> mining, List<MiningSourceOpportunity> proposals) {
+        return assemble(field, readTimber(forest.map(ForestryOwnerState::sources).orElseGet(Map::of)), mining, proposals);
+    }
+    /** Only the native capture owner holds this latest derived image. Activity,
+     * extraction and temporal changes continue to be read by the live snapshot. */
+    public static final class Reader {
+        private Map<TreeId, ForestryOwnerState.Source> sources = Map.of();
+        private Map<TreeId, Timber> timber = Map.of();
+        private long builds, reuses;
+
+        public ProductionSourceCatalog read(Optional<CultivationOwnerState> field, Optional<ForestryOwnerState> forest,
+                Optional<ExtractionOwnerState> mining, List<MiningSourceOpportunity> proposals) {
+            var current = forest.map(ForestryOwnerState::sources).orElseGet(Map::of);
+            if (sources != current) {
+                var changed = new ArrayList<TreeId>();
+                ImmutableMapChanges.forEachIdentityChangedKey(sources, current, changed::add);
+                // A cut, surface capture or body handoff can replace a source
+                // without changing its declaration or the right to use it.
+                if (changed.stream().anyMatch(id -> !Objects.equals(timber.get(id), timber(current.get(id))))) {
+                    timber = readTimber(current);
+                    builds++;
+                } else reuses++;
+                sources = current;
+            } else reuses++;
+            return assemble(field, timber, mining, proposals);
+        }
+        public long builds() { return builds; }
+        public long reuses() { return reuses; }
+    }
+    private static Timber timber(ForestryOwnerState.Source source) {
+        return source == null ? null : new Timber(source.tree().declaration(), source.operation(), source.area(), source.grant());
+    }
+    private static Map<TreeId, Timber> readTimber(Map<TreeId, ForestryOwnerState.Source> sources) {
+        var trees = new HashMap<TreeId, Timber>();
+        sources.forEach((id, source) -> trees.put(id, timber(source)));
+        return Map.copyOf(trees);
+    }
+    private static ProductionSourceCatalog assemble(Optional<CultivationOwnerState> field, Map<TreeId, Timber> trees,
+            Optional<ExtractionOwnerState> mining, List<MiningSourceOpportunity> proposals) {
         var fields = new HashMap<SubjectId, Field>();
         field.ifPresent(owner -> owner.fields().declarations().forEach((id, declaration) -> {
             var phase = owner.fields().site(id).phase();
@@ -64,9 +102,6 @@ public record ProductionSourceCatalog(Map<SubjectId, Field> fields, Map<TreeId, 
                     owner.grants().getOrDefault(new SiteUseState.Operation(SiteUseState.Kind.CULTIVATION, id), Set.of()),
                     phase != ResourceSitePhase.CONFLICT && phase != ResourceSitePhase.DESTROYED));
         }));
-        var trees = new HashMap<TreeId, Timber>();
-        forest.ifPresent(owner -> owner.sources().forEach((id, source) -> trees.put(id,
-                new Timber(source.tree().declaration(), source.operation(), source.area(), source.grant()))));
         var mines = new HashMap<SubjectId, Mine>();
         mining.ifPresent(owner -> owner.sources().forEach((id, source) -> mines.put(id,
                 new Mine(source.deposit().site(), source.operation(), source.areas(), source.grants()))));
@@ -81,7 +116,7 @@ public record ProductionSourceCatalog(Map<SubjectId, Field> fields, Map<TreeId, 
     public Optional<String> retentionFailure(ProductionSourceCatalog next, SourceUse use) {
         for(var entry:fields.entrySet()) if(use.fieldKinds().contains(entry.getValue().declaration().kind())
                 && !entry.getValue().retainedBy(next.fields.get(entry.getKey()))) return Optional.of("FIELD/"+entry.getKey().value());
-        if(use.timberDomain()) for(var entry:timber.entrySet())
+        if(use.timberDomain() && timber != next.timber) for(var entry:timber.entrySet())
             if(!entry.getValue().equals(next.timber.get(entry.getKey()))) return Optional.of("TIMBER/"+entry.getKey().value());
         if(use.mineDomain()) for(var entry:mines.entrySet())
             if(!entry.getValue().retainedBy(next.mines.get(entry.getKey()))) return Optional.of("MINE/"+entry.getKey().value());

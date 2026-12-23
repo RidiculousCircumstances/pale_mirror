@@ -31,6 +31,24 @@ import io.farfrontier.palemirror.frontier.v3.model.forestry.TreeFelling;
 /** Composition of domain work needs, over immutable independent-owner publications.
  * Called by existing preparation slices, never by a native mutation callback. */
 final class FrontierV3OwnedManufacturing {
+    private record StorageContactScope(SubjectId home, String item) { }
+    // Each home has at most two registered declaration lists and 32 forestry harvest kinds.
+    private static final ImmutableSnapshotView<StorageContactScope, List<ContainerRecord>> STORAGE_CONTACTS =
+            new ImmutableSnapshotView<>(2 * SimulationCapacity.MAX_SETTLEMENTS, 32);
+    static List<ContainerRecord> storageCandidates(SubjectId home, List<ContainerRecord> stores, String item) {
+        var captured = List.copyOf(stores);
+        if (captured != stores || ProductionCaptureParity.reference()) return readStorageCandidates(home, captured, item);
+        return STORAGE_CONTACTS.get(captured, new StorageContactScope(home, item), () -> readStorageCandidates(home, captured, item));
+    }
+    private static List<ContainerRecord> readStorageCandidates(SubjectId home, List<ContainerRecord> stores, String item) {
+        return stores.stream().filter(store -> ResourceStorageSelection.permits(store, home, item,
+                Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))).toList();
+    }
+    static List<BlockPosition> storageContacts(SubjectId home, List<ContainerRecord> stores, ResourceStockState stock, String item) {
+        return storageCandidates(home, stores, item).stream()
+                .filter(store -> Optional.ofNullable(stock.sources().containers().get(store.id())).filter(ResourceStockSource::available).isPresent())
+                .map(store -> store.storage().orElseThrow().endpoint().station().support()).toList();
+    }
     /** Derived facts of one immutable owner snapshot, never another allowance.
      * Policies decide whether unknown progress protects work or prevents comparison. */
     record CanonicalProduction(Input input, SettlementProductionPlan plan) {
@@ -1776,10 +1794,7 @@ final class FrontierV3OwnedManufacturing {
         }
 
         private List<BlockPosition> storageContacts(String item) {
-            return stores.stream().filter(store -> ResourceStorageSelection.permits(store, home, item,
-                            Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)))
-                    .filter(store -> Optional.ofNullable(stock.sources().containers().get(store.id())).filter(ResourceStockSource::available).isPresent())
-                    .map(store -> store.storage().orElseThrow().endpoint().station().support()).toList();
+            return FrontierV3OwnedManufacturing.storageContacts(home, stores, stock, item);
         }
 
         Map<SubjectId, String> sourceWorkerBasis() {

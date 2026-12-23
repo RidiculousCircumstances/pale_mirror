@@ -486,7 +486,7 @@ final class FrontierV3ResidentStaffing {
         }
         var production = Optional.<Production>empty();
         if (bootstrap.ruleset().goodsTrade().supplyPlanning().reserves().isPresent()) {
-            var stores = resource.sources.values().stream().filter(value -> value.surface().status() == ContainerSurfaceStatus.ACTIVE).map(ResourceStockGenesis.Source::container).toList();
+            var stores = resource.activeContainers;
             production = Optional.of(new Production(household.state().orElseThrow(), resource.state().orElseThrow(), machines, stores,
                     FrontierV3OwnedManufacturing.capture(bootstrap, bindings, home.id(), resource.state().orElseThrow(), stores,
                         household.state().orElseThrow(), machines, living, level.getGameTime(), residents), arrivedSupplies, approaching));

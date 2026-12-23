@@ -1850,7 +1850,7 @@ final class FrontierV3OwnedFieldWork {
             if (authority.alive() && resident.bodyView().orElseThrow().state().body().location().condition().status() == ActorLifeStatus.ALIVE)
                 living.add(authority.profile().orElseThrow());
         }
-        var stores = resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList();
+        var stores = resources.containers;
         var stations = bindings.stations().values().stream().filter(value -> value.stock.owner.equals(resources.owner)).flatMap(value -> value.state().stream()).toList();
         var input = FrontierV3OwnedManufacturing.capture(bootstrap, bindings, owner.owner.subject(), resources.state().orElseThrow(), stores, household, stations, living, level.getGameTime(), residents);
         var previous = home.demand.current();

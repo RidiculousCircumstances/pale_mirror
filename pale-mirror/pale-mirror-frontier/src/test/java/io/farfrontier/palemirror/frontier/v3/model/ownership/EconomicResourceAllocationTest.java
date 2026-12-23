@@ -109,7 +109,15 @@ class EconomicResourceAllocationTest {
                 Map.of(ACCOUNT, new CustodyAccount(ACCOUNT, output, Map.of(LOGS, 8), Map.of())), Map.of());
         var record = new ContainerRecord(STORE, HOME, 3, ContainerPurpose.PRODUCTION_STATION, Optional.of(upstream));
         var raw = ResourceStockState.fresh(STOCK, ledger, seed.controllers(), seed.sources());
-        assertEquals(Map.of(LOG, 8), OwnedStockAvailability.stored(raw, List.of(record)), "finished units are current finite supply");
+        var declarations = List.of(record);
+        var eligible = OwnedStockAvailability.supplyCustodies(HOME, declarations);
+        assertSame(eligible, OwnedStockAvailability.supplyCustodies(HOME, declarations));
+        assertEquals(eligible, ProductionCaptureParity.readReference(() -> OwnedStockAvailability.supplyCustodies(HOME, declarations)));
+        var transientDeclarations = new ArrayList<>(declarations);
+        assertEquals(eligible, OwnedStockAvailability.supplyCustodies(HOME, transientDeclarations));
+        transientDeclarations.clear();
+        assertTrue(OwnedStockAvailability.supplyCustodies(HOME, transientDeclarations).isEmpty());
+        assertEquals(Map.of(LOG, 8), OwnedStockAvailability.stored(raw, declarations), "finished units are current finite supply");
         var allocated = admit(raw, decision(1, List.of(mill())));
         assertTrue(allocated.allocations().shortfalls().isEmpty());
         var selected = allocated.apply(borrow(Optional.of(purpose())));
@@ -124,11 +132,11 @@ class EconomicResourceAllocationTest {
         assertEquals(4, moved.resources().accounts().get(CARRIED).lotQuantities().get(LOGS));
         assertEquals(4, moved.allocations().available(LOG, Optional.of(purpose())));
         assertEquals(moved, moved.apply(transfer));
-        assertEquals(Map.of(LOG, 4), OwnedStockAvailability.stored(moved, List.of(record)), "cargo is not a second copy of available output");
+        assertEquals(Map.of(LOG, 4), OwnedStockAvailability.stored(moved, declarations), "cargo is not a second copy of available output");
         var privateInput = new FungibleResourceLedger(ledger.lots(), Map.of(), Map.of(ACCOUNT,
                 new CustodyAccount(ACCOUNT, upstream.custody(ActorContainerItemOrder.StationPort.INPUT), Map.of(LOGS, 8), Map.of())), Map.of());
         var privateStock = ResourceStockState.fresh(STOCK, privateInput, seed.controllers(), seed.sources());
-        assertTrue(OwnedStockAvailability.stored(privateStock, List.of(record)).isEmpty(), "station inputs are not free supply");
+        assertTrue(OwnedStockAvailability.stored(privateStock, declarations).isEmpty(), "station inputs are not free supply");
     }
 
     @Test void cancellingUnstartedDecisionReleasesOnlyPermissionsNotInventories() {

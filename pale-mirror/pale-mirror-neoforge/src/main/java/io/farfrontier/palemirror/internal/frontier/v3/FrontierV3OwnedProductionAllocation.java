@@ -117,6 +117,23 @@ final class FrontierV3OwnedProductionAllocation {
             return "READY";
         }
     }
+    /** Native-owner local view. The source map is an immutable publication;
+     * availability changes (including a lease or load) replace its image. */
+    static final class StoreAvailability {
+        private Map<SubjectId, ResourceStockSource> sources = Map.of();
+        private Set<SubjectId> available = Set.of();
+        private long builds, reuses;
+        Set<SubjectId> read(ResourceStockSources image) {
+            var current = image.containers();
+            if (sources == current) { reuses++; return available; }
+            var next = current.values().stream().filter(ResourceStockSource::available).map(ResourceStockSource::container)
+                    .collect(java.util.stream.Collectors.toUnmodifiableSet());
+            if (!available.equals(next)) available = next;
+            sources = current;
+            builds++;
+            return available;
+        }
+    }
     record Snapshot(FrontierV3OwnedManufacturing.Input input, FrontierV3OwnedManufacturing.Market market,
             List<LogisticsJob> couriers, Basis basis) { }
     record Advice(OwnedProductionDemand.Result demand, long validUntil, ProductionSourceCatalog.SourceUse sourceUse, DomesticCheckpoint checkpoint) { }
@@ -220,6 +237,9 @@ final class FrontierV3OwnedProductionAllocation {
         long continuationSince, continuationObservations, continuationObservedAt;
         long acceptedTradeWithdrawals;
         Map<String, Object> lastTradeWithdrawal = Map.of();
+        final ProductionSourceCatalog.Reader sourceCatalog = new ProductionSourceCatalog.Reader();
+        final StoreAvailability storeAvailability = new StoreAvailability();
+        long captureParityChecks, projectionParityChecks;
         long invocation, lastDomesticTick, rejections, pickupAdoptions, forecasts, foodPublications, prefixPublications, projections, projectionCpuNanos, maxProjectionCpuNanos, nextAudit, nextForecast;
         String outcome = "CREATED", admissionGate = "NONE";
         List<SourcingMarket.Selection> acceptedSources = List.of();
@@ -618,6 +638,11 @@ final class FrontierV3OwnedProductionAllocation {
         var plan = SettlementProductionPlanning.choose(bootstrap.ruleset(), input.economy(), input.stock(), input.stores(),
                 input.equipment(), input.living(), input.activities(), input.stations(), snapshot.couriers(), execution, tick,
                 decisionSink(level, home, preparation.identity().resultKey(), home.choiceGeneration + 1, tick, input.stock().revision()));
+        if (FrontierV3ProductionCaptureComparison.enabled() && home.projectionParityChecks < 64 && reproject) {
+            var limits = refinedAllowance != null ? refinedAllowance.remaining() : ProductionExecutionProgramme.limits(proposal);
+            FrontierV3ProductionCaptureComparison.verify(snapshot, proposal, limits, execution, plan, tick);
+            home.projectionParityChecks++;
+        }
         if (selected.orElseThrow().checkpoint() == DomesticCheckpoint.COMPATIBLE
                 && selected.orElseThrow().demand().definition().filter(definition -> definition.materialProgramme().equals(plan.materialProgramme())
                     && definition.sourceRequests().equals(plan.sourceRequests())).isEmpty()) {
@@ -890,6 +915,10 @@ final class FrontierV3OwnedProductionAllocation {
         var plan = SettlementProductionPlanning.choose(input.rules(), input.economy(), input.stock(), input.stores(),
                 input.equipment(), input.living(), input.activities(), input.stations(), snapshot.couriers(), execution, tick,
                 trace);
+        if (FrontierV3ProductionCaptureComparison.enabled() && home.projectionParityChecks < 64) {
+            FrontierV3ProductionCaptureComparison.verify(snapshot, proposal, remaining, execution, plan, tick);
+            home.projectionParityChecks++;
+        }
         var next = programme.admit(plan, existing);
         if (next.isEmpty()) { home.continuationGate = "ALLOWANCE_EXHAUSTED"; return home.continuationGate; }
         if (!withdraw && next.orElseThrow().charges().size() == programme.charges().size()
@@ -1319,7 +1348,7 @@ final class FrontierV3OwnedProductionAllocation {
         var living = activity.people().keySet().stream().map(residents::get).flatMap(person -> person.authorityView().stream())
                 .map(PersistentResidentAuthority.Projection::state).filter(ResidentAuthorityState::alive).map(person -> person.profile().orElseThrow()).toList();
         var stations = bindings.homeStations(home.id).stream().flatMap(station -> station.state().stream()).toList();
-        var stores = stock.sources.values().stream().map(ResourceStockGenesis.Source::container).toList();
+        var stores = stock.containers;
         metrics.captureInputs(home.id, living.size(), stations.size(), stores.size());
         var input = FrontierV3OwnedManufacturing.capture(bootstrap, bindings, home.id, state, stores, activity, stations, living, level.getGameTime(), residents);
         // A reconciled economy receipt may overtake the stock publication.
@@ -1332,12 +1361,21 @@ final class FrontierV3OwnedProductionAllocation {
         if (home.delivery == null) home.waitFor("", level.getGameTime());
         var sourcing = market.apply(home.id, level.getGameTime());
         var couriers = bindings.logistics().get(home.id).state().map(value -> List.copyOf(value.jobs().values())).orElse(List.of());
+        var catalog = home.sourceCatalog.read(input.field(), input.forest(), input.mining(), input.mineralOpportunities());
+        var availableStores = home.storeAvailability.read(state.sources());
+        if (FrontierV3ProductionCaptureComparison.enabled() && home.captureParityChecks < 128) {
+            if (!catalog.equals(ProductionSourceCatalog.read(input.field(), input.forest(), input.mining(), input.mineralOpportunities()))
+                    || !availableStores.equals(state.sources().containers().values().stream().filter(ResourceStockSource::available)
+                            .map(ResourceStockSource::container).collect(java.util.stream.Collectors.toSet())))
+                throw new IllegalStateException("production capture differs from complete reference for " + home.id);
+            home.captureParityChecks++;
+        }
         var basis = new Basis(state.resources(), state.access(), state.pending(),
                 input.field().map(CultivationOwnerState::fields).orElse(null), input.forest().map(ForestryOwnerState::sources).orElse(null),
-                input.mining().map(ExtractionOwnerState::sources).orElse(null), input.mineralOpportunities(), ProductionSourceCatalog.read(input.field(), input.forest(), input.mining(), input.mineralOpportunities()), economic.permissions(),
+                input.mining().map(ExtractionOwnerState::sources).orElse(null), input.mineralOpportunities(), catalog, economic.permissions(),
                 OwnedClinicalDemand.bandages(bootstrap.ruleset().clinical(), input.clinical(), living, state),
                 OwnedGuardEquipmentDemand.read(economic, input.security()), OwnedGuardAmmunitionDemand.read(bootstrap.ruleset(), economic, input.security()).target(),
-                state.sources().containers().values().stream().filter(ResourceStockSource::available).map(ResourceStockSource::container).collect(java.util.stream.Collectors.toSet()), input.equipment(), living,
+                availableStores, input.equipment(), living,
                 stations.stream().map(station -> new StationBasis(station.station().id(), station.supply(), station.machine().operation().map(ProductionOperation::outputId),
                         station.machine().operation().filter(ProductionOperation::transformed).isPresent(),
                         station.machine().operation().filter(operation -> !operation.complete() && !operation.transformed() && station.machine().burnRemaining(level.getGameTime()) == 0).isPresent(),
@@ -1357,6 +1395,9 @@ final class FrontierV3OwnedProductionAllocation {
         facts.put("localRenewals", home.localRenewals);
         facts.put("supplyContinuations", home.supplyContinuations); facts.put("lastSupplySequence", home.lastSupplySequence);
         facts.put("projections", home.projections); facts.put("projectionCpuNanos", home.projectionCpuNanos);
+        facts.put("timberCatalogueBuilds", home.sourceCatalog.builds()); facts.put("timberCatalogueReuses", home.sourceCatalog.reuses());
+        facts.put("availableStoreBuilds", home.storeAvailability.builds); facts.put("availableStoreReuses", home.storeAvailability.reuses);
+        facts.put("captureParityChecks", home.captureParityChecks); facts.put("projectionParityChecks", home.projectionParityChecks);
         facts.put("maxProjectionCpuNanos", home.maxProjectionCpuNanos);
         facts.put("rejectionReasons", Map.copyOf(home.rejectionReasons));
         facts.put("choiceGeneration", home.choiceGeneration); facts.put("continuations", home.continuations);

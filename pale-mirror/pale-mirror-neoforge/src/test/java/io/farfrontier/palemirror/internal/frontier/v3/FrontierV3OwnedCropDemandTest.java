@@ -390,6 +390,10 @@ class FrontierV3OwnedCropDemandTest {
         var depleted = bakery(0, 4, 0, 4);
         assertTrue(depleted.stock().allocations().rawRequirements().isEmpty(), "no station order has yet exposed a supply shortfall");
         var execution = market.projectExecution(depleted, decision, remaining);
+        var plan = SettlementProductionPlanning.choose(RULES, depleted.economy(), depleted.stock(), depleted.stores(), depleted.equipment(),
+                depleted.living(), depleted.activities(), depleted.stations(), List.of(), execution, depleted.tick());
+        assertDoesNotThrow(() -> FrontierV3ProductionCaptureComparison.verify(continuationSnapshot(depleted, market), decision,
+                remaining, execution, plan, depleted.tick()));
         assertFalse(execution.unbackedProcesses().isEmpty(), () -> "remaining work lost its cause: " + execution.demand().supply());
         assertTrue(FrontierV3OwnedProductionAllocation.needsLocalRenewal(depleted, decision, remaining, false,
                 HouseholdFoodDemand.calculate(RULES, depleted.living(), depleted.activities(), depleted.stock(), depleted.tick()), execution.unbackedProcesses()),

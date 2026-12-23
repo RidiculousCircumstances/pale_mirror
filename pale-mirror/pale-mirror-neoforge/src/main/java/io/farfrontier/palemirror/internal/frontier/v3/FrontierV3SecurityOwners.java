@@ -583,6 +583,7 @@ final class FrontierV3SecurityOwners {
         final CanonicalOwnerId owner;
         final ActorRef<PersistentResourceStock.Command> actor;
         final Map<SubjectId,ResourceStockGenesis.Source> sources;
+        final List<ContainerRecord> containers, activeContainers;
         private volatile PersistentResourceStock.Projection view;
         private final Map<SubjectId, ResourceStockColdChange> coldPreparing = new java.util.concurrent.ConcurrentHashMap<>();
         private final Map<SubjectId, ResourceStockSourceTransfer> sourcePreparing = new java.util.concurrent.ConcurrentHashMap<>();
@@ -615,6 +616,10 @@ final class FrontierV3SecurityOwners {
         ResourceHandle(ResourceStockGenesis seed,CanonicalOwnerId owner,ActorRef<PersistentResourceStock.Command> actor){
             this.seed=seed;this.owner=owner;this.actor=actor;
             sources=seed.sources().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(source->source.container().id(),source->source));
+            // Input's defensive List.copyOf can retain these strict immutable lists by identity.
+            containers=List.copyOf(sources.values().stream().map(ResourceStockGenesis.Source::container).toList());
+            activeContainers=List.copyOf(sources.values().stream().filter(source->source.surface().status()==ContainerSurfaceStatus.ACTIVE)
+                    .map(ResourceStockGenesis.Source::container).toList());
         }
         Optional<PersistentResourceStock.Indexed> read(){return Optional.ofNullable(view).map(PersistentResourceStock.Projection::read);}
         Optional<ResourceStockState> state(){return Optional.ofNullable(view).map(PersistentResourceStock.Projection::state);}

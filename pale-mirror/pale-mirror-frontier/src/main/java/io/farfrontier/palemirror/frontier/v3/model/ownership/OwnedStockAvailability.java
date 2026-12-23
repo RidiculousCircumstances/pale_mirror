@@ -9,6 +9,9 @@ import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningCont
  * Planning and diagnostics share this projection; actual withdrawal retains its own owner checks. */
 public final class OwnedStockAvailability {
     private OwnedStockAvailability() { }
+    // Each registered settlement supplies its full and active immutable declaration lists.
+    private static final ImmutableSnapshotView<SubjectId, Set<ResourceCustody.Container>> SUPPLY_CUSTODIES =
+            new ImmutableSnapshotView<>(2 * SimulationCapacity.MAX_SETTLEMENTS, 4);
     /** Identity avoids hashing the resource ledger on every recipe trial. The
      * list is copied before keying, so mutable caller lists cannot reuse a view. */
     private record ProjectionKey(ResourceStockState stock, List<ContainerRecord> containers, boolean pickup)
@@ -67,6 +70,12 @@ public final class OwnedStockAvailability {
      * INPUT/FUEL remain committed to their station; only finished OUTPUT is
      * interchangeable with warehouse stock. This grants no withdrawal. */
     public static Set<ResourceCustody.Container> supplyCustodies(SubjectId home, Collection<ContainerRecord> containers) {
+        var captured = List.copyOf(containers);
+        // A mutable or transient collection must not retain a cached declaration image.
+        if (captured != containers || ProductionCaptureParity.reference()) return readSupplyCustodies(home, captured);
+        return SUPPLY_CUSTODIES.get(captured, home, () -> readSupplyCustodies(home, captured));
+    }
+    private static Set<ResourceCustody.Container> readSupplyCustodies(SubjectId home, Collection<ContainerRecord> containers) {
         var result = new HashSet<ResourceCustody.Container>();
         for (var container : containers) {
             if (ResourceStorageSelection.permitsWithdrawal(container, home,
