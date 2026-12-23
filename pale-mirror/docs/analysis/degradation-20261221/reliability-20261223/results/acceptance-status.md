@@ -8,7 +8,7 @@
 | D04 | М, И | М: exact released authority/held tool, continuation/nativePending excluded; e1b4d5c3c incomplete trace even without local gap now HOLD_COVERAGE_INCOMPLETE, 34 Python PASS. [Тесты](owner-regressions.md), native положительная orphan граница не воспроизведена. |
 | D05 | М, А | М/А: 83 exclusion в контрольном capture; точная связка спроса и невыпуска требует полевых данных. |
 | D06 | М, И | М: возраст и физический прогресс отдельно, наблюдение 51 obligations; native B 41 ages, имеются новые effects/physical progress при возрасте1000, длинный цикл двух целей отдельно не воспроизведён. |
-| D07 | А, С | А: контрольный [435563,436876] complete, 0 issues; ранее event-limited captures признаны неполными. Candidate e51: два полных игровых архива, 0 integrity issues. B off/on/off exact 200 TPS; полный [436439,437460], 6441 events, 0 issues; event-limited day14 отдельно incomplete. |
+| D07 | А, С | А: контрольный [435563,436876] complete, 0 issues; ранее event-limited captures признаны неполными. Candidate e51: два полных игровых архива, 0 integrity issues. B off/on/off exact 200 TPS; полный [436439,437460], 6441 events, 0 issues; event-limited day14 отдельно incomplete. 3A actual cost и два read-only guard recoveries20→200 same world/process/session, backfilled exact receipts; `status.md` 05:28/05:53/05:55. |
 | D08 | А, С | А/С: живой A 7200/7200, 30/30, 0 gaps/issues, synthetic late receipt PASS. B COMPLETE 7200/7200, no gaps/issues; first/last 30 days and exact same-tick wheat boundary documented. [L01](solo-pair.md). |
 | P01 | М, И | М: отсутствие груза допускает release; полевая проверка pending. |
 | P02 | М, И | М: accepted cold/native receipt before reconsideration, scoped suites; полевой replay pending. |
