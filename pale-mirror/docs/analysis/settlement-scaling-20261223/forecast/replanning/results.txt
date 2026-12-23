@@ -1,0 +1,68 @@
+settlement-scaling-20261223 p0-late-causal
+56db3b76-36c1-483d-9c86-4379c621cd5d b90bf3a9-0444-4366-8994-ebb52979f891 724903 730303
+settlement:1 e0169bb5-1bd5-45ac-ae8e-cc62bc221ccf 724910 729904 4 of 5 starts 34 local starts 13 accepted local 10
+starts {'FORECAST_DUE': 1, 'BASIS_CHANGED': 15, 'UNBACKED_REMAINDER': 11, 'PREPARATION_CHANGED': 2, 'OPTIONAL_REFINEMENT': 3, 'AUDIT_DUE': 2}
+delta {'invocation': 21, 'localRenewals': 10, 'projections': 1251, 'continuations': 264, 'rejections': 6, 'choiceGeneration': 25, 'forecasts': 1}
+basis {'SOURCE_EXECUTION_PURSUIT': 11, 'EQUIPMENT': 1, 'RESOURCE_LEDGER_IMAGE': 2, 'FIELD_OWNER_IMAGE': 1, 'STATION_STATE': 10, 'MARKET': 1, 'DELIVERY_COMMITMENTS': 1, 'MATERIAL_TRANSIT': 1, 'FOOD_DEMAND': 1, 'NO_ACCEPTED_BASIS': 4, 'STOCK_BORROWS_IMAGE': 1}
+min optional after local flag 2 min accepted from UNBACKED incl left boundary adjustments 7
+sample flags {'unbacked': 4, 'bread': 4, 'CURRENT_COMPLETION_REQUIRES_RECONCILIATION': 4, 'active': 1, 'SELECTED_INPUT_UNAVAILABLE': 1, 'activeBread': 1, 'activeBreadCharged': 1} [(727412, 56, 0, ['CURRENT_COMPLETION_REQUIRES_RECONCILIATION', 'SELECTED_INPUT_UNAVAILABLE'], 3, 822490)]
+paired {} 0 []
+physical []
+settlement:2 e0169bb5-1bd5-45ac-ae8e-cc62bc221ccf 725333 729073 4 of 4 starts 17 local starts 8 accepted local 8
+starts {'FORECAST_DUE': 1, 'OPTIONAL_REFINEMENT': 7, 'CURRENT_SUPPLY_CHANGED': 1, 'UNBACKED_REMAINDER': 8}
+delta {'invocation': 9, 'localRenewals': 8, 'projections': 609, 'continuations': 100, 'rejections': 0, 'choiceGeneration': 37, 'forecasts': 1}
+basis {}
+min optional after local flag 5 min accepted from UNBACKED incl left boundary adjustments 7
+sample flags {'active': 2, 'unbacked': 4, 'bread': 3, 'CURRENT_COMPLETION_REQUIRES_RECONCILIATION': 2, 'SELECTED_INPUT_UNAVAILABLE': 2, 'activeBread': 1} []
+paired {} 0 []
+physical []
+settlement:3 e0169bb5-1bd5-45ac-ae8e-cc62bc221ccf 725749 729488 4 of 4 starts 19 local starts 8 accepted local 7
+starts {'CURRENT_SUPPLY_CHANGED': 1, 'FORECAST_DUE': 1, 'BASIS_CHANGED': 1, 'UNBACKED_REMAINDER': 8, 'OPTIONAL_REFINEMENT': 5, 'AUDIT_DUE': 3}
+delta {'invocation': 11, 'localRenewals': 7, 'projections': 998, 'continuations': 121, 'rejections': 0, 'choiceGeneration': 25, 'forecasts': 1}
+basis {'STATION_STATE': 1, 'RESOURCE_LEDGER_IMAGE': 1}
+min optional after local flag 3 min accepted from UNBACKED incl left boundary adjustments 6
+sample flags {'active': 1, 'unbacked': 4, 'bread': 4, 'CURRENT_COMPLETION_REQUIRES_RECONCILIATION': 4, 'activeBread': 1} []
+paired {} 0 []
+physical []
+all starts 70 {'FORECAST_DUE': 3, 'BASIS_CHANGED': 16, 'UNBACKED_REMAINDER': 27, 'PREPARATION_CHANGED': 2, 'OPTIONAL_REFINEMENT': 15, 'AUDIT_DUE': 5, 'CURRENT_SUPPLY_CHANGED': 2}
+three long-candidate
+56db3b76-36c1-483d-9c86-4379c621cd5d 566b6f05-6543-475f-9b76-ccd0f4b703ec 3301 723301
+settlement:1 a10ddf02-27a4-43ee-9ce0-a36d979cad4f 3332 722934 437 of 468 starts 1894 local starts 1150 accepted local 714
+starts {'SOURCE': 99, 'PREPARATION_CHANGED': 126, 'FORECAST_DUE': 27, 'OPTIONAL_REFINEMENT': 265, 'UNBACKED_REMAINDER': 882, 'LOCAL_ALLOWANCE_RENEWAL': 43, 'BASIS_CHANGED': 151, 'CURRENT_SUPPLY_CHANGED': 238, 'AUDIT_DUE': 63}
+delta {'invocation': 744, 'localRenewals': 714, 'projections': 119171, 'continuations': 15993, 'rejections': 275, 'choiceGeneration': 2126, 'forecasts': 27}
+basis {'STATION_STATE': 86, 'PERMISSIONS': 9, 'NO_ACCEPTED_BASIS': 39, 'MARKET': 16, 'MATERIAL_TRANSIT': 2, 'RESIDENT_PROFILES': 12, 'RESOURCE_LEDGER_IMAGE': 8, 'DELIVERY_COMMITMENTS': 1, 'STOCK_BORROWS_IMAGE': 17, 'SOURCE_WORKER_OCCUPANCY': 3, 'SOURCE_EXECUTION_PURSUIT': 110, 'EQUIPMENT': 8, 'FOOD_DEMAND': 6, 'FIELD_OWNER_IMAGE': 8}
+min optional after local flag 158 min accepted from UNBACKED incl left boundary adjustments 469
+sample flags {'active': 342, 'unbacked': 418, 'bread': 398, 'SELECTED_INPUT_UNAVAILABLE': 145, 'activeBread': 317, 'activeBreadCharged': 254, 'CURRENT_COMPLETION_REQUIRES_RECONCILIATION': 316, 'partialBread': 4, 'DATED_HEAT_NO_LONGER_SUPPORTED': 14} [(40687, 34, 0, ['SELECTED_INPUT_UNAVAILABLE'], 1, 135774)]
+proof 109876 111441 ('3080235/1798029140968', 1178159) 520 1420 1474 62 3 6 [(110032, 'MEAL', 2), (110104, 'PRODUCTION_OUTPUT', 2), (110277, 'MEAL', 2), (110678, 'PRODUCTION_OUTPUT', 2), (110960, 'MEAL', 2), (110999, 'PRODUCTION_OUTPUT', 1), (111407, 'MEAL', 1)]
+paired {'same local task': 12, 'same accepted generation': 12, 'only_unbacked_start': 5, 'only_unbacked_with_output': 5, 'only_unbacked_output_qty': 32, 'firstProof': 1, 'interval_with_output': 10, 'bread_output': 54, 'initial_flag_and_output': 10, 'interval_with_meals': 11, 'only_unbacked_and_continuation': 4, 'accepted continuation': 5, 'bread initially flagged': 5, 'more charges': 3} 12 [[109876, 111441, 1178159, 520, 1420, 1474, 3, 6, 'calculation-result:3080235/1798029140968/1163971']]
+physical [(109876, 111441, 1178159, 520, 'calculation-result:3080235/1798029140968/1163971', 62, 5, 7, [(110032, 'MEAL', 2), (110104, 'PRODUCTION_OUTPUT', 2), (110277, 'MEAL', 2), (110678, 'PRODUCTION_OUTPUT', 2), (110960, 'MEAL', 2), (110999, 'PRODUCTION_OUTPUT', 1)]), (156487, 158024, 1660321, 634, 'calculation-result:3080235/1798029140968/1648009', 71, 12, 3, [(156500, 'PRODUCTION_OUTPUT', 1), (156671, 'MEAL', 1), (157847, 'PRODUCTION_OUTPUT', 11), (158019, 'MEAL', 2)])]
+settlement:2 a10ddf02-27a4-43ee-9ce0-a36d979cad4f 3902 723270 450 of 468 starts 1703 local starts 1091 accepted local 745
+starts {'PREPARATION_CHANGED': 93, 'FORECAST_DUE': 30, 'SOURCE': 90, 'LOCAL_ALLOWANCE_RENEWAL': 112, 'BASIS_CHANGED': 65, 'CURRENT_SUPPLY_CHANGED': 178, 'AUDIT_DUE': 37, 'UNBACKED_REMAINDER': 796, 'OPTIONAL_REFINEMENT': 302}
+delta {'invocation': 612, 'localRenewals': 745, 'projections': 118522, 'continuations': 15309, 'rejections': 179, 'choiceGeneration': 2824, 'forecasts': 30}
+basis {'NO_ACCEPTED_BASIS': 12, 'DELIVERY_COMMITMENTS': 2, 'PERMISSIONS': 5, 'FOOD_DEMAND': 2, 'FIELD_OWNER_IMAGE': 7, 'SOURCE_WORKER_OCCUPANCY': 2, 'MARKET': 9, 'STOCK_BORROWS_IMAGE': 8, 'STATION_STATE': 35, 'SOURCE_EXECUTION_PURSUIT': 52, 'RESOURCE_LEDGER_IMAGE': 4, 'EQUIPMENT': 6, 'MATERIAL_TRANSIT': 3, 'RESIDENT_PROFILES': 6}
+min optional after local flag 215 min accepted from UNBACKED incl left boundary adjustments 478
+sample flags {'active': 323, 'unbacked': 421, 'bread': 408, 'SELECTED_INPUT_UNAVAILABLE': 157, 'activeBread': 312, 'DATED_HEAT_NO_LONGER_SUPPORTED': 23, 'activeBreadCharged': 245, 'CURRENT_COMPLETION_REQUIRES_RECONCILIATION': 295, 'partialBread': 6} [(59167, 64, 0, ['SELECTED_INPUT_UNAVAILABLE'], 1, 154634)]
+proof 249903 251351 ('3080235/1798029140968', 2438558) 1374 4634 4685 57 5 7 [(249989, 'MEAL', 1), (250245, 'PRODUCTION_OUTPUT', 7), (250420, 'MEAL', 2), (250430, 'MEAL', 2), (251062, 'MEAL', 1), (251236, 'PRODUCTION_OUTPUT', 3)]
+paired {'same local task': 50, 'same accepted generation': 50, 'only_unbacked_start': 37, 'only_unbacked_with_output': 23, 'only_unbacked_output_qty': 110, 'interval_with_output': 30, 'bread_output': 147, 'initial_flag_and_output': 29, 'interval_with_meals': 35, 'only_unbacked_and_continuation': 25, 'accepted continuation': 31, 'bread initially flagged': 30, 'more charges': 15, 'firstProof': 1} 37 [[216372, 217882, 2180878, 1272, 3793, 3826, 1, 4, 'calculation-result:3080235/1798029140968/2168179']]
+physical [(100351, 101754, 1026578, 720, 'calculation-result:3080235/1798029140968/1011995', 19, 4, 5, [(100478, 'MEAL', 1), (100846, 'PRODUCTION_OUTPUT', 2), (101039, 'MEAL', 2), (101116, 'PRODUCTION_OUTPUT', 2), (101305, 'MEAL', 2)]), (249903, 251351, 2438558, 1374, 'calculation-result:3080235/1798029140968/2422065', 57, 10, 6, [(249989, 'MEAL', 1), (250245, 'PRODUCTION_OUTPUT', 7), (250420, 'MEAL', 2), (250430, 'MEAL', 2), (251062, 'MEAL', 1), (251236, 'PRODUCTION_OUTPUT', 3)])]
+settlement:3 a10ddf02-27a4-43ee-9ce0-a36d979cad4f 4426 722461 442 of 466 starts 1865 local starts 1130 accepted local 687
+starts {'SOURCE': 107, 'OPTIONAL_REFINEMENT': 310, 'LOCAL_ALLOWANCE_RENEWAL': 41, 'CURRENT_SUPPLY_CHANGED': 162, 'AUDIT_DUE': 101, 'BASIS_CHANGED': 143, 'PREPARATION_CHANGED': 93, 'FORECAST_DUE': 19, 'UNBACKED_REMAINDER': 889}
+delta {'invocation': 735, 'localRenewals': 687, 'projections': 108565, 'continuations': 13611, 'rejections': 185, 'choiceGeneration': 2281, 'forecasts': 19}
+basis {'NO_ACCEPTED_BASIS': 32, 'DELIVERY_COMMITMENTS': 4, 'AVAILABLE_STORES': 1, 'RESOURCE_LEDGER_IMAGE': 5, 'EQUIPMENT': 9, 'SOURCE_WORKER_OCCUPANCY': 4, 'SOURCE_EXECUTION_PURSUIT': 96, 'FIELD_OWNER_IMAGE': 9, 'STOCK_BORROWS_IMAGE': 14, 'PERMISSIONS': 14, 'FOOD_DEMAND': 5, 'MARKET': 18, 'MATERIAL_TRANSIT': 5, 'RESIDENT_PROFILES': 10, 'STATION_STATE': 63}
+min optional after local flag 238 min accepted from UNBACKED incl left boundary adjustments 470
+sample flags {'active': 331, 'unbacked': 418, 'bread': 394, 'SELECTED_INPUT_UNAVAILABLE': 160, 'activeBread': 305, 'DATED_HEAT_NO_LONGER_SUPPORTED': 19, 'CURRENT_COMPLETION_REQUIRES_RECONCILIATION': 293, 'activeBreadCharged': 209, 'partialBread': 4} [(86560, 49, 0, ['CURRENT_COMPLETION_REQUIRES_RECONCILIATION'], 3, 181840)]
+proof 154504 155994 ('3080235/1798029140968', 1643302) 860 2108 2156 31 4 5 [(154553, 'PRODUCTION_OUTPUT', 12), (154598, 'MEAL', 2), (154618, 'MEAL', 2), (155220, 'MEAL', 2), (155226, 'MEAL', 2), (155854, 'MEAL', 2), (155863, 'MEAL', 2), (155960, 'MEAL', 2)]
+paired {'same local task': 42, 'same accepted generation': 42, 'only_unbacked_start': 30, 'only_unbacked_with_output': 13, 'only_unbacked_output_qty': 64, 'firstProof': 1, 'interval_with_output': 18, 'bread_output': 90, 'initial_flag_and_output': 17, 'interval_with_meals': 21, 'only_unbacked_and_continuation': 23, 'accepted continuation': 26, 'bread initially flagged': 24, 'more charges': 15} 36 [[154504, 155994, 1643302, 860, 2108, 2156, 4, 5, 'calculation-result:3080235/1798029140968/1634894']]
+physical [(154504, 155994, 1643302, 860, 'calculation-result:3080235/1798029140968/1634894', 31, 12, 20, [(154553, 'PRODUCTION_OUTPUT', 12), (154598, 'MEAL', 2), (154618, 'MEAL', 2), (155220, 'MEAL', 2), (155226, 'MEAL', 2), (155854, 'MEAL', 2)]), (327616, 329092, 3031985, 1368, 'calculation-result:3080235/1798029140968/3011344', 29, 7, 8, [(328062, 'MEAL', 1), (328575, 'PRODUCTION_OUTPUT', 7), (328752, 'MEAL', 2), (328760, 'MEAL', 2), (328766, 'MEAL', 2), (328773, 'MEAL', 1)])]
+all starts 5462 {'SOURCE': 296, 'PREPARATION_CHANGED': 312, 'FORECAST_DUE': 76, 'OPTIONAL_REFINEMENT': 877, 'UNBACKED_REMAINDER': 2567, 'LOCAL_ALLOWANCE_RENEWAL': 196, 'BASIS_CHANGED': 359, 'CURRENT_SUPPLY_CHANGED': 578, 'AUDIT_DUE': 201}
+solo long-candidate
+c09f91be-7833-4a76-be3a-7b4bf0ab7f98 d7202c68-534c-4b8e-8b60-34dc4bb73be1 2405 722405
+solo 386cdcd2-5cdd-4905-946d-7f56480614aa 2453 722223 574 of 602 starts 1729 local starts 920 accepted local 524
+starts {'FORECAST_DUE': 41, 'PREPARATION_CHANGED': 123, 'SOURCE': 68, 'OPTIONAL_REFINEMENT': 261, 'UNBACKED_REMAINDER': 693, 'AUDIT_DUE': 282, 'BASIS_CHANGED': 225, 'LOCAL_ALLOWANCE_RENEWAL': 36}
+delta {'invocation': 809, 'localRenewals': 524, 'projections': 129874, 'continuations': 12528, 'rejections': 156, 'choiceGeneration': 1870, 'forecasts': 40}
+basis {'AVAILABLE_STORES': 2, 'MATERIAL_TRANSIT': 11, 'EQUIPMENT': 26, 'SOURCE_WORKER_OCCUPANCY': 4, 'NO_ACCEPTED_BASIS': 57, 'DELIVERY_COMMITMENTS': 10, 'RESOURCE_LEDGER_IMAGE': 14, 'STATION_STATE': 97, 'STOCK_BORROWS_IMAGE': 36, 'PERMISSIONS': 24, 'FOOD_DEMAND': 12, 'SOURCE_EXECUTION_PURSUIT': 144, 'FIELD_OWNER_IMAGE': 30}
+min optional after local flag 260 min accepted from UNBACKED incl left boundary adjustments 332
+sample flags {'unbacked': 459, 'bread': 430, 'SELECTED_INPUT_UNAVAILABLE': 187, 'active': 472, 'activeBread': 361, 'activeBreadCharged': 297, 'DATED_HEAT_NO_LONGER_SUPPORTED': 17, 'CURRENT_COMPLETION_REQUIRES_RECONCILIATION': 291, 'partialBread': 20, 'CURRENT_COMPLETION_INPUT_LOST': 1} [(45195, 32, 0, ['SELECTED_INPUT_UNAVAILABLE'], 1, 140742)]
+paired {'same local task': 103, 'same accepted generation': 103, 'only_unbacked_start': 50, 'only_unbacked_and_continuation': 29, 'accepted continuation': 31, 'bread initially flagged': 30, 'more charges': 19} 76 [[164885, 165966, 612306, 879, 2481, 2509, 5, 6, 'calculation-result:2106187/1798007280577/607834']]
+physical []
+all starts 1729 {'FORECAST_DUE': 41, 'PREPARATION_CHANGED': 123, 'SOURCE': 68, 'OPTIONAL_REFINEMENT': 261, 'UNBACKED_REMAINDER': 693, 'AUDIT_DUE': 282, 'BASIS_CHANGED': 225, 'LOCAL_ALLOWANCE_RENEWAL': 36}
