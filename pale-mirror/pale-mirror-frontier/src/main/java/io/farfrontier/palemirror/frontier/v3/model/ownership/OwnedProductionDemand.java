@@ -19,7 +19,20 @@ public final class OwnedProductionDemand {
             List<ProductionStationOwnerState> stations, List<ResidentProfile> workers, Map<String, Long> consumableTargets,
             List<SupplyPlanner.Process> sources, long tick, SupplyPlanningWindow window, Map<String, Long> sourceExpenses,
             ProductionCommitments commitments, Map<String, ProductionSourceWitness> sourceWitnesses, List<SourceProductionPursuit> sourcePursuits, List<ProductionMaterialTransit> materialTransits,
-            List<EquipmentTimeline.Expansion> expansions) {
+            List<EquipmentTimeline.Expansion> expansions, Map<String, ProductionRequirement> nearTermNeeds) {
+        public Input(FrontierRuleset rules, SubjectId home, ResourceStockState stock, List<ContainerRecord> stores,
+                List<EquipmentDemand> equipmentNeeds, List<ExactEquipmentState> equipment, SettlementActivityState activities,
+                List<ProductionStationOwnerState> stations, List<ResidentProfile> workers, Map<String, Long> consumableTargets,
+                List<SupplyPlanner.Process> sources, long tick, SupplyPlanningWindow window, Map<String, Long> sourceExpenses,
+                ProductionCommitments commitments, Map<String, ProductionSourceWitness> sourceWitnesses,
+                List<SourceProductionPursuit> sourcePursuits, List<ProductionMaterialTransit> materialTransits, List<EquipmentTimeline.Expansion> expansions) {
+            this(rules, home, stock, stores, equipmentNeeds, equipment, activities, stations, workers, consumableTargets,
+                    sources, tick, window, sourceExpenses, commitments, sourceWitnesses, sourcePursuits, materialTransits, expansions, Map.of());
+        }
+        public Input withNearTermNeeds(Map<String, ProductionRequirement> needs) {
+            return new Input(rules, home, stock, stores, equipmentNeeds, equipment, activities, stations, workers, consumableTargets,
+                    sources, tick, window, sourceExpenses, commitments, sourceWitnesses, sourcePursuits, materialTransits, expansions, needs);
+        }
         public Input(FrontierRuleset rules, SubjectId home, ResourceStockState stock, List<ContainerRecord> stores,
             List<EquipmentDemand> equipmentNeeds, List<ExactEquipmentState> equipment, SettlementActivityState activities,
             List<ProductionStationOwnerState> stations, List<ResidentProfile> workers, Map<String, Long> consumableTargets,
@@ -30,7 +43,7 @@ public final class OwnedProductionDemand {
         }
         public Input withExpansions(List<EquipmentTimeline.Expansion> options) {
             return new Input(rules, home, stock, stores, equipmentNeeds, equipment, activities, stations, workers, consumableTargets,
-                    sources, tick, window, sourceExpenses, commitments, sourceWitnesses, sourcePursuits, materialTransits, options);
+                    sources, tick, window, sourceExpenses, commitments, sourceWitnesses, sourcePursuits, materialTransits, options, nearTermNeeds);
         }
 
         public Input(FrontierRuleset rules, SubjectId home, ResourceStockState stock, List<ContainerRecord> stores,
@@ -43,7 +56,7 @@ public final class OwnedProductionDemand {
         }
         public Input withMaterialTransits(List<ProductionMaterialTransit> transits) {
             return new Input(rules, home, stock, stores, equipmentNeeds, equipment, activities, stations, workers, consumableTargets,
-                    sources, tick, window, sourceExpenses, commitments, sourceWitnesses, sourcePursuits, transits, expansions);
+                    sources, tick, window, sourceExpenses, commitments, sourceWitnesses, sourcePursuits, transits, expansions, nearTermNeeds);
         }
         public Input(FrontierRuleset rules, SubjectId home, ResourceStockState stock, List<ContainerRecord> stores,
                 List<EquipmentDemand> equipmentNeeds, List<ExactEquipmentState> equipment, SettlementActivityState activities,
@@ -55,7 +68,7 @@ public final class OwnedProductionDemand {
         }
         public Input withSourcePursuits(List<SourceProductionPursuit> pursuits) {
             return new Input(rules, home, stock, stores, equipmentNeeds, equipment, activities, stations, workers, consumableTargets,
-                    sources, tick, window, sourceExpenses, commitments, sourceWitnesses, pursuits, materialTransits, expansions);
+                    sources, tick, window, sourceExpenses, commitments, sourceWitnesses, pursuits, materialTransits, expansions, nearTermNeeds);
         }
         public Input(FrontierRuleset rules, SubjectId home, ResourceStockState stock, List<ContainerRecord> stores,
                 List<EquipmentDemand> equipmentNeeds, List<ExactEquipmentState> equipment, SettlementActivityState activities,
@@ -67,7 +80,7 @@ public final class OwnedProductionDemand {
         }
         public Input withSourceWitnesses(Map<String, ProductionSourceWitness> witnesses) {
             return new Input(rules, home, stock, stores, equipmentNeeds, equipment, activities, stations, workers, consumableTargets,
-                    sources, tick, window, sourceExpenses, commitments, witnesses, sourcePursuits, materialTransits, expansions);
+                    sources, tick, window, sourceExpenses, commitments, witnesses, sourcePursuits, materialTransits, expansions, nearTermNeeds);
         }
         public Input(FrontierRuleset rules, SubjectId home, ResourceStockState stock, List<ContainerRecord> stores,
                 List<EquipmentDemand> equipmentNeeds, List<ExactEquipmentState> equipment, SettlementActivityState activities,
@@ -83,7 +96,7 @@ public final class OwnedProductionDemand {
         }
         public Input {
             Objects.requireNonNull(window); Objects.requireNonNull(commitments); sourceExpenses = Map.copyOf(sourceExpenses); sourceWitnesses = Map.copyOf(sourceWitnesses); sourcePursuits = List.copyOf(sourcePursuits);
-                materialTransits = List.copyOf(materialTransits); expansions = List.copyOf(expansions);
+                materialTransits = List.copyOf(materialTransits); expansions = List.copyOf(expansions); nearTermNeeds = Map.copyOf(nearTermNeeds);
             stores = List.copyOf(stores); equipmentNeeds = List.copyOf(equipmentNeeds); equipment = List.copyOf(equipment);
             stations = List.copyOf(stations); workers = List.copyOf(workers); consumableTargets = Map.copyOf(consumableTargets); sources = List.copyOf(sources);
             if (tick < 0 || sourceExpenses.values().stream().anyMatch(value -> value < 0) || !stock.owner().subject().equals(home) || !activities.owner().equals(new CanonicalOwnerId(stock.owner().world(),
@@ -1056,12 +1069,12 @@ public final class OwnedProductionDemand {
         return result;
     }
     private void collectCoverage() {
+        var livingActors = input.workers().stream().map(ResidentProfile::id).collect(java.util.stream.Collectors.toSet());
         var coverage = ProductionEquipmentCoverage.read(input.rules(), input.home(), input.equipment(),
-                input.stations(), input.stock(), physicalCompletions.values());
+                input.stations(), input.stock(), physicalCompletions.values(), livingActors);
         coverage.projected().forEach(unit -> equipment.put(unit.id(), unit));
         actualEquipment = coverage.physical();
         var stored = OwnedStockAvailability.supplyCustodies(input.home(), input.stores());
-        var livingActors = input.workers().stream().map(ResidentProfile::id).collect(java.util.stream.Collectors.toSet());
         for (var account : input.stock().resources().accounts().values()) {
             if (timed.accounts().contains(account.id()) || input.commitments().earmarkedAccounts().contains(account.id())) continue;
             if (account.custody() instanceof ResourceCustody.Actor carrier && !livingActors.contains(carrier.actorId())) continue;
@@ -1171,19 +1184,16 @@ public final class OwnedProductionDemand {
         }
         return List.copyOf(result);
     }
-    private RepairService repairService(Request request, Map<String, Integer> materials, long deadline) {
-        var target = request.maintenance().orElseThrow(); var recipe = request.recipe();
+    private RepairService repairService(Request request, SupplyPlanner.Process template, long deadline,
+            List<ProductionStationOwnerState> eligible, Map<SubjectId, ProductionChainAllocation.ProcessStock> stationStocks) {
         String key = repairServiceProduct(request, false);
-        var template = process(recipe, materials);
         var alternatives = new ArrayList<SupplyPlanner.Process>();
         var workplaces = new TreeMap<String, ProductionChainAllocation.ProcessStock>();
-        for (var station : input.stations().stream().sorted(Comparator.comparing(valueStation -> valueStation.station().id())).toList()) {
-            if (!input.rules().production().supports(station.station(), recipe)
-                    || !maintenanceStationAvailable(input.equipment(), station.station(), target)) continue;
+        for (var station : eligible) {
             String id = key + "@" + station.station().id().value();
             alternatives.add(repairProcess(request, false, station.station().id(), template, template.burnTicksPerBatch(),
                     template.firstOutputDelayTicks(), template.operationTicks(), template.labourTicksPerOperation()));
-            workplaces.put(id, localStock(station));
+            workplaces.put(id, stationStocks.computeIfAbsent(station.station().id(), ignored -> localStock(station)));
         }
         return new RepairService(request, new FiniteProductionService(key, alternatives, workplaces, deadline));
     }
@@ -1195,7 +1205,16 @@ public final class OwnedProductionDemand {
                 firstOutput, duration, 1, labour, labour == 0 ? Map.of() : template.labourCapacity(), 1, List.of(),
                 Optional.of(new FiniteProductionCapacity(Map.of("repair-target:" + request.maintenance().orElseThrow().id().value(), 1L),
                         List.of(new FiniteProductionCapacity.Limit(1, 1)))
-                        .timed(EquipmentTimeline.Use.repair(request.maintenance().orElseThrow().id().value()))));
+                        .timed(EquipmentTimeline.Use.repair(request.maintenance().orElseThrow().id().value(), repairTerms(request)))));
+    }
+    private static EquipmentTimeline.ServiceTerms repairTerms(Request request) {
+        var target = request.maintenance().orElseThrow();
+        // Different slots at one warehouse have the same approach, while
+        // separate containers and an issued tool have distinct transport facts.
+        String location = target.custody() instanceof InventoryCustody.ContainerSlot slot
+                ? slot.containerId().value() : target.custody().toString();
+        return new EquipmentTimeline.ServiceTerms(request.recipe().id().value(), target.itemKind(),
+                target.economicOwnerId().value(), location, target.condition().damage(), target.condition().maximumDamage());
     }
     private static String repairServiceProduct(Request request, boolean completion) {
         var target = request.maintenance().orElseThrow();
@@ -1585,6 +1604,7 @@ public final class OwnedProductionDemand {
         var datedSources = scopedSources(input.sources());
         var equipmentDates = new TreeMap<String, Long>();
         var repairByKey = new TreeMap<String, RepairService>();
+        var repairStationStocks = new HashMap<SubjectId, ProductionChainAllocation.ProcessStock>();
         for (var continuation : retainedRepairs) repairByKey.put(continuation.service().key(), continuation);
         var equipmentServices = new ArrayList<ProductionServiceDemand>();
         var admittedRecipes = processes.stream().map(SupplyPlanner.Process::id).collect(java.util.stream.Collectors.toSet());
@@ -1608,25 +1628,38 @@ public final class OwnedProductionDemand {
             for (var recipe : repairRecipes) {
                 var tool = input.rules().tools().require(recipe.product().itemKind());
                 if (!deficit.demand().supports(tool)) continue;
+                var compatibleStations = input.stations().stream().filter(station -> input.rules().production().supports(station.station(), recipe))
+                        .sorted(Comparator.comparing(station -> station.station().id())).toList();
+                SupplyPlanner.Process template = null;
+                long deadline = 0;
+                boolean readyNow = false;
+                long workPerWear = EquipmentWearValuation.workPerWear(deficit.demand(), tool, labourValue);
                 for (var state : input.equipment()) {
                     if (state.retired() || state.nativePending()) continue;
                     var item = state.item();
                     if (!item.economicOwnerId().equals(input.home()) || !item.itemKind().equals(tool.itemKind()) || item.condition().damage() == 0
                             || !maintenanceCandidate(state, item, recipe, deficit.demand())) continue;
-                    if (input.stations().stream().noneMatch(station -> input.rules().production().supports(station.station(), recipe)
-                            && maintenanceStationAvailable(input.equipment(), station.station(), item))) continue;
+                    var eligible = compatibleStations.stream()
+                            .filter(station -> maintenanceStationAvailable(input.equipment(), station.station(), item)).toList();
+                    if (eligible.isEmpty()) continue;
                     long before = deficit.demand().usableWear(tool, item.condition());
                     long after = deficit.demand().usableWear(tool, ((ProductionRecipeOutcome.Repair) recipe.outcome()).repaired(item.condition()));
                     if (after <= before) continue;
-                    boolean readyNow = input.stations().stream().anyMatch(station -> ready(input.rules(), input.stock(), input.stores(), station, recipe, 1000, input.tick()));
-                    var materials = recipe.allocate(available, 1).map(ProductionMaterialAllocation::quantities)
-                            .orElseGet(() -> ProductionRecipeInputs.select(recipe, references::get));
-                    var candidate = repairService(new Request(recipe, 1, readyNow, Optional.of(item)), materials,
-                            EquipmentWearValuation.serviceDeadline(deficit, input.rules(), datedSources, tool.itemKind(), input.window().ticks()));
+                    if (template == null) {
+                        // These facts are identical for every exact target of
+                        // this recipe in this captured demand. Target custody,
+                        // condition, eligibility and identity remain separate.
+                        readyNow = compatibleStations.stream().anyMatch(station ->
+                                ready(input.rules(), input.stock(), input.stores(), station, recipe, 1000, input.tick()));
+                        var materials = recipe.allocate(available, 1).map(ProductionMaterialAllocation::quantities)
+                                .orElseGet(() -> ProductionRecipeInputs.select(recipe, references::get));
+                        template = process(recipe, materials);
+                        deadline = EquipmentWearValuation.serviceDeadline(deficit, input.rules(), datedSources, tool.itemKind(), input.window().ticks());
+                    }
+                    var candidate = repairService(new Request(recipe, 1, readyNow, Optional.of(item)), template, deadline, eligible, repairStationStocks);
                     var service = repairByKey.computeIfAbsent(candidate.service().key(), ignored -> candidate);
                     offerRecovery(recovery, deficit.demand(), tool, service.service().key(), after - before, before == 0);
-                    serviceOptions.add(service.service().key(), 1, after - before, before == 0 ? 1 : 0,
-                            EquipmentWearValuation.workPerWear(deficit.demand(), tool, labourValue));
+                    serviceOptions.add(service.service().key(), 1, after - before, before == 0 ? 1 : 0, workPerWear);
                 }
             }
             for (var continuation : repairByKey.values()) if (continuation.completion().isPresent()) {
@@ -1803,7 +1836,7 @@ public final class OwnedProductionDemand {
             input.commitments().urgentCoverage().forEach((item, quantity) -> urgentCovered.merge(item, quantity, Math::addExact));
             covered.replaceAll((item, quantity) -> Math.min(quantity, Math.max(0, targets.getOrDefault(item, 0L) - input.commitments().addedTargets().getOrDefault(item, 0L))));
             if (urgentCovered.containsKey(FoodCatalog.BREAD)) urgentCovered.computeIfPresent(FoodCatalog.BREAD, (item, quantity) -> Math.min(quantity,
-                    HouseholdFoodDemand.calculate(input.rules(), input.workers(), input.activities(), input.stock(), input.tick()).breadImmediate()));
+                    nearTermFoodNeed()));
             var publishedPlan = plan;
             List<EconomicExportPlanning.SourceSale> exportOrders = List.of();
             var policy = input.rules().goodsTrade().supplyPlanning();
@@ -1964,10 +1997,17 @@ public final class OwnedProductionDemand {
                     ? Map.of(FoodCatalog.BREAD, Math.max(foodRate.over(input.window().ticks()),
                             HouseholdFoodDemand.calculate(input.rules(), input.workers(), input.activities(), input.stock(), input.tick()).breadImmediate()))
                     : Map.<String, Long>of();
-            long immediate = input.consumableTargets().containsKey(FoodCatalog.BREAD)
-                    ? Math.min(serviceLimits.getOrDefault(FoodCatalog.BREAD, 0L), HouseholdFoodDemand.calculate(input.rules(), input.workers(), input.activities(), input.stock(), input.tick()).breadImmediate()) : 0;
-            var earlyServices = immediate > 0 ? Map.of(FoodCatalog.BREAD, new ProductionRequirement(immediate,
-                    Math.min(input.window().ticks(), input.rules().goodsTrade().supplyPlanning().require(FoodCatalog.BREAD).leadTicks()))) : Map.<String, ProductionRequirement>of();
+            var earlyServices = new TreeMap<String, ProductionRequirement>();
+            var requirementsByItem = new TreeMap<>(input.nearTermNeeds());
+            long foodNeed = nearTermFoodNeed();
+            if (input.consumableTargets().containsKey(FoodCatalog.BREAD) && foodNeed > 0)
+                requirementsByItem.putIfAbsent(FoodCatalog.BREAD, new ProductionRequirement(foodNeed,
+                        input.rules().goodsTrade().supplyPlanning().require(FoodCatalog.BREAD).leadTicks()));
+            requirementsByItem.forEach((item, requirement) -> {
+                long due = Math.min(serviceLimits.getOrDefault(item, 0L), requirement.quantity());
+                if (due > 0) earlyServices.put(item, new ProductionRequirement(due, Math.min(input.window().ticks(), requirement.withinTicks())));
+            });
+            long immediate = Optional.ofNullable(earlyServices.get(FoodCatalog.BREAD)).map(ProductionRequirement::quantity).orElse(0L);
             var earlyCredits = immediate > 0 ? Map.of(FoodCatalog.BREAD, Math.addExact(carriedBread,
                     input.commitments().urgentCoverage().getOrDefault(FoodCatalog.BREAD, 0L))) : Map.<String, Long>of();
             var selectedSourceRequests = SourceProductionRequest.select(input.sourceWitnesses(), sourceLimits.keySet(), selectedChain);
@@ -1990,6 +2030,12 @@ public final class OwnedProductionDemand {
         if (choice.commonWitness()) return project.project(choice.alternatives().getFirst().allocation(), Optional.empty(), true);
         return seed.withoutPlanningWitness(choice.alternatives().getFirst().feasibility()).withPendingAssessment("DOMESTIC_COMMON_OBJECTIVE");
     }
+    private long nearTermFoodNeed() {
+        var explicit = input.nearTermNeeds().get(FoodCatalog.BREAD);
+        if (explicit != null) return explicit.quantity();
+        return HouseholdFoodDemand.calculate(input.rules(), input.workers(), input.activities(), input.stock(), input.tick()).breadImmediate();
+    }
+
     /** Planning and physical re-netting retain the same accepted minimum even
      * when a newer, softer consumption target has fallen. */
     private void retainHouseholdMinima(Map<String, Long> targets) {
@@ -2181,7 +2227,8 @@ public final class OwnedProductionDemand {
     }
     private boolean maintenanceCandidate(ExactEquipmentState state, ExactItemStack item, ProductionRecipe recipe, EquipmentDemand demand) {
         if (item.custody() instanceof InventoryCustody.Actor carrier)
-            return state.reservation().filter(loan -> loan.activity().successor().actorId().equals(carrier.actorId())
+            return input.workers().stream().anyMatch(worker -> worker.id().equals(carrier.actorId()))
+                    && state.reservation().filter(loan -> loan.activity().successor().actorId().equals(carrier.actorId())
                     && demand.maintenanceDuringLoan().filter(loan.activity().successor().activityKind()::equals).isPresent()).isPresent();
         if (state.reservation().isPresent() || !(item.custody() instanceof InventoryCustody.ContainerSlot slot)) return false;
         return input.stores().stream().anyMatch(store -> store.id().equals(slot.containerId())

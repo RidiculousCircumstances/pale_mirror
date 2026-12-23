@@ -100,6 +100,20 @@ class StationMaintenanceReturnTest {
         assertEquals(1, returns(ProductionStationOwnerCodec.snapshot(ProductionStationOwnerCodec.snapshot(prepared)), tool).size());
     }
 
+    @Test void equipmentHeldByAnUnavailableResidentOrPlayerIsNotProductiveCoverage() {
+        var station = station();
+        var carried = tool(station, new InventoryCustody.Actor(ACTOR), "minecraft:stone_hoe");
+        var living = ProductionEquipmentCoverage.read(RULES, HOME, List.of(carried), List.of(station), stock(), List.of(), Set.of(ACTOR));
+        assertEquals(1, living.physical().size());
+        assertTrue(ProductionEquipmentCoverage.read(RULES, HOME, List.of(carried), List.of(station), stock(), List.of(), Set.of()).physical().isEmpty());
+        var player = tool(station, new InventoryCustody.Player(new UUID(0, 2)), "minecraft:stone_hoe");
+        assertTrue(ProductionEquipmentCoverage.read(RULES, HOME, List.of(player), List.of(station), stock(), List.of(), Set.of(ACTOR)).physical().isEmpty());
+        var returned = tool(station, new InventoryCustody.ContainerSlot(station.station().containerId(), 2), "minecraft:stone_hoe");
+        var recovered = ProductionEquipmentCoverage.read(RULES, HOME, List.of(returned), List.of(station), stock(), List.of(), Set.of());
+        assertEquals(1, recovered.physical().size(), "the exact returned usable item restores service");
+        assertEquals(returned.item().condition(), recovered.physical().getFirst().condition());
+    }
+
     @Test void maintenanceWearCannotBackOrdinaryWorkButAConfirmedOutputCan() {
         var station = station();
         for (String kind : List.of("minecraft:stone_hoe", "minecraft:stone_pickaxe", "minecraft:iron_axe")) {

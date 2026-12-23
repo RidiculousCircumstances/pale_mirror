@@ -10,6 +10,7 @@ import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicExportPlannin
 import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicPortfolioValue;
 import io.farfrontier.palemirror.frontier.v3.model.economy.HouseholdServiceValuation;
 import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPortfolioChoice;
+import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionRequirement;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.market.ProcurementSelection;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
@@ -558,6 +559,7 @@ final class FrontierV3OwnedManufacturing {
             var sources = TradeMarketPricing.portfolioOffers(input.home(), occupied ? foreign : offered, labour, tick, cash, horizon);
             assessment.put("qualifiedSources", sources.stream().map(SourcingMarket.Offer::id).toList());
             assessment.put("baselineCoverage", baseline.coverage().orElseThrow());
+            assessment.put("foodReplenishment", ProductionPlanningContinuation.prepared(input).foodRisk());
             assessment.put("retainedTimberArrivals", input.retainedTimber().deliveries().arrivals());
             assessment.put("retainedTimberWorkerTicks", input.retainedTimber().commitments().workerTicks());
             var serviceValues = baselineAdvice.values();
@@ -1292,7 +1294,7 @@ final class FrontierV3OwnedManufacturing {
                 List<EquipmentDemand> weapons, List<SupplyPlanner.Process> sources, Map<String, Long> expenses,
                 long fuel, long burn, boolean continuingTimber, Supplies supplies,
                 Map<String, ProductionSourceCatalog.SourceUse> sourceUses, Map<String, ProductionSourceWitness> sourceWitnesses,
-                List<EquipmentTimeline.Expansion> expansions) {
+                List<EquipmentTimeline.Expansion> expansions, Optional<HouseholdFoodDemand.ReplenishmentRisk> foodRisk) {
             Prepared {
                 initialNeeds = List.copyOf(initialNeeds); weapons = List.copyOf(weapons);
                 sources = List.copyOf(sources); expenses = Map.copyOf(expenses); sourceUses = Map.copyOf(sourceUses); sourceWitnesses = Map.copyOf(sourceWitnesses); expansions = List.copyOf(expansions);
@@ -1338,7 +1340,7 @@ final class FrontierV3OwnedManufacturing {
             // Its source dependency must be known even when the initial pool had no usable holder.
             rules.fields().crops().forEach(crop -> sourceUses.put(FieldSupplyCapacity.processId(home, crop.kind()),
                     new ProductionSourceCatalog.SourceUse(Set.of(crop.kind()), false, false, Set.of())));
-            long fuel = HouseholdFuelDemand.missingBurnTicks(rules, living, activities, stock, stations, stores, tick);
+            long fuel = HouseholdFuelDemand.missingBurnTicks(rules, living, activities, stock, stations, stores, materialTransits, tick);
             long burn = rules.forestry().harvests().stream().mapToLong(profile -> rules.production().requireFuel(profile.outputItem()).burnTicks()).min().orElseThrow();
             boolean continuingTimber = food.breadTarget() > 0 && rules.production().require(BakeryRecipes.BREAD).requiresCombustion()
                     && stations.stream().anyMatch(station -> station.station().capability() == ProductionStationSpec.Capability.BAKING);
@@ -1348,7 +1350,9 @@ final class FrontierV3OwnedManufacturing {
                     .map(need -> continuingTimber ? need.supporting(Set.of(FoodCatalog.BREAD), ActorActivityKind.FORESTRY) : need).toList());
             var witnesses = new HashMap<String, ProductionSourceWitness>(timber.witnesses()); witnesses.putAll(mineralWitnesses);
             field.ifPresent(value -> witnesses.putAll(CultivationProductionRequests.witnesses(value, stock, fieldSources, tick)));
-            return new Prepared(food, needs, weapons, sources, expenses, fuel, burn, continuingTimber, supplies(), sourceUses, witnesses, fieldSources.expansions());
+            var supplies = supplies();
+            return new Prepared(food, needs, weapons, sources, expenses, fuel, burn, continuingTimber, supplies, sourceUses, witnesses,
+                    fieldSources.expansions(), replenishmentRisk(food, supplies));
         }
         List<ResidentProfile> productiveWorkers() {
             return living.stream().filter(worker -> !mealBlocked.contains(worker.id())).toList();
@@ -1495,7 +1499,8 @@ final class FrontierV3OwnedManufacturing {
                 OwnedProductionDemand.TimedSupply conditional, boolean comparisonFrame) {
             var rules = rules();
             var input = new OwnedProductionDemand.Input(rules, home, stock, stores, needs, equipment, activities, stations,
-                    living, consumableTargets(breadTarget), sources, tick, window(), expenses, planningCommitments(commitments)).withSourceWitnesses(witnesses).withExpansions(expansions);
+                    living, consumableTargets(breadTarget), sources, tick, window(), expenses, planningCommitments(commitments)).withSourceWitnesses(witnesses).withExpansions(expansions)
+                    .withNearTermNeeds(nearTermNeeds(prepared));
             var supplies = prepared.supplies(); var undated = supplies.incoming(); var timber = supplies.timed();
             if (!conditional.allArrivals().isEmpty()) {
                 // These are explicit prospective paid supplies. They are not
@@ -1647,9 +1652,68 @@ final class FrontierV3OwnedManufacturing {
             }
             return new Supplies(undated, new OwnedProductionDemand.TimedSupply(timber.accounts(), timber.arrivals(), timber.purchases(), localHaul()));
         }
+        private Optional<HouseholdFoodDemand.ReplenishmentRisk> replenishmentRisk(HouseholdFoodDemand.Demand food, Supplies supplies) {
+            // A dated replenishment requirement needs the same real logistics
+            // facts in every comparison alternative. In their absence only
+            // the existing immediate metabolic service is justified.
+            if (supplies.timed().haul().isEmpty()) return Optional.empty();
+            var recipe = rules().production().require(BakeryRecipes.BREAD);
+            long lead = Math.max(rules().goodsTrade().supplyPlanning().require(FoodCatalog.BREAD).leadTicks(),
+                    rules().workCatalog().require(FoodCatalog.BREAD, WorkOperation.PRODUCE).workUnits() / recipe.product().quantity());
+            var pantries = stores.stream().filter(store -> ResourceStorageSelection.permitsWithdrawal(store, home,
+                    Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)))
+                    .filter(store -> Optional.ofNullable(stock.sources().containers().get(store.id())).map(ResourceStockSource::available).orElse(false))
+                    .map(ContainerRecord::id).collect(java.util.stream.Collectors.toSet());
+            long ready = stock.resources().accounts().values().stream()
+                    .filter(account -> account.custody() instanceof ResourceCustody.Container container
+                            && container.section().equals(ContainerSectionId.STOCK) && pantries.contains(container.containerId()))
+                    .mapToLong(account -> stock.resources().unclaimedQuantity(account.id(), home, FoodCatalog.BREAD)).sum();
+            var mealClaims = activities.people().values().stream().flatMap(person -> person.meal().stream())
+                    .filter(meal -> meal.stage() == SettlementActivityState.Stage.ACTIVE)
+                    .map(meal -> meal.activity().claimId()).collect(java.util.stream.Collectors.toSet());
+            long assigned = stock.resources().claims().values().stream().filter(claim -> claim.economicOwnerId().equals(home)
+                    && claim.itemKind().equals(FoodCatalog.BREAD) && claim.purpose() == ClaimPurpose.RESIDENT_MEAL
+                    && mealClaims.contains(claim.id())).mapToLong(ClaimAllocation::quantity).sum();
+            var receipts = new TreeMap<Long, Long>();
+            var supplied = supplies.timed();
+            supplied.arrivals().getOrDefault(FoodCatalog.BREAD, List.of()).stream()
+                    .filter(arrival -> arrival.afterTicks() <= lead)
+                    .forEach(arrival -> receipts.merge(arrival.afterTicks(), arrival.quantity(), Math::addExact));
+            var counted = new HashSet<>(supplied.accounts());
+            for (var entry : courierJobs.entrySet()) {
+                var job = entry.getValue();
+                if (job.phase() != LogisticsJob.Phase.TO_DESTINATION && job.phase() != LogisticsJob.Phase.PLACE
+                        || !(job.cargo() instanceof LogisticsJob.Materials material)) continue;
+                var transit = new ProductionMaterialTransit(job.admission().successor(), material.trip().place());
+                var portion = transit.portion();
+                if (!portion.itemKind().equals(FoodCatalog.BREAD)
+                        || !(portion.destinationCustody() instanceof ResourceCustody.Container container)
+                        || !pantries.contains(container.containerId()) || !container.section().equals(ContainerSectionId.STOCK)
+                        || !counted.add(portion.sourceAccountId())) continue;
+                var courier = supplied.haul().orElseThrow().couriers().get(entry.getKey().value());
+                if (courier == null || courier.freeAt() > lead) continue;
+                long held = transit.heldQuantity(stock.resources(), home);
+                if (held > 0) receipts.merge(courier.freeAt(), held, Math::addExact);
+            }
+            long output = stock.resources().accounts().values().stream()
+                    .filter(account -> account.custody() instanceof ResourceCustody.Container container && container.section().equals(ContainerSectionId.OUTPUT))
+                    .flatMap(account -> account.lotQuantities().entrySet().stream())
+                    .filter(entry -> {
+                        var lot = stock.resources().lots().get(entry.getKey());
+                        return lot.economicOwnerId().equals(home) && lot.itemKind().equals(FoodCatalog.BREAD);
+                    }).mapToLong(Map.Entry::getValue).sum();
+            return Optional.of(HouseholdFoodDemand.risk(food, HouseholdFoodDemand.breadConsumption(rules(), living, tick),
+                    ready, assigned, output, receipts, lead));
+        }
+        private Map<String, ProductionRequirement> nearTermNeeds(Prepared prepared) {
+            return prepared.foodRisk().filter(risk -> risk.minimumBalance() < 0 && risk.required() > 0)
+                    .map(risk -> Map.of(FoodCatalog.BREAD, new ProductionRequirement(risk.required(), risk.horizon()))).orElse(Map.of());
+        }
         private long breadTarget(HouseholdFoodDemand.Demand food, long provisions) {
             long continuing = Math.addExact(food.breadImmediate(), HouseholdFoodDemand.breadConsumption(rules(), living, tick).over(window().ticks()));
-            return Math.addExact(Math.max(food.breadTarget(), continuing), provisions);
+            // Restore the current replenishment target and retain the policy's
+            // protected safety stock after the forecast's dated consumption.
+            return Math.addExact(Math.max(food.breadTarget(), Math.addExact(continuing, food.breadSafety())), provisions);
         }
         private Map<String, Long> consumableTargets(long bread) {
             return Map.of(FoodCatalog.BREAD, bread,

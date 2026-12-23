@@ -7,10 +7,37 @@ import java.util.*;
 /** Actual resident metabolism supplies the same reserve arithmetic used by
  * procurement. No initial human population or artificial production order. */
 public final class HouseholdFoodDemand {
-    public record Demand(long breadTarget, long breadMissing, long wheatTarget, long wheatMissing, SupplyReservePlanner.Rate wheatConsumption, long wheatSafety, long breadImmediate) {
+    public record Demand(long breadTarget, long breadMissing, long wheatTarget, long wheatMissing, SupplyReservePlanner.Rate wheatConsumption, long wheatSafety, long breadImmediate, long breadUrgent, long breadSafety) {
+        public Demand(long breadTarget, long breadMissing, long wheatTarget, long wheatMissing, SupplyReservePlanner.Rate wheatConsumption, long wheatSafety, long breadImmediate) {
+            this(breadTarget, breadMissing, wheatTarget, wheatMissing, wheatConsumption, wheatSafety, breadImmediate, breadImmediate, 0);
+        }
         public Demand(long breadTarget, long breadMissing, long wheatTarget, long wheatMissing, SupplyReservePlanner.Rate wheatConsumption, long wheatSafety) {
             this(breadTarget, breadMissing, wheatTarget, wheatMissing, wheatConsumption, wheatSafety, 0);
         }
+    }
+    /** A dated physical prospect. Port output is separately visible and does
+     * not cover a meal until a current delivery supplies a date. */
+    public record ReplenishmentRisk(long availableNow, long mealReserved, long finishedOutput,
+            Map<Long, Long> incoming, long minimumBalance, long horizon, long required) {
+        public ReplenishmentRisk { incoming = Map.copyOf(incoming); }
+    }
+    public static ReplenishmentRisk risk(Demand food, SupplyReservePlanner.Rate consumption, long available,
+            long assignedMeals, long output, Map<Long, Long> incoming, long horizon) {
+        var arrivals = new TreeMap<Long, Long>();
+        incoming.forEach((date, quantity) -> {
+            if (date < 0 || quantity < 0) throw new IllegalArgumentException("invalid food receipt date or quantity");
+            if (date <= horizon && quantity > 0) arrivals.merge(date, quantity, Math::addExact);
+        });
+        long opening = Math.addExact(available, assignedMeals);
+        long supplied = opening;
+        long minimum = supplied - food.breadImmediate();
+        for (var receipt : arrivals.entrySet()) {
+            minimum = Math.min(minimum, supplied - food.breadImmediate() - consumption.over(receipt.getKey()));
+            supplied = Math.addExact(supplied, receipt.getValue());
+        }
+        long required = Math.addExact(food.breadImmediate(), consumption.over(horizon));
+        minimum = Math.min(minimum, supplied - required);
+        return new ReplenishmentRisk(available, assignedMeals, output, arrivals, minimum, horizon, required);
     }
     private HouseholdFoodDemand() { }
     /** Real distinct work positions for the adopted attended bread recipe.
@@ -60,15 +87,33 @@ public final class HouseholdFoodDemand {
                 "minecraft:wheat", new SupplyReservePlanner.Timing(life.dayTicks(), SupplyReservePlanner.TimingBasis.INITIAL_ESTIMATE));
         var targets = new SupplyReservePlanner().plan(needs, List.of(bakingFlow(recipe)), timings,
                 rules.goodsTrade().supplyPlanning().reserves().orElseThrow(() -> new IllegalArgumentException("food production requires its declared reserve policy")));
-        var home = stock.owner().subject(); long breadMissing = Math.max(0, targets.get(FoodCatalog.BREAD).quantity() - stock.resources().totalQuantity(home, FoodCatalog.BREAD));
+        // The reserve follows owned food between storage, output and delivery.
+        // A road ration or a sold allocation is no longer a household reserve,
+        // even while the physical lots are still under the settlement's title.
+        long ownedBread = householdStock(stock, FoodCatalog.BREAD);
+        long ownedWheat = householdStock(stock, "minecraft:wheat");
+        long breadMissing = Math.max(0, targets.get(FoodCatalog.BREAD).quantity() - ownedBread);
         long wheatTarget = Math.max(targets.get("minecraft:wheat").quantity(), Math.multiplyExact(
                 Math.ceilDiv(breadMissing, recipe.product().quantity()), inputs.get("minecraft:wheat")));
-        long wheatMissing = Math.max(0, wheatTarget - stock.resources().totalQuantity(home, "minecraft:wheat"));
-        long emergencyBread = Math.max(0, immediate - stock.resources().totalQuantity(home, FoodCatalog.BREAD));
+        long wheatMissing = Math.max(0, wheatTarget - ownedWheat);
+        long urgent = Math.addExact(immediate, bread.over(lead));
+        long emergencyBread = Math.max(0, immediate - ownedBread);
         long wheatSafety = Math.max(0, Math.multiplyExact(Math.ceilDiv(emergencyBread, recipe.product().quantity()), inputs.get("minecraft:wheat"))
-                - stock.resources().totalQuantity(home, "minecraft:wheat"));
-        return new Demand(targets.get(FoodCatalog.BREAD).quantity(), breadMissing, wheatTarget, wheatMissing, targets.get("minecraft:wheat").consumption(), wheatSafety, immediate);
+                - ownedWheat);
+        return new Demand(targets.get(FoodCatalog.BREAD).quantity(), breadMissing, wheatTarget, wheatMissing,
+                targets.get("minecraft:wheat").consumption(), wheatSafety, immediate, urgent,
+                targets.get(FoodCatalog.BREAD).protectedQuantity() - immediate);
     }
+    private static long householdStock(ResourceStockState stock, String item) {
+        long reserved = stock.resources().claims().values().stream()
+                .filter(claim -> claim.economicOwnerId().equals(stock.owner().subject()) && claim.itemKind().equals(item))
+                .filter(claim -> switch (claim.purpose()) {
+                    case GOODS_TRADE, SETTLEMENT_RATION, EXPEDITION_SUPPLY, EXTERNAL_RESERVATION -> true;
+                    default -> false;
+                }).mapToLong(ClaimAllocation::quantity).sum();
+        return Math.max(0, stock.resources().totalQuantity(stock.owner().subject(), item) - reserved);
+    }
+
     static SupplyReservePlanner.Flow bakingFlow(ProductionRecipe recipe) {
         var inputs = ProductionRecipeInputs.select(recipe, ignored -> 0L);
         return new SupplyReservePlanner.Flow(recipe.product().itemKind(), Map.of("minecraft:wheat",

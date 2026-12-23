@@ -389,6 +389,55 @@ class ProductionChainAllocationTest {
         assertEquals(2, one.next().allocate("bread", 2, Long.MAX_VALUE, Set.of(second.id())).quantity());
         assertEquals(1, planner.allocate("cake", 1, Long.MAX_VALUE, Set.of(alternative.id())).quantity(), "a trial leaves the original calendar untouched");
     }
+    @Test void aDatedFirstPortionKeepsTheLaterBatchBudgetAndEarlierPhysicalRelease() {
+        var recipe = new SupplyPlanner.Process("oven", "food", 1, Map.of("grain", 3), 320, Map.of("coal", 1600L),
+                0, 320, 320, 16, 320, Map.of("worker", 9600L));
+        var planner = new ProductionChainAllocation(List.of(recipe), Map.of("food", 0L, "grain", 48L, "coal", 4L),
+                Map.of(), Map.of("worker", 9600L), Map.of(), Map.of("food", 1L, "grain", 1L, "coal", 1L),
+                Map.of("oven", new ProductionChainAllocation.ProcessStock("oven", Map.of(), Map.of(), 0, 9600)));
+        var all = List.of(new ProductionChainAllocation.Request("food", 16, 9600, Set.of("oven"), 0));
+        for (int first : List.of(1, 2, 4, 8, 16)) {
+            var due = List.of(new ProductionChainAllocation.Request("food", first, first * 320L, Set.of("oven"), 0));
+            var decision = planner.allocateWithDeadlines(all, due);
+            assertEquals(16, decision.quantities().get("food"));
+            assertEquals(first * 320L, decision.next().releases().stream().mapToLong(ProductionChainAllocation.Release::releasedAt).min().orElseThrow());
+            assertEquals(48, decision.next().plannedProcesses().stream().mapToLong(process -> process.inputs().get("grain")).sum());
+            assertEquals(16, decision.next().releases().stream().mapToLong(ProductionChainAllocation.Release::batches).sum());
+        }
+    }
+    @Test void distributedProgrammeConsidersEveryAvailableWorkplaceAndConservesSharedInputs() {
+        var processes = new ArrayList<SupplyPlanner.Process>();
+        var local = new TreeMap<String, ProductionChainAllocation.ProcessStock>();
+        var workers = new TreeMap<String, Long>();
+        for (int i = 1; i <= 3; i++) {
+            String worker = "baker:" + i, station = "oven:" + i;
+            workers.put(worker, 100L);
+            processes.add(new SupplyPlanner.Process(station, "bread", 1, Map.of("wheat", 3),
+                    0, Map.of(), 0, 10, 10, 10, 10, Map.of(worker, 100L)));
+            local.put(station, new ProductionChainAllocation.ProcessStock(station, Map.of(), Map.of(), 0, 100));
+        }
+        var ids = Set.copyOf(local.keySet());
+        var prices = Map.of("bread", 1L, "wheat", 1L);
+        var independent = new ProductionChainAllocation(processes, Map.of("bread", 0L, "wheat", 36L),
+                Map.of(), workers, Map.of(), prices, local);
+        var best = independent.allocate("bread", 12, 100, ids);
+        assertEquals(12, best.quantity());
+        assertEquals(ids, best.next().plannedProcesses().stream().map(ProductionChainAllocation.PlannedProcess::process)
+                .collect(java.util.stream.Collectors.toSet()));
+        assertEquals(40, best.next().releases().stream().mapToLong(ProductionChainAllocation.Release::releasedAt).max().orElseThrow(),
+                "three independent ovens bake four loaves each before either two-oven programme finishes");
+        var blocked = new TreeMap<>(local);
+        blocked.put("oven:3", new ProductionChainAllocation.ProcessStock("oven:3", Map.of(), Map.of(), 0, 0));
+        var two = new ProductionChainAllocation(processes, Map.of("bread", 0L, "wheat", 36L),
+                Map.of(), workers, Map.of(), prices, blocked).allocate("bread", 12, 100, ids);
+        assertEquals(12, two.quantity());
+        assertTrue(two.next().plannedProcesses().stream().noneMatch(process -> process.process().equals("oven:3")));
+        var scarce = new ProductionChainAllocation(processes, Map.of("bread", 0L, "wheat", 18L),
+                Map.of(), workers, Map.of(), prices, local).allocate("bread", 12, 100, ids);
+        assertEquals(6, scarce.quantity());
+        assertEquals(18, scarce.next().plannedProcesses().stream()
+                .mapToLong(process -> process.inputs().getOrDefault("wheat", 0L)).sum());
+    }
     @Test void aSecondRecipeInTheSameOperationDoesNotChargeMachineTimeTwice() {
         var batch = new SupplyPlanner.Process("batch", "bread", 1, Map.of("wheat", 1), 0, Map.of(), 0,
                 10, 10, 100, 0, Map.of(), 2);

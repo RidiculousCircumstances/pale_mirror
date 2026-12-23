@@ -229,17 +229,46 @@ class ProductionStationOwnerTest {
                 "attendance handoff cannot fabricate the next loaf");
     }
     @Test void partialBindingReturnsUnusedAllowanceOnceButMissingWorkAndOldGenerationsDoNot() {
-        var f = fixture(); var operation = f.station().machine().operation().orElseThrow();
+        var f = fixture();
+        var prior = f.station(); var spec = prior.station();
+        var registration = ((ProductionOutputAuthority.Independent) prior.machine().outputAuthority()).world();
+        var station = ProductionStationOwnerState.fresh(registration, HOME, spec);
         var owner = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME);
-        var programme = new ProductionExecutionProgramme(owner, 3, 1000, Map.of(BakeryRecipes.BREAD.value(), 2L),
-                Map.of(new ProductionExecutionProgramme.OrderId(f.station().owner(), 1, operation.outputId()),
-                        new ProductionExecutionProgramme.Charge(f.station().station().id(), BakeryRecipes.BREAD.value(), 2, false)));
-        var bound = programme.observe(List.of(f.station()), RULES.production());
-        assertEquals(1L, bound.remaining().get(BakeryRecipes.BREAD.value()));
-        assertEquals(bound, bound.observe(List.of(f.station()), RULES.production()));
+        var output = new SubjectId("lot:partial-bread");
+        var order = new StationSupplyOrder(station.owner(), 1, BakeryRecipes.BREAD, 21,
+                Map.of("minecraft:wheat", 63), Optional.empty(), output);
+        station = station.prepared(order).apply(station);
+        var input = ContainerResourceAccounts.id(spec.custody(ActorContainerItemOrder.StationPort.INPUT));
+        var ledger = f.stock().resources();
+        var lots = new HashMap<>(ledger.lots());
+        lots.put(WHEAT, new ResourceLot(WHEAT, HOME, "minecraft:wheat", 48, "earned", List.of()));
+        var accounts = new HashMap<>(ledger.accounts());
+        accounts.put(input, new CustodyAccount(input, spec.custody(ActorContainerItemOrder.StationPort.INPUT), Map.of(WHEAT, 48), Map.of()));
+        var stock = ResourceStockState.fresh(f.stock().owner(), new FungibleResourceLedger(lots, ledger.claims(), accounts, ledger.bindings()),
+                f.stock().controllers(), f.stock().sources());
+        var step = new SettlementProductionPlan.Step(output, station.owner(), order.recipe(), SettlementProductionPlan.Phase.SUPPLY,
+                spec.custody(ActorContainerItemOrder.StationPort.INPUT), Optional.empty(), order.materials(), Optional.of(order),
+                Map.of(), Optional.empty(), 0, 0, Map.of());
+        var plan = new SettlementProductionPlan(owner, 1, Set.of(), Set.of("minecraft:wheat"), List.of(step), Map.of(), List.of(),
+                new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan(Map.of()), Map.of(),
+                List.of(new SettlementProductionPlan.Allocation(output, true, Map.of(), Map.of())));
+        var programme = new ProductionExecutionProgramme(owner, 3, 1000, Map.of(BakeryRecipes.BREAD.value(), 21L), Map.of())
+                .admit(plan, Set.of()).orElseThrow();
+        var operation = StationSupplyPlanning.bind(RULES, station, stock, prior.machine().operation().orElseThrow().orderId());
+        assertEquals(16, operation.outputQuantity());
+        var running = station.started(operation, f.attendance().authority().current().orElseThrow(), 0).apply(station);
+        var bound = programme.observe(List.of(running), RULES.production());
+        assertEquals(5L, bound.remaining().get(BakeryRecipes.BREAD.value()));
+        assertEquals(bound, bound.admit(plan, Set.of(ProductionExecutionProgramme.OrderId.of(order))).orElseThrow(),
+                "a repeated original promise preserves the exact cap and does not refund again");
+        assertEquals(bound, bound.observe(List.of(running), RULES.production()));
         assertEquals(bound, bound.observe(List.of(), RULES.production()), "absence must not return consumed or cancelled capacity");
+        var stale = new ProductionExecutionProgramme(owner, 3, 1000, programme.limits(),
+                Map.of(new ProductionExecutionProgramme.OrderId(station.owner(), 2, output),
+                        new ProductionExecutionProgramme.Charge(spec.id(), BakeryRecipes.BREAD.value(), 21, false)));
+        assertEquals(stale, stale.observe(List.of(running), RULES.production()), "a different order intent cannot refund allowance");
         var replacement = new ProductionExecutionProgramme(owner, 4, 2000, programme.limits(), Map.of());
-        assertEquals(replacement, replacement.observe(List.of(f.station()), RULES.production()), "old work cannot refund a new choice");
+        assertEquals(replacement, replacement.observe(List.of(running), RULES.production()), "old work cannot refund a new choice");
         assertTrue(bound.current(3, 999)); assertFalse(bound.current(3, 1000)); assertFalse(bound.current(4, 999));
     }
     @Test void knownOrderCannotChangeItsBatchCapEvenWhenCanonicalWorkAlreadyExists() {

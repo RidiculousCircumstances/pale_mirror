@@ -49,6 +49,47 @@ class HouseholdFoodDemandTest {
         assertThrows(IllegalArgumentException.class, () -> HouseholdFoodDemand.calculate(RULES, living,
                 SettlementActivityState.fresh(HOUSE, List.of(living.getFirst().id()), RULES.residentLife()), stock(0), now));
     }
+    @Test void foodNeededBeforeReplenishmentIncludesContinuingConsumptionAndCommittedExportLeavesTheReserve() {
+        var living = residents();
+        var home = SettlementActivityState.fresh(HOUSE, living.stream().map(ResidentProfile::id).toList(), RULES.residentLife());
+        var free = stock(5);
+        var before = HouseholdFoodDemand.calculate(RULES, living, home, free, 0);
+        assertTrue(before.breadUrgent() > before.breadImmediate(), "the next replenishment must cover meals due while it is prepared");
+        var account = free.resources().accounts().values().iterator().next();
+        var lot = free.resources().lots().values().iterator().next();
+        var export = new ClaimAllocation(new SubjectId("claim:export-food"), new SubjectId("trade:buyer"), HOME, FoodCatalog.BREAD,
+                4, Map.of(lot.id(), 4), ClaimPurpose.GOODS_TRADE);
+        var reserved = free.resources().reserve(export, account.id());
+        var after = HouseholdFoodDemand.calculate(RULES, living, home, OwnedStockFixtures.fresh(STOCK, reserved, free.controllers()), 0);
+        assertEquals(before.breadMissing() + 4, after.breadMissing());
+        assertEquals(before.breadTarget(), after.breadTarget());
+        assertEquals(before.breadUrgent(), after.breadUrgent(), "stock ownership cannot alter household metabolism");
+        var actor = living.getFirst().id();
+        var cargo = new ResourceCustody.Actor(actor);
+        var source = (ResourceCustody.Container) account.custody();
+        var take = new ActorContainerItemOrder(new SubjectId("job:food-delivery"), actor, ActorContainerItemOrder.Direction.TAKE,
+                new ActorContainerItemOrder.Portion.Fungible(account.id(), source, new SubjectId("custody:food-delivery"), cargo,
+                        Optional.empty(), FoodCatalog.BREAD, Map.of(lot.id(), 5)),
+                new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(source.containerId()),
+                new SurfaceAnchor(BOOTSTRAP.settlements().getFirst().anchor()), new ActorItemSlot.Pocket(0), 1, 1);
+        var carried = free.resources().transferActorOrderCold(take);
+        assertEquals(before.breadMissing(), HouseholdFoodDemand.calculate(RULES, living, home,
+                OwnedStockFixtures.fresh(STOCK, carried, free.controllers()), 0).breadMissing(), "moving owned food cannot erase the physical reserve");
+    }
+    @Test void aFullOutputPortOrALateReceiptCannotHideTheMinimumMealBalance() {
+        var rate = io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner.Rate.of(1, 10);
+        var demand = new HouseholdFoodDemand.Demand(20, 10, 60, 60, rate, 0, 2);
+        var late = HouseholdFoodDemand.risk(demand, rate, 3, 1, 16, Map.of(50L, 5L), 60);
+        assertEquals(-3, late.minimumBalance());
+        assertEquals(16, late.finishedOutput());
+        var ready = HouseholdFoodDemand.risk(demand, rate, 3, 1, 16, Map.of(20L, 5L), 60);
+        assertEquals(0, ready.minimumBalance());
+        assertEquals(8, ready.required());
+        var withdrawn = HouseholdFoodDemand.risk(demand, rate, 3, 1, 16, Map.of(), 60);
+        assertEquals(-4, withdrawn.minimumBalance());
+        var duplicateStage = HouseholdFoodDemand.risk(demand, rate, 8, 1, 11, Map.of(), 60);
+        assertEquals(1, duplicateStage.minimumBalance(), "once delivered, the same units leave the incoming stage");
+    }
     @Test void fuelDemandRequiresRealAccessibleGrainAndDeductsExistingHeatInsteadOfOrderingAWoodReserve() {
         var living = residents(); var household = SettlementActivityState.fresh(HOUSE, living.stream().map(ResidentProfile::id).toList(), RULES.residentLife());
         var food = HouseholdFoodDemand.calculate(RULES, living, household, stock(0), 0);

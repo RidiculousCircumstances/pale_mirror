@@ -14,7 +14,15 @@ public record ProductionExecutionProgramme(CanonicalOwnerId owner, long generati
     public record OrderId(CanonicalOwnerId producer, long sequence, SubjectId output) {
         public static OrderId of(StationSupplyOrder order) { return new OrderId(order.producer(), order.sequence(), order.output()); }
     }
-    public record Charge(SubjectId station, String recipe, long batches, boolean bound) { }
+    public record Charge(SubjectId station, String recipe, long batches, boolean bound, long admittedBatches) {
+        public Charge(SubjectId station, String recipe, long batches, boolean bound) {
+            this(station, recipe, batches, bound, batches);
+        }
+        public Charge {
+            if (batches < 1 || admittedBatches < batches || !bound && batches != admittedBatches)
+                throw new IllegalArgumentException("invalid production charge");
+        }
+    }
     public ProductionExecutionProgramme {
         limits = Map.copyOf(limits); charges = Map.copyOf(charges);
         if (owner.kind() != CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY || generation < 1 || expiresAt < 0
@@ -86,7 +94,9 @@ public record ProductionExecutionProgramme(CanonicalOwnerId owner, long generati
             // or transformed operation is physical evidence of that handoff.
             var station = stations.stream().filter(value -> value.owner().equals(order.producer())).findFirst();
             if (station.flatMap(value -> value.machine().operation()).filter(operation ->
-                    operation.recipeId().equals(order.recipe()) && operation.outputId().equals(order.output())).isEmpty()) return true;
+                    operation.recipeId().equals(order.recipe()) && operation.outputId().equals(order.output())
+                            && operation.intent().filter(order.intent()::equals).isPresent()).isPresent()) continue;
+            return true;
         }
         return false;
     }
@@ -134,7 +144,7 @@ public record ProductionExecutionProgramme(CanonicalOwnerId owner, long generati
             var charged = next.get(id);
             if (charged != null) {
                 if (!charged.station().equals(order.producer().subject()) || !charged.recipe().equals(order.recipe().value())
-                        || charged.batches() != order.batches()) return Optional.empty();
+                        || charged.admittedBatches() != order.batches()) return Optional.empty();
                 continue;
             }
             if (existing.contains(id)) continue;
@@ -149,21 +159,24 @@ public record ProductionExecutionProgramme(CanonicalOwnerId owner, long generati
      * output. If a whole operation was missed, conservatively retain its charge
      * until a fresh economic choice; absence is not proof of cancellation. */
     public ProductionExecutionProgramme observe(Collection<ProductionStationOwnerState> stations, ProductionCatalog catalog) {
-        var operations = new HashMap<SubjectId, ProductionOperation>();
-        stations.forEach(station -> station.machine().operation().ifPresent(operation -> operations.put(operation.outputId(), operation)));
+        var operations = new HashMap<OrderId, ProductionOperation>();
+        stations.forEach(station -> station.machine().operation().ifPresent(operation ->
+                operation.intent().filter(intent -> intent.owner().equals(station.owner())
+                        && intent.subject().equals(operation.outputId())).ifPresent(intent ->
+                        operations.put(new OrderId(intent.owner(), intent.generation(), intent.subject()), operation))));
         Map<OrderId, Charge> next = null;
         for (var entry : charges.entrySet()) {
             var old = entry.getValue(); if (old.bound()) continue;
-            var operation = operations.get(entry.getKey().output());
+            var operation = operations.get(entry.getKey());
             if (operation == null || !old.station().equals(operation.stationId()) || !old.recipe().equals(operation.recipeId().value())) continue;
             var recipe = catalog.require(operation.recipeId());
             // Exact repair identities can be reused. Their cap is always one;
             // they have no partial-batch allowance to return.
             if (recipe.outcome() instanceof ProductionRecipeOutcome.Repair) continue;
             long batches = operation.outputQuantity() / recipe.product().quantity();
-            if (batches < 1 || batches > old.batches()) throw new IllegalStateException("bound operation exceeds its admitted allowance");
+            if (operation.outputQuantity() % recipe.product().quantity() != 0 || batches < 1 || batches > old.batches()) throw new IllegalStateException("bound operation exceeds its admitted allowance");
             if (next == null) next = new HashMap<>(charges);
-            next.put(entry.getKey(), new Charge(old.station(), old.recipe(), batches, true));
+            next.put(entry.getKey(), new Charge(old.station(), old.recipe(), batches, true, old.admittedBatches()));
         }
         return next == null ? this : new ProductionExecutionProgramme(owner, generation, expiresAt, limits, next);
     }

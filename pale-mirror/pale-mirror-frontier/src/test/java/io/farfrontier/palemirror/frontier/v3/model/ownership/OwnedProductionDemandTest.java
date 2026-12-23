@@ -1601,6 +1601,18 @@ class OwnedProductionDemandTest {
                 "six wheat already at the later oven must retain their own heat backing");
         assertEquals(640, HouseholdFuelDemand.nextLoadBurnTicks(RULES, food, stock, List.of(second, first), second, f.stores(), 1000));
         assertEquals(12, stock.resources().totalQuantity(HOME, "minecraft:wheat"), "advice cannot spend or duplicate grain");
+        var admittedOrder = second.supply().orElseThrow();
+        var step = new SettlementProductionPlan.Step(admittedOrder.output(), second.owner(), recipe.id(), SettlementProductionPlan.Phase.SUPPLY,
+                second.station().custody(ActorContainerItemOrder.StationPort.INPUT), Optional.empty(), admittedOrder.materials(),
+                Optional.of(admittedOrder), Map.of(), Optional.empty(), 0, 0, Map.of());
+        var economy = guardEconomy(0);
+        var live = new SettlementProductionPlan(economy.owner(), 1, Set.of(), Set.of("minecraft:wheat"), List.of(step), Map.of(), List.of(),
+                new SupplyPlanner.Plan(Map.of()), Map.of(), List.of(new SettlementProductionPlan.Allocation(admittedOrder.output(), true, Map.of(), Map.of())));
+        var withdrawn = stock.apply(new ResourceAllocationChanged(STOCK,
+                new OwnerOperationId(economy.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, live.sequence()), live));
+        assertEquals(0, HouseholdFoodBuffer.nextBatches(RULES, food, withdrawn, List.of(first, second), first, f.stores()));
+        assertEquals(3, HouseholdFoodBuffer.nextBatches(RULES, food, withdrawn, List.of(first, second), second, f.stores()),
+                "the superseded first order cannot still reserve the shared three wheat");
     }
     @Test void nextGrainLoadOverlapsBakingWithoutCountingItsCurrentIngredientsTwice() {
         var recipe = RULES.production().require(BakeryRecipes.BREAD);
@@ -2114,6 +2126,33 @@ class OwnedProductionDemandTest {
         assertEquals(2 * recipe.nominalBurnTicksPerBatch(RULES.workCatalog()),
                 HouseholdFuelDemand.missingBurnTicks(RULES, food, stranded, stations, f.stores(), Set.of(), Map.of(), 0),
                 "port heat cannot cover ingredients already locked to another station");
+        var actor = new SubjectId("resident:fuel-courier");
+        var carrying = new ResourceCustody.Actor(actor); var held = new SubjectId("account:carried-coal");
+        var execution = new io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId(actor, ActorActivityKind.COURIER,
+                new SubjectId("job:fuel-transport"), 1);
+        var take = new ActorContainerItemOrder(execution.activityOwnerId(), actor, ActorContainerItemOrder.Direction.TAKE,
+                new ActorContainerItemOrder.Portion.Fungible(warehouse.id(), warehouse.custody(), held, carrying,
+                        Optional.empty(), coal, Map.of(fuelLot, 1)),
+                new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(f.stores().getFirst().id()), FLOOR, new ActorItemSlot.Pocket(0), 1, 1);
+        var inTransit = ledger.transferActorOrderCold(take)
+                .transferToNewAccount(warehouse.id(), new CustodyAccount(ContainerResourceAccounts.id(input), input, Map.of(grainLot, 6), Map.of()));
+        var loaded = OwnedStockFixtures.fresh(STOCK, inTransit, f.stock().controllers());
+        java.util.function.Function<ProductionStationOwnerState, ProductionMaterialTransit> trip = destination -> {
+            var port = destination.station().custody(ActorContainerItemOrder.StationPort.FUEL);
+            var portion = new ActorContainerItemOrder.Portion.Fungible(held, carrying, ContainerResourceAccounts.id(port), port,
+                    Optional.empty(), coal, Map.of(fuelLot, 1));
+            var place = new ActorContainerItemOrder(execution.activityOwnerId(), actor, ActorContainerItemOrder.Direction.PLACE, portion,
+                    new ActorContainerItemOrder.ContainerEndpoint.FungibleStation(destination.station(), ActorContainerItemOrder.StationPort.FUEL),
+                    destination.station().workerStation(), new ActorItemSlot.Pocket(0), 2, 1);
+            return new ProductionMaterialTransit(execution, place);
+        };
+        assertEquals(640, HouseholdFuelDemand.missingBurnTicks(RULES, food, loaded, stations, f.stores(),
+                List.of(trip.apply(fuelOven)), Map.of(), 0), "a courier for another oven cannot cover this one");
+        var forGrain = trip.apply(grainOven);
+        assertEquals(0, HouseholdFuelDemand.missingBurnTicks(RULES, food, loaded, stations, f.stores(),
+                List.of(forGrain, forGrain), Map.of(), 0));
+        assertEquals(640, HouseholdFuelDemand.missingBurnTicks(RULES, food, loaded, stations, f.stores(),
+                List.of(forGrain, trip.apply(fuelOven)), Map.of(), 0), "ambiguous cargo supplies neither station");
     }
 
     @Test void aFiniteFuelOutputStagesOnlyOneOvenAndDoesNotGiveEitherOvenFuel() {

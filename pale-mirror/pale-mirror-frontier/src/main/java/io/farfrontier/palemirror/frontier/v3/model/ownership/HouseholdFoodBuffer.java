@@ -30,16 +30,22 @@ public final class HouseholdFoodBuffer {
                 && source.section().equals(ContainerSectionId.STOCK) && stores.contains(source.containerId()))
                 .mapToLong(account -> stock.resources().unclaimedQuantity(account.id(), stock.owner().subject(), "minecraft:wheat")).sum();
         long promised = 0;
+        var orders = new HashMap<SubjectId, StationSupplyOrder>();
         for (var station : stations) {
             if (!station.home().equals(stock.owner().subject()) || !station.owner().world().equals(stock.owner().world()))
                 throw new IllegalArgumentException("foreign next-load food backing");
             var operation = station.machine().operation().filter(value -> value.recipeId().equals(recipe.id()) && !value.transformed());
-            promised = Math.addExact(promised, operation.map(ProductionOperation::outputQuantity).orElse(0));
+            promised = Math.addExact(promised, operation.filter(value -> value.materialsPresent(stock.resources()))
+                    .map(ProductionOperation::outputQuantity).orElse(0));
             int present = inputWheat(stock, station);
-            if (station.supply().isPresent()) {
-                var order = station.supply().orElseThrow();
+            var live = StationSupplyPlanning.promisedOrder(station, stock)
+                    .filter(order -> !stock.allocations().currentIntent(order.intent()).equals(Optional.of(false)));
+            if (live.isPresent()) {
+                var order = StationSupplyPlanning.admittedOrder(stock, live.orElseThrow());
+                orders.put(station.owner().subject(), order);
                 shared = Math.max(0, shared - Math.max(0, order.materials().getOrDefault("minecraft:wheat", 0) - present));
-                if (order.recipe().equals(recipe.id())) promised = Math.addExact(promised, recipe.product().quantity() * (long) order.batches());
+                if (order.recipe().equals(recipe.id()) && stock.allocations().acceptsPreparation(live.orElseThrow()))
+                    promised = Math.addExact(promised, recipe.product().quantity() * (long) order.batches());
             }
         }
         long remaining = Math.ceilDiv(Math.max(0, food.breadMissing() - promised), recipe.product().quantity());
@@ -48,12 +54,13 @@ public final class HouseholdFoodBuffer {
         // Delivered surplus belongs to its own oven. Allocate it before the shared
         // pool, so neither a preceding idle oven nor another order can hide it.
         for (var station : bakeries) {
-            boolean active = station.supply().filter(value -> value.recipe().equals(recipe.id())).isPresent()
+            var order = orders.get(station.owner().subject());
+            boolean active = order != null && order.recipe().equals(recipe.id())
                     || station.machine().operation().filter(value -> value.recipeId().equals(recipe.id()) && !value.transformed()).isPresent();
             if (!active || station.machine().operation().filter(value -> !value.transformed() && !value.materialsPresent(stock.resources())).isPresent()) continue;
-            int room = futureCapacity ? 64 : Math.max(0, Math.multiplyExact(station.station().inputSlots().size(), 64) - currentWheat(station));
+            int room = futureCapacity ? 64 : Math.max(0, Math.multiplyExact(station.station().inputSlots().size(), 64) - currentWheat(station, orders.get(station.owner().subject())));
             int limit = Math.min(room / recipe.inputUnitsPerBatch(), ProductionBatchSizing.maximumRecipeBatches(recipe));
-            int privateGrain = Math.max(0, inputWheat(stock, station) - currentWheat(station));
+            int privateGrain = Math.max(0, inputWheat(stock, station) - currentWheat(station, orders.get(station.owner().subject())));
             int batches = Math.toIntExact(Math.min(remaining, Math.min(limit, privateGrain / recipe.inputUnitsPerBatch())));
             capacity.put(station.station().id(), limit);
             granted.put(station.station().id(), batches);
@@ -65,7 +72,7 @@ public final class HouseholdFoodBuffer {
             var id = station.station().id();
             if (!granted.containsKey(id)) continue;
             int previous = granted.get(id);
-            int privateGrain = Math.max(0, inputWheat(stock, station) - currentWheat(station));
+            int privateGrain = Math.max(0, inputWheat(stock, station) - currentWheat(station, orders.get(station.owner().subject())));
             long available = Math.addExact(shared, Math.max(0, privateGrain - Math.multiplyExact(previous, recipe.inputUnitsPerBatch())));
             int extra = Math.toIntExact(Math.min(remaining, Math.min(capacity.get(id) - previous, available / recipe.inputUnitsPerBatch())));
             long consumed = Math.multiplyExact(extra, recipe.inputUnitsPerBatch());
@@ -75,9 +82,9 @@ public final class HouseholdFoodBuffer {
         }
         return granted.getOrDefault(recipient.station().id(), 0);
     }
-    public static int currentWheat(ProductionStationOwnerState station) {
-        return station.supply().map(value -> value.materials().getOrDefault("minecraft:wheat", 0)).orElseGet(() -> station.machine().operation()
-                .filter(value -> value.recipeId().equals(BakeryRecipes.BREAD) && !value.transformed()).map(ProductionOperation::inputQuantity).orElse(0));
+    private static int currentWheat(ProductionStationOwnerState station, StationSupplyOrder order) {
+        return order != null ? order.materials().getOrDefault("minecraft:wheat", 0) : station.machine().operation()
+                .filter(value -> value.recipeId().equals(BakeryRecipes.BREAD) && !value.transformed()).map(ProductionOperation::inputQuantity).orElse(0);
     }
     private static int inputWheat(ResourceStockState stock, ProductionStationOwnerState station) {
         var input = ContainerResourceAccounts.id(station.station().custody(ActorContainerItemOrder.StationPort.INPUT));

@@ -18,45 +18,74 @@ public final class HouseholdFuelDemand {
         var recipe = rules.production().require(BakeryRecipes.BREAD);
         if (!recipe.requiresCombustion() || speed < 1) return 0;
         int batches = HouseholdFoodBuffer.backedSuccessorBatches(rules, food, stock, stations, recipient, containers);
-        return Math.multiplyExact(batches, Math.ceilDiv(Math.multiplyExact(rules.workCatalog().require(FoodCatalog.BREAD, WorkOperation.PRODUCE).workUnits(), 1000L), speed));
+        return Math.multiplyExact(batches, ProductionFuelPolicy.batchBurnTicks(rules.workCatalog(), recipe, speed));
     }
 
     public static long missingBurnTicks(FrontierRuleset rules, List<ResidentProfile> living, SettlementActivityState household,
             ResourceStockState stock, List<ProductionStationOwnerState> stations, Collection<ContainerRecord> containers, long tick) {
+        return missingBurnTicks(rules, living, household, stock, stations, containers, List.of(), tick);
+    }
+    public static long missingBurnTicks(FrontierRuleset rules, List<ResidentProfile> living, SettlementActivityState household,
+            ResourceStockState stock, List<ProductionStationOwnerState> stations, Collection<ContainerRecord> containers,
+            Collection<ProductionMaterialTransit> deliveries, long tick) {
         var food = HouseholdFoodDemand.calculate(rules, living, household, stock, tick);
         var workers = living.stream().collect(java.util.stream.Collectors.toUnmodifiableMap(ResidentProfile::id, value -> value));
-        var inbound = new HashSet<io.farfrontier.palemirror.frontier.v3.api.SubjectId>();
-        household.people().values().stream().flatMap(person -> person.production().stream()).forEach(job ->
-                java.util.stream.Stream.concat(job.materials().stream(), job.refuelling().stream()).forEach(trip -> inbound.add(((ActorContainerItemOrder.Portion.Fungible) trip.take().portion()).destinationAccountId())));
+        var inbound = new ArrayList<>(deliveries);
+        household.people().values().stream().flatMap(person -> person.production().stream())
+                .filter(job -> job.stage() == SettlementActivityState.Stage.ACTIVE && job.materialReturn().isEmpty()
+                        && job.materialTrip() && (job.phase() == HouseholdProductionJob.Phase.TO_DESTINATION || job.phase() == HouseholdProductionJob.Phase.PLACE))
+                .forEach(job -> inbound.add(new ProductionMaterialTransit(job.admission().successor(), job.originalPlacement())));
         return missingBurnTicks(rules, food, stock, stations, containers, inbound, workers, tick);
     }
     public static long missingBurnTicks(FrontierRuleset rules, HouseholdFoodDemand.Demand food, ResourceStockState stock,
-            List<ProductionStationOwnerState> stations, Collection<ContainerRecord> containers, Set<io.farfrontier.palemirror.frontier.v3.api.SubjectId> inboundFuelAccounts,
-            Map<io.farfrontier.palemirror.frontier.v3.api.SubjectId, ResidentProfile> workers, long tick) {
+            List<ProductionStationOwnerState> stations, Collection<ContainerRecord> containers, Collection<ProductionMaterialTransit> deliveries,
+            Map<SubjectId, ResidentProfile> workers, long tick) {
         var recipe = rules.production().require(BakeryRecipes.BREAD);
-        if (!recipe.requiresCombustion() || food.breadMissing() == 0) return 0;
+        if (!recipe.requiresCombustion()) return 0;
         var home = stock.owner().subject();
         var stores = new HashSet<SubjectId>();
         for (var container : containers) if (ResourceStorageSelection.permitsWithdrawal(container, home, Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)))
             for (var account : FungibleResourceCustodySupport.accountsAt(stock.resources(), new ResourceCustody.Container(container.id()))) stores.add(account.id());
         long mobileGrain = stores.stream().mapToLong(account -> stock.resources().unclaimedQuantity(account, home, "minecraft:wheat")).sum();
-        var mobileFuel = new HashSet<>(stores); mobileFuel.addAll(inboundFuelAccounts);
-        long perBatch = recipe.nominalBurnTicksPerBatch(rules.workCatalog());
+        var mobileFuel = new HashSet<>(stores);
+        // A loaded trip is a dated station-specific prospect; its cargo is
+        // never part of transferable warehouse heat. Ambiguous destinations
+        // cannot support either furnace.
+        var manifests = new HashMap<SubjectId, ProductionMaterialTransit>();
+        var ambiguous = new HashSet<SubjectId>();
+        for (var delivery : deliveries) {
+            var account = delivery.portion().sourceAccountId();
+            var previous = manifests.putIfAbsent(account, delivery);
+            if (previous != null && !previous.equals(delivery)) ambiguous.add(account);
+        }
+        var inboundHeat = new HashMap<SubjectId, Long>();
+        for (var delivery : manifests.values()) {
+            if (ambiguous.contains(delivery.portion().sourceAccountId())
+                    || !(delivery.order().containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation destination)
+                    || destination.port() != ActorContainerItemOrder.StationPort.FUEL) continue;
+            var fuel = rules.production().fuels().stream().filter(value -> value.itemKind().equals(delivery.portion().itemKind())).findFirst();
+            if (fuel.isEmpty()) continue;
+            int held = delivery.heldQuantity(stock.resources(), home);
+            if (held > 0) inboundHeat.merge(destination.spec().id(), Math.multiplyExact(held, fuel.orElseThrow().burnTicks()), Math::addExact);
+        }
+        int speed = StationSupplyPlanning.provisioningSpeed(rules, recipe, workers.values());
+        long perBatch = ProductionFuelPolicy.batchBurnTicks(rules.workCatalog(), recipe, speed > 0 ? speed : 1000);
         int grainPerBatch = recipe.inputUnitsPerBatch();
         long parkedBatches = 0, completeHeatBatches = 0, runningShortfall = 0;
         var partialHeat = new ArrayList<Long>();
         var remainders = new ArrayList<StationRemainder>();
         for (var station : stations) {
             if (!station.home().equals(home) || !station.owner().world().equals(stock.owner().world())) throw new IllegalArgumentException("foreign bakery fuel demand");
-            if (station.station().capability() != recipe.capability()) continue;
+            if (!rules.production().supports(station.station(), recipe)) continue;
             long grain = SettlementProductionPlanning.present(stock, station.station().custody(ActorContainerItemOrder.StationPort.INPUT), "minecraft:wheat");
-            long heat = StationSupplyPlanning.heatAtPort(rules.production(), station, stock, tick);
+            long heat = Math.addExact(StationSupplyPlanning.heatAtPort(rules.production(), station, stock, tick),
+                    inboundHeat.getOrDefault(station.station().id(), 0L));
             mobileFuel.remove(ContainerResourceAccounts.id(station.station().custody(ActorContainerItemOrder.StationPort.FUEL)));
             var operation = station.machine().operation().filter(value -> value.recipeId().equals(recipe.id()) && !value.transformed()).orElse(null);
             if (operation != null) {
-                int speed = station.worker().map(grant -> workers.get(grant.execution().actorId())).map(profile ->
+                int actualSpeed = station.worker().map(grant -> workers.get(grant.execution().actorId())).map(profile ->
                         ResidentWorkStatistics.speedPermille(profile, rules.workCatalog().require(recipe.product().itemKind(), WorkOperation.PRODUCE), rules.workCatalog())).orElse(1000);
-                long current = ProductionFuelPolicy.remainingBurnTicks(rules.workCatalog(), recipe, station.machine(), speed, tick);
+                long current = ProductionFuelPolicy.remainingBurnTicks(rules.workCatalog(), recipe, station.machine(), actualSpeed, tick);
                 runningShortfall = Math.addExact(runningShortfall, Math.max(0, current - heat));
                 heat = Math.max(0, heat - current);
                 if (operation.materialsPresent(stock.resources())) grain = Math.max(0, grain - operation.inputQuantity());

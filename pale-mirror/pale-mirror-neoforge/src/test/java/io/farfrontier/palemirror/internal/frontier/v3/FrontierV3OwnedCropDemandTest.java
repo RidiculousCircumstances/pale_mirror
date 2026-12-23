@@ -773,6 +773,79 @@ class FrontierV3OwnedCropDemandTest {
         assertFalse(next.current(1, current.tick()), "the old choice generation has no execution authority");
     }
 
+    @Test void acceptedChoiceReconcilesTheSamePhysicalFactsDuringFastAndDelayedPreparation() {
+        var current = at(bakery(64, 8, 0, 4), RULES.residentLife().dayTicks());
+        var pricing = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();
+        var market = new FrontierV3OwnedManufacturing.Market(0, 0, List.of(), List.of(), List.of(), current.tick(),
+                pricing.switchingSavingsPermille(), pricing.labourValuePerTick(), List.of(), Map.of());
+        var accepted = market.calculate(current, OwnedProductionDemand.Purpose.DOMESTIC);
+        var blocked = at(bakery(0, 8, 0, 4), current.tick());
+        var empty = SettlementProductionPlanning.choose(RULES, blocked.economy(), blocked.stock(), blocked.stores(), blocked.equipment(),
+                blocked.living(), blocked.activities(), blocked.stations(), List.of(), market.projectExecution(blocked, accepted), blocked.tick());
+        assertTrue(empty.steps().stream().flatMap(step -> step.preparation().stream()).findAny().isEmpty(),
+                "the accepted programme initially has no authorized station order");
+        var admitted = new SettlementEconomyEvent.ProductionAdmitted(empty.sequence()).apply(
+                new SettlementEconomyEvent.ProductionPlanned(blocked.economy().productionAdmitted(), empty).apply(blocked.economy()));
+        var readyStock = current.stock().apply(new ResourceAllocationChanged(current.stock().owner(),
+                new OwnerOperationId(empty.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, empty.sequence()), empty));
+        var ready = new FrontierV3OwnedManufacturing.Input(BOOT, HOME, readyStock, current.stores(), current.equipment(), current.activities(),
+                current.stations(), current.living(), current.clinical(), admitted, current.security(), current.field(), current.forest(), current.mining(),
+                current.tick() + 1, current.incoming());
+        var oldFacts = continuationSnapshot(blocked, market);
+        var newFacts = continuationSnapshot(ready, market);
+        var owner = new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
+                io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.SETTLEMENT, HOME);
+        var origin = new OwnerCalculationDependency("accepted-programme", 1, owner, Optional.empty());
+        var advice = new FrontierV3OwnedProductionAllocation.Advice(accepted, ready.tick() + 96000,
+                ProductionSourceCatalog.SourceUse.NONE, FrontierV3OwnedManufacturing.Market.DomesticCheckpoint.COMPLETE);
+        var programme = ProductionExecutionProgramme.open(admitted.owner(), 1, advice.validUntil(), accepted);
+        var outcomes = new ArrayList<SettlementProductionPlan>();
+        for (boolean fast : List.of(true, false)) {
+            var home = new FrontierV3OwnedProductionAllocation.Home(HOME);
+            home.choiceGeneration = 1;
+            home.choice = new FrontierV3OwnedProductionAllocation.Choice(advice, oldFacts.basis(), market, programme, origin);
+            var pending = new FrontierV3OwnedProductionAllocation.Preparation(newFacts, OwnedProductionDemand.Purpose.DOMESTIC,
+                    new ProductionPlanningContinuation(), new FrontierV3CalculationFuture<>(new OwnerCalculationDependency("renewal", 2, owner, Optional.empty())),
+                    new java.util.concurrent.atomic.AtomicReference<>(), new java.util.concurrent.atomic.AtomicReference<>(),
+                    new java.util.concurrent.atomic.AtomicLong(1), false, false, FrontierV3OwnedProductionAllocation.PreparationScope.DOMESTIC,
+                    new FrontierV3PreparationContinuation());
+            pending.completion().submitted(pending.future(), "ECONOMIC_DOMESTIC", ready.tick(), () -> {});
+            home.preparations.put(OwnedProductionDemand.Purpose.DOMESTIC, pending);
+            if (fast) pending.future().complete(new FrontierV3OwnedProductionAllocation.ExecutionCalculated(advice));
+            var submitted = new ArrayList<FrontierV3OwnedProductionAllocation.Prepared>();
+            assertEquals("PLAN_SUBMITTED", FrontierV3OwnedProductionAllocation.reconcileCurrent(home, newFacts, ready.tick(),
+                    ignored -> {}, null, submitted::add));
+            var proposed = submitted.getFirst();
+            assertSame(programme, home.choice.programme(), "a publication attempt cannot spend the accepted allowance before its receipt");
+            var order = proposed.plan().steps().stream().flatMap(step -> step.preparation().stream())
+                    .filter(value -> value.recipe().equals(BakeryRecipes.BREAD)).findFirst().orElseThrow();
+            var allocated = readyStock.apply(new ResourceAllocationChanged(readyStock.owner(),
+                    new OwnerOperationId(proposed.plan().owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, proposed.plan().sequence()), proposed.plan()));
+            assertTrue(allocated.allocations().acceptsPreparation(order));
+            var staged = ready.stations().getFirst().prepared(order).apply(ready.stations().getFirst());
+            assertEquals(order, staged.supply().orElseThrow());
+            assertFalse(proposed.choice().programme().charges().isEmpty());
+            outcomes.add(proposed.plan());
+            pending.retire();
+        }
+        assertEquals(outcomes.getFirst(), outcomes.getLast(), "optional result readiness must not alter continuation before a successor is adopted");
+        var expired = new FrontierV3OwnedProductionAllocation.Home(HOME);
+        expired.choiceGeneration = 2;
+        expired.choice = new FrontierV3OwnedProductionAllocation.Choice(advice, oldFacts.basis(), market, programme, origin);
+        assertEquals("CHOICE_EXPIRED", FrontierV3OwnedProductionAllocation.reconcileCurrent(expired, newFacts, ready.tick(),
+                ignored -> {}, null, ignored -> fail("old generation cannot publish")));
+    }
+    private static FrontierV3OwnedProductionAllocation.Snapshot continuationSnapshot(FrontierV3OwnedManufacturing.Input input,
+            FrontierV3OwnedManufacturing.Market market) {
+        var blank = Map.of();
+        var basis = new FrontierV3OwnedProductionAllocation.Basis(input.stock().resources(), input.stock().access(), input.stock().pending(),
+                null, null, null, input.mineralOpportunities(), ProductionSourceCatalog.read(input.field(), input.forest(), input.mining(), input.mineralOpportunities()),
+                input.economy().permissions(), 0, blank, 0, Set.of(), input.equipment(), input.living(), List.of(),
+                input.stations().stream().map(ProductionStationOwnerState::station).toList(), input.incoming(), blank, List.of(), List.of(), Map.of(),
+                HouseholdFoodDemand.calculate(input.rules(), input.living(), input.activities(), input.stock(), input.tick()),
+                List.of(), List.of(), Map.of());
+        return new FrontierV3OwnedProductionAllocation.Snapshot(input, market, List.of(), basis);
+    }
     @Test void backedLocalBreadIsPublishedWhileOptionalTradeComparisonIsStillUnfinished() {
         var input = at(bakery(64, 8, 0, 4), RULES.residentLife().dayTicks());
         var optional = ownTrip(input, "minecraft:coal", 8, 2, 100, 1000);
@@ -925,8 +998,8 @@ class FrontierV3OwnedCropDemandTest {
         var market = new FrontierV3OwnedManufacturing.Market(0, 0, List.of(), List.of(), List.of(), 0,
                 pricing.switchingSavingsPermille(), pricing.labourValuePerTick(), List.of(), Map.of());
         var production = market.calculate(input);
-        assertTrue(production.targets().get(FoodCatalog.BREAD) >= consumed,
-                "the same window cannot grant several days of capacity but request less food than its residents consume");
+        assertTrue(production.targets().get(FoodCatalog.BREAD) >= consumed + nearReserve.breadSafety(),
+                "the horizon must feed its residents and leave the declared protected safety stock");
         long selected = production.chain().stream().filter(step -> step.product().equals(FoodCatalog.BREAD))
                 .mapToLong(ProductionChainAllocation.PlannedProcess::batches).sum();
         assertTrue(selected >= consumed, "real available grain and heat must back the selected multi-day bread chain");

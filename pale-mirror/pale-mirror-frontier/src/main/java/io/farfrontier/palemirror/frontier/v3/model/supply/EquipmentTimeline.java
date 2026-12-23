@@ -67,7 +67,19 @@ public final class EquipmentTimeline {
         }
     }
 
-    public record Use(List<Item> items, boolean service, OptionalLong returnTravel, List<Recovery> options, Optional<Partition> partition) {
+    /** Terms of a captured service quote, apart from the exact separately
+     * reserved target identity. Only matching terms can share a search probe. */
+    public record ServiceTerms(String recipe, String itemKind, String owner, String location, int damage, int maximumDamage) {
+        public ServiceTerms {
+            if (recipe.isBlank() || itemKind.isBlank() || owner.isBlank() || location.isBlank()
+                    || damage < 0 || maximumDamage < damage) throw new IllegalArgumentException("invalid service terms");
+        }
+    }
+    public record Use(List<Item> items, boolean service, OptionalLong returnTravel, List<Recovery> options,
+            Optional<Partition> partition, Optional<ServiceTerms> serviceTerms) {
+        public Use(List<Item> items, boolean service, OptionalLong returnTravel, List<Recovery> options, Optional<Partition> partition) {
+            this(items, service, returnTravel, options, partition, Optional.empty());
+        }
         public Use(List<Item> items, boolean service, OptionalLong returnTravel, List<Recovery> options) {
             this(items, service, returnTravel, options, Optional.empty());
         }
@@ -79,6 +91,8 @@ public final class EquipmentTimeline {
         public Use {
             items = List.copyOf(items);
             if (partition == null) partition = Optional.empty();
+            serviceTerms = serviceTerms == null ? Optional.empty() : serviceTerms;
+            if (serviceTerms.isPresent() && !service) throw new IllegalArgumentException("non-service equipment has repair terms");
             options = options == null ? List.of() : List.copyOf(options);
             if (options.size() > 256 || service && !options.isEmpty())
                 throw new IllegalArgumentException("invalid equipment alternatives");
@@ -89,6 +103,10 @@ public final class EquipmentTimeline {
         }
         public static Use repair(String id) {
             return new Use(List.of(new Item(id, "maintenance", 1000, 0)), true, OptionalLong.empty());
+        }
+        public static Use repair(String id, ServiceTerms terms) {
+            return new Use(List.of(new Item(id, terms.location(), 1000, 0)), true, OptionalLong.empty(),
+                    List.of(), Optional.empty(), Optional.of(terms));
         }
     }
 

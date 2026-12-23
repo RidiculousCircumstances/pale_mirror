@@ -17,14 +17,14 @@ import org.apache.pekko.actor.typed.ActorSystem;
 /** Independent execution proposals and nonbinding outlooks. Both use the existing
  * bounded forecast service, charged to their settlement at their own urgency. */
 final class FrontierV3OwnedProductionAllocation {
-    private record Choice(Advice advice, Basis basis, FrontierV3OwnedManufacturing.Market market, ProductionExecutionProgramme programme,
+    record Choice(Advice advice, Basis basis, FrontierV3OwnedManufacturing.Market market, ProductionExecutionProgramme programme,
             OwnerCalculationDependency origin) {
         Choice observed(List<ProductionStationOwnerState> stations, ProductionCatalog catalog) {
             var next = programme.observe(stations, catalog);
             return next == programme ? this : new Choice(advice, basis, market, next, origin);
         }
     }
-    private record Prepared(SettlementProductionPlan plan, OwnedProductionDemand.Result demand, Basis basis, boolean reprojected,
+    record Prepared(SettlementProductionPlan plan, OwnedProductionDemand.Result demand, Basis basis, boolean reprojected,
             Choice choice, boolean continuation, Preparation refining) {
         Prepared(SettlementProductionPlan plan, OwnedProductionDemand.Result demand, Basis basis, boolean reprojected,
                 Choice choice, boolean continuation) { this(plan, demand, basis, reprojected, choice, continuation, null); }
@@ -60,7 +60,8 @@ final class FrontierV3OwnedProductionAllocation {
                     && mineralOpportunities.equals(other.mineralOpportunities) && catalog.equals(other.catalog)
                     && equipment.equals(other.equipment) && stations.equals(other.stations) && incoming.equals(other.incoming)
                     && availableStores.equals(other.availableStores) && permissions.equals(other.permissions)
-                    && living.equals(other.living) && consumptions.equals(other.consumptions);
+                    && living.equals(other.living) && consumptions.equals(other.consumptions)
+                    && foodDemand.breadImmediate() == other.foodDemand.breadImmediate();
         }
         /** Diagnostic differences match the identity/value comparisons used
          * by admission. They are not independently sufficient to permit work. */
@@ -118,9 +119,9 @@ final class FrontierV3OwnedProductionAllocation {
     }
     record Snapshot(FrontierV3OwnedManufacturing.Input input, FrontierV3OwnedManufacturing.Market market,
             List<LogisticsJob> couriers, Basis basis) { }
-    private record Advice(OwnedProductionDemand.Result demand, long validUntil, ProductionSourceCatalog.SourceUse sourceUse, DomesticCheckpoint checkpoint) { }
-    private sealed interface Calculation permits ExecutionCalculated, ForecastCalculated, IncompleteCalculation { }
-    private record ExecutionCalculated(Advice advice) implements Calculation { }
+    record Advice(OwnedProductionDemand.Result demand, long validUntil, ProductionSourceCatalog.SourceUse sourceUse, DomesticCheckpoint checkpoint) { }
+    sealed interface Calculation permits ExecutionCalculated, ForecastCalculated, IncompleteCalculation { }
+    record ExecutionCalculated(Advice advice) implements Calculation { }
     private record ForecastCalculated(FrontierV3OwnedManufacturing.Market.ForecastAssessment assessment) implements Calculation { }
     private record IncompleteCalculation(String reason) implements Calculation { }
     enum PreparationScope { DOMESTIC, CURRENT_SUPPLY, LOCAL_RENEWAL, PORTFOLIO }
@@ -215,6 +216,8 @@ final class FrontierV3OwnedProductionAllocation {
         long choiceGeneration, continuations, lastContinuationTick;
         long supplyContinuations, lastSupplySequence;
         String continuationGate = "NONE";
+        String continuationStatus = "UNOBSERVED";
+        long continuationSince, continuationObservations, continuationObservedAt;
         long acceptedTradeWithdrawals;
         Map<String, Object> lastTradeWithdrawal = Map.of();
         long invocation, lastDomesticTick, rejections, pickupAdoptions, forecasts, foodPublications, prefixPublications, projections, projectionCpuNanos, maxProjectionCpuNanos, nextAudit, nextForecast;
@@ -420,9 +423,11 @@ final class FrontierV3OwnedProductionAllocation {
             } else {
                 boolean superseded = receipt.disposition() != FrontierV3ProductionPlanDelivery.Disposition.REFUSED;
                 home.acceptedBasis = null; home.outcome = superseded ? "OWNER_SUPERSEDED_DOMESTIC" : "OWNER_REFUSED_DOMESTIC"; home.rejections++;
-                if (superseded) {
-                    home.choice = null; home.continuationBasis = null;
-                }
+                // A refused continuation did not spend its proposed allowance.
+                // Its projection is not a successfully published decision, even
+                // when the next snapshot has the same economic/physical facts.
+                home.continuationBasis = null;
+                if (superseded) home.choice = null;
             }
             FrontierV3ActivityTrace.choiceOutcome(level, home.id, home.delivering.choice().origin().resultKey(),
                     () -> Map.of("outcome", home.outcome, "tick", tick, "plan", home.delivering.plan(),
@@ -754,8 +759,16 @@ final class FrontierV3OwnedProductionAllocation {
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index) {
         adoptCompleted(level, index);
         var home = homes.get(index); var economy = bindings.economies().get(home.id);
-        if (economy == null || !admitted(economy)) return;
-        var snapshot = capture(level, home); if (snapshot == null) { describe(home, economy); return; }
+        if (economy == null) return;
+        if (!admitted(economy)) {
+            recordContinuation(level, home, economy, null, "AWAITING_PRODUCTION_ADMISSION");
+            describe(home, economy); return;
+        }
+        var snapshot = capture(level, home);
+        if (snapshot == null) {
+            recordContinuation(level, home, economy, null, "AWAITING_CURRENT_FACTS");
+            describe(home, economy); return;
+        }
         home.observedBasis = snapshot.basis();
         home.latestMarket.set(snapshot.market());
         // A source-owner publication can invalidate the accepted choice before
@@ -796,20 +809,100 @@ final class FrontierV3OwnedProductionAllocation {
         if (!home.preparations.containsKey(OwnedProductionDemand.Purpose.PORTFOLIO) && tick >= home.nextForecast
                 && !home.waiting(OwnedProductionDemand.Purpose.PORTFOLIO, snapshot.basis(), tick))
             start(environment, home, snapshot, OwnedProductionDemand.Purpose.PORTFOLIO, "FORECAST_DUE");
-        resumeCurrent(level, home, economy, snapshot);
-        startLocalRenewal(level, environment, home, economy, snapshot, tick);
+        String continuation = resumeCurrent(level, home, economy, snapshot);
+        recordContinuation(level, home, economy, snapshot, continuation);
+        startLocalRenewal(level, environment, home, economy, snapshot, tick, continuation.equals("PREPARATION_BASIS_CHANGED"));
         describe(home, economy);
     }
     /** Reconcile an accepted finite choice on the ordinary economic lane;
      * rebuilding its execution projection is not a short physical continuation. */
-    private void resumeCurrent(ServerLevel level, Home home, FrontierV3SecurityOwners.EconomyHandle economy, Snapshot snapshot) {
-        if (home.choice == null || home.delivery != null || !admitted(economy)) return;
+    private String resumeCurrent(ServerLevel level, Home home, FrontierV3SecurityOwners.EconomyHandle economy, Snapshot snapshot) {
+        if (home.delivery != null) return "AWAITING_PLAN_RECEIPT";
+        if (!admitted(economy)) return "AWAITING_PRODUCTION_ADMISSION";
+        if (home.choice == null) return "NO_ACCEPTED_CHOICE";
         long tick = level.getGameTime();
+        return reconcileCurrent(home, snapshot, tick, gate -> observeSourceInvalidation(home, economy, snapshot, tick, gate),
+                decisionSink(level, home, home.choice.origin().resultKey(), home.choiceGeneration, tick, snapshot.input().stock().revision()),
+                prepared -> submit(home, economy, prepared, tick));
+    }
+    /** The accepted programme is evaluated against current facts. The single
+     * publication callback runs only after the physical projection and finite
+     * allowance agree. Optional search state is independent of this path. */
+    static String reconcileCurrent(Home home, Snapshot snapshot, long tick, java.util.function.Consumer<String> sourceInvalidation,
+            StationDecision.Sink trace, java.util.function.Consumer<Prepared> publication) {
+        if (home.delivery != null) return "AWAITING_PLAN_RECEIPT";
+        if (home.choice == null) return "NO_ACCEPTED_CHOICE";
+        if (snapshot.input().economy().production().map(SettlementProductionPlan::sequence).orElse(0L)
+                != snapshot.input().economy().productionAdmitted()) return "AWAITING_PRODUCTION_ADMISSION";
         var input = snapshot.input();
-        home.choice = home.choice.observed(input.stations(), bootstrap.ruleset().production());
+        home.choice = home.choice.observed(input.stations(), input.rules().production());
         var choice = home.choice; var programme = choice.programme();
         boolean current = programme.current(home.choiceGeneration, tick);
+        boolean preparationWasInvalid = home.continuationGate.equals("PREPARATION_BASIS_CHANGED");
         String gate = choice.basis().continuationGate(snapshot.basis(), choice.advice().sourceUse());
+        sourceInvalidation.accept(gate);
+        boolean physicalBasisCurrent = gate.equals("READY");
+        if (physicalBasisCurrent) gate = choice.market().selectedGate(snapshot.market(), choice.advice().demand(), false);
+        boolean withdraw = !gate.equals("READY") && snapshot.market().canWithdrawTradePreparation(choice.advice().demand());
+        home.continuationGate = gate;
+        if (!gate.equals("READY") && !withdraw) return gate;
+        if (!current && !withdraw) { home.continuationGate = "CHOICE_EXPIRED"; return home.continuationGate; }
+        // A peer withdrawal alone must release its unused preparation, even
+        // without stock/station changes or another newly admitted recipe.
+        if (!withdraw && snapshot.basis().sameExecution(home.continuationBasis) && home.materialContinuation.current(tick)) return "UNCHANGED_EXECUTION";
+        if (!withdraw && ProductionExecutionProgramme.needsFreshForecast(choice.advice().demand(), input.stock(), input.stations())) {
+            home.continuationGate = "PREPARATION_BASIS_CHANGED";
+            if (!preparationWasInvalid) home.nextLocalRenewal = 0;
+            home.nextAudit = 0;
+            return home.continuationGate;
+        }
+        // Changed physical prerequisites prohibit new work, but do not make an
+        // unused advisory reservation irrevocable. Reconcile cleanup only.
+        var remaining = current && physicalBasisCurrent ? programme.remaining() : Map.<String, Long>of();
+        var existing = ProductionExecutionProgramme.existing(input.economy(), input.stations());
+        boolean open = input.stations().stream().anyMatch(station -> station.canPrepare()
+                && StationSupplyPlanning.promisedOrder(station, input.stock()).isEmpty()
+                && choice.advice().demand().requests().stream().anyMatch(request -> remaining.getOrDefault(request.recipe().id().value(), 0L) > 0
+                    && input.rules().production().supports(station.station(), request.recipe())));
+        // Existing orders can lose their fuel/material backing without opening
+        // another workplace. Their finite completion needs must still reach the
+        // stock owner even when this pass starts no additional recipe.
+        boolean retained = input.stations().stream().anyMatch(station -> StationSupplyPlanning.promisedOrder(station, input.stock()).isPresent()
+                || station.machine().operation().filter(operation -> !operation.transformed()).isPresent());
+        if (!open && !retained && !withdraw) return remaining.values().stream().noneMatch(quantity -> quantity > 0)
+                ? "NO_REMAINING_ALLOWANCE" : "NO_OPEN_WORKPLACE";
+        home.continuationBasis = snapshot.basis();
+        long began = FrontierV3CpuTime.read();
+        var proposal = withdraw ? choice.advice().demand().withoutTradeAdvice() : choice.advice().demand();
+        var execution = snapshot.market().projectExecution(input, proposal, remaining);
+        home.unreadyProcesses = execution.unreadyProcesses();
+        home.materialContinuation = execution.materialContinuation();
+        home.projectedAtTick = tick;
+        home.projections++; long cpu = FrontierV3CpuTime.read() - began;
+        home.projectionCpuNanos = cpu; home.maxProjectionCpuNanos = Math.max(home.maxProjectionCpuNanos, cpu);
+        var plan = SettlementProductionPlanning.choose(input.rules(), input.economy(), input.stock(), input.stores(),
+                input.equipment(), input.living(), input.activities(), input.stations(), snapshot.couriers(), execution, tick,
+                trace);
+        var next = programme.admit(plan, existing);
+        if (next.isEmpty()) { home.continuationGate = "ALLOWANCE_EXHAUSTED"; return home.continuationGate; }
+        if (!withdraw && next.orElseThrow().charges().size() == programme.charges().size()
+                && input.economy().production().filter(plan::sameSupplyDecision).isPresent()) {
+            home.continuationGate = "NO_CHANGED_EXECUTION"; return home.continuationGate;
+        }
+        home.continuationGate = withdraw ? "WITHDRAWING_UNSTARTED_TRADE/" + gate : "READY";
+        // The local remainder uses a subset of the validated source budget.
+        // Cleanup-only admits no new source work. Do not rediscover capacities
+        // on the native thread just to rebuild this dependency descriptor.
+        var sources = physicalBasisCurrent ? choice.advice().sourceUse() : ProductionSourceCatalog.SourceUse.NONE;
+        var advice = withdraw ? new Advice(execution.demand(), choice.advice().validUntil(), sources, choice.advice().checkpoint()) : choice.advice();
+        if (withdraw) home.nextAudit = 0;
+        publication.accept(new Prepared(plan, execution.demand(), snapshot.basis(), true,
+                new Choice(advice, withdraw ? snapshot.basis() : choice.basis(), withdraw ? snapshot.market() : choice.market(), next.orElseThrow(), choice.origin()), true));
+        return "PLAN_SUBMITTED";
+    }
+    private void observeSourceInvalidation(Home home, FrontierV3SecurityOwners.EconomyHandle economy, Snapshot snapshot,
+            long tick, String gate) {
+        var choice = home.choice; var input = snapshot.input();
         if (gate.startsWith("SOURCE_DECLARATION_CHANGED/OPPORTUNITY/") && economy.productionSourceInvalidation.isEmpty()) {
             var facts = new LinkedHashMap<String, Object>();
             facts.put("tick", tick); facts.put("gate", gate); facts.put("generation", home.choiceGeneration);
@@ -826,68 +919,50 @@ final class FrontierV3OwnedProductionAllocation {
             facts.put("reviewRevocations", extraction == null ? Map.of() : extraction.opportunities.firstRevocations());
             economy.productionSourceInvalidation = Map.copyOf(facts);
         }
-        boolean physicalBasisCurrent = gate.equals("READY");
-        if (physicalBasisCurrent) gate = choice.market().selectedGate(snapshot.market(), choice.advice().demand(), false);
-        boolean withdraw = !gate.equals("READY") && snapshot.market().canWithdrawTradePreparation(choice.advice().demand());
-        home.continuationGate = gate;
-        if (!gate.equals("READY") && !withdraw) return;
-        if (!current && !withdraw) { home.continuationGate = "CHOICE_EXPIRED"; return; }
-        // A peer withdrawal alone must release its unused preparation, even
-        // without stock/station changes or another newly admitted recipe.
-        if (!withdraw && snapshot.basis().sameExecution(home.continuationBasis) && home.materialContinuation.current(tick)) return;
-        if (!withdraw && ProductionExecutionProgramme.needsFreshForecast(choice.advice().demand(), input.stock(), input.stations())) {
-            home.continuationGate = "PREPARATION_BASIS_CHANGED";
-            home.nextAudit = 0;
+    }
+    /** Status describes the actual first blocking transition. Strategy and
+     * publication have separate observations and must not overwrite it. */
+    private static void recordContinuation(ServerLevel level, Home home, FrontierV3SecurityOwners.EconomyHandle economy,
+            Snapshot snapshot, String reason) {
+        long tick = level.getGameTime();
+        home.continuationObservedAt = tick;
+        if (home.continuationStatus.equals(reason)) {
+            home.continuationObservations++;
             return;
         }
-        // Changed physical prerequisites prohibit new work, but do not make an
-        // unused advisory reservation irrevocable. Reconcile cleanup only.
-        var remaining = current && physicalBasisCurrent ? programme.remaining() : Map.<String, Long>of();
-        var existing = ProductionExecutionProgramme.existing(input.economy(), input.stations());
-        boolean open = input.stations().stream().anyMatch(station -> station.canPrepare()
-                && StationSupplyPlanning.promisedOrder(station, input.stock()).isEmpty()
-                && choice.advice().demand().requests().stream().anyMatch(request -> remaining.getOrDefault(request.recipe().id().value(), 0L) > 0
-                    && bootstrap.ruleset().production().supports(station.station(), request.recipe())));
-        // Existing orders can lose their fuel/material backing without opening
-        // another workplace. Their finite completion needs must still reach the
-        // stock owner even when this pass starts no additional recipe.
-        boolean retained = input.stations().stream().anyMatch(station -> StationSupplyPlanning.promisedOrder(station, input.stock()).isPresent()
-                || station.machine().operation().filter(operation -> !operation.transformed()).isPresent());
-        if (!open && !retained && !withdraw) return;
-        home.continuationBasis = snapshot.basis();
-        long began = FrontierV3CpuTime.read();
-        var proposal = withdraw ? choice.advice().demand().withoutTradeAdvice() : choice.advice().demand();
-        var execution = snapshot.market().projectExecution(input, proposal, remaining);
-        home.unreadyProcesses = execution.unreadyProcesses();
-        home.materialContinuation = execution.materialContinuation();
-        home.projectedAtTick = tick;
-        home.projections++; long cpu = FrontierV3CpuTime.read() - began;
-        home.projectionCpuNanos = cpu; home.maxProjectionCpuNanos = Math.max(home.maxProjectionCpuNanos, cpu);
-        var plan = SettlementProductionPlanning.choose(bootstrap.ruleset(), input.economy(), input.stock(), input.stores(),
-                input.equipment(), input.living(), input.activities(), input.stations(), snapshot.couriers(), execution, tick,
-                decisionSink(level, home, choice.origin().resultKey(), programme.generation(), tick, input.stock().revision()));
-        var next = programme.admit(plan, existing);
-        if (next.isEmpty()) { home.continuationGate = "ALLOWANCE_EXHAUSTED"; return; }
-        if (!withdraw && next.orElseThrow().charges().size() == programme.charges().size()
-                && input.economy().production().filter(plan::sameSupplyDecision).isPresent()) {
-            home.continuationGate = "NO_CHANGED_EXECUTION"; return;
+        long previousSince = home.continuationSince, previousCount = home.continuationObservations;
+        String previous = home.continuationStatus;
+        home.continuationStatus = reason; home.continuationSince = tick; home.continuationObservations = 1;
+        var scope = FrontierV3ActivityTrace.scope(level, home.id);
+        if (!ActivityTrace.enabled(scope)) return;
+        var facts = new LinkedHashMap<String, Object>();
+        facts.put("previous", previous); facts.put("previousSince", previousSince); facts.put("previousCount", previousCount);
+        facts.put("choiceGeneration", home.choiceGeneration);
+        facts.put("domesticPreparing", home.preparations.containsKey(OwnedProductionDemand.Purpose.DOMESTIC));
+        facts.put("localRenewalPreparing", home.localRenewal != null);
+        facts.put("productionAdmitted", economy.state().map(SettlementEconomyState::productionAdmitted).orElse(0L));
+        if (home.choice != null) {
+            facts.put("resultKey", home.choice.origin().resultKey());
+            facts.put("expiresAt", home.choice.programme().expiresAt());
+            facts.put("remainingBatches", home.choice.programme().remaining());
         }
-        home.continuationGate = withdraw ? "WITHDRAWING_UNSTARTED_TRADE/" + gate : "READY";
-        // The local remainder uses a subset of the validated source budget.
-        // Cleanup-only admits no new source work. Do not rediscover capacities
-        // on the native thread just to rebuild this dependency descriptor.
-        var sources = physicalBasisCurrent ? choice.advice().sourceUse() : ProductionSourceCatalog.SourceUse.NONE;
-        var advice = withdraw ? new Advice(execution.demand(), choice.advice().validUntil(), sources, choice.advice().checkpoint()) : choice.advice();
-        if (withdraw) home.nextAudit = 0;
-        submit(home, economy, new Prepared(plan, execution.demand(), snapshot.basis(), true,
-                new Choice(advice, withdraw ? snapshot.basis() : choice.basis(), withdraw ? snapshot.market() : choice.market(), next.orElseThrow(), choice.origin()), true), tick);
-        describe(home, economy);
+        if (snapshot != null) {
+            facts.put("stockRevision", snapshot.input().stock().revision());
+            facts.put("materialReviewAt", home.materialContinuation.reviewAtTick());
+        }
+        if (home.delivering != null) {
+            facts.put("proposedSequence", home.delivering.plan().sequence());
+            facts.put("proposedRemaining", home.delivering.choice().programme().remaining());
+        }
+        ActivityTrace.record(scope, null, "production-checkpoint", ActivityTrace.Kind.DECISION, "CONTINUATION",
+                reason, home.choice == null ? home.id.value() : home.choice.origin().resultKey(), tick,
+                economy.state().map(SettlementEconomyState::revision).orElse(0L), "ADVISORY", facts);
     }
     private static boolean admitted(FrontierV3SecurityOwners.EconomyHandle economy) {
         return economy.state().filter(state -> state.production().map(SettlementProductionPlan::sequence).orElse(0L) == state.productionAdmitted()).isPresent();
     }
     private void startLocalRenewal(ServerLevel level, FrontierV3ResidentEnvironment environment, Home home,
-            FrontierV3SecurityOwners.EconomyHandle economy, Snapshot snapshot, long tick) {
+            FrontierV3SecurityOwners.EconomyHandle economy, Snapshot snapshot, long tick, boolean preparationChanged) {
         if (faulted(home, PreparationScope.LOCAL_RENEWAL)) return;
         var tail = home.preparations.get(OwnedProductionDemand.Purpose.DOMESTIC);
         if (home.choice == null || home.localRenewal != null || home.delivery != null || tail == null || tail.future().isDone()
@@ -899,6 +974,9 @@ final class FrontierV3OwnedProductionAllocation {
         var sourceChange = sourceSupportChange(snapshot.input()).or(() -> home.choice.basis().catalog()
                 .retentionFailure(snapshot.basis().catalog(), home.choice.advice().sourceUse()));
         boolean sourceLost = sourceChange.isPresent();
+        // Withdrawal of a preparation debited by the accepted forecast
+        // requires a fresh baseline. The old positive allowance cannot
+        // justify waiting for an optional search over the retired facts.
         if (tick < home.nextLocalRenewal && !sourceLost) return;
         // An already selected journey is a real economic commitment, not the
         // optional search that this renewal is allowed to supersede.
@@ -910,7 +988,7 @@ final class FrontierV3OwnedProductionAllocation {
         var unready = snapshot.basis().sameExecution(home.continuationBasis) ? home.unreadyProcesses : Map.<String, Long>of();
         var support = snapshot.basis().sameExecution(home.continuationBasis) ? home.materialContinuation : ProductionMaterialContinuation.Assessment.UNKNOWN;
         var unbacked = unsupported(unready, support, tick);
-        if (!sourceLost && !needsLocalRenewal(snapshot.input(), demand, programme.remaining(), tick >= programme.expiresAt(),
+        if (!sourceLost && !preparationChanged && !needsLocalRenewal(snapshot.input(), demand, programme.remaining(), tick >= programme.expiresAt(),
                 snapshot.basis().foodDemand(), unready, support)) return;
         var prefix = new java.util.concurrent.atomic.AtomicReference<Calculation>();
         var completion = new FrontierV3PreparationContinuation();
@@ -935,7 +1013,8 @@ final class FrontierV3OwnedProductionAllocation {
             home.localRenewalBasis = snapshot.basis();
             home.nextLocalRenewal = tick + bootstrap.ruleset().cadence().strategicReviewInterval();
             home.startReasons.merge(sourceChange.map(change -> "DOMESTIC/SOURCE_" + change)
-                    .orElse(unbacked.isEmpty() ? "DOMESTIC/LOCAL_ALLOWANCE_RENEWAL" : "DOMESTIC/UNBACKED_REMAINDER"), 1L, Math::addExact);
+                    .orElse(preparationChanged ? "DOMESTIC/PREPARATION_CHANGED"
+                            : unbacked.isEmpty() ? "DOMESTIC/LOCAL_ALLOWANCE_RENEWAL" : "DOMESTIC/UNBACKED_REMAINDER"), 1L, Math::addExact);
             arm(home, economy, home.localRenewal, tick);
         });
         if (captureChoice && scheduled.isEmpty()) evidence.releaseUnsubmitted();
@@ -1269,6 +1348,8 @@ final class FrontierV3OwnedProductionAllocation {
         facts.put("rejectionReasons", Map.copyOf(home.rejectionReasons));
         facts.put("choiceGeneration", home.choiceGeneration); facts.put("continuations", home.continuations);
         facts.put("lastContinuationTick", home.lastContinuationTick); facts.put("continuationGate", home.continuationGate);
+        facts.put("continuationStatus", home.continuationStatus); facts.put("continuationSince", home.continuationSince);
+        facts.put("continuationObservations", home.continuationObservations); facts.put("continuationObservedAt", home.continuationObservedAt);
         facts.put("unreadyProcesses", home.unreadyProcesses);
         facts.put("unbackedProcesses", unsupported(home.unreadyProcesses, home.materialContinuation, home.projectedAtTick));
         facts.put("awaitingSelectedPredecessors", home.materialContinuation.awaiting());

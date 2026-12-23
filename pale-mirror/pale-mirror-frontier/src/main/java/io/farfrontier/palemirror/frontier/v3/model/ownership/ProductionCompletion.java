@@ -39,7 +39,8 @@ public record ProductionCompletion(CanonicalOwnerId producer, ProductionRecipe.I
         }
         if (!producer.equals(station.owner()) || preparation.isEmpty()) return Optional.empty();
         return station.machine().operation().filter(value -> !value.transformed() && value.recipeId().equals(recipe)
-                && value.outputId().equals(output) && value.outputQuantity() <= outputQuantity)
+                && value.outputId().equals(output) && value.outputQuantity() <= outputQuantity
+                && value.intent().filter(preparation.orElseThrow().intent()::equals).isPresent())
                 .map(value -> new ProductionCompletion(producer, recipe, output, Optional.empty(), Optional.of(value.id()), value.outputQuantity(), 1, fuels));
     }
 }

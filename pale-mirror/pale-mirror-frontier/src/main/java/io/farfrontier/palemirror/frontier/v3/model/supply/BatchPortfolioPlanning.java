@@ -294,8 +294,11 @@ final class BatchPortfolioPlanning
     }
 
     private record RepairProbes(List<Trial> pairs, List<Trial> extended) { }
-    private record ServiceRecipe(Map<String, Integer> inputs, long heat, boolean repair) { }
-    private record ServiceFamily(Set<ServiceRecipe> recipes, boolean addsPosition, long workExpense) { }
+    private record ServiceRecipe(String recipe, Optional<EquipmentTimeline.ServiceTerms> terms, Map<String, Integer> inputs,
+            Map<String, Long> fuels, long heat, long firstOutput, long duration, long labour, Map<String, Long> workers,
+            ProductionChainAllocation.ProcessStock workplace, Set<String> sourceConstraints, long cost, boolean repair) { }
+    private record ServiceFamily(Set<ServiceRecipe> recipes, Map<String, ProductionServiceDemand.Contribution> contributions,
+            long limit, long deadline, long availableAt, boolean localOnly) { }
 
     /** Exact repair targets with the same material path and productive role
      * share a bounded family probe. Distinct manufacture/repair paths remain
@@ -308,12 +311,28 @@ final class BatchPortfolioPlanning
         var dates = BatchProductionSchedule.directlyProvisionedDates(basis, products);
         var recipes = new HashMap<String, Set<ServiceRecipe>>();
         var stations = new HashMap<String, Set<String>>();
+        // A tool already participating in another source's finite work has
+        // a different opportunity cost from an otherwise similar spare.
+        var sourceConstraints = new HashMap<String, Set<String>>();
+        for (var process : basis.processes()) process.finite().flatMap(FiniteProductionCapacity::equipment)
+                .filter(use -> !use.service()).ifPresent(use -> use.items().forEach(item ->
+                        sourceConstraints.computeIfAbsent(item.id(), ignored -> new TreeSet<>()).add(process.id())));
         for (var process : basis.processes()) if (products.contains(process.product())) {
-            boolean repair = process.finite().flatMap(FiniteProductionCapacity::equipment).map(EquipmentTimeline.Use::service).orElse(false);
-            recipes.computeIfAbsent(process.product(), ignored -> new HashSet<>()).add(new ServiceRecipe(process.inputs(), process.burnTicksPerBatch(), repair));
+            var use = process.finite().flatMap(FiniteProductionCapacity::equipment).filter(EquipmentTimeline.Use::service);
+            var terms = use.flatMap(EquipmentTimeline.Use::serviceTerms);
+            // Unknown equivalence leaves the exact option distinct. Explicit
+            // terms allow compatible warehouse spares to share finite probes.
+            String recipe = terms.map(EquipmentTimeline.ServiceTerms::recipe).orElse(process.id());
+            var constraints = use.map(value -> sourceConstraints.getOrDefault(value.items().getFirst().id(), Set.of())).orElse(Set.of());
             var workplace = basis.local().get(process.id());
+            long cost = basis.costing().map(value -> value.expenses().getOrDefault(process.id(), 0L)).orElse(0L);
+            recipes.computeIfAbsent(process.product(), ignored -> new HashSet<>()).add(new ServiceRecipe(recipe, terms, process.inputs(),
+                    process.fuels(), process.burnTicksPerBatch(), process.firstOutputDelayTicks(), process.operationTicks(), process.labourTicksPerOperation(),
+                    process.labourCapacity(), workplace, Set.copyOf(constraints), cost, use.isPresent()));
             if (workplace != null) stations.computeIfAbsent(process.product(), ignored -> new HashSet<>()).add(workplace.scope());
         }
+        var deadlines = new HashMap<String, Long>();
+        for (var root : roots) deadlines.merge(root.item(), root.deadline(), Math::min);
         var alternatives = new LinkedHashMap<ProductionServiceDemand, List<List<String>>>();
         var repairFamilies = new HashMap<ProductionServiceDemand, List<List<String>>>();
         for (var demand : alternative.serviceDemands()) {
@@ -322,10 +341,13 @@ final class BatchPortfolioPlanning
                     .thenComparing(Comparator.naturalOrder());
             var families = new LinkedHashMap<ServiceFamily, List<String>>();
             demand.optionLimits().keySet().stream().filter(recipes::containsKey).sorted(ranked).forEach(option -> {
-                var family = new ServiceFamily(Set.copyOf(recipes.get(option)), minimumContribution(demand, option, ProductionServiceDemand.Minimum.AVAILABILITY) > 0,
-                        demand.metrics().stream().filter(ProductionServiceDemand.Metric::independentBenefit)
-                                .map(metric -> metric.contributions().get(option)).filter(Objects::nonNull)
-                                .mapToLong(ProductionServiceDemand.Contribution::expensePerUnit).max().orElse(0));
+                var contributions = new TreeMap<String, ProductionServiceDemand.Contribution>();
+                for (var metric : demand.metrics()) {
+                    var contribution = metric.contributions().get(option);
+                    if (contribution != null) contributions.put(metric.key(), contribution);
+                }
+                var family = new ServiceFamily(Set.copyOf(recipes.get(option)), Map.copyOf(contributions), demand.optionLimits().get(option),
+                        deadlines.getOrDefault(option, Long.MAX_VALUE), dates.getOrDefault(option, Long.MAX_VALUE), demand.localOnlyOptions().contains(option));
                 families.computeIfAbsent(family, ignored -> new ArrayList<>()).add(option);
             });
             // Keep a bounded prefix of distinct service options in each family.

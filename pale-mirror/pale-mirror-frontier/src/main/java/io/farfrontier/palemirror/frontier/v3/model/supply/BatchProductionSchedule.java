@@ -560,13 +560,25 @@ final class BatchProductionSchedule {
                                         .thenComparingLong(this::localMissing)
                                         .thenComparing(SupplyPlanner.Process::id))
                         .toList();
-        // The first two variants keep whole runs. In the later variants
-        // split once at an operation boundary, then charge the same worker,
-        // courier and material calendars to the second station.
-        boolean split = variant >= 2 && producers.size() >= 2 && missing > 1
-                && parallelStations(producers.getFirst(), producers.get(1));
-        for (var p : producers) {
-            boolean divide = split && p == producers.getFirst();
+        // The first two variants keep whole runs. The later variants
+        // compare a distributed programme over distinct physical workplaces.
+        // A failed share can be recovered by the ordinary whole-run pass.
+        // Every share still spends the same material, worker and haul calendars.
+        var parallel = new HashSet<String>();
+        if (variant >= 2 && missing > 1) for (var producer : producers) {
+            var local = basis.local().get(producer.id());
+            if (local != null && producer.recipesAvailableBy(deadline) > used.getOrDefault(producer.id(), 0L))
+                parallel.add(local.scope());
+        }
+        boolean split = parallel.size() > 1;
+        var trials = new ArrayList<>(producers);
+        if (split) trials.addAll(producers);
+        for (int index = 0; index < trials.size(); index++) {
+            var p = trials.get(index);
+            var local = basis.local().get(p.id());
+            int places = parallel.size();
+            boolean divide = split && index < producers.size() && local != null && parallel.remove(local.scope())
+                    && places > 1;
             while (missing > 0) {
                 long prior = used.getOrDefault(p.id(), 0L),
                         max =
@@ -574,11 +586,7 @@ final class BatchProductionSchedule {
                                         Math.ceilDiv(missing, p.outputPerBatch()),
                                         p.recipesAvailableBy(deadline) - prior);
                 if (max <= 0) break;
-                if (divide) {
-                    long group = p.recipesPerOperation();
-                    long half = Math.ceilDiv(max, 2);
-                    max = Math.min(max, Math.ceilDiv(half, group) * group);
-                }
+                if (divide) max = Math.min(max, Math.ceilDiv(Math.ceilDiv(missing, p.outputPerBatch()), places));
                 long low = 0;
                 BatchProductionSchedule chosen = null;
                 var batchSizes = BatchQuantityProbes.fullFirst(max, p.recipesPerOperation());
@@ -603,12 +611,6 @@ final class BatchProductionSchedule {
         }
         blockedItems.add(item);
         return null;
-    }
-
-    private boolean parallelStations(SupplyPlanner.Process first, SupplyPlanner.Process second) {
-        var a = basis.local().get(first.id());
-        var b = basis.local().get(second.id());
-        return a != null && b != null && !a.scope().equals(b.scope());
     }
 
     /** Date-oriented comparison starts from a directly provisionable recovery path.

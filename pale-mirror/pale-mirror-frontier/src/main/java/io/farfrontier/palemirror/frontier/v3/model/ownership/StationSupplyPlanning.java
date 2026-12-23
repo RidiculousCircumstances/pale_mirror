@@ -267,7 +267,7 @@ public final class StationSupplyPlanning {
         int supported = (int) Math.min(admitted.batches(), heat / perBatch);
         return supported == 0 ? Optional.empty() : admitted.readyBatch(recipe, stock.resources(), station.station(), station.home(), supported);
     }
-    private static StationSupplyOrder admittedOrder(ResourceStockState stock, StationSupplyOrder order) {
+    static StationSupplyOrder admittedOrder(ResourceStockState stock, StationSupplyOrder order) {
         return stock.allocations().plan().flatMap(plan -> plan.operationAdmission(order))
                 .map(admission -> new StationSupplyOrder(order.producer(), order.sequence(), order.recipe(), Math.min(order.batches(), admission.operationBatches()),
                         admission.operationMaterials(), order.maintenance(), order.output())).orElse(order);

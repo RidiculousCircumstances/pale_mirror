@@ -19,6 +19,15 @@ public record ProductionEquipmentCoverage(List<EquipmentStockProjection.Unit> ph
      * not a second manufacturing promise. */
     public static ProductionEquipmentCoverage read(FrontierRuleset rules, SubjectId home, List<ExactEquipmentState> equipment,
             List<ProductionStationOwnerState> stations, ResourceStockState stock, Collection<ProductionCompletion> selected) {
+        return read(rules, home, equipment, stations, stock, selected, ignored -> true);
+    }
+    public static ProductionEquipmentCoverage read(FrontierRuleset rules, SubjectId home, List<ExactEquipmentState> equipment,
+            List<ProductionStationOwnerState> stations, ResourceStockState stock, Collection<ProductionCompletion> selected, Set<SubjectId> living) {
+        return read(rules, home, equipment, stations, stock, selected, living::contains);
+    }
+    private static ProductionEquipmentCoverage read(FrontierRuleset rules, SubjectId home, List<ExactEquipmentState> equipment,
+            List<ProductionStationOwnerState> stations, ResourceStockState stock, Collection<ProductionCompletion> selected,
+            java.util.function.Predicate<SubjectId> living) {
         var units = new LinkedHashMap<SubjectId, EquipmentStockProjection.Unit>();
         var bound = stations.stream().flatMap(station -> station.machine().operation().stream())
                 .filter(operation -> !operation.transformed()).flatMap(operation -> operation.inputCustody().maintenanceTarget().stream())
@@ -28,7 +37,8 @@ public record ProductionEquipmentCoverage(List<EquipmentStockProjection.Unit> ph
                 && bound.stream().noneMatch(item::equals)
                 && (item.custody() instanceof InventoryCustody.ContainerSlot slot && Optional.ofNullable(stock.sources().containers().get(slot.containerId()))
                         .map(ResourceStockSource::available).orElseGet(() -> stations.stream().anyMatch(station -> station.station().containerId().equals(slot.containerId())
-                            && station.station().outputSlot() == slot.slot())) || item.custody() instanceof InventoryCustody.Actor)
+                            && station.station().outputSlot() == slot.slot())) || item.custody() instanceof InventoryCustody.Actor carrier && living.test(carrier.actorId()))
+                && state.reservation().map(value -> living.test(value.activity().target().subject())).orElse(true)
                 && rules.tools().find(item.itemKind()).isPresent()).ifPresent(item -> {
                     var worker = state.reservation().map(value -> value.activity().target().subject())
                             .or(() -> item.custody() instanceof InventoryCustody.Actor holder ? Optional.of(holder.actorId()) : Optional.empty());
