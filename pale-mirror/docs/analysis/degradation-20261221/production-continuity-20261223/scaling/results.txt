@@ -1,0 +1,51 @@
+solo/long-final 305 243367 602387 9.0
+resident-native/bodies/ready 3.9923 0.0186
+resident-native/economy 1.0 2.7535
+resident-native/economy/current 1.0 0.0031
+resident-native/economy/current/ready 3.9912 0.0029
+resident-native/economy/ready 3.9911 0.8782
+resident-native/economy/ready-results 1.0 0.1036
+pm-ready-continuation 4.1193 4.1249
+minecraft-complete-tick 1.0 3.7496
+queued [1, 8, 17]
+completionQueued [3, 12, 14]
+currentQueued [0, 0, 0]
+oldestWaitMillis [0, 12, 27]
+taken/tick/home 10.667
+cumulative wait ms 1 {'CULTIVATION': 3, 'EXTRACTION': 5, 'FORESTRY': 4, 'LOGISTICS': 5, 'PRODUCTION_STATION': 5, 'SETTLEMENT_ACTIVITY': 4, 'SETTLEMENT_ECONOMY': 3}
+observed TPS, process CPU ms/tick 191.57 13.549
+intervals mean ordinary > 9 ms/tick 0 / 304 median 2.423
+three/long-control 696 243695 602887 9.0
+resident-native/bodies/ready 0.0622 0.0008
+resident-native/economy 1.0 9.5392
+resident-native/economy/current 1.0 0.0104
+resident-native/economy/current/ready 0.0612 0.0001
+resident-native/economy/ready 0.061 0.0448
+resident-native/economy/ready-results 1.0 0.3329
+pm-ready-continuation 2.2178 10.4234
+minecraft-complete-tick 1.0 10.4722
+queued [15.0, 32, 51]
+completionQueued [9.0, 20, 32]
+currentQueued [0.0, 0, 0]
+oldestWaitMillis [13.0, 36, 92]
+taken/tick/home 4.081
+cumulative wait ms 15 {'CULTIVATION': 5, 'EXTRACTION': 6, 'FORESTRY': 6, 'LOGISTICS': 8, 'PRODUCTION_STATION': 8, 'SETTLEMENT_ACTIVITY': 9, 'SETTLEMENT_ECONOMY': 5}
+observed TPS, process CPU ms/tick 94.78 52.009
+intervals mean ordinary > 9 ms/tick 552 / 695 median 9.537
+three/long-candidate 701 243338 602947 9.0
+resident-native/bodies/ready 0.0576 0.0006
+resident-native/economy 0.9999 9.5645
+resident-native/economy/current 0.9999 0.0106
+resident-native/economy/current/ready 0.0569 0.0001
+resident-native/economy/ready 0.0568 0.0417
+resident-native/economy/ready-results 1.0 0.3295
+pm-ready-continuation 2.2336 10.4429
+minecraft-complete-tick 1.0 10.4901
+queued [15, 32, 53]
+completionQueued [8, 20, 35]
+currentQueued [0, 0, 0]
+oldestWaitMillis [13, 38, 172]
+taken/tick/home 3.871
+cumulative wait ms 16 {'CULTIVATION': 5, 'EXTRACTION': 6, 'FORESTRY': 6, 'LOGISTICS': 7, 'PRODUCTION_STATION': 8, 'SETTLEMENT_ACTIVITY': 9, 'SETTLEMENT_ECONOMY': 5}
+observed TPS, process CPU ms/tick 94.55 51.872
+intervals mean ordinary > 9 ms/tick 598 / 700 median 9.538
