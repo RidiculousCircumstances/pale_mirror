@@ -2,6 +2,7 @@ package io.farfrontier.palemirror.frontier.v3.model.ownership;
 
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.FungibleResourceCustodySupport;
+import io.farfrontier.palemirror.frontier.v3.model.ActorContainerItemOrder;
 import io.farfrontier.palemirror.frontier.v3.model.ExactItemStack;
 import io.farfrontier.palemirror.frontier.v3.model.ProductionRecipe;
 import io.farfrontier.palemirror.frontier.v3.model.ResourceCustody;
@@ -179,15 +180,21 @@ final class SettlementWorkAllocation {
      * stock several selected repetitions on the same visit, after every
      * station has received its mandatory first-batch assignment. */
     SettlementProductionPlan.Step toolInputs(SettlementProductionPlan.Step step, ProductionRecipe recipe,
-            Map<String, Long> ingredients, long batches, Collection<LogisticsJob> couriers) {
+            Map<String, Long> ingredients, long batches, Collection<LogisticsJob> couriers,
+            Collection<SettlementProductionPlan.Step> candidates, Map<CanonicalOwnerId, ProductionStationOwnerState> stations) {
         int limit = (int) Math.min(batches, 64 / recipe.inputUnitsPerBatch());
         if (limit < 2) return step;
+        // A station may have staged its grain without receiving a fuel grant,
+        // or may still have no executable step. Protect the next dated fuel
+        // tranche before optional tool buffers spend its shared material.
+        var protection = nextFuelProtection(step, candidates, stations, couriers);
         var available = new TreeMap<String, Integer>();
         var carried = new HashMap<String, Integer>();
         ingredients.forEach((item, selected) -> {
             int incoming = SettlementProductionPlanning.incoming(couriers, step.id(), step.producer(), step.input(), item);
             carried.put(item, incoming);
-            long held = budget.covered(use(step, step.input(), item)) + budget.free(item) + incoming;
+            long held = budget.covered(use(step, step.input(), item))
+                    + Math.max(0, budget.free(item) - protection.getOrDefault(item, 0L)) + incoming;
             available.put(item, (int) Math.min(64, Math.min(selected, held)));
         });
         var batch = recipe.allocate(available, 1);
@@ -205,6 +212,39 @@ final class SettlementWorkAllocation {
         return new SettlementProductionPlan.Step(step.id(), step.producer(), step.recipe(), step.phase(),
                 step.input(), step.fuelPort(), targets, step.preparation(), step.fuels(), step.preferredFuel(),
                 step.heat(), step.currentHeat(), step.dependencies());
+    }
+
+    private Map<String, Long> nextFuelProtection(SettlementProductionPlan.Step tool,
+            Collection<SettlementProductionPlan.Step> candidates, Map<CanonicalOwnerId, ProductionStationOwnerState> stations,
+            Collection<LogisticsJob> couriers) {
+        var first = new HashMap<SubjectId, ProductionWorkplace.Release>();
+        var byDate = Comparator.comparingLong(ProductionWorkplace.Release::startsAtTick)
+                .thenComparingLong(ProductionWorkplace.Release::releasedAtTick);
+        for (var workplace : workplaces.values().stream().sorted(Comparator.comparing(ProductionWorkplace::station)
+                .thenComparing(ProductionWorkplace::recipe)
+                .thenComparing(value -> value.maintenanceTarget().map(SubjectId::value).orElse(""))).toList()) {
+            if (workplace.station().equals(tool.producer().subject())) continue;
+            workplace.releases().stream().filter(release -> !release.fuels().isEmpty()).min(byDate)
+                    .ifPresent(release -> first.merge(workplace.station(), release, (a, b) -> byDate.compare(a, b) <= 0 ? a : b));
+        }
+        var protectedFuel = new TreeMap<String, Long>();
+        first.forEach((id, release) -> {
+            var producer = new CanonicalOwnerId(stock.owner().world(), CanonicalOwnerId.Kind.PRODUCTION_STATION, id);
+            var state = stations.get(producer);
+            if (state == null || state.station().fuelSlot().isEmpty()) return;
+            var port = state.station().custody(ActorContainerItemOrder.StationPort.FUEL);
+            release.fuels().forEach((item, count) -> {
+                long covered = SettlementProductionPlanning.present(stock, port, item);
+                for (var candidate : candidates) {
+                    if (!candidate.producer().equals(producer) || candidate.phase() == SettlementProductionPlan.Phase.DISPATCH
+                            || candidate.fuelPort().filter(port::equals).isEmpty()) continue;
+                    covered += budget.reserved(use(candidate, port, item))
+                            + SettlementProductionPlanning.incoming(couriers, candidate.id(), producer, port, item);
+                }
+                protectedFuel.merge(item, Math.max(0, count - covered), Math::addExact);
+            });
+        });
+        return protectedFuel;
     }
 
     void replenish(SettlementProductionPlan.Step step, Set<String> plannedFuels) {

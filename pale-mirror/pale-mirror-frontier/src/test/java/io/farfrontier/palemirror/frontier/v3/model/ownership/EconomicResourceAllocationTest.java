@@ -530,6 +530,7 @@ class EconomicResourceAllocationTest {
         var needs = StationDeliveryNeeds.read(rules, station, blocked, List.of(), List.of(), FLOOR, 1000, 0);
         var reclaim = needs.stream().filter(need -> need.id().value().contains("reclaim-input")).findFirst().orElseThrow();
         assertEquals(7, ((CargoDeliveryNeed.Material) reclaim.payload()).quantity());
+        assertTrue(reclaim.obligation().isEmpty());
         assertTrue(StationDeliveryNeeds.read(rules, idle, blocked, List.of(), List.of(), FLOOR, 1000, 0).stream()
                 .noneMatch(need -> need.id().value().contains("reclaim-input")), "a stale station publication cannot release inputs");
         var settled = admit(blocked, decision(2, List.of(step)));
@@ -561,6 +562,97 @@ class EconomicResourceAllocationTest {
                 new ActorContainerItemOrder(take.ownerId(), ACTOR, take.direction(),
                         new ActorContainerItemOrder.Portion.Fungible(input, INPUT, CARRIED, new ResourceCustody.Actor(ACTOR),
                                 Optional.empty(), PLANK, Map.of(local, 7)), take.containerEndpoint(), FLOOR, new ActorItemSlot.Pocket(0), 1, 1)));
+    }
+
+    @Test void optionalToolBufferLeavesTheNextDatedFuelTrancheAvailableWithoutAPublishedFuelGrant() {
+        var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r43");
+        var recipe = rules.production().require(new ProductionRecipe.Id("pale_mirror:make_wooden_hoe_oak"));
+        String stick = "minecraft:stick";
+        var seed = initial(16, false);
+        var sticks = new SubjectId("lot:sticks");
+        var lots = new HashMap<>(seed.resources().lots());
+        lots.put(sticks, new ResourceLot(sticks, HOME, stick, 16, "actual-sticks", List.of()));
+        var accounts = new HashMap<>(seed.resources().accounts());
+        var storage = new HashMap<>(accounts.get(ACCOUNT).lotQuantities());
+        storage.put(sticks, 16);
+        accounts.put(ACCOUNT, new CustodyAccount(ACCOUNT, new ResourceCustody.Container(STORE), storage, Map.of()));
+        var stock = ResourceStockState.fresh(STOCK, new FungibleResourceLedger(lots, Map.of(), accounts, Map.of()),
+                seed.controllers(), seed.sources());
+        var order = new StationSupplyOrder(MILL, 1, recipe.id(), 1, Map.of(PLANK, 2, stick, 2), Optional.empty(), STEP);
+        var tool = new SettlementProductionPlan.Step(STEP, MILL, recipe.id(), SettlementProductionPlan.Phase.SUPPLY, INPUT,
+                Optional.empty(), order.materials(), Optional.of(order), Map.of(), Optional.empty(), 0, 0, Map.of());
+        var ovenSpec = new ProductionStationSpec(OVEN.subject(), new SubjectId("facility:oven"), FUEL.containerId(),
+                ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING, new ProductionStationSpec.WorkplaceId("bake"),
+                FLOOR, FLOOR.offset(0, 0, 1), FacilityFacing.NORTH, List.of(0), 1, OptionalInt.of(2), OptionalInt.empty());
+        var registration = new WorldRegistration(new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.WORLD_REGISTRATION,
+                new SubjectId("world:allocation")), UUID.randomUUID(), 1, "a".repeat(64));
+        var oven = ProductionStationOwnerState.fresh(registration, HOME, ovenSpec);
+        var selected = new ProductionWorkplace(OVEN.subject(), BakeryRecipes.BREAD.value(), 17, Map.of("minecraft:wheat", 51L),
+                Map.of(PLANK, 17L), List.of(new ProductionWorkplace.Release(8, 1000, 3560, Map.of("minecraft:wheat", 24L), Map.of(PLANK, 8L)),
+                new ProductionWorkplace.Release(9, 6000, 8880, Map.of("minecraft:wheat", 27L), Map.of(PLANK, 9L))));
+        var allocation = new SettlementWorkAllocation(stock, Set.of(STORE), Set.of(PLANK, stick), List.of(selected));
+        assertTrue(allocation.prepare(tool, recipe, 1, List.of(), 0, 0).isPresent());
+        var buffer = allocation.toolInputs(tool, recipe, Map.of(PLANK, 16L, stick, 16L), 8, List.of(), List.of(tool), Map.of(OVEN, oven));
+        assertEquals(Map.of(PLANK, 8, stick, 8), buffer.materials());
+        assertEquals(tool.preparation(), buffer.preparation(), "the first exact tool remains authorized");
+        allocation.replenish(buffer, Set.of());
+        var admitted = admit(stock, new SettlementProductionPlan(ECONOMY, 1, Set.of(STORE), Set.of(PLANK, stick), List.of(buffer),
+                Map.of(), List.of(), new SupplyPlanner.Plan(Map.of()), Map.of(), allocation.groups()));
+        assertEquals(8, admitted.allocations().unassigned().get(PLANK));
+    }
+
+    @Test void selectedFutureFuelCanRequestReleasedInputEvenBeforeTheOvenHasAnAllocationGroup() {
+        var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r43");
+        var spec = new ProductionStationSpec(MILL.subject(), new SubjectId("facility:mill"), INPUT.containerId(),
+                ProductionEquipment.BENCH, ProductionStationSpec.Capability.WOODWORKING, new ProductionStationSpec.WorkplaceId("work"),
+                FLOOR, FLOOR.offset(0, 0, 1), FacilityFacing.NORTH, List.of(0), 1, OptionalInt.empty(), OptionalInt.of(2));
+        var registration = new WorldRegistration(new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.WORLD_REGISTRATION,
+                new SubjectId("world:allocation")), UUID.randomUUID(), 1, "a".repeat(64));
+        var idle = ProductionStationOwnerState.fresh(registration, HOME, spec);
+        var current = mill();
+        var station = idle.prepared(current.preparation().orElseThrow()).apply(idle);
+        var seed = initial(false);
+        var lots = new HashMap<>(seed.resources().lots());
+        var accounts = new HashMap<>(seed.resources().accounts());
+        var planks = new SubjectId("lot:old-boards");
+        var grain = new SubjectId("lot:ready-grain");
+        String wheat = "minecraft:wheat";
+        lots.put(planks, new ResourceLot(planks, HOME, PLANK, 11, "old-order", List.of()));
+        lots.put(grain, new ResourceLot(grain, HOME, wheat, 9, "physical-grain", List.of()));
+        var input = ContainerResourceAccounts.id(INPUT);
+        var ovenInput = new ResourceCustody.Container(FUEL.containerId(), INPUT.section());
+        var ovenAccount = ContainerResourceAccounts.id(ovenInput);
+        accounts.put(input, new CustodyAccount(input, INPUT, Map.of(planks, 11), Map.of()));
+        accounts.put(ovenAccount, new CustodyAccount(ovenAccount, ovenInput, Map.of(grain, 9), Map.of()));
+        var stock = ResourceStockState.fresh(STOCK, new FungibleResourceLedger(lots, Map.of(), accounts, Map.of()), seed.controllers(), seed.sources());
+        var oven = new SettlementProductionPlan.Step(new SubjectId("buffer:bread"), OVEN, BakeryRecipes.BREAD,
+                SettlementProductionPlan.Phase.RESTOCK, ovenInput, Optional.of(FUEL), Map.of(wheat, 9), Optional.empty(), Map.of(), Optional.empty(), 0, 0, Map.of());
+        var saw = new ProductionMaterialWitness.Event("wood", "saw", Optional.empty(), Optional.empty(), PLANK, 1, 4, 0, 100, 200);
+        var bake = new ProductionMaterialWitness.Event("bread", "bake", Optional.of(OVEN.subject().value()), Optional.empty(),
+                "minecraft:bread", 3, 3, 1, 500, 1500);
+        var witness = new ProductionMaterialWitness("selected-food", List.of(saw, bake),
+                List.of(new ProductionMaterialWitness.Supply(ProductionMaterialWitness.Origin.PRODUCTION, PLANK, 4, 200, Optional.of(saw.id()), Optional.empty()),
+                        new ProductionMaterialWitness.Supply(ProductionMaterialWitness.Origin.LOCAL_INPUT, wheat, 9, 0, Optional.empty(), bake.scope())),
+                List.of(new ProductionMaterialWitness.Requirement(ProductionMaterialWitness.Use.INPUT, wheat, 9, 500, Optional.of(bake.id()), bake.scope()),
+                        new ProductionMaterialWitness.Requirement(ProductionMaterialWitness.Use.FUEL, PLANK, 3, 500, Optional.of(bake.id()), bake.scope())),
+                List.of(new ProductionMaterialWitness.Transfer(0, 1, 3), new ProductionMaterialWitness.Transfer(1, 0, 9)), List.of());
+        var programme = new ProductionMaterialProgramme(STOCK, 0, Optional.empty(), witness, Map.of(saw.id(), new ProductionMaterialProgramme.Unbound("wood"),
+                bake.id(), new ProductionMaterialProgramme.Station(OVEN.subject(), BakeryRecipes.BREAD.value(), Optional.empty(), Optional.empty())));
+        var plan = new SettlementProductionPlan(ECONOMY, 1, Set.of(STORE), Set.of(LOG, PLANK, wheat), List.of(current, oven),
+                Map.of(), List.of(), new SupplyPlanner.Plan(Map.of()), Map.of(), List.of(new SettlementProductionPlan.Allocation(current.id(), true,
+                    Map.of(LOG, 8L), Map.of())), List.of(), List.of(), List.of(), Optional.of(programme));
+        var admitted = admit(stock, plan);
+        assertTrue(admitted.allocations().shortfalls().isEmpty());
+        var need = StationDeliveryNeeds.read(rules, station, admitted, List.of(), List.of(), FLOOR, 1000, 0).stream()
+                .filter(value -> value.id().value().contains("reclaim-input")).findFirst().orElseThrow();
+        assertEquals(3, ((CargoDeliveryNeed.Material) need.payload()).quantity());
+        assertTrue(need.obligation().isEmpty());
+        accounts.remove(ovenAccount);
+        lots.remove(grain);
+        var noGrain = ResourceStockState.fresh(STOCK, new FungibleResourceLedger(lots, Map.of(), accounts, Map.of()), seed.controllers(), seed.sources());
+        var missing = admit(noGrain, plan);
+        assertTrue(StationDeliveryNeeds.read(rules, station, missing, List.of(), List.of(), FLOOR, 1000, 0).stream()
+                .noneMatch(value -> value.id().value().contains("reclaim-input")), "fuel is not the physical missing input at the selected consumer");
     }
 
 }

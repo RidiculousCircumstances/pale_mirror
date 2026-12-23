@@ -246,7 +246,7 @@ public final class SettlementProductionPlanning {
                         value.recipe(), rules.production().require(recipeKey).product().itemKind(), value.batches(), value.materials(), value.fuels())).orElse(aggregate);
                 if (process != null && equipmentStations.containsKey(step.recipe())) {
                     long share = local.isPresent() ? process.batches() : process.batches() / equipmentStations.get(step.recipe());
-                    step = allocation.toolInputs(step, rules.production().require(step.recipe()), process.inputs(), share, couriers);
+                    step = allocation.toolInputs(step, rules.production().require(step.recipe()), process.inputs(), share, couriers, executable, stationStates);
                 }
                 allocation.replenish(step, process == null ? Set.of() : process.fuels().keySet());
             }

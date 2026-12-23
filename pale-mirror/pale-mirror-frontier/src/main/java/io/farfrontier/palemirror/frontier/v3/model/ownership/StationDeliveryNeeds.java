@@ -2,6 +2,7 @@ package io.farfrontier.palemirror.frontier.v3.model.ownership;
 
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionMaterialWitness;
 import java.util.*;
 
 /** Production supplies neutral requests. Couriers receive no recipes or machine
@@ -115,6 +116,12 @@ public final class StationDeliveryNeeds {
                     : need.route() instanceof CargoDeliveryNeed.Relocate move ? move.receiving()
                     : need.route() instanceof CargoDeliveryNeed.Collect collect ? collect.pickup() : null;
             if (endpoint instanceof ShipmentEndpoint.ProductionPort port) {
+                // Released inputs return to storage. They are unrelated to the
+                // active consuming intent, and TAKE rechecks residual rights.
+                if (need.route() instanceof CargoDeliveryNeed.Collect
+                        && (port.port() == ActorContainerItemOrder.StationPort.INPUT || port.port() == ActorContainerItemOrder.StationPort.FUEL)) {
+                    result.add(need); continue;
+                }
                 switch (port.port()) {
                     case INPUT -> { role = DeliveryObligation.Role.INPUT; intent = order.map(StationSupplyOrder::intent); }
                     case FUEL -> {
@@ -170,6 +177,19 @@ public final class StationDeliveryNeeds {
         if (accepted.isPresent() != state.supply().isPresent()
                 || accepted.isPresent() && (accepted.orElseThrow().phase() != SettlementProductionPlan.Phase.SUPPLY
                     || !accepted.orElseThrow().preparation().equals(state.supply()))) return;
+        var released = new EnumMap<ActorContainerItemOrder.StationPort, Map<String, Long>>(ActorContainerItemOrder.StationPort.class);
+        for (var section : List.of(ActorContainerItemOrder.StationPort.INPUT, ActorContainerItemOrder.StationPort.FUEL)) {
+            if (section == ActorContainerItemOrder.StationPort.FUEL && state.station().fuelSlot().isEmpty()) continue;
+            var account = stock.resources().accounts().get(ContainerResourceAccounts.id(state.station().custody(section)));
+            if (account == null) continue;
+            var quantities = new TreeMap<String, Long>();
+            account.lotQuantities().keySet().stream().map(stock.resources().lots()::get).map(ResourceLot::itemKind).distinct().forEach(item -> {
+                long available = stock.allocations().stationReclaimable(stock, state.station(), section, item);
+                if (available > 0) quantities.put(item, available);
+            });
+            if (!quantities.isEmpty()) released.put(section, quantities);
+        }
+        if (released.isEmpty()) return;
         var wanted = new TreeMap<>(plan.shortfalls());
         // A selected recipe's input is not itself a shortage. Only a current
         // under-backed required allocation or the planner's net raw deficit
@@ -191,6 +211,9 @@ public final class StationDeliveryNeeds {
                     + pinnedPickup(stock, use);
             missing.merge(use.item(), Math.max(0, count - covered), Math::addExact);
         });
+        var kinds = new HashSet<String>();
+        released.values().forEach(quantities -> kinds.addAll(quantities.keySet()));
+        datedFuelShortfalls(state.owner(), stock, plan, couriers, kinds).forEach((item, count) -> missing.merge(item, count, Math::max));
         missing.forEach((item, count) -> wanted.merge(item,
                 Math.max(0, count - stock.allocations().unassigned().getOrDefault(item, 0L)), Math::max));
         // An already requested collection from another idle station may close
@@ -207,24 +230,82 @@ public final class StationDeliveryNeeds {
             wanted.computeIfPresent(portion.itemKind(), (item, count) -> Math.max(0, count - quantity));
         }
         if (wanted.isEmpty()) return;
-        for (var section : List.of(ActorContainerItemOrder.StationPort.INPUT, ActorContainerItemOrder.StationPort.FUEL)) {
-            if (section == ActorContainerItemOrder.StationPort.FUEL && state.station().fuelSlot().isEmpty()) continue;
-            var pickup = port(state, section, exterior);
-            var account = stock.resources().accounts().get(ContainerResourceAccounts.id(pickup.custody()));
-            if (account == null) continue;
-            for (var item : account.lotQuantities().keySet().stream().map(stock.resources().lots()::get)
-                    .map(ResourceLot::itemKind).filter(kind -> wanted.getOrDefault(kind, 0L) > 0).distinct().sorted().toList()) {
-                long count = Math.min(wanted.get(item), stock.allocations().stationReclaimable(stock, state.station(), section, item));
+        for (var section : released.entrySet()) {
+            var pickup = port(state, section.getKey(), exterior);
+            for (var entry : section.getValue().entrySet()) {
+                String item = entry.getKey();
+                long count = Math.min(wanted.getOrDefault(item, 0L), entry.getValue());
                 int quantity = Math.toIntExact(Math.min(64, count));
                 if (quantity > 0) {
                     result.add(new CargoDeliveryNeed(state.owner(),
-                            id(state, 0, "reclaim-" + (section == ActorContainerItemOrder.StationPort.INPUT ? "input-" : "fuel-") + item),
+                            id(state, 0, "reclaim-" + (section.getKey() == ActorContainerItemOrder.StationPort.INPUT ? "input-" : "fuel-") + item),
                             new CargoDeliveryNeed.Collect(pickup), new CargoDeliveryNeed.Material(item, quantity), true));
                     wanted.put(item, wanted.get(item) - quantity);
                 }
             }
         }
     }
+    /** Input staging can precede a fuel grant. A dated selected consumer with
+     * physical ingredients can use released stock before a future output is
+     * actually collected. Do not treat every future recipe as a shortage. */
+    private static Map<String, Long> datedFuelShortfalls(CanonicalOwnerId source, ResourceStockState stock,
+            SettlementProductionPlan plan, Collection<LogisticsJob> couriers, Set<String> kinds) {
+        var progress = stock.allocations().materialProgress();
+        if (plan.materialProgramme().isEmpty() || !plan.materialProgramme().equals(progress.programme()) || !progress.complete()) return Map.of();
+        var programme = plan.materialProgramme().orElseThrow();
+        var witness = programme.witness();
+        var planned = new TreeMap<Integer, Long>();
+        for (var transfer : witness.transfers()) {
+            var supply = witness.supplies().get(transfer.source());
+            var need = witness.requirements().get(transfer.consumer());
+            if (supply.origin() == ProductionMaterialWitness.Origin.PRODUCTION && need.use() == ProductionMaterialWitness.Use.FUEL
+                    && kinds.contains(need.item()) && need.scope().filter(source.subject().value()::equals).isEmpty())
+                planned.merge(transfer.consumer(), transfer.quantity(), Math::addExact);
+        }
+        if (planned.isEmpty()) return Map.of();
+        var events = new HashMap<String, ProductionMaterialWitness.Event>();
+        witness.events().forEach(event -> events.put(event.id(), event));
+        var fulfilled = progress.fulfilled();
+        var first = new HashMap<String, Long>();
+        for (var need : witness.requirements()) {
+            if (need.use() != ProductionMaterialWitness.Use.FUEL || need.scope().isEmpty()) continue;
+            var event = events.get(need.event().orElseThrow());
+            if (fulfilled.getOrDefault(event.id(), 0L) < event.output())
+                first.merge(need.scope().orElseThrow(), need.neededAt(), Math::min);
+        }
+        var targets = new HashMap<EconomicResourceUse, Long>();
+        for (var entry : planned.entrySet()) {
+            var need = witness.requirements().get(entry.getKey());
+            if (first.getOrDefault(need.scope().orElse(""), Long.MAX_VALUE) != need.neededAt()) continue;
+            var event = events.get(need.event().orElseThrow());
+            if (fulfilled.getOrDefault(event.id(), 0L) >= event.output()) continue;
+            if (!(programme.producers().get(event.id()) instanceof ProductionMaterialProgramme.Station station)) continue;
+            var target = new CanonicalOwnerId(source.world(), CanonicalOwnerId.Kind.PRODUCTION_STATION, station.station());
+            var step = plan.steps().stream().filter(candidate -> candidate.producer().equals(target)
+                    && candidate.phase() != SettlementProductionPlan.Phase.DISPATCH && candidate.recipe().value().equals(station.recipe())
+                    && candidate.fuelPort().isPresent()).min(Comparator.comparing(candidate -> candidate.phase() == SettlementProductionPlan.Phase.RESTOCK)).orElse(null);
+            if (step == null || witness.requirements().stream().filter(input -> input.use() == ProductionMaterialWitness.Use.INPUT
+                    && input.event().equals(need.event())).anyMatch(input -> SettlementProductionPlanning.present(stock, step.input(), input.item())
+                    < Math.ceilDiv(input.quantity(), event.batches()))) continue;
+            long count = Math.min(entry.getValue(), Math.ceilDiv(Math.multiplyExact(need.quantity(),
+                    event.output() - fulfilled.getOrDefault(event.id(), 0L)), event.output()));
+            targets.merge(new EconomicResourceUse(step.id(), target, step.fuelPort().orElseThrow(), need.item()), count, Math::addExact);
+        }
+        var result = new TreeMap<String, Long>();
+        targets.forEach((use, count) -> {
+            long covered = SettlementProductionPlanning.present(stock, use.destination(), use.item());
+            for (var step : plan.steps()) {
+                if (!step.producer().equals(use.producer()) || step.phase() == SettlementProductionPlan.Phase.DISPATCH
+                        || step.fuelPort().filter(use.destination()::equals).isEmpty()) continue;
+                var assignment = new EconomicResourceUse(step.id(), use.producer(), use.destination(), use.item());
+                covered += stock.allocations().remaining().getOrDefault(assignment, 0L)
+                        + SettlementProductionPlanning.incoming(couriers, step.id(), use.producer(), use.destination(), use.item()) + pinnedPickup(stock, assignment);
+            }
+            result.merge(use.item(), Math.max(0, count - covered), Math::addExact);
+        });
+        return result;
+    }
+
     private static long urgentFuel(FrontierRuleset rules, ProductionStationOwnerState state, ResourceStockState stock,
             int speed, long tick, String item, boolean backedInputs) {
         var operation = state.machine().operation().filter(value -> !value.transformed()).orElse(null);
