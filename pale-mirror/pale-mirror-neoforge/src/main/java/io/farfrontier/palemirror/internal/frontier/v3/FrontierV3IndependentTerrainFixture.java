@@ -46,7 +46,7 @@ final class FrontierV3IndependentTerrainFixture {
                 throw new IllegalStateException("terrain fixture requires a flushed pre-fabric native world");
             Path world = level.getServer().getWorldPath(LevelResource.ROOT);
             Path dimension = DimensionType.getStorageFolder(level.dimension(), world);
-            Path archive = world.resolveSibling(world.getFileName() + "-independent-terrain");
+            Path archive = archivePath(world);
             try {
                 Files.createDirectory(archive);
                 Path copy = archive.resolve("dimension");
@@ -66,6 +66,11 @@ final class FrontierV3IndependentTerrainFixture {
             }
             return null;
         });
+    }
+
+    static Path archivePath(Path world) {
+        var normalized = world.toAbsolutePath().normalize();
+        return normalized.resolveSibling(normalized.getFileName() + "-independent-terrain");
     }
 
     static String receipt(long seed, String provenance, String digest) {

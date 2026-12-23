@@ -44,6 +44,11 @@ class FrontierV3NaturalGenesisTest {
         assertFalse(java.nio.file.Files.exists(foreign));
     }
 
+    @Test void independentTerrainExportIsOutsideTheCanonicalWorldTree(@org.junit.jupiter.api.io.TempDir java.nio.file.Path root) {
+        assertEquals(root.resolve("world-independent-terrain"),
+                FrontierV3IndependentTerrainFixture.archivePath(root.resolve("world/.")));
+    }
+
     @Test void independentTerrainReceiptRequiresExactPreFabricNativeBytes(@org.junit.jupiter.api.io.TempDir java.nio.file.Path root) throws Exception {
         var physical=root.resolve("dimension");
         java.nio.file.Files.createDirectories(physical.resolve("region"));
