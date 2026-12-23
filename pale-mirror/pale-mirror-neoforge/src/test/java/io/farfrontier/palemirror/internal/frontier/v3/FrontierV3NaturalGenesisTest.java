@@ -44,6 +44,20 @@ class FrontierV3NaturalGenesisTest {
         assertFalse(java.nio.file.Files.exists(foreign));
     }
 
+    @Test void independentTerrainReceiptRequiresExactPreFabricNativeBytes(@org.junit.jupiter.api.io.TempDir java.nio.file.Path root) throws Exception {
+        var physical=root.resolve("dimension");
+        java.nio.file.Files.createDirectories(physical.resolve("region"));
+        var region=physical.resolve("region/r.0.0.mca");
+        java.nio.file.Files.writeString(region,"native fixture");
+        var receipt=root.resolve("source.txt");
+        var digest=FrontierV3IndependentTerrainFixture.treeDigest(physical);
+        java.nio.file.Files.writeString(receipt,FrontierV3IndependentTerrainFixture.receipt(140,"a".repeat(64),digest));
+        assertDoesNotThrow(()->FrontierV3IndependentTerrainFixture.verifyReceipt(physical,receipt,140));
+        assertThrows(IllegalStateException.class,()->FrontierV3IndependentTerrainFixture.verifyReceipt(physical,receipt,141));
+        java.nio.file.Files.writeString(region,"different native fixture");
+        assertThrows(IllegalStateException.class,()->FrontierV3IndependentTerrainFixture.verifyReceipt(physical,receipt,140));
+    }
+
     @Test void manifestRetainsExactNativePreimagesAndRejectsTornOrChangedIntent() throws Exception {
         var bootstrap=FrontierBootstrapper.create(new WorldId("frontier:genesis-manifest"),139,
                 FrontierRulesets.installed("frontier-v3-furnished-restaurant-r38"));

@@ -64,8 +64,14 @@ final class FrontierV3NaturalGenesis {
             String provenance=FrontierV3GenesisChunkWindow.onServer(level,()->FrontierV3TerrainSearchCommands.generationFingerprint(level));
             String context="pm-natural-genesis-source-v1\n"+FrontierV3PhysicalWorld.WORLD_ID.value()+"\n"+level.getSeed()+"\n"
                     +rules.contentSha256()+"\n"+provenance+"\n";
-            requirePreparationContext(root,context,hasNativeHistory(net.minecraft.world.level.dimension.DimensionType.getStorageFolder(
-                    level.dimension(),level.getServer().getWorldPath(LevelResource.ROOT))));
+            var dimension=net.minecraft.world.level.dimension.DimensionType.getStorageFolder(
+                    level.dimension(),level.getServer().getWorldPath(LevelResource.ROOT));
+            boolean existing=hasNativeHistory(dimension);
+            if(FrontierV3IndependentTerrainFixture.importRequested(rules) && !Files.exists(root.resolve("preparation-source.txt"))) {
+                FrontierV3IndependentTerrainFixture.verifyImport(level,rules,root,dimension);
+                existing=false; // Only the verified terrain image precedes this world's own genesis.
+            }
+            requirePreparationContext(root,context,existing);
             Manifest manifest;byte[] bytes;
             if(Files.exists(manifestFile)) {
                 bytes=readBounded(manifestFile);manifest=decode(bytes);
@@ -94,6 +100,7 @@ final class FrontierV3NaturalGenesis {
                 generate(level,areas,generated,areas.size());
                 // Neighbour generation can add features at patch borders. Final admission reads every patch again.
                 var survey=capture(level,areas,policy,provenance);
+                FrontierV3IndependentTerrainFixture.export(level,rules,provenance);
                 // Bounded diagnostic evidence survives an unsuitable layout. Never read as genesis authority.
                 writeSurvey(root,"survey",survey);
                 PaleMirrorMod.LOGGER.info("PMV3_NATURAL_GENESIS surveyed chunks={} runs={} sha256={}",
