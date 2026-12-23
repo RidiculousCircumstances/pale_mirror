@@ -20,6 +20,68 @@ import java.util.TreeMap;
 final class FrontierV3PerformanceMetrics implements FrontierExecutionMetrics {
     private static final int MAX_STAGE_ATTRIBUTIONS = 256;
     private static final int MAX_QUEUE_ATTRIBUTIONS = 256;
+    enum EconomicPhase { ALLOCATION, CAPTURE, MARKET, STAFFING, APPLY, ROUTE }
+    private static final Span DISABLED = () -> { };
+    private static final int MAX_ECONOMIC_PHASE_ATTRIBUTIONS =
+            io.farfrontier.palemirror.frontier.v3.model.SimulationCapacity.MAX_SETTLEMENTS * EconomicPhase.values().length;
+    private final boolean economicProfiling;
+    private final java.util.function.LongSupplier economicClock;
+
+    FrontierV3PerformanceMetrics() {
+        this(Boolean.parseBoolean(System.getProperty("pale_mirror.economicProfiling", "true")), System::nanoTime);
+    }
+    FrontierV3PerformanceMetrics(boolean economicProfiling, java.util.function.LongSupplier economicClock) {
+        this.economicProfiling = economicProfiling;
+        this.economicClock = java.util.Objects.requireNonNull(economicClock);
+    }
+    boolean economicProfiling() { return economicProfiling; }
+    private final Map<Key, Timing> economicStages = new TreeMap<>();
+    private EconomicSpan activeEconomicScope;
+    private final Map<String, MarketInputs> marketInputs = new TreeMap<>();
+    private final Map<String, CaptureInputs> captureInputs = new TreeMap<>();
+    private static final class MarketInputs {
+        long captures, publisherRecords, peerPairs, purchaseOffers, exportOffers, qualifications;
+        void record(int publishers, int peers, int purchases, int exports, int qualified) {
+            captures++; publisherRecords += publishers; peerPairs += peers;
+            purchaseOffers += purchases; exportOffers += exports; qualifications += qualified;
+        }
+        Map<String, Long> facts() {
+            return Map.of("captures", captures, "publisherRecords", publisherRecords, "peerPairs", peerPairs,
+                    "purchaseOffers", purchaseOffers, "exportOffers", exportOffers, "qualifications", qualifications);
+        }
+    }
+    private static final class CaptureInputs {
+        long captures, people, stations, stores;
+        void record(int residents, int machines, int containers) {
+            captures++; people += residents; stations += machines; stores += containers;
+        }
+        Map<String, Long> facts() { return Map.of("captures", captures, "people", people, "stations", stations, "stores", stores); }
+    }
+
+    void marketInputs(io.farfrontier.palemirror.frontier.v3.api.SubjectId home, int publishers, int peers,
+            int purchases, int exports, int qualified) {
+        if (economicProfiling) marketInputs.computeIfAbsent(home.value(), ignored -> new MarketInputs())
+                .record(publishers, peers, purchases, exports, qualified);
+    }
+    void captureInputs(io.farfrontier.palemirror.frontier.v3.api.SubjectId home, int people, int stations, int stores) {
+        if (economicProfiling) captureInputs.computeIfAbsent(home.value(), ignored -> new CaptureInputs()).record(people, stations, stores);
+    }
+    Map<String, Object> economicInputDiagnostic() {
+        if (!economicProfiling) return Map.of("enabled", false);
+        var market = new TreeMap<String, Object>();
+        var capture = new TreeMap<String, Object>();
+        marketInputs.forEach((home, inputs) -> market.put(home, inputs.facts()));
+        captureInputs.forEach((home, inputs) -> capture.put(home, inputs.facts()));
+        return Map.of("enabled", true, "marketByHome", market, "captureByHome", capture);
+    }
+    static Span routePhase(net.minecraft.server.level.ServerLevel level,
+            io.farfrontier.palemirror.frontier.v3.api.SubjectId home) {
+        var host = FrontierV3PersistentHosts.get(level.getServer());
+        return host == null ? DISABLED : host.metrics().economicPhase(EconomicPhase.ROUTE, home);
+    }
+
+    private long completedBudgetTicks, exceededBudgetTicks, remainingBudgetNanos, exceededBudgetNanos, maxBudgetOverrunNanos;
+    private long hostOver50Millis;
     private final Map<Key, Timing> stages = new TreeMap<>();
     private final Map<QueueKey, Queue> queues = new TreeMap<>();
     private long droppedAttributions;
@@ -41,7 +103,7 @@ final class FrontierV3PerformanceMetrics implements FrontierExecutionMetrics {
                 longestWork = key; longestWorkNanos = elapsed;
             }
             if (stage == Stage.HOST_TICK) {
-                hostSamples++;
+                hostSamples++; if (elapsed > 50_000_000L) hostOver50Millis++;
                 // Exact outliers, not a sampled recent-64 window: diagnostic only.
                 if (elapsed > 80_000_000L) io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info(
                         "PMV3_SLOW_TICK sample={} durationNanos={} longestStage={} longestNanos={}",
@@ -51,6 +113,57 @@ final class FrontierV3PerformanceMetrics implements FrontierExecutionMetrics {
                 io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info(
                         "PMV3_SLOW_READY_TURN durationNanos={} longestStage={} longestNanos={}", elapsed, longestWork, longestWorkNanos);
         };
+    }
+
+    /** Exclusive server-thread cost. A nested measured phase is subtracted
+     * from its parent's duration, so market work is not also counted in capture. */
+    Span economicPhase(EconomicPhase phase, io.farfrontier.palemirror.frontier.v3.api.SubjectId home) {
+        if (!economicProfiling) return DISABLED;
+        var key = new Key(Stage.PHYSICAL, "economy-exclusive/" + phase.name().toLowerCase(java.util.Locale.ROOT), home.value());
+        var scope = new EconomicSpan(key, activeEconomicScope, economicClock.getAsLong());
+        activeEconomicScope = scope;
+        return scope;
+    }
+
+    private final class EconomicSpan implements Span {
+        private final Key key;
+        private final EconomicSpan parent;
+        private final long started;
+        private long nested;
+        private EconomicSpan(Key key, EconomicSpan parent, long started) {
+            this.key = key; this.parent = parent; this.started = started;
+        }
+        @Override public void close() {
+            if (activeEconomicScope != this) throw new IllegalStateException("economic timing scopes closed out of order");
+            long elapsed = Math.max(0L, economicClock.getAsLong() - started);
+            activeEconomicScope = parent;
+            if (parent != null) parent.nested += elapsed;
+            var selected = key;
+            if (!economicStages.containsKey(key) && economicStages.size() >= MAX_ECONOMIC_PHASE_ATTRIBUTIONS) {
+                selected = new Key(Stage.PHYSICAL, "economy-exclusive/other", "other");
+                droppedAttributions++;
+            }
+            economicStages.computeIfAbsent(selected, ignored -> new Timing()).record(Math.max(0L, elapsed - nested));
+        }
+    }
+
+    void completedNativeBudget(long allowance, long spent) {
+        if (!economicProfiling) return;
+        completedBudgetTicks++;
+        if (spent > allowance) {
+            long overrun = spent - allowance;
+            exceededBudgetTicks++;
+            exceededBudgetNanos += overrun;
+            maxBudgetOverrunNanos = Math.max(maxBudgetOverrunNanos, overrun);
+        } else remainingBudgetNanos += allowance - spent;
+    }
+
+    Map<String, Object> economicBudgetDiagnostic() {
+        if (!economicProfiling) return Map.of("enabled", false);
+        return Map.of("enabled", true, "completedBudgetTicks", completedBudgetTicks,
+                "exceededBudgetTicks", exceededBudgetTicks, "remainingBudgetNanos", remainingBudgetNanos,
+                "exceededBudgetNanos", exceededBudgetNanos, "maxBudgetOverrunNanos", maxBudgetOverrunNanos,
+                "hostTickSamples", hostSamples, "hostTicksOver50Millis", hostOver50Millis);
     }
 
     @Override public boolean detailsEnabled() { return FrontierV3DelayTrace.stagesEnabled(); }
@@ -103,6 +216,7 @@ final class FrontierV3PerformanceMetrics implements FrontierExecutionMetrics {
     public Snapshot snapshot() {
         List<StageSample> stageSamples = new ArrayList<>(stages.size());
         stages.forEach((key, value) -> stageSamples.add(value.snapshot(key)));
+        economicStages.forEach((key, value) -> stageSamples.add(value.snapshot(key)));
         List<QueueSample> queueSamples = new ArrayList<>(queues.size());
         queues.forEach((key, value) -> queueSamples.add(value.snapshot(key)));
         return new Snapshot(stageSamples, queueSamples, droppedAttributions, auditReadyWithoutWake, Optional.ofNullable(pressure));

@@ -849,7 +849,9 @@ final class FrontierV3SecurityOwners {
         CanonicalOwnerId pollEconomicCompletion() {
             var entry = economicCompleted.poll(); if (entry == null) return null;
             economicCompletionQueued.remove(entry.owner());
-            long waited = Math.max(0L, System.nanoTime() - entry.enqueuedNanos());
+            long now = System.nanoTime();
+            long waited = Math.max(0L, now - entry.enqueuedNanos());
+            if (!diagnosticHomes.isEmpty()) completionPressure.taken(diagnosticHome(entry.owner()), entry.enqueuedNanos(), now);
             completedTimings.compute(entry.owner().kind(), (kind, prior) -> prior == null ? new CompletionTiming(1, waited, waited)
                     : new CompletionTiming(prior.taken() + 1, prior.totalNanos() + waited, Math.max(prior.maxNanos(), waited)));
             return entry.owner();
@@ -859,6 +861,17 @@ final class FrontierV3SecurityOwners {
         record EconomicReady(CanonicalOwnerId owner, long enqueuedNanos) { }
         private final java.util.concurrent.ConcurrentLinkedQueue<EconomicReady> economyReady = new java.util.concurrent.ConcurrentLinkedQueue<>();
         private long economicReadyTaken, economicReadyWaitNanos, economicReadyMaxWaitNanos;
+        private volatile Map<CanonicalOwnerId, SubjectId> diagnosticHomes = Map.of();
+        private final FrontierV3ReadyPressureDiagnostic ordinaryPressure = new FrontierV3ReadyPressureDiagnostic();
+        private final FrontierV3ReadyPressureDiagnostic completionPressure = new FrontierV3ReadyPressureDiagnostic();
+        void registerEconomicDiagnosticHomes(Map<CanonicalOwnerId, SubjectId> homes) { diagnosticHomes = Map.copyOf(homes); }
+        String diagnosticHome(CanonicalOwnerId owner) {
+            var home = diagnosticHomes.get(owner);
+            return home == null ? "unattributed" : home.value();
+        }
+        private String diagnosticReadyKey(EconomicReady entry) {
+            return entry.owner().kind().name() + "/" + entry.owner().subject().value();
+        }
         private volatile Set<CanonicalOwnerId> economicAdapters = Set.of();
         private volatile Set<CanonicalOwnerId> currentActivityAdapters = Set.of();
         void registerEconomicAdapters(Set<CanonicalOwnerId> owners) { economicAdapters = Set.copyOf(owners); }
@@ -883,7 +896,9 @@ final class FrontierV3SecurityOwners {
         CanonicalOwnerId pollEconomyReady() {
             var entry = economyReady.poll(); if (entry == null) return null;
             economyQueued.remove(entry.owner());
-            long waited = Math.max(0L, System.nanoTime() - entry.enqueuedNanos());
+            long now = System.nanoTime();
+            long waited = Math.max(0L, now - entry.enqueuedNanos());
+            if (!diagnosticHomes.isEmpty()) ordinaryPressure.taken(diagnosticHome(entry.owner()), entry.enqueuedNanos(), now);
             economicReadyTaken++; economicReadyWaitNanos += waited; economicReadyMaxWaitNanos = Math.max(economicReadyMaxWaitNanos, waited);
             return entry.owner();
         }
@@ -893,11 +908,20 @@ final class FrontierV3SecurityOwners {
             var completed = new TreeMap<String, Object>();
             completedTimings.forEach((kind, value) -> completed.put(kind.name(), Map.of("taken", value.taken(),
                     "meanWaitMillis", value.totalNanos() / value.taken() / 1_000_000L, "maxWaitMillis", value.maxNanos() / 1_000_000L)));
-            return Map.of("completionQueued", economicCompletionQueued.size(), "completedByOwnerKind", completed,
+            var result = new TreeMap<String, Object>(Map.of("completionQueued", economicCompletionQueued.size(), "completedByOwnerKind", completed,
                     "queued", economyQueued.size(), "taken", economicReadyTaken,
                     "oldestWaitMillis", first == null ? 0L : Math.max(0L, System.nanoTime() - first.enqueuedNanos()) / 1_000_000L,
                     "meanWaitMillis", economicReadyTaken == 0 ? 0L : economicReadyWaitNanos / economicReadyTaken / 1_000_000L,
-                    "maxWaitMillis", economicReadyMaxWaitNanos / 1_000_000L);
+                    "maxWaitMillis", economicReadyMaxWaitNanos / 1_000_000L));
+            if (!diagnosticHomes.isEmpty()) {
+                long now = System.nanoTime();
+                result.put("ordinaryByHome", ordinaryPressure.snapshot(economyReady,
+                        entry -> diagnosticHome(entry.owner()), this::diagnosticReadyKey, EconomicReady::enqueuedNanos, now));
+                result.put("completionByHome", completionPressure.snapshot(economicCompleted,
+                        entry -> diagnosticHome(entry.owner()), this::diagnosticReadyKey, EconomicReady::enqueuedNanos, now));
+                result.put("readyByHomeConsistency", "CONCURRENT_QUEUE_SNAPSHOT");
+            }
+            return Map.copyOf(result);
         }
         void responseReady(SubjectId home) { if (responseQueued.add(home)) responseReady.offer(home); }
         SubjectId pollResponseReady() {

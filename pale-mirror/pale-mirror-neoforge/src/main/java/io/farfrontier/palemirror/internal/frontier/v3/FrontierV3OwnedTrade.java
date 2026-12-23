@@ -35,6 +35,7 @@ final class FrontierV3OwnedTrade {
         facts.put("sale", value.sale().map(SubjectId::value).orElse("")); facts.put("purchase", value.purchase().map(SubjectId::value).orElse(""));
         facts.put("received", value.received()); return facts;
     }
+    private final FrontierV3PerformanceMetrics metrics;
     private final FrontierBootstrap bootstrap;
     private final FrontierV3SecurityOwners.Bindings bindings;
     private final Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents;
@@ -43,11 +44,17 @@ final class FrontierV3OwnedTrade {
     private final Runnable ready;
     private final List<Home> homes;
     FrontierV3OwnedTrade(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings,
-            Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> actors, ActorSystem<?> system, Runnable ready) {
+            Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> actors, ActorSystem<?> system, Runnable ready, FrontierV3PerformanceMetrics metrics) {
+        this.metrics = Objects.requireNonNull(metrics);
         this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.actors = actors; this.system = system; this.ready = ready;
         homes = bindings.trades().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).map(Home::new).toList();
     }
     FrontierV3OwnedManufacturing.Market market(SubjectId home, long tick) {
+        try (var ignored = metrics.economicPhase(FrontierV3PerformanceMetrics.EconomicPhase.MARKET, home)) {
+            return captureMarket(home, tick);
+        }
+    }
+    private FrontierV3OwnedManufacturing.Market captureMarket(SubjectId home, long tick) {
         var policy = bootstrap.ruleset().goodsTrade().supplyPlanning().sourcing().orElseThrow();
         var finance = bindings.finance().state();
         long cash = finance.map(value -> value.ledger().availableToReserve(home).raw()).orElse(0L);
@@ -56,6 +63,11 @@ final class FrontierV3OwnedTrade {
         var publications = homes.stream().map(value -> value.group.productionPublications(tick)).toList();
         var qualifications = new HashMap<FrontierV3OwnedManufacturing.Market.QuoteKey, java.util.function.Supplier<FrontierV3OwnedManufacturing.Market.QuoteCapacity>>();
         publications.forEach(value -> value.qualifications().ifPresent(qualifications::putAll));
+        if (metrics.economicProfiling()) {
+            int purchases = 0, exports = 0;
+            for (var publication : publications) { purchases += publication.purchases().size(); exports += publication.exports().size(); }
+            metrics.marketInputs(home, publications.size(), bindings.economies().size() - 1, purchases, exports, qualifications.size());
+        }
         return new FrontierV3OwnedManufacturing.Market(cash, receivables, homes.stream().map(value -> value.group.productionPriceRevision(home, tick)).toList(),
                 homes.stream().map(value -> value.group.pricing(tick)).toList(),
                 homes.stream().map(value -> value.group.prospectiveExports(tick)).toList(), tick, policy.switchingSavingsPermille(), policy.labourValuePerTick(),

@@ -1,0 +1,87 @@
+package io.farfrontier.palemirror.internal.frontier.v3;
+
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+final class FrontierV3EconomicDiagnosticsTest {
+    @Test void exclusivePhaseCostDoesNotCountNestedMarketTwice() {
+        var nanos = new AtomicLong(0);
+        var metrics = new FrontierV3PerformanceMetrics(true, nanos::get);
+        var home = new SubjectId("settlement:1");
+        try (var allocation = metrics.economicPhase(FrontierV3PerformanceMetrics.EconomicPhase.ALLOCATION, home)) {
+            nanos.set(10);
+            try (var capture = metrics.economicPhase(FrontierV3PerformanceMetrics.EconomicPhase.CAPTURE, home)) {
+                nanos.set(15);
+                try (var market = metrics.economicPhase(FrontierV3PerformanceMetrics.EconomicPhase.MARKET, home)) {
+                    nanos.set(20);
+                }
+                nanos.set(25);
+            }
+            nanos.set(40);
+        }
+        var samples = metrics.snapshot().stages();
+        assertEquals(3, samples.size());
+        assertEquals(25L, samples.stream().filter(row -> row.kind().endsWith("/allocation")).findFirst().orElseThrow().totalNanos());
+        assertEquals(10L, samples.stream().filter(row -> row.kind().endsWith("/capture")).findFirst().orElseThrow().totalNanos());
+        assertEquals(5L, samples.stream().filter(row -> row.kind().endsWith("/market")).findFirst().orElseThrow().totalNanos());
+        assertEquals(40L, samples.stream().mapToLong(row -> row.totalNanos()).sum());
+    }
+
+    @Test void budgetAndDisabledProfilingAreDiagnosticOnly() {
+        var metrics = new FrontierV3PerformanceMetrics(true, () -> 0L);
+        metrics.completedNativeBudget(9, 12);
+        metrics.completedNativeBudget(9, 5);
+        var stats = metrics.economicBudgetDiagnostic();
+        assertEquals(2L, stats.get("completedBudgetTicks"));
+        assertEquals(1L, stats.get("exceededBudgetTicks"));
+        assertEquals(3L, stats.get("exceededBudgetNanos"));
+        assertEquals(4L, stats.get("remainingBudgetNanos"));
+        var disabled = new FrontierV3PerformanceMetrics(false, () -> fail("disabled clock must not run"));
+        try (var ignored = disabled.economicPhase(FrontierV3PerformanceMetrics.EconomicPhase.CAPTURE,
+                new SubjectId("settlement:1"))) { }
+        disabled.completedNativeBudget(9, 12);
+        assertTrue(disabled.snapshot().stages().isEmpty());
+        assertEquals(Map.of("enabled", false), disabled.economicBudgetDiagnostic());
+    }
+
+    private record Entry(String home, String key, long signal) { }
+    @Test void readyPressureDistinguishesPendingAndServicedKeysByHome() {
+        var pressure = new FrontierV3ReadyPressureDiagnostic();
+        pressure.taken("a", 10, 20);
+        pressure.taken("a", 30, 31);
+        var cut = pressure.snapshot(List.of(new Entry("a", "second", 40), new Entry("a", "oldest", 32),
+                new Entry("b", "only", 45)), Entry::home, Entry::key, Entry::signal, 50);
+        var a = (Map<?, ?>) cut.get("a");
+        assertEquals(2, a.get("depth"));
+        assertEquals(2L, a.get("taken"));
+        assertEquals(10L, a.get("firstSignalNanos"));
+        assertEquals(20L, a.get("firstServiceNanos"));
+        assertEquals("oldest", a.get("oldestReadyKey"));
+        assertEquals(18L, a.get("oldestWaitNanos"));
+        var b = (Map<?, ?>) cut.get("b");
+        assertEquals(1, b.get("depth"));
+        assertEquals(0L, b.get("taken"));
+        assertFalse(b.containsKey("firstServiceNanos"));
+    }
+
+    @Test void duplicateCurrentSignalDoesNotResetAge() {
+        var ready = new FrontierV3ReadyResults<>(java.util.Set.of("a"), java.util.Set.of("a"), ignored -> "home");
+        assertTrue(ready.requestCurrent("a"));
+        var before = (Map<?, ?>) ready.diagnostic().get("home");
+        assertTrue(ready.requestCurrent("a"));
+        var after = (Map<?, ?>) ready.diagnostic().get("home");
+        assertEquals(1, ready.pending());
+        assertEquals(before.get("oldestSignalNanos"), after.get("oldestSignalNanos"));
+        var budget = new FrontierV3PhysicalTransitionBudget(1, () -> 0L);
+        ready.resume((key, admitted) -> assertEquals("a", key), budget);
+        var completed = (Map<?, ?>) ready.diagnostic().get("home");
+        assertEquals(0, ready.pending());
+        assertEquals(1L, completed.get("taken"));
+    }
+}

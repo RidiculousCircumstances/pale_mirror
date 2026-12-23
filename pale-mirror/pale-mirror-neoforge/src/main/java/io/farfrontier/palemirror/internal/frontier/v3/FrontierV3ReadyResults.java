@@ -14,8 +14,17 @@ final class FrontierV3ReadyResults<Key> {
     private final Set<Key> supported, activities;
     private final ArrayDeque<Key> current = new ArrayDeque<>();
     private final Set<Key> queued = new HashSet<>();
+    private final java.util.function.Function<Key, String> diagnosticHome;
+    private final java.util.Map<Key, Long> firstSignals;
+    private final FrontierV3ReadyPressureDiagnostic pressure;
 
     FrontierV3ReadyResults(Set<Key> adopters, Set<Key> activities) {
+        this(adopters, activities, null);
+    }
+    FrontierV3ReadyResults(Set<Key> adopters, Set<Key> activities, java.util.function.Function<Key, String> diagnosticHome) {
+        this.diagnosticHome = diagnosticHome;
+        firstSignals = diagnosticHome == null ? null : new java.util.HashMap<>();
+        pressure = diagnosticHome == null ? null : new FrontierV3ReadyPressureDiagnostic();
         this.activities = Set.copyOf(activities);
         var all = new HashSet<>(adopters); all.addAll(activities); supported = Set.copyOf(all);
     }
@@ -35,6 +44,7 @@ final class FrontierV3ReadyResults<Key> {
         int available = current.size();
         while (available-- > 0 && !current.isEmpty() && budget.tryStart()) {
             var owner = current.removeFirst(); queued.remove(owner);
+            if (pressure != null) pressure.taken(diagnosticHome.apply(owner), firstSignals.remove(owner), System.nanoTime());
             execute.accept(owner, budget);
         }
     }
@@ -43,9 +53,16 @@ final class FrontierV3ReadyResults<Key> {
      * queued key. A due activity needs no fictitious result-adoption round. */
     boolean requestCurrent(Key owner) {
         if (!activities.contains(owner)) return false;
-        if (queued.add(owner)) current.addLast(owner);
+        if (queued.add(owner)) {
+            if (firstSignals != null) firstSignals.put(owner, System.nanoTime());
+            current.addLast(owner);
+        }
         return true;
     }
 
     int pending() { return current.size(); }
+    java.util.Map<String, Object> diagnostic() {
+        if (pressure == null) return java.util.Map.of();
+        return pressure.snapshot(current, diagnosticHome, Object::toString, firstSignals::get, System.nanoTime());
+    }
 }

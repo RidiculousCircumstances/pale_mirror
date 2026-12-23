@@ -47,8 +47,30 @@ final class FrontierV3ServerDiagnostic {
             jvm.addProperty("heapMaxBytes", heap.getMax()); jvm.addProperty("availableProcessors", os.getAvailableProcessors());
             jvm.addProperty("uptimeMillis", java.lang.management.ManagementFactory.getRuntimeMXBean().getUptime());
             if (os instanceof com.sun.management.OperatingSystemMXBean process) jvm.addProperty("processCpuNanos", process.getProcessCpuTime());
+            var threads = java.lang.management.ManagementFactory.getThreadMXBean();
+            if (threads.isCurrentThreadCpuTimeSupported() && threads.isThreadCpuTimeEnabled())
+                jvm.addProperty("serverThreadCpuNanos", threads.getCurrentThreadCpuTime());
+            if (threads instanceof com.sun.management.ThreadMXBean allocation && allocation.isThreadAllocatedMemorySupported()
+                    && allocation.isThreadAllocatedMemoryEnabled())
+                jvm.addProperty("serverThreadAllocatedBytes", allocation.getThreadAllocatedBytes(Thread.currentThread().threadId()));
+            var gc = new com.google.gson.JsonArray();
+            for (var collector : java.lang.management.ManagementFactory.getGarbageCollectorMXBeans()) {
+                var facts = new com.google.gson.JsonObject(); facts.addProperty("name", collector.getName());
+                facts.addProperty("collectionCount", collector.getCollectionCount());
+                facts.addProperty("collectionTimeMillis", collector.getCollectionTime());
+                gc.add(facts);
+            }
+            jvm.add("gc", gc);
+            var afterGc = new com.google.gson.JsonObject();
+            for (var pool : java.lang.management.ManagementFactory.getMemoryPoolMXBeans()) {
+                if (pool.getType() != java.lang.management.MemoryType.HEAP || pool.getCollectionUsage() == null) continue;
+                afterGc.addProperty(pool.getName(), pool.getCollectionUsage().getUsed());
+            }
+            jvm.add("heapPoolUsedAfterLastCollectionBytes", afterGc);
             result = head + ",\"status\":\"ok\",\"scope\":\"native_host\",\"metrics\":" + JSON.toJson(host.metrics().snapshot())
                     + ",\"runtimeSoftBudgetMillis\":" + io.farfrontier.palemirror.internal.world.PaleMirrorServerConfig.RUNTIME_BUDGET_MILLIS.get()
+                    + ",\"economicBudget\":" + JSON.toJson(host.metrics().economicBudgetDiagnostic())
+                    + ",\"economicInputs\":" + JSON.toJson(host.metrics().economicInputDiagnostic())
                     + ",\"planning\":" + JSON.toJson(FrontierV3ResidentNavigation.diagnostic())
                     + ",\"economicReady\":" + JSON.toJson(host.economicReadyDiagnostic())
                     + ",\"geometryObservation\":" + JSON.toJson(host.geometryObservationDiagnostic()) + ",\"jvm\":" + jvm + "}";

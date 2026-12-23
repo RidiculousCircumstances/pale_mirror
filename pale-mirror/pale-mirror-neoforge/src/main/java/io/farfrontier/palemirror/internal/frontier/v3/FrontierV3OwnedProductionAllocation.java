@@ -250,6 +250,7 @@ final class FrontierV3OwnedProductionAllocation {
             return retired;
         }
     }
+    private final FrontierV3PerformanceMetrics metrics;
     private final FrontierBootstrap bootstrap;
     private final FrontierV3SecurityOwners.Bindings bindings;
     private final Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents;
@@ -263,7 +264,8 @@ final class FrontierV3OwnedProductionAllocation {
             Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready,
             java.util.function.BiFunction<SubjectId, Long, FrontierV3OwnedManufacturing.Market> market,
             java.util.function.Consumer<SubjectId> preparationCapacityChanged,
-            java.util.function.BiConsumer<SubjectId, Set<String>> exportCapacityChanged) {
+            java.util.function.BiConsumer<SubjectId, Set<String>> exportCapacityChanged, FrontierV3PerformanceMetrics metrics) {
+        this.metrics = Objects.requireNonNull(metrics);
         this.exportCapacityChanged = Objects.requireNonNull(exportCapacityChanged);
         this.market = Objects.requireNonNull(market); this.preparationCapacityChanged = Objects.requireNonNull(preparationCapacityChanged);
         this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.system = system; this.ready = ready;
@@ -335,6 +337,11 @@ final class FrontierV3OwnedProductionAllocation {
     }
     /** Completion never launches another optimization or waits for a future. */
     void adoptCompleted(ServerLevel level, int index) {
+        try (var ignored = metrics.economicPhase(FrontierV3PerformanceMetrics.EconomicPhase.APPLY, homes.get(index).id)) {
+            applyCompleted(level, index);
+        }
+    }
+    private void applyCompleted(ServerLevel level, int index) {
         var home = homes.get(index); var economy = bindings.economies().get(home.id);
         if (economy == null || economy.state().isEmpty()) return;
         long tick = level.getGameTime();
@@ -1300,6 +1307,11 @@ final class FrontierV3OwnedProductionAllocation {
                 && economy.production().equals(stock.allocations().plan());
     }
     private Snapshot capture(ServerLevel level, Home home) {
+        try (var ignored = metrics.economicPhase(FrontierV3PerformanceMetrics.EconomicPhase.CAPTURE, home.id)) {
+            return captureFacts(level, home);
+        }
+    }
+    private Snapshot captureFacts(ServerLevel level, Home home) {
         var economy = bindings.economies().get(home.id); var stock = bindings.resources().get(home.id);
         var household = bindings.activities().get(home.id);
         if (economy == null || stock == null || household == null || economy.state().isEmpty() || stock.state().isEmpty() || household.state().isEmpty()) return null;
@@ -1308,6 +1320,7 @@ final class FrontierV3OwnedProductionAllocation {
                 .map(PersistentResidentAuthority.Projection::state).filter(ResidentAuthorityState::alive).map(person -> person.profile().orElseThrow()).toList();
         var stations = bindings.homeStations(home.id).stream().flatMap(station -> station.state().stream()).toList();
         var stores = stock.sources.values().stream().map(ResourceStockGenesis.Source::container).toList();
+        metrics.captureInputs(home.id, living.size(), stations.size(), stores.size());
         var input = FrontierV3OwnedManufacturing.capture(bootstrap, bindings, home.id, state, stores, activity, stations, living, level.getGameTime(), residents);
         // A reconciled economy receipt may overtake the stock publication.
         // Retain completed preparation until the stock owner publishes this plan.

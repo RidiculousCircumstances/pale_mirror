@@ -67,6 +67,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     private final CompletableFuture<Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle>> ownerAddresses = new CompletableFuture<>();
     private volatile Runnable ready = () -> { };
     private final FrontierV3ReadyTurn nativeReady;
+    private long lastNativeAllowance;
     private final FrontierV3PhysicalPass nativePass = new FrontierV3PhysicalPass(System::nanoTime);
     private final FrontierV3PerformanceMetrics metrics = new FrontierV3PerformanceMetrics();
     private FrontierV3ResidentEnvironment environment;
@@ -372,8 +373,11 @@ final class FrontierV3PersistentHost implements AutoCloseable {
             nativeStage("world-observation", () -> content.observe(level, residents.values(), environment));
             nativeStage("player-information", () -> playerInformation.advance(level, nativeBudget()));
             nativeStage("route-delivery", () -> FrontierV3ResidentNavigation.resume(environment));
+            if (!nativePass.current(level.getGameTime()) && lastNativeAllowance > 0)
+                metrics.completedNativeBudget(lastNativeAllowance, nativePass.elapsed());
             nativePass.begin(level.getGameTime());
             long allowance = (long) (io.farfrontier.palemirror.internal.world.PaleMirrorServerConfig.RUNTIME_BUDGET_MILLIS.get() * 1_000_000D);
+            lastNativeAllowance = allowance;
             nativeStage("source-readiness", () -> sourceReadiness.advance(column ->
                     level.getChunkSource().getChunkNow(column.x, column.z) != null, remainingNativeBudget()));
             io.farfrontier.palemirror.frontier.v3.model.ImmutablePlanningScope.within(() -> {
@@ -404,7 +408,10 @@ final class FrontierV3PersistentHost implements AutoCloseable {
         var result = new java.util.TreeMap<String, Object>();
         if (securityBindings != null && securityBindings.isDone() && !securityBindings.isCompletedExceptionally())
             result.putAll(securityBindings.join().economicReadyDiagnostic());
-        if (economy != null) result.put("currentQueued", economy.pendingCurrentActivities());
+        if (economy != null) {
+            result.put("currentQueued", economy.pendingCurrentActivities());
+            result.putAll(economy.readinessDiagnostic(level.getGameTime()));
+        }
         return Map.copyOf(result);
     }
     Optional<Throwable> failure() { return Optional.ofNullable(failure); }
@@ -486,7 +493,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                     exactMenuMove=new FrontierV3OwnedExactMenuMove(securityBindings.join(),system,()->ready.run());
                     security = new FrontierV3ResidentSecurity(genesis.bootstrap(), residents, securityBindings.join(), system,
                             level::getGameTime, () -> ready.run());
-                    economy = new FrontierV3ResidentEconomy(genesis.bootstrap(), securityBindings.join(), residents, actors, system, () -> ready.run(), this::admitManufactured);
+                    economy = new FrontierV3ResidentEconomy(genesis.bootstrap(), securityBindings.join(), residents, actors, system, () -> ready.run(), this::admitManufactured, metrics);
                     courtesy = new FrontierV3OwnedCourtesy(residents, bodies, bodyActivities, securityBindings.join(), () -> ready.run());
                     var fieldSources = economy.fieldSources();
                     securityBindings.join().fieldsRecovered().whenComplete((ignored, error) -> {

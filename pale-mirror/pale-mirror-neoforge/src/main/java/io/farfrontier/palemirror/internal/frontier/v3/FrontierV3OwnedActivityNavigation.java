@@ -93,8 +93,9 @@ final class FrontierV3OwnedActivityNavigation {
     }
 
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment) {
-        try { advanceOwned(level, environment); }
-        finally {
+        try (var ignored = FrontierV3PerformanceMetrics.routePhase(level, resident.declaration().settlementId())) {
+            advanceOwned(level, environment);
+        } finally {
             var scope = FrontierV3ActivityTrace.scope(level, resident.declaration().settlementId());
             if (scope != null) resident.actuationFacts().filter(value -> value.execution().isPresent()).ifPresent(bodyFacts -> {
                 var execution = bodyFacts.execution().orElseThrow(); var facts = new HashMap<String, Object>();

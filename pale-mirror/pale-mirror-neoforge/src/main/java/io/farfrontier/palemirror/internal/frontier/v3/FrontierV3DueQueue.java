@@ -45,5 +45,10 @@ final class FrontierV3DueQueue<K> {
         }
         return fallback == null ? Optional.empty() : Optional.of(take(fallback));
     }
+    record ReadyDeadline<K>(K key, long tick) { }
+    java.util.List<ReadyDeadline<K>> expired(long tick) {
+        return due.stream().takeWhile(entry -> entry.tick() <= tick)
+                .map(entry -> new ReadyDeadline<>(entry.key(), entry.tick())).toList();
+    }
     private K take(Entry<K> entry) { due.remove(entry); scheduled.remove(entry.key()); return entry.key(); }
 }

@@ -26,6 +26,19 @@ final class FrontierV3ResidentEconomy {
     private final List<Home> homes;
     private int cursor;
     private final java.util.concurrent.ConcurrentLinkedQueue<SubjectId> continuations = new java.util.concurrent.ConcurrentLinkedQueue<>();
+    private final boolean profileReadiness;
+    private final java.util.concurrent.ConcurrentMap<SubjectId, Long> continuationSignals = new java.util.concurrent.ConcurrentHashMap<>();
+    private final FrontierV3ReadyPressureDiagnostic continuationPressure = new FrontierV3ReadyPressureDiagnostic();
+    private final List<SubjectId> auditHomes;
+    private final Map<SubjectId, AuditProgress> auditProgress = new HashMap<>();
+    private static final class AuditProgress {
+        private int expected, visited;
+        private long completeRounds, lastCompleteTick = -1, lastServiceTick = -1;
+        void visit(long tick) {
+            lastServiceTick = tick;
+            if (++visited == expected) { visited = 0; completeRounds++; lastCompleteTick = tick; }
+        }
+    }
     private final Set<SubjectId> continuationQueued = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final Map<SubjectId, Home> residentHomes = new HashMap<>();
     private boolean continuationTurn;
@@ -66,13 +79,14 @@ final class FrontierV3ResidentEconomy {
     FrontierV3OwnedForestrySources forestrySources() { return forestry.sources(); }
     FrontierV3ResidentEconomy(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings,
             Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> actors, ActorSystem<?> system, Runnable ready,
-            java.util.function.Function<ProducedEquipmentOrigin, CompletableFuture<FrontierV3SecurityOwners.CreationReceipt>> manufacture) {
+            java.util.function.Function<ProducedEquipmentOrigin, CompletableFuture<FrontierV3SecurityOwners.CreationReceipt>> manufacture, FrontierV3PerformanceMetrics metrics) {
         this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.system = system; this.ready = ready;
+        profileReadiness = metrics.economicProfiling();
 
         staffing = new FrontierV3ResidentStaffing(bootstrap, bindings, residents, system, ready);
         stations = new FrontierV3OwnedProductionStations(bootstrap, bindings, residents, system, ready, manufacture, ownerDeadlines);
-        trade = new FrontierV3OwnedTrade(bootstrap, bindings, residents, actors, system, ready);
-        allocations = new FrontierV3OwnedProductionAllocation(bootstrap, bindings, residents, system, ready, trade::market, trade::preparationCapacityChanged, trade::exportCapacityChanged);
+        trade = new FrontierV3OwnedTrade(bootstrap, bindings, residents, actors, system, ready, metrics);
+        allocations = new FrontierV3OwnedProductionAllocation(bootstrap, bindings, residents, system, ready, trade::market, trade::preparationCapacityChanged, trade::exportCapacityChanged, metrics);
         transport = new FrontierV3OwnedTransport(bootstrap, bindings, actors, system, ready);
         logistics = new FrontierV3OwnedLogistics(bootstrap, bindings, residents, system, ready);
         behaviours = new FrontierV3OwnedResidentBehaviour(bootstrap, bindings, residents, system, ready);
@@ -105,10 +119,18 @@ final class FrontierV3ResidentEconomy {
                 (level, environment, budget) -> transport.advance(level, environment, index, budget)); }
         var miningOwners = bindings.extractions().keySet().stream().sorted().toList();
         for (int i = 0; i < miningOwners.size(); i++) { int index = i; register(registered, bindings.extractions().get(miningOwners.get(i)).owner, (level, environment, budget) -> mining.advance(level, environment, index)); }
-        for (int i = 0; i < bootstrap.settlements().size(); i++) { int index = i;
-            register(registered, bindings.economies().get(bootstrap.settlements().get(i).id()).owner, (level, environment, budget) -> {
-                allocations.advance(level, environment, index); staffing.advance(level, environment, index);
-            }); }
+        for (int i = 0; i < bootstrap.settlements().size(); i++) {
+            int index = i;
+            var home = bootstrap.settlements().get(i).id();
+            register(registered, bindings.economies().get(home).owner, (level, environment, budget) -> {
+                try (var ignored = metrics.economicPhase(FrontierV3PerformanceMetrics.EconomicPhase.ALLOCATION, home)) {
+                    allocations.advance(level, environment, index);
+                }
+                try (var ignored = metrics.economicPhase(FrontierV3PerformanceMetrics.EconomicPhase.STAFFING, home)) {
+                    staffing.advance(level, environment, index);
+                }
+            });
+        }
         // Stock admission is a neutral publication boundary. Resume the
         // waiting transport organizer on the main thread, not from its actor
         // and not through the production domain's allocation adapter.
@@ -160,7 +182,27 @@ final class FrontierV3ResidentEconomy {
         }
         completionSteps = Map.copyOf(completed);
         currentSteps = Map.copyOf(current);
-        readyResults = new FrontierV3ReadyResults<>(completionSteps.keySet(), currentSteps.keySet());
+        if (profileReadiness) {
+            var diagnosticHomes = new HashMap<CanonicalOwnerId, SubjectId>();
+            bindings.behaviours().forEach((home, handle) -> diagnosticHomes.put(handle.owner, home));
+            bindings.activities().forEach((home, handle) -> diagnosticHomes.put(handle.owner, home));
+            bindings.stations().values().forEach(handle -> diagnosticHomes.put(handle.owner, handle.stock.owner.subject()));
+            bindings.cultivations().forEach((home, handle) -> diagnosticHomes.put(handle.owner, home));
+            bindings.forestries().forEach((home, handle) -> diagnosticHomes.put(handle.owner, home));
+            bindings.clinicals().forEach((home, handle) -> diagnosticHomes.put(handle.owner, home));
+            bindings.logistics().forEach((home, handle) -> diagnosticHomes.put(handle.owner, home));
+            bindings.trades().forEach((home, handle) -> diagnosticHomes.put(handle.owner, home));
+            bindings.transports().forEach((home, handle) -> diagnosticHomes.put(handle.owner, home));
+            bindings.extractions().forEach((home, handle) -> diagnosticHomes.put(handle.owner, home));
+            bindings.economies().forEach((home, handle) -> diagnosticHomes.put(handle.owner, home));
+            bindings.resources().forEach((home, handle) -> diagnosticHomes.put(handle.owner, home));
+            bindings.registerEconomicDiagnosticHomes(diagnosticHomes);
+            auditHomes = registered.keySet().stream().map(diagnosticHomes::get).toList();
+            for (var home : auditHomes) if (home != null)
+                auditProgress.computeIfAbsent(home, ignored -> new AuditProgress()).expected++;
+        } else auditHomes = List.of();
+        readyResults = new FrontierV3ReadyResults<>(completionSteps.keySet(), currentSteps.keySet(),
+                profileReadiness ? bindings::diagnosticHome : null);
         bindings.registerCurrentActivityAdapters(currentSteps.keySet());
         bindings.registerEconomicAdapters(stepsByOwner.keySet());
         bindingsView = registered.values().stream().map(RegisteredStep::binding).toList();
@@ -252,21 +294,58 @@ final class FrontierV3ResidentEconomy {
                 ownerContinuationTurn = true;
                 readyCount--; var actor = continuations.poll();
                 if (actor != null) {
+                    Long signalled = profileReadiness ? continuationSignals.remove(actor) : null;
                     continuationQueued.remove(actor);
                     var home = residentHomes.get(actor);
                     if (home == null) throw new IllegalStateException("household continuation has no registered owner");
+                    if (signalled != null) continuationPressure.taken(home.home.owner.subject().value(), signalled, System.nanoTime());
                     home.advanceReady(level, environment, actor);
                 }
                 continuationTurn = false;
             } else {
-                cursor = Math.floorMod(cursor, count); steps.get(cursor++).advance(level, environment, budget);
+                cursor = Math.floorMod(cursor, count);
+                int index = cursor++;
+                steps.get(index).advance(level, environment, budget);
+                if (profileReadiness) {
+                    var progress = auditProgress.get(auditHomes.get(index));
+                    if (progress != null) progress.visit(level.getGameTime());
+                }
                 visited++; continuationTurn = true;
             }
         }
     }
     private void wake(SubjectId actor) {
-        if (continuationQueued.add(actor)) continuations.offer(actor);
+        if (continuationQueued.add(actor)) {
+            if (profileReadiness) continuationSignals.put(actor, System.nanoTime());
+            continuations.offer(actor);
+        }
         ready.run();
+    }
+    Map<String, Object> readinessDiagnostic(long tick) {
+        if (!profileReadiness) return Map.of("perHomeReadinessEnabled", false);
+        var audits = new TreeMap<String, Object>();
+        auditProgress.forEach((home, progress) -> audits.put(home.value(), Map.of(
+                "registeredSteps", progress.expected, "visitedInRound", progress.visited,
+                "completeRounds", progress.completeRounds, "lastCompleteTick", progress.lastCompleteTick,
+                "lastServiceTick", progress.lastServiceTick)));
+        var continuing = continuationPressure.snapshot(continuations, actor -> {
+            var home = residentHomes.get(actor);
+            return home == null ? "unattributed" : home.home.owner.subject().value();
+        }, SubjectId::value, continuationSignals::get, System.nanoTime());
+        return Map.of("perHomeReadinessEnabled", true, "currentByHome", readyResults.diagnostic(),
+                "residentContinuationsByHome", continuing, "auditByHome", audits,
+                "ordinaryDeadlinesByHome", expiredDeadlines(ownerDeadlines, tick),
+                "currentDeadlinesByHome", expiredDeadlines(currentDeadlines, tick));
+    }
+    private Map<String, Object> expiredDeadlines(FrontierV3DueQueue<CanonicalOwnerId> deadlines, long tick) {
+        var grouped = new TreeMap<String, List<FrontierV3DueQueue.ReadyDeadline<CanonicalOwnerId>>>();
+        for (var entry : deadlines.expired(tick))
+            grouped.computeIfAbsent(bindings.diagnosticHome(entry.key()), ignored -> new ArrayList<>()).add(entry);
+        var facts = new TreeMap<String, Object>();
+        grouped.forEach((home, entries) -> facts.put(home, Map.of("depth", entries.size(),
+                "oldestDeadlineTick", entries.getFirst().tick(), "oldestLagTicks", tick - entries.getFirst().tick(),
+                "oldestReadyKey", entries.getFirst().key().kind().name() + "/" + entries.getFirst().key().subject().value())));
+        return facts;
     }
     String diagnostic(SubjectId actor) {
         var resident = residents.get(actor); if (resident == null) return "";
