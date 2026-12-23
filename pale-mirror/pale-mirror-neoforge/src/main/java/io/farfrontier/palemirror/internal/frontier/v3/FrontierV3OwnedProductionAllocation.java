@@ -252,6 +252,8 @@ final class FrontierV3OwnedProductionAllocation {
         final EnumMap<FrontierV3ReplanEvidence.FullReviewOrigin, FrontierV3OutstandingReview.Request> outstandingReviews =
                 new EnumMap<>(FrontierV3ReplanEvidence.FullReviewOrigin.class);
         Map<String,Object> lastRetainedPrimaryReview = Map.of();
+        OptionalLong provenReviewWakeup = OptionalLong.empty();
+        long reviewOverdueTicks;
         final EnumMap<FrontierV3ReplanEvidence.Cause, Long> observedReviewCauses = new EnumMap<>(FrontierV3ReplanEvidence.Cause.class);
         long reviewRequests, reviewNotAdmitted, reviewBlocked;
         String lastBlockedReview = "";
@@ -295,12 +297,15 @@ final class FrontierV3OwnedProductionAllocation {
     private final java.util.function.BiFunction<SubjectId, Long, FrontierV3OwnedManufacturing.Market> market;
     private final java.util.function.Consumer<SubjectId> preparationCapacityChanged;
     private final java.util.function.BiConsumer<SubjectId, Set<String>> exportCapacityChanged;
+    private final java.util.function.BiConsumer<CanonicalOwnerId, Long> ownerDeadline;
     FrontierV3OwnedProductionAllocation(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings,
             Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready,
             java.util.function.BiFunction<SubjectId, Long, FrontierV3OwnedManufacturing.Market> market,
             java.util.function.Consumer<SubjectId> preparationCapacityChanged,
-            java.util.function.BiConsumer<SubjectId, Set<String>> exportCapacityChanged, FrontierV3PerformanceMetrics metrics) {
+            java.util.function.BiConsumer<SubjectId, Set<String>> exportCapacityChanged, FrontierV3PerformanceMetrics metrics,
+            java.util.function.BiConsumer<CanonicalOwnerId, Long> ownerDeadline) {
         this.metrics = Objects.requireNonNull(metrics);
+        this.ownerDeadline = Objects.requireNonNull(ownerDeadline);
         this.exportCapacityChanged = Objects.requireNonNull(exportCapacityChanged);
         this.market = Objects.requireNonNull(market); this.preparationCapacityChanged = Objects.requireNonNull(preparationCapacityChanged);
         this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.system = system; this.ready = ready;
@@ -902,6 +907,12 @@ final class FrontierV3OwnedProductionAllocation {
         }
         home.observedBasis = snapshot.basis();
         home.latestMarket.set(snapshot.market());
+        var wake = home.provenReviewWakeup;
+        if (wake.isPresent()) {
+            long now = snapshot.input().tick();
+            if (wake.getAsLong() <= now) home.reviewOverdueTicks = Math.max(home.reviewOverdueTicks, now - wake.getAsLong());
+            else FrontierV3ReviewWakeup.schedule(economy.owner, now, wake, ownerDeadline);
+        }
         // A source-owner publication can invalidate the accepted choice before
         // another optimizer checkpoint exists. Do not wait for that stale search
         // to finish before asking from the new source facts. A calculation that
@@ -1702,6 +1713,8 @@ final class FrontierV3OwnedProductionAllocation {
         facts.put("fullReviewPending", home.fullReviewPending); facts.put("fullReviewOrigin", home.fullReviewOrigin.name());
         facts.put("outstandingReviews", Map.copyOf(home.outstandingReviews));
         facts.put("lastRetainedPrimaryReview", home.lastRetainedPrimaryReview);
+        facts.put("provenReviewWakeup", home.provenReviewWakeup.orElse(-1L));
+        facts.put("reviewOverdueTicks", home.reviewOverdueTicks);
         facts.put("basisChanges", Map.copyOf(home.basisChanges));
         if (!home.awaiting.isEmpty()) {
             facts.put("waitingFor", home.awaiting);

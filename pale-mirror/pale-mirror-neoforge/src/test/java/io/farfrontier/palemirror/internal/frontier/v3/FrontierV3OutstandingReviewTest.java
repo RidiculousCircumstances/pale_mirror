@@ -28,8 +28,9 @@ class FrontierV3OutstandingReviewTest {
                 Map.of("bread", 9L), List.of("NEW"), Set.of("fuel"));
         var merged = admitted.reopen(next);
         assertEquals(4, merged.generation()); assertEquals(900, merged.firstTick()); assertEquals(980, merged.checkByTick());
-        assertEquals(Set.of("OLD", "NEW"), merged.unanswered());
-        assertEquals(Set.of("delivery", "fuel"), merged.expected());
+        assertEquals(Set.of("NEW"), merged.unanswered());
+        assertEquals(Set.of("fuel"), merged.expected());
+        assertTrue(merged.incompleteDetail(), "older unresolved generation requires recapture rather than an obligation union");
         assertEquals(merged, merged.receipt("stale", true, true, false, List.of(), true));
         assertEquals("GENERATION_RECHECK_REQUIRED", merged.status());
     }

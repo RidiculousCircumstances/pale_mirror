@@ -86,7 +86,7 @@ final class FrontierV3ResidentEconomy {
         staffing = new FrontierV3ResidentStaffing(bootstrap, bindings, residents, system, ready);
         stations = new FrontierV3OwnedProductionStations(bootstrap, bindings, residents, system, ready, manufacture, ownerDeadlines);
         trade = new FrontierV3OwnedTrade(bootstrap, bindings, residents, actors, system, ready, metrics);
-        allocations = new FrontierV3OwnedProductionAllocation(bootstrap, bindings, residents, system, ready, trade::market, trade::preparationCapacityChanged, trade::exportCapacityChanged, metrics);
+        allocations = new FrontierV3OwnedProductionAllocation(bootstrap, bindings, residents, system, ready, trade::market, trade::preparationCapacityChanged, trade::exportCapacityChanged, metrics, ownerDeadlines::schedule);
         transport = new FrontierV3OwnedTransport(bootstrap, bindings, actors, system, ready);
         logistics = new FrontierV3OwnedLogistics(bootstrap, bindings, residents, system, ready);
         behaviours = new FrontierV3OwnedResidentBehaviour(bootstrap, bindings, residents, system, ready);

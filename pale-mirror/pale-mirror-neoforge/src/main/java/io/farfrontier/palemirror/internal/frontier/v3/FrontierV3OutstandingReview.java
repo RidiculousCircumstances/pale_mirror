@@ -37,6 +37,12 @@ final class FrontierV3OutstandingReview {
         }
         Request reopen(Request current) {
             if (origin != current.origin) throw new IllegalArgumentException("incompatible review origins");
+            if (generation != current.generation) {
+                // A different choice is a recapture obligation, not compatible
+                // data to union with an older generation's promises.
+                return new Request(origin, current.generation, current.resultKey, firstTick, Math.min(checkByTick, current.checkByTick),
+                        current.causes, current.remaining, current.unanswered, current.expected, true, "", -1, "GENERATION_RECHECK_REQUIRED");
+            }
             var combined = EnumSet.copyOf(causes); combined.addAll(current.causes);
             var pending = new TreeSet<>(unanswered); pending.addAll(current.unanswered);
             var dependencies = new TreeSet<>(expected); dependencies.addAll(current.expected);
@@ -46,9 +52,11 @@ final class FrontierV3OutstandingReview {
                     "", -1, generation == current.generation ? "REQUEST_RETAINED" : "GENERATION_RECHECK_REQUIRED");
         }
         Request signal(long currentGeneration, Set<Cause> reasons, long boundary, Optional<String> result) {
+            if (currentGeneration != generation) return new Request(origin, generation, resultKey, firstTick,
+                    Math.min(checkByTick, boundary), causes, remaining, unanswered, expected, true,
+                    result.orElse(attemptedResult), result.isPresent() ? currentGeneration : attemptGeneration, "GENERATION_RECHECK_REQUIRED");
             var combined = EnumSet.copyOf(causes); combined.addAll(reasons); combined.remove(Cause.FORECAST_DUE);
             String action = result.isPresent() ? "SEARCH_ADMITTED" : "REQUEST_RETAINED";
-            if (currentGeneration != generation) action = "GENERATION_RECHECK_REQUIRED";
             return new Request(origin, generation, resultKey, firstTick, Math.min(checkByTick, boundary),
                     combined, remaining, unanswered, expected, incompleteDetail,
                     result.orElse(attemptedResult), result.isPresent() ? currentGeneration : attemptGeneration, action);
