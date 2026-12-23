@@ -2,6 +2,8 @@ Implementation: /home/rd/proj/pale-mirror-work/economic-execution-20261222/code/
 
 ## [Production continuity 00–10](docs/work-orders/PM-PRODUCTION-CONTINUITY-20261223.md) · 23 Dec 08:34 Almaty
 
+**19:29 Almaty.** Three candidate t655581/723301 observed655473, 27 complete days gaps/issues0, all90. Late21–27 Ashcross hungry12.255→8.227/zero2.791→1.576/noBread46.19→30.79%; Hearthvale3.319→9.715/0→.934/20.70→48.15%; Clearwater20.633→20.544/8.387→7.893/78.17→74.09%. Ashcross early reserves depleted, grain1305→906, bread419→315. CurrentQueued0 is readyResults.pending only; other ready queue pressure separately documented below. Equipment through27. Tail final3 begins, remaining≈12min then terminal verification/replay; no scale acceptance claim, main unchanged.
+
 **19:27 Almaty · [Static scaling review](docs/analysis/degradation-20261221/production-continuity-20261223/scaling/README.md).** 50fe days 11–25 ordinary economy 2.75 → 9.56 ms per tick (shared soft 9), queued median 1 → 15 despite currentQueued 0. Three control similar. Check market snapshot cost and paired same-state 20 TPS before attributing hunger. No runtime change, Sol informed.
 
 **13:11 Almaty · [Wood flow follow-up](docs/analysis/degradation-20261221/production-continuity-20261223/wood-flow.md).** Optional toolInputs supply expanded to eight hoes. No reclaim request or bakery allocation shortfall in 102 late paired observations, including 45 without forge step. Check actual dated heat demand separately from withdrawal permission. Sol informed.
