@@ -163,10 +163,12 @@ final class FrontierV3OwnedGroupTrade {
             int minimumFood = people.isEmpty() ? 0 : provisions.get(people.getFirst().authority().owner().subject());
             // Optimistic study filter only: independent capacity already
             // includes its stock, so use the maximum, never their sum.
-            var independentFood = bindings.economies().get(handle.owner.subject()).independentFoodSupply(tick);
+            var foodProvider = bindings.economies().get(handle.owner.subject());
+            var independentFood = foodProvider.independentFoodSupply(tick, owner.owner.subject());
+            long presentFood = people.isEmpty() || minimumFood == 0 ? 0L : resources.resources().totalQuantity(handle.owner.subject(), food.itemKind());
             boolean minimumProspectiveRation = !people.isEmpty() && (minimumFood == 0
-                    || Math.max(resources.resources().totalQuantity(handle.owner.subject(), food.itemKind()),
-                        independentFood.capacity().getOrDefault(food.itemKind(), 0L)) >= minimumFood);
+                    || Math.max(presentFood, independentFood.capacity().getOrDefault(food.itemKind(), 0L)) >= minimumFood);
+            if (minimumProspectiveRation && minimumFood > presentFood) foodProvider.forecastOnlyRation();
             var organizer = bindings.trades().get(dispatcher);
             if (organizer == null || organizer.state().isEmpty()) continue;
             var party = organizer.state().orElseThrow().participant();
@@ -186,7 +188,7 @@ final class FrontierV3OwnedGroupTrade {
                     var source = bindings.resources().get(value.owner.subject());
                     var assessment = bindings.economies().get(value.owner.subject()).currentProductionAssessment();
                     return new FrontierV3OwnedTrade.Seller(value.state().orElseThrow(), source.state().orElseThrow(), source.sources,
-                            bindings.economies().get(value.owner.subject()).sourceCapacity(tick),
+                            bindings.economies().get(value.owner.subject()).sourceCapacity(tick, owner.owner.subject(), FrontierV3ForecastUse.Kind.GROUP_SOURCE),
                             assessment.map(OwnedProductionDemand.Result::exportOrders).orElse(List.of()));
                 }).toList();
         var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());

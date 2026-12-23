@@ -77,6 +77,13 @@ final class FrontierV3ServerDiagnostic {
         } else if (view.equals("economic_service")) {
             result = head + ",\"status\":\"ok\",\"scope\":\"economic_service\",\"samples\":"
                     + JSON.toJson(host.metrics().economicServiceSamples(id)) + "}";
+        } else if (view.equals("forecast_use")) {
+            try {
+                var home = new SubjectId(id);
+                var economy = host.diagnosticOwners().map(bindings -> bindings.economies().get(home)).orElse(null);
+                result = economy == null ? head + ",\"status\":\"unknown_settlement\"}" : head + ",\"status\":\"ok\",\"forecastUse\":"
+                        + JSON.toJson(economy.forecastUseDiagnostic()) + "}";
+            } catch (IllegalArgumentException invalid) { result = head + ",\"status\":\"invalid_id\"}"; }
         } else if (view.equals("players")) {
             var players = new com.google.gson.JsonArray(); var online = server.getPlayerList().getPlayers();
             for (var player : online.stream().limit(32).toList()) {
