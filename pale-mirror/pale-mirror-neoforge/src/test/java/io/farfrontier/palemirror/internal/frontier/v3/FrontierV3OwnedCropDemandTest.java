@@ -191,6 +191,53 @@ class FrontierV3OwnedCropDemandTest {
                 "an absent producer publication does not prove completion");
         assertFalse(FrontierV3OwnedProductionAllocation.deferReplacement(renewal, impaired, omitted),
                 "confirmed backing loss permits local repair and replacement");
+        int reserve = RULES.tools().require(item.itemKind()).maintenanceReserve();
+        int oneHarvest = witness.crop().crop().harvestTool().wear();
+        var partialItem = new ExactItemStack(toolId, HOME, item.itemKind(), 1, item.custody(), new ItemCondition(131, 131-reserve-oneHarvest));
+        var partialTool = ExactEquipmentState.fresh(tool.owner(), partialItem, tool.permittedUses());
+        var partiallyBacked = new FrontierV3OwnedManufacturing.Input(BOOT, HOME, stock, List.of(), List.of(partialTool), HOUSE, List.of(), List.of(PERSON),
+                base.clinical(), economy, base.security(), Optional.of(field), Optional.empty(), Optional.empty(), 1, Map.of(), Map.of(),
+                base.shipment(), List.of(), base.window(), Map.of(), List.of(pursuit));
+        assertEquals(Optional.of(CultivationProductionRequests.SupportChange.TOOL_CAPACITY_LOST),
+                CultivationProductionRequests.supportChange(field, stock, RULES, List.of(partialTool)));
+        assertTrue(FrontierV3OwnedProductionAllocation.deferReplacement(renewal, partiallyBacked, omitted),
+                "a partially backed crop request still has usable wear; a local prefix cannot discard all of it");
+        // The broken hoe proves loss of this crop request only. The independent
+        // timber request has not yet published its producer state; its exact
+        // tool still exists. A local prefix may repair crop work but may not
+        // erase the timber obligation on the strength of the lost hoe.
+        var timberOwner = owner(CanonicalOwnerId.Kind.FORESTRY);
+        var axeId = new SubjectId("item:recovered-axe");
+        var axeItem = new ExactItemStack(axeId, HOME, "minecraft:wooden_axe", 1, new InventoryCustody.Actor(PERSON.id()), new ItemCondition(59, 0));
+        var axe = ExactEquipmentState.fresh(new CanonicalOwnerId(BOOT.worldId(), CanonicalOwnerId.Kind.EXACT_CUSTODY, axeId), axeItem,
+                Map.of(timberOwner, Set.of(ActorActivityKind.FORESTRY)));
+        var tree = new io.farfrontier.palemirror.frontier.v3.model.forestry.TreeReference(
+                new io.farfrontier.palemirror.frontier.v3.model.forestry.TreeId(new UUID(0, 1)), 1,
+                new io.farfrontier.palemirror.frontier.v3.model.forestry.ForestRegion(0, 0));
+        var timber = SourceProductionRequest.selected(new TimberProductionWitness(timberOwner, "source:independent-timber", "minecraft:oak_log",
+                0, PERSON.id(), axeId, "minecraft:oak_log", 1000, List.of(new TimberProductionWitness.Visit(tree, 0, 3, 20, 20))), 3);
+        var mixedPlan = new SettlementProductionPlan(plan.owner(), 1, Set.of(), Set.of(witness.item(), timber.witness().item()),
+                List.of(), Map.of(witness.item(), 3L, timber.witness().item(), 3L), List.of(), new SupplyPlanner.Plan(Map.of()),
+                Map.of(witness.item(), 3L, timber.witness().item(), 3L), List.of(), List.of(), List.of(), List.of(request, timber));
+        var mixedStock = base.stock().apply(new ResourceAllocationChanged(base.stock().owner(),
+                new OwnerOperationId(mixedPlan.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, 1), mixedPlan));
+        var mixedEconomy = new SettlementEconomyState(plan.owner(), 1, ResidentWorkPermissions.none(), 0, 0, Optional.empty(), Optional.empty(), Optional.of(mixedPlan), 1);
+        var mixed = new FrontierV3OwnedManufacturing.Input(BOOT, HOME, mixedStock, List.of(), List.of(broken, axe), HOUSE, List.of(), List.of(PERSON),
+                base.clinical(), mixedEconomy, base.security(), Optional.of(field), Optional.empty(), Optional.empty(), 1, Map.of(), Map.of(),
+                base.shipment(), List.of(), base.window(), Map.of(), List.of(pursuit));
+        var keepsTimber = new SettlementProductionPlan(plan.owner(), 2, Set.of(), Set.of(timber.witness().item()), List.of(), Map.of(timber.witness().item(), 3L),
+                List.of(), new SupplyPlanner.Plan(Map.of()), Map.of(timber.witness().item(), 3L), List.of(), List.of(), List.of(), List.of(timber));
+        assertTrue(FrontierV3OwnedProductionAllocation.deferReplacement(renewal, mixed, omitted),
+                "a lost crop request cannot authorize removal of independent unknown timber work");
+        assertTrue(FrontierV3OwnedProductionAllocation.keepsCanonicalIncumbent(urgent, mixed),
+                "the urgent prefix has not compared the independent timber obligation");
+        assertFalse(FrontierV3OwnedProductionAllocation.deferReplacement(renewal, mixed, keepsTimber),
+                "local repair may replace only the request with proven lost backing");
+        var unknownAxe = new FrontierV3OwnedManufacturing.Input(BOOT, HOME, mixedStock, List.of(), List.of(broken), HOUSE, List.of(), List.of(PERSON),
+                base.clinical(), mixedEconomy, base.security(), Optional.of(field), Optional.empty(), Optional.empty(), 1, Map.of(), Map.of(),
+                base.shipment(), List.of(), base.window(), Map.of(), List.of(pursuit));
+        assertFalse(FrontierV3OwnedProductionAllocation.deferReplacement(renewal, unknownAxe, keepsTimber),
+                "missing facts for an independent producer do not obscure the proven crop tool loss");
         assertFalse(FrontierV3OwnedProductionAllocation.deferReplacement(renewal, exhausted, omitted),
                 "completed output is not protected as unfinished source work");
         assertFalse(FrontierV3OwnedProductionAllocation.deferReplacement(

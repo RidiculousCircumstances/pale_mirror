@@ -1343,12 +1343,47 @@ final class FrontierV3OwnedProductionAllocation {
         // still-admitted source can remove its staffing scope before the next
         // checkpoint restores it, even when there is no station preparation.
         for (var request : canonical.plan().sourceRequests()) {
-            var progress = canonical.sourceProgress(request);
-            long remaining = progress.producerMatches() ? progress.remaining().orElse(request.quantity()) : request.quantity();
-            if (omitsUnfinishedSource(request, remaining, plan.sourceRequests()))
-                return !canonicalSourceBackingLost(input, canonical.plan());
+            if (omitsUnfinishedSource(request, remainingSource(canonical, request), plan.sourceRequests())
+                    && !requestBackingLost(input, canonical.plan(), request)) return true;
         }
         return false;
+    }
+
+    private static long remainingSource(FrontierV3OwnedManufacturing.CanonicalProduction canonical, SourceProductionRequest request) {
+        var progress = canonical.sourceProgress(request);
+        return progress.producerMatches() ? progress.remaining().orElse(request.quantity()) : request.quantity();
+    }
+
+    /** A loss in one producer's admitted request says nothing about another.
+     * Shared tool losses identify a request only if there is exactly one request
+     * for that producer. Otherwise the full comparison must resolve the pool. */
+    private static boolean requestBackingLost(FrontierV3OwnedManufacturing.Input input,
+            SettlementProductionPlan plan, SourceProductionRequest request) {
+        var producer = request.witness().producer();
+        boolean soleRequest = plan.sourceRequests().stream().filter(value -> value.witness().producer().equals(producer)).count() == 1;
+        var quotedTools = quotedSourceTools(request);
+        boolean toolsExhausted = soleRequest && !quotedTools.isEmpty() && knownSourceTools(input.equipment()).containsAll(quotedTools)
+                && input.equipment().stream().filter(item -> quotedTools.contains(item.owner().subject().value()))
+                    .flatMap(item -> item.currentItem().stream()).noneMatch(item -> input.rules().tools().find(item.itemKind())
+                            .map(rule -> item.condition().remaining() > rule.maintenanceReserve()).orElse(false));
+        return switch (request.witness()) {
+            case CultivationProductionWitness crop -> input.field().filter(owner -> owner.owner().equals(producer)).map(field -> {
+                if (field.jobs().values().stream().anyMatch(CultivationJob::retainsToolClaim)) return false;
+                boolean layoutsLost = !crop.layouts().isEmpty() && crop.layouts().entrySet().stream().allMatch(entry ->
+                        !field.fields().declarations().containsKey(entry.getKey())
+                        || CultivationProductionRequests.quotedCellLimit(field.fields().cycle(entry.getKey()).layout(), entry.getValue()) == 0);
+                return layoutsLost || toolsExhausted && CultivationProductionRequests.supportChange(field, input.stock(), input.rules(), input.equipment())
+                        .filter(change -> change == CultivationProductionRequests.SupportChange.TOOL_CAPACITY_LOST).isPresent();
+            }).orElse(false);
+            case MiningProductionWitness ignored -> input.mining().filter(owner -> owner.owner().equals(producer)).map(mine -> {
+                if (!mine.jobs().isEmpty()) return false;
+                var progress = MiningProductionRequests.progress(request, input.stock(), mine);
+                boolean depleted = progress.remainingBatches() > 0 && progress.availableBatches() + progress.awaitingAdmission() == 0;
+                return depleted || toolsExhausted && MiningProductionRequests.supportChange(mine, input.stock(), input.rules(), input.equipment())
+                        .filter(change -> change == MiningProductionRequests.SupportChange.TOOL_CAPACITY_LOST).isPresent();
+            }).orElse(false);
+            case TimberProductionWitness ignored -> false;
+        };
     }
 
     static boolean omitsUnfinishedSource(SourceProductionRequest request, long remaining,
@@ -1388,7 +1423,12 @@ final class FrontierV3OwnedProductionAllocation {
         // Rate drift calls for a fresh forecast, not erasure of work still
         // allowed to proceed at its actual rate. Only lost physical backing
         // bypasses protection before the ordinary comparison has completed.
-        if (canonicalSourceBackingLost(input, plan)) return false;
+        if (canonicalSourceBackingLost(input, plan)) {
+            // An urgent prefix can replace a lost source, but has not compared
+            // independent unfinished sources. Keep those until the joint answer.
+            return plan.sourceRequests().stream().anyMatch(request -> remainingSource(canonical, request) > 0
+                    && !requestBackingLost(input, plan, request));
+        }
         for (var step : plan.steps()) for (var station : input.stations()) if (step.producer().equals(station.owner())) {
             if (station.machine().operation().filter(operation -> !operation.transformed() && operation.outputId().equals(step.id())).isPresent()) return true;
             if (step.preparation().filter(order -> StationSupplyPlanning.promisedOrder(station, input.stock()).filter(order::equals).isPresent()).isPresent()) return true;
@@ -1417,13 +1457,23 @@ final class FrontierV3OwnedProductionAllocation {
                 || miningChange.filter(change -> change == MiningProductionRequests.SupportChange.DEPLETED || toolFacts).isPresent();
     }
     private static boolean canonicalSourceToolsKnown(SettlementProductionPlan plan, List<ExactEquipmentState> equipment) {
-        var known = equipment.stream().filter(item -> !item.nativePending()).map(item -> item.owner().subject().value())
+        var known = knownSourceTools(equipment);
+        return plan.sourceRequests().stream().allMatch(request -> sourceToolsKnown(request, known));
+    }
+    private static Set<String> knownSourceTools(List<ExactEquipmentState> equipment) {
+        return equipment.stream().filter(item -> !item.nativePending()).map(item -> item.owner().subject().value())
                 .collect(java.util.stream.Collectors.toSet());
-        return plan.sourceRequests().stream().allMatch(request -> switch (request.witness()) {
-            case CultivationProductionWitness crop -> known.containsAll(crop.tools().available().keySet());
-            case TimberProductionWitness forest -> known.contains(forest.tool().value());
-            case MiningProductionWitness mine -> mine.cuts().values().stream().allMatch(cut -> known.contains(cut.tool().value()));
-        });
+    }
+    private static boolean sourceToolsKnown(SourceProductionRequest request, Set<String> known) {
+        return known.containsAll(quotedSourceTools(request));
+    }
+    private static Set<String> quotedSourceTools(SourceProductionRequest request) {
+        return switch (request.witness()) {
+            case CultivationProductionWitness crop -> crop.tools().available().keySet();
+            case TimberProductionWitness forest -> Set.of(forest.tool().value());
+            case MiningProductionWitness mine -> mine.cuts().values().stream().map(cut -> cut.tool().value())
+                    .collect(java.util.stream.Collectors.toUnmodifiableSet());
+        };
     }
     /** Worker-only qualification of an immutable proposal, including early prefixes. */
     private static Calculation qualify(Home home, Snapshot snapshot, OwnedProductionDemand.Result result) {
