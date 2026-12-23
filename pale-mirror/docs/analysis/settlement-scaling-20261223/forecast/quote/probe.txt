@@ -1,0 +1,13 @@
+processes=85 branches=35
+variants=1
+mode=0 stored=35 hits=35 contextEquals=35 distinctListEquals=35
+mode=1 stored=35 hits=35 contextEquals=35 distinctListEquals=35
+mode=2 stored=35 hits=35 contextEquals=1 distinctListEquals=1
+variants=12
+mode=0 stored=420 hits=420 contextEquals=8218 distinctListEquals=420
+mode=1 stored=420 hits=420 contextEquals=420 distinctListEquals=420
+mode=2 stored=420 hits=420 contextEquals=12 distinctListEquals=12
+variants=-2
+mode=0 stored=70 hits=70 contextEquals=175 distinctListEquals=175
+mode=1 stored=70 hits=70 contextEquals=175 distinctListEquals=175
+mode=2 stored=70 hits=70 contextEquals=4 distinctListEquals=4
