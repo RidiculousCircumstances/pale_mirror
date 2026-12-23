@@ -67,13 +67,16 @@ final class FrontierV3ServerDiagnostic {
                 afterGc.addProperty(pool.getName(), pool.getCollectionUsage().getUsed());
             }
             jvm.add("heapPoolUsedAfterLastCollectionBytes", afterGc);
-            result = head + ",\"status\":\"ok\",\"scope\":\"native_host\",\"metrics\":" + JSON.toJson(host.metrics().snapshot())
+            result = head + ",\"status\":\"ok\",\"scope\":\"native_host\",\"metrics\":" + JSON.toJson(host.metrics().hostSnapshot())
                     + ",\"runtimeSoftBudgetMillis\":" + io.farfrontier.palemirror.internal.world.PaleMirrorServerConfig.RUNTIME_BUDGET_MILLIS.get()
                     + ",\"economicBudget\":" + JSON.toJson(host.metrics().economicBudgetDiagnostic())
                     + ",\"economicInputs\":" + JSON.toJson(host.metrics().economicInputDiagnostic())
                     + ",\"planning\":" + JSON.toJson(FrontierV3ResidentNavigation.diagnostic())
                     + ",\"economicReady\":" + JSON.toJson(host.economicReadyDiagnostic())
                     + ",\"geometryObservation\":" + JSON.toJson(host.geometryObservationDiagnostic()) + ",\"jvm\":" + jvm + "}";
+        } else if (view.equals("economic_service")) {
+            result = head + ",\"status\":\"ok\",\"scope\":\"economic_service\",\"samples\":"
+                    + JSON.toJson(host.metrics().economicServiceSamples(id)) + "}";
         } else if (view.equals("players")) {
             var players = new com.google.gson.JsonArray(); var online = server.getPlayerList().getPlayers();
             for (var player : online.stream().limit(32).toList()) {

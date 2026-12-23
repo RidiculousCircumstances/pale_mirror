@@ -21,7 +21,7 @@ final class FrontierV3PerformanceMetrics implements FrontierExecutionMetrics {
     private static final int MAX_STAGE_ATTRIBUTIONS = 256;
     private static final int MAX_QUEUE_ATTRIBUTIONS = 256;
     enum EconomicPhase { ALLOCATION, CAPTURE, MARKET, STAFFING, APPLY, ROUTE }
-    enum EconomicStep { AUDIT, ORDINARY, RESIDENT, ADOPTION, CURRENT }
+    enum EconomicStep { AUDIT, ORDINARY, RESIDENT, ADOPTION, CURRENT, CURRENT_READY }
     enum EconomicService { ORDINARY, READY, CLOCK }
     private static final Span DISABLED = () -> { };
     private static final int MAX_ECONOMIC_PHASE_ATTRIBUTIONS =
@@ -126,7 +126,9 @@ final class FrontierV3PerformanceMetrics implements FrontierExecutionMetrics {
      * Do not add this to the exclusive phase totals. */
     Span economicStep(EconomicStep step, io.farfrontier.palemirror.frontier.v3.api.SubjectId home) {
         if (!economicProfiling) return DISABLED;
-        var key = new Key(Stage.PHYSICAL, "economy-step/" + step.name().toLowerCase(java.util.Locale.ROOT), home.value());
+        var measured = step == EconomicStep.CURRENT && activeEconomicService != null
+                && activeEconomicService.service == EconomicService.READY ? EconomicStep.CURRENT_READY : step;
+        var key = new Key(Stage.PHYSICAL, "economy-step/" + measured.name().toLowerCase(java.util.Locale.ROOT), home.value());
         long started = economicClock.getAsLong();
         return () -> {
             int maximum = io.farfrontier.palemirror.frontier.v3.model.SimulationCapacity.MAX_SETTLEMENTS * EconomicStep.values().length
@@ -264,11 +266,22 @@ final class FrontierV3PerformanceMetrics implements FrontierExecutionMetrics {
     }
 
     @Override
-    public Snapshot snapshot() {
+    public Snapshot snapshot() { return snapshot(true); }
+
+    /** Keep the ordinary operator response within its existing size envelope. */
+    Snapshot hostSnapshot() { return snapshot(false); }
+
+    List<StageSample> economicServiceSamples(String area) {
+        return economicSteps.entrySet().stream()
+                .filter(entry -> area.equals("all") || entry.getKey().owner().equals(area))
+                .map(entry -> entry.getValue().snapshot(entry.getKey())).toList();
+    }
+
+    private Snapshot snapshot(boolean includeEconomicSteps) {
         List<StageSample> stageSamples = new ArrayList<>(stages.size());
         stages.forEach((key, value) -> stageSamples.add(value.snapshot(key)));
         economicStages.forEach((key, value) -> stageSamples.add(value.snapshot(key)));
-        economicSteps.forEach((key, value) -> stageSamples.add(value.snapshot(key)));
+        if (includeEconomicSteps) stageSamples.addAll(economicServiceSamples("all"));
         List<QueueSample> queueSamples = new ArrayList<>(queues.size());
         queues.forEach((key, value) -> queueSamples.add(value.snapshot(key)));
         return new Snapshot(stageSamples, queueSamples, droppedAttributions, auditReadyWithoutWake, Optional.ofNullable(pressure));

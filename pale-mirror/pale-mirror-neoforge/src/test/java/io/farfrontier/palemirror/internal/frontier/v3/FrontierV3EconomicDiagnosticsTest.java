@@ -75,6 +75,35 @@ final class FrontierV3EconomicDiagnosticsTest {
         assertEquals(17, samples.stream().filter(row -> row.kind().startsWith("economy-step/")).mapToLong(row -> row.totalNanos()).sum());
     }
 
+    @Test void detailedCurrentCostsDistinguishReadyAndClockWithoutInflatingHostResponse() {
+        var nanos = new AtomicLong();
+        var metrics = new FrontierV3PerformanceMetrics(true, nanos::get);
+        var home = new SubjectId("settlement:1");
+        try (var phase = metrics.economicService(FrontierV3PerformanceMetrics.EconomicService.READY)) {
+            try (var step = metrics.economicStep(FrontierV3PerformanceMetrics.EconomicStep.CURRENT, home)) {
+                nanos.set(10);
+            }
+            nanos.set(13);
+        }
+        try (var phase = metrics.economicService(FrontierV3PerformanceMetrics.EconomicService.CLOCK)) {
+            try (var step = metrics.economicStep(FrontierV3PerformanceMetrics.EconomicStep.CURRENT, home)) {
+                nanos.set(33);
+            }
+            nanos.set(35);
+        }
+        assertTrue(metrics.hostSnapshot().stages().isEmpty());
+        var local = metrics.economicServiceSamples(home.value());
+        assertEquals(Map.of("economy-step/current_ready", 10L, "economy-step/current", 20L), local.stream()
+                .collect(java.util.stream.Collectors.toMap(row -> row.kind(), row -> row.totalNanos())));
+        var world = metrics.economicServiceSamples("world");
+        assertEquals(Map.of("economy-service/ready", 13L, "economy-overhead/ready", 3L,
+                "economy-service/clock", 22L, "economy-overhead/clock", 2L), world.stream()
+                .collect(java.util.stream.Collectors.toMap(row -> row.kind(), row -> row.totalNanos())));
+        assertEquals(local.size() + world.size(), metrics.economicServiceSamples("all").size());
+        assertTrue(FrontierV3DiagnosticView.accepts("economic_service", home.value()));
+        assertFalse(FrontierV3DiagnosticView.accepts("economic_service", ""));
+    }
+
     @Test void budgetAndDisabledProfilingAreDiagnosticOnly() {
         var metrics = new FrontierV3PerformanceMetrics(true, () -> 0L);
         metrics.completedNativeBudget(9, 12);

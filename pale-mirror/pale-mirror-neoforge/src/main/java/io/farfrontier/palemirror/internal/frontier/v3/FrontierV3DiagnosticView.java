@@ -15,6 +15,8 @@ public enum FrontierV3DiagnosticView {
     /** One permission-gated operator status cut with the recoverable command receipt history. */
     STATUS("status", false),
     PERFORMANCE("performance", false),
+    /** Inclusive economic service costs; request a settlement, world, or all. */
+    ECONOMIC_SERVICE("economic_service", true),
     /** Bounded current route searches and continuations, separate from aggregate performance. */
     PLANNING("planning", false),
     /** On-demand join of queued calculations and their current consumers. */
