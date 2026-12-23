@@ -223,7 +223,7 @@ final class FrontierV3OwnedMining {
         var stations = bindings.stations().values().stream().filter(value -> value.stock.owner.equals(stock.owner)).flatMap(value -> value.state().stream()).toList();
         var containers = stock.activeContainers;
         var economy = bindings.economies().get(id);
-        var fuel = economy == null ? OwnedProductionDemand.FuelProspect.NONE : economy.foodOutlook(tick).map(OwnedProductionDemand.FoodOutlook::fuelProspect)
+        var fuel = economy == null ? OwnedProductionDemand.FuelProspect.NONE : economy.foodOutlook(tick, economy.owner.subject(), FrontierV3ForecastUse.Kind.MINING_HEAT).map(OwnedProductionDemand.FoodOutlook::fuelProspect)
                 .orElse(OwnedProductionDemand.FuelProspect.NONE);
         tasks.put(id, new Task(new Input(environment.geometry(), state, land.state().orElseThrow().rights(), bindings.managedFields(),
                 FrontierV3OwnedManufacturing.capture(bootstrap, bindings, id, stock.state().orElseThrow(), containers, household.state().orElseThrow(), stations, living, tick, residents), fuel,
@@ -307,7 +307,7 @@ final class FrontierV3OwnedMining {
     private boolean economyNeedsOpening(SubjectId home, ExtractionOwnerState mines, long tick) {
         var economy = bindings.economies().get(home);
         if (economy == null || economy.state().isEmpty()) return false;
-        var fuel = economy.foodOutlook(tick)
+        var fuel = economy.foodOutlook(tick, economy.owner.subject(), FrontierV3ForecastUse.Kind.MINING_HEAT)
                 .map(OwnedProductionDemand.FoodOutlook::fuelProspect).orElse(OwnedProductionDemand.FuelProspect.NONE);
         return uncovered(bootstrap.ruleset(), mines,
                 economy.state().orElseThrow().production().map(SettlementProductionPlan::shortfalls).orElse(Map.of()), fuel);

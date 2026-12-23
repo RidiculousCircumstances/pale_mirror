@@ -326,7 +326,7 @@ final class FrontierV3OwnedTrade {
             var sellerQuotes = state.participant().known().stream().map(peer -> bindings.trades().get(peer.settlementId()))
                     .filter(Objects::nonNull).flatMap(peer -> peer.state().stream()).map(seller -> {
                         var economy = bindings.economies().get(seller.owner().subject());
-                        var output = economy == null ? Map.<String, Integer>of() : economy.sourceCapacity(tick);
+                        var output = economy == null ? Map.<String, Integer>of() : economy.sourceCapacity(tick, owner.owner.subject(), FrontierV3ForecastUse.Kind.TRADE_SOURCE);
                         return new TradeQuotePlanning.SellerOutlook(seller, output);
                     }).toList();
             long marketRevision = group.priceRevision();

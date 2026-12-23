@@ -17,6 +17,8 @@ public enum FrontierV3DiagnosticView {
     PERFORMANCE("performance", false),
     /** Inclusive economic service costs; request a settlement, world, or all. */
     ECONOMIC_SERVICE("economic_service", true),
+    /** Read-only use and age of strategic forecast publications for one producer. */
+    FORECAST_USE("forecast_use", true),
     /** Bounded current route searches and continuations, separate from aggregate performance. */
     PLANNING("planning", false),
     /** On-demand join of queued calculations and their current consumers. */

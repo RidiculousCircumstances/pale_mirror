@@ -396,6 +396,7 @@ final class FrontierV3SecurityOwners {
         private record Publication(PersistentSettlementEconomy.Projection view, Assessment assessment) { }
         private volatile Publication publication;
         private volatile ProductionForecast forecast;
+        private final FrontierV3ForecastUse forecastUse = new FrontierV3ForecastUse();
         private volatile ProductionForecast.FoodCapacity foodCapacity;
         private Assessment prepared;
         private volatile boolean failed;
@@ -455,6 +456,30 @@ final class FrontierV3SecurityOwners {
         Optional<OwnedProductionDemand.FoodOutlook> foodOutlook(long tick) {
             return forecast(tick).flatMap(ProductionForecast::outlook);
         }
+        IndependentFoodSupply independentFoodSupply(long tick, SubjectId consumer) {
+            if (!forecastUse.enabled()) return independentFoodSupply(tick);
+            var food = foodCapacity(tick);
+            var supply = food.map(ProductionForecast.FoodCapacity::supply).orElse(IndependentFoodSupply.EMPTY);
+            forecastUse.read(FrontierV3ForecastUse.Kind.GROUP_RATIONS, consumer, tick,
+                    food.isPresent() ? OptionalLong.of(food.orElseThrow().asOfTick()) : OptionalLong.empty(), !supply.capacity().isEmpty());
+            return supply;
+        }
+        Map<String, Integer> sourceCapacity(long tick, SubjectId consumer, FrontierV3ForecastUse.Kind kind) {
+            if (!forecastUse.enabled()) return sourceCapacity(tick);
+            var current = forecast(tick);
+            var capacity = current.map(ProductionForecast::sourceCapacity).orElse(Map.of());
+            forecastUse.read(kind, consumer, tick, current.isPresent() ? OptionalLong.of(current.orElseThrow().asOfTick()) : OptionalLong.empty(), !capacity.isEmpty());
+            return capacity;
+        }
+        Optional<OwnedProductionDemand.FoodOutlook> foodOutlook(long tick, SubjectId consumer, FrontierV3ForecastUse.Kind kind) {
+            if (!forecastUse.enabled()) return foodOutlook(tick);
+            var current = forecast(tick);
+            var outlook = current.flatMap(ProductionForecast::outlook);
+            forecastUse.read(kind, consumer, tick, current.isPresent() ? OptionalLong.of(current.orElseThrow().asOfTick()) : OptionalLong.empty(), outlook.isPresent());
+            return outlook;
+        }
+        void forecastOnlyRation() { forecastUse.forecastOnlyRation(); }
+        Map<String, Object> forecastUseDiagnostic() { return forecastUse.diagnostic(); }
         /** Registration grants no authority. Only a matching accepted owner publication activates it. */
         synchronized void prepared(SettlementProductionPlan plan, OwnedProductionDemand.Result demand) {
             if (!plan.owner().equals(owner)) throw new IllegalArgumentException("foreign prepared economic advice");
