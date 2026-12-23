@@ -249,6 +249,9 @@ final class FrontierV3OwnedProductionAllocation {
         FrontierV3ReplanEvidence.FullReviewOrigin fullReviewOrigin = FrontierV3ReplanEvidence.FullReviewOrigin.NONE;
         long fullReviewOriginTick = -1;
         String fullReviewOriginResult = "";
+        final EnumMap<FrontierV3ReplanEvidence.FullReviewOrigin, FrontierV3OutstandingReview.Request> outstandingReviews =
+                new EnumMap<>(FrontierV3ReplanEvidence.FullReviewOrigin.class);
+        Map<String,Object> lastRetainedPrimaryReview = Map.of();
         final EnumMap<FrontierV3ReplanEvidence.Cause, Long> observedReviewCauses = new EnumMap<>(FrontierV3ReplanEvidence.Cause.class);
         long reviewRequests, reviewNotAdmitted, reviewBlocked;
         String lastBlockedReview = "";
@@ -430,6 +433,11 @@ final class FrontierV3OwnedProductionAllocation {
                         home.fullReviewOrigin = FrontierV3ReplanEvidence.FullReviewOrigin.LOCAL_PREFIX_ACCEPTED;
                         home.fullReviewOriginTick = tick;
                         home.fullReviewOriginResult = home.choice.origin().resultKey();
+                        home.lastRetainedPrimaryReview = Map.of("resultKey", refining.identity().resultKey(),
+                                "choiceGeneration", home.choiceGeneration, "cursorAvailable", refining.continuation().progressToken().isPresent(),
+                                "futureDone", refining.future().isDone(), "acceptedTick", tick);
+                        openOutstandingReview(home, FrontierV3ReplanEvidence.FullReviewOrigin.LOCAL_PREFIX_ACCEPTED, tick,
+                                home.fullReviewOriginResult, Optional.of(home.delivering.plan()));
                     }
                     home.localRenewals++;
                 } else if (home.localRenewal != null && !home.delivering.continuation()) {
@@ -476,6 +484,14 @@ final class FrontierV3OwnedProductionAllocation {
                             "disposition", receipt.disposition().name(), "economyRevision", economy.state().orElseThrow().revision(),
                             "productionAdmitted", economy.state().orElseThrow().productionAdmitted()));
             observeReviewReceipt(level, home, economy, home.delivering, receipt, confirmed, tick);
+            if (!home.outstandingReviews.isEmpty()) {
+                var delivery = home.delivering;
+                boolean unchangedStock = bindings.resources().get(home.id).state()
+                        .map(stock -> stock.resources() == delivery.basis().resources()).orElse(false);
+                home.outstandingReviews.replaceAll((origin, request) -> request.receipt(delivery.choice().origin().resultKey(),
+                        confirmed, delivery.choice().advice().checkpoint() == DomesticCheckpoint.COMPLETE, delivery.reprojected(),
+                        delivery.demand().pendingAssessments(), unchangedStock));
+            }
             home.delivering = null; bindings.economicClientReady(economy.owner);
         }
         if (home.delivery != null || !admitted(economy)) {
@@ -783,7 +799,8 @@ final class FrontierV3OwnedProductionAllocation {
             facts.put("proposedSourceRequestIds", prepared.plan().sourceRequests().stream().limit(64).map(SourceProductionRequest::id).toList());
             facts.put("stepsTruncated", prepared.plan().steps().size() > 64); facts.put("sourcesTruncated", prepared.plan().sourceRequests().size() > 64);
             ActivityTrace.record(trace, null, "production-review", ActivityTrace.Kind.DECISION, "RECEIPT", receipt.disposition().name(),
-                    prepared.choice().origin().resultKey(), tick, economy.state().map(SettlementEconomyState::revision).orElse(0L), "OWNER_RESPONSE", facts);
+                    prepared.choice().origin().resultKey(), tick, economy.state().map(SettlementEconomyState::revision).orElse(0L), "OWNER_RESPONSE",
+                    ActivityTrace.boundedSamples(facts, "proposedStepIds", "proposedSourceRequestIds"));
         }
         home.reviewProposal = Optional.empty(); home.reviewProposalStockRevision = -1;
     }
@@ -1048,7 +1065,11 @@ final class FrontierV3OwnedProductionAllocation {
     /** Status describes the actual first blocking transition. Strategy and
      * publication have separate observations and must not overwrite it. */
     private static void materialCoverageFacts(Map<String,Object> facts, ProductionMaterialContinuation.Assessment assessment) {
-        facts.put("materialCoverageEvents", assessment.coverage().stream().limit(64).map(event -> Map.ofEntries(
+        facts.put("materialCoverageEvents", assessment.coverage().stream()
+                .sorted(Comparator.comparingLong(ProductionMaterialContinuation.EventCoverage::lost).reversed()
+                        .thenComparing(Comparator.comparingLong(ProductionMaterialContinuation.EventCoverage::unknown).reversed())
+                        .thenComparing(ProductionMaterialContinuation.EventCoverage::event))
+                .limit(4).map(event -> Map.ofEntries(
                 Map.entry("event", event.event()), Map.entry("process", event.process()),
                 Map.entry("station", event.station().map(SubjectId::value).orElse("")),
                 Map.entry("outputPerBatch", event.outputPerBatch()), Map.entry("fulfilledUnits", event.fulfilledUnits()),
@@ -1056,8 +1077,10 @@ final class FrontierV3OwnedProductionAllocation {
                 Map.entry("checkedBatches", event.checkedBatches()), Map.entry("boundOrderBatches", event.boundOrderBatches()),
                 Map.entry("availableNow", event.availableNow()), Map.entry("confirmedWaiting", event.confirmedWaiting()),
                 Map.entry("unknown", event.unknown()), Map.entry("lost", event.lost()),
-                Map.entry("reason", event.reason()), Map.entry("dependencies", event.dependencies()), Map.entry("reviewAtTick", event.reviewAtTick()))).toList());
-        facts.put("materialCoverageTruncated", assessment.coverage().size() > 64);
+                Map.entry("reason", event.reason()), Map.entry("dependencies", event.dependencies().stream().sorted().limit(4).toList()),
+                Map.entry("dependenciesTruncated", event.dependencies().size() > 4), Map.entry("reviewAtTick", event.reviewAtTick()))).toList());
+        facts.put("materialCoverageTruncated", assessment.coverage().size() > 4);
+        facts.put("materialCoverageEventCount", assessment.coverage().size());
     }
 
     private static void recordContinuation(ServerLevel level, Home home, FrontierV3SecurityOwners.EconomyHandle economy,
@@ -1447,6 +1470,8 @@ final class FrontierV3OwnedProductionAllocation {
                         home.fullReviewOrigin = currentSupplyStage ? FrontierV3ReplanEvidence.FullReviewOrigin.CURRENT_SUPPLY_STARTED : FrontierV3ReplanEvidence.FullReviewOrigin.NONE;
                         home.fullReviewOriginTick = currentSupplyStage ? snapshot.input().tick() : -1;
                         home.fullReviewOriginResult = currentSupplyStage ? preparation.identity().resultKey() : "";
+                        if (currentSupplyStage) openOutstandingReview(home, FrontierV3ReplanEvidence.FullReviewOrigin.CURRENT_SUPPLY_STARTED,
+                                snapshot.input().tick(), home.fullReviewOriginResult, snapshot.input().economy().production());
                         if (currentSupplyStage) home.consideredSupply = snapshot.market().currentSupply(home.id);
                     }
                     home.invocation++; home.outcome = "PREPARING";
@@ -1496,10 +1521,37 @@ final class FrontierV3OwnedProductionAllocation {
                 retainedResult.isEmpty() ? home.id.value() : retainedResult, tick, snapshot.input().economy().revision(), "ADVISORY", facts);
     }
 
+    private static long reviewBoundary(Home home, long tick) {
+        if (home.choice == null) return tick;
+        return Math.min(Math.min(home.nextAudit, home.choice.programme().expiresAt()), home.materialContinuation.reviewAtTick());
+    }
+    private static void openOutstandingReview(Home home, FrontierV3ReplanEvidence.FullReviewOrigin origin, long tick, String result,
+            Optional<SettlementProductionPlan> plan) {
+        var existing = home.outstandingReviews.get(origin);
+        var expected = new TreeSet<String>();
+        plan.ifPresent(selected -> {
+            for (var step : selected.steps()) step.preparation().ifPresent(order -> expected.add(order.intent().toString()));
+            for (var source : selected.sourceRequests()) expected.add(source.use().toString());
+            for (var use : selected.consumptions()) expected.add(use.id().value());
+        });
+        var current = FrontierV3OutstandingReview.Request.open(origin, home.choiceGeneration, result, tick, reviewBoundary(home, tick),
+                home.choice == null ? Map.of() : home.choice.programme().remaining(),
+                home.choice == null ? List.of() : home.choice.advice().demand().pendingAssessments(), expected);
+        // Keep the oldest unresolved intent and earliest boundary across a
+        // generation change until the new obligations have been reconciled.
+        home.outstandingReviews.put(origin, existing == null ? current : existing.reopen(current));
+    }
+
     private static void observeReviewRequest(ServerLevel level, Home home, FrontierV3SecurityOwners.EconomyHandle economy,
             Snapshot snapshot, PreparationScope scope, String selected, FrontierV3ReplanEvidence.Reasons reasons,
             Optional<CompletableFuture<Calculation>> scheduled, String disposition) {
         var observed = reasons.all(); home.reviewRequests++;
+        if (scope == PreparationScope.DOMESTIC && !home.outstandingReviews.isEmpty()) {
+            var result = scheduled.filter(FrontierV3CalculationFuture.class::isInstance)
+                    .map(future -> ((FrontierV3CalculationFuture<?>) future).identity().resultKey());
+            home.outstandingReviews.replaceAll((origin, request) -> request.signal(home.choiceGeneration, observed,
+                    reviewBoundary(home, snapshot.input().tick()), result));
+        }
         if (scheduled.isEmpty()) home.reviewNotAdmitted++;
         observed.forEach(cause -> home.observedReviewCauses.merge(cause, 1L, Math::addExact));
         var facts = new LinkedHashMap<String, Object>();
@@ -1648,6 +1700,8 @@ final class FrontierV3OwnedProductionAllocation {
         facts.put("observedProposalComparisons", Map.copyOf(home.observedProposalComparisons));
         facts.put("observedReceiptInputs", Map.copyOf(home.observedReceiptInputs));
         facts.put("fullReviewPending", home.fullReviewPending); facts.put("fullReviewOrigin", home.fullReviewOrigin.name());
+        facts.put("outstandingReviews", Map.copyOf(home.outstandingReviews));
+        facts.put("lastRetainedPrimaryReview", home.lastRetainedPrimaryReview);
         facts.put("basisChanges", Map.copyOf(home.basisChanges));
         if (!home.awaiting.isEmpty()) {
             facts.put("waitingFor", home.awaiting);
