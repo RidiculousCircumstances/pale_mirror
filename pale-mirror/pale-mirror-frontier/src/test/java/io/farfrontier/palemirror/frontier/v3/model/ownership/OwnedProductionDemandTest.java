@@ -259,9 +259,64 @@ class OwnedProductionDemandTest {
             var result = ProductionMaterialContinuation.assess(input, programme, List.of(request),
                     Map.of(quoted.process(), 1L, bake.id().value(), successor ? 2L : 1L), Map.of());
             assertFalse(result.unknown().containsKey(batch.id()), "spent stock fuel must not hide the remaining selected source transfer");
+            var batchCoverage = result.coverage().stream().filter(event -> event.event().equals(batch.id())).findFirst().orElseThrow();
+            assertEquals(1L, batchCoverage.completedBatches()); assertEquals(1L, batchCoverage.remainingBatches());
+            assertEquals(1L, batchCoverage.confirmedWaiting()); assertEquals(Set.of(pursuit.resultKey()), batchCoverage.dependencies());
             if (successor) assertEquals("DATED_HEAT_NO_LONGER_SUPPORTED", result.unknown().get(next.id()),
                     "a partial event is not evidence that its original leftover combustion survives");
             else assertEquals(1L, result.awaiting().get(bake.id().value()));
+        }
+    }
+
+    @Test void partialMaterialCoverageSeparatesNineFeasibleEventsFromUnconfirmedSharedFuel() {
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var house = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var bake = RULES.production().require(BakeryRecipes.BREAD);
+        var ovens = java.util.stream.IntStream.range(0, 10).mapToObj(index -> station("coverage_" + index,
+                ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING)).toList();
+        for (boolean unconfirmedSource : List.of(false, true)) {
+            var held = batchStock(unconfirmedSource ? Map.of("minecraft:wheat", 30) : Map.of("minecraft:wheat", 30, "minecraft:oak_log", 9));
+            var events = new ArrayList<ProductionMaterialWitness.Event>();
+            var supplies = new ArrayList<ProductionMaterialWitness.Supply>();
+            var requirements = new ArrayList<ProductionMaterialWitness.Requirement>();
+            var transfers = new ArrayList<ProductionMaterialWitness.Transfer>();
+            var producers = new HashMap<String, ProductionMaterialProgramme.Producer>();
+            supplies.add(new ProductionMaterialWitness.Supply(ProductionMaterialWitness.Origin.STOCK, "minecraft:wheat", 30, 0, Optional.empty(), Optional.empty()));
+            if (unconfirmedSource) {
+                var source = new ProductionMaterialWitness.Event("fuel-source", "unbound:fuel", Optional.empty(), Optional.empty(), "minecraft:oak_log", 10, 10, 0, 0, 1);
+                events.add(source); producers.put(source.id(), new ProductionMaterialProgramme.Unbound("NO_CURRENT_PRODUCER"));
+                supplies.add(new ProductionMaterialWitness.Supply(ProductionMaterialWitness.Origin.PRODUCTION, "minecraft:oak_log", 10, 1, Optional.of(source.id()), Optional.empty()));
+            } else supplies.add(new ProductionMaterialWitness.Supply(ProductionMaterialWitness.Origin.STOCK, "minecraft:oak_log", 10, 0, Optional.empty(), Optional.empty()));
+            for (int index = 0; index < ovens.size(); index++) {
+                var oven = ovens.get(index); String scope = oven.owner().subject().value();
+                var event = new ProductionMaterialWitness.Event("bread-" + index, bake.id().value(), Optional.of(scope), Optional.of(scope),
+                        FoodCatalog.BREAD, 1, 1, index + 1, index + 1, index + 2);
+                events.add(event); producers.put(event.id(), new ProductionMaterialProgramme.Station(oven.owner().subject(), bake.id().value(), Optional.empty(), Optional.empty()));
+                int material = requirements.size();
+                requirements.add(new ProductionMaterialWitness.Requirement(ProductionMaterialWitness.Use.INPUT, "minecraft:wheat", 3, event.startsAt(), Optional.of(event.id()), Optional.of(scope)));
+                requirements.add(new ProductionMaterialWitness.Requirement(ProductionMaterialWitness.Use.FUEL, "minecraft:oak_log", 1, event.startsAt(), Optional.of(event.id()), Optional.of(scope)));
+                transfers.add(new ProductionMaterialWitness.Transfer(0, material, 3)); transfers.add(new ProductionMaterialWitness.Transfer(1, material + 1, 1));
+            }
+            var witness = new ProductionMaterialWitness("partial-coverage", events, supplies, requirements, transfers, List.of());
+            var programme = new ProductionMaterialProgramme(STOCK, 0, Optional.empty(), witness, producers);
+            var progress = new ProductionMaterialProgress(Optional.of(programme), Map.of(), Map.of(), true);
+            var plan = new SettlementProductionPlan(guardEconomy(0).owner(), 1, Set.of(), Set.of(), List.of(), Map.of(), List.of(),
+                    new SupplyPlanner.Plan(Map.of()), Map.of(), List.of(), List.of(), List.of(), List.of(), Optional.of(programme));
+            var allocation = new ResourceAllocationState(Optional.of(plan), Map.of(), Map.of(), Set.of(), Map.of(), Map.of(), progress);
+            var before = held.stock();
+            var stock = new ResourceStockState(STOCK, before.revision(), before.resources(), before.sources(), before.controllers(), before.access(),
+                    before.accessSequences(), before.operationSequences(), before.pending(), before.closed(), before.unattempted(), before.cold(),
+                    before.stationUses(), before.nativeEffects(), before.extractions(), before.cargo(), before.mobile(), allocation);
+            var input = new OwnedProductionDemand.Input(RULES, HOME, stock, held.stores(), List.of(), List.of(), house,
+                    ovens, List.of(worker), Map.of(), List.of(), 0, new SupplyPlanningWindow(24000));
+            var result = ProductionMaterialContinuation.assess(input, programme, List.of(),
+                    Map.of(bake.id().value(), 10L, "unbound:fuel", 10L), Map.of());
+            var coverage = result.coverageByProcess().get(bake.id().value());
+            assertEquals(10, coverage.remaining()); assertEquals(0, coverage.boundOrders());
+            assertEquals(unconfirmedSource ? 0 : 9, coverage.availableNow());
+            assertEquals(0, coverage.confirmedWaiting()); assertEquals(unconfirmedSource ? 10 : 1, coverage.unknown());
+            assertEquals(0, coverage.lost());
+            assertEquals(10, result.coverage().stream().filter(event -> event.station().isPresent()).count());
         }
     }
 

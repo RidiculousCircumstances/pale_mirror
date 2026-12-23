@@ -10,12 +10,47 @@ import java.util.*;
  * producer continuation; neither a quota nor an old receipt is inventory. */
 public final class ProductionMaterialContinuation {
     private ProductionMaterialContinuation() { }
+    /** Diagnostic quantities for one witnessed event. Material readiness is
+     * not a worker, station permission, or physical output guarantee. Bound
+     * order quantities are reported separately inside the same remainder. */
+    public record EventCoverage(String event, String process, Optional<SubjectId> station,
+            long outputPerBatch, long fulfilledUnits, long completedBatches, long remainingBatches, long checkedBatches, long boundOrderBatches,
+            long availableNow, long confirmedWaiting, long unknown, long lost,
+            String reason, Set<String> dependencies, long reviewAtTick) {
+        public EventCoverage {
+            dependencies = Set.copyOf(dependencies);
+            if (outputPerBatch < 1 || fulfilledUnits < 0 || dependencies.size() > 64 || completedBatches < 0 || remainingBatches < 0 || checkedBatches < 0 || checkedBatches > remainingBatches || boundOrderBatches < 0 || boundOrderBatches > checkedBatches
+                    || availableNow < 0 || confirmedWaiting < 0 || unknown < 0 || lost < 0
+                    || Math.addExact(Math.addExact(availableNow, confirmedWaiting), lost) > checkedBatches
+                    || Math.addExact(Math.addExact(availableNow, confirmedWaiting), Math.addExact(unknown, lost)) != remainingBatches)
+                throw new IllegalArgumentException("unbalanced material coverage for " + event);
+        }
+    }
+    public record CoverageBalance(long remaining, long checked, long boundOrders, long availableNow, long confirmedWaiting, long unknown, long lost) {
+        private CoverageBalance add(EventCoverage event) {
+            return new CoverageBalance(Math.addExact(remaining, event.remainingBatches()), Math.addExact(checked, event.checkedBatches()), Math.addExact(boundOrders, event.boundOrderBatches()),
+                    Math.addExact(availableNow, event.availableNow()), Math.addExact(confirmedWaiting, event.confirmedWaiting()),
+                    Math.addExact(unknown, event.unknown()), Math.addExact(lost, event.lost()));
+        }
+    }
     public record Assessment(Map<String, Long> awaiting, Set<SubjectId> stations,
-            Set<String> results, Map<String, String> unknown, long reviewAtTick) {
+            Set<String> results, Map<String, String> unknown, long reviewAtTick, List<EventCoverage> coverage,
+            Map<String, CoverageBalance> coverageByProcess) {
         public static final Assessment UNKNOWN = new Assessment(Map.of(), Set.of(), Set.of(), Map.of(), Long.MAX_VALUE);
+        public Assessment(Map<String, Long> awaiting, Set<SubjectId> stations, Set<String> results, Map<String, String> unknown, long reviewAtTick) {
+            this(awaiting, stations, results, unknown, reviewAtTick, List.of(), Map.of());
+        }
+        public Assessment(Map<String, Long> awaiting, Set<SubjectId> stations, Set<String> results, Map<String, String> unknown,
+                long reviewAtTick, List<EventCoverage> coverage) {
+            this(awaiting, stations, results, unknown, reviewAtTick, coverage, Map.of());
+        }
         public Assessment {
             awaiting = Map.copyOf(awaiting); stations = Set.copyOf(stations);
-            results = Set.copyOf(results); unknown = Map.copyOf(unknown);
+            results = Set.copyOf(results); unknown = Map.copyOf(unknown); coverage = coverage == null ? List.of() : List.copyOf(coverage);
+            var totals = new TreeMap<String, CoverageBalance>();
+            for (var event : coverage) totals.compute(event.process(), (key, before) ->
+                    (before == null ? new CoverageBalance(0, 0, 0, 0, 0, 0, 0) : before).add(event));
+            coverageByProcess = Map.copyOf(totals);
         }
         public boolean covers(String process, long batches) { return awaiting.getOrDefault(process, 0L) >= batches; }
         public boolean current(long tick) { return tick < reviewAtTick; }
@@ -98,11 +133,14 @@ public final class ProductionMaterialContinuation {
         var requests = new HashMap<SourceProductionRequest.Use, SourceProductionRequest>();
         sourceRequests.forEach(request -> requests.put(request.use(), request));
         var pursued = new HashMap<SourceProductionRequest.Use, Set<String>>();
+        var sourceReviews = new HashMap<SourceProductionRequest.Use, Long>();
         for (var pursuit : input.sourcePursuits()) {
             var request = requests.get(pursuit.source());
             if (request == null || pursuit.quantity() != request.quantity()
                     || pursuit.actualUse().filter(use -> !ProductionMaterialProgramme.Source.of(request).accepts(use)).isPresent()) continue;
             pursued.computeIfAbsent(request.use(), ignored -> new TreeSet<>()).add(pursuit.resultKey());
+            if (pursuit.preparation().isPresent() && pursuit.preparation().orElseThrow().dependency() instanceof OwnerReviewDependency review
+                    && review.deadline().isPresent()) sourceReviews.merge(request.use(), review.deadline().getAsLong(), Math::min);
         }
         var demanded = new TreeMap<String, Long>(); var eligibility = new HashMap<String, Map<String, Long>>();
         var allowed = new HashMap<>(remaining); var supported = new TreeMap<String, Long>();
@@ -111,6 +149,9 @@ public final class ProductionMaterialContinuation {
         var supportedStations = new HashSet<SubjectId>(); var failedStations = new HashSet<SubjectId>();
         var boundOutputs = new HashSet<SubjectId>(); var supportedEvents = new HashSet<String>();
         var currentHeat = new HashMap<String, Long>();
+        var coverage = new ArrayList<EventCoverage>();
+        var confirmedProducers = new HashMap<String, Set<String>>();
+        var producerReviews = new HashMap<String, Long>();
         long reviewAtTick = Long.MAX_VALUE;
         for (var pursuit : input.sourcePursuits()) if (pursuit.preparation().isPresent()
                 && pursuit.preparation().orElseThrow().dependency() instanceof OwnerReviewDependency review
@@ -145,16 +186,33 @@ public final class ProductionMaterialContinuation {
                                 && progress.orders().containsKey(value.output()));
             long batches = Math.min(event.batches() - completed, completion.map(value -> value.outputQuantity() / (event.output() / event.batches()))
                     .orElse(order.map(value -> (long) value.batches()).orElse(allowed.getOrDefault(process, 0L))));
-            if (batches == 0) continue;
+            var area = producer instanceof ProductionMaterialProgramme.Station binding ? Optional.of(binding.station()) : Optional.<SubjectId>empty();
+            long eventRemaining = event.batches() - completed;
+            long perBatch = event.output() / event.batches();
+            long fulfilledUnits = Math.min(event.output(), fulfilled.getOrDefault(event.id(), 0L));
+            boolean exactUnits = event.output() % event.batches() == 0 && fulfilledUnits % perBatch == 0;
+            long bound = completion.isPresent() || order.isPresent() ? batches : 0;
+            if (batches == 0) {
+                coverage.add(new EventCoverage(event.id(), process, area, perBatch, fulfilledUnits, completed, eventRemaining, 0, 0,
+                        0, 0, eventRemaining, 0, eventRemaining == 0 ? "COMPLETE" : "REMAINDER_NOT_BOUND", Set.of(), Long.MAX_VALUE));
+                continue;
+            }
             if (completion.isPresent()) boundOutputs.add(completion.orElseThrow().output());
             else if (order.isPresent()) boundOutputs.add(order.orElseThrow().output());
             else allowed.merge(process, -batches, Math::addExact);
             String failure = null; boolean waiting = false; long heatDraw = 0;
+            boolean unboundExpected = false;
+            long eventReview = Long.MAX_VALUE;
+            var dependencies = new TreeSet<String>();
             var currentFuels = new HashMap<Integer, Long>();
             boolean running = completion.flatMap(ProductionCompletion::operation).isPresent();
             if (producer instanceof ProductionMaterialProgramme.Source source) {
                 if (!pursued.containsKey(source.use())) failure = "SOURCE_CONTINUATION_UNKNOWN";
-                else { waiting = true; results.addAll(pursued.get(source.use())); }
+                else {
+                    waiting = true; results.addAll(pursued.get(source.use()));
+                    unboundExpected |= !retainDependencies(dependencies, pursued.get(source.use()));
+                    eventReview = Math.min(eventReview, sourceReviews.getOrDefault(source.use(), Long.MAX_VALUE));
+                }
             } else if (producer instanceof ProductionMaterialProgramme.Station binding) {
                 var station = stations.get(binding.station());
                 if (station == null) failure = "STATION_MISSING";
@@ -206,7 +264,17 @@ public final class ProductionMaterialContinuation {
                             ids.put(pool.getKey(), quantity);
                         }
                         waiting |= value.expected();
-                        if (poolContinuations.containsKey(pool.getKey())) results.add(poolContinuations.get(pool.getKey()));
+                        if (poolContinuations.containsKey(pool.getKey())) {
+                            String continuation = poolContinuations.get(pool.getKey());
+                            results.add(continuation); unboundExpected |= !retainDependencies(dependencies, Set.of(continuation));
+                        } else if (value.event().isPresent()) {
+                            var proof = confirmedProducers.get(value.event().orElseThrow());
+                            if (proof == null) unboundExpected = true;
+                            else {
+                                unboundExpected |= !retainDependencies(dependencies, proof);
+                                eventReview = Math.min(eventReview, producerReviews.getOrDefault(value.event().orElseThrow(), Long.MAX_VALUE));
+                            }
+                        } else if (value.expected()) unboundExpected = true;
                     }
                 }
                 String id = event.id() + "/" + index;
@@ -220,6 +288,15 @@ public final class ProductionMaterialContinuation {
                 if (!expectedHeat && !presentHeat) failure = "DATED_HEAT_NO_LONGER_SUPPORTED";
                 if (!expectedHeat && presentHeat) heatDraw = flow.quantity();
                 waiting |= expectedHeat;
+                if (expectedHeat) {
+                    var predecessor = flow.predecessor().orElseThrow();
+                    var proof = confirmedProducers.get(predecessor);
+                    if (proof == null) unboundExpected = true;
+                    else {
+                        unboundExpected |= !retainDependencies(dependencies, proof);
+                        eventReview = Math.min(eventReview, producerReviews.getOrDefault(predecessor, Long.MAX_VALUE));
+                    }
+                }
             }
             if (failure == null) {
                 var total = new TreeMap<>(demanded); total.putAll(additions);
@@ -230,16 +307,39 @@ public final class ProductionMaterialContinuation {
             if (failure != null) {
                 failed.add(process); unknown.put(event.id(), failure);
                 if (producer instanceof ProductionMaterialProgramme.Station station) failedStations.add(station.station());
+                // A known broken running input or changed declared recipe is
+                // stronger than the absence of a confirmed future producer.
+                boolean lost = exactUnits && (failure.equals("CURRENT_COMPLETION_INPUT_LOST") || failure.equals("STATION_RECIPE_CHANGED"));
+                coverage.add(new EventCoverage(event.id(), process, area, perBatch, fulfilledUnits, completed, eventRemaining, batches, bound,
+                        0, 0, eventRemaining - (lost ? batches : 0), lost ? batches : 0, failure, dependencies, eventReview));
                 continue;
             }
             if (heatDraw > 0 && producer instanceof ProductionMaterialProgramme.Station station) {
-                reviewAtTick = Math.min(reviewAtTick, Math.addExact(input.tick(),
-                        Math.max(1, currentHeat.getOrDefault(station.station().value(), 0L) - heatDraw + 1)));
+                long heatReview = Math.addExact(input.tick(),
+                        Math.max(1, currentHeat.getOrDefault(station.station().value(), 0L) - heatDraw + 1));
+                reviewAtTick = Math.min(reviewAtTick, heatReview);
+                eventReview = Math.min(eventReview, heatReview);
                 currentHeat.merge(station.station().value(), -heatDraw, Math::addExact);
             }
             if (waiting) {
                 supported.merge(process, batches, Math::addExact);
                 if (producer instanceof ProductionMaterialProgramme.Station station) supportedStations.add(station.station());
+            }
+            long available = exactUnits && !waiting ? batches : 0;
+            long conditional = exactUnits && waiting && !unboundExpected && !dependencies.isEmpty() ? batches : 0;
+            coverage.add(new EventCoverage(event.id(), process, area, perBatch, fulfilledUnits, completed, eventRemaining, batches, bound,
+                    available, conditional, eventRemaining - available - conditional, 0,
+                    !exactUnits ? "NONEXACT_OUTPUT_UNIT"
+                            : waiting ? conditional > 0 ? "BOUND_MATERIAL_WAIT" : "CONDITIONAL_MATERIAL_UNRESOLVED" : "MATERIAL_FEASIBLE_NOW",
+                    dependencies, eventReview));
+            // Only actual bound activity may support the dependency identity
+            // of a later event. A feasible hypothetical event is not an
+            // admitted producer, and its output date remains unconfirmed.
+            if (exactUnits && !unboundExpected && (producer instanceof ProductionMaterialProgramme.Source || bound > 0)) {
+                var proof = new TreeSet<>(dependencies);
+                completion.ifPresent(value -> proof.add("station-completion:" + value.producer() + "/" + value.output()));
+                order.ifPresent(value -> proof.add("station-order:" + value.intent()));
+                if (!proof.isEmpty() && proof.size() <= 64) { confirmedProducers.put(event.id(), Set.copyOf(proof)); producerReviews.put(event.id(), eventReview); }
             }
             // Original leftover heat is not the remainder after some of this
             // event has already completed and its combustion may have cooled.
@@ -248,7 +348,14 @@ public final class ProductionMaterialContinuation {
                     new Pool(event.product(), Optional.empty(), false, Optional.of(event.id()), true));
         }
         failed.forEach(supported::remove); supportedStations.removeAll(failedStations);
-        return new Assessment(supported, supportedStations, results, unknown, reviewAtTick);
+        return new Assessment(supported, supportedStations, results, unknown, reviewAtTick, coverage);
+    }
+    private static boolean retainDependencies(TreeSet<String> retained, Collection<String> evidence) {
+        boolean complete = true;
+        for (String key : evidence) if (retained.add(key) && retained.size() > 64) {
+            retained.pollLast(); complete = false;
+        }
+        return complete;
     }
     private static void add(Map<String, Long> capacities, Map<String, Pool> pools, String id, long quantity, Pool pool) {
         if (quantity > 0) { capacities.put(id, quantity); pools.put(id, pool); }

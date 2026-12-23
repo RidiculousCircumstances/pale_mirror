@@ -1047,6 +1047,19 @@ final class FrontierV3OwnedProductionAllocation {
     }
     /** Status describes the actual first blocking transition. Strategy and
      * publication have separate observations and must not overwrite it. */
+    private static void materialCoverageFacts(Map<String,Object> facts, ProductionMaterialContinuation.Assessment assessment) {
+        facts.put("materialCoverageEvents", assessment.coverage().stream().limit(64).map(event -> Map.ofEntries(
+                Map.entry("event", event.event()), Map.entry("process", event.process()),
+                Map.entry("station", event.station().map(SubjectId::value).orElse("")),
+                Map.entry("outputPerBatch", event.outputPerBatch()), Map.entry("fulfilledUnits", event.fulfilledUnits()),
+                Map.entry("completedBatches", event.completedBatches()), Map.entry("remainingBatches", event.remainingBatches()),
+                Map.entry("checkedBatches", event.checkedBatches()), Map.entry("boundOrderBatches", event.boundOrderBatches()),
+                Map.entry("availableNow", event.availableNow()), Map.entry("confirmedWaiting", event.confirmedWaiting()),
+                Map.entry("unknown", event.unknown()), Map.entry("lost", event.lost()),
+                Map.entry("reason", event.reason()), Map.entry("dependencies", event.dependencies()), Map.entry("reviewAtTick", event.reviewAtTick()))).toList());
+        facts.put("materialCoverageTruncated", assessment.coverage().size() > 64);
+    }
+
     private static void recordContinuation(ServerLevel level, Home home, FrontierV3SecurityOwners.EconomyHandle economy,
             Snapshot snapshot, String reason) {
         long tick = level.getGameTime();
@@ -1074,6 +1087,7 @@ final class FrontierV3OwnedProductionAllocation {
         if (snapshot != null) {
             facts.put("stockRevision", snapshot.input().stock().revision());
             facts.put("materialReviewAt", home.materialContinuation.reviewAtTick());
+            materialCoverageFacts(facts, home.materialContinuation);
         }
         if (home.delivering != null) {
             facts.put("proposedSequence", home.delivering.plan().sequence());
@@ -1081,7 +1095,8 @@ final class FrontierV3OwnedProductionAllocation {
         }
         ActivityTrace.record(scope, null, "production-checkpoint", ActivityTrace.Kind.DECISION, "CONTINUATION",
                 reason, home.choice == null ? home.id.value() : home.choice.origin().resultKey(), tick,
-                economy.state().map(SettlementEconomyState::revision).orElse(0L), "ADVISORY", facts);
+                economy.state().map(SettlementEconomyState::revision).orElse(0L), "ADVISORY",
+                ActivityTrace.boundedSamples(facts, "materialCoverageEvents", "remainingBatches", "proposedRemaining"));
     }
     private static boolean admitted(FrontierV3SecurityOwners.EconomyHandle economy) {
         return economy.state().filter(state -> state.production().map(SettlementProductionPlan::sequence).orElse(0L) == state.productionAdmitted()).isPresent();
@@ -1515,10 +1530,11 @@ final class FrontierV3OwnedProductionAllocation {
             facts.put("localRenewalActive", home.localRenewal != null);
             facts.put("remaining", home.choice == null ? Map.of() : home.choice.programme().remaining());
             facts.put("unreadyProcesses", home.unreadyProcesses);
+            materialCoverageFacts(facts, home.materialContinuation);
             facts.put("foodDemand", snapshot.basis().foodDemand());
             ActivityTrace.record(trace, null, "production-review", ActivityTrace.Kind.DECISION, "REQUEST", disposition,
                     Objects.toString(facts.getOrDefault("resultKey", home.id.value())), level.getGameTime(), snapshot.input().economy().revision(), "ADVISORY",
-                    ActivityTrace.boundedSamples(facts, "remaining", "unreadyProcesses", "basisChanges"));
+                    ActivityTrace.boundedSamples(facts, "materialCoverageEvents", "remaining", "unreadyProcesses", "basisChanges"));
         }
     }
     private ProductionPlanningContinuation domesticContinuation(Home home, Snapshot snapshot,
@@ -1604,6 +1620,8 @@ final class FrontierV3OwnedProductionAllocation {
         facts.put("unreadyProcesses", home.unreadyProcesses);
         facts.put("unbackedProcesses", unsupported(home.unreadyProcesses, home.materialContinuation, home.projectedAtTick));
         facts.put("awaitingSelectedPredecessors", home.materialContinuation.awaiting());
+        facts.put("materialCoverageByProcess", home.materialContinuation.coverageByProcess());
+        facts.put("materialCoverageEventCount", home.materialContinuation.coverage().size());
         facts.put("materialResultKeys", home.materialContinuation.results());
         facts.put("materialUnknown", home.materialContinuation.unknown());
         facts.put("materialReviewAtTick", home.materialContinuation.reviewAtTick());
