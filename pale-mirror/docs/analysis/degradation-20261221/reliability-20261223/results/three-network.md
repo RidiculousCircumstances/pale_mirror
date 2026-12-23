@@ -48,3 +48,9 @@ adeccab8c добавляет отдельный r44 с той же геогра�
 Все 64 пар item/town material balance cuts имеют residual0 и по asOfTick, и по global cut. Казна каждого100000000 raw; paid/received0. Платных продаж и наблюдённых активных миссий0. Прямые legacy trade diagnostic ответы `response_too_large` (52) считаются неизвестными, а не отсутствием торговли. Day16/20 фактическая котировка bread RETAINED_MARGIN/releasable0 даже при наличии у Ashcross105 хлеба. Сохраняется ограничение вывода о G01/G08. Full window raw `three44-a`, `summary.json`, `sample-boundary-receipts.json`, `population-coverage.json`, `forecast-domain-table.json`, `performance-summary.json`, `group-snapshot-report.json`. Контрольные legacy forecast81 публикация, 10 независимых полных горизонтов.
 
 06:44 установка B того же r44/seed140 на adeccab8c начата.
+
+## 06:51. Старт B и независимая геометрия
+
+Bootstrap clean stop2064 и deploy verification PASS. SHA-256 B applied genesis `d14900e433ee290430ad015cee4addebba5887c0ddd32e88394af4d7f1afa1c3`, seed140/r44, те же координаты и 90 жителей. Независимое создание мира дало различие в фактически покрытых геометрических ячейках, при одинаковых правилах, seed и исходной географии. A↔H точно прежняя длина1043+59 swim. Прямой H↔C UNKNOWN_GEOMETRY на новых ячейках (−507,194,3873)/(−506,194,3874). Обе ноги через тот же действительный waypoint (−536,181,3896) разрешены: H→waypoint1067, назад1065; waypoint→C1479 +30swim, обратно1463 +30swim. Реальная связность доказана, геометрия не побайтово равна контролю; разницу путей и случайные решения нельзя относить целиком к исполнительному коду. B не получает никаких искусственных указаний маршрута.
+
+Окно `(2601,722601]`, namespace b920ed9c-f374-432b-aab7-db61238367e6, process28a4353e-60dc-4118-90ab-3e3efe1b8807, observer session5f4fef07-4922-4b46-86ef-46deb2a145cd. Milestone00 t2666, три казны по100000000 raw. Первые ticks до6162, queue0, lag91, oldest16ms, actual~96TPS.
