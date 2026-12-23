@@ -32,12 +32,16 @@ final class FrontierV3ReadyResults<Key> {
     void adopt(int available, Supplier<Key> poll, Consumer<Key> accept, FrontierV3PhysicalTransitionBudget budget) {
         while (available-- > 0 && budget.tryStart()) {
             var owner = poll.get(); if (owner == null) break;
-            if (!supported.contains(owner)) throw new IllegalStateException("unregistered ready owner: " + owner);
-            accept.accept(owner);
-            // Retain even when adoption spent the remaining budget. Another
-            // domain's completed answer does not wait behind this continuation.
-            requestCurrent(owner);
+            adoptOne(owner, accept);
         }
+    }
+
+    void adoptOne(Key owner, Consumer<Key> accept) {
+        if (!supported.contains(owner)) throw new IllegalStateException("unregistered ready owner: " + owner);
+        accept.accept(owner);
+        // Retain even when adoption spent the remaining budget. Another
+        // domain's completed answer does not wait behind this continuation.
+        requestCurrent(owner);
     }
 
     void resume(BiConsumer<Key, FrontierV3PhysicalTransitionBudget> execute, FrontierV3PhysicalTransitionBudget budget) {

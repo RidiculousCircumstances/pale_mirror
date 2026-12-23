@@ -314,11 +314,20 @@ final class FrontierV3ResidentStaffing {
     private final Map<SubjectId, Delivery> deliveries = new HashMap<>();
     private final Map<SubjectId, Long> nextReview = new HashMap<>();
     private final Map<SubjectId, Readiness> reviewedReadiness = new HashMap<>();
+    private final Set<SubjectId> refreshAfterSplit = new HashSet<>();
     FrontierV3ResidentStaffing(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings,
             Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready) {
         this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.system = system; this.ready = ready;
     }
     int size() { return bootstrap.settlements().size(); }
+    FrontierV3EconomicReviewTurn.Version productionVersion(SubjectId home) {
+        var economy = bindings.economies().get(home).state();
+        var stock = bindings.resources().get(home).state();
+        return new FrontierV3EconomicReviewTurn.Version(economy.map(state -> state.production().map(SettlementProductionPlan::sequence).orElse(0L)).orElse(-1L),
+                economy.map(SettlementEconomyState::productionAdmitted).orElse(-1L),
+                stock.map(state -> state.allocations().sequence()).orElse(-1L));
+    }
+    void refreshAfterSplit(SubjectId home) { refreshAfterSplit.add(home); nextReview.remove(home); }
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index) {
         var home = bootstrap.settlements().get(index); var economy = bindings.economies().get(home.id()); var security = bindings.homes().get(home.id());
         if (economy == null || security == null) return;
@@ -344,7 +353,15 @@ final class FrontierV3ResidentStaffing {
             return;
         }
         var plan = plans.get(home.id());
-        if (plan != null) {
+        boolean refresh = refreshAfterSplit.contains(home.id());
+        if (plan != null && refresh) {
+            // The previous calculation is advisory. Let an admitted worker
+            // slice finish so owner serialization still covers its actual return.
+            if (plan.future != null && !plan.future.isDone()) return;
+            if (plan.future != null) plan.future.join();
+            plans.remove(home.id());
+        }
+        if (plan != null && !refresh) {
             if (plan.future == null) {
                 environment.prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, home.id()),
                         ScheduledExecutionUrgency.ORDINARY, () -> FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(plan.preparation::advance))).ifPresent(future -> {
@@ -434,7 +451,7 @@ final class FrontierV3ResidentStaffing {
         var cultivation = bindings.cultivations().get(home.id()).state().orElse(null);
         var readiness = new Readiness(supplied, vacant, Set.copyOf(remainingNeeds), logisticsState.jobs().keySet(), Set.copyOf(armament), rawNeeds,
                 timberSources, acceptedTimberTools, trade.opportunity, proposedCrew, fieldReadiness(cultivation, readinessStock), cultivation == null ? -1 : cultivation.plantTick());
-        if (level.getGameTime() < nextReview.getOrDefault(home.id(), 0L) && readiness.equals(reviewedReadiness.get(home.id()))) return;
+        if (!refresh && level.getGameTime() < nextReview.getOrDefault(home.id(), 0L) && readiness.equals(reviewedReadiness.get(home.id()))) return;
         var scope = FrontierV3ActivityTrace.scope(level, home.id());
         if (io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.enabled(scope)) {
             for (var machine : machines) {
@@ -491,6 +508,7 @@ final class FrontierV3ResidentStaffing {
                     FrontierV3OwnedManufacturing.capture(bootstrap, bindings, home.id(), resource.state().orElseThrow(), stores,
                         household.state().orElseThrow(), machines, living, level.getGameTime(), residents), arrivedSupplies, approaching));
         }
+        refreshAfterSplit.remove(home.id());
         plans.put(home.id(), new Planning(new Input(environment.geometry(), state, protection, List.copyOf(people), armament, production,
                 Optional.ofNullable(bindings.cultivations().get(home.id())).flatMap(FrontierV3SecurityOwners.CultivationHandle::state),
                 Optional.ofNullable(bindings.forestries().get(home.id())).flatMap(FrontierV3SecurityOwners.ForestryHandle::state),
