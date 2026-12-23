@@ -25,10 +25,12 @@ final class FrontierV3ResidentEconomy {
     private final Runnable ready;
     private final List<Home> homes;
     private int cursor;
-    private final java.util.concurrent.ConcurrentLinkedQueue<SubjectId> continuations = new java.util.concurrent.ConcurrentLinkedQueue<>();
+    private final FrontierV3ReadySignalQueue<SubjectId> continuations = new FrontierV3ReadySignalQueue<>(System::nanoTime);
+    private final FrontierV3LocalReady<SubjectId, SubjectId> residentReady = new FrontierV3LocalReady<>();
+    private final FrontierV3LocalReady<CanonicalOwnerId, SubjectId> ordinaryReady = new FrontierV3LocalReady<>();
+    private final FrontierV3LocalReady<CanonicalOwnerId, SubjectId> completionReady = new FrontierV3LocalReady<>();
     private final boolean profileReadiness;
     private final FrontierV3PerformanceMetrics metrics;
-    private final java.util.concurrent.ConcurrentMap<SubjectId, Long> continuationSignals = new java.util.concurrent.ConcurrentHashMap<>();
     private final FrontierV3ReadyPressureDiagnostic continuationPressure = new FrontierV3ReadyPressureDiagnostic();
     private final Map<SubjectId, AuditProgress> auditProgress = new HashMap<>();
     private static final class AuditProgress {
@@ -39,7 +41,6 @@ final class FrontierV3ResidentEconomy {
             if (++visited == expected) { visited = 0; completeRounds++; lastCompleteTick = tick; }
         }
     }
-    private final Set<SubjectId> continuationQueued = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final Map<SubjectId, Home> residentHomes = new HashMap<>();
     private boolean continuationTurn;
     private boolean demandOwnersRecovered;
@@ -222,7 +223,7 @@ final class FrontierV3ResidentEconomy {
             long remaining = allowanceNanos - spentNanos.getAsLong();
             if (remaining > 0) {
                 var budget = new FrontierV3PhysicalTransitionBudget(Math.min(remaining, Math.max(1L, allowanceNanos / 2)), System::nanoTime);
-                readyResults.adopt(bindings.economicCompletionCount(), bindings::pollEconomicCompletion, owner -> {
+                readyResults.adopt(bindings.economicCompletionCount(), this::pollCompletion, owner -> {
                     try (var ignored = FrontierV3DelayTrace.ownerService("adoption", owner, level.getGameTime())) {
                         var step = completionSteps.get(owner);
                         if (step != null) {
@@ -267,12 +268,12 @@ final class FrontierV3ResidentEconomy {
     void resumeUrgent(ServerLevel level, FrontierV3ResidentEnvironment environment) { behaviours.resumeUrgent(level, environment); }
     void tick(ServerLevel level, FrontierV3ResidentEnvironment environment, FrontierV3PhysicalTransitionBudget budget) { advance(level, environment, true, budget); }
     void resumeReady(ServerLevel level, FrontierV3ResidentEnvironment environment, FrontierV3PhysicalTransitionBudget budget) {
-        if (continuationQueued.isEmpty() && bindings.economyReadyCount() == 0 && !ownerDeadlines.ready(level.getGameTime())) return;
+        if (continuations.pending() == 0 && bindings.economyReadyCount() == 0 && !ownerDeadlines.ready(level.getGameTime())) return;
         advance(level, environment, false, budget);
         // Level readiness remains in these queues. Once this tick's allowance
         // is spent, the native tick callback supplies the next opportunity;
         // immediately enqueueing ourselves cannot create another CPU budget.
-        if (budget.tryStart() && (!continuationQueued.isEmpty() || bindings.economyReadyCount() > 0 || ownerDeadlines.ready(level.getGameTime()))) ready.run();
+        if (budget.tryStart() && (continuations.pending() > 0 || bindings.economyReadyCount() > 0 || ownerDeadlines.ready(level.getGameTime()))) ready.run();
     }
     private void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, boolean audit, FrontierV3PhysicalTransitionBudget budget) {
         try (var service = metrics.economicService(FrontierV3PerformanceMetrics.EconomicService.ORDINARY)) {
@@ -291,13 +292,14 @@ final class FrontierV3ResidentEconomy {
             // may arrive before a deadline; the short ready pass must also service game time.
             while (ownerDeadlines.ready(level.getGameTime()) && budget.tryStart())
                 bindings.economyReady(ownerDeadlines.poll(level.getGameTime()).orElseThrow());
-            int visited = 0, readyCount = continuationQueued.size(), ownerCount = bindings.economyReadyCount();
+            int visited = 0, readyCount = continuations.pending(), ownerCount = bindings.economyReadyCount();
             while ((visited < count || readyCount > 0 || ownerCount > 0) && budget.tryStart()) {
                 // Alternate addressed continuations and the ordinary owner audit.
                 // Completion floods cannot starve discovery, nor can idle owners hide readiness.
                 if ((readyCount > 0 || ownerCount > 0) && (continuationTurn || visited >= count)) {
                     if (ownerCount > 0 && (ownerContinuationTurn || readyCount == 0)) {
-                        ownerCount--; var owner = bindings.pollEconomyReady();
+                        ownerCount--; var signal = ordinaryReady.pollFirst(bindings::routeEconomyReady, this::homeForOwner);
+                        var owner = signal == null ? null : bindings.beginEconomyReady(signal);
                         if (owner != null) {
                             var step = stepsByOwner.get(owner);
                             if (step == null) throw new IllegalStateException("economic readiness names an unregistered owner: " + owner);
@@ -308,13 +310,12 @@ final class FrontierV3ResidentEconomy {
                         ownerContinuationTurn = false; continuationTurn = false; continue;
                     }
                     ownerContinuationTurn = true;
-                    readyCount--; var actor = continuations.poll();
-                    if (actor != null) {
-                        Long signalled = profileReadiness ? continuationSignals.remove(actor) : null;
-                        continuationQueued.remove(actor);
+                    readyCount--; var signal = residentReady.pollFirst(continuations::route, this::homeForResident);
+                    if (signal != null) {
+                        var actor = continuations.begin(signal);
                         var home = residentHomes.get(actor);
                         if (home == null) throw new IllegalStateException("household continuation has no registered owner");
-                        if (signalled != null) continuationPressure.taken(home.home.owner.subject().value(), signalled, System.nanoTime());
+                        if (profileReadiness) continuationPressure.taken(home.home.owner.subject().value(), signal.enqueuedNanos(), System.nanoTime());
                         try (var measured = metrics.economicStep(FrontierV3PerformanceMetrics.EconomicStep.RESIDENT, home.home.owner.subject())) {
                             home.advanceReady(level, environment, actor);
                         }
@@ -337,11 +338,31 @@ final class FrontierV3ResidentEconomy {
 
         }
     }
+    private SubjectId homeForOwner(CanonicalOwnerId owner) {
+        var registered = stepsByOwner.get(owner);
+        if (registered == null) throw new IllegalStateException("economic signal has no registered area: " + owner);
+        return registered.home();
+    }
+
+    private SubjectId homeForCompletion(CanonicalOwnerId owner) {
+        if (!completionSteps.containsKey(owner) && !currentSteps.containsKey(owner))
+            throw new IllegalStateException("completion signal has no registered adopter: " + owner);
+        return homeForOwner(owner);
+    }
+
+    private SubjectId homeForResident(SubjectId resident) {
+        var home = residentHomes.get(resident);
+        if (home == null) throw new IllegalStateException("household continuation has no registered area: " + resident);
+        return home.home.owner.subject();
+    }
+
+    private CanonicalOwnerId pollCompletion() {
+        var signal = completionReady.pollFirst(bindings::routeEconomicCompletion, this::homeForCompletion);
+        return signal == null ? null : bindings.beginEconomicCompletion(signal);
+    }
+
     private void wake(SubjectId actor) {
-        if (continuationQueued.add(actor)) {
-            if (profileReadiness) continuationSignals.put(actor, System.nanoTime());
-            continuations.offer(actor);
-        }
+        continuations.offer(actor);
         ready.run();
     }
     Map<String, Object> readinessDiagnostic(long tick) {
@@ -351,10 +372,10 @@ final class FrontierV3ResidentEconomy {
                 "registeredSteps", progress.expected, "visitedInRound", progress.visited,
                 "completeRounds", progress.completeRounds, "lastCompleteTick", progress.lastCompleteTick,
                 "lastServiceTick", progress.lastServiceTick)));
-        var continuing = continuationPressure.snapshot(continuations, actor -> {
-            var home = residentHomes.get(actor);
+        var continuing = continuationPressure.snapshot(continuations.outstanding(), signal -> {
+            var home = residentHomes.get(signal.key());
             return home == null ? "unattributed" : home.home.owner.subject().value();
-        }, SubjectId::value, continuationSignals::get, System.nanoTime());
+        }, signal -> signal.key().value(), FrontierV3ReadySignalQueue.Signal::enqueuedNanos, System.nanoTime());
         return Map.of("perHomeReadinessEnabled", true, "currentByHome", readyResults.diagnostic(),
                 "residentContinuationsByHome", continuing, "auditByHome", audits,
                 "ordinaryDeadlinesByHome", expiredDeadlines(ownerDeadlines, tick),

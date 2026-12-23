@@ -858,24 +858,24 @@ final class FrontierV3SecurityOwners {
         SubjectId pollNativeStockReady(){var owner=nativeStockReady.poll();if(owner!=null)nativeStockQueued.remove(owner);return owner;}
         // Published results and admitted activity continuations share a bounded
         // lane. Only an already prepared offer may reach admission here; no background exploration.
-        private final java.util.concurrent.ConcurrentLinkedQueue<EconomicReady> economicCompleted = new java.util.concurrent.ConcurrentLinkedQueue<>();
-        private final Set<CanonicalOwnerId> economicCompletionQueued = java.util.concurrent.ConcurrentHashMap.newKeySet();
-        void economicCompletionReady(CanonicalOwnerId owner) { if (economicCompletionQueued.add(owner)) economicCompleted.offer(new EconomicReady(owner, System.nanoTime())); }
-        int economicCompletionCount() { return economicCompletionQueued.size(); }
+        private final FrontierV3ReadySignalQueue<CanonicalOwnerId> economicCompleted = new FrontierV3ReadySignalQueue<>(System::nanoTime);
+        void economicCompletionReady(CanonicalOwnerId owner) { economicCompleted.offer(owner); }
+        int economicCompletionCount() { return economicCompleted.pending(); }
+        FrontierV3ReadySignalQueue.Signal<CanonicalOwnerId> routeEconomicCompletion() { return economicCompleted.route(); }
+        CanonicalOwnerId beginEconomicCompletion(FrontierV3ReadySignalQueue.Signal<CanonicalOwnerId> entry) {
+            var owner = economicCompleted.begin(entry);
+            long now = System.nanoTime(); long waited = Math.max(0L, now - entry.enqueuedNanos());
+            if (!diagnosticHomes.isEmpty()) completionPressure.taken(diagnosticHome(owner), entry.enqueuedNanos(), now);
+            var prior = completedTimings.getOrDefault(owner.kind(), new CompletionTiming(0, 0, 0));
+            completedTimings.put(owner.kind(), new CompletionTiming(prior.taken() + 1, prior.totalNanos() + waited, Math.max(prior.maxNanos(), waited)));
+            return owner;
+        }
         CanonicalOwnerId pollEconomicCompletion() {
-            var entry = economicCompleted.poll(); if (entry == null) return null;
-            economicCompletionQueued.remove(entry.owner());
-            long now = System.nanoTime();
-            long waited = Math.max(0L, now - entry.enqueuedNanos());
-            if (!diagnosticHomes.isEmpty()) completionPressure.taken(diagnosticHome(entry.owner()), entry.enqueuedNanos(), now);
-            completedTimings.compute(entry.owner().kind(), (kind, prior) -> prior == null ? new CompletionTiming(1, waited, waited)
-                    : new CompletionTiming(prior.taken() + 1, prior.totalNanos() + waited, Math.max(prior.maxNanos(), waited)));
-            return entry.owner();
+            var entry = routeEconomicCompletion(); return entry == null ? null : beginEconomicCompletion(entry);
         }
         private record CompletionTiming(long taken, long totalNanos, long maxNanos) { }
         private final Map<CanonicalOwnerId.Kind, CompletionTiming> completedTimings = new EnumMap<>(CanonicalOwnerId.Kind.class);
-        record EconomicReady(CanonicalOwnerId owner, long enqueuedNanos) { }
-        private final java.util.concurrent.ConcurrentLinkedQueue<EconomicReady> economyReady = new java.util.concurrent.ConcurrentLinkedQueue<>();
+        private final FrontierV3ReadySignalQueue<CanonicalOwnerId> economyReady = new FrontierV3ReadySignalQueue<>(System::nanoTime);
         private long economicReadyTaken, economicReadyWaitNanos, economicReadyMaxWaitNanos;
         private volatile Map<CanonicalOwnerId, SubjectId> diagnosticHomes = Map.of();
         private final FrontierV3ReadyPressureDiagnostic ordinaryPressure = new FrontierV3ReadyPressureDiagnostic();
@@ -885,8 +885,8 @@ final class FrontierV3SecurityOwners {
             var home = diagnosticHomes.get(owner);
             return home == null ? "unattributed" : home.value();
         }
-        private String diagnosticReadyKey(EconomicReady entry) {
-            return entry.owner().kind().name() + "/" + entry.owner().subject().value();
+        private String diagnosticReadyKey(FrontierV3ReadySignalQueue.Signal<CanonicalOwnerId> entry) {
+            return entry.key().kind().name() + "/" + entry.key().subject().value();
         }
         private volatile Set<CanonicalOwnerId> economicAdapters = Set.of();
         private volatile Set<CanonicalOwnerId> currentActivityAdapters = Set.of();
@@ -905,36 +905,36 @@ final class FrontierV3SecurityOwners {
             Objects.requireNonNull(owner); Objects.requireNonNull(signal);
             return () -> signalEconomicReady(owner, signal);
         }
-        private final Set<CanonicalOwnerId> economyQueued = java.util.concurrent.ConcurrentHashMap.newKeySet();
         /** Readiness addresses the already declared owner, never a domain selected from an ID. */
-        void economyReady(CanonicalOwnerId owner) { if (economyQueued.add(owner)) economyReady.offer(new EconomicReady(owner, System.nanoTime())); }
-        int economyReadyCount() { return economyQueued.size(); }
-        CanonicalOwnerId pollEconomyReady() {
-            var entry = economyReady.poll(); if (entry == null) return null;
-            economyQueued.remove(entry.owner());
-            long now = System.nanoTime();
-            long waited = Math.max(0L, now - entry.enqueuedNanos());
-            if (!diagnosticHomes.isEmpty()) ordinaryPressure.taken(diagnosticHome(entry.owner()), entry.enqueuedNanos(), now);
+        void economyReady(CanonicalOwnerId owner) { economyReady.offer(owner); }
+        int economyReadyCount() { return economyReady.pending(); }
+        FrontierV3ReadySignalQueue.Signal<CanonicalOwnerId> routeEconomyReady() { return economyReady.route(); }
+        CanonicalOwnerId beginEconomyReady(FrontierV3ReadySignalQueue.Signal<CanonicalOwnerId> entry) {
+            var owner = economyReady.begin(entry);
+            long now = System.nanoTime(); long waited = Math.max(0L, now - entry.enqueuedNanos());
+            if (!diagnosticHomes.isEmpty()) ordinaryPressure.taken(diagnosticHome(owner), entry.enqueuedNanos(), now);
             economicReadyTaken++; economicReadyWaitNanos += waited; economicReadyMaxWaitNanos = Math.max(economicReadyMaxWaitNanos, waited);
-            return entry.owner();
+            return owner;
+        }
+        CanonicalOwnerId pollEconomyReady() {
+            var entry = routeEconomyReady(); return entry == null ? null : beginEconomyReady(entry);
         }
         /** Passive host queue timing; never a canonical due time or admission rule. */
         Map<String, Object> economicReadyDiagnostic() {
-            var first = economyReady.peek();
+            long now = System.nanoTime();
             var completed = new TreeMap<String, Object>();
             completedTimings.forEach((kind, value) -> completed.put(kind.name(), Map.of("taken", value.taken(),
                     "meanWaitMillis", value.totalNanos() / value.taken() / 1_000_000L, "maxWaitMillis", value.maxNanos() / 1_000_000L)));
-            var result = new TreeMap<String, Object>(Map.of("completionQueued", economicCompletionQueued.size(), "completedByOwnerKind", completed,
-                    "queued", economyQueued.size(), "taken", economicReadyTaken,
-                    "oldestWaitMillis", first == null ? 0L : Math.max(0L, System.nanoTime() - first.enqueuedNanos()) / 1_000_000L,
+            var result = new TreeMap<String, Object>(Map.of("completionQueued", economicCompleted.pending(), "completedByOwnerKind", completed,
+                    "queued", economyReady.pending(), "taken", economicReadyTaken,
+                    "oldestWaitMillis", economyReady.oldest(now) / 1_000_000L,
                     "meanWaitMillis", economicReadyTaken == 0 ? 0L : economicReadyWaitNanos / economicReadyTaken / 1_000_000L,
                     "maxWaitMillis", economicReadyMaxWaitNanos / 1_000_000L));
             if (!diagnosticHomes.isEmpty()) {
-                long now = System.nanoTime();
-                result.put("ordinaryByHome", ordinaryPressure.snapshot(economyReady,
-                        entry -> diagnosticHome(entry.owner()), this::diagnosticReadyKey, EconomicReady::enqueuedNanos, now));
-                result.put("completionByHome", completionPressure.snapshot(economicCompleted,
-                        entry -> diagnosticHome(entry.owner()), this::diagnosticReadyKey, EconomicReady::enqueuedNanos, now));
+                result.put("ordinaryByHome", ordinaryPressure.snapshot(economyReady.outstanding(),
+                        entry -> diagnosticHome(entry.key()), this::diagnosticReadyKey, FrontierV3ReadySignalQueue.Signal::enqueuedNanos, now));
+                result.put("completionByHome", completionPressure.snapshot(economicCompleted.outstanding(),
+                        entry -> diagnosticHome(entry.key()), this::diagnosticReadyKey, FrontierV3ReadySignalQueue.Signal::enqueuedNanos, now));
                 result.put("readyByHomeConsistency", "CONCURRENT_QUEUE_SNAPSHOT");
             }
             return Map.copyOf(result);
