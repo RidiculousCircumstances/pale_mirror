@@ -1,5 +1,13 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
+import com.google.gson.Gson;
+import com.google.gson.JsonParser;
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.api.WorldId;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.ExactEquipmentState;
 import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation;
 import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionMaterialWitness;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
@@ -8,6 +16,30 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3ForecastEvidenceTest {
+    @Test void forecastPublicationRetainsActualWorkerIdsAndExactToolCustodyInJson() {
+        var first = new SubjectId("resident:town-1");
+        var second = new SubjectId("resident:town-2");
+        var permissions = new ResidentWorkPermissions(Map.of(ResidentWorkKind.AGRICULTURE, Set.of(second, first),
+                ResidentWorkKind.PRODUCTION, Set.of(second)));
+        var roster = JsonParser.parseString(new Gson().toJson(FrontierV3ForecastEvidence.permissionFacts(permissions))).getAsJsonObject();
+        assertEquals("[\"resident:town-1\",\"resident:town-2\"]", roster.get("AGRICULTURE").toString());
+        assertEquals("[\"resident:town-2\"]", roster.get("PRODUCTION").toString());
+
+        var home = new SubjectId("settlement:town");
+        var id = new SubjectId("item:hoe");
+        var owner = new CanonicalOwnerId(new WorldId("test:forecast"), CanonicalOwnerId.Kind.EXACT_CUSTODY, id);
+        var tool = new ExactItemStack(id, home, "minecraft:stone_hoe", 1, new InventoryCustody.Actor(first), new ItemCondition(131, 27));
+        var activity = new CanonicalOwnerId(owner.world(), CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, home);
+        var equipment = ExactEquipmentState.fresh(owner, tool, Map.of(activity, Set.of(ActorActivityKind.FIELD_HARVEST)));
+        var fact = JsonParser.parseString(new Gson().toJson(FrontierV3ForecastEvidence.equipmentFact(equipment))).getAsJsonObject();
+        assertEquals(id.value(), fact.get("id").getAsString());
+        assertEquals("minecraft:stone_hoe", fact.get("item").getAsString());
+        assertEquals(104, fact.get("remaining").getAsInt());
+        assertTrue(fact.get("usable").getAsBoolean());
+        assertEquals("Actor", fact.get("custody").getAsString());
+        assertEquals(first.value(), fact.get("holder").getAsString());
+    }
+
     @Test void publicationSeparatesActualAdvisedInputsAndServiceFromGoodsOutput() {
         var wheat = new SupplyPlanner.Process("field", "minecraft:wheat", 1, Map.of(), 0, Map.of(), 0, 1, 1, 10, 1, Map.of("worker", 50L));
         var bread = new SupplyPlanner.Process("bake", "minecraft:bread", 2, Map.of("minecraft:wheat", 3), 1,

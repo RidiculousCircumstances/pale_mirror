@@ -1,5 +1,8 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.InventoryCustody;
+import io.farfrontier.palemirror.frontier.v3.model.ResidentWorkPermissions;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
 import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation;
@@ -46,14 +49,44 @@ final class FrontierV3ForecastEvidence {
                 "forest", input.forest().map(ForestryOwnerState::revision).orElse(-1L),
                 "mine", input.mining().map(ExtractionOwnerState::revision).orElse(-1L),
                 "stations", input.stations().stream().map(station -> row("id", station.station().id().value(), "revision", station.revision())).toList(),
-                "equipment", input.equipment().stream().map(item -> row("id", item.owner().subject().value(), "revision", item.revision())).toList());
-        return row("evidenceSchema", 2, "asOfTick", forecast.asOfTick(), "endTick", forecast.validUntilTick(),
+                "equipment", input.equipment().stream().map(FrontierV3ForecastEvidence::equipmentFact).toList());
+        var commitments = result.definition().map(OwnedProductionDemand.Definition::commitments)
+                .map(value -> row("inputs", value.inputs(), "workerTicks", value.workerTicks(),
+                        "absences", value.absences(), "loading", value.loading())).orElse(null);
+        return row("evidenceSchema", 3, "asOfTick", forecast.asOfTick(), "endTick", forecast.validUntilTick(),
                 "basis", versions, "rows", rows, "missingProcesses", missing, "pending", forecast.pendingAssessments(),
-                "living", input.living().size(), "permissions", input.economy().permissions().workers(),
+                "living", input.living().size(), "permissions", permissionFacts(input.economy().permissions()),
+                "mealBlocked", input.mealBlocked().stream().map(SubjectId::value).sorted().toList(),
                 "incoming", input.incoming(), "blocked", result.blocked(), "demand", result.rawShortfalls(),
                 "outlook", forecast.outlook().orElse(null), "localSupplyWitness", witness.isPresent(),
+                "commitments", commitments, "materialBalance", witness.map(ProductionMaterialWitness::balance).orElse(null),
                 "advisoryServices", result.chain().stream().filter(step -> step.product().startsWith("service:"))
                         .map(step -> row("process", step.process(), "service", step.product(), "batches", step.batches())).toList());
+    }
+
+    /** Key-set views of immutable maps are not reliably serialized by Gson. */
+    static Map<String, List<String>> permissionFacts(ResidentWorkPermissions permissions) {
+        var facts = new TreeMap<String, List<String>>();
+        permissions.workers().forEach((kind, workers) ->
+                facts.put(kind.name(), workers.stream().map(SubjectId::value).sorted().toList()));
+        return facts;
+    }
+
+    static Map<String, Object> equipmentFact(ExactEquipmentState state) {
+        var item = state.lastItem();
+        var custody = item.custody();
+        var holder = switch (custody) {
+            case InventoryCustody.Actor actor -> actor.actorId().value();
+            case InventoryCustody.ContainerSlot slot -> slot.containerId().value();
+            case InventoryCustody.Cargo cargo -> cargo.cargoId().value();
+            case InventoryCustody.Player ignored -> "";
+            case InventoryCustody.WorldCarrier ignored -> "";
+        };
+        return row("id", state.owner().subject().value(), "revision", state.revision(),
+                "item", item.itemKind(), "remaining", item.condition().remaining(),
+                "retired", state.retired(), "usable", !state.retired() && item.condition().usable(),
+                "reserved", state.reservation().isPresent(),
+                "custody", custody.getClass().getSimpleName(), "holder", holder);
     }
 
 
