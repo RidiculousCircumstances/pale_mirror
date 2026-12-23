@@ -34,3 +34,17 @@ adeccab8c добавляет отдельный r44 с той же геогра�
 `three44-a/natural-network-waypoints.log` завершён с `forward=true reverse=true`. Итого доказано существование известных реальных связей трёх географических узлов; прямой запрос H↔C остаётся предварительно неопределённым до получения недостающих геометрических фактов. Не следует выдавать offline waypoint chain за фактическое решение агента по торговому пути или за гарантию совершения рейса. В естественном эксперименте не добавляются waypoints, ресурсы, сделки или назначения. Если прямой путь остался препятствием, искать реальные решения маршрутизации и заявки по retained trade transitions, а не подгонять мир.
 
 04:36. Начало естественного A `(2603,722603]`, namespace8fcfd3be-65c2-4ee9-85e7-4fb19b7ab2ed, process c41a86ef-79eb-459d-9c6a-ac564182afff, observer session9f840292-f296-45fb-b20d-ccf88e1fbfe1, wrapper1165988. Целевые200TPS, фактические первые ~10k ticks 96,5TPS без queue backlog, max oldest34ms, lag182. Старый observer имеет эффективный cadence102. Нулевой список клиентов. Сохраняются все samples, receipts, контрольные diagnostics town1/2/3 и отдельный read-only traffic transitions. Перед запуском B проверить applied genesis и ту же физическую связь на экземпляре B.
+
+## 06:44. Полное окно контроля r44
+
+Сторона A завершила 720000 игровых тиков `(2603,722603]` и остановлена штатно. Терминальная пара `three44-a/terminal/` capture/verify PASS, SHA-256 `96f5ab3710c24fad784b94c4accf06fd46938200550c2ec32ef01a0502b54966` (см. `three44-a-terminal.log`). Runtime terminal t722878. Архив `window.sqlite` сохраняет 7058 уникальных панельных срезов, явных gaps/issues нет. Строго 26/30 полных суточных окон, пять единичных превышений nominal cadence102 на 1 тик, без пропуска целого интервала. `coverage-quality.json`: QUALIFIED_CADENCE_JITTER. Два защитных прерывания при неоднозначном read-only ответе tick/list, возобновления только после подтверждения скорости20, отсутствия игроков и прежней идентичности, дополнены 35 и 12 срезов. Фактическая скорость 95,43 TPS, средний host tick10,09ms, CPU56,32s на1000 тиков.
+
+| Город | Зерно добыто | Хлеб выпечен/съеден | Приёмы пищи | Голод в конце | Нулевая сытость |
+|---|---:|---:|---:|---:|---:|
+| Ashcross | 4849 | 1584/1584 | 850 | 4 | 0 |
+| Hearthvale | 4288 | 1422/1422 | 843 | 19 | 3 |
+| Clearwater | 4513 | 1444/1444 | 833 | 12 | 4 |
+
+Все 64 пар item/town material balance cuts имеют residual0 и по asOfTick, и по global cut. Казна каждого100000000 raw; paid/received0. Платных продаж и наблюдённых активных миссий0. Прямые legacy trade diagnostic ответы `response_too_large` (52) считаются неизвестными, а не отсутствием торговли. Day16/20 фактическая котировка bread RETAINED_MARGIN/releasable0 даже при наличии у Ashcross105 хлеба. Сохраняется ограничение вывода о G01/G08. Full window raw `three44-a`, `summary.json`, `sample-boundary-receipts.json`, `population-coverage.json`, `forecast-domain-table.json`, `performance-summary.json`, `group-snapshot-report.json`. Контрольные legacy forecast81 публикация, 10 независимых полных горизонтов.
+
+06:44 установка B того же r44/seed140 на adeccab8c начата.
