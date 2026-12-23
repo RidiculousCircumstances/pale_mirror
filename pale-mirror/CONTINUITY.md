@@ -1,5 +1,9 @@
 Implementation: /home/rd/proj/pale-mirror-work/economic-execution-20261222/code/pale-mirror
 
+## [Production continuity 00–10](docs/work-orders/PM-PRODUCTION-CONTINUITY-20261223.md) · 23 Dec 08:34 Almaty
+
+User authorized Sol 6.2 High to implement, verify and deliver all three milestones. This assignment supersedes prior execution work. Baseline adeccab8c. Start with 00, distinguish resumeCurrent gates vs delivery and processing using paired fast/delayed preparation. Do not interrupt three44-b (last archived guard t610246, target t722601, session 5f4fef07-4922-4b46-86ef-46deb2a145cd). Check actual runtime and automation before operations. Last substantive report 08:34. Prior evidence below.
+
 **23 Dec 08:18 Almaty · [P0–P2 evidence](docs/analysis/degradation-20261221/reliability-20261223/results/solo-decline/p0-p2/README.md).** A domestic capture 713616, search 718963, accepted 718967, order 95535 processing 718989, 16 bread transformed 722839. Search work limit in six observations. B terminal fuel gap confirmed. Unknown whether old authorization, supply or staffing prevented earlier start. Next compare old order readiness during renewal and latency to first food. Offline only, no runtime changes.
 
 **23 Dec 07:56 Almaty · [Northwatch retrospective](docs/analysis/degradation-20261221/reliability-20261223/results/solo-decline/README.md).** Retained solo-a days 11–20 vs 21–30 mean hungry 1.128 → 8.756. Day 20 bread 36 → 2, grain 44 → 158. Late empty bread 878/2400 samples, 683 with unclaimed wheat and potential fuel. All 40 daily balances verified. Next distinguish bakery delivery, staffing and start delay. Read-only analysis, Sol interrupted, three44-b automation untouched.
