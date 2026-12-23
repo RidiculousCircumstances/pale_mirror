@@ -23,7 +23,7 @@ public final class SettlementLayoutPlanner {
             BlockPosition center,
             TerrainSurfacePlan terrain,
             WorldBounds bounds,
-            List<Request> requests,int streetExtent) {
+            List<Request> requests,int streetExtent,SubjectId declarationHome) {
         private Input {
             requests = List.copyOf(requests);
         }
@@ -43,16 +43,24 @@ public final class SettlementLayoutPlanner {
     }
     public static Result plan(long seed,SubjectId settlementId,BuildingStyleId style,BlockPosition center,
             TerrainSurfacePlan terrain,WorldBounds world,List<Request> requests,int streetExtent) {
+        return plan(seed,settlementId,style,center,terrain,world,requests,streetExtent,settlementId);
+    }
+    public static Result plan(long seed,SubjectId settlementId,BuildingStyleId style,BlockPosition center,
+            TerrainSurfacePlan terrain,WorldBounds world,List<Request> requests,int streetExtent,SubjectId declarationHome) {
         if(streetExtent<32 || streetExtent>160)throw new IllegalArgumentException("invalid declared street extent");
-        return PLANS.get(new Input(seed,settlementId,style,center,terrain,world,requests,streetExtent),
-                ()->compile(seed,settlementId,style,center,SettlementLayoutTerrain.observed(terrain),world,requests,streetExtent));
+        return PLANS.get(new Input(seed,settlementId,style,center,terrain,world,requests,streetExtent,declarationHome),
+                ()->compile(seed,settlementId,style,center,SettlementLayoutTerrain.observed(terrain),world,requests,streetExtent,declarationHome));
     }
 
     /** Advisory only. Same content/plot/frontage algorithm, supplied with explicitly estimated geometry. */
     public static Result forecast(long seed,SubjectId settlementId,BuildingStyleId style,BlockPosition center,
             BuildingSiteSurvey estimated,WorldBounds world,List<Request> requests,int streetExtent) {
+        return forecast(seed,settlementId,style,center,estimated,world,requests,streetExtent,settlementId);
+    }
+    public static Result forecast(long seed,SubjectId settlementId,BuildingStyleId style,BlockPosition center,
+            BuildingSiteSurvey estimated,WorldBounds world,List<Request> requests,int streetExtent,SubjectId declarationHome) {
         if(streetExtent<32 || streetExtent>160)throw new IllegalArgumentException("invalid declared street extent");
-        return compile(seed,settlementId,style,center,SettlementLayoutTerrain.estimated(estimated),world,List.copyOf(requests),streetExtent);
+        return compile(seed,settlementId,style,center,SettlementLayoutTerrain.estimated(estimated),world,List.copyOf(requests),streetExtent,declarationHome);
     }
 
     private static Result compile(
@@ -62,9 +70,9 @@ public final class SettlementLayoutPlanner {
             BlockPosition center,
             SettlementLayoutTerrain terrain,
             WorldBounds world,
-            List<Request> requests,int streetExtent) {
+            List<Request> requests,int streetExtent,SubjectId declarationHome) {
         var policy = SettlementLayoutRules.standard();
-        int variation = Math.floorMod(Objects.hash(seed, settlementId), 3);
+        int variation = Math.floorMod(Objects.hash(seed, declarationHome), 3);
         String scheme = List.of("crossroads", "spine", "courtyards").get(variation);
         int extent = streetExtent, half = policy.streetHalfWidth();
         var lines = new LinkedHashSet<TerrainColumn>();

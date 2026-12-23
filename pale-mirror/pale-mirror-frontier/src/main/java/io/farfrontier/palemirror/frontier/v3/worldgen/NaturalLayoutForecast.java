@@ -81,7 +81,8 @@ public final class NaturalLayoutForecast {
         Optional<SettlementLayout> layout=Optional.empty();Optional<String> reason=Optional.empty();
         try {
             var plan=SettlementLayoutPlanner.forecast(seed,id,style,rules.worldLayout().settlements().get(index),source,
-                    rules.worldLayout().bounds(),program.requests(),rules.genesis().streetExtent());
+                    rules.worldLayout().bounds(),program.requests(),rules.genesis().streetExtent(),
+                    IndependentSettlementProfiles.declarationHome(rules,id));
             for(var b:plan.buildings()) {
                 var site=BuildingSitePlan.compile(source,b);
                 buildings.add(new Building(b.id(),b.building(),b.facing(),b.anchor(),b.placement().volume(b.definition().parcel()),site.removedBlocks(),site.placedBlocks()));

@@ -18,7 +18,9 @@ public final class NaturalWorldProfile {
         return createSelected(base,"seed140-two","frontier-v3-natural-resources-r41");
     }
     public static FrontierRuleset createSelected(FrontierRuleset base,String description,String id) {
-        var selected=NaturalWorldDescription.installed(description);
+        return createSelected(base, NaturalWorldDescription.installed(description), id);
+    }
+    public static FrontierRuleset createSelected(FrontierRuleset base, NaturalWorldDescription selected, String id) {
         return create(base,id,InitialSitePreparation.VANILLA_VEGETATION_V2,
                 Optional.of(NaturalMineralContent.policy(base,selected.genesis().natural().orElseThrow().settlementSurveyRadius())),selected);
     }

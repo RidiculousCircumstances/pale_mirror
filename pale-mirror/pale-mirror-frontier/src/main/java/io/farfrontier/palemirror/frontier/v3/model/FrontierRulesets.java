@@ -545,6 +545,7 @@ public final class FrontierRulesets {
     /** Explicit installed configuration, including its complete pinned digest on persistence. */
     public static FrontierRuleset installed(String id) {
         var selected = INSTALLED.get(id);
+        if (selected == null) selected = IndependentSettlementProfiles.find(FURNISHED_RESTAURANT, id);
         if (selected == null) throw new IllegalArgumentException("unavailable Frontier ruleset: " + id);
         return selected;
     }
@@ -556,6 +557,7 @@ public final class FrontierRulesets {
 
     public static FrontierRuleset require(String id, int schemaVersion, String contentSha256) {
         FrontierRuleset ruleset = INSTALLED.get(id);
+        if (ruleset == null) ruleset = IndependentSettlementProfiles.find(FURNISHED_RESTAURANT, id);
         if (ruleset == null || ruleset.schemaVersion() != schemaVersion || !ruleset.contentSha256().equals(contentSha256)) {
             throw new IllegalArgumentException("unavailable or incompatible Frontier ruleset: " + id);
         }

@@ -146,10 +146,13 @@ public record HumanPopulation(Map<SubjectId, Household> households, Map<SubjectI
     public static ResidentProfile initialProfile(FrontierBootstrap bootstrap, Resident resident, int ordinal) {
         if (ordinal < 0) throw new IllegalArgumentException("negative resident genesis ordinal");
         var household = new SubjectId("household:" + resident.settlementId().value().substring("settlement:".length()) + "-" + (ordinal / 4 + 1));
-        return new ResidentProfile(resident.id(), household, resident.settlementId(), resident.role(), ResidentNames.create(bootstrap.seed(), resident.id()),
-                -((long) (18 + (ordinal % 43)) * 24_000L * 360L), skills(resident.role(), ordinal), CombatStyleCatalog.standard().forBirth(bootstrap.seed(), resident.id()),
-                CombatProfileGeneration.create(bootstrap.seed(), resident.id().value().hashCode()))
-                .withCharacteristics(ResidentCharacteristics.initial(bootstrap.ruleset().residentLife(), resident.id()));
+        var declarationHome = IndependentSettlementProfiles.declarationHome(bootstrap.ruleset(), resident.settlementId());
+        var declarationId = declarationHome.equals(resident.settlementId()) ? resident.id()
+                : new SubjectId("resident:" + declarationHome.value().substring("settlement:".length()) + "-" + (ordinal + 1));
+        return new ResidentProfile(resident.id(), household, resident.settlementId(), resident.role(), ResidentNames.create(bootstrap.seed(), declarationId),
+                -((long) (18 + (ordinal % 43)) * 24_000L * 360L), skills(resident.role(), ordinal), CombatStyleCatalog.standard().forBirth(bootstrap.seed(), declarationId),
+                CombatProfileGeneration.create(bootstrap.seed(), declarationId.value().hashCode()))
+                .withCharacteristics(ResidentCharacteristics.initial(bootstrap.ruleset().residentLife(), declarationId));
     }
     private static Map<ResidentSkill, Integer> skills(ResidentRole role, int ordinal) {
         java.util.EnumMap<ResidentSkill, Integer> values = new java.util.EnumMap<>(ResidentSkill.class);

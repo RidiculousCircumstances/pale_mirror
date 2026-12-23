@@ -65,6 +65,7 @@ public final class FrontierBootstrapper {
             io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingStyleId style) {
         if(index<0 || index>=ruleset.worldLayout().settlements().size())throw new IllegalArgumentException("absent settlement declaration");
         SubjectId settlementId=new SubjectId("settlement:"+(index+1));
+        var declarationHome = IndependentSettlementProfiles.declarationHome(ruleset, settlementId);
         int residents = ruleset.genesis().foundingResidents().orElseGet(() ->
                 20 + KeyedRandom.nextInt(new DecisionKey(seed, "bootstrap", settlementId, "resident-count", 0L), 21));
         var content=io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingCatalog.standard();
@@ -81,7 +82,7 @@ public final class FrontierBootstrapper {
         int capacity=0,house=0;var variants=content.variants(style,StructureKind.HOUSING);
         while(capacity<residents+SettlementLayoutRules.standard().spareBeds()) {
             var selected=house<SettlementLayoutRules.standard().smallHouseCount()
-                    ? variants.get(Math.floorMod(Objects.hash(seed,settlementId,house),variants.size()))
+                    ? variants.get(Math.floorMod(Objects.hash(seed,declarationHome,house),variants.size()))
                     : variants.stream().max(java.util.Comparator.comparingInt(v->content.require(v,StructureKind.HOUSING).beds().size())).orElseThrow();
             int beds=content.require(selected,StructureKind.HOUSING).beds().size();
             if(beds==0)throw new IllegalArgumentException("housing template has no declared beds");
@@ -105,7 +106,8 @@ public final class FrontierBootstrapper {
         int residents = program.residents();
         var requests = program.requests();
         var anchor=new BlockPosition(horizontalAnchor.x(),terrain.supportYAt(horizontalAnchor.x(),horizontalAnchor.z()),horizontalAnchor.z());
-        var planned=retained.orElseGet(()->SettlementLayoutPlanner.plan(seed,settlementId,style,anchor,terrain,ruleset.worldLayout().bounds(),requests,ruleset.genesis().streetExtent()));
+        var planned=retained.orElseGet(()->SettlementLayoutPlanner.plan(seed,settlementId,style,anchor,terrain,ruleset.worldLayout().bounds(),requests,ruleset.genesis().streetExtent(),
+                IndependentSettlementProfiles.declarationHome(ruleset,settlementId)));
         SettlementLayoutValidation.validate(planned,terrain,ruleset.worldLayout().bounds());
         if(!planned.layout().settlementId().equals(settlementId))throw new IllegalArgumentException("retained layout belongs to another settlement");
         int capacity=planned.buildings().stream().filter(b->b.kind()==StructureKind.HOUSING).mapToInt(b->b.definition().beds().size()).sum();
