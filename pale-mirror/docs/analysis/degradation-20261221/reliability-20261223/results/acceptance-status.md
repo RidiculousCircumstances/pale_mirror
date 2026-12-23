@@ -45,7 +45,7 @@
 | G09 | А, С | М/А: manifest projection and trace custody; long group receipts pending. |
 | L01 | Одно, 30 жителей, 30 суток | A COMPLETE 7200/7200, 30/30 0 gaps, published terminal pair SHA996ef28e…; [контроль](solo-a.md). B COMPLETE 7200/7200 on 0dd, no gaps/issues; terminal SHA b36b405d…, paired mean hungry A8.342/B11.340, summary [L01](solo-pair.md). |
 | L02 | Одно поселение с клиентом | H01 PASS с полным клиентом e51 и 20TPS. H04 PASS, H02 точный предмет и канонический груз, H05 PASS, финальный 0dd повтор H01 и PREPARED successor, H03 частичная граница ACK; [игровое свидетельство](game-h01.md). |
-| L03 | Три поселения, 30 суток | Three-profile c13ac89b0 / control baea73f43 derived. Generation connectivity and A/B COMPLETE 7200/7200 on 0dd, no gaps/issues; terminal SHA b36b405d…, paired mean hungry A8.342/B11.340, summary [L01](solo-pair.md). |
+| L03 | Три поселения, 30 суток | r44 derived control e63a7733b and candidate adeccab8c. A 720000 ticks complete, 7058 unique samples, 26/30 strict days + five 1-tick cadence deviations, zero gaps/issues, 64/64 material balances exact, no paid trades. Natural network [audit and control](three-network.md). Terminal pair SHA96f5ab3710… PASS. B activation in progress. |
 | L04 | Штатные 12 поселений, 30 суток | 12-town A/B pending; old archives protected. |
 
 Точные имена тестов, команды, observed model states, дополнительные test-only/analysis-only commits и ограничения — [owner-regressions.md](owner-regressions.md).
