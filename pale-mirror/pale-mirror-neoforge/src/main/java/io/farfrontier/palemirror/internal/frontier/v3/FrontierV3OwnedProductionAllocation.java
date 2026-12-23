@@ -254,6 +254,7 @@ final class FrontierV3OwnedProductionAllocation {
         Map<String,Object> lastRetainedPrimaryReview = Map.of();
         OptionalLong provenReviewWakeup = OptionalLong.empty();
         long reviewOverdueTicks;
+        Map<String,Object> reviewDeadlineEvidence = Map.of();
         final EnumMap<FrontierV3ReplanEvidence.Cause, Long> observedReviewCauses = new EnumMap<>(FrontierV3ReplanEvidence.Cause.class);
         long reviewRequests, reviewNotAdmitted, reviewBlocked;
         String lastBlockedReview = "";
@@ -1553,10 +1554,52 @@ final class FrontierV3OwnedProductionAllocation {
         home.outstandingReviews.put(origin, existing == null ? current : existing.reopen(current));
     }
 
+    /** A dated material requirement is not an available worker, tool or an
+     * upper bound on finishing the asynchronous search in game ticks. */
+    private static Map<String,Object> reviewDeadline(Home home, Snapshot snapshot) {
+        long tick = snapshot.input().tick();
+        var programme = snapshot.input().stock().allocations().plan().flatMap(SettlementProductionPlan::materialProgramme);
+        var material = home.materialContinuation;
+        boolean currentCoverage = home.choice != null && programme.isPresent() && material.current(tick)
+                && snapshot.basis().sameExecution(home.continuationBasis) && !material.coverage().isEmpty();
+        OptionalLong earliest = OptionalLong.empty();
+        if (currentCoverage) {
+            var selected = programme.orElseThrow();
+            var events = new HashMap<String, io.farfrontier.palemirror.frontier.v3.model.supply.ProductionMaterialWitness.Event>();
+            selected.witness().events().forEach(event -> events.put(event.id(), event));
+            for (var coverage : material.coverage()) {
+                if (coverage.remainingBatches() == 0) continue;
+                var event = events.get(coverage.event());
+                if (event == null) { currentCoverage = false; earliest = OptionalLong.empty(); break; }
+                try {
+                    long need = Math.addExact(selected.capturedAtTick(), event.startsAt());
+                    earliest = OptionalLong.of(earliest.isPresent() ? Math.min(earliest.getAsLong(), need) : need);
+                } catch (ArithmeticException unavailable) {
+                    currentCoverage = false; earliest = OptionalLong.empty(); break;
+                }
+            }
+        }
+        var paths = earliest.isPresent() ? List.of(new FrontierV3SafeReviewDeadline.CriticalPath(earliest.getAsLong(),
+                OptionalLong.empty(), OptionalLong.empty(), OptionalLong.empty())) : List.<FrontierV3SafeReviewDeadline.CriticalPath>of();
+        // Forecast service has no finite worst-case completion in world ticks.
+        // Transport commitments retain an actual manifest, not a guaranteed
+        // delivery date. Do not infer these bounds from observed percentiles.
+        var assessed = FrontierV3SafeReviewDeadline.assess(tick, paths,
+                home.choice == null ? tick : home.choice.programme().expiresAt(), material.reviewAtTick(), Long.MAX_VALUE, home.nextAudit);
+        return Map.of("currentMaterialCoverage", currentCoverage, "earliestWitnessNeed", earliest.orElse(-1L),
+                "searchCompletionBoundKnown", false, "deliveryCompletionBoundKnown", false,
+                "workerAndToolCapacityProven", false, "mandatoryAudit", home.nextAudit,
+                "materialReview", material.reviewAtTick(), "result", assessed.reason(),
+                "lastSafeStart", assessed.lastSafeStart().orElse(-1L));
+    }
+
     private static void observeReviewRequest(ServerLevel level, Home home, FrontierV3SecurityOwners.EconomyHandle economy,
             Snapshot snapshot, PreparationScope scope, String selected, FrontierV3ReplanEvidence.Reasons reasons,
             Optional<CompletableFuture<Calculation>> scheduled, String disposition) {
         var observed = reasons.all(); home.reviewRequests++;
+        if (home.fullReviewOrigin == FrontierV3ReplanEvidence.FullReviewOrigin.LOCAL_PREFIX_ACCEPTED
+                && scope == PreparationScope.DOMESTIC && reasons.optional())
+            home.reviewDeadlineEvidence = reviewDeadline(home, snapshot);
         if (scope == PreparationScope.DOMESTIC && !home.outstandingReviews.isEmpty()) {
             var result = scheduled.filter(FrontierV3CalculationFuture.class::isInstance)
                     .map(future -> ((FrontierV3CalculationFuture<?>) future).identity().resultKey());
@@ -1715,6 +1758,7 @@ final class FrontierV3OwnedProductionAllocation {
         facts.put("lastRetainedPrimaryReview", home.lastRetainedPrimaryReview);
         facts.put("provenReviewWakeup", home.provenReviewWakeup.orElse(-1L));
         facts.put("reviewOverdueTicks", home.reviewOverdueTicks);
+        facts.put("reviewDeadlineEvidence", home.reviewDeadlineEvidence);
         facts.put("basisChanges", Map.copyOf(home.basisChanges));
         if (!home.awaiting.isEmpty()) {
             facts.put("waitingFor", home.awaiting);
