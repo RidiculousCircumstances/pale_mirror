@@ -106,6 +106,8 @@ final class FrontierV3TradeDiagnostic {
         result.add("selectedSources", selections);
         state.exchange().ifPresent(exchange -> result.add("exchange", new com.google.gson.Gson().toJsonTree(FrontierV3OwnedTrade.exchangeFacts(exchange))));
         result.addProperty("active", state.job().isPresent() || state.group().isPresent()); result.addProperty("opportunity", handle.opportunity); result.addProperty("quoteExpires", state.quoteExpires());
+        result.add("knownMarketPeers", FrontierV3ServerDiagnostic.jsonTree(state.participant().known().stream()
+                .map(peer -> peer.settlementId().value()).distinct().sorted().toList()));
         result.addProperty("buyInterests", state.intents().stream().filter(value -> value.side() == GoodsTradeOrder.Side.BUY).count());
         result.addProperty("saleInterests", state.intents().stream().filter(value -> value.side() == GoodsTradeOrder.Side.SELL).count());
         var priceQuotes = new TreeMap<String, Object>();

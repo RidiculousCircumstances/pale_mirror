@@ -64,6 +64,30 @@ final class IndependentSettlementProfilesTest {
         }
     }
 
+    @Test void explicitlyIsolatedProfilesPreserveGeographyAndRemoveRemoteMarketAddresses() {
+        var isolatedThree = FrontierRulesets.installed(PREFIX + "isolated-3");
+        var historicalThree = FrontierRulesets.installed(PREFIX + "3");
+        var isolatedParticipants = GoodsParticipantDeclarations.initial(bootstrap(isolatedThree)).participants();
+        var historicalParticipants = GoodsParticipantDeclarations.initial(bootstrap(historicalThree)).participants();
+        assertTrue(isolatedParticipants.values().stream().allMatch(participant -> participant.known().isEmpty()));
+        assertTrue(historicalParticipants.values().stream().allMatch(participant -> participant.known().size() == 2));
+        for (int count : List.of(1,3,5,10)) {
+            var isolated = FrontierRulesets.installed(PREFIX + "isolated-" + count);
+            var historical = FrontierRulesets.installed(PREFIX + count);
+            assertEquals(historical.worldLayout(), isolated.worldLayout());
+            assertEquals(historical.initialSettlementStocks(), isolated.initialSettlementStocks());
+            assertEquals(historical.production(), isolated.production());
+            assertEquals(historical.residentLife(), isolated.residentLife());
+            assertEquals(historical.goodsTrade(), isolated.goodsTrade());
+        }
+        for (int site = 2; site <= 10; site++) {
+            var control = FrontierRulesets.installed(PREFIX + "isolated-control-" + site);
+            assertEquals(List.of(FrontierRulesets.installed(PREFIX + "10").worldLayout().settlements().get(site-1)),
+                    control.worldLayout().settlements());
+            assertEquals(new SubjectId("settlement:" + site), IndependentSettlementProfiles.declarationHome(control, new SubjectId("settlement:1")));
+        }
+    }
+
     @Test void linkedAndDenseDiagnosticWorldsRetainTheSameUnequalOpeningStocks() {
         var linked = FrontierRulesets.installed(PREFIX + "linked-five");
         var dense = FrontierRulesets.installed(PREFIX + "dense-five");
@@ -72,8 +96,8 @@ final class IndependentSettlementProfilesTest {
         assertEquals(4, linked.genesis().natural().orElseThrow().connections().size());
         assertEquals(10, dense.genesis().natural().orElseThrow().connections().size());
         assertEquals(30, dense.genesis().foundingResidents().orElseThrow());
-        var linkedParticipants = GoodsParticipantDeclarations.initial(FrontierBootstrapper.create(new WorldId("test:linked-market"), 140, linked)).participants();
-        var denseParticipants = GoodsParticipantDeclarations.initial(FrontierBootstrapper.create(new WorldId("test:dense-market"), 140, dense)).participants();
+        var linkedParticipants = GoodsParticipantDeclarations.initial(bootstrap(linked)).participants();
+        var denseParticipants = GoodsParticipantDeclarations.initial(bootstrap(dense)).participants();
         assertEquals(List.of(1, 2, 2, 2, 1), java.util.stream.IntStream.rangeClosed(1,5)
                 .mapToObj(i -> linkedParticipants.get(new SubjectId("settlement:" + i)).known().size()).toList());
         assertTrue(denseParticipants.values().stream().allMatch(participant -> participant.known().size() == 4));
@@ -93,6 +117,8 @@ final class IndependentSettlementProfilesTest {
         var combined = new TreeMap<>(stocks(split, 1));
         stocks(split, 2).forEach((item, quantity) -> combined.merge(item, quantity, Integer::sum));
         assertEquals(stocks(large, 1), combined);
+        assertTrue(GoodsParticipantDeclarations.initial(bootstrap(split)).participants().values().stream()
+                .allMatch(participant -> participant.known().isEmpty()));
     }
     @Test void overloadAndThirtyHomeStressAreExplicitDiagnosticInputs() {
         var overload = FrontierRulesets.installed(PREFIX + "overloaded-five");

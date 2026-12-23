@@ -18,7 +18,7 @@ import java.util.stream.IntStream;
  */
 public final class IndependentSettlementProfiles {
     private static final String PREFIX = "frontier-v3-independent-scaling-r1-";
-    private enum Scenario { INDEPENDENT, LINKED, DENSE, LARGE, SPLIT, OVERLOADED, OVERLOAD_CONTROL, STRESS }
+    private enum Scenario { INDEPENDENT, ISOLATED, LINKED, DENSE, LARGE, SPLIT, OVERLOADED, OVERLOAD_CONTROL, STRESS }
     private record Selection(List<Integer> sites, OptionalInt singleReference, int population, Scenario scenario) {
         private Selection { sites = List.copyOf(sites); }
         private Selection(List<Integer> sites, OptionalInt singleReference) {
@@ -31,10 +31,13 @@ public final class IndependentSettlementProfiles {
     private static Map<String, Selection> selections() {
         var result = new HashMap<String, Selection>();
         for (int count : List.of(1, 3, 5, 10)) {
-            result.put(PREFIX + count, new Selection(IntStream.range(0, count).boxed().toList(), OptionalInt.empty()));
+            var sites = IntStream.range(0, count).boxed().toList();
+            result.put(PREFIX + count, new Selection(sites, OptionalInt.empty()));
+            result.put(PREFIX + "isolated-" + count, new Selection(sites, OptionalInt.empty(), 30, Scenario.ISOLATED));
         }
         for (int site = 2; site <= 10; site++)
             result.put(PREFIX + "control-" + site, new Selection(List.of(site - 1), OptionalInt.of(site)));
+            result.put(PREFIX + "isolated-control-" + site, new Selection(List.of(site - 1), OptionalInt.of(site), 30, Scenario.ISOLATED));
         result.put(PREFIX + "linked-five", new Selection(IntStream.range(0,5).boxed().toList(),OptionalInt.empty(),30,Scenario.LINKED));
         result.put(PREFIX + "dense-five", new Selection(IntStream.range(0,5).boxed().toList(),OptionalInt.empty(),30,Scenario.DENSE));
         result.put(PREFIX + "large-forty", new Selection(List.of(0),OptionalInt.empty(),40,Scenario.LARGE));
@@ -112,13 +115,17 @@ public final class IndependentSettlementProfiles {
         return GrayboxToolProduction.renewableTools(natural, id, stocks);
     }
 
-    /** Diagnostic linked settlements begin with the same lawful market edges
-     * as their surveyed paths. All ordinary rulesets retain existing public knowledge. */
+    /** Named isolated diagnostics have no remote market addresses. Linked
+     * diagnostics mirror their surveyed edges; ordinary and historical fixture
+     * rulesets retain their declared public knowledge. */
     static boolean initialMarketPeer(FrontierBootstrap bootstrap, Settlement left, Settlement right) {
         var selection = SELECTIONS.get(bootstrap.ruleset().id());
-        if (selection == null || selection.scenario() != Scenario.LINKED) return true;
-        int a = bootstrap.settlements().indexOf(left), b = bootstrap.settlements().indexOf(right);
-        return Math.abs(a - b) == 1;
+        if (selection == null) return true;
+        return switch (selection.scenario()) {
+            case ISOLATED, LARGE, SPLIT, OVERLOADED, OVERLOAD_CONTROL, STRESS -> false;
+            case LINKED -> Math.abs(bootstrap.settlements().indexOf(left) - bootstrap.settlements().indexOf(right)) == 1;
+            case INDEPENDENT, DENSE -> true;
+        };
     }
 
     private static List<NaturalSettlementNetwork.Link> connections(Selection selection) {
