@@ -1,0 +1,174 @@
+solo-a 11 20 {'samples': 2400, 'no_fuel': 0, 'empty': 18, 'other_operation': 2, 'work': 16} {'receipts': 168, 'bread': 558, 'large_receipts': 45, 'large_bread': 327, 'FUEL_planks': 451, 'PRODUCTION_OUTPUT_planks': 512, 'EXTRACTION_log': 180, 'PRODUCTION_OUTPUT_hoe': 16, 'FUEL_log': 39, 'FUEL_coal': 9, 'EXTRACTION_coal': 8}
+solo-a 21 30 {'samples': 2400, 'no_fuel': 0, 'empty': 878, 'work': 334, 'other_operation': 65, 'no_free_fuel': 43, 'no_operation': 284, 'low_free_wheat': 152} {'EXTRACTION_log': 127, 'FUEL_planks': 432, 'receipts': 123, 'bread': 528, 'large_receipts': 40, 'large_bread': 353, 'EXTRACTION_coal': 9, 'PRODUCTION_OUTPUT_planks': 472, 'FUEL_log': 23, 'PRODUCTION_OUTPUT_hoe': 8, 'FUEL_coal': 9}
+solo-a 30 30 {'samples': 240, 'no_fuel': 0, 'empty': 192, 'no_operation': 100, 'no_free_fuel': 19, 'work': 60, 'other_operation': 13} {'FUEL_planks': 45, 'receipts': 5, 'bread': 29, 'EXTRACTION_log': 14, 'large_receipts': 3, 'large_bread': 25, 'PRODUCTION_OUTPUT_planks': 44}
+solo-a 713621 resident:1-20 ADMITTING bakery AwaitingSupply ['sequence=95145, recipe=', 'batches=20']
+solo-a 713627 resident:1-20 ACTIVE bakery AwaitingSupply ['sequence=95145, recipe=', 'batches=20']
+solo-a 713627 resident:1-20 CLEARING bakery AwaitingSupply ['sequence=95145, recipe=', 'batches=20']
+solo-a 713633 resident:1-9 ADMITTING bakery AwaitingSupply ['sequence=95145, recipe=', 'batches=20']
+solo-a 713637 resident:1-9 ACTIVE bakery AwaitingSupply ['sequence=95145, recipe=', 'batches=20']
+solo-a 713660 resident:1-9 ACTIVE bakery Processing ['outputQuantity=5']
+solo-a 714583 resident:1-20 RELEASING bakery AwaitingSupply ['sequence=95145, recipe=', 'batches=20']
+solo-a 714867 resident:1-9 CLEARING bakery Processing ['outputQuantity=5']
+solo-a 714867 resident:1-9 RELEASING bakery Processing ['outputQuantity=5']
+solo-a 718978 resident:1-15 ADMITTING bakery AwaitingSupply ['sequence=95535, recipe=', 'batches=21']
+solo-a 718981 resident:1-15 ACTIVE bakery AwaitingSupply ['sequence=95535, recipe=', 'batches=21']
+solo-a 718982 resident:1-15 CLEARING bakery AwaitingSupply ['sequence=95535, recipe=', 'batches=21']
+solo-a 718987 resident:1-9 ADMITTING bakery AwaitingSupply ['sequence=95535, recipe=', 'batches=21']
+solo-a 718989 resident:1-9 ACTIVE bakery AwaitingSupply ['sequence=95535, recipe=', 'batches=21']
+solo-a 718989 resident:1-9 ACTIVE bakery Processing ['outputQuantity=16']
+solo-a 719905 resident:1-15 RELEASING bakery AwaitingSupply ['sequence=95535, recipe=', 'batches=21']
+solo-a 720565 resident:1-12 ADMITTING bakery-east AwaitingSupply ['sequence=58908, recipe=', 'batches=10']
+solo-a 720569 resident:1-12 ACTIVE bakery-east AwaitingSupply ['sequence=58908, recipe=', 'batches=10']
+solo-a 721143 resident:1-12 ACTIVE bakery-east Processing ['outputQuantity=10']
+solo-a 722841 resident:1-9 CLEARING bakery Processing ['outputQuantity=16']
+solo-a 722842 resident:1-9 RELEASING bakery Processing ['outputQuantity=16']
+solo-a 722886 resident:1-9 ADMITTING bakery AwaitingSupply ['sequence=97766, recipe=', 'batches=8']
+solo-a 722886 resident:1-9 ACTIVE bakery AwaitingSupply ['sequence=97766, recipe=', 'batches=8']
+solo-a 722887 resident:1-9 ACTIVE bakery Processing ['outputQuantity=5']
+solo-b 11 20 {'samples': 2400, 'no_fuel': 347, 'empty': 141, 'work': 63, 'no_free_fuel': 26, 'no_fuel_stock': 35, 'no_operation': 17} {'FUEL_planks': 394, 'receipts': 134, 'bread': 584, 'EXTRACTION_log': 206, 'PRODUCTION_OUTPUT_planks': 380, 'PRODUCTION_OUTPUT_hoe': 11, 'large_receipts': 42, 'large_bread': 422, 'EXTRACTION_coal': 8, 'FUEL_coal': 8, 'FUEL_log': 102}
+solo-b 21 30 {'samples': 2400, 'no_fuel': 147, 'empty': 952, 'no_operation': 141, 'work': 396, 'other_operation': 75, 'low_free_wheat': 191, 'no_free_fuel': 26, 'no_fuel_stock': 123} {'EXTRACTION_log': 173, 'PRODUCTION_OUTPUT_planks': 476, 'FUEL_log': 37, 'FUEL_planks': 450, 'receipts': 152, 'bread': 546, 'large_receipts': 41, 'large_bread': 345, 'PRODUCTION_OUTPUT_hoe': 2, 'EXTRACTION_coal': 4, 'FUEL_coal': 3}
+solo-b 30 30 {'samples': 240, 'no_fuel': 147, 'empty': 165, 'no_operation': 7, 'no_free_fuel': 26, 'no_fuel_stock': 123, 'work': 9} {'FUEL_planks': 2, 'receipts': 7, 'bread': 18, 'FUEL_coal': 2, 'EXTRACTION_log': 33, 'large_receipts': 2, 'large_bread': 10, 'EXTRACTION_coal': 2, 'FUEL_log': 4}
+solo-b 705342 resident:1-15 CLEARING bakery Processing ['outputQuantity=4']
+solo-b 705343 resident:1-15 RELEASING bakery Processing ['outputQuantity=4']
+solo-b 705358 resident:1-15 ADMITTING bakery AwaitingSupply ['sequence=99714, recipe=', 'batches=6']
+solo-b 705361 resident:1-15 ACTIVE bakery AwaitingSupply ['sequence=99714, recipe=', 'batches=6']
+solo-b 705362 resident:1-15 ACTIVE bakery Processing ['outputQuantity=1']
+solo-b 705604 resident:1-15 CLEARING bakery Processing ['outputQuantity=1']
+solo-b 705605 resident:1-15 RELEASING bakery Processing ['outputQuantity=1']
+solo-b 707579 resident:1-15 ADMITTING bakery AwaitingSupply ['sequence=99779, recipe=', 'batches=5']
+solo-b 707583 resident:1-15 ACTIVE bakery AwaitingSupply ['sequence=99779, recipe=', 'batches=5']
+solo-b 707635 resident:1-15 ACTIVE bakery Processing ['outputQuantity=5']
+solo-b 708805 resident:1-15 CLEARING bakery Processing ['outputQuantity=5']
+solo-b 708806 resident:1-15 RELEASING bakery Processing ['outputQuantity=5']
+hoes custody,usable,reserved {('ContainerSlot', False, False): 42, ('Actor', True, True): 10, ('Actor', False, True): 1}
+recipe {'_type': 'WorkProgress', 'requiredMilliWork': 5120000, 'completedMilliWork': 5120000, 'evaluatedAtTick': 722839, 'ratePermille': 0, 'activeUntilTick': 722839} {'_type': 'ResourceLot', 'id': {'_type': 'SubjectId', 'value': 'lot:station-station-structure-1-workshop-bakery-95535'}, 'economicOwnerId': {'_type': 'SubjectId', 'value': 'settlement:1'}, 'itemKind': 'minecraft:bread', 'quantity': 16, 'provenance': 'recipe:pale_mirror:bread', 'lineage': [{'_type': 'SubjectId', 'value': 'lot:crop-10aaaa48-33b2-4c24-80a1-1ba4d788cbc5'}, {'_type'
+590711 537782 241 59 [('station:structure-1-workshop-bakery', 15), ('station:structure-1-workshop-bakery-east', 39)] 0
+596454 570138 241 66 [('station:structure-1-workshop-bakery', 13)] 0
+630515 596078 241 52 [('station:structure-1-workshop-bakery', 6), ('station:structure-1-workshop-bakery-east', 40)] 0
+654514 630345 241 53 [('station:structure-1-workshop-bakery', 34)] 1
+682547 653976 241 46 [('station:structure-1-workshop-bakery', 60)] 2
+719185 682600 241 69 [('station:structure-1-workshop-bakery', 28), ('station:structure-1-workshop-bakery-east', 32)] 4
+long solo-a 257668 5668 5708 5719 46
+long solo-a 385668 8667 8748 8756 58
+long solo-a 392968 8806 8806 8819 49
+long solo-a 432968 9429 9502 9509 39
+long solo-a 474068 10132 10132 10133 2
+review solo-a 11 20 {('still_off', False): 280, ('still_off', True): 163, ('restart', True): 29, ('restart', False): 15}
+long solo-a 491068 10392 10392 10393 10
+long solo-a 499168 10393 10393 10394 3
+long solo-a 525868 10710 10710 10711 8
+long solo-a 537768 10774 10774 10775 9
+long solo-a 546568 10775 10775 10776 16
+long solo-a 567268 11007 11008 11008 0
+long solo-a 589268 11407 11408 11408 0
+long solo-a 620768 12340 12340 12341 2
+long solo-a 651268 12993 13064 13069 0
+long solo-a 662868 13192 13192 13193 1
+long solo-a 674768 13326 13338 13347 0
+long solo-a 687968 13648 13648 13649 0
+long solo-a 700268 13726 13727 13727 0
+long solo-a 713668 13773 13773 13774 0
+long solo-a 719068 13774 13774 13775 0
+review solo-a 21 30 {('still_off', False): 603, ('restart', True): 25, ('restart', False): 10, ('still_off', True): 75}
+long solo-b 317968 5925 5925 5925 10
+long solo-b 332868 5984 5984 5985 1
+long solo-b 353968 6391 6391 6392 21
+long solo-b 385868 7017 7065 7080 53
+long solo-b 393568 7142 7143 7143 29
+long solo-b 415268 7439 7441 7452 36
+long solo-b 434968 7715 7752 7759 44
+long solo-b 463468 8152 8176 8176 0
+review solo-b 11 20 {('still_off', True): 285, ('restart', True): 22, ('still_off', False): 501, ('restart', False): 9}
+long solo-b 493068 8496 8496 8497 0
+long solo-b 498268 8497 8497 8498 0
+long solo-b 560568 9147 9148 9148 12
+long solo-b 589268 9435 9436 9436 2
+long solo-b 601768 9575 9621 9632 0
+long solo-b 625968 9896 9944 9949 0
+long solo-b 647068 10493 10526 10530 0
+long solo-b 688468 11158 11158 11159 4
+long solo-b 717068 11817 11858 11862 0
+long solo-b 721368 11870 11888 11892 0
+review solo-b 21 30 {('still_off', True): 192, ('restart', True): 32, ('still_off', False): 309, ('restart', False): 5}
+search 590711 584418 589049 590615 False WORK_LIMIT STEPS 12000 True [33, 65, 302] False 61
+hoe conflicts Counter({('repair_wooden_hoe', 'NO_CHECKED_ROUTE'): 34, ('repair_stone_hoe', 'NO_CHECKED_ROUTE'): 14, ('iron_hoe', 'minecraft:iron_ingot'): 1, ('stone_hoe', 'NO_CHECKED_ROUTE'): 1, ('wooden_hoe', ''): 1, ('repair_iron_hoe', 'minecraft:iron_ingot'): 1})
+search 596454 None 591946 596206 False WORK_LIMIT STEPS 12000 True [None, None, None] None 62
+hoe conflicts Counter({('repair_wooden_hoe', ''): 29, ('repair_stone_hoe', 'minecraft:cobblestone'): 11, ('repair_wooden_hoe', 'minecraft:oak_log'): 6, ('repair_stone_hoe', ''): 3, ('iron_hoe', 'minecraft:iron_ingot'): 1, ('stone_hoe', ''): 1, ('wooden_hoe', ''): 1, ('repair_iron_hoe', 'minecraft:iron_ingot'): 1})
+search 630515 628391 629655 629657 True WORK_LIMIT STEPS 12000 True [24, 56, 295] False 9
+hoe conflicts Counter({('iron_hoe', 'minecraft:iron_ingot'): 1, ('stone_hoe', ''): 1, ('wooden_hoe', ''): 1, ('repair_wooden_hoe', ''): 1})
+search 654514 None 652759 654303 False WORK_LIMIT STEPS 12000 True [None, None, None] None 65
+hoe conflicts Counter({('repair_wooden_hoe', 'minecraft:acacia_log'): 37, ('repair_stone_hoe', 'minecraft:cobblestone'): 13, ('iron_hoe', 'minecraft:iron_ingot'): 1, ('stone_hoe', ''): 1, ('wooden_hoe', ''): 1, ('repair_stone_hoe', ''): 1, ('repair_stone_hoe', 'NO_CHECKED_ROUTE'): 1, ('repair_iron_hoe', 'minecraft:iron_ingot'): 1})
+search 682547 679687 681300 681302 True WORK_LIMIT STEPS 12000 True [32, 64, 319] False 64
+hoe conflicts Counter({('repair_wooden_hoe', ''): 37, ('repair_stone_hoe', ''): 14, ('iron_hoe', 'minecraft:iron_ingot'): 1, ('stone_hoe', ''): 1, ('wooden_hoe', ''): 1, ('repair_iron_hoe', 'minecraft:iron_ingot'): 1})
+search 719185 713616 718963 718967 True WORK_LIMIT STEPS 12000 True [48, 80, 330] False 66
+hoe conflicts Counter({('repair_wooden_hoe', ''): 38, ('repair_stone_hoe', 'minecraft:cobblestone'): 14, ('iron_hoe', 'minecraft:iron_ingot'): 1, ('stone_hoe', ''): 1, ('wooden_hoe', ''): 1, ('repair_iron_hoe', 'minecraft:iron_ingot'): 1})
+timeline solo-a 714866 719100
+714868 13774 [('COMPLETE', 2)] 5 78 42 3
+715168 13774 [('COMPLETE', 2)] 3 78 42 3
+715368 13774 [('COMPLETE', 2)] 1 78 42 3
+715468 13774 [('COMPLETE', 1)] 1 78 42 3
+715768 13774 [('COMPLETE', 1)] 0 78 42 3
+716468 13774 [] 0 78 42 3
+716668 13774 [] 0 78 42 19
+718968 13775 [] 0 78 42 19
+719068 13775 [('WORK', 2)] 0 78 41 19
+fuel and logs [(718992, 'FUEL', 'minecraft:oak_planks', 1)]
+timeline solo-a 467171 474100
+467268 10132 [('COMPLETE', 2)] 21 155 37 30
+467868 10132 [('COMPLETE', 2)] 21 155 37 29
+467968 10132 [('COMPLETE', 2)] 21 146 37 28
+468068 10132 [('COMPLETE', 2)] 19 157 37 28
+468368 10132 [('COMPLETE', 2)] 17 157 37 28
+469368 10132 [('COMPLETE', 1)] 17 157 37 28
+469468 10132 [('COMPLETE', 1)] 16 157 37 28
+469568 10132 [('COMPLETE', 1)] 14 157 37 28
+469768 10132 [] 14 157 37 28
+470068 10132 [] 14 157 40 28
+470268 10132 [] 14 157 40 32
+470568 10132 [] 12 157 40 32
+470968 10132 [] 10 157 40 32
+471868 10132 [] 8 157 40 32
+472268 10132 [] 6 157 40 32
+472968 10132 [] 4 157 40 32
+473668 10132 [] 2 157 40 32
+473968 10133 [] 2 157 40 32
+474068 10133 [('WORK', 1)] 2 139 40 32
+fuel and logs []
+timeline solo-b 704000 722402
+704068 None [] 0 36 5 1
+704468 None [('WORK', 1)] 0 39 4 1
+704668 None [('WORK', 1)] 0 35 4 1
+704768 None [('WORK', 1)] 0 35 3 1
+705068 None [('WORK', 1)] 0 35 2 1
+705168 None [('WORK', 1)] 0 23 2 1
+705368 None [('WORK', 1)] 4 23 1 1
+705668 None [] 3 27 1 1
+706068 None [] 3 35 1 1
+706468 None [] 3 20 1 1
+706668 None [] 1 21 1 1
+706868 None [] 1 37 1 1
+706968 None [] 1 37 1 0
+707068 None [] 1 50 1 0
+707268 None [] 0 50 1 0
+707668 None [('WORK', 1)] 0 50 0 0
+708168 None [('WORK', 1)] 0 59 0 0
+708468 None [('WORK', 1)] 0 65 0 0
+708868 None [('COMPLETE', 1)] 5 65 0 0
+709068 None [] 5 65 0 0
+709268 None [] 3 65 0 0
+710268 None [] 1 65 0 0
+710868 None [] 0 65 0 0
+711468 None [('WORK', 1)] 0 65 0 0
+711668 None [('COMPLETE', 1)] 0 65 0 0
+711868 None [] 0 65 0 0
+717068 None [('WORK', 1)] 0 65 0 0
+717168 None [] 0 65 0 0
+721368 None [('WORK', 1)] 0 65 0 0
+721468 None [('COMPLETE', 1)] 0 65 0 0
+721568 None [] 0 65 0 0
+721768 None [] 0 65 3 0
+721868 None [] 0 65 16 0
+721968 None [] 0 65 27 0
+722068 None [] 0 65 29 0
+722268 None [] 0 65 30 29
+fuel and logs [(704401, 'FUEL', 'minecraft:oak_log', 1), (704702, 'FUEL', 'minecraft:oak_log', 1), (705003, 'FUEL', 'minecraft:oak_log', 1), (705304, 'FUEL', 'minecraft:oak_log', 1), (707636, 'FUEL', 'minecraft:coal', 1), (721743, 'EXTRACTION', 'minecraft:oak_log', 1), (721751, 'EXTRACTION', 'minecraft:oak_log', 1), (721760, 'EXTRACTION', 'minecraft:oak_log', 1), (721769, 'EXTRACTION', 'minecraft:oak_log', 1), (721776, 'EXTRACTION', 'minecraft:oak_log', 1)]
