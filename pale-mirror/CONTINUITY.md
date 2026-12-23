@@ -2,6 +2,8 @@ Implementation: /home/rd/proj/pale-mirror-work/economic-execution-20261222/code/
 
 ## [Production continuity 00–10](docs/work-orders/PM-PRODUCTION-CONTINUITY-20261223.md) · 23 Dec 08:34 Almaty
 
+**13:11 Almaty · [Wood flow follow-up](docs/analysis/degradation-20261221/production-continuity-20261223/wood-flow.md).** Optional toolInputs supply expanded to eight hoes. No reclaim request or bakery allocation shortfall in 102 late paired observations, including 45 without forge step. Check actual dated heat demand separately from withdrawal permission. Sol informed.
+
 **13:08 Almaty · [Парное позднее продолжение](docs/analysis/degradation-20261221/production-continuity-20261223/README.md).** b9 versus 5dfe verified same immutable terminal ca860525… at normal20 TPS, 5400 valid ticks per side, first fuel delivery724419→725909, first bread724694→726150, first MEAL725380→726325, output6→5, meals5→5. No late live benefit confirmed. 5dfe scoped/package/architecture/debt PASS, exact artifact f48298a1…. Exact owner state forge11 oak planks unallocated in witness, active repair requires cobble only. Plan14466 capture722522, projected planks at +1438/+1476, fuel due +2158/+3100; future source at terminal still not overdue. Narrow unrelated INPUT reclaim correction in progress, exact witness/RESTOCK protections and real missing allocation required. Both separate terminal archives verified; current test runtime stopped. No changes to main three44-b.
 
 **12:56 Almaty · [Independent wood-flow check](docs/analysis/degradation-20261221/production-continuity-20261223/wood-flow.md).** 12 of 41 logs cut only in final 104 ticks. Before t708000 b9 6+29−5−30=0 logs, control 5+43−39=9. Forge stone repair blocks plank reclaim at three late observations. Sent to Sol.
