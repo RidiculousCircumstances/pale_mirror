@@ -86,19 +86,41 @@ public record ProductionExecutionProgramme(CanonicalOwnerId owner, long generati
     public static boolean needsFreshForecast(OwnedProductionDemand.Result proposal, ResourceStockState stock,
             Collection<ProductionStationOwnerState> stations) {
         var definition = proposal.definition().filter(value -> value.stage() == OwnedProductionDemand.ProgrammeStage.FORECAST);
-        if (definition.isEmpty() || stock.allocations().plan().isEmpty()) return false;
-        for (var completion : definition.orElseThrow().completions()) {
+        if (definition.isEmpty()) return false;
+        return needsFreshForecast(definition.orElseThrow().completions(), stock, stations);
+    }
+
+    static boolean needsFreshForecast(Collection<ProductionCompletion> completions, ResourceStockState stock,
+            Collection<ProductionStationOwnerState> stations) {
+        if (stock.allocations().plan().isEmpty()) return false;
+        for (var completion : completions) {
             var order = completion.preparation().orElse(null);
-            if (order == null || !stock.allocations().currentIntent(order.intent()).equals(Optional.of(false))) continue;
-            // The stock owner can have moved on after binding. A running
-            // or transformed operation is physical evidence of that handoff.
-            var station = stations.stream().filter(value -> value.owner().equals(order.producer())).findFirst();
-            if (station.flatMap(value -> value.machine().operation()).filter(operation ->
-                    operation.recipeId().equals(order.recipe()) && operation.outputId().equals(order.output())
-                            && operation.intent().filter(order.intent()::equals).isPresent()).isPresent()) continue;
-            return true;
+            if (order == null) continue;
+            var bound = stations.stream().filter(value -> value.owner().equals(order.producer())).findFirst()
+                    .flatMap(value -> value.machine().operation()).filter(operation -> matches(order, operation));
+            // A partial bind changes the captured completion even before an
+            // order disappears. Its physical operation continues independently.
+            if (bound.isPresent()) {
+                if (bound.orElseThrow().outputQuantity() < completion.outputQuantity()) return true;
+                continue;
+            }
+            // The resource owner can still hold the exact applied cold receipt
+            // after a station releases its operation. A completed order proves
+            // only its actual output, whether or not the plan has moved on.
+            var applied = stock.stationUses().get(order.producer());
+            if (applied != null && applied.use() instanceof StationStockUse.Recipe receipt
+                    && matches(order, receipt.operation())) {
+                if (receipt.operation().outputQuantity() < completion.outputQuantity()) return true;
+                continue;
+            }
+            if (stock.allocations().currentIntent(order.intent()).equals(Optional.of(false))) return true;
         }
         return false;
+    }
+
+    private static boolean matches(StationSupplyOrder order, ProductionOperation operation) {
+        return operation.recipeId().equals(order.recipe()) && operation.outputId().equals(order.output())
+                && operation.intent().filter(order.intent()::equals).isPresent();
     }
 
     public static Map<String, Long> limits(OwnedProductionDemand.Result demand) {

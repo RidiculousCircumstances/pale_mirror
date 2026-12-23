@@ -228,6 +228,60 @@ class ProductionStationOwnerTest {
         assertEquals(admittedStock.resources().totalQuantity(HOME, FoodCatalog.BREAD), stock.resources().totalQuantity(HOME, FoodCatalog.BREAD),
                 "attendance handoff cannot fabricate the next loaf");
     }
+    @Test void exactCompletedPreparationReceiptProvesFullOutputAndExposesPartialBinding() {
+        for (int promised : List.of(2, 3)) {
+            var f = fixture(); var spec = f.station().station();
+            var registration = ((ProductionOutputAuthority.Independent) f.station().machine().outputAuthority()).world();
+            var station = ProductionStationOwnerState.fresh(registration, HOME, spec);
+            var owner = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME);
+            var output = new SubjectId("lot:captured-bread");
+            var order = new StationSupplyOrder(station.owner(), 1, BakeryRecipes.BREAD, promised,
+                    Map.of("minecraft:wheat", 3 * promised), Optional.empty(), output);
+            station = station.prepared(order).apply(station);
+            var completion = new ProductionCompletion(station.owner(), order.recipe(), output,
+                    Optional.of(order), Optional.empty(), promised, promised, Map.of());
+            var step = new SettlementProductionPlan.Step(output, station.owner(), order.recipe(), SettlementProductionPlan.Phase.SUPPLY,
+                    spec.custody(ActorContainerItemOrder.StationPort.INPUT), Optional.empty(), order.materials(), Optional.of(order),
+                    Map.of(), Optional.empty(), 0, 0, Map.of());
+            var admittedPlan = new SettlementProductionPlan(owner, 1, Set.of(), Set.of("minecraft:wheat"), List.of(step), Map.of(), List.of(),
+                    new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan(Map.of()), Map.of(),
+                    List.of(new SettlementProductionPlan.Allocation(output, true, Map.of(), Map.of())));
+            var admitted = f.stock().apply(new ResourceAllocationChanged(f.stock().owner(),
+                    new OwnerOperationId(owner, OwnerOperationId.Kind.RESOURCE_ALLOCATE, 1), admittedPlan));
+            assertFalse(ProductionExecutionProgramme.needsFreshForecast(List.of(completion), admitted, List.of(station)));
+            var operation = StationSupplyPlanning.bind(RULES, station, f.stock(), f.station().machine().operation().orElseThrow().orderId());
+            assertEquals(2, operation.outputQuantity());
+            station = station.started(operation, f.attendance().authority().current().orElseThrow(), 0).apply(station);
+            assertEquals(promised == 3, ProductionExecutionProgramme.needsFreshForecast(List.of(completion), admitted, List.of(station)),
+                    "a partial actual bind invalidates excessive captured output, even before withdrawal");
+            var stock = f.stock();
+            for (long tick = 0; tick < 3000; tick += 10) {
+                station = review(f, station, stock, tick, true);
+                if (station.pending().isPresent()) stock = stock.apply(station.pending().orElseThrow().cold().orElseThrow());
+                station = review(f, station, stock, tick + 1, true);
+                if (station.machine().operation().orElseThrow().transformed() && station.pending().isEmpty()) break;
+            }
+            assertTrue(station.machine().operation().orElseThrow().transformed());
+            assertEquals(2, stock.resources().totalQuantity(HOME, FoodCatalog.BREAD));
+            var stillAuthorized = stock.apply(new ResourceAllocationChanged(stock.owner(),
+                    new OwnerOperationId(owner, OwnerOperationId.Kind.RESOURCE_ALLOCATE, 1), admittedPlan));
+            assertEquals(Optional.of(true), stillAuthorized.allocations().currentIntent(order.intent()));
+            assertEquals(promised == 3, ProductionExecutionProgramme.needsFreshForecast(List.of(completion), stillAuthorized, List.of()),
+                    "the exact receipt also reveals an underfilled preparation before a successor plan replaces it");
+            var successor = new SettlementProductionPlan(owner, 1, Set.of(), Set.of("minecraft:wheat"), List.of(), Map.of(), List.of(),
+                    new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan(Map.of()), Map.of(), List.of());
+            var after = stock.apply(new ResourceAllocationChanged(stock.owner(),
+                    new OwnerOperationId(owner, OwnerOperationId.Kind.RESOURCE_ALLOCATE, 1), successor));
+            assertEquals(Optional.of(false), after.allocations().currentIntent(order.intent()));
+            assertEquals(promised == 3, ProductionExecutionProgramme.needsFreshForecast(List.of(completion), after, List.of()),
+                    "a durable exact receipt proves only the actual quantity after the station releases its operation");
+            var other = new StationSupplyOrder(order.producer(), 2, order.recipe(), 2, Map.of("minecraft:wheat", 6), Optional.empty(), output);
+            var foreign = new ProductionCompletion(other.producer(), other.recipe(), output,
+                    Optional.of(other), Optional.empty(), 2, 2, Map.of());
+            assertTrue(ProductionExecutionProgramme.needsFreshForecast(List.of(foreign), after, List.of()),
+                    "another generation sharing the output identity cannot use this receipt");
+        }
+    }
     @Test void partialBindingReturnsUnusedAllowanceOnceButMissingWorkAndOldGenerationsDoNot() {
         var f = fixture();
         var prior = f.station(); var spec = prior.station();
