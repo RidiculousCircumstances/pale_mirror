@@ -265,6 +265,43 @@ class FrontierV3DeferredTradeCrewTest {
         assertTrue(group.productionPublications(0).purchases().isEmpty(), "failed replacement must revoke the old published ready offer");
         assertTrue(notified.contains(f.town.id()), "withdrawal must wake the consumer choosing another route/organizer");
     }
+    @Test void publicationTermsReuseExpiresAndQualificationsReadTheCapturedInput() throws Exception {
+        var f = new Fixture(); var fed = f.input(List.of(f.original), f.homeStock);
+        var starving = new FrontierV3OwnedGroupTradePlanning.Participant(f.original.authority(), f.original.body(),
+                Optional.of(new ResidentNutrition(ResidentNutritionStatus.STARVING, 0, 0, 0)));
+        var hungry = f.input(List.of(starving), f.homeStock);
+        var quote = f.quote(ProcurementSelection.Departure.READY);
+        var group = new FrontierV3OwnedGroupTradePlanning(() -> {}, ignored -> {});
+        set(group, "currentInput", fed);
+        var publish = group.getClass().getDeclaredMethod("price", FrontierV3OwnedGroupTradePlanning.Priced.class,
+                FrontierV3OwnedGroupTradePlanning.Input.class, long.class); publish.setAccessible(true);
+        publish.invoke(group, quote, fed, 0L);
+        var first = group.productionPublications(0); var repeat = group.productionPublications(0);
+        assertEquals(1, group.publicationBuilds()); assertEquals(1, group.publicationReuses());
+        assertEquals(first.purchases(), repeat.purchases());
+        assertEquals(1, first.purchases().size());
+        var key = new FrontierV3OwnedManufacturing.Market.QuoteKey(quote.offer().reference(), false);
+        assertNotSame(first.qualifications().orElseThrow().get(key), repeat.qualifications().orElseThrow().get(key), "each read has its own captured qualification");
+        assertTrue(first.qualifications().orElseThrow().get(key).get().quantity() > 0);
+        assertTrue(group.productionPriceRevision(quote.offer().buyer(), 0) > 0);
+        assertEquals(0, group.productionPriceRevision(new SubjectId("test:unrelated"), 0));
+        set(group, "currentInput", hungry);
+        var changed = group.productionPublications(0);
+        assertEquals(first.purchases(), changed.purchases(), "advisory prices can survive while the crew changes");
+        assertEquals(0, changed.qualifications().orElseThrow().get(key).get().quantity());
+        assertTrue(first.qualifications().orElseThrow().get(key).get().quantity() > 0, "a retained reader still sees its own immutable snapshot");
+        long expiry = quote.offer().expires();
+        assertTrue(group.productionPublications(expiry).purchases().isEmpty(), "expiry without a price update must invalidate terms");
+        assertEquals(0, group.productionPriceRevision(quote.offer().buyer(), expiry));
+        assertTrue(group.productionPublications(expiry).qualifications().orElseThrow().containsKey(key), "old qualification keys last until the price entry is really removed");
+        publish.invoke(group, quote, hungry, 0L);
+        assertTrue(group.productionPublications(0).purchases().isEmpty());
+        assertTrue(group.productionPublications(0).qualifications().orElseThrow().isEmpty());
+        assertEquals(1, first.purchases().size(), "a previous reader is immutable");
+        group.clearPricing();
+        assertTrue(group.productionPublications(0).purchases().isEmpty());
+        assertTrue(new FrontierV3OwnedGroupTradePlanning(() -> {}, ignored -> {}).productionPublications(0).purchases().isEmpty());
+    }
     @Test void futurePurchaseSurvivesCrewReplacementButReadyDepartureCannotBorrowThatReplacement() {
         var f = new Fixture();
         var deferred = f.quote(ProcurementSelection.Departure.DEFERRED);

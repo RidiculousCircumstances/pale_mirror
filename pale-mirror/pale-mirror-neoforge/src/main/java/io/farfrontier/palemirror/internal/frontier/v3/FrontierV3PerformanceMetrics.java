@@ -41,13 +41,16 @@ final class FrontierV3PerformanceMetrics implements FrontierExecutionMetrics {
     private final Map<String, CaptureInputs> captureInputs = new TreeMap<>();
     private static final class MarketInputs {
         long captures, publisherRecords, peerPairs, purchaseOffers, exportOffers, qualifications;
-        void record(int publishers, int peers, int purchases, int exports, int qualified) {
+        long publicationBuilds, publicationReuses, peerRefreshes;
+        void record(int publishers, int peers, int purchases, int exports, int qualified, long builds, long reuses, int refreshed) {
             captures++; publisherRecords += publishers; peerPairs += peers;
             purchaseOffers += purchases; exportOffers += exports; qualifications += qualified;
+            publicationBuilds += builds; publicationReuses += reuses; peerRefreshes += refreshed;
         }
         Map<String, Long> facts() {
             return Map.of("captures", captures, "publisherRecords", publisherRecords, "peerPairs", peerPairs,
-                    "purchaseOffers", purchaseOffers, "exportOffers", exportOffers, "qualifications", qualifications);
+                    "purchaseOffers", purchaseOffers, "exportOffers", exportOffers, "qualifications", qualifications,
+                    "publicationBuilds", publicationBuilds, "publicationReuses", publicationReuses, "peerRefreshes", peerRefreshes);
         }
     }
     private static final class CaptureInputs {
@@ -59,9 +62,9 @@ final class FrontierV3PerformanceMetrics implements FrontierExecutionMetrics {
     }
 
     void marketInputs(io.farfrontier.palemirror.frontier.v3.api.SubjectId home, int publishers, int peers,
-            int purchases, int exports, int qualified) {
+            int purchases, int exports, int qualified, long builds, long reuses, int refreshed) {
         if (economicProfiling) marketInputs.computeIfAbsent(home.value(), ignored -> new MarketInputs())
-                .record(publishers, peers, purchases, exports, qualified);
+                .record(publishers, peers, purchases, exports, qualified, builds, reuses, refreshed);
     }
     void captureInputs(io.farfrontier.palemirror.frontier.v3.api.SubjectId home, int people, int stations, int stores) {
         if (economicProfiling) captureInputs.computeIfAbsent(home.value(), ignored -> new CaptureInputs()).record(people, stations, stores);

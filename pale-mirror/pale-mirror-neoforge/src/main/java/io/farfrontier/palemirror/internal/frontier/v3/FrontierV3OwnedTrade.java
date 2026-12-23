@@ -60,21 +60,30 @@ final class FrontierV3OwnedTrade {
         long cash = finance.map(value -> value.ledger().availableToReserve(home).raw()).orElse(0L);
         long receivables = finance.flatMap(value -> bindings.trades().get(home).state()
                 .map(trade -> trade.fundedReceivables(value).raw())).orElse(0L);
-        var publications = homes.stream().map(value -> value.group.productionPublications(tick)).toList();
+        var offers = new ArrayList<TradeMarketPricing.Offer>();
+        var exports = new ArrayList<TradeMarketPricing.ProspectiveExport>();
         var qualifications = new HashMap<FrontierV3OwnedManufacturing.Market.QuoteKey, java.util.function.Supplier<FrontierV3OwnedManufacturing.Market.QuoteCapacity>>();
-        publications.forEach(value -> value.qualifications().ifPresent(qualifications::putAll));
-        if (metrics.economicProfiling()) {
-            int purchases = 0, exports = 0;
-            for (var publication : publications) { purchases += publication.purchases().size(); exports += publication.exports().size(); }
-            metrics.marketInputs(home, publications.size(), bindings.economies().size() - 1, purchases, exports, qualifications.size());
+        long publicationBuilds = 0, publicationReuses = 0;
+        for (var publisher : homes) {
+            long buildsBefore = publisher.group.publicationBuilds(), reusesBefore = publisher.group.publicationReuses();
+            var publication = publisher.group.productionPublications(tick);
+            publicationBuilds += publisher.group.publicationBuilds() - buildsBefore;
+            publicationReuses += publisher.group.publicationReuses() - reusesBefore;
+            offers.addAll(publication.purchases()); exports.addAll(publication.exports());
+            publication.qualifications().ifPresent(qualifications::putAll);
         }
-        return new FrontierV3OwnedManufacturing.Market(cash, receivables, homes.stream().map(value -> value.group.productionPriceRevision(home, tick)).toList(),
-                homes.stream().map(value -> value.group.pricing(tick)).toList(),
-                homes.stream().map(value -> value.group.prospectiveExports(tick)).toList(), tick, policy.switchingSavingsPermille(), policy.labourValuePerTick(),
-                FrontierV3OwnedManufacturing.activeConsumptions(bindings, home), FrontierV3OwnedManufacturing.peerSelections(bindings, home, publications.stream().flatMap(value -> value.purchases().stream()).toList(), tick),
+        var revisions = homes.stream().map(value -> value.group.productionPriceRevision(home, tick)).toList();
+        var prices = homes.stream().map(value -> value.group.pricing(tick)).toList();
+        var prospective = homes.stream().map(value -> value.group.prospectiveExports(tick)).toList();
+        var consumptions = FrontierV3OwnedManufacturing.activeConsumptions(bindings, home);
+        var peers = FrontierV3OwnedManufacturing.peerSelections(bindings, home, offers, tick);
+        metrics.marketInputs(home, homes.size(), peers.examined(), offers.size(), exports.size(), qualifications.size(),
+                publicationBuilds, publicationReuses, peers.refreshed());
+        return new FrontierV3OwnedManufacturing.Market(cash, receivables, revisions,
+                prices, prospective, tick, policy.switchingSavingsPermille(), policy.labourValuePerTick(),
+                consumptions, peers.selections(),
                     FrontierV3OwnedManufacturing.activeOperations(bindings, home), bindings.trades().get(home).state().flatMap(TradeOwnerState::exchange),
-                Optional.of(new FrontierV3OwnedManufacturing.Market.Publications(publications.stream().flatMap(value -> value.purchases().stream()).toList(),
-                        publications.stream().flatMap(value -> value.exports().stream()).toList(), Optional.of(qualifications))));
+                Optional.of(new FrontierV3OwnedManufacturing.Market.Publications(offers, exports, Optional.of(qualifications))));
     }
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index) { homes.get(index).advance(level, environment); }
     void preparationCapacityChanged(SubjectId organizer) {

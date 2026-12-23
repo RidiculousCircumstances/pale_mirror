@@ -132,6 +132,32 @@ class FrontierV3EconomicAssessmentTest {
         assertTrue(handle.productionAssessment(a).isEmpty());
         assertFalse(handle.assessed(a, first));
     }
+    @Test void organizerMembershipIsPublishedTogetherWithTheFullCompetingBuyerChoices() {
+        var handle = new FrontierV3SecurityOwners.EconomyHandle(HOME, null);
+        var peer = new SubjectId("test:peer"); var rival = new SubjectId("test:rival");
+        var first = new io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket.Selection("trade:first", "minecraft:wheat", 2, 8, 10,
+                io.farfrontier.palemirror.frontier.v3.model.market.ProcurementSelection.Departure.DEFERRED, Optional.of(peer));
+        var second = new io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket.Selection("trade:second", "minecraft:wheat", 1, 4, 10,
+                io.farfrontier.palemirror.frontier.v3.model.market.ProcurementSelection.Departure.READY, Optional.of(rival));
+        var advice = demand(10).withSources(List.of(first, second)); var plan = plan(1, advice);
+        var state = SettlementEconomyState.fresh(HOME, ResidentWorkPermissions.none());
+        handle.published(new PersistentSettlementEconomy.Projection(0, state)); handle.prepared(plan, advice);
+        assertTrue(handle.productionAssessmentForOrganizer(peer).isEmpty());
+        state = new SettlementEconomyEvent.ProductionPlanned(0, plan).apply(state);
+        var published = new PersistentSettlementEconomy.Projection(state.revision(), state);
+        handle.published(published);
+        assertSame(advice, handle.productionAssessmentForOrganizer(peer).orElseThrow());
+        assertSame(advice, handle.productionAssessmentForOrganizer(rival).orElseThrow());
+        assertEquals(List.of(first, second), handle.productionAssessmentForOrganizer(peer).orElseThrow().sourcingSelections(), "other choices still compete for committed cash");
+        assertTrue(handle.productionAssessmentForOrganizer(new SubjectId("test:unrelated")).isEmpty());
+        var changed = advice.withSources(List.of(second)); assertTrue(handle.assessed(plan, changed));
+        assertTrue(handle.productionAssessmentForOrganizer(peer).isEmpty());
+        assertSame(changed, handle.productionAssessmentForOrganizer(rival).orElseThrow());
+        var recovered = new FrontierV3SecurityOwners.EconomyHandle(HOME, null); recovered.published(published);
+        assertTrue(recovered.productionAssessmentForOrganizer(rival).isEmpty());
+        assertTrue(recovered.assessed(plan, advice));
+        assertSame(advice, recovered.productionAssessmentForOrganizer(peer).orElseThrow());
+    }
     @Test void rejectedOrMismatchedPendingAdviceCannotBeAttachedBySequenceAlone() {
         for (boolean withdrawn : new boolean[]{false, true}) {
             var handle = new FrontierV3SecurityOwners.EconomyHandle(HOME, null);

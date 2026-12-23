@@ -387,7 +387,12 @@ final class FrontierV3SecurityOwners {
         volatile Map<String, Object> productionExecution = Map.of();
         final CanonicalOwnerId owner;
         final ActorRef<PersistentSettlementEconomy.Command> actor;
-        private record Assessment(SettlementProductionPlan plan, OwnedProductionDemand.Result demand) { }
+        private record Assessment(SettlementProductionPlan plan, OwnedProductionDemand.Result demand, Set<SubjectId> organizers) {
+            Assessment(SettlementProductionPlan plan, OwnedProductionDemand.Result demand) {
+                this(plan, demand, demand.sourcingSelections().stream().flatMap(value -> value.preparationGroup().stream())
+                        .collect(java.util.stream.Collectors.toUnmodifiableSet()));
+            }
+        }
         private record Publication(PersistentSettlementEconomy.Projection view, Assessment assessment) { }
         private volatile Publication publication;
         private volatile ProductionForecast forecast;
@@ -412,6 +417,12 @@ final class FrontierV3SecurityOwners {
         Optional<OwnedProductionDemand.Result> currentProductionAssessment() {
             var current = publication;
             return current == null || current.assessment() == null ? Optional.empty() : Optional.of(current.assessment().demand());
+        }
+        /** Membership and full competing choices come from one accepted immutable publication. */
+        Optional<OwnedProductionDemand.Result> productionAssessmentForOrganizer(SubjectId organizer) {
+            var current = publication;
+            return current != null && current.assessment() != null && current.assessment().organizers().contains(organizer)
+                    ? Optional.of(current.assessment().demand()) : Optional.empty();
         }
         Optional<ProductionForecast> forecast(long tick) {
             return Optional.ofNullable(forecast).filter(value -> value.current(tick));

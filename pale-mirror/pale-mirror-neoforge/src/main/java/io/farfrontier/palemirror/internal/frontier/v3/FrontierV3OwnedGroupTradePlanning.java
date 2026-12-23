@@ -1543,58 +1543,92 @@ final class FrontierV3OwnedGroupTradePlanning {
     private final Map<String, Priced> prices = new LinkedHashMap<>();
     private long priceRevision;
     long priceRevision() { return priceRevision; }
-    /** Manufacturing reads purchases for this buyer and prospective exports
-     * from this seller. A different town's discovery is not its input. Keep
-     * the whole relevant buyer's revision: rival export offers to that buyer
-     * still participate in preferredProspective's choice. */
+    /** Immutable publisher-local values; every changed price entry invalidates
+     * this image even if its public price revision did not change. */
+    private record PriceImage(List<Priced> all, List<Priced> purchases, List<Priced> exports,
+            Map<SubjectId, Long> relevantUntil, Set<SubjectId> organizers) { }
+    private PriceImage priceImage;
+    private PriceImage priceImage() {
+        if (priceImage != null) return priceImage;
+        var all = List.copyOf(prices.values());
+        var purchases = new ArrayList<Priced>(); var exports = new ArrayList<Priced>();
+        var relevant = new HashMap<SubjectId, Long>(); var organizers = new HashSet<SubjectId>();
+        for (var term : all) {
+            var offer = term.offer();
+            relevant.merge(term.prospective() ? offer.seller() : offer.buyer(), offer.expires(), Math::max);
+            relevant.merge(offer.organizer(), offer.expires(), Math::max);
+            organizers.add(offer.organizer());
+            if (!term.prospective()) purchases.add(term);
+            else if (offer.departure() == ProcurementSelection.Departure.READY || offer.preparation().isPresent()) exports.add(term);
+        }
+        priceImage = new PriceImage(all, List.copyOf(purchases), List.copyOf(exports), Map.copyOf(relevant), Set.copyOf(organizers));
+        return priceImage;
+    }
+    /** Reuse only terms. Qualification closures receive each read's exact
+     * captured input and tick, including unchanged outward prices. */
+    private record PublishedTerms(PriceImage image, Input input, long readAt, long validUntil,
+            List<TradeMarketPricing.Offer> purchases, List<TradeMarketPricing.ProspectiveExport> exports) { }
+    private PublishedTerms publishedTerms;
+    private long publicationBuilds, publicationReuses;
+    long publicationBuilds() { return publicationBuilds; }
+    long publicationReuses() { return publicationReuses; }
+    private void invalidatePrices() { priceImage = null; publishedTerms = null; }
+    private PublishedTerms publishedTerms(PriceImage image, Input input, long tick) {
+        var before = publishedTerms;
+        if (before != null && before.image() == image && before.input() == input
+                && tick >= before.readAt() && tick < before.validUntil()) {
+            publicationReuses++; return before;
+        }
+        long nextExpiry = Long.MAX_VALUE;
+        var offers = new ArrayList<TradeMarketPricing.Offer>();
+        for (var value : image.purchases()) if (value.offer().expires() > tick) {
+            offers.add(value.offer()); nextExpiry = Math.min(nextExpiry, value.offer().expires());
+        }
+        var exports = new ArrayList<TradeMarketPricing.ProspectiveExport>();
+        for (var value : image.exports()) if (value.offer().expires() > tick && value.requiredByTick() > tick) {
+            exports.add(new TradeMarketPricing.ProspectiveExport(value.offer(), value.bid().limit(),
+                    input.finance().ledger().availableToReserve(input.buyer().owner().subject()).raw(), value.requiredByTick(),
+                    input.geometry().bootstrap().ruleset().expedition().plannedDuration(value.outbound(), value.returning()) - value.offer().deliveryTicks()));
+            nextExpiry = Math.min(nextExpiry, Math.min(value.offer().expires(), value.requiredByTick()));
+        }
+        publishedTerms = new PublishedTerms(image, input, tick, nextExpiry, List.copyOf(offers), List.copyOf(exports));
+        publicationBuilds++;
+        return publishedTerms;
+    }
+    /** A different town's discovery is not this reader's price revision. */
     long productionPriceRevision(SubjectId home, long tick) {
-        return prices.values().stream().anyMatch(value -> value.offer().expires() > tick
-                && ((value.prospective() ? value.offer().seller() : value.offer().buyer()).equals(home)
-                    || value.offer().organizer().equals(home)))
-                ? priceRevision : 0;
+        return priceImage().relevantUntil().getOrDefault(home, 0L) > tick ? priceRevision : 0;
     }
     java.util.function.Supplier<List<TradeMarketPricing.Offer>> pricing(long tick) {
-        var input = currentInput; var published = prices.values().stream().filter(entry -> !entry.prospective()).toList();
-        // Capture immutable references on the native thread; stock/provision/
-        // crew validation and market valuation stay in the existing worker task.
+        var input = currentInput; var published = priceImage().purchases();
         return () -> input == null ? List.of() : published.stream().flatMap(value -> value.qualified(input, tick).stream()).toList();
     }
-    /** Cheap publication image for selected-term admission; full stock/crew
-     * qualification remains in pricing/prospectiveExports on the worker. */
     FrontierV3OwnedManufacturing.Market.Publications productionPublications(long tick) {
         var input = currentInput;
         if (input == null) return new FrontierV3OwnedManufacturing.Market.Publications(List.of(), List.of());
-        var offers = prices.values().stream().filter(value -> !value.prospective() && value.offer().expires() > tick).map(Priced::offer).toList();
-        var exports = prices.values().stream().filter(value -> value.prospective() && value.offer().expires() > tick && value.requiredByTick() > tick
-                && (value.offer().departure() == ProcurementSelection.Departure.READY || value.offer().preparation().isPresent()))
-                .map(value -> new TradeMarketPricing.ProspectiveExport(value.offer(), value.bid().limit(),
-                        input.finance().ledger().availableToReserve(input.buyer().owner().subject()).raw(), value.requiredByTick(),
-                        input.geometry().bootstrap().ruleset().expedition().plannedDuration(value.outbound(), value.returning()) - value.offer().deliveryTicks())).toList();
+        var image = priceImage(); var terms = publishedTerms(image, input, tick);
         var qualifications = new HashMap<FrontierV3OwnedManufacturing.Market.QuoteKey, java.util.function.Supplier<FrontierV3OwnedManufacturing.Market.QuoteCapacity>>();
-        prices.values().forEach(value -> qualifications.put(new FrontierV3OwnedManufacturing.Market.QuoteKey(value.offer().reference(), value.prospective()), () -> value.capacity(input, tick)));
-        return new FrontierV3OwnedManufacturing.Market.Publications(offers, exports, Optional.of(qualifications));
+        image.all().forEach(value -> qualifications.put(new FrontierV3OwnedManufacturing.Market.QuoteKey(value.offer().reference(), value.prospective()), () -> value.capacity(input, tick)));
+        return new FrontierV3OwnedManufacturing.Market.Publications(terms.purchases(), terms.exports(), Optional.of(qualifications));
     }
     java.util.function.Supplier<List<TradeMarketPricing.ProspectiveExport>> prospectiveExports(long tick) {
-        var input = currentInput;
-        var published = prices.values().stream().filter(value -> value.prospective()
-                && (value.offer().departure()==ProcurementSelection.Departure.READY || value.offer().preparation().isPresent())).toList();
+        var input = currentInput; var published = priceImage().exports();
         return () -> input == null ? List.of() : published.stream().filter(value -> value.requiredByTick() > tick)
                 .flatMap(value -> value.qualified(input, tick).stream().map(lane -> new TradeMarketPricing.ProspectiveExport(lane, value.bid().limit(),
                         input.finance().ledger().availableToReserve(input.buyer().owner().subject()).raw(), value.requiredByTick(),
                         input.geometry().bootstrap().ruleset().expedition().plannedDuration(value.outbound(), value.returning()) - lane.deliveryTicks()))).toList();
     }
-    boolean awaitsPreparation(SubjectId organizer) {
-        return prices.values().stream().anyMatch(value -> value.offer().organizer().equals(organizer));
-    }
+    boolean awaitsPreparation(SubjectId organizer) { return priceImage().organizers().contains(organizer); }
     void clearPricing() {
         if (!prices.isEmpty()) { prices.clear(); priceRevision++; }
-        currentInput = null;
+        invalidatePrices(); currentInput = null;
     }
     private void price(Priced next, Input input, long tick) {
         next = next.refreshGoodsPrice(input).requalifyPreparation(input);
         if (next.availableQuantity(input, tick) < 1) { withdraw(next.offer().reference()); return; }
         prices.values().removeIf(value -> value.offer().expires() <= tick);
         var old = prices.put(next.key(), next);
+        invalidatePrices();
         if (old == null || !old.offer().reference().equals(next.offer().reference()) || old.offer().expires() <= tick || !old.offer().goods().equals(next.offer().goods())
                 || old.offer().quantity() != next.offer().quantity() || old.offer().departure() != next.offer().departure()
                 || old.offer().organizerApproved() != next.offer().organizerApproved()
@@ -1611,7 +1645,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             var current = previous.refreshGoodsPrice(input).requalifyPreparation(input);
             if (current == previous) continue;
             prices.put(current.key(), current);
-            priceRevision++;
+            invalidatePrices(); priceRevision++;
             economyChanged.accept(current.offer().buyer());
             if (!current.offer().organizer().equals(current.offer().buyer())) economyChanged.accept(current.offer().organizer());
             ready.run();
@@ -1622,7 +1656,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         var removed = prices.values().stream().filter(value -> value.offer().reference().equals(reference)).toList();
         if (removed.isEmpty()) return;
         removed.forEach(value -> prices.remove(value.key()));
-        priceRevision++;
+        invalidatePrices(); priceRevision++;
         for (var value : removed) {
             if (value.prospective()) economyChanged.accept(value.offer().seller());
             economyChanged.accept(value.offer().buyer());
@@ -1663,6 +1697,7 @@ final class FrontierV3OwnedGroupTradePlanning {
     Optional<GroupTradeJob> advance(FrontierV3ResidentEnvironment environment, Input input, long tick,
             Optional<java.util.function.Consumer<CandidateOutcome>> outcomes) {
         geography = environment.geographicTravel().orElseThrow();
+        if (currentInput != input) publishedTerms = null;
         currentInput = input;
         refreshPreparations(input);
         if (!prepareCandidates(input, tick)) return Optional.empty();

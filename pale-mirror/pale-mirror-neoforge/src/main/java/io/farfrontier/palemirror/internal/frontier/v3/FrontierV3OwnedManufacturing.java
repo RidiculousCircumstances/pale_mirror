@@ -101,17 +101,24 @@ final class FrontierV3OwnedManufacturing {
                             || value.phase() == GroupTradeJob.Phase.CONSENT || value.phase() == GroupTradeJob.Phase.DISPATCHING))
                 .map(GroupTradeJob::proposal).toList();
     }
-    static Map<SubjectId, List<SourcingMarket.Selection>> peerSelections(FrontierV3SecurityOwners.Bindings bindings, SubjectId organizer, List<TradeMarketPricing.Offer> offers, long tick) {
+    record PeerSelectionRead(Map<SubjectId, List<SourcingMarket.Selection>> selections, int examined, int refreshed) { }
+    static PeerSelectionRead peerSelections(FrontierV3SecurityOwners.Bindings bindings, SubjectId organizer, List<TradeMarketPricing.Offer> offers, long tick) {
         var result = new TreeMap<SubjectId, List<SourcingMarket.Selection>>();
-        bindings.economies().forEach((buyer, owner) -> {
-            if (buyer.equals(organizer)) return;
+        int examined = 0, refreshed = 0;
+        for (var entry : bindings.economies().entrySet()) {
+            var buyer = entry.getKey();
+            if (buyer.equals(organizer)) continue;
+            examined++;
+            var assessment = entry.getValue().productionAssessmentForOrganizer(organizer);
+            if (assessment.isEmpty()) continue;
+            refreshed++;
             long cash = bindings.finance().state().map(value -> value.ledger().availableToReserve(buyer).raw()).orElse(0L);
-            var choices = owner.currentProductionAssessment().map(OwnedProductionDemand.Result::sourcingSelections).orElse(List.of());
-            var selected = TradeMarketPricing.refreshForeignIntents(buyer, choices, offers, cash, tick).stream()
+            // A qualifying organizer still competes for the buyer's full cash ceiling.
+            var selected = TradeMarketPricing.refreshForeignIntents(buyer, assessment.orElseThrow().sourcingSelections(), offers, cash, tick).stream()
                     .filter(value -> value.preparationGroup().filter(organizer::equals).isPresent()).toList();
             if (!selected.isEmpty()) result.put(buyer, selected);
-        });
-        return Map.copyOf(result);
+        }
+        return new PeerSelectionRead(Map.copyOf(result), examined, refreshed);
     }
     /** Immutable market publications captured on the native thread. Offer
      * qualification remains in the existing off-thread preparation. */
