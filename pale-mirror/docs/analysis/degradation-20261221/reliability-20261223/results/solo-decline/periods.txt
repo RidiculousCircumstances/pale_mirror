@@ -1,0 +1,8 @@
+solo-a 11 20 {'n': 2400, 'idle': 563, 'empty': 18, 'grain': 18, 'fuel': 18} batches 168 max_gap (8225, 467171, 475396)
+solo-a 21 30 {'n': 2400, 'empty': 878, 'grain': 726, 'fuel': 683, 'idle': 768, 'bothIdle': 284, 'workIdle': 118} batches 123 max_gap (8992, 518481, 527473)
+solo-a 28 30 {'n': 720, 'idle': 333, 'empty': 478, 'grain': 406, 'fuel': 377, 'bothIdle': 201, 'workIdle': 79} batches 29 max_gap (8504, 681711, 690215)
+solo-a 30 30 {'n': 240, 'idle': 112, 'empty': 192, 'grain': 192, 'fuel': 173, 'bothIdle': 100, 'workIdle': 18} batches 5 max_gap (8415, 706451, 714866)
+solo-b 11 20 {'n': 2400, 'idle': 778, 'empty': 141, 'grain': 141, 'fuel': 80, 'bothIdle': 17, 'workIdle': 17} batches 134 max_gap (19789, 444793, 464582)
+solo-b 21 30 {'n': 2400, 'idle': 577, 'empty': 952, 'grain': 761, 'fuel': 612, 'bothIdle': 141, 'workIdle': 90} batches 152 max_gap (13597, 708805, 722402)
+solo-b 28 30 {'n': 720, 'idle': 226, 'empty': 336, 'grain': 303, 'fuel': 154, 'bothIdle': 18, 'workIdle': 18} batches 44 max_gap (13597, 708805, 722402)
+solo-b 30 30 {'n': 240, 'idle': 167, 'empty': 165, 'grain': 165, 'fuel': 16, 'bothIdle': 7, 'workIdle': 7} batches 7 max_gap (13597, 708805, 722402)

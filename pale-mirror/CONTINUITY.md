@@ -1,5 +1,7 @@
 Implementation: /home/rd/proj/pale-mirror-work/economic-execution-20261222/code/pale-mirror
 
+**23 Dec 07:56 Almaty · [Northwatch retrospective](docs/analysis/degradation-20261221/reliability-20261223/results/solo-decline/README.md).** Retained solo-a days 11–20 vs 21–30 mean hungry 1.128 → 8.756. Day 20 bread 36 → 2, grain 44 → 158. Late empty bread 878/2400 samples, 683 with unclaimed wheat and potential fuel. All 40 daily balances verified. Next distinguish bakery delivery, staffing and start delay. Read-only analysis, Sol interrupted, three44-b automation untouched.
+
 ## [Economic reliability II](docs/work-orders/PM-ECONOMIC-RELIABILITY-20261223.md) · 23 Dec 01:05 Almaty
 
 **07:14 Almaty.** 165dd3a18 full gate NeoForge995/0/7skip + architecture/debt/package/isolated PASS, artifact481382d99884d30f13e18d993b5ff089e8f434aeed97b7a31467d7e25c0ba4f2 native unchanged. 0198a8b74 analysis-only strict forecast incomplete preserved, separate receipt sensitivity only jitter total<cadence/max interval<2cadence/no detected missing receipts, Python41 PASS. B prefix first3 independent horizons96000, each2 unobserved sample ticks, qualified wheat48→145/124/159, bread16→31/37/38, no strict claim. B day5 A/B grain886/790 bread233/220 eaten233/219 hungry80/80 zero40/47 meals159/154, no sales. B active t~141k queue0. [Forecast report](docs/analysis/degradation-20261221/reliability-20261223/results/forecast-scope.md).
