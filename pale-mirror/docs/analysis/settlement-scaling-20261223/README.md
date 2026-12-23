@@ -315,3 +315,19 @@ Hearthvale 06 raw wheat residual+1 has exact same-tick boundary witness: opening
 Late host10.978→10.806ms/t, process215.304→221.897s/1000t. Forecast worker occupancy over matching120s recordings .98275→.98115, 232.854→232.899 thread CPU seconds, two slots peak2, queue-to-first slice p95306→347ms. Main execution sample inclusive projectExecution63/426→79/455 warrants rechecking stable R09 before pure-stage offload. R07/05/06 reason partition uses exact accepted start call sites, `replan-start-scope-review.json`. No proven safe R05–R07 deferral.
 
 Independent repeat in reverse order 06→05 session87159 started01:17, exact same inputs and diagnostics. Retain current implementation65f098549 (R09). Because 06 has not met worst-delay/food criteria, prepared clean detached alternatives with R08 and R09 on accepted05 FIFO: source-r08-fifo264b423b… treeb82a379e…, source-r09-fifof0c83cfd… tree99fb1d52…. No additional build or analysis CPU concurrent with the measured window. Decide 06 separately before R08/R09 native validation.
+
+### 01:30 Almaty, 24 Dec. Independent repeat and 06 regression decision
+
+Reverse-order repeat finite06→05 exact common9a8f96cb…, both 20 TPS/5400 ticks, STRICT_COMPLETE54, gap/issues0, trace/guard0, verified terminals 50020dd75d5299aa2a877c6996ad9ed0a997b94a4841e9045a2cbd96d861522e and d41fc63e0b4a448402804456d2443638db5de1b13f271a0a1a83b89ceedddaf9. Same diagnostics. Clearwater again fails proposed hunger bound (4.02pp higher, first pair 5.44pp). Repeated physical delay of fuel and new bread, despite wheat arriving earlier, reproduced in both orders. Candidate and control variability retained.
+
+| Clearwater | 05 first | 06 first | 05 repeat | 06 repeat |
+| --- | ---: | ---: | ---: | ---: |
+| Mean hungry |19.306|20.938|19.830|21.036|
+| New bread |13|15|12|9|
+| Bread eaten |10|12|12|10|
+| First new bread offset |716|2890|1417|3405|
+| First local boards |473|1714|1180|3166|
+| First fuel burn |477|1719|1183|3170|
+| First meal |1206|3061|1687|121|
+
+06 repeat earliest meal used older inventory before first new bread. Ashcross repeat 05→06 output16→13, meals15→14, hungry20.130→20.786; Hearthvale6→6, meals6→6, hungry22.975→23.332. 10-home ordinary queue previously measured median329→795ms and p95 492→1108ms. Equal actual charged CPU did not achieve required lower worst waiting. Retain the experiment and exact code artifacts, reject its active scheduling changes. One history-preserving revert e2d146a7a2b3e6c023e2849c841d88a551339481 of 07d4294bc and c79ca522a, tree99fb1d5248022b74a7d8df068bb9f58298192a63 exactly equals independently prepared R08+R09 on05 FIFO. Preserved all R01–R09 and 04–05 changes. Implementation clean; scoped R08 FIFO package and cumulative R09 FIFO gate next, then separate exact late native windows.
