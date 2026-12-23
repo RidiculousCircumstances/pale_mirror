@@ -23,6 +23,55 @@ class SupplyPlannerTest {
         assertEquals(2, shared.get("tool").purchase());
         assertEquals(1, shared.get("metal").purchase(), "one carried intermediate cannot cover two independent consumer inquiries");
     }
+    @Test void groupedQuoteReplayKeepsAllSixInputDimensionsAndTheCompleteUncachedResult() {
+        var forge = new SupplyPlanner.Process("forge", "tool", 1, Map.of("metal", 1), 0, Map.of(), 0, 1, 1, 4);
+        var smelt = new SupplyPlanner.Process("smelt", "metal", 1, Map.of("ore", 2), 0, Map.of(), 0, 1, 1, 4);
+        var fueled = new SupplyPlanner.Process("forge", "tool", 1, Map.of("metal", 1), 2, Map.of("coal", 8L), 0, 1, 1, 4);
+        var mineral = stock(0, 0, 0, 0, MATERIAL);
+        var original = new TreeMap<>(Map.of("tool", mineral, "metal", mineral, "ore", mineral, "coal", mineral));
+        var metric = new ProductionServiceDemand.Metric("units", 1, new ProductionPortfolioChoice.ServiceValue(1, Map.of()),
+                Map.of("tool", new ProductionServiceDemand.Contribution(1, 0), "metal", new ProductionServiceDemand.Contribution(1, 0)));
+        var service = new ProductionServiceDemand("field", Map.of("tool", 1L, "metal", 1L), List.of(metric));
+        var other = new ProductionServiceDemand("forest", Map.of("tool", 1L, "metal", 1L), List.of(metric));
+        var localOnly = new ProductionServiceDemand("field", service.optionLimits(), service.metrics(), Set.of("tool"));
+        var local = new ProductionChainAllocation.ProcessStock("scope", Map.of(), Map.of(), 0);
+        java.util.function.Supplier<List<Map<String, SupplyPlanner.Demand>>> questions = () -> {
+            var facts = new TreeMap<>(original);
+            var capacities = new ArrayList<>(List.of(forge, smelt));
+            var planner = new SupplyPlanner(); var targets = Map.of("tool", 1L);
+            var result = new ArrayList<Map<String, SupplyPlanner.Demand>>();
+            result.add(planner.quoteAlternatives(facts, capacities, targets, List.of(service, other), 100));
+            result.add(planner.quoteAlternatives(new TreeMap<>(facts), new ArrayList<>(capacities), targets, List.of(service, other), 100));
+            // Same context, direct target quantity and local-only restriction change independently.
+            result.add(planner.quoteAlternatives(facts, capacities, Map.of("tool", 2L), List.of(), 100));
+            result.add(planner.quoteAlternatives(facts, capacities, targets, List.of(localOnly, other), 100));
+            result.add(planner.quoteAlternatives(facts, capacities, Map.of(), List.of(), 100));
+            // Mutating the source collections between calls must not change the old context.
+            facts.put("metal", stock(1, 0, 0, 0, MATERIAL));
+            result.add(planner.quoteAlternatives(facts, capacities, targets, List.of(service), 100));
+            facts.put("metal", mineral);
+            Collections.reverse(capacities);
+            result.add(planner.quoteAlternatives(facts, capacities, targets, List.of(service), 100));
+            Collections.reverse(capacities);
+            capacities.set(0, fueled);
+            result.add(planner.quoteAlternatives(facts, capacities, targets, List.of(service), 100));
+            capacities.set(0, forge);
+            result.add(planner.quoteAlternatives(facts, capacities, targets, List.of(service), 50));
+            result.add(new SupplyPlanner(Map.of("forge", local)).quoteAlternatives(facts, capacities, targets, List.of(service), 100));
+            result.add(new SupplyPlanner(Map.of("smelt", local)).quoteAlternatives(facts, capacities, targets, List.of(service), 100));
+            result.add(planner.quoteAlternatives(facts, capacities, targets, List.of(service, other), 100));
+            return List.copyOf(result);
+        };
+        var reference = questions.get();
+        var scope = new ProductionPlanningContinuation();
+        Optional<List<Map<String, SupplyPlanner.Demand>>> result = Optional.empty();
+        for (int visit = 0; visit < 512 && result.isEmpty(); visit++) result = scope.advance(questions);
+        assertEquals(reference, result.orElseThrow());
+        assertEquals(reference.getFirst(), reference.getLast());
+        assertEquals(7, scope.progress().groupBuilds(), "facts, capacities/order, horizon and equal-size station sets define exact groups");
+        assertTrue(scope.progress().groupBranchHits() > 0);
+        assertTrue(scope.progress().groupHits() > 0);
+    }
     @Test void reserveCompletionDoesNotInventAnImmediateInputShortage() {
         var stocks = Map.of("bread", stock(19, 0, 300, 1, FOOD),
                 "wheat", stock(414, 0, 0, 0, MATERIAL), "coal", stock(0, 0, 0, 0, MATERIAL));

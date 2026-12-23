@@ -458,11 +458,13 @@ public final class SupplyPlanner {
     public Map<String, Demand> quoteAlternatives(Map<String, Stock> facts, List<Process> capacities,
             Map<String, Long> directTargets, List<ProductionServiceDemand> services, long horizon) {
         var remaining = new TreeMap<String, Long>(); facts.forEach((item, stock) -> remaining.put(item, stock.covered()));
-        var combined = new TreeMap<>(quotePrepared(facts, capacities, directTargets, Set.of(), horizon));
+        var context = ProductionPlanningContinuation.active() ? new QuoteContext(facts, capacities, horizon, stationHours) : null;
+        var group = context == null ? null : ProductionPlanningContinuation.preparedGroup(context);
+        var combined = new TreeMap<>(quotePrepared(group, facts, capacities, directTargets, Set.of(), horizon));
         for (var service : services) {
             var alternatives = new TreeMap<String, Demand>();
             for (var option : service.optionLimits().entrySet()) {
-                var branch = quotePrepared(facts, capacities, Map.of(option.getKey(), option.getValue()), service.localOnlyOptions(), horizon);
+                var branch = quotePrepared(group, facts, capacities, Map.of(option.getKey(), option.getValue()), service.localOnlyOptions(), horizon);
                 branch.forEach((item, need) -> alternatives.merge(item, need, (first, second) -> quoteNeed(first, second, false)));
             }
             alternatives.forEach((item, need) -> combined.merge(item, need, (first, second) -> quoteNeed(first, second, true)));
@@ -475,15 +477,29 @@ public final class SupplyPlanner {
         });
         return Map.copyOf(result);
     }
-    private record QuoteKey(Map<String, Stock> facts, List<Process> capacities, Map<String, Long> targets, Set<String> localOnly, long horizon, Set<String> stationHours)
-            implements ProductionPlanningContinuation.ValueKey<Map<String, Demand>> {
-        QuoteKey { facts = Map.copyOf(facts); capacities = List.copyOf(capacities); targets = Map.copyOf(targets); localOnly = Set.copyOf(localOnly); }
-        @Override public int hashCode() { return Objects.hash(targets, localOnly, horizon); }
+    private record QuoteContext(Map<String, Stock> facts, List<Process> capacities, long horizon, Set<String> stationHours, int hash)
+            implements ProductionPlanningContinuation.GroupKey<QuoteBranch, Map<String, Demand>> {
+        QuoteContext(Map<String, Stock> facts, List<Process> capacities, long horizon, Set<String> stationHours) {
+            this(facts, capacities, horizon, stationHours, 0);
+        }
+        QuoteContext {
+            facts = Map.copyOf(facts); capacities = List.copyOf(capacities); stationHours = Set.copyOf(stationHours);
+            // Facts are small relative to the finite process schedules. Full
+            // equality still checks every capacity, its order and station.
+            hash = Objects.hash(facts, horizon, capacities.size(), stationHours.size());
+        }
+        @Override public int hashCode() { return hash; }
     }
-    private Map<String, Demand> quotePrepared(Map<String, Stock> facts, List<Process> capacities,
-            Map<String, Long> targets, Set<String> localOnly, long horizon) {
-        return ProductionPlanningContinuation.prepared(new QuoteKey(facts, capacities, targets, localOnly, horizon, stationHours),
-                () -> quoteBranch(facts, capacities, targets, localOnly, horizon));
+    private record QuoteBranch(Map<String, Long> targets, Set<String> localOnly) {
+        QuoteBranch { targets = Map.copyOf(targets); localOnly = Set.copyOf(localOnly); }
+    }
+    private Map<String, Demand> quotePrepared(ProductionPlanningContinuation.PreparedGroup<QuoteBranch, Map<String, Demand>> group,
+            Map<String, Stock> facts, List<Process> capacities, Map<String, Long> targets, Set<String> localOnly, long horizon) {
+        if (group == null) return quoteBranch(facts, capacities, targets, localOnly, horizon);
+        var branch = new QuoteBranch(targets, localOnly);
+        // Preserve the caller's existing iteration order on the actual
+        // calculation, as the former flat key did. The key is immutable.
+        return group.prepared(branch, () -> quoteBranch(facts, capacities, targets, localOnly, horizon));
     }
     private static Demand quoteNeed(Demand first, Demand second, boolean independent) {
         long quantity = independent ? Math.addExact(first.purchase(), second.purchase()) : Math.max(first.purchase(), second.purchase());

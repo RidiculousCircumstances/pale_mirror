@@ -141,6 +141,74 @@ public final class ProductionPlanningContinuation {
      * never a live route/market supplier or permission to publish a decision. */
     public interface ValueKey<T> { }
     private final Map<ValueKey<?>, Object> values = new HashMap<>();
+    /** One exact immutable context with typed, independently retained branches.
+     * The handle is local to one call in this invocation, not a persistent cache. */
+    interface GroupKey<K, V> { }
+    private final Map<GroupKey<?, ?>, Map<?, ?>> groups = new HashMap<>();
+    private int groupedValues;
+
+    static <K, V> PreparedGroup<K, V> preparedGroup(GroupKey<K, V> key) {
+        Objects.requireNonNull(key);
+        var scope = ACTIVE.get();
+        if (scope == null) return new PreparedGroup<>(null, key, null);
+        scope.groupLookups++;
+        @SuppressWarnings("unchecked") var found = (Map<K, V>) scope.groups.get(key);
+        if (found != null) scope.groupHits++;
+        return new PreparedGroup<>(scope, key, found);
+    }
+
+    static final class PreparedGroup<K, V> {
+        private final ProductionPlanningContinuation scope;
+        private final GroupKey<K, V> key;
+        private Map<K, V> branches;
+        private long knownGroupBuilds;
+        private PreparedGroup(ProductionPlanningContinuation scope, GroupKey<K, V> key, Map<K, V> branches) {
+            this.scope = scope; this.key = key; this.branches = branches;
+            knownGroupBuilds = scope == null ? 0 : scope.groupBuilds;
+        }
+        private void refreshMissingGroup() {
+            if (branches == null && knownGroupBuilds != scope.groupBuilds) {
+                @SuppressWarnings("unchecked") var found = (Map<K, V>) scope.groups.get(key);
+                branches = found; knownGroupBuilds = scope.groupBuilds;
+            }
+        }
+        V prepared(K branch, Supplier<V> compute) {
+            Objects.requireNonNull(branch); Objects.requireNonNull(compute);
+            if (scope == null) return Objects.requireNonNull(compute.get());
+            if (ACTIVE.get() != scope) throw new IllegalStateException("preparation group used outside its invocation");
+            refreshMissingGroup();
+            var retained = branches == null ? null : branches.get(branch);
+            if (retained != null) {
+                scope.preparationHits++; scope.groupBranchHits++;
+                return retained;
+            }
+            scope.checkPreparationCapacity();
+            var result = Objects.requireNonNull(compute.get());
+            // The computation can nest a preparation or yield. Publish only a
+            // completed value, rechecking a group created by a nested call.
+            refreshMissingGroup();
+            retained = branches == null ? null : branches.get(branch);
+            if (retained != null) {
+                scope.preparationHits++; scope.groupBranchHits++;
+                return retained;
+            }
+            scope.checkPreparationCapacity();
+            if (branches == null) {
+                branches = new HashMap<>(); scope.groups.put(key, branches);
+                scope.groupBuilds++;
+            }
+            branches.put(branch, result); scope.groupedValues++;
+            scope.preparationBuilds++; scope.groupBranchBuilds++;
+            return result;
+        }
+    }
+    private void checkPreparationCapacity() {
+        if (preparations.size() + values.size() + groupedValues >= MAX_ASSESSMENTS)
+            throw new ProductionPlanningIncomplete("economic invocation exceeded its preparation capacity");
+    }
+    private void clearPrepared() {
+        preparations.clear(); values.clear(); groups.clear(); groupedValues = 0;
+    }
     private final Class<?> observedType;
     private final java.util.function.Consumer<Object> observer;
     private Object lastPublication;
@@ -207,10 +275,13 @@ public final class ProductionPlanningContinuation {
     private volatile long reused;
     private volatile int preparationBuilds;
     private volatile long preparationHits;
+    private volatile long groupLookups, groupHits, groupBuilds, groupBranchHits, groupBranchBuilds;
     private volatile String phase = "QUEUED";
     public record Progress(int visits, int uniqueQueries, int completedQueries, long cacheHits, String phase,
-                           int preparationBuilds, long preparationHits) { }
-    public Progress progress() { return new Progress(visits, unique, finished, reused, phase, preparationBuilds, preparationHits); }
+                           int preparationBuilds, long preparationHits, long groupLookups, long groupHits,
+                           long groupBuilds, long groupBranchHits, long groupBranchBuilds) { }
+    public Progress progress() { return new Progress(visits, unique, finished, reused, phase, preparationBuilds, preparationHits,
+            groupLookups, groupHits, groupBuilds, groupBranchHits, groupBranchBuilds); }
 
     /** Identity is deliberate: equal-looking inputs from another capture do
      * not inherit dates, obligations or source estimates from this one. */
@@ -224,11 +295,20 @@ public final class ProductionPlanningContinuation {
             @SuppressWarnings("unchecked") T result = (T) retained;
             return result;
         }
-        if (scope.preparations.size() + scope.values.size() >= MAX_ASSESSMENTS)
-            throw new ProductionPlanningIncomplete("economic invocation exceeded its preparation capacity");
+        scope.checkPreparationCapacity();
         // Only a complete prefix is published. A thrown yield/failure cannot
         // make a partial preparation look ready on the next visit.
+        int buildsBefore = scope.preparationBuilds;
         var result = Objects.requireNonNull(captured.prepare());
+        if (scope.preparationBuilds != buildsBefore) {
+            retained = scope.preparations.get(captured);
+            if (retained != null) {
+                scope.preparationHits++;
+                @SuppressWarnings("unchecked") T value = (T) retained;
+                return value;
+            }
+            scope.checkPreparationCapacity();
+        }
         scope.preparations.put(captured, result); scope.preparationBuilds++;
         return result;
     }
@@ -243,9 +323,18 @@ public final class ProductionPlanningContinuation {
             @SuppressWarnings("unchecked") T value = (T) retained;
             return value;
         }
-        if (scope.values.size() + scope.preparations.size() >= MAX_ASSESSMENTS)
-            throw new ProductionPlanningIncomplete("economic invocation exceeded its preparation capacity");
+        scope.checkPreparationCapacity();
+        int buildsBefore = scope.preparationBuilds;
         var result = Objects.requireNonNull(compute.get());
+        if (scope.preparationBuilds != buildsBefore) {
+            retained = scope.values.get(key);
+            if (retained != null) {
+                scope.preparationHits++;
+                @SuppressWarnings("unchecked") T value = (T) retained;
+                return value;
+            }
+            scope.checkPreparationCapacity();
+        }
         scope.values.put(key, result); scope.preparationBuilds++;
         return result;
     }
@@ -254,19 +343,19 @@ public final class ProductionPlanningContinuation {
      * At most one bounded calculation step runs in a visit. */
     public <T> Optional<T> advance(Supplier<T> calculation) {
         checkCancellation();
-        if (cancelled) { assessments.clear(); preparations.clear(); values.clear(); probes.clear();
+        if (cancelled) { assessments.clear(); clearPrepared(); probes.clear();
             phase = "CANCELLED"; throw new java.util.concurrent.CancellationException("production invocation retired"); }
         if (complete || ACTIVE.get() != null) throw new IllegalStateException("invalid production continuation scope");
         visited = false; publicationCursor = 0; visits++;
         ACTIVE.set(this);
         try {
             var result = Objects.requireNonNull(calculation.get());
-            complete = true; phase = "COMPLETE"; assessments.clear(); preparations.clear(); values.clear(); probes.clear();
+            complete = true; phase = "COMPLETE"; assessments.clear(); clearPrepared(); probes.clear();
             return Optional.of(result);
         } catch (Yield ignored) {
             return Optional.empty();
         } catch (RuntimeException | Error failure) {
-            complete = true; assessments.clear(); preparations.clear(); values.clear(); probes.clear();
+            complete = true; assessments.clear(); clearPrepared(); probes.clear();
             throw failure;
         } finally { ACTIVE.remove(); }
     }
