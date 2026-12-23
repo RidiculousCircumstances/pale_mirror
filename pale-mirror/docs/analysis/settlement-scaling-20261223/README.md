@@ -161,3 +161,43 @@ Quote group WIP scoped compile reached both Java testClasses; initial Gradle tas
 Offline on exact parent3aabab and candidate6782 JARs: previously captured three native packets matched 1+10+5 recorded output advances each (two input queries each, recorded logical boundary and only fresh invocation IDs normalized). Reconstructed Clearwater quote uses85 recorded processes and35 service options, proposal targets128 arrow/355 bread/3 bandage, horizon96000; stock values reconstructed from real basis with synthetic policy, separate changed residual input, two independently decoded equal process lists. Both complete Maps exactly equal to uncached computations and to each other; same72 branch builds/36 hits. Candidate3 context lookups/1 context hit/2 groups,36 branch hits/72 builds. Single warm offline measured thread CPU74.864→47.923ms, allocated36.012→27.860MB. No conclusion about reproducible native time or food until matched late. Raw JSON, driver and comparison quote-actual-replays.
 
 Parent approved same JFR-observed common late c3cc→3aabab→6782, one change at each adjacent pair. Exact common9a8f96cb… restored; c3cc started22:41 native20/5400t with identical grouped-quote-pair.jfc (120s, SHAa028beb3…, economic task lifecycle, sampled CPU/allocation). No second forecast or pool change. User added R01–R10 governance c61b4adb0, unified order accepted. Own 03 independently completed untested draft p1-03-complete-draft.patch (exact publisher image, immutable accepted advisor membership, per-reader qualification closures and counters), R01 passive observer draft r01-observer-draft.patch (all causes, flag provenance, request/queue disposition, proposal/receipt links, no behavior change), both apply-check verified; P2 drafts retained. No source edits during frozen native observations. Main inactive.
+
+
+### 23:03. Matched late native capture and grouped Quote
+
+All three branches start from the identical verified long-candidate stock/world common9a8f96cb…, native target20, 5400 world ticks in each measured window, identical 120s JFR settings. Exact windows and terminal world SHA-256:
+
+| Artifact | Actual window | Terminal |
+| --- | --- | --- |
+| c3cc | (724903,730303] | fb81d1621919d28620dab0917ac018a2ef6985219ee779b1c1ea597ea9f258d8 |
+| 3aabab | (724904,730304] | b48020b41f042553154f20036df6389bdd9f83a0ebb7844b686b845db3901dbf |
+| 6782 | (724906,730306] | 759baa89b420d9f115ffe2ed920d2fb221e8c4cafb19f8613a08d55ed2c7779e |
+
+Each has STRICT_COMPLETE54, gaps/issues0, capture and guard exit0, clean stop and verified terminal. Separate 1200t projection/capture parity window verified terminal8701e327…; 128 capture and64 full projection/plan comparisons per home, no discrepancy. Timber catalogue one build per home with2324/1830/2113 reuses, available-store7/3/2 builds with2318/1828/2112 reuses. Extra parity work excluded from timing.
+
+| Metric | c3cc | 3aabab | 6782 |
+| --- | ---: | ---: | ---: |
+| Allocation ms per observed tick (all homes) | 3.837 | 2.681 | 2.970 |
+| Capture ms per observed tick (all homes) | .707 | .654 | .596 |
+| Host ms/tick | 11.233 | 10.683 | 10.917 |
+| Process CPU s/1000ticks | 198.631 | 194.721 | 216.884 |
+| Forecast worker closed slice CPU s/120s | 236.11 | 235.94 | 233.58 |
+| Forecast closed slices | 20849 | 20192 | 36817 |
+| Forecast occupancy fraction | .991 | .991 | .984 |
+| Queue to first start median ms | 190 | 231 | 95 |
+| READY observations | see trace | 237 | 616 |
+| Execution samples QuoteKey.equals | 2835/5298 | 3006/5407 | 0/5544 |
+| Execution samples QuoteContext.equals / QuoteBranch.equals | 0 / 0 | 0 / 0 | 53 / 74 |
+| Execution samples Process.equals | see trace | 2702 | 88 |
+
+Worker lifetime measurements include only matching RUNNING/SLICE_END, with capture edge censorship. Prefix observation != admission or physical output. First observed URGENT queue median295→251ms, LOCAL_RENEWAL153→200ms; queue→READY median3783→2724ms for URGENT n23→21,12968→4277ms for LOCAL_RENEWAL n8→12; CPU in closed slices by READY median1843→1329ms and2016→1211ms. Different invocation populations, no free counterfactual. The targeted equality stack shrank and searches completed faster/more often. JFR allocation sample weight overall510.4→550.9GB, sampled estimate only; full process CPU increased. No total allocation or CPU saving inferred. Both slots remain saturated.
+
+Physical window quantities and first-effect offsets, homes ordered Ashcross/Hearthvale/Clearwater:
+
+| Artifact | Bread output | Meals | First bread | First meal | Mean hungry |
+| --- | --- | --- | --- | --- | --- |
+| c3cc | 12/6/14 | 12/6/12 | 338/2531/2582 | 632/2702/2806 | 20.300/22.730/21.420 |
+| 3aabab | 11/6/13 | 11/6/13 | 223/3147/2351 | 397/3317/2634 | 20.957/23.049/20.915 |
+| 6782 | 15/6/9 | 15/6/7 | 852/2248/1290 | 1092/2421/1475 | 20.143/22.863/21.062 |
+
+No uniform food recovery in either comparison. P1/02 cost/parity and Quote grouped context parity plus targeted CPU mechanism accepted; remaining scale pressure, useful effect and independent trade/market 03 and R01–R07 remain. Raw directories p1-02-late-parity, p1-02-late-baseline, p1-02-late-candidate, p1-quote-late-candidate in study, derived p1-02-late-review.json, p1-quote-task-delays.json and per-stage worker-slice-review.json/delay-trace/quote-profile.tsv. Baseline READY and Process.equals retained in per-stage TSV; no unsupported extrapolation. Main inactive.
