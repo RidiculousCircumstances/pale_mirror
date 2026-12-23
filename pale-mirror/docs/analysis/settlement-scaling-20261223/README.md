@@ -201,3 +201,20 @@ Physical window quantities and first-effect offsets, homes ordered Ashcross/Hear
 | 6782 | 15/6/9 | 15/6/7 | 852/2248/1290 | 1092/2421/1475 | 20.143/22.863/21.062 |
 
 No uniform food recovery in either comparison. P1/02 cost/parity and Quote grouped context parity plus targeted CPU mechanism accepted; remaining scale pressure, useful effect and independent trade/market 03 and R01–R07 remain. Raw directories p1-02-late-parity, p1-02-late-baseline, p1-02-late-candidate, p1-quote-late-candidate in study, derived p1-02-late-review.json, p1-quote-task-delays.json and per-stage worker-slice-review.json/delay-trace/quote-profile.tsv. Baseline READY and Process.equals retained in per-stage TSV; no unsupported extrapolation. Main inactive.
+
+
+### 23:19. Independent market publication package 03
+
+78f8d3f5b/tree6c025abb307c5d1514ad0d4da704ee511aeb048c. Immutable publisher-local price image invalidated on all actual entry writes, including same public revision, cached ordered raw terms with expiry and exact input identity. Qualification suppliers capture every reader's current input/tick; expired raw terms removed at read boundary while retained capacity keys follow original lifetime. Accepted assessment organizer membership uses the same immutable publication as all competing buyer choices, and avoids full peer refresh only when the buyer has no eligible group. Pair scans remain and no linearity claim. Counters publicationBuilds/reuses/peerRefreshes.
+
+Scoped168 Frontier/82 NeoForge pass. Full Frontier2506/2486 pass/20 identical prior errors, NeoForge1005/998 pass/7 skip, source isolation, architecture contract, architecture/debt and packaging pass; native build/stage excluded as before because unavailable Cargo, embedded original SHA c3b8d3d1… exact. Frozen source-p1-03 JAR SHA f5950b3245a3164ae9728221d0d4e8b7faf0705a9c477df884e69994bdbfd017. Raw logs p1-03-scoped.log and p1-03-full-gate.log, copied XML and comparison in p1-03-{scoped,full}-results.
+
+Offline MarketReplay.java loads the exact published 6782 and 78f8 JARs, same real test fixture for crew/stock/cash/buyer permissions and ten synthetic publisher-local retained tables with 1 or 9 records each. Each table has one real fixture's ready lane and, in the dense table, explicit fabricated advisory terms without actual current producers (qualification closes them). Exact ordered purchase and prospective export list, all qualification capacity/gate outputs, relevant revision/organizer membership, qualified pricing and foreign-intent selections agree across 0/49/50/99/100/799/800/999/1000/0, changed starving crew and earlier retained reader. Canonical parity SHA sparse2dd995b468f5316ba94ce88281175a7a19f780865979ac1b44fc19e8f57b8de9, dense5c0e0df22a65fa86e34d6729063f32f4a87974c22b6096eff0ac6a0eb6b4688d. Initial fixture run at256MB exceeded heap; corrected to one shared fixture at2GB and complete canonical finance facts, no runtime/path change.
+
+Five warmed single-thread trials each200k publisher reads, no active measured server/full Gradle tests:
+| Retained records across ten publishers | Parent median CPU ms | Candidate median CPU ms | Parent allocated MB | Candidate allocated MB |
+| --- | ---: | ---: | ---: | ---: |
+| 10 | 93.804 | 32.253 | 392.000 | 116.800 |
+| 90 | 275.600 | 91.109 | 712.000 | 320.000 |
+
+These are targeted repeated-publication cost and exact offline qualification/selection parity on a constructed input. Native late single difference 6782→78f8 started23:19 from the same9a8f96cb… common, native20/5400t with identical bounded JFR. Need sparse matched independent pairs, geographical controls and actual linked/dense economy. Main inactive.
