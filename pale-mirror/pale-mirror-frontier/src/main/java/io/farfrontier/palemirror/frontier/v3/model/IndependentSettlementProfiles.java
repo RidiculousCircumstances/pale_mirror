@@ -3,6 +3,7 @@ package io.farfrontier.palemirror.frontier.v3.model;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingStyleId;
 import io.farfrontier.palemirror.frontier.v3.worldgen.NaturalWorldDescription;
+import io.farfrontier.palemirror.frontier.v3.worldgen.NaturalSettlementNetwork;
 import io.farfrontier.palemirror.frontier.v3.worldgen.NaturalWorldProfile;
 import io.farfrontier.palemirror.frontier.v3.worldgen.WorldGenesisSpec;
 import java.util.*;
@@ -17,8 +18,12 @@ import java.util.stream.IntStream;
  */
 public final class IndependentSettlementProfiles {
     private static final String PREFIX = "frontier-v3-independent-scaling-r1-";
-    private record Selection(List<Integer> sites, OptionalInt singleReference) {
+    private enum Scenario { INDEPENDENT, LINKED, DENSE, LARGE, SPLIT, OVERLOADED, OVERLOAD_CONTROL, STRESS }
+    private record Selection(List<Integer> sites, OptionalInt singleReference, int population, Scenario scenario) {
         private Selection { sites = List.copyOf(sites); }
+        private Selection(List<Integer> sites, OptionalInt singleReference) {
+            this(sites, singleReference, 30, Scenario.INDEPENDENT);
+        }
     }
     private static final Map<String, Selection> SELECTIONS = selections();
     private static final Map<String, FrontierRuleset> INSTALLED = new ConcurrentHashMap<>();
@@ -30,6 +35,13 @@ public final class IndependentSettlementProfiles {
         }
         for (int site = 2; site <= 10; site++)
             result.put(PREFIX + "control-" + site, new Selection(List.of(site - 1), OptionalInt.of(site)));
+        result.put(PREFIX + "linked-five", new Selection(IntStream.range(0,5).boxed().toList(),OptionalInt.empty(),30,Scenario.LINKED));
+        result.put(PREFIX + "dense-five", new Selection(IntStream.range(0,5).boxed().toList(),OptionalInt.empty(),30,Scenario.DENSE));
+        result.put(PREFIX + "large-forty", new Selection(List.of(0),OptionalInt.empty(),40,Scenario.LARGE));
+        result.put(PREFIX + "split-forty", new Selection(List.of(0,1),OptionalInt.empty(),20,Scenario.SPLIT));
+        result.put(PREFIX + "overloaded-five", new Selection(List.of(0,1,2,3,8),OptionalInt.empty(),30,Scenario.OVERLOADED));
+        result.put(PREFIX + "overload-control-five", new Selection(List.of(0,1,2,3,8),OptionalInt.empty(),30,Scenario.OVERLOAD_CONTROL));
+        result.put(PREFIX + "stress-thirty", new Selection(IntStream.range(0,30).boxed().toList(),OptionalInt.empty(),30,Scenario.STRESS));
         return Map.copyOf(result);
     }
 
@@ -42,26 +54,29 @@ public final class IndependentSettlementProfiles {
     private static FrontierRuleset create(FrontierRuleset base, String id, Selection selection) {
         var template = NaturalWorldDescription.installed("seed140-twelve");
         var previous = template.layout();
+        var geography = selection.scenario() == Scenario.STRESS ? FrontierWorldLayout.scale() : previous;
         var positions = new ArrayList<BlockPosition>();
         var names = new ArrayList<String>();
         var styles = new HashMap<SubjectId, BuildingStyleId>();
         for (int source : selection.sites()) {
             var target = new SubjectId("settlement:" + (positions.size() + 1));
-            var reference = new SubjectId("settlement:" + (source + 1));
-            positions.add(previous.settlements().get(source));
-            names.add(previous.settlementNames().get(source));
+            int styleSource = selection.scenario() == Scenario.STRESS ? source % Math.min(10, previous.settlements().size()) : source;
+            var reference = new SubjectId("settlement:" + (styleSource + 1));
+            positions.add(geography.settlements().get(source));
+            names.add(geography.settlementNames().get(source));
             styles.put(target, previous.settlementStyles().get(reference));
         }
-        var layout = new FrontierWorldLayout(previous.bounds(), positions, names,
+        var layout = new FrontierWorldLayout(geography.bounds(), positions, names,
                 FrontierWorldLayout.Roads.LOCAL_ACCESS, Optional.of(Set.of()), previous.terrain(),
                 previous.productionSites(), styles);
         var old = template.genesis();
         var survey = old.natural().orElseThrow();
+        int maximumChunks = selection.scenario() == Scenario.STRESS ? Math.min(32768, io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain.MAX_TILES) : survey.maximumChunks();
         var policy = new WorldGenesisSpec.NaturalPreparation(survey.seed(), survey.settlementSurveyRadius(),
-                survey.hiveSurveyRadius(), survey.routeCorridorHalfWidth(), survey.maximumChunks(), 32,
-                survey.landParcelChunks(), survey.sitePreparation(), List.of());
+                survey.hiveSurveyRadius(), survey.routeCorridorHalfWidth(), maximumChunks, 32,
+                survey.landParcelChunks(), survey.sitePreparation(), connections(selection));
         var genesis = new WorldGenesisSpec(old.provider(), old.worksites(), old.hiveAnchors(),
-                Optional.of(policy), old.streetExtent(), OptionalInt.of(30));
+                Optional.of(policy), old.streetExtent(), OptionalInt.of(selection.population()));
         var natural = NaturalWorldProfile.createSelected(base, new NaturalWorldDescription(layout, genesis), id + "-base");
         var templateStocks = base.initialSettlementStocks().stream()
                 .filter(stock -> stock.settlementId().equals(new SubjectId("settlement:1")))
@@ -69,10 +84,52 @@ public final class IndependentSettlementProfiles {
         var stocks = new ArrayList<InitialSettlementStock>();
         for (int i = 0; i < positions.size(); i++) {
             var home = new SubjectId("settlement:" + (i + 1));
-            templateStocks.forEach(stock -> stocks.add(new InitialSettlementStock(home, stock.itemKind(), stock.quantity())));
-            stocks.add(new InitialSettlementStock(home, "minecraft:bread", 60));
+            var opening = new LinkedHashMap<String,Integer>();
+            var selectedStocks = selection.scenario() == Scenario.STRESS ? templateStocks.stream().limit(1).toList() : templateStocks;
+            for (var stock : selectedStocks) {
+                int quantity = switch (selection.scenario()) {
+                    case LARGE -> Math.multiplyExact(stock.quantity() * 2 / 3, 2);
+                    case SPLIT -> stock.quantity() * 2 / 3;
+                    default -> stock.quantity();
+                };
+                if (quantity > 0) opening.put(stock.itemKind(), quantity);
+            }
+            // Only these explicitly named diagnostic inputs redistribute the
+            // opening pantry to exercise supply, market and workload pressure.
+            int bread = switch (selection.scenario()) {
+                case LINKED, DENSE -> i < 2 ? 384 : 0;
+                case OVERLOADED -> i == 4 ? 0 : 384;
+                case OVERLOAD_CONTROL -> 384;
+                default -> 2 * selection.population();
+            };
+            if (bread > 0) opening.put("minecraft:bread", bread);
+            if ((selection.scenario() == Scenario.LINKED || selection.scenario() == Scenario.DENSE) && i < 2) {
+                opening.merge("minecraft:wheat", 128, Math::addExact);
+                opening.merge("minecraft:oak_planks", 128, Math::addExact);
+            }
+            opening.forEach((item, quantity) -> stocks.add(new InitialSettlementStock(home, item, quantity)));
         }
         return GrayboxToolProduction.renewableTools(natural, id, stocks);
+    }
+
+    /** Diagnostic linked settlements begin with the same lawful market edges
+     * as their surveyed paths. All ordinary rulesets retain existing public knowledge. */
+    static boolean initialMarketPeer(FrontierBootstrap bootstrap, Settlement left, Settlement right) {
+        var selection = SELECTIONS.get(bootstrap.ruleset().id());
+        if (selection == null || selection.scenario() != Scenario.LINKED) return true;
+        int a = bootstrap.settlements().indexOf(left), b = bootstrap.settlements().indexOf(right);
+        return Math.abs(a - b) == 1;
+    }
+
+    private static List<NaturalSettlementNetwork.Link> connections(Selection selection) {
+        var links = new ArrayList<NaturalSettlementNetwork.Link>();
+        for (int a = 0; a < selection.sites().size(); a++) {
+            if (selection.scenario() == Scenario.LINKED && a + 1 < selection.sites().size())
+                links.add(new NaturalSettlementNetwork.Link(a, a + 1));
+            if (selection.scenario() == Scenario.DENSE)
+                for (int b = a + 1; b < selection.sites().size(); b++) links.add(new NaturalSettlementNetwork.Link(a, b));
+        }
+        return List.copyOf(links);
     }
 
     /** Only the initial layout/profile draws of a singleton reference the

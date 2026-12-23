@@ -64,6 +64,50 @@ final class IndependentSettlementProfilesTest {
         }
     }
 
+    @Test void linkedAndDenseDiagnosticWorldsRetainTheSameUnequalOpeningStocks() {
+        var linked = FrontierRulesets.installed(PREFIX + "linked-five");
+        var dense = FrontierRulesets.installed(PREFIX + "dense-five");
+        assertEquals(linked.worldLayout(), dense.worldLayout());
+        assertEquals(linked.initialSettlementStocks(), dense.initialSettlementStocks());
+        assertEquals(4, linked.genesis().natural().orElseThrow().connections().size());
+        assertEquals(10, dense.genesis().natural().orElseThrow().connections().size());
+        assertEquals(30, dense.genesis().foundingResidents().orElseThrow());
+        var linkedParticipants = GoodsParticipantDeclarations.initial(FrontierBootstrapper.create(new WorldId("test:linked-market"), 140, linked)).participants();
+        var denseParticipants = GoodsParticipantDeclarations.initial(FrontierBootstrapper.create(new WorldId("test:dense-market"), 140, dense)).participants();
+        assertEquals(List.of(1, 2, 2, 2, 1), java.util.stream.IntStream.rangeClosed(1,5)
+                .mapToObj(i -> linkedParticipants.get(new SubjectId("settlement:" + i)).known().size()).toList());
+        assertTrue(denseParticipants.values().stream().allMatch(participant -> participant.known().size() == 4));
+
+        assertEquals(384, stocks(dense, 1).get("minecraft:bread"));
+        assertFalse(stocks(dense, 3).containsKey("minecraft:bread"));
+        for (var rules : List.of(linked, dense)) assertFalse(NaturalPreparationAreas.compile(rules.worldLayout().bounds(),
+                rules.worldLayout().settlements(), rules.genesis().hiveAnchors(), rules.genesis().natural().orElseThrow()).isEmpty());
+    }
+    @Test void foundingPopulationAndOpeningMaterialTotalsMatchTheLargeAndSplitFixtures() {
+        var large = FrontierRulesets.installed(PREFIX + "large-forty");
+        var split = FrontierRulesets.installed(PREFIX + "split-forty");
+        assertEquals(1, large.worldLayout().settlements().size());
+        assertEquals(2, split.worldLayout().settlements().size());
+        assertEquals(40, large.genesis().foundingResidents().orElseThrow());
+        assertEquals(20, split.genesis().foundingResidents().orElseThrow());
+        var combined = new TreeMap<>(stocks(split, 1));
+        stocks(split, 2).forEach((item, quantity) -> combined.merge(item, quantity, Integer::sum));
+        assertEquals(stocks(large, 1), combined);
+    }
+    @Test void overloadAndThirtyHomeStressAreExplicitDiagnosticInputs() {
+        var overload = FrontierRulesets.installed(PREFIX + "overloaded-five");
+        var overloadControl = FrontierRulesets.installed(PREFIX + "overload-control-five");
+        assertEquals(overload.worldLayout(), overloadControl.worldLayout());
+        assertEquals("Southgate", overload.worldLayout().settlementNames().get(4));
+        assertFalse(stocks(overload, 5).containsKey("minecraft:bread"));
+        assertEquals(384, stocks(overloadControl, 5).get("minecraft:bread"));
+        for (int home = 1; home < 5; home++) assertEquals(stocks(overload, home), stocks(overloadControl, home));
+        var stress = FrontierRulesets.installed(PREFIX + "stress-thirty");
+        assertEquals(30, stress.worldLayout().settlements().size());
+        assertEquals(30, stress.genesis().foundingResidents().orElseThrow());
+        assertEquals(30, new HashSet<>(stress.worldLayout().settlements()).size());
+    }
+
     private static Map<String, Integer> stocks(FrontierRuleset rules, int home) {
         var result = new TreeMap<String, Integer>();
         for (var stock : rules.initialSettlementStocks())

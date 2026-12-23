@@ -19,6 +19,7 @@ public final class GoodsParticipantDeclarations {
         // access or consent. Matching still requires quotes, funds and real delivery.
         for (var settlement : settlements) {
             var peers = settlements.stream().filter(other -> !other.id().equals(settlement.id()))
+                    .filter(other -> IndependentSettlementProfiles.initialMarketPeer(bootstrap, settlement, other))
                     .map(GoodsParticipantDeclarations::publicPeer).toList();
             participants = participants.register(new GoodsParticipant(publicParty(settlement.id()),
                     GoodsPolicyKind.PUBLIC_SETTLEMENT, settlement.id(), peers, 0, "NOT_REVIEWED", 0));
