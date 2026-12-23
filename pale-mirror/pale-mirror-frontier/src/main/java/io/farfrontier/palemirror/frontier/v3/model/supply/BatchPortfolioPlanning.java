@@ -236,7 +236,9 @@ final class BatchPortfolioPlanning
         // on marginal reductions before a currently provisionable service is
         // considered. Reuse the existing shortlist and the same joint proof.
         var repairProbes = new RepairProbes(List.of(), List.of());
-        if (essential.stream().filter(root -> root.maximum() > 0).count() >= 16 - settings.size()) {
+        if (essential.stream().filter(root -> root.maximum() > 0).count() >= 16 - settings.size()
+                || p.basis.processes().stream().filter(process -> process.finite().flatMap(FiniteProductionCapacity::equipment)
+                        .filter(EquipmentTimeline.Use::service).isPresent()).map(SupplyPlanner.Process::product).distinct().limit(2).count() == 2) {
             var guided = improved.stream().filter(setting -> !settings.contains(setting)).findFirst();
             repairProbes = diverseServiceTrials(a, p.requests, essential, settings, guided);
         }
@@ -282,8 +284,8 @@ final class BatchPortfolioPlanning
         localTrials.addAll(Math.min(2, localTrials.size()), repairProbes.pairs());
         // Reserve the later part of the same local shortlist for larger or
         // single exact repair proofs after the established comparisons.
-        if (localTrials.size() >= 16 && !repairProbes.pairs().isEmpty())
-            localTrials.addAll(10, repairProbes.extended());
+        if (!repairProbes.pairs().isEmpty())
+            localTrials.addAll(Math.min(10, localTrials.size()), repairProbes.extended());
         localTrials.stream().limit(settings.size()).forEach(trials::add);
         for (var purchase : purchases) {
             trials.add(new Trial(p.requests, purchase));
@@ -379,7 +381,7 @@ final class BatchPortfolioPlanning
                 repairProbes = anchor.getValue().stream().filter(family -> family.size() == 2
                         && family.stream().allMatch(option -> recipes.get(option).stream().allMatch(ServiceRecipe::repair)
                                 && dates.containsKey(option) && minimumContribution(demand, option, ProductionServiceDemand.Minimum.AVAILABILITY) > 0))
-                        .limit(2).map(options -> new Trial(serviceSubstitution(roots, demand, options), List.of(),
+                        .limit(2).map(options -> new Trial(repairProbeRoots(roots, demand, options, recipes), List.of(),
                                 Map.of(options.get(0), 1L, options.get(1), 1L))).toList();
             }
             if (!repairProbes.isEmpty()) {
@@ -394,7 +396,7 @@ final class BatchPortfolioPlanning
                                 && minimumContribution(demand, option, ProductionServiceDemand.Minimum.AVAILABILITY) > 0)) continue;
                         var forced = new TreeMap<String, Long>();
                         targets.forEach(option -> forced.put(option, 1L));
-                        extended.add(new Trial(serviceSubstitution(roots, demand, targets), List.of(), forced));
+                        extended.add(new Trial(repairProbeRoots(roots, demand, targets, recipes), List.of(), forced));
                         if (extended.size() >= 6) break;
                     }
                 }
@@ -422,6 +424,17 @@ final class BatchPortfolioPlanning
             if (round < entry.getValue().size()) settings.add(serviceSubstitution(roots, entry.getKey(), entry.getValue().get(round)));
         }
         return new RepairProbes(repairProbes, List.copyOf(extended));
+    }
+
+    /** Check the exact repair prefix alongside manufacture alternatives.
+     * Other exact repair targets stay bounded by the selected family probe. */
+    private static List<Request> repairProbeRoots(List<Request> roots, ProductionServiceDemand demand,
+            List<String> targets, Map<String, Set<ServiceRecipe>> recipes) {
+        var options = new ArrayList<>(targets);
+        demand.optionLimits().keySet().stream()
+                .filter(option -> recipes.getOrDefault(option, Set.of()).stream().anyMatch(recipe -> !recipe.repair()))
+                .sorted().forEach(options::add);
+        return serviceSubstitution(roots, demand, options);
     }
 
     private static long minimumContribution(ProductionServiceDemand demand, String option, ProductionServiceDemand.Minimum minimum) {

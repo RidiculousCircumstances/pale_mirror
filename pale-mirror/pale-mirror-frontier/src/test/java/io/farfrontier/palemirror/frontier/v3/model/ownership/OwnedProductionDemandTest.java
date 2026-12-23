@@ -15,6 +15,7 @@ import io.farfrontier.palemirror.frontier.v3.model.supply.LocalHaul;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner;
 import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicExchangePlanning;
 import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicExportPlanning;
+import io.farfrontier.palemirror.frontier.v3.model.economy.HouseholdServiceValuation;
 import io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost;
 import java.util.*;
 import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPortfolioChoice;
@@ -986,6 +987,38 @@ class OwnedProductionDemandTest {
             assertFalse(result.requests().stream().anyMatch(request -> request.maintenance().isEmpty()
                     && request.recipe().product().itemKind().equals("minecraft:stone_hoe")));
         }
+    }
+
+    @Test void threeRepairsAndOneNewToolCanMeetTheSmallJointDemandWithoutSacrificingFood() {
+        var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r43");
+        var workers = BOOTSTRAP.settlements().getFirst().residents().stream().limit(24)
+                .map(value -> HumanPopulation.initialProfile(BOOTSTRAP, value, 0)).toList();
+        var household = SettlementActivityState.fresh(HOUSE, workers.stream().map(ResidentProfile::id).toList(), rules.residentLife());
+        var stock = batchStock(Map.of("minecraft:cobblestone", 4, "minecraft:stick", 2, "minecraft:wheat", 60,
+                "minecraft:coal", 1, "minecraft:oak_planks", 40));
+        var items = new ArrayList<ExactEquipmentState>();
+        for (int index = 0; index < 3; index++) {
+            var item = new ExactItemStack(new SubjectId("item:small-repair-" + index), HOME, "minecraft:stone_hoe", 1,
+                    new InventoryCustody.ContainerSlot(stock.stores().getFirst().id(), index), new ItemCondition(131, 130));
+            items.add(ExactEquipmentState.fresh(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.EXACT_CUSTODY, item.id()),
+                    item, Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION))));
+        }
+        var needs = List.of(new EquipmentDemand("field", List.of(new ToolRequirement(ToolAbilities.TILL, 0, 1)), 4, 600, 100));
+        var forge = station("small_repair_forge", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION);
+        var oven = station("small_repair_oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var input = new OwnedProductionDemand.Input(rules, HOME, stock.stock(), stock.stores(), needs, items, household,
+                List.of(forge, oven), workers, Map.of(FoodCatalog.BREAD, 2L), List.of(), 0, new SupplyPlanningWindow(96000));
+        var frame = OwnedProductionDemand.prepareComparison(input, SourcingMarket.none(), Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+        var values = HouseholdServiceValuation.read(rules, frame.definition().orElseThrow().processes(), frame.coverage().orElseThrow()).unitValues();
+        var advice = frame.portfolio().orElseThrow();
+        var choice = ProductionPortfolioChoice.optimize(advice.alternative(0), values).alternatives().getFirst();
+        var selected = advice.project(choice.allocation());
+        assertEquals(4, choice.capabilityService(), () -> diagnostic(selected));
+        assertEquals(3, selected.requests().stream().flatMap(request -> request.maintenance().stream()).map(ExactItemStack::id).distinct().count());
+        assertEquals(1, selected.requests().stream().filter(request -> request.maintenance().isEmpty()
+                && request.recipe().product().itemKind().equals("minecraft:wooden_hoe")).mapToLong(OwnedProductionDemand.Request::batches).sum());
+        assertEquals(2, selected.requests().stream().filter(request -> request.recipe().product().itemKind().equals(FoodCatalog.BREAD))
+                .mapToLong(OwnedProductionDemand.Request::batches).sum());
     }
 
     @Test void anUnfundedPreparedRepairDoesNotHideAnotherStationsFeasibleRepairOfTheSameFreeTarget() {
