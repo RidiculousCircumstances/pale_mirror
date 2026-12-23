@@ -4,6 +4,8 @@ Implementation: /home/rd/proj/pale-mirror-work/economic-execution-20261222/code/
 
 **13:11 Almaty · [Wood flow follow-up](docs/analysis/degradation-20261221/production-continuity-20261223/wood-flow.md).** Optional toolInputs supply expanded to eight hoes. No reclaim request or bakery allocation shortfall in 102 late paired observations, including 45 without forge step. Check actual dated heat demand separately from withdrawal permission. Sol informed.
 
+**16:46 Almaty.** Three control t460669/723303, observed460576, queue0, 19 complete days gaps/issues0. Days11–19 Ashcross hungry11.922/zero2.148/noBread48.70%, bread/meals516/516; Hearthvale8.675/1.094/35.43%,503/507; Clearwater8.524/.800/37.88%,533/539. All30. Direct wear capture ongoing, delayed day3 documented. Remaining baseline ≈47–50min; matched candidate not yet applied. Main/source unchanged.
+
 **16:36 Almaty.** Baseline three t400421/723303, observed400276, queue0, 16 complete days gaps/issues0. Days11–16 Ashcross hungry14.111/zero3.178/noBread58.18%, bread/meals371/369; Hearthvale7.808/1.303/31.96%,311/315; Clearwater8.582/.849/37.52%,348/354. All30. Hearthvale degraded from early middle recovery, baseline divergence persists. Equipment direct through16 retained, day3 delayed as above. Remaining control ≈60–65min; matched candidate afterward. Source/main unchanged.
 
 **16:26 Almaty.** Three baseline same identity t347126/723303 observer347076, queue0, 14 complete days gaps/issues0. Days11–14 Ashcross hungry15.327/zero3.970/noBread63.23%, bread/meals223/223; Hearthvale3.091/0/18.57%,209/214; Clearwater6.957/.539/31.49%,243/249. All30. Equipment direct4–14 captures near nominal, day3 exception retained. Remaining control ≈70min; matched 50fe candidate follows. No scale claim or main change.
