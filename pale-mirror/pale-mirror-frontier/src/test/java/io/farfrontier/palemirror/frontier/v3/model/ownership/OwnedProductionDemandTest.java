@@ -8,6 +8,7 @@ import io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.*;
 import io.farfrontier.palemirror.frontier.v3.model.supply.FiniteProductionCapacity;
 import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation;
+import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionRequirement;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
 import io.farfrontier.palemirror.frontier.v3.model.supply.LocalHaul;
@@ -2194,6 +2195,23 @@ class OwnedProductionDemandTest {
         assertTrue(admitted.allocations().acceptsPreparation(order));
         assertTrue(admitted.allocations().fuel(order.producer()).isEmpty());
         assertEquals(lot.quantity(), admitted.resources().totalQuantity(HOME, planks));
+    }
+
+    @Test void datedReplenishmentDoesNotCreditUndatedBreadInTransit() {
+        var f = batchStock(Map.of("minecraft:wheat", 30, "minecraft:oak_planks", 20));
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var oven = station("dated_bakery", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var input = new OwnedProductionDemand.Input(RULES, HOME, f.stock(), f.stores(), List.of(), List.of(), household,
+                List.of(oven), List.of(worker), Map.of(FoodCatalog.BREAD, 10L), List.of(), 0, new SupplyPlanningWindow(RULES.residentLife().dayTicks()))
+                .withNearTermNeeds(Map.of(FoodCatalog.BREAD, new ProductionRequirement(5, 1000)));
+        var frame = OwnedProductionDemand.prepareComparison(input, SourcingMarket.none(), Map.of(FoodCatalog.BREAD, 4L),
+                OwnedProductionDemand.TimedSupply.EMPTY);
+        var alternative = frame.portfolio().orElseThrow().alternative(0);
+        assertEquals(5, alternative.earlyServices().get(FoodCatalog.BREAD).quantity());
+        assertEquals(0L, alternative.earlyCredits().getOrDefault(FoodCatalog.BREAD, 0L));
+        assertTrue(alternative.serviceCredits().getOrDefault(FoodCatalog.BREAD, 0L) >= 4L,
+                "the same cargo still covers the ordinary horizon once");
     }
 
     @Test void chosenBreadImportDoesNotRestartTheLocalChainAndLosingItRestoresProduction() {

@@ -1752,8 +1752,12 @@ public final class OwnedProductionDemand {
         // Cumulative household minima are additional only after their real
         // credits and prior cumulative minimum. No achieved partial quantity is
         // allowed to replace the complete requested obligation.
-        long carriedBread = Math.max(0, incoming.getOrDefault(FoodCatalog.BREAD, 0L)
-                - timed.allArrivals().getOrDefault(FoodCatalog.BREAD, List.of()).stream().mapToLong(SupplyPlanner.Arrival::quantity).sum());
+        // A physical quantity at an unknown date cannot meet a dated
+        // replenishment requirement. The timed witness handles confirmed
+        // arrivals; ordinary horizon coverage still includes undated stock.
+        long carriedBread = input.nearTermNeeds().containsKey(FoodCatalog.BREAD) ? 0
+                : Math.max(0, incoming.getOrDefault(FoodCatalog.BREAD, 0L)
+                        - timed.allArrivals().getOrDefault(FoodCatalog.BREAD, List.of()).stream().mapToLong(SupplyPlanner.Arrival::quantity).sum());
         var urgentCredits = new TreeMap<>(input.commitments().urgentCoverage());
         if (carriedBread > 0) urgentCredits.merge(FoodCatalog.BREAD, carriedBread, Math::addExact);
         var floors = new TreeMap<Long, Map<String, Long>>();
