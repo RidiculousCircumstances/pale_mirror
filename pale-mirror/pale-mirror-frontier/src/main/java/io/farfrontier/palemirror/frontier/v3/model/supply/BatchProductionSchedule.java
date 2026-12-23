@@ -572,13 +572,32 @@ final class BatchProductionSchedule {
         }
         boolean split = parallel.size() > 1;
         var trials = new ArrayList<>(producers);
-        if (split) trials.addAll(producers);
+        if (split) {
+            trials.clear();
+            // Keep alternative recipes at one physical workplace together.
+            // Each workplace gets a total output share, even if multiple
+            // recipes are needed to fill it. The final ordinary pass can
+            // recover shares that prove infeasible.
+            var groups = new LinkedHashMap<String, List<SupplyPlanner.Process>>();
+            for (var producer : producers) {
+                var local = basis.local().get(producer.id());
+                var key = local == null ? "process:" + producer.id() : "station:" + local.scope();
+                groups.computeIfAbsent(key, ignored -> new ArrayList<>()).add(producer);
+            }
+            groups.values().forEach(trials::addAll);
+            trials.addAll(producers);
+        }
+        Map<String, Long> shares = split ? new HashMap<>() : Map.of();
         for (int index = 0; index < trials.size(); index++) {
             var p = trials.get(index);
             var local = basis.local().get(p.id());
-            int places = parallel.size();
-            boolean divide = split && index < producers.size() && local != null && parallel.remove(local.scope())
-                    && places > 1;
+            boolean distributedPass = split && index < producers.size() && local != null;
+            if (distributedPass && !shares.containsKey(local.scope())) {
+                int places = parallel.size();
+                if (!parallel.remove(local.scope())) continue;
+                shares.put(local.scope(), Math.ceilDiv(missing, places));
+            }
+            if (distributedPass && shares.get(local.scope()) <= 0) continue;
             while (missing > 0) {
                 long prior = used.getOrDefault(p.id(), 0L),
                         max =
@@ -586,7 +605,7 @@ final class BatchProductionSchedule {
                                         Math.ceilDiv(missing, p.outputPerBatch()),
                                         p.recipesAvailableBy(deadline) - prior);
                 if (max <= 0) break;
-                if (divide) max = Math.min(max, Math.ceilDiv(Math.ceilDiv(missing, p.outputPerBatch()), places));
+                if (distributedPass) max = Math.min(max, Math.ceilDiv(shares.get(local.scope()), p.outputPerBatch()));
                 long low = 0;
                 BatchProductionSchedule chosen = null;
                 var batchSizes = BatchQuantityProbes.fullFirst(max, p.recipesPerOperation());
@@ -604,9 +623,13 @@ final class BatchProductionSchedule {
                 copy(chosen);
                 var more = take(item, missing, deadline, allowed, scope, fuel, fresh);
                 draws.addAll(more);
-                missing -= more.stream().mapToLong(Draw::quantity).sum();
+                long supplied = more.stream().mapToLong(Draw::quantity).sum();
+                missing -= supplied;
                 if (missing == 0) return draws;
-                if (divide) break;
+                if (distributedPass) {
+                    long remainingShare = shares.merge(local.scope(), -supplied, Math::addExact);
+                    if (remainingShare <= 0 || !parallel.isEmpty()) break;
+                }
             }
         }
         blockedItems.add(item);

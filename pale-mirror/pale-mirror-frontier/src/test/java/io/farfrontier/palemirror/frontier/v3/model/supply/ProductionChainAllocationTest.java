@@ -438,6 +438,38 @@ class ProductionChainAllocationTest {
         assertEquals(18, scarce.next().plannedProcesses().stream()
                 .mapToLong(process -> process.inputs().getOrDefault("wheat", 0L)).sum());
     }
+    @Test void alternativeRecipesShareOnePhysicalWorkplaceAllocation() {
+        for (String mode : List.of("duplicate", "blocked-first", "partial-first")) {
+            var workers = Map.of("worker:a", 100L, "worker:b", 100L, "worker:c", 100L);
+            var processes = new ArrayList<SupplyPlanner.Process>();
+            var stations = new TreeMap<String, ProductionChainAllocation.ProcessStock>();
+            for (String alias : List.of("a-first", "a-second", "b", "c")) {
+                String scope = alias.substring(0, 1);
+                boolean first = alias.equals("a-first");
+                String ingredient = first && mode.equals("blocked-first") ? "other" : "wheat";
+                int limit = first && mode.equals("partial-first") ? 1 : 10;
+                processes.add(new SupplyPlanner.Process(alias, "bread", 1, Map.of(ingredient, 3),
+                        0, Map.of(), 0, 10, 10, limit, 10, Map.of("worker:" + scope, 100L)));
+                stations.put(alias, new ProductionChainAllocation.ProcessStock(scope, Map.of(), Map.of(), 0, 100));
+            }
+            var planner = new ProductionChainAllocation(processes, Map.of("bread", 0L, "wheat", 36L),
+                    Map.of(), workers, Map.of(), Map.of("bread", 1L, "wheat", 1L), stations);
+            var decision = planner.allocate("bread", 12, 100, stations.keySet());
+            assertEquals(12, decision.quantity(), mode);
+            var releases = decision.next().releases();
+            assertEquals(40, releases.stream().mapToLong(ProductionChainAllocation.Release::releasedAt).max().orElseThrow(), mode);
+            var byStation = new TreeMap<String, Long>();
+            releases.forEach(release -> byStation.merge(stations.get(release.process()).scope(), release.batches(), Math::addExact));
+            assertEquals(Map.of("a", 4L, "b", 4L, "c", 4L), byStation, mode);
+            assertEquals(36, decision.next().plannedProcesses().stream()
+                    .mapToLong(process -> process.inputs().getOrDefault("wheat", 0L)).sum(), mode);
+            var firstStation = releases.stream().filter(release -> stations.get(release.process()).scope().equals("a"))
+                    .sorted(Comparator.comparingLong(ProductionChainAllocation.Release::startsAt)).toList();
+            for (int i = 1; i < firstStation.size(); i++) {
+                assertTrue(firstStation.get(i - 1).releasedAt() <= firstStation.get(i).startsAt(), mode);
+            }
+        }
+    }
     @Test void aSecondRecipeInTheSameOperationDoesNotChargeMachineTimeTwice() {
         var batch = new SupplyPlanner.Process("batch", "bread", 1, Map.of("wheat", 1), 0, Map.of(), 0,
                 10, 10, 100, 0, Map.of(), 2);
