@@ -57,6 +57,36 @@ class ForecastAccuracyTests(unittest.TestCase):
         self.assertEqual('IN_PROGRESS',rows['pending']['status'])
         self.assertNotIn('actual',rows['pending'])
 
+    def test_small_sample_jitter_is_separate_from_strict_forecast_accuracy(self):
+        self.ingest(*(dict(id=f'sample:{tick}',kind='snapshot',tick=tick,revision=tick,settlements=[])
+                      for tick in (0,100,202,300,500,600)))
+        self.ingest(self.forecast('jitter',0,300,12),self.forecast('missed',300,500,5),
+                    self.flows(150,8),self.flows(450,3))
+        capture(self.panel,self.archive,'world',0,600)
+        report=compare(self.archive)
+        rows={row['forecast']:row for row in report['rows']}
+        self.assertEqual('INCOMPLETE_COVERAGE',rows['jitter']['status'])
+        self.assertEqual(2,rows['jitter']['unobservedSampleTicks'])
+        self.assertTrue(rows['jitter']['jitterQualified'])
+        self.assertEqual(8,rows['jitter']['jitterObservedFlow'])
+        self.assertEqual(4,rows['jitter']['jitterError'])
+        self.assertNotIn('actual',rows['jitter'])
+        self.assertNotIn('jitterQualified',rows['missed'])
+        summary=next(row for row in report['summary'] if row['horizon']==300)
+        self.assertEqual(0,summary['independentWindows'])
+        self.assertEqual(1,summary['jitterQualifiedWindows'])
+        self.assertEqual(.5,summary['jitterWape'])
+
+    def test_explicit_gap_precludes_jitter_sensitivity(self):
+        self.ingest(*(dict(id=f'sample:{tick}',kind='snapshot',tick=tick,revision=tick,settlements=[])
+                      for tick in (0,100,201,300)))
+        self.ingest(self.forecast('gap',0,300,5),self.flows(150,2),
+                    dict(id='gap:loss',kind='gap',tick=175,revision=175,reason='observer_overrun'))
+        capture(self.panel,self.archive,'world',0,300)
+        row=compare(self.archive)['rows'][0]
+        self.assertEqual('INCOMPLETE',row['receiptCoverage'])
+        self.assertNotIn('jitterQualified',row)
+
     def test_export_capacity_is_not_extraction_or_a_sales_prediction(self):
         self.samples(500)
         legacy=self.forecast('legacy',100,200,7,'FEASIBLE_CAPACITY')

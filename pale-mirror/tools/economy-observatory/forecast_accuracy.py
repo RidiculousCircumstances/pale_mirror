@@ -27,6 +27,8 @@ def compare(path):
             if not overlap:
                 previous[town] = hi
             valid = 'COMPLETE'
+            coverage = {}
+            jitter_qualified = False
             if lo < start or hi > end:
                 valid = 'OUTSIDE_WINDOW'
             elif head < hi:
@@ -34,14 +36,25 @@ def compare(path):
             else:
                 samples = [r[0] for r in db.execute('SELECT tick FROM samples WHERE tick>? AND tick<=? ORDER BY tick', (lo,hi))]
                 points = [lo, *samples, hi]
-                if any(b-a > cadence for a,b in zip(points,points[1:])) or len(samples) != len(set(samples)):
+                intervals = [b-a for a,b in zip(points,points[1:])]
+                uncovered = sum(max(0, duration-cadence) for duration in intervals)
+                unique = len(samples) == len(set(samples))
+                receipt_complete = (not issues
+                    and not db.execute("SELECT 1 FROM gaps WHERE tick>? AND tick<=? AND reason!='detail_row_retention_limit' LIMIT 1", (lo,hi)).fetchone()
+                    and not db.execute("SELECT 1 FROM events e LEFT JOIN flows f ON f.id=e.id WHERE e.kind='flow' AND e.tick>? AND e.tick<=? AND f.id IS NULL LIMIT 1", (lo,hi)).fetchone())
+                coverage = dict(unobservedSampleTicks=uncovered, maxSampleInterval=max(intervals),
+                                receiptCoverage='NO_DETECTED_LOSS' if receipt_complete else 'INCOMPLETE')
+                if uncovered or not unique or not receipt_complete:
                     valid = 'INCOMPLETE_COVERAGE'
-                elif issues or db.execute("SELECT 1 FROM gaps WHERE tick>? AND tick<=? AND reason!='detail_row_retention_limit' LIMIT 1", (lo,hi)).fetchone():
-                    valid = 'INCOMPLETE_COVERAGE'
-                elif db.execute("SELECT 1 FROM events e LEFT JOIN flows f ON f.id=e.id WHERE e.kind='flow' AND e.tick>? AND e.tick<=? AND f.id IS NULL LIMIT 1", (lo,hi)).fetchone():
-                    valid = 'INCOMPLETE_COVERAGE'
+                    # Keep the strict verdict. A separate sensitivity estimate
+                    # can use uniquely retained receipts when sample jitter
+                    # costs less than one nominal interval in total.
+                    jitter_qualified = (receipt_complete and unique and bool(samples)
+                                        and 0 < uncovered < cadence and max(intervals) < 2*cadence)
             if forecast.get('missingProcesses') and valid == 'COMPLETE':
                 valid = 'INCOMPLETE_FORECAST'
+            if forecast.get('missingProcesses'):
+                jitter_qualified = False
             totals = {(item,category):qty for item,category,qty in db.execute(
                 'SELECT item,category,SUM(quantity) FROM flows WHERE town=? AND tick>? AND tick<=? GROUP BY 1,2',
                 (town,lo,min(hi,head,end)))}
@@ -60,6 +73,7 @@ def compare(path):
                 row = dict(world=world, session=session, forecast=identity, town=town, publishedTick=published,
                            asOfTick=lo, endTick=hi, horizon=hi-lo, overlapsPrior=overlap, publicationLag=published-lo,
                            item=stage['item'], category=category, type=kind, expected=quantity, status=valid)
+                row.update(coverage)
                 if legacy_capacity:
                     row.update(recordedCategory=stage['category'], recordedType=stage['type'])
                 if valid == 'COMPLETE':
@@ -84,6 +98,11 @@ def compare(path):
                             row['unmetNeed'] = max(0,quantity-actual)
                         else:
                             row['capacityMinusActual'] = quantity-actual
+                if jitter_qualified:
+                    observed = totals.get((stage['item'],category),0)
+                    row.update(jitterQualified=True, jitterObservedFlow=observed)
+                    if kind == 'FEASIBLE_PLAN':
+                        row['jitterError'] = quantity-observed
                 rows.append(row)
         groups = defaultdict(list)
         for row in rows:
@@ -91,16 +110,23 @@ def compare(path):
         summary = []
         for key, group in sorted(groups.items()):
             matched = [row for row in group if row['status']=='COMPLETE' and not row['overlapsPrior']]
+            jitter = [row for row in group if row.get('jitterQualified') and not row['overlapsPrior']]
             item = dict(zip(('town','item','category','type','horizon'),key))
             item.update(publications=len(group), independentWindows=len(matched),
                         revisions=sum(row['overlapsPrior'] for row in group),
-                        incomplete=sum(row['status']!='COMPLETE' for row in group))
+                        incomplete=sum(row['status']!='COMPLETE' for row in group),
+                        jitterQualifiedWindows=len(jitter))
             if key[3]=='FEASIBLE_PLAN':
                 actual = sum(row['actual'] for row in matched)
                 absolute = sum(abs(row['error']) for row in matched)
                 item.update(meanError=sum(row['error'] for row in matched)/len(matched) if matched else None,
                             mae=absolute/len(matched) if matched else None, wape=absolute/actual if actual else None,
                             zeroActual=sum(row['actual']==0 for row in matched))
+                jitter_actual = sum(row['jitterObservedFlow'] for row in jitter)
+                jitter_absolute = sum(abs(row['jitterError']) for row in jitter)
+                item.update(jitterMeanError=sum(row['jitterError'] for row in jitter)/len(jitter) if jitter else None,
+                            jitterMae=jitter_absolute/len(jitter) if jitter else None,
+                            jitterWape=jitter_absolute/jitter_actual if jitter_actual else None)
             summary.append(item)
         return dict(world=world, session=session, status='OBSERVED' if rows else 'NO_FORECAST_PUBLICATIONS',
                     start=start, end=end, rows=rows, summary=summary)
