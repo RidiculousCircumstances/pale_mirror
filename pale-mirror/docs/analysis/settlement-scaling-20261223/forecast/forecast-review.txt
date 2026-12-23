@@ -1,0 +1,81 @@
+settlement:1 5 724910 729904 {'forecasts': 1, 'foodPublications': 1, 'rejections': 6, 'localRenewals': 10, 'prefixPublications': 6, 'supplyContinuations': 241, 'projections': 1251}
+startReasons {'PORTFOLIO/FORECAST_DUE': 1, 'DOMESTIC/BASIS_CHANGED': 15, 'DOMESTIC/UNBACKED_REMAINDER': 11, 'DOMESTIC/PREPARATION_CHANGED': 2, 'DOMESTIC/OPTIONAL_REFINEMENT': 3, 'DOMESTIC/AUDIT_DUE': 2}
+rejectionReasons {'PREPARATION_BASIS_CHANGED': 6}
+incompleteCounts {}
+settlement:2 4 725333 729073 {'forecasts': 1, 'foodPublications': 1, 'rejections': 0, 'localRenewals': 8, 'prefixPublications': 21, 'supplyContinuations': 98, 'projections': 609}
+startReasons {'PORTFOLIO/FORECAST_DUE': 1, 'DOMESTIC/OPTIONAL_REFINEMENT': 7, 'DOMESTIC/CURRENT_SUPPLY_CHANGED': 1, 'DOMESTIC/UNBACKED_REMAINDER': 8}
+rejectionReasons {}
+incompleteCounts {}
+settlement:3 4 725749 729488 {'forecasts': 1, 'foodPublications': 1, 'rejections': 0, 'localRenewals': 7, 'prefixPublications': 11, 'supplyContinuations': 110, 'projections': 998}
+startReasons {'DOMESTIC/CURRENT_SUPPLY_CHANGED': 1, 'PORTFOLIO/FORECAST_DUE': 1, 'DOMESTIC/BASIS_CHANGED': 1, 'DOMESTIC/UNBACKED_REMAINDER': 8, 'DOMESTIC/OPTIONAL_REFINEMENT': 5, 'DOMESTIC/AUDIT_DUE': 3}
+rejectionReasons {}
+incompleteCounts {}
+CURRENT_SUPPLY {'QUEUED': 1, 'READY': 0, 'CANCELLED': 2, 'OBSERVED': 0, 'tasks': 3, 'slices': 1888, 'cpu': 52345147079, 'prefix': 3, 'cancel_cpu': 42357942108}
+DOMESTIC {'QUEUED': 2, 'READY': 2, 'CANCELLED': 0, 'OBSERVED': 1, 'tasks': 3, 'slices': 1154, 'cpu': 13115422361, 'prefix': 2, 'cancel_cpu': 0}
+LOCAL_RENEWAL {'QUEUED': 4, 'READY': 3, 'CANCELLED': 0, 'OBSERVED': 3, 'tasks': 4, 'slices': 1424, 'cpu': 16277320229, 'prefix': 4, 'cancel_cpu': 0}
+PORTFOLIO {'QUEUED': 2, 'READY': 2, 'CANCELLED': 0, 'OBSERVED': 2, 'tasks': 5, 'slices': 2387, 'cpu': 50436621161, 'prefix': 0, 'cancel_cpu': 0}
+other-ORDINARY {'QUEUED': 31, 'READY': 18, 'CANCELLED': 11, 'OBSERVED': 18, 'tasks': 31, 'slices': 8298, 'cpu': 92668896034, 'prefix': 31, 'cancel_cpu': 28474149119}
+other-edge {'QUEUED': 0, 'READY': 0, 'CANCELLED': 2, 'OBSERVED': 0, 'tasks': 2, 'slices': 282, 'cpu': 2691079878, 'prefix': 1, 'cancel_cpu': 2691079878}
+trade {'QUEUED': 214, 'READY': 201, 'CANCELLED': 1, 'OBSERVED': 201, 'tasks': 215, 'slices': 1396, 'cpu': 8578502158, 'prefix': 0, 'cancel_cpu': 18195471}
+33310869355 8691 settlement:3 CURRENT_SUPPLY edge 631 0 1 URGENT,SUPPLY
+20911779619 273 settlement:2 PORTFOLIO edge 787 0 0
+13708105060 278 settlement:3 PORTFOLIO edge 672 1 0
+12201658480 268 settlement:1 PORTFOLIO edge 564 1 0
+10120875295 25503 settlement:1 other-ORDINARY ORDINARY 354 1 0 URGENT
+9987204971 167785 settlement:3 CURRENT_SUPPLY ORDINARY 785 0 0 URGENT,SUPPLY
+9047072753 7596 settlement:2 CURRENT_SUPPLY edge 472 0 1 SUPPLY
+7658765928 170490 settlement:1 DOMESTIC ORDINARY 487 0 0
+7627887484 144159 settlement:1 other-ORDINARY ORDINARY 335 1 0 URGENT
+6443960770 29225 settlement:2 LOCAL_RENEWAL ORDINARY 395 1 0 LOCAL_RENEWAL
+6212287532 64996 settlement:2 other-ORDINARY ORDINARY 396 1 0 LOCAL_RENEWAL
+6162937961 165876 settlement:2 other-ORDINARY ORDINARY 393 1 0 LOCAL_RENEWAL
+6006623909 134894 settlement:2 LOCAL_RENEWAL ORDINARY 398 1 0 LOCAL_RENEWAL
+5595565076 100295 settlement:2 other-ORDINARY ORDINARY 410 1 0 LOCAL_RENEWAL
+CPU seconds by home
+settlement:1 {'PORTFOLIO': 14.824, 'CURRENT_SUPPLY': 0.0, 'other-edge': 0.0, 'trade': 1.773, 'DOMESTIC': 13.115, 'other-ORDINARY': 43.652, 'LOCAL_RENEWAL': 2.118}
+settlement:2 {'PORTFOLIO': 20.912, 'CURRENT_SUPPLY': 9.047, 'other-edge': 0.562, 'trade': 1.07, 'DOMESTIC': 0.0, 'other-ORDINARY': 37.366, 'LOCAL_RENEWAL': 12.451}
+settlement:3 {'PORTFOLIO': 14.701, 'CURRENT_SUPPLY': 43.298, 'other-edge': 2.129, 'trade': 5.735, 'DOMESTIC': 0.0, 'other-ORDINARY': 11.651, 'LOCAL_RENEWAL': 1.709}
+scope / prefix / outcome
+('CURRENT_SUPPLY', 'SUPPLY', 'cancel') 1 9.047
+('CURRENT_SUPPLY', 'URGENT,SUPPLY', 'cancel') 1 33.311
+('CURRENT_SUPPLY', 'URGENT,SUPPLY', 'open') 1 9.987
+('DOMESTIC', '', 'open') 1 7.659
+('DOMESTIC', 'URGENT', 'ready') 2 5.457
+('LOCAL_RENEWAL', 'LOCAL_RENEWAL', 'open') 1 2.118
+('LOCAL_RENEWAL', 'LOCAL_RENEWAL', 'ready') 3 14.159
+('PORTFOLIO', '', 'open') 3 24.527
+('PORTFOLIO', '', 'ready') 2 25.91
+('other-ORDINARY', 'LOCAL_RENEWAL', 'cancel') 1 1.501
+('other-ORDINARY', 'LOCAL_RENEWAL', 'open') 2 2.275
+('other-ORDINARY', 'LOCAL_RENEWAL', 'ready') 9 31.292
+('other-ORDINARY', 'URGENT', 'cancel') 10 26.973
+('other-ORDINARY', 'URGENT', 'ready') 9 30.627
+('other-edge', '', 'cancel') 1 0.562
+('other-edge', 'LOCAL_RENEWAL', 'cancel') 1 2.129
+('trade', '', 'cancel') 1 0.018
+('trade', '', 'open') 13 0.5
+('trade', '', 'ready') 201 8.06
+profile from JDK execution samples
+5178 [('SupplyPlanner$Process.equals', 2310), ('SupplyPlanner$QuoteKey.equals', 379), ('FiniteProductionCapacity$Requirement.equals', 117), ('EquipmentTimeline$Use.equals', 79), ('SupplyPlanner$Process.hashCode', 58), ('ProductionChainAllocation$ProcessStock.<init>', 56), ('FiniteProductionCapacity.equals', 49), ('BatchProductionSchedule.<init>', 48), ('SupplyPlanner$QuoteKey.<init>', 48), ('SharedCapacityAllocation.maximum', 42), ('SectionNavigationCells.section', 41), ('FrontierV3OwnedGroupTradePlanning$Task.loadingStocks', 38), ('SupplyPlanner$Stock.equals', 37), ('ProductionChainAllocation$Basis.<init>', 36), ('BatchProductionSchedule.earliest', 36)]
+[('ProductionPlanningContinuation.prepared', 3682), ('ProductionPlanningContinuation.advance', 3356), ('FrontierV3OwnedManufacturing$Market.domesticBaseline', 3275), ('SupplyPlanner.quoteAlternatives', 3001), ('SupplyPlanner.quotePrepared', 2990), ('SupplyPlanner$QuoteKey.equals', 2931), ('FrontierV3ResidentCalculations.lambda$prepareSlices$8', 2845), ('FrontierV3DelayTrace$Task.lambda$run$0', 2616), ('SupplyPlanner$Process.equals', 2614), ('OwnedProductionDemand$1.project', 2562), ('FrontierV3DelayTrace$Task.call', 2528), ('FrontierV3DelayTrace$Task.run', 2513), ('FrontierV3ResidentCalculations.lambda$prepareSlices$9', 2491), ('FrontierV3OwnedProductionAllocation.lambda$start$88', 2486), ('FrontierV3PekkoRuntime$Work.run', 2455), ('FrontierV3PekkoRuntime$Coordinator.lambda$pump$15', 2441), ('ImmutablePlanningScope.within', 2406), ('FrontierV3PekkoRuntime$Coordinator.lambda$pump$4ecc2b6b$1', 2372), ('ProductionPlanningContinuation.evaluate', 2181), ('FrontierV3OwnedManufacturing$Market.calculateSingle', 2153)]
+result PORTFOLIO {'cpu': 50436621161, 'cancel': 0, 'ids': 5, 'samples': 1064, 'quote': 501, 'process': 502, 'both': 456, 'prepared': 934, 'project': 514}
+result CURRENT_SUPPLY {'cpu': 52345147079, 'cancel': 2, 'ids': 3, 'prior': 2, 'prior_cpu': 42357942108, 'samples': 1084, 'quote': 788, 'process': 703, 'both': 688, 'prepared': 845, 'project': 414}
+result LOCAL_RENEWAL {'cpu': 53475045849, 'cancel': 2, 'ids': 17, 'prior': 2, 'prior_cpu': 3630395742, 'samples': 1153, 'quote': 720, 'process': 602, 'both': 585, 'prepared': 767, 'project': 862}
+result other-edge {'cpu': 562006319, 'cancel': 1, 'ids': 1, 'samples': 8, 'quote': 6, 'process': 5, 'both': 5, 'prepared': 6, 'project': 8}
+result trade {'cpu': 8578502158, 'cancel': 1, 'ids': 215, 'samples': 317, 'quote': 0, 'process': 0, 'both': 0, 'prepared': 0, 'project': 0}
+result production_unsplit {'cpu': 70715666334, 'cancel': 10, 'ids': 22, 'prior': 10, 'prior_cpu': 26972826936, 'samples': 1550, 'quote': 916, 'process': 802, 'both': 781, 'prepared': 1129, 'project': 763}
+result unassigned {'samples': 2, 'quote': 0, 'process': 0, 'both': 0, 'prepared': 1, 'project': 1}
+elapsed ms from QUEUED CURRENT_SUPPLY PREFIX_OBSERVED 1 451.79 451.79
+elapsed ms from QUEUED CURRENT_SUPPLY RUNNING 1 0.97 0.97
+elapsed ms from QUEUED LOCAL_RENEWAL PREFIX_OBSERVED 16 245.26 1015.88
+elapsed ms from QUEUED LOCAL_RENEWAL READY 12 12434.55 51481.8
+elapsed ms from QUEUED LOCAL_RENEWAL RUNNING 16 23.76 214.88
+elapsed ms from QUEUED PORTFOLIO RUNNING 2 125.08 206.22
+elapsed ms from QUEUED production_unsplit PREFIX_OBSERVED 20 324.91 545.65
+elapsed ms from QUEUED production_unsplit READY 10 3587.77 24318.59
+elapsed ms from QUEUED production_unsplit RUNNING 21 11.0 51.61
+elapsed ms from QUEUED trade READY 200 207.9 10978.47
+elapsed ms from QUEUED trade RUNNING 210 182.27 531.54
+first start ms trade 210 182.27 531.54
+first start ms nontrade 40 18.94 104.99
+first start ms all 250 165.89 511.95
