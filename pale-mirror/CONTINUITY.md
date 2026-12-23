@@ -4,6 +4,8 @@ Implementation: /home/rd/proj/pale-mirror-work/economic-execution-20261222/code/
 
 **13:11 Almaty · [Wood flow follow-up](docs/analysis/degradation-20261221/production-continuity-20261223/wood-flow.md).** Optional toolInputs supply expanded to eight hoes. No reclaim request or bakery allocation shortfall in 102 late paired observations, including 45 without forge step. Check actual dated heat demand separately from withdrawal permission. Sol informed.
 
+**18:22 Almaty.** Three matched candidate t271876/723301 observer271773 queue0, 11 complete days gaps/issues0, all90. Middle day11 Ashcross hungry15.583→10.400/zero3.957→0, Hearthvale.824→7.972/zero0→.338, Clearwater14.017→7.902/zero1.033→1.013; bread62/71/60→64/98/74, meals62/58/62→61/80/86. Day10 three actual graphs captured, equipment1–11 actual dates near boundaries. Early divergent trajectories, late decision pending; remaining≈80min. Main unchanged.
+
 **18:12 Almaty.** Three matched candidate t220880/723301 observer220773 queue0, nine complete days gaps/issues0. Ashcross/Hearthvale/Clearwater wheat839/1110/1130→1070/1000/1196, bread264/349/316→338/323/292, mean hungry22.775/18.522/20.143→19.128/16.628/20.857. All90; Clearwater more grain but less bread early, late stability pending. Equipment1–9 cuts captured near boundary; remaining ≈90min. Main unchanged.
 
 **18:02 Almaty.** Three matched candidate head159873, six complete days gaps/issues0, all90. Ashcross/Hearthvale/Clearwater bread116/113/138→173/138/105, grain399/389/472→552/460/403, mean hungry23.296/23.828/23.154→20.800/22.754/23.455. Early Clearwater lag, other two improve production; no stability inference. Equipment1–6 captured; remaining ≈100min, main unchanged.
