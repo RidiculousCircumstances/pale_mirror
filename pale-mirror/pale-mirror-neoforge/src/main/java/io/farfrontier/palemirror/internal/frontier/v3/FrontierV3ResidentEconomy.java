@@ -258,8 +258,9 @@ final class FrontierV3ResidentEconomy {
         }
     }
     private void serviceCompletions(ServerLevel level, FrontierV3PhysicalTransitionBudget budget) {
-        completionReady.routeBatch(bindings::routeEconomicCompletion, this::homeForCompletion, completionTurns::activate);
         int available = bindings.economicCompletionCount();
+        int remaining = Math.max(0, available - completionReady.size());
+        remaining -= completionReady.routeBatch(bindings::routeEconomicCompletion, this::homeForCompletion, completionTurns::activate, remaining);
         while (available-- > 0) {
             var next = completionTurns.next();
             if (next.isEmpty() || !budget.tryStart()) break;
@@ -269,14 +270,17 @@ final class FrontierV3ResidentEconomy {
             long started = System.nanoTime();
             var owner = bindings.beginEconomicCompletion(signal);
             readyResults.adoptOne(owner, key -> {
-                try (var ignored = FrontierV3DelayTrace.ownerService("adoption", key, level.getGameTime());
-                        var measured = metrics.economicStep(FrontierV3PerformanceMetrics.EconomicStep.ADOPTION, area)) {
+                try (var ignored = FrontierV3DelayTrace.ownerService("adoption", key, level.getGameTime())) {
                     var step = completionSteps.get(key);
-                    if (step != null) step.accept(level);
+                    if (step != null) {
+                        try (var measured = metrics.economicStep(FrontierV3PerformanceMetrics.EconomicStep.ADOPTION, area)) {
+                            step.accept(level);
+                        }
+                    }
                 }
             });
             long elapsed = Math.max(0L, System.nanoTime() - started);
-            completionReady.routeBatch(bindings::routeEconomicCompletion, this::homeForCompletion, completionTurns::activate);
+            remaining -= completionReady.routeBatch(bindings::routeEconomicCompletion, this::homeForCompletion, completionTurns::activate, remaining);
             boolean stillReady = completionReady.ready(area);
             completionTurns.complete(area, elapsed, stillReady, !stillReady && bindings.economicCompletionCount() == completionReady.size());
         }
@@ -334,17 +338,14 @@ final class FrontierV3ResidentEconomy {
                 for (var area : ordinaryTurns.activeAreas()) if (!ordinaryReady.ready(area) && !residentReady.ready(area))
                     ordinaryTurns.deactivate(area, false);
             }
-            routeOrdinary();
-            var visitedDue = new HashSet<CanonicalOwnerId>();
-            boolean checkDue = true;
+            // Transfer only a bounded portion of due timers before this
+            // invocation's readiness cut. Callbacks that signal again remain
+            // outstanding for the next owner service, as with the original FIFO.
+            for (int i = 0; i < FrontierV3LocalReady.MAX_ROUTE_BATCH && ownerDeadlines.ready(level.getGameTime()); i++)
+                bindings.economyReady(ownerDeadlines.poll(level.getGameTime()).orElseThrow());
+            var ingress = new OrdinaryIngress();
+            ingress.route();
             while (true) {
-                if (checkDue) {
-                    var due = ownerDeadlines.poll(level.getGameTime(), ignored -> true, owner -> !visitedDue.contains(owner));
-                    if (due.isPresent()) {
-                        var owner = due.orElseThrow();
-                        visitedDue.add(owner); bindings.economyReady(owner); routeOrdinary();
-                    } else checkDue = false;
-                }
                 var next = ordinaryTurns.next();
                 if (next.isEmpty() || !budget.tryStart()) break;
                 var area = next.orElseThrow();
@@ -352,16 +353,22 @@ final class FrontierV3ResidentEconomy {
                 long started = System.nanoTime();
                 serviceOrdinaryArea(level, environment, budget, area, turn, audit);
                 long elapsed = Math.max(0L, System.nanoTime() - started);
-                routeOrdinary();
+                ingress.route();
                 boolean stillReady = ordinaryReady.ready(area) || residentReady.ready(area) || audit && turn.auditLeft > 0;
                 boolean noUnroutedSignals = bindings.economyReadyCount() == ordinaryReady.size() && continuations.pending() == residentReady.size();
                 ordinaryTurns.complete(area, elapsed, stillReady, !stillReady && noUnroutedSignals);
             }
         }
     }
-    private void routeOrdinary() {
-        ordinaryReady.routeBatch(bindings::routeEconomyReady, this::homeForOwner, ordinaryTurns::activate);
-        residentReady.routeBatch(continuations::route, this::homeForResident, ordinaryTurns::activate);
+    /** A finite ingress cut, independent of the per-area service order. New
+     * wakes stay in the concurrent queue until another service invocation. */
+    private final class OrdinaryIngress {
+        private int owners = Math.max(0, bindings.economyReadyCount() - ordinaryReady.size());
+        private int residents = Math.max(0, continuations.pending() - residentReady.size());
+        void route() {
+            owners -= ordinaryReady.routeBatch(bindings::routeEconomyReady, FrontierV3ResidentEconomy.this::homeForOwner, ordinaryTurns::activate, owners);
+            residents -= residentReady.routeBatch(continuations::route, FrontierV3ResidentEconomy.this::homeForResident, ordinaryTurns::activate, residents);
+        }
     }
 
     private void serviceOrdinaryArea(ServerLevel level, FrontierV3ResidentEnvironment environment, FrontierV3PhysicalTransitionBudget budget,
