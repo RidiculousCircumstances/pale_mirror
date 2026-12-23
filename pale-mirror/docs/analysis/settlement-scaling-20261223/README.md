@@ -93,3 +93,21 @@ This is a design cut based on current source and late traced allocation hotspots
 | Food and other targets | HouseholdFoodDemand reads living, activity, stock and tick; clinical/guard inputs have separate owners. | Current demand calculations and deadlines remain, including nearest temporal transitions without a signal. |
 
 Known exact reusable static slice: `Input.storageContacts` repeatedly scans all declared stores for forest harvest items and validates identical item names; availability is evaluated second. Share only eligible declarations using existing bounded immutable snapshot/identity view. `retainedTimber` continues recomputing genuinely changing crew, bodies, tools, stock and commitments. `ProductionSourceCatalog` pure forestry projection can avoid complete rebuild when exact source map unchanged or changed sources still yield equal descriptors; original complete read retained for parity and fallback. Initial code change priority follows independent allocation/capture/market cuts. Baseline c3cc, profiling toggle off/on and 3-home on windows launched 21:14:39, common game boundary4000; retain measured pressure instead of using old 500ms queue watchdog as a comparison exclusion, physical observer/identity guard unchanged.
+
+### P0 / 01. Стоимость диагностик, 21:29
+
+Exact matched Northwatch common97b7c58a… restored twice, frozen c3cc JAR f29adb23…, both (4002,9402], ordinary20 target, STRICT_COMPLETE54 samples/gaps0/issues0, terminals off6b08be832938c274df6a99537bd08bb603a90f1f539d00375559edf313a85c87 and on8f1f08fc015bfe992c1e9536ed63c6293e346931ca7010e4bf6eed1da3e068ab verified PASS. Toggle false/true confirmed actual runtime `economicBudget.enabled` and own readiness diagnostics; on phase counters are present, off absent. Main inactive for both.
+
+| Metric | Off | On |
+|---|---:|---:|
+| Actual TPS | 19.9971 | 20.0007 |
+| Host mean, resume→endpoint including bounded observation tail | 2.985ms | 2.838ms |
+| Process CPU, s/1000 ticks | 43.171 | 41.086 |
+| Server thread CPU, ms/tick | 3.541 | 3.399 |
+| Server thread allocated MB/tick | 1.837 | 1.884 |
+| >50ms host ticks in measured delta | 0 | 0 |
+| Bread release/meal | 0/0 | 0/0 |
+| Mean hungry, zero satiety | 0/0 | 0/0 |
+| Cobblestone/dirt extraction | 3/1 | 2/1 |
+
+The CPU variation is larger than any measured overhead in this one stochastic pair; no claim of negative overhead. Allocation bytes increase about2.5%, no sustained queue/host impact. On exclusive allocation .5595ms/tick, capture .2921, apply .1217, staffing .1027, market .0389, route .0149 (resume→endpoint 5700t), no peer pairs in singleton. Capture ids and complete per-home/JVM budget/readiness observations retained. Early initial-stock window has no wheat/bread output, no exchange, zero hungry, so it measures dispatch cost with ordinary production activity, not late food throughput. Matched3 on actual native common07e1af85… started at21:28 from same terrain source; once it completes user-approved sequence advances directly to P1/02 local allocation/capture, remaining P0 5/10 and corresponding singleton controls continue on frozen c3cc with no concurrent heavy builds in measured windows. Latest source0cf5da473 path correction gates arch/contract/debt/isolation/package PASS; separate package f20f00f8… retained, baseline deliberately c3cc unchanged. No source change during measured windows.
