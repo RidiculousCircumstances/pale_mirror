@@ -91,6 +91,13 @@ public record FrontierWorldLayout(WorldBounds bounds, List<BlockPosition> settle
             if ((index / 10 + index % 10) % 2 == 0) positions.add(original.get(index));
         return scaleLayout(positions);
     }
+    static FrontierWorldLayout scaleThirty() {
+        var original = scale().settlements();
+        var positions = new ArrayList<BlockPosition>();
+        for (int row : List.of(0, 5, 9))
+            positions.addAll(original.subList(row * 10, (row + 1) * 10));
+        return scaleLayout(positions);
+    }
     private static FrontierWorldLayout scaleLayout(List<BlockPosition> positions) {
         var producers = new HashSet<Integer>();
         // Authored content repeats the twelve environmental sectors, independently of ID ordering.
