@@ -4,6 +4,7 @@ import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
+import io.farfrontier.palemirror.frontier.v3.persistence.ActorBodyOwnerCodec;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -76,6 +77,50 @@ class TurnQueueTest {
         mailbox.acknowledge(stale);
         assertEquals(OwnerMailbox.Outcome.ALREADY_RECEIVED, mailbox.decide(key, 0, state -> fail("late duplicate")).outcome());
         assertEquals(1, mailbox.view().revision());
+    }
+
+    @Test void aMidwayCheckpointFencesTheObsoleteArrivalReceipt() {
+        var home = new WorkshopMap(0, false);
+        var review = new WorkshopReview(home);
+        var packet = review.propose();
+        review.publish(packet);
+        review.acknowledge(packet);
+        review.staff();
+        try (var shift = new QuarryShift(home, review)) {
+            assertTrue(shift.offer());
+            shift.admit();
+            var departure = shift.body();
+            shift.startJourney();
+            var custody = shift.body().travel().orElseThrow();
+            var origin = departure.body().location().supportingSurface();
+            var route = new ArrayList<SurfaceAnchor>();
+            for (int i = 0; i <= 300; i++) route.add(origin.offset(i, 0, 0));
+            var previous = custody.journey().order();
+            var movement = new MovementOrder(previous.ownerId(), previous.actorId(), previous.goalOrdinal(),
+                    previous.goalRevision(), List.of(route.getLast()), previous.capability(), MovementOrder.ArrivalPolicy.EXACT_STATION);
+            var path = new TimedKnownRoute(movement, route, 1000, 10, custody.grant().execution().generation());
+            var body = departure.body().owner();
+            var invalidEpoch = new TimedKnownRoute(movement, route, 1000, 10, path.authorityEpoch() + 1);
+            assertThrows(IllegalArgumentException.class, () -> new ActorBodyTravel(custody.grant(), invalidEpoch, custody.vacancy()));
+            var offer = new ActorBodyTravel(custody.grant(), path, custody.vacancy());
+            var journey = departure.apply(new ActorBodyOwnerEvent(body, new UUID(8, 1), departure.sequence(),
+                    new ActorBodyOwnerEvent.TravelStarted(offer)), home.world.bounds());
+            assertThrows(IllegalArgumentException.class, () -> new ActorBodyOwnerEvent.TravelCheckpointed(offer, 2200, 121));
+            var arrival = new ActorBodyOwnerEvent(body, new UUID(8, 3), journey.sequence(),
+                    new ActorBodyOwnerEvent.TravelCheckpointed(offer, 4000, 300));
+            var afterRestart = ActorBodyOwnerCodec.snapshot(ActorBodyOwnerCodec.snapshot(journey));
+            assertEquals(journey, afterRestart);
+            var complete = journey.apply(arrival, home.world.bounds());
+            assertEquals(complete, afterRestart.apply(arrival, home.world.bounds()));
+            assertEquals(route.getLast(), complete.body().location().supportingSurface());
+            assertSame(complete, complete.apply(arrival, home.world.bounds()));
+            var stop = new ActorBodyOwnerEvent(body, new UUID(8, 2), journey.sequence(),
+                    new ActorBodyOwnerEvent.TravelCheckpointed(offer, 2200, path.indexAt(2200)));
+            var halted = journey.apply(stop, home.world.bounds());
+            assertEquals(route.get(120), halted.body().location().supportingSurface());
+            assertTrue(halted.travel().isEmpty());
+            assertThrows(IllegalArgumentException.class, () -> halted.apply(arrival, home.world.bounds()));
+        }
     }
 
     @Test void movementAndDatedLabourUseProductionClocks() {
