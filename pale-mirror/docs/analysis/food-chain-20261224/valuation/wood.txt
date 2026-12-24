@@ -1,0 +1,12 @@
+settlement:1 1 {'ovens': 492, 'made': 528, 'otherInput': 8, 'otherFire': 3, 'stone_hoe': 1, 'iron_hoe': 1, 'forge': 12, 'noOutput': 12}
+settlement:1 2 {'ovens': 392, 'made': 456, 'iron_hoe': 1, 'forge': 41, 'otherInput': 18, 'wooden_hoe': 8, 'stone_hoe': 2, 'noOutput': 19, 'otherProduct': 6, 'newWoodHoe': 16}
+settlement:2 1 {'made': 648, 'ovens': 560, 'forge': 54, 'wooden_hoe': 13, 'otherInput': 24, 'noOutput': 25, 'newWoodHoe': 26, 'otherProduct': 3}
+settlement:2 2 {'ovens': 401, 'forge': 41, 'wooden_hoe': 12, 'made': 420, 'stone_hoe': 2, 'otherInput': 12, 'newWoodHoe': 24, 'noOutput': 14, 'otherProduct': 3}
+settlement:3 1 {'ovens': 412, 'made': 432, 'stone_hoe': 1, 'forge': 27, 'wooden_hoe': 6, 'otherInput': 10, 'iron_hoe': 1, 'newWoodHoe': 12, 'noOutput': 15}
+settlement:3 2 {'made': 388, 'ovens': 326, 'forge': 31, 'wooden_hoe': 7, 'otherInput': 14, 'otherFire': 2, 'stone_hoe': 1, 'newWoodHoe': 14, 'noOutput': 17}
+('settlement:1', 1) Counter({'n': 156, 'wood': 4, 'mixed': 2, 'woodOnly': 2, 'stone': 2, 'stockAlternatives': 1})
+('settlement:1', 2) Counter({'n': 154, 'wood': 31, 'woodOnly': 28, 'stone': 9, 'iron': 5, 'stockAlternatives': 4, 'mixed': 3})
+('settlement:2', 1) Counter({'n': 157, 'wood': 36, 'woodOnly': 31, 'mixed': 5, 'stone': 2})
+('settlement:2', 2) Counter({'n': 154, 'wood': 19, 'woodOnly': 18, 'stone': 2, 'mixed': 1})
+('settlement:3', 1) Counter({'n': 157, 'wood': 39, 'woodOnly': 28, 'mixed': 11, 'stone': 8, 'iron': 2})
+('settlement:3', 2) Counter({'n': 152, 'wood': 16, 'woodOnly': 16, 'iron': 4, 'stone': 1})
