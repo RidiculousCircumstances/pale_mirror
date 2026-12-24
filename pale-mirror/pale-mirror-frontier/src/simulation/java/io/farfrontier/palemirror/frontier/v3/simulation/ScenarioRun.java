@@ -40,7 +40,7 @@ final class ScenarioRun {
                 if (!root.get(key).isJsonPrimitive() || !root.getAsJsonPrimitive(key).isString())
                     throw new IllegalArgumentException("expected string " + key);
             String profile = root.get("profile").getAsString();
-            if (!Set.of("nutrition-clock", "workshop", "workshop-stocked", "workshop-fit", "workshop-no-pick").contains(profile)) throw new UnsupportedOperationException(profile);
+            if (!Set.of("nutrition-clock", "workshop", "workshop-plain", "workshop-stocked", "workshop-fit", "workshop-no-pick").contains(profile)) throw new UnsupportedOperationException(profile);
             long start = number(root, "startTick");
             if (start != 0) throw new UnsupportedOperationException("fresh clock must start at genesis");
             return new Scenario(profile, root.get("rules").getAsString(), number(root, "seed"), start,
@@ -74,17 +74,21 @@ final class ScenarioRun {
             throw new IllegalArgumentException("expected --scenario, --mode tick, --ticks or --days, --out");
         var rules = FrontierRulesets.installed(scenario.rules());
         boolean quarry = scenario.profile().startsWith("workshop");
-        if (quarry && (scenario.seed() != 140 || scenario.resident() != 0 || !rules.equals(FrontierRulesets.production())))
+        boolean authored = scenario.profile().equals("workshop-plain");
+        if (authored && (!rules.id().equals("frontier-v3-natural-twelve-r43") || scenario.resident() != 0
+                || scenario.seed() != rules.genesis().natural().orElseThrow().seed()))
+            throw new UnsupportedOperationException("authored plain needs its exact repair profile, seed and first worker");
+        if (quarry && !authored && (scenario.seed() != 140 || scenario.resident() != 0 || !rules.equals(FrontierRulesets.production())))
             throw new UnsupportedOperationException("the authored workshop requires the flat production profile, seed 140 and resident index 0");
-        if (rules.genesis().natural().isPresent())
+        if (!authored && rules.genesis().natural().isPresent())
             throw new UnsupportedOperationException("a natural site requires surveyed terrain; uniform ground refused");
-        var world = FrontierBootstrapper.create(new WorldId("offline:economy"), scenario.seed(), rules);
+        var world = authored ? AuthoredTerrain.plain(rules) : FrontierBootstrapper.create(new WorldId("offline:economy"), scenario.seed(), rules);
         var home = world.settlements().getFirst();
         if (scenario.resident() < 0 || scenario.resident() >= home.residents().size())
             throw new IllegalArgumentException("unknown resident position");
         var person = HumanPopulation.initialProfile(world, home.residents().get(scenario.resident()), 0);
         NativeNavigationKernel.shared();
-        var workshop = quarry ? new WorkshopMap(scenario.profile().equals("workshop-stocked") ? 1 : 0,
+        var workshop = authored ? new WorkshopMap(world, 0, false, true) : quarry ? new WorkshopMap(scenario.profile().equals("workshop-stocked") ? 1 : 0,
                 scenario.profile().equals("workshop-fit"), !scenario.profile().equals("workshop-no-pick")) : null;
         if (inspect) {
             output.println("VALID " + scenario.profile() + " " + scenario.digest());

@@ -193,6 +193,11 @@ final class WorkshopProbe {
         manifest.put("policy", map.rules.id());
         manifest.put("policySha256", map.rules.contentSha256());
         manifest.put("geometry", map.world.canonicalSha256());
+        manifest.put("bootstrap", map.world.ruleset().id());
+        manifest.put("terrainInput", map.world.terrain().surveyedTerrain().isPresent()
+                ? "synthetic plain, declared climate and mineral face, no game capture" : "uniform workshop control");
+        manifest.put("biology", map.world.ruleset().id());
+        manifest.put("livingClock", "genesis observations only, no day-cycle admission proof");
         manifest.put("status", driver.status);
         manifest.put("clock", "tick");
         manifest.put("scope", "authored quarry, one supply round, no native projection");

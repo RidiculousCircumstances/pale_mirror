@@ -11,33 +11,24 @@ import io.farfrontier.palemirror.frontier.v3.model.supply.*;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.*;
 import java.util.*;
 
-/** Authored single-home workshop. Only the population generator uses the small
- * flat bootstrap. Policy and recipes are taken from the installed repair profile.
- * This map has no dependency on the natural generator or its survey. */
+/** Authored single-home workshop. Legacy quarry controls use the tiny bootstrap.
+ * The plain scenario uses a single surveyed ruleset for population, field and production. */
 final class WorkshopMap {
     final FrontierRuleset rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r43");
-    final FrontierBootstrap world = FrontierBootstrapper.create(new WorldId("offline:workshop"), 140);
-    final Settlement town = world.settlements().getFirst();
-    final SubjectId home = town.id();
-    final SurfaceAnchor floor = new SurfaceAnchor(town.anchor());
-    final WorldRegistration registration = new WorldRegistration(owner(CanonicalOwnerId.Kind.WORLD_REGISTRATION,
-            new SubjectId("world:workshop")), new UUID(0, 1), world.seed(), world.canonicalSha256());
-    final List<ResidentProfile> living = town.residents().stream().limit(6)
-            .map(person -> HumanPopulation.initialProfile(world, person, 0)).toList();
-    final SettlementActivityState activity = SettlementActivityState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, home),
-            living.stream().map(ResidentProfile::id).toList(), rules.residentLife());
-    final SettlementEconomyState economy = SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, home),
-            ResidentWorkPermissions.none());
-    final ExtractionOwnerState mine = quarry();
-    final SubjectId warehouse = new SubjectId("container:workshop");
-    final List<ContainerRecord> stores = List.of(ContainerRecord.storage(warehouse, home, 27, StorageBlockKind.BARREL,
-            new ResourceStoragePolicy(new ShipmentEndpoint.Storage(home, warehouse, floor, Optional.empty(), floor),
-                    ResourceStorageFilter.all(), 0, ResourceStorageRole.WAREHOUSE)));
-    final List<ProductionStationOwnerState> stations = List.of(
-            station("forge", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION, 3),
-            station("oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING, 6));
-    final CanonicalOwnerId dispatch = owner(CanonicalOwnerId.Kind.LOGISTICS, home);
-    final CanonicalOwnerId cultivation = owner(CanonicalOwnerId.Kind.CULTIVATION, home);
+    final FrontierBootstrap world;
+    final Settlement town;
+    final SubjectId home;
+    final SurfaceAnchor floor;
+    final WorldRegistration registration;
+    final List<ResidentProfile> living;
+    final SettlementActivityState activity;
+    final SettlementEconomyState economy;
+    final ExtractionOwnerState mine;
+    final SubjectId warehouse;
+    final List<ContainerRecord> stores;
+    final List<ProductionStationOwnerState> stations;
+    final CanonicalOwnerId dispatch;
+    final CanonicalOwnerId cultivation;
     final List<ExactEquipmentState> tools;
     final ResourceStockState stock;
     final List<ResourceStockGenesis.Source> ports;
@@ -47,6 +38,31 @@ final class WorkshopMap {
     }
 
     WorkshopMap(int stone, boolean serviceable, boolean equipped) {
+        this(FrontierBootstrapper.create(new WorldId("offline:workshop"), 140), stone, serviceable, equipped);
+    }
+    WorkshopMap(FrontierBootstrap initial, int stone, boolean serviceable, boolean equipped) {
+        world = initial;
+        town = world.settlements().getFirst();
+        home = town.id();
+        floor = new SurfaceAnchor(town.anchor());
+        registration = new WorldRegistration(owner(CanonicalOwnerId.Kind.WORLD_REGISTRATION,
+                new SubjectId("world:workshop")), new UUID(0, 1), world.seed(), world.canonicalSha256());
+        living = town.residents().stream().limit(6)
+                .map(person -> HumanPopulation.initialProfile(world, person, 0)).toList();
+        activity = SettlementActivityState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, home),
+                living.stream().map(ResidentProfile::id).toList(), rules.residentLife());
+        economy = SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, home),
+                ResidentWorkPermissions.none());
+        mine = quarry();
+        warehouse = new SubjectId("container:workshop");
+        stores = List.of(ContainerRecord.storage(warehouse, home, 27, StorageBlockKind.BARREL,
+                new ResourceStoragePolicy(new ShipmentEndpoint.Storage(home, warehouse, floor, Optional.empty(), floor),
+                        ResourceStorageFilter.all(), 0, ResourceStorageRole.WAREHOUSE)));
+        stations = List.of(
+                station("forge", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION, 3),
+                station("oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING, 6));
+        dispatch = owner(CanonicalOwnerId.Kind.LOGISTICS, home);
+        cultivation = owner(CanonicalOwnerId.Kind.CULTIVATION, home);
         var materials = new TreeMap<>(Map.of("minecraft:wheat", 12, "minecraft:oak_planks", 12));
         if (stone > 0) materials.put("minecraft:cobblestone", stone);
         var lots = new TreeMap<SubjectId, ResourceLot>();
@@ -110,6 +126,12 @@ final class WorkshopMap {
         var face = floor.support().offset(12, 0, 0);
         var stand = new SurfaceAnchor(face.offset(-1, 0, 0));
         var cut = new ExtractionLayout.Cell(1, face, stand, rock, Set.of());
+        if (world.terrain().surveyedTerrain().isPresent()) {
+            var geology = world.terrain().surveyedTerrain().orElseThrow();
+            var actual = geology.cellAt(face).flatMap(cell -> cell.observedState()).orElseThrow();
+            if (!actual.kind().equals(rock.before().kind()) || !actual.properties().equals(rock.before().properties()))
+                throw new IllegalArgumentException("authored ore differs from the extraction preimage");
+        }
         var layout = ExtractionLayout.surveyed(List.of(cut), List.of(stand), stand, Map.of(stand.support(), rock.before()));
         var areaId = new SubjectId("area:quarry");
         var target = new NativeMineralTarget(areaId, rock.id(), face, FacilityFacing.WEST, stand);

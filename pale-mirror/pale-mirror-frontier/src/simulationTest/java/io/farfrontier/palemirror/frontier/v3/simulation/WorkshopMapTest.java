@@ -275,4 +275,19 @@ class WorkshopMapTest {
         assertEquals(0, state.get("receipts").getAsInt());
         assertEquals("WINDOW_ENDED", state.get("status").getAsString());
     }
-}
+
+    @Test void fieldClockUsesTheSameProfileAsTheWorkshop(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        var scenario = dir.resolve("plain.json");
+        Files.writeString(scenario, """
+                {"schema":1,"profile":"workshop-plain","rules":"frontier-v3-natural-twelve-r43","seed":140,"startTick":0,"resident":0}
+                """);
+        var result = dir.resolve("probe");
+        assertEquals(0, SimulationMain.execute(new String[]{"run", "--scenario", scenario.toString(),
+                "--mode", "tick", "--ticks", "96000", "--out", result.toString()}, System.out, System.err));
+        var manifest = com.google.gson.JsonParser.parseString(Files.readString(result.resolve("manifest.json"))).getAsJsonObject();
+        assertEquals(manifest.get("policy"), manifest.getAsJsonObject("scenario").get("rules"));
+        assertEquals("MATURE", manifest.get("status").getAsString());
+        var last = com.google.gson.JsonParser.parseString(Files.readAllLines(result.resolve("events.jsonl")).getLast()).getAsJsonObject();
+        assertEquals("MATURE", last.get("crop").getAsString());
+        assertEquals("RETIRED", last.get("stage").getAsString());
+    }}
