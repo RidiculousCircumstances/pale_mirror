@@ -400,3 +400,30 @@ Original historical matched no-road profiles declare all known market addresses;
 Commit b3534155d29182e85892c8d02f80d3fa9f1e5c81, tree5bfaac43edcec1f4275b042103b4925770ad6c63. Existing adviceWorkers 2 default, range1..4, now controls actual immutable forecast pool and coordinator admission. Tests prove three independent addresses can concurrently execute and cancelled running same address retains serialization until return; full tick cumulative64 bins verified. Scoped NeoForge51 PASS, architecture/source isolation/debt/package PASS. Frozen artifact1bb52747cfa11dfb795018ff456ecfff618db8cbd3920c50baabb9f6427ddff4/native c3b8d3d1… exact. Same artifact, common archive9a8f96cb…, native20/5400, JFR120s, regional/choice40s each, same sparse diagnostics.
 
 Control2 (724902,730302] strict54/gaps0/issues0, terminal af342f0c9b2bc180a7afe0a92bcd2e3c6d14549b9719d1482c3f0881cddd454f verified PASS. All-material51/0. Host11.191ms, process CPU213.223s/1000t, hungry21.501/23.393/21.058. Two regional/choice captures both succeeded. Candidate3 config digest differs only in adviceWorkers, actual forecastWorkers=3 at 724905, current725652; pending. Wrapper restores original isolated configuration after each branch. Main inactive, no heavy build/decode during window. P4 deadline diagnostic WIP prepared, pressure draft rebased, apply check pass; no P4 code in either measured P3 branch.
+
+### 07:27. P3/07 native result and P3/08 existing mechanisms
+
+Candidate3 exact (724905,730305], strict54/gaps0/issues0; terminal5ed26db867bc485f4058b173da42a51c6166c05051f05a922d3e59ff4a1a537e verified PASS. Hearthvale wheat raw residual+1 is an opening cut after a same-tick extraction. Stock publication t724976 rev58681 was read before extraction4558, native production-replan-effect ACCEPTED_STOCK_EFFECT seq1218 explicitly says priorRevision58681/revision58682 quantity1, operation matches exact independently recorded flow t724976. The opening reconstruction had subtracted this extraction although sampled stock did not include it: raw74→derived75. Terminal journal retained floor59200, old serialized event no longer present. Exact trace row and independent flow retained in p3-07-workers-3/stock-opening-exact-effect.jsonl and stock-boundary-witness.json. Derived51/0 for both. Main inactive, both isolated stopped and original config bytes restored.
+
+| Metric | 2 | 3 |
+|---|---:|---:|
+| Actual TPS | 20.0 | 20.0 |
+| Host mean ms, guard incl terminal capture | 11.191 | 11.523 |
+| Process CPU ms/t, internal sample period | 221.045 | 284.048 |
+| Complete tick p99 upper ms | 33.554 | 33.554 |
+| Sum pool last-collection heap bytes | 2631925760 | 2734686208 |
+| Forecast worker CPU seconds /120s | 233.634 | 346.736 |
+| Occupied fraction | .9837 | .9759 |
+| First worker slice median/p95 ms | 111/422 | 73/243 |
+| READY within trace | 609 | 811 |
+| URGENT queue to first observed prefix median/p95 ms | 349/847 | 203/925 |
+| URGENT queue to full observed median ms | 3073 | 4450 |
+| Local renewal first prefix median/p95 ms | 206/626 | 198/1697 |
+| Supply first prefix median ms (small counts2/5) | 15299 | 9752 |
+| Provider PREPARATION_BASIS_CHANGED rejection delta | 6 | 1 |
+
+Both per-resource peaks equal configured count, every actual same-home peak1. Six strategic publication lags 1620–4484t/control versus seven678–2799t/candidate. Bread14/5/12→15/6/12, meals15/5/11→14/6/12, hungry −.607/−2.542/−5.756pp, first new bread223/2230/1294→252/2291/1066t, first meal297/3167/1544→435/2462/1256t. Short per-home bread and hunger criteria pass. Control exact request→receipt→physical links two Ashcross and one Hearthvale; candidate no exact linked order in bounded regional trace despite 64 independently matched material effects. Cause and sustained benefit from additional slot remain unconfirmed. Cost +28.5% process CPU including increased forecast CPU; urgent full acceptance median worsens despite better first admission. Keep default2 and restored configuration for R10 comparison; candidate3 remains measured option. No change in main or game rules. Files p3-worker-pair-review.json, p3-worker-task-delays.json, late-physical-pair-review.json, late-pair-criteria.json.
+
+P3/08 verified existing mechanisms: FrontierV3ResidentCalculations creates immutable owner/generation dependency before admission; forecast uses separate bounded dispatcher; assigned action uses settlement-addressed stable command from stage+actor execution generation, existing forestry/mining/cargo/meal/transport/supply/service call sites. Scoped51 includes same address cancellation until handler return, independent address progress, saturated forecast cannot delay control/assigned work, old epoch isolation and late-result tests, failed owner adoption recovery. OwnedProductionDemand compiled definition already reuses worker-built processes and costs on native path. Remaining observed projection work depends on live stock, station completions, active operations, expiry, current tick and owner admission, with no demonstrated safe delayed adoption point. R10 measures current/adoption projection CPU separately. Further offload needs a measured pure region valid under changed exact input.
+
+Corrected review-scale-acceptance.py to map native multi home and local singleton by declared town name, recording singleton canonical owner key (all local settlement:1). Before correction it incorrectly looked up comparison by multi canonical ID. Recomputed stable historical results, independently matched C2 and C3; all observed bread reference rates zero so physical criterion unqualified, missing controls4–10 remain. Internal sampled N10 CPU ratio6.062 (host-period ratio6.076), memory4.339. No raw data change.
