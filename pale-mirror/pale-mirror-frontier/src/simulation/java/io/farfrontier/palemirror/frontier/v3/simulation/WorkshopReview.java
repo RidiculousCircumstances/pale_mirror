@@ -78,12 +78,16 @@ final class WorkshopReview {
         if (task != active || !task.current()) return Optional.empty();
         if (task.answer == null) throw new IllegalStateException("unfinished opening search");
         active = null;
-        economicEvent(new SettlementEconomyEvent.ProductionPlanned(economy().productionAdmitted(), task.answer));
+        return Optional.of(publishDecision(task.answer, task.stockRevision()));
+    }
+
+    OwnerMailbox.Receipt<ResourceStockChange> publishDecision(SettlementProductionPlan decision, long stockRevision) {
+        economicEvent(new SettlementEconomyEvent.ProductionPlanned(economy().productionAdmitted(), decision));
         var plan = economy().production().orElseThrow();
         var operation = new OwnerOperationId(plan.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, plan.sequence());
         var allocation = new ResourceAllocationChanged(stock().owner(), operation, plan);
-        return Optional.of(stock.decide(new OwnerMailbox.Key(operation.producer(), operation.sequence()), task.stockRevision(),
-                before -> Optional.of(allocation)));
+        return stock.decide(new OwnerMailbox.Key(operation.producer(), operation.sequence()), stockRevision,
+                before -> Optional.of(allocation));
     }
 
     void publish(OwnerMailbox.Receipt<ResourceStockChange> receipt) {

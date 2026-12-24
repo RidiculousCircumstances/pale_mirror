@@ -10,6 +10,58 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class WorkshopMapTest {
+    private WorkshopReview twoBatchOrder(WorkshopMap map) {
+        var review = new WorkshopReview(map);
+        var opening = map.review();
+        var quote = opening.sourceRequests().getFirst();
+        assertEquals(1, quote.quantity());
+        // An explicit two-batch stock order against the real two-target quote.
+        // The normal repair of a single hoe only requests the first cut.
+        var request = new SourceProductionRequest(quote.id(), quote.witness(), 2);
+        var decision = new SettlementProductionPlan(opening.owner(), opening.sequence(), opening.stores(),
+                opening.managedItems(), List.of(), Map.of(), List.of(), opening.supply(), Map.of(),
+                List.of(), List.of(), List.of(), List.of(request));
+        var order = review.publishDecision(decision, review.stock().revision());
+        review.publish(order);
+        review.acknowledge(order);
+        review.staff();
+        assertEquals(2, MiningProductionRequests.staffingTarget(review.stock(), map.mine, 2));
+        return review;
+    }
+
+    @Test void twoPublishedFacesCannotDoubleReserveOnePickaxe() {
+        var map = WorkshopMap.pairedQuarries(WorkshopMap.QuarryLayout.SHARED_PICK);
+        try (var shift = new QuarryShift(map, twoBatchOrder(map))) {
+            assertTrue(shift.offer());
+            shift.admit();
+            assertTrue(shift.tool().reservation().isPresent());
+            assertEquals(1, new MiningProductionRequests.Selection(shift.ledger(), shift.state()).advance().orElseThrow().size());
+            assertFalse(shift.offer());
+            assertEquals(1, shift.state().jobs().size());
+        }
+    }
+
+    @Test void separatePublishedFacesCanBothAdmitBeforeTheFirstJourney() {
+        var map = WorkshopMap.pairedQuarries(WorkshopMap.QuarryLayout.SEPARATE_PICKS);
+        var review = twoBatchOrder(map);
+        try (var shift = new QuarryShift(map, review)) {
+            assertTrue(shift.offer());
+            var first = shift.job();
+            assertTrue(shift.offer());
+            var posted = shift.state().jobs();
+            assertEquals(2, posted.size());
+            assertEquals(first, posted.get(first.actor()));
+            var other = posted.keySet().stream().filter(id -> !id.equals(first.actor())).findFirst().orElseThrow();
+            shift.admit(other);
+            shift.admit(first.actor());
+            var jobs = shift.state().jobs();
+            assertTrue(jobs.values().stream().allMatch(job -> job.phase() == MiningJob.Phase.TO_TOOL));
+            assertEquals(2, jobs.values().stream().map(job -> job.work().orElseThrow().site()).distinct().count());
+            assertEquals(2, jobs.values().stream().map(job -> job.toolClaim().target()).distinct().count());
+            assertFalse(shift.offer());
+        }
+    }
+
     @Test void theWorkforceKeepsEachResidentsActualOpeningProfile() {
         var map = new WorkshopMap(0, false);
         var home = map.world.settlements().getFirst();

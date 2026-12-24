@@ -155,7 +155,10 @@ final class QuarryShift implements AutoCloseable {
         return event.isPresent();
     }
 
-    MiningJob job() { return extraction.jobs().values().iterator().next(); }
+    MiningJob job() {
+        if (extraction.jobs().size() != 1) throw new IllegalStateException("expected one active mining job");
+        return extraction.jobs().values().iterator().next();
+    }
     long now() { return tick; }
     void reportTools(ToolHistory history, long at) { history.observe(items, at); }
     ActorBodyOwnerState body() { return bodies.get(job().actor()); }
@@ -186,19 +189,27 @@ final class QuarryShift implements AutoCloseable {
         return clock.arrivalTick();
     }
 
-    boolean update() { return review(null, authority(), body(), tool()); }
+    boolean update() { return update(job().actor()); }
 
-    void admit() {
-        var actor = job().actor();
-        var acquire = job().admission();
-        if (!authorityRules.admits(authority(), acquire)) throw new IllegalStateException("admission declined");
-        var opened = new ResidentAuthorityEvent.Opened(acquire).apply(authority());
+    private boolean update(SubjectId actor) {
+        var claim = extraction.jobs().get(actor).toolClaim();
+        return review(null, people.get(actor), bodies.get(actor), items.get(claim.target().subject()));
+    }
+
+    void admit() { admit(job().actor()); }
+
+    void admit(SubjectId actor) {
+        var acquire = extraction.jobs().get(actor).admission();
+        var resident = people.get(actor);
+        if (!authorityRules.admits(resident, acquire)) throw new IllegalStateException("admission declined");
+        var opened = new ResidentAuthorityEvent.Opened(acquire).apply(resident);
         people.put(actor, opened);
         if (authorityRules.completes(opened)) people.put(actor, new ResidentAuthorityEvent.Completed(acquire).apply(opened));
-        if (!update()) throw new IllegalStateException("admission is waiting for grant");
-        var claim = job().toolRequest().orElseThrow();
-        items.put(claim.target().subject(), tool().apply(claim));
-        if (!update()) throw new IllegalStateException("reservation is awaiting response");
+        if (!update(actor)) throw new IllegalStateException("admission is waiting for grant");
+        var claim = extraction.jobs().get(actor).toolRequest().orElseThrow();
+        var key = claim.target().subject();
+        items.put(key, items.get(key).apply(claim));
+        if (!update(actor)) throw new IllegalStateException("reservation is awaiting response");
     }
 
     long startJourney() {

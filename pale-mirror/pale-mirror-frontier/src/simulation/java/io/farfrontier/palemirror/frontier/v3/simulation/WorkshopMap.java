@@ -50,6 +50,18 @@ final class WorkshopMap {
 
     WorkshopMap(FrontierBootstrap initial, int stone, boolean serviceable, boolean equipped, boolean emptyGranary,
             int fieldCells, boolean timber, boolean carpentry, int settlement) {
+        this(initial, stone, serviceable, equipped, emptyGranary, fieldCells, timber, carpentry, settlement, QuarryLayout.SINGLE);
+    }
+
+    enum QuarryLayout { SINGLE, SHARED_PICK, SEPARATE_PICKS }
+
+    static WorkshopMap pairedQuarries(QuarryLayout layout) {
+        return new WorkshopMap(FrontierBootstrapper.create(new WorldId("offline:workshop"), 140),
+                0, false, true, false, 1, false, false, 0, layout);
+    }
+
+    private WorkshopMap(FrontierBootstrap initial, int stone, boolean serviceable, boolean equipped, boolean emptyGranary,
+            int fieldCells, boolean timber, boolean carpentry, int settlement, QuarryLayout layout) {
         this.fieldCells = fieldCells;
         world = initial;
         this.emptyGranary = emptyGranary;
@@ -65,7 +77,15 @@ final class WorkshopMap {
                 living.stream().map(ResidentProfile::id).toList(), rules.residentLife());
         economy = SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, home),
                 ResidentWorkPermissions.none());
-        mine = quarry();
+        var sources = new TreeMap<SubjectId, ExtractionOwnerState.Source>();
+        var first = quarry("quarry", 0);
+        sources.put(first.deposit().site().id(), first);
+        if (layout != QuarryLayout.SINGLE) {
+            var second = quarry("east", 7);
+            sources.put(second.deposit().site().id(), second);
+        }
+        mine = new ExtractionOwnerState(owner(CanonicalOwnerId.Kind.EXTRACTION, home), 0, sources,
+                Optional.empty(), 0, 0, Map.of());
         openingField = timber ? Optional.of(FieldVisit.plot(this, floor.offset(8, 0, 4))) : Optional.empty();
         grove = timber ? Optional.of(WorkshopGrove.capture(this)) : Optional.empty();
         warehouse = new SubjectId("container:workshop");
@@ -108,6 +128,7 @@ final class WorkshopMap {
         var opening = new ArrayList<>(List.of(hoe));
         if (equipped) opening.add(tool("stone_pickaxe", 7, 0, mine.owner(), ActorActivityKind.EXTRACTION));
         grove.ifPresent(wood -> opening.add(tool("stone_axe", 8, 0, wood.owner(), ActorActivityKind.FORESTRY)));
+        if (layout == QuarryLayout.SEPARATE_PICKS) opening.add(tool("stone_pickaxe", "spare", 9, 0, mine.owner(), ActorActivityKind.EXTRACTION));
         tools = List.copyOf(opening);
     }
 
@@ -125,8 +146,13 @@ final class WorkshopMap {
     }
 
     private ExactEquipmentState tool(String kind, int slot, int damage, CanonicalOwnerId permitted, ActorActivityKind use) {
+        return tool(kind, kind, slot, damage, permitted, use);
+    }
+
+    private ExactEquipmentState tool(String kind, String identity, int slot, int damage,
+            CanonicalOwnerId permitted, ActorActivityKind use) {
         var item = "minecraft:" + kind;
-        var stack = new ExactItemStack(new SubjectId("item:" + kind), home, item, 1,
+        var stack = new ExactItemStack(new SubjectId("item:" + identity), home, item, 1,
                 new InventoryCustody.ContainerSlot(warehouse, slot), new ItemCondition(rules.tools().require(item).durability(), damage));
         var uses = new HashMap<CanonicalOwnerId, Set<ActorActivityKind>>();
         uses.put(permitted, Set.of(use));
@@ -145,9 +171,9 @@ final class WorkshopMap {
         return ProductionStationOwnerState.fresh(registration, home, station);
     }
 
-    private ExtractionOwnerState quarry() {
+    private ExtractionOwnerState.Source quarry(String name, int offset) {
         var rock = rules.extraction().source();
-        var face = floor.support().offset(12, 0, 0);
+        var face = floor.support().offset(12, 0, offset);
         var stand = new SurfaceAnchor(face.offset(-1, 0, 0));
         var cut = new ExtractionLayout.Cell(1, face, stand, rock, Set.of());
         if (world.terrain().surveyedTerrain().isPresent()) {
@@ -157,10 +183,10 @@ final class WorkshopMap {
                 throw new IllegalArgumentException("authored ore differs from the extraction preimage");
         }
         var layout = ExtractionLayout.surveyed(List.of(cut), List.of(stand), stand, Map.of(stand.support(), rock.before()));
-        var areaId = new SubjectId("area:quarry");
+        var areaId = new SubjectId("area:" + name);
         var target = new NativeMineralTarget(areaId, rock.id(), face, FacilityFacing.WEST, stand);
         // The natural profile has an actual survey digest. The flat control
-        // declares one synthetic source; its owner still requires surveyed admission.
+        // declares its synthetic sources; each still requires surveyed admission.
         var survey = world.terrain().surveyedTerrain();
         var producer = survey.map(value -> value.producer())
                 .orElse(io.farfrontier.palemirror.frontier.v3.worldgen.WorldTerrainSurvey.Producer.NATIVE_GENERATOR);
@@ -171,7 +197,7 @@ final class WorkshopMap {
             return ScenarioRun.sha(ScenarioRun.JSON.toJson(declaration).getBytes(java.nio.charset.StandardCharsets.UTF_8));
         });
         var origin = new ExtractionOrigin.Surveyed(producer, world.worldId(), digest, target);
-        var site = new ExtractionSite(new SubjectId("site:quarry"), home, layout, Set.of(), origin);
+        var site = new ExtractionSite(new SubjectId("site:" + name), home, layout, Set.of(), origin);
         var deposit = ExtractionDeposit.initial(site, Set.of(cut.id()));
         var observed = new HashMap<BlockPosition, BlockExtraction.Block>();
         MiningSurface.footprint(layout).forEach(pos -> observed.put(pos,
@@ -179,10 +205,8 @@ final class WorkshopMap {
         var image = MiningSurface.capture(deposit, Optional.empty(), observed, Set.of());
         var area = new SiteUseState.Area(areaId, SiteUseState.Kind.EXTRACTION,
                 new BlockVolume(face.offset(-2, -2, -2), face.offset(2, 3, 2)), Set.of(home));
-        var source = new ExtractionOwnerState.Source(image.deposit(), new SiteUseState.Operation(area.kind(), site.id()),
+        return new ExtractionOwnerState.Source(image.deposit(), new SiteUseState.Operation(area.kind(), site.id()),
                 Map.of(area.id(), area), Set.of(new SiteUseState.Grant(area.id(), area.kind(), home, 1)), Optional.of(image.surface()));
-        return new ExtractionOwnerState(owner(CanonicalOwnerId.Kind.EXTRACTION, home), 0, Map.of(site.id(), source),
-                Optional.empty(), 0, 0, Map.of());
     }
 
     CultivationWorkload fieldDemand(CultivationOwnerState field, SettlementEconomyState economy,
