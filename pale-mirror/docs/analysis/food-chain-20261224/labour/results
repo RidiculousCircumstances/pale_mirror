@@ -1,0 +1,101 @@
+f11-recovery-control regional-review 724905 725706 True
+settlement:1 scheduled 24030 total 24030 concurrent 12.75 12.21 1.0 1.77 1.0 0.55 0.07 vacancy 0.26 0.29 0.0
+hoes [(724908, {'minecraft:iron_hoe': 0, 'minecraft:stone_hoe': 2, 'minecraft:wooden_hoe': 8})]
+phases [('ROUTE_TIMER:TO_SOURCE', 8.01), ('ROUTE_TIMER:TO_DESTINATION', 3.66), ('WORK', 6.12)]
+target ranges [('AGRICULTURE', 9, 15), ('PRODUCTION', 0, 2), ('EXTRACTION', 1, 1), ('LOGISTICS', 12, 20)] last 725675 233 118141 9
+field Counter({'FILTERING': 4, 'CANDIDATES_EXHAUSTED': 4}) mining Counter({'NO_NEEDED_UNADMITTED_PROSPECT': 3})
+supply 37 {'stone_extraction': 15, 'iron_extraction': 0, 'coal_extraction': 0, 'bread': 37}
+settlement:2 scheduled 24030 total 24030 concurrent 10.54 4.78 0.0 1.0 1.0 12.11 0.15 vacancy 11.67 0.43 0.0
+hoes [(725256, {'minecraft:stone_hoe': 1, 'minecraft:wooden_hoe': 8})]
+phases [('ROUTE_TIMER:TO_SOURCE', 3.34), ('ROUTE_TIMER:TO_DESTINATION', 1.44), ('WORK', 4.53)]
+target ranges [('AGRICULTURE', 8, 14), ('PRODUCTION', 0, 0), ('EXTRACTION', 1, 1), ('LOGISTICS', 4, 5)] last 725687 106 54322 8
+field Counter({'FILTERING': 6, 'ROUTE_PLANNING': 4, 'ROUTE_PREPARED': 3, 'CANDIDATES_EXHAUSTED': 3}) mining Counter({'NO_NEEDED_UNADMITTED_PROSPECT': 3})
+supply 21 {'stone_extraction': 0, 'iron_extraction': 0, 'coal_extraction': 0, 'bread': 21}
+settlement:3 scheduled 24030 total 24030 concurrent 4.98 7.5 0.54 1.99 0.0 12.96 0.15 vacancy 12.48 0.48 0.0
+hoes [(725676, {'minecraft:iron_hoe': 0, 'minecraft:stone_hoe': 2, 'minecraft:wooden_hoe': 3})]
+phases [('ROUTE_TIMER:TO_SOURCE', 5.7), ('ROUTE_TIMER:TO_DESTINATION', 1.23), ('WORK', 3.85)]
+target ranges [('AGRICULTURE', 5, 5), ('PRODUCTION', 0, 1), ('EXTRACTION', 0, 1), ('LOGISTICS', 7, 9)] last 725681 108 56076 5
+field Counter({'FILTERING': 4, 'CANDIDATES_EXHAUSTED': 4}) mining Counter({'NO_NEEDED_UNADMITTED_PROSPECT': 4})
+supply 10 {'stone_extraction': 0, 'iron_extraction': 0, 'coal_extraction': 3, 'bread': 10}
+f11-recovery-candidate-v2 regional-review 724910 725711 True
+settlement:1 scheduled 24030 total 24030 concurrent 12.9 11.54 1.69 1.6 1.0 0.86 0.15 vacancy 0.29 0.57 0.0
+hoes [(724912, {'minecraft:iron_hoe': 0, 'minecraft:stone_hoe': 2, 'minecraft:wooden_hoe': 8})]
+phases [('ROUTE_TIMER:TO_SOURCE', 9.29), ('ROUTE_TIMER:TO_DESTINATION', 1.39), ('WORK', 6.56)]
+target ranges [('AGRICULTURE', 9, 17), ('PRODUCTION', 1, 3), ('EXTRACTION', 1, 1), ('LOGISTICS', 10, 16)] last 725702 226 114612 9
+field Counter({'FILTERING': 4, 'CANDIDATES_EXHAUSTED': 4}) mining Counter({'NO_NEEDED_UNADMITTED_PROSPECT': 3})
+supply 40 {'stone_extraction': 0, 'iron_extraction': 0, 'coal_extraction': 0, 'bread': 40}
+settlement:2 scheduled 24030 total 24030 concurrent 9.76 4.4 0.0 1.0 1.0 13.69 0.15 vacancy 13.35 0.34 0.0
+hoes [(725253, {'minecraft:stone_hoe': 1, 'minecraft:wooden_hoe': 8})]
+phases [('ROUTE_TIMER:TO_SOURCE', 2.24), ('ROUTE_TIMER:TO_DESTINATION', 2.16), ('WORK', 5.5)]
+target ranges [('AGRICULTURE', 8, 12), ('PRODUCTION', 0, 0), ('EXTRACTION', 1, 1), ('LOGISTICS', 3, 5)] last 725700 115 58199 8
+field Counter({'FILTERING': 6, 'CANDIDATES_EXHAUSTED': 4, 'ROUTE_PLANNING': 2, 'ROUTE_PREPARED': 2}) mining Counter({'NO_NEEDED_UNADMITTED_PROSPECT': 3})
+supply 26 {'stone_extraction': 0, 'iron_extraction': 0, 'coal_extraction': 0, 'bread': 26}
+settlement:3 scheduled 24030 total 24030 concurrent 4.99 6.91 0.0 1.99 0.0 14.09 0.08 vacancy 13.51 0.55 0.03
+hoes [(725672, {'minecraft:iron_hoe': 0, 'minecraft:stone_hoe': 2, 'minecraft:wooden_hoe': 3})]
+phases [('ROUTE_TIMER:TO_SOURCE', 5.25), ('ROUTE_TIMER:TO_DESTINATION', 0.66), ('WORK', 4.23)]
+target ranges [('AGRICULTURE', 5, 5), ('PRODUCTION', 0, 0), ('EXTRACTION', 0, 1), ('LOGISTICS', 6, 10)] last 725700 94 48698 5
+field Counter({'FILTERING': 4, 'CANDIDATES_EXHAUSTED': 4}) mining Counter({'NO_NEEDED_UNADMITTED_PROSPECT': 4})
+supply 43 {'stone_extraction': 0, 'iron_extraction': 0, 'coal_extraction': 8, 'bread': 43}
+f11-recovery-repeat-control regional-review 724914 725654 True
+settlement:1 scheduled 22200 total 22200 concurrent 13.78 9.77 0.57 0.98 0.97 2.76 0.77 vacancy 2.35 0.42 0.0
+hoes [(724915, {'minecraft:iron_hoe': 0, 'minecraft:stone_hoe': 2, 'minecraft:wooden_hoe': 8})]
+phases [('ROUTE_TIMER:TO_SOURCE', 5.92), ('ROUTE_TIMER:TO_DESTINATION', 2.32), ('WORK', 4.04)]
+target ranges [('AGRICULTURE', 12, 16), ('PRODUCTION', 0, 1), ('EXTRACTION', 1, 1), ('LOGISTICS', 10, 10)] last 725610 246 124722 12
+field Counter({'FILTERING': 4, 'ROUTE_PLANNING': 2, 'ROUTE_PREPARED': 2, 'CANDIDATES_EXHAUSTED': 2}) mining Counter({'NO_NEEDED_UNADMITTED_PROSPECT': 2})
+supply 12 {'stone_extraction': 0, 'iron_extraction': 0, 'coal_extraction': 0, 'bread': 12}
+settlement:2 scheduled 22200 total 22200 concurrent 11.87 3.88 0.0 0.97 0.97 9.83 0.76 vacancy 9.36 0.48 0.0
+hoes [(725335, {'minecraft:stone_hoe': 1, 'minecraft:wooden_hoe': 7})]
+phases [('ROUTE_TIMER:TO_SOURCE', 1.74), ('ROUTE_TIMER:TO_DESTINATION', 1.27), ('WORK', 4.49)]
+target ranges [('AGRICULTURE', 10, 13), ('PRODUCTION', 0, 0), ('EXTRACTION', 1, 1), ('LOGISTICS', 4, 11)] last 725603 113 57971 10
+field Counter({'FILTERING': 3, 'CANDIDATES_EXHAUSTED': 3}) mining Counter({'NO_NEEDED_UNADMITTED_PROSPECT': 2})
+supply 7 {'stone_extraction': 0, 'iron_extraction': 0, 'coal_extraction': 0, 'bread': 7}
+settlement:3 scheduled 22200 total 22200 concurrent 4.93 3.72 0.0 1.97 0.0 16.91 0.41 vacancy 16.42 0.29 0.2
+hoes []
+phases [('ROUTE_TIMER:TO_SOURCE', 1.73), ('ROUTE_TIMER:TO_DESTINATION', 0.97), ('WORK', 3.49)]
+target ranges [('AGRICULTURE', 5, 5), ('PRODUCTION', 0, 0), ('EXTRACTION', 0, 0), ('LOGISTICS', 3, 7)] last 725604 105 54495 5
+field Counter({'FILTERING': 3, 'CANDIDATES_EXHAUSTED': 3}) mining Counter({'NO_NEEDED_UNADMITTED_PROSPECT': 2})
+supply 11 {'stone_extraction': 0, 'iron_extraction': 0, 'coal_extraction': 0, 'bread': 11}
+f11-recovery-repeat-candidate regional-review 724908 725709 True
+settlement:1 scheduled 24030 total 24030 concurrent 12.48 8.16 0.53 1.97 0.99 4.5 0.41 vacancy 4.07 0.43 0.0
+hoes [(724910, {'minecraft:iron_hoe': 0, 'minecraft:stone_hoe': 2, 'minecraft:wooden_hoe': 8})]
+phases [('ROUTE_TIMER:TO_SOURCE', 5.87), ('ROUTE_TIMER:TO_DESTINATION', 1.57), ('WORK', 5.75)]
+target ranges [('AGRICULTURE', 11, 13), ('PRODUCTION', 0, 1), ('EXTRACTION', 1, 1), ('LOGISTICS', 8, 14)] last 725697 254 128828 11
+field Counter({'FILTERING': 4, 'CANDIDATES_EXHAUSTED': 3, 'ROUTE_PLANNING': 1, 'ROUTE_PREPARED': 1}) mining Counter({'NO_NEEDED_UNADMITTED_PROSPECT': 3})
+supply 30 {'stone_extraction': 0, 'iron_extraction': 0, 'coal_extraction': 0, 'bread': 30}
+settlement:2 scheduled 24030 total 24030 concurrent 10.48 2.83 0.0 0.99 0.99 12.82 0.3 vacancy 12.48 0.29 0.05
+hoes [(725246, {'minecraft:stone_hoe': 1, 'minecraft:wooden_hoe': 8})]
+phases [('ROUTE_TIMER:TO_SOURCE', 1.55), ('ROUTE_TIMER:TO_DESTINATION', 0.79), ('WORK', 4.79)]
+target ranges [('AGRICULTURE', 9, 11), ('PRODUCTION', 0, 0), ('EXTRACTION', 1, 1), ('LOGISTICS', 2, 11)] last 725659 108 54963 9
+field Counter({'FILTERING': 4, 'CANDIDATES_EXHAUSTED': 4}) mining Counter({'NO_NEEDED_UNADMITTED_PROSPECT': 3})
+supply 18 {'stone_extraction': 0, 'iron_extraction': 0, 'coal_extraction': 0, 'bread': 18}
+settlement:3 scheduled 24030 total 24030 concurrent 4.93 4.43 0.0 1.65 0.0 16.75 0.41 vacancy 16.44 0.31 0.0
+hoes [(725672, {'minecraft:iron_hoe': 0, 'minecraft:stone_hoe': 2, 'minecraft:wooden_hoe': 3})]
+phases [('ROUTE_TIMER:TO_SOURCE', 2.84), ('ROUTE_TIMER:TO_DESTINATION', 1.23), ('WORK', 4.81)]
+target ranges [('AGRICULTURE', 5, 5), ('PRODUCTION', 0, 0), ('EXTRACTION', 0, 0), ('LOGISTICS', 4, 5)] last 725687 102 52954 5
+field Counter({'FILTERING': 4, 'CANDIDATES_EXHAUSTED': 4}) mining Counter({'NO_NEEDED_UNADMITTED_PROSPECT': 3})
+supply 13 {'stone_extraction': 0, 'iron_extraction': 0, 'coal_extraction': 0, 'bread': 13}
+long-candidate late-trace-11 267400 267704 True
+settlement:1 scheduled 9120 total 9120 concurrent 8.23 6.91 0.0 0.0 1.98 9.99 0.28 vacancy 9.9 0.08 0.01
+target ranges [('AGRICULTURE', 9, 9), ('PRODUCTION', 0, 0), ('EXTRACTION', 2, 2), ('LOGISTICS', 6, 7)] last 267685 62 31474 9
+field Counter({'FILTERING': 1, 'CANDIDATES_EXHAUSTED': 1}) mining Counter({'NO_NEEDED_UNADMITTED_PROSPECT': 1})
+supply 9 {'stone_extraction': 0, 'iron_extraction': 0, 'coal_extraction': 0, 'bread': 9}
+long-candidate late-trace-21 507395 507693 True
+settlement:1 scheduled 8940 total 8940 concurrent 6.12 5.77 1.5 1.98 0.99 10.55 0.29 vacancy 9.93 0.62 0.01
+target ranges [('AGRICULTURE', 7, 8), ('PRODUCTION', 1, 2), ('EXTRACTION', 1, 1), ('LOGISTICS', 5, 7)] last 507680 46 23189 7
+field Counter({'FILTERING': 1, 'CANDIDATES_EXHAUSTED': 1}) mining Counter({'NO_NEEDED_UNADMITTED_PROSPECT': 1})
+supply 12 {'stone_extraction': 0, 'iron_extraction': 0, 'coal_extraction': 12, 'bread': 12}
+long-candidate late-trace-28 675405 675691 True
+settlement:1 scheduled 8580 total 8580 concurrent 6.14 5.98 1.94 0.99 0.56 13.92 0.29 vacancy 13.09 0.82 0.01
+target ranges [('AGRICULTURE', 6, 7), ('PRODUCTION', 1, 3), ('EXTRACTION', 0, 1), ('LOGISTICS', 5, 9)] last 675680 222 112024 6
+field Counter({'FILTERING': 2, 'CANDIDATES_EXHAUSTED': 2}) mining Counter({'NO_NEEDED_UNADMITTED_PROSPECT': 2})
+supply 18 {'stone_extraction': 0, 'iron_extraction': 0, 'coal_extraction': 0, 'bread': 18}
+long-candidate clearwater-late-choice 552755 554555 True
+settlement:3 scheduled 54000 total 54000 concurrent 7.13 2.72 0.31 1.0 1.0 17.44 0.05 vacancy 17.0 0.44 0.0
+target ranges [('AGRICULTURE', 6, 12), ('PRODUCTION', 0, 1), ('EXTRACTION', 1, 1), ('LOGISTICS', 1, 5)] last 554547 136 71950 7
+field Counter({'FILTERING': 12, 'CANDIDATES_EXHAUSTED': 9, 'ROUTE_PLANNING': 3, 'ROUTE_PREPARED': 3}) mining Counter({'NO_NEEDED_UNADMITTED_PROSPECT': 8})
+supply 32 {'stone_extraction': 0, 'iron_extraction': 0, 'coal_extraction': 0, 'bread': 32}
+long-candidate clearwater-late-choice-retry 557807 558322 False
+settlement:3 scheduled 15450 total 15450 concurrent 5.53 5.36 1.46 0.99 0.99 14.17 0.17 vacancy 13.88 0.29 0.0
+target ranges [('AGRICULTURE', 6, 6), ('PRODUCTION', 1, 2), ('EXTRACTION', 1, 1), ('LOGISTICS', 5, 7)] last 558226 116 59712 6
+field Counter({'FILTERING': 2, 'CANDIDATES_EXHAUSTED': 2}) mining Counter({'NO_NEEDED_UNADMITTED_PROSPECT': 3})
+supply 5 {'stone_extraction': 0, 'iron_extraction': 5, 'coal_extraction': 5, 'bread': 5}
