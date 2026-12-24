@@ -1,0 +1,102 @@
+package io.farfrontier.palemirror.frontier.v3.simulation;
+
+import io.farfrontier.palemirror.frontier.v3.api.WorldId;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.navigation.nativekernel.NativeNavigationKernel;
+import com.google.gson.*;
+import java.io.*;
+import java.nio.file.*;
+import java.security.*;
+import java.util.*;
+
+final class ScenarioRun {
+    static final Gson JSON = new GsonBuilder().disableHtmlEscaping().serializeNulls().create();
+    private static final int MAX_BYTES = 64 * 1024;
+
+    record Scenario(String profile, String rules, long seed, long startTick, int resident, String digest) {
+        static Scenario read(Path input) throws IOException {
+            if (!Files.isRegularFile(input) || Files.size(input) > MAX_BYTES)
+                throw new IOException("expected a scenario up to 64 KiB");
+            var bytes = Files.readAllBytes(input);
+            JsonObject root = new JsonObject();
+            try (var json = new com.google.gson.stream.JsonReader(new StringReader(
+                    new String(bytes, java.nio.charset.StandardCharsets.UTF_8)))) {
+                json.setStrictness(Strictness.STRICT);
+                json.beginObject();
+                while (json.hasNext()) {
+                    var name = json.nextName();
+                    if (root.has(name)) throw new IOException("duplicate scenario field " + name);
+                    root.add(name, JsonParser.parseReader(json));
+                }
+                json.endObject();
+                if (json.peek() != com.google.gson.stream.JsonToken.END_DOCUMENT) throw new IOException("trailing input");
+            } catch (IllegalStateException invalid) {
+                throw new IOException("expected scenario object", invalid);
+            }
+            if (!root.keySet().equals(Set.of("schema", "profile", "rules", "seed", "startTick", "resident")))
+                throw new IllegalArgumentException("unexpected or missing fields in scenario");
+            if (number(root, "schema") != 1) throw new IllegalArgumentException("unsupported scenario schema");
+            for (String key : List.of("rules", "profile"))
+                if (!root.get(key).isJsonPrimitive() || !root.getAsJsonPrimitive(key).isString())
+                    throw new IllegalArgumentException("expected string " + key);
+            String profile = root.get("profile").getAsString();
+            if (!"nutrition-clock".equals(profile)) throw new UnsupportedOperationException(profile);
+            long start = number(root, "startTick");
+            if (start < 0) throw new IllegalArgumentException("negative initial tick");
+            return new Scenario(profile, root.get("rules").getAsString(), number(root, "seed"), start,
+                    Math.toIntExact(number(root, "resident")), sha(bytes));
+        }
+
+        private static long number(JsonObject root, String key) {
+            if (!root.get(key).isJsonPrimitive()) throw new IllegalArgumentException("expected scalar " + key);
+            var value = root.getAsJsonPrimitive(key);
+            if (!value.isNumber()) throw new IllegalArgumentException("expected numeric " + key);
+            return value.getAsBigDecimal().longValueExact();
+        }
+    }
+
+    static String sha(byte[] bytes) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch (NoSuchAlgorithmException invalidJdk) { throw new AssertionError(invalidJdk); }
+    }
+
+    static int execute(String action, Map<String, String> options, PrintStream output) throws IOException {
+        if (!action.equals("validate") && !action.equals("run")) throw new UnsupportedOperationException(action);
+        if (options.containsKey("snapshot")) throw new UnsupportedOperationException("owner snapshot import");
+        if (!options.containsKey("scenario")) throw new IllegalArgumentException("--scenario required");
+        var scenario = Scenario.read(Path.of(options.get("scenario")));
+        if (!options.getOrDefault("mode", "tick").equals("tick")) throw new UnsupportedOperationException("unverified mode");
+        boolean inspect = action.equals("validate");
+        if (inspect && options.size() != 1) throw new IllegalArgumentException("validate expects only --scenario");
+        if (!inspect && !(options.containsKey("out") && options.containsKey("ticks") != options.containsKey("days")
+                && Set.of("scenario", "ticks", "days", "mode", "out").containsAll(options.keySet())))
+            throw new IllegalArgumentException("expected --scenario, --mode tick, --ticks or --days, --out");
+        var rules = FrontierRulesets.installed(scenario.rules());
+        if (rules.genesis().natural().isPresent())
+            throw new UnsupportedOperationException("a natural site requires surveyed terrain; uniform ground refused");
+        var world = FrontierBootstrapper.create(new WorldId("offline:economy"), scenario.seed(), rules);
+        var home = world.settlements().getFirst();
+        if (scenario.resident() < 0 || scenario.resident() >= home.residents().size())
+            throw new IllegalArgumentException("unknown resident position");
+        var person = HumanPopulation.initialProfile(world, home.residents().get(scenario.resident()), 0);
+        NativeNavigationKernel.shared();
+        if (inspect) {
+            output.println("VALID " + scenario.profile() + " " + scenario.digest());
+            return 0;
+        }
+        long ticks = options.containsKey("ticks") ? Long.parseLong(options.get("ticks"))
+                : Math.multiplyExact(Long.parseLong(options.get("days")), rules.residentLife().dayTicks());
+        long end = Math.addExact(scenario.startTick(), ticks);
+        if (ticks < 1 || ticks > 100_000_000L) throw new IllegalArgumentException("invalid run length");
+        var target = Path.of(options.get("out")).toAbsolutePath().normalize();
+        for (Path path = target; path != null; path = path.getParent())
+            if (Files.isRegularFile(path.resolve("level.dat")) || Files.isRegularFile(path.resolve("server.properties")))
+                throw new IllegalArgumentException("runtime and world paths cannot receive experiments");
+        var parent = target.getParent();
+        if (parent == null) throw new IllegalArgumentException("missing output parent");
+        Files.createDirectories(parent);
+        Files.createDirectory(target);
+        return NutritionProbe.run(world, person, scenario, end, target, output);
+    }
+}

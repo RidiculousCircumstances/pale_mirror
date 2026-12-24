@@ -41,3 +41,78 @@ tasks.withType(Test).configureEach {
     forkEvery = 32
     useJUnitPlatform()
 }
+
+
+// Private offline JVM host. Reuse only the existing portable JSON reader and replay verifier from
+// the capture tooling. No adapter output, game runtime or testing fixtures.
+sourceSets {
+    simulation {
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
+    simulationTest {
+        compileClasspath += sourceSets.simulation.output + sourceSets.main.output
+        runtimeClasspath += sourceSets.simulation.output + sourceSets.main.output
+    }
+}
+configurations {
+    simulationImplementation.extendsFrom implementation
+    simulationRuntimeOnly.extendsFrom runtimeOnly
+    simulationTestImplementation.extendsFrom simulationImplementation
+    simulationTestRuntimeOnly.extendsFrom simulationRuntimeOnly
+}
+dependencies {
+    simulationImplementation 'com.google.code.gson:gson:2.13.2'
+    simulationTestImplementation platform('org.junit:junit-bom:5.11.4')
+    simulationTestImplementation 'org.junit.jupiter:junit-jupiter'
+    simulationTestRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+tasks.named('compileSimulationJava', JavaCompile) {
+    source(rootProject.file('pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/trace/ProductionChoiceJson.java'))
+    source(rootProject.file('pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/trace/ProductionChoiceReplay.java'))
+}
+def simulationMain = 'io.farfrontier.palemirror.frontier.v3.simulation.SimulationMain'
+tasks.register('simulate', JavaExec) {
+    group = 'verification'
+    description = 'Run an isolated offline economy experiment.'
+    classpath = sourceSets.simulation.runtimeClasspath
+    mainClass = simulationMain
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
+}
+tasks.register('simulationTest', Test) {
+    group = 'verification'
+    description = 'Check offline owner transitions and repeatability.'
+    testClassesDirs = sourceSets.simulationTest.output.classesDirs
+    classpath = sourceSets.simulationTest.runtimeClasspath
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
+    useJUnitPlatform()
+}
+def offlineSimulatorRevision = providers.exec {
+    workingDir rootProject.projectDir
+    commandLine 'git', 'rev-parse', 'HEAD'
+}.standardOutput.asText.map { it.trim() }
+tasks.named('processSimulationResources', ProcessResources) {
+    inputs.property('sourceRevision', offlineSimulatorRevision)
+    from('src/simulation/version') {
+        expand(revision: offlineSimulatorRevision.get())
+    }
+}
+def simulationJar = tasks.register('simulationJar', Jar) {
+    archiveClassifier = 'simulation'
+    from sourceSets.simulation.output
+    manifest.attributes('Main-Class': simulationMain)
+}
+tasks.register('installSimulation', Sync) {
+    group = 'distribution'
+    description = 'Stage the pm-sim command and runtime outside the game.'
+    into layout.buildDirectory.dir('install/pm-sim')
+    from('src/simulation/bin') {
+        into 'bin'
+        filePermissions { unix('rwxr-xr-x') }
+    }
+    into('lib') {
+        from simulationJar.flatMap { it.archiveFile }
+        from tasks.named('jar', Jar).flatMap { it.archiveFile }
+        from configurations.simulationRuntimeClasspath
+    }
+}

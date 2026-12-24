@@ -1,0 +1,51 @@
+package io.farfrontier.palemirror.frontier.v3.simulation;
+
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import java.nio.file.*;
+import java.io.*;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import static org.junit.jupiter.api.Assertions.*;
+
+class SimulationMainTest {
+    private static final String CLOCK = """
+            {"schema": 1, "profile": "nutrition-clock", "rules": "frontier-v3-production-r15", "seed": 140, "startTick": 0, "resident": 0}
+            """;
+
+    @Test void onlyCoreAndPortableReplayAreOnTheHostClasspath() {
+        for (var missing : List.of("net.minecraft.server.MinecraftServer", "net.neoforged.fml.ModList",
+                "org.apache.pekko.actor.ActorSystem", "org.postgresql.Driver", "org.junit.vintage.engine.VintageTestEngine"))
+            assertThrows(ClassNotFoundException.class, () -> Class.forName(missing));
+    }
+
+    @Test void runOutsideTheGameAndReopenNeitherTheSameOutputNorAGameWorld(@TempDir Path root) throws Exception {
+        Path input = Files.writeString(root.resolve("facts.json"), CLOCK);
+        assertEquals(0, run("validate", "--scenario", input.toString()));
+        for (String dir : List.of("one", "two")) {
+            String output = root.resolve(dir).toString();
+            var args = new String[]{"run", "--out", output, "--mode", "tick", "--scenario", input.toString(), "--ticks", "96000"};
+            assertEquals(0, run(args));
+            assertEquals(2, run(args));
+        }
+        assertEquals(-1, Files.mismatch(root.resolve("one/events.jsonl"), root.resolve("two/events.jsonl")));
+        assertFalse(Files.readAllLines(root.resolve("one/events.jsonl")).isEmpty());
+        Path world = Files.createDirectory(root.resolve("world"));
+        Files.writeString(world.resolve("level.dat"), "do not write");
+        assertEquals(2, run("run", "--out", world.resolve("run").toString(), "--scenario", input.toString(), "--ticks", "5"));
+        assertFalse(Files.exists(world.resolve("run")));
+    }
+
+    @Test void unknownFieldsAndMissingTerrainCannotCreateAWorld(@TempDir Path root) throws Exception {
+        Path input = root.resolve("bad.json");
+        Files.writeString(input, CLOCK.replace("{", "{\"seed\":22,"));
+        assertEquals(2, run("validate", "--scenario", input.toString()));
+        Files.writeString(input, CLOCK.replace("frontier-v3-production-r15", "frontier-v3-natural-twelve-r43"));
+        assertEquals(3, run("validate", "--scenario", input.toString()));
+        assertEquals(2, run("validate", "--scenario", input.toString(), "--scenario", input.toString()));
+    }
+
+    private static int run(String... args) {
+        return SimulationMain.execute(args, System.out, System.err);
+    }
+}
