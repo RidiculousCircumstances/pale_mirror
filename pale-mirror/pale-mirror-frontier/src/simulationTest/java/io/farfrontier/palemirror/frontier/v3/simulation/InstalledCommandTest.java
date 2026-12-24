@@ -43,6 +43,19 @@ class InstalledCommandTest {
         }
     }
 
+    @Test void oneTownCannotBeCountedTwiceAsIndependentObservations(@TempDir Path root) throws Exception {
+        var panel = Files.createDirectory(root.resolve("towns"));
+        var input = Files.writeString(panel.resolve("first.json"), """
+                {"schema":1,"profile":"workshop-continuous","rules":"frontier-v3-natural-twelve-r43","seed":140,"startTick":0,"resident":0}
+                """);
+        Files.copy(input, panel.resolve("again.json"));
+        var target = root.resolve("ineligible");
+        assertEquals(2, SimulationMain.execute(new String[]{"batch", "--panel", panel.toString(),
+                "--left", "never-start-left", "--right", "never-start-right", "--out", target.toString(),
+                "--ticks", "100", "--policy", "exact"}, System.out, System.err));
+        assertFalse(Files.exists(target));
+    }
+
     @Test void incompleteTransportIsRejectedBeforeWritingTheWindow(@TempDir Path root) throws Exception {
         var dir = Path.of(System.getProperty("staged.simulation.lib"));
         var dependencies = new ArrayList<String>();
