@@ -36,6 +36,7 @@ final class WorkshopProbe {
         final TurnQueue queue = new TurnQueue(0, 64);
         final WorkshopReview review;
         final WorkshopMap map;
+        final WorkshopDays days;
         QuarryShift shift;
         FieldVisit restingField;
         FieldVisit currentField;
@@ -60,6 +61,7 @@ final class WorkshopProbe {
         Driver(WorkshopMap map, boolean scenarioCycle) {
             this.scenarioCycle = scenarioCycle;
             this.map = map;
+            days = new WorkshopDays(map);
             review = new WorkshopReview(map);
             send(0, TurnQueue.Lane.REVIEW, "economy", this::decide);
         }
@@ -222,6 +224,14 @@ final class WorkshopProbe {
             });
         }
 
+        ResourceStockState stock() {
+            if (foregroundTimber != null) return foregroundTimber.stock;
+            if (diner != null) return diner.stock();
+            if (currentRun != null) return currentRun.stock();
+            if (currentCourier != null) return currentCourier.stock();
+            return currentField == null ? shift.ledger() : currentField.stock();
+        }
+
         void postNutrition() {
             var household = shift.household;
             long at = household.due();
@@ -230,8 +240,7 @@ final class WorkshopProbe {
                     postNutrition();
                     return;
                 }
-                var stock = foregroundTimber != null ? foregroundTimber.stock : diner != null ? diner.stock() : currentRun != null ? currentRun.stock() : currentCourier != null ? currentCourier.stock() : currentField != null ? currentField.stock() : shift.ledger();
-                var receipt = household.propose(stock, at);
+                var receipt = household.propose(stock(), at);
                 send(at, TurnQueue.Lane.PUBLISH, "nutrition", () -> {
                     household.publish(receipt);
                     send(at, TurnQueue.Lane.RECEIPT, "nutrition", () -> {
@@ -320,6 +329,7 @@ final class WorkshopProbe {
                     }
                     if (queue.due() > clock.now()) emptyTurns++;
                     sent = Math.addExact(sent, queue.closeTurn(clock.now(), 256));
+                    if (shift != null) days.observe(clock.now(), shift.household, stock());
                     clock.finishTick();
                 }
             } finally {
@@ -341,6 +351,7 @@ final class WorkshopProbe {
         }
         byte[] bytes = trace.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
         Files.write(target.resolve("events.jsonl"), bytes, StandardOpenOption.CREATE_NEW);
+        Files.writeString(target.resolve("daily.csv"), driver.days.finish(), StandardOpenOption.CREATE_NEW);
         var manifest = new TreeMap<String, Object>();
         try (var version = WorkshopProbe.class.getResourceAsStream("/pm-sim-source.txt")) {
             if (version == null) throw new IOException("missing simulation revision");
@@ -355,7 +366,7 @@ final class WorkshopProbe {
         manifest.put("terrainInput", map.world.terrain().surveyedTerrain().isPresent()
                 ? "synthetic plain, declared climate and mineral face, no game capture" : "uniform workshop control");
         manifest.put("biology", map.world.ruleset().id());
-        manifest.put("livingClock", "per-person thresholds and one COLD meal visit; no rest, illness or mortality owner");
+        manifest.put("livingClock", "per-person thresholds and COLD meal visits; no rest, illness or mortality owner");
         manifest.put("fieldCount", map.fieldCells);
         manifest.put("standingLogs", map.grove.stream().flatMap(owner -> owner.sources().values().stream())
                 .mapToInt(site -> site.tree().remaining()).sum());
@@ -363,6 +374,8 @@ final class WorkshopProbe {
         manifest.put("openingGrain", OwnedStockAvailability.stored(map.stock, map.stores).getOrDefault("minecraft:wheat", 0));
         manifest.put("status", driver.status);
         manifest.put("clock", "tick");
+        manifest.put("calendarDayTicks", map.rules.residentLife().dayTicks());
+        manifest.put("dailyBasis", "post-review [t,t+1), current authority grants, static six-person roster; no parallel settlements");
         manifest.put("scope", "authored workshop, one isolated settlement, no native projection");
         manifest.put("traceSha256", ScenarioRun.sha(bytes));
         manifest.put("endExclusive", driver.stoppedAt < 0 ? end : driver.stoppedAt + 1);

@@ -22,6 +22,7 @@ final class WorkshopHousehold {
     }
 
     SettlementActivityState view() { return activity.view(); }
+    ResidentAuthorityState authority(SubjectId member) { return authorities.get(member); }
 
     void settle(SettlementActivityState.Changed event) {
         var state = view();

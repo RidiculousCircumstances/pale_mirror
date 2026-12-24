@@ -1,0 +1,100 @@
+package io.farfrontier.palemirror.frontier.v3.simulation;
+
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import java.util.*;
+
+/** Read-only end-of-tick census. Each sample covers [tick,tick+1). A charge
+ * changes the household only when its food debit has been acknowledged. */
+final class WorkshopDays {
+    private static final class Life {
+        long hungerStart = -1;
+        long emptyStart = -1;
+        long lastMeals;
+        long previousEdge;
+        int metabolism;
+    }
+
+    private final WorkshopMap map;
+    private final List<SubjectId> roster;
+    private final Map<SubjectId, Life> history = new TreeMap<>();
+    private final StringBuilder days = new StringBuilder("town,day,fromTick,toExclusive,population,residentTicks,grantedTicks,"
+            + "hungryTicks,zeroSatietyTicks,hungryShare,zeroSatietyShare,longestHungerSoFar,longestEmptySoFar,"
+            + "meals,totalWheat,totalBread,totalOakLogs,totalOakPlanks,activeGrantsEnd\n");
+    private long start;
+    private long end;
+    private long personTicks;
+    private long occupied;
+    private long hungry;
+    private long empty;
+    private long longest;
+    private long longestEmpty;
+    private long meals;
+    private int active;
+    private ResourceStockState lastStock;
+
+    WorkshopDays(WorkshopMap map) {
+        this.map = map;
+        roster = map.living.stream().map(ResidentProfile::id).sorted().toList();
+        for (var subject : roster) history.put(subject, new Life());
+    }
+
+    void observe(long tick, WorkshopHousehold home, ResourceStockState resources) {
+        if (end != tick) throw new IllegalStateException("census missed a tick");
+        end = Math.incrementExact(tick);
+        lastStock = resources;
+        var life = map.rules.residentLife();
+        active = 0;
+        for (var id : roster) {
+            var resident = home.authority(id);
+            var account = home.view().people().get(id);
+            var prior = history.get(id);
+            if (!resident.alive()) throw new UnsupportedOperationException("death requires a population boundary");
+            personTicks++;
+            if (resident.current().isPresent()) active++;
+            var level = account.nutrition();
+            if (tick == 0 || level.lastEvaluatedTick() != prior.previousEdge) {
+                prior.previousEdge = level.lastEvaluatedTick();
+                prior.metabolism = resident.profile().orElseThrow().characteristics().effectiveMetabolismPermille(prior.previousEdge);
+            }
+            var reading = level.accrueThrough(tick, life, prior.metabolism);
+            if (reading.wantsFood(life)) {
+                if (prior.hungerStart < 0) prior.hungerStart = tick;
+                hungry++;
+                longest = Math.max(longest, end - prior.hungerStart);
+            } else prior.hungerStart = -1;
+            if (reading.satietyUnits() == 0) {
+                if (prior.emptyStart < 0) prior.emptyStart = tick;
+                empty++;
+                longestEmpty = Math.max(longestEmpty, end - prior.emptyStart);
+            } else prior.emptyStart = -1;
+            if (account.mealsConsumed() < prior.lastMeals) throw new IllegalStateException("household consumption reversed");
+            meals = Math.addExact(meals, account.mealsConsumed() - prior.lastMeals);
+            prior.lastMeals = account.mealsConsumed();
+        }
+        occupied = Math.addExact(occupied, active);
+        if (end % life.dayTicks() == 0) publish();
+    }
+
+    private int balance(String kind) { return lastStock.resources().totalQuantity(map.home, kind); }
+
+    private void publish() {
+        if (end <= start) return;
+        days.append(map.home.value()).append(',').append(start / map.rules.residentLife().dayTicks() + 1)
+                .append(',').append(start).append(',').append(end).append(',').append(roster.size())
+                .append(',').append(personTicks).append(',').append(occupied).append(',').append(hungry).append(',').append(empty)
+                .append(',').append((double) hungry / personTicks).append(',').append((double) empty / personTicks)
+                .append(',').append(longest).append(',').append(longestEmpty).append(',').append(meals)
+                .append(',').append(balance("minecraft:wheat")).append(',').append(balance(FoodCatalog.BREAD))
+                .append(',').append(balance("minecraft:oak_log")).append(',').append(balance("minecraft:oak_planks"))
+                .append(',').append(active).append('\n');
+        start = end;
+        personTicks = occupied = hungry = empty = meals = 0;
+    }
+
+    String finish() {
+        publish();
+        return days.toString();
+    }
+}

@@ -412,6 +412,36 @@ class WorkshopMapTest {
                 "--mode", "tick", "--ticks", "144000", "--out", output.toString()}, System.out, System.err));
         var events = Files.readAllLines(output.resolve("events.jsonl")).stream()
                 .map(line -> com.google.gson.JsonParser.parseString(line).getAsJsonObject()).toList();
+        var calendar = Files.readAllLines(output.resolve("daily.csv"));
+        var heading = Arrays.asList(calendar.getFirst().split(","));
+        long sampled = 0, hungry = 0, exhausted = 0, eaten = 0, start = 0;
+        var unit = events.stream().filter(row -> row.has("nutrition")).mapToLong(row -> row.get("tick").getAsLong()).min().orElseThrow();
+        for (var data : calendar.subList(1, calendar.size())) {
+            var cells = data.split(",");
+            assertEquals(start, Long.parseLong(cells[heading.indexOf("fromTick")]));
+            long edge = Long.parseLong(cells[heading.indexOf("toExclusive")]);
+            long count = Long.parseLong(cells[heading.indexOf("residentTicks")]);
+            assertEquals((edge - start) * 6, count);
+            long duration = Long.parseLong(cells[heading.indexOf("hungryTicks")]);
+            long zero = Long.parseLong(cells[heading.indexOf("zeroSatietyTicks")]);
+            assertTrue(duration <= count && zero <= duration && zero >= 0);
+            assertEquals((double) duration / count, Double.parseDouble(cells[heading.indexOf("hungryShare")]));
+            if (start == 0) {
+                assertEquals(0, zero);
+                assertEquals(events.stream().filter(row -> row.has("nutrition") && row.get("tick").getAsLong() < edge)
+                        .mapToLong(row -> edge - row.get("tick").getAsLong()).sum(), duration);
+            }
+            sampled += count; hungry += duration; exhausted += zero;
+            eaten += Long.parseLong(cells[heading.indexOf("meals")]);
+            start = edge;
+        }
+        assertEquals(events.getLast().get("tick").getAsLong() + 1, start);
+        assertEquals(6 * start, sampled);
+        assertEquals(2, eaten);
+        assertTrue(exhausted > 0 && hungry > exhausted);
+        assertEquals(events.stream().filter(row -> row.has("nutrition") && row.getAsJsonObject("nutrition")
+                .get("status").getAsString().equals("HUNGRY")).mapToLong(row -> row.get("tick").getAsLong())
+                .min().orElseThrow(), unit);
         var picks = events.stream().filter(row -> row.has("action")
                 && row.get("action").getAsString().equals("CELL_HARVESTED")).toList();
         var charges = events.stream().filter(row -> row.has("action") && row.has("stationId")
@@ -436,7 +466,7 @@ class WorkshopMapTest {
             assertTrue(inventory.getFirst().get("tick").getAsLong() < charges.getFirst().get("tick").getAsLong());
             assertEquals(0, inventory.getFirst().get("storedBread").getAsInt());
         }
-        for (var start : charges) assertEquals(0, start.get("burnRemaining").getAsLong());
+        for (var charge : charges) assertEquals(0, charge.get("burnRemaining").getAsLong());
         assertEquals(2, events.stream().filter(row -> row.has("command")
                 && row.get("command").getAsString().equals("BAKERY_RECEIPT")).count());
         assertTrue(meals.getLast().get("tick").getAsLong() > charges.getLast().get("tick").getAsLong());
