@@ -207,6 +207,12 @@ final class ForgeRun {
     SettlementEconomyState economy() { return economy; }
     ProductionStationOwnerState station() { return station; }
 
+    ProductionStationReview.Decision reviewStation(long now, Optional<ProductionStationReview.Attendance> attendance) {
+        if (now < tick) throw new IllegalArgumentException("time regression at workstation");
+        return ProductionStationReview.decide(station, stock, attendance, installed,
+                map.rules.production(), map.rules.workCatalog(), map.rules.tools(), now, selectedTool());
+    }
+
     Observation step(long now) {
         if (now < tick) throw new IllegalArgumentException("time reversal at workplace");
         tick = now;
@@ -257,8 +263,7 @@ final class ForgeRun {
         int speed = StationSupplyPlanning.attendanceSpeed(map.rules, job.recipeId(), authority().profile().orElseThrow());
         var attendance = new ProductionStationReview.Attendance(authority(), body(),
                 body().travel().isEmpty() && body().body().location().supportingSurface().equals(station.station().workerStation()), speed);
-        var decision = ProductionStationReview.decide(station, stock, Optional.of(attendance), installed,
-                map.rules.production(), map.rules.workCatalog(), map.rules.tools(), tick, selectedTool());
+        var decision = reviewStation(tick, Optional.of(attendance));
         if (decision.change().isPresent()) {
             station = decision.change().get().apply(station);
             return event(now, decision.gate().reason());
