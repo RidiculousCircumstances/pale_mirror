@@ -34,6 +34,7 @@ final class QuarryShift implements AutoCloseable {
     final WorkshopHousehold household;
     private ExtractionOwnerState extraction;
     private long tick;
+    private SubjectId reviewingMiner;
 
     QuarryShift(WorkshopMap map, WorkshopReview review) {
         this(map, review, Set.of());
@@ -156,6 +157,7 @@ final class QuarryShift implements AutoCloseable {
     }
 
     MiningJob job() {
+        if (reviewingMiner != null) return Objects.requireNonNull(extraction.jobs().get(reviewingMiner));
         if (extraction.jobs().size() != 1) throw new IllegalStateException("expected one active mining job");
         return extraction.jobs().values().iterator().next();
     }
@@ -423,6 +425,19 @@ final class QuarryShift implements AutoCloseable {
             queue.expectWake("mine", route.arrivalTick(),
                     actor.body().owner().subject().value() + "/" + route.order().ownerId().value() + "/" + route.authorityEpoch());
         });
+    }
+
+    /** One addressed mailbox turn. All reservations and resulting material
+     * changes are still shared by the extraction, custody and stock owners. */
+    Transition advance(SubjectId actor, long at) {
+        if (reviewingMiner != null || !extraction.jobs().containsKey(actor))
+            throw new IllegalStateException("unknown or reentrant mining dispatch");
+        reviewingMiner = actor;
+        try {
+            return advance(at);
+        } finally {
+            reviewingMiner = null;
+        }
     }
 
     Transition advance(long at) {

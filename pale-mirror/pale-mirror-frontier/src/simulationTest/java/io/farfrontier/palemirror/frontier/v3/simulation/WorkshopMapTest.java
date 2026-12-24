@@ -59,6 +59,38 @@ class WorkshopMapTest {
             assertEquals(2, jobs.values().stream().map(job -> job.work().orElseThrow().site()).distinct().count());
             assertEquals(2, jobs.values().stream().map(job -> job.toolClaim().target()).distinct().count());
             assertFalse(shift.offer());
+
+            var clock = new TurnQueue(shift.now(), 4);
+            var worn = new HashSet<SubjectId>();
+            var began = new TreeMap<SubjectId, Long>();
+            var finished = new TreeMap<SubjectId, Long>();
+            class Dispatch {
+                void post(SubjectId actor, long due) {
+                    clock.post(due, TurnQueue.Lane.REVIEW, actor.value(), () -> {
+                        var event = shift.advance(actor, due);
+                        if (event.command().equals("LABOUR")) began.putIfAbsent(actor, event.tick());
+                        if (event.command().equals("EXTRACT")) assertNull(finished.put(actor, event.tick()));
+                        if (event.command().equals("WEAR")) assertTrue(worn.add(actor));
+                        if (!event.phase().equals("RETIRED")) post(actor, event.wake());
+                    });
+                }
+            }
+            var dispatch = new Dispatch();
+            jobs.keySet().forEach(actor -> dispatch.post(actor, shift.now()));
+            long next = shift.now();
+            while (clock.size() > 0) {
+                long due = clock.due();
+                assertTrue(due - shift.now() < 24000);
+                if (due > next) clock.skipEmptyUntil(due);
+                clock.closeTurn(due, 128);
+                next = due + 1;
+            }
+            assertEquals(jobs.keySet(), began.keySet());
+            assertEquals(jobs.keySet(), finished.keySet());
+            assertTrue(Collections.max(began.values()) < Collections.min(finished.values()));
+            assertEquals(jobs.keySet(), worn);
+            assertEquals(2, shift.received());
+            assertTrue(shift.state().jobs().isEmpty());
         }
     }
 
