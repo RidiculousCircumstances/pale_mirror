@@ -1,0 +1,3886 @@
+[
+  {
+    "case": "cr24-e2-control-f0730b30b",
+    "source": "f0730b30b",
+    "jar": "5f9bc210e19562a2fac3c9d87b5452aa8cef18368aaed12046756475594100be",
+    "baselineTree": "9a8f96cb5744f5dc0a15f02223bb8d62cde1c3d3322da32e27336d858cbecdec",
+    "terminal": "9cf143a7a7a8eeaed8d4d0ba7fb05a681d63a32724f02e3c7030e974bee8d8ac",
+    "config": "034ca1513db9f7430d04958953aa4ce0696f159e1bc65b9ad140aa64b190a6dd",
+    "session": "daf2b283-fa9b-49a7-a874-18642004bcbc",
+    "world": "56db3b76-36c1-483d-9c86-4379c621cd5d",
+    "t0": 724903,
+    "t1": 730303,
+    "cases": [
+      {
+        "town": "settlement:1",
+        "first": {
+          "tick": 724973,
+          "asOf": 724971,
+          "residents": 30,
+          "hungry": 21,
+          "zero": 10,
+          "meals": 869,
+          "bread": 0,
+          "wheat": 70,
+          "stone": 1,
+          "jobs": {
+            "PRODUCTION/WORK": 1,
+            "CULTIVATION/TO_CELL": 10,
+            "CULTIVATION/SELECT_STORE": 1,
+            "CULTIVATION/WORK": 4,
+            "FORESTRY/TO_RETURN_TOOL": 1,
+            "FORESTRY/TO_TOOL": 1,
+            "EXTRACTION/TO_FACE": 1
+          },
+          "hoes": [
+            {
+              "carried": 0,
+              "item": "minecraft:iron_hoe",
+              "remaining": 4,
+              "reserved": 0,
+              "usable": 4
+            },
+            {
+              "carried": 2,
+              "item": "minecraft:stone_hoe",
+              "remaining": 210,
+              "reserved": 2,
+              "usable": 11
+            },
+            {
+              "carried": 8,
+              "item": "minecraft:wooden_hoe",
+              "remaining": 375,
+              "reserved": 8,
+              "usable": 23
+            }
+          ]
+        },
+        "last": {
+          "tick": 730273,
+          "asOf": 730271,
+          "residents": 30,
+          "hungry": 20,
+          "zero": 10,
+          "meals": 875,
+          "bread": 1,
+          "wheat": 118,
+          "stone": 1,
+          "jobs": {
+            "PRODUCTION/COMPLETE": 1,
+            "CULTIVATION/TO_STORE": 1,
+            "CULTIVATION/TO_CELL": 4,
+            "CULTIVATION/WORK": 6,
+            "CULTIVATION/TO_TOOL": 1,
+            "FORESTRY/TO_STORE": 1
+          },
+          "hoes": [
+            {
+              "carried": 0,
+              "item": "minecraft:iron_hoe",
+              "remaining": 4,
+              "reserved": 0,
+              "usable": 4
+            },
+            {
+              "carried": 2,
+              "item": "minecraft:stone_hoe",
+              "remaining": 189,
+              "reserved": 2,
+              "usable": 11
+            },
+            {
+              "carried": 7,
+              "item": "minecraft:wooden_hoe",
+              "remaining": 341,
+              "reserved": 8,
+              "usable": 23
+            }
+          ]
+        },
+        "samples": 54,
+        "maxSampleGap": 100,
+        "meanHungry": 21.585,
+        "meanZero": 9.736,
+        "zeroBread": 0.4717,
+        "flows": [
+          [
+            "EXTRACTION",
+            "minecraft:birch_log",
+            7,
+            728206,
+            728231,
+            7
+          ],
+          [
+            "EXTRACTION",
+            "minecraft:dirt",
+            1,
+            725221,
+            725221,
+            1
+          ],
+          [
+            "EXTRACTION",
+            "minecraft:oak_log",
+            4,
+            729950,
+            729964,
+            4
+          ],
+          [
+            "EXTRACTION",
+            "minecraft:wheat",
+            85,
+            724968,
+            730243,
+            85
+          ],
+          [
+            "FUEL",
+            "minecraft:birch_planks",
+            6,
+            725056,
+            727863,
+            6
+          ],
+          [
+            "FUEL",
+            "minecraft:oak_planks",
+            6,
+            727245,
+            730297,
+            6
+          ],
+          [
+            "LOCAL_SUPPLY",
+            "minecraft:birch_planks",
+            1,
+            728602,
+            728602,
+            1
+          ],
+          [
+            "LOCAL_SUPPLY",
+            "minecraft:oak_log",
+            4,
+            727540,
+            727540,
+            1
+          ],
+          [
+            "LOCAL_SUPPLY",
+            "minecraft:oak_planks",
+            23,
+            727197,
+            728876,
+            3
+          ],
+          [
+            "LOCAL_SUPPLY",
+            "minecraft:wheat",
+            58,
+            725692,
+            730245,
+            8
+          ],
+          [
+            "MEAL",
+            "minecraft:bread",
+            11,
+            725306,
+            729568,
+            6
+          ],
+          [
+            "PRODUCTION_INPUT",
+            "minecraft:birch_planks",
+            1,
+            730044,
+            730044,
+            1
+          ],
+          [
+            "PRODUCTION_INPUT",
+            "minecraft:oak_log",
+            4,
+            727705,
+            727705,
+            1
+          ],
+          [
+            "PRODUCTION_INPUT",
+            "minecraft:wheat",
+            36,
+            725122,
+            728601,
+            4
+          ],
+          [
+            "PRODUCTION_OUTPUT",
+            "minecraft:bread",
+            12,
+            725122,
+            728601,
+            4
+          ],
+          [
+            "PRODUCTION_OUTPUT",
+            "minecraft:oak_planks",
+            16,
+            727705,
+            727705,
+            1
+          ]
+        ],
+        "firstPlanChanges": [
+          {
+            "tick": 724909,
+            "sequence": 18287,
+            "generation": 13,
+            "sources": [
+              [
+                "minecraft:wheat",
+                168,
+                164
+              ],
+              [
+                "minecraft:birch_log",
+                7,
+                7
+              ],
+              [
+                "minecraft:oak_log",
+                2,
+                2
+              ]
+            ],
+            "activities": [
+              [
+                "pale_mirror:bread",
+                70
+              ],
+              [
+                "pale_mirror:make_wooden_hoe_birch",
+                8
+              ]
+            ],
+            "steps": [
+              [
+                "pale_mirror:bread",
+                "WORK",
+                false,
+                {
+                  "minecraft:wheat": 54
+                },
+                120,
+                4888
+              ],
+              [
+                "pale_mirror:repair_wooden_hoe",
+                "RESTOCK",
+                false,
+                {
+                  "minecraft:oak_planks": 1
+                },
+                0,
+                0
+              ],
+              [
+                "pale_mirror:make_wooden_hoe_birch",
+                "SUPPLY",
+                true,
+                {
+                  "minecraft:stick": 2,
+                  "minecraft:birch_planks": 2
+                },
+                0,
+                0
+              ],
+              [
+                "pale_mirror:bread",
+                "RESTOCK",
+                false,
+                {},
+                0,
+                600
+              ],
+              [
+                "pale_mirror:bread",
+                "SUPPLY",
+                true,
+                {
+                  "minecraft:wheat": 18
+                },
+                1490,
+                12000
+              ]
+            ]
+          },
+          {
+            "tick": 726162,
+            "sequence": 18337,
+            "generation": 22,
+            "sources": [
+              [
+                "minecraft:wheat",
+                162,
+                157
+              ],
+              [
+                "minecraft:birch_log",
+                7,
+                7
+              ],
+              [
+                "minecraft:oak_log",
+                4,
+                4
+              ]
+            ],
+            "activities": [
+              [
+                "pale_mirror:bread",
+                72
+              ],
+              [
+                "pale_mirror:make_wooden_hoe_birch",
+                4
+              ],
+              [
+                "pale_mirror:make_wooden_hoe_oak",
+                4
+              ]
+            ],
+            "steps": [
+              [
+                "pale_mirror:repair_wooden_hoe",
+                "RESTOCK",
+                false,
+                {
+                  "minecraft:oak_planks": 3
+                },
+                0,
+                0
+              ],
+              [
+                "pale_mirror:make_wooden_hoe_birch",
+                "SUPPLY",
+                true,
+                {
+                  "minecraft:stick": 2,
+                  "minecraft:birch_planks": 2
+                },
+                0,
+                0
+              ],
+              [
+                "pale_mirror:bread",
+                "SUPPLY",
+                true,
+                {
+                  "minecraft:wheat": 27
+                },
+                0,
+                0
+              ],
+              [
+                "pale_mirror:bread",
+                "RESTOCK",
+                false,
+                {
+                  "minecraft:wheat": 29
+                },
+                0,
+                900
+              ],
+              [
+                "pale_mirror:bread",
+                "RESTOCK",
+                false,
+                {
+                  "minecraft:wheat": 12
+                },
+                0,
+                0
+              ],
+              [
+                "pale_mirror:bread",
+                "SUPPLY",
+                true,
+                {
+                  "minecraft:wheat": 36
+                },
+                298,
+                3278
+              ]
+            ]
+          },
+          {
+            "tick": 727413,
+            "sequence": 18409,
+            "generation": 29,
+            "sources": [
+              [
+                "minecraft:wheat",
+                165,
+                155
+              ],
+              [
+                "minecraft:birch_log",
+                7,
+                7
+              ],
+              [
+                "minecraft:oak_log",
+                2,
+                2
+              ]
+            ],
+            "activities": [
+              [
+                "pale_mirror:bread",
+                79
+              ]
+            ],
+            "steps": [
+              [
+                "pale_mirror:repair_wooden_hoe",
+                "SUPPLY",
+                true,
+                {
+                  "minecraft:birch_planks": 1
+                },
+                0,
+                0
+              ],
+              [
+                "pale_mirror:bread",
+                "WORK",
+                false,
+                {
+                  "minecraft:wheat": 72
+                },
+                0,
+                0
+              ],
+              [
+                "pale_mirror:bread",
+                "WORK",
+                false,
+                {
+                  "minecraft:wheat": 15
+                },
+                0,
+                11974
+              ],
+              [
+                "pale_mirror:bread",
+                "RESTOCK",
+                false,
+                {
+                  "minecraft:wheat": 33
+                },
+                0,
+                0
+              ]
+            ]
+          },
+          {
+            "tick": 728660,
+            "sequence": 18519,
+            "generation": 47,
+            "sources": [
+              [
+                "minecraft:wheat",
+                197,
+                196
+              ],
+              [
+                "minecraft:oak_log",
+                16,
+                16
+              ]
+            ],
+            "activities": [
+              [
+                "pale_mirror:bread",
+                91
+              ],
+              [
+                "pale_mirror:make_wooden_hoe_birch",
+                1
+              ],
+              [
+                "pale_mirror:make_wooden_hoe_oak",
+                7
+              ]
+            ],
+            "steps": [
+              [
+                "pale_mirror:make_wooden_hoe_birch",
+                "SUPPLY",
+                true,
+                {
+                  "minecraft:stick": 2,
+                  "minecraft:birch_planks": 2
+                },
+                0,
+                0
+              ],
+              [
+                "pale_mirror:bread",
+                "RESTOCK",
+                false,
+                {},
+                0,
+                5100
+              ],
+              [
+                "pale_mirror:bread",
+                "RESTOCK",
+                false,
+                {
+                  "minecraft:wheat": 3
+                },
+                0,
+                2800
+              ],
+              [
+                "pale_mirror:bread",
+                "SUPPLY",
+                true,
+                {
+                  "minecraft:wheat": 9
+                },
+                208,
+                506
+              ],
+              [
+                "pale_mirror:bread",
+                "SUPPLY",
+                true,
+                {
+                  "minecraft:wheat": 70
+                },
+                298,
+                6258
+              ]
+            ]
+          },
+          {
+            "tick": 729910,
+            "sequence": 18581,
+            "generation": 51,
+            "sources": [
+              [
+                "minecraft:wheat",
+                199,
+                198
+              ],
+              [
+                "minecraft:oak_log",
+                19,
+                19
+              ]
+            ],
+            "activities": [
+              [
+                "pale_mirror:bread",
+                95
+              ]
+            ],
+            "steps": [
+              [
+                "pale_mirror:repair_wooden_hoe",
+                "SUPPLY",
+                true,
+                {
+                  "minecraft:birch_planks": 1
+                },
+                0,
+                0
+              ],
+              [
+                "pale_mirror:bread",
+                "SUPPLY",
+                true,
+                {
+                  "minecraft:wheat": 3
+                },
+                298,
+                10500
+              ],
+              [
+                "pale_mirror:bread",
+                "RESTOCK",
+                false,
+                {
+                  "minecraft:wheat": 22
+                },
+                0,
+                0
+              ],
+              [
+                "pale_mirror:bread",
+                "RESTOCK",
+                false,
+                {},
+                0,
+                1600
+              ],
+              [
+                "pale_mirror:bread",
+                "SUPPLY",
+                true,
+                {
+                  "minecraft:wheat": 69
+                },
+                596,
+                6700
+              ]
+            ]
+          }
+        ],
+        "signals": [],
+        "equipmentBoundary": [
+          [
+            727073,
+            [
+              [
+                "minecraft:iron_hoe",
+                4,
+                4,
+                0,
+                0
+              ],
+              [
+                "minecraft:stone_hoe",
+                204,
+                11,
+                2,
+                2
+              ],
+              [
+                "minecraft:wooden_hoe",
+                350,
+                23,
+                7,
+                7
+              ]
+            ]
+          ],
+          [
+            729373,
+            [
+              [
+                "minecraft:iron_hoe",
+                4,
+                4,
+                0,
+                0
+              ],
+              [
+                "minecraft:stone_hoe",
+                192,
+                11,
+                2,
+                2
+              ],
+              [
+                "minecraft:wooden_hoe",
+                321,
+                23,
+                7,
+                8
+              ]
+            ]
+          ],
+          [
+            729873,
+            [
+              [
+                "minecraft:iron_hoe",
+                4,
+                4,
+                0,
+                0
+              ],
+              [
+                "minecraft:stone_hoe",
+                191,
+                11,
+                2,
+                2
+              ],
+              [
+                "minecraft:wooden_hoe",
+                316,
+                23,
+                8,
+                9
+              ]
+            ]
+          ],
+          [
+            730273,
+            [
+              [
+                "minecraft:iron_hoe",
+                4,
+                4,
+                0,
+                0
+              ],
+              [
+                "minecraft:stone_hoe",
+                189,
+                11,
+                2,
+                2
+              ],
+              [
+                "minecraft:wooden_hoe",
+                341,
+                23,
+                7,
+                8
+              ]
+            ]
+          ]
+        ]
+      },
+      {
+        "town": "settlement:2",
+        "first": {
+          "tick": 724973,
+          "asOf": 724972,
+          "residents": 30,
+          "hungry": 23,
+          "zero": 7,
+          "meals": 849,
+          "bread": 0,
+          "wheat": 79,
+          "stone": 2,
+          "jobs": {
+            "CULTIVATION/TO_STORE": 3,
+            "CULTIVATION/TO_CELL": 1,
+            "CULTIVATION/WORK": 4,
+            "CULTIVATION/SELECT_CELL": 1,
+            "CULTIVATION/SELECT_STORE": 1,
+            "FORESTRY/WORK": 1,
+            "EXTRACTION/TO_RETURN_TOOL": 1
+          },
+          "hoes": [
+            {
+              "carried": 1,
+              "item": "minecraft:stone_hoe",
+              "remaining": 86,
+              "reserved": 1,
+              "usable": 4
+            },
+            {
+              "carried": 8,
+              "item": "minecraft:wooden_hoe",
+              "remaining": 197,
+              "reserved": 8,
+              "usable": 58
+            }
+          ]
+        },
+        "last": {
+          "tick": 730273,
+          "asOf": 730272,
+          "residents": 30,
+          "hungry": 25,
+          "zero": 8,
+          "meals": 853,
+          "bread": 0,
+          "wheat": 129,
+          "stone": 0,
+          "jobs": {
+            "CULTIVATION/TO_CELL": 2,
+            "CULTIVATION/WORK": 5,
+            "FORESTRY/TO_STORE": 1
+          },
+          "hoes": [
+            {
+              "carried": 2,
+              "item": "minecraft:stone_hoe",
+              "remaining": 202,
+              "reserved": 2,
+              "usable": 5
+            },
+            {
+              "carried": 5,
+              "item": "minecraft:wooden_hoe",
+              "remaining": 144,
+              "reserved": 5,
+              "usable": 58
+            }
+          ]
+        },
+        "samples": 54,
+        "maxSampleGap": 100,
+        "meanHungry": 22.755,
+        "meanZero": 8.17,
+        "zeroBread": 0.9057,
+        "flows": [
+          [
+            "EXTRACTION",
+            "minecraft:oak_log",
+            24,
+            726995,
+            729791,
+            24
+          ],
+          [
+            "EXTRACTION",
+            "minecraft:wheat",
+            73,
+            724939,
+            730294,
+            73
+          ],
+          [
+            "FUEL",
+            "minecraft:coal",
+            1,
+            726726,
+            726726,
+            1
+          ],
+          [
+            "LOCAL_SUPPLY",
+            "minecraft:coal",
+            1,
+            726724,
+            726724,
+            1
+          ],
+          [
+            "LOCAL_SUPPLY",
+            "minecraft:cobblestone",
+            2,
+            726106,
+            726106,
+            1
+          ],
+          [
+            "LOCAL_SUPPLY",
+            "minecraft:stick",
+            2,
+            726923,
+            726923,
+            1
+          ],
+          [
+            "LOCAL_SUPPLY",
+            "minecraft:wheat",
+            49,
+            725155,
+            727944,
+            4
+          ],
+          [
+            "MEAL",
+            "minecraft:bread",
+            6,
+            727377,
+            728505,
+            4
+          ],
+          [
+            "PRODUCTION_INPUT",
+            "minecraft:cobblestone",
+            2,
+            727044,
+            727044,
+            1
+          ],
+          [
+            "PRODUCTION_INPUT",
+            "minecraft:stick",
+            2,
+            727044,
+            727044,
+            1
+          ],
+          [
+            "PRODUCTION_INPUT",
+            "minecraft:wheat",
+            18,
+            727202,
+            728316,
+            3
+          ],
+          [
+            "PRODUCTION_OUTPUT",
+            "minecraft:bread",
+            6,
+            727202,
+            728316,
+            3
+          ],
+          [
+            "PRODUCTION_OUTPUT",
+            "minecraft:stone_hoe",
+            1,
+            727044,
+            727044,
+            1
+          ]
+        ],
+        "firstPlanChanges": [
+          {
+            "tick": 725330,
+            "sequence": 18308,
+            "generation": 23,
+            "sources": [
+              [
+                "minecraft:wheat",
+                119,
+                119
+              ],
+              [
+                "minecraft:oak_log",
+                17,
+                17
+              ]
+            ],
+            "activities": [
+              [
+                "pale_mirror:bread",
+                64
+              ],
+              [
+                "pale_mirror:make_stone_hoe",
+                1
+              ],
+              [
+                "pale_mirror:make_wooden_hoe_oak",
+                2
+              ]
+            ],
+            "steps": [
+              [
+                "pale_mirror:make_stone_hoe",
+                "SUPPLY",
+                true,
+                {
+                  "minecraft:cobblestone": 2,
+                  "minecraft:stick": 2
+                },
+                0,
+                0
+              ],
+              [
+                "pale_mirror:bread",
+                "SUPPLY",
+                true,
+                {
+                  "minecraft:wheat": 69
+                },
+                596,
+                6258
+              ],
+              [
+                "pale_mirror:bread",
+                "RESTOCK",
+                false,
+                {
+                  "minecraft:wheat": 3
+                },
+                0,
+                0
+              ]
+            ]
+          },
+          {
+            "tick": 726579,
+            "sequence": 18349,
+            "generation": 32,
+            "sources": [
+              [
+                "minecraft:wheat",
+                160,
+                157
+              ],
+              [
+                "minecraft:oak_log",
+                20,
+                20
+              ]
+            ],
+            "activities": [
+              [
+                "pale_mirror:bread",
+                80
+              ],
+              [
+                "pale_mirror:make_stone_hoe",
+                1
+              ]
+            ],
+            "steps": [
+              [
+                "pale_mirror:make_stone_hoe",
+                "SUPPLY",
+                true,
+                {
+                  "minecraft:cobblestone": 2
+                },
+                0,
+                0
+              ],
+              [
+                "pale_mirror:bread",
+                "SUPPLY",
+                true,
+                {
+                  "minecraft:wheat": 62
+                },
+                0,
+                10400
+              ],
+              [
+                "pale_mirror:bread",
+                "RESTOCK",
+                false,
+                {
+                  "minecraft:wheat": 3
+                },
+                0,
+                0
+              ]
+            ]
+          },
+          {
+            "tick": 727828,
+            "sequence": 18403,
+            "generation": 39,
+            "sources": [
+              [
+                "minecraft:wheat",
+                198,
+                193
+              ],
+              [
+                "minecraft:oak_log",
+                7,
+                7
+              ]
+            ],
+            "activities": [
+              [
+                "pale_mirror:bread",
+                93
+              ]
+            ],
+            "steps": [
+              [
+                "pale_mirror:bread",
+                "WORK",
+                false,
+                {
+                  "minecraft:wheat": 69
+                },
+                0,
+                11706
+              ],
+              [
+                "pale_mirror:bread",
+                "RESTOCK",
+                false,
+                {
+                  "minecraft:wheat": 16
+                },
+                0,
+                0
+              ],
+              [
+                "pale_mirror:bread",
+                "RESTOCK",
+                false,
+                {
+                  "minecraft:wheat": 3
+                },
+                0,
+                0
+              ]
+            ]
+          },
+          {
+            "tick": 729077,
+            "sequence": 18450,
+            "generation": 51,
+            "sources": [
+              [
+                "minecraft:wheat",
+                199,
+                198
+              ],
+              [
+                "minecraft:oak_log",
+                7,
+                7
+              ]
+            ],
+            "activities": [
+              [
+                "pale_mirror:bread",
+                96
+              ]
+            ],
+            "steps": [
+              [
+                "pale_mirror:bread",
+                "RESTOCK",
+                false,
+                {
+                  "minecraft:wheat": 52
+                },
+                0,
+                0
+              ],
+              [
+                "pale_mirror:bread",
+                "RESTOCK",
+                false,
+                {
+                  "minecraft:wheat": 3
+                },
+                0,
+                0
+              ]
+            ]
+          }
+        ],
+        "signals": [
+          [
+            726106,
+            "settlement:2",
+            "LOCAL_SUPPLY",
+            "minecraft:cobblestone",
+            2
+          ],
+          [
+            727044,
+            "settlement:2",
+            "PRODUCTION_INPUT",
+            "minecraft:cobblestone",
+            2
+          ],
+          [
+            727044,
+            "settlement:2",
+            "PRODUCTION_OUTPUT",
+            "minecraft:stone_hoe",
+            1
+          ]
+        ],
+        "equipmentBoundary": [
+          [
+            727073,
+            [
+              [
+                "minecraft:stone_hoe",
+                211,
+                5,
+                1,
+                1
+              ],
+              [
+                "minecraft:wooden_hoe",
+                173,
+                58,
+                5,
+                5
+              ]
+            ]
+          ],
+          [
+            729373,
+            [
+              [
+                "minecraft:stone_hoe",
+                204,
+                5,
+                2,
+                2
+              ],
+              [
+                "minecraft:wooden_hoe",
+                152,
+                58,
+                5,
+                5
+              ]
+            ]
+          ],
+          [
+            729873,
+            [
+              [
+                "minecraft:stone_hoe",
+                203,
+                5,
+                2,
+                2
+              ],
+              [
+                "minecraft:wooden_hoe",
+                145,
+                58,
+                5,
+                5
+              ]
+            ]
+          ],
+          [
+            730273,
+            [
+              [
+                "minecraft:stone_hoe",
+                202,
+                5,
+                2,
+                2
+              ],
+              [
+                "minecraft:wooden_hoe",
+                144,
+                58,
+                5,
+                5
+              ]
+            ]
+          ]
+        ]
+      },
+      {
+        "town": "settlement:3",
+        "first": {
+          "tick": 724973,
+          "asOf": 724973,
+          "residents": 30,
+          "hungry": 20,
+          "zero": 9,
+          "meals": 796,
+          "bread": 0,
+          "wheat": 203,
+          "stone": 0,
+          "jobs": {
+            "CULTIVATION/WORK": 5,
+            "FORESTRY/TO_TOOL": 1,
+            "FORESTRY/TO_STORE": 1
+          },
+          "hoes": [
+            {
+              "carried": 0,
+              "item": "minecraft:iron_hoe",
+              "remaining": 1,
+              "reserved": 0,
+              "usable": 1
+            },
+            {
+              "carried": 2,
+              "item": "minecraft:stone_hoe",
+              "remaining": 115,
+              "reserved": 2,
+              "usable": 14
+            },
+            {
+              "carried": 3,
+              "item": "minecraft:wooden_hoe",
+              "remaining": 43,
+              "reserved": 3,
+              "usable": 22
+            }
+          ]
+        },
+        "last": {
+          "tick": 730273,
+          "asOf": 730273,
+          "residents": 30,
+          "hungry": 18,
+          "zero": 9,
+          "meals": 805,
+          "bread": 0,
+          "wheat": 233,
+          "stone": 0,
+          "jobs": {
+            "CULTIVATION/SELECT_CELL": 1,
+            "CULTIVATION/TO_CELL": 1,
+            "CULTIVATION/WORK": 1,
+            "FORESTRY/TO_TREE": 1,
+            "EXTRACTION/TO_STORE": 1
+          },
+          "hoes": [
+            {
+              "carried": 1,
+              "item": "minecraft:iron_hoe",
+              "remaining": 251,
+              "reserved": 1,
+              "usable": 2
+            },
+            {
+              "carried": 2,
+              "item": "minecraft:stone_hoe",
+              "remaining": 76,
+              "reserved": 2,
+              "usable": 14
+            },
+            {
+              "carried": 0,
+              "item": "minecraft:wooden_hoe",
+              "remaining": 22,
+              "reserved": 0,
+              "usable": 22
+            }
+          ]
+        },
+        "samples": 54,
+        "maxSampleGap": 100,
+        "meanHungry": 19.226,
+        "meanZero": 9.698,
+        "zeroBread": 0.717,
+        "flows": [
+          [
+            "EXTRACTION",
+            "minecraft:coal",
+            1,
+            727607,
+            727607,
+            1
+          ],
+          [
+            "EXTRACTION",
+            "minecraft:coarse_dirt",
+            1,
+            729928,
+            729928,
+            1
+          ],
+          [
+            "EXTRACTION",
+            "minecraft:oak_log",
+            1,
+            728668,
+            728668,
+            1
+          ],
+          [
+            "EXTRACTION",
+            "minecraft:wheat",
+            61,
+            724944,
+            730272,
+            61
+          ],
+          [
+            "FUEL",
+            "minecraft:oak_planks",
+            11,
+            726370,
+            729200,
+            11
+          ],
+          [
+            "LOCAL_SUPPLY",
+            "minecraft:iron_ingot",
+            1,
+            728442,
+            728442,
+            1
+          ],
+          [
+            "LOCAL_SUPPLY",
+            "minecraft:oak_log",
+            5,
+            729402,
+            729402,
+            1
+          ],
+          [
+            "LOCAL_SUPPLY",
+            "minecraft:oak_planks",
+            11,
+            726367,
+            728361,
+            11
+          ],
+          [
+            "LOCAL_SUPPLY",
+            "minecraft:wheat",
+            55,
+            725125,
+            729895,
+            8
+          ],
+          [
+            "MEAL",
+            "minecraft:bread",
+            11,
+            724951,
+            728847,
+            10
+          ],
+          [
+            "PRODUCTION_INPUT",
+            "minecraft:iron_ingot",
+            2,
+            729320,
+            729320,
+            1
+          ],
+          [
+            "PRODUCTION_INPUT",
+            "minecraft:oak_log",
+            5,
+            729903,
+            729903,
+            1
+          ],
+          [
+            "PRODUCTION_INPUT",
+            "minecraft:stick",
+            2,
+            729320,
+            729320,
+            1
+          ],
+          [
+            "PRODUCTION_INPUT",
+            "minecraft:wheat",
+            30,
+            726605,
+            728672,
+            9
+          ],
+          [
+            "PRODUCTION_OUTPUT",
+            "minecraft:bread",
+            10,
+            726605,
+            728672,
+            9
+          ],
+          [
+            "PRODUCTION_OUTPUT",
+            "minecraft:iron_hoe",
+            1,
+            729320,
+            729320,
+            1
+          ],
+          [
+            "PRODUCTION_OUTPUT",
+            "minecraft:oak_planks",
+            20,
+            729903,
+            729903,
+            1
+          ]
+        ],
+        "firstPlanChanges": [
+          {
+            "tick": 725747,
+            "sequence": 16218,
+            "generation": 33,
+            "sources": [
+              [
+                "minecraft:wheat",
+                87,
+                87
+              ],
+              [
+                "minecraft:oak_log",
+                9,
+                9
+              ],
+              [
+                "minecraft:coal",
+                1,
+                1
+              ]
+            ],
+            "activities": [
+              [
+                "mining-capacity:settlement:3/pale_mirror:coal_extraction",
+                1
+              ],
+              [
+                "pale_mirror:bread",
+                72
+              ]
+            ],
+            "steps": [
+              [
+                "pale_mirror:bread",
+                "SUPPLY",
+                true,
+                {
+                  "minecraft:wheat": 66
+                },
+                0,
+                5358
+              ],
+              [
+                "pale_mirror:bread",
+                "SUPPLY",
+                true,
+                {
+                  "minecraft:wheat": 66
+                },
+                0,
+                11100
+              ],
+              [
+                "pale_mirror:bread",
+                "SUPPLY",
+                true,
+                {
+                  "minecraft:wheat": 18
+                },
+                894,
+                900
+              ]
+            ]
+          },
+          {
+            "tick": 726996,
+            "sequence": 16282,
+            "generation": 51,
+            "sources": [
+              [
+                "minecraft:wheat",
+                96,
+                94
+              ],
+              [
+                "minecraft:oak_log",
+                12,
+                12
+              ],
+              [
+                "minecraft:coal",
+                1,
+                1
+              ]
+            ],
+            "activities": [
+              [
+                "mining-capacity:settlement:3/pale_mirror:coal_extraction",
+                1
+              ],
+              [
+                "pale_mirror:bread",
+                58
+              ],
+              [
+                "pale_mirror:make_iron_hoe",
+                1
+              ]
+            ],
+            "steps": [
+              [
+                "pale_mirror:bread",
+                "WORK",
+                false,
+                {
+                  "minecraft:wheat": 64
+                },
+                0,
+                5557
+              ],
+              [
+                "pale_mirror:bread",
+                "WORK",
+                false,
+                {
+                  "minecraft:wheat": 66
+                },
+                0,
+                11973
+              ],
+              [
+                "pale_mirror:make_iron_hoe",
+                "SUPPLY",
+                true,
+                {
+                  "minecraft:stick": 2,
+                  "minecraft:iron_ingot": 2
+                },
+                0,
+                0
+              ],
+              [
+                "pale_mirror:bread",
+                "RESTOCK",
+                false,
+                {},
+                0,
+                0
+              ],
+              [
+                "pale_mirror:bread",
+                "RESTOCK",
+                false,
+                {},
+                0,
+                0
+              ],
+              [
+                "pale_mirror:bread",
+                "RESTOCK",
+                false,
+                {
+                  "minecraft:wheat": 11
+                },
+                0,
+                0
+              ]
+            ]
+          },
+          {
+            "tick": 728244,
+            "sequence": 16353,
+            "generation": 59,
+            "sources": [
+              [
+                "minecraft:wheat",
+                85,
+                79
+              ],
+              [
+                "minecraft:oak_log",
+                17,
+                17
+              ],
+              [
+                "minecraft:coal",
+                1,
+                1
+              ]
+            ],
+            "activities": [
+              [
+                "mining-capacity:settlement:3/pale_mirror:coal_extraction",
+                1
+              ],
+              [
+                "pale_mirror:bread",
+                68
+              ],
+              [
+                "pale_mirror:make_iron_hoe",
+                1
+              ]
+            ],
+            "steps": [
+              [
+                "pale_mirror:make_iron_hoe",
+                "SUPPLY",
+                true,
+                {
+                  "minecraft:stick": 2,
+                  "minecraft:iron_ingot": 1
+                },
+                149,
+                149
+              ],
+              [
+                "pale_mirror:bread",
+                "RESTOCK",
+                false,
+                {
+                  "minecraft:wheat": 55
+                },
+                0,
+                0
+              ],
+              [
+                "pale_mirror:bread",
+                "RESTOCK",
+                false,
+                {
+                  "minecraft:wheat": 63
+                },
+                0,
+                0
+              ]
+            ]
+          },
+          {
+            "tick": 729494,
+            "sequence": 16400,
+            "generation": 69,
+            "sources": [
+              [
+                "minecraft:wheat",
+                70,
+                69
+              ],
+              [
+                "minecraft:oak_log",
+                16,
+                16
+              ]
+            ],
+            "activities": [
+              [
+                "pale_mirror:bread",
+                45
+              ]
+            ],
+            "steps": [
+              [
+                "pale_mirror:make_iron_hoe",
+                "DISPATCH",
+                false,
+                {},
+                0,
+                0
+              ],
+              [
+                "pale_mirror:bread",
+                "SUPPLY",
+                true,
+                {
+                  "minecraft:wheat": 67
+                },
+                1490,
+                12000
+              ],
+              [
+                "pale_mirror:bread",
+                "RESTOCK",
+                false,
+                {
+                  "minecraft:wheat": 52
+                },
+                0,
+                0
+              ]
+            ]
+          }
+        ],
+        "signals": [
+          [
+            728442,
+            "settlement:3",
+            "LOCAL_SUPPLY",
+            "minecraft:iron_ingot",
+            1
+          ],
+          [
+            729320,
+            "settlement:3",
+            "PRODUCTION_OUTPUT",
+            "minecraft:iron_hoe",
+            1
+          ],
+          [
+            729320,
+            "settlement:3",
+            "PRODUCTION_INPUT",
+            "minecraft:iron_ingot",
+            2
+          ]
+        ],
+        "equipmentBoundary": [
+          [
+            727073,
+            [
+              [
+                "minecraft:iron_hoe",
+                1,
+                1,
+                0,
+                1
+              ],
+              [
+                "minecraft:stone_hoe",
+                101,
+                14,
+                2,
+                2
+              ],
+              [
+                "minecraft:wooden_hoe",
+                29,
+                22,
+                3,
+                3
+              ]
+            ]
+          ],
+          [
+            729373,
+            [
+              [
+                "minecraft:iron_hoe",
+                251,
+                2,
+                0,
+                0
+              ],
+              [
+                "minecraft:stone_hoe",
+                84,
+                14,
+                2,
+                2
+              ],
+              [
+                "minecraft:wooden_hoe",
+                22,
+                22,
+                1,
+                1
+              ]
+            ]
+          ],
+          [
+            729873,
+            [
+              [
+                "minecraft:iron_hoe",
+                251,
+                2,
+                1,
+                1
+              ],
+              [
+                "minecraft:stone_hoe",
+                80,
+                14,
+                2,
+                2
+              ],
+              [
+                "minecraft:wooden_hoe",
+                22,
+                22,
+                0,
+                0
+              ]
+            ]
+          ],
+          [
+            730273,
+            [
+              [
+                "minecraft:iron_hoe",
+                251,
+                2,
+                1,
+                1
+              ],
+              [
+                "minecraft:stone_hoe",
+                76,
+                14,
+                2,
+                2
+              ],
+              [
+                "minecraft:wooden_hoe",
+                22,
+                22,
+                0,
+                0
+              ]
+            ]
+          ]
+        ]
+      }
+    ],
+    "samples": [
+      54,
+      54,
+      54
+    ]
+  },
+  {
+    "case": "cr24-e2-case-e53202925-frozen",
+    "source": "e53202925",
+    "jar": "8e320c2dc65294053d978f937696ce3032299ad3346f036e8cac3a1a593ec839",
+    "baselineTree": "9a8f96cb5744f5dc0a15f02223bb8d62cde1c3d3322da32e27336d858cbecdec",
+    "terminal": "860642386bbbdee578e3c15dd0febb78e421adfd24f3f86318b3b98334537be0",
+    "config": "034ca1513db9f7430d04958953aa4ce0696f159e1bc65b9ad140aa64b190a6dd",
+    "session": "1ffdd425-4068-4b3e-8153-59c9ce896652",
+    "world": "56db3b76-36c1-483d-9c86-4379c621cd5d",
+    "t0": 724902,
+    "t1": 730302,
+    "cases": [
+      {
+        "town": "settlement:1",
+        "first": {
+          "tick": 724971,
+          "asOf": 724969,
+          "residents": 30,
+          "hungry": 22,
+          "zero": 10,
+          "meals": 868,
+          "bread": 2,
+          "wheat": 70,
+          "stone": 1,
+          "jobs": {
+            "PRODUCTION/WORK": 1,
+            "CULTIVATION/TO_CELL": 9,
+            "CULTIVATION/WORK": 6,
+            "FORESTRY/TO_RETURN_TOOL": 1,
+            "FORESTRY/TO_TOOL": 1,
+            "EXTRACTION/TO_FACE": 1
+          },
+          "hoes": [
+            {
+              "carried": 0,
+              "item": "minecraft:iron_hoe",
+              "remaining": 4,
+              "reserved": 0,
+              "usable": 4
+            },
+            {
+              "carried": 2,
+              "item": "minecraft:stone_hoe",
+              "remaining": 209,
+              "reserved": 2,
+              "usable": 11
+            },
+            {
+              "carried": 8,
+              "item": "minecraft:wooden_hoe",
+              "remaining": 376,
+              "reserved": 8,
+              "usable": 23
+            }
+          ]
+        },
+        "last": {
+          "tick": 730271,
+          "asOf": 730269,
+          "residents": 30,
+          "hungry": 19,
+          "zero": 12,
+          "meals": 877,
+          "bread": 2,
+          "wheat": 122,
+          "stone": 1,
+          "jobs": {
+            "PRODUCTION/COMPLETE": 2,
+            "PRODUCTION/WORK": 1,
+            "CULTIVATION/TO_CELL": 3,
+            "CULTIVATION/WORK": 6,
+            "CULTIVATION/TO_STORE": 1,
+            "FORESTRY/TO_TREE": 1,
+            "FORESTRY/TO_RETURN_TOOL": 1,
+            "EXTRACTION/TO_RETURN_TOOL": 1
+          },
+          "hoes": [
+            {
+              "carried": 0,
+              "item": "minecraft:iron_hoe",
+              "remaining": 4,
+              "reserved": 0,
+              "usable": 4
+            },
+            {
+              "carried": 2,
+              "item": "minecraft:stone_hoe",
+              "remaining": 185,
+              "reserved": 2,
+              "usable": 11
+            },
+            {
+              "carried": 7,
+              "item": "minecraft:wooden_hoe",
+              "remaining": 306,
+              "reserved": 7,
+              "usable": 23
+            }
+          ]
+        },
+        "samples": 54,
+        "maxSampleGap": 100,
+        "meanHungry": 20.679,
+        "meanZero": 10.792,
+        "zeroBread": 0.3962,
+        "flows": [
+          [
+            "EXTRACTION",
+            "minecraft:birch_log",
+            7,
+            727599,
+            729711,
+            7
+          ],
+          [
+            "EXTRACTION",
+            "minecraft:dirt",
+            4,
+            725234,
+            729734,
+            4
+          ],
+          [
+            "EXTRACTION",
+            "minecraft:oak_log",
+            4,
+            729365,
+            729402,
+            4
+          ],
+          [
+            "EXTRACTION",
+            "minecraft:wheat",
+            96,
+            724932,
+            730298,
+            96
+          ],
+          [
+            "FUEL",
+            "minecraft:birch_planks",
+            8,
+            725058,
+            729916,
+            8
+          ],
+          [
+            "FUEL",
+            "minecraft:coal",
+            1,
+            730139,
+            730139,
+            1
+          ],
+          [
+            "FUEL",
+            "minecraft:oak_planks",
+            5,
+            726916,
+            728145,
+            5
+          ],
+          [
+            "LOCAL_SUPPLY",
+            "minecraft:birch_planks",
+            2,
+            729614,
+            729614,
+            1
+          ],
+          [
+            "LOCAL_SUPPLY",
+            "minecraft:coal",
+            1,
+            730136,
+            730136,
+            1
+          ],
+          [
+            "LOCAL_SUPPLY",
+            "minecraft:oak_log",
+            4,
+            728156,
+            728156,
+            1
+          ],
+          [
+            "LOCAL_SUPPLY",
+            "minecraft:oak_planks",
+            5,
+            726913,
+            726913,
+            1
+          ],
+          [
+            "LOCAL_SUPPLY",
+            "minecraft:wheat",
+            76,
+            725527,
+            729676,
+            12
+          ],
+          [
+            "MEAL",
+            "minecraft:bread",
+            14,
+            725032,
+            729809,
+            9
+          ],
+          [
+            "PRODUCTION_INPUT",
+            "minecraft:oak_log",
+            4,
+            728191,
+            729472,
+            3
+          ],
+          [
+            "PRODUCTION_INPUT",
+            "minecraft:wheat",
+            42,
+            725221,
+            730158,
+            7
+          ],
+          [
+            "PRODUCTION_OUTPUT",
+            "minecraft:bread",
+            14,
+            725221,
+            730158,
+            7
+          ],
+          [
+            "PRODUCTION_OUTPUT",
+            "minecraft:oak_planks",
+            16,
+            728191,
+            729472,
+            3
+          ]
+        ],
+        "firstPlanChanges": [
+          {
+            "tick": 724909,
+            "sequence": 18281,
+            "generation": 11,
+            "sources": [
+              [
+                "minecraft:wheat",
+                393,
+                390
+              ],
+              [
+                "minecraft:birch_log",
+                4,
+                4
+              ],
+              [
+                "minecraft:oak_log",
+                22,
+                22
+              ],
+              [
+                "minecraft:cobblestone",
+                3,
+                4
+              ]
+            ],
+            "activities": [
+              [
+                "mining-capacity:settlement:1/pale_mirror:stone_extraction",
+                3
+              ],
+              [
+                "pale_mirror:bread",
+                148
+              ]
+            ],
+            "steps": [
+              [
+                "pale_mirror:repair_stone_hoe",
+                "SUPPLY",
+                true,
+                {
+                  "minecraft:cobblestone": 1
+                },
+                0,
+                0
+              ],
+              [
+                "pale_mirror:bread",
+                "WORK",
+                false,
+                {
+                  "minecraft:wheat": 57
+                },
+                243,
+                5343
+              ],
+              [
+                "pale_mirror:bread",
+                "RESTOCK",
+                false,
+                {
+                  "minecraft:wheat": 11
+                },
+                0,
+                0
+              ],
+              [
+                "pale_mirror:bread",
+                "RESTOCK",
+                false,
+                {},
+                0,
+                600
+              ],
+              [
+                "pale_mirror:bread",
+                "SUPPLY",
+                true,
+                {
+                  "minecraft:wheat": 15
+                },
+                1490,
+                12000
+              ]
+            ]
+          },
+          {
+            "tick": 726165,
+            "sequence": 18354,
+            "generation": 17,
+            "sources": [
+              [
+                "minecraft:wheat",
+                155,
+                147
+              ],
+              [
+                "minecraft:oak_log",
+                11,
+                11
+              ]
+            ],
+            "activities": [
+              [
+                "pale_mirror:bread",
+                71
+              ],
+              [
+                "pale_mirror:make_wooden_hoe_birch",
+                1
+              ],
+              [
+                "pale_mirror:make_wooden_hoe_oak",
+                7
+              ]
+            ],
+            "steps": [
+              [
+                "pale_mirror:make_wooden_hoe_birch",
+                "SUPPLY",
+                true,
+                {
+                  "minecraft:birch_planks": 2,
+                  "minecraft:stick": 2
+                },
+                0,
+                0
+              ],
+              [
+                "pale_mirror:bread",
+                "SUPPLY",
+                true,
+                {
+                  "minecraft:wheat": 27
+                },
+                0,
+                0
+              ],
+              [
+                "pale_mirror:bread",
+                "RESTOCK",
+                false,
+                {},
+                0,
+                3300
+              ],
+              [
+                "pale_mirror:bread",
+                "RESTOCK",
+                false,
+                {
+                  "minecraft:wheat": 9
+                },
+                0,
+                0
+              ],
+              [
+                "pale_mirror:bread",
+                "SUPPLY",
+                true,
+                {
+                  "minecraft:wheat": 54
+                },
+                2384,
+                2980
+              ]
+            ]
+          },
+          {
+            "tick": 727414,
+            "sequence": 18408,
+            "generation": 24,
+            "sources": [
+              [
+                "minecraft:wheat",
+                156,
+                150
+              ],
+              [
+                "minecraft:birch_log",
+                1,
+                1
+              ],
+              [
+                "minecraft:oak_log",
+                9,
+                9
+              ],
+              [
+                "minecraft:cobblestone",
+                3,
+                4
+              ]
+            ],
+            "activities": [
+              [
+                "mining-capacity:settlement:1/pale_mirror:stone_extraction",
+                3
+              ],
+              [
+                "pale_mirror:bread",
+                79
+              ]
+            ],
+            "steps": [
+              [
+                "pale_mirror:repair_wooden_hoe",
+                "SUPPLY",
+                true,
+                {
+                  "minecraft:oak_planks": 1
+                },
+                0,
+                0
+              ],
+              [
+                "pale_mirror:bread",
+                "WORK",
+                false,
+                {
+                  "minecraft:wheat": 24
+                },
+                0,
+                0
+              ],
+              [
+                "pale_mirror:bread",
+                "SUPPLY",
+                true,
+                {
+                  "minecraft:wheat": 52
+                },
+                2384,
+                4470
+              ],
+              [
+                "pale_mirror:bread",
+                "RESTOCK",
+                false,
+                {},
+                0,
+                3300
+              ],
+              [
+                "pale_mirror:bread",
+                "RESTOCK",
+                false,
+                {
+                  "minecraft:wheat": 9
+                },
+                0,
+                0
+              ],
+              [
+                "pale_mirror:bread",
+                "RESTOCK",
+                false,
+                {},
+                0,
+                3000
+              ]
+            ]
+          },
+          {
+            "tick": 728664,
+            "sequence": 18462,
+            "generation": 27,
+            "sources": [
+              [
+                "minecraft:wheat",
+                189,
+                182
+              ],
+              [
+                "minecraft:birch_log",
+                1,
+                1
+              ],
+              [
+                "minecraft:oak_log",
+                8,
+                8
+              ],
+              [
+                "minecraft:cobblestone",
+                3,
+                4
+              ]
+            ],
+            "activities": [
+              [
+                "mining-capacity:settlement:1/pale_mirror:stone_extraction",
+                3
+              ],
+              [
+                "pale_mirror:bread",
+                85
+              ]
+            ],
+            "steps": [
+              [
+                "pale_mirror:repair_stone_hoe",
+                "SUPPLY",
+                true,
+                {
+                  "minecraft:cobblestone": 1
+                },
+                0,
+                0
+              ],
+              [
+                "pale_mirror:bread",
+                "WORK",
+                false,
+                {
+                  "minecraft:wheat": 36
+                },
+                0,
+                5400
+              ],
+              [
+                "pale_mirror:bread",
+                "RESTOCK",
+                false,
+                {},
+                0,
+                1600
+              ],
+              [
+                "pale_mirror:bread",
+                "SUPPLY",
+                true,
+                {
+                  "minecraft:wheat": 12
+                },
+                596,
+                12000
+              ]
+            ]
+          },
+          {
+            "tick": 729912,
+            "sequence": 18549,
+            "generation": 34,
+            "sources": [
+              [
+                "minecraft:wheat",
+                197,
+                193
+              ],
+              [
+                "minecraft:oak_log",
+                6,
+                6
+              ],
+              [
+                "minecraft:coal",
+                1,
+                1
+              ]
+            ],
+            "activities": [
+              [
+                "mining-capacity:settlement:1/pale_mirror:coal_extraction",
+                1
+              ],
+              [
+                "pale_mirror:bread",
+                94
+              ]
+            ],
+            "steps": [
+              [
+                "pale_mirror:bread",
+                "WORK",
+                false,
+                {
+                  "minecraft:wheat": 66
+                },
+                268,
+                6268
+              ],
+              [
+                "pale_mirror:bread",
+                "SUPPLY",
+                true,
+                {
+                  "minecraft:wheat": 21
+                },
+                0,
+                8000
+              ],
+              [
+                "pale_mirror:bread",
+                "RESTOCK",
+                false,
+                {
+                  "minecraft:wheat": 11
+                },
+                0,
+                5400
+              ]
+            ]
+          }
+        ],
+        "signals": [],
+        "equipmentBoundary": [
+          [
+            725571,
+            [
+              [
+                "minecraft:iron_hoe",
+                4,
+                4,
+                0,
+                0
+              ],
+              [
+                "minecraft:stone_hoe",
+                206,
+                11,
+                2,
+                2
+              ],
+              [
+                "minecraft:wooden_hoe",
+                368,
+                23,
+                8,
+                8
+              ]
+            ]
+          ],
+          [
+            725671,
+            [
+              [
+                "minecraft:iron_hoe",
+                4,
+                4,
+                0,
+                0
+              ],
+              [
+                "minecraft:stone_hoe",
+                206,
+                11,
+                2,
+                2
+              ],
+              [
+                "minecraft:wooden_hoe",
+                366,
+                23,
+                8,
+                8
+              ]
+            ]
+          ],
+          [
+            728971,
+            [
+              [
+                "minecraft:iron_hoe",
+                4,
+                4,
+                0,
+                0
+              ],
+              [
+                "minecraft:stone_hoe",
+                188,
+                11,
+                2,
+                2
+              ],
+              [
+                "minecraft:wooden_hoe",
+                325,
+                23,
+                7,
+                7
+              ]
+            ]
+          ],
+          [
+            730271,
+            [
+              [
+                "minecraft:iron_hoe",
+                4,
+                4,
+                0,
+                0
+              ],
+              [
+                "minecraft:stone_hoe",
+                185,
+                11,
+                2,
+                2
+              ],
+              [
+                "minecraft:wooden_hoe",
+                306,
+                23,
+                7,
+                7
+              ]
+            ]
+          ]
+        ]
+      },
+      {
+        "town": "settlement:2",
+        "first": {
+          "tick": 724971,
+          "asOf": 724970,
+          "residents": 30,
+          "hungry": 23,
+          "zero": 7,
+          "meals": 849,
+          "bread": 0,
+          "wheat": 78,
+          "stone": 2,
+          "jobs": {
+            "CULTIVATION/TO_CELL": 3,
+            "CULTIVATION/WORK": 5,
+            "CULTIVATION/TO_STORE": 3,
+            "FORESTRY/WORK": 1,
+            "EXTRACTION/TO_FACE": 1,
+            "EXTRACTION/TO_RETURN_TOOL": 1
+          },
+          "hoes": [
+            {
+              "carried": 1,
+              "item": "minecraft:stone_hoe",
+              "remaining": 87,
+              "reserved": 1,
+              "usable": 4
+            },
+            {
+              "carried": 8,
+              "item": "minecraft:wooden_hoe",
+              "remaining": 197,
+              "reserved": 8,
+              "usable": 58
+            }
+          ]
+        },
+        "last": {
+          "tick": 730271,
+          "asOf": 730270,
+          "residents": 30,
+          "hungry": 25,
+          "zero": 9,
+          "meals": 853,
+          "bread": 0,
+          "wheat": 142,
+          "stone": 2,
+          "jobs": {
+            "CULTIVATION/WORK": 6,
+            "CULTIVATION/TO_CELL": 1,
+            "FORESTRY/TO_TOOL": 1,
+            "EXTRACTION/TO_FACE": 1,
+            "EXTRACTION/TO_STORE": 1
+          },
+          "hoes": [
+            {
+              "carried": 2,
+              "item": "minecraft:stone_hoe",
+              "remaining": 124,
+              "reserved": 2,
+              "usable": 4
+            },
+            {
+              "carried": 5,
+              "item": "minecraft:wooden_hoe",
+              "remaining": 143,
+              "reserved": 5,
+              "usable": 58
+            }
+          ]
+        },
+        "samples": 54,
+        "maxSampleGap": 100,
+        "meanHungry": 22.698,
+        "meanZero": 8.491,
+        "zeroBread": 0.9245,
+        "flows": [
+          [
+            "EXTRACTION",
+            "minecraft:coal",
+            1,
+            730253,
+            730253,
+            1
+          ],
+          [
+            "EXTRACTION",
+            "minecraft:cobblestone",
+            1,
+            727622,
+            727622,
+            1
+          ],
+          [
+            "EXTRACTION",
+            "minecraft:dirt",
+            2,
+            725306,
+            727751,
+            2
+          ],
+          [
+            "EXTRACTION",
+            "minecraft:oak_log",
+            17,
+            726991,
+            727084,
+            17
+          ],
+          [
+            "EXTRACTION",
+            "minecraft:wheat",
+            87,
+            724910,
+            730295,
+            87
+          ],
+          [
+            "FUEL",
+            "minecraft:coal",
+            1,
+            726287,
+            726287,
+            1
+          ],
+          [
+            "LOCAL_SUPPLY",
+            "minecraft:coal",
+            1,
+            726282,
+            726282,
+            1
+          ],
+          [
+            "LOCAL_SUPPLY",
+            "minecraft:cobblestone",
+            2,
+            725378,
+            729765,
+            2
+          ],
+          [
+            "LOCAL_SUPPLY",
+            "minecraft:wheat",
+            99,
+            725145,
+            729968,
+            11
+          ],
+          [
+            "MEAL",
+            "minecraft:bread",
+            6,
+            727626,
+            727882,
+            4
+          ],
+          [
+            "PRODUCTION_INPUT",
+            "minecraft:cobblestone",
+            1,
+            725622,
+            725622,
+            1
+          ],
+          [
+            "PRODUCTION_INPUT",
+            "minecraft:wheat",
+            18,
+            727456,
+            727707,
+            2
+          ],
+          [
+            "PRODUCTION_OUTPUT",
+            "minecraft:bread",
+            6,
+            727456,
+            727707,
+            2
+          ]
+        ],
+        "firstPlanChanges": [
+          {
+            "tick": 725330,
+            "sequence": 18289,
+            "generation": 11,
+            "sources": [
+              [
+                "minecraft:wheat",
+                153,
+                150
+              ],
+              [
+                "minecraft:oak_log",
+                16,
+                16
+              ],
+              [
+                "minecraft:coal",
+                9,
+                10
+              ],
+              [
+                "minecraft:cobblestone",
+                1,
+                1
+              ]
+            ],
+            "activities": [
+              [
+                "mining-capacity:settlement:2/pale_mirror:coal_extraction",
+                9
+              ],
+              [
+                "mining-capacity:settlement:2/pale_mirror:stone_extraction",
+                1
+              ],
+              [
+                "pale_mirror:bread",
+                72
+              ],
+              [
+                "pale_mirror:make_stone_hoe",
+                1
+              ],
+              [
+                "pale_mirror:make_wooden_hoe_oak",
+                16
+              ]
+            ],
+            "steps": [
+              [
+                "pale_mirror:repair_stone_hoe",
+                "SUPPLY",
+                true,
+                {},
+                0,
+                0
+              ],
+              [
+                "pale_mirror:bread",
+                "SUPPLY",
+                true,
+                {
+                  "minecraft:wheat": 22
+                },
+                1490,
+                12000
+              ],
+              [
+                "pale_mirror:bread",
+                "RESTOCK",
+                false,
+                {
+                  "minecraft:wheat": 3
+                },
+                0,
+                0
+              ]
+            ]
+          },
+          {
+            "tick": 726581,
+            "sequence": 18348,
+            "generation": 25,
+            "sources": [
+              [
+                "minecraft:wheat",
+                149,
+                145
+              ],
+              [
+                "minecraft:oak_log",
+                7,
+                7
+              ],
+              [
+                "minecraft:coal",
+                9,
+                9
+              ]
+            ],
+            "activities": [
+              [
+                "mining-capacity:settlement:2/pale_mirror:coal_extraction",
+                9
+              ],
+              [
+                "pale_mirror:bread",
+                75
+              ]
+            ],
+            "steps": [
+              [
+                "pale_mirror:bread",
+                "WORK",
+                false,
+                {
+                  "minecraft:wheat": 71
+                },
+                0,
+                11818
+              ],
+              [
+                "pale_mirror:bread",
+                "RESTOCK",
+                false,
+                {
+                  "minecraft:wheat": 3
+                },
+                0,
+                0
+              ]
+            ]
+          },
+          {
+            "tick": 727831,
+            "sequence": 18421,
+            "generation": 44,
+            "sources": [
+              [
+                "minecraft:wheat",
+                141,
+                134
+              ],
+              [
+                "minecraft:coal",
+                9,
+                9
+              ]
+            ],
+            "activities": [
+              [
+                "mining-capacity:settlement:2/pale_mirror:coal_extraction",
+                9
+              ],
+              [
+                "pale_mirror:bread",
+                75
+              ],
+              [
+                "pale_mirror:make_wooden_hoe_oak",
+                15
+              ]
+            ],
+            "steps": [
+              [
+                "pale_mirror:repair_stone_hoe",
+                "SUPPLY",
+                true,
+                {},
+                0,
+                0
+              ],
+              [
+                "pale_mirror:bread",
+                "RESTOCK",
+                false,
+                {
+                  "minecraft:wheat": 60
+                },
+                0,
+                0
+              ],
+              [
+                "pale_mirror:bread",
+                "RESTOCK",
+                false,
+                {
+                  "minecraft:wheat": 3
+                },
+                0,
+                0
+              ]
+            ]
+          },
+          {
+            "tick": 729080,
+            "sequence": 18467,
+            "generation": 52,
+            "sources": [
+              [
+                "minecraft:wheat",
+                198,
+                184
+              ],
+              [
+                "minecraft:oak_log",
+                7,
+                7
+              ],
+              [
+                "minecraft:coal",
+                1,
+                1
+              ],
+              [
+                "minecraft:cobblestone",
+                1,
+                2
+              ]
+            ],
+            "activities": [
+              [
+                "mining-capacity:settlement:2/pale_mirror:coal_extraction",
+                1
+              ],
+              [
+                "mining-capacity:settlement:2/pale_mirror:stone_extraction",
+                1
+              ],
+              [
+                "pale_mirror:bread",
+                96
+              ],
+              [
+                "pale_mirror:make_stone_hoe",
+                1
+              ]
+            ],
+            "steps": [
+              [
+                "pale_mirror:repair_stone_hoe",
+                "RESTOCK",
+                false,
+                {
+                  "minecraft:cobblestone": 1
+                },
+                0,
+                0
+              ],
+              [
+                "pale_mirror:bread",
+                "SUPPLY",
+                true,
+                {
+                  "minecraft:wheat": 72
+                },
+                2384,
+                12000
+              ]
+            ]
+          }
+        ],
+        "signals": [
+          [
+            725378,
+            "settlement:2",
+            "LOCAL_SUPPLY",
+            "minecraft:cobblestone",
+            1
+          ],
+          [
+            725622,
+            "settlement:2",
+            "PRODUCTION_INPUT",
+            "minecraft:cobblestone",
+            1
+          ],
+          [
+            727622,
+            "settlement:2",
+            "EXTRACTION",
+            "minecraft:cobblestone",
+            1
+          ],
+          [
+            729765,
+            "settlement:2",
+            "LOCAL_SUPPLY",
+            "minecraft:cobblestone",
+            1
+          ]
+        ],
+        "equipmentBoundary": [
+          [
+            725571,
+            [
+              [
+                "minecraft:stone_hoe",
+                85,
+                4,
+                1,
+                2
+              ],
+              [
+                "minecraft:wooden_hoe",
+                191,
+                58,
+                8,
+                8
+              ]
+            ]
+          ],
+          [
+            725671,
+            [
+              [
+                "minecraft:stone_hoe",
+                150,
+                4,
+                1,
+                1
+              ],
+              [
+                "minecraft:wooden_hoe",
+                190,
+                58,
+                8,
+                8
+              ]
+            ]
+          ],
+          [
+            728971,
+            [
+              [
+                "minecraft:stone_hoe",
+                131,
+                4,
+                2,
+                2
+              ],
+              [
+                "minecraft:wooden_hoe",
+                156,
+                58,
+                5,
+                5
+              ]
+            ]
+          ],
+          [
+            730271,
+            [
+              [
+                "minecraft:stone_hoe",
+                124,
+                4,
+                2,
+                2
+              ],
+              [
+                "minecraft:wooden_hoe",
+                143,
+                58,
+                5,
+                5
+              ]
+            ]
+          ]
+        ]
+      },
+      {
+        "town": "settlement:3",
+        "first": {
+          "tick": 724971,
+          "asOf": 724971,
+          "residents": 30,
+          "hungry": 21,
+          "zero": 8,
+          "meals": 796,
+          "bread": 0,
+          "wheat": 203,
+          "stone": 0,
+          "jobs": {
+            "CULTIVATION/WORK": 5,
+            "FORESTRY/TO_STORE": 1,
+            "FORESTRY/TO_TREE": 1,
+            "EXTRACTION/TO_FACE": 1,
+            "EXTRACTION/TO_TOOL": 1
+          },
+          "hoes": [
+            {
+              "carried": 0,
+              "item": "minecraft:iron_hoe",
+              "remaining": 1,
+              "reserved": 0,
+              "usable": 1
+            },
+            {
+              "carried": 2,
+              "item": "minecraft:stone_hoe",
+              "remaining": 115,
+              "reserved": 2,
+              "usable": 14
+            },
+            {
+              "carried": 3,
+              "item": "minecraft:wooden_hoe",
+              "remaining": 43,
+              "reserved": 3,
+              "usable": 22
+            }
+          ]
+        },
+        "last": {
+          "tick": 730271,
+          "asOf": 730271,
+          "residents": 30,
+          "hungry": 19,
+          "zero": 8,
+          "meals": 804,
+          "bread": 2,
+          "wheat": 222,
+          "stone": 0,
+          "jobs": {
+            "CULTIVATION/WORK": 2,
+            "CULTIVATION/TO_TOOL": 1,
+            "FORESTRY/WORK": 1,
+            "EXTRACTION/TO_RETURN_TOOL": 1,
+            "EXTRACTION/TO_FACE": 1
+          },
+          "hoes": [
+            {
+              "carried": 0,
+              "item": "minecraft:iron_hoe",
+              "remaining": 251,
+              "reserved": 1,
+              "usable": 2
+            },
+            {
+              "carried": 2,
+              "item": "minecraft:stone_hoe",
+              "remaining": 75,
+              "reserved": 2,
+              "usable": 14
+            },
+            {
+              "carried": 0,
+              "item": "minecraft:wooden_hoe",
+              "remaining": 22,
+              "reserved": 0,
+              "usable": 22
+            }
+          ]
+        },
+        "samples": 54,
+        "maxSampleGap": 100,
+        "meanHungry": 21.906,
+        "meanZero": 8.943,
+        "zeroBread": 0.6038,
+        "flows": [
+          [
+            "EXTRACTION",
+            "minecraft:coal",
+            1,
+            725448,
+            725448,
+            1
+          ],
+          [
+            "EXTRACTION",
+            "minecraft:coarse_dirt",
+            1,
+            727979,
+            727979,
+            1
+          ],
+          [
+            "EXTRACTION",
+            "minecraft:dirt",
+            11,
+            726140,
+            729119,
+            11
+          ],
+          [
+            "EXTRACTION",
+            "minecraft:oak_log",
+            2,
+            727437,
+            727446,
+            2
+          ],
+          [
+            "EXTRACTION",
+            "minecraft:wheat",
+            62,
+            724937,
+            730094,
+            62
+          ],
+          [
+            "FUEL",
+            "minecraft:coal",
+            1,
+            728803,
+            728803,
+            1
+          ],
+          [
+            "FUEL",
+            "minecraft:oak_planks",
+            12,
+            726447,
+            729457,
+            12
+          ],
+          [
+            "LOCAL_SUPPLY",
+            "minecraft:coal",
+            1,
+            728624,
+            728624,
+            1
+          ],
+          [
+            "LOCAL_SUPPLY",
+            "minecraft:iron_ingot",
+            1,
+            728799,
+            728799,
+            1
+          ],
+          [
+            "LOCAL_SUPPLY",
+            "minecraft:oak_planks",
+            12,
+            726445,
+            728050,
+            3
+          ],
+          [
+            "LOCAL_SUPPLY",
+            "minecraft:wheat",
+            34,
+            724982,
+            727160,
+            4
+          ],
+          [
+            "MEAL",
+            "minecraft:bread",
+            12,
+            728270,
+            730232,
+            8
+          ],
+          [
+            "PRODUCTION_INPUT",
+            "minecraft:iron_ingot",
+            2,
+            728940,
+            728940,
+            1
+          ],
+          [
+            "PRODUCTION_INPUT",
+            "minecraft:stick",
+            2,
+            728940,
+            728940,
+            1
+          ],
+          [
+            "PRODUCTION_INPUT",
+            "minecraft:wheat",
+            42,
+            728089,
+            729649,
+            4
+          ],
+          [
+            "PRODUCTION_OUTPUT",
+            "minecraft:bread",
+            14,
+            728089,
+            729649,
+            4
+          ],
+          [
+            "PRODUCTION_OUTPUT",
+            "minecraft:iron_hoe",
+            1,
+            728940,
+            728940,
+            1
+          ]
+        ],
+        "firstPlanChanges": [
+          {
+            "tick": 725747,
+            "sequence": 16158,
+            "generation": 17,
+            "sources": [
+              [
+                "minecraft:wheat",
+                108,
+                102
+              ],
+              [
+                "minecraft:oak_log",
+                3,
+                3
+              ],
+              [
+                "minecraft:oak_log",
+                2,
+                2
+              ],
+              [
+                "minecraft:coal",
+                7,
+                6
+              ]
+            ],
+            "activities": [
+              [
+                "mining-capacity:settlement:3/pale_mirror:coal_extraction",
+                7
+              ],
+              [
+                "pale_mirror:bread",
+                80
+              ]
+            ],
+            "steps": [
+              [
+                "pale_mirror:repair_iron_hoe",
+                "SUPPLY",
+                true,
+                {
+                  "minecraft:iron_ingot": 1
+                },
+                0,
+                0
+              ],
+              [
+                "pale_mirror:bread",
+                "SUPPLY",
+                true,
+                {
+                  "minecraft:wheat": 72
+                },
+                0,
+                8700
+              ],
+              [
+                "pale_mirror:bread",
+                "SUPPLY",
+                true,
+                {
+                  "minecraft:wheat": 66
+                },
+                298,
+                6258
+              ]
+            ]
+          },
+          {
+            "tick": 726997,
+            "sequence": 16192,
+            "generation": 27,
+            "sources": [
+              [
+                "minecraft:wheat",
+                100,
+                93
+              ],
+              [
+                "minecraft:oak_log",
+                12,
+                12
+              ],
+              [
+                "minecraft:coal",
+                2,
+                2
+              ]
+            ],
+            "activities": [
+              [
+                "mining-capacity:settlement:3/pale_mirror:coal_extraction",
+                2
+              ],
+              [
+                "pale_mirror:bread",
+                32
+              ],
+              [
+                "pale_mirror:make_iron_hoe",
+                1
+              ],
+              [
+                "pale_mirror:make_wooden_hoe_oak",
+                1
+              ]
+            ],
+            "steps": [
+              [
+                "pale_mirror:bread",
+                "WORK",
+                false,
+                {
+                  "minecraft:wheat": 54
+                },
+                1360,
+                6128
+              ],
+              [
+                "pale_mirror:make_iron_hoe",
+                "SUPPLY",
+                true,
+                {
+                  "minecraft:iron_ingot": 2,
+                  "minecraft:stick": 2
+                },
+                0,
+                0
+              ],
+              [
+                "pale_mirror:bread",
+                "SUPPLY",
+                true,
+                {
+                  "minecraft:wheat": 66
+                },
+                0,
+                5958
+              ]
+            ]
+          },
+          {
+            "tick": 728247,
+            "sequence": 16234,
+            "generation": 39,
+            "sources": [
+              [
+                "minecraft:wheat",
+                79,
+                77
+              ],
+              [
+                "minecraft:oak_log",
+                20,
+                20
+              ],
+              [
+                "minecraft:coal",
+                2,
+                2
+              ],
+              [
+                "minecraft:cobblestone",
+                2,
+                2
+              ]
+            ],
+            "activities": [
+              [
+                "mining-capacity:settlement:3/pale_mirror:coal_extraction",
+                2
+              ],
+              [
+                "mining-capacity:settlement:3/pale_mirror:stone_extraction",
+                2
+              ],
+              [
+                "pale_mirror:bread",
+                80
+              ],
+              [
+                "pale_mirror:make_iron_hoe",
+                1
+              ],
+              [
+                "pale_mirror:make_stone_hoe",
+                1
+              ]
+            ],
+            "steps": [
+              [
+                "pale_mirror:bread",
+                "WORK",
+                false,
+                {
+                  "minecraft:wheat": 78
+                },
+                0,
+                0
+              ],
+              [
+                "pale_mirror:bread",
+                "WORK",
+                false,
+                {
+                  "minecraft:wheat": 66
+                },
+                0,
+                6225
+              ],
+              [
+                "pale_mirror:make_iron_hoe",
+                "SUPPLY",
+                true,
+                {
+                  "minecraft:iron_ingot": 1,
+                  "minecraft:stick": 2
+                },
+                0,
+                0
+              ],
+              [
+                "pale_mirror:bread",
+                "RESTOCK",
+                false,
+                {},
+                0,
+                1800
+              ]
+            ]
+          },
+          {
+            "tick": 729496,
+            "sequence": 16286,
+            "generation": 49,
+            "sources": [
+              [
+                "minecraft:wheat",
+                154,
+                152
+              ],
+              [
+                "minecraft:oak_log",
+                16,
+                16
+              ],
+              [
+                "minecraft:coal",
+                2,
+                2
+              ]
+            ],
+            "activities": [
+              [
+                "mining-capacity:settlement:3/pale_mirror:coal_extraction",
+                2
+              ],
+              [
+                "pale_mirror:bread",
+                105
+              ]
+            ],
+            "steps": [
+              [
+                "pale_mirror:bread",
+                "WORK",
+                false,
+                {
+                  "minecraft:wheat": 66
+                },
+                0,
+                0
+              ],
+              [
+                "pale_mirror:make_iron_hoe",
+                "DISPATCH",
+                false,
+                {},
+                0,
+                0
+              ],
+              [
+                "pale_mirror:bread",
+                "RESTOCK",
+                false,
+                {},
+                0,
+                300
+              ],
+              [
+                "pale_mirror:bread",
+                "RESTOCK",
+                false,
+                {
+                  "minecraft:wheat": 64
+                },
+                0,
+                0
+              ]
+            ]
+          }
+        ],
+        "signals": [
+          [
+            728799,
+            "settlement:3",
+            "LOCAL_SUPPLY",
+            "minecraft:iron_ingot",
+            1
+          ],
+          [
+            728940,
+            "settlement:3",
+            "PRODUCTION_OUTPUT",
+            "minecraft:iron_hoe",
+            1
+          ],
+          [
+            728940,
+            "settlement:3",
+            "PRODUCTION_INPUT",
+            "minecraft:iron_ingot",
+            2
+          ]
+        ],
+        "equipmentBoundary": [
+          [
+            725571,
+            [
+              [
+                "minecraft:iron_hoe",
+                1,
+                1,
+                0,
+                0
+              ],
+              [
+                "minecraft:stone_hoe",
+                110,
+                14,
+                2,
+                2
+              ],
+              [
+                "minecraft:wooden_hoe",
+                39,
+                22,
+                3,
+                3
+              ]
+            ]
+          ],
+          [
+            725671,
+            [
+              [
+                "minecraft:iron_hoe",
+                1,
+                1,
+                0,
+                0
+              ],
+              [
+                "minecraft:stone_hoe",
+                110,
+                14,
+                2,
+                2
+              ],
+              [
+                "minecraft:wooden_hoe",
+                38,
+                22,
+                3,
+                3
+              ]
+            ]
+          ],
+          [
+            728971,
+            [
+              [
+                "minecraft:iron_hoe",
+                251,
+                2,
+                0,
+                0
+              ],
+              [
+                "minecraft:stone_hoe",
+                84,
+                14,
+                2,
+                2
+              ],
+              [
+                "minecraft:wooden_hoe",
+                22,
+                22,
+                2,
+                2
+              ]
+            ]
+          ],
+          [
+            730271,
+            [
+              [
+                "minecraft:iron_hoe",
+                251,
+                2,
+                0,
+                1
+              ],
+              [
+                "minecraft:stone_hoe",
+                75,
+                14,
+                2,
+                2
+              ],
+              [
+                "minecraft:wooden_hoe",
+                22,
+                22,
+                0,
+                0
+              ]
+            ]
+          ]
+        ]
+      }
+    ],
+    "samples": [
+      54,
+      54,
+      54
+    ]
+  }
+]
