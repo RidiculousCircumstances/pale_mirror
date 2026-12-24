@@ -3,6 +3,7 @@ package io.farfrontier.palemirror.frontier.v3.model.tooling;
 import io.farfrontier.palemirror.frontier.v3.api.FixedScalar;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.market.ProductionValuation;
+import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
 import java.math.BigInteger;
 import java.util.*;
 
@@ -22,33 +23,58 @@ public final class EquipmentWearValuation {
         }
     }
 
-    /** First dated wave whose wear exceeds the service still available to
-     * this demand. The commodity lead is a planning allowance for handoff,
-     * never a receipt. If already late, keep the recovery alternative open. */
-    public static long serviceDeadline(EquipmentStockProjection.Deficit deficit, FrontierRuleset rules,
-            List<io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Process> sources,
-            String item, long horizon) {
+    /** One cumulative wear step represents one operation even if it releases
+     * multiple units. Use the dates already priced at the source crew's speed. */
+    public record Shortage(long tick, boolean positions, boolean wear) { }
+    private record Wave(int operations, long wear) {
+        Wave together(Wave other) {
+            return new Wave(Math.addExact(operations, other.operations), Math.addExact(wear, other.wear));
+        }
+    }
+    /** The caller selects compatible operations using their captured witnesses.
+     * Untimed inventory cannot raise the aggregate coverage of the projection. */
+    public static Optional<Shortage> firstShortage(EquipmentStockProjection.Deficit deficit,
+            List<SupplyPlanner.Process> compatible, long horizon) {
         var demand = deficit.demand();
-        var policy = rules.goodsTrade().supplyPlanning().commodities().get(item);
-        if (policy == null || demand.plannedWear() == 0 || deficit.missingWear() == 0) return horizon;
-        long remaining = Math.max(0, demand.plannedWear() - deficit.missingWear());
-        if (remaining == 0) return horizon;
-        long next = horizon;
-        for (var source : sources) {
-            if (!demand.capacityConsumers().contains(source.product()) || source.finite().isEmpty()) continue;
+        var waves = new TreeMap<Long, Wave>();
+        if (demand.plannedWear() == 0) return Optional.empty();
+        for (var source : compatible) {
+            if (source.finite().isEmpty()) continue;
             var finite = source.finite().orElseThrow();
-            if (finite.equipment().isEmpty()) continue;
+            if (finite.equipment().isEmpty() || finite.equipment().get().service()) continue;
             var ids = new HashSet<String>();
             finite.equipment().get().items().forEach(unit -> ids.add(unit.id()));
             for (var requirement : finite.requirements()) {
                 if (!ids.containsAll(requirement.available().keySet())) continue;
-                for (var wave : requirement.cumulative()) if (wave.units() > remaining) {
-                    next = Math.min(next, source.completionTicks(wave.recipes()));
-                    break;
+                long previous = 0;
+                int release = 0;
+                for (var step : requirement.cumulative()) {
+                    while (release < source.releases().size() && source.releases().get(release).recipes() < step.recipes()) release++;
+                    long at = source.releases().isEmpty() ? source.completionTicks(step.recipes())
+                            : source.releases().get(release).afterTicks();
+                    if (at > horizon) break;
+                    long amount = step.units() - previous;
+                    if (amount > 0) waves.merge(at, new Wave(1, amount), Wave::together);
+                    previous = step.units();
                 }
             }
         }
-        return next < horizon && next > policy.leadTicks() ? next - policy.leadTicks() : horizon;
+        long remaining = Math.max(0, demand.plannedWear() - deficit.missingWear());
+        int present = demand.concurrentUnits() - deficit.missingUnits();
+        for (var wave : waves.entrySet()) {
+            remaining = Math.subtractExact(remaining, wave.getValue().wear());
+            boolean positions = deficit.missingUnits() > 0 && wave.getValue().operations() > present;
+            if (positions || remaining < 0) return Optional.of(new Shortage(wave.getKey(), positions, remaining < 0));
+        }
+        return Optional.empty();
+    }
+
+    /** The lead is a handoff allowance. Late recovery must remain feasible. */
+    public static long serviceDeadline(Optional<Shortage> shortage, FrontierRuleset rules, String item, long horizon) {
+        var policy = rules.goodsTrade().supplyPlanning().commodities().get(item);
+        if (policy == null) return horizon;
+        return shortage.map(Shortage::tick)
+                .filter(tick -> tick > policy.leadTicks()).map(tick -> tick - policy.leadTicks()).orElse(horizon);
     }
 
     public static long workPerWear(EquipmentDemand demand, ToolDefinition tool, long labourValuePerTick) {

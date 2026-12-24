@@ -897,8 +897,19 @@ public final class OwnedProductionDemand {
         }
     }
 
-    private List<SupplyPlanner.Process> scopedSources(List<SupplyPlanner.Process> sources) {
-        return sources.stream().filter(source -> input.sourceWitnesses().containsKey(source.id())).map(this::timedSource).toList();
+    private boolean usesEquipment(EquipmentDemand demand, SupplyPlanner.Process source) {
+        return switch (input.sourceWitnesses().get(source.id())) {
+            case CultivationProductionWitness crop -> demand.capacityConsumers().contains(crop.item());
+            case TimberProductionWitness timber -> requiresAbility(demand, input.rules().forestry().tool().ability());
+            case MiningProductionWitness mining -> mining.cuts().values().stream()
+                    .allMatch(cut -> requiresAbility(demand, cut.material().toolRequirement().ability()));
+            case null -> false;
+        };
+    }
+
+    private static boolean requiresAbility(EquipmentDemand demand, String ability) {
+        return demand.requirements().stream().anyMatch(value -> value instanceof EquipmentRequirement.Operation operation
+                && operation.requirement().ability().equals(ability));
     }
 
     private SupplyPlanner.Process timedSource(SupplyPlanner.Process process) {
@@ -1601,7 +1612,8 @@ public final class OwnedProductionDemand {
         var targets = new TreeMap<>(input.consumableTargets()); var blocked = new TreeMap<String, String>();
         var equipmentBounds = new TreeMap<String, Long>();
         var recovery = new TreeMap<String, List<EquipmentTimeline.Recovery>>();
-        var datedSources = scopedSources(input.sources());
+        var datedSources = input.sources().stream().filter(source -> input.sourceWitnesses().containsKey(source.id()))
+                .map(this::timedSource).toList();
         var equipmentDates = new TreeMap<String, Long>();
         var repairByKey = new TreeMap<String, RepairService>();
         var repairStationStocks = new HashMap<SubjectId, ProductionChainAllocation.ProcessStock>();
@@ -1611,6 +1623,8 @@ public final class OwnedProductionDemand {
         long labourValue = input.rules().goodsTrade().supplyPlanning().sourcing().orElseThrow().labourValuePerTick();
         for (var deficit : deficits) {
             var serviceOptions = new EquipmentServiceOptions(deficit, input.rules(), actualEquipment, input.window().ticks());
+            var shortage = EquipmentWearValuation.firstShortage(deficit,
+                    datedSources.stream().filter(source -> usesEquipment(deficit.demand(), source)).toList(), input.window().ticks());
             for (var tool : input.rules().tools().definitions().values().stream().sorted(Comparator.comparing(ToolDefinition::itemKind)).toList()) {
                 if (!deficit.demand().supports(tool)) continue;
                 long usable = deficit.demand().usableWear(tool, tool.pristine());
@@ -1620,8 +1634,8 @@ public final class OwnedProductionDemand {
                 if (!local && deficit.demand().acquisition() == EquipmentDemand.Acquisition.PRODUCE_LOCAL) continue;
                 long quantity = Math.min(input.rules().goodsTrade().supplyPlanning().maximumOrderItems(),
                         Math.max(deficit.missingUnits(), Math.ceilDiv(deficit.missingWear(), usable)));
-                equipmentDates.merge(tool.itemKind(), EquipmentWearValuation.serviceDeadline(deficit, input.rules(),
-                        datedSources, tool.itemKind(), input.window().ticks()), Math::min);
+                equipmentDates.merge(tool.itemKind(), EquipmentWearValuation.serviceDeadline(shortage, input.rules(),
+                        tool.itemKind(), input.window().ticks()), Math::min);
                 if (local) offerRecovery(recovery, deficit.demand(), tool, tool.itemKind(), usable, true);
                 serviceOptions.add(tool.itemKind(), quantity, usable, 1, EquipmentWearValuation.workPerWear(deficit.demand(), tool, labourValue));
             }
@@ -1654,7 +1668,7 @@ public final class OwnedProductionDemand {
                         var materials = recipe.allocate(available, 1).map(ProductionMaterialAllocation::quantities)
                                 .orElseGet(() -> ProductionRecipeInputs.select(recipe, references::get));
                         template = process(recipe, materials);
-                        deadline = EquipmentWearValuation.serviceDeadline(deficit, input.rules(), datedSources, tool.itemKind(), input.window().ticks());
+                        deadline = EquipmentWearValuation.serviceDeadline(shortage, input.rules(), tool.itemKind(), input.window().ticks());
                     }
                     var candidate = repairService(new Request(recipe, 1, readyNow, Optional.of(item)), template, deadline, eligible, repairStationStocks);
                     var service = repairByKey.computeIfAbsent(candidate.service().key(), ignored -> candidate);
