@@ -508,12 +508,17 @@ class WorkshopMapTest {
 
     @Test void aShortLastDayCarriesOnlyItsObservedResidentTime(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
         var census = dir.resolve("weights.csv");
-        var full = "home,1,0,24000,6,144000,0,0,0,0,0,0,0,2,0,0,0,0,0\n";
-        var last = "home,2,24000,24001,6,6,0,6,6,1,1,1,1,0,0,0,0,0,0\n";
+        var full = "home,1,0,24000,6,144000,0,0,0,0,0,0,0,2,0,0,0,0,0,0,144000\n";
+        var last = "home,2,24000,24001,6,6,1,6,6,1,1,1,1,0,0,0,0,0,0,2,3\n";
         Files.writeString(census, WorkshopDays.HEADER + full + last);
         var span = EconomicWindow.summarize(census, 24001, 24000).getLast();
         assertEquals(6d / 144006, span.hungryShare());
         assertEquals(2, span.meals());
+        assertEquals(1, span.grantedTicks());
+        assertEquals(2, span.handoffTicks());
+        assertEquals(144003, span.unassignedTicks());
+        Files.writeString(census, WorkshopDays.HEADER + full + last.replace(",2,3", ",2,4"));
+        assertThrows(IllegalArgumentException.class, () -> EconomicWindow.summarize(census, 24001, 24000));
         Files.writeString(census, WorkshopDays.HEADER + last);
         assertThrows(IllegalArgumentException.class, () -> EconomicWindow.summarize(census, 24001, 24000));
         Files.writeString(census, WorkshopDays.HEADER + full.replace("144000", "143999"));
@@ -577,6 +582,11 @@ class WorkshopMapTest {
             long edge = Long.parseLong(cells[heading.indexOf("toExclusive")]);
             long count = Long.parseLong(cells[heading.indexOf("residentTicks")]);
             assertEquals((edge - start) * 6, count);
+            long granted = Long.parseLong(cells[heading.indexOf("grantedTicks")]);
+            long pending = Long.parseLong(cells[heading.indexOf("handoffTicks")]);
+            long vacant = Long.parseLong(cells[heading.indexOf("unassignedTicks")]);
+            assertEquals(count, granted + pending + vacant);
+            assertTrue(granted >= 0 && pending >= 0 && vacant >= 0);
             long duration = Long.parseLong(cells[heading.indexOf("hungryTicks")]);
             long zero = Long.parseLong(cells[heading.indexOf("zeroSatietyTicks")]);
             assertTrue(duration <= count && zero <= duration && zero >= 0);

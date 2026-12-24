@@ -21,18 +21,21 @@ final class WorkshopDays {
     private final Map<SubjectId, Life> history = new TreeMap<>();
     static final String HEADER = "town,day,fromTick,toExclusive,population,residentTicks,grantedTicks,"
             + "hungryTicks,zeroSatietyTicks,hungryShare,zeroSatietyShare,longestHungerSoFar,longestEmptySoFar,"
-            + "meals,totalWheat,totalBread,totalOakLogs,totalOakPlanks,activeGrantsEnd\n";
+            + "meals,totalWheat,totalBread,totalOakLogs,totalOakPlanks,activeGrantsEnd,handoffTicks,unassignedTicks\n";
     private final StringBuilder days = new StringBuilder(HEADER);
     private long start;
     private long end;
     private long personTicks;
     private long occupied;
+    private long handoff;
+    private long unassigned;
     private long hungry;
     private long empty;
     private long longest;
     private long longestEmpty;
     private long meals;
     private int active;
+    private boolean pending;
     private ResourceStockState lastStock;
 
     WorkshopDays(WorkshopMap map) {
@@ -47,13 +50,19 @@ final class WorkshopDays {
         lastStock = resources;
         var life = map.rules.residentLife();
         active = 0;
+        pending = false;
         for (var id : roster) {
             var resident = home.authority(id);
             var account = home.view().people().get(id);
             var prior = history.get(id);
             if (!resident.alive()) throw new UnsupportedOperationException("death requires a population boundary");
             personTicks++;
-            if (resident.current().isPresent()) active++;
+            // An open handoff fences both controllers, including the outgoing grant.
+            if (resident.pending().isPresent()) {
+                pending = true;
+                handoff++;
+            } else if (resident.current().isPresent()) active++;
+            else unassigned++;
             var level = account.nutrition();
             if (tick == 0 || level.lastEvaluatedTick() != prior.previousEdge) {
                 prior.previousEdge = level.lastEvaluatedTick();
@@ -83,9 +92,11 @@ final class WorkshopDays {
     void observeIdleUntil(long target, WorkshopHousehold household) {
         long span = target - end;
         long day = map.rules.residentLife().dayTicks();
-        if (span < 1 || end == 0 || active != 0 || target > household.due() || end / day != (target - 1) / day)
+        if (span < 1 || end == 0 || !idle() || target > household.due() || end / day != (target - 1) / day)
             throw new IllegalArgumentException("unproven idle nutrition interval");
-        personTicks = Math.addExact(personTicks, Math.multiplyExact(span, roster.size()));
+        long elapsed = Math.multiplyExact(span, roster.size());
+        personTicks = Math.addExact(personTicks, elapsed);
+        unassigned = Math.addExact(unassigned, elapsed);
         for (var life : history.values()) {
             if (life.hungerStart >= 0) {
                 hungry += span;
@@ -100,7 +111,7 @@ final class WorkshopDays {
         if (end % day == 0) publish();
     }
 
-    boolean idle() { return active == 0; }
+    boolean idle() { return active == 0 && !pending; }
 
     private int balance(String kind) { return lastStock.resources().totalQuantity(map.home, kind); }
 
@@ -108,10 +119,12 @@ final class WorkshopDays {
         if (end <= start) return;
         appendDay(days);
         start = end;
-        personTicks = occupied = hungry = empty = meals = 0;
+        personTicks = occupied = handoff = unassigned = hungry = empty = meals = 0;
     }
 
     private StringBuilder appendDay(StringBuilder target) {
+        if (occupied + handoff + unassigned != personTicks)
+            throw new IllegalStateException("authority time does not close");
         return target.append(map.home.value()).append(',').append(start / map.rules.residentLife().dayTicks() + 1)
                 .append(',').append(start).append(',').append(end).append(',').append(roster.size())
                 .append(',').append(personTicks).append(',').append(occupied).append(',').append(hungry).append(',').append(empty)
@@ -119,7 +132,7 @@ final class WorkshopDays {
                 .append(',').append(longest).append(',').append(longestEmpty).append(',').append(meals)
                 .append(',').append(balance("minecraft:wheat")).append(',').append(balance(FoodCatalog.BREAD))
                 .append(',').append(balance("minecraft:oak_log")).append(',').append(balance("minecraft:oak_planks"))
-                .append(',').append(active).append('\n');
+                .append(',').append(active).append(',').append(handoff).append(',').append(unassigned).append('\n');
     }
 
     String snapshot() {
