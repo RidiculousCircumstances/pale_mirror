@@ -1,0 +1,8 @@
+3666 {'value': 'pale_mirror:repair_wooden_hoe'} {'value': 'lot:station-station-structure-3-forge-1835'} True {'requiredMilliWork': 160000, 'completedMilliWork': 160000, 'evaluatedAtTick': 557345, 'ratePermille': 0, 'activeUntilTick': 557345}
+3666 {'value': 'pale_mirror:repair_wooden_hoe'} {'value': 'lot:station-station-structure-3-forge-1835'} True {'requiredMilliWork': 160000, 'completedMilliWork': 160000, 'evaluatedAtTick': 557345, 'ratePermille': 0, 'activeUntilTick': 557345}
+stock [('minecraft:iron_ingot', 1), ('minecraft:oak_planks', 16), ('minecraft:stick', 29), ('minecraft:wheat', 4)]
+timing 557807 558321 {'ticks': 96000} AWAITING_JOINT_PRODUCTION
+local [('station:structure-3-forge', 0), ('station:structure-3-smeltery', 96000), ('station:structure-3-textile_workshop-spinning', 96000), ('station:structure-3-textile_workshop-weaving', 96000), ('station:structure-3-woodshop', 96000), ('station:structure-3-workshop-bakery', 96000), ('station:structure-3-workshop-bakery-east', 96000), ('station:structure-3-workshop-bakery-west', 96000)]
+options 33 [('units', 14), ('wear', 1146), ('productive-work', 1146), ('continuity', 52)]
+ticks [149]
+deadline [11887]

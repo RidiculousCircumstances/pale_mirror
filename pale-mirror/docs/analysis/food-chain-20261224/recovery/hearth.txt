@@ -1,0 +1,52 @@
+610715 610673 2 3 0 16 1 2 [] []
+612244 612173 2 3 0 11 4 2 ['repair_wooden_hoe'] [('pale_mirror:repair_wooden_hoe', 'SUPPLY')]
+613755 613673 2 3 0 11 4 2 ['repair_wooden_hoe'] [('pale_mirror:repair_wooden_hoe', 'SUPPLY')]
+615312 615273 3 3 0 1 4 2 ['repair_wooden_hoe'] [('pale_mirror:repair_wooden_hoe', 'SUPPLY')]
+616883 616873 4 3 0 0 4 2 [] [('pale_mirror:repair_wooden_hoe', 'DISPATCH')]
+618496 618473 4 3 0 0 4 2 [] []
+620172 620073 4 3 0 0 4 2 [] []
+621842 621773 4 3 0 0 4 2 [] []
+623615 623573 4 3 0 0 4 2 [] []
+625226 625173 4 3 0 0 4 2 [] []
+626760 626673 4 3 0 0 4 2 [] []
+628323 628273 4 3 13 0 4 2 [] []
+629876 629873 4 3 1 0 4 2 [] []
+631439 631373 4 3 9 0 1 2 ['make_wooden_hoe_oak', 'make_wooden_axe_oak'] [('pale_mirror:make_stone_axe', 'SUPPLY')]
+633051 632973 4 4 6 4 1 0 ['make_wooden_hoe_oak', 'make_wooden_axe_oak'] [('pale_mirror:make_stone_axe', 'SUPPLY')]
+634609 634573 4 4 1 12 1 0 ['make_stone_hoe', 'repair_wooden_hoe', 'make_wooden_hoe_oak'] [('pale_mirror:repair_wooden_hoe', 'SUPPLY')]
+636218 636173 4 4 0 15 2 0 [] []
+637852 637773 4 4 0 0 2 0 ['make_stone_hoe', 'repair_wooden_hoe'] [('pale_mirror:repair_stone_hoe', 'SUPPLY')]
+639439 639373 5 4 0 0 1 4 ['repair_wooden_hoe', 'make_stone_hoe'] [('pale_mirror:repair_stone_hoe', 'DISPATCH')]
+641104 641073 5 4 0 0 1 4 ['repair_wooden_hoe', 'make_stone_hoe'] []
+614190 PRODUCTION_INPUT minecraft:oak_planks 1
+616505 PRODUCTION_INPUT minecraft:oak_planks 1
+631929 LOCAL_SUPPLY minecraft:cobblestone 3
+632112 LOCAL_SUPPLY minecraft:stick 2
+632258 PRODUCTION_INPUT minecraft:cobblestone 3
+632258 PRODUCTION_INPUT minecraft:stick 2
+632258 PRODUCTION_OUTPUT minecraft:stone_axe 1
+639087 LOCAL_SUPPLY minecraft:cobblestone 1
+639321 PRODUCTION_INPUT minecraft:cobblestone 1
+612521 LOCAL_SUPPLY minecraft:oak_planks 4 e:lot:station-station-structure-2-workshop-bakery-67134
+614190 PRODUCTION_INPUT minecraft:oak_planks 1 E, sequence=7370]/PRODUCTION_INPUT/minecraft:oak_planks
+615521 LOCAL_SUPPLY minecraft:oak_planks 10 e:lot:station-station-structure-2-workshop-bakery-67799
+616266 LOCAL_SUPPLY minecraft:oak_planks 1 ence=3315]/use:item:bootstrap-field-tool-settlement-2-0
+616505 PRODUCTION_INPUT minecraft:oak_planks 1 E, sequence=7426]/PRODUCTION_INPUT/minecraft:oak_planks
+627176 EXTRACTION minecraft:oak_log 1 ION_ACCRUED, sequence=386]/EXTRACTION/minecraft:oak_log
+627181 EXTRACTION minecraft:oak_log 1 ION_ACCRUED, sequence=387]/EXTRACTION/minecraft:oak_log
+627186 EXTRACTION minecraft:oak_log 1 ION_ACCRUED, sequence=388]/EXTRACTION/minecraft:oak_log
+627193 EXTRACTION minecraft:oak_log 1 ION_ACCRUED, sequence=389]/EXTRACTION/minecraft:oak_log
+627199 EXTRACTION minecraft:oak_log 1 ION_ACCRUED, sequence=390]/EXTRACTION/minecraft:oak_log
+627207 EXTRACTION minecraft:oak_log 1 ION_ACCRUED, sequence=391]/EXTRACTION/minecraft:oak_log
+627214 EXTRACTION minecraft:oak_log 1 ION_ACCRUED, sequence=392]/EXTRACTION/minecraft:oak_log
+627219 EXTRACTION minecraft:oak_log 1 ION_ACCRUED, sequence=393]/EXTRACTION/minecraft:oak_log
+627226 EXTRACTION minecraft:oak_log 1 ION_ACCRUED, sequence=394]/EXTRACTION/minecraft:oak_log
+627231 EXTRACTION minecraft:oak_log 1 ION_ACCRUED, sequence=395]/EXTRACTION/minecraft:oak_log
+627237 EXTRACTION minecraft:oak_log 1 ION_ACCRUED, sequence=396]/EXTRACTION/minecraft:oak_log
+627243 EXTRACTION minecraft:oak_log 1 ION_ACCRUED, sequence=397]/EXTRACTION/minecraft:oak_log
+627255 EXTRACTION minecraft:oak_log 1 ION_ACCRUED, sequence=398]/EXTRACTION/minecraft:oak_log
+630490 LOCAL_SUPPLY minecraft:oak_log 1 e:lot:station-station-structure-2-workshop-bakery-68450
+630620 LOCAL_SUPPLY minecraft:oak_log 1 3350]/use:lot:station-station-structure-2-woodshop-4929
+630843 LOCAL_SUPPLY minecraft:oak_log 2 :station-station-structure-2-workshop-bakery-east-41346
+631039 PRODUCTION_INPUT minecraft:oak_log 1 _USE, sequence=4938]/PRODUCTION_INPUT/minecraft:oak_log
+631039 PRODUCTION_OUTPUT minecraft:oak_planks 4 , sequence=4938]/PRODUCTION_OUTPUT/minecraft:oak_planks
