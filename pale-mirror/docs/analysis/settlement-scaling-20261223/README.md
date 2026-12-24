@@ -441,3 +441,17 @@ Final557267e6ec5ccc1265c987eb161585e72f7e255f/tree99a76df76cf07212653a8c5bf640e8
 Exact 557267e6e final vs e2d full XML: Frontier2511/2491 PASS/20 identical prior failures by class/test, NeoForge1033/1026 PASS/7 identical count skips, zero new failures. Full Gradle exits1 for retained Frontier failures; differential passes. Architecture, source isolation, architecture debt and packaged JAR tasks PASS. Files r10-final-full-gate.log and r10-final-full-results/comparison.json.
 
 Both isolated fullpack client worktrees prepared and verified on exact sourceCommit557267e6ec5ccc1265c987eb161585e72f7e255f and server JAR203d21a53a22851abd704c666fb82e7079824620a2ad6b810aae13f40feab29d. First setup lacked minecraft_assets.properties due intentionally skipped re-download; cloned identical previously verified 1.21.1 asset index17 metadata, both builds passed and each has its own launch/game directory. Actual presence and departure remain pending. R10 exact late2 started session45315, no overlapping builds, main inactive.
+
+### 07:55. R10 late native costs, actual due lag and restart premise
+
+Exact (724901,730301], 20/5400, QUALIFIED_CADENCE_JITTER54 from t725073→725174 single 101-tick interval; no full missed, gaps/issues0. Terminal07fa92212f99dbf1e3adbf5042d2252ff7cf79aa40e088fa23baf354cb5746bb verified PASS; 51 material balances derived0. Host11.029ms and CPU209.334s/1000t including post-window terminal guard. No forecast refusals, process max9 retained per forecast address, observed maxima9/8/7, cap10. Actual ordinary due starts 97/59/73, mean2.52/1.49/2.07t from due, process max36/10/8. Detailed root pressure and per-home work in r10-late/p4-pressure-review.json.
+
+| Home | Actual cut length | DOMESTIC starts / CPU seconds | CURRENT_SUPPLY | LOCAL_RENEWAL | PORTFOLIO | Current / adoption projection CPU seconds |
+|---|---:|---:|---:|---:|---:|---:|
+| Ashcross | 3669t | 15 / 59.67 | 2 / 16.18 | 11 / 14.24 | 1 / 16.10 | 2.348 / .398 |
+| Hearthvale | 4997t | 11 / 93.52 | 1 / 16.80 | 12 / 13.13 | 2 / 23.95 | 1.426 / .227 |
+| Clearwater | 3748t | 15 / 79.55 | 1 / 3.76 | 9 / 8.33 | 2 / 10.53 | 3.114 / .214 |
+
+Every opening and closing per-home cut holds two preparations. Counts and CPU per game day, exact pending progress and outstanding-review dates retained in r10-worker-cost-review.json. Raw 82 starts span different per-home periods. Cut diagnostics alone do not qualify a reduction against the same parent without R; no proven safe R07 time deferral adopted. Bread16/6/9, meals18/6/7, hungry20.570/23.086/21.352, first meal118/3289/3083t, Ashcross first bread254t so first meal from opening stock. Clearwater below two-slot P3 bread12/first meal1544, within prior different-branch variability; cap did not refuse any work. No stable physical improvement claim.
+
+Exact restart from verified final terminal, same immutable JAR and two slots, active session32271. Opening saved stock_observation, production_model, trade all ok; 17 visible addressed deliveries, five TO_DESTINATION; Ashcross/Clearwater job detail truncated. Reviewer compares continuing same job address/request/actor/use plus reexported physical flow identities; unobserved old jobs remain unclassified. Script for empty same-pack/heap baseline with Frontier host disabled in a distinct native world prepared; the actual canonical world layout requires at least one settlement. Main inactive.
