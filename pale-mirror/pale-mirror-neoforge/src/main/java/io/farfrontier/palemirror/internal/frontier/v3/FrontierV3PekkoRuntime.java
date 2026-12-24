@@ -43,6 +43,11 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
     private record Reclassify(Work work) implements Message { }
     private enum Resource { OWNER, COMBAT, CRITICAL, REALTIME, ACTION, FORECAST }
     private enum Admission { CAPACITY_SLOT, RETAINED_QUEUE }
+    enum RetainedRefusal {
+        RUNTIME_STOPPED("NEW_RUNTIME"), GLOBAL_FULL("RETAINED_RELEASE"), ADDRESS_FULL("ADDRESS_RELEASE"), SERVICE_FULL("SERVICE_RELEASE");
+        final String retryCondition;
+        RetainedRefusal(String retryCondition) { this.retryCondition = retryCondition; }
+    }
     private static Resource resource(Address address) {
         if (address instanceof Forecast) return Resource.FORECAST;
         if (address instanceof Action || address instanceof ActionAccount) return Resource.ACTION;
@@ -63,6 +68,9 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
     private final Map<Resource,Map<CpuServiceScheduler.Service,AtomicLong>> cpuByResource=new EnumMap<>(Resource.class);
     private final int workers, forecastWorkers;
     private final Map<Future<?>, Work> accepted = new IdentityHashMap<>();
+    private final Map<Address, Integer> retainedByAddress = new HashMap<>();
+    private final EnumMap<Resource, Integer> maximumRetainedAddressDepth = new EnumMap<>(Resource.class);
+    private final EnumMap<RetainedRefusal, Long> retainedRefusals = new EnumMap<>(RetainedRefusal.class);
     private final Map<ScheduledExecutionOwner, Integer> ownerOutstanding = new HashMap<>();
     private final Set<ScheduledExecutionOwner> responsiveOwners = new HashSet<>();
     private final Set<ScheduledExecutionOwner> realtimeOwners = new HashSet<>();
@@ -351,6 +359,24 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
         }
     }
     synchronized int outstanding() { return accepted.size(); }
+    synchronized Map<String, Object> retainedPressure() {
+        var current = new TreeMap<String, Integer>();
+        var addresses = new TreeMap<String, Integer>();
+        var peaks = new TreeMap<String, Integer>();
+        var forecastDepthByHome = new TreeMap<String, Integer>();
+        retainedByAddress.forEach((address, count) -> {
+            String kind = resource(address).name();
+            current.merge(kind, count, Math::addExact);
+            addresses.merge(kind, 1, Math::addExact);
+            if (address instanceof Forecast forecast) forecastDepthByHome.put(forecast.declaration().subject().value(), count);
+        });
+        maximumRetainedAddressDepth.forEach((kind, count) -> peaks.put(kind.name(), count));
+        var refusals = new TreeMap<String, Long>();
+        retainedRefusals.forEach((reason, count) -> refusals.put(reason.name(), count));
+        return Map.of("outstanding", queuedOutstanding, "globalLimit", io.farfrontier.palemirror.frontier.v3.model.SimulationCapacity.MAX_SCHEDULES,
+                "outstandingByResource", current, "activeAddressesByResource", addresses,
+                "forecastDepthByHome", forecastDepthByHome, "maximumAddressDepthByResource", peaks, "refusedByReason", refusals);
+    }
     int running() { return running.get(); }
     int actors() { return actors.get(); }
     int workers() { return workers; }
@@ -440,29 +466,78 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
      * The queue is bounded; execution still uses the same serial owners and CPU ledger. */
     synchronized <T> Optional<CompletableFuture<T>> queuedAdvice(ScheduledExecutionOwner owner,
             ScheduledExecutionUrgency urgency, CompletableFuture<T> result, Runnable slice) {
+        return queuedAdvice(owner, urgency, result, slice, ignored -> { });
+    }
+    synchronized <T> Optional<CompletableFuture<T>> queuedAdvice(ScheduledExecutionOwner owner,
+            ScheduledExecutionUrgency urgency, CompletableFuture<T> result, Runnable slice,
+            java.util.function.Consumer<RetainedRefusal> refusal) {
         Objects.requireNonNull(owner); Objects.requireNonNull(urgency); Objects.requireNonNull(result); Objects.requireNonNull(slice);
-        if (owner.kind() == ScheduledExecutionOwner.Kind.COMBAT)
-            return advice(owner, ScheduledAdviceService.RESPONSIVE, urgency, result, slice);
-        return retained(new Owner(owner), urgency, result, slice);
+        if (owner.kind() == ScheduledExecutionOwner.Kind.COMBAT) {
+            var admitted = advice(owner, ScheduledAdviceService.RESPONSIVE, urgency, result, slice);
+            if (admitted.isEmpty()) {
+                var reason = closed ? RetainedRefusal.RUNTIME_STOPPED : RetainedRefusal.SERVICE_FULL;
+                retainedRefusals.merge(reason, 1L, Math::addExact);
+                refusal.accept(reason);
+            }
+            return admitted;
+        }
+        return retained(new Owner(owner), urgency, result, slice,
+                io.farfrontier.palemirror.frontier.v3.model.SimulationCapacity.MAX_SCHEDULES, refusal);
     }
     /** Heavy optimization has bounded CPU capacity separate from control and
      * assigned actions. Fairness remains charged to the originating settlement. */
     synchronized <T> Optional<CompletableFuture<T>> queuedForecast(ScheduledExecutionOwner owner,
             ScheduledExecutionUrgency urgency, CompletableFuture<T> result, Runnable slice) {
+        return queuedForecast(owner, urgency, result, slice,
+                io.farfrontier.palemirror.frontier.v3.model.SimulationCapacity.MAX_SCHEDULES, ignored -> { });
+    }
+    synchronized <T> Optional<CompletableFuture<T>> queuedForecast(ScheduledExecutionOwner owner,
+            ScheduledExecutionUrgency urgency, CompletableFuture<T> result, Runnable slice, int addressLimit,
+            java.util.function.Consumer<RetainedRefusal> refusal) {
         if (owner.kind() != ScheduledExecutionOwner.Kind.SETTLEMENT) throw new IllegalArgumentException("forecast requires its settlement");
-        return retained(new Forecast(owner), urgency, result, slice);
+        if (addressLimit < 1) throw new IllegalArgumentException("forecast address capacity must be positive");
+        return retained(new Forecast(owner), urgency, result, slice, addressLimit, refusal);
     }
     synchronized <T> Optional<CompletableFuture<T>> queuedAction(ScheduledExecutionOwner owner, CommandId command,
             ScheduledExecutionUrgency urgency, CompletableFuture<T> result, Runnable slice) {
+        return queuedAction(owner, command, urgency, result, slice, ignored -> { });
+    }
+    synchronized <T> Optional<CompletableFuture<T>> queuedAction(ScheduledExecutionOwner owner, CommandId command,
+            ScheduledExecutionUrgency urgency, CompletableFuture<T> result, Runnable slice,
+            java.util.function.Consumer<RetainedRefusal> refusal) {
         if (owner.kind() != ScheduledExecutionOwner.Kind.SETTLEMENT) throw new IllegalArgumentException("action requires its settlement");
-        return retained(new Action(owner, Objects.requireNonNull(command)), urgency, result, slice);
+        return retained(new Action(owner, Objects.requireNonNull(command)), urgency, result, slice,
+                io.farfrontier.palemirror.frontier.v3.model.SimulationCapacity.MAX_SCHEDULES, refusal);
     }
     private <T> Optional<CompletableFuture<T>> retained(Address address, ScheduledExecutionUrgency urgency,
-            CompletableFuture<T> result, Runnable slice) {
-        if (closed || queuedOutstanding >= io.farfrontier.palemirror.frontier.v3.model.SimulationCapacity.MAX_SCHEDULES) return Optional.empty();
+            CompletableFuture<T> result, Runnable slice, int addressLimit, java.util.function.Consumer<RetainedRefusal> refused) {
+        RetainedRefusal reason = null;
+        if (closed) reason = RetainedRefusal.RUNTIME_STOPPED;
+        else if (queuedOutstanding >= io.farfrontier.palemirror.frontier.v3.model.SimulationCapacity.MAX_SCHEDULES)
+            reason = RetainedRefusal.GLOBAL_FULL;
+        else if (retainedByAddress.getOrDefault(address, 0) >= addressLimit) reason = RetainedRefusal.ADDRESS_FULL;
+        if (reason != null) {
+            retainedRefusals.merge(reason, 1L, Math::addExact); refused.accept(reason);
+            return Optional.empty();
+        }
         queuedOutstanding++;
-        send(address, result, slice, ScheduledAdviceService.ORDINARY, urgency, Admission.RETAINED_QUEUE);
+        int count = retainedByAddress.merge(address, 1, Math::addExact);
+        try {
+            send(address, result, slice, ScheduledAdviceService.ORDINARY, urgency, Admission.RETAINED_QUEUE);
+        } catch (RejectedExecutionException stopped) {
+            var work = accepted.get(result);
+            if (work == null) releaseRetained(address);
+            else work.release();
+            retainedRefusals.merge(RetainedRefusal.RUNTIME_STOPPED, 1L, Math::addExact);
+            refused.accept(RetainedRefusal.RUNTIME_STOPPED);
+            return Optional.empty();
+        }
+        maximumRetainedAddressDepth.merge(resource(address), count, Math::max);
         return Optional.of(result);
+    }
+    private void releaseRetained(Address address) {
+        queuedOutstanding--;
+        retainedByAddress.compute(address, (key, count) -> count == 1 ? null : count - 1);
     }
     /** Priority inheritance changes service of this same admitted computation.
      * It cannot acquire another slot, change serialization or restart its cursor. */
@@ -552,7 +627,7 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
             synchronized (FrontierV3PekkoRuntime.this) {
                 accepted.remove(task, this);
                 if (admission == Admission.RETAINED_QUEUE) {
-                    queuedOutstanding--;
+                    releaseRetained(address);
                 } else if (address instanceof Realtime owner) {
                     realtimeOwners.remove(owner.declaration());
                 } else if (address instanceof Owner owner && owner.declaration().kind()==ScheduledExecutionOwner.Kind.COMBAT) {

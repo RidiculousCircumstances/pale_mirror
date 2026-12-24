@@ -46,6 +46,7 @@ final class FrontierV3ResidentEnvironment implements AutoCloseable {
     }
     boolean staticVisibilityComplete(ChunkPos column) { return visible.test(column); }
     int forecastWorkers() { return calculations.forecastWorkers(); }
+    Map<String, Object> retainedPressure() { return calculations.retainedPressure(); }
     /** One admitted future keeps its captured geometry across all CPU yields.
      * Refresh a cursor's geometry when its future is absent or already completed,
      * before draining and immediately resubmitting the continuation. A completed

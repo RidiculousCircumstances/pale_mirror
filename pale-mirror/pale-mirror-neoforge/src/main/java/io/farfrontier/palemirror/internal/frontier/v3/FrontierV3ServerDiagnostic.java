@@ -5,6 +5,7 @@ import io.farfrontier.palemirror.frontier.v3.api.WorldId;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.ResidentAuthorityState;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import java.util.Map;
 import java.util.Objects;
 
 /** Read-only owner publications. There is no synthetic world revision or global owner checkpoint. */
@@ -71,6 +72,7 @@ final class FrontierV3ServerDiagnostic {
                     + ",\"runtimeSoftBudgetMillis\":" + io.farfrontier.palemirror.internal.world.PaleMirrorServerConfig.RUNTIME_BUDGET_MILLIS.get()
                     + ",\"forecastWorkers\":" + (host.environment() == null ? -1 : host.environment().forecastWorkers())
                     + ",\"completeTickHistogram\":" + JSON.toJson(host.metrics().completeTickHistogram())
+                    + ",\"retainedPreparation\":" + JSON.toJson(host.environment() == null ? Map.of() : host.environment().retainedPressure())
                     + ",\"economicBudget\":" + JSON.toJson(host.metrics().economicBudgetDiagnostic())
                     + ",\"economicInputs\":" + JSON.toJson(host.metrics().economicInputDiagnostic())
                     + ",\"planning\":" + JSON.toJson(FrontierV3ResidentNavigation.diagnostic())

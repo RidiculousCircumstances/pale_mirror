@@ -79,6 +79,35 @@ class FrontierV3PekkoRuntimeTest {
             assertEquals(4, next.get(3, TimeUnit.SECONDS));
         }
     }
+    @Test void retainedAddressLimitIncludesCancelledRunningWorkAndLeavesForeignAddressAdmissible() throws Exception {
+        var home = owner("limited-forecast"); var ordinary = ScheduledExecutionUrgency.ORDINARY;
+        var entered = new CountDownLatch(1); var release = new CountDownLatch(1);
+        var first = new CompletableFuture<Integer>(); var waiting = new CompletableFuture<Integer>();
+        var refused = new AtomicReference<FrontierV3PekkoRuntime.RetainedRefusal>();
+        try (var runtime = new FrontierV3PekkoRuntime(1)) {
+            try {
+                runtime.queuedForecast(home, ordinary, first, () -> {
+                    entered.countDown(); awaitRelease(release);
+                }, 2, refused::set).orElseThrow();
+                assertTrue(entered.await(3, TimeUnit.SECONDS));
+                runtime.queuedForecast(home, ordinary, waiting, () -> waiting.complete(2), 2, refused::set).orElseThrow();
+                first.cancel(false);
+                var rejected = new CompletableFuture<Integer>();
+                assertTrue(runtime.queuedForecast(home, ordinary, rejected, () -> rejected.complete(99), 2, refused::set).isEmpty());
+                assertEquals(FrontierV3PekkoRuntime.RetainedRefusal.ADDRESS_FULL, refused.get());
+                assertEquals("ADDRESS_RELEASE", refused.get().retryCondition);
+                assertEquals(java.util.Map.of(home.subject().value(), 2), runtime.retainedPressure().get("forecastDepthByHome"));
+                var foreign = new CompletableFuture<Integer>();
+                runtime.queuedForecast(owner("independent-forecast"), ordinary, foreign, () -> foreign.complete(3), 2, refused::set).orElseThrow();
+                assertEquals(3, foreign.get(3, TimeUnit.SECONDS));
+                assertFalse(waiting.isDone());
+            } finally { release.countDown(); }
+            assertEquals(2, waiting.get(3, TimeUnit.SECONDS));
+            var successor = new CompletableFuture<Integer>();
+            runtime.queuedForecast(home, ordinary, successor, () -> successor.complete(4), 2, refused::set).orElseThrow();
+            assertEquals(4, successor.get(3, TimeUnit.SECONDS));
+        }
+    }
     @Test void domesticPreparationProgressesWithoutCancellingTheSameSettlementsYieldingOutlook() throws Exception {
         var settlement = owner("independent-outlook");
         var background = new CompletableFuture<Integer>(); var domestic = new CompletableFuture<Integer>();

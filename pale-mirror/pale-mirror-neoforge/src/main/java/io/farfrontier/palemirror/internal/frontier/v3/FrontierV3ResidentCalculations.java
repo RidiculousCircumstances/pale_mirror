@@ -8,6 +8,10 @@ import java.util.function.Supplier;
 
 /** Bounded Pekko calculation service for independent resident owners. No world planner or publication authority. */
 final class FrontierV3ResidentCalculations implements AutoCloseable {
+    // One local renewal, domestic and portfolio preparation, plus four trade
+    // route slots, one inspection and one finalization. A cancelled running
+    // slice retains one additional slot until the actual handler returns.
+    static final int FORECAST_ADDRESS_LIMIT = 3 + 4 + 1 + 1 + 1;
     private final FrontierV3PekkoRuntime workers;
     private final String traceWorld;
     private volatile boolean closed;
@@ -24,6 +28,11 @@ final class FrontierV3ResidentCalculations implements AutoCloseable {
     FrontierV3ResidentCalculations(String world, int workers, int forecastWorkers) {
         this.traceWorld = Objects.requireNonNull(world);
         this.workers = new FrontierV3PekkoRuntime(workers, forecastWorkers);
+    }
+    Map<String, Object> retainedPressure() {
+        var result = new TreeMap<String, Object>(workers.retainedPressure());
+        result.put("forecastAddressLimit", FORECAST_ADDRESS_LIMIT);
+        return result;
     }
     int forecastWorkers() { return workers.forecastWorkers(); }
     private void requireOpen() { if (closed) throw new CancellationException("preparation runtime epoch closed"); }
@@ -80,10 +89,12 @@ final class FrontierV3ResidentCalculations implements AutoCloseable {
             if (failure != null) result.completeExceptionally(failure);
             else value.ifPresent(result::complete);
         });
-        var admitted = forecast ? workers.queuedForecast(owner, urgency, result, run)
-                : assignedOperation == null ? workers.queuedAdvice(owner, urgency, result, run)
-                : workers.queuedAction(owner, assignedOperation, urgency, result, run);
-        if (admitted.isEmpty()) { trace.mark("QUEUE_BUSY"); result.cancel(false); }
+        java.util.function.Consumer<FrontierV3PekkoRuntime.RetainedRefusal> refused =
+                refusal -> trace.mark("QUEUE_BUSY", refusal.name() + "/" + refusal.retryCondition, 0);
+        var admitted = forecast ? workers.queuedForecast(owner, urgency, result, run, FORECAST_ADDRESS_LIMIT, refused)
+                : assignedOperation == null ? workers.queuedAdvice(owner, urgency, result, run, refused)
+                : workers.queuedAction(owner, assignedOperation, urgency, result, run, refused);
+        if (admitted.isEmpty()) result.cancel(false);
         return admitted;
     }
     void prioritize(CompletableFuture<?> future, ScheduledExecutionUrgency urgency) {
