@@ -636,3 +636,16 @@ The singleton gives two coal, one cobblestone and21 dirt extraction receipts in 
 Native C7 matches Clearwater in true independent N10, with equal raw preflight terrain digest. Verified common c4bae4c09ae29278b0b9db3ddb6b2e7846749404752c00267b10cf469ebd4110. Frozen (4003,9403] and final e439 (4001,9401] both actual20TPS with 54 qualified observations, zero full misses, gaps or export issues. Final cadence has one added tick. Material rows11/10 all zero and verified terminals 7431669c7d8c6608af59be4c8a5452b20ad2d325a7ec97e73cf1bfbec37990a6 / fc108da8f6de52779a3d1c7bead8c50cda08b5cc4f8311c7ec267f0ce427729e. Internal process CPU55.892→50.720ms/t. Final complete tick p99 upper16.777ms. All 18 singleton market cuts and both observed Clearwater cuts in N10 have empty peer sets.
 
 The singleton opens with five oak logs and extracts one at relative tick1. The saw receives one at4811 and produces four boards at4843. N10 starts with zero logs, extracts seven, receives four at the saw at3797 and produces 4+12 boards at3830/4366. That gives 1014 ticks earlier accepted supply and 1013 ticks earlier first output, with32/33 ticks from supply to first boards. Two boards become four sticks in N10. The different opening stocks and batch sizes are observed, and a scheduler effect is unresolved. Both windows preserve60 opening bread, with zero new bread and zero recorded hunger. Full stock rows and operation IDs in matchc7-early-physical-comparison.json. C8 Ironmeadow native bootstrap active. Main inactive.
+
+### 12:41. Ironmeadow supply and observed station start
+
+C8 actual geographic declaration and preflight terrain digest match Ironmeadow in N10. Verified common c3ba20f05f66bf1078f3c7237078d88fe2da810c2e886814b3b18bddf91e587f. Frozen (4001,9401] and final e439 (4004,9404] both20TPS/strict54 with all ten material rows zero, terminals dc7d92380503fce62764aef2c096b3047f081d07e345ed48b6e77d6b584c04c1 / bbbb2763d9c2ad728e573c593d60179ceb8be10b06f60d208f46ee07008d1315 verified. Internal CPU45.637→50.147ms/t, final complete tick p99 upper8.389ms.
+
+| First Ironmeadow event, offset from opening | C8 | N10 |
+|---|---:|---:|
+| Accepted oak log at saw | 394 | 3792 |
+| Station owner starts first operation | 417 | 4507 |
+| First accepted oak boards | 451 | 4544 |
+| New oak boards, units | 8 | 4 |
+
+C8 has three opening logs, consumes two and extracts none. N10 starts with zero, harvests three and consumes one. Exact checkpoint journals place the starts at t4421/t8510 and publication at t4455/t8547. The 4093-tick difference to the first boards comprises 3398 ticks before supply, 692 ticks in the interval between supply and station start, and three additional ticks from start to output. In N10 the t7795 receipt names woodshop order3, the journal clears that order and first begins the operation under order5. The journals show the phase and order changes. Their exact cause and effect of scale are unresolved. Both cuts preserve60 opening bread, no newly produced bread or recorded hunger. Operation IDs, balanced stock and physical receipts in matchc8-early-physical-comparison.json; typed station journals ironmeadow-{c8,n10}-saw-decoded.tsv decoded from verified terminal archives with the existing owner codec. C9 Southgate bootstrap active. Main inactive.
