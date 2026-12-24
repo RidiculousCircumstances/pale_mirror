@@ -7,6 +7,40 @@ import java.util.*;
 import org.junit.jupiter.api.Test;
 
 class ProductionRecoveryTest {
+    private static ProductionPortfolioChoice.Alternative timberKitchen(long arrival, long protectedMeals, int sticks) {
+        var forge = new SupplyPlanner.Process("forge", "axe", 1, Map.of("stick", 2, "stone", 3), 0, Map.of(), 0, 20, 20, 1);
+        var kitchen = new SupplyPlanner.Process("oven", "bread", 1, Map.of("grain", 3), 10, Map.of("plank", 10L, "log", 20L),
+                0, 5, 5, 2);
+        var wear = new FiniteProductionCapacity(Map.of("position", 0L), List.of(new FiniteProductionCapacity.Limit(1, 1)));
+        var tree = new SupplyPlanner.Process("tree", "log", 1, Map.of(), 0, Map.of(), 0, 25, 25, 1, 25, Map.of("worker", 100L),
+                1, List.of(new SupplyPlanner.OutputRelease(25, 1)), Optional.of(wear));
+        var stock = Map.of("stick", (long) sticks, "stone", 3L, "grain", 6L, "plank", 1L, "log", 0L, "bread", 0L, "axe", 0L);
+        var price = Map.of("stick", 1L, "stone", 1L, "grain", 1L, "plank", 1L, "log", 1L, "bread", 100L, "axe", 10L);
+        var chain = new ProductionChainAllocation(List.of(forge, kitchen), stock, Map.of(), Map.of("worker", 100L), Map.of(), price)
+                .withExpansion(List.of(new EquipmentTimeline.Expansion("position", 1000, tree)),
+                        Map.of("tree", List.of(new EquipmentTimeline.Recovery("axe", 8, 1000, arrival))))
+                .costing(new Costing(1, Map.of()));
+        var roots = List.of(new Request("bread", 2, 100, Set.of("oven"), 0));
+        return new ProductionPortfolioChoice.Alternative(chain.requiredPortfolio(roots, List.of()), Map.of(),
+                Map.of("bread", 2L), 0, Map.of("bread", 2L), List.of(), 0, 0,
+                Map.of("bread", new ProductionRequirement(1, 10)), Map.of("bread", protectedMeals));
+    }
+
+    @Test void aRecoveredAxeMustOpenRealFuelBeforeItCanIncreaseTheMealCount() {
+        for (long covered : List.of(0L, 1L)) for (int sticks : List.of(1, 2)) for (long arrival : List.of(5L, 101L)) {
+            var query = timberKitchen(arrival, covered, sticks);
+            var choice = ProductionPortfolioChoice.optimize(query, query.production().basis.prices());
+            var best = choice.alternatives().getFirst();
+            boolean open = arrival == 5 && sticks == 2;
+            assertEquals(1, best.earlyService());
+            assertEquals(open ? 2 : 1, best.allocation().quantities().get("bread"), () -> best.allocation().next().releases().toString());
+            assertEquals(open ? 2 : 0, best.materials().get("stick").productionUse());
+            assertEquals(open ? 3 : 0, best.materials().get("stone").productionUse());
+            assertEquals(open ? 1 : 0, best.allocation().next().releases().stream()
+                    .mapToLong(release -> release.fuels().getOrDefault("log", 0L)).sum());
+        }
+    }
+
     private static ProductionPortfolioChoice.Alternative crisis(boolean field, int goal, long iron, long fuel) {
         var processes = new ArrayList<SupplyPlanner.Process>();
         if (field) processes.add(new SupplyPlanner.Process("field", "grain", 1, Map.of(), 0, Map.of(),
