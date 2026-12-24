@@ -2,6 +2,7 @@ package io.farfrontier.palemirror.frontier.v3.model.ownership;
 
 import io.farfrontier.palemirror.frontier.v3.api.FixedScalar;
 import io.farfrontier.palemirror.frontier.v3.simulation.ExchangeBalance;
+import io.farfrontier.palemirror.frontier.v3.persistence.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -10,6 +11,57 @@ import static org.junit.jupiter.api.Assertions.*;
 final class ExchangeBoundaryTest {
     private static ExchangeBalance read(TradeJourneyTest.Journey run) {
         return ExchangeBalance.observe(run.offer, run.source, run.destination, run.finance);
+    }
+
+    @Test void disconnectedQuotesCannotBorrowAcrossOwners() {
+        var run = new TradeJourneyTest.Journey();
+        var initial = read(run);
+        var buyer = run.buyer;
+        var seller = run.seller;
+        for (int i = 0; i < 160; i++) {
+            run.step(false);
+            assertEquals(initial, read(run));
+        }
+        assertEquals(buyer, run.buyer);
+        assertEquals(seller, run.seller);
+        assertTrue(run.source.cargo().entries().isEmpty());
+        assertTrue(run.destination.cargo().entries().isEmpty());
+    }
+
+    private static TradeJourneyTest.Journey rehydrate(TradeJourneyTest.Journey source) {
+        var copy = new TradeJourneyTest.Journey();
+        copy.tick = source.tick;
+        copy.buyer = TradeOwnerCodec.snapshot(TradeOwnerCodec.snapshot(source.buyer));
+        copy.seller = TradeOwnerCodec.snapshot(TradeOwnerCodec.snapshot(source.seller));
+        copy.source = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(source.source));
+        copy.destination = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(source.destination));
+        copy.finance = FinanceOwnerCodec.snapshot(FinanceOwnerCodec.snapshot(source.finance));
+        copy.authority = ResidentAuthorityCodec.snapshot(ResidentAuthorityCodec.snapshot(source.authority));
+        assertEquals(read(source), read(copy));
+        return copy;
+    }
+
+    @Test void recoveringBeforeAndAfterImportPreservesTheCarrierClaimAndSettlement() {
+        var baseline = TradeJourneyTest.Journey.admitted();
+        var checked = TradeJourneyTest.Journey.admitted();
+        int barriers = 0;
+        for (int turn = 0; turn < 160 && baseline.buyer.job().isPresent(); turn++) {
+            baseline.step(false);
+            checked.step(false);
+            var sent = checked.source.cargo().latest(TradeJourneyTest.TRADE);
+            if (sent.filter(entry -> entry.phase() == ResourceCargoState.Phase.EXPORTED).isPresent()) {
+                checked = rehydrate(checked);
+                barriers++;
+            }
+            assertEquals(baseline.buyer, checked.buyer);
+            assertEquals(baseline.source, checked.source);
+            assertEquals(baseline.destination, checked.destination);
+            assertEquals(baseline.finance, checked.finance);
+            assertEquals(baseline.authority, checked.authority);
+            assertEquals(baseline.seller, checked.seller);
+        }
+        assertTrue(barriers >= 2);
+        assertTrue(checked.buyer.job().isEmpty());
     }
 
     @Test void overlappingExportAndImportReceiptsNeverCreateASecondCarriedLot() {
