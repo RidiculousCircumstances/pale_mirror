@@ -709,6 +709,11 @@ class WorkshopMapTest {
         assertEquals(dispatch.get("sequence"), admitted.get("parent"));
         rows.remove(2);
         Files.write(file, rows);
+        // A later planning error must not hide an earlier missing dispatch
+        // merely because the decision file was compared first.
+        var second = new ArrayList<>(decisions);
+        second.add("{\"dispatch\":{\"tick\":800,\"turn\":0,\"lane\":\"REVIEW\",\"endpoint\":\"economy\",\"sequence\":402,\"parent\":400}}");
+        Files.write(right.resolve("decisions.jsonl"), second);
         var buffer = new java.io.ByteArrayOutputStream();
         assertEquals(6, SimulationMain.execute(args, new java.io.PrintStream(buffer), System.err));
         var report = com.google.gson.JsonParser.parseString(buffer.toString()).getAsJsonObject();
@@ -719,6 +724,34 @@ class WorkshopMapTest {
         assertEquals(rows.get(1), first.get("previousCommon").getAsString());
         assertEquals(3, first.get("row").getAsLong());
         assertEquals("events.jsonl", first.get("file").getAsString());
+        var boundary = report.getAsJsonObject("firstBoundary");
+        assertEquals(0, boundary.get("tick").getAsLong());
+        assertEquals("mine", boundary.get("owner").getAsString());
+        var absent = com.google.gson.JsonParser.parseString(first.get("left").getAsString()).getAsJsonObject();
+        assertEquals(absent.get("command"), boundary.get("action"));
+        assertEquals(absent.getAsJsonObject("dispatch").get("sequence"), boundary.get("sequence"));
+
+        // Keep only a one-tick delay. The earlier witness of the two rows
+        // supplies the missed date even when the delayed trace is on the left.
+        Files.write(right.resolve("decisions.jsonl"), decisions);
+        var original = Files.readAllLines(left.resolve("events.jsonl"));
+        int arrival = java.util.stream.IntStream.range(0, original.size())
+                .filter(index -> original.get(index).contains("\"command\":\"REVIEW\"")
+                        && original.get(index).contains("\"phase\":\"TAKE_TOOL\""))
+                .findFirst().orElseThrow();
+        var point = com.google.gson.JsonParser.parseString(original.get(arrival)).getAsJsonObject();
+        var due = point.get("tick").getAsLong();
+        point.addProperty("tick", due + 1);
+        point.getAsJsonObject("dispatch").addProperty("tick", due + 1);
+        original.set(arrival, point.toString());
+        Files.write(file, original);
+        buffer.reset();
+        assertEquals(6, SimulationMain.execute(new String[]{"compare", "--policy", "exact", "--left", right.toString(),
+                "--right", left.toString()}, new java.io.PrintStream(buffer), System.err));
+        var delay = com.google.gson.JsonParser.parseString(buffer.toString()).getAsJsonObject().getAsJsonObject("firstBoundary");
+        assertEquals(due, delay.get("tick").getAsLong());
+        assertEquals("REVIEW", delay.get("action").getAsString());
+        assertEquals("mine", delay.get("owner").getAsString());
     }
 
     @Test void aShortLastDayCarriesOnlyItsObservedResidentTime(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {

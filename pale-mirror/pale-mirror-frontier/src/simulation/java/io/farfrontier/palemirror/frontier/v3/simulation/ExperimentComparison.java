@@ -43,6 +43,15 @@ final class ExperimentComparison {
     }
 
     private record Difference(String file, long row, String left, String right, String previousCommon) {
+        Cause earliest() {
+            if (!file.endsWith(".jsonl")) return null;
+            var a = Cause.read(left);
+            var b = Cause.read(right);
+            if (a == null) return b;
+            if (b == null) return a;
+            return b.precedes(a) ? b : a;
+        }
+
         String category() {
             return switch (file) {
                 case "events.jsonl" -> "publication";
@@ -55,6 +64,40 @@ final class ExperimentComparison {
                 case "manifest.json" -> "run-metadata";
                 default -> throw new IllegalArgumentException("unknown experiment artifact " + file);
             };
+        }
+    }
+
+    record Cause(long tick, String owner, String action, int turn, TurnQueue.Lane lane, long sequence, long parent) {
+        boolean precedes(Cause other) {
+            if (tick != other.tick) return tick < other.tick;
+            // Stock receipts carry producer sequences, not scheduler ordinals.
+            // A same-tick tie without a dispatch retains the earlier primary journal.
+            if (turn < 0 || other.turn < 0) return false;
+            if (turn != other.turn) return turn < other.turn;
+            var rank = lane.compareTo(other.lane);
+            return rank == 0 ? sequence < other.sequence : rank < 0;
+        }
+
+        static Cause read(String text) {
+            if (text == null) return null;
+            try {
+                var row = JsonParser.parseString(text).getAsJsonObject();
+                var dispatch = row.has("dispatch") ? row.get("dispatch").getAsJsonObject() : null;
+                if (dispatch == null) {
+                    if (!row.has("producer") || !row.has("operation")) return null;
+                    return new Cause(row.get("tick").getAsLong(), row.get("producer").getAsString(),
+                            row.get("operation").getAsString(), -1, null, row.get("sequence").getAsLong(), -1);
+                }
+                if (!dispatch.has("tick") || !dispatch.has("endpoint") || !dispatch.has("lane")
+                        || !dispatch.has("turn") || !dispatch.has("sequence") || !dispatch.has("parent")) return null;
+                var action = row.has("command") ? row.get("command") : row.get("outcome");
+                return new Cause(dispatch.get("tick").getAsLong(), dispatch.get("endpoint").getAsString(),
+                        action == null ? "" : action.getAsString(), dispatch.get("turn").getAsInt(),
+                        TurnQueue.Lane.valueOf(dispatch.get("lane").getAsString()), dispatch.get("sequence").getAsLong(), dispatch.get("parent").getAsLong());
+            } catch (JsonParseException | IllegalStateException | IllegalArgumentException ex) {
+                // A malformed line is still a difference. Preserve the original witnesses.
+                return null;
+            }
         }
     }
 
@@ -98,11 +141,19 @@ final class ExperimentComparison {
         }
         if (compact && !left.barrier.events().equals(right.barrier.events()))
             throw new UnsupportedOperationException("different publication digests require replay with --journal full");
+        Difference earliest = null;
+        Cause boundary = null;
         for (var file : List.of("decisions.jsonl", "events.jsonl", "stock-receipts.jsonl", "flows.csv", "tools.csv", "daily.csv")) {
             if (compact && file.equals("events.jsonl")) continue;
             var first = rows(left.root, right.root, file);
-            if (first != null) return first;
+            if (first == null) continue;
+            var candidate = first.earliest();
+            if (earliest == null || candidate != null && boundary != null && candidate.precedes(boundary)) {
+                earliest = first;
+                boundary = candidate;
+            }
         }
+        if (earliest != null) return earliest;
         for (var side : List.of(left, right)) {
             if ((side.facts.get("journal").getAsString().equals("full")
                     && !side.barrier.events().equals(digest(side.root.resolve("events.jsonl"))))
@@ -154,6 +205,7 @@ final class ExperimentComparison {
         else {
             report.put("category", first.category());
             report.put("commonRowsInFile", first.row() - 1);
+            if (first.earliest() != null) report.put("firstBoundary", first.earliest());
             report.put("leftSource", left.root.toString());
             report.put("rightSource", right.root.toString());
             report.put("scenario", left.barrier.scenario());
