@@ -104,9 +104,10 @@ class StationBoundaryTest {
             var prior = forge.station().machine().operation().orElseThrow().progress().orElseThrow();
             var restored = boundary(forge, event.tick());
             assertEquals("MISSING_ACTOR", restored.get("workerBoundary"));
-            assertEquals(prior.completedMilliWork(), restored.get("workAtBoundaryWithinGrant"));
-            assertEquals(prior.completedAt(prior.activeUntilTick()), restored.get("workAtExpiryWithoutRenewal"));
-            assertFalse(restored.containsKey("completionWithinGrant"));
+            var labour = assertInstanceOf(Map.class, restored.get("labour"));
+            assertEquals(prior.completedMilliWork(), labour.get("workAtBoundaryWithinGrant"));
+            assertEquals(prior.completedAt(prior.activeUntilTick()), labour.get("workAtExpiryWithoutRenewal"));
+            assertFalse(labour.containsKey("completionWithinGrant"));
             long absentAt = prior.activeUntilTick() + 100;
             assertTrue(event.wake() < prior.activeUntilTick());
             var missing = forge.reviewStation(absentAt, Optional.empty());

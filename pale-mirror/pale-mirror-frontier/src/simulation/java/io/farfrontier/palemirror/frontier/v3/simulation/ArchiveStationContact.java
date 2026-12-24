@@ -48,24 +48,7 @@ final class ArchiveStationContact {
                 evidence.put("operation", operation.id().value().value());
                 evidence.put("recipe", operation.recipeId().value());
                 evidence.put("phase", operation.transformed() ? "TRANSFORMED" : operation.complete() ? "COMPLETED" : "ACTIVE");
-                operation.progress().ifPresent(work -> {
-                    evidence.put("observedWork", work.completedMilliWork());
-                    evidence.put("requiredWork", work.requiredMilliWork());
-                    evidence.put("workObservationTick", work.evaluatedAtTick());
-                    if (work.running()) {
-                        evidence.put("permittedThroughExclusive", work.activeUntilTick());
-                        if (tick >= work.evaluatedAtTick()) {
-                            evidence.put("workAtBoundaryWithinGrant", work.completedAt(tick));
-                            long atExpiry = work.completedAt(work.activeUntilTick());
-                            evidence.put("workAtExpiryWithoutRenewal", atExpiry);
-                            if (atExpiry == work.requiredMilliWork()) {
-                                long remaining = work.requiredMilliWork() - work.completedMilliWork();
-                                evidence.put("completionWithinGrant", Math.addExact(work.evaluatedAtTick(),
-                                        Math.ceilDiv(remaining, work.ratePermille())));
-                            }
-                        }
-                    }
-                });
+                operation.progress().ifPresent(work -> evidence.put("labour", ArchiveFrontier.labour(work, tick)));
                 if (operation.transformed() && operation.inputCustody() instanceof ProductionOperation.RepairInput) {
                     evidence.put("exactOutput", operation.outputId().value());
                     var tool = equipment.get(operation.outputId());

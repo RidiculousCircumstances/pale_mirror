@@ -11,6 +11,27 @@ import java.util.*;
 final class ArchiveFrontier {
     private ArchiveFrontier() { }
 
+    static Map<String, Object> labour(io.farfrontier.palemirror.frontier.v3.model.WorkProgress work, long tick) {
+        var clock = new TreeMap<String, Object>();
+        clock.put("observedWork", work.completedMilliWork());
+        clock.put("requiredWork", work.requiredMilliWork());
+        clock.put("workObservationTick", work.evaluatedAtTick());
+        if (work.running()) {
+            clock.put("permittedThroughExclusive", work.activeUntilTick());
+            if (tick >= work.evaluatedAtTick()) {
+                clock.put("workAtBoundaryWithinGrant", work.completedAt(tick));
+                long atExpiry = work.completedAt(work.activeUntilTick());
+                clock.put("workAtExpiryWithoutRenewal", atExpiry);
+                if (atExpiry == work.requiredMilliWork()) {
+                    long remaining = work.requiredMilliWork() - work.completedMilliWork();
+                    clock.put("completionWithinGrant", Math.addExact(work.evaluatedAtTick(),
+                            Math.ceilDiv(remaining, work.ratePermille())));
+                }
+            }
+        }
+        return clock;
+    }
+
     private static ActorBodyOwnerEvent checkpoint(ActorBodyOwnerState state, ActorBodyTravel movement,
             TimedKnownRoute path, long tick) {
         var key = state.body().owner().subject().value() + "/" + state.sequence() + "/" + tick;
@@ -59,13 +80,17 @@ final class ArchiveFrontier {
         foreign.removeAll(people.keySet());
         var obstacles = new TreeMap<String, String>();
         var retained = new TreeMap<String, Object>();
+        var stationary = new TreeMap<String, Object>();
         for (var entry : bodies.entrySet()) {
             var name = entry.getKey();
             var state = entry.getValue();
             var controller = people.get(name);
             if (controller == null) continue;
             if (controller.pending().isPresent()) obstacles.put(name, "pending-grant-transition");
-            if (state.travel().isEmpty()) continue;
+            if (state.travel().isEmpty()) {
+                if (controller.current().isPresent()) stationary.put(name, tasks.stationary(state, controller, date));
+                continue;
+            }
             var travel = state.travel().orElseThrow();
             travel.require(state.body());
             if (controller.current().filter(travel.grant()::equals).isEmpty())
@@ -98,6 +123,6 @@ final class ArchiveFrontier {
         }
         return Map.of("tick", date, "missingBodies", absent, "missingAuthority", foreign,
                 "handoffChecks", obstacles, "inTransit", retained,
-                "stationEvidence", ArchiveStationContact.read(states, date, people, bodies));
+                "stationaryGrants", stationary, "stationEvidence", ArchiveStationContact.read(states, date, people, bodies));
     }
 }

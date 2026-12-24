@@ -22,8 +22,45 @@ final class ArchiveJobLink {
             if (projection instanceof CultivationOwnerState fields) controllers.put(fields.owner(), fields);
             if (projection instanceof ForestryOwnerState woods) controllers.put(woods.owner(), woods);
             if (projection instanceof ExtractionOwnerState mine) controllers.put(mine.owner(), mine);
+            if (projection instanceof ResidentBehaviourState individual) controllers.put(individual.owner(), individual);
             if (projection instanceof SettlementActivityState home) controllers.put(home.owner(), home);
         }
+    }
+
+    Map<String, Object> stationary(ActorBodyOwnerState body, ResidentAuthorityState person, long tick) {
+        var grant = person.current().orElseThrow();
+        var worker = grant.execution().actorId();
+        var domain = controllers.get(grant.controller());
+        var reading = new TreeMap<String, Object>();
+        reading.put("activity", grant.execution().activityKind().name());
+        reading.put("generation", grant.execution().generation());
+        reading.put("task", grant.execution().activityOwnerId().value());
+        reading.put("domain", grant.controller().kind().name());
+        reading.put("position", body.body().location().supportingSurface());
+        reading.put("permitted", person.permitsActuation(grant.execution()));
+        Optional<String> phase = switch (domain) {
+            case ResidentBehaviourState individual -> Optional.ofNullable(individual.jobs().get(worker))
+                    .filter(job -> job.admission().equals(grant.request())).map(job -> job.phase().name());
+            case LogisticsOwnerState couriers -> Optional.ofNullable(couriers.jobs().get(worker))
+                    .filter(job -> grant.equals(job.grant())).map(job -> job.phase().name());
+            case CultivationOwnerState fields -> Optional.ofNullable(fields.jobs().get(worker))
+                    .filter(job -> job.activeGrant(person).filter(grant::equals).isPresent()).map(job -> {
+                        job.work().ifPresent(work -> reading.put("labour", ArchiveFrontier.labour(work.progress(), tick)));
+                        return job.phase().name();
+                    });
+            case ExtractionOwnerState mine -> Optional.ofNullable(mine.jobs().get(worker))
+                    .filter(job -> job.activeGrant(person).filter(grant::equals).isPresent()).map(job -> job.phase().name());
+            case ForestryOwnerState woods -> Optional.ofNullable(woods.jobs().get(worker))
+                    .filter(job -> job.activeGrant(person).filter(grant::equals).isPresent()).map(job -> job.phase().name());
+            case SettlementActivityState home -> Optional.ofNullable(home.people().get(worker)).flatMap(row ->
+                    row.production().filter(job -> job.admission().equals(grant.request())).map(job -> job.phase().name())
+                            .or(() -> row.meal().filter(job -> job.admission().equals(grant.request()))
+                                    .map(job -> job.activity().phase().name())));
+            case null, default -> Optional.empty();
+        };
+        phase.ifPresent(value -> reading.put("phase", value));
+        reading.put("taskPaired", phase.isPresent());
+        return reading;
     }
 
     Map<String, Object> read(ActorBodyOwnerState body, ResidentAuthorityState person, TimedKnownRoute path, long date) {
