@@ -33,13 +33,64 @@ final class ArchiveRouteCoverage {
             TimedKnownRoute route, long date) {
         var from = route.indexAt(date);
         var remaining = route.route().subList(from, route.route().size());
+        var read = map.forProfile(profile);
         try {
-            map.forProfile(profile).requireRoute(remaining);
+            read.requireRoute(remaining);
             return Map.of("publicProjection", "CONTACTS_OBSERVED", "surfaces", remaining.size());
         } catch (IllegalArgumentException routeRejected) {
-            return Map.of("publicProjection", "ADDITIONAL_FACTS_REQUIRED", "surfaces", remaining.size(),
-                    "detail", routeRejected.getMessage());
+            // The native checker validates all anchors before sweeps. A failed
+            // full-path diagnostic can therefore conceal an earlier failed edge.
+            int low = 0, high = remaining.size();
+            while (high - low > 1) {
+                int middle = (low + high) >>> 1;
+                try {
+                    read.requireRoute(remaining.subList(0, middle));
+                    low = middle;
+                } catch (IllegalArgumentException gap) { high = middle; }
+            }
+            var result = new TreeMap<String, Object>();
+            result.put("publicProjection", "ADDITIONAL_FACTS_REQUIRED");
+            result.put("surfaces", remaining.size());
+            result.put("detail", routeRejected.getMessage());
+            result.put("firstRejectedIndex", from + low);
+            long scheduled = Math.addExact(route.departedAtTick(), Math.multiplyExact(route.ticksPerEdge(), from + low));
+            result.put("firstRejectedSurfaceTick", scheduled);
+            result.put("remainingTicksToSurface", Math.max(0L, scheduled - date));
+            result.put("firstRejected", sample(read, remaining.get(low)));
+            if (low > 0) result.put("predecessor", sample(read, remaining.get(low - 1)));
+            return result;
         }
+    }
+
+    private static Map<String, Object> sample(KnownPedestrianRouteKnowledge knowledge, SurfaceAnchor anchor) {
+        var view = knowledge.geometry();
+        var witness = new TreeMap<String, Object>();
+        witness.put("anchor", anchor);
+        witness.put("knowsSupport", view.knowsSupport(anchor));
+        witness.put("supportExcluded", view.supportExcluded(anchor));
+        witness.put("clearanceKnown", view.clearanceKnown(anchor));
+        witness.put("clearStation", view.clearStation(anchor));
+        witness.put("blocked", view.blocked(anchor));
+        witness.put("candidates", knowledge.surfacesAt(anchor.x(), anchor.z()));
+        var column = new ArrayList<Map<String, Object>>();
+        view.collisions().ifPresent(image -> {
+            for (int at = 0; at < 3; at++) {
+                var position = anchor.support().offset(0, at, 0);
+                var facts = image.cell(position);
+                var row = new TreeMap<String, Object>();
+                row.put("position", position);
+                row.put("known", facts.isPresent());
+                facts.ifPresent(cell -> {
+                    row.put("block", cell.observedState().map(NavigationBlockState::kind).orElse("UNSPECIFIED"));
+                    row.put("boxes", cell.shape().boxes().size());
+                    row.put("dry", cell.dry());
+                    row.put("supportSafe", cell.supportSafe());
+                });
+                column.add(row);
+            }
+        });
+        witness.put("cells", column);
+        return witness;
     }
 
     record Coverage(int fromIndex, int surfaces, int links, int recordedUnknowns,

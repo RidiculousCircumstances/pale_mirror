@@ -111,6 +111,43 @@ class TurnQueueTest {
         }
     }
 
+    @Test void aRecordedColdGrantMustAlsoNameTheCurrentTaskSegment() {
+        var map = new WorkshopMap(0, false);
+        var owner = new WorkshopReview(map);
+        var selection = owner.propose();
+        owner.publish(selection);
+        owner.acknowledge(selection);
+        owner.staff();
+        try (var shift = new QuarryShift(map, owner)) {
+            assertTrue(shift.offer());
+            shift.admit();
+            shift.startJourney();
+            var actor = shift.body();
+            var cursor = (TimedKnownRoute) actor.travel().orElseThrow().journey();
+            var initial = FrontierWorldState.initial(map.world);
+            var inventory = initial.inventory();
+            var stores = new HashMap<>(inventory.containers());
+            stores.put(map.warehouse, map.stores.getFirst());
+            var surfaces = new HashMap<>(inventory.surfaces());
+            surfaces.put(map.warehouse, new ContainerSurface(map.warehouse,
+                    map.floor.support().offset(0, 1, 0), ContainerSurfaceStatus.ACTIVE));
+            var carrier = initial.withInventory(new ExactInventory(stores, inventory.items(), inventory.cargo(),
+                    inventory.playerItems(), inventory.worldCarrierItems(), inventory.conflicts(), surfaces,
+                    inventory.economics(), inventory.fungibleResources(), inventory.occupiedSlots()));
+            var proof = new ArchiveJobLink(List.of(shift.state()), carrier);
+            var paired = proof.read(actor, shift.authority(), cursor, 0);
+            assertEquals("ORDER_AND_GRANT_PAIRED", paired.get("status"));
+            var order = cursor.order();
+            var stale = new MovementOrder(order.ownerId(), order.actorId(), order.goalOrdinal(),
+                    order.goalRevision() + 1, order.legalStations(), order.capability(), order.arrivalPolicy());
+            var changed = new TimedKnownRoute(stale, cursor.route(), cursor.departedAtTick(),
+                    cursor.ticksPerEdge(), cursor.authorityEpoch());
+            assertEquals("SEGMENT_KEY_MISMATCH", proof.read(actor, shift.authority(), changed, 0).get("status"));
+            assertEquals("UNSUPPORTED_TASK_PROJECTION", new ArchiveJobLink(List.of(), FrontierWorldState.initial(map.world))
+                    .read(actor, shift.authority(), cursor, 0).get("status"));
+        }
+    }
+
     @Test void aMidwayCheckpointFencesTheObsoleteArrivalReceipt() {
         var home = new WorkshopMap(0, false);
         var review = new WorkshopReview(home);
@@ -187,9 +224,12 @@ class TurnQueueTest {
         var fenced = ArchiveRouteCoverage.contacts(KnownPedestrianRouteKnowledge.forFrontier(changed),
                 profile, path, 0);
         assertEquals("ADDITIONAL_FACTS_REQUIRED", fenced.get("publicProjection"), fenced.toString());
+        assertTrue(fenced.containsKey("firstRejected"));
         assertEquals(1, receipt.recordedUnknowns());
         assertEquals(0, receipt.terrainContactPrefix(), "the source clearance query already touches the pending support");
         assertEquals(start, receipt.firstUnprovedContact().getFirst().anchor());
+        assertEquals(0L, fenced.get("firstRejectedSurfaceTick"));
+        assertEquals(0L, fenced.get("remainingTicksToSurface"));
         assertEquals(List.of(target.support()), receipt.firstMissing());
         assertEquals(1, receipt.sampledBySource().get("OBSERVED_WRITE_PENDING"));
         var reached = ArchiveRouteCoverage.read(genesis, interrupted, profile, path, 10);
