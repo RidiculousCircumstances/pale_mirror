@@ -337,7 +337,7 @@ final class FieldVisit extends DetachedWorkVisit {
                 return event(tick, "FIELD_WEAR");
             }
             if (outcome.output().filter(message -> !stock.accepted(message)).isPresent()) {
-                stock = stock.apply(outcome.output().get());
+                stock = household.book.apply(stock, outcome.output().get(), tick);
                 return event(tick, "FIELD_OUTPUT");
             }
             var growth = CultivationGrowth.advance(map.world, farm, tick);
@@ -367,7 +367,7 @@ final class FieldVisit extends DetachedWorkVisit {
         }
         if (job() != null && job().stock().filter(use -> !stock.accepted(use.request())).isPresent()) {
             var command = job().stock().orElseThrow().request();
-            stock = stock.apply(command);
+            stock = household.book.apply(stock, command, tick);
             return event(tick, "FIELD_STOCK_" + command.operation().kind().name());
         }
         var input = capture();

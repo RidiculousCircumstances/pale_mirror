@@ -11,6 +11,7 @@ final class WorkshopHousehold {
     private final Map<SubjectId, ResidentAuthorityState> authorities;
     private final Map<SubjectId, ActorBodyOwnerState> bodies;
     private final OwnerMailbox<SettlementActivityState, SettlementActivityState.Changed> activity;
+    final CustodyBook book;
     private long sequence;
 
     // One outstanding notification per resident. A publication for a different
@@ -42,6 +43,7 @@ final class WorkshopHousehold {
     WorkshopHousehold(WorkshopMap map, Map<SubjectId, ResidentAuthorityState> authorities,
             Map<SubjectId, ActorBodyOwnerState> bodies) {
         this.map = map;
+        book = new CustodyBook(map.stock);
         this.authorities = authorities;
         this.bodies = bodies;
         activity = new OwnerMailbox<>(map.activity, SettlementActivityState::revision, (state, event) -> event.apply(state));

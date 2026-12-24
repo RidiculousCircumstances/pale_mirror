@@ -138,12 +138,12 @@ abstract class DetachedWorkVisit {
         if (action instanceof ColdEquipmentUse.Prepared request) {
             var storage = request.source().source();
             var op = request.source().operation();
-            stock = stock.apply(new ResourceStockSourceChange.ColdHeld(storage, op, request.source()));
+            stock = household.book.apply(stock, new ResourceStockSourceChange.ColdHeld(storage, op, request.source()), tick);
             var current = stock.sources().containers().get(storage.container());
             var loan = current.coldLease().orElseThrow();
             tools.put(implement, item().apply(new ColdEquipmentUse.Applied(request, loan)));
             var release = new OwnerOperationId(request.target(), OwnerOperationId.Kind.CONTAINER_COLD_RELEASE, op.sequence());
-            stock = stock.apply(new ResourceStockSourceChange.ColdReleased(current, release, loan));
+            stock = household.book.apply(stock, new ResourceStockSourceChange.ColdReleased(current, release, loan), tick);
             tools.put(implement, item().apply(new ColdEquipmentUse.Closed(request, true)));
         }
         return true;

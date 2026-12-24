@@ -249,7 +249,7 @@ final class ForgeRun {
         }
         var retained = station.pending().flatMap(ProductionStationOwnerState.Effect::cold).filter(messageToStock -> !stock.accepted(messageToStock));
         if (retained.isPresent()) {
-            stock = stock.apply(retained.get());
+            stock = settlement.book.apply(stock, retained.get(), tick);
             return event(now, "STATION_STOCK_USE");
         }
         if (!OrdinaryWorkReadiness.admission(map.rules, household, authority().profile().orElseThrow(), tick).permitted())

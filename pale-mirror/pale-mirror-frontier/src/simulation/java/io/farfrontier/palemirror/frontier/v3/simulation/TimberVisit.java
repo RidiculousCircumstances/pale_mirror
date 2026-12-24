@@ -199,7 +199,7 @@ final class TimberVisit extends DetachedWorkVisit {
                 return report(now, "AXE_WEAR");
             }
             if (!stock.accepted(complete.output())) {
-                stock = stock.apply(complete.output());
+                stock = household.book.apply(stock, complete.output(), tick);
                 return report(now, "TIMBER_LOT");
             }
             if (!complete.result().observe(Optional.of(stock), Optional.of(item())).ready())
@@ -217,7 +217,7 @@ final class TimberVisit extends DetachedWorkVisit {
         }
         if (active != null && active.stock().filter(operation -> !stock.accepted(operation)).isPresent()) {
             var order = active.stock().orElseThrow();
-            stock = stock.apply(order);
+            stock = household.book.apply(stock, order, tick);
             if (!stock.accepted(order)) throw new IllegalStateException("forestry resource operation declined");
             return report(now, order.operation().kind().name());
         }

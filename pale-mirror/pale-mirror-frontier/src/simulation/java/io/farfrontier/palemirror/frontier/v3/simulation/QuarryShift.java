@@ -252,13 +252,13 @@ final class QuarryShift implements AutoCloseable {
         if (!pending.request().equals(request)) throw new IllegalStateException("foreign pending custody");
         if (pending.lease().isEmpty()) {
             var hold = new ResourceStockSourceChange.ColdHeld(request.source().source(), operation, request.source());
-            if (!stock.accepted(hold)) stock = stock.apply(hold);
+            if (!stock.accepted(hold)) stock = household.book.apply(stock, hold, tick);
             toolChange(new ColdEquipmentUse.Applied(request, warehouse().coldLease().orElseThrow()));
         }
         var lease = tool().coldUse().pending().orElseThrow().lease().orElseThrow();
         var release = new OwnerOperationId(operation.producer(), OwnerOperationId.Kind.CONTAINER_COLD_RELEASE, operation.sequence());
         if (warehouse().coldLease().equals(Optional.of(lease)))
-            stock = stock.apply(new ResourceStockSourceChange.ColdReleased(warehouse(), release, lease));
+            stock = household.book.apply(stock, new ResourceStockSourceChange.ColdReleased(warehouse(), release, lease), tick);
         if (warehouse().coldLease().isPresent()) throw new IllegalStateException("unreleased storage fence");
         toolChange(new ColdEquipmentUse.Closed(request, true));
     }
@@ -267,7 +267,7 @@ final class QuarryShift implements AutoCloseable {
 
     void respondStock() {
         var request = job().stock().orElseThrow();
-        if (!stock.accepted(request)) stock = stock.apply(request);
+        if (!stock.accepted(request)) stock = household.book.apply(stock, request, tick);
     }
 
     void confirmCut() {
@@ -284,7 +284,7 @@ final class QuarryShift implements AutoCloseable {
 
     void confirmStock() {
         var result = job().work().orElseThrow().completed().orElseThrow();
-        result.output().filter(request -> !stock.accepted(request)).ifPresent(request -> stock = stock.apply(request));
+        result.output().filter(request -> !stock.accepted(request)).ifPresent(request -> stock = household.book.apply(stock, request, tick));
     }
 
     void acknowledgeCut() {
@@ -443,7 +443,7 @@ final class QuarryShift implements AutoCloseable {
         var decision = new SettlementEconomyEvent.ProductionPlanned(economy.productionAdmitted(), next).apply(economy);
         var change = new ResourceAllocationChanged(stock.owner(), new OwnerOperationId(next.owner(),
                 OwnerOperationId.Kind.RESOURCE_ALLOCATE, next.sequence()), next);
-        var admitted = stock.apply(change);
+        var admitted = household.book.apply(stock, change, tick);
         if (!admitted.accepted(change)) throw new IllegalStateException("no stock acknowledgement for replacement plan");
         var recorded = new SettlementEconomyEvent.ProductionAdmitted(next.sequence()).apply(decision);
         return requests(recorded, admitted, map.stations);
@@ -531,7 +531,7 @@ final class QuarryShift implements AutoCloseable {
     }
 
     CourierRun dispatch(StationDispatch capture, CourierOffer proposal) {
-        return new CourierRun(map, capture, proposal, people, bodies, items, authorityRules, navigation);
+        return new CourierRun(map, capture, proposal, people, bodies, items, authorityRules, navigation, household);
     }
 
     Optional<ForgeRun> readyRun(StationDispatch capture, long start) {

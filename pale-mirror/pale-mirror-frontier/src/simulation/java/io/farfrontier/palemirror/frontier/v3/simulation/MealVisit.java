@@ -188,7 +188,7 @@ final class MealVisit {
         }
         if (state.stock().filter(use -> !stock.accepted(use.request())).isPresent()) {
             var request = state.stock().get().request();
-            stock = stock.apply(request);
+            stock = household.book.apply(stock, request, tick);
             if (!stock.accepted(request)) throw new IllegalStateException("meal request not accepted");
             return emit(now, request.operation().kind().name());
         }

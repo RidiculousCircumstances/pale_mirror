@@ -448,7 +448,7 @@ class WorkshopMapTest {
                 "--ticks", "1000", "--out", whole.toString()}, System.out, System.err));
         assertEquals(0, SimulationMain.execute(new String[]{"resume", "--checkpoint", boundary.toString(),
                 "--ticks", "801", "--out", continued.toString()}, System.out, System.err));
-        for (var relative : List.of("events.jsonl", "daily.csv", "checkpoints/tick-1000/checkpoint.json"))
+        for (var relative : List.of("events.jsonl", "daily.csv", "stock-receipts.jsonl", "flows.csv", "checkpoints/tick-1000/checkpoint.json"))
             assertEquals(-1L, Files.mismatch(whole.resolve(relative), continued.resolve(relative)), relative);
         var header = boundary.resolve("checkpoint.json");
         var state = RunCheckpoint.read(boundary);
@@ -605,6 +605,20 @@ class WorkshopMapTest {
         var meals = events.stream().filter(row -> row.has("closed") && row.get("closed").getAsBoolean()).toList();
         assertEquals(6, picks.size());
         assertEquals(2, charges.size());
+        var flows = new TreeMap<String, String[]>();
+        for (var line : Files.readAllLines(output.resolve("flows.csv")).stream().skip(1).toList()) {
+            var columns = line.split(",");
+            assertEquals("0", columns[10]);
+            flows.put(columns[1], columns);
+        }
+        var grain = flows.get("minecraft:wheat");
+        assertEquals("6", grain[3], "three cumulative actor counts per crop must credit three, not six");
+        assertEquals("6", grain[6]);
+        assertEquals("18", grain[8], "field return and two internal bread legs per wheat");
+        var bread = flows.get("minecraft:bread");
+        assertEquals("2", bread[4]);
+        assertEquals("2", bread[7]);
+        assertEquals("0", bread[9]);
         assertEquals(2, meals.size());
         assertNotEquals(meals.getFirst().get("resident"), meals.getLast().get("resident"));
         assertTrue(picks.get(3).get("tick").getAsLong() > meals.getFirst().get("tick").getAsLong());

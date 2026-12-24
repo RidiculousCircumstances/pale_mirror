@@ -12,6 +12,7 @@ import java.util.*;
  * its settlement's custody owner, including after a repeated owner request. */
 final class CourierRun {
     private final WorkshopMap map;
+    private final WorkshopHousehold household;
     private final CargoDeliveryNeed need;
     private final SettlementEconomyState economy;
     private final SubjectId actor;
@@ -26,7 +27,8 @@ final class CourierRun {
 
     CourierRun(WorkshopMap map, QuarryShift.StationDispatch published, QuarryShift.CourierOffer offer,
             Map<SubjectId, ResidentAuthorityState> people, Map<SubjectId, ActorBodyOwnerState> bodies,
-            Map<SubjectId, ExactEquipmentState> equipment, ResidentAuthorityRules rules, KnownPedestrianRouteKnowledge geometry) {
+            Map<SubjectId, ExactEquipmentState> equipment, ResidentAuthorityRules rules, KnownPedestrianRouteKnowledge geometry, WorkshopHousehold household) {
+        this.household = household;
         this.map = map;
         this.people = people;
         this.bodies = bodies;
@@ -122,7 +124,7 @@ final class CourierRun {
                 vacancy(), endpoints.get(source.container()), capacity(source), snapshot(source));
     }
 
-    private boolean deliverExact(LogisticsJob.Equipment cargo) {
+    private boolean deliverExact(LogisticsJob.Equipment cargo, long now) {
         var item = equipment.get(cargo.item().subject());
         var command = cargo.pending().orElse(null);
         if (command == null || item.lastAccepted().equals(Optional.of(command)) || item.coldUse().accepted(command)) return false;
@@ -131,13 +133,13 @@ final class CourierRun {
         if (command instanceof ColdEquipmentUse.Prepared proposal) {
             var claim = proposal.source();
             var container = claim.source().container();
-            stock = stock.apply(new ResourceStockSourceChange.ColdHeld(claim.source(), claim.operation(), claim));
+            stock = household.book.apply(stock, new ResourceStockSourceChange.ColdHeld(claim.source(), claim.operation(), claim), now);
             var held = stock.sources().containers().get(container);
             var lease = held.coldLease().orElseThrow();
             var executed = changed.apply(new ColdEquipmentUse.Applied(proposal, lease));
             equipment.put(cargo.item().subject(), executed);
             var release = new OwnerOperationId(item.owner(), OwnerOperationId.Kind.CONTAINER_COLD_RELEASE, claim.operation().sequence());
-            stock = stock.apply(new ResourceStockSourceChange.ColdReleased(held, release, lease));
+            stock = household.book.apply(stock, new ResourceStockSourceChange.ColdReleased(held, release, lease), now);
             equipment.put(cargo.item().subject(), executed.apply(new ColdEquipmentUse.Closed(proposal, true)));
         }
         return true;
@@ -199,7 +201,7 @@ final class CourierRun {
         }
         if (jobs.stock().filter(op -> !stock.accepted(op)).isPresent()) {
             var command = jobs.stock().orElseThrow();
-            stock = stock.apply(command);
+            stock = household.book.apply(stock, command, now);
             return transition(now, now, command.operation().kind().name());
         }
         if (job().phase() == LogisticsJob.Phase.ADMITTING && person().current().isEmpty()) {
@@ -211,7 +213,7 @@ final class CourierRun {
             return transition(now, now, "RELEASE");
         }
         var cargo = Optional.of(job().cargo()).filter(LogisticsJob.Equipment.class::isInstance).map(LogisticsJob.Equipment.class::cast);
-        if (cargo.isPresent() && deliverExact(cargo.orElseThrow())) return transition(now, now, "EXACT_CUSTODY");
+        if (cargo.isPresent() && deliverExact(cargo.orElseThrow(), now)) return transition(now, now, "EXACT_CUSTODY");
         var witness = new ResourceStockColdChange.Actor(body(), vacancy());
         var input = new LogisticsReview.Input(person(), body(), stock, economy, Optional.empty(), Optional.empty(),
                 Optional.of(witness), interaction(witness), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
