@@ -9,6 +9,7 @@ import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
 import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.ToolWorkRate;
 import io.farfrontier.palemirror.frontier.v3.persistence.ResourceStockCodec;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -48,7 +49,70 @@ class MiningProductionContractTest {
         assertTrue(new MiningProductionRequests.Selection(updated, changed).advance(PreparationSliceBudget.inline()).orElseThrow().isEmpty());
         assertEquals(MiningProductionRequests.read(updated, site), MiningProductionRequests.read(updated, changed));
         assertEquals(0, MiningProductionRequests.progress(request, updated, changed).outputItems());
-        assertEquals(Optional.of(claim), held.apply(claim).reservation());
+        var reserved = held.apply(claim);
+        assertEquals(Optional.of(claim), reserved.reservation());
+
+        // The fixture starts the next boundary at the surveyed face with the loan picked up.
+        var grant = new ResidentAuthorityState.Grant(acquire, acquire.successor());
+        var access = new ResourceStockChange.Borrow(updated.owner(), new OwnerOperationId(controller,
+                OwnerOperationId.Kind.RESOURCE_BORROW, 1), controller, grant);
+        var borrowed = updated.apply(access);
+        var carried = new ExactEquipmentState(reserved.owner(), pick.withCustody(new InventoryCustody.Actor(worker.id())), 2,
+                reserved.permittedUses(), reserved.acceptedSequences(), reserved.reservation(), reserved.lastAccepted(), reserved.transfer(),
+                reserved.lastSettled(), reserved.meleeUse(), reserved.death(), reserved.rangedUse(), reserved.groundPickup(),
+                reserved.playerToss(), reserved.groundLoss(), reserved.containerMove(), reserved.actorDrop(), reserved.coldUse(), reserved.lastWork());
+        var at = work.station();
+        var saved = new HashMap<BlockPosition, BlockExtraction.Block>();
+        var depositState = face.source().deposit();
+        for (var point : MiningSurface.footprint(depositState)) saved.put(point, new BlockExtraction.Block("minecraft:air", Map.of()));
+        saved.put(at.support(), face.cell().definition().before());
+        depositState.site().layout().cells().forEach(cell -> saved.put(cell.source(), cell.definition().before()));
+        var source = new ExtractionOwnerState.Source(depositState, face.source().operation(), face.source().areas(),
+                face.source().grants(), Optional.of(new MiningSurface(deposit, 1, saved, Set.of(), Set.of(), true)));
+        var paid = work.labour(new WorkProgress(work.progress().requiredMilliWork(), work.progress().requiredMilliWork(), 10, 0, 10));
+        var ready = new MiningJob(acquire, MiningJob.Phase.WORK, claim, port, custody, Optional.empty(), Optional.of(paid),
+                Optional.of(access), Optional.empty(), at, Optional.empty(), 1, 10);
+        var acting = new ExtractionOwnerState(controller, changed.revision(), Map.of(deposit, source),
+                changed.pending(), changed.nextReviewTick(), changed.workSequence(), Map.of(worker.id(), ready));
+        var physical = new CanonicalOwnerId(controller.world(), CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, worker.id());
+        var body = new ActorBodyOwnerState(new ActorBodyState(physical, ActorLocation.standingOn(at, ActorKind.RESIDENT,
+                UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
+        var cold = new OwnedWorkEffect.ColdResult(body, new ActorBodyTravel.Vacancy(physical,
+                ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+        assertTrue(OwnedMiningWork.cold(rules, acting, ready, grant, carried, updated, cold).isEmpty());
+        var execution = OwnedMiningWork.cold(rules, acting, ready, grant, carried, borrowed, cold).orElseThrow();
+        var completion = OwnedMiningWork.completion(ready, execution, carried, borrowed, Optional.empty());
+        var extracted = borrowed.apply(completion.output().orElseThrow());
+        assertTrue(carried.apply(completion.tool()).item().condition().damage() > pick.condition().damage());
+        assertEquals(1, extracted.resources().totalQuantity(HOME, request.witness().item()));
+        assertEquals(0, MiningProductionRequests.progress(request, extracted, acting).outputItems());
+        var effect = ready.transition(MiningJob.Phase.EFFECT, Optional.empty(), Optional.of(paid.prepare(execution).finish(completion)),
+                ready.stock(), Optional.empty(), Optional.empty(), 10);
+        var posted = new ExtractionOwnerState.JobChanged(worker.id(), Optional.of(ready), Optional.of(effect)).apply(acting);
+        var confirmed = new ExtractionOwnerState.ChildApplied(effect, 11).apply(posted);
+        for (var stage : List.of(posted, confirmed)) {
+            var progress = MiningProductionRequests.progress(request, extracted, stage);
+            assertEquals(1, progress.outputItems());
+            assertEquals(0, progress.remainingBatches());
+            assertEquals(List.of(request), MiningProductionRequests.read(extracted, stage));
+            assertTrue(new MiningProductionRequests.Selection(extracted, stage).advance(PreparationSliceBudget.inline()).orElseThrow().isEmpty());
+        }
+        var cargo = execution.cargo().orElseThrow();
+        var lot = cargo.part();
+        var warehouse = extracted.resources().accounts().values().stream()
+                .filter(account -> account.custody().equals(new ResourceCustody.Container(port.containerId()))).findFirst().orElseThrow();
+        var unload = new ActorContainerItemOrder(ready.id(), worker.id(), ActorContainerItemOrder.Direction.PLACE,
+                new ActorContainerItemOrder.Portion.Fungible(ready.cargoAccount(), new ResourceCustody.Actor(worker.id()), warehouse.id(),
+                        warehouse.custody(), Optional.empty(), lot.itemKind(), Map.of(lot.id(), 1)),
+                new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(port.containerId()), at, cargo.slot(), 2, 1);
+        var stored = extracted.resources().transferActorOrderCold(unload);
+        assertEquals(1, stored.accounts().get(warehouse.id()).lotQuantities().get(lot.id()));
+        assertEquals(1, stored.totalQuantity(HOME, request.witness().item()));
+        assertFalse(stored.accounts().containsKey(ready.cargoAccount()));
+        assertThrows(IllegalArgumentException.class, () -> stored.transferActorOrderCold(unload));
+        for (var ware : updated.resources().lots().values()) {
+            assertEquals(ware, stored.lots().get(ware.id()));
+        }
     }
 
     @Test void aLaterLongVisitDoesNotPostponeAnOwnersFirstDatedStoneReceipt() {

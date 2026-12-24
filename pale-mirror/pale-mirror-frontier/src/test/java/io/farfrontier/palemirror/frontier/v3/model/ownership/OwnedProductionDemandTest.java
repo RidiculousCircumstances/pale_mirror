@@ -1513,7 +1513,9 @@ class OwnedProductionDemandTest {
                 .mapToLong(Map.Entry::getValue).sum(), () -> "deadline=" + deadline + " continued=" + allocation.quantities());
         var accepted = SettlementProductionPlanning.choose(rules, guardEconomy(0), stock.stock(), stock.stores(), equipment, workers,
                 house, List.of(station, oven), List.of(), published, 0);
-        var updated = stock.stock().apply(new ResourceAllocationChanged(STOCK,
+        var authorized = OwnedStockFixtures.fresh(STOCK, stock.stock().resources(),
+                Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION), site.owner(), Set.of(ActorActivityKind.EXTRACTION)));
+        var updated = authorized.apply(new ResourceAllocationChanged(STOCK,
                 new OwnerOperationId(accepted.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, 1), accepted));
         assertEquals(restored && !onHand ? 1 : 0, accepted.sourceRequests().size());
         var receipts = io.farfrontier.palemirror.frontier.v3.model.supply.EquipmentServiceEvidence.selected(alternative, allocation);
