@@ -11,9 +11,13 @@ import io.farfrontier.palemirror.frontier.v3.model.supply.*;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
 import java.util.*;
+import io.farfrontier.palemirror.internal.frontier.v3.ownership.ResidentAuthorityRules;
 
 /** One offline mining round. Position and item are read again at each owner review. */
-final class QuarryShift {
+final class QuarryShift implements AutoCloseable {
+    private final ResidentAuthorityRules authorityRules = new ResidentAuthorityRules(1);
+
+    @Override public void close() { authorityRules.close(); }
     private final WorkshopMap map;
     private final SettlementEconomyState economy;
     private final KnownPedestrianRouteKnowledge navigation;
@@ -26,12 +30,16 @@ final class QuarryShift {
     private long tick;
 
     QuarryShift(WorkshopMap map, WorkshopReview review) {
+        this(map, review, Set.of());
+    }
+
+    QuarryShift(WorkshopMap map, WorkshopReview review, Set<SurfaceAnchor> closed) {
         this.map = map;
         this.stock = review.stock();
         this.economy = review.economy();
         this.extraction = map.mine;
         var geometry = FrontierWorldState.initial(map.world);
-        navigation = KnownPedestrianRouteKnowledge.forPublicJourney(geometry, map.home, List.of());
+        navigation = KnownPedestrianRouteKnowledge.forPublicJourney(geometry, map.home, List.of()).withTaskExclusions(closed);
         map.tools.forEach(item -> items.put(item.owner().subject(), item));
         int offset = 0;
         for (var profile : map.living) {
@@ -68,6 +76,7 @@ final class QuarryShift {
             var from = body.body().location().supportingSurface();
             var knowledge = navigation.forProfile(UnitNavigationProfile.VILLAGER);
             for (var cut : cuts) {
+                if (!knowledge.clearStation(cut.cell().workstation())) continue;
                 if (cut.source().surface().filter(view -> view.permitsCold(cut.source().deposit())).isEmpty()) continue;
                 for (var key : selection.quotedTools(cut)) {
                     var tool = items.get(key);
@@ -174,9 +183,10 @@ final class QuarryShift {
     void admit() {
         var actor = job().actor();
         var acquire = job().admission();
+        if (!authorityRules.admits(authority(), acquire)) throw new IllegalStateException("admission declined");
         var opened = new ResidentAuthorityEvent.Opened(acquire).apply(authority());
         people.put(actor, opened);
-        if (opened.pending().orElseThrow().ready()) people.put(actor, new ResidentAuthorityEvent.Completed(acquire).apply(opened));
+        if (authorityRules.completes(opened)) people.put(actor, new ResidentAuthorityEvent.Completed(acquire).apply(opened));
         if (!update()) throw new IllegalStateException("admission is waiting for grant");
         var claim = job().toolRequest().orElseThrow();
         items.put(claim.target().subject(), tool().apply(claim));
@@ -191,6 +201,7 @@ final class QuarryShift {
     void through(long atTick) {
         if (atTick < tick) throw new IllegalArgumentException("time regression");
         tick = atTick;
+        if (extraction.jobs().isEmpty()) return;
         body().travel().ifPresent(travel -> {
             var path = (TimedKnownRoute) travel.journey();
             if (path.arrivedBy(tick)) move(new ActorBodyOwnerEvent.TravelCheckpointed(travel, tick, path.indexAt(tick)));
@@ -232,14 +243,21 @@ final class QuarryShift {
 
     void transferTool(ColdEquipmentUse.Prepared request) {
         if (!job().toolRequest().equals(Optional.of(request))) throw new IllegalStateException("stale tool visit");
-        if (tool().coldUse().accepted(request)) return;
+        if (tool().coldUse().last().filter(done -> done.request().equals(request)).isPresent()) return;
         var operation = request.source().operation();
-        toolChange(request);
-        stock = stock.apply(new ResourceStockSourceChange.ColdHeld(warehouse(), operation, request.source()));
-        var lease = warehouse().coldLease().orElseThrow();
-        toolChange(new ColdEquipmentUse.Applied(request, lease));
+        if (!tool().coldUse().accepted(request)) toolChange(request);
+        var pending = tool().coldUse().pending().orElseThrow();
+        if (!pending.request().equals(request)) throw new IllegalStateException("foreign pending custody");
+        if (pending.lease().isEmpty()) {
+            var hold = new ResourceStockSourceChange.ColdHeld(request.source().source(), operation, request.source());
+            if (!stock.accepted(hold)) stock = stock.apply(hold);
+            toolChange(new ColdEquipmentUse.Applied(request, warehouse().coldLease().orElseThrow()));
+        }
+        var lease = tool().coldUse().pending().orElseThrow().lease().orElseThrow();
         var release = new OwnerOperationId(operation.producer(), OwnerOperationId.Kind.CONTAINER_COLD_RELEASE, operation.sequence());
-        stock = stock.apply(new ResourceStockSourceChange.ColdReleased(warehouse(), release, lease));
+        if (warehouse().coldLease().equals(Optional.of(lease)))
+            stock = stock.apply(new ResourceStockSourceChange.ColdReleased(warehouse(), release, lease));
+        if (warehouse().coldLease().isPresent()) throw new IllegalStateException("unreleased storage fence");
         toolChange(new ColdEquipmentUse.Closed(request, true));
     }
 
@@ -298,5 +316,105 @@ final class QuarryShift {
 
     void respondTool() {
         toolChange(job().toolRequest().orElseThrow());
+    }
+
+    /** A controller can acknowledge only a fully drained job. The physical
+     * acknowledgement is supported by the independent body vacancy. */
+    private void retire() {
+        if (body().travel().isPresent() || tool().reservation().isPresent() || job().stock().isPresent()
+                || stock.resources().accounts().containsKey(job().cargoAccount()) || job().toolRequest().isPresent())
+            throw new IllegalStateException("worker still has outstanding custody");
+        vacancy().require(body().body());
+        var close = job().release().orElseThrow();
+        var state = authority();
+        if (!authorityRules.admits(state, close)) throw new IllegalStateException("release refused");
+        state = new ResidentAuthorityEvent.Opened(close).apply(state);
+        for (var receipt : List.of(
+                new ResidentAuthorityChange.Checkpoint(close, ResidentAuthorityChange.Party.ACTIVITY, extraction.owner()),
+                new ResidentAuthorityChange.Checkpoint(close, ResidentAuthorityChange.Party.PHYSICAL, body().body().owner()))) {
+            if (!authorityRules.admits(state, receipt)) throw new IllegalStateException("checkpoint refused");
+            state = new ResidentAuthorityEvent.Checkpointed(receipt).apply(state);
+        }
+        if (!authorityRules.completes(state)) throw new IllegalStateException("grant is still active");
+        people.put(job().actor(), new ResidentAuthorityEvent.Completed(close).apply(state));
+    }
+
+    record Transition(long tick, String command, long revision, String phase, long wake, String worker,
+            long bodySequence, long toolRevision, int wear, String custody, long stockRevision, int cargo, int warehouse) { }
+
+    private int quantity(ResourceCustody custody, String kind) {
+        return stock.resources().accounts().values().stream().filter(entry -> entry.custody().equals(custody))
+                .flatMap(account -> account.lotQuantities().entrySet().stream())
+                .filter(entry -> stock.resources().lots().get(entry.getKey()).itemKind().equals(kind))
+                .mapToInt(Map.Entry::getValue).sum();
+    }
+
+    int received() { return quantity(new ResourceCustody.Container(map.warehouse), "minecraft:cobblestone"); }
+
+    private Transition outcome(SubjectId worker, SubjectId toolId, String command, long wake) {
+        var item = items.get(toolId);
+        var next = Optional.ofNullable(extraction.jobs().get(worker)).map(value -> value.phase().name()).orElse("RETIRED");
+        return new Transition(tick, command, extraction.revision(), next, wake, worker.value(),
+                bodies.get(worker).sequence(), item.revision(), item.item().condition().damage(), item.item().custody().toString(),
+                stock.revision(), quantity(new ResourceCustody.Actor(worker), "minecraft:cobblestone"), received());
+    }
+
+    long wake() { return tick; }
+
+    Transition advance(long at) {
+        through(at);
+        if (extraction.jobs().isEmpty()) {
+            if (!offer()) throw new IllegalStateException("no eligible cut, known contact, quoted tool and ready worker");
+            return outcome(job().actor(), tool().owner().subject(), "ADMIT_OFFER", tick);
+        }
+        var actor = job().actor();
+        var key = tool().owner().subject();
+        var next = job().phase();
+        if (next == MiningJob.Phase.ADMITTING) {
+            admit();
+            return outcome(actor, key, "GRANT_AND_RESERVE", tick);
+        }
+        if (next == MiningJob.Phase.RELEASING && authority().current().isPresent()) {
+            retire();
+            return outcome(actor, key, "RELEASE_GRANT", tick);
+        }
+        if (next == MiningJob.Phase.EFFECT) {
+            var change = job().work().orElseThrow().completed().orElseThrow();
+            if (change.output().filter(message -> !stock.accepted(message)).isPresent()) {
+                confirmStock();
+                return outcome(actor, key, "ACCRUE", tick);
+            }
+            if (!tool().lastWork().equals(Optional.of(change.tool()))) {
+                confirmTool();
+                return outcome(actor, key, "WEAR", tick);
+            }
+            confirmCut();
+            return outcome(actor, key, "EXTRACT", tick);
+        }
+        if (next == MiningJob.Phase.ACKNOWLEDGE) {
+            acknowledgeCut();
+            return outcome(actor, key, "COLD_RECEIPT", tick);
+        }
+        if (update()) return outcome(actor, key, "REVIEW", tick);
+        if (job().stock().filter(message -> !stock.accepted(message)).isPresent()) {
+            var kind = job().stock().orElseThrow().operation().kind();
+            respondStock();
+            return outcome(actor, key, kind.name(), tick);
+        }
+        if (job().toolRequest().isPresent()) {
+            var message = job().toolRequest().orElseThrow();
+            if (message instanceof ColdEquipmentUse.Prepared request) transferTool(request);
+            else respondTool();
+            return outcome(actor, key, message.operation().kind().name(), tick);
+        }
+        if (job().goal().filter(point -> !body().body().location().supportingSurface().equals(point)).isPresent())
+            return outcome(actor, key, "DEPART", startJourney());
+        if (next == MiningJob.Phase.TAKE_TOOL || next == MiningJob.Phase.RETURN_TOOL) {
+            requestTool();
+            return outcome(actor, key, "LEASE_REQUEST", tick);
+        }
+        var work = job().work().map(MiningJob.Work::progress).filter(WorkProgress::running);
+        if (work.isPresent()) return outcome(actor, key, "LABOUR", work.get().activeUntilTick());
+        throw new IllegalStateException("blocked " + next + " at " + tick);
     }
 }

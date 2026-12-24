@@ -58,16 +58,21 @@ sourceSets {
 configurations {
     simulationImplementation.extendsFrom implementation
     simulationRuntimeOnly.extendsFrom runtimeOnly
+    // The resident policy uses an executable model, exactly as in runtimeBundle.
+    simulationImplementation.exclude group: 'org.eclipse.jdt', module: 'ecj'
     simulationTestImplementation.extendsFrom simulationImplementation
     simulationTestRuntimeOnly.extendsFrom simulationRuntimeOnly
 }
 dependencies {
     simulationImplementation 'com.google.code.gson:gson:2.13.2'
+    simulationImplementation 'org.drools:drools-model-compiler:10.2.0'
+    simulationRuntimeOnly 'org.drools:drools-tms:10.2.0'
     simulationTestImplementation platform('org.junit:junit-bom:5.11.4')
     simulationTestImplementation 'org.junit.jupiter:junit-jupiter'
     simulationTestRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 tasks.named('compileSimulationJava', JavaCompile) {
+    source(rootProject.file('pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/ownership/ResidentAuthorityRules.java'))
     source(rootProject.file('pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/trace/ProductionChoiceJson.java'))
     source(rootProject.file('pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/trace/ProductionChoiceReplay.java'))
 }

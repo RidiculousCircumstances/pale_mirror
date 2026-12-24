@@ -1,14 +1,9 @@
 package io.farfrontier.palemirror.frontier.v3.simulation;
 
-import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
-import io.farfrontier.palemirror.frontier.v3.model.execution.*;
-import io.farfrontier.palemirror.frontier.v3.model.extraction.*;
-import io.farfrontier.palemirror.frontier.v3.model.geometry.BlockVolume;
-import io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
-import io.farfrontier.palemirror.frontier.v3.model.supply.*;
-import io.farfrontier.palemirror.frontier.v3.model.tooling.*;
+import java.nio.file.*;
 import java.util.*;
 
 import org.junit.jupiter.api.Test;
@@ -22,98 +17,98 @@ class WorkshopMapTest {
         review.publish(ticket);
         review.acknowledge(ticket);
         review.staff();
-        var shift = new QuarryShift(world, review);
-        assertTrue(shift.offer());
-        var job = shift.state().jobs().values().iterator().next();
-        assertEquals(MiningJob.Phase.ADMITTING, job.phase());
-        assertTrue(job.work().orElseThrow().sourceUse().isPresent());
-        assertFalse(shift.offer());
-        shift.admit();
-        assertEquals(MiningJob.Phase.TO_TOOL, shift.job().phase());
-        assertTrue(shift.tool().reservation().isPresent());
-        long deadline = shift.startJourney();
-        assertTrue(deadline > shift.now());
-        shift.through(deadline - 1);
-        assertFalse(shift.update());
-        assertInstanceOf(InventoryCustody.ContainerSlot.class, shift.tool().item().custody());
-        shift.through(deadline);
-        assertTrue(shift.update());
-        assertEquals(MiningJob.Phase.TAKE_TOOL, shift.job().phase());
-        var transfer = shift.requestTool();
-        assertFalse(shift.update());
-        shift.transferTool(transfer);
-        long generation = shift.tool().revision();
-        shift.transferTool(transfer);
-        assertEquals(generation, shift.tool().revision());
-        assertEquals(new InventoryCustody.Actor(shift.job().actor()), shift.tool().item().custody());
-        assertTrue(shift.update());
-        assertEquals(MiningJob.Phase.TO_FACE, shift.job().phase());
-        long face = shift.startJourney();
-        shift.through(face - 1);
-        assertFalse(shift.update());
-        shift.through(face);
-        assertTrue(shift.update());
-        var progress = shift.job().work().orElseThrow().progress();
-        assertTrue(progress.running());
-        shift.through(progress.activeUntilTick() - 1);
-        assertFalse(shift.update());
-        shift.through(progress.activeUntilTick());
-        assertTrue(shift.update());
-        assertTrue(shift.job().work().orElseThrow().progress().complete());
-        assertTrue(shift.update());
-        assertFalse(shift.update());
-        shift.respondStock();
-        assertTrue(shift.update());
-        assertEquals(MiningJob.Phase.EFFECT, shift.job().phase());
-        shift.confirmStock();
-        shift.confirmStock();
-        shift.confirmCut();
-        assertEquals(MiningJob.Phase.EFFECT, shift.job().phase());
-        shift.confirmTool();
-        shift.confirmTool();
-        shift.confirmCut();
-        assertEquals(MiningJob.Phase.ACKNOWLEDGE, shift.job().phase());
-        assertEquals(1, shift.tool().item().condition().damage());
-        var cargo = shift.ledger().resources().accounts().get(shift.job().cargoAccount());
-        assertEquals(new ResourceCustody.Actor(shift.job().actor()), cargo.custody());
-        assertEquals(1, cargo.lotQuantities().size());
-        assertEquals(1, shift.ledger().resources().totalQuantity(world.home, "minecraft:cobblestone"));
-        shift.acknowledgeCut();
-        shift.respondStock();
-        assertTrue(shift.update());
-        assertTrue(shift.update());
-        assertEquals(MiningJob.Phase.TO_STORE, shift.job().phase());
-        long unload = shift.startJourney();
-        shift.through(unload - 1);
-        assertFalse(shift.update());
-        assertEquals(cargo, shift.ledger().resources().accounts().get(cargo.id()));
-        shift.through(unload);
-        assertTrue(shift.update());
-        assertTrue(shift.update());
-        shift.respondStock();
-        assertTrue(shift.update());
-        assertInstanceOf(ResourceStockColdChange.Transfer.class, shift.job().stock().orElseThrow());
-        shift.respondStock();
-        shift.respondStock();
-        assertFalse(shift.ledger().resources().accounts().containsKey(cargo.id()));
-        var placed = shift.ledger().resources().accounts().get(ContainerResourceAccounts.id(new ResourceCustody.Container(world.warehouse)));
-        assertEquals(1, placed.lotQuantities().get(cargo.lotQuantities().keySet().iterator().next()));
-        assertTrue(shift.update());
-        shift.respondStock();
-        assertTrue(shift.update());
-        assertTrue(shift.update());
-        assertEquals(MiningJob.Phase.TO_RETURN_TOOL, shift.job().phase());
-        shift.through(shift.startJourney());
-        assertTrue(shift.update());
-        var returned = shift.requestTool();
-        shift.transferTool(returned);
-        assertTrue(shift.update());
-        assertTrue(shift.update());
-        shift.respondTool();
-        assertTrue(shift.update());
-        assertTrue(shift.tool().reservation().isEmpty());
-        assertInstanceOf(InventoryCustody.ContainerSlot.class, shift.tool().item().custody());
-        System.out.println("pick=" + deadline + " face=" + face + " paid=" + progress.activeUntilTick() + " unloaded=" + unload + " returned=" + shift.now());
+        try (var shift = new QuarryShift(world, review)) {
+            assertTrue(shift.offer());
+            var job = shift.state().jobs().values().iterator().next();
+            assertEquals(MiningJob.Phase.ADMITTING, job.phase());
+            assertTrue(job.work().orElseThrow().sourceUse().isPresent());
+            assertFalse(shift.offer());
+            shift.admit();
+            assertEquals(MiningJob.Phase.TO_TOOL, shift.job().phase());
+            assertTrue(shift.tool().reservation().isPresent());
+            long deadline = shift.startJourney();
+            assertTrue(deadline > shift.now());
+            shift.through(deadline - 1);
+            assertFalse(shift.update());
+            assertInstanceOf(InventoryCustody.ContainerSlot.class, shift.tool().item().custody());
+            shift.through(deadline);
+            assertTrue(shift.update());
+            assertEquals(MiningJob.Phase.TAKE_TOOL, shift.job().phase());
+            var transfer = shift.requestTool();
+            assertFalse(shift.update());
+            shift.transferTool(transfer);
+            long generation = shift.tool().revision();
+            shift.transferTool(transfer);
+            assertEquals(generation, shift.tool().revision());
+            assertEquals(new InventoryCustody.Actor(shift.job().actor()), shift.tool().item().custody());
+            assertTrue(shift.update());
+            assertEquals(MiningJob.Phase.TO_FACE, shift.job().phase());
+            long face = shift.startJourney();
+            shift.through(face - 1);
+            assertFalse(shift.update());
+            shift.through(face);
+            assertTrue(shift.update());
+            var progress = shift.job().work().orElseThrow().progress();
+            assertTrue(progress.running());
+            shift.through(progress.activeUntilTick() - 1);
+            assertFalse(shift.update());
+            shift.through(progress.activeUntilTick());
+            assertTrue(shift.update());
+            assertTrue(shift.job().work().orElseThrow().progress().complete());
+            assertTrue(shift.update());
+            assertFalse(shift.update());
+            shift.respondStock();
+            assertTrue(shift.update());
+            assertEquals(MiningJob.Phase.EFFECT, shift.job().phase());
+            shift.confirmStock();
+            shift.confirmStock();
+            shift.confirmCut();
+            assertEquals(MiningJob.Phase.EFFECT, shift.job().phase());
+            shift.confirmTool();
+            shift.confirmTool();
+            shift.confirmCut();
+            assertEquals(MiningJob.Phase.ACKNOWLEDGE, shift.job().phase());
+            assertEquals(1, shift.tool().item().condition().damage());
+            var cargo = shift.ledger().resources().accounts().get(shift.job().cargoAccount());
+            assertEquals(new ResourceCustody.Actor(shift.job().actor()), cargo.custody());
+            assertEquals(1, cargo.lotQuantities().size());
+            assertEquals(1, shift.ledger().resources().totalQuantity(world.home, "minecraft:cobblestone"));
+            shift.acknowledgeCut();
+            shift.respondStock();
+            assertTrue(shift.update());
+            assertTrue(shift.update());
+            assertEquals(MiningJob.Phase.TO_STORE, shift.job().phase());
+            long unload = shift.startJourney();
+            shift.through(unload - 1);
+            assertFalse(shift.update());
+            assertEquals(cargo, shift.ledger().resources().accounts().get(cargo.id()));
+            shift.through(unload);
+            assertTrue(shift.update());
+            assertTrue(shift.update());
+            shift.respondStock();
+            assertTrue(shift.update());
+            assertInstanceOf(ResourceStockColdChange.Transfer.class, shift.job().stock().orElseThrow());
+            shift.respondStock();
+            shift.respondStock();
+            assertFalse(shift.ledger().resources().accounts().containsKey(cargo.id()));
+            var placed = shift.ledger().resources().accounts().get(ContainerResourceAccounts.id(new ResourceCustody.Container(world.warehouse)));
+            assertEquals(1, placed.lotQuantities().get(cargo.lotQuantities().keySet().iterator().next()));
+            assertTrue(shift.update());
+            shift.respondStock();
+            assertTrue(shift.update());
+            assertTrue(shift.update());
+            assertEquals(MiningJob.Phase.TO_RETURN_TOOL, shift.job().phase());
+            shift.through(shift.startJourney());
+            assertTrue(shift.update());
+            var returned = shift.requestTool();
+            shift.transferTool(returned);
+            assertTrue(shift.update());
+            assertTrue(shift.update());
+            shift.respondTool();
+            assertTrue(shift.update());
+            assertTrue(shift.tool().reservation().isEmpty());
+            assertInstanceOf(InventoryCustody.ContainerSlot.class, shift.tool().item().custody());
+        }
     }
 
     @Test void admittedProductionPublishesOnlyItsMissingInputs() {
@@ -145,8 +140,43 @@ class WorkshopMapTest {
         assertTrue(world.mine.jobs().isEmpty());
         review.staff();
         assertEquals(1, review.economy().permissions().workers(ResidentWorkKind.EXTRACTION).size());
+        try (var refused = new QuarryShift(world, review, Set.of(candidate.cell().workstation()))) {
+            assertFalse(refused.offer());
+            assertTrue(refused.state().jobs().isEmpty());
+            assertSame(accepted, refused.ledger());
+        }
         assertTrue(new WorkshopMap(1, false).review().sourceRequests().isEmpty());
         assertTrue(new WorkshopMap(0, true).review().sourceRequests().isEmpty());
         assertTrue(new WorkshopMap(0, false, false).review().sourceRequests().isEmpty());
+    }
+
+
+    @Test void ownerDrivenDeliveryHasARepeatableExclusiveBoundary(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        var scenario = dir.resolve("home.json");
+        Files.writeString(scenario, """
+                {"schema":1,"profile":"workshop","rules":"frontier-v3-production-r15","seed":140,"startTick":0,"resident":0}
+                """);
+        var first = dir.resolve("first");
+        var second = dir.resolve("second");
+        for (var output : List.of(first, second)) {
+            assertEquals(0, SimulationMain.execute(new String[]{"run", "--scenario", scenario.toString(),
+                    "--mode", "tick", "--ticks", "1000", "--out", output.toString()}, System.out, System.err));
+        }
+        assertEquals(-1, Files.mismatch(first.resolve("events.jsonl"), second.resolve("events.jsonl")));
+        var events = Files.readAllLines(first.resolve("events.jsonl")).stream()
+                .map(row -> com.google.gson.JsonParser.parseString(row).getAsJsonObject()).toList();
+        var receipt = events.getLast();
+        assertEquals("RETIRED", receipt.get("phase").getAsString());
+        assertEquals(1, receipt.get("warehouse").getAsInt());
+        assertEquals(0, receipt.get("cargo").getAsInt());
+        assertEquals(1, receipt.get("wear").getAsInt());
+        var tick = events.stream().filter(row -> row.has("warehouse") && row.get("warehouse").getAsInt() > 0)
+                .findFirst().orElseThrow().get("tick").getAsString();
+        var limited = dir.resolve("limited");
+        assertEquals(5, SimulationMain.execute(new String[]{"run", "--scenario", scenario.toString(),
+                "--mode", "tick", "--ticks", tick, "--out", limited.toString()}, System.out, System.err));
+        var state = com.google.gson.JsonParser.parseString(Files.readString(limited.resolve("manifest.json"))).getAsJsonObject();
+        assertEquals(0, state.get("receipts").getAsInt());
+        assertEquals("WINDOW_ENDED", state.get("status").getAsString());
     }
 }

@@ -1,0 +1,114 @@
+package io.farfrontier.palemirror.frontier.v3.simulation;
+
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import java.io.*;
+import java.nio.file.*;
+import java.util.*;
+
+final class WorkshopProbe {
+    private WorkshopProbe() { }
+
+    private static final class Driver {
+        final ArrayList<Object> events = new ArrayList<>();
+        final TurnQueue queue = new TurnQueue(0, 64);
+        final WorkshopReview review;
+        final WorkshopMap map;
+        QuarryShift shift;
+        String status = "WINDOW_ENDED";
+        long stoppedAt = -1;
+        int sent;
+
+        Driver(WorkshopMap map) {
+            this.map = map;
+            review = new WorkshopReview(map);
+            queue.post(0, TurnQueue.Lane.REVIEW, "economy", this::decide);
+        }
+
+        void decide() {
+            var request = review.propose();
+            var plan = review.economy().production().orElseThrow();
+            events.add(Map.of("tick", 0, "command", "DECIDE", "generation", plan.sequence(),
+                    "sources", plan.sourceRequests().stream().map(order -> Map.of(
+                            "id", order.id().value(), "producer", order.witness().producer().subject().value(),
+                            "product", order.witness().item(), "quantity", order.quantity())).toList()));
+            queue.post(0, TurnQueue.Lane.PUBLISH, "warehouse", () -> {
+                review.publish(request);
+                events.add(Map.of("tick", 0, "command", "ADMIT", "revision", review.stock().revision()));
+                queue.post(0, TurnQueue.Lane.RECEIPT, "economy", () -> {
+                    review.acknowledge(request);
+                    review.staff();
+                    var orders = MiningProductionRequests.read(review.stock(), map.mine);
+                    if (orders.isEmpty()) {
+                        stop("NO_EXTRACTION", 0);
+                        return;
+                    }
+                    shift = new QuarryShift(map, review);
+                    post(shift.wake());
+                });
+            });
+        }
+
+        void stop(String state, long now) {
+            status = state;
+            stoppedAt = now;
+        }
+
+        void post(long now) {
+            queue.post(now, TurnQueue.Lane.REVIEW, "mine", () -> {
+                var transition = shift.advance(now);
+                events.add(transition);
+                if (transition.phase().equals("RETIRED")) stop("QUIESCENT", now);
+                else post(transition.wake());
+            });
+        }
+
+        void run(long end) {
+            var clock = new VirtualClock(0, end);
+            try {
+                while (clock.ready() && stoppedAt < 0) {
+                    sent = Math.addExact(sent, queue.closeTurn(clock.now(), 256));
+                    clock.finishTick();
+                }
+            } finally {
+                if (shift != null) shift.close();
+            }
+        }
+    }
+
+    static int run(WorkshopMap map, ScenarioRun.Scenario scenario, long end, Path target, PrintStream output) throws IOException {
+        long start = System.nanoTime();
+        var driver = new Driver(map);
+        driver.run(end);
+        long elapsed = System.nanoTime() - start;
+        var trace = new StringBuilder();
+        for (var event : driver.events) trace.append(ScenarioRun.JSON.toJson(event)).append((char) 10);
+        byte[] bytes = trace.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        Files.write(target.resolve("events.jsonl"), bytes, StandardOpenOption.CREATE_NEW);
+        var manifest = new TreeMap<String, Object>();
+        try (var version = WorkshopProbe.class.getResourceAsStream("/pm-sim-source.txt")) {
+            if (version == null) throw new IOException("missing simulation revision");
+            manifest.put("revision", new String(version.readAllBytes(), java.nio.charset.StandardCharsets.US_ASCII).strip());
+        }
+        manifest.put("scenario", scenario);
+        manifest.put("schema", 1);
+        manifest.put("policy", map.rules.id());
+        manifest.put("geometry", map.world.canonicalSha256());
+        manifest.put("status", driver.status);
+        manifest.put("clock", "tick");
+        manifest.put("scope", "authored quarry, single decision, no native projection");
+        manifest.put("traceSha256", ScenarioRun.sha(bytes));
+        manifest.put("endExclusive", driver.stoppedAt < 0 ? end : driver.stoppedAt + 1);
+        manifest.put("next", driver.queue.due() == Long.MAX_VALUE ? null : driver.queue.due());
+        manifest.put("openingTools", map.tools.stream().map(tool -> tool.item().toString()).toList());
+        manifest.put("openingLots", map.stock.resources().lots().values().stream().map(Object::toString).sorted().toList());
+        manifest.put("openingWorkers", map.living.stream().map(worker -> worker.id().value()).toList());
+        manifest.put("minimumScope", "six residents, exogenous two field uses, one store, COLD source, no competing work");
+        manifest.put("receipts", driver.shift == null ? 0 : driver.shift.received());
+        Files.writeString(target.resolve("manifest.json"), ScenarioRun.JSON.toJson(manifest), StandardOpenOption.CREATE_NEW);
+        Files.writeString(target.resolve("performance.json"), ScenarioRun.JSON.toJson(Map.of(
+                "commands", driver.sent, "queuePeak", driver.queue.peak(), "hostNanos", elapsed, "skippedTicks", 0)),
+                StandardOpenOption.CREATE_NEW);
+        output.println(driver.status + " " + scenario.profile() + " receipts=" + manifest.get("receipts"));
+        return driver.stoppedAt < 0 ? 5 : 0;
+    }
+}
