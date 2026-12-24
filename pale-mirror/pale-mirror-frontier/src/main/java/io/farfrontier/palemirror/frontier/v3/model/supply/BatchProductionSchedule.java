@@ -955,7 +955,12 @@ final class BatchProductionSchedule {
             if (start == Long.MAX_VALUE || start > latest) return false;
         }
         start = scope == null ? slot(heatKey, start, duration) : stationSlot(p, scope, start, duration);
-        if (start > latest) return false;
+        if (start > latest) {
+            // A predecessor can occupy the only timely slot. Keep the conflict
+            // visible to the existing local replacement search.
+            blockedStations.add(heatKey);
+            return false;
+        }
         var oldHeat = heat.getOrDefault(heatKey, new Heat(null, p.availableFuelTicks(), 0));
         long
                 usable =
@@ -1011,7 +1016,10 @@ final class BatchProductionSchedule {
                 long arrival = trial.deliver(draws, scope, latest);
                 if (arrival < 0) continue;
                 long next = trial.stationSlot(p, heatKey, Math.max(start, arrival), duration);
-                if (next > latest) continue;
+                if (next > latest) {
+                    trial.blockedStations.add(heatKey);
+                    continue;
+                }
                 copy(trial);
                 start = next;
                 usable = Math.max(0, oldHeat.amount() - (start - oldHeat.at()));
