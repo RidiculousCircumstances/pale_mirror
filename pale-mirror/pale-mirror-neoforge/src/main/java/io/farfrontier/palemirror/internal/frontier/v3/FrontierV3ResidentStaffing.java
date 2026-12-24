@@ -358,7 +358,7 @@ final class FrontierV3ResidentStaffing {
             // ownership publications and growth clock advances may proceed.
             if (!decision.permissions().workers(ResidentWorkKind.AGRICULTURE)
                     .equals(state.permissions().workers(ResidentWorkKind.AGRICULTURE))) {
-                var field = bindings.cultivations().get(home.id()).state().orElse(null);
+                var field = cultivationState(home.id()).orElse(null);
                 var stock = bindings.resources().get(home.id()).state().orElse(null);
                 if (stock == null || !plan.readiness.fields().equals(fieldReadiness(field, stock))) {
                     nextReview.remove(home.id());
@@ -432,7 +432,7 @@ final class FrontierV3ResidentStaffing {
                 .collect(java.util.stream.Collectors.toUnmodifiableSet())).orElse(Set.of());
         int proposedCrew = bindings.transports().get(home.id()).offers.values().stream().mapToInt(Set::size).max().orElse(0);
         var trade = bindings.trades().get(home.id());
-        var cultivation = bindings.cultivations().get(home.id()).state().orElse(null);
+        var cultivation = cultivationState(home.id()).orElse(null);
         var readiness = new Readiness(supplied, vacant, Set.copyOf(remainingNeeds), logisticsState.jobs().keySet(), Set.copyOf(armament), rawNeeds,
                 timberSources, acceptedTimberTools, trade.opportunity, proposedCrew, fieldReadiness(cultivation, readinessStock), cultivation == null ? -1 : cultivation.plantTick());
         if (level.getGameTime() < nextReview.getOrDefault(home.id(), 0L) && readiness.equals(reviewedReadiness.get(home.id()))) return;
@@ -493,12 +493,15 @@ final class FrontierV3ResidentStaffing {
                         household.state().orElseThrow(), machines, living, level.getGameTime(), residents), arrivedSupplies, approaching));
         }
         plans.put(home.id(), new Planning(new Input(environment.geometry(), state, protection, List.copyOf(people), armament, production,
-                Optional.ofNullable(bindings.cultivations().get(home.id())).flatMap(FrontierV3SecurityOwners.CultivationHandle::state),
+                cultivationState(home.id()),
                 Optional.ofNullable(bindings.forestries().get(home.id())).flatMap(FrontierV3SecurityOwners.ForestryHandle::state),
                 Optional.ofNullable(bindings.extractions().get(home.id())).flatMap(FrontierV3SecurityOwners.ExtractionHandle::state),
                 logisticsState, remainingNeeds, trade.state().orElseThrow(), trade.opportunity,
                         bindings.transports().get(home.id()).state().orElseThrow(), proposedCrew,
                         level.getGameTime()), readiness));
+    }
+    private Optional<CultivationOwnerState> cultivationState(SubjectId home) {
+        return Optional.ofNullable(bindings.cultivations().get(home)).flatMap(FrontierV3SecurityOwners.CultivationHandle::state);
     }
     private void send(SubjectId home, FrontierV3SecurityOwners.EconomyHandle economy, SettlementEconomyEvent.Staffed decision, Readiness readiness) {
         var response = FrontierV3RetainedOwnerAsk.<PersistentSettlementEconomy.Command, PersistentSettlementEconomy.Receipt>ask(economy.actor,
