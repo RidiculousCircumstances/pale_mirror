@@ -98,10 +98,13 @@ final class ScenarioRun {
         if (!mode.equals("tick") && (!scenario.profile().equals("workshop-continuous")
                 || !Set.of("event", "shadow").contains(mode)))
             throw new UnsupportedOperationException("unverified driver for this scenario");
+        String journal = options.getOrDefault("journal", "full");
+        if (!Set.of("full", "tail").contains(journal) || options.containsKey("journal") && !scenario.profile().startsWith("workshop"))
+            throw new IllegalArgumentException("workshop journal must be full or tail");
         boolean inspect = action.equals("validate");
         if (inspect && options.size() != 1) throw new IllegalArgumentException("validate expects only --scenario");
         if (!inspect && !(options.containsKey("out") && options.containsKey("ticks") != options.containsKey("days")
-                && Set.of("scenario", "ticks", "days", "mode", "out").containsAll(options.keySet())))
+                && Set.of("scenario", "ticks", "days", "mode", "out", "journal").containsAll(options.keySet())))
             throw new IllegalArgumentException("expected --scenario, --mode tick, --ticks or --days, --out");
         var rules = FrontierRulesets.installed(scenario.rules());
         if (scenario.settlement() > 0 && !scenario.profile().equals("workshop-continuous"))
@@ -142,7 +145,7 @@ final class ScenarioRun {
         if (ticks < 1 || end > 100_000_000L) throw new IllegalArgumentException("invalid run length");
         var target = Path.of(options.get("out")).toAbsolutePath().normalize();
         createOutput(target);
-        if (workshop != null) return WorkshopProbe.run(workshop, scenario, end, target, output, restore, Path.of(options.get("scenario")), mode);
+        if (workshop != null) return WorkshopProbe.run(workshop, scenario, end, target, output, restore, Path.of(options.get("scenario")), mode, journal.equals("tail"));
         return NutritionProbe.run(world, person, scenario, end, target, output);
     }
 }

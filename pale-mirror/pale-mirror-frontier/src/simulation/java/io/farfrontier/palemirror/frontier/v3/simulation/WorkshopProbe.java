@@ -38,10 +38,10 @@ final class WorkshopProbe {
             });
         }
 
-        final ArrayList<Publication> events = new ArrayList<>();
+        final PublicationJournal events;
 
         void publish(Object event) {
-            events.add(new Publication(queue.dispatch(), event));
+            events.append(queue.dispatch(), event);
         }
         final TurnQueue queue = new TurnQueue(0, 64);
         final WorkshopReview review;
@@ -69,7 +69,8 @@ final class WorkshopProbe {
 
         private final long visitCap;
 
-        Driver(WorkshopMap map, String profile) {
+        Driver(WorkshopMap map, String profile, PublicationJournal events) {
+            this.events = events;
             this.visitCap = switch (profile) {
                 case "workshop-cycle", "workshop-carpentry" -> 2;
                 case "workshop-continuous" -> Long.MAX_VALUE;
@@ -343,7 +344,7 @@ final class WorkshopProbe {
 
         RunCheckpoint checkpoint(long boundary, ScenarioRun.Scenario scenario, String revision) {
             return new RunCheckpoint(5, RunCheckpoint.METHOD, boundary, scenario, revision,
-                    map.world.canonicalSha256(), map.rules.contentSha256(), ScenarioRun.sha(traceBytes(events)),
+                    map.world.canonicalSha256(), map.rules.contentSha256(), events.hash(),
                     ScenarioRun.sha(days.snapshot().getBytes(java.nio.charset.StandardCharsets.UTF_8)),
                     ScenarioRun.sha(shift.household.book.balance(stock()).getBytes(java.nio.charset.StandardCharsets.UTF_8)),
                     ScenarioRun.sha(shift.household.book.receipts().getBytes(java.nio.charset.StandardCharsets.UTF_8)),
@@ -440,23 +441,8 @@ final class WorkshopProbe {
         }
     }
 
-    private record Publication(TurnQueue.Wake dispatch, Object observation) { }
-
-    private static byte[] traceBytes(List<Publication> events) {
-        var trace = new StringBuilder();
-        for (var event : events) {
-            var payload = event.observation();
-            var ordered = payload instanceof Map<?, ?> values ? new TreeMap<>(values) : payload;
-            var row = ScenarioRun.JSON.toJsonTree(ordered).getAsJsonObject();
-            if (row.has("dispatch")) throw new IllegalStateException("ambiguous publication metadata");
-            row.add("dispatch", ScenarioRun.JSON.toJsonTree(event.dispatch()));
-            trace.append(ScenarioRun.JSON.toJson(row)).append((char) 10);
-        }
-        return trace.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
-    }
-
     static int run(WorkshopMap map, ScenarioRun.Scenario scenario, long end, Path target, PrintStream output,
-            RunCheckpoint restore, Path scenarioFile, String mode) throws IOException {
+            RunCheckpoint restore, Path scenarioFile, String mode, boolean compact) throws IOException {
         String revision;
         try (var version = WorkshopProbe.class.getResourceAsStream("/pm-sim-source.txt")) {
             if (version == null) throw new IOException("missing simulation revision");
@@ -466,15 +452,26 @@ final class WorkshopProbe {
             throw new IllegalArgumentException("checkpoint revision differs from simulation build");
         var measurements = new RunCost();
         long start = System.nanoTime();
-        var driver = new Driver(map, scenario.profile());
-        long initialized = System.nanoTime();
-        var identities = new Random(scenario.seed());
-        DecisionIdentifiers.withSource(() -> new UUID(identities.nextLong(), identities.nextLong()),
-                () -> driver.run(end, restore, scenario, revision, mode));
+        var destination = target.resolve("events.jsonl");
+        Driver driver;
+        long initialized;
+        var staging = Files.createTempFile(target, ".publishing-", ".part");
+        try {
+            try (var journal = new PublicationJournal(staging, compact)) {
+                driver = new Driver(map, scenario.profile(), journal);
+                initialized = System.nanoTime();
+                var identities = new Random(scenario.seed());
+                DecisionIdentifiers.withSource(() -> new UUID(identities.nextLong(), identities.nextLong()),
+                        () -> driver.run(end, restore, scenario, revision, mode));
+            } catch (UncheckedIOException failure) {
+                throw failure.getCause();
+            }
+            Files.move(staging, destination, StandardCopyOption.ATOMIC_MOVE);
+        } finally {
+            Files.deleteIfExists(staging);
+        }
         long finished = System.nanoTime();
         long elapsed = finished - start;
-        var bytes = traceBytes(driver.events);
-        Files.write(target.resolve("events.jsonl"), bytes, StandardOpenOption.CREATE_NEW);
         if (scenario.profile().equals("workshop-continuous") && driver.stoppedAt < 0) {
             var state = driver.checkpoint(end, scenario, revision);
             state.publish(target, map.rules.residentLife().dayTicks(), scenarioFile);
@@ -516,7 +513,11 @@ final class WorkshopProbe {
         manifest.put("calendarDayTicks", map.rules.residentLife().dayTicks());
         manifest.put("dailyBasis", "post-review [t,t+1), current authority grants, static six-person roster; no parallel settlements");
         manifest.put("scope", "authored workshop, one isolated settlement, no native projection");
-        manifest.put("traceSha256", ScenarioRun.sha(bytes));
+        manifest.put("traceSha256", driver.events.hash());
+        manifest.put("journal", compact ? "tail" : "full");
+        manifest.put("publications", driver.events.count());
+        manifest.put("retainedPublications", driver.events.retained());
+        manifest.put("exportedSha256", ExperimentComparison.digest(destination));
         manifest.put("endExclusive", driver.stoppedAt < 0 ? end : driver.stoppedAt + 1);
         manifest.put("next", driver.queue.due() == Long.MAX_VALUE ? null : driver.queue.due());
         manifest.put("openingTools", map.tools.stream().map(tool -> tool.item().toString()).toList());
@@ -533,6 +534,7 @@ final class WorkshopProbe {
         var counters = new TreeMap<String, Object>(Map.of(
                 "setupNanos", initialized - start, "endpoints", driver.endpoints, "emptyTicks", driver.emptyTurns,
                 "commands", driver.sent, "queuePeak", driver.queue.peak(), "hostNanos", elapsed, "skippedTicks", driver.skipped, "candidateTicks", driver.candidates));
+        counters.put("journalNanos", driver.events.nanos());
         counters.putAll(measurements.read());
         counters.put("stepNanos", finished - initialized);
         counters.put("runTicks", manifest.get("endExclusive"));

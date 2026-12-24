@@ -13,9 +13,11 @@ final class ExperimentComparison {
         static Window open(Path root) throws IOException {
             var facts = JsonParser.parseString(Files.readString(root.resolve("manifest.json"))).getAsJsonObject();
             for (var key : List.of("scenario", "revision", "policySha256", "geometry", "endExclusive",
-                    "calendarDayTicks", "status", "traceSha256", "clock", "replayedPrefixTicks"))
+                    "calendarDayTicks", "status", "traceSha256", "clock", "replayedPrefixTicks", "journal", "retainedPublications", "exportedSha256"))
                 if (!facts.has(key) || facts.get(key).isJsonNull())
                     throw new IllegalArgumentException("missing comparison input " + key);
+            if (!Set.of("full", "tail").contains(facts.get("journal").getAsString()))
+                throw new IllegalArgumentException("unknown journal policy");
             if (!facts.get("status").getAsString().equals("WINDOW_ENDED"))
                 throw new IllegalArgumentException("exact comparison requires a completed window");
             long date = facts.get("endExclusive").getAsLong();
@@ -35,7 +37,7 @@ final class ExperimentComparison {
 
         JsonObject common() {
             var invariant = facts.deepCopy();
-            for (var key : List.of("clock", "replayedPrefixTicks", "traceSha256")) invariant.remove(key);
+            for (var key : List.of("clock", "replayedPrefixTicks", "traceSha256", "journal", "retainedPublications", "exportedSha256")) invariant.remove(key);
             return invariant;
         }
     }
@@ -69,7 +71,7 @@ final class ExperimentComparison {
         }
     }
 
-    private static String digest(Path file) throws IOException {
+    static String digest(Path file) throws IOException {
         try {
             var checksum = java.security.MessageDigest.getInstance("SHA-256");
             try (var input = new java.security.DigestInputStream(Files.newInputStream(file), checksum)) {
@@ -85,12 +87,24 @@ final class ExperimentComparison {
         for (var key : List.of("revision", "scenario", "policySha256", "geometry", "calendarDayTicks", "endExclusive"))
             if (!left.facts.get(key).equals(right.facts.get(key)))
                 throw new IllegalArgumentException("unpaired experiment input " + key);
+        boolean compact = false;
+        for (var side : List.of(left, right)) {
+            if (side.facts.get("journal").getAsString().equals("tail")) {
+                compact = true;
+                if (!side.facts.get("exportedSha256").getAsString().equals(digest(side.root.resolve("events.jsonl"))))
+                    throw new IllegalArgumentException("journal tail changed since capture");
+            }
+        }
+        if (compact && !left.barrier.events().equals(right.barrier.events()))
+            throw new UnsupportedOperationException("different publication digests require replay with --journal full");
         for (var file : List.of("events.jsonl", "stock-receipts.jsonl", "flows.csv", "tools.csv", "daily.csv")) {
+            if (compact && file.equals("events.jsonl")) continue;
             var first = rows(left.root, right.root, file);
             if (first != null) return first;
         }
         for (var side : List.of(left, right)) {
-            if (!side.barrier.events().equals(digest(side.root.resolve("events.jsonl")))
+            if ((side.facts.get("journal").getAsString().equals("full")
+                    && !side.barrier.events().equals(digest(side.root.resolve("events.jsonl"))))
                     || !side.barrier.receipts().equals(digest(side.root.resolve("stock-receipts.jsonl")))
                     || !side.barrier.flows().equals(digest(side.root.resolve("flows.csv")))
                     || !side.barrier.tools().equals(digest(side.root.resolve("tools.csv")))

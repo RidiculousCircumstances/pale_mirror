@@ -22,7 +22,7 @@ final class ExtendedWorkshopTest {
         var fast = root.resolve("event");
         var resumed = root.resolve("resumed");
         succeeds("run", "--scenario", seed.toString(), "--out", baseline.toString(), "--days", "30");
-        succeeds("run", "--scenario", seed.toString(), "--mode", "event", "--out", fast.toString(), "--days", "30");
+        succeeds("run", "--scenario", seed.toString(), "--mode", "event", "--journal", "tail", "--out", fast.toString(), "--days", "30");
         succeeds("run", "--scenario", seed.toString(), "--out", cut.toString(), "--ticks", "50800");
         succeeds("resume", "--checkpoint", cut.resolve("checkpoints/tick-50800").toString(),
                 "--ticks", "669200", "--mode", "event", "--out", resumed.toString());
@@ -33,6 +33,10 @@ final class ExtendedWorkshopTest {
             assertTrue(barrier.stockRevision() > 0);
             assertFalse(barrier.frontier().pending().isEmpty());
         }
+        var compact = fast.resolve("events.jsonl");
+        var history = Files.readAllLines(baseline.resolve("events.jsonl"));
+        assertTrue(history.size() > 128);
+        assertEquals(history.subList(history.size() - 128, history.size()), Files.readAllLines(compact));
         var exhausted = root.resolve("exhausted");
         assertEquals(3, SimulationMain.execute(new String[] {
                 "resume", "--checkpoint", fast.resolve("checkpoints/day-30").toString(),
@@ -52,6 +56,10 @@ final class ExtendedWorkshopTest {
             assertEquals(0, last.get("timberAdmitted").getAsInt());
             assertEquals(1, last.getAsJsonObject("shortages").get("minecraft:oak_log").getAsInt());
         }
+        Files.writeString(compact, "{}\n", StandardOpenOption.APPEND);
+        assertEquals(2, SimulationMain.execute(new String[]{
+                "compare", "--left", baseline.toString(), "--right", fast.toString(), "--policy", "exact"
+        }, System.out, System.err));
         var windows = EconomicWindow.summarize(fast.resolve("daily.csv"), 720000, 24000);
         assertEquals(4, windows.size());
         assertEquals(4_320_000, windows.subList(1, 4).stream().mapToLong(EconomicWindow::residentTicks).sum());
