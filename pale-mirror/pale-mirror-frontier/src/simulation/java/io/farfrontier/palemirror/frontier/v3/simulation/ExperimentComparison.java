@@ -1,0 +1,100 @@
+package io.farfrontier.palemirror.frontier.v3.simulation;
+
+import com.google.gson.*;
+import java.io.*;
+import java.nio.file.*;
+import java.util.*;
+
+/** Ordered semantic publications are compared before aggregate balances. */
+final class ExperimentComparison {
+    private ExperimentComparison() { }
+
+    private record Window(Path root, JsonObject facts, RunCheckpoint barrier) {
+        static Window open(Path root) throws IOException {
+            var facts = JsonParser.parseString(Files.readString(root.resolve("manifest.json"))).getAsJsonObject();
+            for (var key : List.of("scenario", "revision", "policySha256", "geometry", "endExclusive",
+                    "calendarDayTicks", "status", "traceSha256", "clock", "replayedPrefixTicks"))
+                if (!facts.has(key) || facts.get(key).isJsonNull())
+                    throw new IllegalArgumentException("missing comparison input " + key);
+            if (!facts.get("status").getAsString().equals("WINDOW_ENDED"))
+                throw new IllegalArgumentException("exact comparison requires a completed window");
+            long date = facts.get("endExclusive").getAsLong();
+            long day = facts.get("calendarDayTicks").getAsLong();
+            String name = date % day == 0 ? "day-" + date / day : "tick-" + date;
+            var folder = root.resolve("checkpoints").resolve(name);
+            var state = RunCheckpoint.read(folder);
+            if (state.tick() != date || !state.scenario().equals(ScenarioRun.Scenario.read(folder.resolve("scenario.json")))
+                    || !state.events().equals(facts.get("traceSha256").getAsString())
+                    || !state.geometry().equals(facts.get("geometry").getAsString())
+                    || !state.revision().equals(facts.get("revision").getAsString())
+                    || !state.policy().equals(facts.get("policySha256").getAsString())
+                    || !ScenarioRun.JSON.toJsonTree(state.scenario()).equals(facts.get("scenario")))
+                throw new IllegalArgumentException("manifest and boundary describe different experiments");
+            return new Window(root, facts, state);
+        }
+
+        JsonObject common() {
+            var invariant = facts.deepCopy();
+            for (var key : List.of("clock", "replayedPrefixTicks", "traceSha256")) invariant.remove(key);
+            return invariant;
+        }
+    }
+
+    private record Difference(String file, long row, String left, String right) { }
+
+    private static Difference rows(Path left, Path right, String file) throws IOException {
+        try (var reference = Files.newBufferedReader(left.resolve(file));
+             var candidate = Files.newBufferedReader(right.resolve(file))) {
+            for (long row = 1; ; row++) {
+                var a = reference.readLine();
+                var b = candidate.readLine();
+                if (!Objects.equals(a, b)) return new Difference(file, row, a, b);
+                if (a == null) return null;
+            }
+        }
+    }
+
+    private static String digest(Path file) throws IOException {
+        try {
+            var checksum = java.security.MessageDigest.getInstance("SHA-256");
+            try (var input = new java.security.DigestInputStream(Files.newInputStream(file), checksum)) {
+                input.transferTo(OutputStream.nullOutputStream());
+            }
+            return HexFormat.of().formatHex(checksum.digest());
+        } catch (java.security.NoSuchAlgorithmException invalidJdk) {
+            throw new AssertionError(invalidJdk);
+        }
+    }
+
+    private static Difference difference(Window left, Window right) throws IOException {
+        for (var key : List.of("revision", "scenario", "policySha256", "geometry", "calendarDayTicks", "endExclusive"))
+            if (!left.facts.get(key).equals(right.facts.get(key)))
+                throw new IllegalArgumentException("unpaired experiment input " + key);
+        for (var file : List.of("events.jsonl", "daily.csv")) {
+            var first = rows(left.root, right.root, file);
+            if (first != null) return first;
+        }
+        for (var side : List.of(left, right)) {
+            if (!side.barrier.events().equals(digest(side.root.resolve("events.jsonl")))
+                    || !side.barrier.calendar().equals(digest(side.root.resolve("daily.csv"))))
+                throw new IllegalArgumentException("trace or calendar has changed since capture");
+        }
+        if (!left.barrier.equals(right.barrier))
+            return new Difference("checkpoint.json", 1, ScenarioRun.JSON.toJson(left.barrier), ScenarioRun.JSON.toJson(right.barrier));
+        if (!left.common().equals(right.common()))
+            return new Difference("manifest.json", 1, left.common().toString(), right.common().toString());
+        return null;
+    }
+
+    static int compare(Map<String, String> options, PrintStream out) throws IOException {
+        if (!options.keySet().equals(Set.of("left", "right", "policy")))
+            throw new IllegalArgumentException("compare expects --left DIR --right DIR --policy exact");
+        if (!options.get("policy").equals("exact")) throw new UnsupportedOperationException("unverified comparison policy");
+        var left = Window.open(Path.of(options.get("left")));
+        var right = Window.open(Path.of(options.get("right")));
+        var first = difference(left, right);
+        out.println(ScenarioRun.JSON.toJson(Map.of("policy", "exact", "matched", first == null, "throughExclusive",
+                left.barrier.tick(), "differences", first == null ? List.of() : List.of(first))));
+        return first == null ? 0 : 6;
+    }
+}

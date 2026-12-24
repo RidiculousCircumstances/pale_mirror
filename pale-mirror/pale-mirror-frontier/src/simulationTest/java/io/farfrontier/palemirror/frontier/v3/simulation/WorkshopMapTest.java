@@ -471,6 +471,32 @@ class WorkshopMapTest {
         }
     }
 
+    @Test void exactComparisonNamesTheFirstDifferentTransfer(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        var scenario = dir.resolve("input.json");
+        Files.writeString(scenario, """
+                {"schema":1,"profile":"workshop-continuous","rules":"frontier-v3-natural-twelve-r43","seed":140,"startTick":0,"resident":0}
+                """);
+        var left = dir.resolve("original");
+        var right = dir.resolve("copy");
+        assertEquals(0, SimulationMain.execute(new String[]{"run", "--scenario", scenario.toString(),
+                "--ticks", "1000", "--out", left.toString()}, System.out, System.err));
+        try (var files = Files.walk(left)) {
+            for (var file : files.toList()) Files.copy(file, right.resolve(left.relativize(file)));
+        }
+        var args = new String[]{"compare", "--policy", "exact", "--left", left.toString(), "--right", right.toString()};
+        assertEquals(0, SimulationMain.execute(args, System.out, System.err));
+        var file = right.resolve("events.jsonl");
+        var rows = Files.readAllLines(file);
+        rows.remove(2);
+        Files.write(file, rows);
+        var buffer = new java.io.ByteArrayOutputStream();
+        assertEquals(6, SimulationMain.execute(args, new java.io.PrintStream(buffer), System.err));
+        var report = com.google.gson.JsonParser.parseString(buffer.toString()).getAsJsonObject();
+        var first = report.getAsJsonArray("differences").get(0).getAsJsonObject();
+        assertEquals(3, first.get("row").getAsLong());
+        assertEquals("events.jsonl", first.get("file").getAsString());
+    }
+
     private void assertRepeatedMeal(Path dir, String profile) throws Exception {
         var scenario = dir.resolve("cycle.json");
         Files.writeString(scenario, """

@@ -25,6 +25,7 @@ public final class SimulationMain {
                         || options.putIfAbsent(args[i].substring(2), args[i + 1]) != null)
                     throw new IllegalArgumentException("invalid or repeated option: " + args[i]);
             }
+            if (args[0].equals("compare")) return ExperimentComparison.compare(options, out);
             if (args[0].equals("inspect")) return OwnerArchive.inspect(options, out);
             if (args[0].equals("replay")) return replay(options, out);
             return ScenarioRun.execute(args[0], options, out);
