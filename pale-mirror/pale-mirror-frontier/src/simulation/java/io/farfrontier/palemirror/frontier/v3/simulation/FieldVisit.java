@@ -227,6 +227,13 @@ final class FieldVisit extends DetachedWorkVisit {
             int claimedSources, boolean harvestAdmitted, List<String> tasks, Map<String, Long> shortages,
             int timberProcesses, long timberAdmitted) { }
 
+    ForestryOwnerState knownForest() { return forest.orElseThrow(); }
+
+    Forecast afterMeal(MealVisit visit, QuarryShift.StationDispatch prior, long now) {
+        var snapshot = new QuarryShift.StationDispatch(prior.economy(), visit.stock(), prior.stations(), List.of());
+        return afterDelivery(snapshot, now);
+    }
+
     Forecast afterTimber(TimberVisit visit, long now) {
         forest = Optional.of(visit.publication());
         return afterDelivery(visit.dispatch(), now);

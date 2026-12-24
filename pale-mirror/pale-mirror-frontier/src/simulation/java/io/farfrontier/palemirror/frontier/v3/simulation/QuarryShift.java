@@ -552,9 +552,9 @@ final class QuarryShift implements AutoCloseable {
         return requests(repair.economy(), stock, installed);
     }
 
-    TimberVisit scheduleTimber(StationDispatch current, long now) {
+    TimberVisit scheduleTimber(StationDispatch current, ForestryOwnerState published, long now) {
         if (now < tick || !current.stock().equals(stock)) throw new IllegalArgumentException("stale logging input");
-        return new TimberVisit(map, household, current, people, bodies, items, authorityRules, navigation, now);
+        return new TimberVisit(map, household, current, people, bodies, items, authorityRules, navigation, now, published);
     }
 
     StationDispatch afterCrops(FieldVisit visit, long now) {

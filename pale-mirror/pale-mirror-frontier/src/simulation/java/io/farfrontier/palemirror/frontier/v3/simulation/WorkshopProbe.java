@@ -44,6 +44,8 @@ final class WorkshopProbe {
         boolean cooking;
         TimberVisit foregroundTimber;
         boolean outputReady;
+        int diningRounds;
+        QuarryShift.StationDispatch bakeryPublication;
         CourierRun currentCourier;
         ForgeRun currentRun;
         MealVisit diner;
@@ -53,7 +55,10 @@ final class WorkshopProbe {
         int receipts;
         boolean serviceCompleted;
 
-        Driver(WorkshopMap map) {
+        private final boolean scenarioCycle;
+
+        Driver(WorkshopMap map, boolean scenarioCycle) {
+            this.scenarioCycle = scenarioCycle;
             this.map = map;
             review = new WorkshopReview(map);
             send(0, TurnQueue.Lane.REVIEW, "economy", this::decide);
@@ -141,6 +146,7 @@ final class WorkshopProbe {
                     var publication = shift.afterCrops(retiredField, now);
                     var accessible = publication.stock().allocations().available(FoodCatalog.BREAD, Optional.empty());
                     events.add(Map.of("tick", now, "command", "MEAL_AVAILABILITY", "previous", before, "now", accessible));
+                    bakeryPublication = publication;
                     if (accessible > 0) postMeal(shift.readyMeal(publication, now), now);
                     else stop("FOOD_LOCKED", now);
                 }
@@ -187,7 +193,21 @@ final class WorkshopProbe {
             send(now, TurnQueue.Lane.REVIEW, "meal", () -> {
                 var observation = diner.step(now);
                 events.add(observation);
-                if (observation.closed()) stop("DINING_REVIEW_CLOSED", now);
+                if (observation.closed()) {
+                    if (observation.meals() == 0) throw new IllegalStateException("empty dining visit");
+                    diningRounds++;
+                    if (!map.grove.isPresent() || diningRounds > 1 || !scenarioCycle) {
+                        stop("DINING_REVIEW_CLOSED", now);
+                        return;
+                    }
+                    events.add(retiredField.afterMeal(diner, bakeryPublication, now));
+                    shift.afterCrops(retiredField, now);
+                    events.add(Map.of("tick", now, "command", "CYCLE_REVIEW", "visits", diningRounds,
+                            "nutritionAt", shift.household.due(), "stockRevision", shift.ledger().revision()));
+                    diner = null;
+                    outputReady = false;
+                    cooking = false;
+                }
                 else postMeal(visit, observation.wake());
             });
         }
@@ -196,6 +216,10 @@ final class WorkshopProbe {
             var household = shift.household;
             long at = household.due();
             send(at, TurnQueue.Lane.REVIEW, "nutrition", () -> {
+                if (household.due() != at) {
+                    postNutrition();
+                    return;
+                }
                 var stock = foregroundTimber != null ? foregroundTimber.stock : diner != null ? diner.stock() : currentRun != null ? currentRun.stock() : currentCourier != null ? currentCourier.stock() : currentField != null ? currentField.stock() : shift.ledger();
                 var receipt = household.propose(stock, at);
                 send(at, TurnQueue.Lane.PUBLISH, "nutrition", () -> {
@@ -246,7 +270,7 @@ final class WorkshopProbe {
                                 "requests", dispatched.needs().stream().map(work -> work.payload().toString()).toList()));
                         var offer = shift.proposeDelivery(dispatched);
                         if (offer.isPresent()) postDelivery(dispatched, shift.dispatch(dispatched, offer.orElseThrow()), now);
-                        else if (result.timberAdmitted() > 0) postTimber(shift.scheduleTimber(dispatched, now), now);
+                        else if (result.timberAdmitted() > 0) postTimber(shift.scheduleTimber(dispatched, visit.knownForest(), now), now);
                         else stop("HARVEST_VISIT_DONE", now);
                     }
                 }
@@ -296,7 +320,7 @@ final class WorkshopProbe {
 
     static int run(WorkshopMap map, ScenarioRun.Scenario scenario, long end, Path target, PrintStream output) throws IOException {
         long start = System.nanoTime();
-        var driver = new Driver(map);
+        var driver = new Driver(map, scenario.profile().equals("workshop-cycle"));
         long initialized = System.nanoTime();
         driver.run(end);
         long elapsed = System.nanoTime() - start;

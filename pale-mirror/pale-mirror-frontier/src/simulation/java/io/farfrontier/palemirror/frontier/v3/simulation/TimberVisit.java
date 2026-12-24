@@ -28,10 +28,10 @@ final class TimberVisit extends DetachedWorkVisit {
     TimberVisit(WorkshopMap map, WorkshopHousehold household, QuarryShift.StationDispatch plan,
             Map<SubjectId, ResidentAuthorityState> people, Map<SubjectId, ActorBodyOwnerState> bodies,
             Map<SubjectId, ExactEquipmentState> tools, ResidentAuthorityRules policy,
-            KnownPedestrianRouteKnowledge geometry, long now) {
+            KnownPedestrianRouteKnowledge geometry, long now, ForestryOwnerState activeForest) {
         super(map, household, plan, people, bodies, tools, policy, geometry, now);
         stations = plan.stations();
-        forest = map.grove.orElseThrow();
+        forest = activeForest;
         var capabilities = TimberProductionRequests.staffing(stock, forest, map.rules, map.living, List.copyOf(tools.values()), now);
         var role = ResidentWorkKind.FORESTRY;
         var rule = map.rules.labour().entries().get(role);

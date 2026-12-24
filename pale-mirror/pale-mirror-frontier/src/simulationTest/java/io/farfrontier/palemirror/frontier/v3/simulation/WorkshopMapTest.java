@@ -394,6 +394,42 @@ class WorkshopMapTest {
         assertTrue(last.get("tick").getAsLong() > handback.get("tick").getAsLong());
     }
 
+    @Test void retainedFieldOwnerReopensAndConsumesSeparateCharges(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        var scenario = dir.resolve("cycle.json");
+        Files.writeString(scenario, """
+                {"schema":1,"profile":"workshop-cycle","rules":"frontier-v3-natural-twelve-r43","seed":140,"startTick":0,"resident":0}
+                """);
+        var output = dir.resolve("cycle");
+        assertEquals(0, SimulationMain.execute(new String[]{"run", "--scenario", scenario.toString(),
+                "--mode", "tick", "--ticks", "144000", "--out", output.toString()}, System.out, System.err));
+        var events = Files.readAllLines(output.resolve("events.jsonl")).stream()
+                .map(line -> com.google.gson.JsonParser.parseString(line).getAsJsonObject()).toList();
+        var picks = events.stream().filter(row -> row.has("action")
+                && row.get("action").getAsString().equals("CELL_HARVESTED")).toList();
+        var charges = events.stream().filter(row -> row.has("action") && row.has("stationId")
+                && row.get("stationId").getAsString().equals("station:oven")
+                && row.get("action").getAsString().equals("ATTENDED_START")).toList();
+        var meals = events.stream().filter(row -> row.has("closed") && row.get("closed").getAsBoolean()).toList();
+        assertEquals(6, picks.size());
+        assertEquals(2, charges.size());
+        assertEquals(2, meals.size());
+        assertTrue(picks.get(3).get("tick").getAsLong() > meals.getFirst().get("tick").getAsLong());
+        assertEquals(picks.getFirst().get("toolId"), picks.getLast().get("toolId"));
+        assertTrue(picks.get(3).get("damage").getAsInt() > picks.get(2).get("damage").getAsInt());
+        assertEquals(3, events.stream().filter(row -> row.has("action")
+                && row.get("action").getAsString().equals("LOG_REMOVED")).count());
+        assertEquals(3, charges.getFirst().get("readyFuel").getAsInt());
+        assertEquals(2, charges.getLast().get("readyFuel").getAsInt());
+        for (var start : charges) assertEquals(0, start.get("burnRemaining").getAsLong());
+        assertEquals(2, events.stream().filter(row -> row.has("command")
+                && row.get("command").getAsString().equals("BAKERY_RECEIPT")).count());
+        assertTrue(meals.getLast().get("tick").getAsLong() > charges.getLast().get("tick").getAsLong());
+        assertTrue(meals.getLast().get("revision").getAsLong() > meals.getFirst().get("revision").getAsLong());
+        assertTrue(events.stream().anyMatch(row -> row.has("nutrition")
+                && row.get("tick").getAsLong() > meals.getFirst().get("tick").getAsLong()
+                && row.get("tick").getAsLong() < meals.getLast().get("tick").getAsLong()));
+    }
+
     @Test void oneSmallPlotCannotPromiseAnEntireBakingBatch(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
         var scenario = dir.resolve("thin.json");
         Files.writeString(scenario, """

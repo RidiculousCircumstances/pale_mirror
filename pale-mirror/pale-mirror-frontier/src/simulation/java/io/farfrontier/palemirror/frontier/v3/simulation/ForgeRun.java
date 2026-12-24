@@ -162,12 +162,16 @@ final class ForgeRun {
     record Observation(long tick, long wake, String action, long householdRevision, String stage, long stationRevision,
             String stationId, String worker, long stockRevision, long toolRevision, String maintenanceId,
             int initialDamage, int damage, String custody, boolean fenced, boolean reserved, boolean transformed,
-            int raw, boolean discharged) { }
+            int raw, int readyFuel, long burnRemaining, boolean discharged) { }
 
     private Observation event(long wake, String action) {
         var input = station.station().custody(ActorContainerItemOrder.StationPort.INPUT);
         var inputInventory = stock.resources().accounts().get(ContainerResourceAccounts.id(input));
         var instrument = selectedTool();
+        int availableFuel = station.station().fuelSlot().isPresent()
+                ? Optional.ofNullable(stock.resources().accounts().get(ContainerResourceAccounts.id(
+                        station.station().custody(ActorContainerItemOrder.StationPort.FUEL))))
+                    .stream().flatMap(container -> container.lotQuantities().values().stream()).mapToInt(Integer::intValue).sum() : 0;
         return new Observation(tick, wake, action, household.revision(), appointment().map(value -> value.stage().name()).orElse("IDLE"),
                 station.revision(), station.station().id().value(), worker.value(), stock.revision(), instrument.map(ExactEquipmentState::revision).orElse(0L),
                 target.map(SubjectId::value).orElse(""), openingDamage,
@@ -175,6 +179,7 @@ final class ForgeRun {
                 instrument.map(exact -> exact.item().custody().toString()).orElse(""), instrument.flatMap(ExactEquipmentState::maintenance).isPresent(),
                 instrument.flatMap(ExactEquipmentState::reservation).isPresent(), station.machine().operation().map(ProductionOperation::transformed).orElse(false),
                 inputInventory == null ? 0 : inputInventory.lotQuantities().values().stream().mapToInt(Integer::intValue).sum(),
+                availableFuel, station.machine().burnRemaining(tick),
                 appointment().isEmpty() && authority().current().isEmpty() && station.pending().isEmpty()
                         && instrument.flatMap(ExactEquipmentState::maintenance).isEmpty() && instrument.flatMap(ExactEquipmentState::reservation).isEmpty());
     }
