@@ -34,7 +34,7 @@ class MiningProductionContractTest {
     private static MiningProductionWitness coal(OwnedMiningWork.Capacity capacity) {
         return capacity.witnesses().values().stream().filter(quote -> quote.item().equals("minecraft:coal")).findFirst().orElseThrow();
     }
-    private static ResourceStockState admit(ExtractionOwnerState owner, SourceProductionRequest request) {
+    static ResourceStockState admit(ExtractionOwnerState owner, SourceProductionRequest request) {
         var stockOwner = new CanonicalOwnerId(owner.owner().world(), CanonicalOwnerId.Kind.RESOURCE_CUSTODY, HOME);
         var economic = new CanonicalOwnerId(owner.owner().world(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME);
         var container = new SubjectId("container:mining-tools");

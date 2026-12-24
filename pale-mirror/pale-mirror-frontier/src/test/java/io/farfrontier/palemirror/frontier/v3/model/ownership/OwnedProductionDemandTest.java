@@ -1443,6 +1443,72 @@ class OwnedProductionDemandTest {
         }
     }
 
+    @ParameterizedTest @CsvSource({"false,8000,false", "true,8000,true", "false,78000,true"})
+    void lateFieldServiceIsComparedAgainstAStockedRepairBeforeAnyMiningGrant(boolean onHand, long target, boolean restored) {
+        var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r43");
+        var workers = BOOTSTRAP.settlements().getFirst().residents().stream().limit(6)
+                .map(value -> HumanPopulation.initialProfile(BOOTSTRAP, value, 0)).toList();
+        var house = SettlementActivityState.fresh(HOUSE, workers.stream().map(ResidentProfile::id).toList(), rules.residentLife());
+        var station = station("recovery_forge", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION);
+        var opening = new HashMap<>(Map.of(FoodCatalog.BREAD, 64));
+        if (onHand) opening.put("minecraft:cobblestone", 1);
+        var stock = batchStock(opening);
+        var hoe = new ExactItemStack(new SubjectId("item:recovery-hoe"), HOME, "minecraft:stone_hoe", 1,
+                new InventoryCustody.ContainerSlot(stock.stores().getFirst().id(), 6), new ItemCondition(131, 130));
+        var owner = ExactEquipmentState.fresh(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.EXACT_CUSTODY, hoe.id()),
+                hoe, Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION)));
+        var demand = new EquipmentDemand("field", List.of(new ToolRequirement(ToolAbilities.TILL, 0, 1)), 1, 2, 150)
+                .supporting(Set.of("minecraft:wheat"), ActorActivityKind.FIELD_HARVEST);
+        var worker = workers.getLast();
+        var work = Map.of(worker.id().value(), 48000L);
+        long wave = target + rules.goodsTrade().supplyPlanning().commodities().get(hoe.itemKind()).leadTicks();
+        var wear = List.of(new FiniteProductionCapacity.Limit(1, 2));
+        var field = new CultivationProductionWitness(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.CULTIVATION, HOME),
+                ResourceSiteKind.WHEAT_FIELD, 0, 0, 0, Map.of(new SubjectId("site:field"), 1L), 1000, work,
+                List.of(new SupplyPlanner.OutputRelease(wave, 1)), List.of(new FiniteProductionCapacity.Limit(1, 120)),
+                new FiniteProductionCapacity(Map.of(hoe.id().value(), 2L), wear), wear, List.of());
+        var crop = new SupplyPlanner.Process(field.process(), field.item(), 1, Map.of(), 0, Map.of(), 0,
+                wave, wave, 1, 120, work, 1, field.releases(), Optional.of(field.tools()), field.labourLimits());
+        var tools = MiningToolRenewalTest.healthyTools();
+        var site = MiningToolRenewalTest.mines(BOOTSTRAP, 1, false, 1);
+        var mine = OwnedMiningWork.capacity(rules, site, Map.of(workers.getFirst().id().value(), 48000L),
+                cell -> 14000, ignored -> 0, tools, List.of(workers.getFirst()), 0);
+        var stone = mine.processes().stream().filter(process -> process.product().equals("minecraft:cobblestone")).findFirst().orElseThrow();
+        var equipment = new ArrayList<ExactEquipmentState>(List.of(owner));
+        for (var tool : tools) equipment.add(ExactEquipmentState.fresh(
+                new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.EXACT_CUSTODY, tool.id()),
+                tool, Map.of(HOUSE, Set.of(ActorActivityKind.EXTRACTION))));
+        var input = new OwnedProductionDemand.Input(rules, HOME, stock.stock(), stock.stores(), List.of(demand), equipment, house,
+                List.of(station), workers, Map.of(), List.of(stone, crop), 0, new SupplyPlanningWindow(96000))
+                .withSourceWitnesses(Map.of(stone.id(), mine.witnesses().get(stone.id()), crop.id(), field));
+        var advice = OwnedProductionDemand.calculateDomestic(input, SourcingMarket.none(), Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+        var prices = HouseholdServiceValuation.read(rules, advice.definition().orElseThrow().processes(), advice.coverage().orElseThrow());
+        var portfolio = advice.portfolio().orElseThrow();
+        var alternative = portfolio.alternative(0);
+        var deadline = ProductionPlanningEvidence.requests(alternative).stream()
+                .filter(root -> root.item().contains(hoe.id().value())).findFirst().orElseThrow().deadline();
+        assertTrue(deadline == target, () -> "deadline=" + deadline + " release=" + stone.completionTicks(1)
+                + " lead=" + rules.goodsTrade().supplyPlanning().commodities().get(hoe.itemKind()).leadTicks());
+        var query = ProductionPlanningEvidence.portfolioInput(alternative, prices.unitValues());
+        var first = ProductionPlanningEvidence.replay(query, 12000, 1);
+        assertFalse(first.complete());
+        var finalChoice = ProductionPlanningEvidence.replay(query, 12000, 4096);
+        var allocation = ((ProductionPortfolioChoice.Result) finalChoice.result()).alternatives().getFirst().allocation();
+        var published = portfolio.project(allocation);
+        var definition = published.definition().orElseThrow();
+        assertEquals(restored ? 1L : 0L, allocation.quantities().entrySet().stream().filter(entry -> entry.getKey().contains(hoe.id().value()))
+                .mapToLong(Map.Entry::getValue).sum(), () -> "stone=" + stone.completionTicks(1) + " deadline=" + deadline
+                        + " early=" + first.nextPhase() + " continued=" + allocation.quantities());
+        assertEquals(restored && !onHand ? 1 : 0, definition.sourceRequests().size());
+        if (restored && !onHand) {
+            var request = definition.sourceRequests().getFirst();
+            assertEquals(stone.id(), request.witness().process());
+            assertEquals(1, request.quantity());
+            var reported = MiningProductionContractTest.admit(site, request);
+            assertEquals(List.of(request), MiningProductionRequests.read(reported, site));
+        }
+    }
+
     @Test void twoSticksAndFourStonesDistinguishRestoringAnExistingHoeFromMakingAnAxe() {
         var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r43");
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);

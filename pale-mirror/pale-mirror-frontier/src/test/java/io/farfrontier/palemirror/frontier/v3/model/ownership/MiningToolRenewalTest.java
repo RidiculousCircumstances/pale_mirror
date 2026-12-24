@@ -63,6 +63,9 @@ class MiningToolRenewalTest {
     static ExtractionOwnerState mines(int count) { return mines(count, false); }
     static ExtractionOwnerState mines(int count, boolean fuel) { return mines(count, fuel, 1); }
     static ExtractionOwnerState mines(int count, boolean fuel, int outputQuantity) {
+        return mines(BOOTSTRAP, count, fuel, outputQuantity);
+    }
+    static ExtractionOwnerState mines(FrontierBootstrap world, int count, boolean fuel, int outputQuantity) {
         var materials = RULES.extraction().nativeSources().orElseThrow().materials();
         var stone = RULES.extraction().source();
         var dirt = materials.stream().filter(value -> value.before().kind().equals("minecraft:dirt")).findFirst().orElseThrow();
@@ -82,14 +85,14 @@ class MiningToolRenewalTest {
             var layout = ExtractionLayout.surveyed(cuts, List.of(standing), standing, Map.of(standing.support(), stone.before()));
             var target = new NativeMineralTarget(areaId, material.id(), origin, FacilityFacing.WEST, standing);
             var site = new ExtractionSite(id, HOME, layout, Set.of(), new ExtractionOrigin.Surveyed(WorldTerrainSurvey.Producer.NATIVE_GENERATOR,
-                    BOOTSTRAP.worldId(), "a".repeat(64), target));
+                    world.worldId(), "a".repeat(64), target));
             var area = new SiteUseState.Area(areaId, SiteUseState.Kind.EXTRACTION,
                     new BlockVolume(origin.offset(-16, -4, -16), origin.offset(15, 16, 15)), Set.of(HOME));
             sources.put(id, new ExtractionOwnerState.Source(ExtractionDeposit.initial(site, cuts.stream().map(ExtractionLayout.Cell::id).collect(java.util.stream.Collectors.toSet())),
                     new SiteUseState.Operation(SiteUseState.Kind.EXTRACTION, id), Map.of(areaId, area),
                     Set.of(new SiteUseState.Grant(areaId, SiteUseState.Kind.EXTRACTION, HOME, n + 1)), Optional.empty()));
         }
-        return new ExtractionOwnerState(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.EXTRACTION, HOME), 0, sources, Optional.empty(), 0, 0, Map.of());
+        return new ExtractionOwnerState(new CanonicalOwnerId(world.worldId(), CanonicalOwnerId.Kind.EXTRACTION, HOME), 0, sources, Optional.empty(), 0, 0, Map.of());
     }
     private static EquipmentStockProjection.Unit tool(String id, String kind, int usableWear) {
         var definition = RULES.tools().require("minecraft:" + kind);

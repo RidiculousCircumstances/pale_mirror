@@ -38,6 +38,10 @@ public final class ProductionPlanningEvidence {
     public static Object portfolioInput(ProductionPortfolioChoice.Alternative input, Map<String, Long> values) {
         return new ProductionPortfolioChoice.Query(List.of(input), values);
     }
+    /** Dated roots of the actual captured comparison, before portfolio trials. */
+    public static List<ProductionChainAllocation.Request> requests(ProductionPortfolioChoice.Alternative alternative) {
+        return List.copyOf(alternative.production().requests);
+    }
     public record Replay(Object result, boolean complete, int steps, String nextPhase) { }
     /** Stop at the captured trial boundary, including a first useful prefix before final refinement. */
     public static Replay replay(Object query, int workLimit, int steps) {
