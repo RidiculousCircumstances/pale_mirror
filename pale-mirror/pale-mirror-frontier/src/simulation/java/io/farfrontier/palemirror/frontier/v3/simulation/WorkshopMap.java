@@ -16,6 +16,7 @@ import java.util.*;
 final class WorkshopMap {
     final FrontierRuleset rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r43");
     final FrontierBootstrap world;
+    final int fieldCells;
     final boolean emptyGranary;
     final Settlement town;
     final SubjectId home;
@@ -39,9 +40,10 @@ final class WorkshopMap {
     }
 
     WorkshopMap(int stone, boolean serviceable, boolean equipped) {
-        this(FrontierBootstrapper.create(new WorldId("offline:workshop"), 140), stone, serviceable, equipped, false);
+        this(FrontierBootstrapper.create(new WorldId("offline:workshop"), 140), stone, serviceable, equipped, false, 1);
     }
-    WorkshopMap(FrontierBootstrap initial, int stone, boolean serviceable, boolean equipped, boolean emptyGranary) {
+    WorkshopMap(FrontierBootstrap initial, int stone, boolean serviceable, boolean equipped, boolean emptyGranary, int fieldCells) {
+        this.fieldCells = fieldCells;
         world = initial;
         this.emptyGranary = emptyGranary;
         town = world.settlements().getFirst();

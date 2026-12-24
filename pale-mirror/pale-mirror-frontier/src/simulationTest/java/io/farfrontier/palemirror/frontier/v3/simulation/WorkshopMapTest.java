@@ -307,9 +307,26 @@ class WorkshopMapTest {
         assertEquals(1, feed.get("workSources").getAsInt());
         assertEquals(0, feed.get("claimedSources").getAsInt());
         assertFalse(feed.get("harvestAdmitted").getAsBoolean());
-        assertEquals(1, feed.getAsJsonArray("tasks").size());
+        assertTrue(feed.getAsJsonArray("tasks").toString().contains("pale_mirror:bread"));
         assertEquals("MATURE", last.get("crop").getAsString());
         assertEquals("RETIRED", last.get("stage").getAsString());
+    }
+
+    @Test void oneSmallPlotCannotPromiseAnEntireBakingBatch(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        var scenario = dir.resolve("thin.json");
+        Files.writeString(scenario, """
+                {"schema":1,"profile":"workshop-thin","rules":"frontier-v3-natural-twelve-r43","seed":140,"startTick":0,"resident":0}
+                """);
+        var output = dir.resolve("control");
+        assertEquals(0, SimulationMain.execute(new String[]{"run", "--scenario", scenario.toString(),
+                "--mode", "tick", "--ticks", "96000", "--out", output.toString()}, System.out, System.err));
+        var observed = Files.readAllLines(output.resolve("events.jsonl")).stream()
+                .map(line -> com.google.gson.JsonParser.parseString(line).getAsJsonObject()).toList();
+        var refusal = observed.getLast();
+        assertFalse(refusal.get("harvestAdmitted").getAsBoolean());
+        assertEquals(0, refusal.get("claimedSources").getAsInt());
+        assertEquals(1, refusal.get("workSources").getAsInt());
+        assertTrue(observed.stream().noneMatch(row -> row.has("warehouseGrain") && row.get("warehouseGrain").getAsLong() > 0));
     }
 
     @Test void standingGrainRequiresAPublishedProductionSource(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
@@ -322,11 +339,30 @@ class WorkshopMapTest {
                 "--mode", "tick", "--ticks", "96000", "--out", result.toString()}, System.out, System.err));
         var observed = Files.readAllLines(result.resolve("events.jsonl")).stream()
                 .map(line -> com.google.gson.JsonParser.parseString(line).getAsJsonObject()).toList();
-        var approval = observed.getLast();
+        var approval = observed.stream().filter(row -> row.has("harvestAdmitted")).findFirst().orElseThrow();
         assertTrue(approval.get("harvestAdmitted").getAsBoolean());
         assertEquals(1, approval.get("claimedSources").getAsInt());
-        assertEquals(0, approval.getAsJsonArray("tasks").size());
+        assertFalse(approval.getAsJsonArray("tasks").toString().contains("pale_mirror:bread"));
         assertTrue(approval.get("missingBread").getAsInt() > 0);
+        var effects = observed.stream().filter(row -> row.has("action")
+                && row.get("action").getAsString().equals("FIELD_OUTPUT")).toList();
+        assertEquals(3, effects.size());
+        for (int i = 0; i < effects.size(); i++) {
+            var row = effects.get(i);
+            assertTrue(row.get("tick").getAsLong() > approval.get("tick").getAsLong());
+            assertEquals(i + 1, row.get("grainInHand").getAsLong());
+            assertEquals(0, row.get("warehouseGrain").getAsLong());
+        }
+        var firstReceipt = observed.stream().filter(row -> row.has("warehouseGrain")
+                && row.get("warehouseGrain").getAsLong() > 0).findFirst().orElseThrow();
+        assertTrue(firstReceipt.get("tick").getAsLong() > effects.getLast().get("tick").getAsLong());
+        assertEquals(3, firstReceipt.get("warehouseGrain").getAsLong());
+        assertEquals(0, firstReceipt.get("grainInHand").getAsLong());
+        assertEquals("FIELD_STOCK_RESOURCE_TRANSFER", firstReceipt.get("action").getAsString());
+        var reevaluated = observed.stream().filter(row -> row.has("missingWheat")).toList().getLast();
+        assertTrue(reevaluated.getAsJsonArray("tasks").toString().contains("pale_mirror:bread"));
+        assertEquals(approval.get("missingWheat").getAsLong() - 3, reevaluated.get("missingWheat").getAsLong());
+        assertFalse(reevaluated.get("harvestAdmitted").getAsBoolean());
         assertEquals(3, observed.stream().filter(row -> row.has("applied") && row.get("applied").getAsBoolean()
                 && row.get("action").getAsString().equals("CELL_PLANTED") && row.get("crop").getAsString().equals("GROWING")
                 && row.get("tick").getAsLong() < approval.get("tick").getAsLong()).count());

@@ -37,6 +37,8 @@ final class WorkshopProbe {
         final WorkshopMap map;
         QuarryShift shift;
         FieldVisit restingField;
+        FieldVisit currentField;
+        boolean harvesting;
         String status = "WINDOW_ENDED";
         long stoppedAt = -1;
         int sent;
@@ -145,7 +147,7 @@ final class WorkshopProbe {
             var household = shift.household;
             long at = household.due();
             send(at, TurnQueue.Lane.REVIEW, "nutrition", () -> {
-                var receipt = household.propose(restingField == null ? shift.ledger() : restingField.stock(), at);
+                var receipt = household.propose(currentField == null ? shift.ledger() : currentField.stock(), at);
                 send(at, TurnQueue.Lane.PUBLISH, "nutrition", () -> {
                     household.publish(receipt);
                     send(at, TurnQueue.Lane.RECEIPT, "nutrition", () -> {
@@ -157,10 +159,18 @@ final class WorkshopProbe {
         }
 
         void postField(FieldVisit visit, long now) {
+            currentField = visit;
             send(now, TurnQueue.Lane.REVIEW, "cultivation", () -> {
                 var reading = visit.step(now);
                 events.add(reading);
-                if (reading.stage().equals("RETIRED")) restingField = visit;
+                if (reading.stage().equals("RETIRED")) {
+                    restingField = visit;
+                    if (harvesting) {
+                        var result = visit.reviewFood(now);
+                        events.add(result);
+                        stop("HARVEST_VISIT_DONE", now);
+                    }
+                }
                 else postField(visit, reading.wake());
             });
         }
@@ -174,8 +184,24 @@ final class WorkshopProbe {
                         send(tick, TurnQueue.Lane.INPUT, "growth", () -> restingField.grow(tick).ifPresent(point -> {
                             events.add(point);
                             if (point.crop().equals("MATURE")) {
-                                if (map.world.ruleset().equals(map.rules)) events.add(restingField.reviewFood(tick));
-                                stop("MATURE", tick);
+                                if (!map.world.ruleset().equals(map.rules)) {
+                                    stop("MATURE", tick);
+                                    return;
+                                }
+                                var field = restingField;
+                                var plan = field.reviewFood(tick);
+                                events.add(plan);
+                                if (!plan.harvestAdmitted()) {
+                                    stop("MATURE", tick);
+                                    return;
+                                }
+                                harvesting = true;
+                                long begin = field.nextShift(tick);
+                                restingField = null;
+                                send(begin, TurnQueue.Lane.REVIEW, "field-admission", () -> {
+                                    field.revisit(begin);
+                                    postField(field, begin);
+                                });
                             }
                         }));
                     }
