@@ -33,6 +33,25 @@ final class ExtendedWorkshopTest {
             assertTrue(barrier.stockRevision() > 0);
             assertFalse(barrier.frontier().pending().isEmpty());
         }
+        var exhausted = root.resolve("exhausted");
+        assertEquals(3, SimulationMain.execute(new String[] {
+                "resume", "--checkpoint", fast.resolve("checkpoints/day-30").toString(),
+                "--days", "30", "--mode", "event", "--out", exhausted.toString()
+        }, System.out, System.err));
+        var manifest = com.google.gson.JsonParser.parseString(Files.readString(exhausted.resolve("manifest.json")))
+                .getAsJsonObject();
+        assertEquals("BLOCKED", manifest.get("status").getAsString());
+        assertEquals("MATURE", manifest.get("lastSupportedBoundary").getAsString());
+        assertEquals(1440000, manifest.get("requestedEndExclusive").getAsLong());
+        assertEquals(1002001, manifest.get("endExclusive").getAsLong());
+        assertEquals(20, manifest.get("closedMeals").getAsInt());
+        assertFalse(Files.exists(exhausted.resolve("checkpoints")));
+        try (var lines = Files.lines(exhausted.resolve("events.jsonl"))) {
+            var last = com.google.gson.JsonParser.parseString(lines.reduce((a, b) -> b).orElseThrow()).getAsJsonObject();
+            assertFalse(last.get("harvestAdmitted").getAsBoolean());
+            assertEquals(0, last.get("timberAdmitted").getAsInt());
+            assertEquals(1, last.getAsJsonObject("shortages").get("minecraft:oak_log").getAsInt());
+        }
         var windows = EconomicWindow.summarize(fast.resolve("daily.csv"), 720000, 24000);
         assertEquals(4, windows.size());
         assertEquals(4_320_000, windows.subList(1, 4).stream().mapToLong(EconomicWindow::residentTicks).sum());

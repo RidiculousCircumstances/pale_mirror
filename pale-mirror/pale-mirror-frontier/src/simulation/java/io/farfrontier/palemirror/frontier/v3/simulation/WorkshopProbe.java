@@ -493,7 +493,11 @@ final class WorkshopProbe {
                 .mapToInt(site -> site.tree().remaining()).sum());
         manifest.put("openingBoards", OwnedStockAvailability.stored(map.stock, map.stores).getOrDefault("minecraft:oak_planks", 0));
         manifest.put("openingGrain", OwnedStockAvailability.stored(map.stock, map.stores).getOrDefault("minecraft:wheat", 0));
-        manifest.put("status", driver.status);
+        boolean continuous = scenario.profile().equals("workshop-continuous");
+        boolean incomplete = continuous && driver.stoppedAt >= 0 && driver.stoppedAt + 1 < end;
+        manifest.put("status", incomplete ? "BLOCKED" : driver.status);
+        manifest.put("requestedEndExclusive", end);
+        if (incomplete) manifest.put("lastSupportedBoundary", driver.status);
         manifest.put("mealSignals", "serialized by settlement publication, one retained notification per waiting resident");
         manifest.put("flowCoverage", "fungible custody of this settlement including actors and stations; see tools.csv for exact implements");
         manifest.put("clock", mode);
@@ -524,7 +528,11 @@ final class WorkshopProbe {
         counters.put("runTicks", manifest.get("endExclusive"));
         counters.put("exportNanos", System.nanoTime() - finished);
         Files.writeString(target.resolve("performance.json"), ScenarioRun.JSON.toJson(counters), StandardOpenOption.CREATE_NEW);
-        output.println(driver.status + " " + scenario.profile() + " receipts=" + manifest.get("receipts"));
-        return driver.stoppedAt < 0 && !scenario.profile().equals("workshop-continuous") ? 5 : 0;
+        output.println(manifest.get("status") + " " + scenario.profile() + " receipts=" + manifest.get("receipts"));
+        if (incomplete) {
+            output.println(driver.status + " at " + driver.stoppedAt + " before requested boundary " + end);
+            return 3;
+        }
+        return driver.stoppedAt < 0 && !continuous ? 5 : 0;
     }
 }
