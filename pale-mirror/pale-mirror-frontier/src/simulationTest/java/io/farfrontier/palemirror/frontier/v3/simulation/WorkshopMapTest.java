@@ -340,6 +340,28 @@ class WorkshopMapTest {
         assertEquals("RETIRED", last.get("stage").getAsString());
     }
 
+    @Test void emptyTimberStoresDoNotBecomeFuelOnDiscovery(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        var scenario = dir.resolve("timber.json");
+        Files.writeString(scenario, """
+                {"schema":1,"profile":"workshop-timber","rules":"frontier-v3-natural-twelve-r43","seed":140,"startTick":0,"resident":0}
+                """);
+        var out = dir.resolve("result");
+        assertEquals(0, SimulationMain.execute(new String[]{"run", "--scenario", scenario.toString(),
+                "--mode", "tick", "--ticks", "96000", "--out", out.toString()}, System.out, System.err));
+        var report = com.google.gson.JsonParser.parseString(Files.readString(out.resolve("manifest.json"))).getAsJsonObject();
+        assertEquals(0, report.get("openingBoards").getAsInt());
+        assertEquals(0, report.get("openingGrain").getAsInt());
+        assertTrue(report.getAsJsonArray("openingLots").isEmpty());
+        assertEquals(WorkshopGrove.HEIGHT, report.get("standingLogs").getAsInt());
+        var reads = Files.readAllLines(out.resolve("events.jsonl")).stream()
+                .map(line -> com.google.gson.JsonParser.parseString(line).getAsJsonObject()).toList();
+        var quote = reads.stream().filter(row -> row.has("timberAdmitted")).findFirst().orElseThrow();
+        assertTrue(quote.get("timberProcesses").getAsInt() > 0);
+        assertTrue(quote.get("timberAdmitted").getAsLong() > 0);
+        assertTrue(quote.get("timberAdmitted").getAsLong() <= report.get("standingLogs").getAsInt());
+        assertFalse(quote.get("tasks").toString().contains("pale_mirror:bread"));
+    }
+
     @Test void oneSmallPlotCannotPromiseAnEntireBakingBatch(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
         var scenario = dir.resolve("thin.json");
         Files.writeString(scenario, """

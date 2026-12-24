@@ -225,7 +225,7 @@ final class WorkshopProbe {
                                 "requests", dispatched.needs().stream().map(work -> work.payload().toString()).toList()));
                         var offer = shift.proposeDelivery(dispatched);
                         if (offer.isPresent()) postDelivery(dispatched, shift.dispatch(dispatched, offer.orElseThrow()), now);
-                        else stop("HARVEST_VISIT_DONE", now);
+                        else stop(result.timberAdmitted() > 0 ? "FOREST_REQUESTED" : "HARVEST_VISIT_DONE", now);
                     }
                 }
                 else postField(visit, reading.wake());
@@ -301,6 +301,9 @@ final class WorkshopProbe {
         manifest.put("biology", map.world.ruleset().id());
         manifest.put("livingClock", "per-person thresholds and one COLD meal visit; no rest, illness or mortality owner");
         manifest.put("fieldCount", map.fieldCells);
+        manifest.put("standingLogs", map.grove.stream().flatMap(owner -> owner.sources().values().stream())
+                .mapToInt(site -> site.tree().remaining()).sum());
+        manifest.put("openingBoards", OwnedStockAvailability.stored(map.stock, map.stores).getOrDefault("minecraft:oak_planks", 0));
         manifest.put("openingGrain", OwnedStockAvailability.stored(map.stock, map.stores).getOrDefault("minecraft:wheat", 0));
         manifest.put("status", driver.status);
         manifest.put("clock", "tick");

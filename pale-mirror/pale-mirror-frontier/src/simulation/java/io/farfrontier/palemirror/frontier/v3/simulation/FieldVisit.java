@@ -344,7 +344,8 @@ final class FieldVisit {
     QuarryShift.StationDispatch dispatch() { return new QuarryShift.StationDispatch(economy, stock, facilities, List.of()); }
 
     record Forecast(long tick, long missingWheat, long missingBread, int workers, int workSources,
-            int claimedSources, boolean harvestAdmitted, List<String> tasks, Map<String, Long> shortages) { }
+            int claimedSources, boolean harvestAdmitted, List<String> tasks, Map<String, Long> shortages,
+            int timberProcesses, long timberAdmitted) { }
 
     Forecast afterDelivery(QuarryShift.StationDispatch plan, long now) {
         if (tick > now || stock.revision() > plan.stock().revision() || !farm.jobs().isEmpty())
@@ -375,9 +376,23 @@ final class FieldVisit {
                 work.potentialWorkers(), available, ports, Map.of(), period, Map.of(), OptionalLong.of(now));
         var continuing = Math.addExact(food.breadImmediate(), HouseholdFoodDemand.breadConsumption(map.rules, map.living, now).over(period.ticks()));
         long breadTarget = Math.max(food.breadTarget(), Math.addExact(continuing, food.breadSafety()));
+        var timber = map.grove.map(forest -> {
+            var receivers = new TreeMap<String, List<BlockPosition>>();
+            for (var wood : map.rules.forestry().harvests())
+                receivers.put(wood.outputItem(), map.stores.stream().filter(depot -> ResourceStorageSelection.permits(depot,
+                        map.home, wood.outputItem(), Set.of(ResourceStorageRole.WAREHOUSE)))
+                        .map(depot -> depot.storage().orElseThrow().endpoint().station().support()).toList());
+            return OwnedForestrySupplyCapacity.planningCapacity(map.rules, forest, map.town.anchor(), map.living,
+                    available, receivers, period, now, EquipmentWearValuation.read(map.rules, facilities.stream()
+                            .map(ProductionStationOwnerState::station).toList()), Map.of());
+        }).orElseGet(() -> new OwnedForestrySupplyCapacity.Capacity(List.of(), Map.of(), Map.of()));
+        var processes = new ArrayList<>(offer.processes());
+        processes.addAll(timber.processes());
+        var proofs = new TreeMap<>(CultivationProductionRequests.witnesses(farm, stock, offer, now));
+        proofs.putAll(timber.witnesses());
         var input = new OwnedProductionDemand.Input(map.rules, map.home, stock, map.stores, work.equipmentNeeds(),
-                List.copyOf(tools.values()), activities, facilities, map.living, Map.of(FoodCatalog.BREAD, breadTarget), offer.processes(), now, period)
-                .withSourceWitnesses(CultivationProductionRequests.witnesses(farm, stock, offer, now))
+                List.copyOf(tools.values()), activities, facilities, map.living, Map.of(FoodCatalog.BREAD, breadTarget), processes, now, period, timber.wearExpenses())
+                .withSourceWitnesses(proofs)
                 .withExpansions(offer.expansions());
         var assessed = OwnedProductionDemand.calculate(input);
         var plan = SettlementProductionPlanning.choose(map.rules, economy, stock, map.stores, input.equipment(),
@@ -395,7 +410,9 @@ final class FieldVisit {
                 offer.processes().size(), CultivationProductionRequests.read(stock, farm).size(),
                 CultivationProductionRequests.harvestAvailable(farm, stock, site),
                 plan.steps().stream().map(step -> step.recipe().toString()).toList(),
-                new TreeMap<>(assessed.rawShortfalls()));
+                new TreeMap<>(assessed.rawShortfalls()), timber.processes().size(),
+                map.grove.stream().flatMap(forest -> TimberProductionRequests.read(stock, forest).stream())
+                        .mapToLong(SourceProductionRequest::quantity).sum());
     }
 
     Optional<Publication> grow(long now) {

@@ -11,7 +11,7 @@ import java.util.*;
 final class AuthoredTerrain {
     private AuthoredTerrain() { }
 
-    static FrontierBootstrap plain(FrontierRuleset profile) {
+    static FrontierBootstrap plain(FrontierRuleset profile, boolean timber) {
         var id = new WorldId("offline:authored-plain");
         var policy = profile.genesis().natural().orElseThrow();
         var geography = profile.worldLayout();
@@ -40,10 +40,29 @@ final class AuthoredTerrain {
         bed[support + 1] = 0;
         regions.put(quarry, new SurveyedTerrain.Tile(55, 320, offsets, limits, bed, surface, new short[256]));
         var source = profile.extraction().source().before();
-        var palette = List.of(
+        var palette = new ArrayList<>(List.of(
                 new NavigationCell(NavigationShape.FULL, true, Optional.of(new NavigationBlockState(source.kind(), source.properties()))),
                 new NavigationCell(NavigationShape.FULL, true, Optional.of(new NavigationBlockState("minecraft:dirt", Map.of()))),
-                new NavigationCell(NavigationShape.EMPTY, true, Optional.of(new NavigationBlockState("minecraft:air", Map.of()))));
+                new NavigationCell(NavigationShape.EMPTY, true, Optional.of(new NavigationBlockState("minecraft:air", Map.of())))));
+        if (timber) {
+            var oak = WorkshopGrove.TRUNK;
+            palette.add(new NavigationCell(NavigationShape.FULL, true, Optional.of(new NavigationBlockState(oak.kind(), oak.properties()))));
+            var root = WorkshopGrove.origin(geography.settlements().getFirst());
+            var key = new Region(root.x() >> 4, root.z() >> 4);
+            var localStates = regions.get(key).cells();
+            int column = (root.x() & 15) * 16 + (root.z() & 15);
+            int[] starts = offsets.clone();
+            for (int i = column + 1; i < starts.length; i++) starts[i]++;
+            short[] ends = new short[limits.length + 1], indices = new short[limits.length + 1];
+            int split = offsets[column] + 2;
+            System.arraycopy(limits, 0, ends, 0, split);
+            System.arraycopy(localStates, 0, indices, 0, split);
+            ends[split] = (short) (64 + WorkshopGrove.HEIGHT);
+            indices[split] = 3;
+            System.arraycopy(limits, split, ends, split + 1, limits.length - split);
+            System.arraycopy(localStates, split, indices, split + 1, states.length - split);
+            regions.put(key, new SurveyedTerrain.Tile(55, 320, starts, ends, indices, surface, new short[256]));
+        }
         var climate = new SurfaceClimate("minecraft:plains", 800, 400, true, false);
         var terrain = new SurveyedTerrain(-64, 320, palette, List.of(climate), regions);
         var survey = new WorldTerrainSurvey(WorldTerrainSurvey.Producer.NATIVE_GENERATOR, id, policy.seed(), terrain.sha256(), terrain);

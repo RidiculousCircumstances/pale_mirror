@@ -40,7 +40,7 @@ final class ScenarioRun {
                 if (!root.get(key).isJsonPrimitive() || !root.getAsJsonPrimitive(key).isString())
                     throw new IllegalArgumentException("expected string " + key);
             String profile = root.get("profile").getAsString();
-            if (!Set.of("nutrition-clock", "workshop", "workshop-plain", "workshop-thin", "workshop-harvest", "workshop-stocked", "workshop-fit", "workshop-no-pick").contains(profile)) throw new UnsupportedOperationException(profile);
+            if (!Set.of("nutrition-clock", "workshop", "workshop-plain", "workshop-thin", "workshop-harvest", "workshop-timber", "workshop-stocked", "workshop-fit", "workshop-no-pick").contains(profile)) throw new UnsupportedOperationException(profile);
             long start = number(root, "startTick");
             if (start != 0) throw new UnsupportedOperationException("fresh clock must start at genesis");
             return new Scenario(profile, root.get("rules").getAsString(), number(root, "seed"), start,
@@ -74,7 +74,8 @@ final class ScenarioRun {
             throw new IllegalArgumentException("expected --scenario, --mode tick, --ticks or --days, --out");
         var rules = FrontierRulesets.installed(scenario.rules());
         boolean quarry = scenario.profile().startsWith("workshop");
-        boolean harvest = scenario.profile().equals("workshop-harvest");
+        boolean timber = scenario.profile().equals("workshop-timber");
+        boolean harvest = timber || scenario.profile().equals("workshop-harvest");
         boolean emptyGranary = harvest || scenario.profile().equals("workshop-thin");
         boolean authored = emptyGranary || scenario.profile().equals("workshop-plain");
         if (authored && (!rules.id().equals("frontier-v3-natural-twelve-r43") || scenario.resident() != 0
@@ -84,13 +85,13 @@ final class ScenarioRun {
             throw new UnsupportedOperationException("the authored workshop requires the flat production profile, seed 140 and resident index 0");
         if (!authored && rules.genesis().natural().isPresent())
             throw new UnsupportedOperationException("a natural site requires surveyed terrain; uniform ground refused");
-        var world = authored ? AuthoredTerrain.plain(rules) : FrontierBootstrapper.create(new WorldId("offline:economy"), scenario.seed(), rules);
+        var world = authored ? AuthoredTerrain.plain(rules, timber) : FrontierBootstrapper.create(new WorldId("offline:economy"), scenario.seed(), rules);
         var home = world.settlements().getFirst();
         if (scenario.resident() < 0 || scenario.resident() >= home.residents().size())
             throw new IllegalArgumentException("unknown resident position");
         var person = HumanPopulation.initialProfile(world, home.residents().get(scenario.resident()), 0);
         NativeNavigationKernel.shared();
-        var workshop = authored ? new WorkshopMap(world, 0, false, true, emptyGranary, harvest ? 3 : 1) : quarry ? new WorkshopMap(scenario.profile().equals("workshop-stocked") ? 1 : 0,
+        var workshop = authored ? new WorkshopMap(world, 0, false, true, emptyGranary, harvest ? 3 : 1, timber) : quarry ? new WorkshopMap(scenario.profile().equals("workshop-stocked") ? 1 : 0,
                 scenario.profile().equals("workshop-fit"), !scenario.profile().equals("workshop-no-pick")) : null;
         if (inspect) {
             output.println("VALID " + scenario.profile() + " " + scenario.digest());

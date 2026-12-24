@@ -17,6 +17,7 @@ final class WorkshopMap {
     final FrontierRuleset rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r43");
     final FrontierBootstrap world;
     final int fieldCells;
+    final Optional<ForestryOwnerState> grove;
     final boolean emptyGranary;
     final Settlement town;
     final SubjectId home;
@@ -40,9 +41,9 @@ final class WorkshopMap {
     }
 
     WorkshopMap(int stone, boolean serviceable, boolean equipped) {
-        this(FrontierBootstrapper.create(new WorldId("offline:workshop"), 140), stone, serviceable, equipped, false, 1);
+        this(FrontierBootstrapper.create(new WorldId("offline:workshop"), 140), stone, serviceable, equipped, false, 1, false);
     }
-    WorkshopMap(FrontierBootstrap initial, int stone, boolean serviceable, boolean equipped, boolean emptyGranary, int fieldCells) {
+    WorkshopMap(FrontierBootstrap initial, int stone, boolean serviceable, boolean equipped, boolean emptyGranary, int fieldCells, boolean timber) {
         this.fieldCells = fieldCells;
         world = initial;
         this.emptyGranary = emptyGranary;
@@ -58,6 +59,7 @@ final class WorkshopMap {
         economy = SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, home),
                 ResidentWorkPermissions.none());
         mine = quarry();
+        grove = timber ? Optional.of(WorkshopGrove.capture(this)) : Optional.empty();
         warehouse = new SubjectId("container:workshop");
         stores = List.of(ContainerRecord.storage(warehouse, home, 27, StorageBlockKind.BARREL,
                 new ResourceStoragePolicy(new ShipmentEndpoint.Storage(home, warehouse, floor, Optional.empty(), floor),
@@ -69,6 +71,7 @@ final class WorkshopMap {
         cultivation = owner(CanonicalOwnerId.Kind.CULTIVATION, home);
         var materials = new TreeMap<>(Map.of("minecraft:wheat", 12, "minecraft:oak_planks", 12));
         if (emptyGranary) materials.remove("minecraft:wheat");
+        if (timber) materials.remove("minecraft:oak_planks");
         if (stone > 0) materials.put("minecraft:cobblestone", stone);
         var lots = new TreeMap<SubjectId, ResourceLot>();
         var quantities = new TreeMap<SubjectId, Integer>();
@@ -77,8 +80,11 @@ final class WorkshopMap {
             lots.put(id, new ResourceLot(id, home, kind, count, "authored-opening", List.of()));
             quantities.put(id, count);
         });
-        var account = new CustodyAccount(new SubjectId("custody:opening"), new ResourceCustody.Container(warehouse), quantities, Map.of());
-        var ledger = new FungibleResourceLedger(lots, Map.of(), Map.of(account.id(), account), Map.of());
+        var ledger = FungibleResourceLedger.empty();
+        if (!lots.isEmpty()) {
+            var account = new CustodyAccount(new SubjectId("custody:opening"), new ResourceCustody.Container(warehouse), quantities, Map.of());
+            ledger = new FungibleResourceLedger(lots, Map.of(), Map.of(account.id(), account), Map.of());
+        }
         var custody = owner(CanonicalOwnerId.Kind.RESOURCE_CUSTODY, home);
         var endpoints = new ArrayList<>(stores);
         for (var station : stations) {
@@ -89,7 +95,10 @@ final class WorkshopMap {
         ports = endpoints.stream().map(this::port).toList();
         stock = new ResourceStockGenesis(home, ledger, ports).initial(world.worldId());
         var hoe = tool("stone_hoe", 6, serviceable ? 0 : 130, activity.owner(), ActorActivityKind.PRODUCTION);
-        tools = equipped ? List.of(hoe, tool("stone_pickaxe", 7, 0, mine.owner(), ActorActivityKind.EXTRACTION)) : List.of(hoe);
+        var opening = new ArrayList<>(List.of(hoe));
+        if (equipped) opening.add(tool("stone_pickaxe", 7, 0, mine.owner(), ActorActivityKind.EXTRACTION));
+        grove.ifPresent(wood -> opening.add(tool("stone_axe", 8, 0, wood.owner(), ActorActivityKind.FORESTRY)));
+        tools = List.copyOf(opening);
     }
 
     CanonicalOwnerId owner(CanonicalOwnerId.Kind kind, SubjectId id) {
