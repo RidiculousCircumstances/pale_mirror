@@ -21,6 +21,23 @@ final class OwnerArchive {
 
     private OwnerArchive() { }
 
+    private static Map<String, Object> actorSeeds(FrontierBootstrap world) {
+        if (world == null) return Map.of();
+        var result = new TreeMap<String, Object>();
+        for (var actor : OwnedActorDeclaration.of(world).values()) {
+            var pair = InitialActorOwners.of(world, actor);
+            String digest = keyHash(pair.authority().owner());
+            result.put("resident-authority|" + digest, pair.authority());
+            result.put("resident-body|" + digest, pair.body());
+        }
+        return result;
+    }
+
+    private static String keyHash(CanonicalOwnerId owner) {
+        return ScenarioRun.sha((owner.world().value() + (char) 0 + owner.subject().value())
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
     private static final class History {
         final String type;
         final TreeMap<Long, byte[]> events = new TreeMap<>();
@@ -66,7 +83,7 @@ final class OwnerArchive {
             }
         }
 
-        Object recover(FrontierBootstrap initial, DecisionBarrier barrier) {
+        Object recover(FrontierBootstrap initial, DecisionBarrier barrier, Object base) {
             if (last() - boundary != events.tailMap(boundary, false).size())
                 throw new IllegalArgumentException("owner suffix gap for " + type);
             if (snapshot == null && type.equals("exact-equipment")) {
@@ -85,6 +102,14 @@ final class OwnerArchive {
                     if (entry.getKey() == boundary) verifyLand(land);
                 }
                 return land;
+            }
+            if (snapshot == null && base instanceof ResidentAuthorityState authority) {
+                for (var bytes : events.values()) authority = ResidentAuthorityCodec.event(bytes).apply(authority);
+                return authority;
+            }
+            if (snapshot == null && base instanceof ActorBodyOwnerState physical) {
+                for (var bytes : events.values()) physical = physical.apply(ActorBodyOwnerCodec.event(bytes), initial.bounds());
+                return physical;
             }
             if (snapshot == null) return "genesis-required";
             if (type.equals("land-use"))
@@ -154,8 +179,7 @@ final class OwnerArchive {
             case ProductionStationOwnerState state -> state.owner();
             default -> throw new IllegalArgumentException("unrecognised projection");
         };
-        var digest = ScenarioRun.sha((owner.world().value() + (char) 0 + owner.subject().value())
-                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        var digest = keyHash(owner);
         if (!key.endsWith("|" + digest)) throw new IllegalArgumentException("projection assigned to another owner");
         return owner.subject().value();
     }
@@ -208,14 +232,20 @@ final class OwnerArchive {
 
     private static Map<String, Object> census(Collection<Object> recovered) {
         var residents = new TreeMap<String, Object>();
+        var bodies = new TreeSet<String>();
+        var homes = new TreeSet<String>();
         var grants = new TreeMap<String, Object>();
         var stores = new TreeMap<String, Object>();
         var decisions = new TreeMap<String, Object>();
         for (var state : recovered) {
-            if (state instanceof SettlementActivityState home) {
+            if (state instanceof ActorBodyOwnerState physical) {
+                bodies.add(physical.body().owner().subject().value());
+            } else if (state instanceof SettlementActivityState home) {
+                homes.add(home.owner().subject().value());
                 for (var person : home.people().entrySet()) {
                     var reading = person.getValue();
-                    residents.put(person.getKey().value(), Map.of("satiety", reading.nutrition().satietyUnits(),
+                    if (residents.containsKey(person.getKey().value())) throw new IllegalArgumentException("resident belongs to two homes");
+                    residents.put(person.getKey().value(), Map.of("home", home.owner().subject().value(), "satiety", reading.nutrition().satietyUnits(),
                             "evaluated", reading.nutrition().lastEvaluatedTick(), "meals", reading.mealsConsumed(),
                             "severity", reading.starvation().severityUnits(), "mealOpen", reading.meal().isPresent(),
                             "productionOpen", reading.production().isPresent()));
@@ -233,6 +263,12 @@ final class OwnerArchive {
                         "selected", home.production().map(plan -> plan.sequence()).orElse(0L)));
             }
         }
+        if (homes.isEmpty() || !homes.equals(stores.keySet()) || !homes.equals(decisions.keySet())
+                || !residents.keySet().equals(grants.keySet()) || !residents.keySet().equals(bodies))
+            throw new IllegalArgumentException("incomplete owner census: households=" + homes.size()
+                    + ", stocks=" + stores.size() + ", economies=" + decisions.size()
+                    + ", person accounts=" + residents.size() + ", authorities=" + grants.size()
+                    + ", bodies=" + bodies.size());
         return Map.of("people", residents, "authorities", grants, "stock", stores, "production", decisions);
     }
 
@@ -269,12 +305,13 @@ final class OwnerArchive {
         }
         var owners = new TreeMap<String, Object>();
         var recovered = new TreeMap<String, Object>();
+        var population = actorSeeds(initial);
         for (var entry : histories.entrySet()) {
             var history = entry.getValue();
             if (!entry.getKey().startsWith(history.type + "-" + registration.incarnation() + "|"))
                 throw new IllegalArgumentException("owner from another incarnation");
             try {
-                Object state = history.type.equals("world-registration") ? registration : history.recover(initial, barrier);
+                Object state = history.type.equals("world-registration") ? registration : history.recover(initial, barrier, population.get(history.type + entry.getKey().substring(entry.getKey().lastIndexOf('|'))));
                 var reading = describe(entry.getKey(), state);
                 recovered.put(entry.getKey(), state);
                 owners.put(entry.getKey(), Map.of("snapshot", history.boundary, "end", history.last(), "reading", reading));
