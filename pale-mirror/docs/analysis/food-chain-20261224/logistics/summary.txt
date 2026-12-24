@@ -1,0 +1,153 @@
+candidate-v2 (-557, 76, 3092) (-495, 67, 3040) [(728947, 729577, 63, (-593, 79, 3095)), (729579, 732789, 321, (-495, 67, 3040))]
+control (-557, 76, 3092) (-497, 70, 3035) [(728942, 729572, 63, (-518, 71, 3070)), (729574, 730134, 56, (-497, 70, 3035))]
+repeat-candidate (-558, 79, 3093) (-498, 70, 3036) [(729136, 729766, 63, (-536, 73, 3070)), (729768, 730488, 72, (-498, 70, 3036))]
+repeat-control (-557, 76, 3092) (-498, 70, 3036) [(729170, 729800, 63, (-518, 71, 3070)), (729802, 730342, 54, (-498, 70, 3036))]
+jobs 118 ambiguous 10 matched 55
+all 28 70.0 56.0 1.311 700.0 1.5 3 2
+bakery 24 65.0 55.0 1.311 650.0 0.5 3 2
+woodshop 3 119 116 1.207 1190 2 0 0
+forge 1 119 70 1.7 1190 2 0 0
+wheat 16 61.0 46.5 1.2695 610.0 0.0 3 1
+fuel 7 105 81 1.296 1050 2 0 1
+woodshop-5375 1 119 123 0.967 1190 2 0 0
+Counter({'control': 8, 'candidate-v2': 7, 'repeat-control': 7, 'repeat-candidate': 6})
+candidate-v2 []
+(730572,)
+725057 FUEL minecraft:birch_planks 1 main
+725198 PRODUCTION_INPUT minecraft:wheat 6 main
+725198 PRODUCTION_OUTPUT minecraft:bread 2 main
+725407 FUEL minecraft:coal 1 east
+725515 FUEL minecraft:birch_planks 1 main
+725814 PRODUCTION_INPUT minecraft:wheat 3 main
+725814 PRODUCTION_OUTPUT minecraft:bread 1 main
+725883 PRODUCTION_INPUT minecraft:wheat 6 east
+725883 PRODUCTION_OUTPUT minecraft:bread 2 east
+726238 FUEL minecraft:birch_planks 1 main
+726538 FUEL minecraft:birch_planks 1 main
+726784 PRODUCTION_INPUT minecraft:wheat 6 main
+726784 PRODUCTION_OUTPUT minecraft:bread 2 main
+726878 FUEL minecraft:birch_planks 1 main
+727179 FUEL minecraft:birch_planks 1 main
+727465 PRODUCTION_INPUT minecraft:wheat 6 main
+727465 PRODUCTION_OUTPUT minecraft:bread 2 main
+728082 FUEL minecraft:oak_planks 1 east
+728356 PRODUCTION_INPUT minecraft:wheat 3 east
+728356 PRODUCTION_OUTPUT minecraft:bread 1 east
+728438 FUEL minecraft:oak_planks 1 east
+728713 PRODUCTION_INPUT minecraft:wheat 3 east
+728713 PRODUCTION_OUTPUT minecraft:bread 1 east
+729473 FUEL minecraft:oak_planks 1 main
+729774 FUEL minecraft:oak_planks 1 main
+730075 FUEL minecraft:oak_planks 1 main
+730208 FUEL minecraft:oak_planks 1 east
+730375 FUEL minecraft:oak_planks 1 main
+730489 PRODUCTION_INPUT minecraft:wheat 3 east
+730489 PRODUCTION_OUTPUT minecraft:bread 1 east
+player-cold [(732792, 7, 'LOCAL_SUPPLY')]
+(737540,)
+730676 FUEL minecraft:oak_planks 1 main
+730979 FUEL minecraft:oak_planks 1 main
+731280 FUEL minecraft:oak_planks 1 main
+731357 PRODUCTION_INPUT minecraft:wheat 21 main
+731357 PRODUCTION_OUTPUT minecraft:bread 7 main
+repeat-control [(730345, 7, 'LOCAL_SUPPLY')]
+(730601,)
+725069 FUEL minecraft:birch_planks 1 main
+725239 PRODUCTION_INPUT minecraft:wheat 6 main
+725239 PRODUCTION_OUTPUT minecraft:bread 2 main
+726071 FUEL minecraft:birch_planks 1 main
+726372 FUEL minecraft:birch_planks 1 main
+726673 FUEL minecraft:birch_planks 1 main
+726774 PRODUCTION_INPUT minecraft:wheat 9 main
+726774 PRODUCTION_OUTPUT minecraft:bread 3 main
+728437 FUEL minecraft:birch_planks 1 main
+728737 FUEL minecraft:birch_planks 1 main
+728809 FUEL minecraft:oak_planks 1 east
+728916 PRODUCTION_INPUT minecraft:wheat 6 main
+728916 PRODUCTION_OUTPUT minecraft:bread 2 main
+729110 FUEL minecraft:oak_planks 1 east
+729411 FUEL minecraft:oak_planks 1 east
+729673 PRODUCTION_INPUT minecraft:wheat 9 east
+729673 PRODUCTION_OUTPUT minecraft:bread 3 east
+729712 FUEL minecraft:oak_planks 1 east
+729926 FUEL minecraft:oak_planks 1 main
+729980 PRODUCTION_INPUT minecraft:wheat 3 east
+729980 PRODUCTION_OUTPUT minecraft:bread 1 east
+730227 FUEL minecraft:oak_planks 1 main
+730528 FUEL minecraft:oak_planks 1 main
+control [(730137, 7, 'LOCAL_SUPPLY')]
+(730574,)
+725057 FUEL minecraft:birch_planks 1 main
+725143 PRODUCTION_INPUT minecraft:wheat 6 main
+725143 PRODUCTION_OUTPUT minecraft:bread 2 main
+726180 FUEL minecraft:birch_planks 1 main
+726481 FUEL minecraft:birch_planks 1 main
+726691 FUEL minecraft:oak_planks 1 east
+726782 FUEL minecraft:birch_planks 1 main
+726992 FUEL minecraft:oak_planks 1 east
+727083 FUEL minecraft:birch_planks 1 main
+727248 PRODUCTION_INPUT minecraft:wheat 6 east
+727248 PRODUCTION_OUTPUT minecraft:bread 2 east
+727293 FUEL minecraft:oak_planks 1 east
+727343 PRODUCTION_INPUT minecraft:wheat 12 main
+727343 PRODUCTION_OUTPUT minecraft:bread 4 main
+727384 FUEL minecraft:birch_planks 1 main
+727594 FUEL minecraft:oak_planks 1 east
+727685 FUEL minecraft:birch_planks 1 main
+727818 PRODUCTION_INPUT minecraft:wheat 6 east
+727818 PRODUCTION_OUTPUT minecraft:bread 2 east
+727986 FUEL minecraft:birch_planks 1 main
+728244 PRODUCTION_INPUT minecraft:wheat 9 main
+728244 PRODUCTION_OUTPUT minecraft:bread 3 main
+729131 FUEL minecraft:oak_planks 1 east
+729366 PRODUCTION_INPUT minecraft:wheat 3 east
+729366 PRODUCTION_OUTPUT minecraft:bread 1 east
+729432 FUEL minecraft:oak_planks 1 east
+729733 FUEL minecraft:oak_planks 1 east
+730034 FUEL minecraft:oak_planks 1 east
+730080 PRODUCTION_INPUT minecraft:wheat 9 east
+730080 PRODUCTION_OUTPUT minecraft:bread 3 east
+repeat-candidate [(730491, 8, 'LOCAL_SUPPLY')]
+(730578,)
+725079 FUEL minecraft:birch_planks 1 main
+725244 PRODUCTION_INPUT minecraft:wheat 6 main
+725244 PRODUCTION_OUTPUT minecraft:bread 2 main
+726381 FUEL minecraft:birch_planks 1 main
+726605 FUEL minecraft:oak_planks 1 east
+726682 FUEL minecraft:birch_planks 1 main
+726880 PRODUCTION_INPUT minecraft:wheat 3 east
+726880 PRODUCTION_OUTPUT minecraft:bread 1 east
+726948 FUEL minecraft:oak_planks 1 east
+726957 PRODUCTION_INPUT minecraft:wheat 6 main
+726957 PRODUCTION_OUTPUT minecraft:bread 2 main
+727022 FUEL minecraft:birch_planks 1 main
+727223 PRODUCTION_INPUT minecraft:wheat 3 east
+727223 PRODUCTION_OUTPUT minecraft:bread 1 east
+727323 FUEL minecraft:birch_planks 1 main
+727624 FUEL minecraft:birch_planks 1 main
+727886 PRODUCTION_INPUT minecraft:wheat 9 main
+727886 PRODUCTION_OUTPUT minecraft:bread 3 main
+729171 FUEL minecraft:oak_planks 1 main
+729441 PRODUCTION_INPUT minecraft:wheat 3 main
+729441 PRODUCTION_OUTPUT minecraft:bread 1 main
+729723 FUEL minecraft:oak_planks 1 main
+730024 FUEL minecraft:oak_planks 1 main
+730263 PRODUCTION_INPUT minecraft:wheat 6 main
+730263 PRODUCTION_OUTPUT minecraft:bread 2 main
+730494 FUEL minecraft:oak_planks 1 main
+729848 workshop-bakery-84063", "producer": "station:structure-1-workshop-bakery", "recipe": "pale_mirror:bread", "phase": "WORK", "shortfall": false, "preparationAdmitted": false, "currentHeat": 845, "targetHeat": 4445, "materials": {"minecraft:wheat": 32}, "preferredFuel":
+settlement:1 bakery offset [6, 6, 6] min 0 heat pairs [(0, 0), (0, 0), (0, 0)]
+settlement:1 bakery-east offset [-3, -3, -3] min 0 heat pairs [(0, 0), (0, 0), (0, 0)]
+settlement:1 bakery-west revisions [0, 0, 0] 0
+settlement:1 10 empty 564 coldMainWheat 280 atLeast12 280
+settlement:1 20 empty 1061 coldMainWheat 261 atLeast12 138
+settlement:2 bakery offset [0, 0, 0] min 0 heat pairs [(0, 0), (0, 0), (0, 0)]
+settlement:2 bakery-east offset [-1, -1, -1] min 0 heat pairs [(0, 0), (0, 0), (0, 0)]
+settlement:2 bakery-west revisions [0, 0, 0] 0
+settlement:2 10 empty 152 coldMainWheat 64 atLeast12 34
+settlement:2 20 empty 1329 coldMainWheat 521 atLeast12 441
+settlement:3 bakery offset [0, 0, 0] min 0 heat pairs [(96, 96), (0, 0), (0, 0)]
+settlement:3 bakery-east offset [0, 0, -4] min 0 heat pairs [(247, 247), (0, 0), (0, 0)]
+settlement:3 bakery-west revisions [0, 0, 0] 0
+settlement:3 10 empty 1399 coldMainWheat 543 atLeast12 467
+settlement:3 20 empty 1677 coldMainWheat 861 atLeast12 779
