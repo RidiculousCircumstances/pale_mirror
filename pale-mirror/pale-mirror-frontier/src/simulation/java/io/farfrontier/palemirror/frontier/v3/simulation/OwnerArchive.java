@@ -248,8 +248,15 @@ final class OwnerArchive {
         return result;
     }
 
-    private static Map<String, Object> census(Collection<Object> recovered) {
+    private static Map<String, Object> census(Collection<Object> recovered, FrontierBootstrap initial, OptionalLong barrier) {
+        var authority = new TreeMap<SubjectId, ResidentAuthorityState>();
+        var observations = new TreeMap<SubjectId, ActorBodyOwnerState>();
+        for (var state : recovered) {
+            if (state instanceof ResidentAuthorityState person) authority.put(person.owner().subject(), person);
+            if (state instanceof ActorBodyOwnerState body) observations.put(body.body().owner().subject(), body);
+        }
         var residents = new TreeMap<String, Object>();
+        var samples = new TreeMap<String, Object>();
         var bodies = new TreeSet<String>();
         var homes = new TreeSet<String>();
         var grants = new TreeMap<String, Object>();
@@ -262,6 +269,20 @@ final class OwnerArchive {
                 homes.add(home.owner().subject().value());
                 for (var person : home.people().entrySet()) {
                     var reading = person.getValue();
+                    var worker = authority.get(person.getKey());
+                    var body = observations.get(person.getKey());
+                    if (barrier.isPresent() && worker != null && worker.profile().isPresent() && body != null) {
+                        var life = initial.ruleset().residentLife();
+                        var tick = barrier.getAsLong();
+                        int rate = worker.profile().orElseThrow().characteristics().effectiveMetabolismPermille(tick);
+                        var intake = reading.nutrition().accrueThrough(tick, life, rate);
+                        boolean living = worker.alive() && body.body().location().condition().status() == ActorLifeStatus.ALIVE;
+                        var deprivation = living ? reading.starvation().integrateThrough(reading.nutrition(), tick, life, rate) : reading.starvation();
+                        samples.put(person.getKey().value(), Map.of("date", tick, "alive", living,
+                                "satiety", intake.satietyUnits(), "hungry", intake.wantsFood(life),
+                                "empty", intake.satietyUnits() == 0, "severity", deprivation.severityUnits(),
+                                "age", tick - reading.nutrition().lastEvaluatedTick()));
+                    }
                     if (residents.containsKey(person.getKey().value())) throw new IllegalArgumentException("resident belongs to two homes");
                     residents.put(person.getKey().value(), Map.of("home", home.owner().subject().value(), "satiety", reading.nutrition().satietyUnits(),
                             "evaluated", reading.nutrition().lastEvaluatedTick(), "meals", reading.mealsConsumed(),
@@ -287,13 +308,14 @@ final class OwnerArchive {
                     + ", stocks=" + stores.size() + ", economies=" + decisions.size()
                     + ", person accounts=" + residents.size() + ", authorities=" + grants.size()
                     + ", bodies=" + bodies.size());
-        return Map.of("people", residents, "authorities", grants, "stock", stores, "production", decisions);
+        return Map.of("people", residents, "atBoundary", samples, "authorities", grants, "stock", stores, "production", decisions);
     }
 
     static int inspect(Map<String, String> options, PrintStream output) throws IOException {
         if (!options.keySet().equals(Set.of("journal", "sha256"))
                 && !options.keySet().equals(Set.of("journal", "sha256", "genesis"))
                 && !options.keySet().equals(Set.of("journal", "sha256", "genesis", "navigation", "tick"))
+                && !options.keySet().equals(Set.of("journal", "sha256", "genesis", "navigation", "tick", "households"))
                 && !options.keySet().equals(Set.of("journal", "sha256", "genesis", "navigation", "tick", "observations"))
                 && !options.keySet().equals(Set.of("journal", "sha256", "genesis", "navigation", "tick", "observations", "receipts")))
             throw new IllegalArgumentException("inspect requires --journal FILE --sha256 HASH [--genesis FILE [--navigation FILE --tick T [--observations LOG [--receipts LOG]]]]");
@@ -338,13 +360,15 @@ final class OwnerArchive {
                         + ".." + history.last() + ": " + rejected.getMessage(), rejected);
             }
         }
+        var homes = options.containsKey("households") ? HouseholdReading.compare(recovered.values(), initial,
+                registration.incarnation(), Long.parseLong(options.get("tick")), Path.of(options.get("households"))) : Map.of();
         var paired = options.containsKey("observations") ? barrier.compare(Path.of(options.get("observations")), registration.incarnation()) : Map.of();
         var receipts = options.containsKey("receipts") ? barrier.verifyReceipts(Path.of(options.get("receipts")),
                 registration.incarnation()) : Map.of();
         var turn = options.containsKey("tick") ? ArchiveFrontier.inspect(recovered.values(), Long.parseLong(options.get("tick")), initial.bounds()) : Map.of();
-        output.println(ScenarioRun.JSON.toJson(Map.of("requestedBoundary", turn, "evidence", Map.of("receipts", receipts, "comparison", paired), "incarnation", registration.incarnation(), "seed", registration.seed(),
-                "genesis", registration.bootstrapSha256(), "owners", owners, "census", census(recovered.values()), "navigation", observation, "executable", false,
+        output.println(ScenarioRun.JSON.toJson(Map.of("requestedBoundary", turn, "evidence", Map.of("households", homes, "receipts", receipts, "comparison", paired), "incarnation", registration.incarnation(), "seed", registration.seed(),
+                "genesis", registration.bootstrapSha256(), "owners", owners, "census", census(recovered.values(), initial, options.containsKey("tick") ? OptionalLong.of(Long.parseLong(options.get("tick"))) : OptionalLong.empty()), "navigation", observation, "executable", false,
                 "required", List.of("verified package barrier", "live route coverage", "execution queues"))));
-        return paired.containsKey("firstDifference") || receipts.containsKey("firstDifference") ? 6 : 3;
+        return homes.containsKey("firstDifference") || paired.containsKey("firstDifference") || receipts.containsKey("firstDifference") ? 6 : 3;
     }
 }
