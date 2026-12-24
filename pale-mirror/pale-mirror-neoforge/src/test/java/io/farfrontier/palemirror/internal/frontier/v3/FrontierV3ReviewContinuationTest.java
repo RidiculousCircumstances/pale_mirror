@@ -7,6 +7,40 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3ReviewContinuationTest {
+    @Test void exactRepairDepartureSurvivesReconstructionAndCoalescesWithTheStationPublication() {
+        var forge = new CanonicalOwnerId(STOCK.world(), CanonicalOwnerId.Kind.PRODUCTION_STATION, new SubjectId("station:forge"));
+        var output = new CanonicalOwnerId(STOCK.world(), CanonicalOwnerId.Kind.EXACT_CUSTODY, new SubjectId("tool:returned"));
+        var other = new CanonicalOwnerId(STOCK.world(), CanonicalOwnerId.Kind.EXACT_CUSTODY, new SubjectId("tool:next"));
+        for (boolean early : List.of(false, true)) {
+            var versions = new HashMap<>(Map.of(forge, 7L, output, 3L, other, 1L, STOCK, 8L));
+            var observed = new OwnerVersionDependency(Map.of(forge, 7L, output, 3L, STOCK, 8L));
+            var wait = new OwnerWait(new OwnerReviewDependency(observed, OptionalLong.empty()),
+                    OwnerWait.ExpectedResult.PUBLICATION_CHANGE, "EXACT_OUTPUT_DEPARTURE", 90);
+            var ready = new FrontierV3ReadySignalQueue<CanonicalOwnerId>(() -> 91);
+            var review = new FrontierV3ReviewContinuation<>(forge, List.of(new FrontierV3DueQueue<CanonicalOwnerId>(
+                    Comparator.comparing(CanonicalOwnerId::toString))));
+            if (early) versions.put(output, 4L);
+            review.arm(wait);
+            if (review.ready(91, versions::get)) ready.offer(forge);
+            versions.put(other, 2L);
+            assertFalse(review.publicationChanged(other, versions::get));
+            if (!early) {
+                assertEquals(0, ready.pending());
+                versions.put(output, 4L);
+                if (review.publicationChanged(output, versions::get)) ready.offer(forge);
+            }
+            assertEquals(1, ready.pending());
+            var ticket = ready.route();
+            assertTrue(review.publicationChanged(output, versions::get));
+            assertFalse(ready.offer(forge));
+            assertEquals(forge, ready.begin(ticket));
+            assertTrue(review.ready(91, versions::get));
+            review.consume();
+            versions.put(forge, 8L);
+            assertFalse(review.publicationChanged(output, versions::get));
+            assertNull(ready.route());
+        }
+    }
     private static final CanonicalOwnerId STOCK = new CanonicalOwnerId(new WorldId("test:review"),
             CanonicalOwnerId.Kind.RESOURCE_CUSTODY, new SubjectId("settlement:test"));
     private static OwnerWait condition(long version, OptionalLong at, long since) {
