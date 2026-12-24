@@ -49,6 +49,23 @@ final class OwnerArchive {
             return events.isEmpty() ? boundary : Math.max(boundary, events.lastKey());
         }
 
+        private void verifyLand(LandUseOwnerState land) {
+            try {
+                var directory = Files.createTempDirectory("owner-land-cells-");
+                try {
+                    var encoded = LandUseOwnerCodec.snapshot(land, new LandSurveyArchive(directory));
+                    if (!MessageDigest.isEqual(encoded, snapshot)) throw new IllegalArgumentException("land digest mismatch");
+                } finally {
+                    try (var parts = Files.list(directory)) {
+                        for (var file : parts.toList()) Files.delete(file);
+                    }
+                    Files.delete(directory);
+                }
+            } catch (IOException failure) {
+                throw new UncheckedIOException(failure);
+            }
+        }
+
         Object recover(FrontierBootstrap initial, DecisionBarrier barrier) {
             if (last() - boundary != events.tailMap(boundary, false).size())
                 throw new IllegalArgumentException("owner suffix gap for " + type);
@@ -59,14 +76,19 @@ final class OwnerArchive {
                     throw new IllegalArgumentException("missing equipment creation");
                 return tool;
             }
-            if (snapshot == null && initial != null && type.equals("land-use")) {
+            if (initial != null && type.equals("land-use") && (snapshot == null || events.headMap(boundary, true).size() == boundary)) {
                 var owner = new CanonicalOwnerId(initial.worldId(), CanonicalOwnerId.Kind.LAND_USE, new SubjectId("world:land"));
                 var rights = InitialSiteUsePlan.initial(initial, new ResourceSiteState(Map.of(), Map.of(), Map.of()), ExtractionSiteState.empty());
                 var land = new LandUseOwnerState(owner, rights);
-                for (var bytes : events.values()) land = LandUseOwnerCodec.change(bytes).apply(land);
+                for (var entry : events.entrySet()) {
+                    land = LandUseOwnerCodec.change(entry.getValue()).apply(land);
+                    if (entry.getKey() == boundary) verifyLand(land);
+                }
                 return land;
             }
             if (snapshot == null) return "genesis-required";
+            if (type.equals("land-use"))
+                return replay(LandUseOwnerCodec::snapshot, (s, data) -> LandUseOwnerCodec.change(data).apply(s));
             return switch (type) {
                 case "fungible-stock" -> {
                     var state = replay(ResourceStockCodec::snapshot, barrier::stock);
