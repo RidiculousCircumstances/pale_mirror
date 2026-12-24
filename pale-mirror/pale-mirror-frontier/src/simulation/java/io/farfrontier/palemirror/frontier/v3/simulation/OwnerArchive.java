@@ -6,6 +6,8 @@ import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.frontier.v3.model.land.InitialSiteUsePlan;
 import io.farfrontier.palemirror.frontier.v3.model.extraction.ExtractionSiteState;
+import io.farfrontier.palemirror.frontier.v3.model.seating.SeatPlace;
+import io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingDefinition;
 import java.io.*;
 import java.nio.file.*;
 import java.security.*;
@@ -29,6 +31,12 @@ final class OwnerArchive {
             String digest = keyHash(pair.authority().owner());
             result.put("resident-authority|" + digest, pair.authority());
             result.put("resident-body|" + digest, pair.body());
+        }
+        for (var home : world.settlements()) {
+            var id = new CanonicalOwnerId(world.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, home.id());
+            var roster = home.residents().stream().map(person -> person.id()).toList();
+            result.put("settlement-household|" + keyHash(id),
+                    SettlementActivityState.fresh(id, roster, world.ruleset().residentLife()));
         }
         return result;
     }
@@ -102,6 +110,16 @@ final class OwnerArchive {
                     if (entry.getKey() == boundary) verifyLand(land);
                 }
                 return land;
+            }
+            if (snapshot == null && base instanceof SettlementActivityState activity) {
+                // The natural host supplies its default opening diet here.
+                // An unpublished owner with no stream has no proof of this boundary.
+                var dining = Set.copyOf(SeatPlace.authored(
+                        initial, activity.owner().subject(),
+                        BuildingDefinition.ZoneUse.DINING));
+                for (var bytes : events.values())
+                    activity = SettlementActivityCodec.event(bytes).apply(activity).requireDiningSeats(dining);
+                return activity;
             }
             if (snapshot == null && base instanceof ResidentAuthorityState authority) {
                 for (var bytes : events.values()) authority = ResidentAuthorityCodec.event(bytes).apply(authority);
