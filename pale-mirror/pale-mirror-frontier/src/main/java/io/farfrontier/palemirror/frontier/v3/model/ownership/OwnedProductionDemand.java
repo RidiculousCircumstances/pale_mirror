@@ -171,7 +171,7 @@ public final class OwnedProductionDemand {
             wear.put(output, new ProductionServiceDemand.Contribution(useful, 0));
             work.put(output, new ProductionServiceDemand.Contribution(useful, workPerWear));
         }
-        Optional<ProductionServiceDemand> demand(long capturedAt, Optional<EquipmentWearValuation.Shortage> shortage) {
+        Optional<ProductionServiceDemand> demand(long capturedAt, EquipmentWearValuation.Curve losses) {
             if (limits.isEmpty()) return Optional.empty();
             var anchor = EquipmentWearValuation.serviceAnchor(deficit.demand(), rules, working);
             var metrics = new ArrayList<ProductionServiceDemand.Metric>();
@@ -185,9 +185,9 @@ public final class OwnedProductionDemand {
                     - (deficit.demand().plannedWear() - deficit.missingWear()));
             if (continuity > 0 && !wear.isEmpty()) metrics.add(new ProductionServiceDemand.Metric("continuity", continuity,
                     new ProductionPortfolioChoice.ServiceValue(0, Map.of()), wear, false, ProductionServiceDemand.Minimum.CONTINUITY));
-            var gap = shortage.map(wave -> new ProductionServiceDemand.Recovery.Gap(wave.tick(), wave.positions(), wave.wear()));
+            var gap = losses.first().map(wave -> new ProductionServiceDemand.Recovery.Gap(losses.positions(), losses.wear()));
             var targets = new TreeMap<String, Long>();
-            shortage.ifPresent(wave -> {
+            losses.first().ifPresent(wave -> {
                 for (var entry : serviceItems.entrySet()) {
                     var policy = rules.goodsTrade().supplyPlanning().commodities().get(entry.getValue());
                     if (policy != null) targets.put(entry.getKey(), Math.max(0L, wave.tick() - policy.leadTicks()));
@@ -1636,8 +1636,9 @@ public final class OwnedProductionDemand {
         long labourValue = input.rules().goodsTrade().supplyPlanning().sourcing().orElseThrow().labourValuePerTick();
         for (var deficit : deficits) {
             var serviceOptions = new EquipmentServiceOptions(deficit, input.rules(), actualEquipment, input.window().ticks());
-            var shortage = EquipmentWearValuation.firstShortage(deficit,
+            var losses = EquipmentWearValuation.forecast(deficit,
                     datedSources.stream().filter(source -> usesEquipment(deficit.demand(), source)).toList(), input.window().ticks());
+            var shortage = losses.first();
             for (var tool : input.rules().tools().definitions().values().stream().sorted(Comparator.comparing(ToolDefinition::itemKind)).toList()) {
                 if (!deficit.demand().supports(tool)) continue;
                 long usable = deficit.demand().usableWear(tool, tool.pristine());
@@ -1700,7 +1701,7 @@ public final class OwnedProductionDemand {
                 if (after > before) serviceOptions.add(continuation.service().key(), tool.itemKind(), 1, after - before, before == 0 ? 1 : 0,
                         EquipmentWearValuation.workPerWear(deficit.demand(), tool, labourValue));
             }
-            var service = serviceOptions.demand(input.tick(), shortage);
+            var service = serviceOptions.demand(input.tick(), losses);
             if (service.isEmpty()) blocked.put(deficit.demand().pool(), "NO_SUPPORTED_EQUIPMENT_OPTION");
             service.ifPresent(demand -> {
                 equipmentServices.add(demand);

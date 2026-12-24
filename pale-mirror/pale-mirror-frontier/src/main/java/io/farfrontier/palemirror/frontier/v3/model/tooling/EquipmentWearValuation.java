@@ -31,14 +31,30 @@ public final class EquipmentWearValuation {
             return new Wave(Math.addExact(operations, other.operations), Math.addExact(wear, other.wear));
         }
     }
+    /** Independent first crossings. A position gap does not spend the wear
+     * of a second item, nor can spare wear manufacture a second position. */
+    public record Curve(OptionalLong positions, OptionalLong wear) {
+        public Optional<Shortage> first() {
+            if (positions.isEmpty() && wear.isEmpty()) return Optional.empty();
+            long at = Math.min(positions.orElse(Long.MAX_VALUE), wear.orElse(Long.MAX_VALUE));
+            return Optional.of(new Shortage(at, positions.isPresent() && positions.getAsLong() == at,
+                    wear.isPresent() && wear.getAsLong() == at));
+        }
+    }
+
     /** The caller selects compatible operations using their captured witnesses.
      * Untimed inventory cannot raise the aggregate coverage of the projection. */
     public static Optional<Shortage> firstShortage(EquipmentStockProjection.Deficit deficit,
             List<SupplyPlanner.Process> compatible, long horizon) {
+        return forecast(deficit, compatible, horizon).first();
+    }
+    public static Curve forecast(EquipmentStockProjection.Deficit deficit, List<SupplyPlanner.Process> compatible, long horizon) {
         var demand = deficit.demand();
         var waves = new TreeMap<Long, Wave>();
-        if (demand.plannedWear() == 0) return Optional.empty();
+        if (demand.plannedWear() == 0) return new Curve(OptionalLong.empty(), OptionalLong.empty());
+        var observed = new HashSet<String>();
         for (var source : compatible) {
+            if (!observed.add(source.id())) continue;
             if (source.finite().isEmpty()) continue;
             var finite = source.finite().orElseThrow();
             if (finite.equipment().isEmpty() || finite.equipment().get().service()) continue;
@@ -61,12 +77,15 @@ public final class EquipmentWearValuation {
         }
         long remaining = Math.max(0, demand.plannedWear() - deficit.missingWear());
         int present = demand.concurrentUnits() - deficit.missingUnits();
+        OptionalLong firstPosition = OptionalLong.empty(), firstWear = OptionalLong.empty();
         for (var wave : waves.entrySet()) {
             remaining = Math.subtractExact(remaining, wave.getValue().wear());
             boolean positions = deficit.missingUnits() > 0 && wave.getValue().operations() > present;
-            if (positions || remaining < 0) return Optional.of(new Shortage(wave.getKey(), positions, remaining < 0));
+            if (positions && firstPosition.isEmpty()) firstPosition = OptionalLong.of(wave.getKey());
+            if (remaining < 0 && firstWear.isEmpty()) firstWear = OptionalLong.of(wave.getKey());
+            if (firstPosition.isPresent() && firstWear.isPresent()) break;
         }
-        return Optional.empty();
+        return new Curve(firstPosition, firstWear);
     }
 
     /** The lead is a handoff allowance. Late recovery must remain feasible. */

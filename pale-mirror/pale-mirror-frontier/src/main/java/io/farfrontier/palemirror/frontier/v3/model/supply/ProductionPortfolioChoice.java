@@ -155,6 +155,16 @@ public final class ProductionPortfolioChoice {
         }
         public boolean feasible() { return witness.isPresent(); }
         public ProductionChainAllocation.JointSelection allocation() { return witness.orElseThrow(() -> new IllegalStateException("no feasible production witness: " + feasibility)); }
+        /** Do not exchange an earlier protected good, or a complete good
+         * over the same horizon, for a better aggregate in a recovery trial. */
+        boolean protects(Evaluation prior) {
+            if (!feasible()) return false;
+            for (var entry : prior.earlyCoverage().entrySet())
+                if (earlyCoverage.getOrDefault(entry.getKey(), 0L) < entry.getValue()) return false;
+            for (var entry : prior.essentialCoverage().entrySet())
+                if (essentialCoverage.getOrDefault(entry.getKey(), 0L) < entry.getValue()) return false;
+            return true;
+        }
         public long earlyService() { return earlyCoverage.values().stream().reduce(0L, Math::addExact); }
         public long essentialService() { return essentialCoverage.values().stream().reduce(0L, Math::addExact); }
     }

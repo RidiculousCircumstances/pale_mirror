@@ -10,15 +10,19 @@ public record ProductionServiceDemand(String key, Map<String, Long> optionLimits
         Optional<Recovery> recovery) {
     /** Dates share one captured world tick. Targets are preferences, not process cutoffs. */
     public record Recovery(long capturedAt, long horizon, Optional<Gap> gap, Map<String, Long> targets) {
-        public record Gap(long afterTicks, boolean positions, boolean wear) {
+        public record Gap(OptionalLong positionsAt, OptionalLong wearAt) {
             public Gap {
-                if (afterTicks < 0 || !positions && !wear) throw new IllegalArgumentException("invalid capacity shortage");
+                if (positionsAt.isEmpty() && wearAt.isEmpty() || positionsAt.orElse(0) < 0 || wearAt.orElse(0) < 0)
+                    throw new IllegalArgumentException("invalid capacity shortage");
+            }
+            public long afterTicks() {
+                return Math.min(positionsAt.orElse(Long.MAX_VALUE), wearAt.orElse(Long.MAX_VALUE));
             }
         }
         public Recovery {
             targets = Map.copyOf(targets);
             Objects.requireNonNull(gap);
-            if (capturedAt < 0 || horizon < 1 || gap.filter(value -> value.afterTicks() > horizon).isPresent()
+            if (capturedAt < 0 || horizon < 1 || gap.filter(value -> value.positionsAt().orElse(0) > horizon || value.wearAt().orElse(0) > horizon).isPresent()
                     || targets.values().stream().anyMatch(value -> value < 0 || value > horizon))
                 throw new IllegalArgumentException("invalid recovery window");
             Math.addExact(capturedAt, horizon);

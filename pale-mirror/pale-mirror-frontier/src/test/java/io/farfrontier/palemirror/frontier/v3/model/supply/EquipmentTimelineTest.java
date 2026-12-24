@@ -50,6 +50,18 @@ class EquipmentTimelineTest {
                 EquipmentWearValuation.firstShortage(exhausted, visits, 120).orElseThrow());
     }
 
+    @Test void aForecastIsNotASecondAxeAndTheTwoPhysicalLimitsHaveIndependentDates() {
+        var activity = new EquipmentDemand("supplier", List.of(new ToolRequirement(ToolAbilities.CHOP, 0, 3)), 2, 9, 8);
+        var stock = new EquipmentStockProjection.Deficit(activity, 1, 3);
+        var birch = visit("first", 70);
+        var schedule = EquipmentWearValuation.forecast(stock, List.of(birch, visit("second", 70), visit("third", 170)), 180);
+        assertEquals(OptionalLong.of(70), schedule.positions());
+        assertEquals(OptionalLong.of(170), schedule.wear());
+        var alternative = EquipmentWearValuation.forecast(stock, List.of(birch, birch, visit("third", 170)), 180);
+        assertEquals(OptionalLong.empty(), alternative.positions());
+        assertEquals(OptionalLong.empty(), alternative.wear());
+    }
+
     @Test void exhaustedOrAlreadyLateIsDifferentFromNoDatedGapAndKeepsRecoveryOpen() {
         var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r43");
         var axe = new EquipmentDemand("forestry", List.of(new ToolRequirement(ToolAbilities.CHOP, 0, 3)), 1, 6, 8);

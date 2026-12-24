@@ -95,14 +95,19 @@ final class BatchPortfolioPlanning
                 var candidate = pending.candidate;
                 // A cheap first-pass programme may compete with a higher-value route in
                 // another trial. Keep it private until the entire comparison closes.
-                if (finished && pending.search.selectedSweep()) {
+                // A later service may not trade away one protected item for another
+                // with the same aggregate score. Compare the two dated cuts and
+                // the actual outstanding consumption on this same alternative.
+                if (candidate != null && !pending.trial.recoveryDates().isEmpty() && best.feasible()
+                        && !candidate.protects(best)) candidate = null;
+                if (candidate != null && finished && pending.search.selectedSweep()) {
                     if (held == null || ProductionPortfolioChoice.compare(candidate, held) > 0) held = candidate;
                 } else if (candidate != null) {
                     checkedTrial = true;
                     if (ProductionPortfolioChoice.compare(candidate, best) > 0) best = candidate;
                 }
                 if (!finished) return false;
-                limited |= candidate.allocation().next().searchStatus() == ProductionSearchStatus.WORK_LIMIT;
+                limited |= pending.candidate.allocation().next().searchStatus() == ProductionSearchStatus.WORK_LIMIT;
             } catch (ProductionPlanningIncomplete unavailable) {
                 limited |= unavailable.reason() == ProductionPlanningIncomplete.Reason.WORK_LIMIT;
             }
