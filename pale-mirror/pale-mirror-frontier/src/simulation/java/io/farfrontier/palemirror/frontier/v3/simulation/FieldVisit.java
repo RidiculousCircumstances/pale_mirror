@@ -128,9 +128,13 @@ final class FieldVisit {
     }
 
     private Optional<ExactEquipmentChange> action() {
-        if (job() == null || job().phase() != CultivationJob.Phase.TAKE_TOOL || job().toolRequest().isPresent()
-                || body().travel().isPresent() || !body().body().location().supportingSurface().equals(job().goal().orElseThrow())
-                || !(item().item().custody() instanceof InventoryCustody.ContainerSlot slot)) return Optional.empty();
+        if (job() == null || job().toolRequest().isPresent()
+                || job().phase() != CultivationJob.Phase.TAKE_TOOL && job().phase() != CultivationJob.Phase.RETURN_TOOL
+                || body().travel().isPresent() || !body().body().location().supportingSurface().equals(job().goal().orElseThrow())) return Optional.empty();
+        boolean taking = job().phase() == CultivationJob.Phase.TAKE_TOOL;
+        if (!taking && !item().item().custody().equals(new InventoryCustody.Actor(worker))) return Optional.empty();
+        var slot = job().toolReturn().slot();
+        if (taking && !item().item().custody().equals(slot)) return Optional.empty();
         var entries = new TreeMap<Integer, ContainerExactImage.Entry>();
         for (var state : tools.values()) {
             if (state.nativePending()) throw new IllegalStateException("container has an unpublished native effect");
@@ -145,7 +149,7 @@ final class FieldVisit {
         var active = job().activeGrant(person()).orElseThrow();
         var request = OwnedFieldEquipmentVisit.coldTransfer(item(), active, job().toolClaim().operation(),
                 new OwnedWorkEffect.ColdResult(body(), vacancy()), store, image, capacity, job().toolClaim().source(), slot.slot(),
-                ActorContainerItemOrder.Direction.TAKE, item().acceptedSequences().get(farm.owner()) + 1);
+                taking ? ActorContainerItemOrder.Direction.TAKE : ActorContainerItemOrder.Direction.PLACE, item().acceptedSequences().get(farm.owner()) + 1);
         request.source().requireCapacity(stock.resources());
         return Optional.of(request);
     }
@@ -190,10 +194,21 @@ final class FieldVisit {
         return motion.arrivalTick();
     }
 
-    private void admit() {
-        var request = job().admission();
+    private void authorize(ResidentAuthorityChange request) {
         if (!policy.admits(person(), request)) throw new IllegalStateException("field controller not admitted");
         var active = new ResidentAuthorityEvent.Opened(request).apply(person());
+        if (request instanceof ResidentAuthorityChange.Release) {
+            if (job().stock().isPresent() || body().travel().isPresent() || item().reservation().isPresent()
+                    || item().item().custody().equals(new InventoryCustody.Actor(worker)))
+                throw new IllegalStateException("field release while visit has custody");
+            vacancy().require(body().body());
+            for (var ack : List.of(
+                    new ResidentAuthorityChange.Checkpoint(request, ResidentAuthorityChange.Party.ACTIVITY, farm.owner()),
+                    new ResidentAuthorityChange.Checkpoint(request, ResidentAuthorityChange.Party.PHYSICAL, body().body().owner()))) {
+                if (!policy.admits(active, ack)) throw new IllegalStateException("foreign field checkpoint");
+                active = new ResidentAuthorityEvent.Checkpointed(ack).apply(active);
+            }
+        }
         if (!policy.completes(active)) throw new IllegalStateException("field claim still waits for its predecessor");
         people.put(worker, new ResidentAuthorityEvent.Completed(request).apply(active));
     }
@@ -221,13 +236,23 @@ final class FieldVisit {
 
     private Publication event(long at, String action) {
         var carried = item().item().custody().equals(new InventoryCustody.Actor(worker));
-        return new Publication(tick, at, action, farm.revision(), stock.revision(), job().phase().name(), worker.value(),
+        return new Publication(tick, at, action, farm.revision(), stock.revision(), job() == null ? "RETIRED" : job().phase().name(), worker.value(),
                 implement.value(), item().revision(), item().item().condition().damage(), carried, item().reservation().isPresent(),
-                job().phase() == CultivationJob.Phase.SELECT_CELL && job().activeGrant(person()).isPresent()
+                job() != null && job().phase() == CultivationJob.Phase.SELECT_CELL && job().activeGrant(person()).isPresent()
                         && carried && item().reservation().equals(Optional.of(job().toolClaim())) && job().toolRequest().isEmpty(),
                 farm.fields().cycle(site).cell(farm.fields().cycle(site).layout().cells().getFirst().id()).soil().toString(),
-                job().phase() == CultivationJob.Phase.ACKNOWLEDGE,
+                job() != null && job().phase() == CultivationJob.Phase.ACKNOWLEDGE,
                 farm.fields().cycle(site).cell(farm.fields().cycle(site).layout().cells().getFirst().id()).crop().name());
+    }
+
+    Optional<Publication> grow(long now) {
+        var advance = CultivationGrowth.advance(map.world, farm, now);
+        if (advance.isEmpty()) return Optional.empty();
+        var boundary = advance.orElseThrow();
+        farm = boundary.apply(farm);
+        tick = now;
+        if (boundary.cells().isEmpty()) return Optional.empty();
+        return Optional.of(event(Math.addExact(now, map.world.ruleset().cadence().resourceGrowthStageInterval()), "CROP_AGE"));
     }
 
     Publication step(long now) {
@@ -241,7 +266,7 @@ final class FieldVisit {
             return event(tick, "FIELD_CONTACT");
         }
         if (job() != null && job().phase() == CultivationJob.Phase.ADMITTING && person().current().isEmpty()) {
-            admit();
+            authorize(job().admission());
             return event(tick, "FIELD_GRANT");
         }
         if (job() != null && job().phase() == CultivationJob.Phase.EFFECT) {
@@ -253,6 +278,11 @@ final class FieldVisit {
             if (outcome.output().filter(message -> !stock.accepted(message)).isPresent()) {
                 stock = stock.apply(outcome.output().get());
                 return event(tick, "FIELD_OUTPUT");
+            }
+            var growth = CultivationGrowth.advance(map.world, farm, tick);
+            if (growth.isPresent()) {
+                farm = growth.orElseThrow().apply(farm);
+                return event(tick, "PLANT_CLOCK");
             }
             farm = new CultivationOwnerState.CellApplied(job(), tick).apply(farm);
             return event(tick, "CELL_APPLIED");
@@ -268,6 +298,10 @@ final class FieldVisit {
                     Optional.empty(), Optional.empty(), job.changedAt());
             farm = new CultivationOwnerState.JobChanged(worker, Optional.of(job), Optional.of(next)).apply(farm);
             return event(tick, "DETACHED_ACK");
+        }
+        if (job() != null && job().release().isPresent() && person().current().isPresent()) {
+            authorize(job().release().orElseThrow());
+            return event(tick, "FIELD_REVOKED");
         }
         var input = capture();
         var proposal = CultivationWorkReview.review(farm, map.rules, input);

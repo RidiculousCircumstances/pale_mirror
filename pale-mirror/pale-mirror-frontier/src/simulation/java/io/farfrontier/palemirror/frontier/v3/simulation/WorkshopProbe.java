@@ -36,6 +36,7 @@ final class WorkshopProbe {
         final WorkshopReview review;
         final WorkshopMap map;
         QuarryShift shift;
+        FieldVisit restingField;
         String status = "WINDOW_ENDED";
         long stoppedAt = -1;
         int sent;
@@ -143,7 +144,7 @@ final class WorkshopProbe {
             send(now, TurnQueue.Lane.REVIEW, "cultivation", () -> {
                 var reading = visit.step(now);
                 events.add(reading);
-                if (reading.applied() && reading.crop().equals("GROWING")) stop("SOWN", now);
+                if (reading.stage().equals("RETIRED")) restingField = visit;
                 else postField(visit, reading.wake());
             });
         }
@@ -152,6 +153,13 @@ final class WorkshopProbe {
             var clock = new VirtualClock(0, end);
             try {
                 while (clock.ready() && stoppedAt < 0) {
+                    if (restingField != null && clock.now() % map.world.ruleset().cadence().resourceGrowthStageInterval() == 0) {
+                        long tick = clock.now();
+                        send(tick, TurnQueue.Lane.INPUT, "growth", () -> restingField.grow(tick).ifPresent(point -> {
+                            events.add(point);
+                            if (point.crop().equals("MATURE")) stop("MATURE", tick);
+                        }));
+                    }
                     if (queue.due() > clock.now()) emptyTurns++;
                     sent = Math.addExact(sent, queue.closeTurn(clock.now(), 256));
                     clock.finishTick();

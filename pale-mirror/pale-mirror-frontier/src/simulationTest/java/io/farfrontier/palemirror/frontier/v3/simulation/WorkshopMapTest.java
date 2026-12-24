@@ -160,7 +160,7 @@ class WorkshopMapTest {
         var second = dir.resolve("second");
         for (var output : List.of(first, second)) {
             assertEquals(0, SimulationMain.execute(new String[]{"run", "--scenario", scenario.toString(),
-                    "--mode", "tick", "--ticks", "8000", "--out", output.toString()}, System.out, System.err));
+                    "--mode", "tick", "--ticks", "96000", "--out", output.toString()}, System.out, System.err));
         }
         assertEquals(-1, Files.mismatch(first.resolve("events.jsonl"), second.resolve("events.jsonl")));
         var events = Files.readAllLines(first.resolve("events.jsonl")).stream()
@@ -171,13 +171,30 @@ class WorkshopMapTest {
         var equipped = events.stream().filter(row -> row.has("readyToSelect") && row.get("readyToSelect").getAsBoolean())
                 .findFirst().orElseThrow();
         var plot = events.stream().filter(row -> row.has("applied") && row.get("applied").getAsBoolean()).findFirst().orElseThrow();
-        var sown = events.getLast();
+        var sown = events.stream().filter(row -> row.has("applied") && row.get("applied").getAsBoolean()
+                && row.get("crop").getAsString().equals("GROWING")).findFirst().orElseThrow();
+        var returned = events.stream().filter(row -> row.has("stage") && row.get("stage").getAsString().equals("RETIRED"))
+                .findFirst().orElseThrow();
+        assertEquals(sown.get("toolId"), returned.get("toolId"));
+        assertFalse(returned.get("reserved").getAsBoolean());
+        assertFalse(returned.get("held").getAsBoolean());
+        assertTrue(returned.get("tick").getAsLong() > sown.get("tick").getAsLong());
+        var ripe = events.getLast();
+        assertEquals("MATURE", ripe.get("crop").getAsString());
+        assertEquals("CROP_AGE", ripe.get("action").getAsString());
+        assertTrue(ripe.get("tick").getAsLong() > returned.get("tick").getAsLong());
+        var noLastStage = dir.resolve("unripe");
+        assertEquals(5, SimulationMain.execute(new String[]{"run", "--scenario", scenario.toString(),
+                "--mode", "tick", "--ticks", ripe.get("tick").getAsString(), "--out", noLastStage.toString()}, System.out, System.err));
+        var unripe = com.google.gson.JsonParser.parseString(Files.readAllLines(noLastStage.resolve("events.jsonl")).getLast()).getAsJsonObject();
+        assertEquals("GROWING", unripe.get("crop").getAsString());
+        assertEquals(ripe.get("tick"), unripe.get("wake"));
         assertEquals("ABSENT", plot.get("crop").getAsString());
         assertEquals("GROWING", sown.get("crop").getAsString());
         assertEquals(plot.get("toolId"), sown.get("toolId"));
         assertEquals(plot.get("damage"), sown.get("damage"));
         assertTrue(sown.get("tick").getAsLong() > plot.get("tick").getAsLong());
-        assertEquals(1, events.stream().filter(row -> row.has("action")
+        assertEquals(2, events.stream().filter(row -> row.has("action")
                 && row.get("action").getAsString().equals("DETACHED_ACK")).count());
         assertTrue(plot.get("applied").getAsBoolean());
         assertEquals("FARMLAND", plot.get("soil").getAsString());
