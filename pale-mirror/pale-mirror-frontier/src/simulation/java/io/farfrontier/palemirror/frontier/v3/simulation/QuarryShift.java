@@ -152,6 +152,7 @@ final class QuarryShift implements AutoCloseable {
 
     MiningJob job() { return extraction.jobs().values().iterator().next(); }
     long now() { return tick; }
+    void reportTools(ToolHistory history, long at) { history.observe(items, at); }
     ActorBodyOwnerState body() { return bodies.get(job().actor()); }
     ExactEquipmentState tool() { return items.get(job().toolClaim().target().subject()); }
     ResidentAuthorityState authority() { return people.get(job().actor()); }

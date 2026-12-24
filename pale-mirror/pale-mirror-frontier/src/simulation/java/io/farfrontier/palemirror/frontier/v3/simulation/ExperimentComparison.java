@@ -70,7 +70,7 @@ final class ExperimentComparison {
         for (var key : List.of("revision", "scenario", "policySha256", "geometry", "calendarDayTicks", "endExclusive"))
             if (!left.facts.get(key).equals(right.facts.get(key)))
                 throw new IllegalArgumentException("unpaired experiment input " + key);
-        for (var file : List.of("events.jsonl", "stock-receipts.jsonl", "flows.csv", "daily.csv")) {
+        for (var file : List.of("events.jsonl", "stock-receipts.jsonl", "flows.csv", "tools.csv", "daily.csv")) {
             var first = rows(left.root, right.root, file);
             if (first != null) return first;
         }
@@ -78,6 +78,7 @@ final class ExperimentComparison {
             if (!side.barrier.events().equals(digest(side.root.resolve("events.jsonl")))
                     || !side.barrier.receipts().equals(digest(side.root.resolve("stock-receipts.jsonl")))
                     || !side.barrier.flows().equals(digest(side.root.resolve("flows.csv")))
+                    || !side.barrier.tools().equals(digest(side.root.resolve("tools.csv")))
                     || !side.barrier.calendar().equals(digest(side.root.resolve("daily.csv"))))
                 throw new IllegalArgumentException("trace or calendar has changed since capture");
         }

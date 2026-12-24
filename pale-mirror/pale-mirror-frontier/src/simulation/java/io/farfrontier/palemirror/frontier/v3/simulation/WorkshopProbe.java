@@ -27,7 +27,10 @@ final class WorkshopProbe {
             var cost = endpoints.computeIfAbsent(endpoint, key -> new Cost());
             queue.post(at, lane, endpoint, () -> {
                 var start = System.nanoTime();
-                try { command.run(); }
+                try {
+                    command.run();
+                    if (shift != null) shift.reportTools(instruments, at);
+                }
                 finally {
                     cost.nanos += System.nanoTime() - start;
                     cost.commands++;
@@ -40,6 +43,7 @@ final class WorkshopProbe {
         final WorkshopReview review;
         final WorkshopMap map;
         final WorkshopDays days;
+        final ToolHistory instruments;
         QuarryShift shift;
         FieldVisit restingField;
         FieldVisit currentField;
@@ -69,6 +73,7 @@ final class WorkshopProbe {
             };
             this.map = map;
             days = new WorkshopDays(map);
+            instruments = new ToolHistory(map.tools);
             review = new WorkshopReview(map);
             send(0, TurnQueue.Lane.REVIEW, "economy", this::decide);
         }
@@ -333,13 +338,14 @@ final class WorkshopProbe {
         }
 
         RunCheckpoint checkpoint(long boundary, ScenarioRun.Scenario scenario, String revision) {
-            return new RunCheckpoint(3, RunCheckpoint.METHOD, boundary, scenario, revision,
+            return new RunCheckpoint(4, RunCheckpoint.METHOD, boundary, scenario, revision,
                     map.world.canonicalSha256(), map.rules.contentSha256(), ScenarioRun.sha(traceBytes(events)),
                     ScenarioRun.sha(days.snapshot().getBytes(java.nio.charset.StandardCharsets.UTF_8)),
                     ScenarioRun.sha(shift.household.book.balance(stock()).getBytes(java.nio.charset.StandardCharsets.UTF_8)),
                     ScenarioRun.sha(shift.household.book.receipts().getBytes(java.nio.charset.StandardCharsets.UTF_8)),
                     stock().revision(), ScenarioRun.sha(ResourceStockCodec.snapshot(stock())),
                     shift.household.view().revision(), ScenarioRun.sha(SettlementActivityCodec.snapshot(shift.household.view())),
+                    ScenarioRun.sha(instruments.csv(boundary).getBytes(java.nio.charset.StandardCharsets.UTF_8)),
                     shift.household.frontier(), queue.frontier());
         }
 
@@ -467,6 +473,8 @@ final class WorkshopProbe {
         var transfers = driver.shift == null ? new CustodyBook(map.stock) : driver.shift.household.book;
         Files.writeString(target.resolve("flows.csv"), transfers.balance(driver.shift == null ? map.stock : driver.stock()), StandardOpenOption.CREATE_NEW);
         Files.writeString(target.resolve("stock-receipts.jsonl"), transfers.receipts(), StandardOpenOption.CREATE_NEW);
+        Files.writeString(target.resolve("tools.csv"), driver.instruments.csv(driver.stoppedAt < 0 ? end : driver.stoppedAt + 1),
+                StandardOpenOption.CREATE_NEW);
         var manifest = new TreeMap<String, Object>();
         manifest.put("revision", revision);
         manifest.put("replayedPrefixTicks", restore == null ? 0 : restore.tick());
@@ -487,7 +495,7 @@ final class WorkshopProbe {
         manifest.put("openingGrain", OwnedStockAvailability.stored(map.stock, map.stores).getOrDefault("minecraft:wheat", 0));
         manifest.put("status", driver.status);
         manifest.put("mealSignals", "serialized by settlement publication, one retained notification per waiting resident");
-        manifest.put("flowCoverage", "fungible custody of this settlement including actors and stations; exact tools tracked separately");
+        manifest.put("flowCoverage", "fungible custody of this settlement including actors and stations; see tools.csv for exact implements");
         manifest.put("clock", mode);
         manifest.put("settlementId", map.home.value());
         manifest.put("isolation", "separate world and owner namespace per run, no inter-home traffic");

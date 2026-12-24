@@ -448,7 +448,7 @@ class WorkshopMapTest {
                 "--ticks", "1000", "--out", whole.toString()}, System.out, System.err));
         assertEquals(0, SimulationMain.execute(new String[]{"resume", "--checkpoint", boundary.toString(),
                 "--ticks", "801", "--out", continued.toString()}, System.out, System.err));
-        for (var relative : List.of("events.jsonl", "daily.csv", "stock-receipts.jsonl", "flows.csv", "checkpoints/tick-1000/checkpoint.json"))
+        for (var relative : List.of("events.jsonl", "daily.csv", "stock-receipts.jsonl", "flows.csv", "tools.csv", "checkpoints/tick-1000/checkpoint.json"))
             assertEquals(-1L, Files.mismatch(whole.resolve(relative), continued.resolve(relative)), relative);
         var header = boundary.resolve("checkpoint.json");
         var state = RunCheckpoint.read(boundary);
@@ -619,6 +619,15 @@ class WorkshopMapTest {
         assertEquals("2", bread[4]);
         assertEquals("2", bread[7]);
         assertEquals("0", bread[9]);
+        var entries = Files.readAllLines(output.resolve("tools.csv"));
+        String[] hoe = entries.stream().filter(line -> line.contains(",minecraft:stone_hoe,")).findFirst().orElseThrow().split(",");
+        assertEquals("130", hoe[3]);
+        assertEquals("65", hoe[5]);
+        assertTrue(Integer.parseInt(hoe[4]) > 0);
+        assertEquals(130 + Integer.parseInt(hoe[4]) - 65, Integer.parseInt(hoe[6]));
+        assertTrue(Long.parseLong(hoe[11]) < Long.parseLong(hoe[10]), "wear before station payment");
+        assertEquals("false", hoe[13]);
+        assertEquals("false", hoe[14]);
         assertEquals(2, meals.size());
         assertNotEquals(meals.getFirst().get("resident"), meals.getLast().get("resident"));
         assertTrue(picks.get(3).get("tick").getAsLong() > meals.getFirst().get("tick").getAsLong());
