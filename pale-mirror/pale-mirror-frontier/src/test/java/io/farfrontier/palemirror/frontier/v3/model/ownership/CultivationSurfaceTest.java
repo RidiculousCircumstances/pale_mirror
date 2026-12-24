@@ -108,6 +108,56 @@ class CultivationSurfaceTest {
     }
     private static final SubjectId SITE = new SubjectId("site:field"), HOME = new SubjectId("settlement:home");
     private static final ResourceFieldLayout.CellId A = new ResourceFieldLayout.CellId(1), B = new ResourceFieldLayout.CellId(2);
+    static CultivationOwnerState recoveryField(ResidentAuthorityState.Grant grant, SurfaceAnchor station) {
+        var key = new ResourceFieldLayout.CellId(1);
+        var cell = new ResourceFieldLayout.Cell(key, station.support().offset(0, 1, 0), station, station);
+        var layout = new ResourceFieldLayout(1, 2, List.of(cell), List.of());
+        var home = grant.controller().subject();
+        var site = new ResourceSiteDeclaration(SITE, home, new SubjectId("structure:recovery-field"), ResourceSiteKind.WHEAT_FIELD,
+                new FieldLandOrigin(FieldLandOrigin.Kind.SURVEYED, Map.of(key, ResourceFieldCycle.Soil.DIRT)));
+        var cycle = ResourceFieldCycle.restore(SITE, layout, 1, Map.of(key,
+                new ResourceFieldCycle.CellState(ResourceFieldCycle.Soil.DIRT, ResourceFieldCycle.Crop.ABSENT, 0, false, false)));
+        var land = new ResourceSiteState(Map.of(), Map.of(), Map.of()).declare(site, cycle);
+        var use = new SiteUseState.Grant(new SubjectId("land:recovery"), SiteUseState.Kind.CULTIVATION, home, 1);
+        var visible = new CultivationSurface(1, layout.revision(), Map.of(key, ResourceFieldPhysicalSurface.Condition.of(cycle.cell(key))),
+                Set.of(), Map.of(ResourceFieldPhysicalSurface.chunkOf(cell),
+                        new CultivationSurface.Column(1, CultivationSurface.Residence.DETACHED)), Map.of(key, cycle.generation(key)));
+        return new CultivationOwnerState(grant.controller(), 1, 1, land,
+                Map.of(new SiteUseState.Operation(SiteUseState.Kind.CULTIVATION, SITE), Set.of(use)), Optional.empty(), 0, 0,
+                Map.of(), Map.of(SITE, visible), 0, Map.of(), Map.of());
+    }
+
+    static void verifyRecoveredCell(CultivationOwnerState state, ResidentAuthorityState.Grant grant, ExactEquipmentState held,
+            ResourceStockState stock, OwnedWorkEffect.ColdResult cold, ExactEquipmentChange.Reserve claim,
+            ShipmentEndpoint endpoint, FrontierBootstrap bootstrap) {
+        var cycle = state.fields().cycle(SITE);
+        var cell = cycle.layout().cells().getFirst();
+        var step = ResourceFieldCycle.Soil.catalog().step(cycle.cell(A).soil());
+        var labour = bootstrap.ruleset().workCatalog().require(ResourceSiteKind.WHEAT_FIELD.resourceKind(), step.operation()).workUnits();
+        var work = new CultivationJob.CellWork(UUID.randomUUID(), cycle.target(A), cell, cycle.cell(A), cycle.expectedWorkOutcome(A),
+                WorkProgress.pending(labour, 0).resume(0, 1000, labour).pause(labour), Optional.empty(), Optional.empty());
+        var job = new CultivationJob(grant.request(), SITE, CultivationJob.Phase.WORK, claim,
+                new CultivationJob.ToolReturn(endpoint, (InventoryCustody.ContainerSlot) claim.expectedItem().custody()),
+                Optional.empty(), Optional.of(work), Optional.empty(), Optional.empty(), cell.workstation(), Optional.empty(), 0);
+        var executing = new CultivationOwnerState(state.owner(), 2, 1, state.fields(), state.grants(), state.pending(), 0, 1,
+                Map.of(job.actor(), job), state.surfaces(), 0, Map.of(), Map.of());
+        var access = CultivationJob.Source.Access.DETACHED;
+        assertTrue(OwnedFieldColdWork.prepare(bootstrap, executing, job, grant, null, stock, cold, access).isEmpty());
+        var effect = OwnedFieldColdWork.prepare(bootstrap, executing, job, grant, held, stock, cold, access).orElseThrow();
+        var completion = OwnedFieldColdWork.completion(job, effect, held, stock);
+        var wear = completion.tool().orElseThrow();
+        var used = held.apply(wear);
+        assertEquals(held.item().condition().damage() + step.tool().wear(), used.item().condition().damage());
+        assertEquals(held.item().id(), used.item().id());
+        assertEquals(used, used.apply(wear));
+        var finished = job.transition(CultivationJob.Phase.EFFECT, Optional.empty(), Optional.of(work.prepare(effect).finish(completion)),
+                job.stock(), Optional.empty(), Optional.empty(), labour);
+        var posted = new CultivationOwnerState.JobChanged(job.actor(), Optional.of(job), Optional.of(finished)).apply(executing);
+        var applied = event(posted, new CultivationOwnerState.CellApplied(finished, labour + 1));
+        assertEquals(cycle.tilled(A).cell(A), applied.fields().cycle(SITE).cell(A));
+        assertThrows(IllegalArgumentException.class, () -> new CultivationOwnerState.CellApplied(finished, labour + 2).apply(applied));
+    }
+
     private static CultivationOwnerState fixture() {
         var left = new SurfaceAnchor(new BlockPosition(-1, 63, -1)); var right = new SurfaceAnchor(new BlockPosition(0, 65, 0));
         var layout = new ResourceFieldLayout(1, 3, List.of(new ResourceFieldLayout.Cell(A, left.support().offset(0, 1, 0), left, left),

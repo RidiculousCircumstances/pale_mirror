@@ -1599,11 +1599,11 @@ class OwnedProductionDemandTest {
             var stale = OwnedProductionDemand.projectExecution(rechecked, published, Map.of(), OwnedProductionDemand.TimedSupply.EMPTY, limits);
             assertTrue(stale.demand().requests().stream().noneMatch(job -> job.maintenance().isPresent()),
                     "a later exact condition invalidates the spent repair even if its old proposal arrives again");
-            useRepairedFieldTool(fixed, staged, station.station(), workers.getFirst().id(), rules);
+            useRepairedFieldTool(owner, fixed, staged, station.station(), workers.getFirst().id(), rules);
         }
     }
 
-    private static void useRepairedFieldTool(ExactEquipmentState repaired, ResourceStockState stock,
+    private static void useRepairedFieldTool(ExactEquipmentState worn, ExactEquipmentState repaired, ResourceStockState stock,
             ProductionStationSpec station, SubjectId farmer, FrontierRuleset rules) {
         var fields = new CanonicalOwnerId(HOUSE.world(), CanonicalOwnerId.Kind.CULTIVATION, HOME);
         var acquire = new ResidentAuthorityChange.Acquire(new CanonicalOwnerId(HOUSE.world(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, farmer),
@@ -1612,6 +1612,10 @@ class OwnedProductionDemandTest {
                         ActorActivityCapability.Interruption.RETAIN_CONTINUATION), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
         var grant = new ResidentAuthorityState.Grant(acquire, acquire.successor());
         var endpoint = new ShipmentEndpoint.ProductionPort(HOME, station, ActorContainerItemOrder.StationPort.OUTPUT, station.workerStation());
+        var field = CultivationSurfaceTest.recoveryField(grant, station.workerStation());
+        assertEquals(0, CultivationStart.staffable(field, stock, rules, List.of(worn), Set.of(), 2, ignored -> true));
+        assertEquals(0, CultivationStart.staffable(field, stock, rules, List.of(repaired), Set.of(), 2, ignored -> false));
+        assertEquals(1, CultivationStart.staffable(field, stock, rules, List.of(repaired), Set.of(), 2, ignored -> true));
         var claim = OwnedFieldEquipmentVisit.reserve(repaired, grant, endpoint, 2);
         var loan = repaired.apply(claim);
         var physical = new CanonicalOwnerId(HOUSE.world(), CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, farmer);
@@ -1635,14 +1639,7 @@ class OwnedProductionDemandTest {
         assertTrue(unlocked.sources().containers().get(station.containerId()).coldLease().isEmpty());
         assertTrue(held.permitsPrivateHand(farmer));
         assertEquals(new InventoryCustody.Actor(farmer), held.item().custody());
-        var use = ToolUse.prepare(held.item(), rules.tools(), new ToolRequirement(ToolAbilities.TILL, 0, 1));
-        var effect = new OwnedWorkEffect(UUID.randomUUID(), grant, cold, new OwnedWorkEffect.CanonicalResult(fields));
-        var wear = new ExactEquipmentChange.WorkUsed(held.owner(), new OwnerOperationId(fields, OwnerOperationId.Kind.EQUIPMENT_WORK_USED, 4),
-                claim.operation(), use, effect);
-        var used = held.apply(wear);
-        assertEquals(held.item().condition().damage() + use.wear(), used.item().condition().damage());
-        assertEquals(repaired.item().id(), used.item().id());
-        assertEquals(used, used.apply(wear));
+        CultivationSurfaceTest.verifyRecoveredCell(field, grant, held, unlocked, cold, claim, endpoint, BOOTSTRAP);
     }
 
     private static FungibleResourceLedger supplyRepair(FungibleResourceLedger stored, CustodyAccount source, ResourceLot lot,
