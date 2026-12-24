@@ -44,6 +44,7 @@ final class ArchiveFrontier {
     static Map<String, Object> inspect(Collection<Object> states, long date, WorldBounds bounds,
             io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState publicGeometry,
             java.util.function.BiFunction<ActorBodyOwnerState, TimedKnownRoute, ArchiveRouteCoverage.Coverage> terrain) {
+        var tasks = new ArchiveJobLink(states, publicGeometry);
         var people = new TreeMap<String, ResidentAuthorityState>();
         var bodies = new TreeMap<String, ActorBodyOwnerState>();
         for (var state : states) {
@@ -86,6 +87,7 @@ final class ArchiveFrontier {
                 motion.put("retainedFromTick", route.departedAtTick());
                 motion.put("remainingFrom", route.surfaceAt(date));
                 motion.put("destination", route.route().getLast());
+                motion.put("jobObservation", tasks.read(state, controller, route, date));
                 motion.put("terrainReadCoverage", terrain.apply(state, route));
                 motion.put("publicGeometry", ArchiveRouteCoverage.publicControl(publicGeometry,
                         state.body().owner().subject(),
