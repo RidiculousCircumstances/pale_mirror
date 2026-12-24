@@ -11,6 +11,26 @@ final class WorkshopProbe {
     private record SourceOffer(String id, String producer, String product, long quantity) { }
 
     private static final class Driver {
+        private static final class Cost {
+            int commands;
+            long nanos;
+        }
+
+        final Map<String, Cost> endpoints = new TreeMap<>();
+        long emptyTurns;
+
+        void send(long at, TurnQueue.Lane lane, String endpoint, Runnable command) {
+            var cost = endpoints.computeIfAbsent(endpoint, key -> new Cost());
+            queue.post(at, lane, endpoint, () -> {
+                var start = System.nanoTime();
+                try { command.run(); }
+                finally {
+                    cost.nanos += System.nanoTime() - start;
+                    cost.commands++;
+                }
+            });
+        }
+
         final ArrayList<Object> events = new ArrayList<>();
         final TurnQueue queue = new TurnQueue(0, 64);
         final WorkshopReview review;
@@ -25,7 +45,7 @@ final class WorkshopProbe {
         Driver(WorkshopMap map) {
             this.map = map;
             review = new WorkshopReview(map);
-            queue.post(0, TurnQueue.Lane.REVIEW, "economy", this::decide);
+            send(0, TurnQueue.Lane.REVIEW, "economy", this::decide);
         }
 
         void decide() {
@@ -35,10 +55,10 @@ final class WorkshopProbe {
                     "sources", plan.sourceRequests().stream().map(order -> new SourceOffer(
                             order.id().value(), order.witness().producer().subject().value(),
                             order.witness().item(), order.quantity())).toList()));
-            queue.post(0, TurnQueue.Lane.PUBLISH, "warehouse", () -> {
+            send(0, TurnQueue.Lane.PUBLISH, "warehouse", () -> {
                 review.publish(request);
                 events.add(Map.of("tick", 0, "command", "ADMIT", "revision", review.stock().revision()));
-                queue.post(0, TurnQueue.Lane.RECEIPT, "economy", () -> {
+                send(0, TurnQueue.Lane.RECEIPT, "economy", () -> {
                     review.acknowledge(request);
                     review.staff();
                     var orders = MiningProductionRequests.read(review.stock(), map.mine);
@@ -58,7 +78,7 @@ final class WorkshopProbe {
         }
 
         void post(long now) {
-            queue.post(now, TurnQueue.Lane.REVIEW, "mine", () -> {
+            send(now, TurnQueue.Lane.REVIEW, "mine", () -> {
                 var transition = shift.advance(now);
                 events.add(transition);
                 if (transition.command().equals("RESOURCE_TRANSFER"))
@@ -83,7 +103,7 @@ final class WorkshopProbe {
         }
 
         void postDelivery(QuarryShift.StationDispatch original, CourierRun run, long now) {
-            queue.post(now, TurnQueue.Lane.REVIEW, "logistics", () -> {
+            send(now, TurnQueue.Lane.REVIEW, "logistics", () -> {
                 var change = run.advance(now);
                 events.add(change);
                 if (!change.phase().equals("RELEASED")) {
@@ -102,7 +122,7 @@ final class WorkshopProbe {
         }
 
         void postForge(QuarryShift.StationDispatch capture, ForgeRun forge, long now) {
-            queue.post(now, TurnQueue.Lane.REVIEW, "station", () -> {
+            send(now, TurnQueue.Lane.REVIEW, "station", () -> {
                 var receipt = forge.step(now);
                 events.add(receipt);
                 if (!receipt.discharged()) {
@@ -120,7 +140,7 @@ final class WorkshopProbe {
         }
 
         void postField(FieldVisit visit, long now) {
-            queue.post(now, TurnQueue.Lane.REVIEW, "cultivation", () -> {
+            send(now, TurnQueue.Lane.REVIEW, "cultivation", () -> {
                 var reading = visit.step(now);
                 events.add(reading);
                 if (reading.applied() && reading.crop().equals("GROWING")) stop("SOWN", now);
@@ -132,6 +152,7 @@ final class WorkshopProbe {
             var clock = new VirtualClock(0, end);
             try {
                 while (clock.ready() && stoppedAt < 0) {
+                    if (queue.due() > clock.now()) emptyTurns++;
                     sent = Math.addExact(sent, queue.closeTurn(clock.now(), 256));
                     clock.finishTick();
                 }
@@ -144,6 +165,7 @@ final class WorkshopProbe {
     static int run(WorkshopMap map, ScenarioRun.Scenario scenario, long end, Path target, PrintStream output) throws IOException {
         long start = System.nanoTime();
         var driver = new Driver(map);
+        long initialized = System.nanoTime();
         driver.run(end);
         long elapsed = System.nanoTime() - start;
         var trace = new StringBuilder();
@@ -177,6 +199,7 @@ final class WorkshopProbe {
         manifest.put("warehouseBalance", driver.shift == null ? 0 : driver.shift.received());
         Files.writeString(target.resolve("manifest.json"), ScenarioRun.JSON.toJson(manifest), StandardOpenOption.CREATE_NEW);
         Files.writeString(target.resolve("performance.json"), ScenarioRun.JSON.toJson(Map.of(
+                "setupNanos", initialized - start, "endpoints", driver.endpoints, "emptyTicks", driver.emptyTurns,
                 "commands", driver.sent, "queuePeak", driver.queue.peak(), "hostNanos", elapsed, "skippedTicks", 0)),
                 StandardOpenOption.CREATE_NEW);
         output.println(driver.status + " " + scenario.profile() + " receipts=" + manifest.get("receipts"));
