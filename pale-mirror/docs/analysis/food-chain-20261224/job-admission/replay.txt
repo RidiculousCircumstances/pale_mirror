@@ -1,0 +1,48 @@
+all7976.json 1 false WORK_LIMIT 1 1 14 bread=1
+all7976.json 4096 true WORK_LIMIT 48 72 17 bread=54 bread=16 bread=2 repair_wooden_hoe=1 repair_wooden_hoe=1 repair_wooden_hoe=1
+all96000.json 1 false WORK_LIMIT 1 1 14 bread=1
+all96000.json 4096 true WORK_LIMIT 48 72 17 bread=54 bread=16 bread=2 repair_wooden_hoe=1 repair_wooden_hoe=1 repair_wooden_hoe=1
+all96000period20815.json 1 false WORK_LIMIT 1 1 14 bread=1
+all96000period20815.json 4096 true WORK_LIMIT 48 72 17 bread=54 bread=16 bread=2 repair_wooden_hoe=1 repair_wooden_hoe=1 repair_wooden_hoe=1
+all96000period8815.json 1 false WORK_LIMIT 1 1 14 bread=1
+all96000period8815.json 4096 true WORK_LIMIT 48 72 17 bread=54 bread=16 bread=2 repair_wooden_hoe=1 repair_wooden_hoe=1 repair_wooden_hoe=1
+breadMake7976.json 1 false WORK_LIMIT 1 1 14 bread=1
+breadMake7976.json 4096 true WORK_LIMIT 48 72 14 bread=54 bread=16 bread=2
+breadMake96000.json 1 false WORK_LIMIT 1 1 14 bread=1
+breadMake96000.json 4096 true WORK_LIMIT 48 72 14 bread=54 bread=16 bread=2
+breadRepair7976.json 1 false WORK_LIMIT 1 1 14 bread=1
+breadRepair7976.json 4096 true WORK_LIMIT 48 72 14 bread=54 bread=16 bread=2
+breadRepair96000.json 1 false WORK_LIMIT 1 1 14 bread=1
+breadRepair96000.json 4096 true WORK_LIMIT 48 72 14 bread=54 bread=16 bread=2
+cap1.json 1 false WORK_LIMIT 1 1 14 bread=1
+cap1.json 4096 true CHECKED_OPTIONS 1 1 15 stone_extraction=1 bread=1 repair_stone_hoe=1 stone_extraction@39487 repair_stone_hoe@40538
+cap100.json 1 false WORK_LIMIT 1 1 14 bread=1
+cap100.json 4096 true WORK_LIMIT 48 72 14 bread=54 bread=16 bread=2
+cap16.json 1 false WORK_LIMIT 1 1 14 bread=1
+cap16.json 4096 true CHECKED_OPTIONS 16 16 15 stone_extraction=1 bread=16 repair_stone_hoe=1 stone_extraction@39487 repair_stone_hoe@40538
+cap48.json 1 false WORK_LIMIT 1 1 14 bread=1
+cap48.json 4096 true WORK_LIMIT 48 48 15 stone_extraction=1 bread=30 bread=16 bread=2 repair_stone_hoe=1 stone_extraction@39487 repair_stone_hoe@40538
+cap64.json 1 false WORK_LIMIT 1 1 14 bread=1
+cap64.json 4096 true WORK_LIMIT 48 64 15 stone_extraction=1 bread=46 bread=16 bread=2 repair_stone_hoe=1 stone_extraction@73462 repair_stone_hoe@74513
+cap64period20815.json 1 false WORK_LIMIT 1 1 14 bread=1
+cap64period20815.json 4096 true WORK_LIMIT 48 64 15 stone_extraction=1 bread=46 bread=16 bread=2 repair_stone_hoe=1 stone_extraction@73462 repair_stone_hoe@74513
+cap64period8815.json 1 false WORK_LIMIT 1 1 14 bread=1
+cap64period8815.json 4096 true WORK_LIMIT 48 64 15 stone_extraction=1 bread=46 bread=16 bread=2 repair_stone_hoe=1 stone_extraction@73462 repair_stone_hoe@74513
+cap72.json 1 false WORK_LIMIT 1 1 14 bread=1
+cap72.json 4096 true WORK_LIMIT 48 72 14 bread=54 bread=16 bread=2
+cap72period20815.json 1 false WORK_LIMIT 1 1 14 bread=1
+cap72period20815.json 4096 true WORK_LIMIT 48 72 14 bread=54 bread=16 bread=2
+cap72period8815.json 1 false WORK_LIMIT 1 1 14 bread=1
+cap72period8815.json 4096 true WORK_LIMIT 48 72 14 bread=54 bread=16 bread=2
+repair_stone_hoe7976.json 1 false none
+repair_stone_hoe7976.json 4096 true CHECKED_OPTIONS 0 0 14
+repair_stone_hoe96000.json 1 false WORK_LIMIT 0 0 15 stone_extraction=1 repair_stone_hoe=1 stone_extraction@39487 repair_stone_hoe@40538
+repair_stone_hoe96000.json 4096 true CHECKED_OPTIONS 0 0 15 stone_extraction=1 repair_stone_hoe=1 stone_extraction@39487 repair_stone_hoe@40538
+repair_stone_hoe96000period20815.json 1 false WORK_LIMIT 0 0 15 stone_extraction=1 repair_stone_hoe=1 stone_extraction@20815 repair_stone_hoe@21866
+repair_stone_hoe96000period20815.json 4096 true CHECKED_OPTIONS 0 0 15 stone_extraction=1 repair_stone_hoe=1 stone_extraction@21525 repair_stone_hoe@22576
+repair_stone_hoe96000period8815.json 1 false WORK_LIMIT 0 0 15 stone_extraction=1 repair_stone_hoe=1 stone_extraction@20815 repair_stone_hoe@21866
+repair_stone_hoe96000period8815.json 4096 true CHECKED_OPTIONS 0 0 15 stone_extraction=1 repair_stone_hoe=1 stone_extraction@21525 repair_stone_hoe@22576
+stone_hoe7976.json 1 false none
+stone_hoe7976.json 4096 true CHECKED_OPTIONS 0 0 14
+stone_hoe96000.json 1 false WORK_LIMIT 0 0 15 stone_extraction=2 make_stone_hoe=1 stone_extraction@78974 make_stone_hoe@80025
+stone_hoe96000.json 4096 true CHECKED_OPTIONS 0 0 15 stone_extraction=2 make_stone_hoe=1 stone_extraction@78974 make_stone_hoe@80025

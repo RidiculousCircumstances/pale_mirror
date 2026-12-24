@@ -1,0 +1,4 @@
+725672 {'missingUnits': 7, 'pool': 'field:pale_mirror:harvest:0:1', 'missingWear': 821} [('wheat', 99, 'SELECTED'), ('oak_log', 3, 'SELECTED'), ('oak_log', 7, 'SELECTED'), ('coal', None, 'SELECTED')] [('coal_extraction', 1)] [('repair_iron_hoe', 'SUPPLY')]
+726922 {'missingUnits': 10, 'pool': 'field:pale_mirror:harvest:0:1', 'missingWear': 918} [('wheat', 94, 'SELECTED'), ('oak_log', 6, 'SELECTED'), ('coal', None, 'SELECTED')] [('coal_extraction', 1), ('make_iron_hoe', 1)] []
+728183 {'missingUnits': 12, 'pool': 'field:pale_mirror:harvest:0:1', 'missingWear': 960} [('wheat', 78, 'SELECTED'), ('oak_log', 17, 'SELECTED'), ('coal', None, 'SELECTED')] [('coal_extraction', 1), ('make_iron_hoe', 1)] []
+729431 {'missingUnits': 11, 'pool': 'field:pale_mirror:harvest:0:1', 'missingWear': 656} [('wheat', 67, 'SELECTED'), ('oak_log', 6, 'SELECTED'), ('oak_log', 4, 'SELECTED'), ('coal', None, 'SELECTED')] [] [('make_iron_hoe', 'SUPPLY')]

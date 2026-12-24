@@ -1,0 +1,51 @@
+control regional-review
+724999 production-supply {'mining-capacity:settlement:3/pale_mirror:coal_extraction': 1}
+725064 mining-work-selection ('NO_CANDIDATE', 'FILTERING', 1, 0, {'minecraft:oak_log': 12, 'minecraft:wheat': 70})
+725068 staffing-allocation [(1, ['resident:3-13'])]
+725109 production-supply {}
+725110 staffing-allocation [(0, [])]
+725209 mining-work-selection ('NO_CANDIDATE', 'FILTERING', 0, -1, {})
+725221 production-supply {'mining-capacity:settlement:3/pale_mirror:coal_extraction': 1}
+725233 staffing-allocation [(1, ['resident:3-11'])]
+725257 mining-work-selection ('NO_CANDIDATE', 'FILTERING', 1, 0, {'minecraft:oak_log': 7, 'minecraft:wheat': 17})
+725271 staffing-allocation [(0, [])]
+725362 production-supply {}
+725465 mining-work-selection ('NO_CANDIDATE', 'FILTERING', 0, -1, {})
+control clearwater-choice
+725747 production-supply {}
+725757 staffing-allocation [(0, [])]
+725758 mining-work-selection ('NO_CANDIDATE', 'FILTERING', 0, -1, {})
+725771 staffing-allocation [(1, ['resident:3-11'])]
+725787 staffing-allocation [(0, [])]
+candidate-v2 regional-review
+724956 mining-work-selection ('NO_CANDIDATE', 'FILTERING', 0, -1, {})
+724969 production-supply {}
+725037 staffing-allocation [(0, [])]
+725092 production-supply {'mining-capacity:settlement:3/pale_mirror:coal_extraction': 1}
+725101 staffing-allocation [(1, ['resident:3-12'])]
+725143 mining-work-selection ('NO_CANDIDATE', 'FILTERING', 1, 0, {'minecraft:oak_log': 7, 'minecraft:wheat': 59})
+725164 staffing-allocation [(0, [])]
+725177 production-supply {}
+725354 mining-work-selection ('NO_CANDIDATE', 'FILTERING', 0, -1, {})
+725664 production-supply {'mining-capacity:settlement:3/pale_mirror:coal_extraction': 1}
+725665 staffing-allocation [(1, ['resident:3-12'])]
+candidate-v2 clearwater-choice
+725753 production-supply {}
+725754 staffing-allocation [(0, [])]
+725914 mining-work-selection ('NO_CANDIDATE', 'FILTERING', 0, -1, {})
+repeat-control regional-review
+725220 mining-work-selection ('NO_CANDIDATE', 'FILTERING', 0, -1, {})
+725231 production-supply {}
+725301 staffing-allocation [(0, [])]
+repeat-control clearwater-choice
+725699 production-supply {}
+725699 staffing-allocation [(0, [])]
+repeat-candidate regional-review
+725089 mining-work-selection ('NO_CANDIDATE', 'FILTERING', 0, -1, {})
+725147 staffing-allocation [(0, [])]
+725252 production-supply {}
+repeat-candidate clearwater-choice
+725750 staffing-allocation [(1, ['resident:3-12'])]
+725758 production-supply {'mining-capacity:settlement:3/pale_mirror:coal_extraction': 1}
+725891 mining-work-selection ('NO_CANDIDATE', 'FILTERING', 1, 0, {'minecraft:oak_log': 11, 'minecraft:wheat': 69})
+725900 staffing-allocation [(0, [])]
