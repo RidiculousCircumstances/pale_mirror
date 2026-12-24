@@ -1472,7 +1472,8 @@ class OwnedProductionDemandTest {
                 new FiniteProductionCapacity(Map.of(hoe.id().value(), 2L), wear), wear, List.of());
         var crop = new SupplyPlanner.Process(field.process(), field.item(), 1, Map.of(), 0, Map.of(), 0,
                 wave, wave, 1, 120, work, 1, field.releases(), Optional.of(field.tools()), field.labourLimits());
-        var tools = MiningToolRenewalTest.healthyTools();
+        var tools = MiningToolRenewalTest.healthyTools().stream().map(item -> item.withCustody(
+                new InventoryCustody.ContainerSlot(stock.stores().getFirst().id(), item.itemKind().endsWith("pickaxe") ? 7 : 8))).toList();
         var site = MiningToolRenewalTest.mines(BOOTSTRAP, 1, false, 1);
         var mine = OwnedMiningWork.capacity(rules, site, Map.of(workers.getFirst().id().value(), 48000L),
                 cell -> 14000, ignored -> 0, tools, List.of(workers.getFirst()), 0);
@@ -1515,6 +1516,16 @@ class OwnedProductionDemandTest {
         var updated = stock.stock().apply(new ResourceAllocationChanged(STOCK,
                 new OwnerOperationId(accepted.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, 1), accepted));
         assertEquals(restored && !onHand ? 1 : 0, accepted.sourceRequests().size());
+        var receipts = io.farfrontier.palemirror.frontier.v3.model.supply.EquipmentServiceEvidence.selected(alternative, allocation);
+        var repaired = receipts.stream().filter(proof -> proof.option().contains(hoe.id().value())).toList();
+        assertEquals(restored ? 1 : 0, repaired.size());
+        if (restored) {
+            var returnPath = repaired.getFirst();
+            assertEquals(OptionalLong.of(target), returnPath.target());
+            assertEquals(io.farfrontier.palemirror.frontier.v3.model.supply.EquipmentServiceEvidence.Phase.RETURN_UNKNOWN, returnPath.phase());
+            assertTrue(returnPath.usable().isEmpty(), "witnessed release at station alone cannot register a field return");
+            if (!onHand) assertTrue(returnPath.issued() >= stone.completionTicks(1));
+        }
         if (!onHand) assertTrue(accepted.steps().stream().flatMap(step -> step.preparation().stream())
                 .filter(order -> order.maintenance().isPresent()).noneMatch(order -> accepted.operationAdmission(order).isPresent()));
         assertEquals(restored && !onHand ? 1 : 0, definition.sourceRequests().size());
@@ -1524,6 +1535,16 @@ class OwnedProductionDemandTest {
             assertEquals(1, request.quantity());
             assertEquals(List.of(request), accepted.sourceRequests());
             assertEquals(List.of(request), MiningProductionRequests.read(updated, site));
+            var selection = new MiningProductionRequests.Selection(updated, site);
+            var face = selection.advance(io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.inline()).orElseThrow().getFirst();
+            var admitted = selection.quotedTools(face);
+            var pick = tools.stream().filter(tool -> admitted.contains(tool.id())).findFirst().orElseThrow();
+            assertTrue(rules.tools().serviceable(pick, face.cell().definition().toolRequirement()));
+            var deposit = face.source().deposit().site().id();
+            assertEquals(Optional.of(request.use()), selection.bind(workers.getFirst(), pick, rules,
+                    deposit, face.cell().id(), face.targetCell()));
+            var unrelated = tools.stream().filter(tool -> !admitted.contains(tool.id())).findFirst().orElseThrow();
+            assertTrue(selection.bind(workers.getFirst(), unrelated, rules, deposit, face.cell().id(), face.targetCell()).isEmpty());
         }
     }
 
