@@ -299,17 +299,19 @@ final class WorkshopProbe {
         manifest.put("terrainInput", map.world.terrain().surveyedTerrain().isPresent()
                 ? "synthetic plain, declared climate and mineral face, no game capture" : "uniform workshop control");
         manifest.put("biology", map.world.ruleset().id());
-        manifest.put("livingClock", "resident thresholds, pending storage visit and rest effects");
+        manifest.put("livingClock", "per-person thresholds and one COLD meal visit; no rest, illness or mortality owner");
+        manifest.put("fieldCount", map.fieldCells);
+        manifest.put("openingGrain", OwnedStockAvailability.stored(map.stock, map.stores).getOrDefault("minecraft:wheat", 0));
         manifest.put("status", driver.status);
         manifest.put("clock", "tick");
-        manifest.put("scope", "authored quarry, one supply round, no native projection");
+        manifest.put("scope", "authored workshop, one isolated settlement, no native projection");
         manifest.put("traceSha256", ScenarioRun.sha(bytes));
         manifest.put("endExclusive", driver.stoppedAt < 0 ? end : driver.stoppedAt + 1);
         manifest.put("next", driver.queue.due() == Long.MAX_VALUE ? null : driver.queue.due());
         manifest.put("openingTools", map.tools.stream().map(tool -> tool.item().toString()).toList());
         manifest.put("openingLots", map.stock.resources().lots().values().stream().map(Object::toString).sorted().toList());
         manifest.put("openingWorkers", map.living.stream().map(worker -> worker.id().value()).toList());
-        manifest.put("minimumScope", "six residents, exogenous two field uses, one store, COLD source, no competing work");
+        manifest.put("minimumScope", "six residents, declared opening field demand, one store, detached source, no competing work");
         manifest.put("receipts", driver.receipts);
         manifest.put("warehouseBalance", driver.shift == null ? 0 : driver.shift.received());
         Files.writeString(target.resolve("manifest.json"), ScenarioRun.JSON.toJson(manifest), StandardOpenOption.CREATE_NEW);
