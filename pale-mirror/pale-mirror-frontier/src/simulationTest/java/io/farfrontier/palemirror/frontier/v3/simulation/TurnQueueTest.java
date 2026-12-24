@@ -12,6 +12,27 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class TurnQueueTest {
+    @Test void aGrantWithoutAMessageInvalidatesThePreviousIdleCensus() {
+        var map = new WorkshopMap(0, false);
+        var review = new WorkshopReview(map);
+        var ticket = review.propose();
+        review.publish(ticket);
+        review.acknowledge(ticket);
+        review.staff();
+        try (var shift = new QuarryShift(map, review)) {
+            var history = new WorkshopDays(map);
+            var queue = new TurnQueue(1, 8);
+            history.observe(0, shift.household, shift.ledger());
+            assertTrue(history.idle());
+            assertTrue(shift.offer());
+            shift.admit();
+            assertEquals(Long.MAX_VALUE, queue.due());
+            assertTrue(shift.authority().current().isPresent());
+            assertFalse(history.idle());
+            assertThrows(IllegalArgumentException.class, () -> history.observeIdleUntil(10, shift.household));
+        }
+    }
+
     @Test void sameTimeTransportHonoursLanesAndRetainsLateReplies() {
         var log = new ArrayList<String>();
         var q = new TurnQueue(10, 8);
@@ -29,6 +50,35 @@ class TurnQueueTest {
         assertEquals(11, q.due());
         assertThrows(IllegalArgumentException.class, () -> q.post(9, TurnQueue.Lane.INPUT, "late", () -> {}));
         assertEquals(1, q.closeTurn(11, 1));
+    }
+
+    @Test void anIndependentSignalPreemptsSleepAndCancelsAnAlreadyQueuedDeadline() {
+        var map = new WorkshopMap(0, false);
+        var review = new WorkshopReview(map);
+        var opening = review.opening();
+        while (!opening.advance()) assertTrue(opening.progress().visits() < 256);
+        var signal = new TurnQueue(10, 8);
+        var seen = new ArrayList<String>();
+        // The delayed owner is already scheduled. Reload and invalidate its
+        // captured decision through another lane on the same settlement key.
+        var home = map.home.value();
+        signal.post(10, TurnQueue.Lane.REVIEW, home, () -> {
+            assertTrue(review.accept(opening).isEmpty());
+            seen.add("declined");
+        });
+        signal.post(10, TurnQueue.Lane.INPUT, home, () -> {
+            review.staff();
+            seen.add("changed");
+            signal.post(10, TurnQueue.Lane.RESUME, home, () -> {
+                assertFalse(opening.current());
+                seen.add("resumed");
+            });
+        });
+        assertThrows(IllegalArgumentException.class, () -> signal.skipEmptyUntil(11));
+        assertEquals(3, signal.closeTurn(10, 4));
+        assertEquals(List.of("changed", "resumed", "declined"), seen);
+        assertTrue(review.economy().production().isEmpty());
+        assertSame(map.stock, review.stock());
     }
 
     @Test void aFutureReceiptLimitsTheEmptyIntervalEvenWhenTheHeadIsLateInTheLaneOrder() {

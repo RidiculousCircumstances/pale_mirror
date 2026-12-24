@@ -69,6 +69,16 @@ final class WorkshopHousehold {
                 human.characteristics().effectiveMetabolismPermille(nutrition.lastEvaluatedTick()));
     }
 
+    /** An admission or unpublished nutrition change can become visible
+     * between the last census and a skip without posting a clock deadline. */
+    boolean requiresTick() {
+        if (activity.pending().isPresent()) return true;
+        for (var resident : authorities.values()) {
+            if (!resident.alive() || resident.current().isPresent() || resident.pending().isPresent()) return true;
+        }
+        return bodies.values().stream().anyMatch(body -> body.travel().isPresent());
+    }
+
     long due() {
         return view().people().keySet().stream().mapToLong(this::next).min().orElseThrow();
     }

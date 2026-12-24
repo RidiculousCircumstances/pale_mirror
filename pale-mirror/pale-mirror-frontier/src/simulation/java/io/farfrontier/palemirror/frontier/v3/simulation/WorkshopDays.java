@@ -114,7 +114,7 @@ final class WorkshopDays {
         if (end % day == 0) publish();
     }
 
-    boolean idle() { return active == 0 && !pending; }
+    boolean idle() { return active == 0 && !pending && household != null && !household.requiresTick(); }
 
     private int balance(String kind) { return lastStock.resources().totalQuantity(map.home, kind); }
 
