@@ -276,6 +276,33 @@ class WorkshopMapTest {
         assertEquals("WINDOW_ENDED", state.get("status").getAsString());
     }
 
+    @Test void stationInputsHaveAStableOwnerOrder() {
+        var map = new WorkshopMap(0, false);
+        var plan = new WorkshopReview(map);
+        var proposal = plan.propose();
+        plan.publish(proposal);
+        plan.acknowledge(proposal);
+        plan.staff();
+        try (var shift = new QuarryShift(map, plan)) {
+            assertTrue(shift.offer());
+            long wake = shift.wake();
+            for (int step = 0; step < 256; step++) {
+                var reading = shift.advance(wake);
+                if (reading.phase().equals("RETIRED")) break;
+                wake = reading.wake();
+            }
+            assertTrue(shift.state().jobs().isEmpty());
+            var result = shift.resupply();
+            var initial = result.needs().getFirst();
+            var peer = new CargoDeliveryNeed(initial.requester(), new SubjectId("work:a"), initial.route(),
+                    initial.payload(), initial.priority(), initial.timing(), initial.obligation());
+            var a = new QuarryShift.StationDispatch(result.economy(), result.stock(), result.stations(), List.of(initial, peer));
+            var b = new QuarryShift.StationDispatch(result.economy(), result.stock(), result.stations(), List.of(peer, initial));
+            assertEquals(2, a.needs().size());
+            assertEquals(a.needs(), b.needs());
+        }
+    }
+
     @Test void fieldClockUsesTheSameProfileAsTheWorkshop(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
         var scenario = dir.resolve("plain.json");
         Files.writeString(scenario, """

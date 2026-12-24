@@ -425,7 +425,17 @@ final class QuarryShift implements AutoCloseable {
     }
 
     record StationDispatch(SettlementEconomyState economy, ResourceStockState stock, List<ProductionStationOwnerState> stations,
-            List<CargoDeliveryNeed> needs) { }
+            List<CargoDeliveryNeed> needs) {
+        StationDispatch {
+            stations = List.copyOf(stations);
+            // Recipe inputs may arrive from immutable maps with a per-JVM iterator order.
+            // Match the live requester's stable owner/id order before comparing routes.
+            needs = needs.stream().sorted(Comparator.comparing((CargoDeliveryNeed need) -> need.requester().world().value())
+                    .thenComparingInt(need -> need.requester().kind().wireTag())
+                    .thenComparing(need -> need.requester().subject())
+                    .thenComparing(CargoDeliveryNeed::id)).toList();
+        }
+    }
 
     StationDispatch resupply() {
         var next = reconsider();
