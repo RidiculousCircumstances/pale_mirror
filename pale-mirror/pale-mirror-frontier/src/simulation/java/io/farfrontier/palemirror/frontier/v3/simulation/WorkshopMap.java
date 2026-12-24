@@ -184,17 +184,24 @@ final class WorkshopMap {
                 CultivationWorkload.receivingStores(rules, home, stores), Map.of());
     }
 
+    private SupplyPlanningWindow window() { return new SupplyPlanningWindow(96000); }
+
+    Map<String, Long> miningBudget() {
+        var labour = new TreeMap<String, Long>();
+        long budget = window().workTicks(SettlementDailySchedule.from(rules.residentLife()));
+        for (var worker : living) if (worker.capability(HumanCapability.EXTRACTION) > 0)
+            labour.put(worker.id().value(), budget);
+        return labour;
+    }
+
     SettlementProductionPlan review() {
         return review(economy, stock, tools, mine, 0);
     }
 
     SettlementProductionPlan review(SettlementEconomyState economy, ResourceStockState stock,
             List<ExactEquipmentState> tools, ExtractionOwnerState mine, long tick) {
-        var window = new SupplyPlanningWindow(96000);
-        var labour = new TreeMap<String, Long>();
-        long budget = window.workTicks(SettlementDailySchedule.from(rules.residentLife()));
-        for (var worker : living) if (worker.capability(HumanCapability.EXTRACTION) > 0)
-            labour.put(worker.id().value(), budget);
+        var window = window();
+        var labour = miningBudget();
         var wear = EquipmentWearValuation.read(rules, stations.stream().map(ProductionStationOwnerState::station).toList());
         var capacity = OwnedMiningWork.planningCapacity(rules, mine, labour,
                 OwnedMiningWork.travelEstimate(rules, home, town.anchor(), stock, stores),

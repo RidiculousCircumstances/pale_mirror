@@ -46,6 +46,7 @@ final class ExperimentComparison {
         String category() {
             return switch (file) {
                 case "events.jsonl" -> "publication";
+                case "decisions.jsonl" -> "planning";
                 case "stock-receipts.jsonl" -> "stock-custody";
                 case "daily.csv" -> "resident-time";
                 case "tools.csv" -> "tool-history";
@@ -97,7 +98,7 @@ final class ExperimentComparison {
         }
         if (compact && !left.barrier.events().equals(right.barrier.events()))
             throw new UnsupportedOperationException("different publication digests require replay with --journal full");
-        for (var file : List.of("events.jsonl", "stock-receipts.jsonl", "flows.csv", "tools.csv", "daily.csv")) {
+        for (var file : List.of("decisions.jsonl", "events.jsonl", "stock-receipts.jsonl", "flows.csv", "tools.csv", "daily.csv")) {
             if (compact && file.equals("events.jsonl")) continue;
             var first = rows(left.root, right.root, file);
             if (first != null) return first;
@@ -105,6 +106,7 @@ final class ExperimentComparison {
         for (var side : List.of(left, right)) {
             if ((side.facts.get("journal").getAsString().equals("full")
                     && !side.barrier.events().equals(digest(side.root.resolve("events.jsonl"))))
+                    || !side.barrier.decisions().equals(digest(side.root.resolve("decisions.jsonl")))
                     || !side.barrier.receipts().equals(digest(side.root.resolve("stock-receipts.jsonl")))
                     || !side.barrier.flows().equals(digest(side.root.resolve("flows.csv")))
                     || !side.barrier.tools().equals(digest(side.root.resolve("tools.csv")))

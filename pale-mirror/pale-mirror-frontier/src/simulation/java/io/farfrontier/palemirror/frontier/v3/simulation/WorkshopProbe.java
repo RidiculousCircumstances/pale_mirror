@@ -83,8 +83,32 @@ final class WorkshopProbe {
             send(0, TurnQueue.Lane.REVIEW, "economy", this::decide);
         }
 
+        final StringBuilder decisions = new StringBuilder();
+
         void decide() {
-            var request = review.propose();
+            var task = review.opening();
+            boolean ready = task.advance();
+            var request = ready ? review.accept(task) : Optional.<OwnerMailbox.Receipt<ResourceStockChange>>empty();
+            String outcome = !ready ? "YIELDED" : request.isPresent() ? "SUBMITTED" : "STALE";
+            var entry = new TreeMap<String, Object>();
+            entry.put("dispatch", queue.dispatch());
+            entry.put("economyRevision", task.economyRevision());
+            entry.put("stockRevision", task.stockRevision());
+            entry.put("progress", task.progress());
+            entry.put("outcome", outcome);
+            entry.put("trials", task.trials());
+            entry.put("searchWork", task.searchWork());
+            entry.put("searchLimitByProbe", task.searchLimits());
+            if (task.progress().visits() == 1) entry.put("miningLabourTicks", map.miningBudget());
+            decisions.append(ScenarioRun.JSON.toJson(entry)).append((char) 10);
+            if (request.isEmpty()) {
+                send(0, TurnQueue.Lane.CONTINUATION, "economy", this::decide);
+                return;
+            }
+            admit(request.orElseThrow());
+        }
+
+        void admit(OwnerMailbox.Receipt<ResourceStockChange> request) {
             var plan = review.economy().production().orElseThrow();
             publish(Map.of("tick", 0, "command", "DECIDE", "generation", plan.sequence(),
                     "sources", plan.sourceRequests().stream().map(order -> new SourceOffer(
@@ -343,8 +367,9 @@ final class WorkshopProbe {
         }
 
         RunCheckpoint checkpoint(long boundary, ScenarioRun.Scenario scenario, String revision) {
-            return new RunCheckpoint(5, RunCheckpoint.METHOD, boundary, scenario, revision,
+            return new RunCheckpoint(6, RunCheckpoint.METHOD, boundary, scenario, revision,
                     map.world.canonicalSha256(), map.rules.contentSha256(), events.hash(),
+                    ScenarioRun.sha(decisions.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)),
                     ScenarioRun.sha(days.snapshot().getBytes(java.nio.charset.StandardCharsets.UTF_8)),
                     ScenarioRun.sha(shift.household.book.balance(stock()).getBytes(java.nio.charset.StandardCharsets.UTF_8)),
                     ScenarioRun.sha(shift.household.book.receipts().getBytes(java.nio.charset.StandardCharsets.UTF_8)),
@@ -476,6 +501,7 @@ final class WorkshopProbe {
             var state = driver.checkpoint(end, scenario, revision);
             state.publish(target, map.rules.residentLife().dayTicks(), scenarioFile);
         }
+        Files.writeString(target.resolve("decisions.jsonl"), driver.decisions, StandardOpenOption.CREATE_NEW);
         Files.writeString(target.resolve("daily.csv"), driver.days.snapshot(), StandardOpenOption.CREATE_NEW);
         var transfers = driver.shift == null ? new CustodyBook(map.stock) : driver.shift.household.book;
         Files.writeString(target.resolve("flows.csv"), transfers.balance(driver.shift == null ? map.stock : driver.stock()), StandardOpenOption.CREATE_NEW);
@@ -507,6 +533,7 @@ final class WorkshopProbe {
         if (incomplete) manifest.put("lastSupportedBoundary", driver.status);
         manifest.put("mealSignals", "serialized by settlement publication, one retained notification per waiting resident");
         manifest.put("flowCoverage", "fungible custody of this settlement including actors and stations; see tools.csv for exact implements");
+        manifest.put("openingSearch", "one native continuation visit per message at genesis; one home, no competing quotation");
         manifest.put("clock", mode);
         manifest.put("settlementId", map.home.value());
         manifest.put("isolation", "separate world and owner namespace per run, no inter-home traffic");

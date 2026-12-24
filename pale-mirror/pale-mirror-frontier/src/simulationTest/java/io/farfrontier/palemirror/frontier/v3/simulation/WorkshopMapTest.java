@@ -19,6 +19,36 @@ class WorkshopMapTest {
         }
     }
 
+    @Test void yieldedOpeningCannotPublishTwiceOrAgainstAReplacedEconomy() {
+        var world = new WorkshopMap(0, false);
+        var owner = new WorkshopReview(world);
+        var old = owner.opening();
+        var opening = owner.stock();
+        int attempts = 0;
+        while (!old.advance()) {
+            assertSame(old, owner.opening(), "duplicate wake must retain the existing request");
+            assertTrue(owner.economy().production().isEmpty());
+            assertSame(opening, owner.stock());
+            assertTrue(++attempts < 256);
+        }
+        assertTrue(attempts > 1);
+        owner.staff();
+        var ready = owner.opening();
+        assertNotSame(old, ready);
+        assertTrue(owner.accept(old).isEmpty());
+        assertTrue(owner.economy().production().isEmpty());
+        assertSame(opening, owner.stock());
+        while (!ready.advance()) assertTrue(ready.progress().visits() < 256);
+        var request = owner.accept(ready).orElseThrow();
+        assertTrue(owner.accept(old).isEmpty());
+        assertTrue(owner.accept(ready).isEmpty());
+        assertSame(opening, owner.stock());
+        owner.publish(request);
+        owner.acknowledge(request);
+        assertEquals(1, owner.economy().productionAdmitted());
+        assertEquals(1, MiningProductionRequests.read(owner.stock(), world.mine).size());
+    }
+
     @Test void routeAndCustodyPrecedeTheActivityGrant() {
         var world = new WorkshopMap(0, false);
         var review = new WorkshopReview(world);
@@ -448,7 +478,7 @@ class WorkshopMapTest {
                 "--ticks", "1000", "--out", whole.toString()}, System.out, System.err));
         assertEquals(0, SimulationMain.execute(new String[]{"resume", "--checkpoint", boundary.toString(),
                 "--ticks", "801", "--out", continued.toString()}, System.out, System.err));
-        for (var relative : List.of("events.jsonl", "daily.csv", "stock-receipts.jsonl", "flows.csv", "tools.csv", "checkpoints/tick-1000/checkpoint.json"))
+        for (var relative : List.of("events.jsonl", "decisions.jsonl", "daily.csv", "stock-receipts.jsonl", "flows.csv", "tools.csv", "checkpoints/tick-1000/checkpoint.json"))
             assertEquals(-1L, Files.mismatch(whole.resolve(relative), continued.resolve(relative)), relative);
         var header = boundary.resolve("checkpoint.json");
         var state = RunCheckpoint.read(boundary);
@@ -499,12 +529,23 @@ class WorkshopMapTest {
         var firstPublication = com.google.gson.JsonParser.parseString(rows.getFirst()).getAsJsonObject();
         var dispatch = firstPublication.getAsJsonObject("dispatch");
         assertEquals("economy", dispatch.get("endpoint").getAsString());
-        assertEquals(1, dispatch.get("sequence").getAsLong());
-        assertEquals(0, dispatch.get("parent").getAsLong());
+        var decisions = Files.readAllLines(left.resolve("decisions.jsonl"));
+        assertTrue(decisions.size() > 2);
+        long previous = 0;
+        for (int visit = 0; visit < decisions.size(); visit++) {
+            var entry = com.google.gson.JsonParser.parseString(decisions.get(visit)).getAsJsonObject();
+            var slice = entry.getAsJsonObject("dispatch");
+            assertEquals(0, slice.get("tick").getAsLong());
+            assertEquals(previous, slice.get("parent").getAsLong());
+            assertEquals(visit + 1, entry.getAsJsonObject("progress").get("visits").getAsInt());
+            assertEquals(visit + 1 == decisions.size() ? "SUBMITTED" : "YIELDED", entry.get("outcome").getAsString());
+            previous = slice.get("sequence").getAsLong();
+        }
+        assertEquals(previous, dispatch.get("sequence").getAsLong());
         var admitted = com.google.gson.JsonParser.parseString(rows.get(1)).getAsJsonObject().getAsJsonObject("dispatch");
         assertEquals("warehouse", admitted.get("endpoint").getAsString());
-        assertEquals(1, admitted.get("turn").getAsInt());
-        assertEquals(1, admitted.get("parent").getAsLong());
+        assertEquals(dispatch.get("turn").getAsInt() + 1, admitted.get("turn").getAsInt());
+        assertEquals(dispatch.get("sequence"), admitted.get("parent"));
         rows.remove(2);
         Files.write(file, rows);
         var buffer = new java.io.ByteArrayOutputStream();
