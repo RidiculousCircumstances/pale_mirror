@@ -8,7 +8,116 @@ import java.util.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
-class OvenBoundaryTest {
+class StationBoundaryTest {
+    @Test void repairReceiptCannotReleaseAnOccupiedOutputOrGrantANewHoe() { withDeliveredRepair(this::checkRepairReceipt); }
+
+    private static void withDeliveredRepair(java.util.function.BiConsumer<ForgeRun, Long> test) {
+        var map = new WorkshopMap(0, false);
+        var review = new WorkshopReview(map);
+        var ticket = review.propose();
+        review.publish(ticket);
+        review.acknowledge(ticket);
+        review.staff();
+        try (var shift = new QuarryShift(map, review)) {
+            long now = shift.wake();
+            for (int steps = 0; steps < 256; steps++) {
+                var cut = shift.advance(now);
+                if (cut.phase().equals("RETIRED")) break;
+                now = cut.wake();
+            }
+            assertTrue(shift.state().jobs().isEmpty());
+            var order = shift.resupply();
+            for (int trips = 0; trips < 8; trips++) {
+                var offer = shift.proposeDelivery(order);
+                if (offer.isEmpty()) break;
+                var courier = shift.dispatch(order, offer.orElseThrow());
+                for (int visits = 0; ; visits++) {
+                    assertTrue(visits < 128);
+                    var event = courier.advance(now);
+                    if (event.phase().equals("RELEASED")) break;
+                    now = event.wake();
+                }
+                order = shift.after(courier, order, now);
+            }
+            var forge = shift.repair(order, now);
+            test.accept(forge, now);
+        }
+    }
+
+    private void checkRepairReceipt(ForgeRun forge, long now) {
+        var before = forge.selectedTool().orElseThrow();
+        EquipmentMaintenance.Applied receipt = null;
+        boolean released = false;
+        for (int visits = 0; visits < 128; visits++) {
+            var observation = forge.step(now);
+            var tool = forge.selectedTool().orElseThrow();
+            assertEquals(before.owner(), tool.owner());
+            if (observation.action().equals("EQUIPMENT_MAINTENANCE_APPLIED")) {
+                receipt = assertInstanceOf(EquipmentMaintenance.Applied.class, tool.lastAccepted().orElseThrow());
+                assertSame(tool, tool.apply(receipt));
+                assertEquals(before.item().id(), tool.item().id());
+                assertEquals(130, before.item().condition().damage());
+                assertEquals(65, tool.item().condition().damage());
+                assertEquals(0, observation.raw());
+                var gate = forge.reviewStation(now, Optional.empty()).gate();
+                assertEquals(Set.of(ProductionStationReview.Reason.EXACT_OUTPUT_DEPARTURE), gate.reasons());
+                assertTrue(gate.deadline().isEmpty());
+            }
+            if (observation.action().equals("EQUIPMENT_RELEASE")) {
+                released = true;
+                var replay = Objects.requireNonNull(receipt);
+                assertThrows(IllegalArgumentException.class, () -> tool.apply(replay));
+                var wait = forge.reviewStation(now, Optional.empty());
+                assertTrue(wait.gate().reasons().contains(ProductionStationReview.Reason.EXACT_OUTPUT_DEPARTURE));
+                assertEquals(65, tool.item().condition().damage());
+            }
+            if (observation.discharged()) {
+                assertTrue(released);
+                assertTrue(forge.station().machine().operation().orElseThrow().transformed());
+                assertEquals(new InventoryCustody.ContainerSlot(forge.station().station().containerId(),
+                        forge.station().station().outputSlot()), tool.item().custody());
+                return;
+            }
+            now = observation.wake();
+        }
+        fail("the repair worker did not release the station");
+    }
+
+    @Test void missingWorkplaceRenewalCannotBuyUnobservedLabour() {
+        withDeliveredRepair(this::checkExpiredAttendance);
+    }
+
+    private void checkExpiredAttendance(ForgeRun forge, long now) {
+        for (int reviews = 0; reviews < 128; reviews++) {
+            var event = forge.step(now);
+            now = event.wake();
+            if (!event.action().equals("ATTENDANCE_BOUNDARY")) continue;
+            var prior = forge.station().machine().operation().orElseThrow().progress().orElseThrow();
+            long absentAt = prior.activeUntilTick() + 100;
+            assertTrue(event.wake() < prior.activeUntilTick());
+            var missing = forge.reviewStation(absentAt, Optional.empty());
+            assertTrue(missing.gate().reasons().contains(ProductionStationReview.Reason.ATTENDANCE));
+            var paused = missing.change().orElseThrow().apply(forge.station());
+            var work = paused.machine().operation().orElseThrow();
+            assertFalse(work.transformed());
+            var progress = work.progress().orElseThrow();
+            assertFalse(progress.running());
+            assertEquals(prior.completedAt(prior.activeUntilTick()), progress.completedMilliWork());
+            assertEquals(progress.completedMilliWork(), progress.completedAt(absentAt + 1000));
+            assertTrue(paused.pending().isEmpty());
+            assertEquals(1, event.raw());
+
+            // The live branch renews at its own deadline on the original snapshot.
+            var continued = forge.step(event.wake());
+            assertEquals(event.raw(), continued.raw());
+            var renewed = forge.station().machine().operation().orElseThrow().progress().orElseThrow();
+            assertTrue(renewed.running());
+            assertTrue(renewed.activeUntilTick() > prior.activeUntilTick());
+            return;
+        }
+        fail("the workshop did not request a renewal");
+    }
+
     @Test void theFirstLoafCannotUseHeatAfterTheLastPlank(@org.junit.jupiter.api.io.TempDir Path root) throws Exception {
         var passport = root.resolve("continuous.json");
         Files.writeString(passport, """

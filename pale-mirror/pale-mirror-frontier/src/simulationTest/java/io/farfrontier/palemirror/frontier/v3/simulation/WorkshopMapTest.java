@@ -407,66 +407,6 @@ class WorkshopMapTest {
         assertEquals("WINDOW_ENDED", state.get("status").getAsString());
     }
 
-    @Test void missingWorkplaceRenewalCannotBuyUnobservedLabour() {
-        var map = new WorkshopMap(0, false);
-        var review = new WorkshopReview(map);
-        var ticket = review.propose();
-        review.publish(ticket);
-        review.acknowledge(ticket);
-        review.staff();
-        try (var shift = new QuarryShift(map, review)) {
-            long now = shift.wake();
-            for (int steps = 0; steps < 256; steps++) {
-                var cut = shift.advance(now);
-                if (cut.phase().equals("RETIRED")) break;
-                now = cut.wake();
-            }
-            assertTrue(shift.state().jobs().isEmpty());
-            var order = shift.resupply();
-            for (int trips = 0; trips < 8; trips++) {
-                var offer = shift.proposeDelivery(order);
-                if (offer.isEmpty()) break;
-                var courier = shift.dispatch(order, offer.orElseThrow());
-                for (int visits = 0; ; visits++) {
-                    assertTrue(visits < 128);
-                    var event = courier.advance(now);
-                    if (event.phase().equals("RELEASED")) break;
-                    now = event.wake();
-                }
-                order = shift.after(courier, order, now);
-            }
-            var forge = shift.repair(order, now);
-            for (int reviews = 0; reviews < 128; reviews++) {
-                var event = forge.step(now);
-                now = event.wake();
-                if (!event.action().equals("ATTENDANCE_BOUNDARY")) continue;
-                var prior = forge.station().machine().operation().orElseThrow().progress().orElseThrow();
-                long absentAt = prior.activeUntilTick() + 100;
-                assertTrue(event.wake() < prior.activeUntilTick());
-                var missing = forge.reviewStation(absentAt, Optional.empty());
-                assertTrue(missing.gate().reasons().contains(ProductionStationReview.Reason.ATTENDANCE));
-                var paused = missing.change().orElseThrow().apply(forge.station());
-                var work = paused.machine().operation().orElseThrow();
-                assertFalse(work.transformed());
-                var progress = work.progress().orElseThrow();
-                assertFalse(progress.running());
-                assertEquals(prior.completedAt(prior.activeUntilTick()), progress.completedMilliWork());
-                assertEquals(progress.completedMilliWork(), progress.completedAt(absentAt + 1000));
-                assertTrue(paused.pending().isEmpty());
-                assertEquals(1, event.raw());
-
-                // The live branch renews at its own deadline on the original snapshot.
-                var continued = forge.step(event.wake());
-                assertEquals(event.raw(), continued.raw());
-                var renewed = forge.station().machine().operation().orElseThrow().progress().orElseThrow();
-                assertTrue(renewed.running());
-                assertTrue(renewed.activeUntilTick() > prior.activeUntilTick());
-                return;
-            }
-            fail("the workshop did not request a renewal");
-        }
-    }
-
     @Test void stationInputsHaveAStableOwnerOrder() {
         var map = new WorkshopMap(0, false);
         var plan = new WorkshopReview(map);

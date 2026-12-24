@@ -82,7 +82,7 @@ final class ForgeRun {
     }
 
     private ExactEquipmentState unit() { return tools.get(target.orElseThrow()); }
-    private Optional<ExactEquipmentState> selectedTool() { return target.map(tools::get); }
+    Optional<ExactEquipmentState> selectedTool() { return target.map(tools::get); }
     private ResidentAuthorityState authority() { return people.get(worker); }
     private ActorBodyOwnerState body() { return bodies.get(worker); }
     private ActorBodyTravel.Vacancy vacancy() {
