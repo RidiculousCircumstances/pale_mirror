@@ -54,12 +54,25 @@ class FrontierV3NaturalGenesisTest {
             String prefix = "frontier-v3-independent-scaling-r1-";
             for (String profile : List.of("3", "control-2", "isolated-3", "isolated-control-2"))
                 assertTrue(FrontierV3IndependentTerrainFixture.importRequested(FrontierRulesets.installed(prefix + profile)));
-            assertThrows(IllegalStateException.class, () -> FrontierV3IndependentTerrainFixture.importRequested(
-                    FrontierRulesets.installed(prefix + "dense-five")));
+            var terrainSource = FrontierRulesets.installed(prefix + "10");
+            var sourceAreas = preparationAreas(terrainSource);
+            for (String profile : List.of("overloaded-five", "overload-control-five", "large-forty", "split-forty")) {
+                var variant = FrontierRulesets.installed(prefix + profile);
+                assertTrue(FrontierV3IndependentTerrainFixture.importRequested(variant));
+                assertTrue(sourceAreas.containsAll(preparationAreas(variant)), profile);
+            }
+            for (String profile : List.of("dense-five", "linked-five", "stress-thirty"))
+                assertThrows(IllegalStateException.class, () -> FrontierV3IndependentTerrainFixture.importRequested(
+                        FrontierRulesets.installed(prefix + profile)));
         } finally {
             if (previous == null) System.clearProperty(flag);
             else System.setProperty(flag, previous);
         }
+    }
+
+    private static Set<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region> preparationAreas(FrontierRuleset rules) {
+        return new HashSet<>(io.farfrontier.palemirror.frontier.v3.worldgen.NaturalPreparationAreas.compile(rules.worldLayout().bounds(),
+                rules.worldLayout().settlements(), rules.genesis().hiveAnchors(), rules.genesis().natural().orElseThrow()));
     }
 
     @Test void independentTerrainReceiptRequiresExactPreFabricNativeBytes(@org.junit.jupiter.api.io.TempDir java.nio.file.Path root) throws Exception {
