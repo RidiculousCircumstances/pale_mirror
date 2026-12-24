@@ -1547,16 +1547,7 @@ class OwnedProductionDemandTest {
             assertEquals(balance.capturedAt(), afterDelivery.capturedAt());
             assertEquals(balance.stations(), afterDelivery.stations());
             assertEquals(List.of(request), MiningProductionRequests.read(updated, site));
-            var selection = new MiningProductionRequests.Selection(updated, site);
-            var face = selection.advance(io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.inline()).orElseThrow().getFirst();
-            var admitted = selection.quotedTools(face);
-            var pick = tools.stream().filter(tool -> admitted.contains(tool.id())).findFirst().orElseThrow();
-            assertTrue(rules.tools().serviceable(pick, face.cell().definition().toolRequirement()));
-            var deposit = face.source().deposit().site().id();
-            assertEquals(Optional.of(request.use()), selection.bind(workers.getFirst(), pick, rules,
-                    deposit, face.cell().id(), face.targetCell()));
-            var unrelated = tools.stream().filter(tool -> !admitted.contains(tool.id())).findFirst().orElseThrow();
-            assertTrue(selection.bind(workers.getFirst(), unrelated, rules, deposit, face.cell().id(), face.targetCell()).isEmpty());
+            MiningProductionContractTest.verifyFirstJob(updated, site, request, workers.getFirst(), tools, rules);
         }
     }
 

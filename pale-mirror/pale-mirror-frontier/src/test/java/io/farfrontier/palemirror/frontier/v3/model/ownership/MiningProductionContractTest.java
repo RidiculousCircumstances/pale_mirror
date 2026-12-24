@@ -15,6 +15,42 @@ import static org.junit.jupiter.api.Assertions.*;
 import static io.farfrontier.palemirror.frontier.v3.model.ownership.MiningToolRenewalTest.*;
 
 class MiningProductionContractTest {
+    static void verifyFirstJob(ResourceStockState updated, ExtractionOwnerState site, SourceProductionRequest request,
+            ResidentProfile worker, List<ExactItemStack> tools, FrontierRuleset rules) {
+        var selection = new MiningProductionRequests.Selection(updated, site);
+        var face = selection.advance(PreparationSliceBudget.inline()).orElseThrow().getFirst();
+        var admitted = selection.quotedTools(face);
+        var pick = tools.stream().filter(tool -> admitted.contains(tool.id())).findFirst().orElseThrow();
+        assertTrue(rules.tools().serviceable(pick, face.cell().definition().toolRequirement()));
+        var deposit = face.source().deposit().site().id();
+        assertEquals(Optional.of(request.use()), selection.bind(worker, pick, rules,
+                deposit, face.cell().id(), face.targetCell()));
+        var unrelated = tools.stream().filter(tool -> !admitted.contains(tool.id())).findFirst().orElseThrow();
+        assertTrue(selection.bind(worker, unrelated, rules, deposit, face.cell().id(), face.targetCell()).isEmpty());
+
+        var controller = site.owner();
+        var actor = new CanonicalOwnerId(controller.world(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, worker.id());
+        var acquire = new ResidentAuthorityChange.Acquire(actor, new OwnerOperationId(controller,
+                OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(), new ResidentAuthorityChange.Activity(
+                        ActorActivityKind.EXTRACTION, site.jobId(site.workSequence() + 1),
+                        ActorActivityCapability.Interruption.RETAIN_CONTINUATION), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        var held = ExactEquipmentState.fresh(new CanonicalOwnerId(controller.world(), CanonicalOwnerId.Kind.EXACT_CUSTODY, pick.id()),
+                pick, Map.of(controller, Set.of(ActorActivityKind.EXTRACTION)));
+        var custody = (InventoryCustody.ContainerSlot) pick.custody();
+        var port = new ShipmentEndpoint.Depot(HOME, new SubjectId("building:mine"), custody.containerId(), face.cell().workstation());
+        var claim = new ExactEquipmentChange.Reserve(held.owner(), new OwnerOperationId(controller,
+                OwnerOperationId.Kind.EQUIPMENT_RESERVE, 1), held.revision(), pick, acquire, port);
+        var work = MiningJob.prepare(face.source(), face.cell(), face.targetCell(), acquire.successor(),
+                acquire.successor().activityOwnerId(), rules, 0).source(request.use());
+        var job = new MiningJob(acquire, MiningJob.Phase.ADMITTING, claim, port, custody, Optional.empty(), Optional.of(work),
+                Optional.empty(), Optional.empty(), face.cell().workstation(), Optional.empty(), 1, 0);
+        var changed = new ExtractionOwnerState.JobChanged(worker.id(), Optional.empty(), Optional.of(job)).apply(site);
+        assertTrue(new MiningProductionRequests.Selection(updated, changed).advance(PreparationSliceBudget.inline()).orElseThrow().isEmpty());
+        assertEquals(MiningProductionRequests.read(updated, site), MiningProductionRequests.read(updated, changed));
+        assertEquals(0, MiningProductionRequests.progress(request, updated, changed).outputItems());
+        assertEquals(Optional.of(claim), held.apply(claim).reservation());
+    }
+
     @Test void aLaterLongVisitDoesNotPostponeAnOwnersFirstDatedStoneReceipt() {
         var person = worker();
         var offered = OwnedMiningWork.capacity(RULES, mines(2), Map.of(person.id().value(), 100_000L),
