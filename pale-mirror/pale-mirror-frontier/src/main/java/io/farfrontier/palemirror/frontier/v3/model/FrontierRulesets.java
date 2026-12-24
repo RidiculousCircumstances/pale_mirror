@@ -98,6 +98,7 @@ public final class FrontierRulesets {
     }
     private static final FrontierRuleset SIMULATION_SCALE = GrayboxSimulationProfiles.scale(DEMAND_DRIVEN_WOOD_GRAYBOX);
     private static final FrontierRuleset SIMULATION_SCALE_FIFTY = GrayboxSimulationProfiles.scaleFifty(DEMAND_DRIVEN_WOOD_GRAYBOX);
+    private static final FrontierRuleset SIMULATION_STRESS_THIRTY = GrayboxSimulationProfiles.stressThirty(DEMAND_DRIVEN_WOOD_GRAYBOX);
     /** New-world startup references match current recipes; historical profiles stay immutable. */
     private static FrontierRuleset livingResidents(FrontierRuleset base, boolean seated) {
         var routines = io.farfrontier.palemirror.frontier.v3.model.routine.ResidentRoutineRules.initial();
@@ -167,6 +168,7 @@ public final class FrontierRulesets {
             Map.entry(SIMULATION_TERRAIN.id(), SIMULATION_TERRAIN),
             Map.entry(SIMULATION_SCALE.id(), SIMULATION_SCALE),
             Map.entry(SIMULATION_SCALE_FIFTY.id(), SIMULATION_SCALE_FIFTY),
+            Map.entry(SIMULATION_STRESS_THIRTY.id(), SIMULATION_STRESS_THIRTY),
             Map.entry(DEMAND_DRIVEN_WOOD_GRAYBOX.id(), DEMAND_DRIVEN_WOOD_GRAYBOX),
             Map.entry(FORESTRY_GRAYBOX.id(), FORESTRY_GRAYBOX),
             Map.entry(PREVIOUS_FORESTRY_GRAYBOX.id(), PREVIOUS_FORESTRY_GRAYBOX),

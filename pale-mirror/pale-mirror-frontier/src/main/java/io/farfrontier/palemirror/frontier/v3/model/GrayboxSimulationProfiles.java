@@ -20,6 +20,9 @@ final class GrayboxSimulationProfiles {
     static FrontierRuleset scaleFifty(FrontierRuleset base) {
         return layout("frontier-v3-simulation-scale-50-r31", base, FrontierWorldLayout.scaleFifty());
     }
+    static FrontierRuleset stressThirty(FrontierRuleset base) {
+        return layout("frontier-v3-simulation-stress-30-r31", base, FrontierWorldLayout.scaleThirty());
+    }
     private static FrontierRuleset layout(String id, FrontierRuleset base, FrontierWorldLayout layout) {
         var fields = new FieldBalance(base.fields().ordinarySide(), base.fields().extractiveSide(),
                 Optional.of(GrayboxAgriculture.forLayout(layout)), base.fields().cultivation());

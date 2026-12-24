@@ -79,4 +79,22 @@ class SimulationScaleProfileTest {
             assertTrue(FrontierRouteNetwork.surfaceAt(bootstrap, RouteTopology.initial(), position.x(), position.z()).isPresent());
         }
     }
+
+    @Test void stressThirtyUsesTheExistingAuthoredEconomyAndFullWorldExtent() {
+        var hundred = FrontierRulesets.installed("frontier-v3-simulation-scale-r31");
+        var rules = FrontierRulesets.installed("frontier-v3-simulation-stress-30-r31");
+        var bootstrap = FrontierBootstrapper.create(new WorldId("frontier:stress-thirty"), 140L, rules);
+        assertEquals(30, bootstrap.settlements().size());
+        assertEquals(hundred.worldLayout().bounds(), bootstrap.bounds());
+        assertTrue(hundred.worldLayout().settlements().containsAll(rules.worldLayout().settlements()));
+        assertEquals(hundred.genesis(), rules.genesis());
+        assertEquals(hundred.residentLife(), rules.residentLife());
+        assertEquals(hundred.goodsTrade(), rules.goodsTrade());
+        assertEquals(hundred.production(), rules.production());
+        assertEquals(hundred.execution(), rules.execution());
+        var state = FrontierWorldState.initial(bootstrap);
+        assertEquals(30, state.companies().goodsTrade().participants().participants().size());
+        var codec = new io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec();
+        assertEquals(state, codec.decode(codec.encode(state)));
+    }
 }
