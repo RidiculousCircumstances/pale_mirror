@@ -1534,6 +1534,18 @@ class OwnedProductionDemandTest {
             assertEquals(stone.id(), request.witness().process());
             assertEquals(1, request.quantity());
             assertEquals(List.of(request), accepted.sourceRequests());
+            var programme = accepted.materialProgramme().orElseThrow();
+            assertTrue(programme.producers().values().stream().anyMatch(producer ->
+                    producer instanceof ProductionMaterialProgramme.Source source && source.accepts(request.use())));
+            assertTrue(programme.producers().values().stream().anyMatch(producer ->
+                    producer instanceof ProductionMaterialProgramme.Station service && service.maintenanceTarget().equals(Optional.of(hoe.id()))));
+            var balance = ProductionRemainder.capture(accepted, updated, Map.of(request.use(), 1L)).orElseThrow();
+            assertTrue(ProductionRemainder.capture(accepted, updated, Map.of()).isEmpty());
+            var afterDelivery = ProductionRemainder.capture(accepted, updated, Map.of(request.use(), 0L)).orElseThrow();
+            assertTrue(balance.covers(afterDelivery));
+            assertFalse(afterDelivery.covers(balance));
+            assertEquals(balance.capturedAt(), afterDelivery.capturedAt());
+            assertEquals(balance.stations(), afterDelivery.stations());
             assertEquals(List.of(request), MiningProductionRequests.read(updated, site));
             var selection = new MiningProductionRequests.Selection(updated, site);
             var face = selection.advance(io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.inline()).orElseThrow().getFirst();
