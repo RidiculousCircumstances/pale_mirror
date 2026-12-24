@@ -423,7 +423,8 @@ final class FrontierV3ResidentStaffing {
         var armament = weapons.orElseThrow().stream().map(FrontierV3GuardEquipmentAvailability.Stock::weapon).toList();
         var rawNeeds = resource.state().orElseThrow().allocations().rawRequirements().entrySet().stream()
                 .filter(entry -> entry.getValue() > 0).map(Map.Entry::getKey).collect(java.util.stream.Collectors.toSet());
-        var forestry = bindings.forestries().get(home.id()).state();
+        var forestry = Optional.ofNullable(bindings.forestries().get(home.id()))
+                .flatMap(FrontierV3SecurityOwners.ForestryHandle::state);
         long timberSources = forestry.stream().flatMap(forest -> forest.sources().values().stream())
                 .filter(source -> source.tree().remaining() > 0).count();
         var acceptedTimberTools = forestry.map(forest -> TimberProductionRequests.read(readinessStock, forest).stream()
