@@ -9,6 +9,7 @@ import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
 import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.ToolWorkRate;
 import io.farfrontier.palemirror.frontier.v3.persistence.ResourceStockCodec;
+import io.farfrontier.palemirror.frontier.v3.persistence.ExtractionOwnerCodec;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile;
 import java.util.*;
 import org.junit.jupiter.api.Test;
@@ -16,7 +17,9 @@ import static org.junit.jupiter.api.Assertions.*;
 import static io.farfrontier.palemirror.frontier.v3.model.ownership.MiningToolRenewalTest.*;
 
 class MiningProductionContractTest {
-    static FungibleResourceLedger verifyFirstJob(ResourceStockState updated, ExtractionOwnerState site, SourceProductionRequest request,
+    record MineReceipt(FungibleResourceLedger stores, ExtractionOwnerState confirmed) { }
+
+    static MineReceipt verifyFirstJob(ResourceStockState updated, ExtractionOwnerState site, SourceProductionRequest request,
             ResidentProfile worker, List<ExactItemStack> tools, FrontierRuleset rules) {
         var selection = new MiningProductionRequests.Selection(updated, site);
         var face = selection.advance(PreparationSliceBudget.inline()).orElseThrow().getFirst();
@@ -113,7 +116,7 @@ class MiningProductionContractTest {
         for (var ware : updated.resources().lots().values()) {
             assertEquals(ware, stored.lots().get(ware.id()));
         }
-        return stored;
+        return new MineReceipt(stored, ExtractionOwnerCodec.snapshot(ExtractionOwnerCodec.snapshot(confirmed)));
     }
 
     @Test void aLaterLongVisitDoesNotPostponeAnOwnersFirstDatedStoneReceipt() {

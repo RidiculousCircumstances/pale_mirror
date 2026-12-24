@@ -1550,19 +1550,27 @@ class OwnedProductionDemandTest {
             assertEquals(balance.capturedAt(), afterDelivery.capturedAt());
             assertEquals(balance.stations(), afterDelivery.stations());
             assertEquals(List.of(request), MiningProductionRequests.read(updated, site));
-            var deposited = MiningProductionContractTest.verifyFirstJob(updated, site, request, workers.getFirst(), tools, rules);
+            var receipt = MiningProductionContractTest.verifyFirstJob(updated, site, request, workers.getFirst(), tools, rules);
+            var deposited = receipt.stores();
             var refreshed = OwnedStockFixtures.fresh(STOCK, deposited, authorized.controllers()).apply(
                     new ResourceAllocationChanged(STOCK, new OwnerOperationId(accepted.owner(),
                             OwnerOperationId.Kind.RESOURCE_ALLOCATE, 1), accepted));
             var after = new OwnedProductionDemand.Input(rules, HOME, refreshed, stock.stores(), List.of(demand), equipment, house,
                     List.of(station, oven), workers, Map.of(FoodCatalog.BREAD, 3L), List.of(crop), stone.completionTicks(1), new SupplyPlanningWindow(horizon));
-            var renewed = OwnedProductionDemand.projectExecution(after, published, Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+            var owners = receipt.confirmed();
+            var remaining = MiningProductionRequests.progress(request, refreshed, owners).remainingBatches();
+            assertEquals(0L, remaining);
+            var limits = MiningProductionRequests.constrain(accepted.sourceRequests(), refreshed, owners, ProductionExecutionProgramme.limits(published));
+            assertEquals(0L, limits.getOrDefault(stone.id(), 0L));
+            var renewed = OwnedProductionDemand.projectExecution(after, published, Map.of(), OwnedProductionDemand.TimedSupply.EMPTY, limits);
             var next = SettlementProductionPlanning.choose(rules, guardEconomy(0), refreshed, stock.stores(), equipment, workers,
                     house, List.of(station, oven), List.of(), renewed, stone.completionTicks(1));
             assertEquals(accepted.sourceRequests(), next.sourceRequests(), "the retained extraction proof must keep its original use");
             var renewedStock = OwnedStockFixtures.fresh(STOCK, deposited, authorized.controllers()).apply(
                     new ResourceAllocationChanged(STOCK, new OwnerOperationId(next.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, 1), next));
-            assertTrue(ProductionRemainder.capture(next, renewedStock, Map.of(request.use(), 0L)).orElseThrow().sources().isEmpty());
+            assertTrue(ProductionRemainder.capture(next, renewedStock, Map.of(request.use(), remaining)).orElseThrow().sources().isEmpty());
+            assertTrue(new MiningProductionRequests.Selection(renewedStock, owners)
+                    .advance(io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.inline()).orElseThrow().isEmpty());
             var exact = next.steps().stream().flatMap(step -> step.preparation().stream())
                     .filter(order -> order.maintenance().equals(Optional.of(hoe))).findFirst().orElseThrow(() -> new AssertionError("requests=" + renewed.demand().requests() + " next=" + next.steps()));
             assertEquals(Map.of(stone.product(), 1), exact.materials());
@@ -1583,6 +1591,14 @@ class OwnedProductionDemandTest {
             assertFalse(StationSupplyPlanning.ready(rules, prepared, staged, equipment, 1000, stone.completionTicks(1)));
             var fixed = ProductionStationOwnerTest.verifyMinedRepair(station, hoe, staged, stoneLot, exact, rules, HOUSE, workers.getLast().id());
             assertEquals(hoe.id(), fixed.item().id());
+            var current = new ArrayList<>(equipment);
+            current.remove(owner);
+            current.add(fixed);
+            var rechecked = new OwnedProductionDemand.Input(rules, HOME, staged, stock.stores(), List.of(demand), current, house,
+                    List.of(station, oven), workers, Map.of(FoodCatalog.BREAD, 3L), List.of(crop), stone.completionTicks(1), new SupplyPlanningWindow(horizon));
+            var stale = OwnedProductionDemand.projectExecution(rechecked, published, Map.of(), OwnedProductionDemand.TimedSupply.EMPTY, limits);
+            assertTrue(stale.demand().requests().stream().noneMatch(job -> job.maintenance().isPresent()),
+                    "a later exact condition invalidates the spent repair even if its old proposal arrives again");
             useRepairedFieldTool(fixed, staged, station.station(), workers.getFirst().id(), rules);
         }
     }
