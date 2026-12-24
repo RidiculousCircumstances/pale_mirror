@@ -6,6 +6,8 @@ User assigned the same Sol to the full scaling order 00–10 plus [replanning R0
 
 **21:19 Almaty, 24 Dec.** User now assigns production_continuity_sol the [P0–P2 implementation order](docs/work-orders/PM-CAPACITY-REPLENISHMENT-20261224.md) at 2c8557865. This supersedes prior stop for this new assignment only. Start 00 then P0.1–P0.5. [F11 evidence](docs/analysis/food-chain-20261224/job-admission/README.md). Protect early food through actual tool return. Main stays off. Do not resume split40, legacy launchers or earlier queues. No further delegation.
 
+**21:38 Almaty, 24 Dec.** [Capacity replenishment](docs/analysis/food-chain-20261224/replenishment/README.md). E0/00 verified on clean base. Real pre-demand controls e9009dda1. P0.1 owner prefix correction 67a15182d, tests33 pass. DB idle. Next separate service clocks and late recovery trial in same search. Report 21:38. Long benefit and delivery still open.
+
 **12:49 Almaty, 24 Dec.** User assigned the same production_continuity_sol [production recovery F00–F12](docs/work-orders/PM-PRODUCTION-RECOVERY-20261224.md) after C9–C10 and their summary, before pending linked and long scaling cases. Preserve open acceptance, main off. Start with current-version station release test and historical replay.
 
 **09:27 Almaty, 24 Dec.** [Tool recovery](docs/analysis/food-chain-20261224/recovery/README.md). Exact Clearwater checkpoint replay matched 50fe9a7b2. Completed repair awaiting dispatch led to zero planned forge time. Offline 148→149 ticks enabled one repair after continued search. Hearthvale stock gaps separate, causality unresolved. Scaling assignment unchanged.
