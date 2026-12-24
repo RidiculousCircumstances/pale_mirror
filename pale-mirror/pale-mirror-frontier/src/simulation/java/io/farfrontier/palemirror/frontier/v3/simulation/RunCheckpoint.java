@@ -5,10 +5,10 @@ import java.nio.file.*;
 
 /** Genesis plus a verified deterministic prefix. No future decisions are read
  * from disk. Cost of reconstruction grows with the age of the settlement. */
-record RunCheckpoint(int schema, String method, long tick, ScenarioRun.Scenario scenario,
+record RunCheckpoint(int schema, String method, long tick, ScenarioRun.Scenario scenario, java.util.Map<String, String> miningOwners,
         String revision, String geometry, String policy, int openingVisits, String events, String decisions, String calendar,
         String flows, String receipts, long stockRevision, String stockDigest, long householdRevision, String householdDigest, String tools, java.util.List<WorkshopHousehold.Waiting> waitingForFood, TurnQueue.Frontier frontier) {
-    static final String METHOD = "workshop-replay-tick-v7";
+    static final String METHOD = "workshop-replay-tick-v8";
 
     private record Index(String directory, long tick, String sha256) { }
 
@@ -41,7 +41,7 @@ record RunCheckpoint(int schema, String method, long tick, ScenarioRun.Scenario 
             throw new IOException("expected a bounded workshop checkpoint");
         var raw = Files.readString(file);
         var state = ScenarioRun.JSON.fromJson(raw, RunCheckpoint.class);
-        if (state == null || state.schema != 7 || !java.util.Set.of(1, 8).contains(state.openingVisits) || !METHOD.equals(state.method)
+        if (state == null || state.schema != 8 || state.miningOwners == null || !state.miningOwners.containsKey("extraction") || !java.util.Set.of(1, 8).contains(state.openingVisits) || !METHOD.equals(state.method)
                 || state.tick < 1 || state.tick > 100_000_000L
                 || !ScenarioRun.JSON.toJson(state).equals(raw))
             throw new IllegalArgumentException("incomplete or incompatible replay checkpoint");

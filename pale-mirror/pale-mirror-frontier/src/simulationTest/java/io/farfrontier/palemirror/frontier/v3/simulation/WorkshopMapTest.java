@@ -62,12 +62,16 @@ class WorkshopMapTest {
             assertEquals(MiningJob.Phase.ADMITTING, job.phase());
             assertTrue(job.work().orElseThrow().sourceUse().isPresent());
             assertFalse(shift.offer());
+            shift.reopenMiningOwners();
             shift.admit();
             assertEquals(MiningJob.Phase.TO_TOOL, shift.job().phase());
             assertTrue(shift.tool().reservation().isPresent());
             long deadline = shift.startJourney();
             assertTrue(deadline > shift.now());
             shift.through(deadline - 1);
+            var inFlight = shift.miningDigests();
+            shift.reopenMiningOwners();
+            assertEquals(inFlight, shift.miningDigests());
             assertFalse(shift.update());
             assertInstanceOf(InventoryCustody.ContainerSlot.class, shift.tool().item().custody());
             shift.through(deadline);
@@ -77,6 +81,7 @@ class WorkshopMapTest {
             assertFalse(shift.update());
             shift.transferTool(transfer);
             long generation = shift.tool().revision();
+            shift.reopenMiningOwners();
             shift.transferTool(transfer);
             assertEquals(generation, shift.tool().revision());
             assertEquals(new InventoryCustody.Actor(shift.job().actor()), shift.tool().item().custody());
@@ -100,14 +105,17 @@ class WorkshopMapTest {
             assertTrue(shift.update());
             assertEquals(MiningJob.Phase.EFFECT, shift.job().phase());
             shift.confirmStock();
+            shift.reopenMiningOwners();
             shift.confirmStock();
             shift.confirmCut();
             assertEquals(MiningJob.Phase.EFFECT, shift.job().phase());
             shift.confirmTool();
+            shift.reopenMiningOwners();
             shift.confirmTool();
             shift.confirmCut();
             assertEquals(MiningJob.Phase.ACKNOWLEDGE, shift.job().phase());
             assertEquals(1, shift.tool().item().condition().damage());
+            shift.reopenMiningOwners();
             var cargo = shift.ledger().resources().accounts().get(shift.job().cargoAccount());
             assertEquals(new ResourceCustody.Actor(shift.job().actor()), cargo.custody());
             assertEquals(1, cargo.lotQuantities().size());
@@ -551,6 +559,7 @@ class WorkshopMapTest {
         var header = boundary.resolve("checkpoint.json");
         var state = RunCheckpoint.read(boundary);
         assertFalse(state.frontier().pending().isEmpty());
+        assertEquals(Set.of("extraction", "stock", "body", "authority", "tool"), state.miningOwners().keySet());
         Files.writeString(header, Files.readString(header).replace("\"pending\":[", "\"pending\":[null,"));
         assertEquals(2, SimulationMain.execute(new String[]{"resume", "--checkpoint", boundary.toString(),
                 "--ticks", "801", "--out", dir.resolve("bad").toString()}, System.out, System.err));

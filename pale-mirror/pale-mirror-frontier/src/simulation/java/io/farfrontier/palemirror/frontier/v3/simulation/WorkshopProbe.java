@@ -378,7 +378,7 @@ final class WorkshopProbe {
         }
 
         RunCheckpoint checkpoint(long boundary, ScenarioRun.Scenario scenario, String revision) {
-            return new RunCheckpoint(7, RunCheckpoint.METHOD, boundary, scenario, revision,
+            return new RunCheckpoint(8, RunCheckpoint.METHOD, boundary, scenario, shift.miningDigests(), revision,
                     map.world.canonicalSha256(), map.rules.contentSha256(), openingVisits, events.hash(),
                     ScenarioRun.sha(decisions.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)),
                     ScenarioRun.sha(days.snapshot().getBytes(java.nio.charset.StandardCharsets.UTF_8)),
@@ -438,8 +438,10 @@ final class WorkshopProbe {
             var clock = new VirtualClock(0, end);
             try {
                 while (clock.ready() && stoppedAt < 0) {
-                    if (restore != null && clock.now() == restore.tick())
+                    if (restore != null && clock.now() == restore.tick()) {
+                        shift.reopenMiningOwners();
                         restore.verify(checkpoint(clock.now(), scenario, revision));
+                    }
                     if (checkpointInterval > 0 && clock.now() > (restore == null ? 0 : restore.tick())
                             && clock.now() % checkpointInterval == 0)
                         save.accept(checkpoint(clock.now(), scenario, revision));

@@ -10,6 +10,11 @@ import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.frontier.v3.model.supply.*;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
+import io.farfrontier.palemirror.frontier.v3.persistence.ActorBodyOwnerCodec;
+import io.farfrontier.palemirror.frontier.v3.persistence.ResidentAuthorityCodec;
+import io.farfrontier.palemirror.frontier.v3.persistence.ExtractionOwnerCodec;
+import io.farfrontier.palemirror.frontier.v3.persistence.ExactEquipmentCodec;
+import io.farfrontier.palemirror.frontier.v3.persistence.ResourceStockCodec;
 import java.util.*;
 import io.farfrontier.palemirror.internal.frontier.v3.ownership.ResidentAuthorityRules;
 
@@ -360,6 +365,39 @@ final class QuarryShift implements AutoCloseable {
         return new Transition(tick, command, extraction.revision(), next, wake, worker.value(),
                 bodies.get(worker).sequence(), item.revision(), item.item().condition().damage(), item.item().custody().toString(),
                 stock.revision(), quantity(new ResourceCustody.Actor(worker), "minecraft:cobblestone"), received());
+    }
+
+    /** Validate the quarry's actual owners, including leases and detached
+     * effects. Other activities have their own state after this grant retires. */
+    Map<String, String> miningDigests() {
+        var digests = new TreeMap<String, String>();
+        digests.put("extraction", ScenarioRun.sha(ExtractionOwnerCodec.snapshot(extraction)));
+        if (!extraction.jobs().isEmpty()) {
+            digests.put("body", ScenarioRun.sha(ActorBodyOwnerCodec.snapshot(body())));
+            digests.put("authority", ScenarioRun.sha(ResidentAuthorityCodec.snapshot(authority())));
+            digests.put("tool", ScenarioRun.sha(ExactEquipmentCodec.snapshot(tool())));
+            digests.put("stock", ScenarioRun.sha(ResourceStockCodec.snapshot(stock)));
+        }
+        return digests;
+    }
+
+    void reopenMiningOwners() {
+        if (extraction.jobs().isEmpty()) return;
+        var worker = job().actor();
+        var implement = job().toolClaim().target().subject();
+        var recovered = ExtractionOwnerCodec.snapshot(ExtractionOwnerCodec.snapshot(extraction));
+        var physical = ActorBodyOwnerCodec.snapshot(ActorBodyOwnerCodec.snapshot(body()));
+        var resident = ResidentAuthorityCodec.snapshot(ResidentAuthorityCodec.snapshot(authority()));
+        var restoredTool = ExactEquipmentCodec.snapshot(ExactEquipmentCodec.snapshot(tool()));
+        var resources = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(stock));
+        if (!recovered.equals(extraction) || !physical.equals(body()) || !resident.equals(authority())
+                || !restoredTool.equals(tool()) || !resources.equals(stock))
+            throw new IllegalStateException("owner codecs changed an interrupted mining operation at " + tick);
+        extraction = recovered;
+        bodies.put(worker, physical);
+        people.put(worker, resident);
+        items.put(implement, restoredTool);
+        stock = resources;
     }
 
     long wake() { return tick; }
