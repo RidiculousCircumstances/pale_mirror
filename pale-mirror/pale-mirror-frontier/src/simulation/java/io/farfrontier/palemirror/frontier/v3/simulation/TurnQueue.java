@@ -37,6 +37,12 @@ final class TurnQueue {
         return running.wake();
     }
 
+    void expectWake(String endpoint, long due, String ownerKey) {
+        for (var pending : queue)
+            if (pending.endpoint().equals(endpoint) && pending.tick() <= due) return;
+        throw new IllegalStateException("uncovered deadline " + due + " owner=" + ownerKey + " endpoint=" + endpoint);
+    }
+
     int peak() { return peak; }
     long due() { return queue.isEmpty() ? Long.MAX_VALUE : queue.element().tick(); }
     int size() { return queue.size(); }

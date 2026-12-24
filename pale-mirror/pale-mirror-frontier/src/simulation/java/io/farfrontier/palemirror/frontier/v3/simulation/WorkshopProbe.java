@@ -471,7 +471,10 @@ final class WorkshopProbe {
                     }
                     if (queue.due() > clock.now()) emptyTurns++;
                     sent = Math.addExact(sent, queue.closeTurn(clock.now(), 256));
-                    if (shift != null) days.observe(clock.now(), shift.household, stock());
+                    if (shift != null) {
+                        shift.verifyArrival(queue);
+                        days.observe(clock.now(), shift.household, stock());
+                    }
                     clock.finishTick();
                     advanceIdle(clock, restore, mode);
                 }

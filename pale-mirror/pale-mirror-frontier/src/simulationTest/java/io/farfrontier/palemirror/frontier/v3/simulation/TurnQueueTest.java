@@ -79,6 +79,36 @@ class TurnQueueTest {
         assertEquals(1, mailbox.view().revision());
     }
 
+    @Test void aLostOrLateDeliveryFailsAtTheBodyDeadlineEvenWithAnotherResidentReady() {
+        var map = new WorkshopMap(0, false);
+        var owner = new WorkshopReview(map);
+        var request = owner.propose();
+        owner.publish(request);
+        owner.acknowledge(request);
+        var stock = owner.stock();
+        owner.acknowledge(request);
+        assertSame(stock, owner.stock());
+        owner.staff();
+        try (var shift = new QuarryShift(map, owner)) {
+            assertTrue(shift.offer());
+            shift.admit();
+            var arrival = shift.startJourney();
+            var traveller = shift.body();
+            var lot = traveller.travel().orElseThrow().journey().order().ownerId().value();
+            var q = new TurnQueue(0, 3);
+            q.post(1, TurnQueue.Lane.REVIEW, "nutrition", () -> fail("unrelated activity"));
+            var lost = assertThrows(IllegalStateException.class, () -> shift.verifyArrival(q));
+            assertTrue(lost.getMessage().contains("deadline " + arrival + " "));
+            assertTrue(lost.getMessage().contains(lot));
+            q.post(arrival + 1, TurnQueue.Lane.REVIEW, "mine", () -> fail("late arrival was delivered"));
+            var late = assertThrows(IllegalStateException.class, () -> shift.verifyArrival(q));
+            assertEquals(lost.getMessage(), late.getMessage());
+            assertSame(traveller, shift.body());
+            q.post(arrival, TurnQueue.Lane.REVIEW, "mine", () -> {});
+            shift.verifyArrival(q);
+        }
+    }
+
     @Test void aMidwayCheckpointFencesTheObsoleteArrivalReceipt() {
         var home = new WorkshopMap(0, false);
         var review = new WorkshopReview(home);

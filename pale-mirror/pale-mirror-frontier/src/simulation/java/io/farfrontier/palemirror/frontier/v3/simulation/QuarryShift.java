@@ -364,6 +364,18 @@ final class QuarryShift implements AutoCloseable {
 
     long wake() { return tick; }
 
+    /** Body authority supplies its own mandatory arrival. It can catch a missed
+     * timer even if the transport queue otherwise certifies an empty interval. */
+    void verifyArrival(TurnQueue queue) {
+        if (extraction.jobs().isEmpty()) return;
+        var actor = body();
+        actor.travel().ifPresent(travel -> {
+            var route = (TimedKnownRoute) travel.journey();
+            queue.expectWake("mine", route.arrivalTick(),
+                    actor.body().owner().subject().value() + "/" + route.order().ownerId().value() + "/" + route.authorityEpoch());
+        });
+    }
+
     Transition advance(long at) {
         through(at);
         if (extraction.jobs().isEmpty()) {
