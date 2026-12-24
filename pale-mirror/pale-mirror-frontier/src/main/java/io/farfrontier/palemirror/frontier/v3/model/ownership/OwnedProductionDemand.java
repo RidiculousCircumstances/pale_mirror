@@ -1615,6 +1615,8 @@ public final class OwnedProductionDemand {
         var datedSources = input.sources().stream().filter(source -> input.sourceWitnesses().containsKey(source.id()))
                 .map(this::timedSource).toList();
         var equipmentDates = new TreeMap<String, Long>();
+        var firstOutputs = new HashMap<String, Long>();
+        for (var process : processes) firstOutputs.merge(process.product(), process.completionTicks(1), Math::min);
         var repairByKey = new TreeMap<String, RepairService>();
         var repairStationStocks = new HashMap<SubjectId, ProductionChainAllocation.ProcessStock>();
         for (var continuation : retainedRepairs) repairByKey.put(continuation.service().key(), continuation);
@@ -1635,7 +1637,7 @@ public final class OwnedProductionDemand {
                 long quantity = Math.min(input.rules().goodsTrade().supplyPlanning().maximumOrderItems(),
                         Math.max(deficit.missingUnits(), Math.ceilDiv(deficit.missingWear(), usable)));
                 equipmentDates.merge(tool.itemKind(), EquipmentWearValuation.serviceDeadline(shortage, input.rules(),
-                        tool.itemKind(), input.window().ticks()), Math::min);
+                        tool.itemKind(), input.window().ticks(), firstOutputs.getOrDefault(tool.itemKind(), 0L)), Math::min);
                 if (local) offerRecovery(recovery, deficit.demand(), tool, tool.itemKind(), usable, true);
                 serviceOptions.add(tool.itemKind(), quantity, usable, 1, EquipmentWearValuation.workPerWear(deficit.demand(), tool, labourValue));
             }
@@ -1668,7 +1670,8 @@ public final class OwnedProductionDemand {
                         var materials = recipe.allocate(available, 1).map(ProductionMaterialAllocation::quantities)
                                 .orElseGet(() -> ProductionRecipeInputs.select(recipe, references::get));
                         template = process(recipe, materials);
-                        deadline = EquipmentWearValuation.serviceDeadline(shortage, input.rules(), tool.itemKind(), input.window().ticks());
+                        deadline = EquipmentWearValuation.serviceDeadline(shortage, input.rules(), tool.itemKind(),
+                                input.window().ticks(), template.completionTicks(1));
                     }
                     var candidate = repairService(new Request(recipe, 1, readyNow, Optional.of(item)), template, deadline, eligible, repairStationStocks);
                     var service = repairByKey.computeIfAbsent(candidate.service().key(), ignored -> candidate);

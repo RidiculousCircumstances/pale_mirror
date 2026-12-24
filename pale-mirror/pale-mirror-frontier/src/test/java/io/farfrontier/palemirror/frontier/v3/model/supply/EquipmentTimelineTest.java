@@ -25,7 +25,8 @@ class EquipmentTimelineTest {
         var deficit = new EquipmentStockProjection.Deficit(field, 1, 0);
         var first = EquipmentWearValuation.firstShortage(deficit, List.of(crop), harvest + 400);
         assertEquals(new EquipmentWearValuation.Shortage(harvest, true, false), first.orElseThrow());
-        assertEquals(149, EquipmentWearValuation.serviceDeadline(first, rules, hoe, harvest + 400));
+        assertEquals(149, EquipmentWearValuation.serviceDeadline(first, rules, hoe, harvest + 400, 149));
+        assertEquals(harvest + 400, EquipmentWearValuation.serviceDeadline(first, rules, hoe, harvest + 400, 150));
         assertTrue(EquipmentWearValuation.firstShortage(deficit, List.of(crop), harvest - 1).isEmpty());
         assertTrue(EquipmentWearValuation.firstShortage(deficit, List.of(), harvest + 400).isEmpty());
     }
@@ -59,10 +60,10 @@ class EquipmentTimelineTest {
             long end = lead + 900;
             var exhausted = new EquipmentStockProjection.Deficit(need, 1, 6);
             var onTime = EquipmentWearValuation.firstShortage(exhausted, List.of(visit("first", lead + 1)), end);
-            assertEquals(1, EquipmentWearValuation.serviceDeadline(onTime, rules, kind, end));
+            assertEquals(1, EquipmentWearValuation.serviceDeadline(onTime, rules, kind, end, 1));
             var late = EquipmentWearValuation.firstShortage(exhausted, List.of(visit("first", lead)), end);
             assertEquals(lead, late.orElseThrow().tick());
-            assertEquals(end, EquipmentWearValuation.serviceDeadline(late, rules, kind, end));
+            assertEquals(end, EquipmentWearValuation.serviceDeadline(late, rules, kind, end, 1));
             assertTrue(EquipmentWearValuation.firstShortage(exhausted, List.of(), end).isEmpty());
         }
     }

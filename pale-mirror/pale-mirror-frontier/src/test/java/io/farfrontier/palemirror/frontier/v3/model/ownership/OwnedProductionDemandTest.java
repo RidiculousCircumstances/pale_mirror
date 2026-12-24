@@ -1398,6 +1398,73 @@ class OwnedProductionDemandTest {
         }
     }
 
+    @Test void aLateRepairStillRestoresWorkBeyondTheFirstUnreachableDate() {
+        var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r43");
+        var held = batchStock(Map.of("minecraft:cobblestone", 1));
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), rules.residentLife());
+        var forge = station("late_forge", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION);
+        String kind = "minecraft:stone_axe";
+        var definition = rules.tools().require(kind);
+        long lead = rules.goodsTrade().supplyPlanning().require(kind).leadTicks();
+        var item = new ExactItemStack(new SubjectId("item:local-axe"), HOME, kind, 1,
+                new InventoryCustody.ContainerSlot(held.stores().getFirst().id(), 20),
+                new ItemCondition(definition.durability(), definition.durability() - definition.maintenanceReserve()));
+        var state = ExactEquipmentState.fresh(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.EXACT_CUSTODY, item.id()),
+                item, Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION)));
+        var need = new EquipmentDemand("forestry", List.of(rules.forestry().tool()), 1, 12, 160);
+        var finite = new FiniteProductionCapacity(Map.of(item.id().value(), 0L), List.of(new FiniteProductionCapacity.Limit(1, 1)));
+        for (long slack : List.of(0L, 1L, 3000L)) {
+            var cut = new SupplyPlanner.Process("test:forest", "minecraft:oak_log", 1, Map.of(), 0, Map.of(), 0,
+                    lead + slack, 160, 1, 160, Map.of(worker.id().value(), 4096L), 1, List.of(), Optional.of(finite));
+            var input = new OwnedProductionDemand.Input(rules, HOME, held.stock(), held.stores(), List.of(need), List.of(state),
+                    household, List.of(forge), List.of(worker), Map.of(), List.of(cut), 0, new SupplyPlanningWindow(96000))
+                    .withSourceWitnesses(Map.of(cut.id(), timberQuote(cut, worker.id())));
+            var proposal = OwnedProductionDemand.calculate(input);
+            assertTrue(proposal.requests().stream().anyMatch(order -> order.maintenance().filter(item::equals).isPresent()),
+                    () -> "slack=" + slack + " " + diagnostic(proposal));
+        }
+    }
+
+    @Test void twoSticksAndFourStonesDistinguishRestoringAnExistingHoeFromMakingAnAxe() {
+        var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r43");
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), rules.residentLife());
+        var forge = station("hearth_forge", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION);
+        var field = new EquipmentDemand("field", List.of(new ToolRequirement(ToolAbilities.TILL, 0, 1)), 1, 30, 150);
+        var logs = new EquipmentDemand("forestry", List.of(rules.forestry().tool()), 1, 30, 150);
+        var stock = batchStock(Map.of("minecraft:stick", 2, "minecraft:cobblestone", 4));
+        var worn = new ExactItemStack(new SubjectId("item:hearth-hoe"), HOME, "minecraft:stone_hoe", 1,
+                new InventoryCustody.ContainerSlot(stock.stores().getFirst().id(), 20), new ItemCondition(131, 130));
+        var owner = ExactEquipmentState.fresh(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.EXACT_CUSTODY, worn.id()),
+                worn, Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION)));
+        for (var needs : List.of(List.of(field), List.of(logs), List.of(field, logs))) {
+            var input = new OwnedProductionDemand.Input(rules, HOME, stock.stock(), stock.stores(), needs, List.of(owner), household,
+                    List.of(forge), List.of(worker), Map.of(), List.of(), 0, new SupplyPlanningWindow(96000));
+            var advice = OwnedProductionDemand.calculateDomestic(input, SourcingMarket.none(), Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+            var values = HouseholdServiceValuation.read(rules, advice.definition().orElseThrow().processes(), advice.coverage().orElseThrow());
+            var query = ProductionPlanningEvidence.portfolioInput(advice.portfolio().orElseThrow().alternative(0), values.unitValues());
+            var initial = ProductionPlanningEvidence.replay(query, 12000, 1);
+            var full = ProductionPlanningEvidence.replay(query, 12000, 4096);
+            var selected = (ProductionPortfolioChoice.Result) full.result();
+            var quantities = selected.alternatives().getFirst().allocation().quantities();
+            long repairs = quantities.entrySet().stream().filter(entry -> entry.getKey().startsWith("service:repair:" + worn.id().value() + "/"))
+                    .mapToLong(Map.Entry::getValue).sum();
+            assertEquals(needs.contains(field) ? 1 : 0, repairs, () -> diagnostic(advice));
+            assertEquals(needs.contains(logs) ? 1 : 0, quantities.getOrDefault("minecraft:stone_axe", 0L), () -> diagnostic(advice));
+            assertEquals(ProductionPortfolioChoice.Assessment.CHECKED_OPTIONS, selected.assessment());
+            if (initial.result() != null) {
+                var prefix = ((ProductionPortfolioChoice.Result) initial.result()).alternatives().getFirst().allocation().quantities();
+                assertTrue(prefix.getOrDefault("minecraft:stone_axe", 0L) <= (needs.contains(logs) ? 1 : 0));
+                assertTrue(prefix.entrySet().stream().filter(entry -> entry.getKey().startsWith("service:repair:"))
+                        .mapToLong(Map.Entry::getValue).sum() <= (needs.contains(field) ? 1 : 0));
+            }
+            var plan = SettlementProductionPlanning.choose(rules, guardEconomy(0), stock.stock(), stock.stores(),
+                    List.of(owner), List.of(worker), household, List.of(forge), List.of(), advice, 0);
+            assertEquals(1L, plan.steps().stream().filter(step -> step.preparation().isPresent()).count());
+        }
+    }
+
     @Test void selectedRepairKeepsItsStationTargetAndMaterialAcrossExecutionProjection() {
         var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r43");
         String spruce = "minecraft:spruce_planks", oak = "minecraft:oak_planks";

@@ -70,11 +70,13 @@ public final class EquipmentWearValuation {
     }
 
     /** The lead is a handoff allowance. Late recovery must remain feasible. */
-    public static long serviceDeadline(Optional<Shortage> shortage, FrontierRuleset rules, String item, long horizon) {
+    public static long serviceDeadline(Optional<Shortage> shortage, FrontierRuleset rules, String item, long horizon,
+            long firstPossibleOutput) {
         var policy = rules.goodsTrade().supplyPlanning().commodities().get(item);
         if (policy == null) return horizon;
         return shortage.map(Shortage::tick)
-                .filter(tick -> tick > policy.leadTicks()).map(tick -> tick - policy.leadTicks()).orElse(horizon);
+                .filter(tick -> tick > policy.leadTicks()).map(tick -> tick - policy.leadTicks())
+                .filter(deadline -> deadline >= firstPossibleOutput).orElse(horizon);
     }
 
     public static long workPerWear(EquipmentDemand demand, ToolDefinition tool, long labourValuePerTick) {
