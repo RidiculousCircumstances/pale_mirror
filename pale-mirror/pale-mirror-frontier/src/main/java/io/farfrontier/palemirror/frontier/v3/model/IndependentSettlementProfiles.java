@@ -35,9 +35,10 @@ public final class IndependentSettlementProfiles {
             result.put(PREFIX + count, new Selection(sites, OptionalInt.empty()));
             result.put(PREFIX + "isolated-" + count, new Selection(sites, OptionalInt.empty(), 30, Scenario.ISOLATED));
         }
-        for (int site = 2; site <= 10; site++)
+        for (int site = 2; site <= 10; site++) {
             result.put(PREFIX + "control-" + site, new Selection(List.of(site - 1), OptionalInt.of(site)));
             result.put(PREFIX + "isolated-control-" + site, new Selection(List.of(site - 1), OptionalInt.of(site), 30, Scenario.ISOLATED));
+        }
         result.put(PREFIX + "linked-five", new Selection(IntStream.range(0,5).boxed().toList(),OptionalInt.empty(),30,Scenario.LINKED));
         result.put(PREFIX + "dense-five", new Selection(IntStream.range(0,5).boxed().toList(),OptionalInt.empty(),30,Scenario.DENSE));
         result.put(PREFIX + "large-forty", new Selection(List.of(0),OptionalInt.empty(),40,Scenario.LARGE));
