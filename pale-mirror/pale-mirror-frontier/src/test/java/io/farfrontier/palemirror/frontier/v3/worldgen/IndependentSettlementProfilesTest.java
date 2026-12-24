@@ -64,6 +64,76 @@ final class IndependentSettlementProfilesTest {
         }
     }
 
+    @Test void explicitlyIsolatedProfilesPreserveGeographyAndRemoveRemoteMarketAddresses() {
+        var isolatedThree = FrontierRulesets.installed(PREFIX + "isolated-3");
+        var historicalThree = FrontierRulesets.installed(PREFIX + "3");
+        var isolatedParticipants = GoodsParticipantDeclarations.initial(bootstrap(isolatedThree)).participants();
+        var historicalParticipants = GoodsParticipantDeclarations.initial(bootstrap(historicalThree)).participants();
+        assertTrue(isolatedParticipants.values().stream().allMatch(participant -> participant.known().isEmpty()));
+        assertTrue(historicalParticipants.values().stream().allMatch(participant -> participant.known().size() == 2));
+        for (int count : List.of(1,3,5,10)) {
+            var isolated = FrontierRulesets.installed(PREFIX + "isolated-" + count);
+            var historical = FrontierRulesets.installed(PREFIX + count);
+            assertEquals(historical.worldLayout(), isolated.worldLayout());
+            assertEquals(historical.initialSettlementStocks(), isolated.initialSettlementStocks());
+            assertEquals(historical.production(), isolated.production());
+            assertEquals(historical.residentLife(), isolated.residentLife());
+            assertEquals(historical.goodsTrade(), isolated.goodsTrade());
+        }
+        for (int site = 2; site <= 10; site++) {
+            var control = FrontierRulesets.installed(PREFIX + "isolated-control-" + site);
+            assertEquals(List.of(FrontierRulesets.installed(PREFIX + "10").worldLayout().settlements().get(site-1)),
+                    control.worldLayout().settlements());
+            assertEquals(new SubjectId("settlement:" + site), IndependentSettlementProfiles.declarationHome(control, new SubjectId("settlement:1")));
+        }
+    }
+
+    @Test void linkedAndDenseDiagnosticWorldsRetainTheSameUnequalOpeningStocks() {
+        var linked = FrontierRulesets.installed(PREFIX + "linked-five");
+        var dense = FrontierRulesets.installed(PREFIX + "dense-five");
+        assertEquals(linked.worldLayout(), dense.worldLayout());
+        assertEquals(linked.initialSettlementStocks(), dense.initialSettlementStocks());
+        assertEquals(4, linked.genesis().natural().orElseThrow().connections().size());
+        assertEquals(10, dense.genesis().natural().orElseThrow().connections().size());
+        assertEquals(30, dense.genesis().foundingResidents().orElseThrow());
+        var linkedParticipants = GoodsParticipantDeclarations.initial(bootstrap(linked)).participants();
+        var denseParticipants = GoodsParticipantDeclarations.initial(bootstrap(dense)).participants();
+        assertEquals(List.of(1, 2, 2, 2, 1), java.util.stream.IntStream.rangeClosed(1,5)
+                .mapToObj(i -> linkedParticipants.get(new SubjectId("settlement:" + i)).known().size()).toList());
+        assertTrue(denseParticipants.values().stream().allMatch(participant -> participant.known().size() == 4));
+
+        assertEquals(384, stocks(dense, 1).get("minecraft:bread"));
+        assertFalse(stocks(dense, 3).containsKey("minecraft:bread"));
+        for (var rules : List.of(linked, dense)) assertFalse(NaturalPreparationAreas.compile(rules.worldLayout().bounds(),
+                rules.worldLayout().settlements(), rules.genesis().hiveAnchors(), rules.genesis().natural().orElseThrow()).isEmpty());
+    }
+    @Test void foundingPopulationAndOpeningMaterialTotalsMatchTheLargeAndSplitFixtures() {
+        var large = FrontierRulesets.installed(PREFIX + "large-forty");
+        var split = FrontierRulesets.installed(PREFIX + "split-forty");
+        assertEquals(1, large.worldLayout().settlements().size());
+        assertEquals(2, split.worldLayout().settlements().size());
+        assertEquals(40, large.genesis().foundingResidents().orElseThrow());
+        assertEquals(20, split.genesis().foundingResidents().orElseThrow());
+        var combined = new TreeMap<>(stocks(split, 1));
+        stocks(split, 2).forEach((item, quantity) -> combined.merge(item, quantity, Integer::sum));
+        assertEquals(stocks(large, 1), combined);
+        assertTrue(GoodsParticipantDeclarations.initial(bootstrap(split)).participants().values().stream()
+                .allMatch(participant -> participant.known().isEmpty()));
+    }
+    @Test void overloadAndThirtyHomeStressAreExplicitDiagnosticInputs() {
+        var overload = FrontierRulesets.installed(PREFIX + "overloaded-five");
+        var overloadControl = FrontierRulesets.installed(PREFIX + "overload-control-five");
+        assertEquals(overload.worldLayout(), overloadControl.worldLayout());
+        assertEquals("Southgate", overload.worldLayout().settlementNames().get(4));
+        assertFalse(stocks(overload, 5).containsKey("minecraft:bread"));
+        assertEquals(384, stocks(overloadControl, 5).get("minecraft:bread"));
+        for (int home = 1; home < 5; home++) assertEquals(stocks(overload, home), stocks(overloadControl, home));
+        var stress = FrontierRulesets.installed(PREFIX + "stress-thirty");
+        assertEquals(30, stress.worldLayout().settlements().size());
+        assertEquals(30, stress.genesis().foundingResidents().orElseThrow());
+        assertEquals(30, new HashSet<>(stress.worldLayout().settlements()).size());
+    }
+
     private static Map<String, Integer> stocks(FrontierRuleset rules, int home) {
         var result = new TreeMap<String, Integer>();
         for (var stock : rules.initialSettlementStocks())
