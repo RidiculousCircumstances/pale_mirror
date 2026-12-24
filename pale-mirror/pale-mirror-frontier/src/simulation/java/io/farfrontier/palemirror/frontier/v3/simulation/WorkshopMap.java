@@ -53,8 +53,9 @@ final class WorkshopMap {
         floor = new SurfaceAnchor(town.anchor());
         registration = new WorldRegistration(owner(CanonicalOwnerId.Kind.WORLD_REGISTRATION,
                 new SubjectId("world:workshop")), new UUID(0, 1), world.seed(), world.canonicalSha256());
+        var population = OwnedActorDeclaration.of(world);
         living = town.residents().stream().limit(6)
-                .map(person -> HumanPopulation.initialProfile(world, person, 0)).toList();
+                .map(resident -> population.get(resident.id()).profile().orElseThrow()).toList();
         activity = SettlementActivityState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, home),
                 living.stream().map(ResidentProfile::id).toList(), rules.residentLife());
         economy = SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, home),

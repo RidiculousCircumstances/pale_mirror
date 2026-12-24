@@ -123,7 +123,7 @@ final class ScenarioRun {
         var home = world.settlements().getFirst();
         if (scenario.resident() < 0 || scenario.resident() >= home.residents().size())
             throw new IllegalArgumentException("unknown resident position");
-        var person = HumanPopulation.initialProfile(world, home.residents().get(scenario.resident()), 0);
+        var person = HumanPopulation.initialProfile(world, home.residents().get(scenario.resident()), scenario.resident());
         var workshop = authored ? new WorkshopMap(world, 0, false, true, emptyGranary, harvest ? 3 : 1, timber, carpentry) : quarry ? new WorkshopMap(scenario.profile().equals("workshop-stocked") ? 1 : 0,
                 scenario.profile().equals("workshop-fit"), !scenario.profile().equals("workshop-no-pick")) : null;
         if (inspect) {

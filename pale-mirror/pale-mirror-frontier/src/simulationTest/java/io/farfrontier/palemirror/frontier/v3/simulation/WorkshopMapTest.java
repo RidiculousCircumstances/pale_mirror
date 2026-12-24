@@ -10,6 +10,15 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class WorkshopMapTest {
+    @Test void theWorkforceKeepsEachResidentsActualOpeningProfile() {
+        var map = new WorkshopMap(0, false);
+        var home = map.world.settlements().getFirst();
+        for (int index = 0; index < map.living.size(); index++) {
+            var actor = home.residents().get(index);
+            assertEquals(HumanPopulation.initialProfile(map.world, actor, index), map.living.get(index));
+        }
+    }
+
     @Test void routeAndCustodyPrecedeTheActivityGrant() {
         var world = new WorkshopMap(0, false);
         var review = new WorkshopReview(world);
