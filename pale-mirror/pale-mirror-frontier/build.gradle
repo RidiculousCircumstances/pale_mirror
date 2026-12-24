@@ -90,7 +90,17 @@ tasks.register('simulationTest', Test) {
     testClassesDirs = sourceSets.simulationTest.output.classesDirs
     classpath = sourceSets.simulationTest.runtimeClasspath
     jvmArgs '--enable-native-access=ALL-UNNAMED'
-    useJUnitPlatform()
+    useJUnitPlatform { excludeTags 'long-offline' }
+}
+tasks.register('extendedSimulationTest', Test) {
+    group = 'verification'
+    description = 'Compare month-long tick, sparse and interrupted offline workshop histories.'
+    testClassesDirs = sourceSets.simulationTest.output.classesDirs
+    classpath = sourceSets.simulationTest.runtimeClasspath
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
+    maxHeapSize = '2g'
+    useJUnitPlatform { includeTags 'long-offline' }
+    shouldRunAfter tasks.named('simulationTest')
 }
 def offlineSimulatorRevision = providers.exec {
     workingDir rootProject.projectDir

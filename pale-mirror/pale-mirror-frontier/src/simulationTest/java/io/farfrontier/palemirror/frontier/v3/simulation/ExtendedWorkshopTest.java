@@ -1,0 +1,41 @@
+package io.farfrontier.palemirror.frontier.v3.simulation;
+
+import java.nio.file.*;
+import java.util.*;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import static org.junit.jupiter.api.Assertions.*;
+
+@Tag("long-offline")
+final class ExtendedWorkshopTest {
+    private static void succeeds(String... args) {
+        assertEquals(0, SimulationMain.execute(args, System.out, System.err));
+    }
+
+    @Test void aMonthOfReceiptsAgreesAcrossCalendarModesAndAColdMealBoundary(@TempDir Path root) throws Exception {
+        var seed = Files.writeString(root.resolve("seed.json"), """
+                {"schema":1,"profile":"workshop-continuous","rules":"frontier-v3-natural-twelve-r43","seed":140,"startTick":0,"resident":0}
+                """);
+        var baseline = root.resolve("tick");
+        var cut = root.resolve("cut");
+        var fast = root.resolve("event");
+        var resumed = root.resolve("resumed");
+        succeeds("run", "--scenario", seed.toString(), "--out", baseline.toString(), "--days", "30");
+        succeeds("run", "--scenario", seed.toString(), "--mode", "event", "--out", fast.toString(), "--days", "30");
+        succeeds("run", "--scenario", seed.toString(), "--out", cut.toString(), "--ticks", "50800");
+        succeeds("resume", "--checkpoint", cut.resolve("checkpoints/tick-50800").toString(),
+                "--ticks", "669200", "--mode", "event", "--out", resumed.toString());
+        for (var candidate : List.of(fast, resumed)) {
+            succeeds("compare", "--left", baseline.toString(), "--right", candidate.toString(), "--policy", "exact");
+            var barrier = RunCheckpoint.read(candidate.resolve("checkpoints/day-30"));
+            assertEquals(720000, barrier.tick());
+            assertTrue(barrier.stockRevision() > 0);
+            assertFalse(barrier.frontier().pending().isEmpty());
+        }
+        var windows = EconomicWindow.summarize(fast.resolve("daily.csv"), 720000, 24000);
+        assertEquals(4, windows.size());
+        assertEquals(4_320_000, windows.subList(1, 4).stream().mapToLong(EconomicWindow::residentTicks).sum());
+        assertTrue(windows.getLast().meals() > 0);
+    }
+}
