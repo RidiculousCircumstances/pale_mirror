@@ -100,4 +100,19 @@ class FrontierV3EconomicPreparationRecoveryTest {
         }
         assertEquals(411 + 800 + 19 * 1600, tick);
     }
+    @Test void workerCostIncludesUnfinishedAndFailedSlicesWithoutMixingPreparationScopes() {
+        var home = new FrontierV3OwnedProductionAllocation.Home(new io.farfrontier.palemirror.frontier.v3.api.SubjectId("settlement:cost"));
+        var domestic = FrontierV3OwnedProductionAllocation.PreparationScope.DOMESTIC;
+        var local = FrontierV3OwnedProductionAllocation.PreparationScope.LOCAL_RENEWAL;
+        var portfolio = FrontierV3OwnedProductionAllocation.PreparationScope.PORTFOLIO;
+        assertTrue(home.profiledSlices(domestic, java.util.Optional::empty, true).get().isEmpty());
+        assertThrows(IllegalStateException.class, home.profiledSlices(local, () -> { throw new IllegalStateException("test"); }, true)::get);
+        assertTrue(home.profiledSlices(portfolio, java.util.Optional::empty, false).get().isEmpty());
+        var costs = home.preparationWorkerCost();
+        assertEquals(1L, costs.get(domestic.name()).get("slices"));
+        assertEquals(1L, costs.get(local.name()).get("slices"));
+        assertEquals(0L, costs.get(portfolio.name()).get("slices"));
+        assertTrue(costs.get(domestic.name()).get("cpuNanos") >= 0);
+        assertEquals(costs.get(local.name()).get("cpuNanos"), costs.get(local.name()).get("maximumSliceNanos"));
+    }
 }

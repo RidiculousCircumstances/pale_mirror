@@ -11,6 +11,7 @@ import java.time.Duration;
 import java.util.*;
 import io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
 import net.minecraft.server.level.ServerLevel;
 import org.apache.pekko.actor.typed.ActorSystem;
 
@@ -266,10 +267,40 @@ final class FrontierV3OwnedProductionAllocation {
         final Map<String, Long> observedProposalComparisons = new TreeMap<>();
         final Map<String, Long> observedReceiptInputs = new TreeMap<>();
         final Map<String, Long> rejectionReasons = new TreeMap<>();
+        long currentProjectionCpuNanos, adoptionProjectionCpuNanos;
         final Map<String, Long> startReasons = new TreeMap<>();
+        final Map<PreparationScope, Long> startScopes = new EnumMap<>(PreparationScope.class);
+        final Map<PreparationScope, WorkerCost> preparationWorkerCost = new EnumMap<>(PreparationScope.class);
+        private static final class WorkerCost {
+            private long cpuNanos, slices, maximumSliceNanos;
+            synchronized void record(long cpu) {
+                slices++; cpuNanos += cpu; maximumSliceNanos = Math.max(maximumSliceNanos, cpu);
+            }
+            synchronized Map<String, Long> facts() {
+                return Map.of("slices", slices, "cpuNanos", cpuNanos, "maximumSliceNanos", maximumSliceNanos);
+            }
+        }
+        Supplier<Optional<Calculation>> profiledSlices(PreparationScope scope, Supplier<Optional<Calculation>> work, boolean profile) {
+            if (!profile) return work;
+            var cost = preparationWorkerCost.get(scope);
+            return () -> {
+                long before = FrontierV3CpuTime.read();
+                try { return work.get(); }
+                finally { cost.record(Math.max(0L, FrontierV3CpuTime.read() - before)); }
+            };
+        }
+        Map<String, Map<String, Long>> preparationWorkerCost() {
+            var result = new TreeMap<String, Map<String, Long>>();
+            preparationWorkerCost.forEach((scope, cost) -> result.put(scope.name(), cost.facts()));
+            return result;
+        }
+
         final Map<String, Long> basisChanges = new TreeMap<>();
         final java.util.concurrent.atomic.AtomicReference<FrontierV3OwnedManufacturing.Market> latestMarket = new java.util.concurrent.atomic.AtomicReference<>();
-        Home(SubjectId id) { this.id = id; }
+        Home(SubjectId id) {
+            this.id = id;
+            for (var scope : PreparationScope.values()) preparationWorkerCost.put(scope, new WorkerCost());
+        }
         void rejected(Preparation preparation) {
             preparation.retire();
             preparations.remove(preparation.purpose(), preparation);
@@ -668,6 +699,7 @@ final class FrontierV3OwnedProductionAllocation {
         if (reproject) {
             home.projections++; long cpu = FrontierV3CpuTime.read() - began;
             home.projectionCpuNanos = cpu; home.maxProjectionCpuNanos = Math.max(home.maxProjectionCpuNanos, cpu);
+            home.adoptionProjectionCpuNanos += cpu;
             home.admissionGate = "READY_CURRENT_PREFIX_" + progress;
         }
         if (progress == ProductionPlanningProgress.Result.PICKUP_PROGRESS) home.pickupAdoptions++;
@@ -1031,6 +1063,7 @@ final class FrontierV3OwnedProductionAllocation {
         home.projectedAtTick = tick;
         home.projections++; long cpu = FrontierV3CpuTime.read() - began;
         home.projectionCpuNanos = cpu; home.maxProjectionCpuNanos = Math.max(home.maxProjectionCpuNanos, cpu);
+        home.currentProjectionCpuNanos += cpu;
         var plan = SettlementProductionPlanning.choose(input.rules(), input.economy(), input.stock(), input.stores(),
                 input.equipment(), input.living(), input.activities(), input.stations(), snapshot.couriers(), execution, tick,
                 trace);
@@ -1198,10 +1231,10 @@ final class FrontierV3OwnedProductionAllocation {
                 !unbacked.isEmpty(), localRenewalRequired, sourceLost, tick >= programme.expiresAt())
                 .withNotEvaluated(localAllowanceObserved ? Set.of() : Set.of(FrontierV3ReplanEvidence.Cause.LOCAL_ALLOWANCE_RENEWAL));
         var scheduled = environment.<Calculation>prepareForecastSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, home.id),
-                ScheduledExecutionUrgency.ORDINARY, () -> continuation.advance(() -> {
+                ScheduledExecutionUrgency.ORDINARY, home.profiledSlices(PreparationScope.LOCAL_RENEWAL, () -> continuation.advance(() -> {
                     try { return qualify(home, snapshot, snapshot.market().calculateLocalRenewal(snapshot.input())); }
                     catch (ProductionPlanningIncomplete incomplete) { return new IncompleteCalculation(incomplete.getMessage()); }
-                }));
+                }), metrics.economicProfiling()));
         observeReviewRequest(level, home, economy, snapshot, PreparationScope.LOCAL_RENEWAL, reviewReason,
                 reasons, scheduled, scheduled.isPresent() ? "QUEUE_ACCEPTED" : "QUEUE_BUSY");
         scheduled.ifPresent(future -> {
@@ -1212,6 +1245,7 @@ final class FrontierV3OwnedProductionAllocation {
             home.localRenewalBasis = snapshot.basis();
             home.nextLocalRenewal = tick + bootstrap.ruleset().cadence().strategicReviewInterval();
             home.startReasons.merge("DOMESTIC/" + reviewReason, 1L, Math::addExact);
+            home.startScopes.merge(PreparationScope.LOCAL_RENEWAL, 1L, Math::addExact);
             arm(home, economy, home.localRenewal, tick);
         });
         if (captureChoice && scheduled.isEmpty()) evidence.releaseUnsubmitted();
@@ -1513,7 +1547,7 @@ final class FrontierV3OwnedProductionAllocation {
         }
         var scheduled = environment.<Calculation>prepareForecastSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, home.id),
                 purpose == OwnedProductionDemand.Purpose.DOMESTIC ? ScheduledExecutionUrgency.ORDINARY : ScheduledExecutionUrgency.BACKGROUND,
-                () -> continuation.advance(() -> {
+                home.profiledSlices(scope, () -> continuation.advance(() -> {
                     try {
                         if (purpose == OwnedProductionDemand.Purpose.PORTFOLIO)
                             return new ForecastCalculated(snapshot.market().forecastAssessment(snapshot.input()));
@@ -1523,7 +1557,7 @@ final class FrontierV3OwnedProductionAllocation {
                     } catch (ProductionPlanningIncomplete incomplete) {
                         return new IncompleteCalculation(Objects.toString(incomplete.getMessage(), incomplete.getClass().getSimpleName()));
                     }
-                }));
+                }), metrics.economicProfiling()));
         observeReviewRequest(level, home, economy, snapshot, scope, reason, reasons, scheduled, scheduled.isPresent() ? "QUEUE_ACCEPTED" : "QUEUE_BUSY");
         scheduled.ifPresent(future -> {
                     var preparation = new Preparation(snapshot, purpose, continuation, future, foodCapacity, prefix, new java.util.concurrent.atomic.AtomicLong(choiceGeneration), currentSupplyStage, false, scope, completion);
@@ -1539,6 +1573,7 @@ final class FrontierV3OwnedProductionAllocation {
                     }
                     home.invocation++; home.outcome = "PREPARING";
                     home.startReasons.merge(purpose.name() + "/" + reason, 1L, Math::addExact);
+                    home.startScopes.merge(scope, 1L, Math::addExact);
                     if (purpose == OwnedProductionDemand.Purpose.DOMESTIC && reason.equals("BASIS_CHANGED"))
                         snapshot.basis().changesFrom(home.acceptedBasis).forEach(change -> home.basisChanges.merge(change, 1L, Math::addExact));
                     arm(home, bindings.economies().get(home.id), preparation, snapshot.input().tick());
@@ -1814,6 +1849,8 @@ final class FrontierV3OwnedProductionAllocation {
         facts.put("localRenewals", home.localRenewals);
         facts.put("supplyContinuations", home.supplyContinuations); facts.put("lastSupplySequence", home.lastSupplySequence);
         facts.put("projections", home.projections); facts.put("projectionCpuNanos", home.projectionCpuNanos);
+        facts.put("currentProjectionCpuNanos", home.currentProjectionCpuNanos);
+        facts.put("adoptionProjectionCpuNanos", home.adoptionProjectionCpuNanos);
         facts.put("timberCatalogueBuilds", home.sourceCatalog.builds()); facts.put("timberCatalogueReuses", home.sourceCatalog.reuses());
         facts.put("availableStoreBuilds", home.storeAvailability.builds); facts.put("availableStoreReuses", home.storeAvailability.reuses);
         facts.put("captureParityChecks", home.captureParityChecks); facts.put("projectionParityChecks", home.projectionParityChecks);
@@ -1848,6 +1885,8 @@ final class FrontierV3OwnedProductionAllocation {
                 Map.entry("unreadyProcesses", home.unreadyProcesses),
                 Map.entry("unbackedProcesses", unsupported(home.unreadyProcesses, home.materialContinuation, home.projectedAtTick)), Map.entry("projectedAtTick", home.projectedAtTick));
         facts.put("startReasons", Map.copyOf(home.startReasons));
+        facts.put("startScopes", Map.copyOf(home.startScopes));
+        facts.put("preparationWorkerCost", home.preparationWorkerCost());
         facts.put("observedReviewCauses", Map.copyOf(home.observedReviewCauses)); facts.put("reviewRequests", home.reviewRequests);
         facts.put("reviewNotAdmitted", home.reviewNotAdmitted); facts.put("reviewBlocked", home.reviewBlocked); facts.put("lastReviewRequest", home.lastReviewRequest);
         facts.put("reviewProposals", home.reviewProposals); facts.put("reviewProposalReceipts", home.reviewProposalReceipts);
