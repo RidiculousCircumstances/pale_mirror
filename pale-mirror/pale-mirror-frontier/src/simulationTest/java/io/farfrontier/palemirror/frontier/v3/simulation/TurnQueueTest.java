@@ -1,0 +1,89 @@
+package io.farfrontier.palemirror.frontier.v3.simulation;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class TurnQueueTest {
+    @Test void sameTimeTransportHonoursLanesAndRetainsLateReplies() {
+        var log = new ArrayList<String>();
+        var q = new TurnQueue(10, 8);
+        q.post(10, TurnQueue.Lane.REVIEW, "second", () -> log.add("review"));
+        q.post(10, TurnQueue.Lane.PUBLISH, "first", () -> {
+            log.add("publish");
+            q.post(10, TurnQueue.Lane.RECEIPT, "first", () -> {
+                log.add("receipt");
+                q.post(10, TurnQueue.Lane.PUBLISH, "first", () -> log.add("next publication"));
+            });
+        });
+        q.post(11, TurnQueue.Lane.REVIEW, "first", () -> log.add("tomorrow"));
+        assertEquals(4, q.closeTurn(10, 4));
+        assertEquals(List.of("publish", "receipt", "review", "next publication"), log);
+        assertEquals(11, q.due());
+        assertThrows(IllegalArgumentException.class, () -> q.post(9, TurnQueue.Lane.INPUT, "late", () -> {}));
+        assertEquals(1, q.closeTurn(11, 1));
+    }
+
+    @Test void noProgressBudgetStopsAtTheUnconsumedHead() {
+        var q = new TurnQueue(2, 2);
+        q.post(2, TurnQueue.Lane.REVIEW, "extraction", () -> {});
+        q.post(2, TurnQueue.Lane.REVIEW, "transfer", () -> {});
+        assertThrows(TurnQueue.Limit.class, () -> q.closeTurn(2, 1));
+        assertEquals(1, q.size());
+        assertEquals(2, q.due());
+    }
+
+    @Test void committedAndPublishedRevisionsHaveSeparateRecoveryBoundaries() {
+        var world = new WorldId("test:offline-owner");
+        var home = new CanonicalOwnerId(world, CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, new SubjectId("home:one"));
+        var actor = new SubjectId("resident:one");
+        var life = FrontierRulesets.production().residentLife();
+        var genesis = SettlementActivityState.fresh(home, List.of(actor), life);
+        var mailbox = new OwnerMailbox<SettlementActivityState, SettlementActivityState.Changed>(
+                genesis, SettlementActivityState::revision, (before, change) -> change.apply(before));
+        var key = new OwnerMailbox.Key(home, 1);
+        var before = genesis.people().get(actor);
+        long deadline = before.nutrition().nextThresholdTick(life, 1000);
+        var changed = new SettlementActivityState.Changed(genesis.revision(), actor, new SettlementActivityState.Person(
+                before.nutrition().accrueThrough(deadline, life, 1000), before.starvation(), before.meal(), before.mealsConsumed(),
+                before.production()), genesis.stock());
+        var row = mailbox.decide(key, 0, state -> Optional.of(changed));
+        assertEquals(0, mailbox.view().revision());
+        assertThrows(IllegalStateException.class, () -> mailbox.acknowledge(row));
+        assertEquals(row, mailbox.decide(key, 0, state -> fail("persisted twice")));
+        mailbox.publish(row);
+        assertEquals(1, mailbox.view().revision());
+        mailbox.publish(row);
+        mailbox.acknowledge(row);
+        mailbox.acknowledge(row);
+        var stale = mailbox.decide(new OwnerMailbox.Key(home, 2), 0, state -> fail("stale capture"));
+        assertEquals(OwnerMailbox.Outcome.STALE, stale.outcome());
+        mailbox.publish(stale);
+        mailbox.acknowledge(stale);
+        assertEquals(OwnerMailbox.Outcome.ALREADY_RECEIVED, mailbox.decide(key, 0, state -> fail("late duplicate")).outcome());
+        assertEquals(1, mailbox.view().revision());
+    }
+
+    @Test void movementAndDatedLabourUseProductionClocks() {
+        var actor = new SubjectId("resident:road");
+        var surfaces = new ArrayList<SurfaceAnchor>();
+        for (int x=0; x <= 300; x++) surfaces.add(SurfaceAnchor.at(x, 63, 0));
+        var order = new MovementOrder(actor, actor, 1, 1, List.of(surfaces.getLast()), TraversalCapability.PEDESTRIAN,
+                MovementOrder.ArrivalPolicy.EXACT_STATION);
+        var route = new TimedKnownRoute(order, surfaces, 1000, 10, 1);
+        assertEquals(4000, route.arrivalTick());
+        assertEquals(surfaces.get(120), route.surfaceAt(2200));
+        assertFalse(route.arrivedBy(3999));
+        var schedule = SettlementDailySchedule.from(FrontierRulesets.production().residentLife());
+        long closing = schedule.nextWindowBoundaryAfter(0);
+        for (long units : new long[]{9,10,11}) {
+            var labour = WorkProgress.pending(units, closing - 10).resume(closing - 10, 1000, closing);
+            assertEquals(units <= 10, labour.pause(closing).complete());
+            assertEquals(labour.completedAt(closing), labour.completedAt(closing + 10));
+        }
+    }
+}

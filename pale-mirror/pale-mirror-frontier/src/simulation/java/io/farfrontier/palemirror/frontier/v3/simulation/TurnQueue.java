@@ -1,0 +1,57 @@
+package io.farfrontier.palemirror.frontier.v3.simulation;
+
+import java.util.*;
+
+/** Virtual transport only. A late lane cannot retroactively execute an earlier
+ * lane. Duplicate commands are not coalesced here: the owner checks its receipt. */
+final class TurnQueue {
+    enum Lane { INPUT, PUBLISH, RECEIPT, COMPLETION, RESUME, CONTINUATION, REVIEW, OBSERVE }
+    record Entry(long tick, int turn, Lane lane, String endpoint, long sequence, Runnable effect) { }
+    private static final Comparator<Entry> ORDER = Comparator.comparingLong(Entry::tick)
+            .thenComparingInt(Entry::turn).thenComparing(Entry::lane).thenComparingLong(Entry::sequence);
+    private final PriorityQueue<Entry> queue = new PriorityQueue<>(ORDER);
+    private final int limit;
+    private long insertions;
+    private Entry running;
+    private long committed;
+    private int peak;
+
+    TurnQueue(long origin, int limit) {
+        if (origin < 0 || limit < 1) throw new IllegalArgumentException("invalid queue limits");
+        this.limit = limit;
+        committed = origin;
+    }
+
+    int peak() { return peak; }
+    long due() { return queue.isEmpty() ? Long.MAX_VALUE : queue.element().tick(); }
+    int size() { return queue.size(); }
+    void post(long at, Lane lane, String endpoint, Runnable delivery) {
+        if (at < committed || endpoint.isBlank()) throw new IllegalArgumentException("late or anonymous command");
+        if (queue.size() >= limit) throw new Limit("queue", at, endpoint);
+        int round = 0;
+        if (running != null && running.tick() == at)
+            round = running.turn() + (lane.compareTo(running.lane()) < 0 ? 1 : 0);
+        insertions = Math.incrementExact(insertions);
+        queue.add(new Entry(at, round, lane, endpoint, insertions, Objects.requireNonNull(delivery)));
+        peak = Math.max(peak, queue.size());
+    }
+
+    int closeTurn(long tick, int maxCommands) {
+        if (running != null || tick != committed || maxCommands < 1)
+            throw new IllegalArgumentException("tick owner may only drain its current turn");
+        int sent = 0;
+        while (due() == tick) {
+            if (sent == maxCommands) throw new Limit("same-tick work", tick, queue.element().endpoint());
+            running = queue.remove();
+            try { running.effect().run(); }
+            finally { running = null; }
+            sent++;
+        }
+        committed = Math.incrementExact(committed);
+        return sent;
+    }
+
+    static final class Limit extends IllegalStateException {
+        Limit(String reason, long tick, String key) { super(reason + " at " + tick + " for " + key); }
+    }
+}

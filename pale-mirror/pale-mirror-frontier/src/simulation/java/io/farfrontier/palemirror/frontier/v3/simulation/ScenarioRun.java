@@ -42,7 +42,7 @@ final class ScenarioRun {
             String profile = root.get("profile").getAsString();
             if (!"nutrition-clock".equals(profile)) throw new UnsupportedOperationException(profile);
             long start = number(root, "startTick");
-            if (start < 0) throw new IllegalArgumentException("negative initial tick");
+            if (start != 0) throw new UnsupportedOperationException("fresh clock must start at genesis");
             return new Scenario(profile, root.get("rules").getAsString(), number(root, "seed"), start,
                     Math.toIntExact(number(root, "resident")), sha(bytes));
         }
