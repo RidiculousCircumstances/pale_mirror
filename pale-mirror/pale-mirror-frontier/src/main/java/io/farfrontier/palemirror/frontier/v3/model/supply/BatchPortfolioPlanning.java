@@ -294,9 +294,19 @@ final class BatchPortfolioPlanning
         localTrials.addAll(Math.min(2, localTrials.size()), repairProbes.pairs());
         // Reserve the later part of the same local shortlist for larger or
         // single exact repair proofs after the established comparisons.
-        if (!repairProbes.pairs().isEmpty())
-            localTrials.addAll(Math.min(10, localTrials.size()), repairProbes.extended());
-        localTrials.addAll(Math.min(2, localTrials.size()), repairProbes.recovery());
+        int recoveryAt = Math.min(2, localTrials.size());
+        if (!repairProbes.pairs().isEmpty()) {
+            int jointAt = Math.min(10, localTrials.size());
+            localTrials.addAll(jointAt, repairProbes.extended());
+            // A single tool probe cannot prove a joint crew. Preserve the
+            // grouped service comparisons before replacing single-item peers.
+            recoveryAt = jointAt;
+            for (var probe : repairProbes.extended()) {
+                if (probe.servicePrefix().size() <= 1) break;
+                recoveryAt++;
+            }
+        }
+        localTrials.addAll(recoveryAt, repairProbes.recovery());
         if (localTrials.size() > settings.size()) limited = true;
         localTrials.stream().limit(settings.size()).forEach(trials::add);
         for (var purchase : purchases) {
