@@ -183,7 +183,19 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
         private long childSequence;
         Coordinator(ActorContext<Message> context) {
             this.context=context;
-            for(var resource:Resource.values())schedulers.put(resource,new CpuServiceScheduler<>(resource == Resource.ACTION ? MAX_OWNER_ACTORS * 3 : 32, MAX_OWNER_ACTORS*3+6));
+            int serviceClasses = CpuServiceScheduler.Service.values().length;
+            int ownerHeads = MAX_OWNER_ACTORS * serviceClasses;
+            int accounts = ownerHeads + 2 * serviceClasses;
+            for (var resource : Resource.values()) {
+                // Retained work can make every admitted owner/service head ready.
+                // The pump enforces each resource's running-worker limit separately.
+                int readyHeads = switch (resource) {
+                    case OWNER, FORECAST -> accounts;
+                    case ACTION -> ownerHeads;
+                    default -> 32;
+                };
+                schedulers.put(resource, new CpuServiceScheduler<>(readyHeads, accounts));
+            }
         }
         Behavior<Message> behavior() {
             return Behaviors.receiveMessage(message->{

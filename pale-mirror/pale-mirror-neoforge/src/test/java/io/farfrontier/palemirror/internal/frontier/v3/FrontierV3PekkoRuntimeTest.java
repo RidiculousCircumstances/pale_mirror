@@ -6,12 +6,54 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 @Timeout(10)
 class FrontierV3PekkoRuntimeTest {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aBurstOfAdmittedHeadsDrainsThroughOneConfiguredWorker(boolean forecast) throws Exception {
+        var started = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var blocker = new CompletableFuture<Void>();
+        var finished = new java.util.ArrayList<CompletableFuture<Void>>();
+        var executions = new AtomicInteger();
+        var ordinary = ScheduledExecutionUrgency.ORDINARY;
+        try (var runtime = new FrontierV3PekkoRuntime(1, 1)) {
+            try {
+                Runnable hold = () -> {
+                    started.countDown();
+                    awaitRelease(release);
+                    blocker.complete(null);
+                };
+                var holdingOwner = owner("burst-hold");
+                (forecast ? runtime.queuedForecast(holdingOwner, ordinary, blocker, hold)
+                        : runtime.queuedAdvice(holdingOwner, ordinary, blocker, hold)).orElseThrow();
+                assertTrue(started.await(3, TimeUnit.SECONDS));
+                for (int index = 0; index < 30; index++) {
+                    var home = owner("burst-" + index);
+                    for (var urgency : java.util.List.of(ordinary, ScheduledExecutionUrgency.BACKGROUND)) {
+                        var result = new CompletableFuture<Void>();
+                        Runnable run = () -> {
+                            executions.incrementAndGet();
+                            result.complete(null);
+                        };
+                        (forecast ? runtime.queuedForecast(home, urgency, result, run)
+                                : runtime.queuedAdvice(home, urgency, result, run)).orElseThrow();
+                        finished.add(result);
+                    }
+                }
+                assertEquals(61, runtime.outstanding());
+                assertEquals(0, executions.get());
+            } finally { release.countDown(); }
+            CompletableFuture.allOf(finished.toArray(CompletableFuture[]::new)).get(5, TimeUnit.SECONDS);
+            assertEquals(60, executions.get());
+        }
+    }
+
     @Test void aSerializedBackgroundForecastStartsWhileOrdinaryWorkKeepsYielding() throws Exception {
         var settlement = owner("serialized-forecast");
         var ordinary = new CompletableFuture<Integer>();
