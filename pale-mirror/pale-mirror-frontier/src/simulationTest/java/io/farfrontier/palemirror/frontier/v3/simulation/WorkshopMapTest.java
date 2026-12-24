@@ -361,7 +361,8 @@ class WorkshopMapTest {
         assertEquals(3, firstReceipt.get("warehouseGrain").getAsLong());
         assertEquals(0, firstReceipt.get("grainInHand").getAsLong());
         assertEquals("FIELD_STOCK_RESOURCE_TRANSFER", firstReceipt.get("action").getAsString());
-        var reevaluated = observed.stream().filter(row -> row.has("missingWheat")).toList().getLast();
+        var reevaluated = observed.stream().filter(row -> row.has("missingWheat")
+                && row.get("tick").getAsLong() > firstReceipt.get("tick").getAsLong()).findFirst().orElseThrow();
         assertTrue(reevaluated.getAsJsonArray("tasks").toString().contains("pale_mirror:bread"));
         assertEquals(approval.get("missingWheat").getAsLong() - 3, reevaluated.get("missingWheat").getAsLong());
         assertFalse(reevaluated.get("harvestAdmitted").getAsBoolean());
@@ -377,6 +378,28 @@ class WorkshopMapTest {
                 && row.get("command").getAsString().equals("BAKERY_RECEIPT")).findFirst().orElseThrow();
         assertEquals(1, stationOpen.get("bread").getAsInt());
         assertEquals(1, putAway.get("storedBread").getAsInt());
+        var spending = observed.stream().filter(row -> row.has("command")
+                && row.get("command").getAsString().equals("MEAL_AVAILABILITY")).findFirst().orElseThrow();
+        assertEquals(0, spending.get("previous").getAsLong());
+        assertEquals(1, spending.get("now").getAsLong());
+        var meals = observed.stream().filter(row -> row.has("carriedBread")).toList();
+        var taking = meals.stream().filter(row -> row.get("event").getAsString().equals("RESOURCE_TRANSFER")).findFirst().orElseThrow();
+        var eating = meals.stream().filter(row -> row.get("event").getAsString().equals("EATING")).findFirst().orElseThrow();
+        var debits = meals.stream().filter(row -> row.get("event").getAsString().equals("RESOURCE_CONSUME")).toList();
+        assertEquals(1, debits.size());
+        var debit = debits.getFirst();
+        assertEquals(0, taking.get("breadInStore").getAsLong());
+        assertEquals(1, taking.get("carriedBread").getAsLong());
+        assertEquals(0, debit.get("carriedBread").getAsLong());
+        assertEquals(0, debit.get("meals").getAsLong());
+        assertTrue(eating.get("tick").getAsLong() < debit.get("tick").getAsLong());
+        assertEquals(eating.get("wake"), debit.get("tick"));
+        var settled = meals.getLast();
+        assertTrue(settled.get("closed").getAsBoolean());
+        assertEquals(taking.get("resident"), settled.get("resident"));
+        assertEquals(1, settled.get("meals").getAsLong());
+        assertTrue(settled.getAsJsonObject("reading").get("satietyUnits").getAsInt() >
+                debit.getAsJsonObject("reading").get("satietyUnits").getAsInt());
         assertTrue(putAway.get("tick").getAsLong() > stationOpen.get("tick").getAsLong());
         assertEquals(3, observed.stream().filter(row -> row.has("applied") && row.get("applied").getAsBoolean()
                 && row.get("action").getAsString().equals("CELL_PLANTED") && row.get("crop").getAsString().equals("GROWING")

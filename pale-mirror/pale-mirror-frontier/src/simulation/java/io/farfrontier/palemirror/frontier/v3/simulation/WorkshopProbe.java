@@ -1,6 +1,7 @@
 package io.farfrontier.palemirror.frontier.v3.simulation;
 
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.frontier.v3.model.FoodCatalog;
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;
@@ -38,11 +39,13 @@ final class WorkshopProbe {
         QuarryShift shift;
         FieldVisit restingField;
         FieldVisit currentField;
+        FieldVisit retiredField;
         boolean harvesting;
         boolean cooking;
         boolean outputReady;
         CourierRun currentCourier;
         ForgeRun currentRun;
+        MealVisit diner;
         String status = "WINDOW_ENDED";
         long stoppedAt = -1;
         int sent;
@@ -128,8 +131,17 @@ final class WorkshopProbe {
                 else if (outputReady) {
                     int bread = OwnedStockAvailability.stored(current.stock(), map.stores).getOrDefault("minecraft:bread", 0);
                     events.add(Map.of("tick", now, "command", "BAKERY_RECEIPT", "storedBread", bread));
-                    if (bread != 0) stop("BREAD_STORED", now);
-                    else stop("KITCHEN_BLOCKED", now);
+                    if (bread == 0) {
+                        stop("KITCHEN_BLOCKED", now);
+                        return;
+                    }
+                    var before = current.stock().allocations().available(FoodCatalog.BREAD, Optional.empty());
+                    events.add(retiredField.afterDelivery(current, now));
+                    var publication = shift.afterCrops(retiredField, now);
+                    var accessible = publication.stock().allocations().available(FoodCatalog.BREAD, Optional.empty());
+                    events.add(Map.of("tick", now, "command", "MEAL_AVAILABILITY", "previous", before, "now", accessible));
+                    if (accessible > 0) postMeal(shift.readyMeal(publication, now), now);
+                    else stop("FOOD_LOCKED", now);
                 }
                 else if (cooking && current.needs().isEmpty()) postForge(current, shift.repair(current, now), now);
                 else if (cooking) stop("KITCHEN_BLOCKED", now);
@@ -169,11 +181,21 @@ final class WorkshopProbe {
             });
         }
 
+        void postMeal(MealVisit visit, long now) {
+            diner = visit;
+            send(now, TurnQueue.Lane.REVIEW, "meal", () -> {
+                var observation = diner.step(now);
+                events.add(observation);
+                if (observation.closed()) stop("DINING_REVIEW_CLOSED", now);
+                else postMeal(visit, observation.wake());
+            });
+        }
+
         void postNutrition() {
             var household = shift.household;
             long at = household.due();
             send(at, TurnQueue.Lane.REVIEW, "nutrition", () -> {
-                var stock = currentRun != null ? currentRun.stock() : currentCourier != null ? currentCourier.stock() : currentField != null ? currentField.stock() : shift.ledger();
+                var stock = diner != null ? diner.stock() : currentRun != null ? currentRun.stock() : currentCourier != null ? currentCourier.stock() : currentField != null ? currentField.stock() : shift.ledger();
                 var receipt = household.propose(stock, at);
                 send(at, TurnQueue.Lane.PUBLISH, "nutrition", () -> {
                     household.publish(receipt);
@@ -195,6 +217,7 @@ final class WorkshopProbe {
                     if (harvesting) {
                         var result = visit.reviewFood(now);
                         events.add(result);
+                        retiredField = visit;
                         var dispatched = shift.afterCrops(visit, now);
                         currentField = null;
                         cooking = true;

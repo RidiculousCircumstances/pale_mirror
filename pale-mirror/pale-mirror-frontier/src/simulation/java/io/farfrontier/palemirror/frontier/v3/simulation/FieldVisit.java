@@ -17,7 +17,7 @@ import java.util.*;
 final class FieldVisit {
     private final WorkshopMap map;
     private final WorkshopHousehold household;
-    private final List<ProductionStationOwnerState> facilities;
+    private List<ProductionStationOwnerState> facilities;
     private final Map<SubjectId, ResidentAuthorityState> people;
     private final Map<SubjectId, ActorBodyOwnerState> bodies;
     private final Map<SubjectId, ExactEquipmentState> tools;
@@ -345,6 +345,15 @@ final class FieldVisit {
 
     record Forecast(long tick, long missingWheat, long missingBread, int workers, int workSources,
             int claimedSources, boolean harvestAdmitted, List<String> tasks, Map<String, Long> shortages) { }
+
+    Forecast afterDelivery(QuarryShift.StationDispatch plan, long now) {
+        if (tick > now || stock.revision() > plan.stock().revision() || !farm.jobs().isEmpty())
+            throw new IllegalStateException("delivery snapshot precedes cultivation");
+        stock = plan.stock();
+        facilities = plan.stations();
+        economy = plan.economy();
+        return reviewFood(now);
+    }
 
     Forecast reviewFood(long now) {
         if (!farm.jobs().isEmpty() || tick > now) throw new IllegalStateException("calendar review still has a field visit");
