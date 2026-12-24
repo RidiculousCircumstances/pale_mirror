@@ -26,6 +26,7 @@ final class QuarryShift implements AutoCloseable {
     private final Map<SubjectId, ActorBodyOwnerState> bodies = new TreeMap<>();
     private final Map<SubjectId, ExactEquipmentState> items = new TreeMap<>();
     private ResourceStockState stock;
+    final WorkshopHousehold household;
     private ExtractionOwnerState extraction;
     private long tick;
 
@@ -46,7 +47,7 @@ final class QuarryShift implements AutoCloseable {
             var id = profile.id();
             var owner = map.owner(CanonicalOwnerId.Kind.ACTOR_EXECUTION, id);
             people.put(id, ResidentAuthorityState.vacant(owner, Map.of(extraction.owner(), Set.of(ActorActivityKind.EXTRACTION),
-                    map.dispatch, Set.of(ActorActivityKind.COURIER), map.activity.owner(), Set.of(ActorActivityKind.PRODUCTION),
+                    map.dispatch, Set.of(ActorActivityKind.COURIER), map.activity.owner(), Set.of(ActorActivityKind.PRODUCTION, ActorActivityKind.MEAL),
                     map.cultivation, Set.of(ActorActivityKind.FIELD_HARVEST)))
                     .withInitialProfile(profile));
             var physical = map.owner(CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, id);
@@ -55,6 +56,7 @@ final class QuarryShift implements AutoCloseable {
             var location = ActorLocation.standingOn(start, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER);
             bodies.put(id, new ActorBodyOwnerState(new ActorBodyState(physical, location, FencedRecoveryState.empty()), Optional.empty()));
         }
+        household = new WorkshopHousehold(map, people, bodies);
         var store = map.port(map.stores.getFirst());
         source = new EquipmentContainerMove.Storage(store.container(), store.surface(), store.custody(),
                 EquipmentContainerMove.CapacityAuthority.INDEPENDENT_RESOURCE_OWNERS);
@@ -71,7 +73,7 @@ final class QuarryShift implements AutoCloseable {
         for (var person : people.values()) {
             var id = person.owner().subject();
             var body = bodies.get(id);
-            if (!OwnedMiningWork.eligible(map.rules, extraction, economy, map.activity, person, body != null, tick)) continue;
+            if (!OwnedMiningWork.eligible(map.rules, extraction, economy, household.view(), person, body != null, tick)) continue;
             var from = body.body().location().supportingSurface();
             var knowledge = navigation.forProfile(UnitNavigationProfile.VILLAGER);
             for (var cut : cuts) {
@@ -141,7 +143,7 @@ final class QuarryShift implements AutoCloseable {
         var input = new MiningWorkReview.Input(id, Optional.ofNullable(extraction.jobs().get(id)), person, body, economy, tool,
                 stock, Optional.empty(), witness, Optional.ofNullable(offer), toolAction, effect,
                 order, Optional.empty(), deposit, false,
-                OrdinaryWorkReadiness.admission(map.rules, map.activity, person.profile().orElseThrow(), tick).permitted(), tick, Optional.empty());
+                OrdinaryWorkReadiness.admission(map.rules, household.view(), person.profile().orElseThrow(), tick).permitted(), tick, Optional.empty());
         var event = MiningWorkReview.review(extraction, map.rules, input);
         event.ifPresent(change -> extraction = change.apply(extraction));
         return event.isPresent();
@@ -473,7 +475,7 @@ final class QuarryShift implements AutoCloseable {
                 var id = person.owner().subject();
                 var body = bodies.get(id);
                 var worker = person.profile().orElseThrow();
-                if (!OrdinaryWorkReadiness.admission(map.rules, map.activity, worker, tick).permitted()) continue;
+                if (!OrdinaryWorkReadiness.admission(map.rules, household.view(), worker, tick).permitted()) continue;
                 var candidate = CourierProposal.proposal(map, roster, plan.stock(), need, person, body, navigation, items);
                 if (candidate.isEmpty()) continue;
                 var proposal = candidate.orElseThrow();
@@ -534,6 +536,6 @@ final class QuarryShift implements AutoCloseable {
 
     FieldVisit farm(StationDispatch acquired, long now) {
         if (now < tick || !acquired.stock().equals(stock)) throw new IllegalStateException("arrival publication not current");
-        return new FieldVisit(map, acquired, people, bodies, items, authorityRules, navigation, now);
+        return new FieldVisit(map, household, acquired, people, bodies, items, authorityRules, navigation, now);
     }
 }

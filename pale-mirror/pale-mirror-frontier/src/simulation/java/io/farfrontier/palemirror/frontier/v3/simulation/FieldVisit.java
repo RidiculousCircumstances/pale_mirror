@@ -16,6 +16,7 @@ import java.util.*;
 /** Field owner's first independent visit after a service order retires. */
 final class FieldVisit {
     private final WorkshopMap map;
+    private final WorkshopHousehold household;
     private final Map<SubjectId, ResidentAuthorityState> people;
     private final Map<SubjectId, ActorBodyOwnerState> bodies;
     private final Map<SubjectId, ExactEquipmentState> tools;
@@ -56,10 +57,11 @@ final class FieldVisit {
                 acquired.rights().operations(), Optional.empty(), 0, 0, Map.of(), Map.of(id, known), 0, Map.of(), Map.of());
     }
 
-    FieldVisit(WorkshopMap map, QuarryShift.StationDispatch plan, Map<SubjectId, ResidentAuthorityState> people,
+    FieldVisit(WorkshopMap map, WorkshopHousehold household, QuarryShift.StationDispatch plan, Map<SubjectId, ResidentAuthorityState> people,
             Map<SubjectId, ActorBodyOwnerState> bodies, Map<SubjectId, ExactEquipmentState> tools,
             ResidentAuthorityRules policy, KnownPedestrianRouteKnowledge geometry, long now) {
         this.map = map;
+        this.household = household;
         this.people = people;
         this.bodies = bodies;
         this.tools = tools;
@@ -87,7 +89,7 @@ final class FieldVisit {
         var permissions = SettlementStaffingPolicy.allocate(map.home, preceding.permissions(), available, List.of(need));
         economy = new SettlementEconomyEvent.Staffed(preceding.permissions(), preceding.guardTarget(), preceding.offerSequence(),
                 permissions, preceding.guardTarget()).apply(preceding);
-        worker = permissions.workers(role).stream().sorted().filter(value -> OrdinaryWorkReadiness.admission(map.rules, map.activity,
+        worker = permissions.workers(role).stream().sorted().filter(value -> OrdinaryWorkReadiness.admission(map.rules, household.view(),
                 people.get(value).profile().orElseThrow(), tick).permitted()).findFirst().orElseThrow();
     }
 
@@ -158,7 +160,7 @@ final class FieldVisit {
         var current = Optional.ofNullable(job());
         var detached = body().travel().isEmpty() ? Optional.of(new OwnedWorkEffect.ColdResult(body(), vacancy()))
                 : Optional.<OwnedWorkEffect.ColdResult>empty();
-        boolean permitted = OrdinaryWorkReadiness.admission(map.rules, map.activity, person().profile().orElseThrow(), tick).permitted();
+        boolean permitted = OrdinaryWorkReadiness.admission(map.rules, household.view(), person().profile().orElseThrow(), tick).permitted();
         var field = farm.fields().cycle(site);
         var selection = current.filter(task -> task.phase() == CultivationJob.Phase.SELECT_CELL && task.work().isEmpty()).flatMap(task ->
                 field.layout().cells().stream().filter(cell -> FieldWorkDemand.allowed(field, cell.id(), false))
@@ -244,6 +246,8 @@ final class FieldVisit {
                 job() != null && job().phase() == CultivationJob.Phase.ACKNOWLEDGE,
                 farm.fields().cycle(site).cell(farm.fields().cycle(site).layout().cells().getFirst().id()).crop().name());
     }
+
+    ResourceStockState stock() { return stock; }
 
     Optional<Publication> grow(long now) {
         var advance = CultivationGrowth.advance(map.world, farm, now);

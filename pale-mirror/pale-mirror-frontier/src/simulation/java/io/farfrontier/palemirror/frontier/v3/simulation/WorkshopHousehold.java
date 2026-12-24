@@ -1,0 +1,71 @@
+package io.farfrontier.palemirror.frontier.v3.simulation;
+
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import java.util.*;
+
+/** Nutrition publications use the same settlement, bodies and resources as ordinary work. */
+final class WorkshopHousehold {
+    private final WorkshopMap map;
+    private final Map<SubjectId, ResidentAuthorityState> authorities;
+    private final Map<SubjectId, ActorBodyOwnerState> bodies;
+    private final OwnerMailbox<SettlementActivityState, SettlementActivityState.Changed> activity;
+    private long sequence;
+
+    WorkshopHousehold(WorkshopMap map, Map<SubjectId, ResidentAuthorityState> authorities,
+            Map<SubjectId, ActorBodyOwnerState> bodies) {
+        this.map = map;
+        this.authorities = authorities;
+        this.bodies = bodies;
+        activity = new OwnerMailbox<>(map.activity, SettlementActivityState::revision, (state, event) -> event.apply(state));
+    }
+
+    SettlementActivityState view() { return activity.view(); }
+
+    private long next(SubjectId worker) {
+        var nutrition = view().people().get(worker).nutrition();
+        var human = authorities.get(worker).profile().orElseThrow();
+        return nutrition.nextThresholdTick(map.rules.residentLife(),
+                human.characteristics().effectiveMetabolismPermille(nutrition.lastEvaluatedTick()));
+    }
+
+    long due() {
+        return view().people().keySet().stream().mapToLong(this::next).min().orElseThrow();
+    }
+
+    record Boundary(long tick, String resident, long revision, ResidentNutrition nutrition, ResidentStarvation starvation,
+            long meals, long nextThreshold) { }
+
+    OwnerMailbox.Receipt<SettlementActivityState.Changed> propose(ResourceStockState stock, long now) {
+        var snapshot = view();
+        var worker = snapshot.people().keySet().stream().sorted().filter(id -> next(id) == now).findFirst().orElseThrow();
+        var body = bodies.get(worker);
+        var person = snapshot.people().get(worker);
+        var rules = map.rules.residentLife();
+        var authority = authorities.get(worker);
+        var contact = body.body().location().supportingSurface();
+        var nutrition = person.nutrition().accrueThrough(now, rules,
+                authority.profile().orElseThrow().characteristics().effectiveMetabolismPermille(now));
+        var offer = SettlementMealReview.personal(snapshot.owner(), authority, stock, contact, nutrition, rules, now);
+        if (offer.isEmpty() && nutrition.wantsFood(rules) && !ResidentMealOpportunity.foodStockAbsent(
+                stock.resources(), map.home, worker, rules.foods(), map.stores))
+            throw new UnsupportedOperationException("meal requires a warehouse visit");
+        var input = new SettlementMealReview.Input(snapshot.revision(), person, authority, body, stock,
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), offer, Optional.empty(),
+                false, now, Optional.empty(), Optional.empty());
+        return activity.decide(new OwnerMailbox.Key(snapshot.owner(), ++sequence), snapshot.revision(),
+                before -> SettlementMealReview.review(before, input, rules, Set.of()));
+    }
+
+    void publish(OwnerMailbox.Receipt<SettlementActivityState.Changed> receipt) { activity.publish(receipt); }
+
+    Boundary confirm(OwnerMailbox.Receipt<SettlementActivityState.Changed> receipt, long now) {
+        activity.acknowledge(receipt);
+        var event = receipt.event().orElseThrow(() -> new IllegalStateException("missed settlement nutrition deadline"));
+        var person = view().people().get(event.resident());
+        if (person.meal().isPresent()) throw new UnsupportedOperationException("meal continuation requires physical execution");
+        return new Boundary(now, event.resident().value(), receipt.after(), person.nutrition(), person.starvation(),
+                person.mealsConsumed(), next(event.resident()));
+    }
+}

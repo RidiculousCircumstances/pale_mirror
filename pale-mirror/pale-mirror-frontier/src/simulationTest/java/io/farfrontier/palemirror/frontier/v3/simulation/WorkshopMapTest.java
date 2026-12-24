@@ -287,6 +287,19 @@ class WorkshopMapTest {
         var manifest = com.google.gson.JsonParser.parseString(Files.readString(result.resolve("manifest.json"))).getAsJsonObject();
         assertEquals(manifest.get("policy"), manifest.getAsJsonObject("scenario").get("rules"));
         assertEquals("MATURE", manifest.get("status").getAsString());
+        var observed = Files.readAllLines(result.resolve("events.jsonl")).stream()
+                .map(line -> com.google.gson.JsonParser.parseString(line).getAsJsonObject()).toList();
+        var hungry = observed.stream().filter(row -> row.has("nutrition")).toList();
+        assertEquals(6, hungry.size());
+        assertEquals(6, hungry.stream().map(row -> row.get("resident").getAsString()).distinct().count());
+        for (int index = 0; index < hungry.size(); index++) {
+            var notice = hungry.get(index);
+            assertEquals(index + 1, notice.get("revision").getAsLong());
+            assertEquals(0, notice.get("meals").getAsLong());
+            assertEquals("HUNGRY", notice.getAsJsonObject("nutrition").get("status").getAsString());
+            assertEquals(notice.get("tick"), notice.getAsJsonObject("nutrition").get("lastEvaluatedTick"));
+            assertTrue(notice.get("nextThreshold").getAsLong() > notice.get("tick").getAsLong());
+        }
         var last = com.google.gson.JsonParser.parseString(Files.readAllLines(result.resolve("events.jsonl")).getLast()).getAsJsonObject();
         assertEquals("MATURE", last.get("crop").getAsString());
         assertEquals("RETIRED", last.get("stage").getAsString());

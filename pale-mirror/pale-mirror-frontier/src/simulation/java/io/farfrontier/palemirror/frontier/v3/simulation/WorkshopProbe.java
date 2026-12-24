@@ -68,6 +68,7 @@ final class WorkshopProbe {
                         return;
                     }
                     shift = new QuarryShift(map, review);
+                    postNutrition();
                     post(shift.wake());
                 });
             });
@@ -140,6 +141,21 @@ final class WorkshopProbe {
             });
         }
 
+        void postNutrition() {
+            var household = shift.household;
+            long at = household.due();
+            send(at, TurnQueue.Lane.REVIEW, "nutrition", () -> {
+                var receipt = household.propose(restingField == null ? shift.ledger() : restingField.stock(), at);
+                send(at, TurnQueue.Lane.PUBLISH, "nutrition", () -> {
+                    household.publish(receipt);
+                    send(at, TurnQueue.Lane.RECEIPT, "nutrition", () -> {
+                        events.add(household.confirm(receipt, at));
+                        postNutrition();
+                    });
+                });
+            });
+        }
+
         void postField(FieldVisit visit, long now) {
             send(now, TurnQueue.Lane.REVIEW, "cultivation", () -> {
                 var reading = visit.step(now);
@@ -197,7 +213,7 @@ final class WorkshopProbe {
         manifest.put("terrainInput", map.world.terrain().surveyedTerrain().isPresent()
                 ? "synthetic plain, declared climate and mineral face, no game capture" : "uniform workshop control");
         manifest.put("biology", map.world.ruleset().id());
-        manifest.put("livingClock", "genesis observations only, no day-cycle admission proof");
+        manifest.put("livingClock", "resident thresholds, pending storage visit and rest effects");
         manifest.put("status", driver.status);
         manifest.put("clock", "tick");
         manifest.put("scope", "authored quarry, one supply round, no native projection");
