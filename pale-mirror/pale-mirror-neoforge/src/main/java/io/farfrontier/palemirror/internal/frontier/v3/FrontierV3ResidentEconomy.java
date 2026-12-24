@@ -33,6 +33,20 @@ final class FrontierV3ResidentEconomy {
     private final FrontierV3PerformanceMetrics metrics;
     private final FrontierV3ReadyPressureDiagnostic continuationPressure = new FrontierV3ReadyPressureDiagnostic();
     private final Map<SubjectId, AuditProgress> auditProgress = new HashMap<>();
+    private final Map<CanonicalOwnerId, Long> routedOrdinaryDeadlines = new HashMap<>();
+    private final Map<SubjectId, DeadlineService> ordinaryDeadlineService = new HashMap<>();
+    private static final class DeadlineService {
+        long visits, lateVisits, totalLagTicks, maximumLagTicks;
+        void visit(long tick, long deadline) {
+            long lag = Math.max(0L, tick - deadline);
+            visits++; if (lag > 0) lateVisits++;
+            totalLagTicks += lag; maximumLagTicks = Math.max(maximumLagTicks, lag);
+        }
+        Map<String, Long> diagnostic() {
+            return Map.of("reviewVisits", visits, "lateReviewVisits", lateVisits, "totalLagTicks", totalLagTicks, "maximumLagTicks", maximumLagTicks);
+        }
+    }
+
     private static final class AuditProgress {
         private int expected, visited;
         private long completeRounds, lastCompleteTick = -1, lastServiceTick = -1;
@@ -290,8 +304,11 @@ final class FrontierV3ResidentEconomy {
             int count = audit ? steps.size() : 0;
             // Future readiness is derived from current owner clocks. Completion callbacks
             // may arrive before a deadline; the short ready pass must also service game time.
-            while (ownerDeadlines.ready(level.getGameTime()) && budget.tryStart())
-                bindings.economyReady(ownerDeadlines.poll(level.getGameTime()).orElseThrow());
+            while (ownerDeadlines.ready(level.getGameTime()) && budget.tryStart()) {
+                var deadline = ownerDeadlines.pollDeadline(level.getGameTime()).orElseThrow();
+                if (profileReadiness) routedOrdinaryDeadlines.merge(deadline.key(), deadline.tick(), Math::min);
+                bindings.economyReady(deadline.key());
+            }
             int visited = 0, readyCount = continuations.pending(), ownerCount = bindings.economyReadyCount();
             while ((visited < count || readyCount > 0 || ownerCount > 0) && budget.tryStart()) {
                 // Alternate addressed continuations and the ordinary owner audit.
@@ -303,6 +320,7 @@ final class FrontierV3ResidentEconomy {
                         if (owner != null) {
                             var step = stepsByOwner.get(owner);
                             if (step == null) throw new IllegalStateException("economic readiness names an unregistered owner: " + owner);
+                            ordinaryDeadlineStarted(owner, level.getGameTime());
                             try (var measured = metrics.economicStep(FrontierV3PerformanceMetrics.EconomicStep.ORDINARY, step.home())) {
                                 step.step().advance(level, environment, budget);
                             }
@@ -325,6 +343,7 @@ final class FrontierV3ResidentEconomy {
                     cursor = Math.floorMod(cursor, count);
                     int index = cursor++;
                     var step = steps.get(index);
+                    ordinaryDeadlineStarted(step.binding().owner(), level.getGameTime());
                     try (var measured = metrics.economicStep(FrontierV3PerformanceMetrics.EconomicStep.AUDIT, step.home())) {
                         step.step().advance(level, environment, budget);
                     }
@@ -338,6 +357,12 @@ final class FrontierV3ResidentEconomy {
 
         }
     }
+    private void ordinaryDeadlineStarted(CanonicalOwnerId owner, long tick) {
+        if (!profileReadiness) return;
+        var deadline = routedOrdinaryDeadlines.remove(owner);
+        if (deadline != null) ordinaryDeadlineService.computeIfAbsent(homeForOwner(owner), ignored -> new DeadlineService()).visit(tick, deadline);
+    }
+
     private SubjectId homeForOwner(CanonicalOwnerId owner) {
         var registered = stepsByOwner.get(owner);
         if (registered == null) throw new IllegalStateException("economic signal has no registered area: " + owner);
@@ -376,11 +401,27 @@ final class FrontierV3ResidentEconomy {
             var home = residentHomes.get(signal.key());
             return home == null ? "unattributed" : home.home.owner.subject().value();
         }, signal -> signal.key().value(), FrontierV3ReadySignalQueue.Signal::enqueuedNanos, System.nanoTime());
+        var serviced = new TreeMap<String,Object>();
+        ordinaryDeadlineService.forEach((home, totals) -> serviced.put(home.value(), totals.diagnostic()));
         return Map.of("perHomeReadinessEnabled", true, "currentByHome", readyResults.diagnostic(),
                 "residentContinuationsByHome", continuing, "auditByHome", audits,
                 "ordinaryDeadlinesByHome", expiredDeadlines(ownerDeadlines, tick),
-                "currentDeadlinesByHome", expiredDeadlines(currentDeadlines, tick));
+                "currentDeadlinesByHome", expiredDeadlines(currentDeadlines, tick),
+                "routedOrdinaryDeadlinesByHome", routedDeadlines(tick), "ordinaryDeadlineServiceByHome", serviced);
     }
+    private Map<String, Object> routedDeadlines(long tick) {
+        var grouped = new TreeMap<String, List<FrontierV3DueQueue.ReadyDeadline<CanonicalOwnerId>>>();
+        routedOrdinaryDeadlines.forEach((owner, deadline) -> grouped.computeIfAbsent(homeForOwner(owner).value(), ignored -> new ArrayList<>())
+                .add(new FrontierV3DueQueue.ReadyDeadline<>(owner, deadline)));
+        var result = new TreeMap<String, Object>();
+        grouped.forEach((home, entries) -> {
+            var earliest = entries.stream().min(Comparator.comparingLong(FrontierV3DueQueue.ReadyDeadline::tick)).orElseThrow();
+            result.put(home, Map.of("depth", entries.size(), "oldestDeadlineTick", earliest.tick(), "oldestLagTicks", Math.max(0L, tick-earliest.tick()),
+                    "oldestReadyKey", earliest.key().kind().name() + "/" + earliest.key().subject().value()));
+        });
+        return result;
+    }
+
     private Map<String, Object> expiredDeadlines(FrontierV3DueQueue<CanonicalOwnerId> deadlines, long tick) {
         var grouped = new TreeMap<String, List<FrontierV3DueQueue.ReadyDeadline<CanonicalOwnerId>>>();
         for (var entry : deadlines.expired(tick))

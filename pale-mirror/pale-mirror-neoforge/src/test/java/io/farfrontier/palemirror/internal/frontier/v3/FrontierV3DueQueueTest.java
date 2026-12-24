@@ -26,4 +26,13 @@ class FrontierV3DueQueueTest {
         queue.schedule(ordinary, 200);
         assertFalse(queue.ready(199)); assertEquals(ordinary, queue.poll(200).orElseThrow());
     }
+    @Test void routedDeadlineRetainsEarliestGameDateAndDoesNotConsumeFutureKey() {
+        var due = new FrontierV3DueQueue<String>(String::compareTo);
+        due.schedule("first", 10); due.schedule("first", 20); due.schedule("second", 11);
+        assertEquals(new FrontierV3DueQueue.ReadyDeadline<>("first", 10), due.pollDeadline(10).orElseThrow());
+        assertTrue(due.pollDeadline(10).isEmpty());
+        assertEquals(11, due.deadline("second").orElseThrow());
+        assertEquals(new FrontierV3DueQueue.ReadyDeadline<>("second", 11), due.pollDeadline(40).orElseThrow());
+        assertTrue(due.pollDeadline(40).isEmpty());
+    }
 }

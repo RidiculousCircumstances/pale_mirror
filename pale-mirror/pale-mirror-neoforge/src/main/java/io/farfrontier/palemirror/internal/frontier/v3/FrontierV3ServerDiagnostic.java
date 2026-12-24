@@ -86,6 +86,15 @@ final class FrontierV3ServerDiagnostic {
                 result = economy == null ? head + ",\"status\":\"unknown_settlement\"}" : head + ",\"status\":\"ok\",\"forecastUse\":"
                         + JSON.toJson(economy.forecastUseDiagnostic()) + "}";
             } catch (IllegalArgumentException invalid) { result = head + ",\"status\":\"invalid_id\"}"; }
+        } else if (view.equals("economic_area")) {
+            try {
+                var home = new SubjectId(id);
+                boolean known = host.diagnosticOwners().filter(bindings -> bindings.economies().containsKey(home)).isPresent();
+                result = known ? head + ",\"status\":\"ok\",\"stages\":" + JSON.toJson(host.metrics().economicAreaSamples(id))
+                        + ",\"ready\":" + FrontierV3PerformanceDiagnostic.area(JSON.toJsonTree(host.economicReadyDiagnostic()).getAsJsonObject(), id, true)
+                        + ",\"inputs\":" + FrontierV3PerformanceDiagnostic.area(JSON.toJsonTree(host.metrics().economicInputDiagnostic()).getAsJsonObject(), id, false) + "}"
+                        : head + ",\"status\":\"unknown_settlement\"}";
+            } catch (IllegalArgumentException invalid) { result = head + ",\"status\":\"invalid_id\"}"; }
         } else if (view.equals("players")) {
             var players = new com.google.gson.JsonArray(); var online = server.getPlayerList().getPlayers();
             for (var player : online.stream().limit(32).toList()) {
@@ -136,6 +145,8 @@ final class FrontierV3ServerDiagnostic {
                 result = host.bodies().owns(actor) ? host.bodies().diagnostic(level, actor) : head + ",\"status\":\"unknown_actor\"}";
             } catch (IllegalArgumentException invalid) { result = head + ",\"status\":\"invalid_id\"}"; }
         } else result = head + ",\"status\":\"view_not_ported\"}";
+        if (view.equals("performance") && !FrontierV3PerformanceDiagnostic.fits(result, MAX_BYTES))
+            result = FrontierV3PerformanceDiagnostic.bounded(com.google.gson.JsonParser.parseString(result).getAsJsonObject(), MAX_BYTES);
         if (result.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > FrontierV3ServerDiagnostic.MAX_BYTES)
             result = head + ",\"status\":\"response_too_large\"}";
         return FrontierV3ServerDiagnostic.PREFIX + result;

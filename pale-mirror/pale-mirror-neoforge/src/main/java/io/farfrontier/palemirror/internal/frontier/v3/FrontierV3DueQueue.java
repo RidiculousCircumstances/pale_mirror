@@ -45,6 +45,12 @@ final class FrontierV3DueQueue<K> {
         }
         return fallback == null ? Optional.empty() : Optional.of(take(fallback));
     }
+    /** Transfer one actual due deadline to the ready lane without dropping its date. */
+    Optional<ReadyDeadline<K>> pollDeadline(long tick) {
+        if (!ready(tick)) return Optional.empty();
+        var entry = due.first();
+        return Optional.of(new ReadyDeadline<>(take(entry), entry.tick()));
+    }
     record ReadyDeadline<K>(K key, long tick) { }
     java.util.List<ReadyDeadline<K>> expired(long tick) {
         return due.stream().takeWhile(entry -> entry.tick() <= tick)

@@ -19,6 +19,8 @@ public enum FrontierV3DiagnosticView {
     ECONOMIC_SERVICE("economic_service", true),
     /** Read-only use and age of strategic forecast publications for one producer. */
     FORECAST_USE("forecast_use", true),
+    /** One settlement's read-only economic timing and readiness details. */
+    ECONOMIC_AREA("economic_area", true),
     /** Bounded current route searches and continuations, separate from aggregate performance. */
     PLANNING("planning", false),
     /** On-demand join of queued calculations and their current consumers. */

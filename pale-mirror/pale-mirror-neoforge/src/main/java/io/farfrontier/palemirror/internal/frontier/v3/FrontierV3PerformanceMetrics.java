@@ -276,6 +276,13 @@ final class FrontierV3PerformanceMetrics implements FrontierExecutionMetrics {
     }
 
 
+    List<StageSample> economicAreaSamples(String area) {
+        var result = new ArrayList<StageSample>();
+        economicStages.forEach((key, value) -> { if (key.owner().equals(area)) result.add(value.snapshot(key)); });
+        result.addAll(economicServiceSamples(area));
+        return List.copyOf(result);
+    }
+
     List<StageSample> economicServiceSamples(String area) {
         return economicSteps.entrySet().stream()
                 .filter(entry -> area.equals("all") || entry.getKey().owner().equals(area))
