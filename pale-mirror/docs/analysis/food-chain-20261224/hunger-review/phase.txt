@@ -1,0 +1,24 @@
+mid 10 30 2295.0 1842.0 1173.0 391.0 344.0 239.0 152.0 74300.0 51200.0 231.18 53.34
+mid 20 30 1754.0 1458.0 897.0 299.0 276.0 172.0 127.0 61000.0 38800.0 452.5 144.98
+mid 30 12 933.0 821.0 369.0 123.0 119.0 87.0 36.0 25600.0 12100.0 262.37 107.11
+day 10 30 5181.0 5311.0 5421.0 1807.0 1762.0 1155.0 652.0 316100.0 187500.0 227.49 50.47
+day 20 30 4111.0 4081.0 3999.0 1333.0 1378.0 858.0 475.0 242800.0 142600.0 443.92 143.64
+10 19 [[43, 241], [58, 186], [42, 136], [16, 174], [55, 182], [46, 205], [42, 165], [35, 163], [15, 150], [39, 205]] 0.336
+20 29 [[41, 146], [44, 158], [41, 126], [21, 123], [20, 140], [28, 136], [15, 108], [42, 138], [23, 137], [24, 121]] 0.651
+10 29 [[43, 241], [58, 186], [42, 136], [16, 174], [55, 182], [46, 205], [42, 165], [35, 163], [15, 150], [39, 205], [41, 146], [44, 158], [41, 126], [21, 123], [20, 140], [28, 136], [15, 108], [42, 138], [23, 137], [24, 121]] 0.522
+control [(724981, 66, 25), (730274, 62, 26)] [('MEAL', 32), ('PRODUCTION_OUTPUT', 35)]
+candidate-v2 [(724976, 65, 25), (730272, 66, 25)] [('MEAL', 28), ('PRODUCTION_OUTPUT', 29)]
+repeat-control [(725003, 65, 25), (730301, 61, 28)] [('MEAL', 29), ('PRODUCTION_OUTPUT', 29)]
+repeat-candidate [(724984, 66, 25), (730278, 67, 23)] [('MEAL', 30), ('PRODUCTION_OUTPUT', 30)]
+player-cold [(731940, 64, 24), (737240, 65, 23)] [('MEAL', 44), ('PRODUCTION_OUTPUT', 46)]
+[('settlement:1', 'MEAL', 16), ('settlement:1', 'PRODUCTION_OUTPUT', 13), ('settlement:2', 'MEAL', 11), ('settlement:2', 'PRODUCTION_OUTPUT', 17), ('settlement:3', 'MEAL', 17), ('settlement:3', 'PRODUCTION_OUTPUT', 16)]
+control 66 25 116 [('minecraft:bread', 1, 14), ('minecraft:bread', 2, 9)] [('harvest', 232), ('delivered', 218), ('used', 105), ('firstW', 346), ('lastW', 469), ('bread', 35), ('eaten', 32)] (62, 26)
+empty count and with free grain 91 91
+candidate-v2 65 25 115 [('minecraft:bread', 1, 6), ('minecraft:bread', 2, 11)] [('harvest', 223), ('delivered', 218), ('used', 87), ('firstW', 349), ('lastW', 480), ('bread', 29), ('eaten', 28)] (66, 25)
+empty count and with free grain 102 102
+repeat-control 65 25 115 [('minecraft:bread', 1, 9), ('minecraft:bread', 2, 10)] [('harvest', 235), ('delivered', 191), ('used', 87), ('firstW', 347), ('lastW', 490), ('bread', 29), ('eaten', 29)] (61, 28)
+empty count and with free grain 125 125
+repeat-candidate 66 25 116 [('minecraft:bread', 1, 8), ('minecraft:bread', 2, 11)] [('harvest', 243), ('delivered', 194), ('used', 90), ('firstW', 349), ('lastW', 495), ('bread', 30), ('eaten', 30)] (67, 23)
+empty count and with free grain 122 109
+10 best harvest only bread 1727.0 wheat left vs baked -240
+20 best harvest only bread 1370.3333333333333 wheat left vs baked 112

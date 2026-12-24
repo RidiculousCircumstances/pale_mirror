@@ -1,0 +1,140 @@
+control
+EXTRACTION [('minecraft:cobblestone', 1, 730131, 730131), ('minecraft:dirt', 1, 728727, 728727), ('minecraft:oak_log', 23, 726998, 729693), ('minecraft:wheat', 81, 724928, 730273)]
+LOCAL_SUPPLY [('minecraft:coal', 1, 727038, 727038), ('minecraft:cobblestone', 2, 725848, 725848), ('minecraft:oak_log', 7, 730137, 730137), ('minecraft:stick', 2, 726622, 726622), ('minecraft:wheat', 71, 725156, 728017)]
+FUEL [('minecraft:coal', 1, 727040, 727040)]
+PRODUCTION_OUTPUT [('minecraft:bread', 6, 728227, 728554), ('minecraft:stone_hoe', 1, 726745, 726745)]
+725256 [16] [] RESTOCK
+726513 [17] [] RESTOCK
+727762 [18] [] RESTOCK
+729011 [21] [('TO_DESTINATION', 'woodshop-5375')] RESTOCK
+730259 [15] [('TO_SOURCE', 'workshop-bakery-76641')] RESTOCK
+candidate-v2
+EXTRACTION [('minecraft:oak_log', 24, 726997, 729806), ('minecraft:wheat', 69, 724959, 730191)]
+LOCAL_SUPPLY [('minecraft:coal', 1, 726716, 726716), ('minecraft:cobblestone', 2, 727315, 727315), ('minecraft:stick', 2, 727321, 727321), ('minecraft:wheat', 71, 725146, 729149)]
+FUEL [('minecraft:coal', 1, 726720, 726720)]
+PRODUCTION_OUTPUT [('minecraft:bread', 6, 727889, 728135), ('minecraft:stone_hoe', 1, 727444, 727444)]
+725253 [16] [] RESTOCK
+726505 [18] [] RESTOCK
+727767 [23] [] RESTOCK
+729015 [17] [('TO_DESTINATION', 'woodshop-5375'), ('TO_SOURCE', 'workshop-bakery-76643')] RESTOCK
+730265 [21] [('TO_DESTINATION', 'woodshop-5375'), ('TO_DESTINATION', 'workshop-bakery-76643')] RESTOCK
+repeat-control
+EXTRACTION [('minecraft:oak_log', 23, 727088, 729890), ('minecraft:wheat', 87, 724956, 730301)]
+LOCAL_SUPPLY [('minecraft:coal', 1, 727337, 727337), ('minecraft:cobblestone', 2, 725962, 726893), ('minecraft:stick', 2, 726381, 726381), ('minecraft:wheat', 74, 725234, 729440)]
+FUEL [('minecraft:coal', 1, 727650, 727650)]
+PRODUCTION_OUTPUT [('minecraft:bread', 6, 728837, 729094), ('minecraft:stone_hoe', 1, 727016, 727016)]
+725335 [16] [] RESTOCK
+726612 [24] [] RESTOCK
+727887 [23] [] RESTOCK
+729145 [18] [('TO_SOURCE', 'woodshop-5375')] RESTOCK
+repeat-candidate
+EXTRACTION [('minecraft:oak_log', 17, 727020, 727141), ('minecraft:wheat', 83, 724932, 730240)]
+LOCAL_SUPPLY [('minecraft:coal', 1, 727315, 727315), ('minecraft:cobblestone', 2, 725824, 725824), ('minecraft:stick', 2, 727363, 727363), ('minecraft:wheat', 73, 725159, 729001)]
+FUEL [('minecraft:coal', 1, 727321, 727321)]
+PRODUCTION_OUTPUT [('minecraft:bread', 6, 728508, 728867), ('minecraft:stone_hoe', 1, 727484, 727484)]
+725246 [17] [] RESTOCK
+726519 [20] [] RESTOCK
+727782 [23] [] RESTOCK
+729056 [24] [('TO_SOURCE', 'woodshop-5375')] RESTOCK
+continuation 0fd7abf36288d6b25f46f7d7fa2199797df1bf6ed38f5dd208ec0a69452b9d47
+730874 LOCAL_SUPPLY minecraft:oak_log 1 ion-station-structure-2-workshop-bakery-76643/LOCAL_SUPPLY/minecraft:oak_log
+730919 FUEL minecraft:oak_log 1 -bakery]], kind=RESOURCE_STATION_USE, sequence=76646]/FUEL/minecraft:oak_log
+731158 PRODUCTION_OUTPUT minecraft:bread 1 kind=RESOURCE_STATION_USE, sequence=76695]/PRODUCTION_OUTPUT/minecraft:bread
+731516 MEAL minecraft:bread 1 ue=settlement:2]], kind=RESOURCE_CONSUME, sequence=854]/MEAL/minecraft:bread
+732792 LOCAL_SUPPLY minecraft:oak_log 7 lot:station-station-structure-2-woodshop-5375/LOCAL_SUPPLY/minecraft:oak_log
+733002 PRODUCTION_INPUT minecraft:oak_log 7 kind=RESOURCE_STATION_USE, sequence=5409]/PRODUCTION_INPUT/minecraft:oak_log
+733002 PRODUCTION_OUTPUT minecraft:oak_planks 28 =RESOURCE_STATION_USE, sequence=5409]/PRODUCTION_OUTPUT/minecraft:oak_planks
+734546 LOCAL_SUPPLY minecraft:oak_log 9 ion-station-structure-2-workshop-bakery-76698/LOCAL_SUPPLY/minecraft:oak_log
+734555 FUEL minecraft:oak_log 1 -bakery]], kind=RESOURCE_STATION_USE, sequence=76700]/FUEL/minecraft:oak_log
+734796 LOCAL_SUPPLY minecraft:oak_log 2 lot:station-station-structure-2-woodshop-5412/LOCAL_SUPPLY/minecraft:oak_log
+734856 FUEL minecraft:oak_log 1 -bakery]], kind=RESOURCE_STATION_USE, sequence=76875]/FUEL/minecraft:oak_log
+735157 FUEL minecraft:oak_log 1 -bakery]], kind=RESOURCE_STATION_USE, sequence=76925]/FUEL/minecraft:oak_log
+735179 LOCAL_SUPPLY minecraft:oak_planks 5 ion-structure-2-workshop-bakery-east-44012/LOCAL_SUPPLY/minecraft:oak_planks
+735188 FUEL minecraft:oak_planks 1 east]], kind=RESOURCE_STATION_USE, sequence=44014]/FUEL/minecraft:oak_planks
+735458 FUEL minecraft:oak_log 1 -bakery]], kind=RESOURCE_STATION_USE, sequence=77186]/FUEL/minecraft:oak_log
+735489 FUEL minecraft:oak_planks 1 east]], kind=RESOURCE_STATION_USE, sequence=44273]/FUEL/minecraft:oak_planks
+735649 PRODUCTION_INPUT minecraft:oak_log 1 kind=RESOURCE_STATION_USE, sequence=5418]/PRODUCTION_INPUT/minecraft:oak_log
+735649 PRODUCTION_OUTPUT minecraft:oak_planks 4 =RESOURCE_STATION_USE, sequence=5418]/PRODUCTION_OUTPUT/minecraft:oak_planks
+735652 LOCAL_SUPPLY minecraft:oak_planks 3 ion-structure-2-workshop-bakery-east-44012/LOCAL_SUPPLY/minecraft:oak_planks
+735759 FUEL minecraft:oak_log 1 -bakery]], kind=RESOURCE_STATION_USE, sequence=77242]/FUEL/minecraft:oak_log
+735790 FUEL minecraft:oak_planks 1 east]], kind=RESOURCE_STATION_USE, sequence=44332]/FUEL/minecraft:oak_planks
+735824 PRODUCTION_INPUT minecraft:oak_log 1 kind=RESOURCE_STATION_USE, sequence=5433]/PRODUCTION_INPUT/minecraft:oak_log
+735824 PRODUCTION_OUTPUT minecraft:oak_planks 4 =RESOURCE_STATION_USE, sequence=5433]/PRODUCTION_OUTPUT/minecraft:oak_planks
+736060 FUEL minecraft:oak_log 1 -bakery]], kind=RESOURCE_STATION_USE, sequence=77291]/FUEL/minecraft:oak_log
+736091 FUEL minecraft:oak_planks 1 east]], kind=RESOURCE_STATION_USE, sequence=44379]/FUEL/minecraft:oak_planks
+736361 FUEL minecraft:oak_log 1 -bakery]], kind=RESOURCE_STATION_USE, sequence=77346]/FUEL/minecraft:oak_log
+736392 FUEL minecraft:oak_planks 1 east]], kind=RESOURCE_STATION_USE, sequence=44430]/FUEL/minecraft:oak_planks
+736626 PRODUCTION_OUTPUT minecraft:bread 6 kind=RESOURCE_STATION_USE, sequence=44470]/PRODUCTION_OUTPUT/minecraft:bread
+736662 FUEL minecraft:oak_log 1 -bakery]], kind=RESOURCE_STATION_USE, sequence=77411]/FUEL/minecraft:oak_log
+736693 FUEL minecraft:oak_planks 1 east]], kind=RESOURCE_STATION_USE, sequence=44477]/FUEL/minecraft:oak_planks
+736697 PRODUCTION_OUTPUT minecraft:bread 9 kind=RESOURCE_STATION_USE, sequence=77422]/PRODUCTION_OUTPUT/minecraft:bread
+736802 MEAL minecraft:bread 2 ue=settlement:2]], kind=RESOURCE_CONSUME, sequence=855]/MEAL/minecraft:bread
+736807 MEAL minecraft:bread 2 ue=settlement:2]], kind=RESOURCE_CONSUME, sequence=856]/MEAL/minecraft:bread
+736813 MEAL minecraft:bread 2 ue=settlement:2]], kind=RESOURCE_CONSUME, sequence=857]/MEAL/minecraft:bread
+736881 MEAL minecraft:bread 2 ue=settlement:2]], kind=RESOURCE_CONSUME, sequence=858]/MEAL/minecraft:bread
+736963 FUEL minecraft:oak_log 1 -bakery]], kind=RESOURCE_STATION_USE, sequence=77490]/FUEL/minecraft:oak_log
+736994 FUEL minecraft:oak_planks 1 east]], kind=RESOURCE_STATION_USE, sequence=44553]/FUEL/minecraft:oak_planks
+737040 MEAL minecraft:bread 2 ue=settlement:2]], kind=RESOURCE_CONSUME, sequence=859]/MEAL/minecraft:bread
+737189 MEAL minecraft:bread 1 ue=settlement:2]], kind=RESOURCE_CONSUME, sequence=860]/MEAL/minecraft:bread
+737190 PRODUCTION_OUTPUT minecraft:bread 2 kind=RESOURCE_STATION_USE, sequence=77524]/PRODUCTION_OUTPUT/minecraft:bread
+737295 FUEL minecraft:oak_planks 1 east]], kind=RESOURCE_STATION_USE, sequence=44604]/FUEL/minecraft:oak_planks
+settlement:1 10 20
+wheat [857, 825, 245, 1]
+bread [55, 142, 40, 406]
+wood raw fuel vs sawn [('FUEL', 75), ('PRODUCTION_INPUT', 130)]
+settlement:1 20 30
+wheat [592, 539, 151, 0]
+bread [50, 98, 55, 224]
+wood raw fuel vs sawn [('FUEL', 13), ('PRODUCTION_INPUT', 116)]
+settlement:2 10 20
+wheat [810, 841, 233, 1]
+bread [42, 112, 36, 438]
+wood raw fuel vs sawn [('FUEL', 6), ('PRODUCTION_INPUT', 162)]
+settlement:2 20 30
+wheat [667, 556, 214, 0]
+bread [44, 116, 51, 268]
+wood raw fuel vs sawn [('FUEL', 26), ('PRODUCTION_INPUT', 105)]
+settlement:3 10 20
+wheat [539, 629, 200, 0]
+bread [115, 137, 34, 250]
+wood raw fuel vs sawn [('FUEL', 50), ('PRODUCTION_INPUT', 108)]
+settlement:3 20 30
+wheat [558, 659, 174, 1]
+bread [69, 85, 36, 237]
+wood raw fuel vs sawn [('FUEL', 42), ('PRODUCTION_INPUT', 97)]
+Ashcross control
+in 725143 2 main
+in 727248 2 east
+in 727343 4 main
+in 727818 2 east
+in 728244 3 main
+in 729366 1 east
+in 730080 3 east
+Ashcross candidate-v2
+in 725198 2 main
+in 725814 1 main
+in 725883 2 east
+in 726784 2 main
+in 727465 2 main
+in 728356 1 east
+in 728713 1 east
+after 730489 1 east
+Ashcross repeat-control
+in 725239 2 main
+in 726774 3 main
+in 728916 2 main
+in 729673 3 east
+in 729980 1 east
+Ashcross repeat-candidate
+in 725244 2 main
+in 726880 1 east
+in 726957 2 main
+in 727223 1 east
+in 727886 3 main
+in 729441 1 main
+in 730263 2 main
+731158 1 main
+736626 6 east
+736697 9 main
+737190 2 main
+737404 3 east

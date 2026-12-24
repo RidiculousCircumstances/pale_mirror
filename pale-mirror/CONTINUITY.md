@@ -4,6 +4,8 @@ Implementation: /home/rd/proj/pale-mirror-work/economic-execution-20261222/code/
 
 User assigned the same Sol to the full scaling order 00–10 plus [replanning R01–R10](docs/work-orders/PM-REPLANNING-20261223.md). No delegation. Preserve Quote 6782fd959 verification and planned late comparison, separate 03 and geographic controls. Then follow section 9 of the updated scaling order. Observe first, R04 stays passive until R05–R07 prove safe wakeup and invalidation. Keep main stopped per user. Isolated evidence under /home/rd/proj/pale-mirror-work/settlement-scaling-20261223/.
 
+**16:55 Almaty, 24 Dec.** User stopped Sol and its split40 candidate and launcher. Supersedes queued launches below. No automatic resumption. [Hunger review](docs/analysis/food-chain-20261224/hunger-review/README.md) four F11 runs 5395t, 65–66 hungry at first sample, 25 at zero, 28–32 bread eaten. Hearthvale six loaves each, fuel deliveries and more output confirmed across one restart. No sustained candidate result. No runtime changes during review.
+
 **12:49 Almaty, 24 Dec.** User assigned the same production_continuity_sol [production recovery F00–F12](docs/work-orders/PM-PRODUCTION-RECOVERY-20261224.md) after C9–C10 and their summary, before pending linked and long scaling cases. Preserve open acceptance, main off. Start with current-version station release test and historical replay.
 
 **09:27 Almaty, 24 Dec.** [Tool recovery](docs/analysis/food-chain-20261224/recovery/README.md). Exact Clearwater checkpoint replay matched 50fe9a7b2. Completed repair awaiting dispatch led to zero planned forge time. Offline 148→149 ticks enabled one repair after continued search. Hearthvale stock gaps separate, causality unresolved. Scaling assignment unchanged.
