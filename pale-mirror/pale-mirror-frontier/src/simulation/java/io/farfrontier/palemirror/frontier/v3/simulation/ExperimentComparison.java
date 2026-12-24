@@ -40,16 +40,31 @@ final class ExperimentComparison {
         }
     }
 
-    private record Difference(String file, long row, String left, String right) { }
+    private record Difference(String file, long row, String left, String right, String previousCommon) {
+        String category() {
+            return switch (file) {
+                case "events.jsonl" -> "publication";
+                case "stock-receipts.jsonl" -> "stock-custody";
+                case "daily.csv" -> "resident-time";
+                case "tools.csv" -> "tool-history";
+                case "flows.csv" -> "material-balance";
+                case "checkpoint.json" -> "owner-boundary";
+                case "manifest.json" -> "run-metadata";
+                default -> throw new IllegalArgumentException("unknown experiment artifact " + file);
+            };
+        }
+    }
 
     private static Difference rows(Path left, Path right, String file) throws IOException {
         try (var reference = Files.newBufferedReader(left.resolve(file));
              var candidate = Files.newBufferedReader(right.resolve(file))) {
+            String previous = null;
             for (long row = 1; ; row++) {
                 var a = reference.readLine();
                 var b = candidate.readLine();
-                if (!Objects.equals(a, b)) return new Difference(file, row, a, b);
+                if (!Objects.equals(a, b)) return new Difference(file, row, a, b, previous);
                 if (a == null) return null;
+                previous = a;
             }
         }
     }
@@ -83,9 +98,9 @@ final class ExperimentComparison {
                 throw new IllegalArgumentException("trace or calendar has changed since capture");
         }
         if (!left.barrier.equals(right.barrier))
-            return new Difference("checkpoint.json", 1, ScenarioRun.JSON.toJson(left.barrier), ScenarioRun.JSON.toJson(right.barrier));
+            return new Difference("checkpoint.json", 1, ScenarioRun.JSON.toJson(left.barrier), ScenarioRun.JSON.toJson(right.barrier), null);
         if (!left.common().equals(right.common()))
-            return new Difference("manifest.json", 1, left.common().toString(), right.common().toString());
+            return new Difference("manifest.json", 1, left.common().toString(), right.common().toString(), null);
         return null;
     }
 
@@ -113,8 +128,20 @@ final class ExperimentComparison {
             return 0;
         }
         var first = difference(left, right);
-        out.println(ScenarioRun.JSON.toJson(Map.of("policy", "exact", "matched", first == null, "throughExclusive",
-                left.barrier.tick(), "differences", first == null ? List.of() : List.of(first))));
+        var report = new TreeMap<String, Object>();
+        report.put("policy", "exact");
+        report.put("matched", first == null);
+        report.put("differences", first == null ? List.of() : List.of(first));
+        if (first == null) report.put("throughExclusive", left.barrier.tick());
+        else {
+            report.put("category", first.category());
+            report.put("commonRowsInFile", first.row() - 1);
+            report.put("leftSource", left.root.toString());
+            report.put("rightSource", right.root.toString());
+            report.put("scenario", left.barrier.scenario());
+            report.put("revision", left.barrier.revision());
+        }
+        out.println(ScenarioRun.JSON.toJson(report));
         return first == null ? 0 : 6;
     }
 }

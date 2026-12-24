@@ -496,12 +496,25 @@ class WorkshopMapTest {
         assertEquals(0, SimulationMain.execute(args, System.out, System.err));
         var file = right.resolve("events.jsonl");
         var rows = Files.readAllLines(file);
+        var firstPublication = com.google.gson.JsonParser.parseString(rows.getFirst()).getAsJsonObject();
+        var dispatch = firstPublication.getAsJsonObject("dispatch");
+        assertEquals("economy", dispatch.get("endpoint").getAsString());
+        assertEquals(1, dispatch.get("sequence").getAsLong());
+        assertEquals(0, dispatch.get("parent").getAsLong());
+        var admitted = com.google.gson.JsonParser.parseString(rows.get(1)).getAsJsonObject().getAsJsonObject("dispatch");
+        assertEquals("warehouse", admitted.get("endpoint").getAsString());
+        assertEquals(1, admitted.get("turn").getAsInt());
+        assertEquals(1, admitted.get("parent").getAsLong());
         rows.remove(2);
         Files.write(file, rows);
         var buffer = new java.io.ByteArrayOutputStream();
         assertEquals(6, SimulationMain.execute(args, new java.io.PrintStream(buffer), System.err));
         var report = com.google.gson.JsonParser.parseString(buffer.toString()).getAsJsonObject();
         var first = report.getAsJsonArray("differences").get(0).getAsJsonObject();
+        assertFalse(report.has("throughExclusive"));
+        assertEquals("publication", report.get("category").getAsString());
+        assertEquals(2, report.get("commonRowsInFile").getAsLong());
+        assertEquals(rows.get(1), first.get("previousCommon").getAsString());
         assertEquals(3, first.get("row").getAsLong());
         assertEquals("events.jsonl", first.get("file").getAsString());
     }

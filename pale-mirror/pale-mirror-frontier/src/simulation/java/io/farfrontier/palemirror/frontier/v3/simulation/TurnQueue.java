@@ -6,7 +6,9 @@ import java.util.*;
  * lane. Duplicate commands are not coalesced here: the owner checks its receipt. */
 final class TurnQueue {
     enum Lane { INPUT, PUBLISH, RECEIPT, COMPLETION, RESUME, CONTINUATION, REVIEW, OBSERVE }
-    record Entry(long tick, int turn, Lane lane, String endpoint, long sequence, Runnable effect) { }
+    record Entry(long tick, int turn, Lane lane, String endpoint, long sequence, long parent, Runnable effect) {
+        Wake wake() { return new Wake(tick, turn, lane, endpoint, sequence, parent); }
+    }
     private static final Comparator<Entry> ORDER = Comparator.comparingLong(Entry::tick)
             .thenComparingInt(Entry::turn).thenComparing(Entry::lane).thenComparingLong(Entry::sequence);
     private final PriorityQueue<Entry> queue = new PriorityQueue<>(ORDER);
@@ -22,13 +24,17 @@ final class TurnQueue {
         committed = origin;
     }
 
-    record Wake(long tick, int turn, Lane lane, String endpoint, long sequence) { }
+    record Wake(long tick, int turn, Lane lane, String endpoint, long sequence, long parent) { }
     record Frontier(long committed, long insertions, List<Wake> pending) { }
 
     Frontier frontier() {
         if (running != null) throw new IllegalStateException("checkpoint inside command");
-        return new Frontier(committed, insertions, queue.stream().sorted(ORDER).map(entry ->
-                new Wake(entry.tick(), entry.turn(), entry.lane(), entry.endpoint(), entry.sequence())).toList());
+        return new Frontier(committed, insertions, queue.stream().sorted(ORDER).map(Entry::wake).toList());
+    }
+
+    Wake dispatch() {
+        if (running == null) throw new IllegalStateException("publication outside a transport turn");
+        return running.wake();
     }
 
     int peak() { return peak; }
@@ -41,7 +47,8 @@ final class TurnQueue {
         if (running != null && running.tick() == at)
             round = running.turn() + (lane.compareTo(running.lane()) < 0 ? 1 : 0);
         insertions = Math.incrementExact(insertions);
-        queue.add(new Entry(at, round, lane, endpoint, insertions, Objects.requireNonNull(delivery)));
+        queue.add(new Entry(at, round, lane, endpoint, insertions, running == null ? 0 : running.sequence(),
+                Objects.requireNonNull(delivery)));
         peak = Math.max(peak, queue.size());
     }
 

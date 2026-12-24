@@ -38,7 +38,11 @@ final class WorkshopProbe {
             });
         }
 
-        final ArrayList<Object> events = new ArrayList<>();
+        final ArrayList<Publication> events = new ArrayList<>();
+
+        void publish(Object event) {
+            events.add(new Publication(queue.dispatch(), event));
+        }
         final TurnQueue queue = new TurnQueue(0, 64);
         final WorkshopReview review;
         final WorkshopMap map;
@@ -81,13 +85,13 @@ final class WorkshopProbe {
         void decide() {
             var request = review.propose();
             var plan = review.economy().production().orElseThrow();
-            events.add(Map.of("tick", 0, "command", "DECIDE", "generation", plan.sequence(),
+            publish(Map.of("tick", 0, "command", "DECIDE", "generation", plan.sequence(),
                     "sources", plan.sourceRequests().stream().map(order -> new SourceOffer(
                             order.id().value(), order.witness().producer().subject().value(),
                             order.witness().item(), order.quantity())).toList()));
             send(0, TurnQueue.Lane.PUBLISH, "warehouse", () -> {
                 review.publish(request);
-                events.add(Map.of("tick", 0, "command", "ADMIT", "revision", review.stock().revision()));
+                publish(Map.of("tick", 0, "command", "ADMIT", "revision", review.stock().revision()));
                 send(0, TurnQueue.Lane.RECEIPT, "economy", () -> {
                     review.acknowledge(request);
                     review.staff();
@@ -111,18 +115,18 @@ final class WorkshopProbe {
         void post(long now) {
             send(now, TurnQueue.Lane.REVIEW, "mine", () -> {
                 var transition = shift.advance(now);
-                events.add(transition);
+                publish(transition);
                 if (transition.command().equals("RESOURCE_TRANSFER"))
                     receipts = Math.addExact(receipts, transition.warehouse());
                 if (transition.phase().equals("RETIRED")) {
                     var publication = shift.resupply();
                     var next = publication.economy().production().orElseThrow();
                     var assignment = shift.proposeDelivery(publication);
-                    events.add(Map.of("tick", now, "command", "DELIVERY_NEEDS",
+                    publish(Map.of("tick", now, "command", "DELIVERY_NEEDS",
                             "courier", assignment.map(value -> value.logistics().jobs().keySet()
                                     .iterator().next().value()).orElse(""),
                             "requests", publication.needs().stream().map(value -> value.payload().toString()).toList()));
-                    events.add(Map.of("tick", now, "command", "REVIEW_STOCK", "sequence", next.sequence(),
+                    publish(Map.of("tick", now, "command", "REVIEW_STOCK", "sequence", next.sequence(),
                             "reservations", next.allocations().stream().map(Object::toString).toList(),
                             "sources", next.sourceRequests().size(),
                             "steps", next.steps().stream().map(step -> step.recipe().toString() + " " + step.phase()).toList()));
@@ -137,7 +141,7 @@ final class WorkshopProbe {
             currentCourier = run;
             send(now, TurnQueue.Lane.REVIEW, "logistics", () -> {
                 var change = run.advance(now);
-                events.add(change);
+                publish(change);
                 if (!change.phase().equals("RELEASED")) {
                     postDelivery(original, run, change.wake());
                     return;
@@ -145,17 +149,17 @@ final class WorkshopProbe {
                 var current = shift.after(run, original, now);
                 currentCourier = null;
                 var next = shift.proposeDelivery(current);
-                events.add(Map.of("tick", now, "command", "DELIVERY_RECHECK",
+                publish(Map.of("tick", now, "command", "DELIVERY_RECHECK",
                         "requests", current.needs().stream().map(value -> value.payload().toString()).toList()));
                 if (next.isPresent()) postDelivery(current, shift.dispatch(current, next.orElseThrow()), now);
                 else if (outputReady) {
                     int bread = OwnedStockAvailability.stored(current.stock(), map.stores).getOrDefault("minecraft:bread", 0);
                     var boards = OwnedStockAvailability.stored(current.stock(), map.stores).getOrDefault("minecraft:oak_planks", 0);
-                    events.add(Map.of("tick", now, "command", "PRODUCTION_RECEIPT",
+                    publish(Map.of("tick", now, "command", "PRODUCTION_RECEIPT",
                             "storedBread", bread, "storedBoards", boards));
                     if (bread == 0) {
                         var food = retiredField.afterDelivery(current, now);
-                        events.add(food);
+                        publish(food);
                         var revised = shift.afterCrops(retiredField, now);
                         var supply = shift.proposeDelivery(revised);
                         outputReady = false;
@@ -165,12 +169,12 @@ final class WorkshopProbe {
                         else stop("KITCHEN_BLOCKED", now);
                         return;
                     }
-                    events.add(Map.of("tick", now, "command", "BAKERY_RECEIPT", "storedBread", bread));
+                    publish(Map.of("tick", now, "command", "BAKERY_RECEIPT", "storedBread", bread));
                     var before = current.stock().allocations().available(FoodCatalog.BREAD, Optional.empty());
-                    events.add(retiredField.afterDelivery(current, now));
+                    publish(retiredField.afterDelivery(current, now));
                     var publication = shift.afterCrops(retiredField, now);
                     var accessible = publication.stock().allocations().available(FoodCatalog.BREAD, Optional.empty());
-                    events.add(Map.of("tick", now, "command", "MEAL_AVAILABILITY", "previous", before, "now", accessible));
+                    publish(Map.of("tick", now, "command", "MEAL_AVAILABILITY", "previous", before, "now", accessible));
                     bakeryPublication = publication;
                     if (accessible > 0) postMeal(shift.readyMeal(publication, now), now);
                     else stop("FOOD_LOCKED", now);
@@ -193,7 +197,7 @@ final class WorkshopProbe {
             currentRun = forge;
             send(now, TurnQueue.Lane.REVIEW, "station", () -> {
                 var receipt = forge.step(now);
-                events.add(receipt);
+                publish(receipt);
                 if (!receipt.discharged()) {
                     postForge(capture, forge, receipt.wake());
                     return;
@@ -203,7 +207,7 @@ final class WorkshopProbe {
                 currentRun = null;
                 if (cooking) {
                     var product = published.stock().resources().totalQuantity(map.home, "minecraft:bread");
-                    events.add(Map.of("tick", now, "command", "STATION_RELEASE", "bread", product, "requests",
+                    publish(Map.of("tick", now, "command", "STATION_RELEASE", "bread", product, "requests",
                             published.needs().stream().map(change -> change.payload().toString()).toList()));
                     outputReady = true;
                     var pickup = shift.proposeDelivery(published);
@@ -212,7 +216,7 @@ final class WorkshopProbe {
                     return;
                 }
                 var proposal = shift.proposeDelivery(published);
-                events.add(Map.of("command", "OUTPUT_REVIEW", "tick", now, "requests",
+                publish(Map.of("command", "OUTPUT_REVIEW", "tick", now, "requests",
                         published.needs().stream().map(row -> row.payload().toString()).toList()));
                 if (proposal.isPresent()) postDelivery(published, shift.dispatch(published, proposal.get()), now);
                 else stop("WAITING_FOR_OUTPUT", now);
@@ -224,7 +228,7 @@ final class WorkshopProbe {
             send(now, TurnQueue.Lane.REVIEW, "meal", () -> {
                 var observation = diner.step(now);
                 postNutrition();
-                events.add(observation);
+                publish(observation);
                 if (observation.closed()) {
                     if (observation.meals() == 0) throw new IllegalStateException("empty dining visit");
                     diningRounds++;
@@ -232,9 +236,9 @@ final class WorkshopProbe {
                         stop("DINING_REVIEW_CLOSED", now);
                         return;
                     }
-                    events.add(retiredField.afterMeal(diner, bakeryPublication, now));
+                    publish(retiredField.afterMeal(diner, bakeryPublication, now));
                     shift.afterCrops(retiredField, now);
-                    events.add(Map.of("tick", now, "command", "CYCLE_REVIEW", "visits", diningRounds,
+                    publish(Map.of("tick", now, "command", "CYCLE_REVIEW", "visits", diningRounds,
                             "nutritionAt", shift.household.due(), "stockRevision", shift.ledger().revision()));
                     diner = null;
                     outputReady = false;
@@ -272,7 +276,7 @@ final class WorkshopProbe {
                 send(at, TurnQueue.Lane.PUBLISH, "nutrition", () -> {
                     household.publish(receipt);
                     send(at, TurnQueue.Lane.RECEIPT, "nutrition", () -> {
-                        events.add(household.confirm(receipt, at));
+                        publish(household.confirm(receipt, at));
                         postNutrition();
                     });
                 });
@@ -283,13 +287,13 @@ final class WorkshopProbe {
             foregroundTimber = visit;
             send(now, TurnQueue.Lane.REVIEW, "forestry", () -> {
                 var point = visit.step(now);
-                events.add(point);
+                publish(point);
                 if (point.phase().equals("RETIRED")) {
                     foregroundTimber = null;
                     var food = retiredField.afterTimber(visit, now);
-                    events.add(food);
+                    publish(food);
                     var next = shift.afterCrops(retiredField, now);
-                    events.add(Map.of("tick", now, "command", "TIMBER_RECHECK",
+                    publish(Map.of("tick", now, "command", "TIMBER_RECHECK",
                             "requests", next.needs().stream().map(work -> work.payload().toString()).toList()));
                     var trip = shift.proposeDelivery(next);
                     if (trip.isPresent()) postDelivery(next, shift.dispatch(next, trip.orElseThrow()), now);
@@ -304,17 +308,17 @@ final class WorkshopProbe {
             currentField = visit;
             send(now, TurnQueue.Lane.REVIEW, "cultivation", () -> {
                 var reading = visit.step(now);
-                events.add(reading);
+                publish(reading);
                 if (reading.stage().equals("RETIRED")) {
                     restingField = visit;
                     if (harvesting) {
                         var result = visit.reviewFood(now);
-                        events.add(result);
+                        publish(result);
                         retiredField = visit;
                         var dispatched = shift.afterCrops(visit, now);
                         currentField = null;
                         cooking = true;
-                        events.add(Map.of("tick", now, "command", "CROP_STATION_REVIEW",
+                        publish(Map.of("tick", now, "command", "CROP_STATION_REVIEW",
                                 "requests", dispatched.needs().stream().map(work -> work.payload().toString()).toList()));
                         var offer = shift.proposeDelivery(dispatched);
                         if (offer.isPresent()) postDelivery(dispatched, shift.dispatch(dispatched, offer.orElseThrow()), now);
@@ -323,7 +327,7 @@ final class WorkshopProbe {
                         else {
                             var stock = dispatched.stock();
                             var steps = stock.allocations().plan().stream().flatMap(plan -> plan.steps().stream());
-                            events.add(Map.of("tick", now, "command", "PRODUCTION_READINESS",
+                            publish(Map.of("tick", now, "command", "PRODUCTION_READINESS",
                                     "plans", steps.map(step -> step.producer().subject().value() + "/"
                                             + step.recipe().value() + "/" + step.phase().name() + "/staged=" + step.preparation().isPresent()).toList(),
                                     "ports", dispatched.stations().stream().map(port -> port.station().id().value()
@@ -338,7 +342,7 @@ final class WorkshopProbe {
         }
 
         RunCheckpoint checkpoint(long boundary, ScenarioRun.Scenario scenario, String revision) {
-            return new RunCheckpoint(4, RunCheckpoint.METHOD, boundary, scenario, revision,
+            return new RunCheckpoint(5, RunCheckpoint.METHOD, boundary, scenario, revision,
                     map.world.canonicalSha256(), map.rules.contentSha256(), ScenarioRun.sha(traceBytes(events)),
                     ScenarioRun.sha(days.snapshot().getBytes(java.nio.charset.StandardCharsets.UTF_8)),
                     ScenarioRun.sha(shift.household.book.balance(stock()).getBytes(java.nio.charset.StandardCharsets.UTF_8)),
@@ -399,7 +403,7 @@ final class WorkshopProbe {
                     if (restingField != null && clock.now() % map.world.ruleset().cadence().resourceGrowthStageInterval() == 0) {
                         long tick = clock.now();
                         send(tick, TurnQueue.Lane.INPUT, "growth", () -> restingField.grow(tick).ifPresent(point -> {
-                            events.add(point);
+                            publish(point);
                             if (point.crop().equals("MATURE")) {
                                 if (!map.world.ruleset().equals(map.rules)) {
                                     stop("MATURE", tick);
@@ -407,7 +411,7 @@ final class WorkshopProbe {
                                 }
                                 var field = restingField;
                                 var plan = field.reviewFood(tick);
-                                events.add(plan);
+                                publish(plan);
                                 if (!plan.harvestAdmitted()) {
                                     stop("MATURE", tick);
                                     return;
@@ -436,11 +440,17 @@ final class WorkshopProbe {
         }
     }
 
-    private static byte[] traceBytes(List<Object> events) {
+    private record Publication(TurnQueue.Wake dispatch, Object observation) { }
+
+    private static byte[] traceBytes(List<Publication> events) {
         var trace = new StringBuilder();
         for (var event : events) {
-            var ordered = event instanceof Map<?, ?> values ? new TreeMap<>(values) : event;
-            trace.append(ScenarioRun.JSON.toJson(ordered)).append((char) 10);
+            var payload = event.observation();
+            var ordered = payload instanceof Map<?, ?> values ? new TreeMap<>(values) : payload;
+            var row = ScenarioRun.JSON.toJsonTree(ordered).getAsJsonObject();
+            if (row.has("dispatch")) throw new IllegalStateException("ambiguous publication metadata");
+            row.add("dispatch", ScenarioRun.JSON.toJsonTree(event.dispatch()));
+            trace.append(ScenarioRun.JSON.toJson(row)).append((char) 10);
         }
         return trace.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
     }

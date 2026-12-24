@@ -8,7 +8,7 @@ import java.nio.file.*;
 record RunCheckpoint(int schema, String method, long tick, ScenarioRun.Scenario scenario,
         String revision, String geometry, String policy, String events, String calendar,
         String flows, String receipts, long stockRevision, String stockDigest, long householdRevision, String householdDigest, String tools, java.util.List<WorkshopHousehold.Waiting> waitingForFood, TurnQueue.Frontier frontier) {
-    static final String METHOD = "workshop-replay-tick-v4";
+    static final String METHOD = "workshop-replay-tick-v5";
 
     static RunCheckpoint read(Path directory) throws IOException {
         var file = directory.resolve("checkpoint.json");
@@ -16,7 +16,7 @@ record RunCheckpoint(int schema, String method, long tick, ScenarioRun.Scenario 
             throw new IOException("expected a bounded workshop checkpoint");
         var raw = Files.readString(file);
         var state = ScenarioRun.JSON.fromJson(raw, RunCheckpoint.class);
-        if (state == null || state.schema != 4 || !METHOD.equals(state.method)
+        if (state == null || state.schema != 5 || !METHOD.equals(state.method)
                 || state.tick < 1 || state.tick > 100_000_000L
                 || !ScenarioRun.JSON.toJson(state).equals(raw))
             throw new IllegalArgumentException("incomplete or incompatible replay checkpoint");
