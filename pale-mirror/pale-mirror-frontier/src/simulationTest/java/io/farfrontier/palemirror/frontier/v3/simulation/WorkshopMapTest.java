@@ -395,10 +395,18 @@ class WorkshopMapTest {
     }
 
     @Test void retainedFieldOwnerReopensAndConsumesSeparateCharges(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        assertRepeatedMeal(dir, "workshop-cycle");
+    }
+
+    @Test void firstSawingBatchRemainsRealFuelAcrossAColdRestartOfTheOven(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        assertRepeatedMeal(dir, "workshop-carpentry");
+    }
+
+    private void assertRepeatedMeal(Path dir, String profile) throws Exception {
         var scenario = dir.resolve("cycle.json");
         Files.writeString(scenario, """
-                {"schema":1,"profile":"workshop-cycle","rules":"frontier-v3-natural-twelve-r43","seed":140,"startTick":0,"resident":0}
-                """);
+                {"schema":1,"profile":"%s","rules":"frontier-v3-natural-twelve-r43","seed":140,"startTick":0,"resident":0}
+                """.formatted(profile));
         var output = dir.resolve("cycle");
         assertEquals(0, SimulationMain.execute(new String[]{"run", "--scenario", scenario.toString(),
                 "--mode", "tick", "--ticks", "144000", "--out", output.toString()}, System.out, System.err));
@@ -419,7 +427,15 @@ class WorkshopMapTest {
         assertEquals(3, events.stream().filter(row -> row.has("action")
                 && row.get("action").getAsString().equals("LOG_REMOVED")).count());
         assertEquals(3, charges.getFirst().get("readyFuel").getAsInt());
-        assertEquals(2, charges.getLast().get("readyFuel").getAsInt());
+        boolean processing = profile.equals("workshop-carpentry");
+        assertEquals(processing ? 3 : 2, charges.getLast().get("readyFuel").getAsInt());
+        var inventory = events.stream().filter(row -> row.has("storedBoards")).toList();
+        assertEquals(processing ? List.of(4, 1, 0) : List.of(0, 0),
+                inventory.stream().map(row -> row.get("storedBoards").getAsInt()).toList());
+        if (processing) {
+            assertTrue(inventory.getFirst().get("tick").getAsLong() < charges.getFirst().get("tick").getAsLong());
+            assertEquals(0, inventory.getFirst().get("storedBread").getAsInt());
+        }
         for (var start : charges) assertEquals(0, start.get("burnRemaining").getAsLong());
         assertEquals(2, events.stream().filter(row -> row.has("command")
                 && row.get("command").getAsString().equals("BAKERY_RECEIPT")).count());

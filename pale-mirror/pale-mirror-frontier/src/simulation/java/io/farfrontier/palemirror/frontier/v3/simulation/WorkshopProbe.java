@@ -136,11 +136,21 @@ final class WorkshopProbe {
                 if (next.isPresent()) postDelivery(current, shift.dispatch(current, next.orElseThrow()), now);
                 else if (outputReady) {
                     int bread = OwnedStockAvailability.stored(current.stock(), map.stores).getOrDefault("minecraft:bread", 0);
-                    events.add(Map.of("tick", now, "command", "BAKERY_RECEIPT", "storedBread", bread));
+                    var boards = OwnedStockAvailability.stored(current.stock(), map.stores).getOrDefault("minecraft:oak_planks", 0);
+                    events.add(Map.of("tick", now, "command", "PRODUCTION_RECEIPT",
+                            "storedBread", bread, "storedBoards", boards));
                     if (bread == 0) {
-                        stop("KITCHEN_BLOCKED", now);
+                        var food = retiredField.afterDelivery(current, now);
+                        events.add(food);
+                        var revised = shift.afterCrops(retiredField, now);
+                        var supply = shift.proposeDelivery(revised);
+                        outputReady = false;
+                        if (supply.isPresent()) postDelivery(revised, shift.dispatch(revised, supply.orElseThrow()), now);
+                        else if (revised.needs().isEmpty()) stop("NO_ACTIVITY_AFTER_OUTPUT", now);
+                        else stop("KITCHEN_BLOCKED", now);
                         return;
                     }
+                    events.add(Map.of("tick", now, "command", "BAKERY_RECEIPT", "storedBread", bread));
                     var before = current.stock().allocations().available(FoodCatalog.BREAD, Optional.empty());
                     events.add(retiredField.afterDelivery(current, now));
                     var publication = shift.afterCrops(retiredField, now);
@@ -320,7 +330,7 @@ final class WorkshopProbe {
 
     static int run(WorkshopMap map, ScenarioRun.Scenario scenario, long end, Path target, PrintStream output) throws IOException {
         long start = System.nanoTime();
-        var driver = new Driver(map, scenario.profile().equals("workshop-cycle"));
+        var driver = new Driver(map, Set.of("workshop-cycle", "workshop-carpentry").contains(scenario.profile()));
         long initialized = System.nanoTime();
         driver.run(end);
         long elapsed = System.nanoTime() - start;

@@ -41,9 +41,9 @@ final class WorkshopMap {
     }
 
     WorkshopMap(int stone, boolean serviceable, boolean equipped) {
-        this(FrontierBootstrapper.create(new WorldId("offline:workshop"), 140), stone, serviceable, equipped, false, 1, false);
+        this(FrontierBootstrapper.create(new WorldId("offline:workshop"), 140), stone, serviceable, equipped, false, 1, false, false);
     }
-    WorkshopMap(FrontierBootstrap initial, int stone, boolean serviceable, boolean equipped, boolean emptyGranary, int fieldCells, boolean timber) {
+    WorkshopMap(FrontierBootstrap initial, int stone, boolean serviceable, boolean equipped, boolean emptyGranary, int fieldCells, boolean timber, boolean carpentry) {
         this.fieldCells = fieldCells;
         world = initial;
         this.emptyGranary = emptyGranary;
@@ -64,9 +64,11 @@ final class WorkshopMap {
         stores = List.of(ContainerRecord.storage(warehouse, home, 27, StorageBlockKind.BARREL,
                 new ResourceStoragePolicy(new ShipmentEndpoint.Storage(home, warehouse, floor, Optional.empty(), floor),
                         ResourceStorageFilter.all(), 0, ResourceStorageRole.WAREHOUSE)));
-        stations = List.of(
+        var installed = new ArrayList<>(List.of(
                 station("forge", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION, 3),
-                station("oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING, 6));
+                station("oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING, 6)));
+        if (carpentry) installed.add(station("saw", ProductionEquipment.WOODWORKING, ProductionStationSpec.Capability.WOODWORKING, 9));
+        stations = List.copyOf(installed);
         dispatch = owner(CanonicalOwnerId.Kind.LOGISTICS, home);
         cultivation = owner(CanonicalOwnerId.Kind.CULTIVATION, home);
         var materials = new TreeMap<>(Map.of("minecraft:wheat", 12, "minecraft:oak_planks", 12));
