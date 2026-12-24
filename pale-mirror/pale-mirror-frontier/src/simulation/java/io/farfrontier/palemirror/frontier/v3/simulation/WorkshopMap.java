@@ -37,6 +37,7 @@ final class WorkshopMap {
             station("forge", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION, 3),
             station("oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING, 6));
     final CanonicalOwnerId dispatch = owner(CanonicalOwnerId.Kind.LOGISTICS, home);
+    final CanonicalOwnerId cultivation = owner(CanonicalOwnerId.Kind.CULTIVATION, home);
     final List<ExactEquipmentState> tools;
     final ResourceStockState stock;
     final List<ResourceStockGenesis.Source> ports;
@@ -91,6 +92,7 @@ final class WorkshopMap {
         uses.put(permitted, Set.of(use));
         uses.put(dispatch, Set.of(ActorActivityKind.COURIER));
         uses.put(activity.owner(), Set.of(ActorActivityKind.PRODUCTION));
+        uses.put(cultivation, Set.of(ActorActivityKind.FIELD_HARVEST));
         return ExactEquipmentState.fresh(owner(CanonicalOwnerId.Kind.EXACT_CUSTODY, stack.id()), stack, uses);
     }
 

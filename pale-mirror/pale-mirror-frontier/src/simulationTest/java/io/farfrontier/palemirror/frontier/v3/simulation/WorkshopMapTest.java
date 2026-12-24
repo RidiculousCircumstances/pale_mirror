@@ -165,8 +165,16 @@ class WorkshopMapTest {
         assertEquals(-1, Files.mismatch(first.resolve("events.jsonl"), second.resolve("events.jsonl")));
         var events = Files.readAllLines(first.resolve("events.jsonl")).stream()
                 .map(row -> com.google.gson.JsonParser.parseString(row).getAsJsonObject()).toList();
-        var resolved = events.getLast();
+        var resolved = events.stream().filter(row -> row.has("discharged") && row.get("discharged").getAsBoolean())
+                .findFirst().orElseThrow();
         assertTrue(resolved.get("discharged").getAsBoolean());
+        var equipped = events.getLast();
+        assertTrue(equipped.get("readyToSelect").getAsBoolean());
+        assertTrue(equipped.get("held").getAsBoolean());
+        assertTrue(equipped.get("reserved").getAsBoolean());
+        assertEquals(resolved.get("maintenanceId").getAsString(), equipped.get("toolId").getAsString());
+        assertEquals(resolved.get("damage"), equipped.get("damage"));
+        assertTrue(equipped.get("tick").getAsLong() > resolved.get("tick").getAsLong());
         assertEquals(130, resolved.get("initialDamage").getAsInt());
         assertEquals(65, resolved.get("damage").getAsInt());
         var started = events.stream().filter(row -> row.has("action") && row.get("action").getAsString().equals("ATTENDED_START"))
@@ -198,8 +206,9 @@ class WorkshopMapTest {
         assertTrue(transports.getLast().get("tick").getAsLong() > toolInPocket.get("tick").getAsLong());
         var deliveriesClosed = events.stream().filter(point -> point.has("phase")
                 && point.get("phase").getAsString().equals("RELEASED")).toList();
-        assertEquals(2, deliveriesClosed.size());
-        assertTrue(deliveriesClosed.getLast().get("tick").getAsLong() <= started.get("tick").getAsLong());
+        assertEquals(3, deliveriesClosed.size());
+        assertTrue(deliveriesClosed.get(1).get("tick").getAsLong() <= started.get("tick").getAsLong());
+        assertTrue(deliveriesClosed.getLast().get("tick").getAsLong() > resolved.get("tick").getAsLong());
         int replanned = java.util.stream.IntStream.range(0, events.size())
                 .filter(i -> events.get(i).has("command") && events.get(i).get("command").getAsString().equals("REVIEW_STOCK"))
                 .findFirst().orElseThrow();

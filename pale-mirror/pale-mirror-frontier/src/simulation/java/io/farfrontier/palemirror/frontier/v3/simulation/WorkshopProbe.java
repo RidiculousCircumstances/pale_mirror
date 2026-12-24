@@ -20,6 +20,7 @@ final class WorkshopProbe {
         long stoppedAt = -1;
         int sent;
         int receipts;
+        boolean serviceCompleted;
 
         Driver(WorkshopMap map) {
             this.map = map;
@@ -94,17 +95,36 @@ final class WorkshopProbe {
                 events.add(Map.of("tick", now, "command", "DELIVERY_RECHECK",
                         "requests", current.needs().stream().map(value -> value.payload().toString()).toList()));
                 if (next.isPresent()) postDelivery(current, shift.dispatch(current, next.orElseThrow()), now);
-                else if (current.needs().isEmpty()) postForge(shift.repair(current, now), now);
+                else if (serviceCompleted && current.needs().isEmpty()) postField(shift.farm(current, now), now);
+                else if (current.needs().isEmpty()) postForge(current, shift.repair(current, now), now);
                 else stop("WAITING_FOR_COURIER", now);
             });
         }
 
-        void postForge(ForgeRun forge, long now) {
+        void postForge(QuarryShift.StationDispatch capture, ForgeRun forge, long now) {
             queue.post(now, TurnQueue.Lane.REVIEW, "station", () -> {
                 var receipt = forge.step(now);
                 events.add(receipt);
-                if (receipt.discharged()) stop("WORKER_RELEASED", now);
-                else postForge(forge, receipt.wake());
+                if (!receipt.discharged()) {
+                    postForge(capture, forge, receipt.wake());
+                    return;
+                }
+                serviceCompleted = true;
+                var published = shift.after(forge, capture, now);
+                var proposal = shift.proposeDelivery(published);
+                events.add(Map.of("command", "OUTPUT_REVIEW", "tick", now, "requests",
+                        published.needs().stream().map(row -> row.payload().toString()).toList()));
+                if (proposal.isPresent()) postDelivery(published, shift.dispatch(published, proposal.get()), now);
+                else stop("WAITING_FOR_OUTPUT", now);
+            });
+        }
+
+        void postField(FieldVisit visit, long now) {
+            queue.post(now, TurnQueue.Lane.REVIEW, "cultivation", () -> {
+                var reading = visit.step(now);
+                events.add(reading);
+                if (reading.readyToSelect()) stop("FIELD_EQUIPPED", now);
+                else postField(visit, reading.wake());
             });
         }
 

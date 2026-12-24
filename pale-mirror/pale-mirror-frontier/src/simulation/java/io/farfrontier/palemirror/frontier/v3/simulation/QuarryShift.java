@@ -46,7 +46,8 @@ final class QuarryShift implements AutoCloseable {
             var id = profile.id();
             var owner = map.owner(CanonicalOwnerId.Kind.ACTOR_EXECUTION, id);
             people.put(id, ResidentAuthorityState.vacant(owner, Map.of(extraction.owner(), Set.of(ActorActivityKind.EXTRACTION),
-                    map.dispatch, Set.of(ActorActivityKind.COURIER), map.activity.owner(), Set.of(ActorActivityKind.PRODUCTION)))
+                    map.dispatch, Set.of(ActorActivityKind.COURIER), map.activity.owner(), Set.of(ActorActivityKind.PRODUCTION),
+                    map.cultivation, Set.of(ActorActivityKind.FIELD_HARVEST)))
                     .withInitialProfile(profile));
             var physical = map.owner(CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, id);
             var start = map.floor.offset(-8, 0, offset++);
@@ -520,5 +521,19 @@ final class QuarryShift implements AutoCloseable {
 
     ForgeRun repair(StationDispatch capture, long start) {
         return new ForgeRun(map, capture, people, bodies, items, authorityRules, navigation, start);
+    }
+
+    StationDispatch after(ForgeRun repair, StationDispatch before, long now) {
+        if (now < tick) throw new IllegalArgumentException("station publication predates its transport");
+        tick = now;
+        stock = repair.stock();
+        var installed = before.stations().stream().map(value -> value.owner().equals(repair.station().owner())
+                ? repair.station() : value).toList();
+        return requests(repair.economy(), stock, installed);
+    }
+
+    FieldVisit farm(StationDispatch acquired, long now) {
+        if (now < tick || !acquired.stock().equals(stock)) throw new IllegalStateException("arrival publication not current");
+        return new FieldVisit(map, acquired, people, bodies, items, authorityRules, navigation, now);
     }
 }

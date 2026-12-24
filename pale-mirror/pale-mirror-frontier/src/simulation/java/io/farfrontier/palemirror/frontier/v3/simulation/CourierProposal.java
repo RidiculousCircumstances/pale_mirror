@@ -22,23 +22,36 @@ final class CourierProposal {
             KnownPedestrianRouteKnowledge geometry, Map<SubjectId, ExactEquipmentState> equipment) {
         if (need.payload() instanceof CargoDeliveryNeed.Material)
             return material(map, owner, stock, need, person, body, geometry);
-        if (!(need.route() instanceof CargoDeliveryNeed.Relocate route) ||
-                !(need.payload() instanceof CargoDeliveryNeed.Equipment requested)) return Optional.empty();
+        if (!(need.payload() instanceof CargoDeliveryNeed.Equipment requested)) return Optional.empty();
         var item = equipment.get(requested.item().subject());
         if (item == null || item.nativePending() || item.reservation().isPresent() || item.retired()
                 || !item.owner().equals(requested.item()) || person.current().isPresent() || person.pending().isPresent()
                 || !person.continuations().isEmpty() || !person.alive() || body.travel().isPresent()
                 || owner.jobs().containsKey(person.owner().subject()) || need.remainingAfter(owner.jobs().values(), stock.allocations()).isEmpty())
             return Optional.empty();
+        ShipmentEndpoint origin;
+        ShipmentEndpoint receiver;
+        if (need.route() instanceof CargoDeliveryNeed.Relocate route) {
+            origin = route.pickup();
+            receiver = route.receiving();
+        } else if (need.route() instanceof CargoDeliveryNeed.Collect collection) {
+            origin = collection.pickup();
+            var warehouse = map.port(map.stores.getFirst());
+            var provider = new EquipmentContainerMove.Storage(warehouse.container(), warehouse.surface(), warehouse.custody(),
+                    EquipmentContainerMove.CapacityAuthority.INDEPENDENT_RESOURCE_OWNERS);
+            var destination = EquipmentSourceAccess.returning(List.of(provider), item.item());
+            if (destination.isEmpty()) return Optional.empty();
+            receiver = destination.orElseThrow().container().storage().orElseThrow().endpoint();
+        } else return Optional.empty();
         if (!(item.item().custody() instanceof InventoryCustody.ContainerSlot slot) ||
-                !slot.containerId().equals(route.pickup().containerId())) return Optional.empty();
+                !slot.containerId().equals(origin.containerId())) return Optional.empty();
         var at = body.body().location();
         var known = geometry.forProfile(at.navigationProfile());
-        if (!known.clearStation(route.pickup().station()) || !known.clearStation(route.receiving().station())) return Optional.empty();
-        known.localPlaceBetween(map.home, at.supportingSurface(), route.pickup().station());
-        known.localPlaceBetween(map.home, route.pickup().station(), route.receiving().station());
-        return Optional.of(LogisticsJob.propose(owner.owner(), person, at, stock, need, need, route.pickup(), route.receiving(),
-                route.pickup().station(), route.receiving().station(), Optional.empty(), java.util.function.UnaryOperator.identity()));
+        if (!known.clearStation(origin.station()) || !known.clearStation(receiver.station())) return Optional.empty();
+        known.localPlaceBetween(map.home, at.supportingSurface(), origin.station());
+        known.localPlaceBetween(map.home, origin.station(), receiver.station());
+        return Optional.of(LogisticsJob.propose(owner.owner(), person, at, stock, need, need, origin, receiver,
+                origin.station(), receiver.station(), Optional.empty(), java.util.function.UnaryOperator.identity()));
     }
 
     private static Optional<LogisticsJob> material(WorkshopMap map, LogisticsOwnerState owner, ResourceStockState stock,

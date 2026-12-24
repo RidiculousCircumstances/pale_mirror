@@ -1,0 +1,239 @@
+package io.farfrontier.palemirror.frontier.v3.simulation;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.extraction.*;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.BlockVolume;
+import io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.frontier.v3.model.supply.*;
+import io.farfrontier.palemirror.frontier.v3.model.tooling.*;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
+import io.farfrontier.palemirror.internal.frontier.v3.ownership.ResidentAuthorityRules;
+import java.util.*;
+import io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState;
+
+/** Field owner's first independent visit after a service order retires. */
+final class FieldVisit {
+    private final WorkshopMap map;
+    private final Map<SubjectId, ResidentAuthorityState> people;
+    private final Map<SubjectId, ActorBodyOwnerState> bodies;
+    private final Map<SubjectId, ExactEquipmentState> tools;
+    private final ResidentAuthorityRules policy;
+    private final KnownPedestrianRouteKnowledge geometry;
+    private final SettlementEconomyState economy;
+    private final ResourceStockGenesis.Source warehouse;
+    private final SubjectId site;
+    private final SubjectId worker;
+    private final SubjectId implement;
+    private ResourceStockState stock;
+    private CultivationOwnerState farm;
+    private long tick;
+
+    static CultivationOwnerState plot(WorkshopMap map, SurfaceAnchor edge) {
+        var id = new SubjectId("site:grain");
+        var plot = new SubjectId("area:grain");
+        var ground = edge.support();
+        var envelope = new BlockVolume(ground.offset(-1, -1, -2), ground.offset(1, 2, 2));
+        var area = new SiteUseState.Area(plot, SiteUseState.Kind.CULTIVATION, envelope, Set.of(map.home));
+        var operation = new SiteUseState.Operation(area.kind(), id);
+        var vacant = new LandUseOwnerState(map.owner(CanonicalOwnerId.Kind.LAND_USE, new SubjectId("land:offline")),
+                new SiteUseState(0, Map.of(plot, area), Map.of()));
+        var acquired = new LandUseOwnerState.Admit(map.home, Map.of(operation, Set.of(plot))).apply(vacant);
+        var cellId = new ResourceFieldLayout.CellId(1);
+        var cell = new ResourceFieldLayout.Cell(cellId, ground.offset(0, 1, 0), edge, edge.offset(-1, 0, 0));
+        var layout = new ResourceFieldLayout(1, 2, List.of(cell), List.of());
+        var declaration = new ResourceSiteDeclaration(id, map.home, new SubjectId("structure:grain"), ResourceSiteKind.WHEAT_FIELD,
+                new FieldLandOrigin(FieldLandOrigin.Kind.SURVEYED, Map.of(cellId, ResourceFieldCycle.Soil.DIRT)));
+        var cycle = ResourceFieldCycle.restore(id, layout, 1, Map.of(cellId,
+                new ResourceFieldCycle.CellState(ResourceFieldCycle.Soil.DIRT, ResourceFieldCycle.Crop.ABSENT, 0, false, false)));
+        var fields = new ResourceSiteState(Map.of(), Map.of(), Map.of()).declare(declaration, cycle);
+        var known = new CultivationSurface(1, layout.revision(), Map.of(cellId, ResourceFieldPhysicalSurface.Condition.of(cycle.cell(cellId))),
+                Set.of(), Map.of(ResourceFieldPhysicalSurface.chunkOf(cell),
+                new CultivationSurface.Column(1, CultivationSurface.Residence.DETACHED)), Map.of(cellId, cycle.generation(cellId)));
+        var blank = CultivationOwnerState.fresh(map.registration, map.home);
+        return new CultivationOwnerState(blank.owner(), acquired.rights().revision(), acquired.rights().revision(), fields,
+                acquired.rights().operations(), Optional.empty(), 0, 0, Map.of(), Map.of(id, known), 0, Map.of(), Map.of());
+    }
+
+    FieldVisit(WorkshopMap map, QuarryShift.StationDispatch plan, Map<SubjectId, ResidentAuthorityState> people,
+            Map<SubjectId, ActorBodyOwnerState> bodies, Map<SubjectId, ExactEquipmentState> tools,
+            ResidentAuthorityRules policy, KnownPedestrianRouteKnowledge geometry, long now) {
+        this.map = map;
+        this.people = people;
+        this.bodies = bodies;
+        this.tools = tools;
+        this.policy = policy;
+        this.geometry = geometry;
+        tick = now;
+        stock = plan.stock();
+        farm = plot(map, map.floor.offset(8, 0, 4));
+        site = farm.fields().declarations().keySet().iterator().next();
+        warehouse = map.port(map.stores.getFirst());
+        var expected = FieldEquipment.requirements(farm.fields().declarations().get(site).kind());
+        var input = tools.values().stream().filter(item -> item.currentItem().filter(stack -> expected.serviceable(map.rules.tools(), stack))
+                .filter(stack -> stack.custody() instanceof InventoryCustody.ContainerSlot slot && slot.containerId().equals(warehouse.container().id())).isPresent()
+                && item.reservation().isEmpty() && !item.nativePending())
+                .findFirst().orElseThrow(() -> new IllegalStateException("no field tool in accessible custody"));
+        implement = input.owner().subject();
+        var preceding = plan.economy();
+        var role = ResidentWorkKind.AGRICULTURE;
+        var rule = map.rules.labour().entries().get(role);
+        var count = CultivationStart.staffable(farm, stock, map.rules, tools.values(), Set.of(), rule.targetWorkers(),
+                state -> state.owner().equals(input.owner()));
+        var need = new SettlementStaffingPort.Demand(role, HumanCapability.AGRICULTURE, count, count, rule.priority(), Set.of());
+        var available = people.values().stream().map(person -> new SettlementStaffingPolicy.Worker(person.profile().orElseThrow(),
+                person.alive(), true, person.current().isEmpty(), false)).toList();
+        var permissions = SettlementStaffingPolicy.allocate(map.home, preceding.permissions(), available, List.of(need));
+        economy = new SettlementEconomyEvent.Staffed(preceding.permissions(), preceding.guardTarget(), preceding.offerSequence(),
+                permissions, preceding.guardTarget()).apply(preceding);
+        worker = permissions.workers(role).stream().sorted().filter(value -> OrdinaryWorkReadiness.admission(map.rules, map.activity,
+                people.get(value).profile().orElseThrow(), tick).permitted()).findFirst().orElseThrow();
+    }
+
+    private ActorBodyOwnerState body() { return bodies.get(worker); }
+    private ResidentAuthorityState person() { return people.get(worker); }
+    private ExactEquipmentState item() { return tools.get(implement); }
+    private CultivationJob job() { return farm.jobs().get(worker); }
+    private ActorBodyTravel.Vacancy vacancy() {
+        return new ActorBodyTravel.Vacancy(body().body().owner(), ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0);
+    }
+    private void move(ActorBodyOwnerEvent.Change command) {
+        var initial = body();
+        var operation = new ActorBodyOwnerEvent(initial.body().owner(), new UUID(4, initial.sequence() + 1), initial.sequence(), command);
+        bodies.put(worker, initial.apply(operation, map.world.bounds()));
+    }
+
+    private CultivationJob offer() {
+        var source = new EquipmentContainerMove.Storage(warehouse.container(), warehouse.surface(), warehouse.custody(),
+                EquipmentContainerMove.CapacityAuthority.INDEPENDENT_RESOURCE_OWNERS);
+        var arrival = EquipmentSourceAccess.pickup(source, item().item(), map.world).orElseThrow();
+        var against = body().body().location();
+        var view = geometry.forProfile(against.navigationProfile());
+        var contacts = EquipmentSourceAccess.pickupContacts(source, arrival).stream().filter(view::clearStation).toList();
+        var path = KnownPedestrianNavigation.plannedToAny(view.localPlaceRequest(map.home, against.supportingSurface(),
+                contacts, PedestrianRouteExtent.COMPLETE));
+        var owner = farm.owner();
+        var request = new ResidentAuthorityChange.Acquire(person().owner(), new OwnerOperationId(owner, OwnerOperationId.Kind.ACTIVITY_ACQUIRE,
+                person().acceptedSequences().getOrDefault(owner, 0L) + 1), person().generation(), Optional.empty(),
+                new ResidentAuthorityChange.Activity(ActorActivityKind.FIELD_HARVEST, farm.jobId(farm.workSequence() + 1),
+                        ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.FIELD_HARVEST).interruption()), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        var ticket = new ResidentAuthorityState.Grant(request, request.successor());
+        var claim = OwnedFieldEquipmentVisit.reserve(item(), ticket, arrival.withStation(path.getLast()),
+                item().acceptedSequences().getOrDefault(owner, 0L) + 1);
+        var slot = (InventoryCustody.ContainerSlot) item().item().custody();
+        return new CultivationJob(request, site, CultivationJob.Phase.ADMITTING, claim,
+                new CultivationJob.ToolReturn(arrival, slot), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                against.supportingSurface(), Optional.empty(), tick);
+    }
+
+    private Optional<ExactEquipmentChange> action() {
+        if (job() == null || job().phase() != CultivationJob.Phase.TAKE_TOOL || job().toolRequest().isPresent()
+                || body().travel().isPresent() || !body().body().location().supportingSurface().equals(job().goal().orElseThrow())
+                || !(item().item().custody() instanceof InventoryCustody.ContainerSlot slot)) return Optional.empty();
+        var entries = new TreeMap<Integer, ContainerExactImage.Entry>();
+        for (var state : tools.values()) {
+            if (state.nativePending()) throw new IllegalStateException("container has an unpublished native effect");
+            if (state.currentItem().map(ExactItemStack::custody).orElse(null) instanceof InventoryCustody.ContainerSlot port
+                    && port.containerId().equals(slot.containerId()) && entries.putIfAbsent(port.slot(), new ContainerExactImage.Entry(state.owner(), state.item())) != null)
+                throw new IllegalStateException("duplicate exact custody");
+        }
+        var image = new ContainerExactImage(stock.owner(), slot.containerId(), entries);
+        var store = stock.sources().containers().get(slot.containerId());
+        var capacity = new ColdContainerCapacity(map.owner(CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, map.home),
+                store, warehouse.container().compartmentLayout(), entries.keySet());
+        var active = job().activeGrant(person()).orElseThrow();
+        var request = OwnedFieldEquipmentVisit.coldTransfer(item(), active, job().toolClaim().operation(),
+                new OwnedWorkEffect.ColdResult(body(), vacancy()), store, image, capacity, job().toolClaim().source(), slot.slot(),
+                ActorContainerItemOrder.Direction.TAKE, item().acceptedSequences().get(farm.owner()) + 1);
+        request.source().requireCapacity(stock.resources());
+        return Optional.of(request);
+    }
+
+    private CultivationWorkReview.Input capture() {
+        var current = Optional.ofNullable(job());
+        var detached = body().travel().isEmpty() ? Optional.of(new OwnedWorkEffect.ColdResult(body(), vacancy()))
+                : Optional.<OwnedWorkEffect.ColdResult>empty();
+        boolean permitted = OrdinaryWorkReadiness.admission(map.rules, map.activity, person().profile().orElseThrow(), tick).permitted();
+        return new CultivationWorkReview.Input(worker, current, person(), body(), economy, Optional.of(item()), stock,
+                Optional.empty(), detached, current.isEmpty() ? Optional.of(offer()) : Optional.empty(), Optional.empty(), action(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false,
+                permitted, false, 1, tick, Optional.empty(), Optional.empty(), 0, List.copyOf(tools.values()));
+    }
+
+    private long depart() {
+        var grant = job().activeGrant(person()).orElseThrow();
+        var order = job().movementOrder().orElseThrow();
+        var here = body().body().location();
+        var path = geometry.forProfile(here.navigationProfile()).localPlaceBetween(map.home, here.supportingSurface(), job().goal().orElseThrow());
+        var pace = ResidentWalkingPace.read(map.rules, person().profile().orElseThrow(), LocomotionMode.WALK);
+        var motion = new TimedKnownRoute(order, path, tick, Math.max(1L, (long) Math.ceil(1.0 / pace.blocksPerTick())), grant.execution().generation());
+        move(new ActorBodyOwnerEvent.TravelStarted(new ActorBodyTravel(grant, motion, vacancy())));
+        return motion.arrivalTick();
+    }
+
+    private void admit() {
+        var request = job().admission();
+        if (!policy.admits(person(), request)) throw new IllegalStateException("field controller not admitted");
+        var active = new ResidentAuthorityEvent.Opened(request).apply(person());
+        if (!policy.completes(active)) throw new IllegalStateException("field claim still waits for its predecessor");
+        people.put(worker, new ResidentAuthorityEvent.Completed(request).apply(active));
+    }
+
+    private boolean deliver(ExactEquipmentChange action) {
+        var state = item();
+        if (state.lastAccepted().equals(Optional.of(action)) || state.coldUse().accepted(action)) return false;
+        tools.put(implement, state.apply(action));
+        if (action instanceof ColdEquipmentUse.Prepared request) {
+            var storage = request.source().source();
+            var op = request.source().operation();
+            stock = stock.apply(new ResourceStockSourceChange.ColdHeld(storage, op, request.source()));
+            var current = stock.sources().containers().get(storage.container());
+            var loan = current.coldLease().orElseThrow();
+            tools.put(implement, item().apply(new ColdEquipmentUse.Applied(request, loan)));
+            var release = new OwnerOperationId(request.target(), OwnerOperationId.Kind.CONTAINER_COLD_RELEASE, op.sequence());
+            stock = stock.apply(new ResourceStockSourceChange.ColdReleased(current, release, loan));
+            tools.put(implement, item().apply(new ColdEquipmentUse.Closed(request, true)));
+        }
+        return true;
+    }
+
+    record Publication(long tick, long wake, String action, long revision, long stockRevision, String stage, String farmer,
+            String toolId, long toolRevision, int damage, boolean held, boolean reserved, boolean readyToSelect) { }
+
+    private Publication event(long at, String action) {
+        var carried = item().item().custody().equals(new InventoryCustody.Actor(worker));
+        return new Publication(tick, at, action, farm.revision(), stock.revision(), job().phase().name(), worker.value(),
+                implement.value(), item().revision(), item().item().condition().damage(), carried, item().reservation().isPresent(),
+                job().phase() == CultivationJob.Phase.SELECT_CELL && job().activeGrant(person()).isPresent()
+                        && carried && item().reservation().equals(Optional.of(job().toolClaim())) && job().toolRequest().isEmpty());
+    }
+
+    Publication step(long now) {
+        if (now < tick) throw new IllegalArgumentException("field clock regressed");
+        tick = now;
+        if (body().travel().isPresent()) {
+            var expected = body().travel().orElseThrow();
+            var route = (TimedKnownRoute) expected.journey();
+            if (!route.arrivedBy(tick)) return event(route.arrivalTick(), "IN_TRANSIT");
+            move(new ActorBodyOwnerEvent.TravelCheckpointed(expected, tick, route.indexAt(tick)));
+            return event(tick, "FIELD_CONTACT");
+        }
+        if (job() != null && job().phase() == CultivationJob.Phase.ADMITTING && person().current().isEmpty()) {
+            admit();
+            return event(tick, "FIELD_GRANT");
+        }
+        var input = capture();
+        var proposal = CultivationWorkReview.review(farm, map.rules, input);
+        if (proposal.isPresent()) {
+            farm = proposal.orElseThrow().apply(farm);
+            return event(tick, "CULTIVATION_REVIEW");
+        }
+        if (job() == null) throw new IllegalStateException("field admission " + CultivationWorkReview.admission(farm, map.rules, input));
+        if (job().toolRequest().filter(this::deliver).isPresent()) return event(tick, "FIELD_CUSTODY");
+        if (job().goal().filter(goal -> !goal.equals(body().body().location().supportingSurface())).isPresent())
+            return event(depart(), "FIELD_DEPART");
+        throw new IllegalStateException("field stalled " + job().phase());
+    }
+}

@@ -169,8 +169,9 @@ final class CourierRun {
         if (need.payload() instanceof CargoDeliveryNeed.Equipment exact) {
             var custody = equipment.get(exact.item().subject()).item().custody();
             boolean held = custody.equals(new InventoryCustody.Actor(actor));
-            var destination = ((CargoDeliveryNeed.Relocate) need.route()).receiving();
-            boolean placed = custody instanceof InventoryCustody.ContainerSlot slot && slot.containerId().equals(destination.containerId());
+            var destination = need.route() instanceof CargoDeliveryNeed.Relocate delivery
+                    ? delivery.receiving().containerId() : map.warehouse;
+            boolean placed = custody instanceof InventoryCustody.ContainerSlot slot && slot.containerId().equals(destination);
             return new Result(at, wake, action, job() == null ? "RELEASED" : job().phase().name(), jobs.revision(), stock.revision(),
                     body().sequence(), actor.value(), held ? 1 : 0, placed ? 1 : 0);
         }
