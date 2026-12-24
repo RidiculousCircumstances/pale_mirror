@@ -36,6 +36,7 @@ final class WorkshopMap {
     final List<ProductionStationOwnerState> stations = List.of(
             station("forge", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION, 3),
             station("oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING, 6));
+    final CanonicalOwnerId dispatch = owner(CanonicalOwnerId.Kind.LOGISTICS, home);
     final List<ExactEquipmentState> tools;
     final ResourceStockState stock;
 
@@ -56,9 +57,13 @@ final class WorkshopMap {
         var account = new CustodyAccount(new SubjectId("custody:opening"), new ResourceCustody.Container(warehouse), quantities, Map.of());
         var ledger = new FungibleResourceLedger(lots, Map.of(), Map.of(account.id(), account), Map.of());
         var custody = owner(CanonicalOwnerId.Kind.RESOURCE_CUSTODY, home);
-        stock = ResourceStockState.fresh(custody, ledger, Map.of(activity.owner(), Set.of(ActorActivityKind.PRODUCTION),
-                mine.owner(), Set.of(ActorActivityKind.EXTRACTION)),
-                ResourceStockSources.fresh(List.of(ResourceStockSource.fresh(custody, warehouse))));
+        var endpoints = new ArrayList<>(stores);
+        for (var station : stations) {
+            var installation = station.station();
+            endpoints.add(new ContainerRecord(installation.containerId(), home, installation.inventorySize(),
+                    ContainerPurpose.PRODUCTION_STATION, Optional.of(installation), Optional.empty()));
+        }
+        stock = new ResourceStockGenesis(home, ledger, endpoints.stream().map(this::port).toList()).initial(world.worldId());
         var hoe = tool("stone_hoe", 6, serviceable ? 0 : 130, activity.owner(), ActorActivityKind.PRODUCTION);
         tools = equipped ? List.of(hoe, tool("stone_pickaxe", 7, 0, mine.owner(), ActorActivityKind.EXTRACTION)) : List.of(hoe);
     }
@@ -67,11 +72,21 @@ final class WorkshopMap {
         return new CanonicalOwnerId(world.worldId(), kind, id);
     }
 
+    ResourceStockGenesis.Source port(ContainerRecord container) {
+        var at = container.productionStation().map(spec -> spec.socketSurface().support().offset(0, 1, 0))
+                .orElseGet(() -> floor.support().offset(0, 1, -1));
+        var surface = new ContainerSurface(container.id(), at, ContainerSurfaceStatus.ACTIVE);
+        var lease = new PhysicalCustodyLease(ReferenceContainerCustody.scopeId(container.id()), container.id(),
+                new SubjectId("provider:offline-cold"), 1, 0, 0, PhysicalCustodyLeaseStatus.ACQUIRED, null);
+        return new ResourceStockGenesis.Source(container, surface, lease);
+    }
+
     private ExactEquipmentState tool(String kind, int slot, int damage, CanonicalOwnerId permitted, ActorActivityKind use) {
         var item = "minecraft:" + kind;
         var stack = new ExactItemStack(new SubjectId("item:" + kind), home, item, 1,
                 new InventoryCustody.ContainerSlot(warehouse, slot), new ItemCondition(rules.tools().require(item).durability(), damage));
-        return ExactEquipmentState.fresh(owner(CanonicalOwnerId.Kind.EXACT_CUSTODY, stack.id()), stack, Map.of(permitted, Set.of(use)));
+        return ExactEquipmentState.fresh(owner(CanonicalOwnerId.Kind.EXACT_CUSTODY, stack.id()), stack,
+                Map.of(permitted, Set.of(use), dispatch, Set.of(ActorActivityKind.COURIER)));
     }
 
     private ProductionStationOwnerState station(String key, ProductionEquipment.Id equipment, ProductionStationSpec.Capability capability, int offset) {
@@ -110,6 +125,11 @@ final class WorkshopMap {
     }
 
     SettlementProductionPlan review() {
+        return review(economy, stock, tools, mine, 0);
+    }
+
+    SettlementProductionPlan review(SettlementEconomyState economy, ResourceStockState stock,
+            List<ExactEquipmentState> tools, ExtractionOwnerState mine, long tick) {
         var window = new SupplyPlanningWindow(96000);
         var labour = new TreeMap<String, Long>();
         long budget = window.workTicks(SettlementDailySchedule.from(rules.residentLife()));
@@ -120,14 +140,14 @@ final class WorkshopMap {
                 OwnedMiningWork.travelEstimate(rules, home, town.anchor(), stock, stores),
                 need -> rules.tools().definitions().values().stream().filter(tool -> tool.supports(need))
                         .map(ToolDefinition::itemKind).filter(wear::containsKey).mapToLong(wear::get).min().orElse(0),
-                tools.stream().flatMap(tool -> tool.currentItem().stream()).toList(), living, 0);
+                tools.stream().flatMap(tool -> tool.currentItem().stream()).toList(), living, tick);
         // Isolated externally declared two-use field requirement. The user of
         // this map controls the opening stock and tools, never a repair order.
         var operation = new ToolRequirement(ToolAbilities.TILL, 0, 1);
         var demand = new EquipmentDemand("field", List.of(operation), 1, 2, 150);
         var input = new OwnedProductionDemand.Input(rules, home, stock, stores, List.of(demand), tools, activity, stations, living,
-                Map.of(), capacity.processes(), 0, window, capacity.wearExpenses()).withSourceWitnesses(new TreeMap<>(capacity.witnesses()));
+                Map.of(), capacity.processes(), tick, window, capacity.wearExpenses()).withSourceWitnesses(new TreeMap<>(capacity.witnesses()));
         var result = OwnedProductionDemand.calculate(input);
-        return SettlementProductionPlanning.choose(rules, economy, stock, stores, tools, living, activity, stations, List.of(), result, 0);
+        return SettlementProductionPlanning.choose(rules, economy, stock, stores, tools, living, activity, stations, List.of(), result, tick);
     }
 }

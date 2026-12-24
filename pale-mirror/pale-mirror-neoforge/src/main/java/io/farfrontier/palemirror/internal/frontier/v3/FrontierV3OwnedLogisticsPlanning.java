@@ -626,32 +626,17 @@ final class FrontierV3OwnedLogisticsPlanning {
         }
 
         private LogisticsJob job(Transfer transfer, Worker worker, SurfaceAnchor pickup, SurfaceAnchor destination, List<SurfaceAnchor> confirmedRoute) {
-            var actor = worker.body().actorId(); long sequence = worker.authority().acceptedSequences().getOrDefault(input.owner().owner(), 0L) + 1;
-            var claim = new SubjectId("work:courier-" + actor.value().replace(':', '-') + "-" + sequence);
-            var cargoAccount = new SubjectId("custody:courier-" + actor.value().replace(':', '-') + "-" + sequence);
-            var admission = new ResidentAuthorityChange.Acquire(worker.authority().owner(), new OwnerOperationId(input.owner().owner(), OwnerOperationId.Kind.ACTIVITY_ACQUIRE, sequence),
-                    worker.authority().generation(), Optional.empty(), new ResidentAuthorityChange.Activity(ActorActivityKind.COURIER, claim,
-                        ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.COURIER).interruption()), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
-            LogisticsJob.Cargo cargo;
-            if (currentNeed.payload() instanceof CargoDeliveryNeed.Material material) {
-                var pocket = ActorConsumables.freePocket(input.stock().resources(), actor).orElseThrow(); var portion = transfer.portion().orElseThrow(); var carried = new ResourceCustody.Actor(actor);
-                var take = new ActorContainerItemOrder(claim, actor, ActorContainerItemOrder.Direction.TAKE,
-                        new ActorContainerItemOrder.Portion.Fungible(portion.accountId(), transfer.pickup().custody(), cargoAccount, carried, Optional.empty(), material.kind(), portion.lotQuantities()),
-                        transfer.pickup().pickupPort(), pickup, pocket, 2, 1);
-                var place = new ActorContainerItemOrder(claim, actor, ActorContainerItemOrder.Direction.PLACE,
-                        new ActorContainerItemOrder.Portion.Fungible(cargoAccount, carried, ContainerResourceAccounts.id(container(transfer.receiving())), transfer.receiving().custody(), Optional.empty(), material.kind(), portion.lotQuantities()),
-                        transfer.receiving().receivingPort(), destination, pocket, 4, 1);
-                var trip = new CargoTrip(take, place);
-                var manifest = extraPickup(transfer, trip, material, pickup, confirmedRoute, worker);
-                cargo = new LogisticsJob.Materials(manifest);
-                pickupAccount = portion.accountId(); courierJob = claim;
+            var job = LogisticsJob.propose(input.owner().owner(), worker.authority(), worker.body().location(), input.stock(),
+                    selected.value(), currentNeed, transfer.pickup(), transfer.receiving(), pickup, destination, transfer.portion(),
+                    trip -> extraPickup(transfer, trip, (CargoDeliveryNeed.Material) currentNeed.payload(), pickup, confirmedRoute, worker));
+            if (job.cargo() instanceof LogisticsJob.Materials materials) {
+                pickupAccount = transfer.portion().orElseThrow().accountId(); courierJob = job.id();
                 capacityApplies = !(transfer.receiving() instanceof ShipmentEndpoint.ProductionPort);
                 availableAtPickup = transfer.available(); excludedAtPickup = transfer.excluded();
                 permittedAtPickup = transfer.limit();
-                offeredQuantity = manifest.place().portion().quantity();
-            } else cargo = new LogisticsJob.Equipment(((CargoDeliveryNeed.Equipment) selected.value().payload()).item(), transfer.pickup().withStation(pickup), transfer.receiving().withStation(destination), Optional.empty(), Optional.empty());
-            return new LogisticsJob(admission, selected.value().requester(), selected.value().id(), cargo, LogisticsJob.Phase.ADMITTING,
-                    worker.body().location().supportingSurface(), Optional.empty(), 1).forObligation(selected.value().obligation());
+                offeredQuantity = materials.trip().place().portion().quantity();
+            }
+            return job;
         }
     }
     private static boolean eligibleWorker(Input input, UnitNavigationProfile profile, Worker worker) {

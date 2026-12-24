@@ -45,7 +45,8 @@ final class QuarryShift implements AutoCloseable {
         for (var profile : map.living) {
             var id = profile.id();
             var owner = map.owner(CanonicalOwnerId.Kind.ACTOR_EXECUTION, id);
-            people.put(id, ResidentAuthorityState.vacant(owner, Map.of(extraction.owner(), Set.of(ActorActivityKind.EXTRACTION)))
+            people.put(id, ResidentAuthorityState.vacant(owner, Map.of(extraction.owner(), Set.of(ActorActivityKind.EXTRACTION),
+                    map.dispatch, Set.of(ActorActivityKind.COURIER)))
                     .withInitialProfile(profile));
             var physical = map.owner(CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, id);
             var start = map.floor.offset(-8, 0, offset++);
@@ -53,11 +54,8 @@ final class QuarryShift implements AutoCloseable {
             var location = ActorLocation.standingOn(start, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER);
             bodies.put(id, new ActorBodyOwnerState(new ActorBodyState(physical, location, FencedRecoveryState.empty()), Optional.empty()));
         }
-        var provider = new SubjectId("provider:offline-cold");
-        var custody = new PhysicalCustodyLease(ReferenceContainerCustody.scopeId(map.warehouse), map.warehouse, provider,
-                1, 0, 0, PhysicalCustodyLeaseStatus.ACQUIRED, null);
-        var surface = new ContainerSurface(map.warehouse, map.floor.support().offset(0, 1, -1), ContainerSurfaceStatus.ACTIVE);
-        source = new EquipmentContainerMove.Storage(map.stores.getFirst(), surface, custody,
+        var store = map.port(map.stores.getFirst());
+        source = new EquipmentContainerMove.Storage(store.container(), store.surface(), store.custody(),
                 EquipmentContainerMove.CapacityAuthority.INDEPENDENT_RESOURCE_OWNERS);
         tick = SettlementDailySchedule.from(map.rules.residentLife()).segments().stream()
                 .filter(segment -> segment.window() == SettlementDailySchedule.Window.WORK)
@@ -416,5 +414,90 @@ final class QuarryShift implements AutoCloseable {
         var work = job().work().map(MiningJob.Work::progress).filter(WorkProgress::running);
         if (work.isPresent()) return outcome(actor, key, "LABOUR", work.get().activeUntilTick());
         throw new IllegalStateException("blocked " + next + " at " + tick);
+    }
+
+    SettlementProductionPlan reconsider() {
+        if (!extraction.jobs().isEmpty()) throw new IllegalStateException("one-round capture requires closed delivery");
+        return map.review(economy, stock, List.copyOf(items.values()), extraction, tick);
+    }
+
+    record StationDispatch(SettlementEconomyState economy, ResourceStockState stock, List<ProductionStationOwnerState> stations,
+            List<CargoDeliveryNeed> needs) { }
+
+    StationDispatch resupply() {
+        var next = reconsider();
+        var decision = new SettlementEconomyEvent.ProductionPlanned(economy.productionAdmitted(), next).apply(economy);
+        var change = new ResourceAllocationChanged(stock.owner(), new OwnerOperationId(next.owner(),
+                OwnerOperationId.Kind.RESOURCE_ALLOCATE, next.sequence()), next);
+        var admitted = stock.apply(change);
+        if (!admitted.accepted(change)) throw new IllegalStateException("no stock acknowledgement for replacement plan");
+        var recorded = new SettlementEconomyEvent.ProductionAdmitted(next.sequence()).apply(decision);
+        var machines = new ArrayList<ProductionStationOwnerState>();
+        var needs = new ArrayList<CargoDeliveryNeed>();
+        for (var installation : map.stations) {
+            var promise = StationSupplyPlanning.promisedOrder(installation, admitted);
+            var state = promise.filter(order -> installation.supply().isEmpty())
+                    .map(order -> installation.prepared(order).apply(installation)).orElse(installation);
+            machines.add(state);
+            var speed = state.supply().map(order -> StationSupplyPlanning.provisioningSpeed(map.rules,
+                    map.rules.production().require(order.recipe()), map.living)).orElse(1000);
+            var approach = state.station().workerStation();
+            needs.addAll(StationDeliveryNeeds.read(map.rules, state, admitted, map.stores, items.values(), approach, speed, tick));
+        }
+        return new StationDispatch(recorded, admitted, List.copyOf(machines), List.copyOf(needs));
+    }
+
+    record CourierOffer(LogisticsOwnerState logistics, SettlementEconomyState economy, CargoDeliveryNeed need) { }
+
+    Optional<CourierOffer> proposeDelivery(StationDispatch plan) {
+        var roster = LogisticsOwnerState.fresh(map.dispatch, people.keySet());
+        var offers = new TreeMap<SubjectId, LogisticsJob>();
+        for (var need : plan.needs()) {
+            if (!(need.payload() instanceof CargoDeliveryNeed.Material material)) continue;
+            var effort = new TreeMap<SubjectId, Long>();
+            for (var person : people.values()) {
+                var id = person.owner().subject();
+                var body = bodies.get(id);
+                var worker = person.profile().orElseThrow();
+                if (!OrdinaryWorkReadiness.admission(map.rules, map.activity, worker, tick).permitted()) continue;
+                var candidate = CourierProposal.material(map, roster, plan.stock(), need, person, body, navigation);
+                if (candidate.isEmpty()) continue;
+                var proposal = candidate.orElseThrow();
+                var geometry = navigation.forProfile(body.body().location().navigationProfile());
+                var pickup = geometry.localPlaceBetween(map.home, proposal.returnTo(), proposal.cargo().source());
+                var delivery = geometry.localPlaceBetween(map.home, proposal.cargo().source(), proposal.cargo().destination());
+                var rate = ResidentWalkingPace.read(map.rules, worker, LocomotionMode.WALK);
+                var duration = Math.max(1L, Math.round(Math.ceil((pickup.size() + delivery.size() - 2) / rate.blocksPerTick())));
+                offers.put(id, proposal);
+                effort.put(id, duration);
+            }
+            if (effort.isEmpty()) continue;
+            var policy = map.rules.labour().entries().get(ResidentWorkKind.LOGISTICS);
+            var demand = DeliveryWorkload.requests(need, Collections.min(effort.values()), 1, material.quantity(), tick,
+                    map.rules.residentLife().workTicks());
+            var target = DeliveryWorkload.target(List.of(), demand, policy.targetWorkers());
+            var requirement = new SettlementStaffingPort.Demand(ResidentWorkKind.LOGISTICS, HumanCapability.LOGISTICS,
+                    target, target, policy.priority(), Set.of(), Set.of(), Optional.of(effort));
+            var available = people.values().stream().map(person -> new SettlementStaffingPolicy.Worker(person.profile().orElseThrow(),
+                    person.alive(), true, person.current().isEmpty(), false)).toList();
+            var state = plan.economy();
+            var permissions = SettlementStaffingPolicy.allocate(map.home, state.permissions(), available, List.of(requirement));
+            var staffed = new SettlementEconomyEvent.Staffed(state.permissions(), state.guardTarget(), state.offerSequence(),
+                    permissions, state.guardTarget()).apply(state);
+            for (var id : permissions.workers(ResidentWorkKind.LOGISTICS).stream().sorted().toList()) {
+                var job = offers.get(id);
+                if (job == null) continue;
+                var body = bodies.get(id);
+                var vacancy = new ActorBodyTravel.Vacancy(body.body().owner(), ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0);
+                var actor = new ResourceStockColdChange.Actor(body, vacancy);
+                var input = new LogisticsReview.Input(people.get(id), body, plan.stock(), staffed,
+                        Optional.empty(), Optional.empty(), Optional.of(actor), Optional.empty(), Optional.empty(), Optional.empty(),
+                        Optional.empty(), Optional.of(job), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                        Optional.empty(), false, Optional.of(need), tick, LogisticsReview.Receiving.READY, Optional.empty(), true);
+                var result = LogisticsReview.review(roster, input);
+                if (result.change().isPresent()) return Optional.of(new CourierOffer(result.change().get().apply(roster), staffed, need));
+            }
+        }
+        return Optional.empty();
     }
 }

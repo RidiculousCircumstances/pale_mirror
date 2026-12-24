@@ -20,6 +20,35 @@ public record LogisticsJob(ResidentAuthorityChange.Acquire admission, CanonicalO
             SurfaceAnchor returnTo, Optional<ResidentAuthorityChange.Release> release, long transition) {
         this(admission, requester, request, cargo, phase, returnTo, release, transition, Optional.empty());
     }
+    /** Worker matching, approach checks and optional trip consolidation are
+     * caller-owned. The admitted identifiers and paired custody endpoints are
+     * identical across native and detached dispatch. */
+    public static LogisticsJob propose(CanonicalOwnerId controller, ResidentAuthorityState person, ActorLocation location,
+            ResourceStockState stock, CargoDeliveryNeed selected, CargoDeliveryNeed currentNeed,
+            ShipmentEndpoint source, ShipmentEndpoint receiver, SurfaceAnchor pickup, SurfaceAnchor destination,
+            Optional<FungibleResourceCustodySupport.LotSelection> selection, java.util.function.UnaryOperator<CargoTrip> pickups) {
+        var actor = person.owner().subject(); long sequence = person.acceptedSequences().getOrDefault(controller, 0L) + 1;
+        var claim = new SubjectId("work:courier-" + actor.value().replace(':', '-') + "-" + sequence);
+        var cargoAccount = new SubjectId("custody:courier-" + actor.value().replace(':', '-') + "-" + sequence);
+        var admission = new ResidentAuthorityChange.Acquire(person.owner(), new OwnerOperationId(controller, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, sequence),
+                person.generation(), Optional.empty(), new ResidentAuthorityChange.Activity(ActorActivityKind.COURIER, claim,
+                    ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.COURIER).interruption()), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        LogisticsJob.Cargo cargo;
+        if (currentNeed.payload() instanceof CargoDeliveryNeed.Material material) {
+            var pocket = ActorConsumables.freePocket(stock.resources(), actor).orElseThrow(); var portion = selection.orElseThrow(); var carried = new ResourceCustody.Actor(actor);
+            var take = new ActorContainerItemOrder(claim, actor, ActorContainerItemOrder.Direction.TAKE,
+                    new ActorContainerItemOrder.Portion.Fungible(portion.accountId(), source.custody(), cargoAccount, carried, Optional.empty(), material.kind(), portion.lotQuantities()),
+                    source.pickupPort(), pickup, pocket, 2, 1);
+            var place = new ActorContainerItemOrder(claim, actor, ActorContainerItemOrder.Direction.PLACE,
+                    new ActorContainerItemOrder.Portion.Fungible(cargoAccount, carried, ContainerResourceAccounts.id((ResourceCustody.Container) receiver.custody()), receiver.custody(), Optional.empty(), material.kind(), portion.lotQuantities()),
+                    receiver.receivingPort(), destination, pocket, 4, 1);
+            var trip = new CargoTrip(take, place);
+            cargo = new LogisticsJob.Materials(pickups.apply(trip));
+        } else cargo = new LogisticsJob.Equipment(((CargoDeliveryNeed.Equipment) selected.payload()).item(), source.withStation(pickup), receiver.withStation(destination), Optional.empty(), Optional.empty());
+        return new LogisticsJob(admission, selected.requester(), selected.id(), cargo, LogisticsJob.Phase.ADMITTING,
+                location.supportingSurface(), Optional.empty(), 1).forObligation(selected.obligation());
+    }
+
     public enum Phase {
         ADMITTING(1), TO_SOURCE(2), TAKE(3), TO_DESTINATION(4), PLACE(5), CLEARING(6), RELEASING(7);
         private final int tag; Phase(int tag) { this.tag = tag; } public int tag() { return tag; }

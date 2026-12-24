@@ -165,7 +165,12 @@ class WorkshopMapTest {
         assertEquals(-1, Files.mismatch(first.resolve("events.jsonl"), second.resolve("events.jsonl")));
         var events = Files.readAllLines(first.resolve("events.jsonl")).stream()
                 .map(row -> com.google.gson.JsonParser.parseString(row).getAsJsonObject()).toList();
-        var receipt = events.getLast();
+        var summary = events.getLast();
+        assertEquals(0, summary.get("sources").getAsInt());
+        var receipt = events.get(events.size() - 3);
+        var deliveries = events.get(events.size() - 2);
+        assertFalse(deliveries.get("requests").getAsJsonArray().isEmpty(), deliveries::toString);
+        assertFalse(deliveries.get("courier").getAsString().isBlank(), deliveries::toString);
         assertEquals("RETIRED", receipt.get("phase").getAsString());
         assertEquals(1, receipt.get("warehouse").getAsInt());
         assertEquals(0, receipt.get("cargo").getAsInt());

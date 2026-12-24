@@ -57,7 +57,19 @@ final class WorkshopProbe {
             queue.post(now, TurnQueue.Lane.REVIEW, "mine", () -> {
                 var transition = shift.advance(now);
                 events.add(transition);
-                if (transition.phase().equals("RETIRED")) stop("QUIESCENT", now);
+                if (transition.phase().equals("RETIRED")) {
+                    var publication = shift.resupply();
+                    var next = publication.economy().production().orElseThrow();
+                    events.add(Map.of("tick", now, "command", "DELIVERY_NEEDS",
+                            "courier", shift.proposeDelivery(publication).map(value -> value.logistics().jobs().keySet()
+                                    .iterator().next().value()).orElse(""),
+                            "requests", publication.needs().stream().map(value -> value.payload().toString()).toList()));
+                    events.add(Map.of("tick", now, "command", "REVIEW_STOCK", "sequence", next.sequence(),
+                            "reservations", next.allocations().stream().map(Object::toString).toList(),
+                            "sources", next.sourceRequests().size(),
+                            "steps", next.steps().stream().map(step -> step.recipe().toString() + " " + step.phase()).toList()));
+                    stop("QUIESCENT", now);
+                }
                 else post(transition.wake());
             });
         }
