@@ -41,7 +41,8 @@ final class ArchiveFrontier {
         }
     }
 
-    static Map<String, Object> inspect(Collection<Object> states, long date, WorldBounds bounds) {
+    static Map<String, Object> inspect(Collection<Object> states, long date, WorldBounds bounds,
+            java.util.function.BiFunction<ActorBodyOwnerState, TimedKnownRoute, ArchiveRouteCoverage.Coverage> terrain) {
         var people = new TreeMap<String, ResidentAuthorityState>();
         var bodies = new TreeMap<String, ActorBodyOwnerState>();
         for (var state : states) {
@@ -77,8 +78,10 @@ final class ArchiveFrontier {
             motion.put("actorSequence", state.sequence());
             motion.put("reachedByBarrier", journey.arrivalTick() <= date);
             if (!obstacles.containsKey(name) && travel.coldAuthority().isPresent()
-                    && journey instanceof TimedKnownRoute route && date < route.arrivalTick())
+                    && journey instanceof TimedKnownRoute route && date < route.arrivalTick()) {
+                motion.put("terrainReadCoverage", terrain.apply(state, route));
                 motion.put("detachedControl", probe(state, travel, route, date, bounds));
+            }
             retained.put(name, motion);
         }
         return Map.of("tick", date, "missingBodies", absent, "missingAuthority", foreign,

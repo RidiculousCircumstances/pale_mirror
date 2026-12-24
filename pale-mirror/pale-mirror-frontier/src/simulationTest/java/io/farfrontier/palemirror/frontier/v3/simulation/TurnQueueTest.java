@@ -5,6 +5,8 @@ import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
 import io.farfrontier.palemirror.frontier.v3.persistence.ActorBodyOwnerCodec;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationGeometryState;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationObservation;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -151,6 +153,52 @@ class TurnQueueTest {
             assertTrue(halted.travel().isEmpty());
             assertThrows(IllegalArgumentException.class, () -> halted.apply(arrival, home.world.bounds()));
         }
+    }
+
+    @Test void aPendingNativeWriteFencesTheOlderSurveyOnTheRemainingRoute() {
+        var genesis = AuthoredTerrain.plain(FrontierRulesets.installed("frontier-v3-natural-twelve-r43"), false);
+        var home = genesis.settlements().getFirst().anchor();
+        var start = new SurfaceAnchor(home);
+        var target = new SurfaceAnchor(home.offset(1, 0, 0));
+        var actor = new SubjectId("resident:projection");
+        var order = new MovementOrder(actor, actor, 1, 1, List.of(target), TraversalCapability.PEDESTRIAN,
+                MovementOrder.ArrivalPolicy.EXACT_STATION);
+        var path = new TimedKnownRoute(order, List.of(start, target), 0, 10, 1);
+        var profile = UnitNavigationProfile.VILLAGER;
+        var before = ArchiveRouteCoverage.read(genesis, NavigationGeometryState.empty(), profile, path, 0);
+        assertEquals(0, before.missingPositions());
+        assertEquals(1, before.links());
+        assertEquals(2, before.terrainContactPrefix());
+        assertTrue(before.firstUnprovedContact().isEmpty());
+        var interrupted = new NavigationGeometryState(1, Map.of(target.support(),
+                NavigationObservation.unavailable(NavigationObservation.Kind.WRITE_PENDING)));
+        var receipt = ArchiveRouteCoverage.read(genesis, interrupted, profile, path, 0);
+        assertEquals(1, receipt.recordedUnknowns());
+        assertEquals(0, receipt.terrainContactPrefix(), "the source clearance query already touches the pending support");
+        assertEquals(start, receipt.firstUnprovedContact().getFirst().anchor());
+        assertEquals(List.of(target.support()), receipt.firstMissing());
+        assertEquals(1, receipt.sampledBySource().get("OBSERVED_WRITE_PENDING"));
+        var reached = ArchiveRouteCoverage.read(genesis, interrupted, profile, path, 10);
+        assertEquals(1, reached.fromIndex());
+        assertEquals(0, reached.links());
+        assertEquals(1, reached.recordedUnknowns());
+        assertEquals(0, reached.terrainContactPrefix());
+        var obstructed = new NavigationGeometryState(1, Map.of(target.support(),
+                NavigationObservation.known(io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell.AIR)));
+        var knownAir = ArchiveRouteCoverage.read(genesis, obstructed, profile, path, 0);
+        assertEquals(0, knownAir.missingPositions(), "known empty air is a complete reading");
+        assertEquals(1, knownAir.terrainContactPrefix(), "the old target has lost its support");
+        assertEquals("NO_SAFE_CONTACT", knownAir.firstUnprovedContact().getFirst().obstruction());
+        var gate = new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell(
+                io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationShape.FULL, true, Optional.empty(),
+                Optional.of(io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationShape.EMPTY));
+        var closed = new NavigationGeometryState(1, Map.of(target.support().offset(0, 1, 0), NavigationObservation.known(gate)));
+        var transit = ArchiveRouteCoverage.read(genesis, closed, profile, path, 0);
+        assertEquals(1, transit.rawContactPrefix());
+        assertEquals(2, transit.terrainContactPrefix());
+        var noAccess = new UnitNavigationProfile(profile.widthMicros(), profile.heightMicros(), profile.stepUpBlocks(),
+                profile.dropBlocks(), profile.capabilities(), false);
+        assertEquals(1, ArchiveRouteCoverage.read(genesis, closed, noAccess, path, 0).terrainContactPrefix());
     }
 
     @Test void movementAndDatedLabourUseProductionClocks() {

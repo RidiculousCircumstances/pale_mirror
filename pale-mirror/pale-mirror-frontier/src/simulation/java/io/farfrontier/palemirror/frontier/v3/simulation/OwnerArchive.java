@@ -332,17 +332,18 @@ final class OwnerArchive {
                     .registrationDigest(initial).equals(registration.bootstrapSha256())))
             throw new IllegalArgumentException("registration does not match the supplied genesis");
         var observation = new TreeMap<String, Long>();
+        io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationGeometryState geometry;
         if (options.containsKey("navigation")) {
             long tick = Long.parseLong(options.get("tick"));
             if (tick < 0) throw new IllegalArgumentException("invalid navigation date");
-            var geometry = NavigationCheckpointImage.readImage(Path.of(options.get("navigation")),
+            geometry = NavigationCheckpointImage.readImage(Path.of(options.get("navigation")),
                     registration, tick, initial.bounds());
             if (geometry.revision() < 1) throw new IllegalArgumentException("missing or mismatched navigation barrier");
             observation.put("tick", tick);
             observation.put("revision", geometry.revision());
             observation.put("surveys", (long) geometry.surveys().size());
             observation.put("overlays", (long) geometry.cells().size());
-        }
+        } else geometry = null;
         var owners = new TreeMap<String, Object>();
         var recovered = new TreeMap<String, Object>();
         var population = actorSeeds(initial);
@@ -365,7 +366,9 @@ final class OwnerArchive {
         var paired = options.containsKey("observations") ? barrier.compare(Path.of(options.get("observations")), registration.incarnation()) : Map.of();
         var receipts = options.containsKey("receipts") ? barrier.verifyReceipts(Path.of(options.get("receipts")),
                 registration.incarnation()) : Map.of();
-        var turn = options.containsKey("tick") ? ArchiveFrontier.inspect(recovered.values(), Long.parseLong(options.get("tick")), initial.bounds()) : Map.of();
+        long barrierTick = geometry == null ? -1 : Long.parseLong(options.get("tick"));
+        var turn = geometry == null ? Map.of() : ArchiveFrontier.inspect(recovered.values(), barrierTick, initial.bounds(),
+                (body, route) -> ArchiveRouteCoverage.read(initial, geometry, body.body().location().navigationProfile(), route, barrierTick));
         output.println(ScenarioRun.JSON.toJson(Map.of("requestedBoundary", turn, "evidence", Map.of("households", homes, "receipts", receipts, "comparison", paired), "incarnation", registration.incarnation(), "seed", registration.seed(),
                 "genesis", registration.bootstrapSha256(), "owners", owners, "census", census(recovered.values(), initial, options.containsKey("tick") ? OptionalLong.of(Long.parseLong(options.get("tick"))) : OptionalLong.empty()), "navigation", observation, "executable", false,
                 "required", List.of("verified package barrier", "live route coverage", "execution queues"))));
