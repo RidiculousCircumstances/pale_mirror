@@ -43,6 +43,11 @@ public final class IndependentSettlementProfiles {
         }
         result.put(PREFIX + "linked-five", new Selection(IntStream.range(0,5).boxed().toList(),OptionalInt.empty(),30,Scenario.LINKED));
         result.put(PREFIX + "dense-five", new Selection(IntStream.range(0,5).boxed().toList(),OptionalInt.empty(),30,Scenario.DENSE));
+        // The full mesh across the first five sites exhausts the native survey run budget.
+        // Keep both topologies on the same shorter corridors with the original survey width.
+        var localSites = List.of(2, 3, 4, 5, 8);
+        result.put(PREFIX + "local-linked-five", new Selection(localSites, OptionalInt.empty(), 30, Scenario.LINKED));
+        result.put(PREFIX + "local-dense-five", new Selection(localSites, OptionalInt.empty(), 30, Scenario.DENSE));
         result.put(PREFIX + "large-forty", new Selection(List.of(0),OptionalInt.empty(),40,Scenario.LARGE));
         result.put(PREFIX + "split-forty", new Selection(List.of(0,1),OptionalInt.empty(),20,Scenario.SPLIT));
         result.put(PREFIX + "overloaded-five", new Selection(List.of(0,1,2,3,8),OptionalInt.empty(),30,Scenario.OVERLOADED));
