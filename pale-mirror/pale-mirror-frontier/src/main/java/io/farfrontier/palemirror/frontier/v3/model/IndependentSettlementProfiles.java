@@ -5,6 +5,7 @@ import io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingStyleId;
 import io.farfrontier.palemirror.frontier.v3.worldgen.NaturalWorldDescription;
 import io.farfrontier.palemirror.frontier.v3.worldgen.NaturalSettlementNetwork;
 import io.farfrontier.palemirror.frontier.v3.worldgen.NaturalWorldProfile;
+import io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain;
 import io.farfrontier.palemirror.frontier.v3.worldgen.WorldGenesisSpec;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -18,6 +19,7 @@ import java.util.stream.IntStream;
  */
 public final class IndependentSettlementProfiles {
     private static final String PREFIX = "frontier-v3-independent-scaling-r1-";
+    private static final int STRESS_SETTLEMENT_SURVEY_RADIUS = 176;
     private enum Scenario { INDEPENDENT, ISOLATED, LINKED, DENSE, LARGE, SPLIT, OVERLOADED, OVERLOAD_CONTROL, STRESS }
     private record Selection(List<Integer> sites, OptionalInt singleReference, int population, Scenario scenario) {
         private Selection { sites = List.copyOf(sites); }
@@ -75,8 +77,11 @@ public final class IndependentSettlementProfiles {
                 previous.productionSites(), styles);
         var old = template.genesis();
         var survey = old.natural().orElseThrow();
-        int maximumChunks = selection.scenario() == Scenario.STRESS ? Math.min(32768, io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain.MAX_TILES) : survey.maximumChunks();
-        var policy = new WorldGenesisSpec.NaturalPreparation(survey.seed(), survey.settlementSurveyRadius(),
+        boolean stress = selection.scenario() == Scenario.STRESS;
+        // All thirty settlement patches and both hives must fit the existing terrain limit.
+        int radius = stress ? STRESS_SETTLEMENT_SURVEY_RADIUS : survey.settlementSurveyRadius();
+        int maximumChunks = stress ? SurveyedTerrain.MAX_TILES : survey.maximumChunks();
+        var policy = new WorldGenesisSpec.NaturalPreparation(survey.seed(), radius,
                 survey.hiveSurveyRadius(), survey.routeCorridorHalfWidth(), maximumChunks, 32,
                 survey.landParcelChunks(), survey.sitePreparation(), connections(selection));
         var genesis = new WorldGenesisSpec(old.provider(), old.worksites(), old.hiveAnchors(),

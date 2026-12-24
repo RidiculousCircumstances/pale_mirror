@@ -132,6 +132,11 @@ final class IndependentSettlementProfilesTest {
         assertEquals(30, stress.worldLayout().settlements().size());
         assertEquals(30, stress.genesis().foundingResidents().orElseThrow());
         assertEquals(30, new HashSet<>(stress.worldLayout().settlements()).size());
+        var preparation = stress.genesis().natural().orElseThrow();
+        var regions = NaturalPreparationAreas.compile(stress.worldLayout().bounds(), stress.worldLayout().settlements(),
+                stress.genesis().hiveAnchors(), preparation);
+        assertFalse(regions.isEmpty());
+        assertEquals(SurveyedTerrain.MAX_TILES, preparation.maximumChunks());
     }
 
     private static Map<String, Integer> stocks(FrontierRuleset rules, int home) {
