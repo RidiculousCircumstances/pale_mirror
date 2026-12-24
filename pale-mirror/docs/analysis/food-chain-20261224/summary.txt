@@ -1,0 +1,126 @@
+Northwatch 10 242433 960 351 0 0 10 10 9 28 329 False CANDIDATES_EXHAUSTED {'NO_ELIGIBLE_WORKERS': 1, 'NO_STAFFING_PERMISSION': 11, 'WORKER_BODY_UNAVAILABLE': 12, 'TOOL_NOT_IN_CONTAINER': 11, 'WORKER_BUSY': 7}
+Northwatch 20 482423 960 186 0 0 12 12 10 41 387 True CANDIDATES_EXHAUSTED {'NO_ELIGIBLE_WORKERS': 1, 'NO_STAFFING_PERMISSION': 12, 'WORKER_BODY_UNAVAILABLE': 12, 'TOOL_NOT_IN_CONTAINER': 14, 'WORKER_BUSY': 6}
+Northwatch 28 674434 960 163 0 0 11 11 9 52 153 True CANDIDATES_EXHAUSTED {'NO_STAFFING_PERMISSION': 14, 'TOOL_NOT_IN_CONTAINER': 13, 'NO_ELIGIBLE_WORKERS': 1, 'WORKER_BODY_UNAVAILABLE': 10, 'WORKER_BUSY': 5, 'WORKER_ALREADY_ASSIGNED': 1}
+Northwatch 1 200 200 200 9.95 14.14 92.88 6 Counter({'NONE': 189, 'PRODUCTIVE_RATE_CHANGED': 11})
+Northwatch 2 204 204 204 7.88 15.53 97.36 4 Counter({'NONE': 191, 'PRODUCTIVE_RATE_CHANGED': 13})
+wear Northwatch 1 357 1462 637 2028 428 0 [10.14, 13.69, 3.39] 200 162 35 116 Counter({'stone_hoe': 7, 'wooden_hoe': 5, 'iron_hoe': 1})
+lots Northwatch 1 133 49 18 -248 5 13
+omit Northwatch 1 162 55 16 55 26 0
+priority Northwatch 1 Counter({('ROUTINE', 'other'): 158, ('ROUTINE', 'grain'): 106, ('LAST_INPUT', 'other'): 4, ('LAST_INPUT', 'grain'): 1}) 0
+thermal Northwatch 1 3 2
+wear Northwatch 2 428 852 550 1652 178 0 [7.71, 14.48, 6.68] 204 150 47 94 Counter({'wooden_hoe': 10, 'stone_hoe': 2})
+lots Northwatch 2 121 44 21 -175.5 10 11
+day Northwatch 21 9.4 29 206 251
+day Northwatch 22 4.5 0 101 150
+day Northwatch 23 3.8 152 69 233
+day Northwatch 24 7.5 211 148 296
+day Northwatch 25 7.4 426 153 569
+day Northwatch 26 11.6 265 228 606
+day Northwatch 27 13 29 259 376
+day Northwatch 28 11.4 65 236 205
+day Northwatch 29 5.6 196 137 264
+day Northwatch 30 3.3 29 115 178
+omit Northwatch 2 150 41 18 41 26 0
+priority Northwatch 2 Counter({('ROUTINE', 'other'): 179, ('ROUTINE', 'grain'): 112, ('LAST_INPUT', 'other'): 4, ('BLOCKING', 'other'): 2}) 0
+thermal Northwatch 2 1 1
+Ashcross 10 243322 702 215 0 0 16 16 12 25 830 False CANDIDATES_EXHAUSTED {'TOOL_NOT_IN_CONTAINER': 13, 'FIELD_NO_SERVICEABLE_PICKUP': 1, 'WORKER_BODY_UNAVAILABLE': 11, 'CROP_TOOL_UNSERVICEABLE': 18, 'FIELD_NO_CURRENT_WORK': 1, 'NO_STAFFING_PERMISSION': 10, 'WORKER_BUSY': 8}
+Hearthvale 10 243459 872 335 0 0 18 18 16 35 518 True CANDIDATES_EXHAUSTED {'TOOL_NOT_IN_CONTAINER': 17, 'FIELD_NO_SERVICEABLE_PICKUP': 1, 'WORKER_BODY_UNAVAILABLE': 21, 'CROP_TOOL_UNSERVICEABLE': 24, 'FIELD_NO_CURRENT_WORK': 1, 'NO_STAFFING_PERMISSION': 2, 'WORKER_BUSY': 5}
+Clearwater 10 243542 732 328 0 0 2 2 2 21 147 False CANDIDATES_EXHAUSTED {'WORKER_BODY_UNAVAILABLE': 7, 'NO_STAFFING_PERMISSION': 22, 'NO_ELIGIBLE_WORKERS': 1, 'WORKER_BUSY': 1, 'TOOL_NOT_IN_CONTAINER': 4}
+Ashcross 20 483321 702 302 0 0 8 8 9 27 261 False CANDIDATES_EXHAUSTED {'WORKER_BODY_UNAVAILABLE': 15, 'NO_STAFFING_PERMISSION': 9, 'NO_ELIGIBLE_WORKERS': 1, 'WORKER_BUSY': 6, 'TOOL_NOT_IN_CONTAINER': 11}
+Hearthvale 20 483434 872 329 0 0 6 6 6 48 223 True CANDIDATES_EXHAUSTED {'WORKER_BODY_UNAVAILABLE': 4, 'NO_STAFFING_PERMISSION': 23, 'NO_ELIGIBLE_WORKERS': 1, 'WORKER_BUSY': 3, 'TOOL_NOT_IN_CONTAINER': 7}
+Clearwater 20 483523 732 371 0 0 9 9 6 29 183 False CANDIDATES_EXHAUSTED {'WORKER_BODY_UNAVAILABLE': 7, 'NO_STAFFING_PERMISSION': 18, 'NO_ELIGIBLE_WORKERS': 1, 'WORKER_BUSY': 5, 'TOOL_NOT_IN_CONTAINER': 10}
+Ashcross 28 675309 702 416 0 0 7 7 6 29 121 False CANDIDATES_EXHAUSTED {'WORKER_BODY_UNAVAILABLE': 13, 'NO_STAFFING_PERMISSION': 16, 'NO_ELIGIBLE_WORKERS': 1, 'WORKER_BUSY': 1, 'TOOL_NOT_IN_CONTAINER': 7}
+Hearthvale 28 675428 872 487 0 0 4 4 4 60 130 True CANDIDATES_EXHAUSTED {'WORKER_BODY_UNAVAILABLE': 4, 'NO_STAFFING_PERMISSION': 23, 'NO_ELIGIBLE_WORKERS': 1, 'WORKER_BUSY': 3, 'TOOL_NOT_IN_CONTAINER': 6}
+Clearwater 28 675517 732 356 0 0 7 7 7 37 287 True CANDIDATES_EXHAUSTED {'WORKER_BODY_UNAVAILABLE': 8, 'NO_STAFFING_PERMISSION': 19, 'NO_ELIGIBLE_WORKERS': 1, 'WORKER_BUSY': 3, 'TOOL_NOT_IN_CONTAINER': 8}
+Ashcross 1 157 156 156 7.96 12.53 114.69 0 Counter({'NONE': 154, 'PRODUCTIVE_RATE_CHANGED': 2})
+Ashcross 2 154 154 154 5.82 17.41 111.92 0 Counter({'NONE': 145, 'PRODUCTIVE_RATE_CHANGED': 9})
+Clearwater 1 157 157 157 6.5 16.05 111.27 0 Counter({'NONE': 155, 'PRODUCTIVE_RATE_CHANGED': 2})
+Clearwater 2 153 153 153 7.33 16.14 84.04 2 Counter({'NONE': 147, 'PRODUCTIVE_RATE_CHANGED': 6})
+Hearthvale 1 157 157 157 9.52 15.2 91.03 0 Counter({'NONE': 153, 'PRODUCTIVE_RATE_CHANGED': 4})
+Hearthvale 2 154 154 154 8.31 18.73 79.45 4 Counter({'NONE': 149, 'PRODUCTIVE_RATE_CHANGED': 5})
+wear Ashcross 1 855 381 998 1946 288 0 [8.21, 11.66, 3.01] 157 128 22 87 Counter({'iron_hoe': 1, 'stone_hoe': 1})
+lots Ashcross 1 133 59 36 592 19 12
+omit Ashcross 1 128 39 11 39 35 0
+priority Ashcross 1 Counter({('ROUTINE', 'other'): 190, ('ROUTINE', 'grain'): 118, ('LAST_INPUT', 'other'): 4, ('BLOCKING', 'other'): 3, ('BLOCKING', 'grain'): 1}) 0
+thermal Ashcross 1 6 6
+wear Ashcross 2 288 984 616 1270 618 0 [5.97, 16.55, 10.1] 154 154 36 106 Counter({'wooden_hoe': 8, 'stone_hoe': 2, 'iron_hoe': 1})
+lots Ashcross 2 152 48 40 817.0 21 4
+day Ashcross 21 7.2 279 175 392
+day Ashcross 22 6.5 94 143 343
+day Ashcross 23 5.7 116 112 347
+day Ashcross 24 7.4 58 153 252
+day Ashcross 25 4.3 58 108 202
+day Ashcross 26 5 87 102 187
+day Ashcross 27 5.1 87 113 161
+day Ashcross 28 4.9 88 99 150
+day Ashcross 29 5.4 248 123 275
+day Ashcross 30 8.1 485 142 618
+omit Ashcross 2 154 32 9 32 30 0
+priority Ashcross 2 Counter({('ROUTINE', 'other'): 131, ('ROUTINE', 'grain'): 84, ('LAST_INPUT', 'other'): 6}) 0
+thermal Ashcross 2 5 5
+wear Hearthvale 1 556 767 790 1842 271 0 [9.59, 13.9, 3.97] 157 130 38 88 Counter({'wooden_hoe': 13})
+lots Hearthvale 1 135 59 21 -138 7 10
+omit Hearthvale 1 130 35 17 35 28 0
+priority Hearthvale 1 Counter({('ROUTINE', 'other'): 164, ('ROUTINE', 'grain'): 97, ('LAST_INPUT', 'other'): 2, ('BLOCKING', 'grain'): 1}) 0
+thermal Hearthvale 1 1 1
+wear Hearthvale 2 271 970 536 1460 317 0 [8.46, 17.33, 8.86] 154 133 29 53 Counter({'wooden_hoe': 12, 'stone_hoe': 2})
+lots Hearthvale 2 122 52 16 -421.5 4 15
+day Hearthvale 21 11.1 560 156 675
+day Hearthvale 22 14.4 29 252 452
+day Hearthvale 23 13.9 0 124 328
+day Hearthvale 24 12.5 87 124 291
+day Hearthvale 25 9 59 217 133
+day Hearthvale 26 3.3 189 82 240
+day Hearthvale 27 4.5 65 110 195
+day Hearthvale 28 4 124 128 191
+day Hearthvale 29 5.1 218 131 278
+day Hearthvale 30 6.7 175 136 317
+omit Hearthvale 2 133 64 37 64 50 0
+case 618496 4 11 2452 COMPLETE [] 8 []
+case 620172 4 11 2452 COMPLETE [] 7 []
+case 621842 4 17 2474 LOCAL_RENEWAL [] 8 []
+case 623615 4 17 2494 LOCAL_RENEWAL [] 11 []
+case 625226 4 17 2514 LOCAL_RENEWAL ['pale_mirror:bread'] 14 []
+case 626760 4 17 2532 LOCAL_RENEWAL ['pale_mirror:bread', 'pale_mirror:bread'] 14 []
+case 628323 4 16 2552 LOCAL_RENEWAL ['pale_mirror:bread', 'pale_mirror:bread', 'pale_mirror:bread', 'pale_mirror:bread', 'pale_mirror:bread'] 14 []
+case 629876 4 16 2558 LOCAL_RENEWAL ['pale_mirror:bread', 'pale_mirror:bread', 'pale_mirror:oak_planks'] 14 []
+priority Hearthvale 2 Counter({('ROUTINE', 'other'): 86, ('ROUTINE', 'grain'): 84, ('LAST_INPUT', 'other'): 4, ('LAST_INPUT', 'grain'): 1, ('BLOCKING', 'grain'): 1, ('BLOCKING', 'other'): 1}) 0
+thermal Hearthvale 2 1 1
+wear Clearwater 1 169 735 695 1385 214 0 [6.57, 14.97, 8.04] 157 154 52 81 Counter({'wooden_hoe': 6, 'stone_hoe': 1, 'iron_hoe': 1})
+lots Clearwater 1 138 54 30 277.0 20 13
+omit Clearwater 1 154 45 16 45 37 0
+priority Clearwater 1 Counter({('ROUTINE', 'other'): 118, ('ROUTINE', 'grain'): 96, ('LAST_INPUT', 'other'): 1}) 0
+thermal Clearwater 1 4 4
+wear Clearwater 2 214 544 813 1389 182 0 [7.38, 15.14, 7.34] 152 152 29 87 Counter({'wooden_hoe': 7, 'stone_hoe': 1})
+lots Clearwater 2 105 54 37 852.0 25 9
+day Clearwater 21 5.4 59 105 168
+day Clearwater 22 5.2 87 94 161
+day Clearwater 23 5.1 88 87 162
+day Clearwater 24 6.9 478 112 528
+day Clearwater 25 12 116 178 466
+day Clearwater 26 11.6 29 251 244
+day Clearwater 27 8.6 94 118 220
+day Clearwater 28 6.5 254 149 325
+day Clearwater 29 6.5 152 180 297
+day Clearwater 30 5.6 0 115 182
+omit Clearwater 2 152 44 13 44 28 0
+priority Clearwater 2 Counter({('ROUTINE', 'other'): 124, ('ROUTINE', 'grain'): 85, ('LAST_INPUT', 'other'): 1, ('BLOCKING', 'other'): 1}) 0
+example [('lot:station-station-structure-3-workshop-bakery-east-26228', [484574], [486074]), ('lot:station-station-structure-3-workshop-bakery-east-27307', [490632, 490641], [491799])]
+fuel lot:station-station-structure-3-workshop-bakery-east-27307 490922 490641 491799 TO_SOURCE resident:3-15 minecraft:coal
+fuel lot:station-station-structure-3-workshop-bakery-41759 498812 498614 500262 TO_SOURCE resident:3-12 minecraft:oak_planks
+fuel lot:station-station-structure-3-workshop-bakery-41759 498812 498614 500262 TO_DESTINATION resident:3-3 minecraft:oak_log
+fuel lot:station-station-structure-3-workshop-bakery-42728 508194 507924 509608 TO_SOURCE resident:3-27 minecraft:oak_planks
+fuel lot:station-station-structure-3-workshop-bakery-east-29377 541430 538151 541754 TO_DESTINATION resident:3-13 minecraft:oak_log
+fuel lot:station-station-structure-3-workshop-bakery-east-29377 541430 538151 541754 TO_SOURCE resident:3-27 minecraft:oak_planks
+fuel lot:station-station-structure-3-workshop-bakery-48271 544545 543395 546567 TO_DESTINATION resident:3-26 minecraft:oak_planks
+fuel lot:station-station-structure-3-workshop-bakery-48271 544545 543395 546567 TO_SOURCE resident:3-4 minecraft:oak_planks
+fuel lot:station-station-structure-3-workshop-bakery-48271 544545 543395 546567 TO_DESTINATION resident:3-9 minecraft:oak_planks
+fuel lot:station-station-structure-3-workshop-bakery-east-30753 583336 582746 585665 TO_SOURCE resident:3-17 minecraft:oak_planks
+fuel lot:station-station-structure-3-workshop-bakery-east-31266 597520 596527 599017 TO_SOURCE resident:3-22 minecraft:oak_planks
+fuel lot:station-station-structure-3-workshop-bakery-54459 636762 636375 639416 TO_SOURCE resident:3-29 minecraft:oak_planks
+fuel lot:station-station-structure-3-workshop-bakery-east-33786 650898 650567 651000 TO_SOURCE resident:3-2 minecraft:oak_planks
+fuel lot:station-station-structure-3-workshop-bakery-58697 665307 664857 667850 TO_SOURCE resident:3-26 minecraft:oak_planks
+fuel lot:station-station-structure-3-workshop-bakery-58697 665307 664857 667850 TO_DESTINATION resident:3-3 minecraft:coal
+fuel lot:station-station-structure-3-workshop-bakery-east-37091 668483 668351 671133 TO_SOURCE resident:3-19 minecraft:spruce_log
+fuel lot:station-station-structure-3-workshop-bakery-61599 719325 719245 723043 TO_SOURCE resident:3-12 minecraft:oak_planks
+thermal Clearwater 2 12 12
