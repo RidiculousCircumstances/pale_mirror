@@ -79,12 +79,16 @@ public final class ProductionStationReview {
     }
     public static Decision decide(ProductionStationOwnerState state, ResourceStockState stock,
             Optional<Attendance> attendance, ResourceStockGenesis.Source installed, ProductionCatalog recipes, WorkCatalog work,
-            io.farfrontier.palemirror.frontier.v3.model.tooling.ToolCatalog tools, long tick, Optional<ExactEquipmentState> target) {
+            io.farfrontier.palemirror.frontier.v3.model.tooling.ToolCatalog tools, long tick, Optional<ExactEquipmentState> observedTarget) {
         if (tick < 0 || !stock.owner().world().equals(state.owner().world()) || !stock.owner().subject().equals(state.home())) throw new IllegalArgumentException("foreign station input");
         if (!installed.container().ownerId().equals(state.home()) || !installed.container().productionStation().equals(Optional.of(state.station())))
             throw new IllegalArgumentException("station review has another registered installation");
-        if (state.pending().isPresent()) return pending(state, stock, installed, recipes, work, tick, target, attendance);
         var machine = state.machine(); var operation = machine.operation().orElse(null);
+        // A queued review may carry an older operation's publication. Only the
+        // exact owner of this output can confirm repair settlement or departure.
+        var target = observedTarget.filter(value -> operation != null && value.owner().world().equals(state.owner().world())
+                && value.owner().subject().equals(operation.outputId()));
+        if (state.pending().isPresent()) return pending(state, stock, installed, recipes, work, tick, target, attendance);
         // An automatic machine owns starting its supplied successor, including
         // rollover while the prior compatible output is still being dispatched.
         if (operation == null || operation.transformed()) {

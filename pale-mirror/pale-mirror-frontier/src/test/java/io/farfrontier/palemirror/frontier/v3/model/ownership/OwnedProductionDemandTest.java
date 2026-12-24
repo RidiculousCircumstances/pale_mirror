@@ -1358,6 +1358,10 @@ class OwnedProductionDemandTest {
         assertEquals(Set.of(ProductionStationReview.Reason.EXACT_OUTPUT_DEPARTURE), wait.gate().reasons());
         assertTrue(wait.gate().deadline().isEmpty());
         assertFalse(held.canPrepare());
+        var stale = ProductionStationReview.decide(held, input.stock(), Optional.empty(), installed, rules.production(),
+                rules.workCatalog(), rules.tools(), tick + 1, Optional.of(second));
+        assertTrue(stale.change().isEmpty(), "a publication for another exact owner is not evidence that the retained item left");
+        assertEquals(Set.of(ProductionStationReview.Reason.REPAIR_TARGET), stale.gate().reasons());
 
         var moved = ExactEquipmentState.fresh(first.owner(), output.withCustody(
                 new InventoryCustody.ContainerSlot(input.stores().getFirst().id(), 21)), first.permittedUses());
