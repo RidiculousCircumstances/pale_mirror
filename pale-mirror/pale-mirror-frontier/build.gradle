@@ -90,6 +90,10 @@ tasks.register('simulationTest', Test) {
     testClassesDirs = sourceSets.simulationTest.output.classesDirs
     classpath = sourceSets.simulationTest.runtimeClasspath
     jvmArgs '--enable-native-access=ALL-UNNAMED'
+    dependsOn 'installSimulation'
+    def lib = layout.buildDirectory.dir('install/pm-sim/lib')
+    inputs.dir(lib)
+    systemProperty 'staged.simulation.lib', lib.get().asFile.absolutePath
     useJUnitPlatform { excludeTags 'long-offline' }
 }
 tasks.register('extendedSimulationTest', Test) {

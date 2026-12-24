@@ -113,12 +113,17 @@ final class ScenarioRun {
             throw new UnsupportedOperationException("the authored workshop requires the flat production profile, seed 140 and resident index 0");
         if (!authored && rules.genesis().natural().isPresent())
             throw new UnsupportedOperationException("a natural site requires surveyed terrain; uniform ground refused");
+        try {
+            NativeNavigationKernel.shared();
+        } catch (LinkageError missing) {
+            var detail = missing.getCause() == null ? missing : missing.getCause();
+            throw new UnsupportedOperationException("native navigation unavailable: " + detail.getMessage(), missing);
+        }
         var world = authored ? AuthoredTerrain.plain(rules, timber) : FrontierBootstrapper.create(new WorldId("offline:economy"), scenario.seed(), rules);
         var home = world.settlements().getFirst();
         if (scenario.resident() < 0 || scenario.resident() >= home.residents().size())
             throw new IllegalArgumentException("unknown resident position");
         var person = HumanPopulation.initialProfile(world, home.residents().get(scenario.resident()), 0);
-        NativeNavigationKernel.shared();
         var workshop = authored ? new WorkshopMap(world, 0, false, true, emptyGranary, harvest ? 3 : 1, timber, carpentry) : quarry ? new WorkshopMap(scenario.profile().equals("workshop-stocked") ? 1 : 0,
                 scenario.profile().equals("workshop-fit"), !scenario.profile().equals("workshop-no-pick")) : null;
         if (inspect) {
