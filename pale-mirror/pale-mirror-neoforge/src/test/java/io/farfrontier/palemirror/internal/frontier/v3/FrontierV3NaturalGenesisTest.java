@@ -49,6 +49,24 @@ class FrontierV3NaturalGenesisTest {
                 FrontierV3IndependentTerrainFixture.archivePath(root.resolve("world/.")));
     }
 
+    @Test
+    @org.junit.jupiter.api.parallel.ResourceLock(org.junit.jupiter.api.parallel.Resources.SYSTEM_PROPERTIES)
+    void importedTerrainPermitsTheIdenticalSitesWithIsolatedMarketDeclarations() {
+        String flag = "pale_mirror.independentTerrainImport";
+        String previous = System.getProperty(flag);
+        try {
+            System.setProperty(flag, "true");
+            String prefix = "frontier-v3-independent-scaling-r1-";
+            for (String profile : List.of("3", "control-2", "isolated-3", "isolated-control-2"))
+                assertTrue(FrontierV3IndependentTerrainFixture.importRequested(FrontierRulesets.installed(prefix + profile)));
+            assertThrows(IllegalStateException.class, () -> FrontierV3IndependentTerrainFixture.importRequested(
+                    FrontierRulesets.installed(prefix + "dense-five")));
+        } finally {
+            if (previous == null) System.clearProperty(flag);
+            else System.setProperty(flag, previous);
+        }
+    }
+
     @Test void independentTerrainReceiptRequiresExactPreFabricNativeBytes(@org.junit.jupiter.api.io.TempDir java.nio.file.Path root) throws Exception {
         var physical=root.resolve("dimension");
         java.nio.file.Files.createDirectories(physical.resolve("region"));

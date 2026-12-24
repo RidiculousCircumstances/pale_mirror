@@ -23,7 +23,7 @@ final class FrontierV3IndependentTerrainFixture {
 
     static boolean importRequested(FrontierRuleset rules) {
         if (!Boolean.getBoolean(IMPORT)) return false;
-        if (!rules.id().matches("frontier-v3-independent-scaling-r1-(1|3|5|10|control-([2-9]|10))"))
+        if (!rules.id().matches("frontier-v3-independent-scaling-r1-(?:isolated-)?(1|3|5|10|control-([2-9]|10))"))
             throw new IllegalStateException("terrain fixture import requires an independent scaling profile");
         return true;
     }
