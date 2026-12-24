@@ -16,6 +16,8 @@ final class ArchiveJobLink {
     ArchiveJobLink(Collection<Object> recovered, FrontierWorldState carrier) {
         this.carrier = carrier;
         for (var projection : recovered) {
+            if (projection instanceof ExactEquipmentOwnerRecord.State unit)
+                unit.equipment().ifPresent(tool -> controllers.put(tool.owner(), tool));
             if (projection instanceof ResourceStockState stock) controllers.put(stock.owner(), stock);
             if (projection instanceof LogisticsOwnerState logistics)
                 controllers.put(logistics.owner(), logistics);
@@ -38,6 +40,11 @@ final class ArchiveJobLink {
         reading.put("domain", grant.controller().kind().name());
         reading.put("position", body.body().location().supportingSurface());
         reading.put("permitted", person.permitsActuation(grant.execution()));
+        var physical = body.body();
+        var actuator = ActorActuationFacts.owned(physical.owner(), physical.location(),
+                Optional.ofNullable(physical.recovery().current().get(ActorBodyId.recoveryBindingId(worker))), person);
+        reading.put("actuation", actuator.executionAdmitted());
+        reading.put("nativeBinding", !physical.recovery().current().isEmpty());
         Optional<String> phase = switch (domain) {
             case ResidentBehaviourState individual -> Optional.ofNullable(individual.jobs().get(worker))
                     .filter(job -> job.admission().equals(grant.request())).map(job -> job.phase().name());
@@ -45,7 +52,22 @@ final class ArchiveJobLink {
                     .filter(job -> grant.equals(job.grant())).map(job -> job.phase().name());
             case CultivationOwnerState fields -> Optional.ofNullable(fields.jobs().get(worker))
                     .filter(job -> job.activeGrant(person).filter(grant::equals).isPresent()).map(job -> {
-                        job.work().ifPresent(work -> reading.put("labour", ArchiveFrontier.labour(work.progress(), tick)));
+                        job.work().ifPresent(work -> {
+                            var field = fields.fields().cycle(job.site());
+                            var key = work.target().cellId();
+                            var source = fields.surfaces().get(job.site());
+                            reading.put("outcome", work.outcome().name());
+                            reading.put("site", job.site().value());
+                            reading.put("cell", key);
+                            reading.put("atCell", physical.location().supportingSurface().equals(work.cell().workstation()));
+                            reading.put("coldSource", source != null && source.permitsCold(field, key));
+                            reading.put("observedCellMatches", work.target().current(field)
+                                    && work.before().equals(field.cell(key)) && field.workAvailable(key));
+                            var tool = job.equipment().map(value -> controllers.get(value.claim().target()))
+                                    .filter(ExactEquipmentState.class::isInstance).map(ExactEquipmentState.class::cast);
+                            reading.put("toolReady", CultivationWorkReview.toolReady(job, tool.orElse(null)));
+                            reading.put("labour", ArchiveFrontier.labour(work.progress(), tick));
+                        });
                         return job.phase().name();
                     });
             case ExtractionOwnerState mine -> Optional.ofNullable(mine.jobs().get(worker))
