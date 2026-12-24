@@ -49,7 +49,7 @@ final class OwnerArchive {
             return events.isEmpty() ? boundary : Math.max(boundary, events.lastKey());
         }
 
-        Object recover(FrontierBootstrap initial) {
+        Object recover(FrontierBootstrap initial, DecisionBarrier barrier) {
             if (last() - boundary != events.tailMap(boundary, false).size())
                 throw new IllegalArgumentException("owner suffix gap for " + type);
             if (snapshot == null && type.equals("exact-equipment")) {
@@ -69,7 +69,7 @@ final class OwnerArchive {
             if (snapshot == null) return "genesis-required";
             return switch (type) {
                 case "fungible-stock" -> {
-                    var state = replay(ResourceStockCodec::snapshot, (s, data) -> s.apply(ResourceStockCodec.event(data)));
+                    var state = replay(ResourceStockCodec::snapshot, barrier::stock);
                     yield state;
                 }
                 case "settlement-household" -> {
@@ -81,8 +81,8 @@ final class OwnerArchive {
                     if (state.journalSequence() != last()) throw new IllegalArgumentException("equipment sequence mismatch");
                     yield state;
                 }
-                case "settlement-economy" -> replay(SettlementEconomyCodec::snapshot,
-                        (s, data) -> SettlementEconomyCodec.event(data).apply(s));
+                case "settlement-economy" -> replay(data -> barrier.observe(SettlementEconomyCodec.snapshot(data)),
+                        (s, data) -> barrier.observe(SettlementEconomyCodec.event(data).apply(s)));
                 case "extraction" -> replay(ExtractionOwnerCodec::snapshot,
                         (s, data) -> ExtractionOwnerCodec.event(data).apply(s));
                 case "cultivation" -> replay(CultivationOwnerCodec::snapshot,
@@ -217,8 +217,11 @@ final class OwnerArchive {
     static int inspect(Map<String, String> options, PrintStream output) throws IOException {
         if (!options.keySet().equals(Set.of("journal", "sha256"))
                 && !options.keySet().equals(Set.of("journal", "sha256", "genesis"))
-                && !options.keySet().equals(Set.of("journal", "sha256", "genesis", "navigation", "tick")))
-            throw new IllegalArgumentException("inspect requires --journal FILE --sha256 HASH [--genesis FILE [--navigation FILE --tick T]]");
+                && !options.keySet().equals(Set.of("journal", "sha256", "genesis", "navigation", "tick"))
+                && !options.keySet().equals(Set.of("journal", "sha256", "genesis", "navigation", "tick", "observations"))
+                && !options.keySet().equals(Set.of("journal", "sha256", "genesis", "navigation", "tick", "observations", "receipts")))
+            throw new IllegalArgumentException("inspect requires --journal FILE --sha256 HASH [--genesis FILE [--navigation FILE --tick T [--observations LOG [--receipts LOG]]]]");
+        var barrier = new DecisionBarrier(options.containsKey("observations"), options.containsKey("receipts"));
         var histories = read(Path.of(options.get("journal")), options.get("sha256"));
         var world = histories.values().stream().filter(row -> row.type.equals("world-registration")).toList();
         if (world.size() != 1 || world.getFirst().events.size() != 1 || world.getFirst().last() != 1)
@@ -249,7 +252,7 @@ final class OwnerArchive {
             if (!entry.getKey().startsWith(history.type + "-" + registration.incarnation() + "|"))
                 throw new IllegalArgumentException("owner from another incarnation");
             try {
-                Object state = history.type.equals("world-registration") ? registration : history.recover(initial);
+                Object state = history.type.equals("world-registration") ? registration : history.recover(initial, barrier);
                 var reading = describe(entry.getKey(), state);
                 recovered.put(entry.getKey(), state);
                 owners.put(entry.getKey(), Map.of("snapshot", history.boundary, "end", history.last(), "reading", reading));
@@ -258,9 +261,12 @@ final class OwnerArchive {
                         + ".." + history.last() + ": " + rejected.getMessage(), rejected);
             }
         }
-        output.println(ScenarioRun.JSON.toJson(Map.of("incarnation", registration.incarnation(), "seed", registration.seed(),
+        var paired = options.containsKey("observations") ? barrier.compare(Path.of(options.get("observations")), registration.incarnation()) : Map.of();
+        var receipts = options.containsKey("receipts") ? barrier.verifyReceipts(Path.of(options.get("receipts")),
+                registration.incarnation()) : Map.of();
+        output.println(ScenarioRun.JSON.toJson(Map.of("receipts", receipts, "comparison", paired, "incarnation", registration.incarnation(), "seed", registration.seed(),
                 "genesis", registration.bootstrapSha256(), "owners", owners, "census", census(recovered.values()), "navigation", observation, "executable", false,
                 "required", List.of("verified package barrier", "live route coverage", "execution queues"))));
-        return 3;
+        return paired.containsKey("firstDifference") || receipts.containsKey("firstDifference") ? 6 : 3;
     }
 }
