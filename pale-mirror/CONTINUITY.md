@@ -6,7 +6,7 @@ User assigned the same Sol to the full scaling order 00–10 plus [replanning R0
 
 **21:19 Almaty, 24 Dec.** User now assigns production_continuity_sol the [P0–P2 implementation order](docs/work-orders/PM-CAPACITY-REPLENISHMENT-20261224.md) at 2c8557865. This supersedes prior stop for this new assignment only. Start 00 then P0.1–P0.5. [F11 evidence](docs/analysis/food-chain-20261224/job-admission/README.md). Protect early food through actual tool return. Main stays off. Do not resume split40, legacy launchers or earlier queues. No further delegation.
 
-**21:45 Almaty, 24 Dec.** [Capacity replenishment](docs/analysis/food-chain-20261224/replenishment/README.md). 00 dated before demand, P0.1 finite source proof 67a15182d, P0.2 window and reserved trial cd44d8a31. Physical admission 4 tests. No world. P0.3 delivery and shared item profile before P0.4 food safeguards. First archive signals WORK_LIMIT. Last report 21:45.
+**22:04 Almaty, 24 Dec.** [Capacity replenishment](docs/analysis/food-chain-20261224/replenishment/README.md). Implementation fd9f5d6cc, 2a60965cc, bfd4e9156, 48150efd7. Sparse pressure dates, no early-product regression, station witness RETURN_UNKNOWN. Recovery publication through stock, exact tool binding, first ADMITTING job in offline owner. Main and split off. Next P0.3 reachability and P0.5 live renewal before controlled E2. Last report 22:04.
 
 **12:49 Almaty, 24 Dec.** User assigned the same production_continuity_sol [production recovery F00–F12](docs/work-orders/PM-PRODUCTION-RECOVERY-20261224.md) after C9–C10 and their summary, before pending linked and long scaling cases. Preserve open acceptance, main off. Start with current-version station release test and historical replay.
 
