@@ -603,3 +603,18 @@ C2/N3 each consumed the exact one opening log before the first fresh extraction 
 Final e439 C3 Dawnbridge (4005,9405] and frozen (4002,9402] both strict54 at20TPS,11/11 material rows derived zero. Verified terminals94bb93bd87c03fb8af75cd49e7a5f8aed4ce84f72351c5bd42c01c8bd22d849f and d439f049c2266b7c50eace43295a108ba499f5c3381f9be35d4fbb9217851ecf, internal process CPU52.503→49.904ms/t frozen→final. Same normalized geography matches the true independent N3/N5/N10 declarations and C3 actual remote peers are empty. Final C3 and N3 open with three oak logs each, deliver one and produce four oak boards32–33 ticks later. N5/N10 open with zero oak logs and extract five before relative ticks330/392. No delivery to the saw, consumption there or new oak boards were observed in their measured windows. Both close with all five logs under stock observation.
 
 In the sampled Dawnbridge N5 woodshop SUPPLY steps at7777/9344, the operation requests one oak log and the required group carries no allocated materials, grant or delivery need. The sampled N10 t7791 step has allocation, grant and a one-log delivery need. Its accepted physical archive has no oak delivery during the window. These establish distinct observed points upstream of the saw's physical operation. N5/N10 views are sparse (four and two cuts for this owner) and do not establish the intervening order or explain the allocation. All four short windows again have zero new bread in the singleton reference. See early-dawnbridge-oak.json with the selected exact owner flows, stock quantities and allocated/needed details. C4 bootstrap active in current geographic sequence. Main inactive.
+
+### 11:36. Redwillow matching active wood supply
+
+C4 fresh native import agrees with the archived Redwillow declaration. Common9bab5febdfd003bf88210a6717e00e94bc328d06b2fe203f6e818fc8fd46020f verified. Frozen (4004,9404] and final e439 (4005,9405] both actual20TPS/strict54/gaps0/issues0, eight/nine zero material rows, terminals c748c6d8a58fe5db861422afb4ca6f8b60336494edb3958cb7322e630acf36c5 and 844baaa3d8f464064afe9fffce62ced85a1b42be765999fc139ff0e8beef92f8 verified. Internal CPU44.696→45.096ms/t and final full-tick p99 upper16.777ms. Eighteen final peer cuts all empty. Same normalized geography C4/N5/N10 on e439 and no positive bread baseline.
+
+| Redwillow within | C4 | N5 | N10 |
+|---|---:|---:|---:|
+| Opening oak logs | 7 | 7 | 1 |
+| New oak logs | 1 | 0 | 8 |
+| Accepted oak log deliveries | 5 | 4 | 5 |
+| First oak log delivery, offset | 1024 | 1739 | 1390 |
+| New oak boards | 20 | 16 | 20 |
+| First oak board batch, offset | 1162 | 1877 | 1430 |
+
+C4/N5 start with the same log count. Their first new boards differ by715 ticks, matching the difference in first accepted log delivery. Both take138 ticks from first delivery to first new boards. This points to the supply timing in the observed interval. N10 replenishes from early extraction and reaches the same20 boards. Retained same-version age and physical timing are in the per-home firstAcceptedEffects field of p0-isolated-review.json and the material rows. C5 named Ashcross now starts the next exact terrain bootstrap. Main inactive.
