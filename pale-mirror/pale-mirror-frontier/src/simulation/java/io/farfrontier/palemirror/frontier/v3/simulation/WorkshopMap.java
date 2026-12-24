@@ -16,6 +16,7 @@ import java.util.*;
 final class WorkshopMap {
     final FrontierRuleset rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r43");
     final FrontierBootstrap world;
+    final boolean emptyGranary;
     final Settlement town;
     final SubjectId home;
     final SurfaceAnchor floor;
@@ -38,10 +39,11 @@ final class WorkshopMap {
     }
 
     WorkshopMap(int stone, boolean serviceable, boolean equipped) {
-        this(FrontierBootstrapper.create(new WorldId("offline:workshop"), 140), stone, serviceable, equipped);
+        this(FrontierBootstrapper.create(new WorldId("offline:workshop"), 140), stone, serviceable, equipped, false);
     }
-    WorkshopMap(FrontierBootstrap initial, int stone, boolean serviceable, boolean equipped) {
+    WorkshopMap(FrontierBootstrap initial, int stone, boolean serviceable, boolean equipped, boolean emptyGranary) {
         world = initial;
+        this.emptyGranary = emptyGranary;
         town = world.settlements().getFirst();
         home = town.id();
         floor = new SurfaceAnchor(town.anchor());
@@ -64,6 +66,7 @@ final class WorkshopMap {
         dispatch = owner(CanonicalOwnerId.Kind.LOGISTICS, home);
         cultivation = owner(CanonicalOwnerId.Kind.CULTIVATION, home);
         var materials = new TreeMap<>(Map.of("minecraft:wheat", 12, "minecraft:oak_planks", 12));
+        if (emptyGranary) materials.remove("minecraft:wheat");
         if (stone > 0) materials.put("minecraft:cobblestone", stone);
         var lots = new TreeMap<SubjectId, ResourceLot>();
         var quantities = new TreeMap<SubjectId, Integer>();

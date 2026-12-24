@@ -40,7 +40,7 @@ final class ScenarioRun {
                 if (!root.get(key).isJsonPrimitive() || !root.getAsJsonPrimitive(key).isString())
                     throw new IllegalArgumentException("expected string " + key);
             String profile = root.get("profile").getAsString();
-            if (!Set.of("nutrition-clock", "workshop", "workshop-plain", "workshop-stocked", "workshop-fit", "workshop-no-pick").contains(profile)) throw new UnsupportedOperationException(profile);
+            if (!Set.of("nutrition-clock", "workshop", "workshop-plain", "workshop-harvest", "workshop-stocked", "workshop-fit", "workshop-no-pick").contains(profile)) throw new UnsupportedOperationException(profile);
             long start = number(root, "startTick");
             if (start != 0) throw new UnsupportedOperationException("fresh clock must start at genesis");
             return new Scenario(profile, root.get("rules").getAsString(), number(root, "seed"), start,
@@ -74,7 +74,8 @@ final class ScenarioRun {
             throw new IllegalArgumentException("expected --scenario, --mode tick, --ticks or --days, --out");
         var rules = FrontierRulesets.installed(scenario.rules());
         boolean quarry = scenario.profile().startsWith("workshop");
-        boolean authored = scenario.profile().equals("workshop-plain");
+        boolean harvest = scenario.profile().equals("workshop-harvest");
+        boolean authored = harvest || scenario.profile().equals("workshop-plain");
         if (authored && (!rules.id().equals("frontier-v3-natural-twelve-r43") || scenario.resident() != 0
                 || scenario.seed() != rules.genesis().natural().orElseThrow().seed()))
             throw new UnsupportedOperationException("authored plain needs its exact repair profile, seed and first worker");
@@ -88,7 +89,7 @@ final class ScenarioRun {
             throw new IllegalArgumentException("unknown resident position");
         var person = HumanPopulation.initialProfile(world, home.residents().get(scenario.resident()), 0);
         NativeNavigationKernel.shared();
-        var workshop = authored ? new WorkshopMap(world, 0, false, true) : quarry ? new WorkshopMap(scenario.profile().equals("workshop-stocked") ? 1 : 0,
+        var workshop = authored ? new WorkshopMap(world, 0, false, true, harvest) : quarry ? new WorkshopMap(scenario.profile().equals("workshop-stocked") ? 1 : 0,
                 scenario.profile().equals("workshop-fit"), !scenario.profile().equals("workshop-no-pick")) : null;
         if (inspect) {
             output.println("VALID " + scenario.profile() + " " + scenario.digest());

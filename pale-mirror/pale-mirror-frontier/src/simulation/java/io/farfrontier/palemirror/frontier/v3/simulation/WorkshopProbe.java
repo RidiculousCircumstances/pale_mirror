@@ -173,7 +173,10 @@ final class WorkshopProbe {
                         long tick = clock.now();
                         send(tick, TurnQueue.Lane.INPUT, "growth", () -> restingField.grow(tick).ifPresent(point -> {
                             events.add(point);
-                            if (point.crop().equals("MATURE")) stop("MATURE", tick);
+                            if (point.crop().equals("MATURE")) {
+                                if (map.world.ruleset().equals(map.rules)) events.add(restingField.reviewFood(tick));
+                                stop("MATURE", tick);
+                            }
                         }));
                     }
                     if (queue.due() > clock.now()) emptyTurns++;

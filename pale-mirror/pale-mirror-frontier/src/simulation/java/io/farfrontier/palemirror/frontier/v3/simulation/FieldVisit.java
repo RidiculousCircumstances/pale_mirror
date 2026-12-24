@@ -22,7 +22,7 @@ final class FieldVisit {
     private final Map<SubjectId, ExactEquipmentState> tools;
     private final ResidentAuthorityRules policy;
     private final KnownPedestrianRouteKnowledge geometry;
-    private final SettlementEconomyState economy;
+    private SettlementEconomyState economy;
     private final ResourceStockGenesis.Source warehouse;
     private final SubjectId site;
     private final SubjectId worker;
@@ -41,17 +41,31 @@ final class FieldVisit {
         var vacant = new LandUseOwnerState(map.owner(CanonicalOwnerId.Kind.LAND_USE, new SubjectId("land:offline")),
                 new SiteUseState(0, Map.of(plot, area), Map.of()));
         var acquired = new LandUseOwnerState.Admit(map.home, Map.of(operation, Set.of(plot))).apply(vacant);
-        var cellId = new ResourceFieldLayout.CellId(1);
-        var cell = new ResourceFieldLayout.Cell(cellId, ground.offset(0, 1, 0), edge, edge.offset(-1, 0, 0));
-        var layout = new ResourceFieldLayout(1, 2, List.of(cell), List.of());
+        var cells = new ArrayList<ResourceFieldLayout.Cell>();
+        var soil = new LinkedHashMap<ResourceFieldLayout.CellId, ResourceFieldCycle.Soil>();
+        var initial = new LinkedHashMap<ResourceFieldLayout.CellId, ResourceFieldCycle.CellState>();
+        var conditions = new LinkedHashMap<ResourceFieldLayout.CellId, ResourceFieldPhysicalSurface.Condition>();
+        int count = map.emptyGranary ? 3 : 1;
+        for (int i = 0; i < count; i++) {
+            var idCell = new ResourceFieldLayout.CellId(1 + i);
+            var anchor = edge.offset(0, 0, i);
+            var cell = new ResourceFieldLayout.Cell(idCell, anchor.support().offset(0, 1, 0), anchor, anchor.offset(-1, 0, 0));
+            cells.add(cell);
+            soil.put(idCell, ResourceFieldCycle.Soil.DIRT);
+            var opening = new ResourceFieldCycle.CellState(ResourceFieldCycle.Soil.DIRT, ResourceFieldCycle.Crop.ABSENT, 0, false, false);
+            initial.put(idCell, opening);
+            conditions.put(idCell, ResourceFieldPhysicalSurface.Condition.of(opening));
+        }
+        var layout = new ResourceFieldLayout(1, 1 + count, cells, List.of());
         var declaration = new ResourceSiteDeclaration(id, map.home, new SubjectId("structure:grain"), ResourceSiteKind.WHEAT_FIELD,
-                new FieldLandOrigin(FieldLandOrigin.Kind.SURVEYED, Map.of(cellId, ResourceFieldCycle.Soil.DIRT)));
-        var cycle = ResourceFieldCycle.restore(id, layout, 1, Map.of(cellId,
-                new ResourceFieldCycle.CellState(ResourceFieldCycle.Soil.DIRT, ResourceFieldCycle.Crop.ABSENT, 0, false, false)));
+                new FieldLandOrigin(FieldLandOrigin.Kind.SURVEYED, soil));
+        var cycle = ResourceFieldCycle.restore(id, layout, 1, initial);
         var fields = new ResourceSiteState(Map.of(), Map.of(), Map.of()).declare(declaration, cycle);
-        var known = new CultivationSurface(1, layout.revision(), Map.of(cellId, ResourceFieldPhysicalSurface.Condition.of(cycle.cell(cellId))),
-                Set.of(), Map.of(ResourceFieldPhysicalSurface.chunkOf(cell),
-                new CultivationSurface.Column(1, CultivationSurface.Residence.DETACHED)), Map.of(cellId, cycle.generation(cellId)));
+        var columns = new HashMap<ResourceFieldLayout.ChunkColumn, CultivationSurface.Column>();
+        for (var cell : cells) columns.put(ResourceFieldPhysicalSurface.chunkOf(cell),
+                new CultivationSurface.Column(1, CultivationSurface.Residence.DETACHED));
+        var known = new CultivationSurface(1, layout.revision(), conditions,
+                Set.of(), columns, soil.keySet().stream().collect(java.util.stream.Collectors.toMap(key -> key, cycle::generation)));
         var blank = CultivationOwnerState.fresh(map.registration, map.home);
         return new CultivationOwnerState(blank.owner(), acquired.rights().revision(), acquired.rights().revision(), fields,
                 acquired.rights().operations(), Optional.empty(), 0, 0, Map.of(), Map.of(id, known), 0, Map.of(), Map.of());
@@ -249,6 +263,50 @@ final class FieldVisit {
 
     ResourceStockState stock() { return stock; }
 
+    record Forecast(long tick, long missingWheat, long missingBread, int workers, int workSources,
+            int claimedSources, boolean harvestAdmitted, List<String> tasks, Map<String, Long> shortages) { }
+
+    Forecast reviewFood(long now) {
+        if (!farm.jobs().isEmpty() || tick > now) throw new IllegalStateException("calendar review still has a field visit");
+        var activities = household.view();
+        var food = HouseholdFoodDemand.calculate(map.rules, map.living, activities, stock, now);
+        var requirements = OwnedCropDemand.read(map.rules, food, Map.of());
+        var ports = CultivationWorkload.receivingStores(map.rules, map.home, map.stores);
+        var daily = SettlementDailySchedule.from(map.rules.residentLife());
+        var work = CultivationWorkload.assess(map.world, daily, farm.fields(), map.home, map.living,
+                requirements, economy.permissions(), ports, Map.of());
+        var period = new SupplyPlanningWindow(Math.multiplyExact(4L, daily.dayTicks()));
+        var available = tools.values().stream().filter(t -> !t.nativePending() && t.reservation().isEmpty())
+                .flatMap(t -> t.currentItem().stream())
+                .filter(t -> EquipmentSourceAccess.workPortAvailable(t, map.stations))
+                .filter(t -> t.custody() instanceof InventoryCustody.ContainerSlot slot
+                        && slot.containerId().equals(warehouse.container().id())
+                        && stock.sources().containers().get(slot.containerId()).available()).toList();
+        var offer = FieldSupplyCapacity.quote(map.world, map.home, CultivationProductionRequests.forecastFields(farm, stock),
+                work.potentialWorkers(), available, ports, Map.of(), period, Map.of(), OptionalLong.of(now));
+        var continuing = Math.addExact(food.breadImmediate(), HouseholdFoodDemand.breadConsumption(map.rules, map.living, now).over(period.ticks()));
+        long breadTarget = Math.max(food.breadTarget(), Math.addExact(continuing, food.breadSafety()));
+        var input = new OwnedProductionDemand.Input(map.rules, map.home, stock, map.stores, work.equipmentNeeds(),
+                List.copyOf(tools.values()), activities, map.stations, map.living, Map.of(FoodCatalog.BREAD, breadTarget), offer.processes(), now, period)
+                .withSourceWitnesses(CultivationProductionRequests.witnesses(farm, stock, offer, now))
+                .withExpansions(offer.expansions());
+        var assessed = OwnedProductionDemand.calculate(input);
+        var plan = SettlementProductionPlanning.choose(map.rules, economy, stock, map.stores, input.equipment(),
+                map.living, activities, map.stations, List.of(), assessed, now);
+        var proposal = new SettlementEconomyEvent.ProductionPlanned(economy.productionAdmitted(), plan).apply(economy);
+        var request = new ResourceAllocationChanged(stock.owner(), new OwnerOperationId(plan.owner(),
+                OwnerOperationId.Kind.RESOURCE_ALLOCATE, plan.sequence()), plan);
+        var published = stock.apply(request);
+        if (!published.accepted(request)) throw new IllegalStateException("unpublished crop allocation");
+        economy = new SettlementEconomyEvent.ProductionAdmitted(plan.sequence()).apply(proposal);
+        stock = published;
+        return new Forecast(now, food.wheatMissing(), food.breadMissing(), work.potentialWorkers().size(),
+                offer.processes().size(), CultivationProductionRequests.read(stock, farm).size(),
+                CultivationProductionRequests.harvestAvailable(farm, stock, site),
+                plan.steps().stream().map(step -> step.recipe().toString()).toList(),
+                new TreeMap<>(assessed.rawShortfalls()));
+    }
+
     Optional<Publication> grow(long now) {
         var advance = CultivationGrowth.advance(map.world, farm, now);
         if (advance.isEmpty()) return Optional.empty();
@@ -288,8 +346,9 @@ final class FieldVisit {
                 farm = growth.orElseThrow().apply(farm);
                 return event(tick, "PLANT_CLOCK");
             }
+            var result = job().work().orElseThrow().outcome();
             farm = new CultivationOwnerState.CellApplied(job(), tick).apply(farm);
-            return event(tick, "CELL_APPLIED");
+            return event(tick, "CELL_" + result.name());
         }
         if (job() != null && job().phase() == CultivationJob.Phase.ACKNOWLEDGE) {
             var job = job();

@@ -300,7 +300,35 @@ class WorkshopMapTest {
             assertEquals(notice.get("tick"), notice.getAsJsonObject("nutrition").get("lastEvaluatedTick"));
             assertTrue(notice.get("nextThreshold").getAsLong() > notice.get("tick").getAsLong());
         }
-        var last = com.google.gson.JsonParser.parseString(Files.readAllLines(result.resolve("events.jsonl")).getLast()).getAsJsonObject();
+        var last = observed.get(observed.size() - 2);
+        var feed = observed.getLast();
+        assertEquals(last.get("tick"), feed.get("tick"));
+        assertTrue(feed.get("missingBread").getAsLong() > 0);
+        assertEquals(1, feed.get("workSources").getAsInt());
+        assertEquals(0, feed.get("claimedSources").getAsInt());
+        assertFalse(feed.get("harvestAdmitted").getAsBoolean());
+        assertEquals(1, feed.getAsJsonArray("tasks").size());
         assertEquals("MATURE", last.get("crop").getAsString());
         assertEquals("RETIRED", last.get("stage").getAsString());
-    }}
+    }
+
+    @Test void standingGrainRequiresAPublishedProductionSource(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        var scenario = dir.resolve("harvest.json");
+        Files.writeString(scenario, """
+                {"schema":1,"profile":"workshop-harvest","rules":"frontier-v3-natural-twelve-r43","seed":140,"startTick":0,"resident":0}
+                """);
+        var result = dir.resolve("probe");
+        assertEquals(0, SimulationMain.execute(new String[]{"run", "--scenario", scenario.toString(),
+                "--mode", "tick", "--ticks", "96000", "--out", result.toString()}, System.out, System.err));
+        var observed = Files.readAllLines(result.resolve("events.jsonl")).stream()
+                .map(line -> com.google.gson.JsonParser.parseString(line).getAsJsonObject()).toList();
+        var approval = observed.getLast();
+        assertTrue(approval.get("harvestAdmitted").getAsBoolean());
+        assertEquals(1, approval.get("claimedSources").getAsInt());
+        assertEquals(0, approval.getAsJsonArray("tasks").size());
+        assertTrue(approval.get("missingBread").getAsInt() > 0);
+        assertEquals(3, observed.stream().filter(row -> row.has("applied") && row.get("applied").getAsBoolean()
+                && row.get("action").getAsString().equals("CELL_PLANTED") && row.get("crop").getAsString().equals("GROWING")
+                && row.get("tick").getAsLong() < approval.get("tick").getAsLong()).count());
+    }
+}
