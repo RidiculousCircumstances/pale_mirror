@@ -56,10 +56,14 @@ final class WorkshopProbe {
         int receipts;
         boolean serviceCompleted;
 
-        private final boolean scenarioCycle;
+        private final long visitCap;
 
-        Driver(WorkshopMap map, boolean scenarioCycle) {
-            this.scenarioCycle = scenarioCycle;
+        Driver(WorkshopMap map, String profile) {
+            this.visitCap = switch (profile) {
+                case "workshop-cycle", "workshop-carpentry" -> 2;
+                case "workshop-continuous" -> Long.MAX_VALUE;
+                default -> 1;
+            };
             this.map = map;
             days = new WorkshopDays(map);
             review = new WorkshopReview(map);
@@ -148,6 +152,7 @@ final class WorkshopProbe {
                         var supply = shift.proposeDelivery(revised);
                         outputReady = false;
                         if (supply.isPresent()) postDelivery(revised, shift.dispatch(revised, supply.orElseThrow()), now);
+                        else if (resumePrepared(revised, now)) return;
                         else if (revised.needs().isEmpty()) stop("NO_ACTIVITY_AFTER_OUTPUT", now);
                         else stop("KITCHEN_BLOCKED", now);
                         return;
@@ -168,6 +173,12 @@ final class WorkshopProbe {
                 else if (current.needs().isEmpty()) postForge(current, shift.repair(current, now), now);
                 else stop("WAITING_FOR_COURIER", now);
             });
+        }
+
+        boolean resumePrepared(QuarryShift.StationDispatch capture, long now) {
+            var ready = shift.readyRun(capture, now);
+            ready.ifPresent(operation -> postForge(capture, operation, now));
+            return ready.isPresent();
         }
 
         void postForge(QuarryShift.StationDispatch capture, ForgeRun forge, long now) {
@@ -208,7 +219,7 @@ final class WorkshopProbe {
                 if (observation.closed()) {
                     if (observation.meals() == 0) throw new IllegalStateException("empty dining visit");
                     diningRounds++;
-                    if (!map.grove.isPresent() || diningRounds > 1 || !scenarioCycle) {
+                    if (diningRounds >= visitCap) {
                         stop("DINING_REVIEW_CLOSED", now);
                         return;
                     }
@@ -265,6 +276,7 @@ final class WorkshopProbe {
                             "requests", next.needs().stream().map(work -> work.payload().toString()).toList()));
                     var trip = shift.proposeDelivery(next);
                     if (trip.isPresent()) postDelivery(next, shift.dispatch(next, trip.orElseThrow()), now);
+                    else if (resumePrepared(next, now)) return;
                     else stop("FORESTRY_REVIEW_DONE", now);
                 }
                 else postTimber(visit, point.wake());
@@ -289,8 +301,19 @@ final class WorkshopProbe {
                                 "requests", dispatched.needs().stream().map(work -> work.payload().toString()).toList()));
                         var offer = shift.proposeDelivery(dispatched);
                         if (offer.isPresent()) postDelivery(dispatched, shift.dispatch(dispatched, offer.orElseThrow()), now);
+                        else if (resumePrepared(dispatched, now)) return;
                         else if (result.timberAdmitted() > 0) postTimber(shift.scheduleTimber(dispatched, visit.knownForest(), now), now);
-                        else stop("HARVEST_VISIT_DONE", now);
+                        else {
+                            var stock = dispatched.stock();
+                            var steps = stock.allocations().plan().stream().flatMap(plan -> plan.steps().stream());
+                            events.add(Map.of("tick", now, "command", "PRODUCTION_READINESS",
+                                    "plans", steps.map(step -> step.producer().subject().value() + "/"
+                                            + step.recipe().value() + "/" + step.phase().name() + "/staged=" + step.preparation().isPresent()).toList(),
+                                    "ports", dispatched.stations().stream().map(port -> port.station().id().value()
+                                            + "/free=" + port.canPrepare() + "/declared=" + port.supply().map(order -> order.recipe().value()).orElse("idle")).toList(),
+                                    "stores", new TreeMap<>(OwnedStockAvailability.stored(stock, map.stores))));
+                            stop("HARVEST_VISIT_DONE", now);
+                        }
                     }
                 }
                 else postField(visit, reading.wake());
@@ -340,7 +363,7 @@ final class WorkshopProbe {
 
     static int run(WorkshopMap map, ScenarioRun.Scenario scenario, long end, Path target, PrintStream output) throws IOException {
         long start = System.nanoTime();
-        var driver = new Driver(map, Set.of("workshop-cycle", "workshop-carpentry").contains(scenario.profile()));
+        var driver = new Driver(map, scenario.profile());
         long initialized = System.nanoTime();
         driver.run(end);
         long elapsed = System.nanoTime() - start;
@@ -383,6 +406,7 @@ final class WorkshopProbe {
         manifest.put("openingTools", map.tools.stream().map(tool -> tool.item().toString()).toList());
         manifest.put("openingLots", map.stock.resources().lots().values().stream().map(Object::toString).sorted().toList());
         manifest.put("openingWorkers", map.living.stream().map(worker -> worker.id().value()).toList());
+        manifest.put("closedMeals", driver.diningRounds);
         manifest.put("minimumScope", "six residents, declared opening field demand, one store, detached source, no competing work");
         manifest.put("receipts", driver.receipts);
         manifest.put("warehouseBalance", driver.shift == null ? 0 : driver.shift.received());
@@ -392,6 +416,6 @@ final class WorkshopProbe {
                 "commands", driver.sent, "queuePeak", driver.queue.peak(), "hostNanos", elapsed, "skippedTicks", 0)),
                 StandardOpenOption.CREATE_NEW);
         output.println(driver.status + " " + scenario.profile() + " receipts=" + manifest.get("receipts"));
-        return driver.stoppedAt < 0 ? 5 : 0;
+        return driver.stoppedAt < 0 && !scenario.profile().equals("workshop-continuous") ? 5 : 0;
     }
 }

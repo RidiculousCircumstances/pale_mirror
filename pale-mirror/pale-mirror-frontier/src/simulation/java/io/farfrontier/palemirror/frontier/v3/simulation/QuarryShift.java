@@ -461,7 +461,9 @@ final class QuarryShift implements AutoCloseable {
             List<ProductionStationOwnerState> stations) {
         var machines = new ArrayList<ProductionStationOwnerState>();
         var needs = new ArrayList<CargoDeliveryNeed>();
-        for (var installation : stations) {
+        for (var prior : stations) {
+            var installation = prior.withdrawUnbacked(admitted.allocations())
+                    .map(change -> change.apply(prior)).orElse(prior);
             var promise = StationSupplyPlanning.promisedOrder(installation, admitted);
             var state = promise.filter(order -> installation.supply().isEmpty())
                     .map(order -> installation.prepared(order).apply(installation)).orElse(installation);
@@ -532,15 +534,19 @@ final class QuarryShift implements AutoCloseable {
         return new CourierRun(map, capture, proposal, people, bodies, items, authorityRules, navigation);
     }
 
-    ForgeRun repair(StationDispatch capture, long start) {
+    Optional<ForgeRun> readyRun(StationDispatch capture, long start) {
         var ready = capture.stations().stream().filter(machine -> machine.supply().isPresent())
                 .filter(machine -> {
                     var order = machine.supply().orElseThrow();
                     int pace = StationSupplyPlanning.provisioningSpeed(map.rules, map.rules.production().require(order.recipe()), map.living);
                     return StationSupplyPlanning.approachReadyAt(map.rules, machine, capture.stock(), items.values(), pace,
                             start, List.of(), List.of()).isPresent();
-                }).findFirst().orElseThrow(() -> new IllegalStateException("no ready workplace"));
-        return new ForgeRun(map, capture, people, bodies, items, authorityRules, navigation, start, household, ready);
+                }).findFirst();
+        return ready.map(port -> new ForgeRun(map, capture, people, bodies, items, authorityRules, navigation, start, household, port));
+    }
+
+    ForgeRun repair(StationDispatch capture, long start) {
+        return readyRun(capture, start).orElseThrow(() -> new IllegalStateException("no ready workplace"));
     }
 
     StationDispatch after(ForgeRun repair, StationDispatch before, long now) {

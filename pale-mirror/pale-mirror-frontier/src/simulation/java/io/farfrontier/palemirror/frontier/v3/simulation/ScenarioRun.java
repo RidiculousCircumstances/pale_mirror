@@ -40,7 +40,7 @@ final class ScenarioRun {
                 if (!root.get(key).isJsonPrimitive() || !root.getAsJsonPrimitive(key).isString())
                     throw new IllegalArgumentException("expected string " + key);
             String profile = root.get("profile").getAsString();
-            if (!Set.of("nutrition-clock", "workshop", "workshop-plain", "workshop-thin", "workshop-harvest", "workshop-cycle", "workshop-carpentry", "workshop-timber", "workshop-stocked", "workshop-fit", "workshop-no-pick").contains(profile)) throw new UnsupportedOperationException(profile);
+            if (!Set.of("nutrition-clock", "workshop", "workshop-plain", "workshop-thin", "workshop-harvest", "workshop-cycle", "workshop-carpentry", "workshop-continuous", "workshop-timber", "workshop-stocked", "workshop-fit", "workshop-no-pick").contains(profile)) throw new UnsupportedOperationException(profile);
             long start = number(root, "startTick");
             if (start != 0) throw new UnsupportedOperationException("fresh clock must start at genesis");
             return new Scenario(profile, root.get("rules").getAsString(), number(root, "seed"), start,
@@ -74,7 +74,7 @@ final class ScenarioRun {
             throw new IllegalArgumentException("expected --scenario, --mode tick, --ticks or --days, --out");
         var rules = FrontierRulesets.installed(scenario.rules());
         boolean quarry = scenario.profile().startsWith("workshop");
-        boolean carpentry = scenario.profile().equals("workshop-carpentry");
+        boolean carpentry = Set.of("workshop-carpentry", "workshop-continuous").contains(scenario.profile());
         boolean timber = carpentry || scenario.profile().equals("workshop-timber") || scenario.profile().equals("workshop-cycle");
         boolean harvest = timber || scenario.profile().equals("workshop-harvest");
         boolean emptyGranary = harvest || scenario.profile().equals("workshop-thin");

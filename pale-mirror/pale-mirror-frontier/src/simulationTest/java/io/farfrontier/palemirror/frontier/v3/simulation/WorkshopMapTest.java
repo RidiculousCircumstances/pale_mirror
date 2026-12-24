@@ -402,6 +402,28 @@ class WorkshopMapTest {
         assertRepeatedMeal(dir, "workshop-carpentry");
     }
 
+    @Test void fifthCropCanUseBoardsPreparedBeforeTheReturnFromTheField(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        var scenario = dir.resolve("extended.json");
+        Files.writeString(scenario, """
+                {"schema":1,"profile":"workshop-continuous","rules":"frontier-v3-natural-twelve-r43","seed":140,"startTick":0,"resident":0}
+                """);
+        var output = dir.resolve("extended");
+        assertEquals(0, SimulationMain.execute(new String[]{"run", "--scenario", scenario.toString(),
+                "--mode", "tick", "--ticks", "245000", "--out", output.toString()}, System.out, System.err));
+        var commands = Files.readAllLines(output.resolve("events.jsonl")).stream()
+                .map(line -> com.google.gson.JsonParser.parseString(line).getAsJsonObject())
+                .filter(row -> row.has("command")).toList();
+        var crops = commands.stream().filter(row -> row.get("command").getAsString().equals("CROP_STATION_REVIEW")).toList();
+        assertEquals(5, crops.size());
+        var fifth = crops.getLast();
+        assertTrue(fifth.get("requests").toString().contains("minecraft:wheat"));
+        var followup = commands.stream().filter(row -> row.get("tick").getAsLong() > fifth.get("tick").getAsLong())
+                .filter(row -> row.has("storedBoards")).toList();
+        assertEquals(4, followup.getFirst().get("storedBoards").getAsInt());
+        assertEquals(1, followup.getLast().get("storedBread").getAsInt());
+        assertTrue(commands.stream().anyMatch(row -> row.has("visits") && row.get("visits").getAsInt() == 5));
+    }
+
     private void assertRepeatedMeal(Path dir, String profile) throws Exception {
         var scenario = dir.resolve("cycle.json");
         Files.writeString(scenario, """
