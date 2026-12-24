@@ -46,7 +46,7 @@ final class QuarryShift implements AutoCloseable {
             var id = profile.id();
             var owner = map.owner(CanonicalOwnerId.Kind.ACTOR_EXECUTION, id);
             people.put(id, ResidentAuthorityState.vacant(owner, Map.of(extraction.owner(), Set.of(ActorActivityKind.EXTRACTION),
-                    map.dispatch, Set.of(ActorActivityKind.COURIER)))
+                    map.dispatch, Set.of(ActorActivityKind.COURIER), map.activity.owner(), Set.of(ActorActivityKind.PRODUCTION)))
                     .withInitialProfile(profile));
             var physical = map.owner(CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, id);
             var start = map.floor.offset(-8, 0, offset++);
@@ -516,5 +516,9 @@ final class QuarryShift implements AutoCloseable {
 
     CourierRun dispatch(StationDispatch capture, CourierOffer proposal) {
         return new CourierRun(map, capture, proposal, people, bodies, items, authorityRules, navigation);
+    }
+
+    ForgeRun repair(StationDispatch capture, long start) {
+        return new ForgeRun(map, capture, people, bodies, items, authorityRules, navigation, start);
     }
 }

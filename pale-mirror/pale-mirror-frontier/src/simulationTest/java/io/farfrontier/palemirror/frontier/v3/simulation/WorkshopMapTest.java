@@ -160,13 +160,28 @@ class WorkshopMapTest {
         var second = dir.resolve("second");
         for (var output : List.of(first, second)) {
             assertEquals(0, SimulationMain.execute(new String[]{"run", "--scenario", scenario.toString(),
-                    "--mode", "tick", "--ticks", "1000", "--out", output.toString()}, System.out, System.err));
+                    "--mode", "tick", "--ticks", "8000", "--out", output.toString()}, System.out, System.err));
         }
         assertEquals(-1, Files.mismatch(first.resolve("events.jsonl"), second.resolve("events.jsonl")));
         var events = Files.readAllLines(first.resolve("events.jsonl")).stream()
                 .map(row -> com.google.gson.JsonParser.parseString(row).getAsJsonObject()).toList();
-        assertEquals("DELIVERY_RECHECK", events.getLast().get("command").getAsString());
-        assertTrue(events.getLast().getAsJsonArray("requests").isEmpty());
+        var resolved = events.getLast();
+        assertTrue(resolved.get("discharged").getAsBoolean());
+        assertEquals(130, resolved.get("initialDamage").getAsInt());
+        assertEquals(65, resolved.get("damage").getAsInt());
+        var started = events.stream().filter(row -> row.has("action") && row.get("action").getAsString().equals("ATTENDED_START"))
+                .findFirst().orElseThrow();
+        var prepared = events.stream().filter(row -> row.has("fenced") && row.get("fenced").getAsBoolean()).findFirst().orElseThrow();
+        assertTrue(prepared.get("tick").getAsLong() > started.get("tick").getAsLong());
+        assertEquals(1, prepared.get("raw").getAsInt());
+        assertEquals(130, prepared.get("damage").getAsInt());
+        assertEquals(started.get("maintenanceId"), resolved.get("maintenanceId"));
+        for (var point : events) if (point.has("maintenanceId") && point.get("damage").getAsInt() < 130)
+            assertEquals(0, point.get("raw").getAsInt());
+        assertEquals(0, resolved.get("raw").getAsInt());
+        assertFalse(resolved.get("reserved").getAsBoolean());
+        assertEquals(1, events.stream().filter(row -> row.has("action")
+                && row.get("action").getAsString().equals("STATION_STOCK_USE")).count());
         var transports = events.stream().filter(row -> row.has("action"))
                 .filter(row -> Set.of("RESOURCE_TRANSFER", "EXACT_CUSTODY").contains(row.get("action").getAsString())).toList();
         var pickup = transports.getFirst();
@@ -181,7 +196,10 @@ class WorkshopMapTest {
         assertTrue(toolInPocket.get("tick").getAsLong() >= stoneAtForge.get("tick").getAsLong());
         assertEquals(1, transports.getLast().get("atPort").getAsInt());
         assertTrue(transports.getLast().get("tick").getAsLong() > toolInPocket.get("tick").getAsLong());
-        assertEquals("RELEASED", events.get(events.size() - 2).get("phase").getAsString());
+        var deliveriesClosed = events.stream().filter(point -> point.has("phase")
+                && point.get("phase").getAsString().equals("RELEASED")).toList();
+        assertEquals(2, deliveriesClosed.size());
+        assertTrue(deliveriesClosed.getLast().get("tick").getAsLong() <= started.get("tick").getAsLong());
         int replanned = java.util.stream.IntStream.range(0, events.size())
                 .filter(i -> events.get(i).has("command") && events.get(i).get("command").getAsString().equals("REVIEW_STOCK"))
                 .findFirst().orElseThrow();

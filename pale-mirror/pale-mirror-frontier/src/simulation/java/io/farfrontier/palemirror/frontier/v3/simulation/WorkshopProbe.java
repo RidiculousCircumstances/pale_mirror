@@ -94,7 +94,17 @@ final class WorkshopProbe {
                 events.add(Map.of("tick", now, "command", "DELIVERY_RECHECK",
                         "requests", current.needs().stream().map(value -> value.payload().toString()).toList()));
                 if (next.isPresent()) postDelivery(current, shift.dispatch(current, next.orElseThrow()), now);
-                else stop(current.needs().isEmpty() ? "SUPPLIED" : "WAITING_FOR_COURIER", now);
+                else if (current.needs().isEmpty()) postForge(shift.repair(current, now), now);
+                else stop("WAITING_FOR_COURIER", now);
+            });
+        }
+
+        void postForge(ForgeRun forge, long now) {
+            queue.post(now, TurnQueue.Lane.REVIEW, "station", () -> {
+                var receipt = forge.step(now);
+                events.add(receipt);
+                if (receipt.discharged()) stop("WORKER_RELEASED", now);
+                else postForge(forge, receipt.wake());
             });
         }
 

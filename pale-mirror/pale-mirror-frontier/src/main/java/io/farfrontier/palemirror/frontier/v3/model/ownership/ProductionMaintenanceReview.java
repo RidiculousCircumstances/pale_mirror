@@ -1,12 +1,38 @@
 package io.farfrontier.palemirror.frontier.v3.model.ownership;
 
 import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import java.util.*;
 
 /** Repair retains the existing item, loan and machine operation. No item birth
  * and no independent clock/material bookkeeping belongs to this continuation. */
 public final class ProductionMaintenanceReview {
     private ProductionMaintenanceReview() { }
+    /** Bind a repair offer to the current input lots and the existing individual.
+     * Neither this offer nor the economic decision appoints a worker. */
+    public static HouseholdProductionJob offer(ProductionStationOwnerState selected, StationSupplyOrder order,
+            ProductionRecipe recipe, ResidentAuthorityChange.Acquire admission, SubjectId claim, ResourceStockState stock,
+            Optional<ExactItemStack> target, SurfaceAnchor at, long tick, java.util.function.Supplier<SurfaceAnchor> exterior) {
+        var batch = order.readyBatch(recipe, stock, selected.station(), selected.home()).orElseThrow();
+        var lots = new TreeMap<SubjectId, Integer>(); var account = ContainerResourceAccounts.id(selected.station().custody(ActorContainerItemOrder.StationPort.INPUT));
+        batch.materials().forEach((kind, count) -> FungibleResourceCustodySupport.selectAtAccount(stock.resources(), account, selected.home(), kind, count).orElseThrow()
+                .lotQuantities().forEach((id, quantity) -> lots.merge(id, quantity, Math::addExact)));
+        var materials = new ProductionOperation.FungibleInput(account, lots, Map.of());
+        var maintenance = Optional.<HouseholdProductionJob.Maintenance>empty();
+        if (target.isPresent()) {
+            var port = new ShipmentEndpoint.ProductionPort(selected.home(), selected.station(), ActorContainerItemOrder.StationPort.MAINTENANCE_TARGET,
+                    exterior.get());
+            maintenance = Optional.of(new HouseholdProductionJob.Maintenance(new HouseholdProductionJob.EquipmentDelivery(new CanonicalOwnerId(admission.target().world(), CanonicalOwnerId.Kind.EXACT_CUSTODY, target.orElseThrow().id()),
+                    port, port, Optional.empty(), Optional.empty()), true));
+        }
+        var operation = new ProductionOperation(new ProductionOperation.Id(new SubjectId("production:station-" + selected.station().id().value().replace(':', '-') + "-" + order.sequence())),
+                selected.station().id(), claim, recipe.id(), target.<ProductionOperation.InputCustody>map(item -> new ProductionOperation.RepairInput(materials, item)).orElse(materials),
+                order.output(), Math.multiplyExact(recipe.inputUnitsPerBatch(), batch.batches()), Math.multiplyExact(recipe.product().quantity(), batch.batches()),
+                Optional.empty(), false, new ProductionOperation.SettlementInitiator(selected.home()), Optional.empty(), Optional.of(order.intent()));
+        return new HouseholdProductionJob(admission, selected.station(), operation, List.of(), new HouseholdProductionJob.StationOutput(order.output()),
+                SettlementActivityState.Stage.ADMITTING, 0, HouseholdProductionJob.Phase.WORK, at, Optional.empty(), tick, 1, Optional.empty(), maintenance);
+    }
+
     /** The retained order identifies the repair across allocation revisions.
      * The machine is idle until the tool owner grants the loan. */
     public static boolean prepared(ProductionStationOwnerState station, ResourceStockState stock, ProductionOperation operation) {

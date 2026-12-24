@@ -94,38 +94,13 @@ public final class PersistentProductionStation extends EventSourcedBehavior<Pers
                         catch (IllegalArgumentException invalid) { return Effect().reply(command.reply(), receipt(false, state)); }
                         return Effect().persist(change).thenRun(this::publishAndResume).thenReply(command.reply(), value -> receipt(true, value));
                     }
-                    if (resources == null || resources.allocations().plan().isPresent()
-                            && resources.allocations().plan().flatMap(plan -> plan.step(state.owner()))
-                                .filter(step -> step.id().equals(command.operation().outputId()) && step.recipe().equals(command.operation().recipeId())).isEmpty())
-                        return Effect().reply(command.reply(), receipt(false, state));
+                    if (resources == null) return Effect().reply(command.reply(), receipt(false, state));
                     ProductionStationOwnerState.Changed change;
                     try {
-                        var operation = command.operation(); var recipe = recipes.require(operation.recipeId()); recipes.requireEquipment(state.station().equipmentType()).require(recipe);
-                        if (resources.allocations().plan().isPresent() && state.supply().filter(order -> order.output().equals(operation.outputId())).isEmpty())
-                            throw new IllegalArgumentException("station start has no current supply order");
-                        if (operation.inputCustody().materials().isEmpty() || !operation.inputCustody().materials().orElseThrow().claims().isEmpty() || operation.progress().isPresent() || operation.transformed()
-                                || !(operation.initiator() instanceof ProductionOperation.SettlementInitiator home) || !home.settlementId().equals(state.home()))
-                            throw new IllegalArgumentException("station start lacks its declared attended material operation");
-                        if (operation.inputCustody() instanceof ProductionOperation.RepairInput
-                                && !ProductionMaintenanceReview.prepared(state, resources, operation))
-                            return Effect().reply(command.reply(), receipt(false, state));
-                        if ((recipe.outcome() instanceof ProductionRecipeOutcome.Repair) != (operation.inputCustody() instanceof ProductionOperation.RepairInput)
-                                || operation.inputCustody().maintenanceTarget().filter(target -> !target.custody().equals(new InventoryCustody.ContainerSlot(
-                                    state.station().containerId(), state.station().maintenanceSlot().orElseThrow()))).isPresent())
-                            throw new IllegalArgumentException("repair target lacks its declared maintenance port");
-                        var quantities = ProductionStationReview.boundInputs(state, resources, operation)
-                                .orElseThrow(() -> new IllegalArgumentException("station start lost its finite input"));
-                        if (state.supply().isPresent()) {
-                            var order = state.supply().orElseThrow(); order.require(recipes, state.station());
-                            if (!order.permits(recipe, operation, quantities))
-                                throw new IllegalArgumentException("station start differs from its retained supplied order");
-                        }
-                        recipe.requireTransformation(state.station().capability(), quantities, recipe.product().itemKind(), operation.outputQuantity());
-                        boolean outputReady = recipe.outcome() instanceof ProductionRecipeOutcome.Fungible
-                                ? StationOutputCapacity.remaining(resources.resources(), state.station(), state.home(), recipe.product().itemKind()) >= operation.outputQuantity()
-                                : !resources.resources().accounts().containsKey(ContainerResourceAccounts.id(state.station().custody(ActorContainerItemOrder.StationPort.OUTPUT)));
-                        if (!outputReady) throw new IllegalArgumentException("station output has no compatible capacity");
-                        change = state.started(operation, command.worker(), command.tick()); change.apply(state);
+                        var proposal = ProductionStationReview.attendedStart(state, resources, recipes, command.operation(), command.worker(), command.tick());
+                        if (proposal.isEmpty()) return Effect().reply(command.reply(), receipt(false, state));
+                        change = proposal.orElseThrow();
+                        change.apply(state);
                     } catch (IllegalArgumentException invalid) { return Effect().reply(command.reply(), receipt(false, state)); }
                     var observedStock = resources;
                     return Effect().persist(change).thenRun(next -> publishTransition(state, next, observedStock, command.tick()))

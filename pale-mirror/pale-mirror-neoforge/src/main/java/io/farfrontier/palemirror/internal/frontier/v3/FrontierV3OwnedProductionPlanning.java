@@ -105,26 +105,13 @@ final class FrontierV3OwnedProductionPlanning {
             var order = selected.supply().orElseThrow(); var recipe = rules.production().require(order.recipe());
             if (order.maintenance().isEmpty())
                 return Optional.of(new Step(Optional.of(HouseholdProductionJob.approaching(admission, selected.station(), order, input.body().location().supportingSurface(), tick))));
-            var batch = order.readyBatch(recipe, latestInput.stock().state(), selected.station(), selected.home()).orElseThrow();
-            var lots = new TreeMap<SubjectId, Integer>(); var account = ContainerResourceAccounts.id(selected.station().custody(ActorContainerItemOrder.StationPort.INPUT));
-            batch.materials().forEach((kind, count) -> FungibleResourceCustodySupport.selectAtAccount(latestInput.stock().state().resources(), account, selected.home(), kind, count).orElseThrow()
-                    .lotQuantities().forEach((id, quantity) -> lots.merge(id, quantity, Math::addExact)));
-            var materials = new ProductionOperation.FungibleInput(account, lots, Map.of());
-            var maintenance = Optional.<HouseholdProductionJob.Maintenance>empty();
             var target = order.maintenance().flatMap(item -> latestInput.manufacturing().equipment().stream().filter(value -> value.owner().subject().equals(item.id())).findFirst()).map(ExactEquipmentState::item);
-            if (target.isPresent()) {
-                var facility = FrontierWorldStateSupport.settlement(geometry.bootstrap(), selected.home()).structures().stream().filter(value -> value.id().equals(selected.station().facilityId())).findFirst().orElseThrow();
-                var port = new ShipmentEndpoint.ProductionPort(selected.home(), selected.station(), ActorContainerItemOrder.StationPort.MAINTENANCE_TARGET,
-                        SettlementWorkshopServicePort.forWorkplace(facility, selected.station().workplaceId()).exteriorApproach());
-                maintenance = Optional.of(new HouseholdProductionJob.Maintenance(new HouseholdProductionJob.EquipmentDelivery(new CanonicalOwnerId(input.controller().world(), CanonicalOwnerId.Kind.EXACT_CUSTODY, target.orElseThrow().id()),
-                        port, port, Optional.empty(), Optional.empty()), true));
-            }
-            var operation = new ProductionOperation(new ProductionOperation.Id(new SubjectId("production:station-" + selected.station().id().value().replace(':', '-') + "-" + order.sequence())),
-                    selected.station().id(), claim, recipe.id(), target.<ProductionOperation.InputCustody>map(item -> new ProductionOperation.RepairInput(materials, item)).orElse(materials),
-                    order.output(), Math.multiplyExact(recipe.inputUnitsPerBatch(), batch.batches()), Math.multiplyExact(recipe.product().quantity(), batch.batches()),
-                    Optional.empty(), false, new ProductionOperation.SettlementInitiator(selected.home()), Optional.empty(), Optional.of(order.intent()));
-            return Optional.of(new Step(Optional.of(new HouseholdProductionJob(admission, selected.station(), operation, List.of(), new HouseholdProductionJob.StationOutput(order.output()),
-                    SettlementActivityState.Stage.ADMITTING, 0, HouseholdProductionJob.Phase.WORK, input.body().location().supportingSurface(), Optional.empty(), tick, 1, Optional.empty(), maintenance))));
+            var offer = ProductionMaintenanceReview.offer(selected, order, recipe, admission, claim, latestInput.stock().state(),
+                    target, input.body().location().supportingSurface(), tick, () -> {
+                        var facility = FrontierWorldStateSupport.settlement(geometry.bootstrap(), selected.home()).structures().stream().filter(value -> value.id().equals(selected.station().facilityId())).findFirst().orElseThrow();
+                        return SettlementWorkshopServicePort.forWorkplace(facility, selected.station().workplaceId()).exteriorApproach();
+                    });
+            return Optional.of(new Step(Optional.of(offer)));
         }
         private List<SubjectId> ordered(Input source) {
             return source.stations().stream().filter(value -> value.home().equals(source.controller().subject()))

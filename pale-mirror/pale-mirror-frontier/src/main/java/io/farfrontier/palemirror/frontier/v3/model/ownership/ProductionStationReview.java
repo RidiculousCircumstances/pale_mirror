@@ -6,6 +6,43 @@ import java.util.*;
 /** One small station decision. It does no routing, resident selection, inventory
  * mutation or world scan. Waiting is a retained effect and a peer publication. */
 public final class ProductionStationReview {
+    /** First attended batch only. Reload/resumption and durable job identity
+     * remain the calling owner's responsibility. */
+    public static Optional<ProductionStationOwnerState.Changed> attendedStart(ProductionStationOwnerState state,
+            ResourceStockState resources, ProductionCatalog recipes, ProductionOperation operation,
+            ResidentAuthorityState.Grant grant, long tick) {
+        var recipe = recipes.require(operation.recipeId()); recipes.requireEquipment(state.station().equipmentType()).require(recipe);
+        if (recipe.processingMode() != ProductionRecipe.ProcessingMode.ATTENDED
+                || resources.allocations().plan().filter(plan -> plan.step(state.owner())
+                        .filter(step -> step.id().equals(operation.outputId()) && step.recipe().equals(operation.recipeId())).isEmpty()).isPresent())
+            return Optional.empty();
+        if (resources.allocations().plan().isPresent() && state.supply().filter(order -> order.output().equals(operation.outputId())).isEmpty())
+            throw new IllegalArgumentException("station start has no current supply order");
+        if (operation.inputCustody().materials().isEmpty() || !operation.inputCustody().materials().orElseThrow().claims().isEmpty() || operation.progress().isPresent() || operation.transformed()
+                || !(operation.initiator() instanceof ProductionOperation.SettlementInitiator home) || !home.settlementId().equals(state.home()))
+            throw new IllegalArgumentException("station start lacks its declared attended material operation");
+        if (operation.inputCustody() instanceof ProductionOperation.RepairInput
+                && !ProductionMaintenanceReview.prepared(state, resources, operation))
+            return Optional.empty();
+        if ((recipe.outcome() instanceof ProductionRecipeOutcome.Repair) != (operation.inputCustody() instanceof ProductionOperation.RepairInput)
+                || operation.inputCustody().maintenanceTarget().filter(target -> !target.custody().equals(new InventoryCustody.ContainerSlot(
+                    state.station().containerId(), state.station().maintenanceSlot().orElseThrow()))).isPresent())
+            throw new IllegalArgumentException("repair target lacks its declared maintenance port");
+        var quantities = ProductionStationReview.boundInputs(state, resources, operation)
+                .orElseThrow(() -> new IllegalArgumentException("station start lost its finite input"));
+        if (state.supply().isPresent()) {
+            var order = state.supply().orElseThrow(); order.require(recipes, state.station());
+            if (!order.permits(recipe, operation, quantities))
+                throw new IllegalArgumentException("station start differs from its retained supplied order");
+        }
+        recipe.requireTransformation(state.station().capability(), quantities, recipe.product().itemKind(), operation.outputQuantity());
+        boolean outputReady = recipe.outcome() instanceof ProductionRecipeOutcome.Fungible
+                ? StationOutputCapacity.remaining(resources.resources(), state.station(), state.home(), recipe.product().itemKind()) >= operation.outputQuantity()
+                : !resources.resources().accounts().containsKey(ContainerResourceAccounts.id(state.station().custody(ActorContainerItemOrder.StationPort.OUTPUT)));
+        if (!outputReady) throw new IllegalArgumentException("station output has no compatible capacity");
+        return Optional.of(state.started(operation, grant, tick));
+    }
+
     /** Both worker admission and station Start bind the exact retained lots.
      * An equal aggregate elsewhere cannot supply this operation. */
     public static Optional<Map<String, Integer>> boundInputs(ProductionStationOwnerState station,

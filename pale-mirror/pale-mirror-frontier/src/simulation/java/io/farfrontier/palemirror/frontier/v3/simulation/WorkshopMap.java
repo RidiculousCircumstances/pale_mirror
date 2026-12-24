@@ -87,8 +87,11 @@ final class WorkshopMap {
         var item = "minecraft:" + kind;
         var stack = new ExactItemStack(new SubjectId("item:" + kind), home, item, 1,
                 new InventoryCustody.ContainerSlot(warehouse, slot), new ItemCondition(rules.tools().require(item).durability(), damage));
-        return ExactEquipmentState.fresh(owner(CanonicalOwnerId.Kind.EXACT_CUSTODY, stack.id()), stack,
-                Map.of(permitted, Set.of(use), dispatch, Set.of(ActorActivityKind.COURIER)));
+        var uses = new HashMap<CanonicalOwnerId, Set<ActorActivityKind>>();
+        uses.put(permitted, Set.of(use));
+        uses.put(dispatch, Set.of(ActorActivityKind.COURIER));
+        uses.put(activity.owner(), Set.of(ActorActivityKind.PRODUCTION));
+        return ExactEquipmentState.fresh(owner(CanonicalOwnerId.Kind.EXACT_CUSTODY, stack.id()), stack, uses);
     }
 
     private ProductionStationOwnerState station(String key, ProductionEquipment.Id equipment, ProductionStationSpec.Capability capability, int offset) {
