@@ -12,7 +12,6 @@ import io.farfrontier.palemirror.frontier.v3.model.tooling.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
 import io.farfrontier.palemirror.internal.frontier.v3.ownership.ResidentAuthorityRules;
 import java.util.*;
-import io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState;
 
 /** Field owner's first independent visit after a service order retires. */
 final class FieldVisit {
@@ -218,7 +217,7 @@ final class FieldVisit {
     }
 
     record Publication(long tick, long wake, String action, long revision, long stockRevision, String stage, String farmer,
-            String toolId, long toolRevision, int damage, boolean held, boolean reserved, boolean readyToSelect, String soil, boolean applied) { }
+            String toolId, long toolRevision, int damage, boolean held, boolean reserved, boolean readyToSelect, String soil, boolean applied, String crop) { }
 
     private Publication event(long at, String action) {
         var carried = item().item().custody().equals(new InventoryCustody.Actor(worker));
@@ -227,7 +226,8 @@ final class FieldVisit {
                 job().phase() == CultivationJob.Phase.SELECT_CELL && job().activeGrant(person()).isPresent()
                         && carried && item().reservation().equals(Optional.of(job().toolClaim())) && job().toolRequest().isEmpty(),
                 farm.fields().cycle(site).cell(farm.fields().cycle(site).layout().cells().getFirst().id()).soil().toString(),
-                job().phase() == CultivationJob.Phase.ACKNOWLEDGE);
+                job().phase() == CultivationJob.Phase.ACKNOWLEDGE,
+                farm.fields().cycle(site).cell(farm.fields().cycle(site).layout().cells().getFirst().id()).crop().name());
     }
 
     Publication step(long now) {
@@ -256,6 +256,18 @@ final class FieldVisit {
             }
             farm = new CultivationOwnerState.CellApplied(job(), tick).apply(farm);
             return event(tick, "CELL_APPLIED");
+        }
+        if (job() != null && job().phase() == CultivationJob.Phase.ACKNOWLEDGE) {
+            var job = job();
+            var source = job.work().orElseThrow().execution().orElseThrow().source();
+            if (source.access() != CultivationJob.Source.Access.DETACHED)
+                throw new IllegalStateException("native field action cannot close offline");
+            var release = job.stock().map(use -> new CultivationJob.Stock(new ResourceStockChange.Release(use.access().target(),
+                    new OwnerOperationId(farm.owner(), OwnerOperationId.Kind.RESOURCE_RELEASE, use.access().operation().sequence() + 1), use.access())));
+            var next = job.transition(CultivationJob.Phase.SELECT_CELL, Optional.empty(), Optional.empty(), release,
+                    Optional.empty(), Optional.empty(), job.changedAt());
+            farm = new CultivationOwnerState.JobChanged(worker, Optional.of(job), Optional.of(next)).apply(farm);
+            return event(tick, "DETACHED_ACK");
         }
         var input = capture();
         var proposal = CultivationWorkReview.review(farm, map.rules, input);

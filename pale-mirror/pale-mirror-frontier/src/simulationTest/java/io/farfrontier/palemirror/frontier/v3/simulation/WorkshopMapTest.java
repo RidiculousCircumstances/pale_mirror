@@ -170,7 +170,15 @@ class WorkshopMapTest {
         assertTrue(resolved.get("discharged").getAsBoolean());
         var equipped = events.stream().filter(row -> row.has("readyToSelect") && row.get("readyToSelect").getAsBoolean())
                 .findFirst().orElseThrow();
-        var plot = events.getLast();
+        var plot = events.stream().filter(row -> row.has("applied") && row.get("applied").getAsBoolean()).findFirst().orElseThrow();
+        var sown = events.getLast();
+        assertEquals("ABSENT", plot.get("crop").getAsString());
+        assertEquals("GROWING", sown.get("crop").getAsString());
+        assertEquals(plot.get("toolId"), sown.get("toolId"));
+        assertEquals(plot.get("damage"), sown.get("damage"));
+        assertTrue(sown.get("tick").getAsLong() > plot.get("tick").getAsLong());
+        assertEquals(1, events.stream().filter(row -> row.has("action")
+                && row.get("action").getAsString().equals("DETACHED_ACK")).count());
         assertTrue(plot.get("applied").getAsBoolean());
         assertEquals("FARMLAND", plot.get("soil").getAsString());
         assertEquals(66, plot.get("damage").getAsInt());
