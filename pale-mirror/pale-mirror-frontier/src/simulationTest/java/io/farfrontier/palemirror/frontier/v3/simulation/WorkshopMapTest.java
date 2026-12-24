@@ -579,6 +579,16 @@ class WorkshopMapTest {
         }
         for (var file : List.of("daily.csv", "flows.csv", "stock-receipts.jsonl", "tools.csv"))
             assertEquals(-1, Files.mismatch(individual.resolve(file), grouped.resolve(file)), file);
+        var explanation = new java.io.ByteArrayOutputStream();
+        assertEquals(0, SimulationMain.execute(new String[]{"compare", "--policy", "economy",
+                "--left", individual.toString(), "--right", grouped.toString()},
+                new java.io.PrintStream(explanation), System.err));
+        var result = com.google.gson.JsonParser.parseString(explanation.toString()).getAsJsonObject();
+        assertEquals("DIFFER", result.get("publicationComparison").getAsString());
+        assertEquals("planning", result.get("category").getAsString());
+        assertEquals("economy", result.getAsJsonObject("firstBoundary").get("owner").getAsString());
+        assertEquals(0, result.getAsJsonObject("firstBoundary").get("tick").getAsLong());
+        assertEquals(result.getAsJsonObject("left").get("windows"), result.getAsJsonObject("right").get("windows"));
         var saved = grouped.resolve("checkpoints/tick-1100");
         assertEquals(8, RunCheckpoint.read(saved).openingVisits());
         assertEquals(2, SimulationMain.execute(new String[]{"resume", "--checkpoint", saved.toString(),

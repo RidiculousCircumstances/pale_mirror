@@ -141,6 +141,10 @@ final class ExperimentComparison {
         }
         if (compact && !left.barrier.events().equals(right.barrier.events()))
             throw new UnsupportedOperationException("different publication digests require replay with --journal full");
+        return firstObservable(left, right, compact, false);
+    }
+
+    private static Difference firstObservable(Window left, Window right, boolean compact, boolean economy) throws IOException {
         Difference earliest = null;
         Cause boundary = null;
         for (var file : List.of("decisions.jsonl", "events.jsonl", "stock-receipts.jsonl", "flows.csv", "tools.csv", "daily.csv")) {
@@ -153,7 +157,7 @@ final class ExperimentComparison {
                 boundary = candidate;
             }
         }
-        if (earliest != null) return earliest;
+        if (earliest != null && !economy) return earliest;
         for (var side : List.of(left, right)) {
             if ((side.facts.get("journal").getAsString().equals("full")
                     && !side.barrier.events().equals(digest(side.root.resolve("events.jsonl"))))
@@ -164,6 +168,7 @@ final class ExperimentComparison {
                     || !side.barrier.calendar().equals(digest(side.root.resolve("daily.csv"))))
                 throw new IllegalArgumentException("trace or calendar has changed since capture");
         }
+        if (economy) return earliest;
         if (!left.barrier.equals(right.barrier))
             return new Difference("checkpoint.json", 1, ScenarioRun.JSON.toJson(left.barrier), ScenarioRun.JSON.toJson(right.barrier), null);
         if (!left.common().equals(right.common()))
@@ -192,8 +197,27 @@ final class ExperimentComparison {
                     "openingWorkers", "openingTools", "openingLots", "dailyBasis", "scope"))
                 if (!left.facts.has(key) || !left.facts.get(key).equals(right.facts.get(key)))
                     throw new IllegalArgumentException("unpaired economic input " + key);
-            out.println(ScenarioRun.JSON.toJson(Map.of("policy", "economy", "left", economicReport(left),
-                    "right", economicReport(right), "grantInterpretation", "authority held; active work not classified")));
+            var report = new TreeMap<String, Object>();
+            report.put("policy", "economy");
+            report.put("left", economicReport(left));
+            report.put("right", economicReport(right));
+            report.put("grantInterpretation", "authority held; active work not classified");
+            boolean compact = !left.facts.get("journal").getAsString().equals("full")
+                    || !right.facts.get("journal").getAsString().equals("full");
+            if (compact && !left.barrier.events().equals(right.barrier.events())) {
+                report.put("publicationComparison", "FULL_JOURNAL_REQUIRED");
+            } else {
+                // Different revisions and solver budgets are intentional here.
+                // A trace delta locates a difference even when the day books agree.
+                var delta = firstObservable(left, right, compact, true);
+                report.put("publicationComparison", delta == null ? "AGREE" : "DIFFER");
+                if (delta != null) {
+                    report.put("category", delta.category());
+                    report.put("firstDifference", delta);
+                    if (delta.earliest() != null) report.put("firstBoundary", delta.earliest());
+                }
+            }
+            out.println(ScenarioRun.JSON.toJson(report));
             return 0;
         }
         var first = difference(left, right);
