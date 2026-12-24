@@ -325,6 +325,7 @@ class WorkshopMapTest {
         var refusal = observed.getLast();
         assertFalse(refusal.get("harvestAdmitted").getAsBoolean());
         assertEquals(0, refusal.get("claimedSources").getAsInt());
+        assertEquals(102, refusal.get("missingWheat").getAsInt());
         assertEquals(1, refusal.get("workSources").getAsInt());
         assertTrue(observed.stream().noneMatch(row -> row.has("warehouseGrain") && row.get("warehouseGrain").getAsLong() > 0));
     }
@@ -363,6 +364,11 @@ class WorkshopMapTest {
         assertTrue(reevaluated.getAsJsonArray("tasks").toString().contains("pale_mirror:bread"));
         assertEquals(approval.get("missingWheat").getAsLong() - 3, reevaluated.get("missingWheat").getAsLong());
         assertFalse(reevaluated.get("harvestAdmitted").getAsBoolean());
+        var inputs = observed.stream().filter(row -> row.has("phase") && row.has("action")
+                && row.get("action").getAsString().equals("RESOURCE_TRANSFER")
+                && row.get("tick").getAsLong() > reevaluated.get("tick").getAsLong()).toList();
+        assertEquals(2, inputs.stream().filter(row -> row.get("phase").getAsString().equals("PLACE"))
+                .filter(row -> row.get("atPort").getAsInt() == 3 && row.get("carrying").getAsInt() == 0).count());
         assertEquals(3, observed.stream().filter(row -> row.has("applied") && row.get("applied").getAsBoolean()
                 && row.get("action").getAsString().equals("CELL_PLANTED") && row.get("crop").getAsString().equals("GROWING")
                 && row.get("tick").getAsLong() < approval.get("tick").getAsLong()).count());

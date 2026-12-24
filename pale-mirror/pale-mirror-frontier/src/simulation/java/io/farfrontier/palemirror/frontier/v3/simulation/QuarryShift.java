@@ -534,6 +534,15 @@ final class QuarryShift implements AutoCloseable {
         return requests(repair.economy(), stock, installed);
     }
 
+    StationDispatch afterCrops(FieldVisit visit, long now) {
+        var publication = visit.dispatch();
+        if (now < tick || publication.stock().revision() < stock.revision())
+            throw new IllegalStateException("wheat advice predates a field publication");
+        tick = now;
+        stock = publication.stock();
+        return requests(publication.economy(), stock, publication.stations());
+    }
+
     FieldVisit farm(StationDispatch acquired, long now) {
         if (now < tick || !acquired.stock().equals(stock)) throw new IllegalStateException("arrival publication not current");
         return new FieldVisit(map, household, acquired, people, bodies, items, authorityRules, navigation, now);

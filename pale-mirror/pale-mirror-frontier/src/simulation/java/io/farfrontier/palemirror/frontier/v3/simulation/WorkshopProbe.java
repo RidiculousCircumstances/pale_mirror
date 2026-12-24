@@ -39,6 +39,8 @@ final class WorkshopProbe {
         FieldVisit restingField;
         FieldVisit currentField;
         boolean harvesting;
+        boolean cooking;
+        CourierRun currentCourier;
         String status = "WINDOW_ENDED";
         long stoppedAt = -1;
         int sent;
@@ -107,6 +109,7 @@ final class WorkshopProbe {
         }
 
         void postDelivery(QuarryShift.StationDispatch original, CourierRun run, long now) {
+            currentCourier = run;
             send(now, TurnQueue.Lane.REVIEW, "logistics", () -> {
                 var change = run.advance(now);
                 events.add(change);
@@ -115,10 +118,12 @@ final class WorkshopProbe {
                     return;
                 }
                 var current = shift.after(run, original, now);
+                currentCourier = null;
                 var next = shift.proposeDelivery(current);
                 events.add(Map.of("tick", now, "command", "DELIVERY_RECHECK",
                         "requests", current.needs().stream().map(value -> value.payload().toString()).toList()));
                 if (next.isPresent()) postDelivery(current, shift.dispatch(current, next.orElseThrow()), now);
+                else if (cooking) stop("KITCHEN_DISPATCH_OBSERVED", now);
                 else if (serviceCompleted && current.needs().isEmpty()) postField(shift.farm(current, now), now);
                 else if (current.needs().isEmpty()) postForge(current, shift.repair(current, now), now);
                 else stop("WAITING_FOR_COURIER", now);
@@ -147,7 +152,8 @@ final class WorkshopProbe {
             var household = shift.household;
             long at = household.due();
             send(at, TurnQueue.Lane.REVIEW, "nutrition", () -> {
-                var receipt = household.propose(currentField == null ? shift.ledger() : currentField.stock(), at);
+                var stock = currentCourier != null ? currentCourier.stock() : currentField != null ? currentField.stock() : shift.ledger();
+                var receipt = household.propose(stock, at);
                 send(at, TurnQueue.Lane.PUBLISH, "nutrition", () -> {
                     household.publish(receipt);
                     send(at, TurnQueue.Lane.RECEIPT, "nutrition", () -> {
@@ -168,7 +174,14 @@ final class WorkshopProbe {
                     if (harvesting) {
                         var result = visit.reviewFood(now);
                         events.add(result);
-                        stop("HARVEST_VISIT_DONE", now);
+                        var dispatched = shift.afterCrops(visit, now);
+                        currentField = null;
+                        cooking = true;
+                        events.add(Map.of("tick", now, "command", "CROP_STATION_REVIEW",
+                                "requests", dispatched.needs().stream().map(work -> work.payload().toString()).toList()));
+                        var offer = shift.proposeDelivery(dispatched);
+                        if (offer.isPresent()) postDelivery(dispatched, shift.dispatch(dispatched, offer.orElseThrow()), now);
+                        else stop("HARVEST_VISIT_DONE", now);
                     }
                 }
                 else postField(visit, reading.wake());
