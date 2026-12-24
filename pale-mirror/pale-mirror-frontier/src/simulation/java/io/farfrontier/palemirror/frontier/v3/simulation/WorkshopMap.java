@@ -39,6 +39,7 @@ final class WorkshopMap {
     final CanonicalOwnerId dispatch = owner(CanonicalOwnerId.Kind.LOGISTICS, home);
     final List<ExactEquipmentState> tools;
     final ResourceStockState stock;
+    final List<ResourceStockGenesis.Source> ports;
 
     WorkshopMap(int stone, boolean serviceable) {
         this(stone, serviceable, true);
@@ -63,7 +64,8 @@ final class WorkshopMap {
             endpoints.add(new ContainerRecord(installation.containerId(), home, installation.inventorySize(),
                     ContainerPurpose.PRODUCTION_STATION, Optional.of(installation), Optional.empty()));
         }
-        stock = new ResourceStockGenesis(home, ledger, endpoints.stream().map(this::port).toList()).initial(world.worldId());
+        ports = endpoints.stream().map(this::port).toList();
+        stock = new ResourceStockGenesis(home, ledger, ports).initial(world.worldId());
         var hoe = tool("stone_hoe", 6, serviceable ? 0 : 130, activity.owner(), ActorActivityKind.PRODUCTION);
         tools = equipped ? List.of(hoe, tool("stone_pickaxe", 7, 0, mine.owner(), ActorActivityKind.EXTRACTION)) : List.of(hoe);
     }

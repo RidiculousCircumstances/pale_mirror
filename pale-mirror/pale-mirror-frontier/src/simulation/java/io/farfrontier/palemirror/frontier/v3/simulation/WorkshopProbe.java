@@ -17,6 +17,7 @@ final class WorkshopProbe {
         String status = "WINDOW_ENDED";
         long stoppedAt = -1;
         int sent;
+        int receipts;
 
         Driver(WorkshopMap map) {
             this.map = map;
@@ -57,20 +58,41 @@ final class WorkshopProbe {
             queue.post(now, TurnQueue.Lane.REVIEW, "mine", () -> {
                 var transition = shift.advance(now);
                 events.add(transition);
+                if (transition.command().equals("RESOURCE_TRANSFER"))
+                    receipts = Math.addExact(receipts, transition.warehouse());
                 if (transition.phase().equals("RETIRED")) {
                     var publication = shift.resupply();
                     var next = publication.economy().production().orElseThrow();
+                    var assignment = shift.proposeDelivery(publication);
                     events.add(Map.of("tick", now, "command", "DELIVERY_NEEDS",
-                            "courier", shift.proposeDelivery(publication).map(value -> value.logistics().jobs().keySet()
+                            "courier", assignment.map(value -> value.logistics().jobs().keySet()
                                     .iterator().next().value()).orElse(""),
                             "requests", publication.needs().stream().map(value -> value.payload().toString()).toList()));
                     events.add(Map.of("tick", now, "command", "REVIEW_STOCK", "sequence", next.sequence(),
                             "reservations", next.allocations().stream().map(Object::toString).toList(),
                             "sources", next.sourceRequests().size(),
                             "steps", next.steps().stream().map(step -> step.recipe().toString() + " " + step.phase()).toList()));
-                    stop("QUIESCENT", now);
+                    if (assignment.isEmpty()) stop("WAITING_FOR_COURIER", now);
+                    else postDelivery(publication, shift.dispatch(publication, assignment.orElseThrow()), now);
                 }
                 else post(transition.wake());
+            });
+        }
+
+        void postDelivery(QuarryShift.StationDispatch original, CourierRun run, long now) {
+            queue.post(now, TurnQueue.Lane.REVIEW, "logistics", () -> {
+                var change = run.advance(now);
+                events.add(change);
+                if (!change.phase().equals("RELEASED")) {
+                    postDelivery(original, run, change.wake());
+                    return;
+                }
+                var current = shift.after(run, original, now);
+                var next = shift.proposeDelivery(current);
+                events.add(Map.of("tick", now, "command", "DELIVERY_RECHECK",
+                        "requests", current.needs().stream().map(value -> value.payload().toString()).toList()));
+                if (next.isPresent()) postDelivery(current, shift.dispatch(current, next.orElseThrow()), now);
+                else stop(current.needs().isEmpty() ? "SUPPLIED" : "WAITING_FOR_COURIER", now);
             });
         }
 
@@ -93,7 +115,10 @@ final class WorkshopProbe {
         driver.run(end);
         long elapsed = System.nanoTime() - start;
         var trace = new StringBuilder();
-        for (var event : driver.events) trace.append(ScenarioRun.JSON.toJson(event)).append((char) 10);
+        for (var event : driver.events) {
+            var ordered = event instanceof Map<?, ?> values ? new TreeMap<>(values) : event;
+            trace.append(ScenarioRun.JSON.toJson(ordered)).append((char) 10);
+        }
         byte[] bytes = trace.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
         Files.write(target.resolve("events.jsonl"), bytes, StandardOpenOption.CREATE_NEW);
         var manifest = new TreeMap<String, Object>();
@@ -104,10 +129,11 @@ final class WorkshopProbe {
         manifest.put("scenario", scenario);
         manifest.put("schema", 1);
         manifest.put("policy", map.rules.id());
+        manifest.put("policySha256", map.rules.contentSha256());
         manifest.put("geometry", map.world.canonicalSha256());
         manifest.put("status", driver.status);
         manifest.put("clock", "tick");
-        manifest.put("scope", "authored quarry, single decision, no native projection");
+        manifest.put("scope", "authored quarry, one supply round, no native projection");
         manifest.put("traceSha256", ScenarioRun.sha(bytes));
         manifest.put("endExclusive", driver.stoppedAt < 0 ? end : driver.stoppedAt + 1);
         manifest.put("next", driver.queue.due() == Long.MAX_VALUE ? null : driver.queue.due());
@@ -115,7 +141,8 @@ final class WorkshopProbe {
         manifest.put("openingLots", map.stock.resources().lots().values().stream().map(Object::toString).sorted().toList());
         manifest.put("openingWorkers", map.living.stream().map(worker -> worker.id().value()).toList());
         manifest.put("minimumScope", "six residents, exogenous two field uses, one store, COLD source, no competing work");
-        manifest.put("receipts", driver.shift == null ? 0 : driver.shift.received());
+        manifest.put("receipts", driver.receipts);
+        manifest.put("warehouseBalance", driver.shift == null ? 0 : driver.shift.received());
         Files.writeString(target.resolve("manifest.json"), ScenarioRun.JSON.toJson(manifest), StandardOpenOption.CREATE_NEW);
         Files.writeString(target.resolve("performance.json"), ScenarioRun.JSON.toJson(Map.of(
                 "commands", driver.sent, "queuePeak", driver.queue.peak(), "hostNanos", elapsed, "skippedTicks", 0)),

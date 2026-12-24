@@ -17,7 +17,31 @@ import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
 final class CourierProposal {
     private CourierProposal() { }
 
-    static Optional<LogisticsJob> material(WorkshopMap map, LogisticsOwnerState owner, ResourceStockState stock,
+    static Optional<LogisticsJob> proposal(WorkshopMap map, LogisticsOwnerState owner, ResourceStockState stock,
+            CargoDeliveryNeed need, ResidentAuthorityState person, ActorBodyOwnerState body,
+            KnownPedestrianRouteKnowledge geometry, Map<SubjectId, ExactEquipmentState> equipment) {
+        if (need.payload() instanceof CargoDeliveryNeed.Material)
+            return material(map, owner, stock, need, person, body, geometry);
+        if (!(need.route() instanceof CargoDeliveryNeed.Relocate route) ||
+                !(need.payload() instanceof CargoDeliveryNeed.Equipment requested)) return Optional.empty();
+        var item = equipment.get(requested.item().subject());
+        if (item == null || item.nativePending() || item.reservation().isPresent() || item.retired()
+                || !item.owner().equals(requested.item()) || person.current().isPresent() || person.pending().isPresent()
+                || !person.continuations().isEmpty() || !person.alive() || body.travel().isPresent()
+                || owner.jobs().containsKey(person.owner().subject()) || need.remainingAfter(owner.jobs().values(), stock.allocations()).isEmpty())
+            return Optional.empty();
+        if (!(item.item().custody() instanceof InventoryCustody.ContainerSlot slot) ||
+                !slot.containerId().equals(route.pickup().containerId())) return Optional.empty();
+        var at = body.body().location();
+        var known = geometry.forProfile(at.navigationProfile());
+        if (!known.clearStation(route.pickup().station()) || !known.clearStation(route.receiving().station())) return Optional.empty();
+        known.localPlaceBetween(map.home, at.supportingSurface(), route.pickup().station());
+        known.localPlaceBetween(map.home, route.pickup().station(), route.receiving().station());
+        return Optional.of(LogisticsJob.propose(owner.owner(), person, at, stock, need, need, route.pickup(), route.receiving(),
+                route.pickup().station(), route.receiving().station(), Optional.empty(), java.util.function.UnaryOperator.identity()));
+    }
+
+    private static Optional<LogisticsJob> material(WorkshopMap map, LogisticsOwnerState owner, ResourceStockState stock,
             CargoDeliveryNeed request, ResidentAuthorityState person, ActorBodyOwnerState body,
             KnownPedestrianRouteKnowledge geometry) {
         if (!(request.payload() instanceof CargoDeliveryNeed.Material material)

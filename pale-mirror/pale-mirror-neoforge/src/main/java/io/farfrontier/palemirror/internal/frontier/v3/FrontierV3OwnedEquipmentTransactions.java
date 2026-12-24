@@ -112,21 +112,9 @@ final class FrontierV3OwnedEquipmentTransactions {
                 .anyMatch(handle -> handle.state().isEmpty() || handle.failed() || handle.state().orElseThrow().nativePending())) return Optional.empty();
         var snapshot = FrontierV3ColdStorageCapacity.captureExact(bindings, resources, source); if (snapshot.isEmpty()) return Optional.empty();
         var capacity = snapshot.orElseThrow().capacity();
-        var exact = snapshot.orElseThrow().exact(); var slots = new ArrayList<Integer>();
-        if (taking && item.item().custody() instanceof InventoryCustody.ContainerSlot slot && slot.containerId().equals(source.container())) slots.add(slot.slot());
-        else if (!taking) {
-            var sections = new HashSet<ContainerSectionId>();
-            for (int slot = 0; slot < capacity.layout().capacity(); slot++) if (!exact.slots().containsKey(slot) && EquipmentSourceAccess.permits(provider.container(), item.item(), endpoint, slot, false)
-                    && sections.add(capacity.layout().sectionAt(slot))) slots.add(slot);
-        }
-        for (int slot : slots) {
-            var use = new ContainerColdLease.Claim(source, new OwnerOperationId(item.owner(), OwnerOperationId.Kind.CONTAINER_COLD_USE, item.revision() + 1),
-                    grant.execution().actorId(), item.item(), direction, slot, capacity, exact, endpoint);
-            var request = new ColdEquipmentUse.Prepared(item.owner(), operation(item, grant, OwnerOperationId.Kind.EQUIPMENT_COLD_TRANSFER),
-                    item.revision(), claim.operation(), grant, body, vacancy.orElseThrow(), use);
-            try { use.requireCapacity(stock.resources()); return Optional.of(request); } catch (IllegalArgumentException full) { /* Try another declared compartment. */ }
-        }
-        return Optional.empty();
+        var exact = snapshot.orElseThrow().exact();
+        return ColdEquipmentUse.plan(stock, item, claim, grant, endpoint, taking, body, vacancy.orElseThrow(),
+                provider.container(), capacity, exact);
     }
     /** Capacity/source advice only. Unknown loading/lease state is not a rejection. */
     static Optional<Boolean> receiverAvailable(ServerLevel level, FrontierV3SecurityOwners.Bindings bindings,

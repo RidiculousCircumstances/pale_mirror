@@ -432,9 +432,22 @@ final class QuarryShift implements AutoCloseable {
         var admitted = stock.apply(change);
         if (!admitted.accepted(change)) throw new IllegalStateException("no stock acknowledgement for replacement plan");
         var recorded = new SettlementEconomyEvent.ProductionAdmitted(next.sequence()).apply(decision);
+        return requests(recorded, admitted, map.stations);
+    }
+
+    StationDispatch after(CourierRun run, StationDispatch before, long now) {
+        if (!run.settled()) throw new IllegalStateException("delivery receipts still open");
+        if (now < tick) throw new IllegalArgumentException("delivery predates dispatch");
+        tick = now;
+        stock = run.stock();
+        return requests(run.economy(), stock, before.stations());
+    }
+
+    private StationDispatch requests(SettlementEconomyState recorded, ResourceStockState admitted,
+            List<ProductionStationOwnerState> stations) {
         var machines = new ArrayList<ProductionStationOwnerState>();
         var needs = new ArrayList<CargoDeliveryNeed>();
-        for (var installation : map.stations) {
+        for (var installation : stations) {
             var promise = StationSupplyPlanning.promisedOrder(installation, admitted);
             var state = promise.filter(order -> installation.supply().isEmpty())
                     .map(order -> installation.prepared(order).apply(installation)).orElse(installation);
@@ -453,14 +466,14 @@ final class QuarryShift implements AutoCloseable {
         var roster = LogisticsOwnerState.fresh(map.dispatch, people.keySet());
         var offers = new TreeMap<SubjectId, LogisticsJob>();
         for (var need : plan.needs()) {
-            if (!(need.payload() instanceof CargoDeliveryNeed.Material material)) continue;
+            int quantity = need.payload() instanceof CargoDeliveryNeed.Material material ? material.quantity() : 1;
             var effort = new TreeMap<SubjectId, Long>();
             for (var person : people.values()) {
                 var id = person.owner().subject();
                 var body = bodies.get(id);
                 var worker = person.profile().orElseThrow();
                 if (!OrdinaryWorkReadiness.admission(map.rules, map.activity, worker, tick).permitted()) continue;
-                var candidate = CourierProposal.material(map, roster, plan.stock(), need, person, body, navigation);
+                var candidate = CourierProposal.proposal(map, roster, plan.stock(), need, person, body, navigation, items);
                 if (candidate.isEmpty()) continue;
                 var proposal = candidate.orElseThrow();
                 var geometry = navigation.forProfile(body.body().location().navigationProfile());
@@ -473,7 +486,7 @@ final class QuarryShift implements AutoCloseable {
             }
             if (effort.isEmpty()) continue;
             var policy = map.rules.labour().entries().get(ResidentWorkKind.LOGISTICS);
-            var demand = DeliveryWorkload.requests(need, Collections.min(effort.values()), 1, material.quantity(), tick,
+            var demand = DeliveryWorkload.requests(need, Collections.min(effort.values()), 1, quantity, tick,
                     map.rules.residentLife().workTicks());
             var target = DeliveryWorkload.target(List.of(), demand, policy.targetWorkers());
             var requirement = new SettlementStaffingPort.Demand(ResidentWorkKind.LOGISTICS, HumanCapability.LOGISTICS,
@@ -493,11 +506,15 @@ final class QuarryShift implements AutoCloseable {
                 var input = new LogisticsReview.Input(people.get(id), body, plan.stock(), staffed,
                         Optional.empty(), Optional.empty(), Optional.of(actor), Optional.empty(), Optional.empty(), Optional.empty(),
                         Optional.empty(), Optional.of(job), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
-                        Optional.empty(), false, Optional.of(need), tick, LogisticsReview.Receiving.READY, Optional.empty(), true);
+                        Optional.empty(), false, need.materialDestination().isPresent() ? Optional.of(need) : Optional.empty(), tick, LogisticsReview.Receiving.READY, Optional.empty(), true);
                 var result = LogisticsReview.review(roster, input);
                 if (result.change().isPresent()) return Optional.of(new CourierOffer(result.change().get().apply(roster), staffed, need));
             }
         }
         return Optional.empty();
+    }
+
+    CourierRun dispatch(StationDispatch capture, CourierOffer proposal) {
+        return new CourierRun(map, capture, proposal, people, bodies, items, authorityRules, navigation);
     }
 }

@@ -165,10 +165,30 @@ class WorkshopMapTest {
         assertEquals(-1, Files.mismatch(first.resolve("events.jsonl"), second.resolve("events.jsonl")));
         var events = Files.readAllLines(first.resolve("events.jsonl")).stream()
                 .map(row -> com.google.gson.JsonParser.parseString(row).getAsJsonObject()).toList();
-        var summary = events.getLast();
+        assertEquals("DELIVERY_RECHECK", events.getLast().get("command").getAsString());
+        assertTrue(events.getLast().getAsJsonArray("requests").isEmpty());
+        var transports = events.stream().filter(row -> row.has("action"))
+                .filter(row -> Set.of("RESOURCE_TRANSFER", "EXACT_CUSTODY").contains(row.get("action").getAsString())).toList();
+        var pickup = transports.getFirst();
+        assertEquals(1, pickup.get("carrying").getAsInt());
+        assertEquals(0, pickup.get("atPort").getAsInt());
+        var stoneAtForge = transports.get(1);
+        assertEquals(0, stoneAtForge.get("carrying").getAsInt());
+        assertEquals(1, stoneAtForge.get("atPort").getAsInt());
+        var toolInPocket = transports.stream().filter(row -> row.get("action").getAsString().equals("EXACT_CUSTODY")
+                && row.get("carrying").getAsInt() == 1).findFirst().orElseThrow();
+        assertTrue(stoneAtForge.get("tick").getAsLong() > pickup.get("tick").getAsLong());
+        assertTrue(toolInPocket.get("tick").getAsLong() >= stoneAtForge.get("tick").getAsLong());
+        assertEquals(1, transports.getLast().get("atPort").getAsInt());
+        assertTrue(transports.getLast().get("tick").getAsLong() > toolInPocket.get("tick").getAsLong());
+        assertEquals("RELEASED", events.get(events.size() - 2).get("phase").getAsString());
+        int replanned = java.util.stream.IntStream.range(0, events.size())
+                .filter(i -> events.get(i).has("command") && events.get(i).get("command").getAsString().equals("REVIEW_STOCK"))
+                .findFirst().orElseThrow();
+        var summary = events.get(replanned);
         assertEquals(0, summary.get("sources").getAsInt());
-        var receipt = events.get(events.size() - 3);
-        var deliveries = events.get(events.size() - 2);
+        var receipt = events.get(replanned - 2);
+        var deliveries = events.get(replanned - 1);
         assertFalse(deliveries.get("requests").getAsJsonArray().isEmpty(), deliveries::toString);
         assertFalse(deliveries.get("courier").getAsString().isBlank(), deliveries::toString);
         assertEquals("RETIRED", receipt.get("phase").getAsString());

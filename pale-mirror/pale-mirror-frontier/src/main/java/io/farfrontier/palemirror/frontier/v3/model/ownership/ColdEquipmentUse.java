@@ -7,6 +7,32 @@ import java.util.*;
  * Owner messages complete it without a Minecraft body, tick or physical WAL. */
 public final class ColdEquipmentUse {
     private ColdEquipmentUse() { }
+    /** A fully captured detached source. Inventory presentation and native
+     * admission stay with the caller. A declaration alone never grants custody. */
+    public static Optional<ExactEquipmentChange> plan(ResourceStockState stock, ExactEquipmentState item,
+            ExactEquipmentChange.Reserve claim, ResidentAuthorityState.Grant grant, ShipmentEndpoint endpoint, boolean taking,
+            ActorBodyOwnerState body, ActorBodyTravel.Vacancy vacancy, ContainerRecord installed, ColdContainerCapacity capacity,
+            ContainerExactImage exact) {
+        var source = capacity.source();
+        var direction = taking ? ActorContainerItemOrder.Direction.TAKE : ActorContainerItemOrder.Direction.PLACE;
+        var slots = new ArrayList<Integer>();
+        if (taking && item.item().custody() instanceof InventoryCustody.ContainerSlot slot && slot.containerId().equals(source.container())) slots.add(slot.slot());
+        else if (!taking) {
+            var sections = new HashSet<ContainerSectionId>();
+            for (int slot = 0; slot < capacity.layout().capacity(); slot++) if (!exact.slots().containsKey(slot) && EquipmentSourceAccess.permits(installed, item.item(), endpoint, slot, false)
+                    && sections.add(capacity.layout().sectionAt(slot))) slots.add(slot);
+        }
+        for (int slot : slots) {
+            var use = new ContainerColdLease.Claim(source, new OwnerOperationId(item.owner(), OwnerOperationId.Kind.CONTAINER_COLD_USE, item.revision() + 1),
+                    grant.execution().actorId(), item.item(), direction, slot, capacity, exact, endpoint);
+            var request = new ColdEquipmentUse.Prepared(item.owner(), new OwnerOperationId(grant.controller(),
+                    OwnerOperationId.Kind.EQUIPMENT_COLD_TRANSFER, item.acceptedSequences().getOrDefault(grant.controller(), 0L) + 1),
+                    item.revision(), claim.operation(), grant, body, vacancy, use);
+            try { use.requireCapacity(stock.resources()); return Optional.of(request); } catch (IllegalArgumentException full) { /* Try another declared compartment. */ }
+        }
+        return Optional.empty();
+    }
+
     public record Prepared(CanonicalOwnerId target, OwnerOperationId operation, long expectedRevision, OwnerOperationId reservation,
             ResidentAuthorityState.Grant activity, ActorBodyOwnerState actor, ActorBodyTravel.Vacancy vacancy, ContainerColdLease.Claim source) implements ExactEquipmentChange {
         public Prepared {
