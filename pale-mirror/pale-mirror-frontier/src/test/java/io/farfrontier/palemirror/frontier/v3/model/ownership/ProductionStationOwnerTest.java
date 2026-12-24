@@ -2003,6 +2003,91 @@ class ProductionStationOwnerTest {
         assertTrue(ProductionMaintenanceReview.canStart(repairJob(delayed), w.station(), w.stock(), REPAIR_PERMISSION));
     }
 
+    private record RepairReceipt(ExactEquipmentState tool, ProductionStationOwnerState station, ResourceStockState stock) { }
+
+    private static RepairReceipt finishRepair(RepairFixture f, FrontierRuleset rules, CanonicalOwnerId house) {
+        var w = f.world();
+        long tick = f.complete().progress().orElseThrow().evaluatedAtTick();
+        var targetWait = ProductionStationReview.decide(w.station(), w.stock(), Optional.of(w.attendance()), w.installed(), rules.production(), rules.workCatalog(), rules.tools(), tick, Optional.of(f.target()));
+        assertEquals(Set.of(ProductionStationReview.Reason.REPAIR_TARGET), targetWait.gate().reasons());
+        assertTrue(targetWait.gate().deadline().isEmpty());
+        var waiting = targetWait.change().orElseThrow();
+        assertTrue(waiting.pending().isEmpty(), "paid work alone cannot change an unfenced exact target");
+        var target = ExactEquipmentCodec.snapshot(ExactEquipmentCodec.snapshot(f.target().apply(f.prepared())));
+        assertTrue(target.nativePending());
+        assertThrows(IllegalArgumentException.class, () -> target.apply(new ExactEquipmentChange.Release(target.owner(),
+                new OwnerOperationId(house, OwnerOperationId.Kind.EQUIPMENT_RELEASE, 3), f.prepared().claim().operation())));
+        var effect = ProductionStationReview.review(w.station(), w.stock(), Optional.of(w.attendance()), w.installed(), rules.production(), rules.workCatalog(), rules.tools(), tick, Optional.of(target)).orElseThrow();
+        var station = effect.apply(w.station()); var use = (StationStockUse.Repair) station.pending().orElseThrow().use();
+        use.validate(rules.production(), rules.workCatalog(), w.stock().resources());
+        var stock = w.stock().apply(station.pending().orElseThrow().cold().orElseThrow());
+        station = ProductionStationOwnerCodec.snapshot(ProductionStationOwnerCodec.snapshot(station));
+        station = ProductionStationReview.review(station, stock, Optional.of(w.attendance()), w.installed(), rules.production(), rules.workCatalog(), rules.tools(), tick + 1, Optional.of(target)).orElseThrow().apply(station);
+        var terminalCoverage = ProductionEquipmentCoverage.read(RULES, HOME, List.of(target), List.of(station), stock, List.of());
+        assertTrue(terminalCoverage.physical().isEmpty(), "fenced preimage is not productive equipment");
+        assertEquals(f.prepared().after().condition(), terminalCoverage.projected().getFirst().condition(),
+                "transformed repair uses its exact retained after-image without more manufacture");
+        var applied = new EquipmentMaintenance.Applied(f.prepared(), new OwnerOperationId(house, OwnerOperationId.Kind.EQUIPMENT_MAINTENANCE_APPLIED, 3), station.machine().operation().orElseThrow());
+        var repaired = ExactEquipmentCodec.snapshot(ExactEquipmentCodec.snapshot(target.apply(ExactEquipmentCodec.event(ExactEquipmentCodec.event(applied)))));
+        assertEquals(f.prepared().after(), repaired.item()); assertFalse(repaired.nativePending());
+        assertEquals(repaired, repaired.apply(applied), "repeated completion cannot restore condition twice");
+        return new RepairReceipt(repaired, station, stock);
+    }
+
+    static ExactEquipmentState verifyMinedRepair(ProductionStationOwnerState station, ExactItemStack quoted, ResourceStockState stock,
+            ResourceLot lot, StationSupplyOrder order, FrontierRuleset rules, CanonicalOwnerId house, SubjectId worker) {
+        var world = house.world();
+        var settlement = house.subject();
+        var spec = station.station();
+        assertEquals(station.owner(), order.producer());
+        var workerOwner = new CanonicalOwnerId(world, CanonicalOwnerId.Kind.ACTOR_EXECUTION, worker);
+        var activity = new ResidentAuthorityChange.Acquire(workerOwner, new OwnerOperationId(house, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1),
+                0, Optional.empty(), new ResidentAuthorityChange.Activity(ActorActivityKind.PRODUCTION, order.output(),
+                ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.PRODUCTION).interruption()),
+                ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        var authority = ResidentAuthorityState.vacant(workerOwner, Map.of(house, Set.of(ActorActivityKind.PRODUCTION))).opened(activity).completed();
+        var physical = new CanonicalOwnerId(world, CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, worker);
+        var body = new ActorBodyOwnerState(new ActorBodyState(physical, ActorLocation.standingOn(spec.workerStation(), ActorKind.RESIDENT,
+                UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
+        var attendance = new ProductionStationReview.Attendance(authority, body, true, 1000);
+        var grant = authority.current().orElseThrow();
+        var recipe = rules.production().recipes().stream().filter(value -> value.id().equals(order.recipe())).findFirst().orElseThrow();
+        var before = quoted.withCustody(new InventoryCustody.ContainerSlot(spec.containerId(),
+                spec.slot(ActorContainerItemOrder.StationPort.MAINTENANCE_TARGET)));
+        assertTrue(order.matchesMaintenance(before));
+        var owner = new CanonicalOwnerId(world, CanonicalOwnerId.Kind.EXACT_CUSTODY, before.id());
+        var fields = new CanonicalOwnerId(world, CanonicalOwnerId.Kind.CULTIVATION, settlement);
+        var target = ExactEquipmentState.fresh(owner, before, Map.of(house, Set.of(ActorActivityKind.PRODUCTION),
+                fields, Set.of(ActorActivityKind.FIELD_HARVEST)));
+        var port = new ShipmentEndpoint.ProductionPort(settlement, spec, ActorContainerItemOrder.StationPort.MAINTENANCE_TARGET, spec.workerStation());
+        var claim = new ExactEquipmentChange.Reserve(owner, new OwnerOperationId(house, OwnerOperationId.Kind.EQUIPMENT_RESERVE, 1), 0, before, grant.request(), port);
+        target = target.apply(claim);
+        var input = ContainerResourceAccounts.id(spec.custody(ActorContainerItemOrder.StationPort.INPUT));
+        var operation = new ProductionOperation(new ProductionOperation.Id(new SubjectId("production:recovery")), spec.id(),
+                grant.execution().activityOwnerId(), recipe.id(), new ProductionOperation.RepairInput(
+                        new ProductionOperation.FungibleInput(input, Map.of(lot.id(), 1), Map.of()), before), before.id(), 1, 1,
+                Optional.empty(), false, new ProductionOperation.SettlementInitiator(settlement), Optional.empty());
+        station = station.started(operation, grant, 0).apply(station);
+        long work = rules.workCatalog().require(before.itemKind(), WorkOperation.PRODUCE).workUnits();
+        var complete = operation.withProgress(WorkProgress.pending(work, 0).resume(0, 1000, work).pause(work));
+        station = new ProductionStationOwnerState.Changed(station.revision(), station.machine().replace(operation, complete), station.worker(), Optional.empty(), work).apply(station);
+        var after = ProductionIndividualResult.resolve(recipe, rules.tools(), before.id(), settlement,
+                new InventoryCustody.ContainerSlot(spec.containerId(), spec.outputSlot()), Optional.of(before));
+        var prepared = new EquipmentMaintenance.Prepared(owner, new OwnerOperationId(house, OwnerOperationId.Kind.EQUIPMENT_MAINTENANCE_PREPARE, 2),
+                target.revision(), claim, spec, complete, after);
+        var installed = new ResourceStockGenesis.Source(new ContainerRecord(spec.containerId(), settlement, spec.inventorySize(),
+                ContainerPurpose.PRODUCTION_STATION, Optional.of(spec)),
+                new ContainerSurface(spec.containerId(), spec.socketSurface().support().offset(0, 1, 0), ContainerSurfaceStatus.ACTIVE),
+                new PhysicalCustodyLease(ReferenceContainerCustody.scopeId(spec.containerId()), spec.containerId(),
+                        ReferenceContainerCustody.PROVIDER_ID, 1, 0, 0, PhysicalCustodyLeaseStatus.ACQUIRED, null));
+        var fixed = finishRepair(new RepairFixture(new Fixture(station, installed, stock, attendance), target, prepared, complete), rules, house);
+        assertFalse(fixed.stock().resources().lots().containsKey(lot.id()));
+        assertEquals(quoted.id(), fixed.tool().item().id());
+        assertTrue(fixed.tool().item().condition().damage() < quoted.condition().damage());
+        return fixed.tool().apply(new ExactEquipmentChange.Release(owner, new OwnerOperationId(house,
+                OwnerOperationId.Kind.EQUIPMENT_RELEASE, 4), claim.operation()));
+    }
+
     @Test void repairCannotDebitMaterialsBeforeExactFenceAndPreservesOneIdentityAcrossRecovery() {
         var f = repairFixture(); var w = f.world(); long tick = f.complete().progress().orElseThrow().evaluatedAtTick();
         var machinePort = new ShipmentEndpoint.ProductionPort(HOME, w.station().station(), ActorContainerItemOrder.StationPort.MAINTENANCE_TARGET, w.station().station().workerStation());
@@ -2019,29 +2104,8 @@ class ProductionStationOwnerTest {
         household = new SettlementActivityState(HOUSE, 1, Map.of(ACTOR, household.people().get(ACTOR).withProduction(Optional.of(job))), Optional.empty());
         assertEquals(job, SettlementActivityCodec.snapshot(SettlementActivityCodec.snapshot(household)).people().get(ACTOR).production().orElseThrow());
 
-        var targetWait = ProductionStationReview.decide(w.station(), w.stock(), Optional.of(w.attendance()), w.installed(), RULES.production(), RULES.workCatalog(), RULES.tools(), tick, Optional.of(f.target()));
-        assertEquals(Set.of(ProductionStationReview.Reason.REPAIR_TARGET), targetWait.gate().reasons());
-        assertTrue(targetWait.gate().deadline().isEmpty());
-        var waiting = targetWait.change().orElseThrow();
-        assertTrue(waiting.pending().isEmpty(), "paid work alone cannot change an unfenced exact target");
-        var target = ExactEquipmentCodec.snapshot(ExactEquipmentCodec.snapshot(f.target().apply(f.prepared())));
-        assertTrue(target.nativePending());
-        assertThrows(IllegalArgumentException.class, () -> target.apply(new ExactEquipmentChange.Release(target.owner(),
-                new OwnerOperationId(HOUSE, OwnerOperationId.Kind.EQUIPMENT_RELEASE, 3), f.prepared().claim().operation())));
-        var effect = ProductionStationReview.review(w.station(), w.stock(), Optional.of(w.attendance()), w.installed(), RULES.production(), RULES.workCatalog(), RULES.tools(), tick, Optional.of(target)).orElseThrow();
-        var station = effect.apply(w.station()); var use = (StationStockUse.Repair) station.pending().orElseThrow().use();
-        use.validate(RULES.production(), RULES.workCatalog(), w.stock().resources());
-        var stock = w.stock().apply(station.pending().orElseThrow().cold().orElseThrow());
-        station = ProductionStationOwnerCodec.snapshot(ProductionStationOwnerCodec.snapshot(station));
-        station = ProductionStationReview.review(station, stock, Optional.of(w.attendance()), w.installed(), RULES.production(), RULES.workCatalog(), RULES.tools(), tick + 1, Optional.of(target)).orElseThrow().apply(station);
-        var terminalCoverage = ProductionEquipmentCoverage.read(RULES, HOME, List.of(target), List.of(station), stock, List.of());
-        assertTrue(terminalCoverage.physical().isEmpty(), "fenced preimage is not productive equipment");
-        assertEquals(f.prepared().after().condition(), terminalCoverage.projected().getFirst().condition(),
-                "transformed repair uses its exact retained after-image without more manufacture");
-        var applied = new EquipmentMaintenance.Applied(f.prepared(), new OwnerOperationId(HOUSE, OwnerOperationId.Kind.EQUIPMENT_MAINTENANCE_APPLIED, 3), station.machine().operation().orElseThrow());
-        var repaired = ExactEquipmentCodec.snapshot(ExactEquipmentCodec.snapshot(target.apply(ExactEquipmentCodec.event(ExactEquipmentCodec.event(applied)))));
-        assertEquals(f.prepared().after(), repaired.item()); assertFalse(repaired.nativePending());
-        assertEquals(repaired, repaired.apply(applied), "repeated completion cannot restore condition twice");
+        var result = finishRepair(f, RULES, HOUSE);
+        var repaired = result.tool(); var station = result.station(); var stock = result.stock();
         var used = new ExactItemStack(repaired.item().id(), HOME, repaired.item().itemKind(), 1, repaired.item().custody(), repaired.item().condition().wear(1));
         var usedState = ExactEquipmentState.fresh(repaired.owner(), used, repaired.permittedUses());
         var actualCoverage = ProductionEquipmentCoverage.read(RULES, HOME, List.of(usedState), List.of(station), stock, List.of());

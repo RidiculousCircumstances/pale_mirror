@@ -4,6 +4,7 @@ import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityCapability;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile;
 import io.farfrontier.palemirror.frontier.v3.model.economy.HouseholdServiceValuation;
 import io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.*;
@@ -1549,8 +1550,104 @@ class OwnedProductionDemandTest {
             assertEquals(balance.capturedAt(), afterDelivery.capturedAt());
             assertEquals(balance.stations(), afterDelivery.stations());
             assertEquals(List.of(request), MiningProductionRequests.read(updated, site));
-            MiningProductionContractTest.verifyFirstJob(updated, site, request, workers.getFirst(), tools, rules);
+            var deposited = MiningProductionContractTest.verifyFirstJob(updated, site, request, workers.getFirst(), tools, rules);
+            var refreshed = OwnedStockFixtures.fresh(STOCK, deposited, authorized.controllers()).apply(
+                    new ResourceAllocationChanged(STOCK, new OwnerOperationId(accepted.owner(),
+                            OwnerOperationId.Kind.RESOURCE_ALLOCATE, 1), accepted));
+            var after = new OwnedProductionDemand.Input(rules, HOME, refreshed, stock.stores(), List.of(demand), equipment, house,
+                    List.of(station, oven), workers, Map.of(FoodCatalog.BREAD, 3L), List.of(crop), stone.completionTicks(1), new SupplyPlanningWindow(horizon));
+            var renewed = OwnedProductionDemand.projectExecution(after, published, Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+            var next = SettlementProductionPlanning.choose(rules, guardEconomy(0), refreshed, stock.stores(), equipment, workers,
+                    house, List.of(station, oven), List.of(), renewed, stone.completionTicks(1));
+            assertEquals(accepted.sourceRequests(), next.sourceRequests(), "the retained extraction proof must keep its original use");
+            var renewedStock = OwnedStockFixtures.fresh(STOCK, deposited, authorized.controllers()).apply(
+                    new ResourceAllocationChanged(STOCK, new OwnerOperationId(next.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, 1), next));
+            assertTrue(ProductionRemainder.capture(next, renewedStock, Map.of(request.use(), 0L)).orElseThrow().sources().isEmpty());
+            var exact = next.steps().stream().flatMap(step -> step.preparation().stream())
+                    .filter(order -> order.maintenance().equals(Optional.of(hoe))).findFirst().orElseThrow(() -> new AssertionError("requests=" + renewed.demand().requests() + " next=" + next.steps()));
+            assertEquals(Map.of(stone.product(), 1), exact.materials());
+            assertEquals(Optional.of(hoe), exact.maintenance());
+            assertTrue(next.operationAdmission(exact).isPresent());
+            var stoneLot = deposited.lots().values().stream().filter(lot -> lot.itemKind().equals(stone.product())).findFirst().orElseThrow();
+            var inputAccount = deposited.accounts().values().stream().filter(account -> account.lotQuantities().containsKey(stoneLot.id()))
+                    .findFirst().orElseThrow();
+            var supplied = supplyRepair(deposited, inputAccount, stoneLot, workers.getLast().id(), station.station());
+            var sources = new ArrayList<>(refreshed.sources().containers().values());
+            sources.add(ResourceStockSource.fresh(STOCK, station.station().containerId()));
+            var staged = ResourceStockState.fresh(STOCK, supplied, refreshed.controllers(), ResourceStockSources.fresh(sources))
+                    .apply(new ResourceAllocationChanged(STOCK, new OwnerOperationId(next.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, 1), next));
+            assertFalse(StationSupplyPlanning.maintenanceBacked(refreshed, hoe.id()));
+            assertTrue(StationSupplyPlanning.maintenanceBacked(staged, hoe.id()));
+            var prepared = station.prepared(exact).apply(station);
+            assertTrue(StationSupplyPlanning.readyForMaintenanceDelivery(rules, prepared, staged, exact, 1000));
+            assertFalse(StationSupplyPlanning.ready(rules, prepared, staged, equipment, 1000, stone.completionTicks(1)));
+            var fixed = ProductionStationOwnerTest.verifyMinedRepair(station, hoe, staged, stoneLot, exact, rules, HOUSE, workers.getLast().id());
+            assertEquals(hoe.id(), fixed.item().id());
+            useRepairedFieldTool(fixed, staged, station.station(), workers.getFirst().id(), rules);
         }
+    }
+
+    private static void useRepairedFieldTool(ExactEquipmentState repaired, ResourceStockState stock,
+            ProductionStationSpec station, SubjectId farmer, FrontierRuleset rules) {
+        var fields = new CanonicalOwnerId(HOUSE.world(), CanonicalOwnerId.Kind.CULTIVATION, HOME);
+        var acquire = new ResidentAuthorityChange.Acquire(new CanonicalOwnerId(HOUSE.world(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, farmer),
+                new OwnerOperationId(fields, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
+                new ResidentAuthorityChange.Activity(ActorActivityKind.FIELD_HARVEST, new SubjectId("field-work:resumed"),
+                        ActorActivityCapability.Interruption.RETAIN_CONTINUATION), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        var grant = new ResidentAuthorityState.Grant(acquire, acquire.successor());
+        var endpoint = new ShipmentEndpoint.ProductionPort(HOME, station, ActorContainerItemOrder.StationPort.OUTPUT, station.workerStation());
+        var claim = OwnedFieldEquipmentVisit.reserve(repaired, grant, endpoint, 2);
+        var loan = repaired.apply(claim);
+        var physical = new CanonicalOwnerId(HOUSE.world(), CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, farmer);
+        var body = new ActorBodyOwnerState(new ActorBodyState(physical, ActorLocation.standingOn(station.workerStation(), ActorKind.RESIDENT,
+                UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
+        var cold = new OwnedWorkEffect.ColdResult(body, new ActorBodyTravel.Vacancy(physical, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+        var source = stock.sources().containers().get(station.containerId());
+        var exact = new ContainerExactImage(stock.owner(), source.container(),
+                Map.of(station.outputSlot(), new ContainerExactImage.Entry(loan.owner(), loan.item())));
+        var publisher = new CanonicalOwnerId(HOUSE.world(), CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, HOME);
+        var capacity = new ColdContainerCapacity(publisher, source, station.compartmentLayout(), exact.slots().keySet());
+        var take = OwnedFieldEquipmentVisit.coldTransfer(loan, grant, claim.operation(), cold, source, exact, capacity, endpoint,
+                station.outputSlot(), ActorContainerItemOrder.Direction.TAKE, 3);
+        var locked = stock.apply(new ResourceStockSourceChange.ColdHeld(take.source().source(), take.source().operation(), take.source()));
+        var lease = locked.sources().containers().get(station.containerId()).coldLease().orElseThrow();
+        var issued = loan.apply(take).apply(new ColdEquipmentUse.Applied(take, lease));
+        assertFalse(issued.permitsPrivateHand(farmer));
+        var unlocked = locked.apply(new ResourceStockSourceChange.ColdReleased(locked.sources().containers().get(station.containerId()),
+                new OwnerOperationId(loan.owner(), OwnerOperationId.Kind.CONTAINER_COLD_RELEASE, take.source().operation().sequence()), lease));
+        var held = issued.apply(new ColdEquipmentUse.Closed(take, true));
+        assertTrue(unlocked.sources().containers().get(station.containerId()).coldLease().isEmpty());
+        assertTrue(held.permitsPrivateHand(farmer));
+        assertEquals(new InventoryCustody.Actor(farmer), held.item().custody());
+        var use = ToolUse.prepare(held.item(), rules.tools(), new ToolRequirement(ToolAbilities.TILL, 0, 1));
+        var effect = new OwnedWorkEffect(UUID.randomUUID(), grant, cold, new OwnedWorkEffect.CanonicalResult(fields));
+        var wear = new ExactEquipmentChange.WorkUsed(held.owner(), new OwnerOperationId(fields, OwnerOperationId.Kind.EQUIPMENT_WORK_USED, 4),
+                claim.operation(), use, effect);
+        var used = held.apply(wear);
+        assertEquals(held.item().condition().damage() + use.wear(), used.item().condition().damage());
+        assertEquals(repaired.item().id(), used.item().id());
+        assertEquals(used, used.apply(wear));
+    }
+
+    private static FungibleResourceLedger supplyRepair(FungibleResourceLedger stored, CustodyAccount source, ResourceLot lot,
+            SubjectId actor, ProductionStationSpec station) {
+        var id = new SubjectId("delivery:hoe-repair");
+        var pocket = new ActorItemSlot.Pocket(0);
+        var carried = new ResourceCustody.Actor(actor);
+        var account = new SubjectId("account:repair-courier");
+        var input = station.custody(ActorContainerItemOrder.StationPort.INPUT);
+        var take = new ActorContainerItemOrder(id, actor, ActorContainerItemOrder.Direction.TAKE,
+                new ActorContainerItemOrder.Portion.Fungible(source.id(), source.custody(), account, carried, Optional.empty(),
+                        lot.itemKind(), Map.of(lot.id(), 1)), new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(((ResourceCustody.Container) source.custody()).containerId()), FLOOR, pocket, 2, 1);
+        var place = new ActorContainerItemOrder(id, actor, ActorContainerItemOrder.Direction.PLACE,
+                new ActorContainerItemOrder.Portion.Fungible(account, carried, ContainerResourceAccounts.id(input), input,
+                        Optional.empty(), lot.itemKind(), Map.of(lot.id(), 1)),
+                new ActorContainerItemOrder.ContainerEndpoint.FungibleStation(station, ActorContainerItemOrder.StationPort.INPUT),
+                station.workerStation(), pocket, 4, 1);
+        var trip = new CargoTrip(take, place);
+        var delivered = stored.transferActorOrderCold(trip.take()).transferActorOrderCold(trip.place());
+        assertEquals(1, delivered.accounts().get(ContainerResourceAccounts.id(input)).lotQuantities().get(lot.id()));
+        return delivered;
     }
 
     @Test void twoSticksAndFourStonesDistinguishRestoringAnExistingHoeFromMakingAnAxe() {
