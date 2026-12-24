@@ -15,6 +15,22 @@ import static org.junit.jupiter.api.Assertions.*;
 import static io.farfrontier.palemirror.frontier.v3.model.ownership.MiningToolRenewalTest.*;
 
 class MiningProductionContractTest {
+    @Test void aLaterLongVisitDoesNotPostponeAnOwnersFirstDatedStoneReceipt() {
+        var person = worker();
+        var offered = OwnedMiningWork.capacity(RULES, mines(2), Map.of(person.id().value(), 100_000L),
+                cell -> cell.source().x() < 16 ? 500 : 30000, tool -> 0, healthyTools(), List.of(person), 0);
+        var stone = offered.processes().stream().filter(p -> p.product().equals("minecraft:cobblestone")).findFirst().orElseThrow();
+        long first = stone.completionTicks(1);
+        assertTrue(stone.operationTicks() > first);
+        var planner = new ProductionChainAllocation(List.of(stone), Map.of(stone.product(), 0L), Map.of(), stone.labourCapacity(), Map.of(), Map.of(stone.product(), 1L));
+        var timely = planner.allocateAll(List.of(new ProductionChainAllocation.Request(stone.product(), 1, first, Set.of(stone.id()), 0)));
+        assertEquals(1L, timely.quantities().get(stone.product()));
+        var earlier = planner.allocateAll(List.of(new ProductionChainAllocation.Request(stone.product(), 1, first - 1, Set.of(stone.id()), 0)));
+        assertEquals(0L, earlier.quantities().get(stone.product()));
+        var next = planner.allocateAll(List.of(new ProductionChainAllocation.Request(stone.product(), 2, first, Set.of(stone.id()), 0)));
+        assertEquals(1L, next.quantities().get(stone.product()));
+    }
+
     @Test void selectedDevelopmentRetainsItsUnfulfilledQuantityWhileNoUndeclaredCutBecomesPhysicalWork() {
         var declared = mines(1, true); var person = worker();
         var quote = coal(OwnedMiningWork.capacity(RULES, declared, Map.of(person.id().value(), 100_000L), cell -> 0,

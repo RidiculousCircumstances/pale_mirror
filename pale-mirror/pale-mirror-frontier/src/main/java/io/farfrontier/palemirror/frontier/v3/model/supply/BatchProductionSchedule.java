@@ -871,11 +871,12 @@ final class BatchProductionSchedule {
                                         p.operationTicks()))
                         : Math.multiplyExact(
                                 Math.ceilDiv(batches, p.recipesPerOperation()), p.operationTicks());
-        // The source owner can report a paid cut awaiting its physical effect at tick zero.
-        // Its nominal period describes subsequent work. Wear and custody are still checked.
+        // A finite source quotes cumulative work and calendar receipts for each
+        // prefix. Its nominal repeat period can describe a later, longer visit.
+        // Keep the dated release and the labour calendar as independent floors.
         if (local == null && p.inputs().isEmpty() && p.burnTicksPerBatch() == 0
-                && !p.releases().isEmpty() && !p.labourLimits().isEmpty()
-                && p.completionTicks(total) == 0 && p.labourTicks(total) == 0) duration = 0;
+                && p.finite().isPresent() && !p.releases().isEmpty() && !p.labourLimits().isEmpty())
+            duration = p.labourTicks(total) - p.labourTicks(prior);
         // Shift the owner's dated remainder, including renewal and travel,
         // behind delivery. Do not make an immature crop immediately available.
         if (recovery != null)
