@@ -13,6 +13,32 @@ final class WorkshopHousehold {
     private final OwnerMailbox<SettlementActivityState, SettlementActivityState.Changed> activity;
     private long sequence;
 
+    // One outstanding notification per resident. A publication for a different
+    // resident must not reorder those who are still waiting for physical food.
+    private final LinkedHashMap<SubjectId, Long> readiness = new LinkedHashMap<>();
+
+    record Waiting(String resident, long since) { }
+
+    List<Waiting> frontier() {
+        return readiness.entrySet().stream().map(entry -> new Waiting(entry.getKey().value(), entry.getValue())).toList();
+    }
+
+    private void observe(SubjectId resident, long date) {
+        var reading = view().people().get(resident);
+        if (reading.meal().isPresent() || !reading.nutrition().wantsFood(map.rules.residentLife())) readiness.remove(resident);
+        else readiness.putIfAbsent(resident, date);
+    }
+
+    SettlementMealReview.Offer readyVisit(long now, java.util.function.Function<SubjectId,
+            Optional<SettlementMealReview.Offer>> propose) {
+        for (var actor : List.copyOf(readiness.keySet())) {
+            if (readiness.get(actor) > now) throw new IllegalStateException("meal signal arrived ahead of its owner");
+            var request = propose.apply(actor);
+            if (request.isPresent()) return request.get();
+        }
+        throw new IllegalStateException("no executable food signal among " + readiness.size() + " waiting residents");
+    }
+
     WorkshopHousehold(WorkshopMap map, Map<SubjectId, ResidentAuthorityState> authorities,
             Map<SubjectId, ActorBodyOwnerState> bodies) {
         this.map = map;
@@ -31,6 +57,7 @@ final class WorkshopHousehold {
         if (receipt.outcome() != OwnerMailbox.Outcome.APPLIED) throw new IllegalStateException("stale activity transition");
         activity.publish(receipt);
         activity.acknowledge(receipt);
+        observe(event.resident(), event.person().nutrition().lastEvaluatedTick());
     }
 
     private long next(SubjectId worker) {
@@ -75,6 +102,7 @@ final class WorkshopHousehold {
         var event = receipt.event().orElseThrow(() -> new IllegalStateException("missed settlement nutrition deadline"));
         var person = view().people().get(event.resident());
         if (person.meal().isPresent()) throw new UnsupportedOperationException("meal continuation requires physical execution");
+        observe(event.resident(), now);
         return new Boundary(now, event.resident().value(), receipt.after(), person.nutrition(), person.starvation(),
                 person.mealsConsumed(), next(event.resident()));
     }

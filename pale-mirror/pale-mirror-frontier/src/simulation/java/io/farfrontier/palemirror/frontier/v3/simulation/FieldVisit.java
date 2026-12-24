@@ -134,18 +134,18 @@ final class FieldVisit extends DetachedWorkVisit {
     }
 
     private Optional<ExactEquipmentChange> action() {
-        if (job() == null || job().toolRequest().isPresent()
-                || job().phase() != CultivationJob.Phase.TAKE_TOOL && job().phase() != CultivationJob.Phase.RETURN_TOOL
-                || body().travel().isPresent() || !body().body().location().supportingSurface().equals(job().goal().orElseThrow())) return Optional.empty();
+        if (job() == null || !OwnedFieldEquipmentVisit.requiresTransfer(job(), item()) || body().travel().isPresent())
+            return Optional.empty();
         boolean taking = job().phase() == CultivationJob.Phase.TAKE_TOOL;
-        if (!taking && !item().item().custody().equals(new InventoryCustody.Actor(worker))) return Optional.empty();
+        var endpoint = taking ? job().toolClaim().source() : job().toolReturn().endpoint();
+        if (!body().body().location().supportingSurface().equals(endpoint.station())) return Optional.empty();
         var slot = job().toolReturn().slot();
         if (taking && !item().item().custody().equals(slot)) return Optional.empty();
         var image = inventory();
         var store = stock.sources().containers().get(slot.containerId());
         var active = job().activeGrant(person()).orElseThrow();
         var request = OwnedFieldEquipmentVisit.coldTransfer(item(), active, job().toolClaim().operation(),
-                new OwnedWorkEffect.ColdResult(body(), vacancy()), store, image, capacity(image), job().toolClaim().source(), slot.slot(),
+                new OwnedWorkEffect.ColdResult(body(), vacancy()), store, image, capacity(image), endpoint, slot.slot(),
                 taking ? ActorContainerItemOrder.Direction.TAKE : ActorContainerItemOrder.Direction.PLACE, item().acceptedSequences().get(farm.owner()) + 1);
         request.source().requireCapacity(stock.resources());
         return Optional.of(request);

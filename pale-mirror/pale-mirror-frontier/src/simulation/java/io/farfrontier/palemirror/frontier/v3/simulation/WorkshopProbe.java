@@ -333,12 +333,12 @@ final class WorkshopProbe {
         }
 
         RunCheckpoint checkpoint(long boundary, ScenarioRun.Scenario scenario, String revision) {
-            return new RunCheckpoint(1, RunCheckpoint.METHOD, boundary, scenario, revision,
+            return new RunCheckpoint(2, RunCheckpoint.METHOD, boundary, scenario, revision,
                     map.world.canonicalSha256(), map.rules.contentSha256(), ScenarioRun.sha(traceBytes(events)),
                     ScenarioRun.sha(days.snapshot().getBytes(java.nio.charset.StandardCharsets.UTF_8)),
                     stock().revision(), ScenarioRun.sha(ResourceStockCodec.snapshot(stock())),
                     shift.household.view().revision(), ScenarioRun.sha(SettlementActivityCodec.snapshot(shift.household.view())),
-                    queue.frontier());
+                    shift.household.frontier(), queue.frontier());
         }
 
         long skipped;
@@ -481,6 +481,7 @@ final class WorkshopProbe {
         manifest.put("openingBoards", OwnedStockAvailability.stored(map.stock, map.stores).getOrDefault("minecraft:oak_planks", 0));
         manifest.put("openingGrain", OwnedStockAvailability.stored(map.stock, map.stores).getOrDefault("minecraft:wheat", 0));
         manifest.put("status", driver.status);
+        manifest.put("mealSignals", "serialized by settlement publication, one retained notification per waiting resident");
         manifest.put("clock", mode);
         manifest.put("settlementId", map.home.value());
         manifest.put("isolation", "separate world and owner namespace per run, no inter-home traffic");

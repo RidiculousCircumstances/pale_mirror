@@ -33,8 +33,7 @@ final class MealVisit {
         this.geometry = geometry;
         stock = dispatch.stock();
         tick = now;
-        offer = household.view().people().keySet().stream().sorted().map(this::proposal)
-                .flatMap(Optional::stream).findFirst().orElseThrow(() -> new IllegalStateException("no eligible food visit"));
+        offer = household.readyVisit(now, this::proposal);
         actor = offer.admission().target().subject();
     }
 

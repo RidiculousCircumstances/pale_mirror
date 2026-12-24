@@ -37,5 +37,12 @@ final class ExtendedWorkshopTest {
         assertEquals(4, windows.size());
         assertEquals(4_320_000, windows.subList(1, 4).stream().mapToLong(EconomicWindow::residentTicks).sum());
         assertTrue(windows.getLast().meals() > 0);
+        var recipients = new TreeSet<String>();
+        try (var lines = Files.lines(baseline.resolve("events.jsonl"))) {
+            lines.map(line -> com.google.gson.JsonParser.parseString(line).getAsJsonObject())
+                    .filter(record -> record.has("carriedBread") && record.get("closed").getAsBoolean())
+                    .forEach(meal -> recipients.add(meal.get("resident").getAsString()));
+        }
+        assertEquals(6, recipients.size(), "a resident with a new signal displaced earlier publications");
     }
 }

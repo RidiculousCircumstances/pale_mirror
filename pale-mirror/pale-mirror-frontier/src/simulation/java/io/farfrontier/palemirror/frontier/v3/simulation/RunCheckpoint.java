@@ -7,8 +7,8 @@ import java.nio.file.*;
  * from disk. Cost of reconstruction grows with the age of the settlement. */
 record RunCheckpoint(int schema, String method, long tick, ScenarioRun.Scenario scenario,
         String revision, String geometry, String policy, String events, String calendar,
-        long stockRevision, String stockDigest, long householdRevision, String householdDigest, TurnQueue.Frontier frontier) {
-    static final String METHOD = "workshop-replay-tick-v1";
+        long stockRevision, String stockDigest, long householdRevision, String householdDigest, java.util.List<WorkshopHousehold.Waiting> waitingForFood, TurnQueue.Frontier frontier) {
+    static final String METHOD = "workshop-replay-tick-v2";
 
     static RunCheckpoint read(Path directory) throws IOException {
         var file = directory.resolve("checkpoint.json");
@@ -16,7 +16,7 @@ record RunCheckpoint(int schema, String method, long tick, ScenarioRun.Scenario 
             throw new IOException("expected a bounded workshop checkpoint");
         var raw = Files.readString(file);
         var state = ScenarioRun.JSON.fromJson(raw, RunCheckpoint.class);
-        if (state == null || state.schema != 1 || !METHOD.equals(state.method)
+        if (state == null || state.schema != 2 || !METHOD.equals(state.method)
                 || state.tick < 1 || state.tick > 100_000_000L
                 || !ScenarioRun.JSON.toJson(state).equals(raw))
             throw new IllegalArgumentException("incomplete or incompatible replay checkpoint");

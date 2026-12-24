@@ -549,8 +549,8 @@ class WorkshopMapTest {
                     "--mode", clock, "--ticks", "68000"}, System.out, System.err));
             var log = Files.readAllLines(folder.resolve("events.jsonl")).stream()
                     .map(value -> com.google.gson.JsonParser.parseString(value).getAsJsonObject())
-                    .filter(value -> value.has("nutrition") && value.get("tick").getAsLong() == 62899).toList();
-            assertTrue(log.stream().anyMatch(row -> row.get("resident").getAsString().equals("resident:2-1")));
+                    .filter(value -> value.has("nutrition") && value.get("tick").getAsLong() == 62006).toList();
+            assertTrue(log.stream().anyMatch(row -> row.get("resident").getAsString().equals("resident:2-5")));
             assertEquals(log.size(), log.stream().map(row -> row.get("resident").getAsString()).distinct().count());
         }
         assertEquals(0, SimulationMain.execute(new String[]{"compare", "--left", root.resolve("tick").toString(),
@@ -606,6 +606,7 @@ class WorkshopMapTest {
         assertEquals(6, picks.size());
         assertEquals(2, charges.size());
         assertEquals(2, meals.size());
+        assertNotEquals(meals.getFirst().get("resident"), meals.getLast().get("resident"));
         assertTrue(picks.get(3).get("tick").getAsLong() > meals.getFirst().get("tick").getAsLong());
         assertEquals(picks.getFirst().get("toolId"), picks.getLast().get("toolId"));
         assertTrue(picks.get(3).get("damage").getAsInt() > picks.get(2).get("damage").getAsInt());
