@@ -1,0 +1,133 @@
+package io.farfrontier.palemirror.frontier.v3.simulation;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.extraction.*;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.BlockVolume;
+import io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.frontier.v3.model.supply.*;
+import io.farfrontier.palemirror.frontier.v3.model.tooling.*;
+import java.util.*;
+
+/** Authored single-home workshop. Only the population generator uses the small
+ * flat bootstrap. Policy and recipes are taken from the installed repair profile.
+ * This map has no dependency on the natural generator or its survey. */
+final class WorkshopMap {
+    final FrontierRuleset rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r43");
+    final FrontierBootstrap world = FrontierBootstrapper.create(new WorldId("offline:workshop"), 140);
+    final Settlement town = world.settlements().getFirst();
+    final SubjectId home = town.id();
+    final SurfaceAnchor floor = new SurfaceAnchor(town.anchor());
+    final WorldRegistration registration = new WorldRegistration(owner(CanonicalOwnerId.Kind.WORLD_REGISTRATION,
+            new SubjectId("world:workshop")), new UUID(0, 1), world.seed(), world.canonicalSha256());
+    final List<ResidentProfile> living = town.residents().stream().limit(6)
+            .map(person -> HumanPopulation.initialProfile(world, person, 0)).toList();
+    final SettlementActivityState activity = SettlementActivityState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, home),
+            living.stream().map(ResidentProfile::id).toList(), rules.residentLife());
+    final SettlementEconomyState economy = SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, home),
+            ResidentWorkPermissions.none());
+    final ExtractionOwnerState mine = quarry();
+    final SubjectId warehouse = new SubjectId("container:workshop");
+    final List<ContainerRecord> stores = List.of(ContainerRecord.storage(warehouse, home, 27, StorageBlockKind.BARREL,
+            new ResourceStoragePolicy(new ShipmentEndpoint.Storage(home, warehouse, floor, Optional.empty(), floor),
+                    ResourceStorageFilter.all(), 0, ResourceStorageRole.WAREHOUSE)));
+    final List<ProductionStationOwnerState> stations = List.of(
+            station("forge", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION, 3),
+            station("oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING, 6));
+    final List<ExactEquipmentState> tools;
+    final ResourceStockState stock;
+
+    WorkshopMap(int stone, boolean serviceable) {
+        this(stone, serviceable, true);
+    }
+
+    WorkshopMap(int stone, boolean serviceable, boolean equipped) {
+        var materials = new TreeMap<>(Map.of("minecraft:wheat", 12, "minecraft:oak_planks", 12));
+        if (stone > 0) materials.put("minecraft:cobblestone", stone);
+        var lots = new TreeMap<SubjectId, ResourceLot>();
+        var quantities = new TreeMap<SubjectId, Integer>();
+        materials.forEach((kind, count) -> {
+            var id = new SubjectId("lot:opening-" + lots.size());
+            lots.put(id, new ResourceLot(id, home, kind, count, "authored-opening", List.of()));
+            quantities.put(id, count);
+        });
+        var account = new CustodyAccount(new SubjectId("custody:opening"), new ResourceCustody.Container(warehouse), quantities, Map.of());
+        var ledger = new FungibleResourceLedger(lots, Map.of(), Map.of(account.id(), account), Map.of());
+        var custody = owner(CanonicalOwnerId.Kind.RESOURCE_CUSTODY, home);
+        stock = ResourceStockState.fresh(custody, ledger, Map.of(activity.owner(), Set.of(ActorActivityKind.PRODUCTION),
+                mine.owner(), Set.of(ActorActivityKind.EXTRACTION)),
+                ResourceStockSources.fresh(List.of(ResourceStockSource.fresh(custody, warehouse))));
+        var hoe = tool("stone_hoe", 6, serviceable ? 0 : 130, activity.owner(), ActorActivityKind.PRODUCTION);
+        tools = equipped ? List.of(hoe, tool("stone_pickaxe", 7, 0, mine.owner(), ActorActivityKind.EXTRACTION)) : List.of(hoe);
+    }
+
+    CanonicalOwnerId owner(CanonicalOwnerId.Kind kind, SubjectId id) {
+        return new CanonicalOwnerId(world.worldId(), kind, id);
+    }
+
+    private ExactEquipmentState tool(String kind, int slot, int damage, CanonicalOwnerId permitted, ActorActivityKind use) {
+        var item = "minecraft:" + kind;
+        var stack = new ExactItemStack(new SubjectId("item:" + kind), home, item, 1,
+                new InventoryCustody.ContainerSlot(warehouse, slot), new ItemCondition(rules.tools().require(item).durability(), damage));
+        return ExactEquipmentState.fresh(owner(CanonicalOwnerId.Kind.EXACT_CUSTODY, stack.id()), stack, Map.of(permitted, Set.of(use)));
+    }
+
+    private ProductionStationOwnerState station(String key, ProductionEquipment.Id equipment, ProductionStationSpec.Capability capability, int offset) {
+        var support = floor.support().offset(0, 0, offset);
+        var station = new ProductionStationSpec(new SubjectId("station:" + key), new SubjectId("building:" + key),
+                new SubjectId("container:" + key), equipment, capability, new ProductionStationSpec.WorkplaceId(key),
+                new SurfaceAnchor(support), new SurfaceAnchor(support.offset(0, 0, 1)), FacilityFacing.NORTH,
+                List.of(0, 1), 2, OptionalInt.of(3), OptionalInt.of(4));
+        return ProductionStationOwnerState.fresh(registration, home, station);
+    }
+
+    private ExtractionOwnerState quarry() {
+        var rock = rules.extraction().source();
+        var face = floor.support().offset(12, 0, 0);
+        var stand = new SurfaceAnchor(face.offset(-1, 0, 0));
+        var cut = new ExtractionLayout.Cell(1, face, stand, rock, Set.of());
+        var layout = ExtractionLayout.surveyed(List.of(cut), List.of(stand), stand, Map.of(stand.support(), rock.before()));
+        var areaId = new SubjectId("area:quarry");
+        var target = new NativeMineralTarget(areaId, rock.id(), face, FacilityFacing.WEST, stand);
+        // This small authored survey exercises the sole source protocol supported by the owner.
+        // Keep the offline namespace and geometry digest visible in the source declaration.
+        var origin = new ExtractionOrigin.Surveyed(io.farfrontier.palemirror.frontier.v3.worldgen.WorldTerrainSurvey.Producer.NATIVE_GENERATOR,
+                world.worldId(), ScenarioRun.sha(layout.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)), target);
+        var site = new ExtractionSite(new SubjectId("site:quarry"), home, layout, Set.of(), origin);
+        var deposit = ExtractionDeposit.initial(site, Set.of(cut.id()));
+        var observed = new HashMap<BlockPosition, BlockExtraction.Block>();
+        MiningSurface.footprint(layout).forEach(pos -> observed.put(pos,
+                pos.y() == face.y() ? rock.before() : new BlockExtraction.Block("minecraft:air", Map.of())));
+        var image = MiningSurface.capture(deposit, Optional.empty(), observed, Set.of());
+        var area = new SiteUseState.Area(areaId, SiteUseState.Kind.EXTRACTION,
+                new BlockVolume(face.offset(-2, -2, -2), face.offset(2, 3, 2)), Set.of(home));
+        var source = new ExtractionOwnerState.Source(image.deposit(), new SiteUseState.Operation(area.kind(), site.id()),
+                Map.of(area.id(), area), Set.of(new SiteUseState.Grant(area.id(), area.kind(), home, 1)), Optional.of(image.surface()));
+        return new ExtractionOwnerState(owner(CanonicalOwnerId.Kind.EXTRACTION, home), 0, Map.of(site.id(), source),
+                Optional.empty(), 0, 0, Map.of());
+    }
+
+    SettlementProductionPlan review() {
+        var window = new SupplyPlanningWindow(96000);
+        var labour = new TreeMap<String, Long>();
+        long budget = window.workTicks(SettlementDailySchedule.from(rules.residentLife()));
+        for (var worker : living) if (worker.capability(HumanCapability.EXTRACTION) > 0)
+            labour.put(worker.id().value(), budget);
+        var wear = EquipmentWearValuation.read(rules, stations.stream().map(ProductionStationOwnerState::station).toList());
+        var capacity = OwnedMiningWork.planningCapacity(rules, mine, labour,
+                OwnedMiningWork.travelEstimate(rules, home, town.anchor(), stock, stores),
+                need -> rules.tools().definitions().values().stream().filter(tool -> tool.supports(need))
+                        .map(ToolDefinition::itemKind).filter(wear::containsKey).mapToLong(wear::get).min().orElse(0),
+                tools.stream().flatMap(tool -> tool.currentItem().stream()).toList(), living, 0);
+        // Isolated externally declared two-use field requirement. The user of
+        // this map controls the opening stock and tools, never a repair order.
+        var operation = new ToolRequirement(ToolAbilities.TILL, 0, 1);
+        var demand = new EquipmentDemand("field", List.of(operation), 1, 2, 150);
+        var input = new OwnedProductionDemand.Input(rules, home, stock, stores, List.of(demand), tools, activity, stations, living,
+                Map.of(), capacity.processes(), 0, window, capacity.wearExpenses()).withSourceWitnesses(new TreeMap<>(capacity.witnesses()));
+        var result = OwnedProductionDemand.calculate(input);
+        return SettlementProductionPlanning.choose(rules, economy, stock, stores, tools, living, activity, stations, List.of(), result, 0);
+    }
+}
