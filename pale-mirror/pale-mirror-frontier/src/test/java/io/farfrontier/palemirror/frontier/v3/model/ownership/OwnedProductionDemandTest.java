@@ -4,6 +4,7 @@ import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityCapability;
+import io.farfrontier.palemirror.frontier.v3.model.economy.HouseholdServiceValuation;
 import io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.*;
 import io.farfrontier.palemirror.frontier.v3.model.supply.FiniteProductionCapacity;
@@ -19,6 +20,7 @@ import io.farfrontier.palemirror.frontier.v3.model.economy.HouseholdServiceValua
 import io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost;
 import java.util.*;
 import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPortfolioChoice;
+import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningEvidence;
 import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningIncomplete;
 import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionMaterialWitness;
 import org.junit.jupiter.api.Test;
@@ -1312,6 +1314,84 @@ class OwnedProductionDemandTest {
         assertFalse(repair.recipe().requiresCombustion());
         assertEquals(worn.id(), repair.maintenance().orElseThrow().id());
         assertEquals(definition.durability() - 1, worn.condition().damage(), "planning cannot restore the actual item");
+    }
+
+    @Test void aDispatchedExactRepairBlocksTheForgeOnlyUntilTheOwnerConfirmsDeparture() {
+        var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r43");
+        var input = batchStock(Map.of("minecraft:iron_ingot", 1));
+        var person = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(person.id()), rules.residentLife());
+        var forge = station("recovery_forge", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION);
+        var spec = forge.station();
+        var repairedItem = new SubjectId("item:previous-wooden-hoe");
+        var old = new ExactItemStack(repairedItem, HOME, "minecraft:wooden_hoe", 1,
+                new InventoryCustody.ContainerSlot(spec.containerId(), spec.maintenanceSlot().orElseThrow()), new ItemCondition(59, 58));
+        var recipe = rules.production().require(new ProductionRecipe.Id("pale_mirror:repair_wooden_hoe"));
+        long duration = rules.workCatalog().require(old.itemKind(), WorkOperation.PRODUCE).workUnits();
+        var operation = new ProductionOperation(new ProductionOperation.Id(new SubjectId("production:first-repair")), spec.id(),
+                new SubjectId("order:first-repair"), recipe.id(), new ProductionOperation.RepairInput(new ProductionOperation.FungibleInput(
+                        ContainerResourceAccounts.id(spec.custody(ActorContainerItemOrder.StationPort.INPUT)),
+                        Map.of(new SubjectId("lot:spent-plank"), 1), Map.of()), old), old.id(), 1, 1,
+                Optional.of(WorkProgress.pending(duration, 0).resume(0, 1000, duration).pause(duration)), false,
+                new ProductionOperation.SettlementInitiator(HOME), Optional.empty()).confirmTransformation();
+        var prior = forge.machine();
+        var held = new ProductionStationOwnerState.Changed(forge.revision(), new ProductionStations.Machine(spec.id(),
+                prior.combustion(), Optional.of(operation), prior.revision() + 1, Optional.empty(), Optional.empty(),
+                prior.outputAuthority(), Optional.empty()), Optional.empty(), Optional.empty(), Long.MAX_VALUE).apply(forge);
+        var output = ProductionIndividualResult.resolve(recipe, rules.tools(), old.id(), HOME,
+                new InventoryCustody.ContainerSlot(spec.containerId(), spec.outputSlot()), Optional.of(old));
+        var first = ExactEquipmentState.fresh(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.EXACT_CUSTODY, old.id()),
+                output, Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION)));
+        var worn = new ExactItemStack(new SubjectId("item:next-iron-hoe"), HOME, "minecraft:iron_hoe", 1,
+                new InventoryCustody.ContainerSlot(input.stores().getFirst().id(), 20), new ItemCondition(250, 249));
+        var second = ExactEquipmentState.fresh(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.EXACT_CUSTODY, worn.id()),
+                worn, first.permittedUses());
+        var needs = List.of(new EquipmentDemand("field", List.of(new ToolRequirement(ToolAbilities.TILL, 2, 1)), 1, 30, 149));
+        long tick = duration + 1;
+        var installed = new ResourceStockGenesis.Source(new ContainerRecord(spec.containerId(), HOME, spec.inventorySize(),
+                ContainerPurpose.PRODUCTION_STATION, Optional.of(spec)), new ContainerSurface(spec.containerId(),
+                FLOOR.support().offset(0, 1, 0), ContainerSurfaceStatus.ACTIVE), new PhysicalCustodyLease(
+                ReferenceContainerCustody.scopeId(spec.containerId()), spec.containerId(), ReferenceContainerCustody.PROVIDER_ID, 1, 0, 0,
+                PhysicalCustodyLeaseStatus.ACQUIRED, null));
+        var wait = ProductionStationReview.decide(held, input.stock(), Optional.empty(), installed, rules.production(),
+                rules.workCatalog(), rules.tools(), tick, Optional.of(first));
+        assertEquals(Set.of(ProductionStationReview.Reason.EXACT_OUTPUT_DEPARTURE), wait.gate().reasons());
+        assertTrue(wait.gate().deadline().isEmpty());
+        assertFalse(held.canPrepare());
+
+        var moved = ExactEquipmentState.fresh(first.owner(), output.withCustody(
+                new InventoryCustody.ContainerSlot(input.stores().getFirst().id(), 21)), first.permittedUses());
+        var freed = ProductionStationReview.decide(held, input.stock(), Optional.empty(), installed, rules.production(),
+                rules.workCatalog(), rules.tools(), tick, Optional.of(moved)).change().orElseThrow().apply(held);
+        assertTrue(freed.canPrepare());
+        assertTrue(ProductionExecutionProgramme.changed(held, freed));
+        assertFalse(ProductionExecutionProgramme.changed(freed, freed));
+        for (var state : List.of(held, freed)) {
+            var tools = List.of(state == held ? first : moved, second);
+            var facts = new OwnedProductionDemand.Input(rules, HOME, input.stock(), input.stores(), needs, tools, household,
+                    List.of(state), List.of(person), Map.of(), List.of(), tick, new SupplyPlanningWindow(96000));
+            var choice = OwnedProductionDemand.calculateDomestic(facts, SourcingMarket.none(), Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+            var values = HouseholdServiceValuation.read(rules, choice.definition().orElseThrow().processes(), choice.coverage().orElseThrow());
+            var query = ProductionPlanningEvidence.portfolioInput(choice.portfolio().orElseThrow().alternative(0), values.unitValues());
+            var initial = ProductionPlanningEvidence.replay(query, 12000, 1);
+            var finalSearch = ProductionPlanningEvidence.replay(query, 12000, 4096);
+            var outcome = (ProductionPortfolioChoice.Result) finalSearch.result();
+            assertEquals(state == held, initial.result() == null);
+            assertEquals(ProductionPortfolioChoice.Assessment.CHECKED_OPTIONS, outcome.assessment());
+            for (var result : List.of(initial, finalSearch)) {
+                var selected = (ProductionPortfolioChoice.Result) result.result();
+                long proposed = selected == null ? 0 : selected.alternatives().getFirst().allocation().quantities().entrySet().stream()
+                        .filter(entry -> entry.getKey().startsWith("service:repair:" + worn.id().value() + "/"))
+                        .mapToLong(Map.Entry::getValue).sum();
+                assertEquals(state == held ? 0 : 1, proposed, () -> "advance count " + result.steps());
+            }
+            assertEquals(state == freed, choice.requests().stream().anyMatch(request -> request.maintenance().filter(worn::equals).isPresent()),
+                    () -> diagnostic(choice));
+            var plan = SettlementProductionPlanning.choose(rules, guardEconomy(0), input.stock(), input.stores(), tools,
+                    List.of(person), household, List.of(state), List.of(), choice, tick);
+            var next = plan.steps().stream().flatMap(step -> step.preparation().stream()).flatMap(order -> order.maintenance().stream()).toList();
+            assertEquals(state == held ? List.of() : List.of(worn), next, () -> diagnostic(choice));
+        }
     }
 
     @Test void selectedRepairKeepsItsStationTargetAndMaterialAcrossExecutionProjection() {
