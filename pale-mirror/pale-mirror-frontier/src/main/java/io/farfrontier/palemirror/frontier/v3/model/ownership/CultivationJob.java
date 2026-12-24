@@ -1,5 +1,6 @@
 package io.farfrontier.palemirror.frontier.v3.model.ownership;
 
+import io.farfrontier.palemirror.frontier.v3.model.DecisionIdentifiers;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
@@ -157,7 +158,7 @@ public record CultivationJob(ResidentAuthorityChange.Acquire admission, SubjectI
         /** Only after native execution proves that this attempt made no change. */
         public CellWork retryUnused() {
             if (execution.isEmpty() || completed.isPresent() || !progress.complete()) throw new IllegalArgumentException("field attempt is not an unused prepared effect");
-            return new CellWork(UUID.randomUUID(),target,cell,before,outcome,progress,Optional.empty(),Optional.empty(),sourceUse,expectedOutput);
+            return new CellWork(DecisionIdentifiers.next(),target,cell,before,outcome,progress,Optional.empty(),Optional.empty(),sourceUse,expectedOutput);
         }
         public CellWork prepare(Execution next) { return new CellWork(intent, target, cell, before, outcome, progress, Optional.of(next), Optional.empty(), sourceUse, expectedOutput); }
         public CellWork finish(Completion next) { return new CellWork(intent, target, cell, before, outcome, progress, execution, Optional.of(next), sourceUse, expectedOutput); }

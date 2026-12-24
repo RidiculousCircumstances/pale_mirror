@@ -424,6 +424,32 @@ class WorkshopMapTest {
         assertTrue(commands.stream().anyMatch(row -> row.has("visits") && row.get("visits").getAsInt() == 5));
     }
 
+    @Test void resumeChecksPendingMovementBeforeContinuingInTheMiddleOfADay(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        var scenario = dir.resolve("resume.json");
+        Files.writeString(scenario, """
+                {"schema":1,"profile":"workshop-continuous","rules":"frontier-v3-natural-twelve-r43","seed":140,"startTick":0,"resident":0}
+                """);
+        var partial = dir.resolve("partial");
+        var whole = dir.resolve("reference");
+        var continued = dir.resolve("continued");
+        var boundary = partial.resolve("checkpoints/tick-199");
+        assertEquals(0, SimulationMain.execute(new String[]{"run", "--scenario", scenario.toString(),
+                "--ticks", "199", "--out", partial.toString()}, System.out, System.err));
+        assertEquals(0, SimulationMain.execute(new String[]{"run", "--scenario", scenario.toString(),
+                "--ticks", "1000", "--out", whole.toString()}, System.out, System.err));
+        assertEquals(0, SimulationMain.execute(new String[]{"resume", "--checkpoint", boundary.toString(),
+                "--ticks", "801", "--out", continued.toString()}, System.out, System.err));
+        for (var relative : List.of("events.jsonl", "daily.csv", "checkpoints/tick-1000/checkpoint.json"))
+            assertEquals(-1L, Files.mismatch(whole.resolve(relative), continued.resolve(relative)), relative);
+        var header = boundary.resolve("checkpoint.json");
+        var state = RunCheckpoint.read(boundary);
+        assertFalse(state.frontier().pending().isEmpty());
+        Files.writeString(header, Files.readString(header).replace("\"pending\":[", "\"pending\":[null,"));
+        assertEquals(2, SimulationMain.execute(new String[]{"resume", "--checkpoint", boundary.toString(),
+                "--ticks", "801", "--out", dir.resolve("bad").toString()}, System.out, System.err));
+        assertFalse(Files.exists(dir.resolve("bad/events.jsonl")));
+    }
+
     private void assertRepeatedMeal(Path dir, String profile) throws Exception {
         var scenario = dir.resolve("cycle.json");
         Files.writeString(scenario, """

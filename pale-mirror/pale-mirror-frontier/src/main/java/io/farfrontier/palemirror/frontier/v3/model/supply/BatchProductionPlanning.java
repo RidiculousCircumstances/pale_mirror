@@ -1,9 +1,11 @@
 package io.farfrontier.palemirror.frontier.v3.model.supply;
 
+import io.farfrontier.palemirror.frontier.v3.model.DecisionIdentifiers;
 import static io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation.*;
 import static io.farfrontier.palemirror.frontier.v3.model.supply.ProductionMaterialWitness.*;
 import static io.farfrontier.palemirror.frontier.v3.model.supply.ProductionSearchReview.*;
 
+import io.farfrontier.palemirror.frontier.v3.model.DecisionIdentifiers;
 import java.util.*;
 
 /**
@@ -332,7 +334,7 @@ final class BatchProductionPlanning {
         private final Budget budget;
         private final int workLimit;
         private final long evidence;
-        private final String invocation = UUID.randomUUID().toString();
+        private final String invocation = DecisionIdentifiers.next().toString();
         private BatchProductionSchedule state, best;
         private List<RootCheckpoint> history = new ArrayList<>();
         private Map<String, Long> quantities = new TreeMap<>(), bestQuantities = Map.of();

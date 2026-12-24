@@ -1,7 +1,9 @@
 package io.farfrontier.palemirror.frontier.v3.model.supply;
 
+import io.farfrontier.palemirror.frontier.v3.model.DecisionIdentifiers;
 import static io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation.*;
 
+import io.farfrontier.palemirror.frontier.v3.model.DecisionIdentifiers;
 import java.util.*;
 
 /** Finite local comparisons on captured prices and commitments. No optimality proof is required. */
@@ -25,7 +27,7 @@ final class BatchPortfolioPlanning
     private final java.util.function.Consumer<ProductionPlanningEvidence.Probe> trace;
     private final List<ProductionPortfolioChoice.Evaluation> evaluated = new ArrayList<>();
     private ProductionPortfolioChoice.Result result;
-    private final String id = UUID.randomUUID().toString();
+    private final String id = DecisionIdentifiers.next().toString();
     private List<Trial> trials;
     private int cursor;
     private ProductionPortfolioChoice.Evaluation best;

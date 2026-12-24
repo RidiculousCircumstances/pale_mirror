@@ -1,5 +1,6 @@
 package io.farfrontier.palemirror.frontier.v3.model.ownership;
 
+import io.farfrontier.palemirror.frontier.v3.model.DecisionIdentifiers;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
@@ -526,7 +527,7 @@ public final class CultivationWorkReview {
             ResourceFieldLayout.CellId cell, long tick) {
         if (!CultivationStart.sowingAllowed(state, site, cell)) throw new IllegalArgumentException("unavailable tool-free sowing");
         var cycle = state.fields().cycle(site); var before = cycle.cell(cell);
-        return new CultivationJob.CellWork(UUID.randomUUID(), cycle.target(cell), cycle.layout().requireCell(cell), before,
+        return new CultivationJob.CellWork(DecisionIdentifiers.next(), cycle.target(cell), cycle.layout().requireCell(cell), before,
                 ResourceFieldCycle.WorkOutcome.PLANTED, WorkProgress.pending(sowingUnits(state, rules, site), tick), Optional.empty(), Optional.empty());
     }
     private static long sowingUnits(CultivationOwnerState state, FrontierRuleset rules, SubjectId site) {
@@ -636,7 +637,7 @@ public final class CultivationWorkReview {
         if (outcome == ResourceFieldCycle.WorkOutcome.HARVESTED && (sourceUse.isEmpty() || input.selectedHarvestYield() == 0)) return Optional.empty();
         var operation = operation(outcome, before); var definition = rules.workCatalog().require(state.fields().declarations().get(job.site()).kind().resourceKind(), operation);
         long units = outcome == ResourceFieldCycle.WorkOutcome.TILLED ? ResourceFieldCycle.Soil.catalog().step(before.soil()).workUnits(definition.workUnits()) : definition.workUnits();
-        var work = new CultivationJob.CellWork(UUID.randomUUID(), target, cycle.layout().requireCell(target.cellId()), before, outcome, WorkProgress.pending(units, tick), Optional.empty(), Optional.empty(), sourceUse,
+        var work = new CultivationJob.CellWork(DecisionIdentifiers.next(), target, cycle.layout().requireCell(target.cellId()), before, outcome, WorkProgress.pending(units, tick), Optional.empty(), Optional.empty(), sourceUse,
                 outcome == ResourceFieldCycle.WorkOutcome.HARVESTED ? input.selectedHarvestYield() : 0);
         return change(input, Optional.of(job.transition(CultivationJob.Phase.TO_CELL, Optional.empty(), Optional.of(work), job.stock(), Optional.empty(), Optional.empty(), tick)));
         }

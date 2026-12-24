@@ -62,10 +62,21 @@ final class ScenarioRun {
     }
 
     static int execute(String action, Map<String, String> options, PrintStream output) throws IOException {
-        if (!action.equals("validate") && !action.equals("run")) throw new UnsupportedOperationException(action);
+        RunCheckpoint restore = null;
+        if (action.equals("resume")) {
+            if (!options.containsKey("checkpoint") || options.containsKey("scenario"))
+                throw new IllegalArgumentException("resume requires --checkpoint and its original scenario");
+            var directory = Path.of(options.get("checkpoint"));
+            restore = RunCheckpoint.read(directory);
+            options = new TreeMap<>(options);
+            options.remove("checkpoint");
+            options.put("scenario", directory.resolve("scenario.json").toString());
+        } else if (!action.equals("validate") && !action.equals("run")) throw new UnsupportedOperationException(action);
         if (options.containsKey("snapshot")) throw new UnsupportedOperationException("owner snapshot import");
         if (!options.containsKey("scenario")) throw new IllegalArgumentException("--scenario required");
         var scenario = Scenario.read(Path.of(options.get("scenario")));
+        if (restore != null && (!scenario.equals(restore.scenario()) || !scenario.profile().equals("workshop-continuous")))
+            throw new IllegalArgumentException("checkpoint scenario mismatch");
         if (!options.getOrDefault("mode", "tick").equals("tick")) throw new UnsupportedOperationException("unverified mode");
         boolean inspect = action.equals("validate");
         if (inspect && options.size() != 1) throw new IllegalArgumentException("validate expects only --scenario");
@@ -100,8 +111,8 @@ final class ScenarioRun {
         }
         long ticks = options.containsKey("ticks") ? Long.parseLong(options.get("ticks"))
                 : Math.multiplyExact(Long.parseLong(options.get("days")), rules.residentLife().dayTicks());
-        long end = Math.addExact(scenario.startTick(), ticks);
-        if (ticks < 1 || ticks > 100_000_000L) throw new IllegalArgumentException("invalid run length");
+        long end = Math.addExact(restore == null ? scenario.startTick() : restore.tick(), ticks);
+        if (ticks < 1 || end > 100_000_000L) throw new IllegalArgumentException("invalid run length");
         var target = Path.of(options.get("out")).toAbsolutePath().normalize();
         for (Path path = target; path != null; path = path.getParent())
             if (Files.isRegularFile(path.resolve("level.dat")) || Files.isRegularFile(path.resolve("server.properties")))
@@ -110,7 +121,7 @@ final class ScenarioRun {
         if (parent == null) throw new IllegalArgumentException("missing output parent");
         Files.createDirectories(parent);
         Files.createDirectory(target);
-        if (workshop != null) return WorkshopProbe.run(workshop, scenario, end, target, output);
+        if (workshop != null) return WorkshopProbe.run(workshop, scenario, end, target, output, restore, Path.of(options.get("scenario")));
         return NutritionProbe.run(world, person, scenario, end, target, output);
     }
 }

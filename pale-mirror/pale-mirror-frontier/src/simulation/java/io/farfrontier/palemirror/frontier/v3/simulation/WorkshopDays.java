@@ -81,7 +81,13 @@ final class WorkshopDays {
 
     private void publish() {
         if (end <= start) return;
-        days.append(map.home.value()).append(',').append(start / map.rules.residentLife().dayTicks() + 1)
+        appendDay(days);
+        start = end;
+        personTicks = occupied = hungry = empty = meals = 0;
+    }
+
+    private StringBuilder appendDay(StringBuilder target) {
+        return target.append(map.home.value()).append(',').append(start / map.rules.residentLife().dayTicks() + 1)
                 .append(',').append(start).append(',').append(end).append(',').append(roster.size())
                 .append(',').append(personTicks).append(',').append(occupied).append(',').append(hungry).append(',').append(empty)
                 .append(',').append((double) hungry / personTicks).append(',').append((double) empty / personTicks)
@@ -89,12 +95,11 @@ final class WorkshopDays {
                 .append(',').append(balance("minecraft:wheat")).append(',').append(balance(FoodCatalog.BREAD))
                 .append(',').append(balance("minecraft:oak_log")).append(',').append(balance("minecraft:oak_planks"))
                 .append(',').append(active).append('\n');
-        start = end;
-        personTicks = occupied = hungry = empty = meals = 0;
     }
 
-    String finish() {
-        publish();
-        return days.toString();
+    String snapshot() {
+        if (start == end) return days.toString();
+        return appendDay(new StringBuilder(days)).toString();
     }
+
 }

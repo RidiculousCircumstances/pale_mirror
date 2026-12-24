@@ -22,6 +22,15 @@ final class TurnQueue {
         committed = origin;
     }
 
+    record Wake(long tick, int turn, Lane lane, String endpoint, long sequence) { }
+    record Frontier(long committed, long insertions, List<Wake> pending) { }
+
+    Frontier frontier() {
+        if (running != null) throw new IllegalStateException("checkpoint inside command");
+        return new Frontier(committed, insertions, queue.stream().sorted(ORDER).map(entry ->
+                new Wake(entry.tick(), entry.turn(), entry.lane(), entry.endpoint(), entry.sequence())).toList());
+    }
+
     int peak() { return peak; }
     long due() { return queue.isEmpty() ? Long.MAX_VALUE : queue.element().tick(); }
     int size() { return queue.size(); }

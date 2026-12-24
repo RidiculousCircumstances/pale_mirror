@@ -2,6 +2,9 @@ package io.farfrontier.palemirror.frontier.v3.simulation;
 
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.frontier.v3.model.FoodCatalog;
+import io.farfrontier.palemirror.frontier.v3.persistence.ResourceStockCodec;
+import io.farfrontier.palemirror.frontier.v3.persistence.SettlementActivityCodec;
+import io.farfrontier.palemirror.frontier.v3.model.DecisionIdentifiers;
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;
@@ -320,10 +323,21 @@ final class WorkshopProbe {
             });
         }
 
-        void run(long end) {
+        RunCheckpoint checkpoint(long boundary, ScenarioRun.Scenario scenario, String revision) {
+            return new RunCheckpoint(1, RunCheckpoint.METHOD, boundary, scenario, revision,
+                    map.world.canonicalSha256(), map.rules.contentSha256(), ScenarioRun.sha(traceBytes(events)),
+                    ScenarioRun.sha(days.snapshot().getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                    stock().revision(), ScenarioRun.sha(ResourceStockCodec.snapshot(stock())),
+                    shift.household.view().revision(), ScenarioRun.sha(SettlementActivityCodec.snapshot(shift.household.view())),
+                    queue.frontier());
+        }
+
+        void run(long end, RunCheckpoint restore, ScenarioRun.Scenario scenario, String revision) {
             var clock = new VirtualClock(0, end);
             try {
                 while (clock.ready() && stoppedAt < 0) {
+                    if (restore != null && clock.now() == restore.tick())
+                        restore.verify(checkpoint(clock.now(), scenario, revision));
                     if (restingField != null && clock.now() % map.world.ruleset().cadence().resourceGrowthStageInterval() == 0) {
                         long tick = clock.now();
                         send(tick, TurnQueue.Lane.INPUT, "growth", () -> restingField.grow(tick).ifPresent(point -> {
@@ -355,31 +369,49 @@ final class WorkshopProbe {
                     if (shift != null) days.observe(clock.now(), shift.household, stock());
                     clock.finishTick();
                 }
+                if (restore != null && stoppedAt >= 0 && stoppedAt < restore.tick())
+                    throw new IllegalArgumentException("replay stopped before checkpoint");
             } finally {
                 if (shift != null) shift.close();
             }
         }
     }
 
-    static int run(WorkshopMap map, ScenarioRun.Scenario scenario, long end, Path target, PrintStream output) throws IOException {
-        long start = System.nanoTime();
-        var driver = new Driver(map, scenario.profile());
-        long initialized = System.nanoTime();
-        driver.run(end);
-        long elapsed = System.nanoTime() - start;
+    private static byte[] traceBytes(List<Object> events) {
         var trace = new StringBuilder();
-        for (var event : driver.events) {
+        for (var event : events) {
             var ordered = event instanceof Map<?, ?> values ? new TreeMap<>(values) : event;
             trace.append(ScenarioRun.JSON.toJson(ordered)).append((char) 10);
         }
-        byte[] bytes = trace.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        Files.write(target.resolve("events.jsonl"), bytes, StandardOpenOption.CREATE_NEW);
-        Files.writeString(target.resolve("daily.csv"), driver.days.finish(), StandardOpenOption.CREATE_NEW);
-        var manifest = new TreeMap<String, Object>();
+        return trace.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    static int run(WorkshopMap map, ScenarioRun.Scenario scenario, long end, Path target, PrintStream output,
+            RunCheckpoint restore, Path scenarioFile) throws IOException {
+        String revision;
         try (var version = WorkshopProbe.class.getResourceAsStream("/pm-sim-source.txt")) {
             if (version == null) throw new IOException("missing simulation revision");
-            manifest.put("revision", new String(version.readAllBytes(), java.nio.charset.StandardCharsets.US_ASCII).strip());
+            revision = new String(version.readAllBytes(), java.nio.charset.StandardCharsets.US_ASCII).strip();
         }
+        if (restore != null && !revision.equals(restore.revision()))
+            throw new IllegalArgumentException("checkpoint revision differs from simulation build");
+        long start = System.nanoTime();
+        var driver = new Driver(map, scenario.profile());
+        long initialized = System.nanoTime();
+        var identities = new Random(scenario.seed());
+        DecisionIdentifiers.withSource(() -> new UUID(identities.nextLong(), identities.nextLong()),
+                () -> driver.run(end, restore, scenario, revision));
+        long elapsed = System.nanoTime() - start;
+        var bytes = traceBytes(driver.events);
+        Files.write(target.resolve("events.jsonl"), bytes, StandardOpenOption.CREATE_NEW);
+        if (scenario.profile().equals("workshop-continuous") && driver.stoppedAt < 0) {
+            var state = driver.checkpoint(end, scenario, revision);
+            state.publish(target, map.rules.residentLife().dayTicks(), scenarioFile);
+        }
+        Files.writeString(target.resolve("daily.csv"), driver.days.snapshot(), StandardOpenOption.CREATE_NEW);
+        var manifest = new TreeMap<String, Object>();
+        manifest.put("revision", revision);
+        manifest.put("replayedPrefixTicks", restore == null ? 0 : restore.tick());
         manifest.put("scenario", scenario);
         manifest.put("schema", 1);
         manifest.put("policy", map.rules.id());

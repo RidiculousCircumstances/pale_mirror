@@ -1,5 +1,6 @@
 package io.farfrontier.palemirror.frontier.v3.model.ownership;
 
+import io.farfrontier.palemirror.frontier.v3.model.DecisionIdentifiers;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtraction;
@@ -43,7 +44,7 @@ public final class OwnedForestryWork {
             if (!prior.itemKind().equals(output.itemKind()) || prior.quantity() + output.quantity() > rules.forestry().cargoItems()) return Optional.empty();
             part = prior.withQuantity(prior.quantity() + output.quantity());
         }
-        return Optional.of(new ForestryJob.Execution(UUID.randomUUID(), grant, hot, cold, sourceGeneration, ToolUse.prepare(tool.item(), rules.tools(), rules.forestry().tool()),
+        return Optional.of(new ForestryJob.Execution(DecisionIdentifiers.next(), grant, hot, cold, sourceGeneration, ToolUse.prepare(tool.item(), rules.tools(), rules.forestry().tool()),
                 access, part, job.cargoAccount(), slot, extraction));
     }
     public static ForestryJob.Completion completion(ForestryJob job, ForestryJob.Execution prepared, ExactEquipmentState tool, ResourceStockState stock,

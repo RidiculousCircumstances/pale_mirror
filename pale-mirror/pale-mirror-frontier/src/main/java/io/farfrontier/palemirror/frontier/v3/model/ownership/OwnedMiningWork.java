@@ -1,5 +1,6 @@
 package io.farfrontier.palemirror.frontier.v3.model.ownership;
 
+import io.farfrontier.palemirror.frontier.v3.model.DecisionIdentifiers;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget;
 import io.farfrontier.palemirror.frontier.v3.model.*;
@@ -536,7 +537,7 @@ public final class OwnedMiningWork {
                 || !grant.request().equals(job.admission()) || tool.retired() || tool.nativePending() || !tool.reservation().equals(Optional.of(job.toolClaim()))
                 || !tool.item().custody().equals(new InventoryCustody.Actor(job.actor())) || !rules.tools().serviceable(tool.item(), work.extraction().definition().toolRequirement())
                 || !extraction.equals(work.extraction()) || extraction.output().size() > 1) return Optional.empty();
-        if (extraction.output().isEmpty()) return Optional.of(new MiningJob.Execution(UUID.randomUUID(), grant, hot, cold, sourceGeneration,
+        if (extraction.output().isEmpty()) return Optional.of(new MiningJob.Execution(DecisionIdentifiers.next(), grant, hot, cold, sourceGeneration,
                 ToolUse.prepare(tool.item(), rules.tools(), extraction.definition().toolRequirement()), access, Optional.empty(), extraction));
         var output = extraction.output().getFirst(); var cargo = ledger.accounts().get(job.cargoAccount()); ActorItemSlot.Pocket slot; ResourceLot part;
         if (cargo == null) {
@@ -548,7 +549,7 @@ public final class OwnedMiningWork {
             if (!prior.itemKind().equals(output.itemKind()) || prior.quantity() + output.quantity() > 64) return Optional.empty();
             part = prior.withQuantity(prior.quantity() + output.quantity());
         }
-        return Optional.of(new MiningJob.Execution(UUID.randomUUID(), grant, hot, cold, sourceGeneration, ToolUse.prepare(tool.item(), rules.tools(), work.extraction().definition().toolRequirement()),
+        return Optional.of(new MiningJob.Execution(DecisionIdentifiers.next(), grant, hot, cold, sourceGeneration, ToolUse.prepare(tool.item(), rules.tools(), work.extraction().definition().toolRequirement()),
                 access, Optional.of(new MiningJob.Cargo(part, job.cargoAccount(), slot)), extraction));
     }
     public static MiningJob.Completion completion(MiningJob job, MiningJob.Execution prepared, ExactEquipmentState tool, ResourceStockState stock,
