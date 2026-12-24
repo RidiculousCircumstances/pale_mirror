@@ -82,7 +82,10 @@ final class ScenarioRun {
             options.remove("checkpoint");
             options.put("scenario", directory.resolve("scenario.json").toString());
         } else if (!action.equals("validate") && !action.equals("run")) throw new UnsupportedOperationException(action);
-        if (options.containsKey("snapshot")) throw new UnsupportedOperationException("owner snapshot import");
+        if (options.containsKey("snapshot")) {
+            if (action.equals("validate") && options.containsKey("scenario")) return StoppedPackage.validate(options, output);
+            throw new UnsupportedOperationException("owner snapshot execution needs a complete boundary");
+        }
         if (!options.containsKey("scenario")) throw new IllegalArgumentException("--scenario required");
         var scenario = Scenario.read(Path.of(options.get("scenario")));
         if (restore != null && (!scenario.equals(restore.scenario()) || !scenario.profile().equals("workshop-continuous")))

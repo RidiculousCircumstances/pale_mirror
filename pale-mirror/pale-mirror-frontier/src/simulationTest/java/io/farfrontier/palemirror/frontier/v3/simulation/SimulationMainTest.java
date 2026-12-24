@@ -53,6 +53,23 @@ class SimulationMainTest {
         assertEquals(3, run("validate", "--snapshot", root.toString()));
     }
 
+    @Test void anOwnerJournalCannotMaskALostGeometryOrStopReceipt(@TempDir Path dir) throws Exception {
+        var home = Files.createDirectory(dir.resolve("frozen"));
+        var file = Files.writeString(home.resolve("manifest.json"), """
+                {"schema":5,"kind":"frontier-v3-live-simulation-baseline","durableSave":true,
+                "identity":{"world":"cold","mods":{"pale_mirror-hosted.jar":"offline"}}}
+                """);
+        var scenario = Files.writeString(dir.resolve("report.json"), """
+                {"profile":"stopped-owner-review","schema":1,"snapshotSha256":"%s","world":"cold",
+                 "worldInstance":"unverified","tick":20,"journal":"export.sql","journalSha256":"unverified","artifactSha256":"offline"}
+                """.formatted(ScenarioRun.sha(Files.readAllBytes(file))));
+        assertEquals(2, run("validate", "--scenario", scenario.toString(), "--snapshot", home.toString()));
+        var output = dir.resolve("forbidden");
+        assertEquals(3, run("run", "--scenario", scenario.toString(), "--snapshot", home.toString(),
+                "--ticks", "100", "--out", output.toString()));
+        assertFalse(Files.exists(output));
+    }
+
     private static int run(String... args) {
         return SimulationMain.execute(args, System.out, System.err);
     }
