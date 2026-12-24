@@ -482,7 +482,10 @@ final class WorkshopProbe {
         manifest.put("openingLots", map.stock.resources().lots().values().stream().map(Object::toString).sorted().toList());
         manifest.put("openingWorkers", map.living.stream().map(worker -> worker.id().value()).toList());
         manifest.put("closedMeals", driver.diningRounds);
-        manifest.put("minimumScope", "six residents, declared opening field demand, one store, detached source, no competing work");
+        manifest.put("initialToolDemand", map.openingField.isPresent()
+                ? "HouseholdFoodDemand -> OwnedCropDemand -> CultivationWorkload"
+                : "two-use equipment fixture");
+        manifest.put("minimumScope", "six residents, one warehouse, detached source, no competing work");
         manifest.put("receipts", driver.receipts);
         manifest.put("warehouseBalance", driver.shift == null ? 0 : driver.shift.received());
         Files.writeString(target.resolve("manifest.json"), ScenarioRun.JSON.toJson(manifest), StandardOpenOption.CREATE_NEW);

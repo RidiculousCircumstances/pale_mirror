@@ -17,6 +17,7 @@ final class WorkshopMap {
     final FrontierRuleset rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r43");
     final FrontierBootstrap world;
     final int fieldCells;
+    final Optional<CultivationOwnerState> openingField;
     final Optional<ForestryOwnerState> grove;
     final boolean emptyGranary;
     final Settlement town;
@@ -59,6 +60,7 @@ final class WorkshopMap {
         economy = SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, home),
                 ResidentWorkPermissions.none());
         mine = quarry();
+        openingField = timber ? Optional.of(FieldVisit.plot(this, floor.offset(8, 0, 4))) : Optional.empty();
         grove = timber ? Optional.of(WorkshopGrove.capture(this)) : Optional.empty();
         warehouse = new SubjectId("container:workshop");
         stores = List.of(ContainerRecord.storage(warehouse, home, 27, StorageBlockKind.BARREL,
@@ -169,6 +171,13 @@ final class WorkshopMap {
                 Optional.empty(), 0, 0, Map.of());
     }
 
+    CultivationWorkload fieldDemand(CultivationOwnerState field, SettlementEconomyState economy,
+            Map<ResourceSiteKind, Long> demand) {
+        return CultivationWorkload.assess(world, SettlementDailySchedule.from(rules.residentLife()),
+                field.fields(), home, living, demand, economy.permissions(),
+                CultivationWorkload.receivingStores(rules, home, stores), Map.of());
+    }
+
     SettlementProductionPlan review() {
         return review(economy, stock, tools, mine, 0);
     }
@@ -186,11 +195,16 @@ final class WorkshopMap {
                 need -> rules.tools().definitions().values().stream().filter(tool -> tool.supports(need))
                         .map(ToolDefinition::itemKind).filter(wear::containsKey).mapToLong(wear::get).min().orElse(0),
                 tools.stream().flatMap(tool -> tool.currentItem().stream()).toList(), living, tick);
-        // Isolated externally declared two-use field requirement. The user of
-        // this map controls the opening stock and tools, never a repair order.
-        var operation = new ToolRequirement(ToolAbilities.TILL, 0, 1);
-        var demand = new EquipmentDemand("field", List.of(operation), 1, 2, 150);
-        var input = new OwnedProductionDemand.Input(rules, home, stock, stores, List.of(demand), tools, activity, stations, living,
+        var needs = openingField.map(field -> {
+            var food = HouseholdFoodDemand.calculate(rules, living, activity, stock, tick);
+            var demand = OwnedCropDemand.read(rules, food, Map.of());
+            return fieldDemand(field, economy, demand).equipmentNeeds();
+        }).orElseGet(() -> {
+            // Deliberately fixed demand of the small tool-only control.
+            var operation = new ToolRequirement(ToolAbilities.TILL, 0, 1);
+            return List.of(new EquipmentDemand("field", List.of(operation), 1, 2, 150));
+        });
+        var input = new OwnedProductionDemand.Input(rules, home, stock, stores, needs, tools, activity, stations, living,
                 Map.of(), capacity.processes(), tick, window, capacity.wearExpenses()).withSourceWitnesses(new TreeMap<>(capacity.witnesses()));
         var result = OwnedProductionDemand.calculate(input);
         return SettlementProductionPlanning.choose(rules, economy, stock, stores, tools, living, activity, stations, List.of(), result, tick);

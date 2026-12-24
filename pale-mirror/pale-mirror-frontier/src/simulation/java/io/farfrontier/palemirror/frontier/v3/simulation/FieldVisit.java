@@ -69,7 +69,7 @@ final class FieldVisit extends DetachedWorkVisit {
         super(map, household, plan, people, bodies, tools, policy, geometry, now);
         facilities = plan.stations();
         forest = map.grove;
-        farm = plot(map, map.floor.offset(8, 0, 4));
+        farm = map.openingField.orElseGet(() -> plot(map, map.floor.offset(8, 0, 4)));
         site = farm.fields().declarations().keySet().iterator().next();
         var expected = FieldEquipment.requirements(farm.fields().declarations().get(site).kind());
         var input = tools.values().stream().filter(item -> item.currentItem().filter(stack -> expected.serviceable(map.rules.tools(), stack))
@@ -255,8 +255,7 @@ final class FieldVisit extends DetachedWorkVisit {
         var requirements = OwnedCropDemand.read(map.rules, food, Map.of());
         var ports = CultivationWorkload.receivingStores(map.rules, map.home, map.stores);
         var daily = SettlementDailySchedule.from(map.rules.residentLife());
-        var work = CultivationWorkload.assess(map.world, daily, farm.fields(), map.home, map.living,
-                requirements, economy.permissions(), ports, Map.of());
+        var work = map.fieldDemand(farm, economy, requirements);
         var period = new SupplyPlanningWindow(Math.multiplyExact(4L, daily.dayTicks()));
         var available = tools.values().stream().filter(t -> !t.nativePending() && t.reservation().isEmpty())
                 .flatMap(t -> t.currentItem().stream())

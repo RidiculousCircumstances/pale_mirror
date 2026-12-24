@@ -511,6 +511,23 @@ class WorkshopMapTest {
         assertThrows(IllegalArgumentException.class, () -> EconomicWindow.summarize(census, 24000, 24000));
     }
 
+    @Test void foodAddsBreadAsAConsumerOfTheInitialFieldTool() {
+        var world = AuthoredTerrain.plain(FrontierRulesets.installed("frontier-v3-natural-twelve-r43"), true);
+        var map = new WorkshopMap(world, 0, false, true, true, 3, true, true);
+        var farm = map.openingField.orElseThrow();
+        assertTrue(farm.jobs().isEmpty());
+        var food = HouseholdFoodDemand.calculate(map.rules, map.living, map.activity, map.stock, 0);
+        var crops = OwnedCropDemand.read(map.rules, food, Map.of());
+        var empty = CultivationOwnerState.fresh(map.registration, map.home);
+        assertTrue(map.fieldDemand(empty, map.economy, crops).equipmentNeeds().isEmpty());
+        var tillage = map.fieldDemand(farm, map.economy, Map.of());
+        assertFalse(tillage.equipmentNeeds().isEmpty());
+        assertTrue(tillage.equipmentNeeds().stream().noneMatch(tool -> tool.capacityConsumers().contains(FoodCatalog.BREAD)));
+        var supported = map.fieldDemand(farm, map.economy, crops);
+        assertTrue(supported.equipmentNeeds().stream().anyMatch(tool -> tool.capacityConsumers().contains(FoodCatalog.BREAD)));
+        assertFalse(map.review().sourceRequests().isEmpty());
+    }
+
     private void assertRepeatedMeal(Path dir, String profile) throws Exception {
         var scenario = dir.resolve("cycle.json");
         Files.writeString(scenario, """
