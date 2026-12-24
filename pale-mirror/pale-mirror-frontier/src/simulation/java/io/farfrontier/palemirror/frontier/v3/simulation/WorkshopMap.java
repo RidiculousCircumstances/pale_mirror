@@ -45,10 +45,15 @@ final class WorkshopMap {
         this(FrontierBootstrapper.create(new WorldId("offline:workshop"), 140), stone, serviceable, equipped, false, 1, false, false);
     }
     WorkshopMap(FrontierBootstrap initial, int stone, boolean serviceable, boolean equipped, boolean emptyGranary, int fieldCells, boolean timber, boolean carpentry) {
+        this(initial, stone, serviceable, equipped, emptyGranary, fieldCells, timber, carpentry, 0);
+    }
+
+    WorkshopMap(FrontierBootstrap initial, int stone, boolean serviceable, boolean equipped, boolean emptyGranary,
+            int fieldCells, boolean timber, boolean carpentry, int settlement) {
         this.fieldCells = fieldCells;
         world = initial;
         this.emptyGranary = emptyGranary;
-        town = world.settlements().getFirst();
+        town = world.settlements().get(settlement);
         home = town.id();
         floor = new SurfaceAnchor(town.anchor());
         registration = new WorldRegistration(owner(CanonicalOwnerId.Kind.WORLD_REGISTRATION,

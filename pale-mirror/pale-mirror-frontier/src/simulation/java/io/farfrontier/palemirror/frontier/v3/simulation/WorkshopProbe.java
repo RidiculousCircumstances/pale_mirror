@@ -218,6 +218,7 @@ final class WorkshopProbe {
             diner = visit;
             send(now, TurnQueue.Lane.REVIEW, "meal", () -> {
                 var observation = diner.step(now);
+                postNutrition();
                 events.add(observation);
                 if (observation.closed()) {
                     if (observation.meals() == 0) throw new IllegalStateException("empty dining visit");
@@ -246,10 +247,18 @@ final class WorkshopProbe {
             return currentField == null ? shift.ledger() : currentField.stock();
         }
 
+        long nutritionWake = Long.MAX_VALUE;
+        long nutritionEpoch;
+
         void postNutrition() {
             var household = shift.household;
             long at = household.due();
+            if (nutritionWake == at) return;
+            nutritionWake = at;
+            long planned = ++nutritionEpoch;
             send(at, TurnQueue.Lane.REVIEW, "nutrition", () -> {
+                if (planned != nutritionEpoch) return;
+                nutritionWake = Long.MAX_VALUE;
                 if (household.due() != at) {
                     postNutrition();
                     return;
@@ -347,7 +356,8 @@ final class WorkshopProbe {
                 long period = map.world.ruleset().cadence().resourceGrowthStageInterval();
                 barrier = Math.min(barrier, Math.ceilDiv(now, period) * period);
             }
-            if (barrier < now) throw new IllegalStateException("past-due source in workshop");
+            if (barrier < now) throw new IllegalStateException("past-due source in workshop at " + now
+                    + " queue=" + queue.due() + " meals=" + shift.household.due());
             return barrier;
         }
 
@@ -472,6 +482,8 @@ final class WorkshopProbe {
         manifest.put("openingGrain", OwnedStockAvailability.stored(map.stock, map.stores).getOrDefault("minecraft:wheat", 0));
         manifest.put("status", driver.status);
         manifest.put("clock", mode);
+        manifest.put("settlementId", map.home.value());
+        manifest.put("isolation", "separate world and owner namespace per run, no inter-home traffic");
         manifest.put("calendarDayTicks", map.rules.residentLife().dayTicks());
         manifest.put("dailyBasis", "post-review [t,t+1), current authority grants, static six-person roster; no parallel settlements");
         manifest.put("scope", "authored workshop, one isolated settlement, no native projection");

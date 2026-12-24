@@ -12,9 +12,16 @@ final class AuthoredTerrain {
     private AuthoredTerrain() { }
 
     static FrontierBootstrap plain(FrontierRuleset profile, boolean timber) {
-        var id = new WorldId("offline:authored-plain");
+        return plain(profile, timber, 0);
+    }
+
+    static FrontierBootstrap plain(FrontierRuleset profile, boolean timber, int settlement) {
+        var id = new WorldId(settlement == 0 ? "offline:authored-plain" : "offline:isolated-plain-" + settlement);
         var policy = profile.genesis().natural().orElseThrow();
         var geography = profile.worldLayout();
+        if (settlement < 0 || settlement >= geography.settlements().size())
+            throw new IllegalArgumentException("unknown workshop settlement");
+        var site = geography.settlements().get(settlement);
         var regions = new TreeMap<Region, SurveyedTerrain.Tile>(Comparator.comparingInt(Region::x).thenComparingInt(Region::z));
         int[] offsets = new int[257];
         short[] limits = new short[768], states = new short[768], surface = new short[256];
@@ -32,7 +39,7 @@ final class AuthoredTerrain {
         var tile = new SurveyedTerrain.Tile(55, 320, offsets, limits, states, surface, new short[256]);
         for (var region : NaturalPreparationAreas.compile(geography.bounds(), geography.settlements(), profile.genesis().hiveAnchors(), policy))
             regions.put(region, tile);
-        var face = geography.settlements().getFirst().offset(12, 0, 0);
+        var face = site.offset(12, 0, 0);
         var quarry = new Region(face.x() >> 4, face.z() >> 4);
         var bed = states.clone();
         int support = ((face.x() & 15) * 16 + (face.z() & 15)) * 3;
@@ -47,7 +54,7 @@ final class AuthoredTerrain {
         if (timber) {
             var oak = WorkshopGrove.TRUNK;
             palette.add(new NavigationCell(NavigationShape.FULL, true, Optional.of(new NavigationBlockState(oak.kind(), oak.properties()))));
-            var root = WorkshopGrove.origin(geography.settlements().getFirst());
+            var root = WorkshopGrove.origin(site);
             var key = new Region(root.x() >> 4, root.z() >> 4);
             var localStates = regions.get(key).cells();
             int column = (root.x() & 15) * 16 + (root.z() & 15);

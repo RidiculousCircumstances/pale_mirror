@@ -13,7 +13,7 @@ final class ScenarioRun {
     static final Gson JSON = new GsonBuilder().disableHtmlEscaping().serializeNulls().create();
     private static final int MAX_BYTES = 64 * 1024;
 
-    record Scenario(String profile, String rules, long seed, long startTick, int resident, String digest) {
+    record Scenario(String profile, String rules, long seed, long startTick, int resident, String digest, int settlement) {
         static Scenario read(Path input) throws IOException {
             if (!Files.isRegularFile(input) || Files.size(input) > MAX_BYTES)
                 throw new IOException("expected a scenario up to 64 KiB");
@@ -33,9 +33,13 @@ final class ScenarioRun {
             } catch (IllegalStateException invalid) {
                 throw new IOException("expected scenario object", invalid);
             }
-            if (!root.keySet().equals(Set.of("schema", "profile", "rules", "seed", "startTick", "resident")))
-                throw new IllegalArgumentException("unexpected or missing fields in scenario");
-            if (number(root, "schema") != 1) throw new IllegalArgumentException("unsupported scenario schema");
+            var fields = new TreeSet<>(Set.of("schema", "profile", "rules", "seed", "startTick", "resident"));
+            long version = number(root, "schema");
+            if (version == 2) fields.add("settlement");
+            else if (version != 1) throw new IllegalArgumentException("unsupported scenario schema");
+            if (!root.keySet().equals(fields)) throw new IllegalArgumentException("unexpected or missing fields in scenario");
+            int town = version == 1 ? 0 : Math.toIntExact(number(root, "settlement"));
+            if (town < 0) throw new IllegalArgumentException("negative settlement position");
             for (String key : List.of("rules", "profile"))
                 if (!root.get(key).isJsonPrimitive() || !root.getAsJsonPrimitive(key).isString())
                     throw new IllegalArgumentException("expected string " + key);
@@ -44,7 +48,7 @@ final class ScenarioRun {
             long start = number(root, "startTick");
             if (start != 0) throw new UnsupportedOperationException("fresh clock must start at genesis");
             return new Scenario(profile, root.get("rules").getAsString(), number(root, "seed"), start,
-                    Math.toIntExact(number(root, "resident")), sha(bytes));
+                    Math.toIntExact(number(root, "resident")), sha(bytes), town);
         }
 
         private static long number(JsonObject root, String key) {
@@ -100,6 +104,8 @@ final class ScenarioRun {
                 && Set.of("scenario", "ticks", "days", "mode", "out").containsAll(options.keySet())))
             throw new IllegalArgumentException("expected --scenario, --mode tick, --ticks or --days, --out");
         var rules = FrontierRulesets.installed(scenario.rules());
+        if (scenario.settlement() > 0 && !scenario.profile().equals("workshop-continuous"))
+            throw new UnsupportedOperationException("the selected home needs the isolated continuous profile");
         boolean quarry = scenario.profile().startsWith("workshop");
         boolean carpentry = Set.of("workshop-carpentry", "workshop-continuous").contains(scenario.profile());
         boolean timber = carpentry || scenario.profile().equals("workshop-timber") || scenario.profile().equals("workshop-cycle");
@@ -119,12 +125,12 @@ final class ScenarioRun {
             var detail = missing.getCause() == null ? missing : missing.getCause();
             throw new UnsupportedOperationException("native navigation unavailable: " + detail.getMessage(), missing);
         }
-        var world = authored ? AuthoredTerrain.plain(rules, timber) : FrontierBootstrapper.create(new WorldId("offline:economy"), scenario.seed(), rules);
-        var home = world.settlements().getFirst();
+        var world = authored ? AuthoredTerrain.plain(rules, timber, scenario.settlement()) : FrontierBootstrapper.create(new WorldId("offline:economy"), scenario.seed(), rules);
+        var home = world.settlements().get(scenario.settlement());
         if (scenario.resident() < 0 || scenario.resident() >= home.residents().size())
             throw new IllegalArgumentException("unknown resident position");
         var person = HumanPopulation.initialProfile(world, home.residents().get(scenario.resident()), scenario.resident());
-        var workshop = authored ? new WorkshopMap(world, 0, false, true, emptyGranary, harvest ? 3 : 1, timber, carpentry) : quarry ? new WorkshopMap(scenario.profile().equals("workshop-stocked") ? 1 : 0,
+        var workshop = authored ? new WorkshopMap(world, 0, false, true, emptyGranary, harvest ? 3 : 1, timber, carpentry, scenario.settlement()) : quarry ? new WorkshopMap(scenario.profile().equals("workshop-stocked") ? 1 : 0,
                 scenario.profile().equals("workshop-fit"), !scenario.profile().equals("workshop-no-pick")) : null;
         if (inspect) {
             output.println("VALID " + scenario.profile() + " " + scenario.digest());

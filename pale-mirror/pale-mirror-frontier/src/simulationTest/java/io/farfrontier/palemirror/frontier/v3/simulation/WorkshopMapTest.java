@@ -537,6 +537,26 @@ class WorkshopMapTest {
         assertFalse(map.review().sourceRequests().isEmpty());
     }
 
+    @Test void earlierNutritionAfterTheFirstMealInvalidatesTheOutstandingResidentTimer(
+            @org.junit.jupiter.api.io.TempDir Path root) throws Exception {
+        var input = Files.writeString(root.resolve("colony.json"), """
+                {"schema":2,"profile":"workshop-continuous","rules":"frontier-v3-natural-twelve-r43","seed":140,
+                 "startTick":0,"resident":0,"settlement":1}
+                """);
+        for (var clock : List.of("tick", "event")) {
+            var folder = root.resolve(clock);
+            assertEquals(0, SimulationMain.execute(new String[]{"run", "--scenario", input.toString(), "--out", folder.toString(),
+                    "--mode", clock, "--ticks", "68000"}, System.out, System.err));
+            var log = Files.readAllLines(folder.resolve("events.jsonl")).stream()
+                    .map(value -> com.google.gson.JsonParser.parseString(value).getAsJsonObject())
+                    .filter(value -> value.has("nutrition") && value.get("tick").getAsLong() == 62899).toList();
+            assertTrue(log.stream().anyMatch(row -> row.get("resident").getAsString().equals("resident:2-1")));
+            assertEquals(log.size(), log.stream().map(row -> row.get("resident").getAsString()).distinct().count());
+        }
+        assertEquals(0, SimulationMain.execute(new String[]{"compare", "--left", root.resolve("tick").toString(),
+                "--right", root.resolve("event").toString(), "--policy", "exact"}, System.out, System.err));
+    }
+
     private void assertRepeatedMeal(Path dir, String profile) throws Exception {
         var scenario = dir.resolve("cycle.json");
         Files.writeString(scenario, """
