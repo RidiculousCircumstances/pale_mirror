@@ -6,7 +6,7 @@ User assigned the same Sol to the full scaling order 00–10 plus [replanning R0
 
 **22:36 Almaty, 24 Dec.** User directed production_continuity_sol to finish [replenishment](docs/work-orders/PM-CAPACITY-REPLENISHMENT-20261224.md) at e53202925, run one bounded isolated F11 pair against f0730b30b through first work shift, record results regardless of outcome, then implement [offline simulation S0–S6](docs/work-orders/PM-OFFLINE-ECONOMY-20261224.md) (d8e5e67c2), first milestone S2.2. Sol acknowledged. Defer E4/E5 and further local tuning. Main stays off. No split40, legacy launchers, older queues or further delegation.
 
-**01:04 Almaty, 25 Dec.** [Offline simulation](docs/analysis/offline-economy-20261224/RUNS.md) 457a84b6f два процесса на непрерывной ветке workshop-cycle совпали по 856 сообщениям. Открыта деревообработка.
+**01:10 Almaty, 25 Dec.** [Offline simulation](docs/analysis/offline-economy-20261224/RUNS.md) S2.4 bd5cc2000 физическая деревообработка. 50ac6f694 суточные доли голода. Открыта воспроизводимость инструментов, восстановление и конкуренция.
 
 **22:55 Almaty, 24 Dec.** [E2 pair](docs/analysis/food-chain-20261224/replenishment/isolated-pair.md). Closed. Clean profile three and observer stopped, primary inactive. No further game runs. Late 724906…730301, candidate requests two stone at 728247 town 3, no credited stone. Iron hoe issued at 728940 vs 729320, return not proven. Bread output 28→34, meals 28→32, mean hungry 63.57→65.28. Single short pair. Open proof and scaling sizes deferred. [S0.1 dated boundary map](docs/analysis/offline-economy-20261224/S0-CONNECTIONS.md) mapped 117 sources at e53202925. Next offline S0.2 → S2.2. Report 22:55.
 
