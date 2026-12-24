@@ -10,9 +10,34 @@ record RunCheckpoint(int schema, String method, long tick, ScenarioRun.Scenario 
         String flows, String receipts, long stockRevision, String stockDigest, long householdRevision, String householdDigest, String tools, java.util.List<WorkshopHousehold.Waiting> waitingForFood, TurnQueue.Frontier frontier) {
     static final String METHOD = "workshop-replay-tick-v7";
 
+    private record Index(String directory, long tick, String sha256) { }
+
+    static Path resolve(Path location) throws IOException {
+        var marker = location.resolve("latest.json");
+        if (!Files.exists(marker, LinkOption.NOFOLLOW_LINKS)) return location;
+        if (!Files.isRegularFile(marker, LinkOption.NOFOLLOW_LINKS) || Files.size(marker) > 512)
+            throw new IOException("invalid checkpoint index");
+        var text = Files.readString(marker);
+        var index = ScenarioRun.JSON.fromJson(text, Index.class);
+        if (index == null || index.directory == null || !index.directory.matches("(day|tick)-[1-9][0-9]{0,8}")
+                || !ScenarioRun.JSON.toJson(index).equals(text))
+            throw new IllegalArgumentException("invalid checkpoint pointer");
+        var directory = location.resolve(index.directory);
+        if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS))
+            throw new IOException("checkpoint directory missing");
+        var state = read(directory);
+        if (index.tick != state.tick || !state.digest().equals(index.sha256))
+            throw new IllegalArgumentException("checkpoint pointer disagrees with committed state");
+        return directory;
+    }
+
+    private String digest() {
+        return ScenarioRun.sha(ScenarioRun.JSON.toJson(this).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
     static RunCheckpoint read(Path directory) throws IOException {
         var file = directory.resolve("checkpoint.json");
-        if (!Files.isRegularFile(file) || Files.size(file) > 65536)
+        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || Files.size(file) > 65536)
             throw new IOException("expected a bounded workshop checkpoint");
         var raw = Files.readString(file);
         var state = ScenarioRun.JSON.fromJson(raw, RunCheckpoint.class);
@@ -23,9 +48,8 @@ record RunCheckpoint(int schema, String method, long tick, ScenarioRun.Scenario 
         return state;
     }
 
-    void publish(Path target, long dayTicks, Path scenarioFile) throws IOException {
+    void publish(Path parent, long dayTicks, Path scenarioFile) throws IOException {
         var name = tick % dayTicks == 0 ? "day-" + tick / dayTicks : "tick-" + tick;
-        var parent = Files.createDirectory(target.resolve("checkpoints"));
         var temporary = Files.createTempDirectory(parent, ".writing-");
         var input = temporary.resolve("scenario.json");
         var metadata = temporary.resolve("checkpoint.json");
@@ -35,6 +59,13 @@ record RunCheckpoint(int schema, String method, long tick, ScenarioRun.Scenario 
             if (!ScenarioRun.Scenario.read(input).equals(scenario) || !read(temporary).equals(this))
                 throw new IOException("checkpoint failed readback");
             Files.move(temporary, parent.resolve(name), StandardCopyOption.ATOMIC_MOVE);
+            var marker = Files.createTempFile(parent, ".latest-", ".part");
+            try {
+                Files.writeString(marker, ScenarioRun.JSON.toJson(new Index(name, tick, digest())));
+                Files.move(marker, parent.resolve("latest.json"), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } finally {
+                Files.deleteIfExists(marker);
+            }
         } finally {
             Files.deleteIfExists(input);
             Files.deleteIfExists(metadata);

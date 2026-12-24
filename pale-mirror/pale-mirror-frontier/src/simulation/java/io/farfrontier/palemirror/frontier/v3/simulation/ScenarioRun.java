@@ -80,7 +80,9 @@ final class ScenarioRun {
         if (action.equals("resume")) {
             if (!options.containsKey("checkpoint") || options.containsKey("scenario"))
                 throw new IllegalArgumentException("resume requires --checkpoint and its original scenario");
-            var directory = Path.of(options.get("checkpoint"));
+            var directory = RunCheckpoint.resolve(Path.of(options.get("checkpoint")));
+            if (!Files.isRegularFile(directory.resolve("scenario.json"), LinkOption.NOFOLLOW_LINKS))
+                throw new IllegalArgumentException("checkpoint lacks its own scenario");
             restore = RunCheckpoint.read(directory);
             options = new TreeMap<>(options);
             options.remove("checkpoint");
@@ -109,7 +111,7 @@ final class ScenarioRun {
         boolean inspect = action.equals("validate");
         if (inspect && options.size() != 1) throw new IllegalArgumentException("validate expects only --scenario");
         if (!inspect && !(options.containsKey("out") && options.containsKey("ticks") != options.containsKey("days")
-                && Set.of("scenario", "ticks", "days", "mode", "out", "journal", "opening-visits").containsAll(options.keySet())))
+                && Set.of("scenario", "ticks", "days", "mode", "out", "journal", "opening-visits", "checkpoint-every").containsAll(options.keySet())))
             throw new IllegalArgumentException("expected --scenario, --mode tick, --ticks or --days, --out");
         var rules = FrontierRulesets.installed(scenario.rules());
         if (scenario.settlement() > 0 && !scenario.profile().equals("workshop-continuous"))
@@ -148,9 +150,14 @@ final class ScenarioRun {
                 : Math.multiplyExact(Long.parseLong(options.get("days")), rules.residentLife().dayTicks());
         long end = Math.addExact(restore == null ? scenario.startTick() : restore.tick(), ticks);
         if (ticks < 1 || end > 100_000_000L) throw new IllegalArgumentException("invalid run length");
+        long interval = Long.parseLong(options.getOrDefault("checkpoint-every", "0"));
+        if (options.containsKey("checkpoint-every") && (interval < 1 || interval > 100_000_000L
+                || !scenario.profile().equals("workshop-continuous")
+                || (end - 1) / interval - (end - ticks) / interval > 64))
+            throw new IllegalArgumentException("expected a positive workshop checkpoint interval with at most 64 intermediate boundaries");
         var target = Path.of(options.get("out")).toAbsolutePath().normalize();
         createOutput(target);
-        if (workshop != null) return WorkshopProbe.run(workshop, scenario, end, target, output, restore, Path.of(options.get("scenario")), mode, journal.equals("tail"), grants);
+        if (workshop != null) return WorkshopProbe.run(workshop, scenario, end, target, output, restore, Path.of(options.get("scenario")), mode, journal.equals("tail"), grants, interval);
         return NutritionProbe.run(world, person, scenario, end, target, output);
     }
 }

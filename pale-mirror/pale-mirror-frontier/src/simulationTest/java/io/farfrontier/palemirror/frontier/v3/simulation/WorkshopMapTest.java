@@ -498,6 +498,39 @@ class WorkshopMapTest {
         assertEquals(8, RunCheckpoint.read(recovered.resolve("checkpoints/tick-1101")).openingVisits());
     }
 
+    @Test void latestPointsOnlyToCommittedPrefixesAndEventCannotSkipARequestedBoundary(
+            @org.junit.jupiter.api.io.TempDir Path root) throws Exception {
+        var input = Files.writeString(root.resolve("city.json"), """
+                {"schema":1,"profile":"workshop-continuous","rules":"frontier-v3-natural-twelve-r43","seed":140,"startTick":0,"resident":0}
+                """);
+        var full = root.resolve("uninterrupted");
+        var segmented = root.resolve("observed");
+        assertEquals(0, SimulationMain.execute(new String[]{"run", "--scenario", input.toString(),
+                "--ticks", "73001", "--checkpoint-every", "20000", "--mode", "event", "--out", segmented.toString()},
+                System.out, System.err));
+        var parent = segmented.resolve("checkpoints");
+        for (long date : List.of(20000L, 40000L, 60000L, 73001L))
+            assertEquals(date, RunCheckpoint.read(parent.resolve("tick-" + date)).tick());
+        assertEquals(parent.resolve("tick-73001"), RunCheckpoint.resolve(parent));
+        assertEquals(0, SimulationMain.execute(new String[]{"run", "--scenario", input.toString(),
+                "--ticks", "73002", "--out", full.toString()}, System.out, System.err));
+        var recovered = root.resolve("resumed");
+        assertEquals(0, SimulationMain.execute(new String[]{"resume", "--checkpoint", parent.toString(),
+                "--ticks", "1", "--out", recovered.toString()}, System.out, System.err));
+        assertEquals(0, SimulationMain.execute(new String[]{"compare", "--left", full.toString(),
+                "--right", recovered.toString(), "--policy", "exact"}, System.out, System.err));
+        var pointer = parent.resolve("latest.json");
+        var data = Files.readString(pointer);
+        Files.writeString(pointer, data.replace("tick-73001", "tick-60000"));
+        assertThrows(IllegalArgumentException.class, () -> RunCheckpoint.resolve(parent));
+        Files.writeString(pointer, data.replace("tick-73001", "../outside"));
+        assertThrows(IllegalArgumentException.class, () -> RunCheckpoint.resolve(parent));
+        assertEquals(2, SimulationMain.execute(new String[]{"run", "--scenario", input.toString(),
+                "--ticks", "100000", "--checkpoint-every", "1", "--out", root.resolve("many").toString()},
+                System.out, System.err));
+        assertFalse(Files.exists(root.resolve("many")));
+    }
+
     @Test void resumeChecksPendingMovementBeforeContinuingInTheMiddleOfADay(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
         var scenario = dir.resolve("resume.json");
         Files.writeString(scenario, """

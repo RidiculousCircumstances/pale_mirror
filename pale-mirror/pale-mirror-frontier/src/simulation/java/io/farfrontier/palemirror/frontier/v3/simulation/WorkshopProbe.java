@@ -69,8 +69,10 @@ final class WorkshopProbe {
 
         private final long visitCap;
         private final int openingVisits;
+        private final long checkpointInterval;
 
-        Driver(WorkshopMap map, String profile, PublicationJournal events, int openingVisits) {
+        Driver(WorkshopMap map, String profile, PublicationJournal events, int openingVisits, long checkpointInterval) {
+            this.checkpointInterval = checkpointInterval;
             this.openingVisits = openingVisits;
             this.events = events;
             this.visitCap = switch (profile) {
@@ -411,6 +413,8 @@ final class WorkshopProbe {
         void advanceIdle(VirtualClock clock, RunCheckpoint restore, String mode) {
             if (mode.equals("tick") || !clock.ready() || stoppedAt >= 0) return;
             long next = idleBarrier(clock.now(), clock.end(), restore);
+            if (checkpointInterval > 0)
+                next = Math.min(next, (clock.now() / checkpointInterval + 1) * checkpointInterval);
             if (clock.now() < shadowBarrier) {
                 if (next < shadowBarrier) throw new IllegalStateException("unexpected wake before " + shadowBarrier);
                 return;
@@ -429,12 +433,16 @@ final class WorkshopProbe {
             emptyTurns += span;
         }
 
-        void run(long end, RunCheckpoint restore, ScenarioRun.Scenario scenario, String revision, String mode) {
+        void run(long end, RunCheckpoint restore, ScenarioRun.Scenario scenario, String revision, String mode,
+                java.util.function.Consumer<RunCheckpoint> save) {
             var clock = new VirtualClock(0, end);
             try {
                 while (clock.ready() && stoppedAt < 0) {
                     if (restore != null && clock.now() == restore.tick())
                         restore.verify(checkpoint(clock.now(), scenario, revision));
+                    if (checkpointInterval > 0 && clock.now() > (restore == null ? 0 : restore.tick())
+                            && clock.now() % checkpointInterval == 0)
+                        save.accept(checkpoint(clock.now(), scenario, revision));
                     if (restingField != null && clock.now() % map.world.ruleset().cadence().resourceGrowthStageInterval() == 0) {
                         long tick = clock.now();
                         send(tick, TurnQueue.Lane.INPUT, "growth", () -> restingField.grow(tick).ifPresent(point -> {
@@ -475,8 +483,32 @@ final class WorkshopProbe {
         }
     }
 
+    private static final class CheckpointSeries {
+        final Path target;
+        final long dayTicks;
+        final Path scenario;
+        long last;
+
+        CheckpointSeries(Path output, long dayTicks, Path scenario) {
+            target = output.resolve("checkpoints");
+            this.dayTicks = dayTicks;
+            this.scenario = scenario;
+        }
+
+        void publish(RunCheckpoint state) {
+            if (state.tick() <= last) throw new IllegalStateException("reversed checkpoint series");
+            try {
+                if (last == 0) Files.createDirectory(target);
+                state.publish(target, dayTicks, scenario);
+                last = state.tick();
+            } catch (IOException failure) {
+                throw new UncheckedIOException(failure);
+            }
+        }
+    }
+
     static int run(WorkshopMap map, ScenarioRun.Scenario scenario, long end, Path target, PrintStream output,
-            RunCheckpoint restore, Path scenarioFile, String mode, boolean compact, int openingVisits) throws IOException {
+            RunCheckpoint restore, Path scenarioFile, String mode, boolean compact, int openingVisits, long checkpointInterval) throws IOException {
         String revision;
         try (var version = WorkshopProbe.class.getResourceAsStream("/pm-sim-source.txt")) {
             if (version == null) throw new IOException("missing simulation revision");
@@ -489,14 +521,15 @@ final class WorkshopProbe {
         var destination = target.resolve("events.jsonl");
         Driver driver;
         long initialized;
+        var barriers = new CheckpointSeries(target, map.rules.residentLife().dayTicks(), scenarioFile);
         var staging = Files.createTempFile(target, ".publishing-", ".part");
         try {
             try (var journal = new PublicationJournal(staging, compact)) {
-                driver = new Driver(map, scenario.profile(), journal, openingVisits);
+                driver = new Driver(map, scenario.profile(), journal, openingVisits, checkpointInterval);
                 initialized = System.nanoTime();
                 var identities = new Random(scenario.seed());
                 DecisionIdentifiers.withSource(() -> new UUID(identities.nextLong(), identities.nextLong()),
-                        () -> driver.run(end, restore, scenario, revision, mode));
+                        () -> driver.run(end, restore, scenario, revision, mode, barriers::publish));
             } catch (UncheckedIOException failure) {
                 throw failure.getCause();
             }
@@ -508,7 +541,7 @@ final class WorkshopProbe {
         long elapsed = finished - start;
         if (scenario.profile().equals("workshop-continuous") && driver.stoppedAt < 0) {
             var state = driver.checkpoint(end, scenario, revision);
-            state.publish(target, map.rules.residentLife().dayTicks(), scenarioFile);
+            barriers.publish(state);
         }
         Files.writeString(target.resolve("decisions.jsonl"), driver.decisions, StandardOpenOption.CREATE_NEW);
         Files.writeString(target.resolve("daily.csv"), driver.days.snapshot(), StandardOpenOption.CREATE_NEW);
@@ -519,6 +552,7 @@ final class WorkshopProbe {
                 StandardOpenOption.CREATE_NEW);
         var manifest = new TreeMap<String, Object>();
         manifest.put("revision", revision);
+        manifest.put("lastCheckpointTick", barriers.last);
         manifest.put("replayedPrefixTicks", restore == null ? 0 : restore.tick());
         manifest.put("scenario", scenario);
         manifest.put("schema", 1);
