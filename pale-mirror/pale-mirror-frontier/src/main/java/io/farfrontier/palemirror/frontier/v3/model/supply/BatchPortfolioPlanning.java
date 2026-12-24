@@ -22,6 +22,7 @@ final class BatchPortfolioPlanning
 
     private final ProductionPortfolioChoice.Query query;
     private final int workLimit;
+    private final java.util.function.Consumer<ProductionPlanningEvidence.Probe> trace;
     private final List<ProductionPortfolioChoice.Evaluation> evaluated = new ArrayList<>();
     private ProductionPortfolioChoice.Result result;
     private final String id = UUID.randomUUID().toString();
@@ -42,6 +43,12 @@ final class BatchPortfolioPlanning
     }
 
     BatchPortfolioPlanning(ProductionPortfolioChoice.Query query, int workLimit) {
+        this(query, workLimit, null);
+    }
+
+    BatchPortfolioPlanning(ProductionPortfolioChoice.Query query, int workLimit,
+            java.util.function.Consumer<ProductionPlanningEvidence.Probe> trace) {
+        this.trace = trace;
         if (workLimit < 0 || workLimit > BatchProductionPlanning.WORK_LIMIT)
             throw new IllegalArgumentException("invalid portfolio work limit");
         this.query = query;
@@ -98,8 +105,12 @@ final class BatchPortfolioPlanning
                 // A later service may not trade away one protected item for another
                 // with the same aggregate score. Compare the two dated cuts and
                 // the actual outstanding consumption on this same alternative.
-                if (candidate != null && !pending.trial.recoveryDates().isEmpty() && best.feasible()
-                        && !candidate.protects(best)) candidate = null;
+                boolean protectedLoss = candidate != null && !pending.trial.recoveryDates().isEmpty() && best.feasible()
+                        && !candidate.protects(best);
+                if (trace != null && finished) recordProbe(candidate, protectedLoss ? "PROTECTED_LOSS"
+                        : candidate == null ? "NO_CHECKED_RESULT"
+                        : ProductionPortfolioChoice.distinction(candidate, best).name());
+                if (protectedLoss) candidate = null;
                 if (candidate != null && finished && pending.search.selectedSweep()) {
                     if (held == null || ProductionPortfolioChoice.compare(candidate, held) > 0) held = candidate;
                 } else if (candidate != null) {
@@ -109,6 +120,7 @@ final class BatchPortfolioPlanning
                 if (!finished) return false;
                 limited |= pending.candidate.allocation().next().searchStatus() == ProductionSearchStatus.WORK_LIMIT;
             } catch (ProductionPlanningIncomplete unavailable) {
+                if (trace != null) recordProbe(null, unavailable.reason().name());
                 limited |= unavailable.reason() == ProductionPlanningIncomplete.Reason.WORK_LIMIT;
             }
             if (cursor == 0) {
@@ -144,6 +156,23 @@ final class BatchPortfolioPlanning
                                         : ProductionPortfolioChoice.Assessment.CHECKED_OPTIONS,
                         id);
         return true;
+    }
+
+    void recordUnfinished() {
+        if (trace == null || trials == null) return;
+        recordProbe(null, pending == null ? "NOT_STARTED" : "IN_PROGRESS");
+        for (int index = cursor + 1; index < trials.size(); index++)
+            recordProbe(index, null, "NOT_STARTED");
+    }
+
+    private void recordProbe(ProductionPortfolioChoice.Evaluation candidate, String outcome) {
+        recordProbe(cursor, candidate, outcome);
+    }
+
+    private void recordProbe(int index, ProductionPortfolioChoice.Evaluation candidate, String outcome) {
+        var trial = trials.get(index);
+        trace.accept(new ProductionPlanningEvidence.Probe(evaluated.size(), index, trial.servicePrefix(),
+                trial.recoveryDates(), outcome, Optional.ofNullable(candidate)));
     }
 
     private JointSelection normalise(PortfolioProblem p, JointSelection incumbent) {

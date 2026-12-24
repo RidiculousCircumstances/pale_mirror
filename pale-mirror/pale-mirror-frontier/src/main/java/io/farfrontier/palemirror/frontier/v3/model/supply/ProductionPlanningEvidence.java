@@ -42,9 +42,25 @@ public final class ProductionPlanningEvidence {
     public static List<ProductionChainAllocation.Request> requests(ProductionPortfolioChoice.Alternative alternative) {
         return List.copyOf(alternative.production().requests);
     }
+    /** One terminal comparison at a portfolio cursor. A missing selection
+     * means the trial has no checked outcome at this boundary. */
+    public record Probe(int alternative, int index, Map<String, Long> prefix, Map<String, Long> fallback,
+            String outcome, Optional<ProductionPortfolioChoice.Evaluation> checked) { }
+
+    public record Review(Replay replay, List<Probe> probes) { }
+
+    public static Review review(Object query, int workLimit, int steps) {
+        var trace = new ArrayList<Probe>();
+        var replay = replay(query, workLimit, steps, trace::add);
+        return new Review(replay, List.copyOf(trace));
+    }
+
     public record Replay(Object result, boolean complete, int steps, String nextPhase) { }
     /** Stop at the captured trial boundary, including a first useful prefix before final refinement. */
     public static Replay replay(Object query, int workLimit, int steps) {
+        return replay(query, workLimit, steps, null);
+    }
+    private static Replay replay(Object query, int workLimit, int steps, java.util.function.Consumer<Probe> trace) {
         if (workLimit < 0 || workLimit > BatchProductionPlanning.WORK_LIMIT || steps < 1 || steps > 4096)
             throw new IllegalArgumentException("invalid finite replay boundary");
         if (query instanceof BatchProductionPlanning.Query batch) {
@@ -55,9 +71,10 @@ public final class ProductionPlanningEvidence {
             return new Replay(result, calculation.complete(), advanced, calculation.nextPhase());
         }
         if (query instanceof ProductionPortfolioChoice.Query portfolio) {
-            var calculation = new BatchPortfolioPlanning(portfolio, workLimit);
+            var calculation = new BatchPortfolioPlanning(portfolio, workLimit, trace);
             int advanced = 0;
             while (advanced < steps && !calculation.complete()) { calculation.advance(); advanced++; }
+            if (trace != null && !calculation.complete()) calculation.recordUnfinished();
             var result = calculation.complete() ? calculation.result() : calculation.checkpoint().orElse(null);
             return new Replay(result, calculation.complete(), advanced, calculation.nextPhase());
         }

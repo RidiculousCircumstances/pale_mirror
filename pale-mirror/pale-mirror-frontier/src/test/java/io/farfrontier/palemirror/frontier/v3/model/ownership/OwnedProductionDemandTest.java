@@ -1505,6 +1505,21 @@ class OwnedProductionDemandTest {
         var first = ProductionPlanningEvidence.replay(query, 12000, 1);
         assertFalse(first.complete());
         var finalChoice = ProductionPlanningEvidence.replay(query, 12000, 4096);
+        var small = ProductionPlanningEvidence.review(query, 6000, 1);
+        assertFalse(small.replay().complete());
+        assertTrue(small.probes().stream().anyMatch(probe -> probe.outcome().equals("IN_PROGRESS")));
+        var diagnostic = ProductionPlanningEvidence.review(query, 12000, 4096);
+        assertTrue(diagnostic.replay().complete());
+        assertEquals(((ProductionPortfolioChoice.Result) finalChoice.result()).alternatives().getFirst().score(),
+                ((ProductionPortfolioChoice.Result) diagnostic.replay().result()).alternatives().getFirst().score());
+        var candidates = diagnostic.probes().stream().filter(probe -> !probe.fallback().isEmpty()).toList();
+        assertFalse(candidates.isEmpty());
+        assertTrue(candidates.stream().allMatch(probe -> probe.fallback().size() == 1
+                && probe.prefix().keySet().equals(probe.fallback().keySet()) && probe.fallback().containsValue(horizon)));
+        assertTrue(candidates.size() <= 4);
+        assertTrue(diagnostic.probes().size() <= 16);
+        assertEquals(target, ProductionPlanningEvidence.requests(alternative).stream()
+                .filter(root -> root.item().contains(hoe.id().value())).findFirst().orElseThrow().deadline());
         var allocation = ((ProductionPortfolioChoice.Result) finalChoice.result()).alternatives().getFirst().allocation();
         var published = portfolio.project(allocation);
         var definition = published.definition().orElseThrow();

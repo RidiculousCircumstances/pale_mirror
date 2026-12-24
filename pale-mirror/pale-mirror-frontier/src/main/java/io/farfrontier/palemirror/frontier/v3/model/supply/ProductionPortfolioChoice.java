@@ -169,17 +169,28 @@ public final class ProductionPortfolioChoice {
         public long essentialService() { return essentialCoverage.values().stream().reduce(0L, Math::addExact); }
     }
     /** The same order governs checked candidates, refinements and actual adoption. */
+    enum Distinction { FEASIBILITY, EARLY, ESSENTIAL, CAPABILITY, CONTINUITY, SCORE, TIE }
+
+    static Distinction distinction(Evaluation first, Evaluation second) {
+        if (first.feasible() != second.feasible()) return Distinction.FEASIBILITY;
+        if (!first.feasible()) return Distinction.TIE;
+        if (first.earlyService() != second.earlyService()) return Distinction.EARLY;
+        if (first.essentialService() != second.essentialService()) return Distinction.ESSENTIAL;
+        if (first.capabilityService() != second.capabilityService()) return Distinction.CAPABILITY;
+        if (first.continuityService() != second.continuityService()) return Distinction.CONTINUITY;
+        return first.score() != second.score() ? Distinction.SCORE : Distinction.TIE;
+    }
+
     public static int compare(Evaluation first, Evaluation second) {
-        if (first.feasible() != second.feasible()) return first.feasible() ? 1 : -1;
-        if (!first.feasible()) return 0;
-        int early = Long.compare(first.earlyService(), second.earlyService());
-        if (early != 0) return early;
-        int essential = Long.compare(first.essentialService(), second.essentialService());
-        if (essential != 0) return essential;
-        int capability = Long.compare(first.capabilityService(), second.capabilityService());
-        if (capability != 0) return capability;
-        int continuity = Long.compare(first.continuityService(), second.continuityService());
-        return continuity != 0 ? continuity : Long.compare(first.score(), second.score());
+        return switch (distinction(first, second)) {
+            case FEASIBILITY -> Boolean.compare(first.feasible(), second.feasible());
+            case EARLY -> Long.compare(first.earlyService(), second.earlyService());
+            case ESSENTIAL -> Long.compare(first.essentialService(), second.essentialService());
+            case CAPABILITY -> Long.compare(first.capabilityService(), second.capabilityService());
+            case CONTINUITY -> Long.compare(first.continuityService(), second.continuityService());
+            case SCORE -> Long.compare(first.score(), second.score());
+            case TIE -> 0;
+        };
     }
     /** commonWitness means a selected feasible programme over the same frozen
      * values. An unresolved peer is not a proven refusal; the assessment describes a finite local comparison.
