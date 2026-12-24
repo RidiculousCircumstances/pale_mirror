@@ -57,6 +57,8 @@ final class CourierProposal {
     private static Optional<LogisticsJob> material(WorkshopMap map, LogisticsOwnerState owner, ResourceStockState stock,
             CargoDeliveryNeed request, ResidentAuthorityState person, ActorBodyOwnerState body,
             KnownPedestrianRouteKnowledge geometry) {
+        if (request.route() instanceof CargoDeliveryNeed.Collect collect)
+            return collect(map, owner, stock, request, collect, person, body, geometry);
         if (!(request.payload() instanceof CargoDeliveryNeed.Material material)
                 || !(request.route() instanceof CargoDeliveryNeed.Supply leg)) return Optional.empty();
         var receiving = leg.receiving();
@@ -93,4 +95,41 @@ final class CourierProposal {
         return Optional.of(LogisticsJob.propose(owner.owner(), person, location, stock, request, need.get(), pickup,
                 receiving, pickup.station(), planned.getLast(), portion, java.util.function.UnaryOperator.identity()));
     }
-}
+
+    private static Optional<LogisticsJob> collect(WorkshopMap map, LogisticsOwnerState owner, ResourceStockState stock,
+            CargoDeliveryNeed request, CargoDeliveryNeed.Collect route, ResidentAuthorityState person,
+            ActorBodyOwnerState body, KnownPedestrianRouteKnowledge geometry) {
+        var actor = person.owner().subject();
+        if (!(route.pickup() instanceof ShipmentEndpoint.ProductionPort port) || !person.alive()
+                || person.current().isPresent() || person.pending().isPresent() || !person.continuations().isEmpty()
+                || body.travel().isPresent() || ActorConsumables.freePocket(stock.resources(), actor).isEmpty()
+                || owner.jobs().containsKey(actor)) return Optional.empty();
+        var left = request.remainingAfter(owner.jobs().values(), stock.allocations());
+        if (left.isEmpty()) return Optional.empty();
+        var demand = (CargoDeliveryNeed.Material) left.get().payload();
+        var store = map.stores.getFirst();
+        if (!ResourceStorageSelection.permits(store, map.home, demand.kind(), Set.of(ResourceStorageRole.WAREHOUSE)))
+            return Optional.empty();
+        var drop = store.storage().orElseThrow().endpoint();
+        var stockKey = ContainerResourceAccounts.id(port.custody());
+        var account = stock.resources().accounts().get(stockKey);
+        if (account == null) return Optional.empty();
+        var excluded = owner.unavailablePickupLots(account);
+        long accessible = stock.allocations().pickupLimit(port.custody(), demand.kind(), Optional.empty());
+        int free = FungibleResourceCustodySupport.unclaimedQuantity(stock.resources(), account.id(), map.home, demand.kind(), excluded);
+        int quantity = Math.toIntExact(Math.min(accessible, Math.min(free, demand.quantity())));
+        if (quantity == 0) return Optional.empty();
+        var load = FungibleResourceCustodySupport.selectAtAccount(stock.resources(), account.id(), map.home,
+                demand.kind(), quantity, excluded);
+        if (load.isEmpty()) return Optional.empty();
+        var location = body.body().location();
+        var known = geometry.forProfile(location.navigationProfile());
+        var possible = ProductionInteractionStations.potential(port.spec(), location.navigationProfile()).stream()
+                .filter(known::clearStation).toList();
+        if (!known.clearStation(drop.station()) || possible.isEmpty()) return Optional.empty();
+        var routeToPickup = KnownPedestrianNavigation.plannedToAny(known.localPlaceRequest(map.home,
+                location.supportingSurface(), possible, io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteExtent.COMPLETE));
+        known.localPlaceBetween(map.home, routeToPickup.getLast(), drop.station());
+        return Optional.of(LogisticsJob.propose(owner.owner(), person, location, stock, request, left.orElseThrow(),
+                port, drop, routeToPickup.getLast(), drop.station(), load, java.util.function.UnaryOperator.identity()));
+    }}

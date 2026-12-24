@@ -522,7 +522,14 @@ final class QuarryShift implements AutoCloseable {
     }
 
     ForgeRun repair(StationDispatch capture, long start) {
-        return new ForgeRun(map, capture, people, bodies, items, authorityRules, navigation, start);
+        var ready = capture.stations().stream().filter(machine -> machine.supply().isPresent())
+                .filter(machine -> {
+                    var order = machine.supply().orElseThrow();
+                    int pace = StationSupplyPlanning.provisioningSpeed(map.rules, map.rules.production().require(order.recipe()), map.living);
+                    return StationSupplyPlanning.approachReadyAt(map.rules, machine, capture.stock(), items.values(), pace,
+                            start, List.of(), List.of()).isPresent();
+                }).findFirst().orElseThrow(() -> new IllegalStateException("no ready workplace"));
+        return new ForgeRun(map, capture, people, bodies, items, authorityRules, navigation, start, household, ready);
     }
 
     StationDispatch after(ForgeRun repair, StationDispatch before, long now) {

@@ -40,7 +40,9 @@ final class WorkshopProbe {
         FieldVisit currentField;
         boolean harvesting;
         boolean cooking;
+        boolean outputReady;
         CourierRun currentCourier;
+        ForgeRun currentRun;
         String status = "WINDOW_ENDED";
         long stoppedAt = -1;
         int sent;
@@ -123,7 +125,14 @@ final class WorkshopProbe {
                 events.add(Map.of("tick", now, "command", "DELIVERY_RECHECK",
                         "requests", current.needs().stream().map(value -> value.payload().toString()).toList()));
                 if (next.isPresent()) postDelivery(current, shift.dispatch(current, next.orElseThrow()), now);
-                else if (cooking) stop("KITCHEN_DISPATCH_OBSERVED", now);
+                else if (outputReady) {
+                    int bread = OwnedStockAvailability.stored(current.stock(), map.stores).getOrDefault("minecraft:bread", 0);
+                    events.add(Map.of("tick", now, "command", "BAKERY_RECEIPT", "storedBread", bread));
+                    if (bread != 0) stop("BREAD_STORED", now);
+                    else stop("KITCHEN_BLOCKED", now);
+                }
+                else if (cooking && current.needs().isEmpty()) postForge(current, shift.repair(current, now), now);
+                else if (cooking) stop("KITCHEN_BLOCKED", now);
                 else if (serviceCompleted && current.needs().isEmpty()) postField(shift.farm(current, now), now);
                 else if (current.needs().isEmpty()) postForge(current, shift.repair(current, now), now);
                 else stop("WAITING_FOR_COURIER", now);
@@ -131,6 +140,7 @@ final class WorkshopProbe {
         }
 
         void postForge(QuarryShift.StationDispatch capture, ForgeRun forge, long now) {
+            currentRun = forge;
             send(now, TurnQueue.Lane.REVIEW, "station", () -> {
                 var receipt = forge.step(now);
                 events.add(receipt);
@@ -140,6 +150,17 @@ final class WorkshopProbe {
                 }
                 serviceCompleted = true;
                 var published = shift.after(forge, capture, now);
+                currentRun = null;
+                if (cooking) {
+                    var product = published.stock().resources().totalQuantity(map.home, "minecraft:bread");
+                    events.add(Map.of("tick", now, "command", "STATION_RELEASE", "bread", product, "requests",
+                            published.needs().stream().map(change -> change.payload().toString()).toList()));
+                    outputReady = true;
+                    var pickup = shift.proposeDelivery(published);
+                    if (pickup.isPresent()) postDelivery(published, shift.dispatch(published, pickup.orElseThrow()), now);
+                    else stop("WAITING_FOR_BREAD_PICKUP", now);
+                    return;
+                }
                 var proposal = shift.proposeDelivery(published);
                 events.add(Map.of("command", "OUTPUT_REVIEW", "tick", now, "requests",
                         published.needs().stream().map(row -> row.payload().toString()).toList()));
@@ -152,7 +173,7 @@ final class WorkshopProbe {
             var household = shift.household;
             long at = household.due();
             send(at, TurnQueue.Lane.REVIEW, "nutrition", () -> {
-                var stock = currentCourier != null ? currentCourier.stock() : currentField != null ? currentField.stock() : shift.ledger();
+                var stock = currentRun != null ? currentRun.stock() : currentCourier != null ? currentCourier.stock() : currentField != null ? currentField.stock() : shift.ledger();
                 var receipt = household.propose(stock, at);
                 send(at, TurnQueue.Lane.PUBLISH, "nutrition", () -> {
                     household.publish(receipt);

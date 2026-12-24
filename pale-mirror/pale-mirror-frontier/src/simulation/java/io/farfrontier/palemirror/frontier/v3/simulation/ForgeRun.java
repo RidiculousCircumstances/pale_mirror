@@ -24,7 +24,8 @@ final class ForgeRun {
     private final KnownPedestrianRouteKnowledge geometry;
     private final ResourceStockGenesis.Source installed;
     private final SubjectId worker;
-    private final SubjectId target;
+    private final Optional<SubjectId> target;
+    private final WorkshopHousehold settlement;
     private final SettlementEconomyState economy;
     private final int openingDamage;
     private ResourceStockState stock;
@@ -34,7 +35,8 @@ final class ForgeRun {
 
     ForgeRun(WorkshopMap map, QuarryShift.StationDispatch input, Map<SubjectId, ResidentAuthorityState> people,
             Map<SubjectId, ActorBodyOwnerState> bodies, Map<SubjectId, ExactEquipmentState> tools,
-            ResidentAuthorityRules policy, KnownPedestrianRouteKnowledge geometry, long now) {
+            ResidentAuthorityRules policy, KnownPedestrianRouteKnowledge geometry, long now,
+            WorkshopHousehold settlement, ProductionStationOwnerState selectedStation) {
         this.map = map;
         this.people = people;
         this.bodies = bodies;
@@ -42,13 +44,14 @@ final class ForgeRun {
         this.policy = policy;
         this.geometry = geometry;
         this.tick = now;
-        household = map.activity;
+        this.settlement = settlement;
+        household = settlement.view();
         stock = input.stock();
-        station = input.stations().stream().filter(unit -> unit.supply().flatMap(StationSupplyOrder::maintenance).isPresent())
-                .findFirst().orElseThrow(() -> new UnsupportedOperationException("no maintenance decision"));
+        if (!input.stations().contains(selectedStation)) throw new IllegalStateException("unstamped workplace");
+        station = selectedStation;
         var order = station.supply().orElseThrow();
-        target = order.maintenance().orElseThrow().id();
-        openingDamage = unit().item().condition().damage();
+        target = order.maintenance().map(ExactItemStack::id);
+        openingDamage = target.map(tools::get).map(state -> state.item().condition().damage()).orElse(0);
         installed = map.ports.stream().filter(port -> port.container().id().equals(station.station().containerId())).findFirst().orElseThrow();
         var positions = new TreeMap<SubjectId, SurfaceAnchor>();
         bodies.forEach((id, state) -> positions.put(id, state.body().location().supportingSurface()));
@@ -78,7 +81,8 @@ final class ForgeRun {
                 tick, List.of(), List.of()).isPresent();
     }
 
-    private ExactEquipmentState unit() { return tools.get(target); }
+    private ExactEquipmentState unit() { return tools.get(target.orElseThrow()); }
+    private Optional<ExactEquipmentState> selectedTool() { return target.map(tools::get); }
     private ResidentAuthorityState authority() { return people.get(worker); }
     private ActorBodyOwnerState body() { return bodies.get(worker); }
     private ActorBodyTravel.Vacancy vacancy() {
@@ -101,11 +105,14 @@ final class ForgeRun {
                 ResidentAuthorityChange.Admission.VACANT, Optional.empty());
         var position = body().body().location().supportingSurface();
         geometry.forProfile(body().body().location().navigationProfile()).localPlaceBetween(map.home, position, station.station().workerStation());
+        if (order.maintenance().isEmpty())
+            return HouseholdProductionJob.approaching(permit, station.station(), order, position, tick);
         return ProductionMaintenanceReview.offer(station, order, map.rules.production().require(order.recipe()), permit, claim, stock,
                 unit().currentItem(), position, tick, () -> station.station().workerStation());
     }
 
     private Optional<ExactEquipmentChange> consequence(HouseholdProductionJob job) {
+        if (target.isEmpty()) return Optional.empty();
         var current = station.machine().operation().filter(value -> value.complete() && !value.transformed()
                 && value.samePlan(job.operation()) && value.inputCustody().maintenanceTarget().equals(unit().currentItem()));
         if (current.isEmpty() || unit().maintenance().isPresent() || unit().reservation().isEmpty() || unit().nativePending())
@@ -127,10 +134,11 @@ final class ForgeRun {
                 : Optional.<ResourceStockColdChange.Actor>empty();
         var input = new SettlementProductionReview.Input(home, authority(), body(), stock, economy, Optional.of(station),
                 Optional.empty(), Optional.empty(), detached, Optional.empty(), request, Optional.empty(), false, tick, Optional.empty(),
-                Optional.of(unit()), home.production().flatMap(this::consequence), Optional.empty(),
+                selectedTool(), home.production().flatMap(this::consequence), Optional.empty(),
                 Optional.of(new SettlementProductionReview.AttendancePlan(map.rules, false, List.of())), Optional.empty());
         var event = SettlementProductionReview.review(household, input);
-        event.ifPresent(change -> household = change.apply(household));
+        event.ifPresent(settlement::settle);
+        household = settlement.view();
         return event.isPresent();
     }
 
@@ -159,14 +167,16 @@ final class ForgeRun {
     private Observation event(long wake, String action) {
         var input = station.station().custody(ActorContainerItemOrder.StationPort.INPUT);
         var inputInventory = stock.resources().accounts().get(ContainerResourceAccounts.id(input));
-        var tool = unit().item();
+        var instrument = selectedTool();
         return new Observation(tick, wake, action, household.revision(), appointment().map(value -> value.stage().name()).orElse("IDLE"),
-                station.revision(), station.station().id().value(), worker.value(), stock.revision(), unit().revision(), target.value(),
-                openingDamage, tool.condition().damage(), tool.custody().toString(), unit().maintenance().isPresent(),
-                unit().reservation().isPresent(), station.machine().operation().map(ProductionOperation::transformed).orElse(false),
+                station.revision(), station.station().id().value(), worker.value(), stock.revision(), instrument.map(ExactEquipmentState::revision).orElse(0L),
+                target.map(SubjectId::value).orElse(""), openingDamage,
+                instrument.map(exact -> exact.item().condition().damage()).orElse(0),
+                instrument.map(exact -> exact.item().custody().toString()).orElse(""), instrument.flatMap(ExactEquipmentState::maintenance).isPresent(),
+                instrument.flatMap(ExactEquipmentState::reservation).isPresent(), station.machine().operation().map(ProductionOperation::transformed).orElse(false),
                 inputInventory == null ? 0 : inputInventory.lotQuantities().values().stream().mapToInt(Integer::intValue).sum(),
                 appointment().isEmpty() && authority().current().isEmpty() && station.pending().isEmpty()
-                        && unit().maintenance().isEmpty() && unit().reservation().isEmpty());
+                        && instrument.flatMap(ExactEquipmentState::maintenance).isEmpty() && instrument.flatMap(ExactEquipmentState::reservation).isEmpty());
     }
 
     private void handoff(ResidentAuthorityChange request) {
@@ -174,7 +184,7 @@ final class ForgeRun {
         if (!policy.admits(state, request)) throw new IllegalStateException("production handoff denied");
         state = new ResidentAuthorityEvent.Opened(request).apply(state);
         if (request instanceof ResidentAuthorityChange.Release) {
-            if (station.pending().isPresent() || unit().reservation().isPresent() || body().travel().isPresent())
+            if (station.pending().isPresent() || selectedTool().flatMap(ExactEquipmentState::reservation).isPresent() || body().travel().isPresent())
                 throw new IllegalStateException("unfinished station action");
             vacancy().require(body().body());
             for (var mark : List.of(
@@ -195,6 +205,7 @@ final class ForgeRun {
     Observation step(long now) {
         if (now < tick) throw new IllegalArgumentException("time reversal at workplace");
         tick = now;
+        household = settlement.view();
         if (body().travel().isPresent()) {
             var route = body().travel().orElseThrow();
             var path = (TimedKnownRoute) route.journey();
@@ -220,12 +231,12 @@ final class ForgeRun {
         if (message.isPresent() && !unit().lastAccepted().equals(message)) {
             var request = message.orElseThrow();
             var changed = unit().apply(request);
-            tools.put(target, changed);
+            tools.put(target.orElseThrow(), changed);
             return event(now, request.operation().kind().name());
         }
         if (householdReview(Optional.empty())) return event(now, "HOUSEHOLD_REVIEW");
         if (!body().body().location().supportingSurface().equals(job.target())) return event(walk(job), "DEPART_STATION");
-        if (station.machine().operation().isEmpty() && ProductionMaintenanceReview.canStart(job, station, stock, economy.permissions())) {
+        if (station.machine().operation().isEmpty() && (target.isEmpty() || ProductionMaintenanceReview.canStart(job, station, stock, economy.permissions()))) {
             var request = ProductionStationReview.attendedStart(station, stock, map.rules.production(), job.operation(),
                     authority().current().orElseThrow(), tick).orElseThrow();
             station = request.apply(station);
@@ -242,7 +253,7 @@ final class ForgeRun {
         var attendance = new ProductionStationReview.Attendance(authority(), body(),
                 body().travel().isEmpty() && body().body().location().supportingSurface().equals(station.station().workerStation()), speed);
         var decision = ProductionStationReview.decide(station, stock, Optional.of(attendance), installed,
-                map.rules.production(), map.rules.workCatalog(), map.rules.tools(), tick, Optional.of(unit()));
+                map.rules.production(), map.rules.workCatalog(), map.rules.tools(), tick, selectedTool());
         if (decision.change().isPresent()) {
             station = decision.change().get().apply(station);
             return event(now, decision.gate().reason());

@@ -176,7 +176,8 @@ final class CourierRun {
                     body().sequence(), actor.value(), held ? 1 : 0, placed ? 1 : 0);
         }
         var request = (CargoDeliveryNeed.Material) need.payload();
-        var destination = need.materialDestination().orElseThrow();
+        ResourceCustody destination = need.materialDestination().<ResourceCustody>map(value -> value)
+                .orElseGet(() -> new ResourceCustody.Container(map.warehouse));
         return new Result(at, wake, action, job() == null ? "RELEASED" : job().phase().name(), jobs.revision(), stock.revision(),
                 body().sequence(), actor.value(), quantity(new ResourceCustody.Actor(actor), request.kind()), quantity(destination, request.kind()));
     }
@@ -215,7 +216,7 @@ final class CourierRun {
         var input = new LogisticsReview.Input(person(), body(), stock, economy, Optional.empty(), Optional.empty(),
                 Optional.of(witness), interaction(witness), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.empty(), cargo.map(unit -> equipment.get(unit.item().subject())), cargo.flatMap(this::exactVisit),
-                Optional.empty(), Optional.empty(), false, cargo.isEmpty() ? Optional.of(need) : Optional.empty(),
+                Optional.empty(), Optional.empty(), false, cargo.isEmpty() && need.materialDestination().isPresent() ? Optional.of(need) : Optional.empty(),
                 now, LogisticsReview.Receiving.READY, Optional.empty(), true);
         var result = LogisticsReview.review(jobs, input);
         if (result.change().isPresent()) {

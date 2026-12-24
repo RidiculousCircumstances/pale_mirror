@@ -23,6 +23,15 @@ final class WorkshopHousehold {
 
     SettlementActivityState view() { return activity.view(); }
 
+    void settle(SettlementActivityState.Changed event) {
+        var state = view();
+        var receipt = activity.decide(new OwnerMailbox.Key(state.owner(), ++sequence), state.revision(),
+                captured -> Optional.of(event));
+        if (receipt.outcome() != OwnerMailbox.Outcome.APPLIED) throw new IllegalStateException("stale activity transition");
+        activity.publish(receipt);
+        activity.acknowledge(receipt);
+    }
+
     private long next(SubjectId worker) {
         var nutrition = view().people().get(worker).nutrition();
         var human = authorities.get(worker).profile().orElseThrow();
