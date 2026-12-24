@@ -336,8 +336,19 @@ final class BatchProductionSchedule {
         return ready;
     }
 
+    private long stationSlot(SupplyPlanner.Process process, String scope, long start, long duration) {
+        long candidate = slot(scope, start, duration);
+        if (process.labourCapacity().isEmpty() || process.labourTicks(1) == 0) return candidate;
+        while (true) {
+            long ready = stationReady(process, candidate);
+            if (ready == candidate) return candidate;
+            candidate = slot(scope, ready, duration);
+            if (candidate == ready) return candidate;
+        }
+    }
+
     private long stationReady(SupplyPlanner.Process process, long start) {
-        if (basis.haul().isEmpty() || process.labourCapacity().isEmpty()) return start;
+        var calendar = basis.haul().isPresent() ? Optional.<LabourCalendar>empty() : basis.labourCalendar();
         long earliest = Long.MAX_VALUE;
         var spent = eligibilityUsed.getOrDefault(process.id(), Map.of());
         for (var e : process.labourCapacity().entrySet()) {
@@ -345,14 +356,22 @@ final class BatchProductionSchedule {
             if (spent.getOrDefault(id, 0L) < e.getValue() && workerUsed.getOrDefault(id, 0L) < basis.labour().getOrDefault(id, 0L))
             {
                 long ready = Math.max(start, workerReady(id, process.id()));
-                for (var absence : LabourCalendar.union(basis.absences().getOrDefault(id, List.of()))) {
+                var absences = LabourCalendar.union(basis.absences().getOrDefault(id, List.of()));
+                for (var absence : absences) {
+                    ready = nextShift(calendar, ready);
                     if (absence.from() > ready) break;
                     ready = Math.max(ready, absence.until());
                 }
-                earliest = Math.min(earliest, ready);
+                earliest = Math.min(earliest, nextShift(calendar, ready));
             }
         }
         return earliest == Long.MAX_VALUE ? start : Math.max(start, earliest);
+    }
+
+    private static long nextShift(Optional<LabourCalendar> calendar, long ready) {
+        if (calendar.isEmpty()) return ready;
+        var shift = calendar.get();
+        return shift.schedule().workCompletionTick(shift.phase() + ready, 1) - shift.phase() - 1;
     }
 
     void add(Origin origin, String item, long n, long at, String event, String scope) {
@@ -689,7 +708,7 @@ final class BatchProductionSchedule {
         var local = basis.local().get(process.id());
         if (local == null) return process.completionTicks(1);
         long duration = process.completionTicks(1);
-        long start = slot(local.scope(), stationReady(process, 0), duration);
+        long start = stationSlot(process, local.scope(), 0, duration);
         return start > Long.MAX_VALUE - duration ? Long.MAX_VALUE : start + duration;
     }
 
@@ -925,8 +944,6 @@ final class BatchProductionSchedule {
                 if (arrival < 0) return false;
                 start = Math.max(arrival, start);
             }
-            start = stationReady(p, start);
-            if (start > latest) return false;
         }
         if (p.burnTicksPerBatch() > 0)
             start = Math.max(start, heat.getOrDefault(heatKey, new Heat(null, 0, 0)).at());
@@ -937,7 +954,8 @@ final class BatchProductionSchedule {
             start = equipment.earliest(use.get(), start);
             if (start == Long.MAX_VALUE || start > latest) return false;
         }
-        start = slot(heatKey, start, duration);
+        start = scope == null ? slot(heatKey, start, duration) : stationSlot(p, scope, start, duration);
+        if (start > latest) return false;
         var oldHeat = heat.getOrDefault(heatKey, new Heat(null, p.availableFuelTicks(), 0));
         long
                 usable =
@@ -992,7 +1010,7 @@ final class BatchProductionSchedule {
                 if (draws == null) continue;
                 long arrival = trial.deliver(draws, scope, latest);
                 if (arrival < 0) continue;
-                long next = trial.slot(heatKey, trial.stationReady(p, Math.max(start, arrival)), duration);
+                long next = trial.stationSlot(p, heatKey, Math.max(start, arrival), duration);
                 if (next > latest) continue;
                 copy(trial);
                 start = next;

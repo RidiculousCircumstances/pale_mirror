@@ -23,6 +23,59 @@ class ProductionBatchSchedulingTest {
         assertEquals(0, draft.allocate("x", 1, 15, Set.of("p")).quantity());
         assertEquals(1, draft.allocate("x", 1, 25, Set.of("p")).quantity());
     }
+    @Test void anAttendedBatchCannotSpendHeatThatExpiresBeforeItsWorkerIsAvailable() {
+        var labour = Map.of("smith", 149L);
+        var repair = new SupplyPlanner.Process("repair", "restored", 1, Map.of("metal", 1), 149,
+                Map.of("coal", 160L), 0, 149, 149, 1, 149, labour);
+        var port = new ProductionChainAllocation.ProcessStock("forge", Map.of(), Map.of(), 239, 149);
+        var stock = Map.of("metal", 0L, "restored", 0L, "coal", 0L);
+        var draft = new ProductionChainAllocation(List.of(repair), stock, Map.of(), labour, Map.of(),
+                Map.of("metal", 1L, "restored", 1L, "coal", 1L), Map.of("repair", port))
+                .withArrivals(Map.of("metal", List.of(new SupplyPlanner.Arrival(1, 90))));
+        assertEquals(1, draft.allocate("restored", 1, 259, Set.of("repair")).quantity());
+        var delayed = draft.excludingLabour(Map.of("smith", List.of(new ProductionChainAllocation.Absence(0, 110))));
+        assertEquals(0, delayed.allocate("restored", 1, 259, Set.of("repair")).quantity(),
+                "only 129 ticks of heat remain when the worker can first attend");
+    }
+
+    @Test void aRepairNeedsTheIntersectionOfTheForgeSlotDeliveryAndWorkerCalendar() {
+        var prior = process("earlier", "part", 1, Map.of(), 0, Map.of(), 80, 1, 1);
+        var labour = Map.of("smith", 149L);
+        var successor = new SupplyPlanner.Process("repair", "restored", 1, Map.of("metal", 1), 0,
+                Map.of(), 0, 149, 149, 1, 149, labour);
+        var forge = new ProductionChainAllocation.ProcessStock("forge", Map.of(), Map.of(), 0, 80 + 149);
+        var stock = Map.of("part", 0L, "metal", 0L, "restored", 0L);
+        var draft = new ProductionChainAllocation(List.of(prior, successor), stock, Map.of(), labour, Map.of(),
+                Map.of("part", 1L, "metal", 1L, "restored", 1L), Map.of("earlier", forge, "repair", forge))
+                .withArrivals(Map.of("metal", List.of(new SupplyPlanner.Arrival(1, 90))))
+                .excludingLabour(Map.of("smith", List.of(new ProductionChainAllocation.Absence(0, 110))));
+        var first = draft.allocate("part", 1, 80, Set.of("earlier"));
+        assertEquals(1, first.quantity());
+        var remaining = first.next();
+        assertEquals(0, remaining.allocate("restored", 1, 110 + 148, Set.of("repair")).quantity());
+        var feasible = remaining.allocate("restored", 1, 110 + 149, Set.of("repair"));
+        assertEquals(1, feasible.quantity());
+        var witness = feasible.next().releases().stream().filter(event -> event.process().equals("repair")).findFirst().orElseThrow();
+        assertEquals(110, witness.startsAt());
+        assertEquals(259, witness.releasedAt());
+    }
+
+    @Test void aShiftBoundaryCanMoveAnAttendedStartIntoASecondAbsence() {
+        var labour = Map.of("smith", 149L);
+        var repair = new SupplyPlanner.Process("repair", "restored", 1, Map.of(), 0,
+                Map.of(), 0, 149, 149, 1, 149, labour);
+        var port = new ProductionChainAllocation.ProcessStock("forge", Map.of(), Map.of(), 0, 149);
+        var schedule = io.farfrontier.palemirror.frontier.v3.model.SettlementDailySchedule.initial();
+        var calendar = LabourCalendar.at(schedule, schedule.workTicksPerDay());
+        long opening = schedule.dayTicks() - schedule.workTicksPerDay();
+        var draft = new ProductionChainAllocation(List.of(repair), Map.of("restored", 0L), Map.of(), labour,
+                Map.of(), Map.of("restored", 1L), Map.of("repair", port))
+                .withLabourCalendar(Optional.of(calendar))
+                .excludingLabour(Map.of("smith", List.of(new ProductionChainAllocation.Absence(opening, opening + 10))));
+        var plan = draft.allocate("restored", 1, opening + 159, Set.of("repair"));
+        assertEquals(1, plan.quantity());
+        assertEquals(opening + 10, plan.next().releases().getFirst().startsAt());
+    }
     @Test void residualHeatFeedsTheNextStationRecipeButExpiresDuringARealGap() {
         var a = process("a", "x", 1, Map.of(), 1, Map.of("coal", 2L), 1, 1, 1);
         var b = process("b", "y", 1, Map.of("input", 1), 1, Map.of("coal", 2L), 1, 1, 1);
