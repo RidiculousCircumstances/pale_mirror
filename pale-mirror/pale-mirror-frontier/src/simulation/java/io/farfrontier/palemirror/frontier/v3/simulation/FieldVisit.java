@@ -225,7 +225,14 @@ final class FieldVisit extends DetachedWorkVisit {
 
     record Forecast(long tick, long missingWheat, long missingBread, int workers, int workSources,
             int claimedSources, boolean harvestAdmitted, List<String> tasks, Map<String, Long> shortages,
-            int timberProcesses, long timberAdmitted) { }
+            int timberProcesses, long timberAdmitted, HarvestGate fieldGate) { }
+
+    /** Admission is the final physical permission to revisit a mature cell.
+     * A process quote and a chosen downstream recipe are weaker facts. */
+    record HarvestGate(String site, long fieldRevision, long economySequence, long stockRevision, long wheatDemand,
+            long eligibleRipeCells, int quotedBatches, int outputPerBatch, int receivingMinimum,
+            String tool, int toolDamage, int toolLimit, int serviceReserve, int usableHarvestWear,
+            List<FiniteProductionCapacity.Limit> harvestWear, String admission) { }
 
     ForestryOwnerState knownForest() { return forest.orElseThrow(); }
 
@@ -297,13 +304,28 @@ final class FieldVisit extends DetachedWorkVisit {
         stock = published;
         harvestDemand = requirements.getOrDefault(ResourceSiteKind.WHEAT_FIELD, 0L) > 0;
         batch = OwnedCropDemand.deliveryBatches(map.rules, plan, food).get(ResourceSiteKind.WHEAT_FIELD);
+        var cycle = farm.fields().cycle(site);
+        var qualified = cycle.layout().cells().stream().filter(cell -> cycle.cell(cell.id()).crop() == ResourceFieldCycle.Crop.MATURE
+                && cycle.workAvailable(cell.id()) && !farm.fields().hasPendingCellMutation(site, cell.id())).count();
+        var quote = offer.quotes().get(ResourceSiteKind.WHEAT_FIELD);
+        var gate = CultivationProductionRequests.admission(stock, farm, site, person().profile().orElseThrow(),
+                item().item(), map.rules, List.copyOf(tools.values()));
+        var tool = item().item();
+        var spec = map.rules.tools().require(tool.itemKind());
+        var harvest = farm.fields().declarations().get(site).kind().crop().harvestTool();
+        var boundary = new HarvestGate(site.value(), farm.revision(), plan.sequence(), stock.revision(),
+                requirements.getOrDefault(ResourceSiteKind.WHEAT_FIELD, 0L), qualified,
+                quote == null ? 0 : quote.process().maximumBatches(), quote == null ? 0 : quote.process().outputPerBatch(),
+                batch == null ? 0 : batch.minimum(), implement.value(), tool.condition().damage(),
+                tool.condition().maximumDamage(), spec.maintenanceReserve(), spec.usableWear(tool.condition(), harvest.wear()),
+                quote == null ? List.of() : quote.harvestWear(), gate.reason().name());
         return new Forecast(now, food.wheatMissing(), food.breadMissing(), work.potentialWorkers().size(),
                 offer.processes().size(), CultivationProductionRequests.read(stock, farm).size(),
                 CultivationProductionRequests.harvestAvailable(farm, stock, site),
                 plan.steps().stream().map(step -> step.recipe().toString()).toList(),
                 new TreeMap<>(assessed.rawShortfalls()), timber.processes().size(),
                 forest.stream().flatMap(state -> TimberProductionRequests.read(stock, state).stream())
-                        .mapToLong(SourceProductionRequest::quantity).sum());
+                        .mapToLong(SourceProductionRequest::quantity).sum(), boundary);
     }
 
     Optional<Publication> grow(long now) {

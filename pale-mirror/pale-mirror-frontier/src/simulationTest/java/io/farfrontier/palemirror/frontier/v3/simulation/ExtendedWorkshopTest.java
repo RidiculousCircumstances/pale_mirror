@@ -13,6 +13,30 @@ final class ExtendedWorkshopTest {
         assertEquals(0, SimulationMain.execute(args, System.out, System.err));
     }
 
+    @Test void theFirstUnsupportedHarvestPreservesTheActualAdmissionEvenWithoutTheJournal(@TempDir Path dir) throws Exception {
+        var seed = dir.resolve("hard-case.json");
+        Files.writeString(seed, """
+                {"schema":1,"profile":"workshop-continuous","rules":"frontier-v3-natural-twelve-r43","seed":140,"startTick":0,"resident":0}
+                """);
+        var output = dir.resolve("report");
+        assertEquals(3, SimulationMain.execute(new String[]{"run", "--scenario", seed.toString(), "--out", output.toString(),
+                "--mode", "event", "--journal", "totals", "--days", "42"}, System.out, System.err));
+        var manifest = com.google.gson.JsonParser.parseString(Files.readString(output.resolve("manifest.json"))).getAsJsonObject();
+        assertEquals("BLOCKED", manifest.get("status").getAsString());
+        assertEquals(0, Files.size(output.resolve("events.jsonl")));
+        var review = manifest.getAsJsonObject("blockedHarvest");
+        assertEquals(review.get("tick").getAsLong() + 1, manifest.get("endExclusive").getAsLong());
+        assertTrue(manifest.get("endExclusive").getAsLong() < manifest.get("requestedEndExclusive").getAsLong());
+        assertFalse(review.get("harvestAdmitted").getAsBoolean());
+        assertEquals(0, review.get("claimedSources").getAsInt());
+        var gate = review.getAsJsonObject("fieldGate");
+        assertEquals("NO_ACCEPTED_SOURCE", gate.get("admission").getAsString());
+        assertEquals(3, gate.get("eligibleRipeCells").getAsLong());
+        assertEquals(3, gate.get("receivingMinimum").getAsInt());
+        assertEquals(2, gate.get("usableHarvestWear").getAsInt());
+        assertEquals(3, gate.getAsJsonArray("harvestWear").get(2).getAsJsonObject().get("units").getAsLong());
+    }
+
     @Test void aMonthOfReceiptsAgreesAcrossCalendarModesAndAColdMealBoundary(@TempDir Path root) throws Exception {
         var seed = Files.writeString(root.resolve("seed.json"), """
                 {"schema":1,"profile":"workshop-continuous","rules":"frontier-v3-natural-twelve-r43","seed":140,"startTick":0,"resident":0}

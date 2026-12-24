@@ -944,6 +944,12 @@ class WorkshopMapTest {
         assertEquals(0, refusal.get("claimedSources").getAsInt());
         assertEquals(102, refusal.get("missingWheat").getAsInt());
         assertEquals(1, refusal.get("workSources").getAsInt());
+        var gate = refusal.getAsJsonObject("fieldGate");
+        assertEquals(1, gate.get("eligibleRipeCells").getAsLong());
+        assertEquals("NO_ACCEPTED_SOURCE", gate.get("admission").getAsString());
+        assertTrue(gate.get("quotedBatches").getAsInt() > 0);
+        var close = com.google.gson.JsonParser.parseString(Files.readString(output.resolve("manifest.json"))).getAsJsonObject();
+        assertEquals(refusal.get("fieldGate"), close.getAsJsonObject("blockedHarvest").get("fieldGate"));
         assertTrue(observed.stream().noneMatch(row -> row.has("warehouseGrain") && row.get("warehouseGrain").getAsLong() > 0));
     }
 

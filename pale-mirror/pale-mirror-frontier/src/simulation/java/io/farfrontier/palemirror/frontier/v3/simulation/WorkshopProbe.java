@@ -50,6 +50,7 @@ final class WorkshopProbe {
         final ToolHistory instruments;
         QuarryShift shift;
         FieldVisit restingField;
+        FieldVisit.Forecast blockedHarvest;
         FieldVisit currentField;
         FieldVisit retiredField;
         boolean harvesting;
@@ -458,6 +459,7 @@ final class WorkshopProbe {
                                 var plan = field.reviewFood(tick);
                                 publish(plan);
                                 if (!plan.harvestAdmitted()) {
+                                    blockedHarvest = plan;
                                     stop("MATURE", tick);
                                     return;
                                 }
@@ -579,6 +581,7 @@ final class WorkshopProbe {
         manifest.put("status", incomplete ? "BLOCKED" : driver.status);
         manifest.put("requestedEndExclusive", end);
         if (incomplete) manifest.put("lastSupportedBoundary", driver.status);
+        if (driver.blockedHarvest != null) manifest.put("blockedHarvest", driver.blockedHarvest);
         manifest.put("mealSignals", "serialized by settlement publication, one retained notification per waiting resident");
         manifest.put("flowCoverage", "fungible custody of this settlement including actors and stations; see tools.csv for exact implements");
         manifest.put("openingVisits", openingVisits);
