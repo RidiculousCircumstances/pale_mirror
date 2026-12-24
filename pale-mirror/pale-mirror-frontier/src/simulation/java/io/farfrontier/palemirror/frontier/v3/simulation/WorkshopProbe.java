@@ -332,7 +332,47 @@ final class WorkshopProbe {
                     queue.frontier());
         }
 
-        void run(long end, RunCheckpoint restore, ScenarioRun.Scenario scenario, String revision) {
+        long skipped;
+        long candidates;
+        long shadowBarrier;
+
+        long idleBarrier(long now, long end, RunCheckpoint restore) {
+            // Every physical owner retains tick visits while a worker holds authority.
+            if (shift == null || !days.idle()) return now;
+            long barrier = Math.min(end, Math.min(queue.due(), shift.household.due()));
+            if (restore != null && restore.tick() > now) barrier = Math.min(barrier, restore.tick());
+            long day = map.rules.residentLife().dayTicks();
+            barrier = Math.min(barrier, (now / day + 1) * day);
+            if (restingField != null) {
+                long period = map.world.ruleset().cadence().resourceGrowthStageInterval();
+                barrier = Math.min(barrier, Math.ceilDiv(now, period) * period);
+            }
+            if (barrier < now) throw new IllegalStateException("past-due source in workshop");
+            return barrier;
+        }
+
+        void advanceIdle(VirtualClock clock, RunCheckpoint restore, String mode) {
+            if (mode.equals("tick") || !clock.ready() || stoppedAt >= 0) return;
+            long next = idleBarrier(clock.now(), clock.end(), restore);
+            if (clock.now() < shadowBarrier) {
+                if (next < shadowBarrier) throw new IllegalStateException("unexpected wake before " + shadowBarrier);
+                return;
+            }
+            if (next == clock.now()) return;
+            long span = next - clock.now();
+            candidates += span;
+            if (mode.equals("shadow")) {
+                shadowBarrier = next;
+                return;
+            }
+            days.observeIdleUntil(next, shift.household);
+            queue.skipEmptyUntil(next);
+            clock.advanceTo(next);
+            skipped += span;
+            emptyTurns += span;
+        }
+
+        void run(long end, RunCheckpoint restore, ScenarioRun.Scenario scenario, String revision, String mode) {
             var clock = new VirtualClock(0, end);
             try {
                 while (clock.ready() && stoppedAt < 0) {
@@ -368,6 +408,7 @@ final class WorkshopProbe {
                     sent = Math.addExact(sent, queue.closeTurn(clock.now(), 256));
                     if (shift != null) days.observe(clock.now(), shift.household, stock());
                     clock.finishTick();
+                    advanceIdle(clock, restore, mode);
                 }
                 if (restore != null && stoppedAt >= 0 && stoppedAt < restore.tick())
                     throw new IllegalArgumentException("replay stopped before checkpoint");
@@ -387,7 +428,7 @@ final class WorkshopProbe {
     }
 
     static int run(WorkshopMap map, ScenarioRun.Scenario scenario, long end, Path target, PrintStream output,
-            RunCheckpoint restore, Path scenarioFile) throws IOException {
+            RunCheckpoint restore, Path scenarioFile, String mode) throws IOException {
         String revision;
         try (var version = WorkshopProbe.class.getResourceAsStream("/pm-sim-source.txt")) {
             if (version == null) throw new IOException("missing simulation revision");
@@ -400,7 +441,7 @@ final class WorkshopProbe {
         long initialized = System.nanoTime();
         var identities = new Random(scenario.seed());
         DecisionIdentifiers.withSource(() -> new UUID(identities.nextLong(), identities.nextLong()),
-                () -> driver.run(end, restore, scenario, revision));
+                () -> driver.run(end, restore, scenario, revision, mode));
         long elapsed = System.nanoTime() - start;
         var bytes = traceBytes(driver.events);
         Files.write(target.resolve("events.jsonl"), bytes, StandardOpenOption.CREATE_NEW);
@@ -428,7 +469,7 @@ final class WorkshopProbe {
         manifest.put("openingBoards", OwnedStockAvailability.stored(map.stock, map.stores).getOrDefault("minecraft:oak_planks", 0));
         manifest.put("openingGrain", OwnedStockAvailability.stored(map.stock, map.stores).getOrDefault("minecraft:wheat", 0));
         manifest.put("status", driver.status);
-        manifest.put("clock", "tick");
+        manifest.put("clock", mode);
         manifest.put("calendarDayTicks", map.rules.residentLife().dayTicks());
         manifest.put("dailyBasis", "post-review [t,t+1), current authority grants, static six-person roster; no parallel settlements");
         manifest.put("scope", "authored workshop, one isolated settlement, no native projection");
@@ -445,7 +486,7 @@ final class WorkshopProbe {
         Files.writeString(target.resolve("manifest.json"), ScenarioRun.JSON.toJson(manifest), StandardOpenOption.CREATE_NEW);
         Files.writeString(target.resolve("performance.json"), ScenarioRun.JSON.toJson(Map.of(
                 "setupNanos", initialized - start, "endpoints", driver.endpoints, "emptyTicks", driver.emptyTurns,
-                "commands", driver.sent, "queuePeak", driver.queue.peak(), "hostNanos", elapsed, "skippedTicks", 0)),
+                "commands", driver.sent, "queuePeak", driver.queue.peak(), "hostNanos", elapsed, "skippedTicks", driver.skipped, "candidateTicks", driver.candidates)),
                 StandardOpenOption.CREATE_NEW);
         output.println(driver.status + " " + scenario.profile() + " receipts=" + manifest.get("receipts"));
         return driver.stoppedAt < 0 && !scenario.profile().equals("workshop-continuous") ? 5 : 0;

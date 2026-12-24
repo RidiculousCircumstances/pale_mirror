@@ -13,6 +13,11 @@ final class VirtualClock {
     boolean ready() { return current < exclusive; }
     long now() { return current; }
     long end() { return exclusive; }
+    void advanceTo(long boundary) {
+        if (boundary <= current || boundary > exclusive) throw new IllegalArgumentException("clock skipped its barrier");
+        current = boundary;
+    }
+
     void finishTick() {
         if (!ready()) throw new IllegalStateException("interval is already closed");
         current = Math.incrementExact(current);

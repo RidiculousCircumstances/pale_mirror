@@ -77,6 +77,30 @@ final class WorkshopDays {
         if (end % life.dayTicks() == 0) publish();
     }
 
+    /** Driver has separately bounded this half-open segment by the next
+     * command, crop stage, observation and household nutrition threshold. */
+    void observeIdleUntil(long target, WorkshopHousehold household) {
+        long span = target - end;
+        long day = map.rules.residentLife().dayTicks();
+        if (span < 1 || end == 0 || active != 0 || target > household.due() || end / day != (target - 1) / day)
+            throw new IllegalArgumentException("unproven idle nutrition interval");
+        personTicks = Math.addExact(personTicks, Math.multiplyExact(span, roster.size()));
+        for (var life : history.values()) {
+            if (life.hungerStart >= 0) {
+                hungry += span;
+                longest = Math.max(longest, target - life.hungerStart);
+            }
+            if (life.emptyStart >= 0) {
+                empty += span;
+                longestEmpty = Math.max(longestEmpty, target - life.emptyStart);
+            }
+        }
+        end = target;
+        if (end % day == 0) publish();
+    }
+
+    boolean idle() { return active == 0; }
+
     private int balance(String kind) { return lastStock.resources().totalQuantity(map.home, kind); }
 
     private void publish() {

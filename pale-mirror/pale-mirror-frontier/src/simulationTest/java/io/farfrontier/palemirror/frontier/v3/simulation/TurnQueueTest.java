@@ -28,6 +28,16 @@ class TurnQueueTest {
         assertEquals(1, q.closeTurn(11, 1));
     }
 
+    @Test void aFutureReceiptLimitsTheEmptyIntervalEvenWhenTheHeadIsLateInTheLaneOrder() {
+        var q = new TurnQueue(0, 1);
+        q.post(3000, TurnQueue.Lane.RECEIPT, "storage", () -> {});
+        assertThrows(IllegalArgumentException.class, () -> q.skipEmptyUntil(3001));
+        assertEquals(0, q.frontier().committed());
+        q.skipEmptyUntil(3000);
+        assertEquals(1, q.closeTurn(3000, 1));
+        assertEquals(3001, q.frontier().committed());
+    }
+
     @Test void noProgressBudgetStopsAtTheUnconsumedHead() {
         var q = new TurnQueue(2, 2);
         q.post(2, TurnQueue.Lane.REVIEW, "extraction", () -> {});

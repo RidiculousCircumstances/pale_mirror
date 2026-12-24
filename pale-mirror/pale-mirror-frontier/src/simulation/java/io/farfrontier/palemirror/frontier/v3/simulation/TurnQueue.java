@@ -45,6 +45,12 @@ final class TurnQueue {
         peak = Math.max(peak, queue.size());
     }
 
+    void skipEmptyUntil(long target) {
+        if (running != null || target <= committed || target > due())
+            throw new IllegalArgumentException("skipped a runnable command");
+        committed = target;
+    }
+
     int closeTurn(long tick, int maxCommands) {
         if (running != null || tick != committed || maxCommands < 1)
             throw new IllegalArgumentException("tick owner may only drain its current turn");

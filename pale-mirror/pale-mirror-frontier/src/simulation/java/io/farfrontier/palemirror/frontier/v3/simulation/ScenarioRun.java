@@ -77,7 +77,10 @@ final class ScenarioRun {
         var scenario = Scenario.read(Path.of(options.get("scenario")));
         if (restore != null && (!scenario.equals(restore.scenario()) || !scenario.profile().equals("workshop-continuous")))
             throw new IllegalArgumentException("checkpoint scenario mismatch");
-        if (!options.getOrDefault("mode", "tick").equals("tick")) throw new UnsupportedOperationException("unverified mode");
+        String mode = options.getOrDefault("mode", "tick");
+        if (!mode.equals("tick") && (!scenario.profile().equals("workshop-continuous")
+                || !Set.of("event", "shadow").contains(mode)))
+            throw new UnsupportedOperationException("unverified driver for this scenario");
         boolean inspect = action.equals("validate");
         if (inspect && options.size() != 1) throw new IllegalArgumentException("validate expects only --scenario");
         if (!inspect && !(options.containsKey("out") && options.containsKey("ticks") != options.containsKey("days")
@@ -121,7 +124,7 @@ final class ScenarioRun {
         if (parent == null) throw new IllegalArgumentException("missing output parent");
         Files.createDirectories(parent);
         Files.createDirectory(target);
-        if (workshop != null) return WorkshopProbe.run(workshop, scenario, end, target, output, restore, Path.of(options.get("scenario")));
+        if (workshop != null) return WorkshopProbe.run(workshop, scenario, end, target, output, restore, Path.of(options.get("scenario")), mode);
         return NutritionProbe.run(world, person, scenario, end, target, output);
     }
 }

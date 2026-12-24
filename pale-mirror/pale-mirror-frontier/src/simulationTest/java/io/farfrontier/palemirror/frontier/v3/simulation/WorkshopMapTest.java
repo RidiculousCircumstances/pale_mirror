@@ -450,6 +450,27 @@ class WorkshopMapTest {
         assertFalse(Files.exists(dir.resolve("bad/events.jsonl")));
     }
 
+    @Test void projectedRestIncludesDayAndFoodEdgesAndDoesNotMoveACommand(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        var input = dir.resolve("calendar.json");
+        Files.writeString(input, """
+                {"schema":1,"profile":"workshop-continuous","rules":"frontier-v3-natural-twelve-r43","seed":140,"startTick":0,"resident":0}
+                """);
+        long proposal = 0;
+        for (var mode : List.of("tick", "shadow", "event")) {
+            var output = dir.resolve(mode);
+            assertEquals(0, SimulationMain.execute(new String[]{"run", "--scenario", input.toString(),
+                    "--mode", mode, "--ticks", "50001", "--out", output.toString()}, System.out, System.err));
+            var counts = com.google.gson.JsonParser.parseString(Files.readString(output.resolve("performance.json"))).getAsJsonObject();
+            if (mode.equals("shadow")) {
+                proposal = counts.get("candidateTicks").getAsLong();
+                assertTrue(proposal > 3000);
+            }
+            assertEquals(mode.equals("event") ? proposal : 0L, counts.get("skippedTicks").getAsLong());
+            for (var file : List.of("daily.csv", "events.jsonl", "checkpoints/tick-50001/checkpoint.json"))
+                assertEquals(-1L, Files.mismatch(dir.resolve("tick").resolve(file), output.resolve(file)), mode + " " + file);
+        }
+    }
+
     private void assertRepeatedMeal(Path dir, String profile) throws Exception {
         var scenario = dir.resolve("cycle.json");
         Files.writeString(scenario, """
