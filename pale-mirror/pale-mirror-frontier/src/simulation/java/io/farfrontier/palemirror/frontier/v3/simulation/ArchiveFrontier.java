@@ -97,6 +97,7 @@ final class ArchiveFrontier {
             retained.put(name, motion);
         }
         return Map.of("tick", date, "missingBodies", absent, "missingAuthority", foreign,
-                "handoffChecks", obstacles, "inTransit", retained);
+                "handoffChecks", obstacles, "inTransit", retained,
+                "stationEvidence", ArchiveStationContact.read(states, date, people, bodies));
     }
 }

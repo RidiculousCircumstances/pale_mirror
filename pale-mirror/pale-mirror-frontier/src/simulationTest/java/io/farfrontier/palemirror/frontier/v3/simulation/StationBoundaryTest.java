@@ -44,6 +44,11 @@ class StationBoundaryTest {
         }
     }
 
+    private Map<?, ?> boundary(ForgeRun forge, long tick) {
+        return (Map<?, ?>) ArchiveStationContact.read(List.of(forge.station()), tick, Map.of(), Map.of())
+                .get(forge.station().owner().subject().value());
+    }
+
     private void checkRepairReceipt(ForgeRun forge, long now) {
         var before = forge.selectedTool().orElseThrow();
         EquipmentMaintenance.Applied receipt = null;
@@ -62,6 +67,10 @@ class StationBoundaryTest {
                 var gate = forge.reviewStation(now, Optional.empty()).gate();
                 assertEquals(Set.of(ProductionStationReview.Reason.EXACT_OUTPUT_DEPARTURE), gate.reasons());
                 assertTrue(gate.deadline().isEmpty());
+                var retained = boundary(forge, now);
+                assertEquals("ATTENDANCE_ENDED", retained.get("workerBoundary"));
+                assertEquals("NO_EQUIPMENT_RECORD", retained.get("departure"));
+                assertFalse(retained.containsKey("reviewTick"));
             }
             if (observation.action().equals("EQUIPMENT_RELEASE")) {
                 released = true;
@@ -93,6 +102,11 @@ class StationBoundaryTest {
             now = event.wake();
             if (!event.action().equals("ATTENDANCE_BOUNDARY")) continue;
             var prior = forge.station().machine().operation().orElseThrow().progress().orElseThrow();
+            var restored = boundary(forge, event.tick());
+            assertEquals("MISSING_ACTOR", restored.get("workerBoundary"));
+            assertEquals(prior.completedMilliWork(), restored.get("workAtBoundaryWithinGrant"));
+            assertEquals(prior.completedAt(prior.activeUntilTick()), restored.get("workAtExpiryWithoutRenewal"));
+            assertFalse(restored.containsKey("completionWithinGrant"));
             long absentAt = prior.activeUntilTick() + 100;
             assertTrue(event.wake() < prior.activeUntilTick());
             var missing = forge.reviewStation(absentAt, Optional.empty());
