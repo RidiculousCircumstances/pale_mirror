@@ -1,16 +1,83 @@
 package io.farfrontier.palemirror.frontier.v3.model.ownership;
 
 import io.farfrontier.palemirror.frontier.v3.api.FixedScalar;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
+import java.util.*;
 import io.farfrontier.palemirror.frontier.v3.simulation.ExchangeBalance;
 import io.farfrontier.palemirror.frontier.v3.persistence.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
-/** A captured permission and stationary COLD contacts. This isolates cross-owner
- * accounting from route choice and physical navigation. */
+/** A captured agreement tested with both isolated accounting and physical COLD travel. */
 final class ExchangeBoundaryTest {
     private static ExchangeBalance read(TradeJourneyTest.Journey run) {
         return ExchangeBalance.observe(run.offer, run.source, run.destination, run.finance);
+    }
+
+    @Test void coldTransferWaitsForTheBodyAtBothDeclaredPorts() {
+        var carrier = FrontierWorldState.initial(TradeJourneyTest.BOOT);
+        var centre = new SurfaceAnchor(TradeJourneyTest.BOOT.settlements().getFirst().anchor());
+        var from = centre.offset(8, 0, 3);
+        var to = centre.offset(13, 0, 3);
+        var run = new TradeJourneyTest.Journey(from, to);
+        run.buyer = run.buyer.working(Optional.of(run.offer), Optional.empty(), Optional.empty(), Optional.empty());
+        var ledger = read(run);
+        var actor = TradeJourneyTest.BODY;
+        var body = new ActorBodyOwnerState(new ActorBodyState(actor, ActorLocation.standingOn(centre, ActorKind.RESIDENT,
+                UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
+        var nav = KnownPedestrianRouteKnowledge.forPublicJourney(carrier, TradeJourneyTest.BUYER, List.of())
+                .forProfile(UnitNavigationProfile.VILLAGER);
+        var legs = new ArrayList<TradeJob.Phase>();
+        for (int turns = 0; turns < 160 && run.buyer.job().isPresent(); turns++) {
+            var job = run.buyer.job().orElseThrow();
+            var start = body.body().location().supportingSurface();
+            if (!start.equals(job.target()) && Set.of(TradeJob.Phase.TO_SOURCE,
+                    TradeJob.Phase.TO_DESTINATION, TradeJob.Phase.CLEARING).contains(job.phase())) {
+                var balance = read(run);
+                if (job.phase() == TradeJob.Phase.TO_DESTINATION) {
+                    assertEquals(4, balance.source());
+                    var inHand = run.destination.resources().accounts().get(job.cargo().cargoAccount());
+                    assertEquals(job.cargo().carriedCustody(), inHand.custody());
+                    assertEquals(2, inHand.lotQuantities().values().stream().mapToInt(Integer::intValue).sum());
+                    assertEquals(0, run.destination.resources().unclaimedQuantity(job.cargo().cargoAccount(),
+                            TradeJourneyTest.BUYER, job.agreement().item()));
+                    assertEquals(0, balance.detached());
+                }
+                var grant = run.authority.current().orElseThrow();
+                assertTrue(run.authority.permitsActuation(grant.execution()));
+                var steps = nav.localPlaceBetween(TradeJourneyTest.BUYER, start, job.target());
+                var speed = ResidentWalkingPace.read(TradeJourneyTest.BOOT.ruleset(), TradeJourneyTest.PERSON, LocomotionMode.WALK);
+                long stride = Math.max(1L, (long) Math.ceil(1.0 / speed.blocksPerTick()));
+                var clock = new TimedKnownRoute(job.movementOrder(), steps, run.tick, stride, grant.execution().generation());
+                var empty = new ActorBodyTravel.Vacancy(actor, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0);
+                var trip = new ActorBodyTravel(grant, clock, empty);
+                var bounds = TradeJourneyTest.BOOT.bounds();
+                body = body.apply(new ActorBodyOwnerEvent(actor, new UUID(7, body.sequence() + 1), body.sequence(),
+                        new ActorBodyOwnerEvent.TravelStarted(trip)), bounds);
+                legs.add(job.phase());
+                var retained = ActorBodyOwnerCodec.snapshot(ActorBodyOwnerCodec.snapshot(body));
+                assertTrue(clock.arrivalTick() > run.tick + 1);
+                run.tick = clock.arrivalTick() - 1;
+                run.step(false, Optional.of(retained));
+                assertEquals(balance, read(run));
+                assertEquals(job.phase(), run.buyer.job().orElseThrow().phase());
+                var arrival = new ActorBodyOwnerEvent(actor, new UUID(7, retained.sequence() + 1), retained.sequence(),
+                        new ActorBodyOwnerEvent.TravelCheckpointed(trip, run.tick, clock.indexAt(run.tick)));
+                body = retained.apply(arrival, bounds);
+                assertSame(body, body.apply(arrival, bounds));
+                assertEquals(job.target(), body.body().location().supportingSurface());
+            }
+            run.step(false, Optional.of(body));
+            read(run).requireConserved(ledger);
+        }
+        assertEquals(List.of(TradeJob.Phase.TO_SOURCE, TradeJob.Phase.TO_DESTINATION, TradeJob.Phase.CLEARING), legs);
+        assertTrue(run.buyer.job().isEmpty());
+        assertEquals(4, read(run).source());
+        assertEquals(2, read(run).destination());
+        assertEquals(0, read(run).detached());
+        assertEquals(FixedScalar.ZERO, read(run).held());
+        assertTrue(run.authority.current().isEmpty());
     }
 
     @Test void disconnectedQuotesCannotBorrowAcrossOwners() {

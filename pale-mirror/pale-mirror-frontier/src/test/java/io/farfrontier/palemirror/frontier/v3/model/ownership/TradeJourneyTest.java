@@ -347,7 +347,8 @@ class TradeJourneyTest {
         Optional<ActivityRouteRefusal> routeRefusal = Optional.empty();
         boolean fullReceiver;
         long tick = 1;
-        Journey() {
+        Journey() { this(FROM, TO); }
+        Journey(SurfaceAnchor pickup, SurfaceAnchor drop) {
             var declaration = GoodsParticipantDeclarations.initial(BOOT);
             buyer = TradeOwnerState.fresh(TRADE, Set.of(ACTOR), declaration.participants().get(BUYER));
             seller = TradeOwnerState.fresh(SELLING, Set.of(BOOT.settlements().get(1).residents().getFirst().id()), declaration.participants().get(SELLER));
@@ -360,12 +361,12 @@ class TradeJourneyTest {
                     new ResidentAuthorityChange.Activity(ActorActivityKind.TRADE_TRANSPORT, new SubjectId("trade:collection"), ActorActivityCapability.Interruption.RETAIN_CONTINUATION), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
             var id = admission.activity().owner(); var claim = new ClaimAllocation(new SubjectId("claim:collection"), id, SELLER, "minecraft:coal", 2, Map.of(LOT, 2), ClaimPurpose.GOODS_TRADE);
             var permit = new ResourceCargoPermit(id, FROM_OWNER, TO_OWNER, new ResidentAuthorityState.Grant(admission, admission.successor()), ContainerResourceAccounts.id(new ResourceCustody.Container(SOURCE)),
-                    new SubjectId("custody:collection"), claim, new ShipmentEndpoint.Storage(SELLER, SOURCE, FROM, Optional.empty(), FROM), new ShipmentEndpoint.Storage(BUYER, RECEIVER, TO, Optional.empty(), TO), Map.of(LOT, new
+                    new SubjectId("custody:collection"), claim, new ShipmentEndpoint.Storage(SELLER, SOURCE, pickup, Optional.empty(), pickup), new ShipmentEndpoint.Storage(BUYER, RECEIVER, drop, Optional.empty(), drop), Map.of(LOT, new
                             SubjectId("lot:buyer-coal")));
             var take = new ActorContainerItemOrder(id, ACTOR, ActorContainerItemOrder.Direction.TAKE, new ActorContainerItemOrder.Portion.Fungible(permit.sourceAccount(), permit.pickup().custody(), permit.cargoAccount(),
-                    new ResourceCustody.Actor(ACTOR), Optional.of(claim.id()), "minecraft:coal", Map.of(LOT, 2)), permit.pickup().pickupPort(), FROM, new ActorItemSlot.Pocket(0), 1, 1);
+                    new ResourceCustody.Actor(ACTOR), Optional.of(claim.id()), "minecraft:coal", Map.of(LOT, 2)), permit.pickup().pickupPort(), pickup, new ActorItemSlot.Pocket(0), 1, 1);
             var deal = new TradeAgreement(id, TRADE, buyer.participant().party(), SELLING, seller.participant().party(), "minecraft:coal", 2, FixedScalar.whole(1), FixedScalar.whole(1), 1, 1, 10000);
-            offer = new TradeJob(deal, admission, permit, take, Optional.empty(), FROM, TradeJob.Phase.ADMITTING, Optional.empty(), false, 1, 1);
+            offer = new TradeJob(deal, admission, permit, take, Optional.empty(), pickup, TradeJob.Phase.ADMITTING, Optional.empty(), false, 1, 1);
             var account = new CustodyAccount(permit.sourceAccount(), permit.pickup().custody(), Map.of(LOT, 6), Map.of());
             source = ResourceStockState.fresh(FROM_OWNER, new FungibleResourceLedger(Map.of(LOT, new ResourceLot(LOT, SELLER, "minecraft:coal", 6, "finite-input", List.of())), Map.of(), Map.of(account.id(), account), Map.of()),
                     Map.of(owner(CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, SELLER), Set.of(ActorActivityKind.MEAL)), ResourceStockSources.fresh(List.of(ResourceStockSource.fresh(FROM_OWNER, SOURCE))));
@@ -381,10 +382,17 @@ class TradeJourneyTest {
             assertEquals(1, journey.tick, "recovery does not consume a simulation tick");
             return journey;
         }
-        TradeReview.Input input() {
-            var job = buyer.job().orElse(offer); var at = forcedPosition.orElse(job.target());
-            var body = new ActorBodyOwnerState(new ActorBodyState(BODY, ActorLocation.standingOn(at, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
-            var actor = new ResourceStockColdChange.Actor(body, new ActorBodyTravel.Vacancy(BODY, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+        TradeReview.Input input() { return input(Optional.empty()); }
+        TradeReview.Input input(Optional<ActorBodyOwnerState> observation) {
+            var job = buyer.job().orElse(offer);
+            var body = observation.orElseGet(() -> {
+                var at = forcedPosition.orElse(job.target());
+                return new ActorBodyOwnerState(new ActorBodyState(BODY, ActorLocation.standingOn(at, ActorKind.RESIDENT,
+                        UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
+            });
+            var actor = body.travel().isEmpty() ? Optional.of(new ResourceStockColdChange.Actor(body,
+                    new ActorBodyTravel.Vacancy(BODY, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0)))
+                    : Optional.<ResourceStockColdChange.Actor>empty();
             var cold = Optional.<ResourceStockColdChange.Transfer>empty();
             if (buyer.resource().orElse(null) instanceof ResourceStockChange.Borrow access && (job.phase() == TradeJob.Phase.TAKE || job.phase() == TradeJob.Phase.PLACE)) {
                 var stock = job.phase() == TradeJob.Phase.TAKE ? source : destination;
@@ -393,16 +401,17 @@ class TradeJourneyTest {
                     var capacity = order.direction() == ActorContainerItemOrder.Direction.PLACE ? Optional.of(new ColdContainerCapacity(owner(CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, BUYER), container,
                             ContainerCompartmentLayout.stock(1), fullReceiver ? Set.of(0) : Set.of())) : Optional.<ColdContainerCapacity>empty();
                     cold = Optional.of(new ResourceStockColdChange.Transfer(stock.owner(), new OwnerOperationId(TRADE, OwnerOperationId.Kind.RESOURCE_TRANSFER,
-                            stock.operationSequences().getOrDefault(new ResourceStockState.Requester(TRADE, OwnerOperationId.Kind.RESOURCE_TRANSFER), 0L) + 1), access, actor, order, container, capacity));
+                            stock.operationSequences().getOrDefault(new ResourceStockState.Requester(TRADE, OwnerOperationId.Kind.RESOURCE_TRANSFER), 0L) + 1), access, actor.orElseThrow(), order, container, capacity));
                 }
             }
             return new TradeReview.Input(authority, body, source, destination, finance, seller,
                     SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, BUYER), new ResidentWorkPermissions(Map.of(ResidentWorkKind.LOGISTICS, Set.of(ACTOR)))),
-                    Optional.empty(), Optional.empty(), Optional.of(actor), cold, Optional.empty(), alternative, alternativeEndpoint,
+                    Optional.empty(), Optional.empty(), actor, cold, Optional.empty(), alternative, alternativeEndpoint,
                     refusedResource, refusedMoney, Optional.empty(), false, false, tick++, routeRefusal);
         }
-        void step(boolean refuseMoney) {
-            var changed = TradeReview.review(buyer, input());
+        void step(boolean refuseMoney) { step(refuseMoney, Optional.empty()); }
+        void step(boolean refuseMoney, Optional<ActorBodyOwnerState> observation) {
+            var changed = TradeReview.review(buyer, input(observation));
             changed.ifPresent(value -> buyer = TradeOwnerCodec.event(TradeOwnerCodec.event(value)).apply(buyer));
             assertEquals(buyer, TradeOwnerCodec.snapshot(TradeOwnerCodec.snapshot(buyer)));
             if (buyer.job().filter(job -> job.phase() == TradeJob.Phase.CONSENT || job.phase() == TradeJob.Phase.RESERVING).isPresent()) assertTrue(buyer.incoming().isEmpty());
