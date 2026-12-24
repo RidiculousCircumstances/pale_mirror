@@ -159,10 +159,18 @@ final class WorkshopMap {
         var layout = ExtractionLayout.surveyed(List.of(cut), List.of(stand), stand, Map.of(stand.support(), rock.before()));
         var areaId = new SubjectId("area:quarry");
         var target = new NativeMineralTarget(areaId, rock.id(), face, FacilityFacing.WEST, stand);
-        // This small authored survey exercises the sole source protocol supported by the owner.
-        // Keep the offline namespace and geometry digest visible in the source declaration.
-        var origin = new ExtractionOrigin.Surveyed(io.farfrontier.palemirror.frontier.v3.worldgen.WorldTerrainSurvey.Producer.NATIVE_GENERATOR,
-                world.worldId(), ScenarioRun.sha(layout.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)), target);
+        // The natural profile has an actual survey digest. The flat control
+        // declares one synthetic source; its owner still requires surveyed admission.
+        var survey = world.terrain().surveyedTerrain();
+        var producer = survey.map(value -> value.producer())
+                .orElse(io.farfrontier.palemirror.frontier.v3.worldgen.WorldTerrainSurvey.Producer.NATIVE_GENERATOR);
+        var digest = survey.map(value -> value.data().sha256()).orElseGet(() -> {
+            var declaration = List.of("workshop-single-contact-v1", world.canonicalSha256(), rules.contentSha256(),
+                    home.value(), face, stand.support(), rock.id(), rock.before().kind(),
+                    new TreeMap<>(rock.before().properties()));
+            return ScenarioRun.sha(ScenarioRun.JSON.toJson(declaration).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        });
+        var origin = new ExtractionOrigin.Surveyed(producer, world.worldId(), digest, target);
         var site = new ExtractionSite(new SubjectId("site:quarry"), home, layout, Set.of(), origin);
         var deposit = ExtractionDeposit.initial(site, Set.of(cut.id()));
         var observed = new HashMap<BlockPosition, BlockExtraction.Block>();

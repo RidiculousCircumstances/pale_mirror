@@ -10,6 +10,39 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
 class InstalledCommandTest {
+    @Test void miningIdentitySurvivesASeparateProcessAfterTheFirstOwnerGrant(@TempDir Path root) throws Exception {
+        var input = Files.writeString(root.resolve("scenario.json"), """
+                {"schema":1,"profile":"workshop-continuous","rules":"frontier-v3-natural-twelve-r43","seed":140,"startTick":0,"resident":0}
+                """);
+        var run = root.resolve("run");
+        var continued = root.resolve("continued");
+        command(root, "run", "--scenario", input.toString(), "--ticks", "199", "--out", run.toString());
+        command(root, "resume", "--checkpoint", run.resolve("checkpoints").toString(),
+                "--ticks", "301", "--out", continued.toString());
+        var home = RunCheckpoint.read(continued.resolve("checkpoints/tick-500"));
+        assertEquals(500, home.tick());
+        assertEquals(199, com.google.gson.JsonParser.parseString(Files.readString(continued.resolve("manifest.json")))
+                .getAsJsonObject().get("replayedPrefixTicks").getAsLong());
+    }
+
+    private static void command(Path root, String... options) throws Exception {
+        var args = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "--enable-native-access=ALL-UNNAMED", "-cp", Path.of(System.getProperty("staged.simulation.lib"), "*").toString(),
+                SimulationMain.class.getName()));
+        args.addAll(List.of(options));
+        var log = root.resolve(options[0] + ".log");
+        var process = new ProcessBuilder(args).directory(root.toFile()).redirectErrorStream(true).redirectOutput(log.toFile()).start();
+        try {
+            assertTrue(process.waitFor(45, TimeUnit.SECONDS), "installed command exceeded its test window");
+            assertEquals(0, process.exitValue(), () -> {
+                try { return Files.readString(log); }
+                catch (java.io.IOException unavailable) { return unavailable.toString(); }
+            });
+        } finally {
+            if (process.isAlive()) process.destroyForcibly();
+        }
+    }
+
     @Test void incompleteTransportIsRejectedBeforeWritingTheWindow(@TempDir Path root) throws Exception {
         var dir = Path.of(System.getProperty("staged.simulation.lib"));
         var dependencies = new ArrayList<String>();

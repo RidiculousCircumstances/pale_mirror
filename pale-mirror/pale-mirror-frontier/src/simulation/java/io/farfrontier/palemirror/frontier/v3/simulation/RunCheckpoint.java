@@ -74,6 +74,12 @@ record RunCheckpoint(int schema, String method, long tick, ScenarioRun.Scenario 
     }
 
     void verify(RunCheckpoint actual) {
-        if (!equals(actual)) throw new IllegalArgumentException("checkpoint prefix diverged before tick " + tick);
+        if (equals(actual)) return;
+        var expected = ScenarioRun.JSON.toJsonTree(this).getAsJsonObject();
+        var observed = ScenarioRun.JSON.toJsonTree(actual).getAsJsonObject();
+        for (var field : expected.keySet())
+            if (!expected.get(field).equals(observed.get(field)))
+                throw new IllegalArgumentException("checkpoint prefix diverged before tick " + tick + " at " + field);
+        throw new IllegalArgumentException("checkpoint prefix identity mismatch at " + tick);
     }
 }
