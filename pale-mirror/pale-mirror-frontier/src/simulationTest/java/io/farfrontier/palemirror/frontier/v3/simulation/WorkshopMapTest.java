@@ -168,7 +168,18 @@ class WorkshopMapTest {
         var resolved = events.stream().filter(row -> row.has("discharged") && row.get("discharged").getAsBoolean())
                 .findFirst().orElseThrow();
         assertTrue(resolved.get("discharged").getAsBoolean());
-        var equipped = events.getLast();
+        var equipped = events.stream().filter(row -> row.has("readyToSelect") && row.get("readyToSelect").getAsBoolean())
+                .findFirst().orElseThrow();
+        var plot = events.getLast();
+        assertTrue(plot.get("applied").getAsBoolean());
+        assertEquals("FARMLAND", plot.get("soil").getAsString());
+        assertEquals(66, plot.get("damage").getAsInt());
+        assertEquals(equipped.get("toolId"), plot.get("toolId"));
+        var input = events.stream().filter(row -> row.has("action") && row.get("action").getAsString().equals("FIELD_LABOUR"))
+                .findFirst().orElseThrow();
+        assertEquals("DIRT", input.get("soil").getAsString());
+        assertTrue(input.get("tick").getAsLong() > equipped.get("tick").getAsLong());
+        assertEquals(input.get("wake"), plot.get("tick"));
         assertTrue(equipped.get("readyToSelect").getAsBoolean());
         assertTrue(equipped.get("held").getAsBoolean());
         assertTrue(equipped.get("reserved").getAsBoolean());
@@ -224,6 +235,14 @@ class WorkshopMapTest {
         assertEquals(1, receipt.get("wear").getAsInt());
         var tick = events.stream().filter(row -> row.has("warehouse") && row.get("warehouse").getAsInt() > 0)
                 .findFirst().orElseThrow().get("tick").getAsString();
+        var beforeEffect = dir.resolve("before-effect");
+        assertEquals(5, SimulationMain.execute(new String[]{"run", "--scenario", scenario.toString(),
+                "--mode", "tick", "--ticks", plot.get("tick").getAsString(), "--out", beforeEffect.toString()}, System.out, System.err));
+        var boundary = com.google.gson.JsonParser.parseString(Files.readAllLines(beforeEffect.resolve("events.jsonl")).getLast())
+                .getAsJsonObject();
+        assertEquals("DIRT", boundary.get("soil").getAsString());
+        assertEquals(equipped.get("damage"), boundary.get("damage"));
+        assertEquals(plot.get("tick"), boundary.get("wake"));
         var limited = dir.resolve("limited");
         assertEquals(5, SimulationMain.execute(new String[]{"run", "--scenario", scenario.toString(),
                 "--mode", "tick", "--ticks", tick, "--out", limited.toString()}, System.out, System.err));

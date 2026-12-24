@@ -123,7 +123,7 @@ final class WorkshopProbe {
             queue.post(now, TurnQueue.Lane.REVIEW, "cultivation", () -> {
                 var reading = visit.step(now);
                 events.add(reading);
-                if (reading.readyToSelect()) stop("FIELD_EQUIPPED", now);
+                if (reading.applied()) stop("FIELD_WORKED", now);
                 else postField(visit, reading.wake());
             });
         }

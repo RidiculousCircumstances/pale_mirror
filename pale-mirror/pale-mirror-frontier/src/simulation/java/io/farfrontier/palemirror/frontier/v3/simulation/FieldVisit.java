@@ -156,9 +156,27 @@ final class FieldVisit {
         var detached = body().travel().isEmpty() ? Optional.of(new OwnedWorkEffect.ColdResult(body(), vacancy()))
                 : Optional.<OwnedWorkEffect.ColdResult>empty();
         boolean permitted = OrdinaryWorkReadiness.admission(map.rules, map.activity, person().profile().orElseThrow(), tick).permitted();
+        var field = farm.fields().cycle(site);
+        var selection = current.filter(task -> task.phase() == CultivationJob.Phase.SELECT_CELL && task.work().isEmpty()).flatMap(task ->
+                field.layout().cells().stream().filter(cell -> FieldWorkDemand.allowed(field, cell.id(), false))
+                        .filter(cell -> geometry.forProfile(body().body().location().navigationProfile()).clearStation(cell.workstation()))
+                        .map(cell -> field.target(cell.id())).findFirst());
+        var effect = Optional.<CultivationJob.Execution>empty();
+        if (current.filter(task -> task.phase() == CultivationJob.Phase.WORK).isPresent() && detached.isPresent()) {
+            var task = current.get();
+            var work = task.work().orElseThrow();
+            var accrued = work.progress().pause(tick);
+            if (accrued.complete()) {
+                var expected = task.transition(task.phase(), task.toolRequest(), Optional.of(work.labour(accrued)), task.stock(),
+                        task.delivery(), task.release(), tick);
+                var grant = task.activeGrant(person()).orElseThrow();
+                effect = OwnedFieldColdWork.prepare(map.world, farm, expected, grant, item(), stock,
+                        detached.orElseThrow(), CultivationJob.Source.Access.DETACHED);
+            }
+        }
         return new CultivationWorkReview.Input(worker, current, person(), body(), economy, Optional.of(item()), stock,
-                Optional.empty(), detached, current.isEmpty() ? Optional.of(offer()) : Optional.empty(), Optional.empty(), action(),
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false,
+                Optional.empty(), detached, current.isEmpty() ? Optional.of(offer()) : Optional.empty(), selection, action(),
+                effect, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false,
                 permitted, false, 1, tick, Optional.empty(), Optional.empty(), 0, List.copyOf(tools.values()));
     }
 
@@ -200,14 +218,16 @@ final class FieldVisit {
     }
 
     record Publication(long tick, long wake, String action, long revision, long stockRevision, String stage, String farmer,
-            String toolId, long toolRevision, int damage, boolean held, boolean reserved, boolean readyToSelect) { }
+            String toolId, long toolRevision, int damage, boolean held, boolean reserved, boolean readyToSelect, String soil, boolean applied) { }
 
     private Publication event(long at, String action) {
         var carried = item().item().custody().equals(new InventoryCustody.Actor(worker));
         return new Publication(tick, at, action, farm.revision(), stock.revision(), job().phase().name(), worker.value(),
                 implement.value(), item().revision(), item().item().condition().damage(), carried, item().reservation().isPresent(),
                 job().phase() == CultivationJob.Phase.SELECT_CELL && job().activeGrant(person()).isPresent()
-                        && carried && item().reservation().equals(Optional.of(job().toolClaim())) && job().toolRequest().isEmpty());
+                        && carried && item().reservation().equals(Optional.of(job().toolClaim())) && job().toolRequest().isEmpty(),
+                farm.fields().cycle(site).cell(farm.fields().cycle(site).layout().cells().getFirst().id()).soil().toString(),
+                job().phase() == CultivationJob.Phase.ACKNOWLEDGE);
     }
 
     Publication step(long now) {
@@ -224,6 +244,19 @@ final class FieldVisit {
             admit();
             return event(tick, "FIELD_GRANT");
         }
+        if (job() != null && job().phase() == CultivationJob.Phase.EFFECT) {
+            var outcome = job().work().orElseThrow().completed().orElseThrow();
+            if (outcome.tool().filter(message -> item().lastWork().filter(message::equals).isEmpty()).isPresent()) {
+                tools.put(implement, item().apply(outcome.tool().orElseThrow()));
+                return event(tick, "FIELD_WEAR");
+            }
+            if (outcome.output().filter(message -> !stock.accepted(message)).isPresent()) {
+                stock = stock.apply(outcome.output().get());
+                return event(tick, "FIELD_OUTPUT");
+            }
+            farm = new CultivationOwnerState.CellApplied(job(), tick).apply(farm);
+            return event(tick, "CELL_APPLIED");
+        }
         var input = capture();
         var proposal = CultivationWorkReview.review(farm, map.rules, input);
         if (proposal.isPresent()) {
@@ -234,6 +267,9 @@ final class FieldVisit {
         if (job().toolRequest().filter(this::deliver).isPresent()) return event(tick, "FIELD_CUSTODY");
         if (job().goal().filter(goal -> !goal.equals(body().body().location().supportingSurface())).isPresent())
             return event(depart(), "FIELD_DEPART");
+        var progress = job().work().map(CultivationJob.CellWork::progress).filter(WorkProgress::running);
+        if (progress.isPresent() && progress.get().activeUntilTick() > tick)
+            return event(progress.orElseThrow().activeUntilTick(), "FIELD_LABOUR");
         throw new IllegalStateException("field stalled " + job().phase());
     }
 }
