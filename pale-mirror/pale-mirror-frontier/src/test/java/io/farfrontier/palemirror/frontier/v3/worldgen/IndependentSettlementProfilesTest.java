@@ -107,6 +107,28 @@ final class IndependentSettlementProfilesTest {
         for (var rules : List.of(linked, dense)) assertFalse(NaturalPreparationAreas.compile(rules.worldLayout().bounds(),
                 rules.worldLayout().settlements(), rules.genesis().hiveAnchors(), rules.genesis().natural().orElseThrow()).isEmpty());
     }
+    @Test void localMarketPairKeepsTheSameInputsAndBoundsTheFullSurvey() {
+        var linked = FrontierRulesets.installed(PREFIX + "local-linked-five");
+        var dense = FrontierRulesets.installed(PREFIX + "local-dense-five");
+        var original = FrontierRulesets.installed(PREFIX + "dense-five");
+        assertEquals(linked.worldLayout(), dense.worldLayout());
+        assertEquals(linked.initialSettlementStocks(), dense.initialSettlementStocks());
+        assertEquals(original.initialSettlementStocks(), dense.initialSettlementStocks());
+        assertEquals(original.genesis().foundingResidents(), dense.genesis().foundingResidents());
+        assertEquals(4, linked.genesis().natural().orElseThrow().connections().size());
+        assertEquals(10, dense.genesis().natural().orElseThrow().connections().size());
+        var known = GoodsParticipantDeclarations.initial(bootstrap(dense)).participants();
+        assertEquals(5, known.size());
+        assertTrue(known.values().stream().allMatch(home -> home.known().size() == 4));
+        for (var rules : List.of(linked, dense)) {
+            var policy = rules.genesis().natural().orElseThrow();
+            assertEquals(original.genesis().natural().orElseThrow().routeCorridorHalfWidth(), policy.routeCorridorHalfWidth());
+            var regions = NaturalPreparationAreas.compile(rules.worldLayout().bounds(), rules.worldLayout().settlements(),
+                    rules.genesis().hiveAnchors(), policy);
+            assertEquals(rules == linked ? 4793 : 7176, regions.size());
+        }
+    }
+
     @Test void foundingPopulationAndOpeningMaterialTotalsMatchTheLargeAndSplitFixtures() {
         var large = FrontierRulesets.installed(PREFIX + "large-forty");
         var split = FrontierRulesets.installed(PREFIX + "split-forty");
