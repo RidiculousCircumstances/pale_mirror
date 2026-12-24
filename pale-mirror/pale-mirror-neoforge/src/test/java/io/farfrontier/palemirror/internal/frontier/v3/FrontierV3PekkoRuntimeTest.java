@@ -32,6 +32,53 @@ class FrontierV3PekkoRuntimeTest {
             } finally { ordinary.cancel(false); }
         }
     }
+    @Test void configuredForecastSlotsAreActualAndOneSettlementRemainsSerialUntilReturn() throws Exception {
+        var running = new CountDownLatch(3);
+        var releaseFirst = new CountDownLatch(1);
+        var releaseOthers = new CountDownLatch(1);
+        var first = new CompletableFuture<Integer>();
+        var second = new CompletableFuture<Integer>();
+        var third = new CompletableFuture<Integer>();
+        var next = new CompletableFuture<Integer>();
+        var returned = new AtomicBoolean();
+        var a = owner("forecast-a");
+        try (var runtime = new FrontierV3PekkoRuntime(1, 3)) {
+            assertEquals(3, runtime.forecastWorkers());
+            assertEquals(1, runtime.workers());
+            try {
+                runtime.queuedForecast(a, ScheduledExecutionUrgency.ORDINARY, first, () -> {
+                    running.countDown();
+                    try { releaseFirst.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+                    returned.set(true); first.complete(1);
+                }).orElseThrow();
+                runtime.queuedForecast(owner("forecast-b"), ScheduledExecutionUrgency.ORDINARY, second, () -> {
+                    running.countDown();
+                    try { releaseOthers.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+                    second.complete(2);
+                }).orElseThrow();
+                runtime.queuedForecast(owner("forecast-c"), ScheduledExecutionUrgency.ORDINARY, third, () -> {
+                    running.countDown();
+                    try { releaseOthers.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+                    third.complete(3);
+                }).orElseThrow();
+                assertTrue(running.await(3, TimeUnit.SECONDS));
+                first.cancel(false);
+                runtime.queuedForecast(a, ScheduledExecutionUrgency.ORDINARY, next,
+                        () -> { if (!returned.get()) next.completeExceptionally(new AssertionError("same address overlapped")); else next.complete(4); }).orElseThrow();
+                // Free actual worker capacity while the cancelled first slice
+                // remains running. A distinct address can proceed, the same one cannot.
+                releaseOthers.countDown();
+                assertEquals(2, second.get(3, TimeUnit.SECONDS));
+                assertEquals(3, third.get(3, TimeUnit.SECONDS));
+                var independent = new CompletableFuture<Integer>();
+                runtime.queuedForecast(owner("forecast-d"), ScheduledExecutionUrgency.ORDINARY, independent,
+                        () -> independent.complete(5)).orElseThrow();
+                assertEquals(5, independent.get(3, TimeUnit.SECONDS));
+                assertFalse(next.isDone());
+            } finally { releaseOthers.countDown(); releaseFirst.countDown(); }
+            assertEquals(4, next.get(3, TimeUnit.SECONDS));
+        }
+    }
     @Test void domesticPreparationProgressesWithoutCancellingTheSameSettlementsYieldingOutlook() throws Exception {
         var settlement = owner("independent-outlook");
         var background = new CompletableFuture<Integer>(); var domestic = new CompletableFuture<Integer>();

@@ -69,6 +69,8 @@ final class FrontierV3ServerDiagnostic {
             jvm.add("heapPoolUsedAfterLastCollectionBytes", afterGc);
             result = head + ",\"status\":\"ok\",\"scope\":\"native_host\",\"metrics\":" + JSON.toJson(host.metrics().hostSnapshot())
                     + ",\"runtimeSoftBudgetMillis\":" + io.farfrontier.palemirror.internal.world.PaleMirrorServerConfig.RUNTIME_BUDGET_MILLIS.get()
+                    + ",\"forecastWorkers\":" + (host.environment() == null ? -1 : host.environment().forecastWorkers())
+                    + ",\"completeTickHistogram\":" + JSON.toJson(host.metrics().completeTickHistogram())
                     + ",\"economicBudget\":" + JSON.toJson(host.metrics().economicBudgetDiagnostic())
                     + ",\"economicInputs\":" + JSON.toJson(host.metrics().economicInputDiagnostic())
                     + ",\"planning\":" + JSON.toJson(FrontierV3ResidentNavigation.diagnostic())

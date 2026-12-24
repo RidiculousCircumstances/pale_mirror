@@ -14,12 +14,18 @@ final class FrontierV3ResidentCalculations implements AutoCloseable {
     private volatile Runnable ready = () -> { };
     FrontierV3ResidentCalculations(String world) {
         this(world, Math.min(FrontierV3PekkoRuntime.MAX_WORKERS,
-                Math.max(1, Runtime.getRuntime().availableProcessors() / 2)));
+                Math.max(1, Runtime.getRuntime().availableProcessors() / 2)),
+                io.farfrontier.palemirror.internal.world.PaleMirrorServerConfig.ADVICE_WORKERS.get());
     }
     FrontierV3ResidentCalculations(String world, int workers) {
         this.traceWorld = Objects.requireNonNull(world);
         this.workers = new FrontierV3PekkoRuntime(workers);
     }
+    FrontierV3ResidentCalculations(String world, int workers, int forecastWorkers) {
+        this.traceWorld = Objects.requireNonNull(world);
+        this.workers = new FrontierV3PekkoRuntime(workers, forecastWorkers);
+    }
+    int forecastWorkers() { return workers.forecastWorkers(); }
     private void requireOpen() { if (closed) throw new CancellationException("preparation runtime epoch closed"); }
     void onReady(Runnable listener) { ready = Objects.requireNonNull(listener); }
     <T> Optional<CompletableFuture<List<T>>> prepareRealtimeBatch(ScheduledExecutionOwner owner,List<? extends Supplier<T>> values) {

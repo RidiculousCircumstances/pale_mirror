@@ -156,4 +156,17 @@ final class FrontierV3EconomicDiagnosticsTest {
         assertEquals(0, ready.pending());
         assertEquals(1L, completed.get("taken"));
     }
+    @Test void completeTickHistogramRetainsIndependentCumulativeCounts() {
+        var metrics = new FrontierV3PerformanceMetrics();
+        var host = io.farfrontier.palemirror.frontier.v3.kernel.FrontierExecutionMetrics.Stage.HOST_TICK;
+        var before = metrics.completeTickHistogram();
+        assertEquals(64, before.length);
+        assertEquals(0, java.util.Arrays.stream(before).sum());
+        metrics.begin(host, "minecraft-complete-tick", "world").close();
+        metrics.begin(host, "minecraft-complete-tick", "world").close();
+        var after = metrics.completeTickHistogram();
+        assertEquals(2, java.util.Arrays.stream(after).sum());
+        java.util.Arrays.fill(after, 0L);
+        assertEquals(2, java.util.Arrays.stream(metrics.completeTickHistogram()).sum());
+    }
 }

@@ -52,7 +52,7 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
         return Resource.OWNER;
     }
     private static final AtomicLong EPOCHS = new AtomicLong();
-    private static final int ACTION_WORKERS = 2, FORECAST_WORKERS = 2;
+    private static final int ACTION_WORKERS = 2, DEFAULT_FORECAST_WORKERS = 2;
     private static final int MAX_OWNER_ACTORS = 4096;
     private final ActorSystem<Message> system;
     private final Map<Address, List<Work>> staged = new LinkedHashMap<>();
@@ -61,7 +61,7 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
     private final AtomicLong batches = new AtomicLong(), batchedCalculations = new AtomicLong();
     private final AtomicLong cpuServiceNanos=new AtomicLong(),cpuServiceSlices=new AtomicLong();
     private final Map<Resource,Map<CpuServiceScheduler.Service,AtomicLong>> cpuByResource=new EnumMap<>(Resource.class);
-    private final int workers;
+    private final int workers, forecastWorkers;
     private final Map<Future<?>, Work> accepted = new IdentityHashMap<>();
     private final Map<ScheduledExecutionOwner, Integer> ownerOutstanding = new HashMap<>();
     private final Set<ScheduledExecutionOwner> responsiveOwners = new HashSet<>();
@@ -75,11 +75,18 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
     private boolean closed;
 
     FrontierV3PekkoRuntime(int workers) {
-        this(workers, FrontierV3PekkoRuntime.class.getClassLoader());
+        this(workers, DEFAULT_FORECAST_WORKERS);
+    }
+    FrontierV3PekkoRuntime(int workers, int forecastWorkers) {
+        this(workers, forecastWorkers, FrontierV3PekkoRuntime.class.getClassLoader());
     }
     FrontierV3PekkoRuntime(int workers, ClassLoader loader) {
+        this(workers, DEFAULT_FORECAST_WORKERS, loader);
+    }
+    FrontierV3PekkoRuntime(int workers, int forecastWorkers, ClassLoader loader) {
         if (workers < 1 || workers > MAX_WORKERS) throw new IllegalArgumentException("preparation workers must be 1..4");
-        this.workers = workers;
+        if (forecastWorkers < 1 || forecastWorkers > MAX_WORKERS) throw new IllegalArgumentException("forecast workers must be 1..4");
+        this.workers = workers; this.forecastWorkers = forecastWorkers;
         for(var resource:Resource.values()) {
             var classes=new EnumMap<CpuServiceScheduler.Service,AtomicLong>(CpuServiceScheduler.Service.class);
             for(var service:CpuServiceScheduler.Service.values())classes.put(service,new AtomicLong());
@@ -107,7 +114,7 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
                 pm-forecast-dispatcher {
                   type = Dispatcher
                   executor = "thread-pool-executor"
-                  thread-pool-executor.fixed-pool-size = 2
+                  thread-pool-executor.fixed-pool-size = %d
                   throughput = 1
                 }
                 pm-action-dispatcher {
@@ -139,7 +146,7 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
                   mailbox-capacity = 16
                 }
                 pekko.loglevel = "WARNING"
-                """.formatted(workers, ACTION_WORKERS)).withFallback(defaults).resolve();
+                """.formatted(workers, forecastWorkers, ACTION_WORKERS)).withFallback(defaults).resolve();
         FrontierV3CpuTime.read();
         system = ActorSystem.create(Behaviors.setup(context -> new Coordinator(context).behavior()),
                 "pm-preparation-" + EPOCHS.incrementAndGet(),
@@ -228,7 +235,7 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
                 int limit = switch (resource) {
                     case OWNER -> workers;
                     case ACTION -> ACTION_WORKERS;
-                    case FORECAST -> FORECAST_WORKERS;
+                    case FORECAST -> forecastWorkers;
                     default -> 1;
                 };
                 while(inFlight.stream().filter(address->resource(address)==resource).count()<limit) {
@@ -347,6 +354,7 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
     int running() { return running.get(); }
     int actors() { return actors.get(); }
     int workers() { return workers; }
+    int forecastWorkers() { return forecastWorkers; }
     long batches() { return batches.get(); }
     long batchedCalculations() { return batchedCalculations.get(); }
     long cpuServiceNanos() { return cpuServiceNanos.get(); }

@@ -270,6 +270,11 @@ final class FrontierV3PerformanceMetrics implements FrontierExecutionMetrics {
 
     /** Keep the ordinary operator response within its existing size envelope. */
     Snapshot hostSnapshot() { return snapshot(false); }
+    long[] completeTickHistogram() {
+        var timing = stages.get(new Key(Stage.HOST_TICK, "minecraft-complete-tick", "world"));
+        return timing == null ? new long[64] : timing.bins.clone();
+    }
+
 
     List<StageSample> economicServiceSamples(String area) {
         return economicSteps.entrySet().stream()
