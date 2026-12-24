@@ -6,7 +6,31 @@ import java.util.*;
  * capital metrics (for example concurrency and wear) take their maximum;
  * independent work benefits are added. Output assignment is shared across consumers by the joint model;
  * these captured facts neither reserve inventory nor grant work. */
-public record ProductionServiceDemand(String key, Map<String, Long> optionLimits, List<Metric> metrics, Set<String> localOnlyOptions) {
+public record ProductionServiceDemand(String key, Map<String, Long> optionLimits, List<Metric> metrics, Set<String> localOnlyOptions,
+        Optional<Recovery> recovery) {
+    /** Dates share one captured world tick. Targets are preferences, not process cutoffs. */
+    public record Recovery(long capturedAt, long horizon, Optional<Gap> gap, Map<String, Long> targets) {
+        public record Gap(long afterTicks, boolean positions, boolean wear) {
+            public Gap {
+                if (afterTicks < 0 || !positions && !wear) throw new IllegalArgumentException("invalid capacity shortage");
+            }
+        }
+        public Recovery {
+            targets = Map.copyOf(targets);
+            Objects.requireNonNull(gap);
+            if (capturedAt < 0 || horizon < 1 || gap.filter(value -> value.afterTicks() > horizon).isPresent()
+                    || targets.values().stream().anyMatch(value -> value < 0 || value > horizon))
+                throw new IllegalArgumentException("invalid recovery window");
+            Math.addExact(capturedAt, horizon);
+        }
+        public long at(long offset) {
+            if (offset < 0 || offset > horizon) throw new IllegalArgumentException("time outside captured service window");
+            return Math.addExact(capturedAt, offset);
+        }
+    }
+    public ProductionServiceDemand(String key, Map<String, Long> optionLimits, List<Metric> metrics, Set<String> localOnlyOptions) {
+        this(key, optionLimits, metrics, localOnlyOptions, Optional.empty());
+    }
     public ProductionServiceDemand(String key, Map<String, Long> optionLimits, List<Metric> metrics) {
         this(key, optionLimits, metrics, Set.of());
     }
@@ -54,13 +78,16 @@ public record ProductionServiceDemand(String key, Map<String, Long> optionLimits
         }
     }
     public ProductionServiceDemand {
+        // Version-local choice files captured before recovery dates have only the original roots.
+        if (recovery == null) recovery = Optional.empty();
         optionLimits = Map.copyOf(optionLimits); metrics = List.copyOf(metrics); localOnlyOptions = Set.copyOf(localOnlyOptions);
         var options = optionLimits.keySet();
         if (key.isBlank() || optionLimits.isEmpty() || optionLimits.size() > 256 || metrics.isEmpty() || metrics.size() > 256
                 || optionLimits.entrySet().stream().anyMatch(entry -> entry.getKey().isBlank() || entry.getValue() < 1)
                 || metrics.stream().map(Metric::key).distinct().count() != metrics.size()
                 || metrics.stream().anyMatch(metric -> !options.containsAll(metric.contributions().keySet()))
-                || !options.containsAll(localOnlyOptions))
+                || !options.containsAll(localOnlyOptions)
+                || recovery.isPresent() && !options.containsAll(recovery.orElseThrow().targets().keySet()))
             throw new IllegalArgumentException("invalid bounded production service");
     }
     public long value(Map<String, Long> assigned, Map<String, Long> values) {
@@ -97,6 +124,11 @@ public record ProductionServiceDemand(String key, Map<String, Long> optionLimits
             if (!contributions.isEmpty()) retained.add(new Metric(metric.key(), metric.maximum(), metric.value(), contributions, metric.independentBenefit(), metric.minimum()));
         }
         var local = new HashSet<>(localOnlyOptions); local.retainAll(limits.keySet());
-        return retained.isEmpty() ? Optional.empty() : Optional.of(new ProductionServiceDemand(key, limits, retained, local));
+        var remainingWindow = recovery.map(window -> {
+            var goals = new TreeMap<>(window.targets());
+            goals.keySet().retainAll(limits.keySet());
+            return new Recovery(window.capturedAt(), window.horizon(), window.gap(), goals);
+        });
+        return retained.isEmpty() ? Optional.empty() : Optional.of(new ProductionServiceDemand(key, limits, retained, local, remainingWindow));
     }
 }

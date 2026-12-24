@@ -10,7 +10,11 @@ final class BatchPortfolioPlanning
     private static final int MAX_TRIALS = 32;
 
     private record Trial(
-            List<Request> requests, List<ProductionPurchaseOptions.Choice> purchases, Map<String, Long> servicePrefix) {
+            List<Request> requests, List<ProductionPurchaseOptions.Choice> purchases, Map<String, Long> servicePrefix,
+            Map<String, Long> recoveryDates) {
+        Trial(List<Request> requests, List<ProductionPurchaseOptions.Choice> purchases, Map<String, Long> servicePrefix) {
+            this(requests, purchases, servicePrefix, Map.of());
+        }
         Trial(List<Request> requests, List<ProductionPurchaseOptions.Choice> purchases) {
             this(requests, purchases, Map.of());
         }
@@ -235,8 +239,9 @@ final class BatchPortfolioPlanning
         // Large lists of exact repair targets must not spend every comparison
         // on marginal reductions before a currently provisionable service is
         // considered. Reuse the existing shortlist and the same joint proof.
-        var repairProbes = new RepairProbes(List.of(), List.of());
-        if (essential.stream().filter(root -> root.maximum() > 0).count() >= 16 - settings.size()
+        var repairProbes = new RepairProbes(List.of(), List.of(), List.of());
+        if (a.serviceDemands().stream().anyMatch(service -> service.recovery().flatMap(ProductionServiceDemand.Recovery::gap).isPresent())
+                || essential.stream().filter(root -> root.maximum() > 0).count() >= 16 - settings.size()
                 || p.basis.processes().stream().filter(process -> process.finite().flatMap(FiniteProductionCapacity::equipment)
                         .filter(EquipmentTimeline.Use::service).isPresent()).map(SupplyPlanner.Process::product).distinct().limit(2).count() == 2) {
             var guided = improved.stream().filter(setting -> !settings.contains(setting)).findFirst();
@@ -286,6 +291,8 @@ final class BatchPortfolioPlanning
         // single exact repair proofs after the established comparisons.
         if (!repairProbes.pairs().isEmpty())
             localTrials.addAll(Math.min(10, localTrials.size()), repairProbes.extended());
+        localTrials.addAll(Math.min(2, localTrials.size()), repairProbes.recovery());
+        if (localTrials.size() > settings.size()) limited = true;
         localTrials.stream().limit(settings.size()).forEach(trials::add);
         for (var purchase : purchases) {
             trials.add(new Trial(p.requests, purchase));
@@ -295,7 +302,7 @@ final class BatchPortfolioPlanning
         return trials.stream().limit(MAX_TRIALS).toList();
     }
 
-    private record RepairProbes(List<Trial> pairs, List<Trial> extended) { }
+    private record RepairProbes(List<Trial> pairs, List<Trial> extended, List<Trial> recovery) { }
     private record ServiceRecipe(String recipe, Optional<EquipmentTimeline.ServiceTerms> terms, Map<String, Integer> inputs,
             Map<String, Long> fuels, long heat, long firstOutput, long duration, long labour, Map<String, Long> workers,
             ProductionChainAllocation.ProcessStock workplace, Set<String> sourceConstraints, long cost, boolean repair) { }
@@ -423,11 +430,30 @@ final class BatchPortfolioPlanning
             if (settings.size() >= 16) break;
             if (round < entry.getValue().size()) settings.add(serviceSubstitution(roots, entry.getKey(), entry.getValue().get(round)));
         }
-        return new RepairProbes(repairProbes, List.copyOf(extended));
+        return new RepairProbes(repairProbes, List.copyOf(extended), recoveryTrials(roots, alternatives, deadlines));
     }
 
     /** Check the exact repair prefix alongside manufacture alternatives.
      * Other exact repair targets stay bounded by the selected family probe. */
+    /** Each private prefix replaces one unit of an existing service root.
+     * It does not extend the deadline on the residual consumer or trade goals. */
+    private static List<Trial> recoveryTrials(List<Request> roots,
+            Map<ProductionServiceDemand, List<List<String>>> families, Map<String, Long> deadlines) {
+        var trials = new LinkedHashSet<Trial>();
+        for (var entry : families.entrySet()) {
+            var window = entry.getKey().recovery().filter(w -> w.gap().isPresent());
+            if (window.isEmpty()) continue;
+            long horizon = window.get().horizon();
+            for (var family : entry.getValue()) {
+                String item = family.getFirst();
+                if (deadlines.getOrDefault(item, Long.MAX_VALUE) >= horizon || !window.get().targets().containsKey(item)) continue;
+                trials.add(new Trial(roots, List.of(), Map.of(item, 1L), Map.of(item, horizon)));
+                if (trials.size() == 4) return List.copyOf(trials);
+            }
+        }
+        return List.copyOf(trials);
+    }
+
     private static List<Request> repairProbeRoots(List<Request> roots, ProductionServiceDemand demand,
             List<String> targets, Map<String, Set<ServiceRecipe>> recipes) {
         var options = new ArrayList<>(targets);
@@ -713,7 +739,8 @@ final class BatchPortfolioPlanning
                         - first.getOrDefault(request.item(), 0L));
                 if (n == 0) continue;
                 probedServices.put(request.item(), n);
-                hard.add(new Goal(request.item(), n, request.deadline(), request.allowed(), false, List.of(), Purpose.EQUIPMENT_SERVICE));
+                long due = trial.recoveryDates().getOrDefault(request.item(), request.deadline());
+                hard.add(new Goal(request.item(), n, due, request.allowed(), false, List.of(), Purpose.EQUIPMENT_SERVICE));
             }
             search = search(requests.stream().map(r -> new Request(r.item(),
                     r.maximum() - first.getOrDefault(r.item(), 0L) - probedServices.getOrDefault(r.item(), 0L), r.deadline(),

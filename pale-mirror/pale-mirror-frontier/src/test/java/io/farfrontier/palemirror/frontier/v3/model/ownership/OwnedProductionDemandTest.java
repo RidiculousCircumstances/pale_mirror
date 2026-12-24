@@ -1443,14 +1443,17 @@ class OwnedProductionDemandTest {
         }
     }
 
-    @ParameterizedTest @CsvSource({"false,8000,false", "true,8000,true", "false,78000,true"})
-    void lateFieldServiceIsComparedAgainstAStockedRepairBeforeAnyMiningGrant(boolean onHand, long target, boolean restored) {
+    @ParameterizedTest @CsvSource({"false,8000,true", "true,8000,true", "false,78000,true", "false,8000,false"})
+    void lateFieldServiceIsComparedAgainstAStockedRepairBeforeAnyMiningGrant(boolean onHand, long target, boolean quoted) {
+        long horizon = 96000;
+        boolean restored = onHand || quoted;
         var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r43");
         var workers = BOOTSTRAP.settlements().getFirst().residents().stream().limit(6)
                 .map(value -> HumanPopulation.initialProfile(BOOTSTRAP, value, 0)).toList();
         var house = SettlementActivityState.fresh(HOUSE, workers.stream().map(ResidentProfile::id).toList(), rules.residentLife());
         var station = station("recovery_forge", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION);
-        var opening = new HashMap<>(Map.of(FoodCatalog.BREAD, 64));
+        var oven = station("recovery_oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var opening = new HashMap<>(Map.of("minecraft:wheat", 12, "minecraft:oak_planks", 12));
         if (onHand) opening.put("minecraft:cobblestone", 1);
         var stock = batchStock(opening);
         var hoe = new ExactItemStack(new SubjectId("item:recovery-hoe"), HOME, "minecraft:stone_hoe", 1,
@@ -1479,8 +1482,9 @@ class OwnedProductionDemandTest {
                 new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.EXACT_CUSTODY, tool.id()),
                 tool, Map.of(HOUSE, Set.of(ActorActivityKind.EXTRACTION))));
         var input = new OwnedProductionDemand.Input(rules, HOME, stock.stock(), stock.stores(), List.of(demand), equipment, house,
-                List.of(station), workers, Map.of(), List.of(stone, crop), 0, new SupplyPlanningWindow(96000))
-                .withSourceWitnesses(Map.of(stone.id(), mine.witnesses().get(stone.id()), crop.id(), field));
+                List.of(station, oven), workers, Map.of(FoodCatalog.BREAD, 3L), quoted ? List.of(stone, crop) : List.of(crop), 0, new SupplyPlanningWindow(horizon))
+                .withNearTermNeeds(Map.of(FoodCatalog.BREAD, new ProductionRequirement(1, 8000)))
+                .withSourceWitnesses(quoted ? Map.of(stone.id(), mine.witnesses().get(stone.id()), crop.id(), field) : Map.of(crop.id(), field));
         var advice = OwnedProductionDemand.calculateDomestic(input, SourcingMarket.none(), Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
         var prices = HouseholdServiceValuation.read(rules, advice.definition().orElseThrow().processes(), advice.coverage().orElseThrow());
         var portfolio = advice.portfolio().orElseThrow();
@@ -1489,6 +1493,12 @@ class OwnedProductionDemandTest {
                 .filter(root -> root.item().contains(hoe.id().value())).findFirst().orElseThrow().deadline();
         assertTrue(deadline == target, () -> "deadline=" + deadline + " release=" + stone.completionTicks(1)
                 + " lead=" + rules.goodsTrade().supplyPlanning().commodities().get(hoe.itemKind()).leadTicks());
+        var recovery = alternative.serviceDemands().stream().filter(d -> d.key().equals("equipment:field"))
+                .findFirst().orElseThrow().recovery().orElseThrow();
+        assertEquals(wave, recovery.gap().orElseThrow().afterTicks());
+        assertEquals(horizon, recovery.horizon());
+        assertEquals(target, recovery.targets().entrySet().stream().filter(e -> e.getKey().contains(hoe.id().value()))
+                .findFirst().orElseThrow().getValue());
         var query = ProductionPlanningEvidence.portfolioInput(alternative, prices.unitValues());
         var first = ProductionPlanningEvidence.replay(query, 12000, 1);
         assertFalse(first.complete());
@@ -1496,16 +1506,24 @@ class OwnedProductionDemandTest {
         var allocation = ((ProductionPortfolioChoice.Result) finalChoice.result()).alternatives().getFirst().allocation();
         var published = portfolio.project(allocation);
         var definition = published.definition().orElseThrow();
+        assertEquals(1L, allocation.nearTerm().get(FoodCatalog.BREAD));
+        assertEquals(3L, allocation.quantities().get(FoodCatalog.BREAD));
         assertEquals(restored ? 1L : 0L, allocation.quantities().entrySet().stream().filter(entry -> entry.getKey().contains(hoe.id().value()))
-                .mapToLong(Map.Entry::getValue).sum(), () -> "stone=" + stone.completionTicks(1) + " deadline=" + deadline
-                        + " early=" + first.nextPhase() + " continued=" + allocation.quantities());
+                .mapToLong(Map.Entry::getValue).sum(), () -> "deadline=" + deadline + " continued=" + allocation.quantities());
+        var accepted = SettlementProductionPlanning.choose(rules, guardEconomy(0), stock.stock(), stock.stores(), equipment, workers,
+                house, List.of(station, oven), List.of(), published, 0);
+        var updated = stock.stock().apply(new ResourceAllocationChanged(STOCK,
+                new OwnerOperationId(accepted.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, 1), accepted));
+        assertEquals(restored && !onHand ? 1 : 0, accepted.sourceRequests().size());
+        if (!onHand) assertTrue(accepted.steps().stream().flatMap(step -> step.preparation().stream())
+                .filter(order -> order.maintenance().isPresent()).noneMatch(order -> accepted.operationAdmission(order).isPresent()));
         assertEquals(restored && !onHand ? 1 : 0, definition.sourceRequests().size());
         if (restored && !onHand) {
             var request = definition.sourceRequests().getFirst();
             assertEquals(stone.id(), request.witness().process());
             assertEquals(1, request.quantity());
-            var reported = MiningProductionContractTest.admit(site, request);
-            assertEquals(List.of(request), MiningProductionRequests.read(reported, site));
+            assertEquals(List.of(request), accepted.sourceRequests());
+            assertEquals(List.of(request), MiningProductionRequests.read(updated, site));
         }
     }
 

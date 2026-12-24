@@ -159,17 +159,19 @@ public final class OwnedProductionDemand {
         final List<EquipmentStockProjection.Unit> working;
         final long windowTicks;
         final Map<String, Long> limits = new TreeMap<>();
+        final Map<String, String> serviceItems = new TreeMap<>();
         final Map<String, ProductionServiceDemand.Contribution> units = new TreeMap<>(), wear = new TreeMap<>(), work = new TreeMap<>();
         EquipmentServiceOptions(EquipmentStockProjection.Deficit deficit, FrontierRuleset rules, List<EquipmentStockProjection.Unit> working, long windowTicks) {
             this.deficit = deficit; this.rules = rules; this.working = working; this.windowTicks = windowTicks;
         }
-        void add(String output, long quantity, long useful, int concurrent, long workPerWear) {
+        void add(String output, String item, long quantity, long useful, int concurrent, long workPerWear) {
+            serviceItems.put(output, item);
             limits.merge(output, quantity, Math::max);
             if (concurrent > 0) units.put(output, new ProductionServiceDemand.Contribution(concurrent, 0));
             wear.put(output, new ProductionServiceDemand.Contribution(useful, 0));
             work.put(output, new ProductionServiceDemand.Contribution(useful, workPerWear));
         }
-        Optional<ProductionServiceDemand> demand() {
+        Optional<ProductionServiceDemand> demand(long capturedAt, Optional<EquipmentWearValuation.Shortage> shortage) {
             if (limits.isEmpty()) return Optional.empty();
             var anchor = EquipmentWearValuation.serviceAnchor(deficit.demand(), rules, working);
             var metrics = new ArrayList<ProductionServiceDemand.Metric>();
@@ -183,8 +185,17 @@ public final class OwnedProductionDemand {
                     - (deficit.demand().plannedWear() - deficit.missingWear()));
             if (continuity > 0 && !wear.isEmpty()) metrics.add(new ProductionServiceDemand.Metric("continuity", continuity,
                     new ProductionPortfolioChoice.ServiceValue(0, Map.of()), wear, false, ProductionServiceDemand.Minimum.CONTINUITY));
+            var gap = shortage.map(wave -> new ProductionServiceDemand.Recovery.Gap(wave.tick(), wave.positions(), wave.wear()));
+            var targets = new TreeMap<String, Long>();
+            shortage.ifPresent(wave -> {
+                for (var entry : serviceItems.entrySet()) {
+                    var policy = rules.goodsTrade().supplyPlanning().commodities().get(entry.getValue());
+                    if (policy != null) targets.put(entry.getKey(), Math.max(0L, wave.tick() - policy.leadTicks()));
+                }
+            });
+            var timing = new ProductionServiceDemand.Recovery(capturedAt, windowTicks, gap, targets);
             return metrics.isEmpty() ? Optional.empty() : Optional.of(new ProductionServiceDemand("equipment:" + deficit.demand().pool(), limits, metrics,
-                    deficit.demand().acquisition() == EquipmentDemand.Acquisition.PRODUCE_LOCAL ? limits.keySet() : Set.of()));
+                    deficit.demand().acquisition() == EquipmentDemand.Acquisition.PRODUCE_LOCAL ? limits.keySet() : Set.of(), Optional.of(timing)));
         }
     }
     /** Feasible estimates capped by current demand, not proven maxima. Counts cover this economic window. Capacity scenarios share workers,
@@ -1639,7 +1650,7 @@ public final class OwnedProductionDemand {
                 equipmentDates.merge(tool.itemKind(), EquipmentWearValuation.serviceDeadline(shortage, input.rules(),
                         tool.itemKind(), input.window().ticks(), firstOutputs.getOrDefault(tool.itemKind(), 0L)), Math::min);
                 if (local) offerRecovery(recovery, deficit.demand(), tool, tool.itemKind(), usable, true);
-                serviceOptions.add(tool.itemKind(), quantity, usable, 1, EquipmentWearValuation.workPerWear(deficit.demand(), tool, labourValue));
+                serviceOptions.add(tool.itemKind(), tool.itemKind(), quantity, usable, 1, EquipmentWearValuation.workPerWear(deficit.demand(), tool, labourValue));
             }
             for (var recipe : repairRecipes) {
                 var tool = input.rules().tools().require(recipe.product().itemKind());
@@ -1676,7 +1687,7 @@ public final class OwnedProductionDemand {
                     var candidate = repairService(new Request(recipe, 1, readyNow, Optional.of(item)), template, deadline, eligible, repairStationStocks);
                     var service = repairByKey.computeIfAbsent(candidate.service().key(), ignored -> candidate);
                     offerRecovery(recovery, deficit.demand(), tool, service.service().key(), after - before, before == 0);
-                    serviceOptions.add(service.service().key(), 1, after - before, before == 0 ? 1 : 0, workPerWear);
+                    serviceOptions.add(service.service().key(), tool.itemKind(), 1, after - before, before == 0 ? 1 : 0, workPerWear);
                 }
             }
             for (var continuation : repairByKey.values()) if (continuation.completion().isPresent()) {
@@ -1686,10 +1697,10 @@ public final class OwnedProductionDemand {
                 long before = actualEquipment.stream().filter(unit -> unit.id().equals(target.id())).findFirst()
                         .map(unit -> deficit.demand().usableWear(tool, unit.condition())).orElse(0L);
                 long after = deficit.demand().usableWear(tool, ((ProductionRecipeOutcome.Repair) request.recipe().outcome()).repaired(target.condition()));
-                if (after > before) serviceOptions.add(continuation.service().key(), 1, after - before, before == 0 ? 1 : 0,
+                if (after > before) serviceOptions.add(continuation.service().key(), tool.itemKind(), 1, after - before, before == 0 ? 1 : 0,
                         EquipmentWearValuation.workPerWear(deficit.demand(), tool, labourValue));
             }
-            var service = serviceOptions.demand();
+            var service = serviceOptions.demand(input.tick(), shortage);
             if (service.isEmpty()) blocked.put(deficit.demand().pool(), "NO_SUPPORTED_EQUIPMENT_OPTION");
             service.ifPresent(demand -> {
                 equipmentServices.add(demand);
