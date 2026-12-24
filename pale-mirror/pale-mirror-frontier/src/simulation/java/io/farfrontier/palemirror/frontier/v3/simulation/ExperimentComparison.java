@@ -13,7 +13,7 @@ final class ExperimentComparison {
         static Window open(Path root) throws IOException {
             var facts = JsonParser.parseString(Files.readString(root.resolve("manifest.json"))).getAsJsonObject();
             for (var key : List.of("scenario", "revision", "policySha256", "geometry", "endExclusive",
-                    "calendarDayTicks", "status", "traceSha256", "clock", "replayedPrefixTicks", "journal", "retainedPublications", "exportedSha256"))
+                    "calendarDayTicks", "status", "traceSha256", "clock", "openingVisits", "replayedPrefixTicks", "journal", "retainedPublications", "exportedSha256"))
                 if (!facts.has(key) || facts.get(key).isJsonNull())
                     throw new IllegalArgumentException("missing comparison input " + key);
             if (!Set.of("full", "tail").contains(facts.get("journal").getAsString()))
@@ -25,7 +25,7 @@ final class ExperimentComparison {
             String name = date % day == 0 ? "day-" + date / day : "tick-" + date;
             var folder = root.resolve("checkpoints").resolve(name);
             var state = RunCheckpoint.read(folder);
-            if (state.tick() != date || !state.scenario().equals(ScenarioRun.Scenario.read(folder.resolve("scenario.json")))
+            if (state.openingVisits() != facts.get("openingVisits").getAsInt() || state.tick() != date || !state.scenario().equals(ScenarioRun.Scenario.read(folder.resolve("scenario.json")))
                     || !state.events().equals(facts.get("traceSha256").getAsString())
                     || !state.geometry().equals(facts.get("geometry").getAsString())
                     || !state.revision().equals(facts.get("revision").getAsString())
@@ -125,6 +125,7 @@ final class ExperimentComparison {
         var calendar = side.root.resolve("daily.csv");
         if (!side.barrier.calendar().equals(digest(calendar))) throw new IllegalArgumentException("altered day book");
         return Map.of("source", side.barrier.revision(), "clock", side.facts.get("clock").getAsString(),
+                "openingVisits", side.barrier.openingVisits(),
                 "windows", EconomicWindow.summarize(calendar, side.barrier.tick(), length));
     }
 

@@ -68,8 +68,10 @@ final class WorkshopProbe {
         boolean serviceCompleted;
 
         private final long visitCap;
+        private final int openingVisits;
 
-        Driver(WorkshopMap map, String profile, PublicationJournal events) {
+        Driver(WorkshopMap map, String profile, PublicationJournal events, int openingVisits) {
+            this.openingVisits = openingVisits;
             this.events = events;
             this.visitCap = switch (profile) {
                 case "workshop-cycle", "workshop-carpentry" -> 2;
@@ -87,9 +89,21 @@ final class WorkshopProbe {
 
         void decide() {
             var task = review.opening();
-            boolean ready = task.advance();
-            var request = ready ? review.accept(task) : Optional.<OwnerMailbox.Receipt<ResourceStockChange>>empty();
-            String outcome = !ready ? "YIELDED" : request.isPresent() ? "SUBMITTED" : "STALE";
+            for (int remaining = openingVisits; remaining > 0; remaining--) {
+                if (task.progress().visits() >= 256) throw new TurnQueue.Limit("opening search visits", 0, "economy");
+                boolean ready = task.advance();
+                var request = ready ? review.accept(task) : Optional.<OwnerMailbox.Receipt<ResourceStockChange>>empty();
+                logVisit(task, !ready ? "YIELDED" : request.isPresent() ? "SUBMITTED" : "STALE");
+                if (request.isPresent()) {
+                    admit(request.orElseThrow());
+                    return;
+                }
+                if (ready) break;
+            }
+            send(0, TurnQueue.Lane.CONTINUATION, "economy", this::decide);
+        }
+
+        void logVisit(WorkshopReview.Opening task, String outcome) {
             var entry = new TreeMap<String, Object>();
             entry.put("dispatch", queue.dispatch());
             entry.put("economyRevision", task.economyRevision());
@@ -101,11 +115,6 @@ final class WorkshopProbe {
             entry.put("searchLimitByProbe", task.searchLimits());
             if (task.progress().visits() == 1) entry.put("miningLabourTicks", map.miningBudget());
             decisions.append(ScenarioRun.JSON.toJson(entry)).append((char) 10);
-            if (request.isEmpty()) {
-                send(0, TurnQueue.Lane.CONTINUATION, "economy", this::decide);
-                return;
-            }
-            admit(request.orElseThrow());
         }
 
         void admit(OwnerMailbox.Receipt<ResourceStockChange> request) {
@@ -367,8 +376,8 @@ final class WorkshopProbe {
         }
 
         RunCheckpoint checkpoint(long boundary, ScenarioRun.Scenario scenario, String revision) {
-            return new RunCheckpoint(6, RunCheckpoint.METHOD, boundary, scenario, revision,
-                    map.world.canonicalSha256(), map.rules.contentSha256(), events.hash(),
+            return new RunCheckpoint(7, RunCheckpoint.METHOD, boundary, scenario, revision,
+                    map.world.canonicalSha256(), map.rules.contentSha256(), openingVisits, events.hash(),
                     ScenarioRun.sha(decisions.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)),
                     ScenarioRun.sha(days.snapshot().getBytes(java.nio.charset.StandardCharsets.UTF_8)),
                     ScenarioRun.sha(shift.household.book.balance(stock()).getBytes(java.nio.charset.StandardCharsets.UTF_8)),
@@ -467,7 +476,7 @@ final class WorkshopProbe {
     }
 
     static int run(WorkshopMap map, ScenarioRun.Scenario scenario, long end, Path target, PrintStream output,
-            RunCheckpoint restore, Path scenarioFile, String mode, boolean compact) throws IOException {
+            RunCheckpoint restore, Path scenarioFile, String mode, boolean compact, int openingVisits) throws IOException {
         String revision;
         try (var version = WorkshopProbe.class.getResourceAsStream("/pm-sim-source.txt")) {
             if (version == null) throw new IOException("missing simulation revision");
@@ -483,7 +492,7 @@ final class WorkshopProbe {
         var staging = Files.createTempFile(target, ".publishing-", ".part");
         try {
             try (var journal = new PublicationJournal(staging, compact)) {
-                driver = new Driver(map, scenario.profile(), journal);
+                driver = new Driver(map, scenario.profile(), journal, openingVisits);
                 initialized = System.nanoTime();
                 var identities = new Random(scenario.seed());
                 DecisionIdentifiers.withSource(() -> new UUID(identities.nextLong(), identities.nextLong()),
@@ -533,7 +542,8 @@ final class WorkshopProbe {
         if (incomplete) manifest.put("lastSupportedBoundary", driver.status);
         manifest.put("mealSignals", "serialized by settlement publication, one retained notification per waiting resident");
         manifest.put("flowCoverage", "fungible custody of this settlement including actors and stations; see tools.csv for exact implements");
-        manifest.put("openingSearch", "one native continuation visit per message at genesis; one home, no competing quotation");
+        manifest.put("openingVisits", openingVisits);
+        manifest.put("openingSearch", "native visits per dispatch at genesis; one home, no competing quotation");
         manifest.put("clock", mode);
         manifest.put("settlementId", map.home.value());
         manifest.put("isolation", "separate world and owner namespace per run, no inter-home traffic");

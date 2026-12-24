@@ -463,6 +463,41 @@ class WorkshopMapTest {
         assertTrue(commands.stream().anyMatch(row -> row.has("visits") && row.get("visits").getAsInt() == 5));
     }
 
+    @Test void groupedVisitsChangeOnlyDispatchInTheSingleOpening(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        var scenario = Files.writeString(dir.resolve("input.json"), """
+                {"schema":1,"profile":"workshop-continuous","rules":"frontier-v3-natural-twelve-r43","seed":140,"startTick":0,"resident":0}
+                """);
+        var individual = dir.resolve("one");
+        var grouped = dir.resolve("eight");
+        for (var folder : List.of(individual, grouped))
+            assertEquals(0, SimulationMain.execute(new String[]{"run", "--scenario", scenario.toString(),
+                    "--ticks", "1100", "--opening-visits", folder == individual ? "1" : "8",
+                    "--out", folder.toString()}, System.out, System.err));
+        var trace = new ArrayList<List<com.google.gson.JsonObject>>();
+        for (var file : List.of("decisions.jsonl", "events.jsonl")) {
+            trace.clear();
+            for (var folder : List.of(individual, grouped)) {
+                try (var rows = Files.lines(folder.resolve(file))) {
+                    trace.add(rows.map(value -> com.google.gson.JsonParser.parseString(value).getAsJsonObject()).toList());
+                }
+            }
+            assertNotEquals(trace.getFirst(), trace.getLast());
+            for (var rows : trace) rows.forEach(row -> row.remove("dispatch"));
+            assertEquals(trace.getFirst(), trace.getLast());
+        }
+        for (var file : List.of("daily.csv", "flows.csv", "stock-receipts.jsonl", "tools.csv"))
+            assertEquals(-1, Files.mismatch(individual.resolve(file), grouped.resolve(file)), file);
+        var saved = grouped.resolve("checkpoints/tick-1100");
+        assertEquals(8, RunCheckpoint.read(saved).openingVisits());
+        assertEquals(2, SimulationMain.execute(new String[]{"resume", "--checkpoint", saved.toString(),
+                "--ticks", "1", "--opening-visits", "1", "--out", dir.resolve("mismatch").toString()}, System.out, System.err));
+        assertFalse(Files.exists(dir.resolve("mismatch")));
+        var recovered = dir.resolve("recovered");
+        assertEquals(0, SimulationMain.execute(new String[]{"resume", "--checkpoint", saved.toString(),
+                "--ticks", "1", "--out", recovered.toString()}, System.out, System.err));
+        assertEquals(8, RunCheckpoint.read(recovered.resolve("checkpoints/tick-1101")).openingVisits());
+    }
+
     @Test void resumeChecksPendingMovementBeforeContinuingInTheMiddleOfADay(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
         var scenario = dir.resolve("resume.json");
         Files.writeString(scenario, """
