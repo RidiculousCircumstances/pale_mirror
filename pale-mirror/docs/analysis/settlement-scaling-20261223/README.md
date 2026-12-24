@@ -581,3 +581,17 @@ Retained preparation depth median/p95/max cold13/20/22, one12/20/20, two13/70/78
 Same verified common42562b1a… and fixed JAR7d5ad4c0… in one process. Actual quota33% at the guard cut5567 and restored unlimited at7625, with target20 unchanged. Guard observation intervals give 20.006→14.467→20.003 actual TPS before/during/after the quota. Linux CPU cgroup showed 1417 throttled periods accumulated by release and no additional throttling in the sampled restored interval. All receipts and cumulative counters retained in scstressgray30v2/extended-relief. The full native (4003,11503] window achieves18.135 TPS. Full internal observed ticks >50ms1326/7368 and histogram p99 upper134.218ms. Observer75 unique samples with12 cumulative ticks beyond nominal hold, no full missed sample, gaps or export issue. Material85/0 and verified durable terminal a11cb16f62d7228044a4ab28f3a2d3bf5a142446925ff43b9d785568126deaa9.
 
 Before/limited/after ready-head maximum age125/199/77ms, median26/101/20ms. Retained peak0/34/0 at the same coarse cuts, per-address peaks OWNER2, FORECAST2 and ACTION1 and no observed refusal. The preparation burst clears by the quota-removal cut and remains empty on the sampled after interval. This intervention demonstrably reduces host tick pace and increases transient retained work. The ordinary age threshold373ms stays above all observed cuts, so the fixed observer records no transition. The prior actual native client series supplies observed entry and recovery under its separate load. No sustained food output and no hunger in this young authored window. Main remains inactive. Exact-geography C2–C10 sequence active session8425, C2 starts from its previously verified matched terrain archive with immutable e439 used in true independent 1/3/5/10.
+
+### 11:13. Stonefield same-geography opening-stock accounting
+
+Stonefield C2 frozen persisted window (4002,9402] and final e439 (4005,9405] both normal20TPS with strict54, no gaps or issues and all11/12 material balances zero. Verified terminals dda7f051e072c284917adcb6d33aca092e2e7382d35771c8c12ea184999e7f6f and c259dd54535c0bee6ccd71d100fb78b4e3dc02a1d6379415fddb04d744773d90. Internal process CPU34.271→35.718ms/t. The final C2 actual normalized geographic declaration matches Stonefield in true independent N3/N5/N10, and its actual remote peers are empty. Those four final exact e439 cuts have zero new bread and zero observed hunger, so the food criterion remains unqualified.
+
+| Stonefield within | C2 | N3 | N5 | N10 |
+|---|---:|---:|---:|---:|
+| Acacia logs at window opening | 1 | 1 | 0 | 0 |
+| New acacia logs | 3 | 3 | 1 | 1 |
+| New acacia boards | 8 | 8 | 4 | 4 |
+| Logs input after the first fresh extraction | 1 | 1 | 1 | 1 |
+| First board batch after fresh extraction, tick offset | 3202 | 3274 | 2661 | 1952 |
+
+C2/N3 each consumed the exact one opening log before the first fresh extraction and generated four boards from it. On the fresh path all four each saw one acacia log input and four new boards. N5/N10 supplied the first fresh log to the saw after 1564/1537 ticks, compared with 1314/1897 ticks for C2/N3. Their lower observed total boards reflect the boundary stock, while fewer new logs were extracted within this early interval. Causal weight from scale versus branch scheduling variation remains unresolved. Same immutable declared genesis comes before the separately evolved warm state. Exact accepted flows and boundary stocks are in early-stonefield-acacia.json. C3 final now active, then verified fresh geographic imports C4–C10. Main inactive.
