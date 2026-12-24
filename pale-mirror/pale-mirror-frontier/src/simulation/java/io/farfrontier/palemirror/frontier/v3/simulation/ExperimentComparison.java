@@ -86,12 +86,29 @@ final class ExperimentComparison {
         return null;
     }
 
+    private static Map<String, Object> economicReport(Window side) throws IOException {
+        var length = side.facts.get("calendarDayTicks").getAsLong();
+        var calendar = side.root.resolve("daily.csv");
+        if (!side.barrier.calendar().equals(digest(calendar))) throw new IllegalArgumentException("altered day book");
+        return Map.of("source", side.barrier.revision(), "clock", side.facts.get("clock").getAsString(),
+                "windows", EconomicWindow.summarize(calendar, side.barrier.tick(), length));
+    }
+
     static int compare(Map<String, String> options, PrintStream out) throws IOException {
         if (!options.keySet().equals(Set.of("left", "right", "policy")))
-            throw new IllegalArgumentException("compare expects --left DIR --right DIR --policy exact");
-        if (!options.get("policy").equals("exact")) throw new UnsupportedOperationException("unverified comparison policy");
+            throw new IllegalArgumentException("compare expects --left DIR --right DIR --policy exact|economy");
+        if (!Set.of("exact", "economy").contains(options.get("policy"))) throw new UnsupportedOperationException("unverified comparison policy");
         var left = Window.open(Path.of(options.get("left")));
         var right = Window.open(Path.of(options.get("right")));
+        if (options.get("policy").equals("economy")) {
+            for (var key : List.of("scenario", "geometry", "calendarDayTicks", "policySha256", "endExclusive",
+                    "openingWorkers", "openingTools", "openingLots", "dailyBasis", "scope"))
+                if (!left.facts.has(key) || !left.facts.get(key).equals(right.facts.get(key)))
+                    throw new IllegalArgumentException("unpaired economic input " + key);
+            out.println(ScenarioRun.JSON.toJson(Map.of("policy", "economy", "left", economicReport(left),
+                    "right", economicReport(right), "grantInterpretation", "authority held; active work not classified")));
+            return 0;
+        }
         var first = difference(left, right);
         out.println(ScenarioRun.JSON.toJson(Map.of("policy", "exact", "matched", first == null, "throughExclusive",
                 left.barrier.tick(), "differences", first == null ? List.of() : List.of(first))));

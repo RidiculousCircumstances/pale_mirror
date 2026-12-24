@@ -17,7 +17,7 @@ public final class SimulationMain {
 
     static int execute(String[] args, PrintStream out, PrintStream error) {
         try {
-            if (args.length == 0) throw new IllegalArgumentException("expected replay, validate, run, compare or resume");
+            if (args.length == 0) throw new IllegalArgumentException("expected replay, validate, run, batch, inspect, compare or resume");
             if ((args.length & 1) == 0) throw new IllegalArgumentException("every option needs a value");
             var options = new TreeMap<String, String>();
             for (int i = 1; i < args.length; i += 2) {
@@ -25,6 +25,7 @@ public final class SimulationMain {
                         || options.putIfAbsent(args[i].substring(2), args[i + 1]) != null)
                     throw new IllegalArgumentException("invalid or repeated option: " + args[i]);
             }
+            if (args[0].equals("batch")) return PairedExperiment.execute(options, out);
             if (args[0].equals("compare")) return ExperimentComparison.compare(options, out);
             if (args[0].equals("inspect")) return OwnerArchive.inspect(options, out);
             if (args[0].equals("replay")) return replay(options, out);

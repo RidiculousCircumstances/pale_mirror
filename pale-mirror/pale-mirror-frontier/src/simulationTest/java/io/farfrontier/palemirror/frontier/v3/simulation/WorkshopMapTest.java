@@ -497,6 +497,20 @@ class WorkshopMapTest {
         assertEquals("events.jsonl", first.get("file").getAsString());
     }
 
+    @Test void aShortLastDayCarriesOnlyItsObservedResidentTime(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        var census = dir.resolve("weights.csv");
+        var full = "home,1,0,24000,6,144000,0,0,0,0,0,0,0,2,0,0,0,0,0\n";
+        var last = "home,2,24000,24001,6,6,0,6,6,1,1,1,1,0,0,0,0,0,0\n";
+        Files.writeString(census, WorkshopDays.HEADER + full + last);
+        var span = EconomicWindow.summarize(census, 24001, 24000).getLast();
+        assertEquals(6d / 144006, span.hungryShare());
+        assertEquals(2, span.meals());
+        Files.writeString(census, WorkshopDays.HEADER + last);
+        assertThrows(IllegalArgumentException.class, () -> EconomicWindow.summarize(census, 24001, 24000));
+        Files.writeString(census, WorkshopDays.HEADER + full.replace("144000", "143999"));
+        assertThrows(IllegalArgumentException.class, () -> EconomicWindow.summarize(census, 24000, 24000));
+    }
+
     private void assertRepeatedMeal(Path dir, String profile) throws Exception {
         var scenario = dir.resolve("cycle.json");
         Files.writeString(scenario, """

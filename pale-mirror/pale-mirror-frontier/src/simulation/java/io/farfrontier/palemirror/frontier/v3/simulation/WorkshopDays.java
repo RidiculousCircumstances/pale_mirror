@@ -19,9 +19,10 @@ final class WorkshopDays {
     private final WorkshopMap map;
     private final List<SubjectId> roster;
     private final Map<SubjectId, Life> history = new TreeMap<>();
-    private final StringBuilder days = new StringBuilder("town,day,fromTick,toExclusive,population,residentTicks,grantedTicks,"
+    static final String HEADER = "town,day,fromTick,toExclusive,population,residentTicks,grantedTicks,"
             + "hungryTicks,zeroSatietyTicks,hungryShare,zeroSatietyShare,longestHungerSoFar,longestEmptySoFar,"
-            + "meals,totalWheat,totalBread,totalOakLogs,totalOakPlanks,activeGrantsEnd\n");
+            + "meals,totalWheat,totalBread,totalOakLogs,totalOakPlanks,activeGrantsEnd\n";
+    private final StringBuilder days = new StringBuilder(HEADER);
     private long start;
     private long end;
     private long personTicks;

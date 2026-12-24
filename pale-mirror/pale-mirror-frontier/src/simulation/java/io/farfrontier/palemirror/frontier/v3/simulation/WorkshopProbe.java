@@ -436,13 +436,15 @@ final class WorkshopProbe {
         }
         if (restore != null && !revision.equals(restore.revision()))
             throw new IllegalArgumentException("checkpoint revision differs from simulation build");
+        var measurements = new RunCost();
         long start = System.nanoTime();
         var driver = new Driver(map, scenario.profile());
         long initialized = System.nanoTime();
         var identities = new Random(scenario.seed());
         DecisionIdentifiers.withSource(() -> new UUID(identities.nextLong(), identities.nextLong()),
                 () -> driver.run(end, restore, scenario, revision, mode));
-        long elapsed = System.nanoTime() - start;
+        long finished = System.nanoTime();
+        long elapsed = finished - start;
         var bytes = traceBytes(driver.events);
         Files.write(target.resolve("events.jsonl"), bytes, StandardOpenOption.CREATE_NEW);
         if (scenario.profile().equals("workshop-continuous") && driver.stoppedAt < 0) {
@@ -484,10 +486,14 @@ final class WorkshopProbe {
         manifest.put("receipts", driver.receipts);
         manifest.put("warehouseBalance", driver.shift == null ? 0 : driver.shift.received());
         Files.writeString(target.resolve("manifest.json"), ScenarioRun.JSON.toJson(manifest), StandardOpenOption.CREATE_NEW);
-        Files.writeString(target.resolve("performance.json"), ScenarioRun.JSON.toJson(Map.of(
+        var counters = new TreeMap<String, Object>(Map.of(
                 "setupNanos", initialized - start, "endpoints", driver.endpoints, "emptyTicks", driver.emptyTurns,
-                "commands", driver.sent, "queuePeak", driver.queue.peak(), "hostNanos", elapsed, "skippedTicks", driver.skipped, "candidateTicks", driver.candidates)),
-                StandardOpenOption.CREATE_NEW);
+                "commands", driver.sent, "queuePeak", driver.queue.peak(), "hostNanos", elapsed, "skippedTicks", driver.skipped, "candidateTicks", driver.candidates));
+        counters.putAll(measurements.read());
+        counters.put("stepNanos", finished - initialized);
+        counters.put("runTicks", manifest.get("endExclusive"));
+        counters.put("exportNanos", System.nanoTime() - finished);
+        Files.writeString(target.resolve("performance.json"), ScenarioRun.JSON.toJson(counters), StandardOpenOption.CREATE_NEW);
         output.println(driver.status + " " + scenario.profile() + " receipts=" + manifest.get("receipts"));
         return driver.stoppedAt < 0 && !scenario.profile().equals("workshop-continuous") ? 5 : 0;
     }

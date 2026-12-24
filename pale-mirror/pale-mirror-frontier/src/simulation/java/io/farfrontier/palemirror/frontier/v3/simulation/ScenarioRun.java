@@ -61,6 +61,16 @@ final class ScenarioRun {
         } catch (NoSuchAlgorithmException invalidJdk) { throw new AssertionError(invalidJdk); }
     }
 
+    static void createOutput(Path target) throws IOException {
+        for (Path path = target; path != null; path = path.getParent())
+            if (Files.isRegularFile(path.resolve("level.dat")) || Files.isRegularFile(path.resolve("server.properties")))
+                throw new IllegalArgumentException("runtime and world paths cannot receive experiments");
+        var parent = target.getParent();
+        if (parent == null) throw new IllegalArgumentException("missing output parent");
+        Files.createDirectories(parent);
+        Files.createDirectory(target);
+    }
+
     static int execute(String action, Map<String, String> options, PrintStream output) throws IOException {
         RunCheckpoint restore = null;
         if (action.equals("resume")) {
@@ -117,13 +127,7 @@ final class ScenarioRun {
         long end = Math.addExact(restore == null ? scenario.startTick() : restore.tick(), ticks);
         if (ticks < 1 || end > 100_000_000L) throw new IllegalArgumentException("invalid run length");
         var target = Path.of(options.get("out")).toAbsolutePath().normalize();
-        for (Path path = target; path != null; path = path.getParent())
-            if (Files.isRegularFile(path.resolve("level.dat")) || Files.isRegularFile(path.resolve("server.properties")))
-                throw new IllegalArgumentException("runtime and world paths cannot receive experiments");
-        var parent = target.getParent();
-        if (parent == null) throw new IllegalArgumentException("missing output parent");
-        Files.createDirectories(parent);
-        Files.createDirectory(target);
+        createOutput(target);
         if (workshop != null) return WorkshopProbe.run(workshop, scenario, end, target, output, restore, Path.of(options.get("scenario")), mode);
         return NutritionProbe.run(world, person, scenario, end, target, output);
     }
