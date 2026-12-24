@@ -169,10 +169,24 @@ class TurnQueueTest {
         assertEquals(0, before.missingPositions());
         assertEquals(1, before.links());
         assertEquals(2, before.terrainContactPrefix());
+        var carrier = FrontierWorldState.initial(genesis);
+        var baseline = ArchiveRouteCoverage.contacts(KnownPedestrianRouteKnowledge.forFrontier(carrier),
+                profile, path, 0);
+        assertEquals("CONTACTS_OBSERVED", baseline.get("publicProjection"), baseline.toString());
+        var town = genesis.settlements().getFirst();
+        var resident = town.residents().getFirst().id();
+        var local = ArchiveRouteCoverage.publicControl(carrier, resident, profile, path, 0);
+        assertEquals(town.id().value(), local.get("declaredHome"));
+        assertTrue(local.containsKey("publicAccess"));
+        assertFalse(ArchiveRouteCoverage.publicControl(carrier, actor, profile, path, 0).containsKey("publicAccess"));
         assertTrue(before.firstUnprovedContact().isEmpty());
         var interrupted = new NavigationGeometryState(1, Map.of(target.support(),
                 NavigationObservation.unavailable(NavigationObservation.Kind.WRITE_PENDING)));
         var receipt = ArchiveRouteCoverage.read(genesis, interrupted, profile, path, 0);
+        var changed = carrier.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(interrupted));
+        var fenced = ArchiveRouteCoverage.contacts(KnownPedestrianRouteKnowledge.forFrontier(changed),
+                profile, path, 0);
+        assertEquals("ADDITIONAL_FACTS_REQUIRED", fenced.get("publicProjection"), fenced.toString());
         assertEquals(1, receipt.recordedUnknowns());
         assertEquals(0, receipt.terrainContactPrefix(), "the source clearance query already touches the pending support");
         assertEquals(start, receipt.firstUnprovedContact().getFirst().anchor());

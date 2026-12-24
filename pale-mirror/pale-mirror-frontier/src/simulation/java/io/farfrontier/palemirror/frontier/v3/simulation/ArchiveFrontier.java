@@ -42,6 +42,7 @@ final class ArchiveFrontier {
     }
 
     static Map<String, Object> inspect(Collection<Object> states, long date, WorldBounds bounds,
+            io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState publicGeometry,
             java.util.function.BiFunction<ActorBodyOwnerState, TimedKnownRoute, ArchiveRouteCoverage.Coverage> terrain) {
         var people = new TreeMap<String, ResidentAuthorityState>();
         var bodies = new TreeMap<String, ActorBodyOwnerState>();
@@ -72,6 +73,9 @@ final class ArchiveFrontier {
             var motion = new TreeMap<String, Object>();
             motion.put("generation", travel.grant().execution().generation());
             motion.put("controller", travel.grant().controller().subject().value());
+            motion.put("controllerDomain", travel.grant().controller().kind().name());
+            motion.put("activity", travel.grant().execution().activityKind().name());
+            motion.put("assignment", travel.grant().execution().activityOwnerId().value());
             motion.put("cold", travel.coldAuthority().isPresent());
             motion.put("trajectory", journey.getClass().getSimpleName());
             motion.put("arrival", journey.arrivalTick());
@@ -79,7 +83,13 @@ final class ArchiveFrontier {
             motion.put("reachedByBarrier", journey.arrivalTick() <= date);
             if (!obstacles.containsKey(name) && travel.coldAuthority().isPresent()
                     && journey instanceof TimedKnownRoute route && date < route.arrivalTick()) {
+                motion.put("retainedFromTick", route.departedAtTick());
+                motion.put("remainingFrom", route.surfaceAt(date));
+                motion.put("destination", route.route().getLast());
                 motion.put("terrainReadCoverage", terrain.apply(state, route));
+                motion.put("publicGeometry", ArchiveRouteCoverage.publicControl(publicGeometry,
+                        state.body().owner().subject(),
+                        state.body().location().navigationProfile(), route, date));
                 motion.put("detachedControl", probe(state, travel, route, date, bounds));
             }
             retained.put(name, motion);

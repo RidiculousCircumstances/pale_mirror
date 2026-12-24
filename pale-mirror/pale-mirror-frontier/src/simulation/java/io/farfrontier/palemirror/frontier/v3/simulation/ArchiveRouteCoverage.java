@@ -10,6 +10,38 @@ import java.util.*;
 final class ArchiveRouteCoverage {
     private ArchiveRouteCoverage() { }
 
+    /** The same domain constructor as the adapter's initial geometry carrier.
+     * This deliberately does not admit a private work port or claim to model
+     * native declarations which have not been published into the archive. */
+    static Map<String, Object> publicControl(FrontierWorldState carrier,
+            io.farfrontier.palemirror.frontier.v3.api.SubjectId actor, UnitNavigationProfile profile,
+            TimedKnownRoute route, long date) {
+        var report = new TreeMap<String, Object>();
+        report.put("unscoped", contacts(KnownPedestrianRouteKnowledge.forFrontier(carrier), profile, route, date));
+        var homes = carrier.bootstrap().settlements().stream()
+                .filter(town -> town.residents().stream().anyMatch(person -> person.id().equals(actor))).toList();
+        if (homes.size() == 1) {
+            var settlement = homes.getFirst().id();
+            report.put("declaredHome", settlement.value());
+            report.put("publicAccess", contacts(KnownPedestrianRouteKnowledge.forPublicJourney(carrier,
+                    settlement, List.of()), profile, route, date));
+        }
+        return report;
+    }
+
+    static Map<String, Object> contacts(KnownPedestrianRouteKnowledge map, UnitNavigationProfile profile,
+            TimedKnownRoute route, long date) {
+        var from = route.indexAt(date);
+        var remaining = route.route().subList(from, route.route().size());
+        try {
+            map.forProfile(profile).requireRoute(remaining);
+            return Map.of("publicProjection", "CONTACTS_OBSERVED", "surfaces", remaining.size());
+        } catch (IllegalArgumentException routeRejected) {
+            return Map.of("publicProjection", "ADDITIONAL_FACTS_REQUIRED", "surfaces", remaining.size(),
+                    "detail", routeRejected.getMessage());
+        }
+    }
+
     record Coverage(int fromIndex, int surfaces, int links, int recordedUnknowns,
             int missingPositions, Map<String, Integer> sampledBySource, List<BlockPosition> firstMissing,
             int terrainContactPrefix, int rawContactPrefix, List<ContactGap> firstUnprovedContact) { }

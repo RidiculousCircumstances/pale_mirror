@@ -327,8 +327,9 @@ final class OwnerArchive {
         var registration = WorldRegistrationCodec.decode(world.getFirst().events.get(1L));
         var image = options.containsKey("genesis") ? StoppedGenesis.read(Path.of(options.get("genesis"))) : null;
         var initial = image == null ? null : image.bootstrap();
+        var layer = initial == null ? null : FrontierWorldState.initial(initial, image.forest());
         if (initial != null && (initial.seed() != registration.seed() || !initial.worldId().equals(registration.owner().world())
-                || !InitialResourceDeclarations.from(initial, FrontierWorldState.initial(initial, image.forest()).inventory())
+                || !InitialResourceDeclarations.from(initial, layer.inventory())
                     .registrationDigest(initial).equals(registration.bootstrapSha256())))
             throw new IllegalArgumentException("registration does not match the supplied genesis");
         var observation = new TreeMap<String, Long>();
@@ -368,6 +369,7 @@ final class OwnerArchive {
                 registration.incarnation()) : Map.of();
         long barrierTick = geometry == null ? -1 : Long.parseLong(options.get("tick"));
         var turn = geometry == null ? Map.of() : ArchiveFrontier.inspect(recovered.values(), barrierTick, initial.bounds(),
+                layer.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(geometry)),
                 (body, route) -> ArchiveRouteCoverage.read(initial, geometry, body.body().location().navigationProfile(), route, barrierTick));
         output.println(ScenarioRun.JSON.toJson(Map.of("requestedBoundary", turn, "evidence", Map.of("households", homes, "receipts", receipts, "comparison", paired), "incarnation", registration.incarnation(), "seed", registration.seed(),
                 "genesis", registration.bootstrapSha256(), "owners", owners, "census", census(recovered.values(), initial, options.containsKey("tick") ? OptionalLong.of(Long.parseLong(options.get("tick"))) : OptionalLong.empty()), "navigation", observation, "executable", false,
