@@ -1000,6 +1000,23 @@ class OwnedProductionDemandTest {
         assertTrue(ProductionDeliveryContinuations.retain(rules, accepted, List.of(), List.of(), next, List.of(gear)).isEmpty());
         assertEquals(1, accepted.resources().totalQuantity(HOME, board));
         assertEquals(0, accepted.allocations().available(board, Optional.empty()));
+        var prior = plan;
+        for (long tick = 2; tick <= 4; tick++) {
+            var repeated = new OwnedProductionDemand.Input(rules, HOME, accepted, f.stores(), needed ? needs : List.of(),
+                    List.of(gear), household, List.of(staged, oven), List.of(person), Map.of(FoodCatalog.BREAD, 2L), List.of(), tick, window)
+                    .withMaterialTransits(List.of(new ProductionMaterialTransit(acquire.successor(), place)));
+            var renewed = OwnedProductionDemand.calculate(repeated);
+            var currentEconomy = new SettlementEconomyState(home.owner(), home.revision(), home.permissions(), home.guardTarget(),
+                    home.offerSequence(), home.pending(), home.lastSettled(), Optional.of(prior), prior.sequence());
+            prior = SettlementProductionPlanning.choose(rules, currentEconomy, accepted, f.stores(), List.of(gear), List.of(person),
+                    household, List.of(staged, oven), List.of(delivery), renewed, tick);
+            accepted = accepted.apply(new ResourceAllocationChanged(STOCK, new OwnerOperationId(home.owner(),
+                    OwnerOperationId.Kind.RESOURCE_ALLOCATE, prior.sequence()), prior));
+            assertEquals(needed, accepted.allocations().retainsDelivery(use), "a new sequence alone cannot settle the retained trip");
+            assertTrue(prior.operationAdmission(repair).isEmpty());
+            assertEquals(lots, accepted.resources().accounts().get(account).lotQuantities());
+            assertEquals(0, accepted.allocations().available(board, Optional.empty()));
+        }
     }
 
     @ParameterizedTest @CsvSource({"47,2,10,600,false,2", "47,1,10,600,false,1", "1,2,10,600,false,0",
