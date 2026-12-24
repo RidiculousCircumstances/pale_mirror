@@ -135,6 +135,32 @@ class MiningProductionContractTest {
         assertEquals(1L, next.quantities().get(stone.product()));
     }
 
+    @Test void oneRetainedTwoSiteOrderClosesOnlyTheFinishedWorkplace() {
+        var owner = mines(2, true);
+        var crew = LIVING.stream().filter(person -> person.capability(HumanCapability.EXTRACTION) > 0).limit(2).toList();
+        var tools = new ArrayList<>(healthyTools());
+        tools.add(exactTool("pick-two", "stone_pickaxe", 100));
+        tools.add(exactTool("shovel-two", "stone_shovel", 100));
+        var capacity = OwnedMiningWork.capacity(RULES, owner, Map.of(crew.getFirst().id().value(), 100000L,
+                crew.getLast().id().value(), 100000L), cell -> 0, requirement -> 0, tools, crew, 0);
+        var quote = capacity.witnesses().values().stream().filter(value -> value.item().equals("minecraft:cobblestone")).findFirst().orElseThrow();
+        var request = SourceProductionRequest.selected(quote, 2);
+        var stock = admit(owner, request);
+        assertEquals(0, MiningProductionRequests.staffingTarget(OwnedStockFixtures.fresh(stock.owner(), stock.resources(),
+                stock.controllers()), owner, 3));
+        assertEquals(2, MiningProductionRequests.staffingTarget(stock, owner, 3));
+        assertEquals(1, MiningProductionRequests.staffingTarget(stock, owner, 1));
+        var first = quote.prefix(2).getFirst().key();
+        var second = quote.prefix(2).getLast().key();
+        assertNotEquals(first.site(), second.site());
+        var partial = replace(owner, owner.sources().get(first.site()).deposit().extracted(first.cell(), 1, "test:paid-first"));
+        var selected = new MiningProductionRequests.Selection(stock, partial).advance(PreparationSliceBudget.inline()).orElseThrow();
+        assertEquals(List.of(second.site()), selected.stream().map(face -> face.source().deposit().site().id()).distinct().toList());
+        assertEquals(1, MiningProductionRequests.staffingTarget(stock, partial, 3));
+        var finished = replace(partial, owner.sources().get(second.site()).deposit().extracted(second.cell(), 1, "test:paid-second"));
+        assertEquals(0, MiningProductionRequests.staffingTarget(stock, finished, 3));
+    }
+
     @Test void selectedDevelopmentRetainsItsUnfulfilledQuantityWhileNoUndeclaredCutBecomesPhysicalWork() {
         var declared = mines(1, true); var person = worker();
         var quote = coal(OwnedMiningWork.capacity(RULES, declared, Map.of(person.id().value(), 100_000L), cell -> 0,

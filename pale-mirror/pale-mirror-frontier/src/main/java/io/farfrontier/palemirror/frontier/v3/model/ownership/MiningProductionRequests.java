@@ -38,7 +38,25 @@ public final class MiningProductionRequests {
                 && source.deposit().site().layout().require(key.cell()).definition().equals(quote.material());
     }
     public record Progress(long remainingBatches, long availableBatches, long outputItems, long awaitingAdmission) { }
+    /** A retained order can span several sites. Only the still-supported
+     * batches justify new places, and existing workers keep their own jobs. */
+    public static int staffingTarget(ResourceStockState stock, ExtractionOwnerState mines, int ceiling) {
+        int assigned = mines.jobs().size();
+        if (assigned >= ceiling) return assigned;
+        var places = new HashSet<SubjectId>();
+        for (var request : read(stock, mines)) {
+            progress(request, stock, mines, places::add);
+            if (places.size() >= ceiling) return ceiling;
+        }
+        return Math.max(assigned, places.size());
+    }
+
     public static Progress progress(SourceProductionRequest request, ResourceStockState stock, ExtractionOwnerState owner) {
+        return progress(request, stock, owner, ignored -> { });
+    }
+
+    private static Progress progress(SourceProductionRequest request, ResourceStockState stock, ExtractionOwnerState owner,
+            java.util.function.Consumer<SubjectId> readySite) {
         var quote = (MiningProductionWitness) request.witness(); long left = 0, ready = 0, output = 0, awaiting = 0;
         for (var target : quote.prefix(request.quantity())) {
             var cut = quote.cuts().get(target.key());
@@ -48,7 +66,10 @@ public final class MiningProductionRequests {
             if (quote.development().isPresent() && (source == null || !source.deposit().cells().containsKey(target.key().cell()))) { awaiting++; continue; }
             if (available(target.key(), cut, owner) && target.required().stream().allMatch(key ->
                     produced(key, quote.cuts().get(key), owner, stock) || available(key, quote.cuts().get(key), owner)
-                    || clearedPrerequisite(key, owner))) ready++;
+                    || clearedPrerequisite(key, owner))) {
+                ready++;
+                readySite.accept(target.key().site());
+            }
         }
         return new Progress(left, ready, output, awaiting);
     }
