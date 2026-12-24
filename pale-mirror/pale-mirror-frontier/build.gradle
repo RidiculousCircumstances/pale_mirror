@@ -51,8 +51,10 @@ sourceSets {
         runtimeClasspath += sourceSets.main.output
     }
     simulationTest {
-        compileClasspath += sourceSets.simulation.output + sourceSets.main.output
-        runtimeClasspath += sourceSets.simulation.output + sourceSets.main.output
+        // The exchange integration test reuses the canonical interrupted-journey fixture.
+        // The installed simulator above still has no dependency on the test classes.
+        compileClasspath += sourceSets.simulation.output + sourceSets.main.output + sourceSets.test.output
+        runtimeClasspath += sourceSets.simulation.output + sourceSets.main.output + sourceSets.test.output
     }
 }
 configurations {
