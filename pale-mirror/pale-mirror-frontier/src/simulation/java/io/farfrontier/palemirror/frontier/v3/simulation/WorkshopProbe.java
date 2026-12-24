@@ -8,6 +8,8 @@ import java.util.*;
 final class WorkshopProbe {
     private WorkshopProbe() { }
 
+    private record SourceOffer(String id, String producer, String product, long quantity) { }
+
     private static final class Driver {
         final ArrayList<Object> events = new ArrayList<>();
         final TurnQueue queue = new TurnQueue(0, 64);
@@ -29,9 +31,9 @@ final class WorkshopProbe {
             var request = review.propose();
             var plan = review.economy().production().orElseThrow();
             events.add(Map.of("tick", 0, "command", "DECIDE", "generation", plan.sequence(),
-                    "sources", plan.sourceRequests().stream().map(order -> Map.of(
-                            "id", order.id().value(), "producer", order.witness().producer().subject().value(),
-                            "product", order.witness().item(), "quantity", order.quantity())).toList()));
+                    "sources", plan.sourceRequests().stream().map(order -> new SourceOffer(
+                            order.id().value(), order.witness().producer().subject().value(),
+                            order.witness().item(), order.quantity())).toList()));
             queue.post(0, TurnQueue.Lane.PUBLISH, "warehouse", () -> {
                 review.publish(request);
                 events.add(Map.of("tick", 0, "command", "ADMIT", "revision", review.stock().revision()));
