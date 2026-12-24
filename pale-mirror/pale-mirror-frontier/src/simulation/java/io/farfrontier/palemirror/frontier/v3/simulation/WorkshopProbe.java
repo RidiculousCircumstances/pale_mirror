@@ -14,7 +14,7 @@ final class WorkshopProbe {
 
     private record SourceOffer(String id, String producer, String product, long quantity) { }
 
-    private static final class Driver {
+    static final class Driver {
         private static final class Cost {
             int commands;
             long nanos;
