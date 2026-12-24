@@ -19,6 +19,7 @@ final class FieldVisit extends DetachedWorkVisit {
     private SettlementEconomyState economy;
     private final SubjectId site;
     private CultivationOwnerState farm;
+    private Optional<ForestryOwnerState> forest;
     private boolean harvestDemand;
     private OwnedCropDemand.DeliveryBatch batch;
 
@@ -67,6 +68,7 @@ final class FieldVisit extends DetachedWorkVisit {
             ResidentAuthorityRules policy, KnownPedestrianRouteKnowledge geometry, long now) {
         super(map, household, plan, people, bodies, tools, policy, geometry, now);
         facilities = plan.stations();
+        forest = map.grove;
         farm = plot(map, map.floor.offset(8, 0, 4));
         site = farm.fields().declarations().keySet().iterator().next();
         var expected = FieldEquipment.requirements(farm.fields().declarations().get(site).kind());
@@ -225,6 +227,11 @@ final class FieldVisit extends DetachedWorkVisit {
             int claimedSources, boolean harvestAdmitted, List<String> tasks, Map<String, Long> shortages,
             int timberProcesses, long timberAdmitted) { }
 
+    Forecast afterTimber(TimberVisit visit, long now) {
+        forest = Optional.of(visit.publication());
+        return afterDelivery(visit.dispatch(), now);
+    }
+
     Forecast afterDelivery(QuarryShift.StationDispatch plan, long now) {
         if (tick > now || stock.revision() > plan.stock().revision() || !farm.jobs().isEmpty())
             throw new IllegalStateException("delivery snapshot precedes cultivation");
@@ -254,13 +261,13 @@ final class FieldVisit extends DetachedWorkVisit {
                 work.potentialWorkers(), available, ports, Map.of(), period, Map.of(), OptionalLong.of(now));
         var continuing = Math.addExact(food.breadImmediate(), HouseholdFoodDemand.breadConsumption(map.rules, map.living, now).over(period.ticks()));
         long breadTarget = Math.max(food.breadTarget(), Math.addExact(continuing, food.breadSafety()));
-        var timber = map.grove.map(forest -> {
+        var timber = forest.map(state -> {
             var receivers = new TreeMap<String, List<BlockPosition>>();
             for (var wood : map.rules.forestry().harvests())
                 receivers.put(wood.outputItem(), map.stores.stream().filter(depot -> ResourceStorageSelection.permits(depot,
                         map.home, wood.outputItem(), Set.of(ResourceStorageRole.WAREHOUSE)))
                         .map(depot -> depot.storage().orElseThrow().endpoint().station().support()).toList());
-            return OwnedForestrySupplyCapacity.planningCapacity(map.rules, forest, map.town.anchor(), map.living,
+            return OwnedForestrySupplyCapacity.planningCapacity(map.rules, state, map.town.anchor(), map.living,
                     available, receivers, period, now, EquipmentWearValuation.read(map.rules, facilities.stream()
                             .map(ProductionStationOwnerState::station).toList()), Map.of());
         }).orElseGet(() -> new OwnedForestrySupplyCapacity.Capacity(List.of(), Map.of(), Map.of()));
@@ -289,7 +296,7 @@ final class FieldVisit extends DetachedWorkVisit {
                 CultivationProductionRequests.harvestAvailable(farm, stock, site),
                 plan.steps().stream().map(step -> step.recipe().toString()).toList(),
                 new TreeMap<>(assessed.rawShortfalls()), timber.processes().size(),
-                map.grove.stream().flatMap(forest -> TimberProductionRequests.read(stock, forest).stream())
+                forest.stream().flatMap(state -> TimberProductionRequests.read(stock, state).stream())
                         .mapToLong(SourceProductionRequest::quantity).sum());
     }
 

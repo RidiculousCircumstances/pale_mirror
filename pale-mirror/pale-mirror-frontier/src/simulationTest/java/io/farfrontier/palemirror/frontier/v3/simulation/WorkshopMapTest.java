@@ -360,6 +360,38 @@ class WorkshopMapTest {
         assertTrue(quote.get("timberAdmitted").getAsLong() > 0);
         assertTrue(quote.get("timberAdmitted").getAsLong() <= report.get("standingLogs").getAsInt());
         assertFalse(quote.get("tasks").toString().contains("pale_mirror:bread"));
+        var timberSteps = reads.stream().filter(row -> row.has("removed")).toList();
+        var labour = timberSteps.stream().filter(row -> row.get("action").getAsString().equals("TIMBER_LABOUR"))
+                .findFirst().orElseThrow();
+        var paid = reads.stream().filter(row -> row.has("timberAdmitted")
+                && row.get("tick").getAsLong() < labour.get("tick").getAsLong()).toList().getLast();
+        long demand = paid.get("timberAdmitted").getAsLong();
+        var removed = timberSteps.stream().filter(row -> row.get("action").getAsString().equals("LOG_REMOVED")).toList();
+        assertEquals(demand, removed.size());
+        assertEquals(labour.get("wake"), removed.getFirst().get("tick"));
+        for (int position = 0; position < removed.size(); position++) {
+            var cut = removed.get(position);
+            assertEquals(position + 1, cut.get("removed").getAsInt());
+            assertEquals(WorkshopGrove.HEIGHT, cut.get("standing").getAsInt() + cut.get("removed").getAsInt());
+            assertEquals(position + 1, cut.get("wear").getAsInt());
+            assertEquals(position + 1, cut.get("heldLogs").getAsInt());
+            assertEquals(0, cut.get("storedLogs").getAsInt());
+        }
+        var handback = timberSteps.getLast();
+        assertEquals(demand, handback.get("storedLogs").getAsLong());
+        assertEquals(0, handback.get("heldLogs").getAsInt());
+        assertFalse(handback.get("reserved").getAsBoolean());
+        assertTrue(handback.get("tick").getAsLong() > removed.getLast().get("tick").getAsLong());
+        var after = reads.stream().filter(row -> row.has("timberAdmitted")
+                && row.get("tick").getAsLong() == handback.get("tick").getAsLong()).findFirst().orElseThrow();
+        assertEquals(0, after.get("timberAdmitted").getAsLong());
+        assertTrue(after.get("tasks").toString().contains("pale_mirror:bread"));
+        var last = reads.getLast();
+        assertTrue(last.get("closed").getAsBoolean());
+        assertEquals(1, last.get("meals").getAsInt());
+        assertEquals(0, last.get("carriedBread").getAsInt());
+        assertEquals(0, last.get("breadInStore").getAsInt());
+        assertTrue(last.get("tick").getAsLong() > handback.get("tick").getAsLong());
     }
 
     @Test void oneSmallPlotCannotPromiseAnEntireBakingBatch(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {

@@ -42,6 +42,7 @@ final class WorkshopProbe {
         FieldVisit retiredField;
         boolean harvesting;
         boolean cooking;
+        TimberVisit foregroundTimber;
         boolean outputReady;
         CourierRun currentCourier;
         ForgeRun currentRun;
@@ -195,7 +196,7 @@ final class WorkshopProbe {
             var household = shift.household;
             long at = household.due();
             send(at, TurnQueue.Lane.REVIEW, "nutrition", () -> {
-                var stock = diner != null ? diner.stock() : currentRun != null ? currentRun.stock() : currentCourier != null ? currentCourier.stock() : currentField != null ? currentField.stock() : shift.ledger();
+                var stock = foregroundTimber != null ? foregroundTimber.stock : diner != null ? diner.stock() : currentRun != null ? currentRun.stock() : currentCourier != null ? currentCourier.stock() : currentField != null ? currentField.stock() : shift.ledger();
                 var receipt = household.propose(stock, at);
                 send(at, TurnQueue.Lane.PUBLISH, "nutrition", () -> {
                     household.publish(receipt);
@@ -204,6 +205,26 @@ final class WorkshopProbe {
                         postNutrition();
                     });
                 });
+            });
+        }
+
+        void postTimber(TimberVisit visit, long now) {
+            foregroundTimber = visit;
+            send(now, TurnQueue.Lane.REVIEW, "forestry", () -> {
+                var point = visit.step(now);
+                events.add(point);
+                if (point.phase().equals("RETIRED")) {
+                    foregroundTimber = null;
+                    var food = retiredField.afterTimber(visit, now);
+                    events.add(food);
+                    var next = shift.afterCrops(retiredField, now);
+                    events.add(Map.of("tick", now, "command", "TIMBER_RECHECK",
+                            "requests", next.needs().stream().map(work -> work.payload().toString()).toList()));
+                    var trip = shift.proposeDelivery(next);
+                    if (trip.isPresent()) postDelivery(next, shift.dispatch(next, trip.orElseThrow()), now);
+                    else stop("FORESTRY_REVIEW_DONE", now);
+                }
+                else postTimber(visit, point.wake());
             });
         }
 
@@ -225,7 +246,8 @@ final class WorkshopProbe {
                                 "requests", dispatched.needs().stream().map(work -> work.payload().toString()).toList()));
                         var offer = shift.proposeDelivery(dispatched);
                         if (offer.isPresent()) postDelivery(dispatched, shift.dispatch(dispatched, offer.orElseThrow()), now);
-                        else stop(result.timberAdmitted() > 0 ? "FOREST_REQUESTED" : "HARVEST_VISIT_DONE", now);
+                        else if (result.timberAdmitted() > 0) postTimber(shift.scheduleTimber(dispatched, now), now);
+                        else stop("HARVEST_VISIT_DONE", now);
                     }
                 }
                 else postField(visit, reading.wake());

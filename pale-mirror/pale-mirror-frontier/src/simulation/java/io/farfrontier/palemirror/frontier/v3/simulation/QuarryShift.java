@@ -48,7 +48,8 @@ final class QuarryShift implements AutoCloseable {
             var owner = map.owner(CanonicalOwnerId.Kind.ACTOR_EXECUTION, id);
             people.put(id, ResidentAuthorityState.vacant(owner, Map.of(extraction.owner(), Set.of(ActorActivityKind.EXTRACTION),
                     map.dispatch, Set.of(ActorActivityKind.COURIER), map.activity.owner(), Set.of(ActorActivityKind.PRODUCTION, ActorActivityKind.MEAL),
-                    map.cultivation, Set.of(ActorActivityKind.FIELD_HARVEST)))
+                    map.cultivation, Set.of(ActorActivityKind.FIELD_HARVEST),
+                    map.owner(CanonicalOwnerId.Kind.FORESTRY, map.home), Set.of(ActorActivityKind.FORESTRY)))
                     .withInitialProfile(profile));
             var physical = map.owner(CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, id);
             var start = map.floor.offset(-8, 0, offset++);
@@ -549,6 +550,11 @@ final class QuarryShift implements AutoCloseable {
         var installed = before.stations().stream().map(value -> value.owner().equals(repair.station().owner())
                 ? repair.station() : value).toList();
         return requests(repair.economy(), stock, installed);
+    }
+
+    TimberVisit scheduleTimber(StationDispatch current, long now) {
+        if (now < tick || !current.stock().equals(stock)) throw new IllegalArgumentException("stale logging input");
+        return new TimberVisit(map, household, current, people, bodies, items, authorityRules, navigation, now);
     }
 
     StationDispatch afterCrops(FieldVisit visit, long now) {
