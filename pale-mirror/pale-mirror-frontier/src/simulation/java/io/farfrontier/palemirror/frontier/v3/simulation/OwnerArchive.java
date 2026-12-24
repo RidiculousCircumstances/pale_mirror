@@ -1,0 +1,266 @@
+package io.farfrontier.palemirror.frontier.v3.simulation;
+
+import io.farfrontier.palemirror.frontier.v3.persistence.*;
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.frontier.v3.model.land.InitialSiteUsePlan;
+import io.farfrontier.palemirror.frontier.v3.model.extraction.ExtractionSiteState;
+import java.io.*;
+import java.nio.file.*;
+import java.security.*;
+import java.util.*;
+import java.util.function.*;
+
+/** Read-only inspection of the pinned R2DBC COPY payloads. SQL statements
+ * are never executed. Recovered projections alone cannot start a simulation. */
+final class OwnerArchive {
+    private static final String EVENTS = "COPY public.event_journal (slice, entity_type, persistence_id, seq_nr, db_timestamp, event_ser_id, event_ser_manifest, event_payload, deleted, writer, adapter_manifest, tags, meta_ser_id, meta_ser_manifest, meta_payload) FROM stdin;";
+    private static final String SNAPSHOTS = "COPY public.snapshot (slice, entity_type, persistence_id, seq_nr, write_timestamp, ser_id, ser_manifest, snapshot, meta_ser_id, meta_ser_manifest, meta_payload) FROM stdin;";
+    private static final int MAX_BYTES = 268435456;
+
+    private OwnerArchive() { }
+
+    private static final class History {
+        final String type;
+        final TreeMap<Long, byte[]> events = new TreeMap<>();
+        long boundary;
+        byte[] snapshot;
+
+        History(String type) { this.type = type; }
+
+        void accept(boolean image, long sequence, byte[] bytes) {
+            if (sequence < 1) throw new IllegalArgumentException("invalid journal sequence");
+            if (image) {
+                if (snapshot != null) throw new IllegalArgumentException("ambiguous latest snapshot");
+                snapshot = bytes;
+                boundary = sequence;
+            } else if (events.putIfAbsent(sequence, bytes) != null)
+                throw new IllegalArgumentException("duplicate owner event");
+        }
+
+        <S> S replay(Function<byte[], S> decode, BiFunction<S, byte[], S> apply) {
+            var value = decode.apply(snapshot);
+            for (var event : events.tailMap(boundary, false).values()) value = apply.apply(value, event);
+            return value;
+        }
+
+        long last() {
+            return events.isEmpty() ? boundary : Math.max(boundary, events.lastKey());
+        }
+
+        Object recover(FrontierBootstrap initial) {
+            if (last() - boundary != events.tailMap(boundary, false).size())
+                throw new IllegalArgumentException("owner suffix gap for " + type);
+            if (snapshot == null && type.equals("exact-equipment")) {
+                var tool = ExactEquipmentOwnerRecord.State.empty();
+                for (var bytes : events.values()) tool = tool.apply(ExactEquipmentOwnerCodec.event(bytes));
+                if (tool.journalSequence() != last() || last() == 0)
+                    throw new IllegalArgumentException("missing equipment creation");
+                return tool;
+            }
+            if (snapshot == null && initial != null && type.equals("land-use")) {
+                var owner = new CanonicalOwnerId(initial.worldId(), CanonicalOwnerId.Kind.LAND_USE, new SubjectId("world:land"));
+                var rights = InitialSiteUsePlan.initial(initial, new ResourceSiteState(Map.of(), Map.of(), Map.of()), ExtractionSiteState.empty());
+                var land = new LandUseOwnerState(owner, rights);
+                for (var bytes : events.values()) land = LandUseOwnerCodec.change(bytes).apply(land);
+                return land;
+            }
+            if (snapshot == null) return "genesis-required";
+            return switch (type) {
+                case "fungible-stock" -> {
+                    var state = replay(ResourceStockCodec::snapshot, (s, data) -> s.apply(ResourceStockCodec.event(data)));
+                    yield state;
+                }
+                case "settlement-household" -> {
+                    var state = replay(SettlementActivityCodec::snapshot, (s, data) -> SettlementActivityCodec.event(data).apply(s));
+                    yield state;
+                }
+                case "exact-equipment" -> {
+                    var state = replay(ExactEquipmentOwnerCodec::snapshot, (s, data) -> s.apply(ExactEquipmentOwnerCodec.event(data)));
+                    if (state.journalSequence() != last()) throw new IllegalArgumentException("equipment sequence mismatch");
+                    yield state;
+                }
+                case "settlement-economy" -> replay(SettlementEconomyCodec::snapshot,
+                        (s, data) -> SettlementEconomyCodec.event(data).apply(s));
+                case "extraction" -> replay(ExtractionOwnerCodec::snapshot,
+                        (s, data) -> ExtractionOwnerCodec.event(data).apply(s));
+                case "cultivation" -> replay(CultivationOwnerCodec::snapshot,
+                        (s, data) -> CultivationOwnerCodec.event(data).apply(s));
+                case "forestry" -> replay(ForestryOwnerCodec::snapshot,
+                        (s, data) -> ForestryOwnerCodec.event(data).apply(s));
+                case "production-station" -> replay(ProductionStationOwnerCodec::snapshot,
+                        (s, data) -> ProductionStationOwnerCodec.event(data).apply(s));
+                case "resident-authority" -> replay(ResidentAuthorityCodec::snapshot,
+                        (s, data) -> ResidentAuthorityCodec.event(data).apply(s));
+                case "resident-body" -> {
+                    if (initial != null)
+                        yield replay(ActorBodyOwnerCodec::snapshot,
+                                (s, data) -> s.apply(ActorBodyOwnerCodec.event(data), initial.bounds()));
+                    ActorBodyOwnerCodec.snapshot(snapshot);
+                    for (var bytes : events.tailMap(boundary, false).values()) ActorBodyOwnerCodec.event(bytes);
+                    yield "bounds-required";
+                }
+                case "logistics" -> replay(LogisticsOwnerCodec::snapshot,
+                        (s, data) -> LogisticsOwnerCodec.event(data).apply(s));
+                case "resident-behaviour" -> replay(ResidentBehaviourCodec::snapshot,
+                        (s, data) -> ResidentBehaviourCodec.event(data).apply(s));
+                case "trade" -> replay(TradeOwnerCodec::snapshot,
+                        (s, data) -> TradeOwnerCodec.event(data).apply(s));
+                default -> throw new IllegalArgumentException("unsupported archive owner " + type);
+            };
+        }
+    }
+
+    private static String describe(String key, Object projection) {
+        if (projection instanceof String reason) return reason;
+        CanonicalOwnerId owner = switch (projection) {
+            case WorldRegistration state -> state.owner();
+            case ExactEquipmentOwnerRecord.State state -> state.equipment().orElseThrow().owner();
+            case ActorBodyOwnerState state -> state.body().owner();
+            case LandUseOwnerState state -> state.owner();
+            case SettlementEconomyState state -> state.owner();
+            case SettlementActivityState state -> state.owner();
+            case ResourceStockState state -> state.owner();
+            case ForestryOwnerState state -> state.owner();
+            case ExtractionOwnerState state -> state.owner();
+            case CultivationOwnerState state -> state.owner();
+            case ResidentAuthorityState state -> state.owner();
+            case ResidentBehaviourState state -> state.owner();
+            case TradeOwnerState state -> state.owner();
+            case LogisticsOwnerState state -> state.owner();
+            case ProductionStationOwnerState state -> state.owner();
+            default -> throw new IllegalArgumentException("unrecognised projection");
+        };
+        var digest = ScenarioRun.sha((owner.world().value() + (char) 0 + owner.subject().value())
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        if (!key.endsWith("|" + digest)) throw new IllegalArgumentException("projection assigned to another owner");
+        return owner.subject().value();
+    }
+
+    private static Map<String, History> read(Path file, String expected) throws IOException {
+        if (!Files.isRegularFile(file) || Files.size(file) > MAX_BYTES)
+            throw new IOException("missing or oversized owner archive");
+        var result = new TreeMap<String, History>();
+        var tables = new HashSet<String>();
+        boolean inside = false, image = false;
+        MessageDigest digest;
+        try { digest = MessageDigest.getInstance("SHA-256"); }
+        catch (NoSuchAlgorithmException unreachable) { throw new AssertionError(unreachable); }
+        try (var input = new DigestInputStream(Files.newInputStream(file), digest);
+             var source = new BufferedReader(new InputStreamReader(input, java.nio.charset.StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = source.readLine()) != null) {
+                if (!inside) {
+                    if (!line.startsWith("COPY ")) continue;
+                    if (!Set.of(EVENTS, SNAPSHOTS).contains(line) || !tables.add(line))
+                        throw new IllegalArgumentException("unsupported or duplicate COPY header");
+                    image = line.equals(SNAPSHOTS);
+                    inside = true;
+                    continue;
+                }
+                if (line.equals("\\.")) {
+                    inside = false;
+                    continue;
+                }
+                var row = line.split("\\t", -1);
+                if (row.length != (image ? 11 : 15) || !row[2].startsWith(row[1] + "|") || row[1].length() <= 37)
+                    throw new IllegalArgumentException("invalid owner archive row");
+                var type = row[1].substring(0, row[1].length() - 37);
+                var history = result.computeIfAbsent(row[2], key -> new History(type));
+                long sequence = Long.parseLong(row[3]);
+                if (!image && row[8].equals("t")) {
+                    if (!row[5].equals("0")) throw new IllegalArgumentException("unknown deletion format");
+                    continue;
+                }
+                if (!row[5].equals("4") || !row[6].isEmpty() || !row[7].startsWith("\\\\x")
+                        || !image && (!row[8].equals("f") || !row[10].isEmpty()))
+                    throw new IllegalArgumentException("unsupported serializer or visibility");
+                history.accept(image, sequence, HexFormat.of().parseHex(row[7], 3, row[7].length()));
+            }
+        }
+        if (inside || tables.size() != 2 || !HexFormat.of().formatHex(digest.digest()).equals(expected))
+            throw new IllegalArgumentException("incomplete or altered journal export");
+        return result;
+    }
+
+    private static Map<String, Object> census(Collection<Object> recovered) {
+        var residents = new TreeMap<String, Object>();
+        var grants = new TreeMap<String, Object>();
+        var stores = new TreeMap<String, Object>();
+        var decisions = new TreeMap<String, Object>();
+        for (var state : recovered) {
+            if (state instanceof SettlementActivityState home) {
+                for (var person : home.people().entrySet()) {
+                    var reading = person.getValue();
+                    residents.put(person.getKey().value(), Map.of("satiety", reading.nutrition().satietyUnits(),
+                            "evaluated", reading.nutrition().lastEvaluatedTick(), "meals", reading.mealsConsumed(),
+                            "severity", reading.starvation().severityUnits(), "mealOpen", reading.meal().isPresent(),
+                            "productionOpen", reading.production().isPresent()));
+                }
+            } else if (state instanceof ResidentAuthorityState worker) {
+                grants.put(worker.owner().subject().value(), Map.of("granted", worker.current().isPresent(),
+                        "pending", worker.pending().isPresent(), "continuations", worker.continuations().size()));
+            } else if (state instanceof ResourceStockState home) {
+                var quantities = new TreeMap<String, Long>();
+                for (var lot : home.resources().lots().values()) quantities.merge(lot.itemKind(), (long) lot.quantity(), Math::addExact);
+                stores.put(home.owner().subject().value(), Map.of("allCustodies", quantities,
+                        "sha256", ScenarioRun.sha(ResourceStockCodec.snapshot(home))));
+            } else if (state instanceof SettlementEconomyState home) {
+                decisions.put(home.owner().subject().value(), Map.of("revision", home.revision(), "admitted", home.productionAdmitted(),
+                        "selected", home.production().map(plan -> plan.sequence()).orElse(0L)));
+            }
+        }
+        return Map.of("people", residents, "authorities", grants, "stock", stores, "production", decisions);
+    }
+
+    static int inspect(Map<String, String> options, PrintStream output) throws IOException {
+        if (!options.keySet().equals(Set.of("journal", "sha256"))
+                && !options.keySet().equals(Set.of("journal", "sha256", "genesis"))
+                && !options.keySet().equals(Set.of("journal", "sha256", "genesis", "navigation", "tick")))
+            throw new IllegalArgumentException("inspect requires --journal FILE --sha256 HASH [--genesis FILE [--navigation FILE --tick T]]");
+        var histories = read(Path.of(options.get("journal")), options.get("sha256"));
+        var world = histories.values().stream().filter(row -> row.type.equals("world-registration")).toList();
+        if (world.size() != 1 || world.getFirst().events.size() != 1 || world.getFirst().last() != 1)
+            throw new IllegalArgumentException("one world registration is required");
+        var registration = WorldRegistrationCodec.decode(world.getFirst().events.get(1L));
+        var image = options.containsKey("genesis") ? StoppedGenesis.read(Path.of(options.get("genesis"))) : null;
+        var initial = image == null ? null : image.bootstrap();
+        if (initial != null && (initial.seed() != registration.seed() || !initial.worldId().equals(registration.owner().world())
+                || !InitialResourceDeclarations.from(initial, FrontierWorldState.initial(initial, image.forest()).inventory())
+                    .registrationDigest(initial).equals(registration.bootstrapSha256())))
+            throw new IllegalArgumentException("registration does not match the supplied genesis");
+        var observation = new TreeMap<String, Long>();
+        if (options.containsKey("navigation")) {
+            long tick = Long.parseLong(options.get("tick"));
+            if (tick < 0) throw new IllegalArgumentException("invalid navigation date");
+            var geometry = NavigationCheckpointImage.readImage(Path.of(options.get("navigation")),
+                    registration, tick, initial.bounds());
+            if (geometry.revision() < 1) throw new IllegalArgumentException("missing or mismatched navigation barrier");
+            observation.put("tick", tick);
+            observation.put("revision", geometry.revision());
+            observation.put("surveys", (long) geometry.surveys().size());
+            observation.put("overlays", (long) geometry.cells().size());
+        }
+        var owners = new TreeMap<String, Object>();
+        var recovered = new TreeMap<String, Object>();
+        for (var entry : histories.entrySet()) {
+            var history = entry.getValue();
+            if (!entry.getKey().startsWith(history.type + "-" + registration.incarnation() + "|"))
+                throw new IllegalArgumentException("owner from another incarnation");
+            try {
+                Object state = history.type.equals("world-registration") ? registration : history.recover(initial);
+                var reading = describe(entry.getKey(), state);
+                recovered.put(entry.getKey(), state);
+                owners.put(entry.getKey(), Map.of("snapshot", history.boundary, "end", history.last(), "reading", reading));
+            } catch (RuntimeException rejected) {
+                throw new IllegalArgumentException("invalid " + history.type + " recovery at " + history.boundary
+                        + ".." + history.last() + ": " + rejected.getMessage(), rejected);
+            }
+        }
+        output.println(ScenarioRun.JSON.toJson(Map.of("incarnation", registration.incarnation(), "seed", registration.seed(),
+                "genesis", registration.bootstrapSha256(), "owners", owners, "census", census(recovered.values()), "navigation", observation, "executable", false,
+                "required", List.of("verified package barrier", "live route coverage", "execution queues"))));
+        return 3;
+    }
+}

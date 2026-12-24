@@ -229,14 +229,8 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                 });
         // Pure immutable hashing stays off the Minecraft thread. It accesses no level or mutable world state.
         digest = CompletableFuture.supplyAsync(() -> {
-            if (declaredEquipment.isEmpty() && declaredStock.isEmpty()) return genesis.bootstrap().canonicalSha256();
-            try {
-                var hash = java.security.MessageDigest.getInstance("SHA-256");
-                hash.update(genesis.bootstrap().canonicalSha256().getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                hash.update(io.farfrontier.palemirror.frontier.v3.persistence.ExactEquipmentGenesisCodec.encode(declaredEquipment));
-                hash.update(io.farfrontier.palemirror.frontier.v3.persistence.ResourceStockGenesisCodec.encode(declaredStock));
-                return HexFormat.of().formatHex(hash.digest());
-            } catch (java.security.NoSuchAlgorithmException missing) { throw new IllegalStateException("SHA-256 unavailable", missing); }
+            return new io.farfrontier.palemirror.frontier.v3.model.ownership.InitialResourceDeclarations(
+                    declaredEquipment, declaredStock).registrationDigest(genesis.bootstrap());
         }, system.executionContext());
         // Library initialization is not a Minecraft-thread operation or a per-resident rule compilation.
         residentRules = genesis.bootstrap().independentlyOwnedResidents().isEmpty() ? CompletableFuture.completedFuture(null)

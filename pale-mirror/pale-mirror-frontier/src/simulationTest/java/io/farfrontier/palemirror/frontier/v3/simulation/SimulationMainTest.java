@@ -45,6 +45,14 @@ class SimulationMainTest {
         assertEquals(2, run("validate", "--scenario", input.toString(), "--scenario", input.toString()));
     }
 
+    @Test void aJournalAloneCannotSupplyOwnersOrAWorld(@TempDir Path root) throws Exception {
+        var journal = Files.writeString(root.resolve("owner.sql"), "COPY public.snapshot (unknown) FROM stdin;");
+        var hash = ScenarioRun.sha(Files.readAllBytes(journal));
+        assertEquals(2, run("inspect", "--journal", journal.toString(), "--sha256", hash));
+        assertEquals(2, run("inspect", "--journal", journal.toString(), "--sha256", hash, "--tick", "20"));
+        assertEquals(3, run("validate", "--snapshot", root.toString()));
+    }
+
     private static int run(String... args) {
         return SimulationMain.execute(args, System.out, System.err);
     }
