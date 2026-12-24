@@ -25,7 +25,8 @@ final class ExtendedWorkshopTest {
         succeeds("run", "--scenario", seed.toString(), "--mode", "event", "--journal", "tail", "--out", fast.toString(), "--days", "30");
         succeeds("run", "--scenario", seed.toString(), "--out", cut.toString(), "--ticks", "50800");
         succeeds("resume", "--checkpoint", cut.resolve("checkpoints/tick-50800").toString(),
-                "--ticks", "669200", "--mode", "event", "--out", resumed.toString());
+                "--ticks", "669200", "--mode", "event", "--journal", "totals", "--out", resumed.toString());
+        assertEquals(0, Files.size(resumed.resolve("events.jsonl")));
         for (var candidate : List.of(fast, resumed)) {
             succeeds("compare", "--left", baseline.toString(), "--right", candidate.toString(), "--policy", "exact");
             var barrier = RunCheckpoint.read(candidate.resolve("checkpoints/day-30"));
@@ -64,6 +65,13 @@ final class ExtendedWorkshopTest {
         assertEquals(4, windows.size());
         assertEquals(4_320_000, windows.subList(1, 4).stream().mapToLong(EconomicWindow::residentTicks).sum());
         assertTrue(windows.getLast().meals() > 0);
+        var terminal = EconomicWindow.schedule(fast.resolve("daily.csv"), 720000, 24000).lastThree();
+        assertEquals(28, terminal.firstDay());
+        assertEquals(30, terminal.lastDay());
+        assertEquals(432000, terminal.residentTicks());
+        assertEquals(14, windows.subList(1, 4).stream().mapToLong(EconomicWindow::loavesReleased).sum());
+        assertTrue(terminal.starvationAtClose() > 0);
+        assertTrue(terminal.affectedAtClose() > 0);
         var recipients = new TreeSet<String>();
         try (var lines = Files.lines(baseline.resolve("events.jsonl"))) {
             lines.map(line -> com.google.gson.JsonParser.parseString(line).getAsJsonObject())

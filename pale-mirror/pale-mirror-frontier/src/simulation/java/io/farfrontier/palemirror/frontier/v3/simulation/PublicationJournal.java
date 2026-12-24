@@ -13,12 +13,14 @@ final class PublicationJournal implements AutoCloseable {
     private final MessageDigest digest;
     private final ArrayDeque<byte[]> tail = new ArrayDeque<>();
     private final OutputStream file;
-    private final boolean compact;
+    enum Mode { FULL, TAIL, TOTALS }
+
+    private final Mode mode;
     private long count;
     private long nanos;
 
-    PublicationJournal(Path destination, boolean compact) throws IOException {
-        this.compact = compact;
+    PublicationJournal(Path destination, Mode mode) throws IOException {
+        this.mode = Objects.requireNonNull(mode);
         try {
             digest = MessageDigest.getInstance("SHA-256");
             digest.clone();
@@ -37,10 +39,10 @@ final class PublicationJournal implements AutoCloseable {
         byte[] bytes = (ScenarioRun.JSON.toJson(row) + "\n").getBytes(StandardCharsets.UTF_8);
         digest.update(bytes);
         count++;
-        if (compact) {
+        if (mode == Mode.TAIL) {
             if (tail.size() == TAIL) tail.removeFirst();
             tail.addLast(bytes);
-        } else {
+        } else if (mode == Mode.FULL) {
             try { file.write(bytes); }
             catch (IOException failed) { throw new UncheckedIOException(failed); }
         }
@@ -49,7 +51,7 @@ final class PublicationJournal implements AutoCloseable {
 
     long nanos() { return nanos; }
     long count() { return count; }
-    long retained() { return compact ? tail.size() : count; }
+    long retained() { return mode == Mode.FULL ? count : tail.size(); }
 
     String hash() {
         try { return HexFormat.of().formatHex(((MessageDigest) digest.clone()).digest()); }

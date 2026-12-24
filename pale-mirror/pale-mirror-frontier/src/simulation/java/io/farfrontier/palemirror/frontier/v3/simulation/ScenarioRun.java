@@ -106,8 +106,8 @@ final class ScenarioRun {
                 || options.containsKey("opening-visits") && !scenario.profile().startsWith("workshop"))
             throw new IllegalArgumentException("opening visits must be 1 or 8 and match the workshop checkpoint");
         String journal = options.getOrDefault("journal", "full");
-        if (!Set.of("full", "tail").contains(journal) || options.containsKey("journal") && !scenario.profile().startsWith("workshop"))
-            throw new IllegalArgumentException("workshop journal must be full or tail");
+        if (!Set.of("full", "tail", "totals").contains(journal) || options.containsKey("journal") && !scenario.profile().startsWith("workshop"))
+            throw new IllegalArgumentException("workshop journal must be full, tail or totals");
         boolean inspect = action.equals("validate");
         if (inspect && options.size() != 1) throw new IllegalArgumentException("validate expects only --scenario");
         if (!inspect && !(options.containsKey("out") && options.containsKey("ticks") != options.containsKey("days")
@@ -157,7 +157,7 @@ final class ScenarioRun {
             throw new IllegalArgumentException("expected a positive workshop checkpoint interval with at most 64 intermediate boundaries");
         var target = Path.of(options.get("out")).toAbsolutePath().normalize();
         createOutput(target);
-        if (workshop != null) return WorkshopProbe.run(workshop, scenario, end, target, output, restore, Path.of(options.get("scenario")), mode, journal.equals("tail"), grants, interval);
+        if (workshop != null) return WorkshopProbe.run(workshop, scenario, end, target, output, restore, Path.of(options.get("scenario")), mode, PublicationJournal.Mode.valueOf(journal.toUpperCase(Locale.ROOT)), grants, interval);
         return NutritionProbe.run(world, person, scenario, end, target, output);
     }
 }

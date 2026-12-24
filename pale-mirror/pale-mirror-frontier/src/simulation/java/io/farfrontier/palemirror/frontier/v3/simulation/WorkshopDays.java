@@ -21,7 +21,7 @@ final class WorkshopDays {
     private final Map<SubjectId, Life> history = new TreeMap<>();
     static final String HEADER = "town,day,fromTick,toExclusive,population,residentTicks,grantedTicks,"
             + "hungryTicks,zeroSatietyTicks,hungryShare,zeroSatietyShare,longestHungerSoFar,longestEmptySoFar,"
-            + "meals,totalWheat,totalBread,totalOakLogs,totalOakPlanks,activeGrantsEnd,handoffTicks,unassignedTicks\n";
+            + "meals,totalWheat,totalBread,totalOakLogs,totalOakPlanks,activeGrantsEnd,handoffTicks,unassignedTicks,loavesReleased,satietyAtClose,starvationAtClose,affectedAtClose\n";
     private final StringBuilder days = new StringBuilder(HEADER);
     private long start;
     private long end;
@@ -37,6 +37,8 @@ final class WorkshopDays {
     private int active;
     private boolean pending;
     private ResourceStockState lastStock;
+    private WorkshopHousehold household;
+    private long openingBreadOutput;
 
     WorkshopDays(WorkshopMap map) {
         this.map = map;
@@ -48,6 +50,7 @@ final class WorkshopDays {
         if (end != tick) throw new IllegalStateException("census missed a tick");
         end = Math.incrementExact(tick);
         lastStock = resources;
+        household = home;
         var life = map.rules.residentLife();
         active = 0;
         pending = false;
@@ -118,6 +121,7 @@ final class WorkshopDays {
     private void publish() {
         if (end <= start) return;
         appendDay(days);
+        openingBreadOutput = household.book.produced(FoodCatalog.BREAD);
         start = end;
         personTicks = occupied = handoff = unassigned = hungry = empty = meals = 0;
     }
@@ -125,6 +129,21 @@ final class WorkshopDays {
     private StringBuilder appendDay(StringBuilder target) {
         if (occupied + handoff + unassigned != personTicks)
             throw new IllegalStateException("authority time does not close");
+        long satiety = 0, severity = 0;
+        int affected = 0;
+        long boundary = end - 1;
+        var rules = map.rules.residentLife();
+        for (var member : roster) {
+            var row = household.view().people().get(member);
+            int rate = household.authority(member).profile().orElseThrow().characteristics().effectiveMetabolismPermille(boundary);
+            var reading = row.nutrition().accrueThrough(boundary, rules, rate);
+            var hunger = row.starvation().integrateThrough(row.nutrition(), boundary, rules, rate);
+            satiety += reading.satietyUnits();
+            severity += hunger.severityUnits();
+            if (hunger.severityUnits() > 0) affected++;
+        }
+        long output = Math.subtractExact(household.book.produced(FoodCatalog.BREAD), openingBreadOutput);
+        if (output < 0) throw new IllegalStateException("recorded bread output reversed");
         return target.append(map.home.value()).append(',').append(start / map.rules.residentLife().dayTicks() + 1)
                 .append(',').append(start).append(',').append(end).append(',').append(roster.size())
                 .append(',').append(personTicks).append(',').append(occupied).append(',').append(hungry).append(',').append(empty)
@@ -132,7 +151,9 @@ final class WorkshopDays {
                 .append(',').append(longest).append(',').append(longestEmpty).append(',').append(meals)
                 .append(',').append(balance("minecraft:wheat")).append(',').append(balance(FoodCatalog.BREAD))
                 .append(',').append(balance("minecraft:oak_log")).append(',').append(balance("minecraft:oak_planks"))
-                .append(',').append(active).append(',').append(handoff).append(',').append(unassigned).append('\n');
+                .append(',').append(active).append(',').append(handoff).append(',').append(unassigned)
+                .append(',').append(output).append(',').append(satiety).append(',').append(severity)
+                .append(',').append(affected).append('\n');
     }
 
     String snapshot() {

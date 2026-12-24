@@ -139,6 +139,11 @@ final class CustodyBook {
         return next;
     }
 
+    long produced(String item) {
+        var history = totals.get(item);
+        return history == null ? 0 : history.produced;
+    }
+
     String receipts() {
         var result = new StringBuilder();
         for (var line : journal) result.append(ScenarioRun.JSON.toJson(line)).append('\n');

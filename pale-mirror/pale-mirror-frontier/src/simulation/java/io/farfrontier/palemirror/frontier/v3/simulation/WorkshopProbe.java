@@ -513,7 +513,7 @@ final class WorkshopProbe {
     }
 
     static int run(WorkshopMap map, ScenarioRun.Scenario scenario, long end, Path target, PrintStream output,
-            RunCheckpoint restore, Path scenarioFile, String mode, boolean compact, int openingVisits, long checkpointInterval) throws IOException {
+            RunCheckpoint restore, Path scenarioFile, String mode, PublicationJournal.Mode export, int openingVisits, long checkpointInterval) throws IOException {
         String revision;
         try (var version = WorkshopProbe.class.getResourceAsStream("/pm-sim-source.txt")) {
             if (version == null) throw new IOException("missing simulation revision");
@@ -529,7 +529,7 @@ final class WorkshopProbe {
         var barriers = new CheckpointSeries(target, map.rules.residentLife().dayTicks(), scenarioFile);
         var staging = Files.createTempFile(target, ".publishing-", ".part");
         try {
-            try (var journal = new PublicationJournal(staging, compact)) {
+            try (var journal = new PublicationJournal(staging, export)) {
                 driver = new Driver(map, scenario.profile(), journal, openingVisits, checkpointInterval);
                 initialized = System.nanoTime();
                 var identities = new Random(scenario.seed());
@@ -590,7 +590,7 @@ final class WorkshopProbe {
         manifest.put("dailyBasis", "post-review [t,t+1), current authority grants, static six-person roster; no parallel settlements");
         manifest.put("scope", "authored workshop, one isolated settlement, no native projection");
         manifest.put("traceSha256", driver.events.hash());
-        manifest.put("journal", compact ? "tail" : "full");
+        manifest.put("journal", export.name().toLowerCase(Locale.ROOT));
         manifest.put("publications", driver.events.count());
         manifest.put("retainedPublications", driver.events.retained());
         manifest.put("exportedSha256", ExperimentComparison.digest(destination));

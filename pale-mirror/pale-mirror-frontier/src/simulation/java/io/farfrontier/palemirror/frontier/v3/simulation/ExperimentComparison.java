@@ -16,7 +16,7 @@ final class ExperimentComparison {
                     "calendarDayTicks", "status", "traceSha256", "clock", "openingVisits", "replayedPrefixTicks", "journal", "retainedPublications", "exportedSha256"))
                 if (!facts.has(key) || facts.get(key).isJsonNull())
                     throw new IllegalArgumentException("missing comparison input " + key);
-            if (!Set.of("full", "tail").contains(facts.get("journal").getAsString()))
+            if (!Set.of("full", "tail", "totals").contains(facts.get("journal").getAsString()))
                 throw new IllegalArgumentException("unknown journal policy");
             if (!facts.get("status").getAsString().equals("WINDOW_ENDED"))
                 throw new IllegalArgumentException("exact comparison requires a completed window");
@@ -90,10 +90,10 @@ final class ExperimentComparison {
                 throw new IllegalArgumentException("unpaired experiment input " + key);
         boolean compact = false;
         for (var side : List.of(left, right)) {
-            if (side.facts.get("journal").getAsString().equals("tail")) {
+            if (!side.facts.get("journal").getAsString().equals("full")) {
                 compact = true;
                 if (!side.facts.get("exportedSha256").getAsString().equals(digest(side.root.resolve("events.jsonl"))))
-                    throw new IllegalArgumentException("journal tail changed since capture");
+                    throw new IllegalArgumentException("compact journal changed since capture");
             }
         }
         if (compact && !left.barrier.events().equals(right.barrier.events()))
@@ -124,9 +124,10 @@ final class ExperimentComparison {
         var length = side.facts.get("calendarDayTicks").getAsLong();
         var calendar = side.root.resolve("daily.csv");
         if (!side.barrier.calendar().equals(digest(calendar))) throw new IllegalArgumentException("altered day book");
+        var report = EconomicWindow.schedule(calendar, side.barrier.tick(), length);
         return Map.of("source", side.barrier.revision(), "clock", side.facts.get("clock").getAsString(),
                 "openingVisits", side.barrier.openingVisits(),
-                "windows", EconomicWindow.summarize(calendar, side.barrier.tick(), length));
+                "windows", report.windows(), "lastThreeCalendarDays", report.lastThree());
     }
 
     static int compare(Map<String, String> options, PrintStream out) throws IOException {

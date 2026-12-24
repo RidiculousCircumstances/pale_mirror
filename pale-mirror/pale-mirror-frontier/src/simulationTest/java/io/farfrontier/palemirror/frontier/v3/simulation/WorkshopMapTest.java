@@ -639,12 +639,18 @@ class WorkshopMapTest {
 
     @Test void aShortLastDayCarriesOnlyItsObservedResidentTime(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
         var census = dir.resolve("weights.csv");
-        var full = "home,1,0,24000,6,144000,0,0,0,0,0,0,0,2,0,0,0,0,0,0,144000\n";
-        var last = "home,2,24000,24001,6,6,1,6,6,1,1,1,1,0,0,0,0,0,0,2,3\n";
+        var full = "home,1,0,24000,6,144000,0,0,0,0,0,0,0,2,0,0,0,0,0,0,144000,4,1200,0,0\n";
+        var last = "home,2,24000,24001,6,6,1,6,6,1,1,1,1,0,0,0,0,0,0,2,3,1,0,130,2\n";
         Files.writeString(census, WorkshopDays.HEADER + full + last);
         var span = EconomicWindow.summarize(census, 24001, 24000).getLast();
         assertEquals(6d / 144006, span.hungryShare());
         assertEquals(2, span.meals());
+        assertEquals(5, span.loavesReleased());
+        assertEquals(0, span.satietyAtClose());
+        assertEquals(130, span.starvationAtClose());
+        assertEquals(2, span.affectedAtClose());
+        Files.writeString(census, WorkshopDays.HEADER + full + last.replace("130,2", "130,0"));
+        assertThrows(IllegalArgumentException.class, () -> EconomicWindow.summarize(census, 24001, 24000));
         assertEquals(1, span.grantedTicks());
         assertEquals(2, span.handoffTicks());
         assertEquals(144003, span.unassignedTicks());
