@@ -18,6 +18,9 @@ final class ArchiveStationContact {
         var equipment = new TreeMap<SubjectId, ExactEquipmentState>();
         for (var state : states) if (state instanceof ExactEquipmentOwnerRecord.State exact)
             exact.equipment().ifPresent(owner -> equipment.put(owner.owner().subject(), owner));
+        var fields = new HashMap<CanonicalOwnerId, CultivationOwnerState>();
+        for (var state : states) if (state instanceof CultivationOwnerState field)
+            fields.put(field.owner(), field);
         var rows = new TreeMap<String, Object>();
         for (var state : states) {
             if (!(state instanceof ProductionStationOwnerState station)) continue;
@@ -71,6 +74,28 @@ final class ArchiveStationContact {
                         var slot = new InventoryCustody.ContainerSlot(station.station().containerId(), station.station().outputSlot());
                         evidence.put("conditionFence", tool.maintenance().isPresent());
                         evidence.put("reserved", tool.reservation().isPresent());
+                        tool.reservation().ifPresent(hold -> {
+                            var actor = hold.activity().target().subject();
+                            evidence.put("reservationActor", actor.value());
+                            evidence.put("reservationOwner", hold.operation().producer().subject().value());
+                            evidence.put("reservationKind", hold.activity().activity().kind().name());
+                            var controller = fields.get(hold.operation().producer());
+                            if (controller == null) return;
+                            var job = controller.jobs().get(actor);
+                            if (job == null || !job.equipment().map(value -> value.claim()).equals(tool.reservation())) {
+                                evidence.put("collection", "NO_MATCHING_FIELD_TOOL");
+                                return;
+                            }
+                            var authority = people.get(actor.value());
+                            evidence.put("collection", job.phase().name());
+                            evidence.put("field", job.site().value());
+                            var grant = authority == null ? Optional.<ResidentAuthorityState.Grant>empty()
+                                    : job.activeGrant(authority).filter(value -> authority.permitsActuation(value.execution()));
+                            evidence.put("collectionGrant", grant.isPresent());
+                            var physical = bodies.get(actor.value());
+                            if (physical != null) physical.travel().filter(value -> grant.filter(value.grant()::equals).isPresent())
+                                    .ifPresent(value -> evidence.put("collectionSegmentArrival", value.journey().arrivalTick()));
+                        });
                         evidence.put("departure", tool.currentItem().filter(item -> item.custody().equals(slot)).isPresent()
                                 ? "EXACT_OUTPUT_DEPARTURE" : "TARGET_NOT_IN_PORT");
                     }
