@@ -67,11 +67,8 @@ final class FrontierV3OwnedMiningWork {
             var rules = input.geometry().bootstrap().ruleset(); var home = input.mines().owner().subject();
             if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latestGeometry)) { geometry = latestGeometry; knowledge = null; }
             if (people == null) {
-                people = input.people().stream().filter(value -> (value.hot() || value.cold().isPresent()) && value.authority().alive()
-                        && input.economy().permissions().permits(ResidentWorkKind.EXTRACTION, value.authority().owner().subject())
-                        && value.authority().current().isEmpty() && value.authority().pending().isEmpty() && value.authority().continuations().isEmpty()
-                        && !input.mines().jobs().containsKey(value.authority().owner().subject())
-                        && OrdinaryWorkReadiness.admission(rules, input.household(), value.authority().profile().orElseThrow(), input.tick()).permitted()).sorted(Comparator.comparing(value -> value.authority().owner().subject())).toList();
+                people = input.people().stream().filter(value -> OwnedMiningWork.eligible(rules, input.mines(), input.economy(),
+                        input.household(), value.authority(), value.hot() || value.cold().isPresent(), input.tick())).sorted(Comparator.comparing(value -> value.authority().owner().subject())).toList();
                 if (people.isEmpty() || input.mines().jobs().size() >= rules.labour().entries().get(ResidentWorkKind.EXTRACTION).targetWorkers())
                     return Optional.of(new Result(Optional.empty()));
                 if (!people.isEmpty()) missing = input.economy().production().map(SettlementProductionPlan::shortfalls).orElse(Map.of());
@@ -141,16 +138,10 @@ final class FrontierV3OwnedMiningWork {
                 }
             }
             catch (KnownPedestrianNavigation.RouteUnavailable wait) { refused("MINE_RETURN", wait); return Optional.empty(); }
-            var controller = input.mines().owner(); var acquire = new ResidentAuthorityChange.Acquire(worker.authority().owner(),
-                    new OwnerOperationId(controller, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, worker.authority().acceptedSequences().getOrDefault(controller, 0L) + 1),
-                    worker.authority().generation(), Optional.empty(), new ResidentAuthorityChange.Activity(ActorActivityKind.EXTRACTION, input.mines().jobId(input.mines().workSequence() + 1),
-                        ActorActivityCapability.Interruption.RETAIN_CONTINUATION), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
-            var claim = new ExactEquipmentChange.Reserve(item.owner(), new OwnerOperationId(controller, OwnerOperationId.Kind.EQUIPMENT_RESERVE,
-                    item.acceptedSequences().getOrDefault(controller, 0L) + 1), item.revision(), item.item(), acquire, endpoint);
-            var work = MiningJob.prepare(selected.source(), selected.cell(), selected.targetCell(), acquire.successor(), acquire.successor().activityOwnerId(), rules, input.tick()).source(sourceUse.orElseThrow());
+            var proposal = OwnedMiningWork.proposal(rules, input.mines(), worker.authority(), item, selected, sourceUse.orElseThrow(),
+                    endpoint, returnEndpoint, returnSlot, from, input.tick());
             traceGate = "WORKER_AND_FACE_SELECTED";
-            return Optional.of(new Result(Optional.of(new MiningJob(acquire, MiningJob.Phase.ADMITTING, claim, returnEndpoint, returnSlot, Optional.empty(), Optional.of(work),
-                    Optional.empty(), Optional.empty(), worker.body().body().location().supportingSurface(), Optional.empty(), 1, input.tick()))));
+            return Optional.of(new Result(Optional.of(proposal)));
         }
         private void nextFace() { PedestrianRoutePlanning.retireCompletedReadPhase(); face++; tool = 0; faceTools = null; knowledge = null; }
         private void rejectTool() { PedestrianRoutePlanning.retireCompletedReadPhase(); tool++; knowledge = null; }
@@ -589,21 +580,7 @@ final class FrontierV3OwnedMiningWork {
         var snapshot = FrontierV3ColdStorageCapacity.captureExact(bindings, resources, source); if (snapshot.isEmpty()) return Optional.empty();
         var capacity = snapshot.orElseThrow().capacity();
         var exact = snapshot.orElseThrow().exact();
-        var slots = new ArrayList<Integer>();
-        if (taking && item.item().custody() instanceof InventoryCustody.ContainerSlot slot && slot.containerId().equals(source.container())) slots.add(slot.slot());
-        else if (!taking) {
-            var sections = new HashSet<ContainerSectionId>();
-            for (int slot = 0; slot < capacity.layout().capacity(); slot++) if (!exact.slots().containsKey(slot)
-                    && sections.add(capacity.layout().sectionAt(slot))) slots.add(slot);
-        }
-        for (var slot : slots) {
-            var claim = new ContainerColdLease.Claim(source, new OwnerOperationId(item.owner(), OwnerOperationId.Kind.CONTAINER_COLD_USE, item.revision() + 1),
-                    job.actor(), item.item(), taking ? ActorContainerItemOrder.Direction.TAKE : ActorContainerItemOrder.Direction.PLACE, slot, capacity, exact, endpoint);
-            var request = new ColdEquipmentUse.Prepared(item.owner(), new OwnerOperationId(grant.controller(), OwnerOperationId.Kind.EQUIPMENT_COLD_TRANSFER,
-                    item.acceptedSequences().getOrDefault(grant.controller(), 0L) + 1), item.revision(), job.toolClaim().operation(), grant, actor.actor(), actor.vacancy(), claim);
-            try { request.source().requireCapacity(stock.resources()); return Optional.of(request); } catch (IllegalArgumentException full) { /* Another declared compartment may fit. */ }
-        }
-        return Optional.empty();
+        return OwnedMiningWork.coldTool(job, grant, item, actor, stock, capacity, exact);
     }
     private static boolean requiresTransfer(MiningJob job, ExactEquipmentState item) {
         if (job.toolRequest().isPresent() || item.retired() || item.nativePending() || !item.reservation().equals(Optional.of(job.toolClaim()))) return false;

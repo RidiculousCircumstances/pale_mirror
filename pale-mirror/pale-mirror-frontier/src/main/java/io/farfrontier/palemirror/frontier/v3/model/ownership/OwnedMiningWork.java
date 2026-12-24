@@ -4,6 +4,8 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.extraction.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityCapability;
+import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
 import io.farfrontier.palemirror.frontier.v3.model.supply.FiniteProductionCapacity;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.ToolRequirement;
@@ -17,6 +19,55 @@ import java.util.*;
 public final class OwnedMiningWork {
     private OwnedMiningWork() { }
     public record Candidate(ExtractionOwnerState.Source source, ExtractionLayout.Cell cell, long projectWorkTicks, long targetCell) { }
+    public static boolean eligible(FrontierRuleset rules, ExtractionOwnerState mines, SettlementEconomyState economy,
+            SettlementActivityState household, ResidentAuthorityState authority, boolean bodyAvailable, long tick) {
+        return bodyAvailable && authority.alive()
+                && economy.permissions().permits(ResidentWorkKind.EXTRACTION, authority.owner().subject())
+                && authority.current().isEmpty() && authority.pending().isEmpty() && authority.continuations().isEmpty()
+                && !mines.jobs().containsKey(authority.owner().subject())
+                && OrdinaryWorkReadiness.admission(rules, household, authority.profile().orElseThrow(), tick).permitted();
+    }
+
+    /** A route-checked proposal only. Authority and exact custody still decide independently. */
+    public static MiningJob proposal(FrontierRuleset rules, ExtractionOwnerState mines, ResidentAuthorityState authority,
+            ExactEquipmentState item, Candidate selected, SourceProductionRequest.Use sourceUse, ShipmentEndpoint endpoint,
+            ShipmentEndpoint returnEndpoint, InventoryCustody.ContainerSlot returnSlot, SurfaceAnchor departure, long tick) {
+        var controller = mines.owner(); var acquire = new ResidentAuthorityChange.Acquire(authority.owner(),
+                new OwnerOperationId(controller, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, authority.acceptedSequences().getOrDefault(controller, 0L) + 1),
+                authority.generation(), Optional.empty(), new ResidentAuthorityChange.Activity(ActorActivityKind.EXTRACTION, mines.jobId(mines.workSequence() + 1),
+                    ActorActivityCapability.Interruption.RETAIN_CONTINUATION), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        var claim = new ExactEquipmentChange.Reserve(item.owner(), new OwnerOperationId(controller, OwnerOperationId.Kind.EQUIPMENT_RESERVE,
+                item.acceptedSequences().getOrDefault(controller, 0L) + 1), item.revision(), item.item(), acquire, endpoint);
+        var work = MiningJob.prepare(selected.source(), selected.cell(), selected.targetCell(), acquire.successor(), acquire.successor().activityOwnerId(), rules, tick).source(sourceUse);
+        return new MiningJob(acquire, MiningJob.Phase.ADMITTING, claim, returnEndpoint, returnSlot, Optional.empty(), Optional.of(work),
+                Optional.empty(), Optional.empty(), departure, Optional.empty(), 1, tick);
+    }
+
+    /** The source and capacity image must be from the same generation.
+     * A storage claim is still required before the equipment may change hands. */
+    public static Optional<ColdEquipmentUse.Prepared> coldTool(MiningJob job, ResidentAuthorityState.Grant grant,
+            ExactEquipmentState item, OwnedWorkEffect.ColdResult actor, ResourceStockState stock,
+            ColdContainerCapacity capacity, ContainerExactImage exact) {
+        boolean taking = job.phase() == MiningJob.Phase.TAKE_TOOL;
+        var endpoint = taking ? job.toolClaim().source() : job.toolReturn();
+        var source = capacity.source();
+        var slots = new ArrayList<Integer>();
+        if (taking && item.item().custody() instanceof InventoryCustody.ContainerSlot slot && slot.containerId().equals(source.container())) slots.add(slot.slot());
+        else if (!taking) {
+            var sections = new HashSet<ContainerSectionId>();
+            for (int slot = 0; slot < capacity.layout().capacity(); slot++) if (!exact.slots().containsKey(slot)
+                    && sections.add(capacity.layout().sectionAt(slot))) slots.add(slot);
+        }
+        for (var slot : slots) {
+            var claim = new ContainerColdLease.Claim(source, new OwnerOperationId(item.owner(), OwnerOperationId.Kind.CONTAINER_COLD_USE, item.revision() + 1),
+                    job.actor(), item.item(), taking ? ActorContainerItemOrder.Direction.TAKE : ActorContainerItemOrder.Direction.PLACE, slot, capacity, exact, endpoint);
+            var request = new ColdEquipmentUse.Prepared(item.owner(), new OwnerOperationId(grant.controller(), OwnerOperationId.Kind.EQUIPMENT_COLD_TRANSFER,
+                    item.acceptedSequences().getOrDefault(grant.controller(), 0L) + 1), item.revision(), job.toolClaim().operation(), grant, actor.actor(), actor.vacancy(), claim);
+            try { request.source().requireCapacity(stock.resources()); return Optional.of(request); } catch (IllegalArgumentException full) { /* Another declared compartment may fit. */ }
+        }
+        return Optional.empty();
+    }
+
     public static boolean needed(ExtractionDeposit deposit, Map<String, Long> missing) {
         return !neededCuts(deposit, missing).isEmpty();
     }
