@@ -264,7 +264,8 @@ final class OwnerArchive {
         var paired = options.containsKey("observations") ? barrier.compare(Path.of(options.get("observations")), registration.incarnation()) : Map.of();
         var receipts = options.containsKey("receipts") ? barrier.verifyReceipts(Path.of(options.get("receipts")),
                 registration.incarnation()) : Map.of();
-        output.println(ScenarioRun.JSON.toJson(Map.of("receipts", receipts, "comparison", paired, "incarnation", registration.incarnation(), "seed", registration.seed(),
+        var turn = options.containsKey("tick") ? ArchiveFrontier.inspect(recovered.values(), Long.parseLong(options.get("tick")), initial.bounds()) : Map.of();
+        output.println(ScenarioRun.JSON.toJson(Map.of("requestedBoundary", turn, "evidence", Map.of("receipts", receipts, "comparison", paired), "incarnation", registration.incarnation(), "seed", registration.seed(),
                 "genesis", registration.bootstrapSha256(), "owners", owners, "census", census(recovered.values()), "navigation", observation, "executable", false,
                 "required", List.of("verified package barrier", "live route coverage", "execution queues"))));
         return paired.containsKey("firstDifference") || receipts.containsKey("firstDifference") ? 6 : 3;
