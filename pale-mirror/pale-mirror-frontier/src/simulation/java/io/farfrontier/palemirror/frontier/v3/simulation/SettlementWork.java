@@ -103,10 +103,16 @@ abstract class SettlementWork {
         });
     }
 
+    /** A station replaces a repaired tool over several turns. Like the server, only visitors of that container wait. */
+    protected final boolean settling(SubjectId container) {
+        return opening.tools.values().stream().filter(ExactEquipmentState::nativePending).anyMatch(tool ->
+                !(tool.lastItem().custody() instanceof InventoryCustody.ContainerSlot slot) || slot.containerId().equals(container));
+    }
+
     protected final ContainerExactImage image(SubjectId id) {
         var slots = new TreeMap<Integer, ContainerExactImage.Entry>();
+        if (settling(id)) throw new IllegalStateException("exact custody observation awaits owner publication");
         for (var tool : opening.tools.values()) {
-            if (tool.nativePending()) throw new IllegalStateException("exact custody observation awaits owner publication");
             if (tool.currentItem().map(ExactItemStack::custody).orElse(null) instanceof InventoryCustody.ContainerSlot slot
                     && slot.containerId().equals(id)
                     && slots.putIfAbsent(slot.slot(), new ContainerExactImage.Entry(tool.owner(), tool.item())) != null)

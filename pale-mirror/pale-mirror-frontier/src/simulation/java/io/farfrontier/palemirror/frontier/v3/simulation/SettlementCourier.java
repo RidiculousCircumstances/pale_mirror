@@ -97,6 +97,14 @@ final class SettlementCourier extends SettlementWork {
                 Optional.of(new LogisticsJob.Materials(material.trip().withPlace(material.trip().place().withStation(contact))))));
     }
 
+    private static java.util.stream.Stream<SubjectId> containers(LogisticsJob.Cargo cargo) {
+        return switch (cargo) {
+            case LogisticsJob.Materials material -> java.util.stream.Stream.of(material.trip().take().containerEndpoint().containerId(),
+                    material.trip().place().containerEndpoint().containerId());
+            case LogisticsJob.Equipment tool -> java.util.stream.Stream.of(tool.pickup().containerId(), tool.receiving().containerId());
+        };
+    }
+
     private Receiving receiving(LogisticsJob job) {
         var proved = stockRequest().isPresent() ? Optional.<Receiving>empty() : onward(job);
         if (proved.isPresent()) return proved.orElseThrow();
@@ -163,6 +171,10 @@ final class SettlementCourier extends SettlementWork {
         var pending = exact == null ? Optional.<ExactEquipmentChange>empty() : exact.pending();
         if (pending.filter(change -> !item().lastAccepted().equals(Optional.of(change)) && !item().coldUse().accepted(change)).isPresent()) {
             deliver(pending.orElseThrow());
+            return;
+        }
+        if (containers(job.cargo()).anyMatch(this::settling)) {
+            queue.post(now + 1, TurnQueue.Lane.REVIEW, scope() + "/settling", () -> wake(scope() + "/settled"));
             return;
         }
         var witness = new ResourceStockColdChange.Actor(body(), vacancy());
