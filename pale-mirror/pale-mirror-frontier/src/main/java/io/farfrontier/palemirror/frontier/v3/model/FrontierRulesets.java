@@ -97,10 +97,15 @@ public final class FrontierRulesets {
     /** The same rules; bread is carried from the oven in useful lots while the store holds a day of food. */
     private static final FrontierRuleset SOLO_THIRTY_R5 = collecting(SOLO_THIRTY_R3, "frontier-v3-natural-solo-30-r5");
     private static final FrontierRuleset SOLO_THIRTY_R6 = collecting(SOLO_THIRTY_R4, "frontier-v3-natural-solo-30-r6");
+    /** Also keeps two days of charcoal, so an oven does not wait for a tree still standing. */
+    private static final FrontierRuleset SOLO_THIRTY_R7 = withFuelReserve(SOLO_THIRTY_R6, "frontier-v3-natural-solo-30-r7");
     private static FrontierRuleset collecting(FrontierRuleset base, String id) {
+        return supplying(base, id, base.goodsTrade().supplyPlanning().collecting(java.util.Map.of(FoodCatalog.BREAD, 16)));
+    }
+    private static FrontierRuleset supplying(FrontierRuleset base, String id, io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanningRules supply) {
         var trade = base.goodsTrade();
         var next = new GoodsTradeRules(trade.reviewInterval(), trade.orderLifetime(), trade.maximumBatch(), trade.maximumPairReviews(), trade.policies(),
-                trade.supplyPlanning().collecting(java.util.Map.of(FoodCatalog.BREAD, 16)), trade.pricing());
+                supply, trade.pricing());
         return new FrontierRuleset(id, base.schemaVersion(), base.cadence(), base.spatial(), base.rates(),
                 base.facilityCapacity(), base.combat(), base.hiveCommand(), base.residentLife(), base.resourceHarvestColdTravelTicksPerEdge(),
                 base.workCatalog(), next, base.initialSettlementStocks(), base.labour(), base.expedition(), base.extraction(),
@@ -181,6 +186,7 @@ public final class FrontierRulesets {
             Map.entry(SOLO_THIRTY_R4.id(), SOLO_THIRTY_R4),
             Map.entry(SOLO_THIRTY_R5.id(), SOLO_THIRTY_R5),
             Map.entry(SOLO_THIRTY_R6.id(), SOLO_THIRTY_R6),
+            Map.entry(SOLO_THIRTY_R7.id(), SOLO_THIRTY_R7),
             Map.entry(NATURAL_THREE.id(), NATURAL_THREE),
             Map.entry(NATURAL_THREE_DEEP_SURVEY.id(), NATURAL_THREE_DEEP_SURVEY),
             Map.entry(TEXTILES_TERRAIN.id(), TEXTILES_TERRAIN),
@@ -238,6 +244,10 @@ public final class FrontierRulesets {
 
     /** Finished bread waits at the oven for a lot of sixteen; for new worlds only. */
     public static FrontierRuleset withBreadLots(FrontierRuleset base, String id) { return collecting(base, id); }
+    /** One charcoal a resident bakes about five loaves, more than two days of bread. */
+    public static FrontierRuleset withFuelReserve(FrontierRuleset base, String id) {
+        return supplying(base, id, base.goodsTrade().supplyPlanning().reservingFuel(java.util.Map.of(CharcoalBurning.CHARCOAL, 1)));
+    }
     public static FrontierRuleset withCharcoal(FrontierRuleset base, String id) { return CharcoalBurning.extend(base, id); }
 
     public static FrontierRuleset production() { return PRODUCTION; }

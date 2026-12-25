@@ -32,4 +32,12 @@ class CharcoalBurningTest {
         assertEquals(before.initialSettlementStocks(), rules.initialSettlementStocks());
         assertEquals(before.tools(), rules.tools());
     }
+
+    @Test void onlyTheNewestRulesKeepFuelAhead() {
+        var next = FrontierRulesets.installed("frontier-v3-natural-solo-30-r7");
+        assertEquals(java.util.Map.of("minecraft:charcoal", 1), next.goodsTrade().supplyPlanning().fuelPerResident());
+        assertTrue(rules.goodsTrade().supplyPlanning().fuelPerResident().isEmpty());
+        assertNotEquals(FrontierRulesets.installed("frontier-v3-natural-solo-30-r6").contentSha256(), next.contentSha256());
+        assertEquals(rules.production(), next.production());
+    }
 }

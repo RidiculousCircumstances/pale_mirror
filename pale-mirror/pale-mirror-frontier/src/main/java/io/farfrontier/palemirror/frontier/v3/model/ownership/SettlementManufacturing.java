@@ -1711,9 +1711,12 @@ public final class SettlementManufacturing {
             return Math.addExact(Math.max(food.breadTarget(), Math.addExact(continuing, food.breadSafety())), provisions);
         }
         private Map<String, Long> consumableTargets(long bread) {
-            return Map.of(FoodCatalog.BREAD, bread,
-                    rules().clinical().bandage(), OwnedClinicalDemand.bandages(rules().clinical(), clinical, living, stock),
-                    GuardAmmunition.ARROW, OwnedGuardAmmunitionDemand.read(rules(), economy, security).target());
+            var targets = new HashMap<String, Long>();
+            rules().goodsTrade().supplyPlanning().fuelPerResident().forEach((fuel, count) -> targets.put(fuel, Math.multiplyExact((long) count, living.size())));
+            targets.put(FoodCatalog.BREAD, bread);
+            targets.put(rules().clinical().bandage(), OwnedClinicalDemand.bandages(rules().clinical(), clinical, living, stock));
+            targets.put(GuardAmmunition.ARROW, OwnedGuardAmmunitionDemand.read(rules(), economy, security).target());
+            return Map.copyOf(targets);
         }
         private OwnedProductionDemand.Execution projectExecution(OwnedProductionDemand.Result decision, long provisions, ProductionCommitments commitments,
                 Map<String, Long> remainingBatches) {

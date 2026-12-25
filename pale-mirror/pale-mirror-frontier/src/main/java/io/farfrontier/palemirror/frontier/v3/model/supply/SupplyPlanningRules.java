@@ -7,12 +7,12 @@ public record SupplyPlanningRules(Map<String, SupplyPolicy> commodities, int max
                                   int workCargoSlots, int personalFoodItems, int maximumTripCargoStacks,
                                   Optional<ReservePolicy> reserves, Optional<SourcingRules> sourcing,
                                   Optional<io.farfrontier.palemirror.frontier.v3.model.economy.EconomicPlanningRules> economics,
-                                  Map<String, Integer> collectionLots) {
+                                  Map<String, Integer> collectionLots, Map<String, Integer> fuelPerResident) {
     /** Without collection lots every finished item is fetched as soon as it is made. */
     public SupplyPlanningRules(Map<String, SupplyPolicy> commodities, int maximumOrderItems,
             int workCargoSlots, int personalFoodItems, int maximumTripCargoStacks, Optional<ReservePolicy> reserves,
             Optional<SourcingRules> sourcing, Optional<io.farfrontier.palemirror.frontier.v3.model.economy.EconomicPlanningRules> economics) {
-        this(commodities, maximumOrderItems, workCargoSlots, personalFoodItems, maximumTripCargoStacks, reserves, sourcing, economics, Map.of());
+        this(commodities, maximumOrderItems, workCargoSlots, personalFoodItems, maximumTripCargoStacks, reserves, sourcing, economics, Map.of(), Map.of());
     }
     public SupplyPlanningRules(Map<String, SupplyPolicy> commodities, int maximumOrderItems,
             int workCargoSlots, int personalFoodItems, int maximumTripCargoStacks, Optional<ReservePolicy> reserves,
@@ -39,12 +39,20 @@ public record SupplyPlanningRules(Map<String, SupplyPolicy> commodities, int max
         collectionLots = Map.copyOf(collectionLots);
         if (collectionLots.values().stream().anyMatch(lot -> lot < 2 || lot > 64) || !commodities.keySet().containsAll(collectionLots.keySet()))
             throw new IllegalArgumentException("invalid finished goods collection lot");
+        fuelPerResident = Map.copyOf(fuelPerResident);
+        if (fuelPerResident.values().stream().anyMatch(count -> count < 1 || count > 64) || !commodities.keySet().containsAll(fuelPerResident.keySet()))
+            throw new IllegalArgumentException("invalid fuel reserve");
         if (economics.isPresent() && (reserves.isEmpty() || sourcing.isEmpty()))
             throw new IllegalArgumentException("economic planning requires reserve and sourcing facts");
     }
     public SupplyPlanningRules collecting(Map<String, Integer> lots) {
         return new SupplyPlanningRules(commodities, maximumOrderItems, workCargoSlots, personalFoodItems, maximumTripCargoStacks,
-                reserves, sourcing, economics, lots);
+                reserves, sourcing, economics, lots, fuelPerResident);
+    }
+    /** Fuel made ahead of the baking that will need it, in items for each resident. */
+    public SupplyPlanningRules reservingFuel(Map<String, Integer> perResident) {
+        return new SupplyPlanningRules(commodities, maximumOrderItems, workCargoSlots, personalFoodItems, maximumTripCargoStacks,
+                reserves, sourcing, economics, collectionLots, perResident);
     }
     public static SupplyPlanningRules disabled() { return new SupplyPlanningRules(Map.of(), 64, 1, 8, 1); }
     public boolean enabled() { return !commodities.isEmpty(); }
@@ -56,6 +64,7 @@ public record SupplyPlanningRules(Map<String, SupplyPolicy> commodities, int max
                 + maximumOrderItems + ":" + workCargoSlots + ":" + personalFoodItems + ":" + maximumTripCargoStacks + "|"
                 + commodities.entrySet().stream().sorted(Map.Entry.comparingByKey())
                     .map(e -> e.getKey() + "=" + e.getValue().canonicalText()).collect(java.util.stream.Collectors.joining("|"))
-                + (collectionLots.isEmpty() ? "" : "|collection=" + new TreeMap<>(collectionLots));
+                + (collectionLots.isEmpty() ? "" : "|collection=" + new TreeMap<>(collectionLots))
+                + (fuelPerResident.isEmpty() ? "" : "|fuelReserve=" + new TreeMap<>(fuelPerResident));
     }
 }

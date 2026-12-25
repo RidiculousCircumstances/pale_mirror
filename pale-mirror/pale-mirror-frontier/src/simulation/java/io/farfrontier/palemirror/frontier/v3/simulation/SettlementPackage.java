@@ -104,9 +104,11 @@ final class SettlementPackage {
         var charred = FrontierRulesets.withCharcoal(supplied, profile);
         var lots = FrontierRulesets.withBreadLots(supplied, profile);
         var charredLots = FrontierRulesets.withBreadLots(charred, profile);
-        if (!Set.of(tools.contentSha256(), supplied.contentSha256(), charred.contentSha256(), lots.contentSha256(), charredLots.contentSha256())
+        var reserving = FrontierRulesets.withFuelReserve(charredLots, profile);
+        if (!Set.of(tools.contentSha256(), supplied.contentSha256(), charred.contentSha256(), lots.contentSha256(), charredLots.contentSha256(),
+                reserving.contentSha256())
                 .contains(rules.contentSha256()))
-            throw new IllegalArgumentException("rules change more than the tools, founding supplies, fuels and collection lots of this foundation");
+            throw new IllegalArgumentException("rules change more than the tools, founding supplies, fuels, fuel reserve and collection lots of this foundation");
         var world = sealed.world;
         return new SettlementFoundation(new FrontierGenesisCodec.Image(new FrontierBootstrap(world.worldId(), world.seed(), world.bounds(),
                 world.settlements(), world.hive(), rules, world.terrain(), world.initialFieldLayouts()), sealed.image.forest()));
