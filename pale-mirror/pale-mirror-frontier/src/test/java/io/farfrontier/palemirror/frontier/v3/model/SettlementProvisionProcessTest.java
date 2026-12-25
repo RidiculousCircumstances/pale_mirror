@@ -29,11 +29,38 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SettlementProvisionProcessTest {
+    @Test
+    void issuedServingRosterHasOneUnambiguousPreLeaseAdmission() {
+        WorldId world = new WorldId("frontier:provision-pre-lease");
+        var engine = FrontierEngines.create(FrontierV3FixtureCatalog.settlementProvisionConfiguration(world, 41L));
+        FrontierWorldState prepared = state(engine);
+        Settlement settlement = prepared.bootstrap().settlements().getFirst();
+        SettlementProvision provision = prepared.humanPopulation().provision(settlement.id());
+        PhysicalIntent intent = prepared.physicalIntents().get(provision.activeIntentId().orElseThrow());
+        SettlementRationAllocation allocation = provision.currentOrActiveAllocation();
+        assertInstanceOf(CommandResult.Accepted.class, submit(engine, world, "pre-lease-running",
+                new PhysicalIntentTransition(intent.id(), PhysicalIntentStatus.RUNNING, Optional.empty())));
+        ProvisionSourceIssueObservation receipt = new ProvisionSourceIssueObservation(new PhysicalObservationId("observation:provision-pre-lease"),
+                intent.id(), settlement.id(), allocation.allocationId(), allocation.itemId(), allocation.issuedItemId(), allocation.batchBearerId(),
+                (InventoryCustody.ContainerSlot) prepared.inventory().items().get(allocation.itemId()).custody(), 64, 64 - allocation.count());
+        assertInstanceOf(CommandResult.Accepted.class, submit(engine, world, "pre-lease-confirmed",
+                new PhysicalIntentTransition(intent.id(), PhysicalIntentStatus.CONFIRMED, Optional.of(receipt))));
+
+        FrontierWorldState issued = state(engine);
+        assertDoesNotThrow(() -> FrontierSceneAdmission.genericAmbientAdmission(issued),
+                "one issued finite serving roster must compose with other pending scene families instead of making ambient admission throw");
+        assertTrue(allocation.recipientIds().stream().allMatch(recipient ->
+                        FrontierSceneAdmission.permitsPreLeaseAmbientHandoff(issued, recipient)),
+                "an exact issued batch retains every same-recipient ambient carrier until its serving scene adopts it");
+    }
+
     @Test
     void servingBatchesKeepDistinctAllocationIdentityWhileSharingOneExactSourceStack() {
         SubjectId settlement = new SubjectId("settlement:serving-batches");
@@ -329,6 +356,21 @@ class SettlementProvisionProcessTest {
         assertTrue(state.humanPopulation().residents().values().stream().filter(resident -> resident.settlementId().equals(settlement.id()))
                 .allMatch(resident -> state.humanPopulation().nutrition(resident.id()).status() == ResidentNutritionStatus.HUNGRY));
         assertEquals(ContainerSurfaceStatus.UNMATERIALIZED, state.inventory().surfaces().get(FrontierWorldState.depotId(settlement.id())).status());
+    }
+
+    @Test
+    void householdLifePilotFixtureDeclaresOnlyIndependentExactFoodPreconditions() {
+        var configuration = FrontierV3FixtureCatalog.settlementHouseholdLifeConfiguration(new WorldId("frontier:household-life-fixture"), 41L);
+        FrontierWorldState state = configuration.initialState(); Settlement settlement = state.bootstrap().settlements().getFirst();
+        SettlementProvision provision = state.humanPopulation().provision(settlement.id());
+        ResidentBirthJob birth = state.humanPopulation().birthJobs().values().stream().filter(job -> job.settlementId().equals(settlement.id())).findFirst().orElseThrow();
+
+        assertEquals(SettlementProvisionStatus.IN_PROGRESS, provision.status());
+        assertEquals(HouseholdBirthStage.CARE, birth.stage());
+        assertEquals(new SubjectId("item:household-life-bread"), birth.foodItemId());
+        assertTrue(state.sceneLeases().isEmpty(), "the declarative fixture cannot manufacture either HOT scene");
+        assertFalse(state.humanPopulation().residents().containsKey(birth.resident().id()), "the fixture cannot prefill the child");
+        assertEquals(PhysicalIntentStatus.PREPARED, state.physicalIntents().get(birth.consumptionIntentId()).status());
     }
 
     @Test

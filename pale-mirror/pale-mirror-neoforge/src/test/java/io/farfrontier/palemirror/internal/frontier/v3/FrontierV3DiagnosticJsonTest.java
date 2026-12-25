@@ -63,6 +63,21 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class FrontierV3DiagnosticJsonTest {
     @Test
+    void provisionDiagnosticKeepsEveryExactAmbientLeaseStatusAsValidReadOnlyJson() {
+        var configuration = FrontierV3FixtureCatalog.settlementProvisionConfiguration(new WorldId("frontier:diagnostic-provision"), 41L);
+        FrontierWorldState state = configuration.initialState();
+        SubjectId settlement = state.bootstrap().settlements().getFirst().id();
+        CheckpointImage checkpoint = new CheckpointImage(configuration.worldId(), new io.farfrontier.palemirror.frontier.v3.api.Revision(3L),
+                new SimInstant(120L), new byte[] {1}, List.of(), List.of());
+
+        var json = JsonParser.parseString(FrontierV3DiagnosticJson.render("provision", settlement.value(), checkpoint, state, Optional.empty())
+                .substring(FrontierV3DiagnosticJson.PREFIX.length())).getAsJsonObject();
+        assertEquals("provision", json.get("kind").getAsString());
+        assertEquals(state.humanPopulation().provision(settlement).currentOrActiveAllocation().recipientIds().size(),
+                json.getAsJsonObject("ambient").size(), "the bounded diagnostic retains every named recipient instead of an aggregate availability bit");
+    }
+
+    @Test
     void playerCustodyConflictKeepsTheSameStampedCauseForWhyIncidentAndBlockedAggregate() {
         var configuration = FrontierWorldRuntimeDefinition.configuration(new WorldId("frontier:diagnostic-player-conflict"), 91L);
         FrontierWorldState baseline = configuration.initialState();

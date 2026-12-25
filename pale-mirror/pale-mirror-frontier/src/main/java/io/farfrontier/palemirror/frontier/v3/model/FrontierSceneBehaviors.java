@@ -742,7 +742,7 @@ public final class FrontierSceneBehaviors {
         @Override public HouseholdBirthSceneCause sampleCause() { return new HouseholdBirthSceneCause(new SubjectId("job:resident-birth-registry")); }
         @Override public HouseholdBirthSceneCause householdBirth(SceneLease lease) { return cause(lease); }
         @Override public boolean owns(SceneLease lease, SubjectId subjectId) { return cause(lease).jobId().equals(subjectId); }
-        @Override public SubjectId owner(FrontierWorldState state, SceneLease lease) { return FrontierHouseholdBirthSceneSupport.owner(state, cause(lease)); }
+        @Override public SubjectId owner(FrontierWorldState state, SceneLease lease) { return FrontierHouseholdBirthSceneSupport.owner(state, cause(lease), lease); }
         @Override public void validatePrepared(FrontierWorldState state, SceneLease lease) { FrontierHouseholdBirthSceneSupport.validatePrepared(state, lease); }
         @Override public Set<SubjectId> expectedMembers(FrontierBootstrap bootstrap, HumanPopulation population, Map<SubjectId, ActorLocation> actors,
                                                          Map<SubjectId, StructureCondition> structures, Map<SubjectId, RouteOperation> operations,

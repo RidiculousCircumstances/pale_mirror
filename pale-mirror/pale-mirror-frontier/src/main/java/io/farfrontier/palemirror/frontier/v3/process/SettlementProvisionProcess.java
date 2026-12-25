@@ -392,7 +392,11 @@ public final class SettlementProvisionProcess {
     private static ProvisionServingStation servingStation(FrontierBootstrap bootstrap, Settlement settlement) {
         SettlementStructure facility = settlement.structures().stream().filter(structure -> structure.kind() == StructureKind.HALL)
                 .findFirst().orElseThrow(() -> new IllegalArgumentException("settlement provision has no semantic mess facility"));
-        return new ProvisionServingStation(facility.id(), facility.anchor(), MAX_PHYSICAL_RECIPIENTS);
+        // A Hall anchor is its immutable structural centre, not necessarily a traversable
+        // body column.  Serving belongs at the Hall's declared public route port, shared with
+        // resident ingress and audited traversal; a physical executor must never invent an
+        // interior shortcut merely because the allocation is valid.
+        return new ProvisionServingStation(facility.id(), SettlementAccessPort.forHall(facility).routeFloor(), MAX_PHYSICAL_RECIPIENTS);
     }
 
     /** Rotating exact order keeps a persistent shortage from always selecting lexicographically first residents. */

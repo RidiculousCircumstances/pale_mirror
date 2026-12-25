@@ -160,10 +160,20 @@ public final class FrontierV3ServerLifecycle {
             }
         }
         java.util.Optional<FrontierV3SceneReadiness.Value> sceneReadiness = java.util.Optional.empty();
-        if ("scene".equals(view)) {
+        if ("scene".equals(view) || "birth".equals(view) || "provision".equals(view)) {
             try {
-                sceneReadiness = FrontierV3SceneReadiness.forSubject(FrontierV3PhysicalWorld.require(server), state,
-                        new io.farfrontier.palemirror.frontier.v3.api.SubjectId(id));
+                io.farfrontier.palemirror.frontier.v3.api.SubjectId subject = new io.farfrontier.palemirror.frontier.v3.api.SubjectId(id);
+                if ("birth".equals(view)) {
+                    var birth = state.humanPopulation().birthJobs().get(subject);
+                    if (birth != null) {
+                        sceneReadiness = state.sceneLeases().values().stream()
+                                .filter(io.farfrontier.palemirror.frontier.v3.model.FrontierSceneBehaviors::isHouseholdBirth)
+                                .filter(lease -> io.farfrontier.palemirror.frontier.v3.model.FrontierSceneBehaviors.householdBirth(lease).jobId().equals(birth.id()))
+                                .findFirst().map(lease -> FrontierV3SceneReadiness.forLease(FrontierV3PhysicalWorld.require(server), state, lease));
+                    }
+                } else {
+                    sceneReadiness = FrontierV3SceneReadiness.forSubject(FrontierV3PhysicalWorld.require(server), state, subject);
+                }
             } catch (IllegalArgumentException ignored) {
             }
         }
@@ -453,7 +463,9 @@ public final class FrontierV3ServerLifecycle {
     }
     static boolean sceneEligible(ServerLevel level, io.farfrontier.palemirror.frontier.v3.model.BlockPosition position) {
         FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime = RUNTIMES.get(level.getServer());
-        return runtime == null || !FrontierV3PhysicalWorld.isPhysical(level) || FrontierV3GrayboxExecutor.sceneEligible(runtime, position);
+        if (runtime == null || !FrontierV3PhysicalWorld.isPhysical(level)) return true;
+        FrontierV3GrayboxExecutor.observeSceneDemand(level, runtime, position);
+        return FrontierV3GrayboxExecutor.sceneEligible(runtime, position);
     }
     static void runPhysicalTurn(ServerLevel physicalWorld, FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime) {
         FrontierV3PhysicalExecutors.registry().tick(Objects.requireNonNull(physicalWorld, "physical world"),
@@ -719,7 +731,8 @@ public final class FrontierV3ServerLifecycle {
         return composeSourceJoin(() -> observeEntityJoin(runtime, entity),
                 () -> FrontierV3AmbientActorExecutor.retainsPendingJoin(runtime, entity)
                         || recognizesManagedAmbientCarrier(runtime, FrontierV3AmbientCarrierRecognition.ManagedCarrier.from(entity))
-                        || FrontierV3SceneExecutor.recognizes(runtime, entity));
+                        || FrontierV3SceneExecutor.recognizes(runtime, entity)
+                        || FrontierV3HouseholdBirthSceneExecutor.recognizesDueNewborn(runtime, entity));
     }
     static JoinFirewallProof observeSourceJoin(FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
                                                FrontierV3AmbientCarrierRecognition.ManagedCarrier carrier,

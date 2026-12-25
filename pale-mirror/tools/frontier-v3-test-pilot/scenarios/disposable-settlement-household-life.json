@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "disposable_settlement_household_life",
+  "isolation": { "mode": "disposable_lite", "seed": 41 },
+  "server": { "host": "127.0.0.1", "port": 25575, "profile": "settlement-household-life" },
+  "pilot": { "username": "PMTestPilot" },
+  "setup": [
+    { "type": "command", "command": "/time set day" },
+    { "type": "assert_fixture", "timeoutMs": 30000, "checks": [
+      { "view": "summary", "id": "", "expect": { "status": "ok", "settlements": 12, "sites": 12 } },
+      { "view": "settlement", "id": "settlement:1", "expect": { "status": "ok", "food": { "status": "IN_PROGRESS", "available": 65, "required": 37, "fulfilled": 0, "nourished": 0, "hungry": 37, "starving": 0, "intent": "intent:settlement-provision-source-issue-1-2-0" } } }
+    ] },
+    { "type": "assert_fixture", "timeoutMs": 30000, "checks": [
+      { "view": "birth", "id": "job:resident-birth-1-2", "expect": { "status": "ok", "stage": "CARE", "settlement": "settlement:1", "food": "item:household-life-bread", "resident": "resident:1-born-2" } }
+    ] },
+    { "type": "visit", "dimension": "pale_mirror:frontier_graybox", "position": { "x": -360, "y": 64, "z": -330 }, "settleMs": 1500 }
+  ],
+  "actions": [
+    { "type": "wait_until_diagnostic", "view": "birth", "id": "job:resident-birth-1-2", "expect": { "status": "ok", "stage": "DUE", "settlement": "settlement:1", "food": "item:household-life-bread", "resident": "resident:1-born-2" }, "timeoutMs": 60000 },
+    { "type": "wait_until_diagnostic", "view": "birth", "id": "job:resident-birth-1-2", "expect": { "status": "ok", "stage": "COMPLETED", "settlement": "settlement:1", "food": "item:household-life-bread", "resident": "resident:1-born-2" }, "timeoutMs": 120000 },
+    { "type": "inspect", "view": "intent", "id": "intent:settlement-provision-source-issue-1-2-0", "causalMilestone": "recipient_source_issue" },
+    { "type": "inspect", "view": "container", "id": "container:1-depot", "causalMilestone": "recipient_depot_custody" },
+    { "type": "inspect", "view": "item", "id": "item:provision-issued-provision-fixture-0" },
+    { "type": "inspect", "view": "provision", "id": "settlement:1" },
+    { "type": "wait_until_diagnostic", "view": "provision", "id": "settlement:1", "expect": { "status": "ok", "stage": "IN_PROGRESS", "allocation": "allocation:provision-fixture-0", "recipients": 8, "count": 8, "intent": "CONFIRMED", "scene": { "status": "HOT", "bodies": "CURRENT" } }, "timeoutMs": 60000 },
+    { "type": "inspect", "view": "first_visibility", "id": "-23,-22" },
+    { "type": "wait_until_diagnostic", "view": "settlement", "id": "settlement:1", "expect": { "status": "ok", "food": { "status": "SECURE", "available": 27, "required": 37, "fulfilled": 37, "nourished": 37, "hungry": 0, "starving": 0, "intent": "" } }, "timeoutMs": 60000 },
+    { "type": "inspect", "view": "birth", "id": "job:resident-birth-1-2" },
+    { "type": "inspect", "view": "settlement", "id": "settlement:1" },
+    { "type": "inspect", "view": "actor", "id": "resident:1-37" }
+  ],
+  "restart": {
+    "mode": "graceful",
+    "afterAction": 1,
+    "resumeSetup": [
+      { "type": "visit", "dimension": "pale_mirror:frontier_graybox", "position": { "x": -360, "y": 64, "z": -330 }, "settleMs": 1500 },
+      { "type": "assert_fixture", "timeoutMs": 30000, "checks": [
+        { "view": "birth", "id": "job:resident-birth-1-2", "expect": { "status": "ok", "stage": "DUE", "settlement": "settlement:1", "food": "item:household-life-bread", "resident": "resident:1-born-2" } }
+      ] }
+    ]
+  },
+  "assertions": [
+    { "after": 2, "view": "birth", "id": "job:resident-birth-1-2", "expect": { "status": "ok", "stage": "COMPLETED", "resident": "resident:1-born-2" } },
+    { "after": 9, "view": "settlement", "id": "settlement:1", "expect": { "status": "ok", "food": { "status": "SECURE", "fulfilled": 37, "nourished": 37, "intent": "" } } },
+    { "after": 12, "view": "actor", "id": "resident:1-37", "expect": { "status": "ok", "actorKind": "RESIDENT", "owner": "settlement:1", "life": "ALIVE" } }
+  ],
+  "frames": [
+    { "after": 1, "name": "household-care-in-progress-before-restart" },
+    { "after": 2, "name": "household-emergence-after-restart" },
+    { "after": 7, "name": "exact-recipients-serving-at-hall" }
+  ]
+}

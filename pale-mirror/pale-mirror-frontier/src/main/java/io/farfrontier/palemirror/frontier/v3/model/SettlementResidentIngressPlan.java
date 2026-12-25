@@ -36,6 +36,61 @@ public final class SettlementResidentIngressPlan {
         return compile(bounds, terrain, settlement.id(), settlement.anchor(), settlement.structures(), housingBeds);
     }
 
+    /**
+     * One declared pedestrian path from an observed resident support to the Hall route port.
+     * This is a topology compiler result, not a navigator: callers may advance only its next
+     * adjacent surface and may not substitute a nearer wall, interior anchor, or terrain cell.
+     */
+    public static List<SurfaceAnchor> pathToHallRoute(FrontierWorldState state, Settlement settlement,
+                                                       BlockPosition observedSupport) {
+        Objects.requireNonNull(state, "resident ingress state");
+        Objects.requireNonNull(settlement, "resident ingress settlement");
+        Objects.requireNonNull(observedSupport, "resident ingress observed support");
+        Plan plan = compile(state.bootstrap().bounds(), state.bootstrap().terrain(), settlement,
+                state.bootstrap().ruleset().facilityCapacity().intactHousingBeds());
+        SurfaceAnchor start = new SurfaceAnchor(observedSupport);
+        SurfaceAnchor destination = SettlementAccessPort.forHall(settlement.structures().stream()
+                .filter(structure -> structure.kind() == StructureKind.HALL).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("resident ingress requires a Hall"))).routeSurface();
+        return path(plan.topology(), start, destination);
+    }
+
+    private static List<SurfaceAnchor> path(TraversalTopology topology, SurfaceAnchor start, SurfaceAnchor destination) {
+        if (!topology.nodes().containsValue(start) || !topology.nodes().containsValue(destination)) {
+            throw new IllegalArgumentException("resident ingress endpoint is not a declared surface");
+        }
+        Map<TraversalNodeId, List<TraversalTopology.Edge>> outgoing = new LinkedHashMap<>();
+        for (TraversalTopology.Edge edge : topology.edges()) {
+            if (edge.kind() == TraversalKind.PEDESTRIAN && edge.traversableBy(TraversalCapability.PEDESTRIAN)) {
+                outgoing.computeIfAbsent(edge.from(), ignored -> new ArrayList<>()).add(edge);
+            }
+        }
+        outgoing.values().forEach(edges -> edges.sort(java.util.Comparator.comparing(edge -> edge.to().value())));
+        TraversalNodeId startNode = node(topology.nodes(), start), destinationNode = node(topology.nodes(), destination);
+        Map<TraversalNodeId, TraversalNodeId> previous = new LinkedHashMap<>();
+        java.util.ArrayDeque<TraversalNodeId> frontier = new java.util.ArrayDeque<>();
+        frontier.add(startNode); previous.put(startNode, startNode);
+        while (!frontier.isEmpty()) {
+            TraversalNodeId current = frontier.removeFirst();
+            if (current.equals(destinationNode)) {
+                java.util.ArrayDeque<SurfaceAnchor> result = new java.util.ArrayDeque<>();
+                for (TraversalNodeId cursor = destinationNode;; cursor = previous.get(cursor)) {
+                    result.addFirst(topology.nodes().get(cursor));
+                    if (cursor.equals(startNode)) return List.copyOf(result);
+                }
+            }
+            for (TraversalTopology.Edge edge : outgoing.getOrDefault(current, List.of())) {
+                if (previous.putIfAbsent(edge.to(), current) == null) frontier.addLast(edge.to());
+            }
+        }
+        throw new IllegalArgumentException("resident ingress has no declared path to the Hall route port");
+    }
+
+    private static TraversalNodeId node(Map<TraversalNodeId, SurfaceAnchor> nodes, SurfaceAnchor surface) {
+        return nodes.entrySet().stream().filter(entry -> entry.getValue().equals(surface)).map(Map.Entry::getKey).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("resident ingress surface has no topology node"));
+    }
+
     static Plan compile(WorldBounds bounds, TerrainSurfacePlan terrain, SubjectId settlementId, BlockPosition settlementAnchor,
                         List<SettlementStructure> structures, int housingBeds) {
         Objects.requireNonNull(bounds, "resident ingress bounds");

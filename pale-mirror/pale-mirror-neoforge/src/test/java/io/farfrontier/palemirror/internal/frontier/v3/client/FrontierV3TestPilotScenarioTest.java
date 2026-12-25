@@ -415,6 +415,14 @@ class FrontierV3TestPilotScenarioTest {
     }
 
     @Test
+    void permitsTheReadOnlyExactHouseholdBirthFixtureGate() {
+        FrontierV3TestPilotScenario.Parsed parsed = FrontierV3TestPilotScenario.parse("""
+                {"schema":1,"setup":[{"type":"assert_fixture","timeoutMs":30000,"checks":[
+                {"view":"birth","id":"job:resident-birth-1-2","expect":{"status":"ok","stage":"CARE"}}]}],"actions":[]}""");
+        assertEquals(1, parsed.setupCount());
+    }
+
+    @Test
     void permitsTheReadOnlyDeclaredRouteTopologyFixtureGate() {
         FrontierV3TestPilotScenario.Parsed parsed = FrontierV3TestPilotScenario.parse("""
                 {"schema":1,"setup":[{"type":"assert_fixture","timeoutMs":30000,"checks":[

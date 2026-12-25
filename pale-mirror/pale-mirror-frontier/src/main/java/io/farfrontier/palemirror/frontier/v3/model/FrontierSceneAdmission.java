@@ -159,6 +159,19 @@ public final class FrontierSceneAdmission {
                 throw new IllegalStateException("multiple generic ambient pre-lease claims for " + worker.value());
             }
         });
+        // An issued ration is not a generic desire to eat: its retained allocation names every
+        // exact recipient and it cannot become HOT until those same ambient bodies are available
+        // for the hand-off.  Reserve and prepare that finite roster as the existing harvest and
+        // production seams do, so a restart cannot leave a valid issued batch waiting forever
+        // for an unrelated ambient goal to recreate a replacement body.
+        FrontierProvisionServingSceneSupport.candidates(state).forEach(candidate ->
+                candidate.allocation().recipientIds().forEach(recipient -> {
+                    reserved.add(recipient);
+                    SceneCauseKind previous = preLeaseCauses.putIfAbsent(recipient, SceneCauseKind.PROVISION_SERVING);
+                    if (previous != null) {
+                        throw new IllegalStateException("multiple generic ambient pre-lease claims for " + recipient.value());
+                    }
+                }));
         // An active class-D patrol is a retained operation, not a generic GUARD goal. A
         // pre-existing ambient body stays still until the patrol scene can atomically adopt it.
         state.strategicPlans().routePatrols().values().stream().filter(RoutePatrol::active)

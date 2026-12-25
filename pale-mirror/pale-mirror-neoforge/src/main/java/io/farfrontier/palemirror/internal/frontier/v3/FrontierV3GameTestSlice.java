@@ -39,6 +39,8 @@ public final class FrontierV3GameTestSlice {
             case "reference-hive-zero-player" -> batchName.equals("pm-frontier-v3-reference-hive-zero-player");
             case "reference-conflict-restart" -> batchName.equals("pm-frontier-v3-reference-conflict-restart");
             case "reference-all" -> batchName.startsWith("pm-frontier-v3-reference-");
+            case "scene-provision-serving-life" -> batchName.equals("pm-frontier-v3-scene-provision-serving-life");
+            case "scene-household-birth-life" -> batchName.equals("pm-frontier-v3-scene-household-birth-life");
             default -> throw new IllegalArgumentException("unsupported Frontier v3 GameTest slice: " + configuredSlice);
         };
     }

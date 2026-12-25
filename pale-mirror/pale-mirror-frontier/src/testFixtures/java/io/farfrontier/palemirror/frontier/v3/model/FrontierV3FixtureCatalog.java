@@ -58,6 +58,7 @@ public final class FrontierV3FixtureCatalog {
             Map.entry("hiveReturn", FrontierV3FixtureCatalog::hiveReturnConfiguration),
             Map.entry("hiveNutrientTransfer", FrontierV3FixtureCatalog::hiveNutrientTransferConfiguration),
             Map.entry("settlementProvision", FrontierV3FixtureCatalog::settlementProvisionConfiguration),
+            Map.entry("settlementHouseholdLife", FrontierV3FixtureCatalog::settlementHouseholdLifeConfiguration),
             Map.entry("routeSceneReturn", FrontierV3FixtureCatalog::routeSceneReturnConfiguration),
             Map.entry("hotScoutSighting", FrontierV3FixtureCatalog::hotScoutSightingConfiguration),
             Map.entry("hotScoutIntercept", FrontierV3FixtureCatalog::hotScoutInterceptConfiguration),
@@ -199,7 +200,7 @@ public final class FrontierV3FixtureCatalog {
         SettlementRationAllocation allocation = allocations.getFirst();
         SettlementProvision provision = SettlementProvision.started(settlement.id(), 2, 0L, rations, recipients,
                 allocations,
-                new ProvisionServingStation(hall.id(), hall.anchor(), ProvisionServingStation.MAX_BATCH_LIMIT));
+                new ProvisionServingStation(hall.id(), SettlementAccessPort.forHall(hall).routeFloor(), ProvisionServingStation.MAX_BATCH_LIMIT));
         PhysicalIntent intent = new PhysicalIntent(new PhysicalIntentId("intent:settlement-provision-source-issue-1-2-0"), PhysicalIntentKind.PROVISION_SOURCE_ISSUE,
                 PhysicalIntentStatus.PREPARED, settlement.id(), io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentRoleBinding
                 .provisionSourceIssue(settlement.id(), allocation.allocationId(), bread, allocation.batchBearerId()),
@@ -208,8 +209,51 @@ public final class FrontierV3FixtureCatalog {
                 io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentLifecycleOwner.SETTLEMENT_PROVISION);
         state = state.withInventory(state.inventory().store(stack)).withHumanPopulation(population.withProvision(provision.beginPhysical(intent.id())))
                 .preparePhysicalIntent(intent);
+        // This fixture starts after the durable preparation command.  Preserve the same fenced
+        // authority that the production reducer records before a loaded executor may transition
+        // the exact issued batch; otherwise a first ordinary player visit would manufacture an
+        // unfenced recovery boundary.
+        state = state.withChanges(FrontierWorldStateUpdate.begin().fencedRecovery(
+                FencedRecoveryPhysicalIntentSupport.prepared(state.fencedRecovery(), intent, FencedRecoveryAsset.EFFECT)));
         return new FrontierEngineConfiguration<>(base.worldId(), state, SimInstant.ZERO, base.commandPlanner(), base.scheduledPlanner(), base.reducer(),
                 new FrontierWorldStateCodec(state.bootstrap()), base.projectionMapper(), base.limits(), List.of(), base.transactionCommitter(), base.stateValidator());
+    }
+
+    /**
+     * The one ordinary MAT-006 pilot precondition: a hungry settlement has one exact issued
+     * meal batch and a different exact household food item.  It deliberately does not install
+     * a scene lease, body, child, or observed food receipt; a normal loaded player visit must
+     * make both population-owned lifecycles progress through their production executors.
+     */
+    public static FrontierEngineConfiguration<FrontierWorldState, FrontierWorldProjection> settlementHouseholdLifeConfiguration(WorldId worldId, long seed) {
+        FrontierEngineConfiguration<FrontierWorldState, FrontierWorldProjection> provision = settlementProvisionConfiguration(worldId, seed);
+        FrontierWorldState state = provision.initialState(); Settlement settlement = state.bootstrap().settlements().getFirst();
+        SubjectId depot = FrontierWorldState.depotId(settlement.id()); SubjectId food = new SubjectId("item:household-life-bread");
+        state = state.withInventory(state.inventory().store(new ExactItemStack(food, settlement.id(), PopulationBirthProcess.BREAD, 1,
+                new InventoryCustody.ContainerSlot(depot, 2))));
+        List<ProposedEvent> planned = PopulationBirthProcess.planReview(state, PopulationBirthProcess.review(settlement.id(), 1, 100L));
+        ResidentBirthStarted started = planned.stream().map(ProposedEvent::payload).filter(ResidentBirthStarted.class::isInstance)
+                .map(ResidentBirthStarted.class::cast).findFirst().orElseThrow(() -> new IllegalStateException("household-life fixture did not start its birth"));
+        state = PopulationBirthProcess.reduceStarted(state, settlement.id(), started);
+        ResidentBirthJob job = state.humanPopulation().birthJobs().get(started.job().id());
+        // A normal unloaded reference depot would take the COLD food branch at planning time.
+        // This player-loadable fixture explicitly declares the alternative pending physical
+        // branch, without pretending that food was observed or a care scene was admitted.
+        io.farfrontier.palemirror.frontier.v3.api.PhysicalIntent intent = new io.farfrontier.palemirror.frontier.v3.api.PhysicalIntent(
+                job.consumptionIntentId(), io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentKind.EXACT_ITEM_CONSUMPTION,
+                io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentStatus.PREPARED, job.id(),
+                io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentRoleBinding.populationBirthConsumption(job.id(), job.foodItemId()),
+                new FixedPosition(FixedScalar.whole(job.position().x()), FixedScalar.whole(job.position().y()), FixedScalar.whole(job.position().z())),
+                0, io.farfrontier.palemirror.frontier.v3.api.PhysicalPostcondition.EXACT_ITEM_CONSUMED_OBSERVED,
+                io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentLifecycleOwner.POPULATION_BIRTH);
+        state = PopulationBirthProcess.reducePrepared(state, settlement.id(), intent);
+        // The fixture describes a durable already-prepared command.  Production attaches this
+        // binding in PhysicalIntentLifecycleCapabilities before an executor can read the intent.
+        state = state.withChanges(FrontierWorldStateUpdate.begin().fencedRecovery(
+                FencedRecoveryPhysicalIntentSupport.prepared(state.fencedRecovery(), intent, FencedRecoveryAsset.EFFECT)));
+        return new FrontierEngineConfiguration<>(provision.worldId(), state, provision.initialInstant(), provision.commandPlanner(),
+                provision.scheduledPlanner(), provision.reducer(), new FrontierWorldStateCodec(state.bootstrap()), provision.projectionMapper(),
+                provision.limits(), List.of(), provision.transactionCommitter(), provision.stateValidator());
     }
 
     public static FrontierEngineConfiguration<FrontierWorldState, FrontierWorldProjection> routeSceneReturnConfiguration(WorldId worldId, long seed) {

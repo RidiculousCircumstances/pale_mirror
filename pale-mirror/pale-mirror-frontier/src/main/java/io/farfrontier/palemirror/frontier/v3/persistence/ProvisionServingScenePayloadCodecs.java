@@ -22,7 +22,7 @@ import java.util.UUID;
 final class ProvisionServingScenePayloadCodecs {
     private static final int MARKER = 0xfffc;
     private ProvisionServingScenePayloadCodecs() { }
-    static PayloadCodecs codecs() { return new PayloadCodecs(List.of(new PreparedCodec())); }
+    static PayloadCodecs codecs() { return new PayloadCodecs(List.of(new PreparedCodec(), new HandoffCodec())); }
 
     private static final class PreparedCodec implements PayloadCodec {
         @Override public String type() { return "frontier.provision_serving_scene_lease_prepared"; }
@@ -31,6 +31,20 @@ final class ProvisionServingScenePayloadCodecs {
         }
         @Override public FrontierPayload decode(byte[] bytes) {
             return FrontierWorldPayloadCodecs.decodeProduction(bytes, input -> new ProvisionServingSceneLeasePrepared(readLease(input)));
+        }
+    }
+
+    private static final class HandoffCodec implements PayloadCodec {
+        @Override public String type() { return "frontier.provision_serving_scene_lease_handoff"; }
+        @Override public byte[] encode(FrontierPayload payload) {
+            ProvisionServingSceneLeaseHandoff handoff = (ProvisionServingSceneLeaseHandoff) payload;
+            return FrontierWorldPayloadCodecs.encodeProduction(output -> {
+                writeLease(output, handoff.lease()); writeMembers(output, handoff.ambientMembers());
+            });
+        }
+        @Override public FrontierPayload decode(byte[] bytes) {
+            return FrontierWorldPayloadCodecs.decodeProduction(bytes,
+                    input -> new ProvisionServingSceneLeaseHandoff(readLease(input), readMembers(input)));
         }
     }
 
@@ -62,6 +76,20 @@ final class ProvisionServingScenePayloadCodecs {
         Set<SubjectId> ambient = new java.util.LinkedHashSet<>();
         for (int index = 0, count = input.readUnsignedByte(); index < count; index++) ambient.add(FrontierWorldPayloadCodecs.readSubject(input).value());
         return SceneLease.forCause(id, world, cause, handoff, new SimInstant(instant), revision, FrontierWireTags.require(SceneLeaseStatus.class, status), members, positions, ambient, Optional.empty());
+    }
+    private static void writeMembers(DataOutputStream output, List<SceneMemberPosition> members) throws IOException {
+        output.writeByte(members.size());
+        for (SceneMemberPosition member : members) {
+            FrontierWorldPayloadCodecs.writeSubject(output, member.actorId()); output.writeInt(member.body().x()); output.writeInt(member.body().y()); output.writeInt(member.body().z());
+            output.writeLong(member.health().raw());
+        }
+    }
+    private static List<SceneMemberPosition> readMembers(DataInputStream input) throws IOException {
+        java.util.ArrayList<SceneMemberPosition> members = new java.util.ArrayList<>();
+        for (int index = 0, count = input.readUnsignedByte(); index < count; index++) members.add(new SceneMemberPosition(
+                FrontierWorldPayloadCodecs.readSubject(input).value(), new BodyPosition(input.readInt(), input.readInt(), input.readInt()),
+                new io.farfrontier.palemirror.frontier.v3.api.FixedScalar(input.readLong())));
+        return List.copyOf(members);
     }
     private static void writePosition(DataOutputStream output, BlockPosition position) throws IOException { output.writeInt(position.x()); output.writeInt(position.y()); output.writeInt(position.z()); }
     private static BlockPosition readPosition(DataInputStream input) throws IOException { return new BlockPosition(input.readInt(), input.readInt(), input.readInt()); }

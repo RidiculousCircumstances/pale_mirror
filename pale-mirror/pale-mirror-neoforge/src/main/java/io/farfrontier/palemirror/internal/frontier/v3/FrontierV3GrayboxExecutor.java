@@ -50,6 +50,9 @@ final class FrontierV3GrayboxExecutor {
     private static final Map<FrontierV3ServerRuntime<?, ?>, Map<ChunkPos, FirstVisibilityRecord>> FIRST_VISIBILITY = new IdentityHashMap<>();
     private static final Map<FrontierV3ServerRuntime<?, ?>, Map<ChunkPos, FirstVisibilityWork>> FIRST_VISIBILITY_WORK = new IdentityHashMap<>();
     private static final Map<FrontierV3ServerRuntime<?, ?>, java.util.LinkedHashSet<ChunkPos>> DYNAMIC_CATCH_UP = new IdentityHashMap<>();
+    // A current canonical scene is narrower than an ingress fan-out. Its exact loaded anchor
+    // receives a bounded lane, but remains physically inadmissible until it reaches READY.
+    private static final Map<FrontierV3ServerRuntime<?, ?>, java.util.LinkedHashSet<ChunkPos>> DEMANDED_FIRST_VISIBILITY = new IdentityHashMap<>();
     private static final Map<FrontierV3ServerRuntime<?, ?>, java.util.LinkedHashSet<ChunkPos>> PENDING_FIRST_VISIBILITY = new IdentityHashMap<>();
     private static final Map<FrontierV3ServerRuntime<?, ?>, java.util.LinkedHashSet<ChunkPos>> PRIORITY_FIRST_VISIBILITY = new IdentityHashMap<>();
     private static final Map<FrontierV3ServerRuntime<?, ?>, java.util.LinkedHashSet<ChunkPos>> PENDING_HIVE_FENCES = new IdentityHashMap<>();
@@ -204,7 +207,7 @@ final class FrontierV3GrayboxExecutor {
         FIRST_VISIBILITY.remove(runtime); PLAYER_INGRESS.remove(runtime);
         FIRST_VISIBILITY_WORK.remove(runtime);
         DYNAMIC_CATCH_UP.remove(runtime);
-        PENDING_FIRST_VISIBILITY.remove(runtime); PRIORITY_FIRST_VISIBILITY.remove(runtime);
+        DEMANDED_FIRST_VISIBILITY.remove(runtime); PENDING_FIRST_VISIBILITY.remove(runtime); PRIORITY_FIRST_VISIBILITY.remove(runtime);
         PENDING_HIVE_FENCES.remove(runtime); PRIORITY_HIVE_FENCES.remove(runtime);
         PENDING_SETTLEMENT_FENCES.remove(runtime); PRIORITY_SETTLEMENT_FENCES.remove(runtime);
     }
@@ -295,7 +298,14 @@ final class FrontierV3GrayboxExecutor {
             if (chunk == null) return;
             FirstVisibilityRecord record = records.get(chunk);
             if (record == null || record.status() != FirstVisibility.PENDING) continue;
-            if (!level.hasChunk(chunk.x, chunk.z)) continue;
+            if (!loaded(level, chunk)) {
+                // The retained player ingress is durable for this runtime, but a server can
+                // observe it one tick before the vanilla chunk reaches the physical surface.
+                // Keep the bounded request; dropping it leaves an otherwise natural scene
+                // permanently PENDING until a new ingress happens to occur.
+                firstVisibilityQueue(runtime, true).add(chunk);
+                continue;
+            }
             FirstVisibilityWork work = firstVisibilityWork(runtime, chunk, cursor.cellsIn(chunk));
             FirstVisibility result = FirstVisibility.PENDING;
             while (remainingCells > 0 && !work.complete()) {
@@ -335,6 +345,8 @@ final class FrontierV3GrayboxExecutor {
                 .computeIfAbsent(runtime, ignored -> new java.util.LinkedHashSet<>());
     }
     private static ChunkPos pollFirstVisibility(FrontierV3ServerRuntime<?, ?> runtime) {
+        ChunkPos demanded = poll(DEMANDED_FIRST_VISIBILITY.get(runtime));
+        if (demanded != null) return demanded;
         ChunkPos priority = poll(PRIORITY_FIRST_VISIBILITY.get(runtime));
         return priority != null ? priority : poll(PENDING_FIRST_VISIBILITY.get(runtime));
     }
@@ -388,9 +400,10 @@ final class FrontierV3GrayboxExecutor {
         int cells() { return cells; }
     }
     static void completeDynamicCatchUp(FrontierV3ServerRuntime<?, ?> runtime) {
-        long revision = runtime.checkpointImage().orElseThrow().revision().value();
         Map<ChunkPos, FirstVisibilityRecord> records = FIRST_VISIBILITY.get(runtime);
-        if (records == null) return;
+        var checkpoint = runtime.checkpointImage();
+        if (records == null || checkpoint.isEmpty()) return;
+        long revision = checkpoint.orElseThrow().revision().value();
         ChunkPos chunk;
         while ((chunk = poll(DYNAMIC_CATCH_UP.get(runtime))) != null) {
             FirstVisibilityRecord record = records.get(chunk);
@@ -402,6 +415,33 @@ final class FrontierV3GrayboxExecutor {
     static boolean sceneEligible(FrontierV3ServerRuntime<?, ?> runtime, BlockPosition position) {
         FirstVisibilityRecord visibility = FIRST_VISIBILITY.getOrDefault(runtime, Map.of()).get(new ChunkPos(position.x() >> 4, position.z() >> 4));
         return visibility == null || visibility.status() == FirstVisibility.READY;
+    }
+
+    /**
+     * Retains already-loaded first-visibility work when a canonical scene has ordinary player
+     * demand.  A chunk can become pending while its initial vanilla load precedes runtime
+     * ownership (notably across a graceful restart); without this retry, the queued work is
+     * never revisited even though the exact scene anchor is now naturally loaded and observed.
+     * This neither loads a chunk nor grants a scene any additional authority.
+     */
+    static void observeSceneDemand(ServerLevel level, FrontierV3ServerRuntime<?, ?> runtime, BlockPosition position) {
+        Objects.requireNonNull(level, "scene demand level");
+        Objects.requireNonNull(runtime, "scene demand runtime");
+        Objects.requireNonNull(position, "scene demand position");
+        ChunkPos chunk = new ChunkPos(position.x() >> 4, position.z() >> 4);
+        if (loaded(level, chunk)) retainDemandedFirstVisibility(runtime, chunk);
+    }
+
+    private static void retainDemandedFirstVisibility(FrontierV3ServerRuntime<?, ?> runtime, ChunkPos chunk) {
+        Map<ChunkPos, FirstVisibilityRecord> records = FIRST_VISIBILITY.computeIfAbsent(runtime, ignored -> new LinkedHashMap<>());
+        FirstVisibilityRecord record = records.putIfAbsent(chunk, new FirstVisibilityRecord(FirstVisibility.PENDING, -1L, 0));
+        if (record == null || record.status() == FirstVisibility.PENDING) {
+            DEMANDED_FIRST_VISIBILITY.computeIfAbsent(runtime, ignored -> new java.util.LinkedHashSet<>()).add(chunk);
+        }
+    }
+
+    private static boolean loaded(ServerLevel level, ChunkPos chunk) {
+        return level.hasChunkAt(new BlockPos(chunk.getMinBlockX(), level.getMinBuildHeight(), chunk.getMinBlockZ()));
     }
     static boolean staticVisibilityComplete(FrontierV3ServerRuntime<?, ?> runtime, ChunkPos chunk) {
         FirstVisibilityRecord visibility = FIRST_VISIBILITY.getOrDefault(runtime, Map.of()).get(chunk);

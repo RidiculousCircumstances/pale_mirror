@@ -167,9 +167,13 @@ final class FrontierV3ExactItemConsumptionExecutor {
         ExactItemConsumedObservation observation = new ExactItemConsumedObservation(new PhysicalObservationId("observation:" + intent.id().value().replace(':', '-')),
                 intent.id(), target.item().id(), target.item().count(), target.item().count() - target.count());
         if (!transition(runtime, intent.id(), PhysicalIntentStatus.CONFIRMED, Optional.of(observation), "confirmed")) throw new IllegalStateException("exact consumption confirmation was rejected");
-        if (ReferenceContainerCustody.isReferenceContainer(runtime.decodedState().orElseThrow(), target.containerId())
-                && !FrontierV3ReferenceContainerCustodyExecutor.checkpointConfirmedMutation(runtime, target.containerId(), chest)) {
-            throw new IllegalStateException("confirmed reference consumption did not establish its next replica boundary");
+        if (ReferenceContainerCustody.isReferenceContainer(runtime.decodedState().orElseThrow(), target.containerId())) {
+            // The reference-custody executor owns the final checkpoint/re-emission.  A
+            // confirmed exact effect may run in the same EFFECT turn in which that owner is
+            // still advancing its acquired epoch; retain the durable receipt and allow the
+            // bounded custody turn to finish rather than quarantining an otherwise exact
+            // ordinary mutation.
+            FrontierV3ReferenceContainerCustodyExecutor.checkpointConfirmedMutation(runtime, target.containerId(), chest);
         }
     }
 

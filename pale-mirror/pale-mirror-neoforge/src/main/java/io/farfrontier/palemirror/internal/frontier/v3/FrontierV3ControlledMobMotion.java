@@ -208,6 +208,19 @@ final class FrontierV3ControlledMobMotion {
     }
 
     /**
+     * Holds one already-declared local edge live between sparse scene turns.  Unlike generic
+     * following, the same narrow collision envelope remains mandatory, so this cannot turn an
+     * ingress edge into a free local route or select a later topology node.
+     */
+    static void followWithinEnvelope(ServerLevel level, Mob actor, Vec3 target, LocalNavigationEnvelope envelope) {
+        if (!insideEnvelope(level, actor, target, envelope) || !insideEnvelope(target, envelope)) {
+            stop(actor);
+            return;
+        }
+        submit(level, actor, target, true, envelope, null, Double.MAX_VALUE);
+    }
+
+    /**
      * Follows a continuously moving local target without treating the ordinary arrival radius
      * as a stop-and-go patrol cadence.  This is presentation-only local motion: it does not
      * choose a route, change a cursor, or create a second canonical movement authority.

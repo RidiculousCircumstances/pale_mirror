@@ -35,7 +35,14 @@ public final class FrontierProvisionServingSceneSupport {
         return Optional.of(new Candidate(provision, allocation, Map.copyOf(positions)));
     }
     public static SubjectId owner(FrontierWorldState state, ProvisionServingSceneCause cause) {
-        SettlementProvision provision = require(state, cause); return provision.settlementId();
+        SettlementProvision provision = state.humanPopulation().provision(cause.settlementId());
+        if (provision.status() == SettlementProvisionStatus.IN_PROGRESS && provision.nextAllocation() < provision.allocations().size()
+                && provision.currentOrActiveAllocation().allocationId().equals(cause.allocationId())) return provision.settlementId();
+        // The final meal observation advances its sole allocation to SECURE before the same
+        // lease can DRAIN.  Retain the canonical settlement owner for that one release turn;
+        // do not recreate an allocation or abandon the exact carrier roster at its terminal edge.
+        return state.bootstrap().settlements().stream().filter(settlement -> settlement.id().equals(cause.settlementId())).findFirst()
+                .map(Settlement::id).orElseThrow(() -> new IllegalArgumentException("completed provision scene has no retained settlement owner"));
     }
     public static SettlementProvision require(FrontierWorldState state, ProvisionServingSceneCause cause) {
         SettlementProvision provision = state.humanPopulation().provision(cause.settlementId());

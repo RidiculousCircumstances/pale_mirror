@@ -18,9 +18,11 @@ import io.farfrontier.palemirror.frontier.v3.model.BodyPosition;
 import io.farfrontier.palemirror.frontier.v3.model.BlockPosition;
 import io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState;
 import io.farfrontier.palemirror.frontier.v3.model.FrontierSceneAdmission;
+import io.farfrontier.palemirror.frontier.v3.model.FrontierProvisionServingSceneSupport;
 import io.farfrontier.palemirror.frontier.v3.model.FrontierSettlementAssaultBattlefield;
 import io.farfrontier.palemirror.frontier.v3.model.FrontierSceneBehaviors;
 import io.farfrontier.palemirror.frontier.v3.model.SceneLeaseStatus;
+import io.farfrontier.palemirror.frontier.v3.model.SceneCauseKind;
 import io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec;
 import io.farfrontier.palemirror.frontier.v3.model.ResidentMigrationJourney;
 import io.farfrontier.palemirror.frontier.v3.model.ResidentMigrationStatus;
@@ -150,10 +152,11 @@ final class FrontierV3AmbientActorExecutor {
             }
             FrontierSceneAdmission.GenericAmbientAdmission genericAdmission = genericAmbientAdmission(runtime, state);
             if (genericAdmission.reserves(actorId)) {
-                Optional<FrontierV3SceneBehaviorRegistry.StandingPositionProvider> preLeaseStanding = genericAdmission.preLeaseSceneCause(actorId)
+                Optional<SceneCauseKind> preLeaseCause = genericAdmission.preLeaseSceneCause(actorId);
+                Optional<FrontierV3SceneBehaviorRegistry.StandingPositionProvider> preLeaseStanding = preLeaseCause
                         .map(FrontierV3SceneBehaviorRegistry::preLeaseStandingPositionProvider);
                 if (FrontierV3PreLeaseDemandGate.holdsForTypedHandoff(preLeaseStanding.isPresent(),
-                        demand(level, location.supportingSurface().support()))) {
+                        preLeaseDemand(level, state, actorId, location.supportingSurface().support(), preLeaseCause.orElse(null)))) {
                     if (lease == null || lease.status() == AmbientLeaseStatus.CLOSED) {
                         submit(runtime, "ambient-pre-lease-prepare", actorId.value(),
                                 new AmbientLeasePrepared(AmbientActorProcess.nextLease(state, actorId,
@@ -339,7 +342,8 @@ final class FrontierV3AmbientActorExecutor {
         if (existing != null) {
             if (carrier != FrontierV3AmbientCarrierLedger.Reconciliation.NO_FENCED_CARRIER) return Result.CONFLICT;
             if (!owned(existing, actorId, bioform(state, actorId))
-                    && !FrontierV3SceneExecutor.adoptRetainedClosedBodyForAmbient(existing, state, actorId)) return Result.CONFLICT;
+                    && !FrontierV3SceneExecutor.adoptRetainedClosedBodyForAmbient(existing, state, actorId)
+                    && !FrontierV3HouseholdBirthSceneExecutor.adoptObservedNewbornForAmbient(existing, state, actorId, ambient)) return Result.CONFLICT;
             return materialize(level, state, actorId, canonicalBody, standingPositionProvider);
         }
         BlockPos position = standingPositionProvider.resolve(level, minecraftFloor(canonicalBody.supportingSurface().support()));
@@ -500,6 +504,22 @@ final class FrontierV3AmbientActorExecutor {
     }
     private static boolean demand(ServerLevel level, BlockPosition position) {
         return FrontierV3SceneExecutor.demandExists(level, position);
+    }
+
+    /**
+     * A serving roster is one finite scene whose public Hall station has already become
+     * naturally visible.  Its recipients still materialize at their exact retained homes, but
+     * requiring each remote home to acquire an independent first-visibility scene would leave a
+     * player standing at the demanded meal permanently unable to summon the same carriers.  All
+     * other pre-lease families retain their own local-demand boundary.
+     */
+    private static boolean preLeaseDemand(ServerLevel level, FrontierWorldState state, SubjectId actorId,
+                                          BlockPosition actorSurface, SceneCauseKind cause) {
+        if (cause != SceneCauseKind.PROVISION_SERVING) return demand(level, actorSurface);
+        return FrontierProvisionServingSceneSupport.candidates(state).stream()
+                .filter(candidate -> candidate.allocation().recipientIds().contains(actorId))
+                .map(candidate -> candidate.provision().servingStation().orElseThrow().position())
+                .anyMatch(station -> demand(level, station));
     }
     static boolean bioform(FrontierWorldState state, SubjectId actorId) {
         return java.util.stream.Stream.concat(state.bootstrap().hive().bioforms().stream(), state.hiveColony().spawnedBioforms().values().stream())

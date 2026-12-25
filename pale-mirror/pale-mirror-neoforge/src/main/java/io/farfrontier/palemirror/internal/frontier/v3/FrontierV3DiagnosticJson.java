@@ -15,6 +15,9 @@ import io.farfrontier.palemirror.frontier.v3.model.FencedRecoveryBinding;
 import io.farfrontier.palemirror.frontier.v3.model.FencedRecoveryTombstone;
 import io.farfrontier.palemirror.frontier.v3.model.FrontierResourceSitePlan;
 import io.farfrontier.palemirror.frontier.v3.model.FrontierSceneLabels;
+import io.farfrontier.palemirror.frontier.v3.model.FrontierSceneBehaviors;
+import io.farfrontier.palemirror.frontier.v3.model.FrontierProvisionServingSceneSupport;
+import io.farfrontier.palemirror.frontier.v3.model.FrontierSceneAdmission;
 import io.farfrontier.palemirror.frontier.v3.model.FrontierResourceSiteHarvestSceneSupport;
 import io.farfrontier.palemirror.frontier.v3.model.HumanAssignmentProjection;
 import io.farfrontier.palemirror.frontier.v3.model.HumanAssignment;
@@ -145,6 +148,8 @@ final class FrontierV3DiagnosticJson {
             case "hive" -> hive(id, checkpoint, state);
             case "hive_transfer" -> hiveTransfer(id, checkpoint, state);
             case "actor" -> actor(id, checkpoint, state, admission);
+            case "birth" -> birth(id, checkpoint, state, sceneReadiness);
+            case "provision" -> provision(id, checkpoint, state, sceneReadiness);
             case "item" -> item(id, checkpoint, state);
             case "resource" -> resource(id, checkpoint, state);
             case "container" -> container(id, checkpoint, state, containerReadiness);
@@ -477,6 +482,38 @@ final class FrontierV3DiagnosticJson {
                 + ",\"ownerKind\":\"" + value.owner().kind() + "\",\"owner\":\"" + quote(value.owner().id().value())
                 + "\",\"subjectKind\":\"" + value.subject().kind() + "\",\"subject\":\"" + quote(value.subject().id().value())
                 + "\",\"disposition\":\"" + value.disposition() + "\",\"dispositionTag\":" + value.disposition().wireTag() + "}";
+    }
+    /** Exact serving admission facts, kept read-only so a stalled meal has no hidden repair path. */
+    private static String provision(String id, CheckpointImage checkpoint, FrontierWorldState state,
+                                    Optional<FrontierV3SceneReadiness.Value> readiness) {
+        SubjectId settlementId = subject(id).orElse(null);
+        if (settlementId == null || !state.humanPopulation().provisions().containsKey(settlementId)) return unavailable("provision", id, checkpoint, "not_found");
+        SettlementProvision value = state.humanPopulation().provision(settlementId);
+        var allocation = value.currentOrActiveAllocation();
+        PhysicalIntent intent = value.activeIntentId().map(state.physicalIntents()::get).orElse(null);
+        ExactItemStack issued = state.inventory().items().get(allocation.issuedItemId());
+        int candidates = (int) FrontierProvisionServingSceneSupport.candidates(state).stream()
+                .filter(candidate -> candidate.provision().settlementId().equals(settlementId)).count();
+        String station = value.servingStation().map(candidate -> candidate.facilityId().value()).orElse("");
+        String condition = value.servingStation().map(candidate -> String.valueOf(state.structureConditions().get(candidate.facilityId()))).orElse("");
+        SceneLease lease = state.sceneLeases().values().stream().filter(FrontierSceneBehaviors::isProvisionServing)
+                .filter(candidate -> FrontierSceneBehaviors.provisionServing(candidate).settlementId().equals(settlementId)).findFirst().orElse(null);
+        String ambient = allocation.recipientIds().stream().map(recipient -> {
+            var actorLease = state.ambientLeases().get(recipient);
+            return "\"" + quote(recipient.value()) + "\":\"" + quote(actorLease == null ? "CLOSED" : actorLease.status().name()) + "\"";
+        }).collect(java.util.stream.Collectors.joining(",", "{", "}"));
+        return base("provision", id, checkpoint) + ",\"status\":\"ok\",\"stage\":\"" + value.status()
+                + "\",\"allocation\":\"" + quote(allocation.allocationId().value()) + "\",\"recipients\":" + allocation.recipientIds().size()
+                + ",\"count\":" + allocation.count() + ",\"intent\":\"" + (intent == null ? "" : quote(intent.status().name()))
+                + "\",\"issued\":" + (issued == null ? "null" : "{\"count\":" + issued.count() + ",\"custody\":\"" + quote(issued.custody().toString()) + "\"}")
+                + ",\"station\":\"" + quote(station) + "\",\"condition\":\"" + quote(condition)
+                + "\",\"candidateCount\":" + candidates + ",\"ambientAvailable\":"
+                + FrontierSceneAdmission.available(state, allocation.recipientIds()) + ",\"ambient\":" + ambient + ",\"scene\":"
+                + (lease == null ? "null" : "{\"id\":\"" + quote(lease.id().value()) + "\",\"status\":\"" + lease.status()
+                + "\",\"handoffMembers\":" + lease.ambientHandoffActorIds().size()
+                + readiness.map(readinessValue -> ",\"bodies\":\"" + quote(readinessValue.bodies()) + "\",\"members\":"
+                        + readinessValue.members().stream().map(member -> "\"" + quote(member) + "\"").collect(java.util.stream.Collectors.joining(",", "[", "]"))).orElse("")
+                + "}") + "}";
     }
     private static String settlement(String id, CheckpointImage checkpoint, FrontierWorldState state) {
         SubjectId subject = subject(id).orElse(null);
@@ -851,6 +888,34 @@ final class FrontierV3DiagnosticJson {
         return base("reference_container", id, checkpoint) + ",\"status\":\"ok\",\"tasks\":" + taskEntries
                 + ",\"schedules\":" + schedules + ",\"orders\":" + orders + ",\"productionJobs\":" + production + ",\"growthJobs\":" + growth
                 + ",\"birthJobs\":" + birthEntries + ",\"physicalIntents\":" + intents + "}";
+    }
+
+    /** Read-only exact household-birth carrier for the ordinary MAT-006 scenario. */
+    private static String birth(String id, CheckpointImage checkpoint, FrontierWorldState state,
+                                Optional<FrontierV3SceneReadiness.Value> readiness) {
+        SubjectId jobId = subject(id).orElse(null);
+        ResidentBirthJob job = jobId == null ? null : state.humanPopulation().birthJobs().get(jobId);
+        if (job == null) return unavailable("birth", id, checkpoint, "not_found");
+        ActorLocation child = state.actorLocations().get(job.resident().id());
+        SceneLease scene = state.sceneLeases().values().stream()
+                .filter(FrontierSceneBehaviors::isHouseholdBirth)
+                .filter(candidate -> FrontierSceneBehaviors.householdBirth(candidate).jobId().equals(job.id()))
+                .findFirst().orElse(null);
+        String participants = job.participantIds().stream().sorted().map(value -> "\"" + quote(value.value()) + "\"")
+                .collect(java.util.stream.Collectors.joining(",", "[", "]"));
+        String childUuid = SceneLease.deterministicEntityId(checkpoint.worldId(), job.resident().id()).toString();
+        return base("birth", id, checkpoint) + ",\"status\":\"ok\",\"stage\":\"" + job.stage()
+                + "\",\"settlement\":\"" + quote(job.settlementId().value()) + "\",\"household\":\"" + quote(job.householdId().value())
+                + "\",\"home\":\"" + quote(job.homeFacilityId().value()) + "\",\"food\":\"" + quote(job.foodItemId().value())
+                + "\",\"participants\":" + participants + ",\"resident\":\"" + quote(job.resident().id().value())
+                + "\",\"stableUuid\":\"" + childUuid + "\",\"carrier\":"
+                + (child == null ? "null" : position(child.body())) + ",\"scene\":"
+                + (scene == null ? "null" : "{\"id\":\"" + quote(scene.id().value()) + "\",\"status\":\"" + scene.status()
+                + "\",\"recovery\":" + scene.recoveryEvidence().isPresent()
+                + ",\"care\":" + position(job.position())
+                + readiness.map(value -> ",\"bodies\":\"" + quote(value.bodies()) + "\",\"members\":"
+                        + value.members().stream().map(member -> "\"" + quote(member) + "\"").collect(java.util.stream.Collectors.joining(",", "[", "]"))).orElse("")
+                + "}") + "}";
     }
 
     private static String marketOrder(String id, CheckpointImage checkpoint, FrontierWorldState state) {

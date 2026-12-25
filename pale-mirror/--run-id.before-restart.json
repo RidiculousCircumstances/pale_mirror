@@ -1,0 +1,490 @@
+{
+  "schema": 2,
+  "scenarioId": "disposable_settlement_household_life",
+  "scenarioSha256": "723d833d14137320b011a845c5e3d087b3ce34c37f1baf1abdfe47ad3dc1cab8",
+  "runId": "e1cd3b5f-0418-4355-94b1-3938e1b9df67",
+  "pilot": "PMTestPilot",
+  "startedAt": "2026-09-20T05:06:44.066Z",
+  "setup": [],
+  "actions": [
+    {
+      "correlation": "scenario:e1cd3b5f-0418-4355-94b1-3938e1b9df67:1",
+      "action": {
+        "type": "wait_until_diagnostic",
+        "view": "birth",
+        "id": "job:resident-birth-1-2",
+        "expect": {
+          "status": "ok",
+          "stage": "DUE",
+          "settlement": "settlement:1",
+          "food": "item:household-life-bread",
+          "resident": "resident:1-born-2"
+        },
+        "timeoutMs": 60000
+      }
+    }
+  ],
+  "diagnostics": [
+    {
+      "at": "2026-09-20T05:06:56.004Z",
+      "actionStep": null,
+      "value": {
+        "schema": 1,
+        "kind": "summary",
+        "id": "",
+        "world": "frontier:graybox",
+        "revision": 0,
+        "instant": 253,
+        "status": "ok",
+        "diagnosticVerdict": "green",
+        "requiredConflicts": 0,
+        "settlements": 12,
+        "residents": 386,
+        "bioforms": 48,
+        "sites": 12,
+        "operations": 0,
+        "intents": 2,
+        "ambientLeases": 0,
+        "sceneLeases": 0,
+        "items": 50,
+        "inventoryConflicts": 0,
+        "replicaCustodyDiagnostics": 0,
+        "incidentIndexSize": 0,
+        "optionalDiagnosticDrops": 0
+      },
+      "line": "PMV3_PILOT_DIAGNOSTIC {\"schema\":1,\"kind\":\"summary\",\"id\":\"\",\"world\":\"frontier:graybox\",\"revision\":0,\"instant\":253,\"status\":\"ok\",\"diagnosticVerdict\":\"green\",\"requiredConflicts\":0,\"settlements\":12,\"residents\":386,\"bioforms\":48,\"sites\":12,\"operations\":0,\"intents\":2,\"ambientLeases\":0,\"sceneLeases\":0,\"items\":50,\"inventoryConflicts\":0,\"replicaCustodyDiagnostics\":0,\"incidentIndexSize\":0,\"optionalDiagnosticDrops\":0}"
+    },
+    {
+      "at": "2026-09-20T05:06:56.004Z",
+      "actionStep": null,
+      "value": {
+        "schema": 1,
+        "kind": "settlement",
+        "id": "settlement:1",
+        "world": "frontier:graybox",
+        "revision": 0,
+        "instant": 253,
+        "status": "ok",
+        "strategic": {
+          "objective": "",
+          "kind": "",
+          "status": "NONE"
+        },
+        "facility": {
+          "objective": "",
+          "kind": "",
+          "status": "NONE"
+        },
+        "readySites": [],
+        "pendingHarvestSchedules": [],
+        "harvestAdmission": "NO_READY_SITE",
+        "livingFarmers": 7,
+        "availableFarmer": "resident:1-31",
+        "farmStatus": "INTACT",
+        "depotSurface": "UNMATERIALIZED",
+        "depotHasFreeSlot": false,
+        "quarantine": "NORMAL",
+        "activeCases": 0,
+        "food": {
+          "status": "IN_PROGRESS",
+          "available": 65,
+          "reserve": 111,
+          "held": 0,
+          "reserved": 0,
+          "allocated": 37,
+          "inTransfer": 8,
+          "required": 37,
+          "fulfilled": 0,
+          "nourished": 0,
+          "hungry": 37,
+          "starving": 0,
+          "intent": "intent:settlement-provision-source-issue-1-2-0"
+        },
+        "farmAnchor": {
+          "x": -340,
+          "y": 64,
+          "z": -352
+        },
+        "routeSurface": {
+          "x": -366,
+          "y": 64,
+          "z": -340
+        }
+      },
+      "line": "PMV3_PILOT_DIAGNOSTIC {\"schema\":1,\"kind\":\"settlement\",\"id\":\"settlement:1\",\"world\":\"frontier:graybox\",\"revision\":0,\"instant\":253,\"status\":\"ok\",\"strategic\":{\"objective\":\"\",\"kind\":\"\",\"status\":\"NONE\"},\"facility\":{\"objective\":\"\",\"kind\":\"\",\"status\":\"NONE\"},\"readySites\":[],\"pendingHarvestSchedules\":[],\"harvestAdmission\":\"NO_READY_SITE\",\"livingFarmers\":7,\"availableFarmer\":\"resident:1-31\",\"farmStatus\":\"INTACT\",\"depotSurface\":\"UNMATERIALIZED\",\"depotHasFreeSlot\":false,\"quarantine\":\"NORMAL\",\"activeCases\":0,\"food\":{\"status\":\"IN_PROGRESS\",\"available\":65,\"reserve\":111,\"held\":0,\"reserved\":0,\"allocated\":37,\"inTransfer\":8,\"required\":37,\"fulfilled\":0,\"nourished\":0,\"hungry\":37,\"starving\":0,\"intent\":\"intent:settlement-provision-source-issue-1-2-0\"},\"farmAnchor\":{\"x\":-340,\"y\":64,\"z\":-352},\"routeSurface\":{\"x\":-366,\"y\":64,\"z\":-340}}"
+    },
+    {
+      "at": "2026-09-20T05:06:56.078Z",
+      "actionStep": null,
+      "value": {
+        "schema": 1,
+        "kind": "birth",
+        "id": "job:resident-birth-1-2",
+        "world": "frontier:graybox",
+        "revision": 0,
+        "instant": 258,
+        "status": "ok",
+        "stage": "CARE",
+        "settlement": "settlement:1",
+        "household": "household:1-10",
+        "home": "structure:1-housing",
+        "food": "item:household-life-bread",
+        "participants": [
+          "resident:1-37"
+        ],
+        "resident": "resident:1-born-2",
+        "stableUuid": "db97f41d-a2c3-369e-9bc2-626dd05c324a",
+        "carrier": null,
+        "scene": null
+      },
+      "line": "PMV3_PILOT_DIAGNOSTIC {\"schema\":1,\"kind\":\"birth\",\"id\":\"job:resident-birth-1-2\",\"world\":\"frontier:graybox\",\"revision\":0,\"instant\":258,\"status\":\"ok\",\"stage\":\"CARE\",\"settlement\":\"settlement:1\",\"household\":\"household:1-10\",\"home\":\"structure:1-housing\",\"food\":\"item:household-life-bread\",\"participants\":[\"resident:1-37\"],\"resident\":\"resident:1-born-2\",\"stableUuid\":\"db97f41d-a2c3-369e-9bc2-626dd05c324a\",\"carrier\":null,\"scene\":null}"
+    },
+    {
+      "at": "2026-09-20T05:06:57.941Z",
+      "actionStep": 1,
+      "value": {
+        "schema": 1,
+        "kind": "birth",
+        "id": "job:resident-birth-1-2",
+        "world": "frontier:graybox",
+        "revision": 8,
+        "instant": 294,
+        "status": "ok",
+        "stage": "CARE",
+        "settlement": "settlement:1",
+        "household": "household:1-10",
+        "home": "structure:1-housing",
+        "food": "item:household-life-bread",
+        "participants": [
+          "resident:1-37"
+        ],
+        "resident": "resident:1-born-2",
+        "stableUuid": "db97f41d-a2c3-369e-9bc2-626dd05c324a",
+        "carrier": null,
+        "scene": null,
+        "pilotActionStep": 1
+      },
+      "line": "PMV3_PILOT_DIAGNOSTIC {\"schema\":1,\"kind\":\"birth\",\"id\":\"job:resident-birth-1-2\",\"world\":\"frontier:graybox\",\"revision\":8,\"instant\":294,\"status\":\"ok\",\"stage\":\"CARE\",\"settlement\":\"settlement:1\",\"household\":\"household:1-10\",\"home\":\"structure:1-housing\",\"food\":\"item:household-life-bread\",\"participants\":[\"resident:1-37\"],\"resident\":\"resident:1-born-2\",\"stableUuid\":\"db97f41d-a2c3-369e-9bc2-626dd05c324a\",\"carrier\":null,\"scene\":null,\"pilotActionStep\":1}"
+    },
+    {
+      "at": "2026-09-20T05:06:59.046Z",
+      "actionStep": 1,
+      "value": {
+        "schema": 1,
+        "kind": "birth",
+        "id": "job:resident-birth-1-2",
+        "world": "frontier:graybox",
+        "revision": 8,
+        "instant": 316,
+        "status": "ok",
+        "stage": "CARE",
+        "settlement": "settlement:1",
+        "household": "household:1-10",
+        "home": "structure:1-housing",
+        "food": "item:household-life-bread",
+        "participants": [
+          "resident:1-37"
+        ],
+        "resident": "resident:1-born-2",
+        "stableUuid": "db97f41d-a2c3-369e-9bc2-626dd05c324a",
+        "carrier": null,
+        "scene": null,
+        "pilotActionStep": 1
+      },
+      "line": "PMV3_PILOT_DIAGNOSTIC {\"schema\":1,\"kind\":\"birth\",\"id\":\"job:resident-birth-1-2\",\"world\":\"frontier:graybox\",\"revision\":8,\"instant\":316,\"status\":\"ok\",\"stage\":\"CARE\",\"settlement\":\"settlement:1\",\"household\":\"household:1-10\",\"home\":\"structure:1-housing\",\"food\":\"item:household-life-bread\",\"participants\":[\"resident:1-37\"],\"resident\":\"resident:1-born-2\",\"stableUuid\":\"db97f41d-a2c3-369e-9bc2-626dd05c324a\",\"carrier\":null,\"scene\":null,\"pilotActionStep\":1}"
+    },
+    {
+      "at": "2026-09-20T05:07:00.066Z",
+      "actionStep": 1,
+      "value": {
+        "schema": 1,
+        "kind": "birth",
+        "id": "job:resident-birth-1-2",
+        "world": "frontier:graybox",
+        "revision": 26,
+        "instant": 337,
+        "status": "ok",
+        "stage": "CARE",
+        "settlement": "settlement:1",
+        "household": "household:1-10",
+        "home": "structure:1-housing",
+        "food": "item:household-life-bread",
+        "participants": [
+          "resident:1-37"
+        ],
+        "resident": "resident:1-born-2",
+        "stableUuid": "db97f41d-a2c3-369e-9bc2-626dd05c324a",
+        "carrier": null,
+        "scene": null,
+        "pilotActionStep": 1
+      },
+      "line": "PMV3_PILOT_DIAGNOSTIC {\"schema\":1,\"kind\":\"birth\",\"id\":\"job:resident-birth-1-2\",\"world\":\"frontier:graybox\",\"revision\":26,\"instant\":337,\"status\":\"ok\",\"stage\":\"CARE\",\"settlement\":\"settlement:1\",\"household\":\"household:1-10\",\"home\":\"structure:1-housing\",\"food\":\"item:household-life-bread\",\"participants\":[\"resident:1-37\"],\"resident\":\"resident:1-born-2\",\"stableUuid\":\"db97f41d-a2c3-369e-9bc2-626dd05c324a\",\"carrier\":null,\"scene\":null,\"pilotActionStep\":1}"
+    },
+    {
+      "at": "2026-09-20T05:07:01.133Z",
+      "actionStep": 1,
+      "value": {
+        "schema": 1,
+        "kind": "birth",
+        "id": "job:resident-birth-1-2",
+        "world": "frontier:graybox",
+        "revision": 26,
+        "instant": 358,
+        "status": "ok",
+        "stage": "CARE",
+        "settlement": "settlement:1",
+        "household": "household:1-10",
+        "home": "structure:1-housing",
+        "food": "item:household-life-bread",
+        "participants": [
+          "resident:1-37"
+        ],
+        "resident": "resident:1-born-2",
+        "stableUuid": "db97f41d-a2c3-369e-9bc2-626dd05c324a",
+        "carrier": null,
+        "scene": null,
+        "pilotActionStep": 1
+      },
+      "line": "PMV3_PILOT_DIAGNOSTIC {\"schema\":1,\"kind\":\"birth\",\"id\":\"job:resident-birth-1-2\",\"world\":\"frontier:graybox\",\"revision\":26,\"instant\":358,\"status\":\"ok\",\"stage\":\"CARE\",\"settlement\":\"settlement:1\",\"household\":\"household:1-10\",\"home\":\"structure:1-housing\",\"food\":\"item:household-life-bread\",\"participants\":[\"resident:1-37\"],\"resident\":\"resident:1-born-2\",\"stableUuid\":\"db97f41d-a2c3-369e-9bc2-626dd05c324a\",\"carrier\":null,\"scene\":null,\"pilotActionStep\":1}"
+    },
+    {
+      "at": "2026-09-20T05:07:02.168Z",
+      "actionStep": 1,
+      "value": {
+        "schema": 1,
+        "kind": "birth",
+        "id": "job:resident-birth-1-2",
+        "world": "frontier:graybox",
+        "revision": 26,
+        "instant": 379,
+        "status": "ok",
+        "stage": "CARE",
+        "settlement": "settlement:1",
+        "household": "household:1-10",
+        "home": "structure:1-housing",
+        "food": "item:household-life-bread",
+        "participants": [
+          "resident:1-37"
+        ],
+        "resident": "resident:1-born-2",
+        "stableUuid": "db97f41d-a2c3-369e-9bc2-626dd05c324a",
+        "carrier": null,
+        "scene": null,
+        "pilotActionStep": 1
+      },
+      "line": "PMV3_PILOT_DIAGNOSTIC {\"schema\":1,\"kind\":\"birth\",\"id\":\"job:resident-birth-1-2\",\"world\":\"frontier:graybox\",\"revision\":26,\"instant\":379,\"status\":\"ok\",\"stage\":\"CARE\",\"settlement\":\"settlement:1\",\"household\":\"household:1-10\",\"home\":\"structure:1-housing\",\"food\":\"item:household-life-bread\",\"participants\":[\"resident:1-37\"],\"resident\":\"resident:1-born-2\",\"stableUuid\":\"db97f41d-a2c3-369e-9bc2-626dd05c324a\",\"carrier\":null,\"scene\":null,\"pilotActionStep\":1}"
+    },
+    {
+      "at": "2026-09-20T05:07:03.165Z",
+      "actionStep": 1,
+      "value": {
+        "schema": 1,
+        "kind": "birth",
+        "id": "job:resident-birth-1-2",
+        "world": "frontier:graybox",
+        "revision": 26,
+        "instant": 399,
+        "status": "ok",
+        "stage": "CARE",
+        "settlement": "settlement:1",
+        "household": "household:1-10",
+        "home": "structure:1-housing",
+        "food": "item:household-life-bread",
+        "participants": [
+          "resident:1-37"
+        ],
+        "resident": "resident:1-born-2",
+        "stableUuid": "db97f41d-a2c3-369e-9bc2-626dd05c324a",
+        "carrier": null,
+        "scene": null,
+        "pilotActionStep": 1
+      },
+      "line": "PMV3_PILOT_DIAGNOSTIC {\"schema\":1,\"kind\":\"birth\",\"id\":\"job:resident-birth-1-2\",\"world\":\"frontier:graybox\",\"revision\":26,\"instant\":399,\"status\":\"ok\",\"stage\":\"CARE\",\"settlement\":\"settlement:1\",\"household\":\"household:1-10\",\"home\":\"structure:1-housing\",\"food\":\"item:household-life-bread\",\"participants\":[\"resident:1-37\"],\"resident\":\"resident:1-born-2\",\"stableUuid\":\"db97f41d-a2c3-369e-9bc2-626dd05c324a\",\"carrier\":null,\"scene\":null,\"pilotActionStep\":1}"
+    },
+    {
+      "at": "2026-09-20T05:07:04.251Z",
+      "actionStep": 1,
+      "value": {
+        "schema": 1,
+        "kind": "birth",
+        "id": "job:resident-birth-1-2",
+        "world": "frontier:graybox",
+        "revision": 26,
+        "instant": 421,
+        "status": "ok",
+        "stage": "CARE",
+        "settlement": "settlement:1",
+        "household": "household:1-10",
+        "home": "structure:1-housing",
+        "food": "item:household-life-bread",
+        "participants": [
+          "resident:1-37"
+        ],
+        "resident": "resident:1-born-2",
+        "stableUuid": "db97f41d-a2c3-369e-9bc2-626dd05c324a",
+        "carrier": null,
+        "scene": null,
+        "pilotActionStep": 1
+      },
+      "line": "PMV3_PILOT_DIAGNOSTIC {\"schema\":1,\"kind\":\"birth\",\"id\":\"job:resident-birth-1-2\",\"world\":\"frontier:graybox\",\"revision\":26,\"instant\":421,\"status\":\"ok\",\"stage\":\"CARE\",\"settlement\":\"settlement:1\",\"household\":\"household:1-10\",\"home\":\"structure:1-housing\",\"food\":\"item:household-life-bread\",\"participants\":[\"resident:1-37\"],\"resident\":\"resident:1-born-2\",\"stableUuid\":\"db97f41d-a2c3-369e-9bc2-626dd05c324a\",\"carrier\":null,\"scene\":null,\"pilotActionStep\":1}"
+    },
+    {
+      "at": "2026-09-20T05:07:05.273Z",
+      "actionStep": 1,
+      "value": {
+        "schema": 1,
+        "kind": "birth",
+        "id": "job:resident-birth-1-2",
+        "world": "frontier:graybox",
+        "revision": 26,
+        "instant": 441,
+        "status": "ok",
+        "stage": "CARE",
+        "settlement": "settlement:1",
+        "household": "household:1-10",
+        "home": "structure:1-housing",
+        "food": "item:household-life-bread",
+        "participants": [
+          "resident:1-37"
+        ],
+        "resident": "resident:1-born-2",
+        "stableUuid": "db97f41d-a2c3-369e-9bc2-626dd05c324a",
+        "carrier": null,
+        "scene": null,
+        "pilotActionStep": 1
+      },
+      "line": "PMV3_PILOT_DIAGNOSTIC {\"schema\":1,\"kind\":\"birth\",\"id\":\"job:resident-birth-1-2\",\"world\":\"frontier:graybox\",\"revision\":26,\"instant\":441,\"status\":\"ok\",\"stage\":\"CARE\",\"settlement\":\"settlement:1\",\"household\":\"household:1-10\",\"home\":\"structure:1-housing\",\"food\":\"item:household-life-bread\",\"participants\":[\"resident:1-37\"],\"resident\":\"resident:1-born-2\",\"stableUuid\":\"db97f41d-a2c3-369e-9bc2-626dd05c324a\",\"carrier\":null,\"scene\":null,\"pilotActionStep\":1}"
+    },
+    {
+      "at": "2026-09-20T05:07:06.352Z",
+      "actionStep": 1,
+      "value": {
+        "schema": 1,
+        "kind": "birth",
+        "id": "job:resident-birth-1-2",
+        "world": "frontier:graybox",
+        "revision": 34,
+        "instant": 463,
+        "status": "ok",
+        "stage": "CARE",
+        "settlement": "settlement:1",
+        "household": "household:1-10",
+        "home": "structure:1-housing",
+        "food": "item:household-life-bread",
+        "participants": [
+          "resident:1-37"
+        ],
+        "resident": "resident:1-born-2",
+        "stableUuid": "db97f41d-a2c3-369e-9bc2-626dd05c324a",
+        "carrier": null,
+        "scene": null,
+        "pilotActionStep": 1
+      },
+      "line": "PMV3_PILOT_DIAGNOSTIC {\"schema\":1,\"kind\":\"birth\",\"id\":\"job:resident-birth-1-2\",\"world\":\"frontier:graybox\",\"revision\":34,\"instant\":463,\"status\":\"ok\",\"stage\":\"CARE\",\"settlement\":\"settlement:1\",\"household\":\"household:1-10\",\"home\":\"structure:1-housing\",\"food\":\"item:household-life-bread\",\"participants\":[\"resident:1-37\"],\"resident\":\"resident:1-born-2\",\"stableUuid\":\"db97f41d-a2c3-369e-9bc2-626dd05c324a\",\"carrier\":null,\"scene\":null,\"pilotActionStep\":1}"
+    },
+    {
+      "at": "2026-09-20T05:07:07.434Z",
+      "actionStep": 1,
+      "value": {
+        "schema": 1,
+        "kind": "birth",
+        "id": "job:resident-birth-1-2",
+        "world": "frontier:graybox",
+        "revision": 61,
+        "instant": 484,
+        "status": "ok",
+        "stage": "CARE",
+        "settlement": "settlement:1",
+        "household": "household:1-10",
+        "home": "structure:1-housing",
+        "food": "item:household-life-bread",
+        "participants": [
+          "resident:1-37"
+        ],
+        "resident": "resident:1-born-2",
+        "stableUuid": "db97f41d-a2c3-369e-9bc2-626dd05c324a",
+        "carrier": null,
+        "scene": null,
+        "pilotActionStep": 1
+      },
+      "line": "PMV3_PILOT_DIAGNOSTIC {\"schema\":1,\"kind\":\"birth\",\"id\":\"job:resident-birth-1-2\",\"world\":\"frontier:graybox\",\"revision\":61,\"instant\":484,\"status\":\"ok\",\"stage\":\"CARE\",\"settlement\":\"settlement:1\",\"household\":\"household:1-10\",\"home\":\"structure:1-housing\",\"food\":\"item:household-life-bread\",\"participants\":[\"resident:1-37\"],\"resident\":\"resident:1-born-2\",\"stableUuid\":\"db97f41d-a2c3-369e-9bc2-626dd05c324a\",\"carrier\":null,\"scene\":null,\"pilotActionStep\":1}"
+    },
+    {
+      "at": "2026-09-20T05:07:08.509Z",
+      "actionStep": 1,
+      "value": {
+        "schema": 1,
+        "kind": "birth",
+        "id": "job:resident-birth-1-2",
+        "world": "frontier:graybox",
+        "revision": 61,
+        "instant": 506,
+        "status": "ok",
+        "stage": "CARE",
+        "settlement": "settlement:1",
+        "household": "household:1-10",
+        "home": "structure:1-housing",
+        "food": "item:household-life-bread",
+        "participants": [
+          "resident:1-37"
+        ],
+        "resident": "resident:1-born-2",
+        "stableUuid": "db97f41d-a2c3-369e-9bc2-626dd05c324a",
+        "carrier": null,
+        "scene": null,
+        "pilotActionStep": 1
+      },
+      "line": "PMV3_PILOT_DIAGNOSTIC {\"schema\":1,\"kind\":\"birth\",\"id\":\"job:resident-birth-1-2\",\"world\":\"frontier:graybox\",\"revision\":61,\"instant\":506,\"status\":\"ok\",\"stage\":\"CARE\",\"settlement\":\"settlement:1\",\"household\":\"household:1-10\",\"home\":\"structure:1-housing\",\"food\":\"item:household-life-bread\",\"participants\":[\"resident:1-37\"],\"resident\":\"resident:1-born-2\",\"stableUuid\":\"db97f41d-a2c3-369e-9bc2-626dd05c324a\",\"carrier\":null,\"scene\":null,\"pilotActionStep\":1}"
+    },
+    {
+      "at": "2026-09-20T05:07:09.591Z",
+      "actionStep": 1,
+      "value": {
+        "schema": 1,
+        "kind": "birth",
+        "id": "job:resident-birth-1-2",
+        "world": "frontier:graybox",
+        "revision": 72,
+        "instant": 527,
+        "status": "ok",
+        "stage": "DUE",
+        "settlement": "settlement:1",
+        "household": "household:1-10",
+        "home": "structure:1-housing",
+        "food": "item:household-life-bread",
+        "participants": [
+          "resident:1-37"
+        ],
+        "resident": "resident:1-born-2",
+        "stableUuid": "db97f41d-a2c3-369e-9bc2-626dd05c324a",
+        "carrier": null,
+        "scene": {
+          "id": "lease:household-birth-1-2-r61",
+          "status": "HOT",
+          "recovery": false,
+          "care": {
+            "x": -390,
+            "y": 64,
+            "z": -314
+          },
+          "bodies": "CURRENT",
+          "members": [
+            "resident:1-37@-389.500,65.000,-310.100"
+          ]
+        },
+        "pilotActionStep": 1
+      },
+      "line": "PMV3_PILOT_DIAGNOSTIC {\"schema\":1,\"kind\":\"birth\",\"id\":\"job:resident-birth-1-2\",\"world\":\"frontier:graybox\",\"revision\":72,\"instant\":527,\"status\":\"ok\",\"stage\":\"DUE\",\"settlement\":\"settlement:1\",\"household\":\"household:1-10\",\"home\":\"structure:1-housing\",\"food\":\"item:household-life-bread\",\"participants\":[\"resident:1-37\"],\"resident\":\"resident:1-born-2\",\"stableUuid\":\"db97f41d-a2c3-369e-9bc2-626dd05c324a\",\"carrier\":null,\"scene\":{\"id\":\"lease:household-birth-1-2-r61\",\"status\":\"HOT\",\"recovery\":false,\"care\":{\"x\":-390,\"y\":64,\"z\":-314},\"bodies\":\"CURRENT\",\"members\":[\"resident:1-37@-389.500,65.000,-310.100\"]},\"pilotActionStep\":1}"
+    }
+  ],
+  "frames": [],
+  "trace": "/home/rd/proj/pm-mat006-recipient-provision-birth/pale-mirror/pale-mirror/--run-id.pmv3.jsonl",
+  "timing": {
+    "runner": "native-client",
+    "segment": "before_restart",
+    "status": "ok"
+  },
+  "build": null,
+  "status": "ok",
+  "finishedAt": "2026-09-20T05:07:10.511Z"
+}

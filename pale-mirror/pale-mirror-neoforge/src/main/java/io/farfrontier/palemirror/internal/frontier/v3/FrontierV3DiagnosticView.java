@@ -25,6 +25,10 @@ public enum FrontierV3DiagnosticView {
     PROCESS_INVENTORY("process_inventory", true),
     SITE("site", true),
     SETTLEMENT("settlement", true),
+    /** One exact household birth job, including its durable child identity and care stage. */
+    BIRTH("birth", true),
+    /** One exact issued settlement food allocation and its serving-scene admission facts. */
+    PROVISION("provision", true),
     /** One bounded settlement resident set for a first-visibility audit; read-only and permission-gated. */
     SETTLEMENT_POPULATION("settlement_population", true),
     HIVE("hive", true),

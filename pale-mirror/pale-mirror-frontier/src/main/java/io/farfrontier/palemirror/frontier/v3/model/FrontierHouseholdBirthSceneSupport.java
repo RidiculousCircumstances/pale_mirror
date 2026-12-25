@@ -41,6 +41,22 @@ public final class FrontierHouseholdBirthSceneSupport {
 
     public static SubjectId owner(FrontierWorldState state, HouseholdBirthSceneCause cause) { return require(state, cause).settlementId(); }
 
+    /**
+     * A completed observation retires its birth permit before the same HOT family can naturally
+     * drain back to its carried duties.  The retained participant roster is therefore the
+     * terminal owner witness: it resolves the original settlement without recreating a job or
+     * allowing a foreign settlement to release the bodies.
+     */
+    public static SubjectId owner(FrontierWorldState state, HouseholdBirthSceneCause cause, SceneLease lease) {
+        ResidentBirthJob job = state.humanPopulation().birthJobs().get(cause.jobId());
+        if (job != null && !HumanPopulation.terminalBirth(job)) return job.settlementId();
+        Set<SubjectId> members = lease.members().stream().map(SceneMember::actorId).collect(java.util.stream.Collectors.toSet());
+        return state.bootstrap().settlements().stream().filter(settlement -> settlement.residents().stream()
+                        .map(Resident::id).collect(java.util.stream.Collectors.toSet()).containsAll(members))
+                .map(Settlement::id).findFirst().orElseThrow(() -> new IllegalArgumentException(
+                        "completed household birth scene cannot resolve its retained settlement owner"));
+    }
+
     public static void validatePrepared(FrontierWorldState state, SceneLease lease) {
         ResidentBirthJob job = require(state, FrontierSceneBehaviors.householdBirth(lease));
         Candidate candidate = candidate(state, job).orElseThrow(() -> new IllegalArgumentException("household birth scene has no exact COLD-ready permit"));

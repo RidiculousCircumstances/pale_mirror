@@ -69,7 +69,8 @@ final class FrontierV3SceneReadiness {
         return lease.members().stream().map(member -> {
             Entity entity = level.getEntity(member.entityId());
             return entity == null ? member.actorId().value() + "@absent"
-                    : member.actorId().value() + "@" + entity.getBlockX() + "," + entity.getBlockY() + "," + entity.getBlockZ();
+                    : member.actorId().value() + "@" + String.format(java.util.Locale.ROOT, "%.3f,%.3f,%.3f",
+                    entity.getX(), entity.getY(), entity.getZ());
         }).toList();
     }
 

@@ -17,6 +17,7 @@ import io.farfrontier.palemirror.frontier.v3.persistence.SnapshotRecord;
 import io.farfrontier.palemirror.frontier.v3.process.HiveNutrientTransferProcess;
 import io.farfrontier.palemirror.frontier.v3.process.HiveGrowthProcess;
 import io.farfrontier.palemirror.frontier.v3.process.PopulationBirthProcess;
+import io.farfrontier.palemirror.frontier.v3.process.SettlementProvisionProcess;
 import io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -326,6 +327,209 @@ public final class FrontierV3ReferenceContainerCustodyGameTests {
         runtime.shutdown(); helper.succeed();
     }
 
+    /**
+     * One normal player visit carries a real household permit through exact food, HOT care,
+     * deterministic newborn observation and a persisted restart.  The fixture supplies only
+     * the owned depot slot and intact home; it never inserts a child, lease, or food receipt.
+     */
+    @GameTest(batch = "pm-frontier-v3-scene-household-birth-life", templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 450)
+    public static void householdBirthKeepsItsExactFamilyThroughFoodCareAndRestart(GameTestHelper helper) {
+        WorldId world = new WorldId("frontier:household-birth-life"); SubjectId settlement = new SubjectId("settlement:1");
+        SubjectId depot = FrontierWorldState.depotId(settlement), food = new SubjectId("item:household-birth-life-bread");
+        FrontierBootstrap source = FrontierBootstrapper.create(world, 91L);
+        BlockPosition sourceAnchor = source.settlements().getFirst().anchor(); BlockPos localAnchor = helper.absolutePos(new BlockPos(4, 8, 4));
+        FrontierWorldState state = activated(FrontierWorldState.initial(translatedBootstrap(source, localAnchor.getX() - sourceAnchor.x(),
+                localAnchor.getY() - sourceAnchor.y(), localAnchor.getZ() - sourceAnchor.z())), depot);
+        state = state.withInventory(state.inventory().store(new ExactItemStack(food, settlement, PopulationBirthProcess.BREAD, 1,
+                new InventoryCustody.ContainerSlot(depot, 1))));
+        var planned = PopulationBirthProcess.planReview(state, PopulationBirthProcess.review(settlement, 1, 100L));
+        ResidentBirthStarted started = planned.stream().map(io.farfrontier.palemirror.frontier.v3.api.ProposedEvent::payload)
+                .filter(ResidentBirthStarted.class::isInstance).map(ResidentBirthStarted.class::cast).findFirst()
+                .orElseThrow(() -> new IllegalStateException("birth review did not start its resident job"));
+        PhysicalIntentPrepared prepared = planned.stream().map(io.farfrontier.palemirror.frontier.v3.api.ProposedEvent::payload)
+                .filter(PhysicalIntentPrepared.class::isInstance).map(PhysicalIntentPrepared.class::cast).findFirst()
+                .orElseThrow(() -> new IllegalStateException("birth review did not prepare its exact-food intent"));
+        state = PopulationBirthProcess.reducePrepared(PopulationBirthProcess.reduceStarted(state, settlement, started), settlement, prepared.intent());
+        // The test fixture declares the durable pre-existing command boundary.  In production
+        // PhysicalIntentLifecycleCapabilities attaches this exact recovery fence while reducing
+        // PhysicalIntentPrepared, before either scene executor can inspect the food.
+        state = state.withChanges(FrontierWorldStateUpdate.begin().fencedRecovery(
+                FencedRecoveryPhysicalIntentSupport.prepared(state.fencedRecovery(), prepared.intent(), FencedRecoveryAsset.EFFECT)));
+        state = held(state, depot);
+        ResidentBirthJob job = state.humanPopulation().birthJobs().get(started.job().id());
+        ChestBlockEntity chest = chest(helper, position(state, depot), depot);
+        FrontierV3ContainerSurfaceExecutor.replaceCanonicalSlots(chest, state, depot);
+        ServerLevel level = helper.getLevel();
+        prepareBirthFloors(level, job, state);
+        var observer = helper.makeMockServerPlayerInLevel(); observer.setPos(job.position().x() + 3.5D, job.position().y() + 1.0D, job.position().z() + 3.5D);
+        FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime = runtime(world, state);
+        java.util.UUID[] newborn = new java.util.UUID[1];
+        for (int tick = 1; tick <= 425; tick++) {
+            int turn = tick;
+            helper.runAtTickTime(tick, () -> {
+                FrontierV3HouseholdBirthSceneExecutor.tick(level, runtime);
+                FrontierV3ExactItemConsumptionExecutor.tick(level, runtime);
+                // This is the production EFFECT composition boundary: exact food makes the
+                // retained permit DUE, then the following executor admits precisely one child.
+                FrontierV3HouseholdBirthObservationExecutor.tick(level, runtime);
+                FrontierWorldState current = runtime.decodedState().orElseThrow(() -> new IllegalStateException(
+                        "birth runtime lost decoded state at tick " + turn + ": " + runtime.status()));
+                current.sceneLeases().values().stream().filter(FrontierSceneBehaviors::isHouseholdBirth)
+                        .flatMap(lease -> lease.members().stream()).map(member -> level.getEntity(member.entityId()))
+                        .filter(net.minecraft.world.entity.Mob.class::isInstance).map(net.minecraft.world.entity.Mob.class::cast)
+                        .forEach(FrontierV3ControlledMobMotion::advance);
+                if (turn == 425) {
+                    ResidentBirthJob completed = current.humanPopulation().birthJobs().get(job.id());
+                    newborn[0] = SceneLease.deterministicEntityId(world, job.resident().id());
+                    String lifecycle = "stage=" + (completed == null ? "missing" : completed.stage())
+                            + ", child=" + (level.getEntity(newborn[0]) != null)
+                            + ", leases=" + current.sceneLeases().values().stream().filter(FrontierSceneBehaviors::isHouseholdBirth)
+                            .map(lease -> lease.status().name()).toList() + ", bodies=" + current.sceneLeases().values().stream()
+                            .filter(FrontierSceneBehaviors::isHouseholdBirth).flatMap(lease -> lease.members().stream())
+                            .map(member -> member.actorId().value() + "@" + level.getEntity(member.entityId()).position()).toList()
+                            + ", care=" + job.position() + ", gameTime=" + level.getGameTime();
+                    helper.assertTrue(completed.stage() == HouseholdBirthStage.COMPLETED
+                                    && current.humanPopulation().residents().containsKey(job.resident().id())
+                                    && level.getEntity(newborn[0]) != null,
+                            "one exact household must consume its named bread, retain its care roster, and observe one deterministic living child: " + lifecycle);
+                    helper.assertTrue(current.inventory().items().get(food) == null
+                                    && job.participantIds().stream().allMatch(participant -> current.actorLocations().containsKey(participant)
+                                    && current.actorLocations().get(participant).condition().status() == ActorLifeStatus.ALIVE),
+                            "the completed observation must not replace the retained parents or replay the one exact food item");
+                    FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> recovered = recovered(current,
+                            runtime.checkpointImage().orElseThrow(() -> new IllegalStateException("birth runtime did not checkpoint its completed child")));
+                    helper.assertValueEqual(current, recovered.decodedState().orElseThrow(() -> new IllegalStateException("birth restart did not decode its checkpoint")),
+                            "restart preserves the same completed child identity and does not manufacture another household result");
+                    recovered.shutdown(); runtime.shutdown(); observer.connection.disconnect(net.minecraft.network.chat.Component.literal("household fixture complete")); helper.succeed();
+                }
+            });
+        }
+    }
+
+    /**
+     * One demanded serving station owns an exact eight-person batch from source withdrawal to
+     * recipient nutrition.  The fixture retains its depot and hunger only; it does not prefill
+     * an issued batch, scene, body, meal receipt, or restart result.
+     */
+    @GameTest(batch = "pm-frontier-v3-scene-provision-serving-life", templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 1_200)
+    public static void provisionServingFeedsItsExactRecipientsAndReleasesAfterRestart(GameTestHelper helper) {
+        WorldId world = new WorldId("frontier:provision-serving-life"); SubjectId settlement = new SubjectId("settlement:1");
+        SubjectId depot = FrontierWorldState.depotId(settlement), food = new SubjectId("item:provision-serving-life-bread");
+        FrontierBootstrap source = FrontierBootstrapper.create(world, 91L); BlockPosition sourceAnchor = source.settlements().getFirst().anchor();
+        BlockPos localAnchor = helper.absolutePos(new BlockPos(4, 8, 4));
+        FrontierWorldState state = activated(FrontierWorldState.initial(translatedBootstrap(source, localAnchor.getX() - sourceAnchor.x(),
+                localAnchor.getY() - sourceAnchor.y(), localAnchor.getZ() - sourceAnchor.z())), depot);
+        Settlement home = state.bootstrap().settlements().getFirst(); SettlementStructure hall = home.structures().stream()
+                .filter(structure -> structure.kind() == StructureKind.HALL).findFirst().orElseThrow();
+        List<SubjectId> recipients = state.humanPopulation().residents().values().stream().filter(resident -> resident.settlementId().equals(settlement))
+                .map(ResidentProfile::id).sorted().limit(8).toList();
+        SettlementRationAllocation allocation = SettlementRationAllocation.exact(new SubjectId("allocation:provision-serving-life"), food, recipients);
+        SettlementProvision provision = SettlementProvision.started(settlement, 2, 0L, recipients.size(), recipients, List.of(allocation),
+                new ProvisionServingStation(hall.id(), hall.anchor(), ProvisionServingStation.MAX_BATCH_LIMIT));
+        HumanPopulation population = state.humanPopulation();
+        for (SubjectId recipient : recipients) population = population.resolveNutrition(recipient, 1, false);
+        io.farfrontier.palemirror.frontier.v3.api.PhysicalIntent issue = new io.farfrontier.palemirror.frontier.v3.api.PhysicalIntent(
+                new io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentId("intent:provision-serving-life-source"),
+                io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentKind.PROVISION_SOURCE_ISSUE,
+                io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentStatus.PREPARED, settlement,
+                io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentRoleBinding.provisionSourceIssue(settlement, allocation.allocationId(), food, allocation.batchBearerId()),
+                new io.farfrontier.palemirror.frontier.v3.api.FixedPosition(io.farfrontier.palemirror.frontier.v3.api.FixedScalar.whole(state.inventory().surfaces().get(depot).position().x()),
+                        io.farfrontier.palemirror.frontier.v3.api.FixedScalar.whole(state.inventory().surfaces().get(depot).position().y()),
+                        io.farfrontier.palemirror.frontier.v3.api.FixedScalar.whole(state.inventory().surfaces().get(depot).position().z())),
+                0, io.farfrontier.palemirror.frontier.v3.api.PhysicalPostcondition.PROVISION_SOURCE_ISSUED_OBSERVED,
+                io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentLifecycleOwner.SETTLEMENT_PROVISION);
+        state = state.withInventory(state.inventory().store(new ExactItemStack(food, settlement, SettlementProvisionProcess.BREAD, recipients.size(),
+                        new InventoryCustody.ContainerSlot(depot, 1))))
+                .withHumanPopulation(population.withProvision(provision.beginPhysical(issue.id())))
+                .preparePhysicalIntent(issue).withChanges(FrontierWorldStateUpdate.begin().fencedRecovery(
+                        FencedRecoveryPhysicalIntentSupport.prepared(state.fencedRecovery(), issue, FencedRecoveryAsset.EFFECT)));
+        state = held(state, depot); ChestBlockEntity chest = chest(helper, position(state, depot), depot);
+        FrontierV3ContainerSurfaceExecutor.replaceCanonicalSlots(chest, state, depot);
+        ServerLevel level = helper.getLevel(); prepareProvisionFloors(level, state, provision);
+        var observer = helper.makeMockServerPlayerInLevel(); observer.setPos(hall.anchor().x() + 2.5D, hall.anchor().y() + 1.0D, hall.anchor().z() + 2.5D);
+        FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime = runtime(world, state);
+        for (int tick = 1; tick <= 1_100; tick++) {
+            int turn = tick;
+            helper.runAtTickTime(tick, () -> {
+                FrontierV3ProvisionSourceIssueExecutor.tick(level, runtime);
+                FrontierV3ProvisionServingSceneExecutor.tick(level, runtime);
+                FrontierWorldState current = runtime.decodedState().orElseThrow(() -> new IllegalStateException("serving runtime lost state at tick " + turn + ": " + runtime.status()));
+                current.sceneLeases().values().stream().filter(FrontierSceneBehaviors::isProvisionServing).flatMap(lease -> lease.members().stream())
+                        .map(member -> level.getEntity(member.entityId())).filter(net.minecraft.world.entity.Mob.class::isInstance)
+                        .map(net.minecraft.world.entity.Mob.class::cast).forEach(FrontierV3ControlledMobMotion::advance);
+                if (turn == 1_100) {
+                    SettlementProvision completed = current.humanPopulation().provision(settlement);
+                    helper.assertTrue(completed.status() == SettlementProvisionStatus.SECURE
+                                    && recipients.stream().allMatch(recipient -> current.humanPopulation().nutrition(recipient).status() == ResidentNutritionStatus.NOURISHED)
+                                    && current.inventory().items().get(food) == null,
+                                    "one named source batch must feed only its retained recipients once before its terminal serving receipt: status=" + completed.status()
+                                    + ", fulfilled=" + completed.fulfilledRations() + ", food=" + current.inventory().items().get(food)
+                                    + ", intent=" + current.physicalIntents().get(issue.id()).status() + ", leases=" + current.sceneLeases().values().stream()
+                                    .filter(FrontierSceneBehaviors::isProvisionServing).map(lease -> lease.status().name()).toList()
+                                    + ", bodies=" + current.sceneLeases().values().stream().filter(FrontierSceneBehaviors::isProvisionServing)
+                                    .flatMap(lease -> lease.members().stream()).map(member -> {
+                                        net.minecraft.world.entity.Entity body = level.getEntity(member.entityId());
+                                        return member.actorId().value() + "@" + (body == null ? "absent" : body.position());
+                                    }).toList() + ", hall=" + hall.anchor());
+                    helper.assertTrue(current.sceneLeases().values().stream().filter(FrontierSceneBehaviors::isProvisionServing)
+                                    .allMatch(lease -> lease.status() == SceneLeaseStatus.CLOSED)
+                                    && recipients.stream().allMatch(current.actorLocations()::containsKey),
+                            "the exact carrier roster must release from the closed meal lease without replacement or unowned disappearance");
+                    FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> recovered = recovered(current, runtime.checkpointImage().orElseThrow());
+                    helper.assertValueEqual(current, recovered.decodedState().orElseThrow(),
+                            "restart retains the terminal exact recipient meal without replaying food or a serving body");
+                    recovered.shutdown(); runtime.shutdown(); observer.connection.disconnect(net.minecraft.network.chat.Component.literal("provision fixture complete")); helper.succeed();
+                }
+            });
+        }
+    }
+
+    private static void prepareProvisionFloors(ServerLevel level, FrontierWorldState state, SettlementProvision provision) {
+        List<BlockPosition> stops = java.util.stream.Stream.concat(java.util.stream.Stream.of(provision.servingStation().orElseThrow().position()),
+                provision.recipientIds().stream().map(recipient -> state.actorLocations().get(recipient).supportingSurface().support())).distinct().toList();
+        int minX = stops.stream().mapToInt(BlockPosition::x).min().orElseThrow() - 1;
+        int maxX = stops.stream().mapToInt(BlockPosition::x).max().orElseThrow() + 1;
+        int minZ = stops.stream().mapToInt(BlockPosition::z).min().orElseThrow() - 1;
+        int maxZ = stops.stream().mapToInt(BlockPosition::z).max().orElseThrow() + 1;
+        int supportY = provision.servingStation().orElseThrow().position().y();
+        for (int x = minX; x <= maxX; x++) for (int z = minZ; z <= maxZ; z++) {
+            BlockPos floor = new BlockPos(x, supportY, z);
+            level.setBlock(floor, Blocks.STONE.defaultBlockState(), 3); level.setBlock(floor.above(), Blocks.AIR.defaultBlockState(), 3);
+            level.setBlock(floor.above(2), Blocks.AIR.defaultBlockState(), 3);
+        }
+    }
+
+    private static void prepareBirthFloors(ServerLevel level, ResidentBirthJob job, FrontierWorldState state) {
+        List<BlockPosition> stops = java.util.stream.Stream.concat(java.util.stream.Stream.of(job.position()), job.participantIds().stream()
+                        .map(participant -> state.actorLocations().get(participant).supportingSurface().support()))
+                .distinct().toList();
+        int minX = stops.stream().mapToInt(BlockPosition::x).min().orElseThrow() - 1;
+        int maxX = stops.stream().mapToInt(BlockPosition::x).max().orElseThrow() + 1;
+        int minZ = stops.stream().mapToInt(BlockPosition::z).min().orElseThrow() - 1;
+        int maxZ = stops.stream().mapToInt(BlockPosition::z).max().orElseThrow() + 1;
+        for (int x = minX; x <= maxX; x++) for (int z = minZ; z <= maxZ; z++) {
+            BlockPos floor = new BlockPos(x, job.position().y(), z);
+            level.setBlock(floor, Blocks.STONE.defaultBlockState(), 3);
+            level.setBlock(floor.above(), Blocks.AIR.defaultBlockState(), 3);
+            level.setBlock(floor.above(2), Blocks.AIR.defaultBlockState(), 3);
+        }
+    }
+
+    /** Keeps the complete production topology while putting the one loaded care scene in this test cell. */
+    private static FrontierBootstrap translatedBootstrap(FrontierBootstrap source, int dx, int dy, int dz) {
+        java.util.function.Function<BlockPosition, BlockPosition> translate = position -> new BlockPosition(position.x() + dx, position.y() + dy, position.z() + dz);
+        List<Settlement> settlements = source.settlements().stream().map(settlement -> new Settlement(settlement.id(), settlement.displayName(), translate.apply(settlement.anchor()),
+                settlement.residents().stream().map(resident -> new Resident(resident.id(), resident.settlementId(), resident.role(), translate.apply(resident.home()))).toList(),
+                settlement.structures().stream().map(structure -> new SettlementStructure(structure.id(), structure.settlementId(), structure.kind(), translate.apply(structure.anchor()), structure.facing())).toList())).toList();
+        List<HiveNest> nests = source.hive().seedNests().stream().map(nest -> new HiveNest(nest.id(), nest.hiveId(), translate.apply(nest.anchor()))).toList();
+        List<HiveOrgan> organs = source.hive().organs().stream().map(organ -> new HiveOrgan(organ.id(), organ.hiveId(), organ.nestId(), organ.kind(), translate.apply(organ.anchor()), organ.containerId())).toList();
+        List<Bioform> bioforms = source.hive().bioforms().stream().map(bioform -> new Bioform(bioform.id(), bioform.hiveId(), bioform.nestId(), bioform.chassis(), bioform.mutations(), bioform.assignment(), translate.apply(bioform.position()))).toList();
+        Map<TerrainColumn, Integer> surveyed = new LinkedHashMap<>();
+        source.terrain().surveyedSupportY().forEach((column, supportY) -> surveyed.put(new TerrainColumn(column.x() + dx, column.z() + dz), supportY + dy));
+        return new FrontierBootstrap(source.worldId(), source.seed(), new WorldBounds(source.bounds().minX() + dx, source.bounds().minZ() + dz, source.bounds().width(), source.bounds().depth()),
+                settlements, new Hive(source.hive().id(), nests, organs, bioforms), source.ruleset(), new TerrainSurfacePlan(source.terrain().baselineSupportY() + dy, surveyed));
+    }
+
     private static FrontierWorldState activated(FrontierWorldState state, SubjectId containerId) {
         java.util.Map<SubjectId, ContainerSurface> surfaces = new LinkedHashMap<>(state.inventory().surfaces());
         surfaces.put(containerId, new ContainerSurface(containerId, surfaces.get(containerId).position(), ContainerSurfaceStatus.ACTIVE));
@@ -365,9 +569,18 @@ public final class FrontierV3ReferenceContainerCustodyGameTests {
     private static FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime(WorldId world, FrontierWorldState state) {
         FrontierEngineConfiguration<FrontierWorldState, FrontierWorldProjection> base = FrontierWorldRuntimeDefinition.configuration(world, 91L);
         FrontierEngineConfiguration<FrontierWorldState, FrontierWorldProjection> configuration = new FrontierEngineConfiguration<>(base.worldId(), state,
-                base.initialInstant(), base.commandPlanner(), base.scheduledPlanner(), base.reducer(), base.stateCodec(), base.projectionMapper(), base.limits(),
+                base.initialInstant(), base.commandPlanner(), base.scheduledPlanner(), base.reducer(), new FrontierWorldStateCodec(state.bootstrap()), base.projectionMapper(), base.limits(),
                 List.of(), base.transactionCommitter(), base.stateValidator(), base.executionMetrics());
         return FrontierV3ServerRuntime.start(configuration, new EphemeralStore(), 10_000);
+    }
+
+    private static FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> recovered(FrontierWorldState state,
+                                                                                                     io.farfrontier.palemirror.frontier.v3.api.CheckpointImage checkpoint) {
+        FrontierEngineConfiguration<FrontierWorldState, FrontierWorldProjection> base = FrontierWorldRuntimeDefinition.configuration(state.bootstrap().worldId(), 91L);
+        FrontierEngineConfiguration<FrontierWorldState, FrontierWorldProjection> configuration = new FrontierEngineConfiguration<>(base.worldId(), state,
+                base.initialInstant(), base.commandPlanner(), base.scheduledPlanner(), base.reducer(), new FrontierWorldStateCodec(state.bootstrap()), base.projectionMapper(),
+                base.limits(), List.of(), base.transactionCommitter(), base.stateValidator(), base.executionMetrics());
+        return FrontierV3ServerRuntime.start(configuration, new SnapshotStore(state.bootstrap().worldId(), checkpoint), 10_000);
     }
 
     private static FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> recovered(WorldId world,

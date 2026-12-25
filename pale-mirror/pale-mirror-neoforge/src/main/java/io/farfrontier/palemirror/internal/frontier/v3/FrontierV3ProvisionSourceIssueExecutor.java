@@ -39,10 +39,12 @@ final class FrontierV3ProvisionSourceIssueExecutor {
         // instead of manufacturing UNKNOWN from a missing projection.
         if (target == null) return;
         if (!level.hasChunkAt(target.position())) return;
+        if (ReferenceContainerCustody.isReferenceContainer(state, target.slot().containerId())
+                && !ReferenceContainerCustody.hasOperationalCustody(state, target.slot().containerId())) return;
         ChestBlockEntity chest = FrontierV3ContainerSurfaceExecutor.activeChest(level, target.position(), target.slot().containerId());
         if (chest == null) return;
         if (intent.status() != PhysicalIntentStatus.PREPARED) {
-            if (issued(chest, target)) confirm(runtime, intent, target);
+            if (issued(chest, target)) confirm(runtime, intent, target, chest);
             else unknown(runtime, intent.id(), "restart-postcondition-conflict");
             return;
         }
@@ -53,7 +55,7 @@ final class FrontierV3ProvisionSourceIssueExecutor {
         ItemStack physical = chest.getItem(target.slot().slot());
         physical.shrink(target.count()); chest.setItem(target.slot().slot(), physical); chest.setChanged();
         if (!issued(chest, target)) { unknown(runtime, intent.id(), "source-effect-conflict"); return; }
-        confirm(runtime, intent, target);
+        confirm(runtime, intent, target, chest);
     }
 
     private static Target target(FrontierWorldState state, PhysicalIntent intent) {
@@ -76,12 +78,21 @@ final class FrontierV3ProvisionSourceIssueExecutor {
                 new ExactItemStack(target.source().id(), target.source().economicOwnerId(), target.source().itemKind(), remaining, target.source().custody()));
     }
 
-    private static void confirm(FrontierV3ServerRuntime<FrontierWorldState, ?> runtime, PhysicalIntent intent, Target target) {
+    private static void confirm(FrontierV3ServerRuntime<FrontierWorldState, ?> runtime, PhysicalIntent intent, Target target, ChestBlockEntity chest) {
         ProvisionSourceIssueObservation receipt = new ProvisionSourceIssueObservation(
                 new PhysicalObservationId("observation:" + intent.id().value().replace(':', '-')), intent.id(), target.provision().settlementId(),
                 target.allocation().allocationId(), target.source().id(), target.allocation().issuedItemId(), target.allocation().batchBearerId(),
                 target.slot(), target.source().count(), target.source().count() - target.count());
-        transition(runtime, intent.id(), PhysicalIntentStatus.CONFIRMED, Optional.of(receipt), "confirmed");
+        if (!transition(runtime, intent.id(), PhysicalIntentStatus.CONFIRMED, Optional.of(receipt), "confirmed")) {
+            throw new IllegalStateException("provision source issue confirmation was rejected");
+        }
+        if (ReferenceContainerCustody.isReferenceContainer(runtime.decodedState().orElseThrow(), target.slot().containerId())) {
+            // A source issue and the reference-custody reconciler are independent EFFECT
+            // executors.  If its acquired epoch is still completing the ordinary same-tick
+            // checkpoint, retain the confirmed receipt and let that owner close/re-emit on its
+            // next bounded turn; a second source issue is impossible after CONFIRMED.
+            FrontierV3ReferenceContainerCustodyExecutor.checkpointConfirmedMutation(runtime, target.slot().containerId(), chest);
+        }
     }
 
     private static void unknown(FrontierV3ServerRuntime<FrontierWorldState, ?> runtime, PhysicalIntentId id, String phase) {
