@@ -31,12 +31,17 @@ final class SettlementSowing {
         this.turns = turns;
     }
 
+    /** An offer carries the next work number of the field. Until it is admitted or refused no other
+     * search may start: it would be given the same number. A request meanwhile is kept, not lost. */
+    private boolean offered, again;
+
     List<Map<String, Object>> audit() { return List.copyOf(audit); }
 
     void begin() {
         turns.add(queue.dispatch());
         var tick = queue.dispatch().tick();
         var field = fields.state();
+        if (offered) { again = true; return; }
         if (selection != null || field.fields().declarations().isEmpty() || tick < retry) return;
         fields.observeDetachedColumns();
         field = fields.state();
@@ -72,7 +77,12 @@ final class SettlementSowing {
                 retry = wake.tick() + Math.max(1, opening.state.world.ruleset().cadence().resourceHarvestRetryInterval());
                 return;
             }
-            queue.post(wake.tick(), TurnQueue.Lane.PUBLISH, "cultivation/admission", () -> admit(offer.orElseThrow()));
+            offered = true;
+            queue.post(wake.tick(), TurnQueue.Lane.PUBLISH, "cultivation/admission", () -> {
+                offered = false;
+                admit(offer.orElseThrow());
+                if (again) { again = false; begin(); }
+            });
         });
     }
 
