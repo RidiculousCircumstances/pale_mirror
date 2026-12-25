@@ -371,6 +371,7 @@ final class SettlementRun {
         opening.released = council.workshops::published;
         queue.post(0, TurnQueue.Lane.REVIEW, "staffing/capture", council.staff);
         council.meals = new SettlementMeals(opening, owners, queue, turns, council::changed);
+        opening.table = council.meals::interrupts;
         council.meals.activate();
         return new Session(0, state, owners, opening, queue, days, report, council);
     }

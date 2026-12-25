@@ -109,6 +109,9 @@ final class SettlementCut extends SettlementWork {
             wake("forestry/borrow-receipt");
             return;
         }
+        if ((current.phase() == ForestryJob.Phase.TO_TREE && !exitReady || current.phase() == ForestryJob.Phase.TO_STORE
+                || current.phase() == ForestryJob.Phase.DRAIN) && current.stock().isEmpty() && current.toolRequest().isEmpty()
+                && pausedForMeal(() -> forest.publish(inspect(Optional.empty()).orElseThrow()))) return;
         var proposed = inspect(Optional.empty());
         if (proposed.isPresent()) {
             forest.publish(proposed.orElseThrow());
@@ -141,7 +144,7 @@ final class SettlementCut extends SettlementWork {
             var due = SettlementDailySchedule.from(rules.residentLife()).nextWindowBoundaryAfter(at);
             audit.add(Map.of("tick", at, "phase", current.phase().name(), "wait", admission.reason().name(),
                     "dayPart", admission.window(), "next", due, "worker", actor.value(), "held", item().item().custody()));
-            queue.post(due, TurnQueue.Lane.REVIEW, "forestry/work-window", this::advance);
+            rest(due, "forestry/work-window", this::advance);
             return;
         }
         audit.add(Map.of("tick", at, "phase", current.phase().name(), "firstWait", "NO_CHANGE"));

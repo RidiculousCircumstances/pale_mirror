@@ -87,6 +87,14 @@ final class MealVisit {
         return new MealVisit(household, people, bodies, policy, geometry, now, owners, id).offer != null;
     }
 
+    /** The visit of a resident who keeps a longer job and continues it afterwards. */
+    static MealVisit interrupting(WorkshopHousehold household, SettlementAdmission owners, Map<SubjectId, ResidentAuthorityState> people,
+            Map<SubjectId, ActorBodyOwnerState> bodies, ResidentAuthorityRules policy, Access geometry, long now, SubjectId id) {
+        var visit = new MealVisit(household, people, bodies, policy, geometry, now, owners, id);
+        if (visit.offer == null) throw new IllegalStateException("meal offer changed inside one review");
+        return visit;
+    }
+
     private MealVisit(WorkshopHousehold household, Map<SubjectId, ResidentAuthorityState> people, Map<SubjectId, ActorBodyOwnerState> bodies,
             ResidentAuthorityRules policy, Access geometry, long now, SettlementAdmission admission, SubjectId candidate) {
         this.admission = admission;
@@ -149,11 +157,12 @@ final class MealVisit {
         long epoch = authority.acceptedSequences().getOrDefault(state.owner(), 0L) + 1;
         var claim = new SubjectId("claim:household-meal-" + id.value().replace(':', '-') + "-" + epoch);
         var account = new SubjectId("custody:household-food-" + id.value().replace(':', '-'));
+        var prior = authority.current().map(ResidentAuthorityState.Grant::execution);
         var request = new ResidentAuthorityChange.Acquire(authority.owner(), new OwnerOperationId(state.owner(),
-                OwnerOperationId.Kind.ACTIVITY_ACQUIRE, epoch), authority.generation(), Optional.empty(),
+                OwnerOperationId.Kind.ACTIVITY_ACQUIRE, epoch), authority.generation(), prior,
                 new ResidentAuthorityChange.Activity(ActorActivityKind.MEAL, claim,
                         ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.MEAL).interruption()),
-                ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+                prior.isEmpty() ? ResidentAuthorityChange.Admission.VACANT : ResidentAuthorityChange.Admission.SUSPEND, Optional.empty());
         var lots = portion.orElseThrow().lotQuantities();
         var order = new ActorContainerItemOrder(claim, id, ActorContainerItemOrder.Direction.TAKE,
                 new ActorContainerItemOrder.Portion.Fungible(from.accountId(), endpoint.custody(), account,
@@ -162,7 +171,8 @@ final class MealVisit {
         var start = location.supportingSurface();
         var source = new ResidentFoodSource.Storage(household.home, endpoint.containerId(), from.accountId(), order.actorSlot());
         var visit = new ResidentMeal(id, household.home, source, start, new MealDestination.Pending(), account,
-                new FoodPortion(food.itemKind(), food.nutritionPerItem(), lots), claim, Optional.empty(), ResidentMeal.Phase.MOVE,
+                new FoodPortion(food.itemKind(), food.nutritionPerItem(), lots), claim,
+                prior.map(io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId::activityOwnerId), ResidentMeal.Phase.MOVE,
                 tick, Optional.empty(), Optional.empty(), Optional.empty(), request.successor());
         return Optional.of(new SettlementMealReview.Offer(request, visit, order, start, start));
     }
@@ -213,13 +223,14 @@ final class MealVisit {
     private void handoff(ResidentAuthorityChange change) {
         var authority = person();
         if (!policy.admits(authority, change)) throw new IllegalStateException("meal handoff declined");
+        var leaving = authority.current().map(ResidentAuthorityState.Grant::controller);
         authority = new ResidentAuthorityEvent.Opened(change).apply(authority);
-        if (change instanceof ResidentAuthorityChange.Release) {
+        if (leaving.isPresent()) {
             if (usesStock() || body().travel().isPresent())
                 throw new IllegalStateException("meal access still active");
             vacancy().require(body().body());
             for (var receipt : List.of(
-                    new ResidentAuthorityChange.Checkpoint(change, ResidentAuthorityChange.Party.ACTIVITY, household.view().owner()),
+                    new ResidentAuthorityChange.Checkpoint(change, ResidentAuthorityChange.Party.ACTIVITY, leaving.orElseThrow()),
                     new ResidentAuthorityChange.Checkpoint(change, ResidentAuthorityChange.Party.PHYSICAL, body().body().owner()))) {
                 if (!policy.admits(authority, receipt)) throw new IllegalStateException("meal checkpoint declined");
                 authority = new ResidentAuthorityEvent.Checkpointed(receipt).apply(authority);

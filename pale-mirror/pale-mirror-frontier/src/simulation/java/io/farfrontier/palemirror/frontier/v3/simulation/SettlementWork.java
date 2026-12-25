@@ -192,6 +192,51 @@ abstract class SettlementWork {
             if (request instanceof ResidentAuthorityChange.Release) opening.released.run();
         }
     }
+
+    /** Long work gives way to a meal between two of its steps and later continues the same job.
+     * The caller has settled its stock, tool and labour. */
+    protected final boolean pausedForMeal(TurnQueue.Delivery adopt) {
+        if (body().travel().isPresent()) return false;
+        if (person().current().isPresent()) {
+            if (!opening.table.interrupts(actor, () -> wake(scope() + "/meal-closed"))) return false;
+            audit.add(Map.of("tick", queue.dispatch().tick(), "actor", actor.value(), "event", "PAUSED_FOR_MEAL"));
+            return true;
+        }
+        if (person().continuations().isEmpty()) return false;
+        if (opening.population.view().people().get(actor).meal().isPresent()) return true;
+        var request = person().resumption(controller(), person().continuations().getFirst().execution()).orElseThrow(
+                () -> new IllegalStateException("paused work cannot continue " + actor.value()));
+        try (var policy = new io.farfrontier.palemirror.internal.frontier.v3.ownership.ResidentAuthorityRules(1)) {
+            if (!policy.admits(person(), request)) throw new IllegalStateException("resident refused to continue paused work");
+            var pending = new ResidentAuthorityEvent.Opened(request).apply(person());
+            opening.authorities.put(actor, pending);
+            // The job adopts its new grant before the resident may act on it.
+            adopt.run();
+            var ack = new ResidentAuthorityChange.Checkpoint(request, ResidentAuthorityChange.Party.RESUMING_ACTIVITY, controller());
+            if (!policy.admits(pending, ack)) throw new IllegalStateException("foreign continuation acknowledgement");
+            pending = new ResidentAuthorityEvent.Checkpointed(ack).apply(pending);
+            if (!policy.completes(pending)) throw new IllegalStateException("continuation awaits another owner");
+            opening.authorities.put(actor, new ResidentAuthorityEvent.Completed(request).apply(pending));
+        }
+        audit.add(Map.of("tick", queue.dispatch().tick(), "actor", actor.value(), "event", "CONTINUED_AFTER_MEAL"));
+        wake(scope() + "/continued");
+        return true;
+    }
+
+    private long rest;
+    /** Reviews the job at a later hour, or earlier when its resident becomes hungry. */
+    protected final void rest(long due, String reason, TurnQueue.Delivery review) {
+        long ticket = ++rest;
+        TurnQueue.Delivery once = () -> {
+            if (ticket != rest) return;
+            rest++;
+            opening.resting.remove(actor);
+            review.run();
+        };
+        opening.resting.put(actor, once);
+        queue.post(due, TurnQueue.Lane.REVIEW, reason, once);
+    }
+
     protected final Optional<ActorContainerItemOrder> destination(SubjectId jobId, SubjectId account, long sequence) {
         var stock = owners.stock();
         var cargo = stock.resources().accounts().get(account);

@@ -75,6 +75,9 @@ final class SettlementDig extends SettlementWork {
             wake("extraction/borrow-receipt");
             return;
         }
+        if ((current.phase() == MiningJob.Phase.TO_FACE || current.phase() == MiningJob.Phase.TO_STORE
+                || current.phase() == MiningJob.Phase.DRAIN) && current.stock().isEmpty() && current.toolRequest().isEmpty()
+                && pausedForMeal(() -> mines.publish(inspect(Optional.empty()).orElseThrow()))) return;
         var proposed = inspect(Optional.empty());
         if (proposed.isPresent()) {
             mines.publish(proposed.orElseThrow());
@@ -115,7 +118,7 @@ final class SettlementDig extends SettlementWork {
             var due = SettlementDailySchedule.from(rules.residentLife()).nextWindowBoundaryAfter(at);
             audit.add(Map.of("tick", at, "phase", current.phase().name(), "wait", admission.reason().name(),
                     "dayPart", admission.window(), "next", due, "worker", actor.value(), "held", item().item().custody()));
-            queue.post(due, TurnQueue.Lane.REVIEW, "extraction/work-window", this::advance);
+            rest(due, "extraction/work-window", this::advance);
             return;
         }
         audit.add(Map.of("tick", at, "phase", current.phase().name(), "firstWait", "NO_CHANGE"));

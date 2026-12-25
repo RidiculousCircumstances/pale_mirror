@@ -79,6 +79,9 @@ final class SettlementFieldJob extends SettlementWork {
             wake("cultivation/receipt");
             return;
         }
+        if ((current.phase() == CultivationJob.Phase.SELECT_CELL || current.phase() == CultivationJob.Phase.TO_CELL)
+                && current.stock().isEmpty() && current.toolRequest().isEmpty()
+                && pausedForMeal(() -> fields.publish(inspect(job(), at).orElseThrow()))) return;
         var proposed = inspect(current, at);
         if (proposed.isPresent()) {
             fields.publish(proposed.orElseThrow());
@@ -112,7 +115,7 @@ final class SettlementFieldJob extends SettlementWork {
             var due = SettlementDailySchedule.from(rules.residentLife()).nextWindowBoundaryAfter(at);
             audit.add(Map.of("tick", at, "phase", current.phase().name(), "wait", admission.reason().name(),
                     "dayPart", admission.window(), "next", due, "worker", actor.value(), "held", implement == null ? "NONE" : item().item().custody()));
-            queue.post(due, TurnQueue.Lane.REVIEW, "cultivation/work-window", this::advance);
+            rest(due, "cultivation/work-window", this::advance);
             return;
         }
         audit.add(Map.of("tick", at, "actor", actor.value(), "firstWait", current.phase()));

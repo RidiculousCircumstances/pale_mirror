@@ -79,6 +79,8 @@ final class SettlementMeals implements AutoCloseable {
                         "event", "NUTRITION_PUBLICATION", "due", result.nextThreshold()));
                 count();
                 schedule(id);
+                var resting = opening.resting.remove(id);
+                if (resting != null) queue.post(now(), TurnQueue.Lane.REVIEW, "resident/hungry/" + id.value(), resting);
                 request();
             });
         });
@@ -92,6 +94,17 @@ final class SettlementMeals implements AutoCloseable {
         if (waiting > 0) firstNeed = Math.min(firstNeed, now());
         peak = Math.max(peak, waiting);
     }
+
+    /** The same visit a free resident makes, but the current job stays with the resident and continues afterwards. */
+    boolean interrupts(SubjectId id, TurnQueue.Delivery resume) {
+        if (active.containsKey(id) || population.view().stock().isPresent() || !ready(id)) return false;
+        var visit = MealVisit.interrupting(population, owners, opening.authorities, opening.bodies, policy, access(), now(), id);
+        active.put(id, visit);
+        paused.put(id, resume);
+        advance(visit);
+        return true;
+    }
+    private final Map<SubjectId, TurnQueue.Delivery> paused = new TreeMap<>();
 
     /** A hungry resident with an accessible portion may leave attended work at its next boundary. */
     boolean ready(SubjectId id) {
@@ -192,6 +205,8 @@ final class SettlementMeals implements AutoCloseable {
         if (observation.closed()) {
             active.remove(id);
             schedule(id);
+            var work = paused.remove(id);
+            if (work != null) queue.post(now(), TurnQueue.Lane.RESUME, "meal/closed/" + id.value(), work);
             request();
             admitWaiting();
             return;
