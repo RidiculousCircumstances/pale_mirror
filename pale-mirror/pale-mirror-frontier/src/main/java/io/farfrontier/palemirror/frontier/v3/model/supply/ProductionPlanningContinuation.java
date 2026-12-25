@@ -8,6 +8,9 @@ import java.util.function.Supplier;
  * and checked candidate. Neither a yield nor an unknown result creates canonical effects. */
 public final class ProductionPlanningContinuation {
     private static final int MAX_ASSESSMENTS = 4096;
+    /** Grouped branches are small pure quotations. A growing settlement asks for thousands in one review,
+     * so they do not compete with whole prepared inputs, and past this bound they are only not retained. */
+    static final int MAX_BRANCHES = 16384;
     private static final ThreadLocal<ProductionPlanningContinuation> ACTIVE = new ThreadLocal<>();
     /** Outside a captured invocation, small one-shot reads need no index. */
     public static boolean active() { return ACTIVE.get() != null; }
@@ -182,7 +185,6 @@ public final class ProductionPlanningContinuation {
                 scope.preparationHits++; scope.groupBranchHits++;
                 return retained;
             }
-            scope.checkPreparationCapacity();
             var result = Objects.requireNonNull(compute.get());
             // The computation can nest a preparation or yield. Publish only a
             // completed value, rechecking a group created by a nested call.
@@ -192,7 +194,7 @@ public final class ProductionPlanningContinuation {
                 scope.preparationHits++; scope.groupBranchHits++;
                 return retained;
             }
-            scope.checkPreparationCapacity();
+            if (scope.groupedValues >= MAX_BRANCHES) return result;
             if (branches == null) {
                 branches = new HashMap<>(); scope.groups.put(key, branches);
                 scope.groupBuilds++;
@@ -203,9 +205,9 @@ public final class ProductionPlanningContinuation {
         }
     }
     private void checkPreparationCapacity() {
-        if (preparations.size() + values.size() + groupedValues >= MAX_ASSESSMENTS)
+        if (preparations.size() + values.size() >= MAX_ASSESSMENTS)
             throw new ProductionPlanningIncomplete("economic invocation exceeded its preparation capacity: inputs="
-                    + preparations.size() + " values=" + values.size() + " branches=" + groupedValues + " groups=" + groups.size());
+                    + preparations.size() + " values=" + values.size());
     }
     private void clearPrepared() {
         preparations.clear(); values.clear(); groups.clear(); groupedValues = 0;

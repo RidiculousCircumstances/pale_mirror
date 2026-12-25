@@ -70,28 +70,35 @@ class ProductionGroupedPreparationTest {
         assertEquals(1, separate.progress().groupBranchBuilds());
     }
 
-    @Test void mixedPreparationsShareOneCapacityAndNestedPublicationCannotOverfillOrCreateAnEmptyGroup() {
+    /** A review of thirty residents outgrew 4096 quotations on its eighth day and was refused altogether. */
+    @Test void quotationsPastTheirBoundAreRecalculatedAndNeverRefuseTheReview() {
         var scope = new ProductionPlanningContinuation();
         var context = new Context(List.of("ready"));
-        var other = new Context(List.of("nested"));
         var identity = (ProductionPlanningContinuation.Preparation<Integer>) () -> 73;
+        var repeated = new AtomicInteger();
         assertEquals(Optional.of(true), scope.advance(() -> {
             var group = ProductionPlanningContinuation.preparedGroup(context);
-            for (int branch = 0; branch < 4093; branch++) group.prepared(branch, () -> 1);
-            assertEquals(73, ProductionPlanningContinuation.prepared(identity));
-            assertEquals(9, ProductionPlanningContinuation.prepared(new Value(1), () -> 9));
-            var missing = ProductionPlanningContinuation.preparedGroup(other);
-            assertThrows(ProductionPlanningIncomplete.class, () -> missing.prepared(1, () -> group.prepared(4093, () -> 2)));
-            assertEquals(1, scope.progress().groupBuilds(), "the unsuccessful group must remain absent");
-            assertEquals(2, group.prepared(4093, () -> fail("full cache must keep prior results")));
-            assertEquals(73, ProductionPlanningContinuation.prepared(identity));
-            assertEquals(9, ProductionPlanningContinuation.prepared(new Value(1), () -> fail("full cache hit")));
-            assertThrows(ProductionPlanningIncomplete.class, () -> group.prepared(4094, () -> fail("full cache must refuse before compute")));
-            assertThrows(ProductionPlanningIncomplete.class, () -> ProductionPlanningContinuation.prepared(new Value(2), () -> 3));
+            for (int branch = 0; branch < ProductionPlanningContinuation.MAX_BRANCHES; branch++) group.prepared(branch, () -> 1);
+            assertEquals(1, group.prepared(0, () -> fail("a full index keeps prior results")));
+            for (int again = 0; again < 2; again++)
+                assertEquals(5, group.prepared(-1, () -> { repeated.incrementAndGet(); return 5; }));
+            var missing = ProductionPlanningContinuation.preparedGroup(new Context(List.of("nested")));
+            assertEquals(3, missing.prepared(1, () -> group.prepared(-2, () -> 2) + 1));
+            assertEquals(73, ProductionPlanningContinuation.prepared(identity), "quotations do not displace prepared inputs");
             return true;
         }));
-        assertEquals(4096, scope.progress().preparationBuilds());
-        assertEquals(4094, scope.progress().groupBranchBuilds());
+        assertEquals(2, repeated.get());
+        assertEquals(1, scope.progress().groupBuilds());
+        assertEquals(ProductionPlanningContinuation.MAX_BRANCHES, scope.progress().groupBranchBuilds());
+    }
+    @Test void preparedInputsKeepTheirOwnHardBound() {
+        var scope = new ProductionPlanningContinuation();
+        assertEquals(Optional.of(true), scope.advance(() -> {
+            for (int value = 0; value < 4096; value++) ProductionPlanningContinuation.prepared(new Value(value), () -> 9);
+            assertEquals(9, ProductionPlanningContinuation.prepared(new Value(1), () -> fail("full cache hit")));
+            assertThrows(ProductionPlanningIncomplete.class, () -> ProductionPlanningContinuation.prepared(new Value(4096), () -> fail("refused before compute")));
+            return true;
+        }));
     }
 
     @Test void firstBranchMustFinishBeforeTheGroupIsPublished() {
