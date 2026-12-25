@@ -215,6 +215,16 @@ public final class OwnedCropDemand {
                 .flatMap(value -> value.process().stream()).forEach(recipes::add);
         return deliveryBatchesForRecipes(rules, rules.production().recipes().stream().filter(recipe -> recipes.contains(recipe.id().value())).toList(), food);
     }
+    /** With a day of food in hand a farmer fills a lot of whole recipes before the walk to the store.
+     * Below that the first recipe is still worth a trip of its own. */
+    private static int harvestLot(FrontierRuleset rules, ResourceSiteKind crop, int recipe, HouseholdFoodDemand.Demand food) {
+        var lot = rules.goodsTrade().supplyPlanning().collectionLots().get(crop.resourceKind());
+        if (lot == null || lot <= recipe) return recipe;
+        var bread = rules.production().require(BakeryRecipes.BREAD);
+        long dayOfWheat = food.wheatConsumption().over(rules.residentLife().dayTicks());
+        long held = Math.max(0, food.breadTarget() - food.breadMissing()) / bread.product().quantity() * bread.inputUnitsPerBatch();
+        return held < dayOfWheat ? recipe : lot / recipe * recipe;
+    }
     private static Map<ResourceSiteKind, DeliveryBatch> deliveryBatchesForRecipes(FrontierRuleset rules, Collection<ProductionRecipe> consumers,
             HouseholdFoodDemand.Demand food) {
         var result = new EnumMap<ResourceSiteKind, DeliveryBatch>(ResourceSiteKind.class);
@@ -227,6 +237,7 @@ public final class OwnedCropDemand {
                         .mapToInt(group -> group.quantity()).sum();
                 if (input > 0) quantity = Math.min(quantity, input);
             }
+            quantity = harvestLot(rules, crop, quantity, food);
             long target = quantity;
             if (crop == ResourceSiteKind.WHEAT_FIELD) {
                 long lead = rules.goodsTrade().supplyPlanning().require(FoodCatalog.BREAD).leadTicks();

@@ -103,6 +103,9 @@ public final class FrontierRulesets {
     private static final FrontierRuleset SOLO_THIRTY_R8 = withoutLogFuel(SOLO_THIRTY_R7, "frontier-v3-natural-solo-30-r8");
     /** Two days of food stay first; more food, fuel, arrows and bandages are filled in step. */
     private static final FrontierRuleset SOLO_THIRTY_R9 = withStagedReserves(SOLO_THIRTY_R7, "frontier-v3-natural-solo-30-r9");
+    /** As r7 and as r9, with grain carried to the store in lots of five loaves. */
+    private static final FrontierRuleset SOLO_THIRTY_R10 = withHarvestLots(SOLO_THIRTY_R7, "frontier-v3-natural-solo-30-r10");
+    private static final FrontierRuleset SOLO_THIRTY_R11 = withHarvestLots(SOLO_THIRTY_R9, "frontier-v3-natural-solo-30-r11");
     private static FrontierRuleset collecting(FrontierRuleset base, String id) {
         return supplying(base, id, base.goodsTrade().supplyPlanning().collecting(java.util.Map.of(FoodCatalog.BREAD, 16)));
     }
@@ -193,6 +196,8 @@ public final class FrontierRulesets {
             Map.entry(SOLO_THIRTY_R7.id(), SOLO_THIRTY_R7),
             Map.entry(SOLO_THIRTY_R8.id(), SOLO_THIRTY_R8),
             Map.entry(SOLO_THIRTY_R9.id(), SOLO_THIRTY_R9),
+            Map.entry(SOLO_THIRTY_R10.id(), SOLO_THIRTY_R10),
+            Map.entry(SOLO_THIRTY_R11.id(), SOLO_THIRTY_R11),
             Map.entry(NATURAL_THREE.id(), NATURAL_THREE),
             Map.entry(NATURAL_THREE_DEEP_SURVEY.id(), NATURAL_THREE_DEEP_SURVEY),
             Map.entry(TEXTILES_TERRAIN.id(), TEXTILES_TERRAIN),
@@ -253,6 +258,11 @@ public final class FrontierRulesets {
     /** One charcoal a resident bakes about five loaves, more than two days of bread. */
     public static FrontierRuleset withFuelReserve(FrontierRuleset base, String id) {
         return supplying(base, id, base.goodsTrade().supplyPlanning().reservingFuel(java.util.Map.of(CharcoalBurning.CHARCOAL, 1)));
+    }
+    public static FrontierRuleset withHarvestLots(FrontierRuleset base, String id) {
+        var lots = new java.util.TreeMap<>(base.goodsTrade().supplyPlanning().collectionLots());
+        lots.put("minecraft:wheat", 15);
+        return supplying(base, id, base.goodsTrade().supplyPlanning().collecting(lots));
     }
     public static FrontierRuleset withStagedReserves(FrontierRuleset base, String id) {
         return supplying(base, id, base.goodsTrade().supplyPlanning().stagingReserves(48_000));

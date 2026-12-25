@@ -107,7 +107,9 @@ final class SettlementPackage {
         var reserving = FrontierRulesets.withFuelReserve(charredLots, profile);
         if (!Set.of(tools.contentSha256(), supplied.contentSha256(), charred.contentSha256(), lots.contentSha256(), charredLots.contentSha256(),
                 reserving.contentSha256(), FrontierRulesets.withoutLogFuel(reserving, profile).contentSha256(),
-                FrontierRulesets.withStagedReserves(reserving, profile).contentSha256())
+                FrontierRulesets.withStagedReserves(reserving, profile).contentSha256(),
+                FrontierRulesets.withHarvestLots(reserving, profile).contentSha256(),
+                FrontierRulesets.withHarvestLots(FrontierRulesets.withStagedReserves(reserving, profile), profile).contentSha256())
                 .contains(rules.contentSha256()))
             throw new IllegalArgumentException("rules change more than the tools, founding supplies, fuels, reserves and collection lots of this foundation");
         var world = sealed.world;

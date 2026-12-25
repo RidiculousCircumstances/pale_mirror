@@ -70,6 +70,25 @@ class CropDispatchCohortTest {
         assertThrows(IllegalArgumentException.class, () -> new OwnedCropDemand.DeliveryBatch(65, 128),
                 "a consumer recipe threshold must still fit one actual producer pocket");
     }
+    /** Three grains a trip took a farmer to the store and back five hundred times in twelve days. */
+    @Test void aFedSettlementCarriesGrainInLotsAndAHungryOneByTheFirstRecipe() {
+        var lots = FrontierRulesets.installed("frontier-v3-natural-solo-30-r10");
+        var before = FrontierRulesets.installed("frontier-v3-natural-solo-30-r7");
+        long day = lots.residentLife().dayTicks();
+        var production = new OwnedProductionDemand.Result(List.of(), Map.of(), Map.of(), List.of(),
+                new SupplyPlanner.Plan(Map.of()), new GoodsProductionPricing.Assessment(Map.of(), Map.of(), List.of()), List.of(), Map.of());
+        var fed = new HouseholdFoodDemand.Demand(300, 240, 900, 900, SupplyReservePlanner.Rate.of(180, day), 0);
+        var hungry = new HouseholdFoodDemand.Demand(300, 241, 900, 900, SupplyReservePlanner.Rate.of(180, day), 0);
+        java.util.function.BiFunction<FrontierRuleset, HouseholdFoodDemand.Demand, OwnedCropDemand.DeliveryBatch> batch = (rules, food) ->
+                OwnedCropDemand.deliveryBatches(rules, production, food).get(ResourceSiteKind.WHEAT_FIELD);
+        assertEquals(15, batch.apply(lots, fed).minimum());
+        assertEquals(3, batch.apply(lots, hungry).minimum());
+        assertEquals(3, batch.apply(before, fed).minimum());
+        var farmer = new SubjectId("resident:one");
+        assertTrue(dispatch(batch.apply(lots, fed), 0, 0, Map.of(farmer, 14)).isEmpty());
+        assertEquals(Set.of(farmer), dispatch(batch.apply(lots, fed), 0, 0, Map.of(farmer, 15)));
+        assertEquals(Set.of(farmer), dispatch(batch.apply(lots, hungry), 0, 0, Map.of(farmer, 3)));
+    }
     @Test void replenishmentDoesNotRecallEveryPartialPocketAfterTheFirstRecipeIsCovered() {
         var a = new SubjectId("resident:one"); var b = new SubjectId("resident:two"); var c = new SubjectId("resident:three");
         var batch = new OwnedCropDemand.DeliveryBatch(3, 12);
