@@ -41,7 +41,26 @@ final class FrontierV3HotHandoffDiagnostic {
                 + ",\"generatedGeology\":" + (geology == null ? "null" : "{\"provider\":\"" + quote(geology.provider())
                     + "\",\"cells\":" + geology.blocks().size() + ",\"configuration\":\"" + quote(geology.configuration()) + "\"}")
                 + ",\"presentationReady\":" + FrontierV3GrayboxExecutor.presentationReady(runtime, visibility.chunk())
+                + ",\"packetDelivery\":" + packetDelivery(level, visibility.chunk())
                 + ",\"dynamicReady\":" + review.ready() + ",\"dynamicPresentable\":" + review.presentable()
                 + ",\"handoffChecks\":[" + checks + "]}";
     }
+    private static String packetDelivery(ServerLevel level, net.minecraft.world.level.ChunkPos chunk) {
+        long key = chunk.toLong();
+        boolean nativeSendReady = level.getChunkSource().chunkMap.getChunkToSend(key) != null;
+        String players = level.players().stream().limit(8).map(player -> {
+            var sender = player.connection.chunkSender;
+            String base = "{\"player\":\"" + quote(player.getGameProfile().getName()) + "\",\"tracking\":"
+                    + player.getChunkTrackingView().contains(chunk.x, chunk.z);
+            if (!(sender instanceof FrontierV3ChunkSendQueue.Source source)) return base + ",\"available\":false}";
+            var value = source.frontierV3$inspect(key);
+            return base + ",\"available\":true,\"nativePending\":" + value.nativePending()
+                    + ",\"indexed\":" + value.indexed() + ",\"quota\":" + number(value.quota())
+                    + ",\"desiredChunksPerTick\":" + number(value.desiredChunksPerTick())
+                    + ",\"unacknowledgedBatches\":" + value.unacknowledgedBatches()
+                    + ",\"maximumUnacknowledgedBatches\":" + value.maximumUnacknowledgedBatches() + "}";
+        }).collect(Collectors.joining(","));
+        return "{\"nativeSendReady\":" + nativeSendReady + ",\"players\":[" + players + "]}";
+    }
+    private static String number(float value) { return Float.isFinite(value) ? Float.toString(value) : "null"; }
 }

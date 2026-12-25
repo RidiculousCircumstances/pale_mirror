@@ -7,6 +7,12 @@ import net.minecraft.world.level.ChunkPos;
 
 /** Per-connection disposable discovery index. Native pending membership remains authoritative. */
 public final class FrontierV3ChunkSendQueue {
+    /** Read-only packet evidence; neither membership nor a quota is changed by inspection. */
+    public interface Source {
+        Snapshot frontierV3$inspect(long chunk);
+    }
+    public record Snapshot(boolean nativePending, boolean indexed, float quota,
+                           float desiredChunksPerTick, int unacknowledgedBatches, int maximumUnacknowledgedBatches) { }
     private static final int MAX_PROBES = 64;
     private ChunkPos origin = new ChunkPos(0, 0);
     private NavigableSet<Long> fresh = ordered(origin);
@@ -15,6 +21,7 @@ public final class FrontierV3ChunkSendQueue {
 
     public void add(long chunk) { if (!waiting.contains(chunk)) fresh.add(chunk); }
     public void remove(long chunk) { fresh.remove(chunk); waiting.remove(chunk); }
+    public boolean contains(long chunk) { return fresh.contains(chunk) || waiting.contains(chunk); }
 
     /** No retained physical verdict: admission is rechecked immediately before native send. */
     public <T> List<T> collect(ChunkPos observer, int quota, LongFunction<T> loaded, Predicate<T> presentable) {
