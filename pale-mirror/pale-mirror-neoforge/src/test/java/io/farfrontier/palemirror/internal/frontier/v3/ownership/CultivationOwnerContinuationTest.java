@@ -1047,6 +1047,64 @@ class CultivationOwnerContinuationTest {
         var changed = new CultivationOwnerState.Changed(restored.revision(), restored.fields(), restored.grants(), restored.pending(), 30).apply(restored);
         assertEquals(quantity, changed.produced(ResourceSiteKind.WHEAT_FIELD), "land review preserves confirmed crop production");
     }
+    /** Adds one cell beside the only worker, through the ordinary request, answer and recovery. */
+    private static CultivationOwnerState expanded(CultivationOwnerState state, SubjectId site) {
+        var base = state.fields(); var layout = base.cycle(site).layout();
+        var key = new ResourceFieldLayout.CellId(layout.nextCellId());
+        var at = layout.cells().getFirst().soil().offset((int) key.value(), 0, 0); var soil = Map.of(key, ResourceFieldCycle.Soil.DIRT);
+        var next = layout.extend(List.of(new ResourceFieldLayout.Cell(key, at.support().offset(0, 1, 0), at, at)), key.value() + 1, soil);
+        var proposed = base.extend(site, next, soil);
+        var operation = new SiteUseState.Operation(SiteUseState.Kind.CULTIVATION, site); var area = new SubjectId("land:expansion");
+        var request = new LandUseOwnerState.Admit(state.owner().subject(), Map.of(operation, Set.of(area)));
+        var center = at.support();
+        var land = request.apply(new LandUseOwnerState(new CanonicalOwnerId(state.owner().world(), CanonicalOwnerId.Kind.LAND_USE, new SubjectId("world:land")),
+                new SiteUseState(0, Map.of(area, new SiteUseState.Area(area, SiteUseState.Kind.CULTIVATION,
+                        new io.farfrontier.palemirror.frontier.v3.model.geometry.BlockVolume(center.offset(-20, -4, -20), center.offset(20, 20, 20)), Set.of(state.owner().subject()))), Map.of())));
+        var pending = CultivationOwnerCodec.event(CultivationOwnerCodec.event(state.propose(base, proposed, request, 100))).apply(state);
+        pending = CultivationOwnerCodec.snapshot(CultivationOwnerCodec.snapshot(pending));
+        assertEquals(state.jobs(), pending.jobs());
+        var grown = CultivationOwnerCodec.event(CultivationOwnerCodec.event(pending.landAnswered(true, land))).apply(pending);
+        grown = CultivationOwnerCodec.snapshot(CultivationOwnerCodec.snapshot(grown));
+        assertEquals(state.jobs(), grown.jobs(), "a worker keeps his exact cell while the field grows around him");
+        assertEquals(layout.cells().size() + 1, grown.fields().cycle(site).layout().cells().size());
+        assertEquals(ResourceFieldCycle.Crop.ABSENT, grown.fields().cycle(site).cell(key).crop(), "new land brings no plant");
+        return grown;
+    }
+    @Test void aFieldGrowingAroundAPreparedHarvestYieldsThatPlantExactlyOnce() {
+        var f = fixture(); var work = f.job().work().orElseThrow(); var site = f.job().site(); var cell = work.target().cellId();
+        long quantity = f.completion().output().orElseThrow().output().quantity();
+        var state = expanded(f.fields(), site);
+        var lost = new ResourceFieldCycle.CellState(ResourceFieldCycle.Soil.FARMLAND, ResourceFieldCycle.Crop.ABSENT, 0, false, false);
+        var exposed = state;
+        assertThrows(IllegalArgumentException.class, () -> new CultivationOwnerState.CellObserved(
+                exposed.fields().cycle(site).target(cell), work.before(), lost).apply(exposed), "a prepared harvest still protects its plant");
+        var completed = f.job().transition(CultivationJob.Phase.EFFECT, Optional.empty(), Optional.of(work.finish(f.completion())), f.job().stock(), Optional.empty(), Optional.empty(), 2);
+        state = new CultivationOwnerState.JobChanged(f.job().actor(), Optional.of(f.job()), Optional.of(completed)).apply(state);
+        // The field may grow again after the physical cut but before its own acknowledgement.
+        state = expanded(state, site);
+        var applied = new CultivationOwnerState.CellApplied(completed, 2);
+        var harvested = CultivationOwnerCodec.event(CultivationOwnerCodec.event(applied)).apply(state);
+        assertEquals(quantity, harvested.produced(ResourceSiteKind.WHEAT_FIELD)); assertEquals(1, harvested.harvests(ResourceSiteKind.WHEAT_FIELD));
+        assertEquals(ResourceFieldCycle.Crop.ABSENT, harvested.fields().cycle(site).cell(cell).crop());
+        assertThrows(IllegalArgumentException.class, () -> applied.apply(harvested), "one plant cannot be credited twice");
+        var after = expanded(harvested, site);
+        assertThrows(IllegalArgumentException.class, () -> applied.apply(after), "another expansion cannot revive an old harvest");
+        assertFalse(work.target().current(after.fields().cycle(site)), "the harvested plant generation is over in every later layout");
+        assertEquals(quantity, after.produced(ResourceSiteKind.WHEAT_FIELD)); assertEquals(1, after.harvests(ResourceSiteKind.WHEAT_FIELD));
+    }
+    @Test void interferenceSeenAfterAnExpansionStillRetiresTheOlderUnpreparedVisit() {
+        var f = fixture(); var before = f.job().work().orElseThrow(); var site = f.job().site();
+        var walking = new CultivationJob.CellWork(before.intent(), before.target(), before.cell(), before.before(), before.outcome(),
+                WorkProgress.pending(1, 0), Optional.empty(), Optional.empty());
+        var job = f.job().transition(CultivationJob.Phase.TO_CELL, Optional.empty(), Optional.of(walking), f.job().stock(), Optional.empty(), Optional.empty(), 1);
+        var state = expanded(nativeField(f.fields(), job), site);
+        var target = state.fields().cycle(site).target(before.target().cellId());
+        assertNotEquals(target, before.target()); assertTrue(before.target().current(state.fields().cycle(site)));
+        var lost = new ResourceFieldCycle.CellState(ResourceFieldCycle.Soil.FARMLAND, ResourceFieldCycle.Crop.ABSENT, 0, false, false);
+        var next = new CultivationOwnerState.CellObserved(target, before.before(), lost).apply(state);
+        assertEquals(CultivationJob.Phase.SELECT_CELL, next.jobs().get(job.actor()).phase());
+        assertTrue(next.jobs().get(job.actor()).work().isEmpty()); assertEquals(0, next.harvests(ResourceSiteKind.WHEAT_FIELD));
+    }
     @Test void completedHotConsequenceDrainsDuringFreezeWithoutBecomingForeignDrift() {
         var f = fixture(); var work = f.job().work().orElseThrow(); var grant = work.execution().orElseThrow().worker();
         var hot = new io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationId(

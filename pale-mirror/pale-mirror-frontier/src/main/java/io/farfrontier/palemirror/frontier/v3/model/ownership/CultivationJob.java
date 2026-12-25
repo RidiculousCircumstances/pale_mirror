@@ -50,7 +50,7 @@ public record CultivationJob(ResidentAuthorityChange.Acquire admission, SubjectI
             return new Source(site,cycle.layout().revision(),column,part.generation(),access);
         }
         public boolean matches(CultivationSurface surface) {
-            return surface!=null && surface.layoutRevision()==layoutRevision && Optional.ofNullable(surface.columns().get(column)).filter(value->value.generation()==savedGeneration).isPresent();
+            return surface!=null && surface.layoutRevision()>=layoutRevision && Optional.ofNullable(surface.columns().get(column)).filter(value->value.generation()==savedGeneration).isPresent();
         }
         public boolean available(CultivationSurface surface,ResourceFieldCycle cycle,ResourceFieldLayout.CellId cell) {
             return matches(surface) && column.equals(ResourceFieldPhysicalSurface.chunkOf(cycle.layout().requireCell(cell)))
@@ -133,7 +133,7 @@ public record CultivationJob(ResidentAuthorityChange.Acquire admission, SubjectI
                     || execution.isPresent() && !progress.complete() || completed.isPresent() && execution.isEmpty())
                 throw new IllegalArgumentException("field operation lost its exact cell or completed labour");
             execution.ifPresent(value -> {
-                if ((!value.source().site().equals(target.siteId()) || value.source().layoutRevision()!=target.layoutRevision()
+                if ((!value.source().site().equals(target.siteId()) || value.source().layoutRevision()<target.layoutRevision()
                         || !value.source().column().equals(ResourceFieldPhysicalSurface.chunkOf(cell)))
                         || value.tool().isPresent() != (outcome != ResourceFieldCycle.WorkOutcome.PLANTED)
                         || value.output().isPresent() != (outcome == ResourceFieldCycle.WorkOutcome.HARVESTED)

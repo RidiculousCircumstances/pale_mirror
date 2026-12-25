@@ -138,11 +138,8 @@ final class SettlementFields {
                 turns.add(queue.dispatch());
                 selecting = false;
                 boolean valid = preparation.current(capture());
-                boolean overlap = valid && owner.jobs().values().stream().anyMatch(job ->
-                        !predecessor.cycle(job.site()).layout().equals(result.fields().cycle(job.site()).layout()));
-                if (!valid || overlap) {
-                    audit.add(Map.of("tick", queue.dispatch().tick(), "kind", advice.crop(), "retry",
-                            overlap ? "ACTIVE_LAYOUT" : "STALE_SURVEY_OR_RIGHTS",
+                if (!valid) {
+                    audit.add(Map.of("tick", queue.dispatch().tick(), "kind", advice.crop(), "retry", "STALE_SURVEY_OR_RIGHTS",
                             "spatialRevision", state.geography().navigationGeometry().revision()));
                     queue.post(queue.dispatch().tick(), TurnQueue.Lane.REVIEW, "cultivation/retry", this::review);
                     return;

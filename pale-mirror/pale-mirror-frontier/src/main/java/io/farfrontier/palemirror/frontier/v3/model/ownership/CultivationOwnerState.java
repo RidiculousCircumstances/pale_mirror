@@ -117,7 +117,7 @@ public record CultivationOwnerState(CanonicalOwnerId owner, long revision, long 
                     && (after.crop() == ResourceFieldCycle.Crop.GROWING || after.crop() == ResourceFieldCycle.Crop.MATURE) && after.growthStage() > before.growthStage();
             var next = growth ? cycle.observedGrowth(target.cellId(), ResourceFieldPhysicalSurface.Condition.of(after)) : cycle.observedInterference(target.cellId(), after);
             var jobs = new HashMap<>(state.jobs());
-            state.jobs().forEach((actor, job) -> job.work().filter(work -> work.target().equals(target)).ifPresent(work ->
+            state.jobs().forEach((actor, job) -> job.work().filter(work -> work.target().samePlant(target)).ifPresent(work ->
                     jobs.put(actor, job.transition(job.phase() == CultivationJob.Phase.TO_CELL || job.phase() == CultivationJob.Phase.WORK
                                     ? CultivationJob.Phase.SELECT_CELL : job.phase(), job.toolRequest(), Optional.empty(),
                             job.stock(), job.delivery(), job.release(), job.changedAt()))));
@@ -165,7 +165,9 @@ public record CultivationOwnerState(CanonicalOwnerId owner, long revision, long 
             var cycle = fields.cycle(site);
             if (cycle.layout().revision() == surface.layoutRevision()) next.put(site, surface);
             else {
-                if (!surface.loading().isEmpty() || state.jobs().values().stream().anyMatch(job -> job.site().equals(site))) throw new IllegalArgumentException("field layout changed under a physical continuation");
+                // Workers keep their unchanged cells and saved columns. A column being
+                // loaded is a physical handoff of one frozen image and must finish first.
+                if (!surface.loading().isEmpty()) throw new IllegalArgumentException("field layout changed under a physical continuation");
                 for (var cell : state.fields().cycle(site).layout().cells()) if (!cycle.layout().cell(cell.id()).equals(Optional.of(cell))) throw new IllegalArgumentException("field expansion replaced a saved cell");
                 next.put(site, surface.relayout(cycle));
             }
@@ -281,9 +283,9 @@ public record CultivationOwnerState(CanonicalOwnerId owner, long revision, long 
         for (var declaration : base.declarations().values()) {
             if (!declaration.equals(proposed.declarations().get(declaration.id()))) throw new IllegalArgumentException("land expansion replaced an existing declaration");
             var before = base.cycle(declaration.id()); var after = proposed.cycle(declaration.id());
-            if (!before.layout().equals(after.layout()) && (jobs.values().stream().anyMatch(job -> job.site().equals(declaration.id()))
-                    || Optional.ofNullable(surfaces.get(declaration.id())).filter(surface -> !surface.loading().isEmpty()).isPresent()))
-                throw new IllegalArgumentException("field expansion overlaps an admitted worker's layout");
+            if (!before.layout().equals(after.layout())
+                    && Optional.ofNullable(surfaces.get(declaration.id())).filter(surface -> !surface.loading().isEmpty()).isPresent())
+                throw new IllegalArgumentException("field expansion overlaps a loading column");
             for (var cell : before.layout().cells()) if (!after.layout().cell(cell.id()).equals(Optional.of(cell))
                     || !before.cell(cell.id()).equals(after.cell(cell.id())) || before.generation(cell.id()) != after.generation(cell.id()))
                 throw new IllegalArgumentException("land expansion changed an existing crop generation");
