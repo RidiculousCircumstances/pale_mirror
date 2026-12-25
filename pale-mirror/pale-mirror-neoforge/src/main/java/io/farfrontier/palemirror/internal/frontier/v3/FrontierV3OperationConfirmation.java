@@ -109,7 +109,7 @@ final class FrontierV3OperationConfirmation {
         if (!command.fingerprint().equals(fingerprint(consequence)))
             throw new IllegalArgumentException("changed physical consequence requires explicit owner recovery");
         ledger.bindOwnerCommand(ticket, command);
-        if (!durability.prepared(ticket)) return Outcome.AWAITING_PHYSICAL_DURABILITY;
+        if (!FrontierV3OperationLedger.checkpointed(operation.declaration()) && !durability.prepared(ticket)) return Outcome.AWAITING_PHYSICAL_DURABILITY;
         canonical.pin(command.id());
         if (!canonical.accepted(command.id())) {
             var result = canonical.submit(command.id(), operation.declaration().owner(), consequence);
@@ -241,6 +241,9 @@ final class FrontierV3OperationConfirmation {
             io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info("PMV3_NATIVE_FACT_COMMITTED ticket={} owner={} type={}",
                     ticket,ledger.require(ticket).declaration().owner().value(),command.consequence().type());
         ledger.closeOwner(ticket);
+        if(FrontierV3OperationLedger.checkpointed(ledger.require(ticket).declaration())) {
+            canonical.release(command.id());return;
+        }
         if (ledger.require(ticket).retirable()) ledger.retire(ticket);
         durability.closed(() -> canonical.release(command.id())); // Failure keeps the receipt pinned.
     }

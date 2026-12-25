@@ -14,6 +14,57 @@ public final class ExpeditionCrewAdmission {
         private FoodStock { personal = Map.copyOf(personal); }
     }
     private static final ImmutableSnapshotView<StockScope, Map<String, FoodStock>> STOCKS = new ImmutableSnapshotView<>(4, 256);
+    private record ProvisionInputs(Map<String, FoodStock> stocks, Map<String, Map<SubjectId, Integer>> required,
+                                   Map<SubjectId, Map<String, Long>> animalFood) {
+        ProvisionInputs { stocks = Map.copyOf(stocks); required = Map.copyOf(required); animalFood = Map.copyOf(animalFood); }
+        static ProvisionInputs capture(FrontierWorldState state, SubjectId sponsor, List<SubjectId> people, long duration, long at) {
+            var life = state.bootstrap().ruleset().residentLife();
+            long now = Math.max(at, people.stream().mapToLong(id -> state.humanPopulation().nutrition(id).lastEvaluatedTick()).max().orElse(0));
+            var required = new HashMap<String, Map<SubjectId, Integer>>();
+            for (var food : life.foods().foods().values()) {
+                var needs = new HashMap<SubjectId, Integer>();
+                for (var id : people) {
+                    var resident = state.humanPopulation().resident(id);
+                    if (resident == null || !resident.settlementId().equals(sponsor)) throw new IllegalArgumentException("changed provision candidate");
+                    int rate = resident.characteristics().effectiveMetabolismPermille(now);
+                    int satiety = state.humanPopulation().nutrition(id).accrueThrough(now, life, rate).satietyUnits();
+                    needs.put(id, ExpeditionProvisioning.requiredFoodItems(duration, satiety, rate, food, life));
+                }
+                required.put(food.itemKind(), Map.copyOf(needs));
+            }
+            var animals = new HashMap<SubjectId, Map<String, Long>>();
+            for (var asset : state.transportFleet().assetsAt(sponsor)) {
+                var food = new HashMap<String, Long>(); var ledger = state.inventory().fungibleResources();
+                var account = FungibleResourceCustodySupport.accountAtContainer(state, asset.containerId());
+                for (var kind : life.foods().foods().keySet()) food.put(kind,
+                        account.map(value -> (long) ledger.unclaimedQuantity(value.id(), sponsor, kind)).orElse(0L));
+                animals.put(asset.actorId(), Map.copyOf(food));
+            }
+            return new ProvisionInputs(ExpeditionCrewAdmission.stocks(state, sponsor, people), required, animals);
+        }
+    }
+    /** Complete food/need vectors for every crew subset, without re-ranking or selecting a crew. */
+    public static final class ProvisionRead {
+        private final FrontierBootstrap bootstrap;
+        private final SubjectId sponsor;
+        private final List<SubjectId> people;
+        private final long duration;
+        private final ProvisionInputs inputs;
+        private ProvisionRead(FrontierWorldState state, SubjectId sponsor, List<SubjectId> people, long duration, long now) {
+            if (duration < 0 || now < 0) throw new IllegalArgumentException("negative provision inquiry");
+            bootstrap = state.bootstrap();
+            this.sponsor = sponsor; this.people = List.copyOf(people); this.duration = duration;
+            inputs = ProvisionInputs.capture(state, sponsor, people, duration, now);
+        }
+        public boolean current(FrontierWorldState state, long now) {
+            if (state.bootstrap() != bootstrap || now < 0) return false;
+            try { return inputs.equals(ProvisionInputs.capture(state, sponsor, people, duration, now)); }
+            catch (IllegalArgumentException changed) { return false; }
+        }
+    }
+    public static ProvisionRead readProvisions(FrontierWorldState state, SubjectId sponsor, List<SubjectId> people, long duration, long now) {
+        return new ProvisionRead(state, sponsor, people, duration, now);
+    }
     private record NeedScope(StockScope people, String food, long duration, long now) { }
     private static final ImmutableSnapshotView<NeedScope, List<SubjectId>> RANKINGS = new ImmutableSnapshotView<>(4, 256);
     private static List<SubjectId> ranked(FrontierWorldState state, SubjectId sponsor, List<SubjectId> candidates,

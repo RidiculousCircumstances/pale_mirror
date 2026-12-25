@@ -38,17 +38,27 @@ class GoodsProcurementTransportTest {
         long now = 1_000_000;
         assertTrue(GoodsProcurementTransport.best(empty, seller, source, buyer, "minecraft:coal", 16, 1_000_000, 100_000_000, now).isEmpty());
         var lot = new SubjectId("lot:seller-provisions");
+        var pantry = CommunalDiningPlan.initialFoodStorage(state.bootstrap(), seller.settlementId());
         var resources = FungibleResourceLedger.empty().issue(new ResourceLot(lot, seller.party().id(), "minecraft:bread", 64,
-                "fixture:provisions", List.of()), new CustodyAccount(ReferenceContainerCustody.scopeId(source),
-                new ResourceCustody.Container(source), Map.of(lot, 64), Map.of()));
+                "fixture:provisions", List.of()), new CustodyAccount(ReferenceContainerCustody.scopeId(pantry),
+                new ResourceCustody.Container(pantry), Map.of(lot, 64), Map.of()));
         var stocked = empty.withInventory(empty.inventory().withFungibleResources(resources));
         var quote = GoodsProcurementTransport.best(stocked, seller, source, buyer, "minecraft:coal", 16, 1_000_000, 100_000_000, now).orElseThrow();
         assertEquals(GoodsTradeFulfillment.Mode.SELLER_DELIVERY, quote.mode());
         assertEquals(seller, quote.organizer()); assertTrue(quote.cashFreight() > 0);
         assertTrue(quote.quantity() * 1_000_000L + quote.cashFreight() <= 100_000_000);
         long partialBudget = Math.addExact(3_000_000L, quote.cashFreight());
-        var partial = GoodsProcurementTransport.best(stocked, seller, source, buyer, "minecraft:coal",
-                GoodsTransportOptions.maximumQuantity(stocked, "minecraft:coal"), 1_000_000, partialBudget, now).orElseThrow();
+        var preparation = GoodsProcurementTransport.prepare(stocked, seller, source, buyer, "minecraft:coal",
+                GoodsTransportOptions.maximumQuantity(stocked, "minecraft:coal"), 1_000_000, partialBudget, now);
+        boolean done = false;
+        for (int turn = 0; turn < 16384 && !done; turn++) done = preparation.advance(
+                io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.bounded(1));
+        assertTrue(done, "a one-step grant must resume cargo-size/mode/option/shrink progress");
+        var read = preparation.result(); var partial = read.quote().orElseThrow();
+        assertTrue(read.current(stocked, now)); assertFalse(read.current(empty, now), "losing actual provisions invalidates the quotation");
+        var foreign = stocked.bootstrap().settlements().getFirst().residents().getFirst().id();
+        var moved = stocked.withActorBody(foreign, stocked.actorLocations().get(foreign).body().offset(1, 0, 0));
+        assertTrue(read.current(moved, now), "unrelated resident motion is not a quotation dependency");
         var capped = GoodsProcurementTransport.best(stocked, seller, source, buyer, "minecraft:coal",
                 Math.toIntExact(partialBudget / 1_000_000), 1_000_000, partialBudget, now).orElseThrow();
         assertEquals(3, partial.quantity(), "a large request must retain the affordable small delivery including its freight");

@@ -47,7 +47,9 @@ final class FrontierV3OwnedEquipmentDeath {
         var state = resource.state().orElse(null); if (state == null || resource.failed()) return false;
         var done = state.death().lastClosed().filter(value -> value.observed().request().death().equals(death)
                 && value.observed().request().fatalityTicket().equals(fatality.ticket()));
-        if (done.isPresent()) return true;
+        if (done.isPresent()) {
+            FrontierV3OperationLedger.get(level).forgetCheckpoint(done.orElseThrow().observed().nativeTicket());return true;
+        }
         var pending = state.death().pending().orElse(null);
         if (pending != null) {
             if (!pending.request().death().equals(death) || !pending.request().fatalityTicket().equals(fatality.ticket())) throw new IllegalStateException("another equipment death is pending");
@@ -59,7 +61,7 @@ final class FrontierV3OwnedEquipmentDeath {
         if (!(entity instanceof Mob corpse) || corpse.isAlive() || !FrontierV3ExactItemPresentation.exactMatch(corpse.getMainHandItem(), state.item())) return false;
         var source = FrontierV3OperationEntityParticipant.current(corpse, death.body().physicalEpoch());
         if (!fatality.declaration().participants().equals(Set.of(source.identity()))
-                || !FrontierV3NativeOperationMarkers.contains(corpse.getPersistentData(), fatality.nativeReceipt(source.identity()))) return false;
+                || !fatality.applied().equals(fatality.declaration().participants())) return false;
         // Retain the exact detached birth incarnation before the item intention is accepted.
         var carrier = UUID.nameUUIDFromBytes((resource.owner.world().value() + "/death/" + fatality.ticket() + "/" + state.item().id().value()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
         if (level.getEntity(carrier) != null) throw new IllegalStateException("unadmitted equipment death carrier already exists");
@@ -91,11 +93,10 @@ final class FrontierV3OwnedEquipmentDeath {
         var p = request.position(); var drop = new ItemEntity(level, p.x() + .5, p.y() + .25, p.z() + .5, stack); drop.setUUID(request.carrier()); drop.setDefaultPickUpDelay();
         drop.getPersistentData().putLong(FrontierV3NativeOperationMarkers.LIFETIME, request.carrierIncarnation());
         var destination = FrontierV3OperationEntityParticipant.birth(drop); var after = drop.getItem().copy();
-        var result = FrontierV3MinecraftOperation.applyDeferred(level, declaration, List.of(source, destination),
+        var result = FrontierV3MinecraftOperation.applyCheckpoint(level, declaration, List.of(source, destination),
                 () -> current(request) && !corpse.isAlive() && ItemStack.matches(before, corpse.getMainHandItem()) && level.getEntity(request.carrier()) == null,
                 FrontierV3EntityResourceDropOperation.effect(level, corpse, HAND, before, drop),
                 () -> FrontierV3EntityResourceDropOperation.completed(level, corpse, HAND, drop, after));
-        if (result.pending()) journal.find(declaration).ifPresent(value -> journal.notifyWhenDurable(value.ticket(), ready));
         if (result.complete() && FrontierV3MinecraftOperation.recoverOutcome(level, result.ticket())) observe(level, request, journal.require(result.ticket()));
         return false;
     }
@@ -108,25 +109,18 @@ final class FrontierV3OwnedEquipmentDeath {
     }
     private boolean close(ServerLevel level, EquipmentDeath.Observed observed) {
         var journal = FrontierV3OperationLedger.get(level); var operation = journal.find(observed.nativeTicket()).orElse(null);
-        if (operation == null) {
-            if (!journal.retired(observed.nativeTicket(), observed.operation().sequence())) {
-                if (!journal.isDirty() && journal.durableReady()) throw new IllegalStateException("equipment death lost its durable native history");
-                journal.persistAsync(level).whenComplete((ignored, error) -> ready.run()); return false;
-            }
-        } else {
-            if (!operation.declaration().equals(declaration(observed.request())) || operation.sequence() != observed.operation().sequence()
+        if (operation == null) throw new IllegalStateException("equipment death lost its unaccepted native outcome");
+        if (!operation.declaration().equals(declaration(observed.request())) || operation.sequence() != observed.operation().sequence()
                     || !operation.declaration().fingerprint().equals(observed.nativeFingerprint()) || operation.cancelled()) throw new IllegalStateException("equipment death lost its exact drop receipt");
-            if (!FrontierV3MinecraftOperation.recoverOutcome(level, operation.ticket())) return false;
-            journal.closeOwner(operation.ticket()); if (journal.require(operation.ticket()).retirable()) journal.retire(operation.ticket());
-        }
+        if (!FrontierV3MinecraftOperation.recoverOutcome(level, operation.ticket())) return false;
+        journal.closeOwner(operation.ticket());
         send(level, new EquipmentDeath.Closed(observed,
                 new OwnerOperationId(observed.operation().producer(), OwnerOperationId.Kind.EQUIPMENT_DEATH_CLOSED, observed.operation().sequence())));
         return false;
     }
     private void send(ServerLevel level, ExactEquipmentChange change) {
         sent = Objects.requireNonNull(change);
-        reply = change instanceof EquipmentDeath.Prepared ? ask(change).toCompletableFuture()
-                : FrontierV3OperationLedger.get(level).persistAsync(level).thenCompose(ignored -> ask(change)).toCompletableFuture();
+        reply = ask(change).toCompletableFuture();
         reply.whenComplete((ignored, error) -> ready.run());
     }
     private CompletionStage<PersistentExactEquipment.Receipt> ask(ExactEquipmentChange change) {
@@ -136,7 +130,7 @@ final class FrontierV3OwnedEquipmentDeath {
         String hash;
         try { hash = HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(ExactEquipmentCodec.event(request))); }
         catch (java.security.NoSuchAlgorithmException unavailable) { throw new IllegalStateException(unavailable); }
-        return new FrontierV3OperationReceipt.Declaration(FrontierV3OperationReceipt.Protocol.ENTITY_RESOURCE_DROP, request.target().subject(),
+        return new FrontierV3OperationReceipt.Declaration(FrontierV3OperationReceipt.Protocol.OWNED_EQUIPMENT_DEATH, request.target().subject(),
                 "owned-death:" + request.fatalityTicket(), hash, Set.of(
                     new FrontierV3OperationReceipt.Participant(FrontierV3OperationReceipt.Medium.ENTITIES, ActorBodyId.entityId(request.target().world(), request.death().body().actorId()).toString(), request.sourceIncarnation()),
                     new FrontierV3OperationReceipt.Participant(FrontierV3OperationReceipt.Medium.ENTITIES, request.carrier().toString(), request.carrierIncarnation())));

@@ -26,6 +26,7 @@ final class FrontierV3ResidentBodies {
         boolean departureReady(SubjectId actor, FrontierV3ActorBodyDeparture departure);
         void beforeNativeDeath(Mob body, List<CanonicalOwnerId> owners);
         boolean settled(ServerLevel level, ActorBodyDied death, FrontierV3OperationReceipt operation, FrontierV3BodyResourceSnapshot snapshot);
+        boolean released(FrontierV3OperationReceipt operation,FrontierV3BodyResourceSnapshot snapshot);
     }
     private final Resources resources;
     private final FrontierBootstrap bootstrap;
@@ -311,7 +312,7 @@ final class FrontierV3ResidentBodies {
         var owner = body == null ? null : body.confirmation.published().orElse(null);
         if (owner == null) return false;
         var state = owner.body();
-        if (state.location().condition().status() == ActorLifeStatus.DEAD) return corpse(level, state, nativeBody);
+        if (!nativeBody.isAlive() || state.location().condition().status() == ActorLifeStatus.DEAD) return corpse(level, state, nativeBody);
         FrontierV3ActorBodyController.observeJoin(level, state, entity, receipt -> receipt.current(owner),
                 nativeValue -> capture(level, state, nativeValue, false),
                 (expected, actual) -> expected.observed().equals(actual.observed()) && expected.departurePose().equals(actual.departurePose())
@@ -368,7 +369,7 @@ final class FrontierV3ResidentBodies {
                 source == null ? "environment" : "entity:" + source.getUUID());
         var owners = resources.capture(level, nativeBody, consequence);
         var snapshot = FrontierV3BodyResourceSnapshot.capture(level, nativeBody, new net.minecraft.nbt.CompoundTag(), List.of(), owners);
-        FrontierV3BodyFatalityOperation.commit(level, bootstrap.worldId(), nativeBody, consequence, snapshot,
+        FrontierV3BodyFatalityOperation.commitOwned(level, bootstrap.worldId(), nativeBody, consequence, snapshot,
                 () -> { resources.beforeNativeDeath(nativeBody, owners); nativeDeath.run(); }, died);
         body.fatality=true;FrontierV3GoalNavigation.retireIncarnation(nativeBody, id);wake(id.actorId()); return true;
     }
@@ -381,14 +382,18 @@ final class FrontierV3ResidentBodies {
         // One declared body generation/residence, not a scan of the global journal.
         var journal = FrontierV3OperationLedger.get(level);
         String key = bootstrap.worldId().value() + "/epoch:" + epoch + "/residence:" + residence(carriers, state.owner().subject());
-        var operation = journal.find(FrontierV3OperationReceipt.Protocol.BODY_FATALITY, state.owner().subject(), key).orElse(null);
-        if (operation == null || operation.ownerClosed()) {body.fatality=false;return false;}
+        var operation = journal.find(FrontierV3OperationReceipt.Protocol.OWNED_BODY_FATALITY, state.owner().subject(), key).orElse(null);
+        if (operation == null) {body.fatality=false;return false;}
         body.fatality=true;
         var retained = journal.ownerCommand(operation.ticket()).orElseThrow();
         if (!(retained.consequence() instanceof ActorBodyDied death) || !death.body().equals(new ActorBodyId(state.owner().subject(), epoch)))
             throw new IllegalStateException("foreign retained body fatality");
-        if (!FrontierV3OperationConfirmation.submitRecovery(level, body.confirmation, operation.ticket(), death, ()->wake(state.owner().subject()))) return true;
         var snapshot = FrontierV3BodyResourceSnapshot.decode(retained.context());
+        if(operation.ownerClosed()) {
+            if(resources.released(operation,snapshot)) {journal.forgetCheckpoint(operation.ticket());body.fatality=false;}
+            return body.fatality;
+        }
+        if (!FrontierV3OperationConfirmation.submitRecovery(level, body.confirmation, operation.ticket(), death, ()->wake(state.owner().subject()))) return true;
         // A transferred family must settle its own resources before corpse retirement.
         // Never erase a held item merely because the old family hook has no record of it.
         if (!resources.settled(level, death, operation, snapshot)) {
@@ -398,7 +403,9 @@ final class FrontierV3ResidentBodies {
         }
         if (!snapshot.effects().isEmpty())
             throw new IllegalStateException("independent fatality requires its addressed resource owners");
-        if(FrontierV3OperationConfirmation.completeOwner(journal, () -> journal.persist(level), body.confirmation, operation.ticket()))body.fatality=false;
+        if(FrontierV3OperationConfirmation.completeOwner(journal, () -> journal.persist(level), body.confirmation, operation.ticket())) {
+            if(resources.released(operation,snapshot)) {journal.forgetCheckpoint(operation.ticket());body.fatality=false;}
+        }
         return true;
     }
     private long residence(FrontierV3AmbientCarrierLedger ledger, SubjectId actor) {
@@ -408,14 +415,18 @@ final class FrontierV3ResidentBodies {
         var declaration = FrontierV3ActorCarrierComposition.declaredBy(nativeBody).orElse(null);
         if (nativeBody.isAlive() || declaration == null || !ActorBodyId.entityId(bootstrap.worldId(), declaration.actorId()).equals(nativeBody.getUUID())) return false;
         var retired = state.recovery().tombstones().get(ActorBodyId.recoveryBindingId(declaration.actorId()));
-        if (retired == null || retired.retiredEpoch() != declaration.epoch()) return false;
+        var current=state.recovery().current().get(ActorBodyId.recoveryBindingId(declaration.actorId()));
+        long epoch=current!=null?current.authorityEpoch():retired!=null?retired.retiredEpoch():0;
+        if(epoch!=declaration.epoch())return false;
         var journal = FrontierV3OperationLedger.get(level);
         String key = bootstrap.worldId().value() + "/epoch:" + declaration.epoch() + "/residence:"
                 + nativeBody.getPersistentData().getLong(FrontierV3ActorBodyController.RESIDENCE_KEY);
-        return journal.find(FrontierV3OperationReceipt.Protocol.BODY_FATALITY, declaration.actorId(), key)
+        return journal.find(FrontierV3OperationReceipt.Protocol.OWNED_BODY_FATALITY, declaration.actorId(), key)
                 .filter(operation -> !operation.ownerClosed() && operation.declaration().participants().size() == 1
                     && operation.declaration().participants().iterator().next().incarnation() == nativeBody.getPersistentData().getLong(FrontierV3NativeOperationMarkers.LIFETIME)
-                    && FrontierV3NativeOperationMarkers.contains(nativeBody.getPersistentData(), operation.nativeReceipt(operation.declaration().participants().iterator().next())))
+                    && operation.applied().equals(operation.declaration().participants())
+                    && journal.ownerCommand(operation.ticket()).filter(command->command.consequence() instanceof ActorBodyDied death
+                        && death.body().equals(new ActorBodyId(declaration.actorId(),declaration.epoch()))).isPresent())
                 .isPresent();
     }
     private void observe(ServerLevel level, Body body, ActorBodyState state, Mob nativeBody) {

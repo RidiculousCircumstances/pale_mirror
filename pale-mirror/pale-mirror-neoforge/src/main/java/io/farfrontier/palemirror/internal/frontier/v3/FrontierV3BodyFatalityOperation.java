@@ -27,8 +27,18 @@ final class FrontierV3BodyFatalityOperation {
     static java.util.UUID commit(ServerLevel level, io.farfrontier.palemirror.frontier.v3.api.WorldId world,
             Mob body, ActorBodyDied consequence, FrontierV3BodyResourceSnapshot snapshot,
             Runnable nativeDeath, BooleanSupplier died) {
+        return commit(level,world,body,consequence,snapshot,nativeDeath,died,false);
+    }
+    static java.util.UUID commitOwned(ServerLevel level, io.farfrontier.palemirror.frontier.v3.api.WorldId world,
+            Mob body, ActorBodyDied consequence, FrontierV3BodyResourceSnapshot snapshot,
+            Runnable nativeDeath, BooleanSupplier died) {
+        return commit(level,world,body,consequence,snapshot,nativeDeath,died,true);
+    }
+    private static java.util.UUID commit(ServerLevel level, io.farfrontier.palemirror.frontier.v3.api.WorldId world,
+            Mob body, ActorBodyDied consequence, FrontierV3BodyResourceSnapshot snapshot,
+            Runnable nativeDeath, BooleanSupplier died,boolean checkpoint) {
         var participant = FrontierV3OperationEntityParticipant.current(body, consequence.body().physicalEpoch());
-        var declaration = new FrontierV3OperationReceipt.Declaration(FrontierV3OperationReceipt.Protocol.BODY_FATALITY,
+        var declaration = new FrontierV3OperationReceipt.Declaration(checkpoint?FrontierV3OperationReceipt.Protocol.OWNED_BODY_FATALITY:FrontierV3OperationReceipt.Protocol.BODY_FATALITY,
                 consequence.body().actorId(), world.value() + "/epoch:" + consequence.body().physicalEpoch()
                         + "/residence:" + body.getPersistentData().getLong(FrontierV3ActorBodyController.RESIDENCE_KEY),
                 FrontierV3OperationConfirmation.fingerprint(consequence), Set.of(participant.identity()));
@@ -40,9 +50,11 @@ final class FrontierV3BodyFatalityOperation {
                 FrontierV3OperationLedger.OwnerCommand.Closure.EXPLICIT_OWNER,
                 snapshot.encode()));
         snapshot.retain(ledger, operation.ticket());
-        ledger.persist(level);
-        var result = FrontierV3MinecraftOperation.apply(level, declaration, List.of(participant),
-                () -> !died.getAsBoolean() && !body.isRemoved() && level.getEntity(body.getUUID()) == body, FrontierV3NativeEffect.observed(() -> { nativeDeath.run(); return true; }), died);
+        if(!checkpoint)ledger.persist(level);
+        BooleanSupplier before=()->!died.getAsBoolean() && !body.isRemoved() && level.getEntity(body.getUUID())==body;
+        var effect=FrontierV3NativeEffect.observed(()->{nativeDeath.run();return true;});
+        var result=checkpoint?FrontierV3MinecraftOperation.applyCheckpoint(level,declaration,List.of(participant),before,effect,died)
+                :FrontierV3MinecraftOperation.apply(level,declaration,List.of(participant),before,effect,died);
         if (!result.complete()) throw new IllegalStateException("body fatality lacks an exact native outcome: "
                 + operation.ticket() + " " + result.status());
         // The native death is already witnessed. Retained explicit-owner recovery owns
@@ -68,7 +80,9 @@ final class FrontierV3BodyFatalityOperation {
     }
 
     static boolean holdsActor(ServerLevel level,io.farfrontier.palemirror.frontier.v3.api.SubjectId actor){
-        return FrontierV3OperationLedger.get(level).hasOpen(FrontierV3OperationReceipt.Protocol.BODY_FATALITY,actor);
+        var ledger=FrontierV3OperationLedger.get(level);
+        return ledger.hasOpen(FrontierV3OperationReceipt.Protocol.BODY_FATALITY,actor)
+                || ledger.hasOpen(FrontierV3OperationReceipt.Protocol.OWNED_BODY_FATALITY,actor);
     }
     /** A saved corpse is admitted only to discharge its exact retained fatality,
      * never as a living actor or permission to rerun death/loot. */
@@ -93,7 +107,9 @@ final class FrontierV3BodyFatalityOperation {
         if (declaration == null || !declaration.entityId().equals(body.getUUID())) return false;
         String key = state.bootstrap().worldId().value() + "/epoch:" + declaration.epoch() + "/residence:"
                 + body.getPersistentData().getLong(FrontierV3ActorBodyController.RESIDENCE_KEY);
-        return FrontierV3OperationLedger.get(level).find(FrontierV3OperationReceipt.Protocol.BODY_FATALITY, declaration.actorId(), key)
+        var protocol=state.bootstrap().independentlyOwnedResidents().contains(declaration.actorId())
+                ?FrontierV3OperationReceipt.Protocol.OWNED_BODY_FATALITY:FrontierV3OperationReceipt.Protocol.BODY_FATALITY;
+        return FrontierV3OperationLedger.get(level).find(protocol, declaration.actorId(), key)
                 .filter(operation -> !operation.ownerClosed()).isPresent();
     }
 

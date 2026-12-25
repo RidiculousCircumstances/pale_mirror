@@ -17,7 +17,7 @@ final class FrontierV3OwnedStockNativeEffects {
     static FrontierV3OperationReceipt.Protocol protocol(ResourceStockNativeEffect effect) {
         return switch(effect) {
             case ResourceStockNativeEffect.ContainerDrop ignored -> FrontierV3OperationReceipt.Protocol.OWNED_CONTAINER_DROP;
-            case ResourceStockNativeEffect.CorpseDrop ignored -> FrontierV3OperationReceipt.Protocol.ENTITY_RESOURCE_DROP;
+            case ResourceStockNativeEffect.CorpseDrop ignored -> FrontierV3OperationReceipt.Protocol.OWNED_STOCK_CORPSE_DROP;
             case ResourceStockNativeEffect.GroundExit exit -> switch(exit.exit()) {
                 case PLAYER_PICKUP -> FrontierV3OperationReceipt.Protocol.PLAYER_GROUND_PICKUP;
                 case DESTROYED -> FrontierV3OperationReceipt.Protocol.GROUND_DESTRUCTION;
@@ -45,7 +45,7 @@ final class FrontierV3OwnedStockNativeEffects {
         if(source.identity().incarnation()!=request.sourceIncarnation())return Optional.empty();
         var fatality=FrontierV3OperationLedger.get(level).find(request.fatalityTicket()).orElse(null);
         if(fatality==null || fatality.sequence()!=request.fatalitySequence() || !fatality.declaration().participants().equals(Set.of(source.identity()))
-                || !FrontierV3NativeOperationMarkers.contains(corpse.getPersistentData(),fatality.nativeReceipt(source.identity())))return Optional.empty();
+                || !fatality.applied().equals(fatality.declaration().participants()))return Optional.empty();
         var p=request.destination().position();var drop=new ItemEntity(level,p.x()+.5,p.y()+.25,p.z()+.5,before.copy());
         drop.setUUID(request.destination().entityId());drop.setDefaultPickUpDelay();
         drop.getPersistentData().putLong(FrontierV3NativeOperationMarkers.LIFETIME,request.carrierIncarnation());
@@ -53,7 +53,7 @@ final class FrontierV3OwnedStockNativeEffects {
         var destination=FrontierV3OperationEntityParticipant.birth(drop);var after=drop.getItem().copy();
         return Optional.of(new FrontierV3OwnedStockOperation.Attempt(List.of(source,destination),
                 ()->!corpse.isAlive() && level.getEntity(corpse.getUUID())==corpse && ItemStack.matches(before,FrontierV3ActorResourceSlots.get(corpse,slot))
-                    && level.getEntity(drop.getUUID())==null && FrontierV3NativeOperationMarkers.contains(corpse.getPersistentData(),fatality.nativeReceipt(source.identity())),
+                    && level.getEntity(drop.getUUID())==null && fatality.applied().equals(fatality.declaration().participants()),
                 FrontierV3EntityResourceDropOperation.effect(level,corpse,slot,before,drop),
                 ()->FrontierV3EntityResourceDropOperation.completed(level,corpse,slot,drop,after)));
     }

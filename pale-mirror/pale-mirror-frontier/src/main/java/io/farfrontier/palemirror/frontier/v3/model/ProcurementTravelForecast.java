@@ -13,6 +13,39 @@ public final class ProcurementTravelForecast {
                                 Optional<Positions> positions) { }
     private static final ImmutableInputView<ImmutableResultView<Query, Optional<Estimate>>> QUOTES = new ImmutableInputView<>();
     private static final ImmutableInputView<BoundedValueMemo<JourneyInput, Estimate>> JOURNEYS = new ImmutableInputView<>();
+    private record ReadKey(SubjectId source, String item, GoodsParticipant buyer, TransportOrganization.Itinerary itinerary) { }
+    private static final ImmutableSnapshotView<ReadKey, Read> READS = new ImmutableSnapshotView<>(4, 256);
+    private record Receiver(SubjectId id, Optional<JourneyInput> journey) { }
+    static final class Read {
+        private final SubjectId source;
+        private final String item;
+        private final GoodsParticipant buyer;
+        private final TransportOrganization.Itinerary itinerary;
+        private final List<Receiver> receivers;
+        private final Optional<Estimate> estimate;
+        private Read(FrontierWorldState state, SubjectId source, String item, GoodsParticipant buyer, TransportOrganization.Itinerary itinerary) {
+            this.source = source; this.item = item; this.buyer = buyer; this.itinerary = itinerary;
+            receivers = receiverFacts(state, source, item, buyer, itinerary);
+            estimate = receivers.stream().flatMap(row -> row.journey().stream()).map(input -> ProcurementTravelForecast.estimate(state, input))
+                    .min(Comparator.comparingLong(Estimate::journeyTicks));
+        }
+        Optional<Estimate> estimate() { return estimate; }
+        boolean current(FrontierWorldState state) {
+            if (!state.inventory().containers().containsKey(source)) return false;
+            try { return receivers.equals(receiverFacts(state, source, item, buyer, itinerary)); }
+            catch (IllegalArgumentException changed) { return false; }
+        }
+    }
+    static Read capture(FrontierWorldState state, SubjectId source, String item, GoodsParticipant buyer,
+                        TransportOrganization.Itinerary itinerary) {
+        return READS.get(state, new ReadKey(source, item, buyer, itinerary), () -> new Read(state, source, item, buyer, itinerary));
+    }
+    private static List<Receiver> receiverFacts(FrontierWorldState state, SubjectId source, String item, GoodsParticipant buyer,
+                                               TransportOrganization.Itinerary itinerary) {
+        // Preserve the producer's encounter order, including equal-cost estimates.
+        return GoodsParticipantStorage.containers(state, buyer, item).stream().map(id -> new Receiver(id,
+                GoodsTradeStateSupport.receivingCapacity(state, id, item, 1) ? Optional.of(input(state, source, id, itinerary)) : Optional.empty())).toList();
+    }
     public record Estimate(long deliveryTicks, long labourTicks, long journeyTicks) { }
     static Optional<Estimate> read(FrontierWorldState state, GoodsTradeOrder offer, GoodsParticipant buyer) {
         return read(state, offer.containerId(), offer.itemKind(), buyer);
@@ -29,15 +62,16 @@ public final class ProcurementTravelForecast {
     }
     private static Optional<Estimate> select(FrontierWorldState state, SubjectId source, String item, GoodsParticipant buyer,
             TransportOrganization.Itinerary itinerary) {
-        return GoodsParticipantStorage.containers(state, buyer, item).stream()
-                .filter(id -> GoodsTradeStateSupport.receivingCapacity(state, id, item, 1))
-                .map(id -> between(state, source, id, itinerary))
-                .min(Comparator.comparingLong(Estimate::journeyTicks));
+        return capture(state, source, item, buyer, itinerary).estimate();
     }
     /** Exact endpoints, provisional journey. Comparison must not acquire detailed
      * routes for every quotation; selected transport admission owns that proof. */
     public static Estimate between(FrontierWorldState state, SubjectId source, SubjectId receiver,
                                    TransportOrganization.Itinerary itinerary) {
+        return estimate(state, input(state, source, receiver, itinerary));
+    }
+    private static JourneyInput input(FrontierWorldState state, SubjectId source, SubjectId receiver,
+                                      TransportOrganization.Itinerary itinerary) {
         // Reservations and quote drafts change stock/funding, not journey length.
         // Mobile surfaces still invalidate on the exact actor locations; retained
         // mission proof remains conditional on its live group and immutable rules.
@@ -48,7 +82,9 @@ public final class ProcurementTravelForecast {
             positions = Optional.of(new Positions(Objects.requireNonNull(current.get(source), "forecast source position"),
                     Objects.requireNonNull(current.get(receiver), "forecast receiver position")));
         }
-        var input = new JourneyInput(new Endpoints(source, receiver, itinerary), retained, positions);
+        return new JourneyInput(new Endpoints(source, receiver, itinerary), retained, positions);
+    }
+    private static Estimate estimate(FrontierWorldState state, JourneyInput input) {
         return JOURNEYS.get(List.of(state.bootstrap()), () -> new BoundedValueMemo<>(256))
                 .get(input, () -> calculate(state, input));
     }
