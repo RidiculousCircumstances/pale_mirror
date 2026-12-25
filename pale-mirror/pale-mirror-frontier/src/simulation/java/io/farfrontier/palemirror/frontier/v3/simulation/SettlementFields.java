@@ -69,7 +69,9 @@ final class SettlementFields {
     }
 
     void publish(CultivationOwnerState.Change change) {
-        owner = change.apply(owner);
+        var next = change.apply(owner);
+        if (owner.fields() != next.fields()) state.publishCrops(next, forest.land(), queue.dispatch().tick());
+        owner = next;
     }
     List<Map<String, Object>> audit() { return List.copyOf(audit); }
 
@@ -81,7 +83,7 @@ final class SettlementFields {
 
     private FieldDevelopmentLand.Input capture() {
         var land = forest.land();
-        return FieldDevelopmentLand.Input.owned(state.geography, owner.fields(), land.rights(), layouts(), land.surveys());
+        return FieldDevelopmentLand.Input.owned(state.geography(), owner.fields(), land.rights(), layouts(), land.surveys());
     }
 
     void review() {
@@ -127,15 +129,19 @@ final class SettlementFields {
             queue.post(at + 1, TurnQueue.Lane.PUBLISH, "cultivation/validate", () -> {
                 turns.add(queue.dispatch());
                 selecting = false;
-                boolean overlap = owner.jobs().values().stream().anyMatch(job ->
+                boolean valid = preparation.current(capture());
+                boolean overlap = valid && owner.jobs().values().stream().anyMatch(job ->
                         !predecessor.cycle(job.site()).layout().equals(result.fields().cycle(job.site()).layout()));
-                if (!preparation.current(capture()) || overlap) {
+                if (!valid || overlap) {
+                    audit.add(Map.of("tick", queue.dispatch().tick(), "kind", advice.crop(), "retry",
+                            overlap ? "ACTIVE_LAYOUT" : "STALE_SURVEY_OR_RIGHTS",
+                            "spatialRevision", state.geography().navigationGeometry().revision()));
                     queue.post(queue.dispatch().tick(), TurnQueue.Lane.REVIEW, "cultivation/retry", this::review);
                     return;
                 }
                 var next = queue.dispatch().tick() + state.world.ruleset().cadence().strategicReviewInterval();
-                owner = result.request().map(request -> owner.propose(predecessor, result.fields(), request, next))
-                        .orElseGet(() -> owner.select(predecessor, result.fields(), next)).apply(owner);
+                publish(result.request().map(request -> owner.propose(predecessor, result.fields(), request, next))
+                        .orElseGet(() -> owner.select(predecessor, result.fields(), next)));
                 result.request().ifPresentOrElse(this::admit, changed);
             });
         });
@@ -149,7 +155,7 @@ final class SettlementFields {
             forest.publishLand(prior, publication);
             queue.post(queue.dispatch().tick(), TurnQueue.Lane.RECEIPT, "cultivation/land", () -> {
                 turns.add(queue.dispatch());
-                owner = owner.landAnswered(true, publication).apply(owner);
+                publish(owner.landAnswered(true, publication));
                 audit.add(Map.of("tick", queue.dispatch().tick(), "declarations", owner.fields().declarations().size(),
                         "grants", owner.grants().size(), "revision", owner.revision()));
                 changed.run();

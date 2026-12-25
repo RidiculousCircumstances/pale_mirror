@@ -32,7 +32,9 @@ final class SettlementMining {
     List<Map<String, Object>> audit() { return List.copyOf(audit); }
 
     void publish(ExtractionOwnerState.Change change) {
-        mines = change.apply(mines);
+        var next = change.apply(mines);
+        if (next.sources() != mines.sources()) state.publishDeposits(next, forest.land(), queue.dispatch().tick());
+        mines = next;
     }
 
     private void detached(io.farfrontier.palemirror.frontier.v3.api.SubjectId site) {
@@ -58,7 +60,7 @@ final class SettlementMining {
         var tick = queue.dispatch().tick();
         if (searching || mines.pending().isPresent() || tick < Math.max(nextReview, mines.nextReviewTick())) return;
         var land = forest.land();
-        var capture = new OwnedMiningSourceSelection.Input(state.geography, mines, land.rights(), fields.layouts(),
+        var capture = new OwnedMiningSourceSelection.Input(state.geography(), mines, land.rights(), fields.layouts(),
                 plan.shortfalls(), land.surveys(), heat);
         searching = true;
         advance(capture, new OwnedMiningSourceSelection(capture));
@@ -67,7 +69,7 @@ final class SettlementMining {
     private void advance(OwnedMiningSourceSelection.Input capture, OwnedMiningSourceSelection cursor) {
         queue.post(queue.dispatch().tick() + 1, TurnQueue.Lane.CONTINUATION, "mining/selection", () -> {
             turns.add(queue.dispatch());
-            var result = FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(() -> cursor.advance(state.geography)));
+            var result = FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(() -> cursor.advance(state.geography())));
             if (result.isEmpty()) {
                 advance(capture, cursor);
                 return;
@@ -96,7 +98,7 @@ final class SettlementMining {
                     queue.post(tick, TurnQueue.Lane.RECEIPT, "mining/land", () -> {
                         turns.add(queue.dispatch());
                         var grants = granted.rights().operations().getOrDefault(proposal.operation(), Set.of());
-                        mines = new ExtractionOwnerState.LandAnswered(proposal, grants, mines.nextReviewTick()).apply(mines);
+                        publish(new ExtractionOwnerState.LandAnswered(proposal, grants, mines.nextReviewTick()));
                         audit.add(Map.of("tick", tick, "owner", mines.revision(), "site", proposal.site().id().value(),
                                 "grants", grants.size(), "sources", mines.sources().size()));
                         if (!grants.isEmpty()) detached(proposal.site().id());

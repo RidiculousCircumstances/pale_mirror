@@ -117,7 +117,7 @@ final class SettlementOpening implements SettlementStaffingReview.Manufacturing 
             CultivationOwnerState cultivation, ForestryOwnerState forest, ExtractionOwnerState mines) {
         var production = new SettlementStaffingReview.Production(population.view(), stock, state.stations, state.storage,
                 this, List.of(), List.of());
-        return new SettlementStaffingReview.Input(state.geography, publication, security, residents(), List.of(),
+        return new SettlementStaffingReview.Input(state.geography(), publication, security, residents(), List.of(),
                 Optional.of(production), Optional.of(cultivation), Optional.of(forest), Optional.of(mines),
                 logistics, List.of(), trade, false, transport, 0, at);
     }

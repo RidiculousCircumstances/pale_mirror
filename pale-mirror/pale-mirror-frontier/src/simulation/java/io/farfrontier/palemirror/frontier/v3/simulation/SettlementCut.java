@@ -23,14 +23,14 @@ final class SettlementCut extends SettlementWork {
             var facts = ActorActuationFacts.owned(here.owner(), here.location(), Optional.empty(), person());
             exit = new TimberWorkSelection.ExitPreparation(job().work().orElseThrow().felling(), person().profile().orElseThrow(), facts);
         }
-        var status = exit.advance(opening.state.geography);
+        var status = exit.advance(opening.state.geography());
         if (status.isEmpty()) {
             queue.post(queue.dispatch().tick() + 1, TurnQueue.Lane.CONTINUATION, "forestry/egress", this::advance);
             return;
         }
         exitReady = status.orElseThrow().isPresent();
         exitRefused = !exitReady;
-        audit.add(Map.of("tick", queue.dispatch().tick(), "egress", exit.reason(), "route", exit.routeStatus(), "current", exit.current(opening.state.geography)));
+        audit.add(Map.of("tick", queue.dispatch().tick(), "egress", exit.reason(), "route", exit.routeStatus(), "current", exit.current(opening.state.geography())));
         wake("forestry/egress-checked");
     }
 
@@ -220,7 +220,7 @@ final class SettlementCut extends SettlementWork {
     private TimberWorkSelection.Input capture(long tick) {
         var stock = owners.stock();
         var workers = opening.workers(stock);
-        return new TimberWorkSelection.Input(opening.state.geography, forest.state(), owners.economy(), workers.people(), workers.tools(),
+        return new TimberWorkSelection.Input(opening.state.geography(), forest.state(), owners.economy(), workers.people(), workers.tools(),
                 opening.population.view(), stock, opening.state.storage, Set.of(), Set.of(), tick);
     }
 

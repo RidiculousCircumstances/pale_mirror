@@ -36,7 +36,9 @@ final class SettlementTimber {
     ForestryOwnerState state() { return forest; }
 
     void publish(ForestryOwnerState.Change event) {
-        forest = event.apply(forest);
+        var successor = event.apply(forest);
+        if (successor.sources() != forest.sources()) state.publishForest(forest, successor, queue.dispatch().tick());
+        forest = successor;
     }
     LandUseOwnerState land() { return land; }
     void publishLand(LandUseOwnerState predecessor, LandUseOwnerState next) {
@@ -48,7 +50,7 @@ final class SettlementTimber {
     void discover(OwnedProductionDemand.FuelProspect heat) {
         var now = queue.dispatch().tick();
         var requirements = TimberProductionRequests.discoveryRequirements(owners.stock(), forest, Set.of());
-        var input = new TimberDiscovery.Input(state.geography, forest, land.rights(), requirements, Set.of(), heat, true);
+        var input = new TimberDiscovery.Input(state.geography(), forest, land.rights(), requirements, Set.of(), heat, true);
         select(new TimberDiscovery.Preparation(input), now);
     }
 
@@ -76,7 +78,7 @@ final class SettlementTimber {
         var now = queue.dispatch().tick();
         var home = state.home;
         var tree = proposal.tree();
-        var current = state.geography.forest().find(TreeReference.declaredBy(tree));
+        var current = state.geography().forest().find(TreeReference.declaredBy(tree));
         if (current.isPresent() && (!current.orElseThrow().declaration().equals(tree) || current.orElseThrow().remaining() == 0)
                 || forest.sources().containsKey(tree.id()) || forest.pending().isPresent()
                 || !proposal.area().equals(land.rights().areas().get(proposal.area().id()))
@@ -113,7 +115,7 @@ final class SettlementTimber {
                             + " t=" + queue.dispatch().tick() + " forest observation " + tree.id()));
             logs.put(index, new BlockExtraction.Block(actual.kind(), actual.properties()));
         }
-        forest = new ForestryOwnerState.SourceCaptured(admitted, logs, Set.of()).apply(forest);
+        publish(new ForestryOwnerState.SourceCaptured(admitted, logs, Set.of()));
         var observed = forest.sources().get(tree.id());
         audit.add(Map.of("tick", queue.dispatch().tick(), "observedLogs", logs.size(), "remaining", observed.tree().remaining(),
                 "allowsCold", observed.surface().orElseThrow().permitsCold(observed.tree()), "revision", forest.revision()));

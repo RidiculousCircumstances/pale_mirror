@@ -48,7 +48,7 @@ final class SettlementSowing {
         var tools = workers.tools().stream().map(source -> new CultivationWorkSelection.Tool(source.state(),
                 source.storage(), source.returning(), source.hot(), source.cold(), false)).toList();
         demand = CultivationWorkSelection.Advice.calculate(opening.production(owners.economy(), stock, forest.state(), field, mines.state(), tick));
-        selection = new CultivationWorkSelection.Preparation(new CultivationWorkSelection.Input(opening.state.geography, field,
+        selection = new CultivationWorkSelection.Preparation(new CultivationWorkSelection.Input(opening.state.geography(), field,
                 owners.economy(), people, tools, stock, opening.equipment(), opening.population.view(), demand, Set.of(), tick));
         advance();
     }

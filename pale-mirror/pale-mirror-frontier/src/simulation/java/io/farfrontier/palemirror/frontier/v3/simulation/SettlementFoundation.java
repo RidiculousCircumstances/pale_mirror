@@ -4,6 +4,9 @@ import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.frontier.v3.persistence.FrontierGenesisCodec;
+import io.farfrontier.palemirror.frontier.v3.model.extraction.ExtractionSiteState;
+import io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationGeometryState;
 import java.util.*;
 
 /** The immutable image precedes all owner activations. No survey from a played
@@ -11,7 +14,65 @@ import java.util.*;
 final class SettlementFoundation {
     final FrontierGenesisCodec.Image image;
     final FrontierBootstrap world;
-    final FrontierWorldState geography;
+    // The sealed bootstrap never changes. Only acknowledged owner images enter the
+    // navigation view, using the same regional geometry facts as the runtime.
+    private FrontierWorldState projection;
+    private final List<Map<String, Object>> revisions = new ArrayList<>();
+
+    FrontierWorldState geography() { return projection; }
+    List<Map<String, Object>> geographyRevisions() { return List.copyOf(revisions); }
+
+    void publishForest(ForestryOwnerState before, ForestryOwnerState after, long now) {
+        var next = projection.forest();
+        for (var entry : after.sources().entrySet()) {
+            var earlier = before.sources().get(entry.getKey());
+            if (entry.getValue() == earlier) continue;
+            var tree = entry.getValue().tree();
+            var actual = next.require(tree.reference());
+            if (tree.equals(actual)) continue;
+            if (earlier != null && !earlier.tree().equals(actual)) throw new IllegalStateException("stale forest publication");
+            next = next.replace(actual, tree);
+        }
+        if (next != projection.forest()) project(FrontierWorldStateUpdate.begin().forest(next), now, "TIMBER", after.revision());
+    }
+
+    void publishDeposits(ExtractionOwnerState next, LandUseOwnerState land, long now) {
+        var sites = projection.extractionSites();
+        var deposits = new TreeMap<>(sites.deposits());
+        var blocked = new HashSet<BlockPosition>();
+        var operations = new HashMap<>(projection.siteUses().operations());
+        for (var source : next.sources().values()) {
+            var rights = land.rights().operations().get(source.operation());
+            if (!source.grants().equals(rights)) throw new IllegalStateException("mine lost its parcel " + source.operation());
+            deposits.put(source.deposit().site().id(), source.deposit());
+            operations.put(source.operation(), rights);
+            source.surface().ifPresent(view -> blocked.addAll(view.blocked()));
+        }
+        var exclusions = sites.geologicalExclusions().invalidate(blocked);
+        if (deposits.equals(sites.deposits()) && exclusions == sites.geologicalExclusions()) return;
+        var mines = new ExtractionSiteState(deposits, Map.of(), 1, exclusions, sites.geology(), sites.knowledge());
+        var grants = new TreeMap<SubjectId, SiteUseState.Grant>();
+        operations.values().forEach(rights -> rights.forEach(grant -> {
+            if (!grant.equals(land.rights().grants().get(grant.area()))) throw new IllegalStateException("stale site grant");
+            grants.put(grant.area(), grant);
+        }));
+        var rights = new SiteUseState(land.rights().revision(), land.rights().areas(), grants, operations);
+        project(FrontierWorldStateUpdate.begin().siteUses(rights).extractionSites(mines), now, "EXTRACTION", next.revision());
+    }
+
+    void publishCrops(CultivationOwnerState next, LandUseOwnerState land, long now) {
+        if (projection.resourceSites().equals(next.fields())) return;
+        project(FrontierWorldStateUpdate.begin().siteUses(land.rights()).resourceSites(next.fields()),
+                now, "CULTIVATION", next.revision());
+    }
+
+    private void project(FrontierWorldStateUpdate changes, long now, String domain, long publication) {
+        var prior = projection.navigationGeometry();
+        var nav = new NavigationGeometryState(Math.incrementExact(prior.revision()), prior.cells(),
+                prior.definitions(), prior.surveys(), prior.passages());
+        projection = projection.withChanges(changes.navigationGeometry(nav));
+        revisions.add(Map.of("tick", now, "layer", domain, "publication", publication, "before", prior.revision(), "revision", nav.revision()));
+    }
     final SubjectId home;
     final WorldRegistration registration;
     final List<ResidentProfile> people;
@@ -36,8 +97,8 @@ final class SettlementFoundation {
         var geometryIdentity = world.canonicalSha256();
         registration = new WorldRegistration(owner(CanonicalOwnerId.Kind.WORLD_REGISTRATION, new SubjectId("world:root")),
                 UUID.nameUUIDFromBytes(HexFormat.of().parseHex(geometryIdentity)), world.seed(), geometryIdentity);
-        geography = FrontierWorldState.initial(world, image.forest());
-        var origins = InitialResourceDeclarations.from(world, geography.inventory());
+        projection = FrontierWorldState.initial(world, image.forest());
+        var origins = InitialResourceDeclarations.from(world, projection.inventory());
         var roster = OwnedActorDeclaration.of(world);
         people = town.residents().stream().map(worker -> roster.get(worker.id()).profile().orElseThrow()).toList();
         var ids = people.stream().map(ResidentProfile::id).collect(java.util.stream.Collectors.toCollection(TreeSet::new));

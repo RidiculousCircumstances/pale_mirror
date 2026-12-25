@@ -122,7 +122,7 @@ final class SettlementRun {
                                 var raw = owners.stock().allocations().rawRequirements();
                                 facts.put("admitted", owners.economy().productionAdmitted());
                                 facts.put("rawRequirements", raw);
-                                facts.put("knownForest", io.farfrontier.palemirror.frontier.v3.model.forestry.ForestKnowledge.knownBy(state.geography, state.home).size());
+                                facts.put("knownForest", io.farfrontier.palemirror.frontier.v3.model.forestry.ForestKnowledge.knownBy(state.geography(), state.home).size());
                                 facts.put("staffingDueUnlessChanged", Math.addExact(input.tick(), rules.cadence().strategicReviewInterval()));
                                 facts.put("productionAuditDueUnlessChanged", queue.dispatch().tick() + rules.cadence().strategicReviewInterval());
                                 facts.put("forestryOwner", trees.state().revision());
@@ -233,6 +233,7 @@ final class SettlementRun {
             for (long tick = 0; tick < interval; tick++) queue.closeTurn(tick, 1024);
             report.put("meals", meals.report());
         }
+        report.put("spatialRevisions", state.geographyRevisions());
         report.put("forest", council.forest.audit());
         Files.writeString(target.resolve("stock.ndjson"), owners.book().receipts(), StandardOpenOption.CREATE_NEW);
         Files.writeString(target.resolve("balance.csv"), owners.book().balance(owners.stock()), StandardOpenOption.CREATE_NEW);

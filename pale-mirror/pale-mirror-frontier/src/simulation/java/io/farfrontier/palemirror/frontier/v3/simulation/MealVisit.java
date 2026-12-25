@@ -15,7 +15,10 @@ final class MealVisit {
     private final Map<SubjectId, ResidentAuthorityState> people;
     private final Map<SubjectId, ActorBodyOwnerState> bodies;
     private final ResidentAuthorityRules policy;
-    private final KnownPedestrianRouteKnowledge geometry;
+    private KnownPedestrianRouteKnowledge geometry;
+    private KnownPedestrianRouteKnowledge departed;
+
+    void observe(KnownPedestrianRouteKnowledge current) { geometry = Objects.requireNonNull(current); }
     private ResourceStockState stock;
     private final SubjectId actor;
     private final SettlementMealReview.Offer offer;
@@ -126,6 +129,7 @@ final class MealVisit {
                 && active.execution().equals(meal.activity().executionId())).orElseThrow();
         var route = new TimedKnownRoute(meal.pickupMovement(), path, tick,
                 Math.max(1L, (long) Math.ceil(1.0 / speed.blocksPerTick())), grant.execution().generation());
+        departed = geometry;
         move(new ActorBodyOwnerEvent.TravelStarted(new ActorBodyTravel(grant, route, vacancy())));
         return route.arrivalTick();
     }
@@ -190,6 +194,10 @@ final class MealVisit {
             var travel = body().travel().orElseThrow();
             var route = (TimedKnownRoute) travel.journey();
             if (!route.arrivedBy(now)) return emit(route.arrivalTick(), "IN_TRANSIT");
+            if (admission != null && geometry != departed) {
+                var profile = body().body().location().navigationProfile();
+                geometry.forProfile(profile).requireRoute(route.route());
+            }
             move(new ActorBodyOwnerEvent.TravelCheckpointed(travel, now, route.indexAt(now)));
             return emit(now, "MEAL_CONTACT");
         }

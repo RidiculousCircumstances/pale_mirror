@@ -17,7 +17,6 @@ final class SettlementMeals implements AutoCloseable {
     private final Map<SubjectId, Long> thresholds = new TreeMap<>();
     private final List<Map<String, Object>> ledger = new ArrayList<>();
     private final Runnable changed;
-    private final KnownPedestrianRouteKnowledge geography;
     private ResidentAuthorityRules policy;
     private boolean inspecting;
     private int peak;
@@ -30,7 +29,6 @@ final class SettlementMeals implements AutoCloseable {
         this.queue = queue;
         this.turns = turns;
         this.changed = changed;
-        this.geography = KnownPedestrianRouteKnowledge.forPublicJourney(opening.state.geography, opening.state.home, List.of());
     }
 
     @Override public void close() {
@@ -91,6 +89,7 @@ final class SettlementMeals implements AutoCloseable {
             inspecting = false;
             if (population.view().stock().isPresent()) return;
             if (policy == null) policy = new ResidentAuthorityRules(1);
+            var geography = KnownPedestrianRouteKnowledge.forPublicJourney(opening.state.geography(), opening.state.home, List.of());
             var next = MealVisit.ready(population, owners, opening.authorities, opening.bodies, policy, geography, now());
             if (next.isEmpty()) {
                 ledger.add(Map.of("tick", now(), "event", "WAITING_FOR_FOOD_OR_ADMISSION", "queued", population.frontier().size()));
@@ -108,6 +107,8 @@ final class SettlementMeals implements AutoCloseable {
     private void advance(MealVisit visit) {
         var id = visit.residentId();
         if (active.get(id) != visit) return;
+        var geometry = KnownPedestrianRouteKnowledge.forPublicJourney(opening.state.geography(), opening.state.home, List.of());
+        visit.observe(geometry);
         var prior = owners.stock().revision();
         var observation = visit.step(now());
         var entry = new TreeMap<String, Object>();

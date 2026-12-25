@@ -60,13 +60,14 @@ abstract class SettlementWork {
         var at = queue.dispatch().tick();
         var input = opening.state;
         var station = goal().orElseThrow();
+        var departure = input.geography();
         var resident = person().profile().orElseThrow();
-        var known = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(input.geography,
+        var known = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(input.geography(),
                 input.home, origin.supportingSurface()));
-        if (toolSource().isPresent()) known.addAll(ShipmentEndpointComposition.passages(input.geography, toolSource().orElseThrow()));
+        toolSource().ifPresent(source -> known.addAll(ShipmentEndpointComposition.passages(departure, source)));
         var physical = body().body();
         var facts = ActorActuationFacts.owned(physical.owner(), physical.location(), Optional.empty(), person());
-        var geometry = PedestrianLocalDeparture.forOwnedResident(input.geography, resident, facts, known);
+        var geometry = PedestrianLocalDeparture.forOwnedResident(input.geography(), resident, facts, known);
         var path = geometry.forProfile(origin.navigationProfile()).localPlaceBetween(input.home, origin.supportingSurface(), station);
         var pace = ResidentWalkingPace.read(input.world.ruleset(), resident, LocomotionMode.WALK);
         var grant = grant().orElseThrow();
@@ -74,12 +75,18 @@ abstract class SettlementWork {
                 Math.max(1L, (long) Math.ceil(1.0 / pace.blocksPerTick())), grant.execution().generation());
         move(new ActorBodyOwnerEvent.TravelStarted(new ActorBodyTravel(grant, movement, vacancy())));
         audit.add(Map.of("tick", at, "from", origin.supportingSurface(), "to", station, "arrivalDue", movement.arrivalTick()));
-        queue.post(movement.arrivalTick(), TurnQueue.Lane.INPUT, "body/forestry-arrival", () -> {
+        queue.post(movement.arrivalTick(), TurnQueue.Lane.INPUT, "body/" + scope() + "-arrival", () -> {
             turns.add(queue.dispatch());
             var current = body().travel().orElseThrow();
             if (!movement.equals(current.journey()) || !current.grant().equals(grant) || grant().filter(grant::equals).isEmpty())
                 throw new IllegalStateException("work predecessor lost during movement");
             long tick = queue.dispatch().tick();
+            if (departure != input.geography()) {
+                var successor = PedestrianLocalDeparture.forOwnedResident(input.geography(), resident, facts, known);
+                successor.forProfile(origin.navigationProfile()).requireRoute(movement.route());
+                audit.add(Map.of("tick", tick, "resident", actor.value(), "geometryCheck", scope(),
+                        "plannedOn", departure.navigationGeometry().revision(), "arrivedOn", input.geography().navigationGeometry().revision()));
+            }
             move(new ActorBodyOwnerEvent.TravelCheckpointed(current, tick, movement.indexAt(tick)));
             if (body().travel().isPresent() || !body().body().location().supportingSurface().equals(station))
                 throw new IllegalStateException("published journey lost its physical endpoint");
@@ -160,7 +167,7 @@ abstract class SettlementWork {
         int count = cargo.lotQuantities().values().stream().mapToInt(Integer::intValue).sum();
         var home = opening.state.home;
         var origin = body().body().location();
-        var context = opening.state.geography;
+        var context = opening.state.geography();
         var facts = ActorActuationFacts.owned(body().body().owner(), origin, Optional.empty(), person());
         var map = PedestrianLocalDeparture.forOwnedResident(context, person().profile().orElseThrow(), facts,
                 PedestrianLocalDeparture.interiorPassages(context, home, origin.supportingSurface()));

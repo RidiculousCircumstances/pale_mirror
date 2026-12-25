@@ -31,7 +31,7 @@ final class SettlementDig extends SettlementWork {
                 worker.body(), worker.facts(), worker.hot(), worker.cold())).toList();
         var tools = workers.tools().stream().map(source -> new MiningWorkSelection.Tool(source.state(),
                 source.storage(), source.returning(), source.hot(), source.cold())).toList();
-        return new MiningWorkSelection.Input(opening.state.geography, mines.state(), owners.economy(), people, tools,
+        return new MiningWorkSelection.Input(opening.state.geography(), mines.state(), owners.economy(), people, tools,
                 stock, opening.state.storage, opening.population.view(), Set.of(), tick);
     }
 
