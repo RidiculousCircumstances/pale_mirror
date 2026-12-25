@@ -41,6 +41,17 @@ class CharcoalBurningTest {
         assertEquals(rules.production(), next.production());
     }
 
+    @Test void stagedReservesAreARuleOfTheirOwnProfile() {
+        var before = FrontierRulesets.installed("frontier-v3-natural-solo-30-r7");
+        var staged = FrontierRulesets.installed("frontier-v3-natural-solo-30-r9");
+        assertEquals(0, before.goodsTrade().supplyPlanning().urgentFoodTicks());
+        assertEquals(48_000, staged.goodsTrade().supplyPlanning().urgentFoodTicks());
+        assertFalse(before.goodsTrade().supplyPlanning().canonicalText().contains("urgentFood"));
+        assertNotEquals(before.contentSha256(), staged.contentSha256());
+        assertEquals(before.production(), staged.production());
+        assertEquals(before.goodsTrade().supplyPlanning(), staged.goodsTrade().supplyPlanning().stagingReserves(0));
+    }
+
     @Test void bareLogsStopBeingFuelButKeepTheHeatOfWhatIsMadeOfThem() {
         var refined = FrontierRulesets.installed("frontier-v3-natural-solo-30-r8");
         for (var harvest : rules.forestry().harvests()) {

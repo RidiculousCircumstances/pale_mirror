@@ -24,7 +24,12 @@ public final class ProductionPortfolioChoice {
     public record Alternative(ProductionChainAllocation.PortfolioProblem production,
             Map<String, Long> serviceCredits, Map<String, Long> serviceLimits, long cash,
             Map<String, Long> essentialServices, List<ProductionServiceDemand> serviceDemands, long capabilityCredit, long continuityCredit,
-            Map<String, ProductionRequirement> earlyServices, Map<String, Long> earlyCredits) {
+            Map<String, ProductionRequirement> earlyServices, Map<String, Long> earlyCredits, ReserveSteps reserves) {
+        public Alternative(ProductionChainAllocation.PortfolioProblem production, Map<String, Long> serviceCredits, Map<String, Long> serviceLimits,
+                long cash, Map<String, Long> essentialServices, List<ProductionServiceDemand> serviceDemands, long capabilityCredit, long continuityCredit,
+                Map<String, ProductionRequirement> earlyServices, Map<String, Long> earlyCredits) {
+            this(production, serviceCredits, serviceLimits, cash, essentialServices, serviceDemands, capabilityCredit, continuityCredit, earlyServices, earlyCredits, ReserveSteps.NONE);
+        }
         public Alternative(ProductionChainAllocation.PortfolioProblem production, Map<String, Long> serviceCredits, Map<String, Long> serviceLimits,
                 long cash, Map<String, Long> essentialServices, List<ProductionServiceDemand> serviceDemands, long capabilityCredit, long continuityCredit) {
             this(production, serviceCredits, serviceLimits, cash, essentialServices, serviceDemands, capabilityCredit, continuityCredit, Map.of(), Map.of());
@@ -52,6 +57,7 @@ public final class ProductionPortfolioChoice {
             essentialServices = Map.copyOf(essentialServices);
             if (!serviceLimits.keySet().containsAll(essentialServices.keySet()) || essentialServices.values().stream().anyMatch(value -> value < 0))
                 throw new IllegalArgumentException("invalid essential service");
+            Objects.requireNonNull(reserves);
             Objects.requireNonNull(production); serviceCredits = Map.copyOf(serviceCredits); serviceLimits = Map.copyOf(serviceLimits);
             if (serviceCredits.values().stream().anyMatch(value -> value < 0) || serviceLimits.values().stream().anyMatch(value -> value < 0))
                 throw new IllegalArgumentException("negative household service");
@@ -60,7 +66,7 @@ public final class ProductionPortfolioChoice {
             return values.getOrDefault(item, 0L);
         }
         public Alternative withIncumbent(ProductionChainAllocation.JointSelection selected) {
-            return new Alternative(production.withIncumbent(selected), serviceCredits, serviceLimits, cash, essentialServices, serviceDemands, capabilityCredit, continuityCredit, earlyServices, earlyCredits);
+            return new Alternative(production.withIncumbent(selected), serviceCredits, serviceLimits, cash, essentialServices, serviceDemands, capabilityCredit, continuityCredit, earlyServices, earlyCredits, reserves);
         }
         private long commodityService(Map<String, Long> quantities, Map<String, Long> values) {
             long result = 0;
@@ -111,6 +117,12 @@ public final class ProductionPortfolioChoice {
                     earlyCredits.getOrDefault(item, 0L), allocation.nearTerm().getOrDefault(item, 0L)))));
             return Map.copyOf(result);
         }
+        public long reserveService(Map<String, Long> quantities) {
+            if (reserves.isEmpty()) return 0;
+            var levels = new TreeMap<>(serviceCredits);
+            quantities.forEach((item, quantity) -> levels.merge(item, quantity, Math::addExact));
+            return reserves.service(levels);
+        }
         public long maximumEarly() { return earlyServices.values().stream().mapToLong(ProductionRequirement::quantity).reduce(0L, Math::addExact); }
         /** Household allocation only: loading/export roots are not service.
          * Targets name service at this frame's horizon, not a guarantee of earlier delivery. */
@@ -133,7 +145,7 @@ public final class ProductionPortfolioChoice {
     public enum Feasibility { FEASIBLE, INFEASIBLE, UNKNOWN }
     public record Evaluation(Optional<ProductionChainAllocation.JointSelection> witness, Feasibility feasibility,
             long service, long cash, long expenditure, long useExpense, long purchaseExpense, long score, long capabilityService, long continuityService,
-            Map<String, MaterialBalance> materials, Map<String, Long> essentialTargets, Map<String, Long> essentialCoverage, Map<String, Long> earlyCoverage) {
+            Map<String, MaterialBalance> materials, Map<String, Long> essentialTargets, Map<String, Long> essentialCoverage, Map<String, Long> earlyCoverage, long reserveService) {
         public Evaluation(ProductionChainAllocation.JointSelection allocation, long service, long cash, long expenditure, long useExpense, long purchaseExpense,
                 long score, long capabilityService, long continuityService, Map<String, MaterialBalance> materials,
                 Map<String, Long> essentialTargets, Map<String, Long> essentialCoverage) {
@@ -142,8 +154,14 @@ public final class ProductionPortfolioChoice {
         public Evaluation(ProductionChainAllocation.JointSelection allocation, long service, long cash, long expenditure, long useExpense, long purchaseExpense,
                 long score, long capabilityService, long continuityService, Map<String, MaterialBalance> materials,
                 Map<String, Long> essentialTargets, Map<String, Long> essentialCoverage, Map<String, Long> earlyCoverage) {
+            this(allocation, service, cash, expenditure, useExpense, purchaseExpense, score, capabilityService, continuityService,
+                    materials, essentialTargets, essentialCoverage, earlyCoverage, 0);
+        }
+        public Evaluation(ProductionChainAllocation.JointSelection allocation, long service, long cash, long expenditure, long useExpense, long purchaseExpense,
+                long score, long capabilityService, long continuityService, Map<String, MaterialBalance> materials,
+                Map<String, Long> essentialTargets, Map<String, Long> essentialCoverage, Map<String, Long> earlyCoverage, long reserveService) {
             this(Optional.of(allocation), Feasibility.FEASIBLE, service, cash, expenditure, useExpense, purchaseExpense, score,
-                    capabilityService, continuityService, materials, essentialTargets, essentialCoverage, earlyCoverage);
+                    capabilityService, continuityService, materials, essentialTargets, essentialCoverage, earlyCoverage, reserveService);
         }
         public Evaluation {
             Objects.requireNonNull(witness); Objects.requireNonNull(feasibility);
@@ -151,7 +169,7 @@ public final class ProductionPortfolioChoice {
             materials = Map.copyOf(materials); essentialTargets = Map.copyOf(essentialTargets); essentialCoverage = Map.copyOf(essentialCoverage); earlyCoverage = Map.copyOf(earlyCoverage);
         }
         public static Evaluation unavailable(Feasibility status, Map<String, Long> essentialTargets) {
-            return new Evaluation(Optional.empty(), status, 0, 0, 0, 0, 0, 0, 0, 0, Map.of(), essentialTargets, Map.of(), Map.of());
+            return new Evaluation(Optional.empty(), status, 0, 0, 0, 0, 0, 0, 0, 0, Map.of(), essentialTargets, Map.of(), Map.of(), 0);
         }
         public boolean feasible() { return witness.isPresent(); }
         public ProductionChainAllocation.JointSelection allocation() { return witness.orElseThrow(() -> new IllegalStateException("no feasible production witness: " + feasibility)); }
@@ -169,7 +187,7 @@ public final class ProductionPortfolioChoice {
         public long essentialService() { return essentialCoverage.values().stream().reduce(0L, Math::addExact); }
     }
     /** The same order governs checked candidates, refinements and actual adoption. */
-    enum Distinction { FEASIBILITY, EARLY, ESSENTIAL, CAPABILITY, CONTINUITY, SCORE, TIE }
+    enum Distinction { FEASIBILITY, EARLY, ESSENTIAL, CAPABILITY, CONTINUITY, RESERVES, SCORE, TIE }
 
     static Distinction distinction(Evaluation first, Evaluation second) {
         if (first.feasible() != second.feasible()) return Distinction.FEASIBILITY;
@@ -178,6 +196,7 @@ public final class ProductionPortfolioChoice {
         if (first.essentialService() != second.essentialService()) return Distinction.ESSENTIAL;
         if (first.capabilityService() != second.capabilityService()) return Distinction.CAPABILITY;
         if (first.continuityService() != second.continuityService()) return Distinction.CONTINUITY;
+        if (first.reserveService() != second.reserveService()) return Distinction.RESERVES;
         return first.score() != second.score() ? Distinction.SCORE : Distinction.TIE;
     }
 
@@ -188,6 +207,7 @@ public final class ProductionPortfolioChoice {
             case ESSENTIAL -> Long.compare(first.essentialService(), second.essentialService());
             case CAPABILITY -> Long.compare(first.capabilityService(), second.capabilityService());
             case CONTINUITY -> Long.compare(first.continuityService(), second.continuityService());
+            case RESERVES -> Long.compare(first.reserveService(), second.reserveService());
             case SCORE -> Long.compare(first.score(), second.score());
             case TIE -> 0;
         };
@@ -200,7 +220,7 @@ public final class ProductionPortfolioChoice {
         if (!continued.feasible() || !replacement.feasible()) return replacement.feasible();
         long[][] criteria = {{continued.earlyService(), replacement.earlyService()}, {continued.essentialService(), replacement.essentialService()},
                 {continued.capabilityService(), replacement.capabilityService()}, {continued.continuityService(), replacement.continuityService()},
-                {continued.score(), replacement.score()}};
+                {continued.reserveService(), replacement.reserveService()}, {continued.score(), replacement.score()}};
         for (var pair : criteria) {
             var margin = java.math.BigInteger.valueOf(Math.max(Math.abs(pair[0]), Math.abs(pair[1]))).multiply(java.math.BigInteger.valueOf(marginPermille));
             var gain = java.math.BigInteger.valueOf(pair[1]).subtract(java.math.BigInteger.valueOf(pair[0])).multiply(java.math.BigInteger.valueOf(1000));
@@ -224,6 +244,8 @@ public final class ProductionPortfolioChoice {
             if (alternatives.isEmpty() || alternatives.size() > 2) throw new IllegalArgumentException("one programme or two alternatives required");
             if (alternatives.size() == 2 && !alternatives.get(0).essentialServices().equals(alternatives.get(1).essentialServices()))
                 throw new IllegalArgumentException("alternatives have different essential service targets");
+            if (alternatives.size() == 2 && !alternatives.get(0).reserves().equals(alternatives.get(1).reserves()))
+                throw new IllegalArgumentException("alternatives have different reserves");
             if (alternatives.size() == 2 && !alternatives.get(0).earlyServices().equals(alternatives.get(1).earlyServices()))
                 throw new IllegalArgumentException("alternatives have different dated service targets");
         }

@@ -69,8 +69,14 @@ final class BatchProductionPlanning {
             Map<String, Long> reservations,
             boolean required,
             List<ProductionMinimum> minima,
-            ProductionSearchReview.Focus focus)
+            ProductionSearchReview.Focus focus,
+            List<ReserveSteps.Step> steps)
             implements ProductionPlanningContinuation.Query<JointResult> {
+        Query(Basis basis, List<Goal> accepted, List<Goal> requests, List<Integer> priorities,
+                Map<String, List<SupplyPlanner.Arrival>> arrivals, Map<String, Long> reservations,
+                boolean required, List<ProductionMinimum> minima, ProductionSearchReview.Focus focus) {
+            this(basis, accepted, requests, priorities, arrivals, reservations, required, minima, focus, List.of());
+        }
         Query(
                 Basis basis,
                 List<Goal> accepted,
@@ -105,6 +111,8 @@ final class BatchProductionPlanning {
             priorities = List.copyOf(priorities);
             arrivals = Map.copyOf(arrivals);
             reservations = Map.copyOf(reservations);
+            steps = List.copyOf(steps);
+            if (required && !steps.isEmpty()) throw new IllegalArgumentException("required goods have no reserve steps");
         }
 
         public String label() {
@@ -168,14 +176,15 @@ final class BatchProductionPlanning {
         return search.result();
     }
 
-    private static List<Integer> requestOrder(Query query, int variant) {
-        var order = new ArrayList<Integer>();
-        for (int i = 0; i < query.requests().size(); i++) order.add(i);
-        order.sort(
-                Comparator.<Integer>comparingInt(i -> query.priorities().get(i))
-                        .thenComparingLong(
-                                i -> variant >= 2 ? query.requests().get(i).deadline() : i)
-                        .thenComparingInt(i -> i));
+    private static List<ReserveSteps.Step> requestOrder(Query query, int variant) {
+        var order = new ArrayList<>(query.steps());
+        if (order.isEmpty()) for (int i = 0; i < query.requests().size(); i++) {
+            var goal = query.requests().get(i);
+            order.add(new ReserveSteps.Step(i, 0, goal.quantity(), goal.deadline(), query.priorities().get(i), false));
+        }
+        // The sort is stable: equal steps keep the order in which they were given.
+        order.sort(Comparator.comparingInt(ReserveSteps.Step::rank)
+                .thenComparingLong(step -> variant >= 2 ? step.deadline() : 0));
         return order;
     }
 
@@ -315,6 +324,18 @@ final class BatchProductionPlanning {
     }
 
     private static int compare(Map<String, Long> a, Map<String, Long> b, Query q) {
+        if (!q.steps().isEmpty()) {
+            for (int rank : new TreeSet<>(q.steps().stream().map(ReserveSteps.Step::rank).toList())) {
+                long x = 0, y = 0;
+                for (var step : q.steps()) if (step.rank() == rank) {
+                    String item = q.requests().get(step.index()).item();
+                    x += step.reached(a.getOrDefault(item, 0L));
+                    y += step.reached(b.getOrDefault(item, 0L));
+                }
+                if (x != y) return Long.compare(x, y);
+            }
+            return 0;
+        }
         for (int priority : new TreeSet<>(q.priorities())) {
             long x = 0, y = 0;
             for (int i = 0; i < q.requests().size(); i++)
@@ -338,7 +359,7 @@ final class BatchProductionPlanning {
         private BatchProductionSchedule state, best;
         private List<RootCheckpoint> history = new ArrayList<>();
         private Map<String, Long> quantities = new TreeMap<>(), bestQuantities = Map.of();
-        private List<Integer> order;
+        private List<ReserveSteps.Step> order;
         private List<Long> probes;
         private RootAttempt chosen;
         private long chosenQuantity;
@@ -356,7 +377,7 @@ final class BatchProductionPlanning {
         void resume(ProductionPlanningContinuation.Tail previous) {
             if (previous == null || workLimit <= Math.ceilDiv(query.basis().processes().size() + query.requests().size(), 64)) return;
             budget.copyWork(query.basis().processes().size() + query.requests().size());
-            if (query.equals(previous.input())) {
+            if (query.steps().isEmpty() && query.equals(previous.input())) {
                 prior = previous;
                 variant = previous.variant();
                 resumed = true;
@@ -391,7 +412,7 @@ final class BatchProductionPlanning {
         private void beginSweep() {
             surveyed = true;
             if (query.required()) return;
-            var indices = new ArrayList<>(order);
+            var indices = new ArrayList<>(order.stream().map(ReserveSteps.Step::index).distinct().toList());
             indices.removeIf(i -> query.requests().get(i).quantity() == 0);
             if (indices.size() < 2) return;
             if (query.focus() != null) {
@@ -445,8 +466,8 @@ final class BatchProductionPlanning {
         /** Equal ranks have no order of their own; the names of the goods must not decide which of them
          * is worked out. A goal without even one checked unit waits for those that have one. */
         private void reachableFirst() {
-            order.sort(Comparator.<Integer>comparingInt(i -> query.priorities().get(i))
-                    .thenComparing(i -> attempts.get(i) != Attempt.ADDED));
+            order.sort(Comparator.comparingInt(ReserveSteps.Step::rank)
+                    .thenComparing(step -> attempts.get(step.index()) != Attempt.ADDED));
         }
 
         ProductionSearchReview review() {
@@ -713,10 +734,16 @@ final class BatchProductionPlanning {
                     return false;
                 }
                 if (requestCursor == order.size()) { nextVariant(); return done; }
-                lastIndex = order.get(requestCursor);
-                var goal = query.requests().get(lastIndex);
+                var step = order.get(requestCursor);
+                lastIndex = step.index();
+                var whole = query.requests().get(lastIndex);
+                // An earlier step of the same goods is already in the schedule.
+                long held = quantities.get(whole.item());
+                var goal = query.steps().isEmpty() ? whole : new Goal(whole.item(), Math.max(0, step.upTo() - held),
+                        step.deadline(), whole.allowed(), whole.fresh(), whole.carry(), whole.purpose());
                 if (probes == null) {
-                    long upper = physicalUpper(goal);
+                    long upper = held == 0 ? physicalUpper(goal) : Math.max(0, physicalUpper(new Goal(whole.item(), step.upTo(),
+                            step.deadline(), whole.allowed(), whole.fresh(), whole.carry(), whole.purpose())) - held);
                     deferred.clear();
                     probes = BatchQuantityProbes.roots(upper);
                     if (upper == 0) deepened.set(lastIndex);
@@ -798,7 +825,7 @@ final class BatchProductionPlanning {
                             chosen = trial;
                             chosenQuantity = n;
                             var counts = new TreeMap<>(quantities);
-                            counts.put(goal.item(), n);
+                            counts.put(goal.item(), held + n);
                             keep(trial.state(), counts);
                         }
                     }
@@ -806,14 +833,14 @@ final class BatchProductionPlanning {
                 }
                 history = remember(chosen, goal, chosenQuantity);
                 state = chosen.state();
-                quantities.put(goal.item(), chosenQuantity);
+                quantities.put(goal.item(), held + chosenQuantity);
                 keep(state, quantities);
                 requestCursor++;
                 probes = null;
             } catch (Limit exhausted) {
                 interrupted = Thread.currentThread().isInterrupted();
                 stepsSpent = !interrupted && budget.remaining == 0;
-                if (stepsSpent && minimaReady && requestCursor < order.size()) {
+                if (stepsSpent && minimaReady && requestCursor < order.size() && query.steps().isEmpty()) {
                     // Replaying an unaffordable prefix cannot create new progress.
                     if (prior == null) tail = new ProductionPlanningContinuation.Tail(query, variant,
                             requestCursor, probes == null ? 0 : probeCursor, probes == null ? 0 : chosenQuantity,

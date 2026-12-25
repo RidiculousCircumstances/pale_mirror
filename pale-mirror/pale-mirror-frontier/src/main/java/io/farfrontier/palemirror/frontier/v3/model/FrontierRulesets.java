@@ -101,6 +101,8 @@ public final class FrontierRulesets {
     private static final FrontierRuleset SOLO_THIRTY_R7 = withFuelReserve(SOLO_THIRTY_R6, "frontier-v3-natural-solo-30-r7");
     /** Timber reaches a furnace only as planks or charcoal, which give four times the heat of the bare log. */
     private static final FrontierRuleset SOLO_THIRTY_R8 = withoutLogFuel(SOLO_THIRTY_R7, "frontier-v3-natural-solo-30-r8");
+    /** Two days of food stay first; more food, fuel, arrows and bandages are filled in step. */
+    private static final FrontierRuleset SOLO_THIRTY_R9 = withStagedReserves(SOLO_THIRTY_R7, "frontier-v3-natural-solo-30-r9");
     private static FrontierRuleset collecting(FrontierRuleset base, String id) {
         return supplying(base, id, base.goodsTrade().supplyPlanning().collecting(java.util.Map.of(FoodCatalog.BREAD, 16)));
     }
@@ -190,6 +192,7 @@ public final class FrontierRulesets {
             Map.entry(SOLO_THIRTY_R6.id(), SOLO_THIRTY_R6),
             Map.entry(SOLO_THIRTY_R7.id(), SOLO_THIRTY_R7),
             Map.entry(SOLO_THIRTY_R8.id(), SOLO_THIRTY_R8),
+            Map.entry(SOLO_THIRTY_R9.id(), SOLO_THIRTY_R9),
             Map.entry(NATURAL_THREE.id(), NATURAL_THREE),
             Map.entry(NATURAL_THREE_DEEP_SURVEY.id(), NATURAL_THREE_DEEP_SURVEY),
             Map.entry(TEXTILES_TERRAIN.id(), TEXTILES_TERRAIN),
@@ -250,6 +253,9 @@ public final class FrontierRulesets {
     /** One charcoal a resident bakes about five loaves, more than two days of bread. */
     public static FrontierRuleset withFuelReserve(FrontierRuleset base, String id) {
         return supplying(base, id, base.goodsTrade().supplyPlanning().reservingFuel(java.util.Map.of(CharcoalBurning.CHARCOAL, 1)));
+    }
+    public static FrontierRuleset withStagedReserves(FrontierRuleset base, String id) {
+        return supplying(base, id, base.goodsTrade().supplyPlanning().stagingReserves(48_000));
     }
     public static FrontierRuleset withoutLogFuel(FrontierRuleset base, String id) {
         var catalog = base.production();

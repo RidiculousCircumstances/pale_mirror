@@ -775,10 +775,17 @@ final class BatchPortfolioPlanning
         private BatchProductionPlanning.Search search(List<Request> roots) {
             var next = new BatchProductionPlanning.Search(new BatchProductionPlanning.Query(
                     physical, hard, goals(roots, late, alternative), roots.stream().map(Request::priority).toList(),
-                    p.arrivals, p.reservations, false, owesProduction() ? List.of() : p.productionMinima, late ? query.focus() : null), workLimit,
+                    p.arrivals, p.reservations, false, owesProduction() ? List.of() : p.productionMinima, late ? query.focus() : null, late ? steps(roots) : List.of()), workLimit,
                     (left, right) -> ProductionPortfolioChoice.compare(evaluation(left, !late), evaluation(right, !late)));
             if (cursor == 0 && evaluated.isEmpty()) next.resume(ProductionPlanningContinuation.previous(late));
             return next;
+        }
+
+        private List<ReserveSteps.Step> steps(List<Request> roots) {
+            var credited = new TreeMap<>(alternative.serviceCredits());
+            first.forEach((item, n) -> credited.merge(item, n, Math::addExact));
+            probedServices.forEach((item, n) -> credited.merge(item, n, Math::addExact));
+            return alternative.reserves().steps(roots, credited, physical.stock(), physical.prices());
         }
 
         private void startLate() {
@@ -933,7 +940,8 @@ final class BatchPortfolioPlanning
                 materials(selected),
                 a.essentialServices(),
                 a.essentialCoverage(selected.quantities()),
-                a.earlyCoverage(selected));
+                a.earlyCoverage(selected),
+                a.reserveService(selected.quantities()));
     }
 
     private Map<String, ProductionPortfolioChoice.MaterialBalance> materials(

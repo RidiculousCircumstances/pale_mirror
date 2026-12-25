@@ -288,10 +288,13 @@ public final class OwnedProductionDemand {
         private final Map<String, ProductionRequirement> earlyServices;
         private final List<ProductionServiceDemand> serviceDemands;
         private final long capabilityCredit, continuityCredit;
+        private final ReserveSteps reserves;
         private PortfolioAdvice(ProductionChainAllocation.PortfolioProblem problem,
                 AllocationProjection projection, ExportRetention retained, Map<String, Long> credits, Map<String, Long> limits,
                 Map<String, Long> essentialServices,
-                List<ProductionServiceDemand> serviceDemands, long capabilityCredit, long continuityCredit, Map<String, ProductionRequirement> earlyServices, Map<String, Long> earlyCredits) {
+                List<ProductionServiceDemand> serviceDemands, long capabilityCredit, long continuityCredit, Map<String, ProductionRequirement> earlyServices, Map<String, Long> earlyCredits,
+                ReserveSteps reserves) {
+            this.reserves = Objects.requireNonNull(reserves);
             this.problem = problem; this.projection = projection; this.retained = retained;
             this.credits = Map.copyOf(credits); this.limits = Map.copyOf(limits);
             this.essentialServices = Map.copyOf(essentialServices);
@@ -305,14 +308,14 @@ public final class OwnedProductionDemand {
         public Map<String, Long> essentialServices() { return essentialServices; }
         public List<ProductionServiceDemand> serviceDemands() { return serviceDemands; }
         public ProductionPortfolioChoice.Alternative alternative(long cash) {
-            return new ProductionPortfolioChoice.Alternative(problem, credits, limits, cash, essentialServices, serviceDemands, capabilityCredit, continuityCredit, earlyServices, earlyCredits);
+            return new ProductionPortfolioChoice.Alternative(problem, credits, limits, cash, essentialServices, serviceDemands, capabilityCredit, continuityCredit, earlyServices, earlyCredits, reserves);
         }
         public Result project(ProductionChainAllocation.JointSelection selected) {
             var captured = problem.withIncumbent(selected);
             return projection.project(selected, Optional.of(retained), true)
-                    .withPortfolio(new PortfolioAdvice(captured, projection, retained, credits, limits, essentialServices, serviceDemands, capabilityCredit, continuityCredit, earlyServices, earlyCredits));
+                    .withPortfolio(new PortfolioAdvice(captured, projection, retained, credits, limits, essentialServices, serviceDemands, capabilityCredit, continuityCredit, earlyServices, earlyCredits, reserves));
         }
-        @Override public boolean equals(Object other) { return other instanceof PortfolioAdvice advice && problem.equals(advice.problem) && credits.equals(advice.credits) && limits.equals(advice.limits) &&
+        @Override public boolean equals(Object other) { return other instanceof PortfolioAdvice advice && reserves.equals(advice.reserves) && problem.equals(advice.problem) && credits.equals(advice.credits) && limits.equals(advice.limits) &&
             essentialServices.equals(advice.essentialServices) && serviceDemands.equals(advice.serviceDemands) && capabilityCredit == advice.capabilityCredit && continuityCredit == advice.continuityCredit &&
             earlyServices.equals(advice.earlyServices) && earlyCredits.equals(advice.earlyCredits); }
         @Override public int hashCode() { return Objects.hash(problem, credits, limits, essentialServices, serviceDemands, capabilityCredit, continuityCredit, earlyServices, earlyCredits); }
@@ -2064,10 +2067,17 @@ public final class OwnedProductionDemand {
             // distinct from reserve targets, road provisions and monetary values.
             // This target is for the shared horizon; early household commitments
             // above retain their own real deadlines.
+            long urgentTicks = input.rules().goodsTrade().supplyPlanning().urgentFoodTicks();
             var essential = input.consumableTargets().containsKey(FoodCatalog.BREAD) && serviceLimits.containsKey(FoodCatalog.BREAD)
-                    ? Map.of(FoodCatalog.BREAD, Math.max(foodRate.over(input.window().ticks()),
+                    ? Map.of(FoodCatalog.BREAD, Math.max(foodRate.over(urgentTicks == 0 ? input.window().ticks() : Math.min(urgentTicks, input.window().ticks())),
                             HouseholdFoodDemand.calculate(input.rules(), input.workers(), input.activities(), input.stock(), input.tick()).breadImmediate()))
                     : Map.<String, Long>of();
+            var shares = new TreeMap<String, ReserveSteps.Share>();
+            if (urgentTicks > 0) input.consumableTargets().keySet().forEach(item -> {
+                long total = serviceLimits.getOrDefault(item, 0L), urgent = essential.getOrDefault(item, 0L);
+                if (!restores.containsKey(item) && total > urgent) shares.put(item, new ReserveSteps.Share(urgent, total));
+            });
+            var reserves = shares.isEmpty() ? ReserveSteps.NONE : new ReserveSteps(shares, urgentTicks);
             var earlyServices = new TreeMap<String, ProductionRequirement>();
             var requirementsByItem = new TreeMap<>(input.nearTermNeeds());
             long foodNeed = nearTermFoodNeed();
@@ -2090,7 +2100,7 @@ public final class OwnedProductionDemand {
                         processes, costs, input.window(), input.commitments(), Optional.empty(), Optional.empty(),
                             selectedSourceRequests, witnessed ? scoped.selectedCompletions(shared) : List.of(), observedProduction(), ProgrammeStage.FORECAST, labourCalendar(), materialProgramme)), Optional.of(coverage))
                     .withQuoteNeeds(new SupplyPlanner.Plan(discovery))
-                    .withPortfolio(new PortfolioAdvice(problem, this, retainedExports, serviceCredits, serviceLimits, essential, equipmentServices, capabilityCredit, continuityCredit, earlyServices, earlyCredits));
+                    .withPortfolio(new PortfolioAdvice(problem, this, retainedExports, serviceCredits, serviceLimits, essential, equipmentServices, capabilityCredit, continuityCredit, earlyServices, earlyCredits, reserves));
         }
         };
         var seed = project.project(new ProductionChainAllocation.JointSelection(prefix, Map.of(), true), Optional.empty(), false);
