@@ -2,6 +2,7 @@ package io.farfrontier.palemirror.frontier.v3.simulation;
 
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.internal.frontier.v3.ownership.ResidentAuthorityRules;
 import java.util.*;
 
@@ -36,13 +37,19 @@ final class SettlementMeals implements AutoCloseable {
     }
 
     void activate() {
-        for (var id : opening.authorities.keySet()) schedule(id);
+        for (var id : opening.authorities.keySet()) schedule(id, 0);
     }
 
     private long now() { return queue.dispatch().tick(); }
 
-    private void schedule(SubjectId id) {
-        var due = population.next(id);
+    /** A craft appointment owns the resident's household record until it closes. The threshold it held back is due again now. */
+    void resume(SubjectId id) {
+        if (!active.containsKey(id)) schedule(id);
+    }
+
+    private void schedule(SubjectId id) { schedule(id, now()); }
+    private void schedule(SubjectId id, long earliest) {
+        var due = Math.max(population.next(id), earliest);
         var prior = thresholds.put(id, due);
         if (Objects.equals(prior, due) || due == Long.MAX_VALUE) return;
         queue.post(due, TurnQueue.Lane.INPUT, "resident/nutrition/" + id.value(), () -> {
@@ -52,9 +59,15 @@ final class SettlementMeals implements AutoCloseable {
                 advance(active.get(id));
                 return;
             }
+            if (population.view().people().get(id).production().isPresent()) {
+                // Its own review reads hunger and parks attended work at the next boundary.
+                ledger.add(Map.of("tick", now(), "actor", id.value(), "event", "NUTRITION_WITH_APPOINTMENT"));
+                opening.released.run();
+                return;
+            }
             queue.post(now(), TurnQueue.Lane.PUBLISH, "settlement/metabolism/" + id.value(), () -> {
                 turns.add(queue.dispatch());
-                if (population.next(id) != now()) {
+                if (population.next(id) > now() || population.view().people().get(id).production().isPresent()) {
                     schedule(id);
                     return;
                 }
@@ -81,7 +94,19 @@ final class SettlementMeals implements AutoCloseable {
         peak = Math.max(peak, waiting);
     }
 
-    private void request() {
+    /** A hungry resident with an accessible portion may leave attended work at its next boundary. */
+    boolean ready(SubjectId id) {
+        var person = population.view().people().get(id);
+        if (person.meal().isPresent()) return false;
+        var life = population.rules.residentLife();
+        var nutrition = person.nutrition().accrueThrough(now(), life, opening.authorities.get(id).profile().orElseThrow()
+                .characteristics().effectiveMetabolismPermille(now()));
+        if (!nutrition.wantsFood(life)) return false;
+        return OwnedStockAvailability.stored(owners.stock(), population.stores).getOrDefault(FoodCatalog.BREAD, 0) > 0;
+    }
+
+    /** Released residents and arriving food can both make a waiting visit executable. */
+    void request() {
         if (inspecting || population.frontier().isEmpty() || population.view().stock().isPresent()) return;
         inspecting = true;
         queue.post(now(), TurnQueue.Lane.REVIEW, "settlement/meal-offers", () -> {
@@ -89,7 +114,7 @@ final class SettlementMeals implements AutoCloseable {
             inspecting = false;
             if (population.view().stock().isPresent()) return;
             if (policy == null) policy = new ResidentAuthorityRules(1);
-            var geography = KnownPedestrianRouteKnowledge.forPublicJourney(opening.state.geography(), opening.state.home, List.of());
+            var geography = access();
             var next = MealVisit.ready(population, owners, opening.authorities, opening.bodies, policy, geography, now());
             if (next.isEmpty()) {
                 ledger.add(Map.of("tick", now(), "event", "WAITING_FOR_FOOD_OR_ADMISSION", "queued", population.frontier().size()));
@@ -104,11 +129,34 @@ final class SettlementMeals implements AutoCloseable {
         });
     }
 
+    /** One geography publication. The visit keeps it to notice that the world changed under a walking resident. */
+    private MealVisit.Access access() {
+        var geography = opening.state.geography();
+        if (seen == null || seen.geography() != geography) seen = new Reading(geography);
+        return seen;
+    }
+    private Reading seen;
+    private final class Reading implements MealVisit.Access {
+        private final FrontierWorldState geography;
+        private Reading(FrontierWorldState geography) { this.geography = geography; }
+        FrontierWorldState geography() { return geography; }
+        @Override public KnownPedestrianRouteKnowledge knowledge(SubjectId resident) {
+            var passages = SupplySourceAccess.passages(geography, opening.state.home, owners.stock().resources(),
+                    id -> Optional.ofNullable(opening.sources().get(id)).map(ResourceStockGenesis.Source::container));
+            return PedestrianLocalDeparture.forOwnedResident(geography, opening.authorities.get(resident).profile().orElseThrow(),
+                    opening.facts(resident), passages);
+        }
+        @Override public List<SurfaceAnchor> contacts(ShipmentEndpoint source, io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile profile) {
+            return source instanceof ShipmentEndpoint.ProductionPort station ? ProductionInteractionStations.potential(station.spec(), profile)
+                    : StorageInteractionStations.potential(opening.port(source.containerId()).surface().position(), source.station());
+        }
+        @Override public boolean finishedOutput() { return true; }
+    }
+
     private void advance(MealVisit visit) {
         var id = visit.residentId();
         if (active.get(id) != visit) return;
-        var geometry = KnownPedestrianRouteKnowledge.forPublicJourney(opening.state.geography(), opening.state.home, List.of());
-        visit.observe(geometry);
+        visit.observe(access());
         var prior = owners.stock().revision();
         var observation = visit.step(now());
         var entry = new TreeMap<String, Object>();

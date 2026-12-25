@@ -24,13 +24,21 @@ final class SettlementOpening implements SettlementStaffingReview.Manufacturing 
     }
     final Map<SubjectId, ExactEquipmentState> tools = new TreeMap<>();
     final ClinicalOwnerState clinical;
-    final LogisticsOwnerState logistics;
+    LogisticsOwnerState logistics;
+    final Map<SubjectId, ProductionStationOwnerState> stations = new TreeMap<>();
+    List<CargoDeliveryNeed> deliveries = List.of();
+    /** Notified when a resident becomes free for other work or a meal. */
+    Runnable released = () -> { };
+    java.util.function.BiFunction<SettlementEconomyState, ResourceStockState, SettlementManufacturing.Input> planning;
+    private final Map<SubjectId, ResourceStockGenesis.Source> sources = new TreeMap<>();
     final TransportOwnerState transport;
     final TradeOwnerState trade;
     final GuardRecruitmentState security;
 
     SettlementOpening(SettlementFoundation source, CustodyBook book) {
         state = source;
+        source.stations.forEach(station -> stations.put(station.station().id(), station));
+        source.ports.forEach(port -> sources.put(port.container().id(), port));
         source.implementsById.forEach(tool -> tools.put(tool.owner().subject(), tool));
         var actors = OwnedActorDeclaration.of(state.world);
         for (var profile : state.people) {
@@ -49,6 +57,46 @@ final class SettlementOpening implements SettlementStaffingReview.Manufacturing 
         trade = TradeOwnerState.fresh(source.owner(CanonicalOwnerId.Kind.TRADE, town), authorities.keySet(),
                 GoodsParticipantDeclarations.initial(state.world).participants().get(town));
         security = GuardRecruitmentState.fresh(source.owner(CanonicalOwnerId.Kind.SETTLEMENT_SECURITY, town), state.world.ruleset());
+    }
+
+    List<ProductionStationOwnerState> stations() { return List.copyOf(stations.values()); }
+    Map<SubjectId, ResourceStockGenesis.Source> sources() { return Collections.unmodifiableMap(sources); }
+    ResourceStockGenesis.Source port(SubjectId container) {
+        return Optional.ofNullable(sources.get(container)).orElseThrow(() -> new IllegalStateException("undeclared container " + container));
+    }
+    ActorActuationFacts facts(SubjectId id) {
+        var physical = bodies.get(id).body();
+        return ActorActuationFacts.owned(physical.owner(), physical.location(),
+                Optional.ofNullable(physical.recovery().current().get(ActorBodyId.recoveryBindingId(id))), authorities.get(id));
+    }
+
+    private boolean atPort(LogisticsJob job) {
+        var body = bodies.get(job.actor());
+        return authorities.get(job.actor()).permitsActuation(job.admission().successor()) && body.travel().isEmpty()
+                && body.body().location().supportingSurface().equals(job.target());
+    }
+
+    List<LogisticsJob> arrivedSupplies() {
+        return orderedJobs().filter(job -> job.assignedStationDelivery()
+                .filter(port -> port.port() == ActorContainerItemOrder.StationPort.FUEL).isPresent()).filter(this::atPort).toList();
+    }
+
+    /** Couriers already carrying a station load, with the arrival their body owner has published. */
+    List<StationSupplyPlanning.Delivery> approachingSupplies(long at) {
+        var result = new ArrayList<StationSupplyPlanning.Delivery>();
+        orderedJobs().filter(job -> !job.pendingPickup() && job.assignedStationDelivery().isPresent()
+                && (job.phase() == LogisticsJob.Phase.TO_DESTINATION || job.phase() == LogisticsJob.Phase.PLACE)
+                && authorities.get(job.actor()).permitsActuation(job.admission().successor())).forEach(job -> {
+            if (atPort(job)) result.add(new StationSupplyPlanning.Delivery(job, at));
+            else bodies.get(job.actor()).travel().filter(travel -> travel.grant().execution().equals(job.admission().successor())
+                            && travel.journey().order().arrivedAt(job.target()))
+                    .ifPresent(travel -> result.add(new StationSupplyPlanning.Delivery(job, travel.journey().arrivalTick())));
+        });
+        return List.copyOf(result);
+    }
+
+    private java.util.stream.Stream<LogisticsJob> orderedJobs() {
+        return new TreeMap<>(logistics.jobs()).values().stream();
     }
 
     record Workers(List<TimberWorkSelection.Person> people, List<TimberWorkSelection.Tool> tools) { }
@@ -99,10 +147,11 @@ final class SettlementOpening implements SettlementStaffingReview.Manufacturing 
 
     SettlementManufacturing.Input production(SettlementEconomyState publication, ResourceStockState stock, ForestryOwnerState forest, CultivationOwnerState cultivation, ExtractionOwnerState mines, long at) {
         return new SettlementManufacturing.Input(state.world, state.home, stock, state.storage,
-                equipment(), population.view(), state.stations, living(), clinical, publication, security,
+                equipment(), population.view(), stations(), living(), clinical, publication, security,
                 Optional.of(cultivation), Optional.of(forest), Optional.of(mines),
                 at, trade.incoming(), surveys(), trade.shipment(Optional.empty(), stock, at), List.of(),
-                SettlementManufacturing.Input.baseWindow(state.world.ruleset()), Map.copyOf(bodies), List.of(), List.of(),
+                SettlementManufacturing.Input.baseWindow(state.world.ruleset()), Map.copyOf(bodies), List.of(),
+                ProductionMaterialTransits.read(Optional.of(cultivation), Optional.of(forest), Optional.of(mines), Optional.of(logistics)),
                 logistics.jobs(), SettlementManufacturing.mealObligations(population.view(), authorities));
     }
 
@@ -115,10 +164,10 @@ final class SettlementOpening implements SettlementStaffingReview.Manufacturing 
 
     SettlementStaffingReview.Input capture(long at, SettlementEconomyState publication, ResourceStockState stock,
             CultivationOwnerState cultivation, ForestryOwnerState forest, ExtractionOwnerState mines) {
-        var production = new SettlementStaffingReview.Production(population.view(), stock, state.stations, state.storage,
-                this, List.of(), List.of());
+        var production = new SettlementStaffingReview.Production(population.view(), stock, stations(), state.storage,
+                this, arrivedSupplies(), approachingSupplies(at));
         return new SettlementStaffingReview.Input(state.geography(), publication, security, residents(), List.of(),
                 Optional.of(production), Optional.of(cultivation), Optional.of(forest), Optional.of(mines),
-                logistics, List.of(), trade, false, transport, 0, at);
+                logistics, deliveries, trade, false, transport, 0, at);
     }
 }

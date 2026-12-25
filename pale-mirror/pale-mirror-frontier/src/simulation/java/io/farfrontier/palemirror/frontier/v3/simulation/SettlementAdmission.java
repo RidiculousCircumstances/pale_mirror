@@ -11,6 +11,8 @@ class SettlementAdmission {
     private final OwnerMailbox<ResourceStockState, ResourceStockChange> stock;
     private final CustodyBook book;
     private long publicationTick;
+    /** Notified after each accepted stock publication. */
+    Runnable stockPublished = () -> { };
     private record Submission(OwnerOperationId operation, long mailboxSequence) { }
     private final Map<CanonicalOwnerId, Submission> transfers = new HashMap<>();
 
@@ -39,6 +41,7 @@ class SettlementAdmission {
         stock.acknowledge(receipt);
         if (!stock().accepted(action)) throw new IllegalStateException("stock owner declined " + operation);
         transfers.put(operation.producer(), new Submission(operation, sequence));
+        stockPublished.run();
     }
 
     final void economicEvent(SettlementEconomyEvent event) {

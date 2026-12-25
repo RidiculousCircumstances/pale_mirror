@@ -15,10 +15,25 @@ final class MealVisit {
     private final Map<SubjectId, ResidentAuthorityState> people;
     private final Map<SubjectId, ActorBodyOwnerState> bodies;
     private final ResidentAuthorityRules policy;
-    private KnownPedestrianRouteKnowledge geometry;
-    private KnownPedestrianRouteKnowledge departed;
+    /** Current public or building access of one resident and the contacts of a food source. */
+    interface Access {
+        KnownPedestrianRouteKnowledge knowledge(SubjectId resident);
+        List<SurfaceAnchor> contacts(ShipmentEndpoint source, UnitNavigationProfile profile);
+        boolean finishedOutput();
+        /** The workshop bench has one unchanging map and one declared food contact. */
+        static Access fixed(KnownPedestrianRouteKnowledge map) {
+            return new Access() {
+                @Override public KnownPedestrianRouteKnowledge knowledge(SubjectId resident) { return map; }
+                @Override public List<SurfaceAnchor> contacts(ShipmentEndpoint source,
+                        UnitNavigationProfile profile) { return List.of(source.station()); }
+                @Override public boolean finishedOutput() { return false; }
+            };
+        }
+    }
+    private Access geometry;
+    private Access departed;
 
-    void observe(KnownPedestrianRouteKnowledge current) { geometry = Objects.requireNonNull(current); }
+    void observe(Access current) { geometry = Objects.requireNonNull(current); }
     private ResourceStockState stock;
     private final SubjectId actor;
     private final SettlementMealReview.Offer offer;
@@ -27,13 +42,13 @@ final class MealVisit {
 
     MealVisit(WorkshopMap map, WorkshopHousehold household, QuarryShift.StationDispatch dispatch,
             Map<SubjectId, ResidentAuthorityState> people, Map<SubjectId, ActorBodyOwnerState> bodies,
-            ResidentAuthorityRules policy, KnownPedestrianRouteKnowledge geometry, long now) {
+            ResidentAuthorityRules policy, Access geometry, long now) {
         this(household, dispatch.stock(), people, bodies, policy, geometry, now, null);
     }
 
     private MealVisit(WorkshopHousehold household, ResourceStockState stock,
             Map<SubjectId, ResidentAuthorityState> people, Map<SubjectId, ActorBodyOwnerState> bodies,
-            ResidentAuthorityRules policy, KnownPedestrianRouteKnowledge geometry, long now, SettlementAdmission admission) {
+            ResidentAuthorityRules policy, Access geometry, long now, SettlementAdmission admission) {
         this.admission = admission;
         this.household = household;
         this.people = people;
@@ -49,7 +64,7 @@ final class MealVisit {
 
     static Optional<MealVisit> ready(WorkshopHousehold household, SettlementAdmission owners,
             Map<SubjectId, ResidentAuthorityState> people, Map<SubjectId, ActorBodyOwnerState> bodies,
-            ResidentAuthorityRules policy, KnownPedestrianRouteKnowledge geometry, long now) {
+            ResidentAuthorityRules policy, Access geometry, long now) {
         var visit = new MealVisit(household, owners.stock(), people, bodies, policy, geometry, now, owners);
         return visit.offer == null ? Optional.empty() : Optional.of(visit);
     }
@@ -74,14 +89,20 @@ final class MealVisit {
         var food = life.foods().require(FoodCatalog.BREAD);
         var unavailable = SettlementMealReview.pendingStoragePortions(state, stock.resources());
         var providers = OwnedStockAvailability.withdrawable(household.world, household.home, stock.resources(), household.stores,
-                food.itemKind(), false, unavailable);
-        if (providers.size() > 1) throw new UnsupportedOperationException("multiple accessible meal routes");
-        if (providers.isEmpty()) return Optional.empty();
-        var from = providers.getFirst();
-        var endpoint = from.endpoint();
-        var known = geometry.forProfile(location.navigationProfile());
-        if (!known.clearStation(endpoint.station())) return Optional.empty();
-        known.localPlaceBetween(household.home, location.supportingSurface(), endpoint.station());
+                food.itemKind(), geometry.finishedOutput(), unavailable);
+        var knowledge = geometry.knowledge(id).forProfile(location.navigationProfile());
+        ResourceStorageSelection.Source from = null;
+        ShipmentEndpoint endpoint = null;
+        for (var candidate : providers.stream().sorted(Comparator.comparing(source -> SupplySourceAccess.Rank.of(store(source.endpoint()),
+                source.endpoint(), source.accountId(), location.supportingSurface()))).toList()) {
+            var contact = contact(knowledge, candidate.endpoint(), location);
+            if (contact.isEmpty()) continue;
+            from = candidate;
+            endpoint = candidate.endpoint() instanceof ShipmentEndpoint.ProductionPort ? candidate.endpoint()
+                    : candidate.endpoint().withStation(contact.orElseThrow());
+            break;
+        }
+        if (from == null) return Optional.empty();
         int count = food.portionFor(nutrition.nutritionWanted(life), Math.min(64, from.quantity()));
         var portion = FungibleResourceCustodySupport.selectAtAccount(stock.resources(), from.accountId(), household.home,
                 food.itemKind(), count, unavailable.getOrDefault(from.accountId(), Map.of()));
@@ -107,6 +128,20 @@ final class MealVisit {
         return Optional.of(new SettlementMealReview.Offer(request, visit, order, start, start));
     }
 
+    private ContainerRecord store(ShipmentEndpoint endpoint) {
+        return household.stores.stream().filter(value -> value.id().equals(endpoint.containerId())).findFirst().orElseThrow();
+    }
+    private Optional<SurfaceAnchor> contact(KnownPedestrianRouteKnowledge knowledge, ShipmentEndpoint source, ActorLocation location) {
+        try {
+            return OnwardApproach.search(household.home, knowledge, location.supportingSurface(),
+                    geometry.contacts(source, location.navigationProfile()), location.navigationProfile(),
+                    PedestrianRouteExtent.COMPLETE).map(OnwardApproach.Reached::contact);
+        } catch (KnownPedestrianNavigation.RouteUnavailable closed) {
+            if (closed.awaitable()) throw new IllegalStateException("complete map left a food route unresolved", closed);
+            return Optional.empty();
+        }
+    }
+
     ResourceStockState stock() { return stock; }
     private ResidentAuthorityState person() { return people.get(actor); }
     private ActorBodyOwnerState body() { return bodies.get(actor); }
@@ -123,7 +158,7 @@ final class MealVisit {
 
     private long leave(SettlementActivityState.Meal meal) {
         var from = body().body().location();
-        var path = geometry.forProfile(from.navigationProfile()).localPlaceBetween(household.home, from.supportingSurface(), meal.supply().station());
+        var path = geometry.knowledge(actor).forProfile(from.navigationProfile()).localPlaceBetween(household.home, from.supportingSurface(), meal.supply().station());
         var speed = ResidentWalkingPace.read(household.rules, person().profile().orElseThrow(), LocomotionMode.WALK);
         var grant = person().current().filter(active -> person().permitsActuation(active.execution())
                 && active.execution().equals(meal.activity().executionId())).orElseThrow();
@@ -196,7 +231,7 @@ final class MealVisit {
             if (!route.arrivedBy(now)) return emit(route.arrivalTick(), "IN_TRANSIT");
             if (admission != null && geometry != departed) {
                 var profile = body().body().location().navigationProfile();
-                geometry.forProfile(profile).requireRoute(route.route());
+                geometry.knowledge(actor).forProfile(profile).requireRoute(route.route());
             }
             move(new ActorBodyOwnerEvent.TravelCheckpointed(travel, now, route.indexAt(now)));
             return emit(now, "MEAL_CONTACT");

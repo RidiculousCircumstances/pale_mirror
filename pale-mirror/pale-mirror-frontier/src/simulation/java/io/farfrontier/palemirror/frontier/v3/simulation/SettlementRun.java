@@ -1,5 +1,6 @@
 package io.farfrontier.palemirror.frontier.v3.simulation;
 
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningContinuation;
@@ -40,6 +41,7 @@ final class SettlementRun {
         var owners = new SettlementAdmission(state.economy, state.stock);
         var opening = new SettlementOpening(state, owners.book());
         var queue = new TurnQueue(0, 1024);
+        var days = new SettlementDays(opening, owners);
         var turns = new ArrayList<TurnQueue.Wake>();
         var report = new TreeMap<String, Object>();
         report.put("transport", "one tick per preparation slice, server latency unverified");
@@ -55,6 +57,10 @@ final class SettlementRun {
             SettlementCut felling;
             SettlementDig extraction;
             SettlementSowing sowing;
+            SettlementWorkshops workshops;
+            SettlementMeals meals;
+            boolean staffing;
+            boolean restaff;
             boolean reviewing;
             boolean updated;
             Runnable review;
@@ -75,11 +81,12 @@ final class SettlementRun {
             final ProductionPlanningContinuation continuation = new ProductionPlanningContinuation();
             final SettlementManufacturing.Input input;
             final SettlementManufacturing.Market market;
+            final List<LogisticsJob> couriers = List.copyOf(opening.logistics.jobs().values());
 
             Portfolio(SettlementEconomyState publication) {
                 long at = queue.dispatch().tick();
                 trees = council.forest;
-                input = opening.production(publication, owners.stock(), trees.state(), council.fields.state(), council.mines.state(), at);
+                input = opening.planning.apply(publication, owners.stock());
                 decisions.add(facts);
                 market = opening.market(at);
             }
@@ -99,26 +106,25 @@ final class SettlementRun {
                 queue.post(queue.dispatch().tick(), TurnQueue.Lane.RESUME, "economy/proposal", () -> {
                     turns.add(queue.dispatch());
                     var demand = answer.orElseThrow();
-                    var choice = SettlementProductionPlanning.choose(input.rules(), input.economy(), input.stock(), input.stores(),
-                            input.equipment(), input.living(), input.activities(), input.stations(), List.of(), demand, queue.dispatch().tick());
-                    queue.post(queue.dispatch().tick(), TurnQueue.Lane.PUBLISH, "economy/plan", () -> {
-                        turns.add(queue.dispatch());
-                        if (owners.stock().revision() != input.stock().revision()
-                                || owners.economy().revision() != input.economy().revision()) {
-                            facts.put("stale", Map.of("stockBasis", input.stock().revision(), "stockNow", owners.stock().revision(),
-                                    "economyBasis", input.economy().revision(), "economyNow", owners.economy().revision()));
-                            council.reviewing = false;
-                            council.updated = false;
-                            council.changed();
-                            return;
-                        }
-                        var receipt = owners.publishDecision(choice, input.stock().revision(), queue.dispatch().tick());
-                        queue.post(queue.dispatch().tick(), TurnQueue.Lane.PUBLISH, "stock/allocate", () -> {
-                            turns.add(queue.dispatch());
-                            owners.publish(receipt);
-                            queue.post(queue.dispatch().tick(), TurnQueue.Lane.RECEIPT, "economy/admit", () -> {
+                    long at = queue.dispatch().tick();
+                    var current = opening.planning.apply(owners.economy(), owners.stock());
+                    var gate = ProductionAdoption.gate(input, current, market, demand);
+                    if (!gate.equals(ProductionAdmissionFacts.READY)) {
+                        facts.put("stale", Map.of("gate", gate, "capturedAt", input.tick(), "tick", at));
+                        council.reviewing = false;
+                        council.updated = false;
+                        council.changed();
+                        return;
+                    }
+                    var execution = ProductionAdoption.project(input, couriers, current, opening.logistics.jobs().values(), market, demand);
+                    var choice = SettlementProductionPlanning.choose(current.rules(), current.economy(), current.stock(), current.stores(),
+                            current.equipment(), current.living(), current.activities(), current.stations(), opening.logistics.jobs().values(), execution, at);
+                    days.admitted(choice, demand, at);
+                    var receipt = owners.publishDecision(choice, current.stock().revision(), at);
+                    owners.publish(receipt);
+                    owners.acknowledge(receipt);
+                    queue.post(at, TurnQueue.Lane.RECEIPT, "economy/admit", () -> {
                                 turns.add(queue.dispatch());
-                                owners.acknowledge(receipt);
                                 var raw = owners.stock().allocations().rawRequirements();
                                 facts.put("admitted", owners.economy().productionAdmitted());
                                 facts.put("rawRequirements", raw);
@@ -130,6 +136,7 @@ final class SettlementRun {
                                 facts.put("resolutions", choice.sourceRequests().stream().map(r -> Map.of(
                                         "id", r.id().value(), "type", r.witness().producer().kind().name(),
                                         "quantity", r.quantity())).toList());
+                                council.workshops.published();
                                 queue.post(queue.dispatch().tick(), TurnQueue.Lane.REVIEW, "staffing/stock", council.staff);
                                 council.reviewing = false;
                                 if (council.updated) {
@@ -147,8 +154,6 @@ final class SettlementRun {
                                 }
                                 facts.put("stockRevision", owners.stock().revision());
                                 facts.put("economyRevision", owners.economy().revision());
-                            });
-                        });
                     });
                     facts.put("targets", demand.targets());
                     facts.put("shortfalls", demand.rawShortfalls());
@@ -194,7 +199,14 @@ final class SettlementRun {
                     queue.post(queue.dispatch().tick(), TurnQueue.Lane.PUBLISH, "economy/staffed", () -> {
                         turns.add(queue.dispatch());
                         var event = decision.orElseThrow();
+                        council.staffing = false;
+                        if (!event.current(owners.economy())) {
+                            council.staff.run();
+                            return;
+                        }
                         owners.economicEvent(event);
+                        council.workshops.permitted();
+                        if (council.restaff) council.staff.run();
                         var next = owners.economy();
                         var allocation = new TreeMap<String, Object>();
                         allocations.add(allocation);
@@ -222,29 +234,65 @@ final class SettlementRun {
         council.fields = new SettlementFields(opening, owners, council.forest, queue, turns, council::changed);
         council.fields.startGrowthClock();
         council.mines = new SettlementMining(state, queue, turns, council.forest, council.fields, council::changed);
+        opening.planning = (publication, stock) -> opening.production(publication, stock, council.forest.state(), council.fields.state(),
+                council.mines.state(), queue.dispatch().tick());
         council.felling = new SettlementCut(queue, opening, owners, council.forest, turns);
         council.review = () -> new Portfolio(owners.economy()).resumeLater();
         council.extraction = new SettlementDig(queue, opening, owners, council.mines, turns, council::changed);
         council.sowing = new SettlementSowing(queue, opening, owners, council.forest, council.fields, council.mines, turns);
-        council.staff = () -> new Review().begin();
+        council.staff = () -> {
+            if (council.staffing) {
+                council.restaff = true;
+                return;
+            }
+            council.staffing = true;
+            council.restaff = false;
+            new Review().begin();
+        };
+        council.workshops = new SettlementWorkshops(queue, opening, owners, turns, council.fields.state(), council.staff, council::changed,
+                new SettlementWorkshops.Meals() {
+                    @Override public boolean ready(SubjectId resident) { return council.meals.ready(resident); }
+                    @Override public void request() { council.meals.request(); }
+                    @Override public void resume(SubjectId resident) { council.meals.resume(resident); }
+                });
+        owners.stockPublished = council.workshops::published;
+        opening.released = council.workshops::published;
         queue.post(0, TurnQueue.Lane.REVIEW, "staffing/capture", council.staff);
+        RuntimeException stopped = null;
         try (var meals = new SettlementMeals(opening, owners, queue, turns, council::changed)) {
+            council.meals = meals;
             meals.activate();
-            for (long tick = 0; tick < interval; tick++) queue.closeTurn(tick, 1024);
+            long day = rules.residentLife().dayTicks();
+            try {
+                for (long tick = 0; tick < interval; tick++) {
+                    queue.closeTurn(tick, 4096);
+                    if ((tick + 1) % day == 0) days.close(tick + 1, (tick + 1) / day);
+                    if (queue.size() == 0) throw new IllegalStateException("living residents have no scheduled deadline after " + tick);
+                }
+            } catch (RuntimeException failure) {
+                stopped = failure;
+                report.put("stopped", Map.of("reason", failure.toString(), "at", Arrays.stream(failure.getStackTrace()).limit(24)
+                        .map(StackTraceElement::toString).toList()));
+            }
             report.put("meals", meals.report());
         }
         report.put("spatialRevisions", state.geographyRevisions());
         report.put("forest", council.forest.audit());
-        Files.writeString(target.resolve("stock.ndjson"), owners.book().receipts(), StandardOpenOption.CREATE_NEW);
-        Files.writeString(target.resolve("balance.csv"), owners.book().balance(owners.stock()), StandardOpenOption.CREATE_NEW);
         report.put("fields", council.fields.audit());
         report.put("mines", council.mines.audit());
         report.put("extraction", council.extraction.audit());
         report.put("cultivation", council.sowing.audit());
+        report.put("workshops", council.workshops.report());
         report.put("felling", council.felling.audit());
+        report.put("commands", days.commands());
         report.put("frontier", queue.frontier());
-        report.put("unsupportedAfter", "discovery, time progression and physical owner commands");
+        report.put("complete", stopped == null);
+        Files.writeString(target.resolve("stock.ndjson"), owners.book().receipts(), StandardOpenOption.CREATE_NEW);
+        Files.writeString(target.resolve("days.csv"), days.table(), StandardOpenOption.CREATE_NEW);
         Files.write(target.resolve("opening-plan.json"), SettlementPackage.encode(report), StandardOpenOption.CREATE_NEW);
-        throw new UnsupportedOperationException("settlement physical actions pending");
+        if (stopped != null) throw stopped;
+        Files.writeString(target.resolve("balance.csv"), owners.book().balance(owners.stock()), StandardOpenOption.CREATE_NEW);
+        out.println("settlement completed ticks=" + interval + " bread=" + owners.book().produced("minecraft:bread"));
+        return 0;
     }
 }

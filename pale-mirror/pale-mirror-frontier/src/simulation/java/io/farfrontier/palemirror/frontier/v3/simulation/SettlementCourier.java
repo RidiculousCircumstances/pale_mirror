@@ -1,0 +1,194 @@
+package io.farfrontier.palemirror.frontier.v3.simulation;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
+import io.farfrontier.palemirror.frontier.v3.model.tooling.*;
+import java.util.*;
+
+/** One admitted delivery. The logistics owner retains the job; this visit only
+ * supplies its COLD movement, stock and exact-item witnesses. */
+final class SettlementCourier extends SettlementWork {
+    private final SettlementWorkshops host;
+    private boolean posted;
+
+    SettlementCourier(SettlementWorkshops host, SubjectId resident) {
+        super(host.queue, host.opening, host.owners, host.turns, host.audit);
+        this.host = host;
+        actor = resident;
+        if (job().cargo() instanceof LogisticsJob.Equipment exact) implement = exact.item().subject();
+    }
+
+    private LogisticsJob job() { return opening.logistics.jobs().get(actor); }
+    private Optional<ResourceStockChange> stockRequest() {
+        return opening.logistics.stock()
+                .filter(request -> LogisticsOwnerState.access(request).activity().execution().actorId().equals(actor));
+    }
+
+    @Override String scope() { return "courier/" + actor.value(); }
+    @Override CanonicalOwnerId controller() { return opening.logistics.owner(); }
+    @Override Optional<SurfaceAnchor> goal() { return Optional.of(job().target()); }
+    @Override Optional<MovementOrder> movementOrder() {
+        return Optional.of(new MovementOrder(job().id(), actor, job().phase().tag(), job().transition(), List.of(job().target()),
+                TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION));
+    }
+    @Override Optional<ShipmentEndpoint> toolSource() { return Optional.empty(); }
+    @Override Optional<ResidentAuthorityState.Grant> grant() {
+        return person().current().filter(active -> job() != null && active.execution().equals(job().admission().successor())
+                && person().permitsActuation(active.execution()));
+    }
+    @Override boolean openStock() { return stockRequest().isPresent(); }
+    @Override List<KnownPedestrianRouteKnowledge.SettlementPassage> passages(FrontierWorldState geometry) {
+        var known = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, opening.state.home, job().returnTo()));
+        known.addAll(PedestrianLocalDeparture.interiorPassages(geometry, opening.state.home, job().target()));
+        switch (job().cargo()) {
+            case LogisticsJob.Equipment exact -> {
+                known.addAll(ShipmentEndpointComposition.passages(geometry, exact.pickup()));
+                known.addAll(ShipmentEndpointComposition.passages(geometry, exact.receiving()));
+            }
+            case LogisticsJob.Materials material -> {
+                for (var order : List.of(material.trip().take(), material.trip().place()))
+                    if (order.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation station)
+                        known.addAll(PedestrianLocalDeparture.interiorPassages(geometry, opening.state.home, station.spec().workerStation()));
+                    else opening.port(order.containerEndpoint().containerId()).container().storage()
+                            .ifPresent(store -> known.addAll(ShipmentEndpointComposition.passages(geometry, store.endpoint())));
+            }
+        }
+        return known;
+    }
+
+    @Override void wake(String reason) {
+        if (posted) return;
+        posted = true;
+        queue.post(queue.dispatch().tick(), TurnQueue.Lane.REVIEW, reason, () -> {
+            posted = false;
+            advance();
+        });
+    }
+
+    private record Receiving(LogisticsReview.Receiving waiting, boolean unavailable, Optional<LogisticsJob.Cargo> rerouting) {
+        static final Receiving READY = new Receiving(LogisticsReview.Receiving.READY, false, Optional.empty());
+    }
+
+    /** The offer only nominated a contact. Before taking cargo the courier proves the
+     * onward leg to any contact of the same receiver, exactly as a loaded server courier. */
+    private Optional<Receiving> onward(LogisticsJob job) {
+        if (job.phase() != LogisticsJob.Phase.TAKE || !(job.cargo() instanceof LogisticsJob.Materials material)
+                || grant().isEmpty()) return Optional.empty();
+        var id = material.trip().place().containerEndpoint().containerId();
+        var profile = body().body().location().navigationProfile();
+        var port = opening.port(id);
+        var contacts = OnwardApproach.contacts(job, port.container().storage().map(storage ->
+                new OnwardApproach.ResourceStorageAccess(port.surface().position(), storage.endpoint().station())), profile);
+        Optional<OnwardApproach.Reached> reached;
+        try {
+            reached = OnwardApproach.search(opening.state.home, OnwardApproach.knowledge(opening.state.geography(), passages(opening.state.geography()), profile),
+                    job.cargo().source(), contacts, profile, PedestrianRouteExtent.COMPLETE);
+        } catch (KnownPedestrianNavigation.RouteUnavailable closed) {
+            if (closed.awaitable()) throw new IllegalStateException("complete map left an onward route unresolved for " + job.request(), closed);
+            reached = Optional.empty();
+        }
+        if (reached.isEmpty()) return Optional.of(new Receiving(LogisticsReview.Receiving.READY, true, Optional.empty()));
+        var contact = reached.orElseThrow().contact();
+        if (contact.equals(job.cargo().destination())) return Optional.empty();
+        return Optional.of(new Receiving(LogisticsReview.Receiving.CONTACT_ADOPTION, false,
+                Optional.of(new LogisticsJob.Materials(material.trip().withPlace(material.trip().place().withStation(contact))))));
+    }
+
+    private Receiving receiving(LogisticsJob job) {
+        var proved = stockRequest().isPresent() ? Optional.<Receiving>empty() : onward(job);
+        if (proved.isPresent()) return proved.orElseThrow();
+        if (!(job.cargo() instanceof LogisticsJob.Materials material) || job.phase() != LogisticsJob.Phase.TAKE
+                && job.phase() != LogisticsJob.Phase.TO_DESTINATION && job.phase() != LogisticsJob.Phase.PLACE) return Receiving.READY;
+        var place = material.trip().place();
+        var portion = (ActorContainerItemOrder.Portion.Fungible) place.portion();
+        var id = place.containerEndpoint().containerId();
+        var stock = owners.stock();
+        if (capacity(id, image(id)).remaining(stock.resources(), (ResourceCustody.Container) portion.destinationCustody(), portion.itemKind())
+                >= portion.quantity()) return Receiving.READY;
+        var fuel = place.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation port
+                ? StationFuelReceiving.decide(opening.stations.get(port.spec().id()), stock.resources(), place,
+                        Optional.ofNullable(host.fuelRequirements.get(port.spec().id())), opening.state.world.ruleset().production(), queue.dispatch().tick())
+                : StationFuelReceiving.Decision.ORDINARY;
+        if (fuel == StationFuelReceiving.Decision.WAIT_FOR_CAPACITY)
+            return new Receiving(LogisticsReview.Receiving.CAPACITY, false, Optional.empty());
+        if (job.phase() == LogisticsJob.Phase.TAKE) return new Receiving(LogisticsReview.Receiving.READY, true, Optional.empty());
+        var alternative = destination(job.id(), portion.sourceAccountId(), job.admission().operation().sequence())
+                .<LogisticsJob.Cargo>map(order -> new LogisticsJob.Materials(material.trip().withPlace(order)));
+        if (alternative.isEmpty()) return new Receiving(LogisticsReview.Receiving.CAPACITY, false, Optional.empty());
+        return new Receiving(LogisticsReview.Receiving.READY, true, alternative);
+    }
+
+    private Optional<ExactEquipmentChange> exactVisit(LogisticsJob.Equipment cargo) {
+        if (cargo.pending().isPresent() || cargo.reservation().isEmpty() || item().nativePending() || body().travel().isPresent()
+                || !body().body().location().supportingSurface().equals(job().target())
+                || job().phase() != LogisticsJob.Phase.TAKE && job().phase() != LogisticsJob.Phase.PLACE) return Optional.empty();
+        boolean taking = job().phase() == LogisticsJob.Phase.TAKE;
+        var endpoint = taking ? cargo.pickup() : cargo.receiving();
+        var id = endpoint.containerId();
+        var exact = image(id);
+        return grant().flatMap(active -> ColdEquipmentUse.plan(owners.stock(), item(), cargo.reservation().orElseThrow(), active,
+                endpoint, taking, body(), vacancy(), opening.port(id).container(), capacity(id, exact), exact));
+    }
+
+    void advance() {
+        turns.add(queue.dispatch());
+        long now = queue.dispatch().tick();
+        var job = job();
+        if (job == null || body().travel().isPresent()) return;
+        var request = stockRequest().filter(change -> !owners.stock().accepted(change));
+        if (request.isPresent()) {
+            owners.transfer(request.orElseThrow(), now);
+            wake(scope() + "/stock");
+            return;
+        }
+        if (job.phase() == LogisticsJob.Phase.ADMITTING && person().current().isEmpty()) {
+            approve(job.admission());
+            wake(scope() + "/grant");
+            return;
+        }
+        if (job.release().isPresent() && person().current().isPresent()) {
+            approve(job.release().orElseThrow());
+            wake(scope() + "/release");
+            return;
+        }
+        var exact = job.cargo() instanceof LogisticsJob.Equipment cargo ? cargo : null;
+        var pending = exact == null ? Optional.<ExactEquipmentChange>empty() : exact.pending();
+        if (pending.filter(change -> !item().lastAccepted().equals(Optional.of(change)) && !item().coldUse().accepted(change)).isPresent()) {
+            deliver(pending.orElseThrow());
+            return;
+        }
+        var witness = new ResourceStockColdChange.Actor(body(), vacancy());
+        var interaction = exact != null || job.phase() != LogisticsJob.Phase.TAKE && job.phase() != LogisticsJob.Phase.PLACE
+                ? Optional.<ResourceStockColdChange.Transfer>empty()
+                : transfer(job.interaction(), stockRequest().filter(ResourceStockChange.Borrow.class::isInstance)
+                        .map(ResourceStockChange.Borrow.class::cast).filter(owners.stock()::accepted));
+        var receiving = receiving(job);
+        var need = opening.deliveries.stream().filter(value -> exact == null && value.materialDestination().isPresent()
+                && value.requester().equals(job.requester()) && value.id().equals(job.request())).findFirst();
+        var result = LogisticsReview.review(opening.logistics, new LogisticsReview.Input(person(), body(), owners.stock(), owners.economy(),
+                Optional.empty(), Optional.empty(), Optional.of(witness), interaction, Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), receiving.rerouting(), exact == null ? Optional.empty() : Optional.of(item()),
+                exact == null ? Optional.empty() : exactVisit(exact), Optional.empty(), Optional.empty(), receiving.unavailable(), need, now,
+                receiving.waiting(), Optional.empty(), true));
+        if (result.change().isPresent()) {
+            opening.logistics = result.change().orElseThrow().apply(opening.logistics);
+            var next = job();
+            if (next == null || next.phase() != job.phase())
+                audit.add(Map.of("tick", now, "courier", actor.value(), "request", job.request().value(),
+                        "phase", next == null ? "RETIRED" : next.phase().name(), "revision", opening.logistics.revision()));
+            if (next == null) host.retired(this);
+            else wake(scope() + "/review");
+            host.published();
+            return;
+        }
+        var dependency = result.dependency().orElse(null);
+        if (dependency == null) throw new IllegalStateException("courier review superseded " + result + " in " + job.phase());
+        if (dependency.reason() == LogisticsReview.WaitReason.MOVEMENT) {
+            travel();
+            host.published();
+        }
+    }
+}

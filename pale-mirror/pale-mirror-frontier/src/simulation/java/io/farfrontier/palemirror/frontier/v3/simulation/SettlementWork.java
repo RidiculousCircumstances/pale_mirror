@@ -36,6 +36,8 @@ abstract class SettlementWork {
     abstract Optional<ResidentAuthorityState.Grant> grant();
     abstract boolean openStock();
     abstract void wake(String reason);
+    /** Private service passages of the retained job, beyond its tool source. */
+    List<KnownPedestrianRouteKnowledge.SettlementPassage> passages(FrontierWorldState geometry) { return List.of(); }
 
     protected final ResidentAuthorityState person() { return opening.person(actor).authority(); }
     protected final ActorBodyOwnerState body() { return opening.person(actor).body(); }
@@ -65,10 +67,16 @@ abstract class SettlementWork {
         var known = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(input.geography(),
                 input.home, origin.supportingSurface()));
         toolSource().ifPresent(source -> known.addAll(ShipmentEndpointComposition.passages(departure, source)));
+        known.addAll(passages(departure));
         var physical = body().body();
         var facts = ActorActuationFacts.owned(physical.owner(), physical.location(), Optional.empty(), person());
         var geometry = PedestrianLocalDeparture.forOwnedResident(input.geography(), resident, facts, known);
-        var path = geometry.forProfile(origin.navigationProfile()).localPlaceBetween(input.home, origin.supportingSurface(), station);
+        List<SurfaceAnchor> path;
+        try {
+            path = geometry.forProfile(origin.navigationProfile()).localPlaceBetween(input.home, origin.supportingSurface(), station);
+        } catch (KnownPedestrianNavigation.RouteUnavailable missing) {
+            throw new IllegalStateException("no route for " + scope() + " from " + origin.supportingSurface() + " to " + station + " at " + at, missing);
+        }
         var pace = ResidentWalkingPace.read(input.world.ruleset(), resident, LocomotionMode.WALK);
         var grant = grant().orElseThrow();
         var movement = new TimedKnownRoute(movementOrder().orElseThrow(), path, at,
@@ -157,6 +165,7 @@ abstract class SettlementWork {
             var granted = new ResidentAuthorityEvent.Completed(request).apply(pending);
             opening.authorities.put(actor, granted);
             audit.add(Map.of("tick", queue.dispatch().tick(), "authority", actor.value(), "generation", granted.generation()));
+            if (request instanceof ResidentAuthorityChange.Release) opening.released.run();
         }
     }
     protected final Optional<ActorContainerItemOrder> destination(SubjectId jobId, SubjectId account, long sequence) {
@@ -205,7 +214,8 @@ abstract class SettlementWork {
         var sequence = stock.operationSequences().getOrDefault(new ResourceStockState.Requester(issuer, kind), 0L) + 1;
         return Optional.of(new ResourceStockColdChange.Transfer(stock.owner(), new OwnerOperationId(issuer, kind, sequence),
                 access.orElseThrow(), new ResourceStockColdChange.Actor(body(), vacancy()), delivery,
-                context, Optional.of(capacity(container, image(container)))));
+                context, delivery.direction() == ActorContainerItemOrder.Direction.PLACE
+                        ? Optional.of(capacity(container, image(container))) : Optional.empty()));
     }
 
     protected final Optional<ExactEquipmentChange> transferTool(boolean take, InventoryCustody.ContainerSlot slot,
