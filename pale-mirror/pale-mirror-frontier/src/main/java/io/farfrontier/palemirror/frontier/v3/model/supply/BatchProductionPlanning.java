@@ -442,6 +442,13 @@ final class BatchProductionPlanning {
             }
         }
 
+        /** Equal ranks have no order of their own; the names of the goods must not decide which of them
+         * is worked out. A goal without even one checked unit waits for those that have one. */
+        private void reachableFirst() {
+            order.sort(Comparator.<Integer>comparingInt(i -> query.priorities().get(i))
+                    .thenComparing(i -> attempts.get(i) != Attempt.ADDED));
+        }
+
         ProductionSearchReview review() {
             var visits = new ArrayList<Visit>();
             for (int i = 0; i < query.requests().size(); i++) {
@@ -700,7 +707,11 @@ final class BatchProductionPlanning {
                     if (!surveyed) beginSweep();
                     return false;
                 }
-                if (sweepCursor < sweep.size()) { visit(); return false; }
+                if (sweepCursor < sweep.size()) {
+                    visit();
+                    if (sweepCursor == sweep.size()) reachableFirst();
+                    return false;
+                }
                 if (requestCursor == order.size()) { nextVariant(); return done; }
                 lastIndex = order.get(requestCursor);
                 var goal = query.requests().get(lastIndex);
@@ -762,8 +773,9 @@ final class BatchProductionPlanning {
                         int floor = budget.floor;
                         // Keep room for another size and for later requests after
                         // a useful prefix. Replays can borrow the full remainder.
-                        if (!retry && chosenQuantity > 0 && n - chosenQuantity > chosenQuantity
-                                && probeCursor < probes.size()) {
+                        boolean reached = chosenQuantity > 0;
+                        if (!retry && (reached ? n - chosenQuantity > chosenQuantity && probeCursor < probes.size()
+                                : attempts.get(lastIndex) == Attempt.CHECKED)) {
                             int waiting = order.size() - requestCursor;
                             int share = Math.max(1, (probeStart - floor) / (waiting + 1));
                             budget.floor = probeStart - share;

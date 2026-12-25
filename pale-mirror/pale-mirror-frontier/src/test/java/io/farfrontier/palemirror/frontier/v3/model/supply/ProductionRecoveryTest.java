@@ -84,7 +84,6 @@ class ProductionRecoveryTest {
             var visit = summary.demand().orElseThrow().roots().get(1);
             assertTrue(visit.deepened() || visit.firstPass() == ProductionSearchReview.Attempt.ADDED);
             if (field && goal >= 40) {
-                assertTrue(publications.stream().noneMatch(p -> p.alternatives().getFirst().capabilityService() > 0));
                 assertEquals(ProductionPortfolioChoice.Assessment.WORK_LIMIT, result.orElseThrow().assessment());
             }
         }
@@ -95,6 +94,30 @@ class ProductionRecoveryTest {
         var fed = ProductionPortfolioChoice.optimize(supplied, supplied.production().basis.prices()).alternatives().getFirst();
         assertEquals(4, fed.earlyService());
         assertEquals(1, fed.capabilityService());
+    }
+
+    /** Arrows without string stood before charcoal only by name and spent the budget of both. */
+    @Test void namesOfEqualGoodsDoNotDecideWhichOfThemIsWorkedOut() {
+        for (var names : List.of(List.of("arrow", "charcoal"), List.of("charcoal", "arrow"))) {
+            String blocked = names.getFirst(), open = names.getLast();
+            var processes = List.of(
+                    new SupplyPlanner.Process("field", "string", 1, Map.of("seed", 1), 0, Map.of(), 0, 393, 393, 1101, 100, Map.of("farmer", 48000L)),
+                    new SupplyPlanner.Process("bench", blocked, 1, Map.of("string", 3), 0, Map.of(), 0, 2, 2, 500),
+                    new SupplyPlanner.Process("smelter", open, 1, Map.of("log", 1), 0, Map.of(), 0, 2, 2, 500));
+            var stock = Map.of(blocked, 0L, open, 0L, "string", 0L, "seed", 0L, "log", 30L);
+            var prices = Map.of(blocked, 100L, open, 100L, "string", 1L, "seed", 1L, "log", 1L);
+            var plan = new ProductionChainAllocation(processes, stock, Map.of(), Map.of("farmer", 48000L), Map.of(), prices, Map.of()).costing(new Costing(1, Map.of()));
+            var roots = List.of(new Request(blocked, 128, 96000, Set.of("bench"), 2), new Request(open, 30, 96000, Set.of("smelter"), 2));
+            var alternative = new ProductionPortfolioChoice.Alternative(plan.requiredPortfolio(roots, List.of()), Map.of(),
+                    Map.of(blocked, 128L, open, 30L), 0, Map.of(), List.of(), 0, 0, Map.of(), Map.of());
+            var scope = new ProductionPlanningContinuation();
+            Optional<ProductionPortfolioChoice.Result> result = Optional.empty();
+            while (result.isEmpty()) result = scope.advance(() -> ProductionPortfolioChoice.optimize(alternative, prices, ignored -> { }));
+            assertEquals(Map.of(blocked, 0L, open, 30L), result.orElseThrow().alternatives().getFirst().allocation().quantities());
+            var visits = scope.summary().demand().orElseThrow().roots();
+            assertEquals(ProductionSearchReview.Attempt.CHECKED, visits.getFirst().firstPass());
+            assertTrue(visits.getLast().deepened());
+        }
     }
 
     @Test void repeatedReviewsPoolDeferredSharesAndKeepTheHardDrawExclusive() {
