@@ -4,6 +4,7 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningContinuation;
+import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningIncomplete;
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;
@@ -200,8 +201,23 @@ final class SettlementRun {
 
             void prepare() {
                 turns.add(queue.dispatch());
-                var answer = FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(() ->
-                        continuation.advance(() -> market.calculate(input, OwnedProductionDemand.Purpose.DOMESTIC))));
+                Optional<OwnedProductionDemand.Result> answer;
+                try {
+                    answer = FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(() ->
+                            continuation.advance(() -> market.calculate(input, OwnedProductionDemand.Purpose.DOMESTIC))));
+                } catch (ProductionPlanningIncomplete refused) {
+                    // As on the server: the accepted plan stays in force and the review is repeated later.
+                    facts.put("incomplete", Map.of("reason", Objects.toString(refused.getMessage(), ""), "capturedAt", input.tick(),
+                            "tick", queue.dispatch().tick()));
+                    facts.put("calculation", continuation.progress());
+                    council.reviewing = false;
+                    if (council.updated) {
+                        council.updated = false;
+                        council.changed();
+                    } else queue.post(Math.addExact(queue.dispatch().tick(), rules.cadence().strategicReviewInterval()),
+                            TurnQueue.Lane.REVIEW, "economy/incomplete", council::changed);
+                    return;
+                }
                 if (answer.isEmpty()) {
                     resumeLater();
                     return;
@@ -256,6 +272,7 @@ final class SettlementRun {
                                 facts.put("stockRevision", owners.stock().revision());
                                 facts.put("economyRevision", owners.economy().revision());
                     });
+                    facts.put("calculation", continuation.progress());
                     facts.put("targets", demand.targets());
                     facts.put("shortfalls", demand.rawShortfalls());
                     facts.put("blocked", demand.blocked());

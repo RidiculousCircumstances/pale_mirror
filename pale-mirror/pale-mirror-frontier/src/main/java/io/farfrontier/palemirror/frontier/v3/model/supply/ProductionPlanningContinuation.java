@@ -204,7 +204,8 @@ public final class ProductionPlanningContinuation {
     }
     private void checkPreparationCapacity() {
         if (preparations.size() + values.size() + groupedValues >= MAX_ASSESSMENTS)
-            throw new ProductionPlanningIncomplete("economic invocation exceeded its preparation capacity");
+            throw new ProductionPlanningIncomplete("economic invocation exceeded its preparation capacity: inputs="
+                    + preparations.size() + " values=" + values.size() + " branches=" + groupedValues + " groups=" + groups.size());
     }
     private void clearPrepared() {
         preparations.clear(); values.clear(); groups.clear(); groupedValues = 0;
