@@ -80,8 +80,28 @@ class StationSupplyOrderTest {
         assertTrue(StationSupplyPlanning.ready(RULES, station, atPort, List.of(), speed, 0, List.of(assigned)),
                 "an exact load already at the port can unblock ignition with the stored fuel");
     }
+    private static LogisticsJob sent(ProductionStationOwnerState station, String item, Optional<DeliveryObligation> obligation) {
+        var actor = new SubjectId("resident:courier");
+        var admit = new ResidentAuthorityChange.Acquire(owner(CanonicalOwnerId.Kind.ACTOR_EXECUTION, actor),
+                new OwnerOperationId(owner(CanonicalOwnerId.Kind.LOGISTICS, HOME), OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
+                new ResidentAuthorityChange.Activity(ActorActivityKind.COURIER, new SubjectId("work:courier"),
+                    ActorActivityCapability.Interruption.RETAIN_CONTINUATION), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        var id = admit.successor().activityOwnerId(); var lots = Map.of(new SubjectId("lot:spare-planks"), 1);
+        var origin = new ResourceCustody.Container(STORE); var pocket = new ResourceCustody.Actor(actor); var carried = new SubjectId("custody:courier-carry");
+        var port = new ShipmentEndpoint.ProductionPort(HOME, station.station(), ActorContainerItemOrder.StationPort.FUEL, FLOOR);
+        var take = new ActorContainerItemOrder(id, actor, ActorContainerItemOrder.Direction.TAKE,
+                new ActorContainerItemOrder.Portion.Fungible(ContainerResourceAccounts.id(origin), origin, carried, pocket, Optional.empty(), item, lots),
+                new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(STORE), FLOOR, new ActorItemSlot.Pocket(0), 2, 1);
+        var place = new ActorContainerItemOrder(id, actor, ActorContainerItemOrder.Direction.PLACE,
+                new ActorContainerItemOrder.Portion.Fungible(carried, pocket, ContainerResourceAccounts.id(port.custody()), port.custody(), Optional.empty(), item, lots),
+                port.receivingPort(), FLOOR, new ActorItemSlot.Pocket(0), 4, 1);
+        var request = new SubjectId("delivery:" + station.station().id().value().replace(':', '-') + "-0-fuel-" + item.replace(':', '-'));
+        return new LogisticsJob(admit, station.owner(), request, new LogisticsJob.Materials(new CargoTrip(take, place)),
+                LogisticsJob.Phase.TO_SOURCE, FLOOR, Optional.empty(), 1, Optional.empty(), obligation);
+    }
     @Test void anotherFuelKindIsRequestedOnlyWhenTheSlotWillDrainForIt() {
         var station = station();
+        var purpose = Optional.<DeliveryObligation>empty();
         for (int old : List.of(1, 64 - 1)) {
             var stock = stock(station, old); var spare = new SubjectId("lot:spare-planks");
             var lots = new HashMap<>(stock.resources().lots());
@@ -96,6 +116,14 @@ class StationSupplyOrderTest {
                     .filter(need -> need.materialDestination().filter(fuel::equals).isPresent()).toList();
             assertEquals(old == 1, batch > backed, "the fixture covers both sides of the current batch");
             assertEquals(batch > backed, !asked.isEmpty(), "a courier refused at the source must not be asked again while the old kind covers the batch");
+            // The full slot is asked by nobody, so its courier answers the request of the first case.
+            if (!asked.isEmpty()) purpose = asked.getFirst().obligation();
+            var sent = List.of(sent(station, "minecraft:birch_log", purpose));
+            assertTrue(asked.stream().allMatch(need -> need.acceptsPart(sent.getFirst())), "the courier answers this very request");
+            var standing = StationDeliveryNeeds.read(RULES, station, OwnedStockFixtures.fresh(stock.owner(), ledger, stock.controllers()),
+                    List.of(store()), List.of(), FLOOR, 100, 0, backed + 3000, Map.of(), asked, sent).stream()
+                    .filter(need -> need.materialDestination().filter(fuel::equals).isPresent()).toList();
+            assertEquals(asked.isEmpty(), standing.isEmpty(), "a courier on the way does not keep a request its source will refuse");
         }
     }
     @Test void alternativeFuelCanBePreparedBeforeTheOldKindRunsOutButOnlyAnActiveNeedMayWaitForItsSlot() {

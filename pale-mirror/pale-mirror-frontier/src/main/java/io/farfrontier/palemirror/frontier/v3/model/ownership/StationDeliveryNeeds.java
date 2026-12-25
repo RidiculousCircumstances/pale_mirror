@@ -36,7 +36,7 @@ public final class StationDeliveryNeeds {
         reclaimReleasedInputs(state, stock, exterior, couriers, result);
         if (accepted.isEmpty()) {
             return obligations(state, stock, StationReplenishmentSchedule.date(rules, state, stock, speed, tick,
-                    prioritizeActiveHeat(rules, state, stock, tick, couriers, receivableFuel(rules, state, stock, speed, tick, couriers, result)), previous));
+                    prioritizeActiveHeat(rules, state, stock, tick, couriers, receivableFuel(rules, state, stock, speed, tick, result)), previous));
         }
         var step = accepted.orElseThrow();
         // A committed first batch can receive its materials and heat together.
@@ -82,12 +82,14 @@ public final class StationDeliveryNeeds {
                         Math.toIntExact(Math.min(Math.min(64, quantity), Math.max(1, urgent)))), rank));
         }
         return obligations(state, stock, StationReplenishmentSchedule.date(rules, state, stock, speed, tick,
-                prioritizeActiveHeat(rules, state, stock, tick, couriers, receivableFuel(rules, state, stock, speed, tick, couriers, result)), previous));
+                prioritizeActiveHeat(rules, state, stock, tick, couriers, receivableFuel(rules, state, stock, speed, tick, result)), previous));
     }
     /** Fuel of another kind waits for the slot only while the current work will
-     * drain it. Until then the assignment stands, but there is nothing to carry. */
+     * drain it. Until then the assignment stands, but there is nothing to carry.
+     * A courier still on the way is no exception: the source would refuse it, and
+     * the standing request would send it again at once. */
     private static List<CargoDeliveryNeed> receivableFuel(FrontierRuleset rules, ProductionStationOwnerState state, ResourceStockState stock,
-            int speed, long tick, Collection<LogisticsJob> couriers, List<CargoDeliveryNeed> needs) {
+            int speed, long tick, List<CargoDeliveryNeed> needs) {
         if (state.station().fuelSlot().isEmpty() || speed < 1) return needs;
         var fuel = state.station().custody(ActorContainerItemOrder.StationPort.FUEL);
         var order = state.supply().orElse(null);
@@ -98,7 +100,6 @@ public final class StationDeliveryNeeds {
         var requirement = Optional.of(new StationFuelReceiving.Requirement(StationFuelReceiving.Plan.read(state), required));
         return needs.stream().filter(need -> need.materialDestination().filter(fuel::equals).isEmpty()
                 || !(need.payload() instanceof CargoDeliveryNeed.Material material)
-                || couriers.stream().anyMatch(need::acceptsPart)
                 || StationFuelReceiving.decide(state, stock.resources(), material.kind(), requirement, rules.production(), tick)
                     != StationFuelReceiving.Decision.SELECT_STORAGE).toList();
     }
