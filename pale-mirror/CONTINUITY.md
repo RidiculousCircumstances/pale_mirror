@@ -4,7 +4,7 @@ Implementation: /home/rd/proj/pale-mirror-work/economic-execution-20261222/code/
 
 User assigned production_continuity_sol to continue from cc5a83e45. First result A0–A3 through the first real decision, then A4–A6 through 60 days and a separate one-day server comparison. Main stays off. Isolated 1×30 only. Defer stopped-world import and balance changes.
 
-**07:44 Almaty, 25 Dec.** [1×30](docs/analysis/offline-economy-20261224/SETTLEMENT-30.md) A3. Общая политика назначения труда собрана для обоих потребителей. Следующий шаг — первое штатное решение и сверка.
+**07:53 Almaty, 25 Dec.** [1×30](docs/analysis/offline-economy-20261224/SETTLEMENT-30.md) A3, 531f9b874. Восстановлено первое решение по общему хозяйству вплоть до квитанции склада. Впереди доступ к источникам, полный граф повторов и серверная сверка.
 
 ## [Settlement scaling P0–P4](docs/work-orders/PM-SETTLEMENT-SCALING-20261223.md) · 23 Dec 19:55 Almaty
 
