@@ -1685,20 +1685,40 @@ public final class OwnedProductionDemand {
                         deadline = EquipmentWearValuation.serviceDeadline(shortage, input.rules(), tool.itemKind(),
                                 input.window().ticks(), template.completionTicks(1));
                     }
-                    var candidate = repairService(new Request(recipe, 1, readyNow, Optional.of(item)), template, deadline, eligible, repairStationStocks);
+                    // An order at a station already is this repair there. Offered twice, one
+                    // item fills a joint probe that needs several different ones.
+                    var inputs = template.inputs();
+                    var open = eligible.stream().filter(station -> retainedRepairs.stream().noneMatch(order ->
+                            order.completion().orElseThrow().station().owner().equals(station.owner())
+                                    && order.request().recipe().id().equals(recipe.id())
+                                    && order.request().maintenance().orElseThrow().id().equals(item.id())
+                                    && order.service().alternatives().getFirst().inputs().equals(inputs))).toList();
+                    if (open.isEmpty()) continue;
+                    var candidate = repairService(new Request(recipe, 1, readyNow, Optional.of(item)), template, deadline, open, repairStationStocks);
                     var service = repairByKey.computeIfAbsent(candidate.service().key(), ignored -> candidate);
                     offerRecovery(recovery, deficit.demand(), tool, service.service().key(), after - before, before == 0);
                     serviceOptions.add(service.service().key(), tool.itemKind(), 1, after - before, before == 0 ? 1 : 0, workPerWear);
                 }
             }
-            for (var continuation : repairByKey.values()) if (continuation.completion().isPresent()) {
+            for (var entry : repairByKey.entrySet()) if (entry.getValue().completion().isPresent()) {
+                var continuation = entry.getValue();
                 var request = continuation.request(); var target = request.maintenance().orElseThrow();
                 var tool = input.rules().tools().require(target.itemKind());
                 if (!deficit.demand().supports(tool)) continue;
                 long before = actualEquipment.stream().filter(unit -> unit.id().equals(target.id())).findFirst()
                         .map(unit -> deficit.demand().usableWear(tool, unit.condition())).orElse(0L);
                 long after = deficit.demand().usableWear(tool, ((ProductionRecipeOutcome.Repair) request.recipe().outcome()).repaired(target.condition()));
-                if (after > before) serviceOptions.add(continuation.service().key(), tool.itemKind(), 1, after - before, before == 0 ? 1 : 0,
+                if (after <= before) continue;
+                // An ordered repair restores the same work by the same date as a new one.
+                // Without these facts only its replacements are compared with the current plan.
+                var service = continuation.service();
+                long firstOutput = service.alternatives().stream().mapToLong(process -> process.completionTicks(1)).min().orElseThrow();
+                long deadline = Math.min(service.deadline(), EquipmentWearValuation.serviceDeadline(shortage, input.rules(),
+                        tool.itemKind(), input.window().ticks(), firstOutput));
+                entry.setValue(new RepairService(request, new FiniteProductionService(service.key(), service.alternatives(),
+                        service.workplaces(), deadline), continuation.completion()));
+                offerRecovery(recovery, deficit.demand(), tool, service.key(), after - before, before == 0);
+                serviceOptions.add(service.key(), tool.itemKind(), 1, after - before, before == 0 ? 1 : 0,
                         EquipmentWearValuation.workPerWear(deficit.demand(), tool, labourValue));
             }
             var service = serviceOptions.demand(input.tick(), losses);

@@ -1126,6 +1126,84 @@ class OwnedProductionDemandTest {
                 () -> "the feasible order was not continued: " + diagnostic(selected));
     }
 
+    /** The order takes one place in a joint crew. Its own target offered again as new work must not. */
+    @ParameterizedTest @CsvSource({"0,2", "9,2", "0,4", "9,4", "46,4"})
+    void anOrderedRepairTakesPartInAJointCrew(int ordered, int cobble) {
+        var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r43");
+        var workers = BOOTSTRAP.settlements().getFirst().residents().stream().limit(24)
+                .map(value -> HumanPopulation.initialProfile(BOOTSTRAP, value, 0)).toList();
+        var household = SettlementActivityState.fresh(HOUSE, workers.stream().map(ResidentProfile::id).toList(), rules.residentLife());
+        var forge = station("crew_forge", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION);
+        var oven = station("crew_oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var stock = batchStock(Map.of("minecraft:cobblestone", cobble, "minecraft:stick", 2, "minecraft:wheat", 76,
+                "minecraft:coal", 1, "minecraft:oak_planks", 40));
+        var items = java.util.stream.IntStream.range(0, 47).mapToObj(index -> wornStoneHoe("item:reserve-" + index, stock.stores().getFirst().id(), index + 1)).toList();
+        var target = items.get(ordered).item();
+        forge = repairing(rules, forge, target);
+        var needs = List.of(new EquipmentDemand("field", List.of(new ToolRequirement(ToolAbilities.TILL, 0, 1)), 10, 600, 100));
+        var input = new OwnedProductionDemand.Input(rules, HOME, stock.stock(), stock.stores(), needs, items, household,
+                List.of(forge, oven), workers, Map.of(FoodCatalog.BREAD, 100L), List.of(), 0, new SupplyPlanningWindow(96000));
+        var result = OwnedProductionDemand.calculateDomestic(input, SourcingMarket.none(), Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+        assertTrue(continues(result, target), () -> "the order was replaced: " + diagnostic(result));
+        var others = result.requests().stream().flatMap(request -> request.maintenance().stream()).map(ExactItemStack::id).toList();
+        assertFalse(others.contains(target.id()), () -> "the ordered repair was offered again: " + diagnostic(result));
+        assertEquals(cobble - 1, others.stream().distinct().count(), () -> diagnostic(result));
+    }
+
+    @Test void anOrderedRepairIsDueWhenItsToolIsNeededLikeANewOne() {
+        long horizon = 96000, target = 8000;
+        var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r43");
+        var workers = BOOTSTRAP.settlements().getFirst().residents().stream().limit(6)
+                .map(value -> HumanPopulation.initialProfile(BOOTSTRAP, value, 0)).toList();
+        var household = SettlementActivityState.fresh(HOUSE, workers.stream().map(ResidentProfile::id).toList(), rules.residentLife());
+        var stock = batchStock(Map.of("minecraft:wheat", 12, "minecraft:oak_planks", 12, "minecraft:cobblestone", 1));
+        var ordered = wornStoneHoe("item:ordered-hoe", stock.stores().getFirst().id(), 6);
+        var spare = wornStoneHoe("item:spare-hoe", stock.stores().getFirst().id(), 7);
+        var forge = repairing(rules, station("due_forge", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION), ordered.item());
+        var oven = station("due_oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var demand = new EquipmentDemand("field", List.of(new ToolRequirement(ToolAbilities.TILL, 0, 1)), 1, 2, 150)
+                .supporting(Set.of("minecraft:wheat"), ActorActivityKind.FIELD_HARVEST);
+        var work = Map.of(workers.getLast().id().value(), 48000L);
+        long wave = target + rules.goodsTrade().supplyPlanning().commodities().get("minecraft:stone_hoe").leadTicks();
+        var wear = List.of(new FiniteProductionCapacity.Limit(1, 2));
+        var field = new CultivationProductionWitness(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.CULTIVATION, HOME),
+                ResourceSiteKind.WHEAT_FIELD, 0, 0, 0, Map.of(new SubjectId("site:field"), 1L), 1000, work,
+                List.of(new SupplyPlanner.OutputRelease(wave, 1)), List.of(new FiniteProductionCapacity.Limit(1, 120)),
+                new FiniteProductionCapacity(Map.of(ordered.item().id().value(), 2L), wear), wear, List.of());
+        var crop = new SupplyPlanner.Process(field.process(), field.item(), 1, Map.of(), 0, Map.of(), 0,
+                wave, wave, 1, 120, work, 1, field.releases(), Optional.of(field.tools()), field.labourLimits());
+        var input = new OwnedProductionDemand.Input(rules, HOME, stock.stock(), stock.stores(), List.of(demand), List.of(ordered, spare), household,
+                List.of(forge, oven), workers, Map.of(FoodCatalog.BREAD, 3L), List.of(crop), 0, new SupplyPlanningWindow(horizon))
+                .withSourceWitnesses(Map.of(crop.id(), field));
+        var result = OwnedProductionDemand.calculateDomestic(input, SourcingMarket.none(), Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+        var alternative = result.portfolio().orElseThrow().alternative(0);
+        for (var item : List.of(ordered.item(), spare.item()))
+            assertEquals(List.of(target), ProductionPlanningEvidence.requests(alternative).stream().filter(root -> root.item().contains(item.id().value()))
+                    .map(ProductionChainAllocation.Request::deadline).toList(), () -> item.id() + " " + diagnostic(result));
+        assertTrue(alternative.serviceDemands().stream().flatMap(value -> value.recovery().stream())
+                .anyMatch(value -> value.targets().keySet().stream().anyMatch(key -> key.contains(ordered.item().id().value()))),
+                "only the replacement of the ordered repair was compared");
+    }
+
+    private static ExactEquipmentState wornStoneHoe(String id, SubjectId store, int slot) {
+        var item = new ExactItemStack(new SubjectId(id), HOME, "minecraft:stone_hoe", 1,
+                new InventoryCustody.ContainerSlot(store, slot), new ItemCondition(131, 130));
+        return ExactEquipmentState.fresh(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.EXACT_CUSTODY, item.id()),
+                item, Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION)));
+    }
+
+    private static ProductionStationOwnerState repairing(FrontierRuleset rules, ProductionStationOwnerState forge, ExactItemStack target) {
+        var recipe = rules.production().recipes().stream().filter(value -> value.outcome() instanceof ProductionRecipeOutcome.Repair
+                && value.product().itemKind().equals(target.itemKind())).findFirst().orElseThrow();
+        return forge.prepared(new StationSupplyOrder(forge.owner(), 1, recipe.id(), 1, Map.of("minecraft:cobblestone", 1),
+                Optional.of(target), target.id())).apply(forge);
+    }
+
+    private static boolean continues(OwnedProductionDemand.Result result, ExactItemStack target) {
+        return result.definition().orElseThrow().completions().stream()
+                .anyMatch(value -> value.preparation().flatMap(StationSupplyOrder::maintenance).filter(target::equals).isPresent());
+    }
+
     @Test void anUnfundedPreparedRepairDoesNotHideAnotherStationsFeasibleRepairOfTheSameFreeTarget() {
         var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r43");
         var f = batchStock(Map.of("minecraft:cobblestone", 1));
