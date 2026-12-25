@@ -1,10 +1,12 @@
-Implementation: /home/rd/proj/pale-mirror-work/economic-execution-20261222/code/pale-mirror
+Implementation: /home/rd/proj/pale-mirror-work/offline-settlement-30/code/pale-mirror
 
 ## [Автономное поселение 1×30 с основания](docs/work-orders/PM-OFFLINE-SETTLEMENT-30-20261225.md) · 25 Dec 2026
 
 User assigned production_continuity_sol to continue from cc5a83e45. First result A0–A3 through the first real decision, then A4–A6 through 60 days and a separate one-day server comparison. Main stays off. Isolated 1×30 only. Defer stopped-world import and balance changes.
 
 **25 Dec, checkpoint.** Agent stopped by user. Unfinished A4 geography publication committed as 19f489f45 (simulation sources compile, tests and runs not executed). Next: continue A4, check the recorded mining request ID and tool contact difference. Local bundle of all monorepo refs: /home/rd/proj/pale-mirror-work/repo-backup-20261225/ (same disk, uncommitted files of other worktrees not included). Branch consolidation discussed, not started.
+
+**25 Dec, consolidation.** `main` now holds code and governance (b8001b998); all branches are pushed. Continue A4 on `work/offline-settlement-30` in the Implementation checkout above; the old economy/settlement-scaling-20261223 checkout is retired from further work. Native library there is a copy of the c3b8d3d1… build (no cargo in this shell). Five gates and 20 Frontier tests failing before the merge remain open. architecture.yml wording conflicts kept main's text.
 
 **09:00 Almaty, 25 Dec.** [1×30](docs/analysis/offline-economy-20261224/SETTLEMENT-30.md) Проверка A4 25 801 тик и контроль вариативности. Различие в ID запроса добычи и равновременном контакте с инструментом.
 

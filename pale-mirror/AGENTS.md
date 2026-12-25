@@ -111,6 +111,19 @@ retain unchanged context. Host-required skills still apply. In particular:
 - Foundry/materialization, visual acceptance and asset work: their scoped skills,
   routed by [modding assistance](docs/modding-assistance.md) and the skill catalog.
 
+## Branches and checkouts
+
+- `main` is the single integration branch for code and governance. It is checked
+  out at `/home/rd/proj/pm-governance`, and that copy of `AGENTS.md` and
+  `CONTINUITY.md` is the only live one; copies in other worktrees are not edited.
+- One task or stage uses one short-lived branch `work/<task>` from `main` in one
+  worktree at `/home/rd/proj/pale-mirror-work/<task>/code`.
+- Merge into `main` after each verified stage instead of waiting for the whole
+  task, and take new `main` into an open branch at least that often.
+- Before a pause, commit unfinished work. After the merge, remove the worktree
+  and delete the branch; keep a tag when a result must stay reproducible.
+- Temporary control/comparison checkouts are removed when their run is recorded.
+
 ## Delivery and workspace
 
 - Preserve separate governance, implementation and pack histories and unrelated
