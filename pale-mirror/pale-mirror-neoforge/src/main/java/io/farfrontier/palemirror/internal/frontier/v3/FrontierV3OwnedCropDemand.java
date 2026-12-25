@@ -4,23 +4,13 @@ import io.farfrontier.palemirror.frontier.v3.model.ownership.SettlementManufactu
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import java.util.*;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.CultivationWorkSelection.Advice;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
 /** One coalesced economic projection per home. Route continuations never own it. */
 final class FrontierV3OwnedCropDemand {
-    record Advice(Map<ResourceSiteKind, Long> missing, Map<ResourceSiteKind, Long> immediateMissing, Map<ResourceSiteKind, Long> deadlines,
-            Map<ResourceSiteKind, OwnedCropDemand.DeliveryBatch> batches, long atTick) {
-        Advice { missing = Map.copyOf(missing); immediateMissing = Map.copyOf(immediateMissing); deadlines = Map.copyOf(deadlines); batches = Map.copyOf(batches); }
-        static Advice calculate(SettlementManufacturing.Input input) {
-            var food = HouseholdFoodDemand.calculate(input.rules(), input.living(), input.activities(), input.stock(), input.tick());
-            var production = input.economy().production().orElseThrow();
-            return new Advice(OwnedCropDemand.read(input.rules(), food, production.shortfalls(), production.supply()),
-                    Map.of(ResourceSiteKind.WHEAT_FIELD, food.wheatSafety()),
-                    OwnedCropDemand.deadlines(input.rules(), food, production.supply()), OwnedCropDemand.deliveryBatches(input.rules(), production, food), input.tick());
-        }
-    }
     private CompletableFuture<Advice> pending;
     private SettlementManufacturing.Input basis;
     private Advice current;

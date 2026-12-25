@@ -1,5 +1,6 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
+import io.farfrontier.palemirror.frontier.v3.model.ownership.CultivationWorkSelection;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.SettlementManufacturing;
 import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
@@ -321,7 +322,7 @@ class FrontierV3OwnedCropDemandTest {
         var coverage = new OwnedCropDemand.Dispatch(3, 30, 30, 0, 0, 0, 0);
         try (var rules = new FieldWorkRules()) {
             for (var input : List.of(stocked, hungry, fed)) {
-                var advice = FrontierV3OwnedCropDemand.Advice.calculate(input);
+                var advice = CultivationWorkSelection.Advice.calculate(input);
                 var immediate = advice.immediateMissing().get(ResourceSiteKind.WHEAT_FIELD);
                 assertEquals(input == hungry, immediate > 0, "only the actual net current meal shortage is immediate");
                 assertTrue(advice.missing().get(ResourceSiteKind.WHEAT_FIELD) > 0, "reserve deficit remains in each case");
@@ -1464,9 +1465,9 @@ class FrontierV3OwnedCropDemandTest {
                 Optional.empty(), Optional.empty(), Optional.empty(), 0, Map.of());
     }
     private static final class Queued {
-        Supplier<Optional<FrontierV3OwnedCropDemand.Advice>> calculation;
-        CompletableFuture<FrontierV3OwnedCropDemand.Advice> result;
-        Optional<CompletableFuture<FrontierV3OwnedCropDemand.Advice>> schedule(Supplier<Optional<FrontierV3OwnedCropDemand.Advice>> next) {
+        Supplier<Optional<CultivationWorkSelection.Advice>> calculation;
+        CompletableFuture<CultivationWorkSelection.Advice> result;
+        Optional<CompletableFuture<CultivationWorkSelection.Advice>> schedule(Supplier<Optional<CultivationWorkSelection.Advice>> next) {
             assertTrue(result == null || result.isDone(), "one home must not multiply concurrent projections");
             calculation = next; result = new CompletableFuture<>(); return Optional.of(result);
         }
@@ -1519,7 +1520,7 @@ class FrontierV3OwnedCropDemandTest {
         var selected = new SettlementManufacturing.Input(before.bootstrap(), before.home(), before.stock(), before.stores(), before.equipment(), before.activities(),
                 before.stations(), before.living(), before.clinical(), economy(Map.of(ResourceSiteKind.COTTON_FIELD.resourceKind(), 17L)), before.security(),
                 before.field(), before.forest(), before.mining(), before.tick(), before.incoming());
-        assertEquals(17L, FrontierV3OwnedCropDemand.Advice.calculate(selected).missing().get(ResourceSiteKind.COTTON_FIELD),
+        assertEquals(17L, CultivationWorkSelection.Advice.calculate(selected).missing().get(ResourceSiteKind.COTTON_FIELD),
                 "the consumer must not replace its economic owner's selected shortfall with a private portfolio");
     }
     private static SettlementEconomyState economy(Map<String, Long> shortfalls) {
