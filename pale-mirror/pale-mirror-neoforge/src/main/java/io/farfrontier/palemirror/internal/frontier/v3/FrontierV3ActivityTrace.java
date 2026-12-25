@@ -27,6 +27,20 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 /** Operator-selected, passive recording. I/O uses one outstanding virtual-thread task per capture. */
 @EventBusSubscriber(modid = PaleMirrorMod.MOD_ID)
 public final class FrontierV3ActivityTrace {
+    // A command may arrive after the first owner publication. Diagnostic
+    // profiles can retain a bounded prefix from the native activation edge.
+    private static final boolean OPENING = Boolean.getBoolean("pale_mirror.frontier_v3.opening_evidence");
+    private static final Map<String, Integer> OPENING_COUNTS = new HashMap<>();
+    static boolean openingEnabled(String kind) {
+        return OPENING && OPENING_COUNTS.getOrDefault(kind, 0) < 8;
+    }
+    static void opening(String kind, SubjectId settlement, long tick, Map<String, ?> facts) {
+        if (!openingEnabled(kind)) return;
+        int sequence = OPENING_COUNTS.merge(kind, 1, Integer::sum);
+        PaleMirrorMod.LOGGER.info("PMV3_OPENING {}", io.farfrontier.palemirror.internal.frontier.v3.trace.ProductionChoiceJson.JSON.toJson(
+                Map.of("kind", kind, "sequence", sequence, "home", settlement.value(), "tick", tick, "facts", facts)));
+    }
+
     private static final Map<MinecraftServer, Capture> CAPTURES = new IdentityHashMap<>();
     private static final class Capture {
         final UUID id = UUID.randomUUID();

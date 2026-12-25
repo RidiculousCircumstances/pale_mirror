@@ -751,6 +751,28 @@ final class FrontierV3OwnedProductionAllocation {
             describe(home, economy); return;
         }
         var choice = new Choice(new Advice(proposal, expiresAt, selected.orElseThrow().sourceUse(), selected.orElseThrow().checkpoint()), snapshot.basis(), snapshot.market(), allowance.orElseThrow(), preparation.identity());
+        if (FrontierV3ActivityTrace.openingEnabled("production")) {
+            var facts = new LinkedHashMap<String, Object>();
+            facts.put("capturedAt", preparation.snapshot().input().tick());
+            facts.put("projectedAt", input.tick());
+            facts.put("checkpoint", selected.orElseThrow().checkpoint());
+            facts.put("stockRevision", input.stock().revision());
+            facts.put("economyRevision", input.economy().revision());
+            facts.put("fields", input.field().map(value -> value.fields().declarations().size()).orElse(0));
+            facts.put("trees", input.forest().map(value -> value.sources().size()).orElse(0));
+            facts.put("living", input.living().size());
+            facts.put("targets", result.targets());
+            facts.put("shortfalls", result.rawShortfalls());
+            facts.put("capacity", result.sourceCapacity());
+            facts.put("blocked", result.blocked());
+            facts.put("sources", plan.sourceRequests().size());
+            facts.put("steps", plan.steps().stream().map(step -> Map.of("id", step.id().value(),
+                    "recipe", step.recipe().value(), "phase", step.phase().name())).toList());
+            facts.put("prefix", prefix);
+            facts.put("quantity", result.requests().stream().map(order -> Map.of("recipe", order.recipe().id().value(),
+                    "batches", order.batches(), "ready", order.inputsReady())).toList());
+            FrontierV3ActivityTrace.opening("production", home.id, tick, facts);
+        }
         var evidence = FrontierV3ActivityTrace.choice(level, home.id);
         if (evidence != null && evidence.observes(preparation.identity().resultKey())) {
             var facts = new LinkedHashMap<String, Object>();

@@ -130,6 +130,16 @@ final class FrontierV3ResidentStaffing {
                                 "admittedHarvestCells", scopeOfWork == null ? 0 : scopeOfWork.harvestCells().values().stream().mapToInt(Set::size).sum(),
                                 "activeFieldWorkers", scopeOfWork == null ? 0 : scopeOfWork.activeWorkers().size()));
             }
+            if (FrontierV3ActivityTrace.openingEnabled("staffing")) {
+                var planning = plan.preparation;
+                FrontierV3ActivityTrace.opening("staffing", home.id(), level.getGameTime(), Map.of(
+                        "capturedAt", planning.capturedAt(), "guardTarget", decision.guardTarget(),
+                        "current", decision.current(state), "revision", state.revision(),
+                        "demands", planning.demands().stream().map(demand -> Map.of(
+                                "kind", demand.kind(), "target", demand.targetWorkers(), "minimum", demand.minimumLocalStaff(),
+                                "retained", demand.retainedWorkers().size(),
+                                "selected", decision.permissions().workers(demand.kind()).stream().sorted().map(SubjectId::value).toList())).toList()));
+            }
             send(home.id(), economy, decision, plan.readiness); return;
         }
         var people = new ArrayList<Person>();
