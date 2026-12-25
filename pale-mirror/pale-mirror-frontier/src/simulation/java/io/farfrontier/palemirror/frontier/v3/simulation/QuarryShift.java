@@ -316,8 +316,8 @@ final class QuarryShift implements AutoCloseable {
     }
 
     private Optional<ActorContainerItemOrder> destination() {
-        var cargo = stock.resources().accounts().get(job().cargoAccount());
-        if (cargo == null || cargo.lotQuantities().isEmpty() || !warehouse().permitsCold()) return Optional.empty();
+        var cargo = job().loadedCargo(stock.resources()).map(stock.resources().accounts()::get).orElse(null);
+        if (cargo == null || !warehouse().permitsCold()) return Optional.empty();
         var first = cargo.lotQuantities().keySet().iterator().next();
         var kind = stock.resources().lots().get(first).itemKind();
         var destination = new ResourceCustody.Container(map.warehouse);
@@ -343,7 +343,7 @@ final class QuarryShift implements AutoCloseable {
      * acknowledgement is supported by the independent body vacancy. */
     private void retire() {
         if (body().travel().isPresent() || tool().reservation().isPresent() || job().stock().isPresent()
-                || stock.resources().accounts().containsKey(job().cargoAccount()) || job().toolRequest().isPresent())
+                || job().loadedCargo(stock.resources()).isPresent() || job().toolRequest().isPresent())
             throw new IllegalStateException("worker still has outstanding custody");
         vacancy().require(body().body());
         var close = job().release().orElseThrow();

@@ -72,7 +72,7 @@ final class ExtractionProductionForecast {
                     int speed = availability.equipmentBacked() ? usable.stream().mapToInt(tool -> ToolWorkRate.speedPermille(
                             workerSpeed, tools, tool, cell.definition().toolRequirement())).min().orElseThrow()
                             : tools.definitions().values().stream().filter(tool -> tool.supports(cell.definition().toolRequirement()))
-                                .mapToInt(tool -> Math.toIntExact(Math.max(1, (long) workerSpeed * tool.speedPermille() / 1000))).min().orElseThrow();
+                                .mapToInt(tool -> Math.toIntExact(Math.max(1, (long) workerSpeed * tool.speedPermille(cell.definition().toolRequirement().ability()) / 1000))).min().orElseThrow();
                     return OptionalLong.of(Math.ceilDiv(Math.multiplyExact(definition.workUnits(), 1000L), speed));
                 }
                 return OptionalLong.empty();

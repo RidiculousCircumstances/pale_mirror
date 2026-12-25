@@ -212,8 +212,8 @@ class MiningClearingTest {
         assertEquals(firstBatch.part().quantity(), secondLedger.accounts().get(warehouse).lotQuantities().get(firstBatch.part().id()));
         assertEquals(firstBatch.part().quantity() + secondBatch.part().quantity(), secondLedger.totalQuantity(home, secondBatch.part().itemKind()));
 
-        // A pick can expose coal while carrying stone. Even at the SAME
-        // contact the owner must unload stone, retaining only the unpaid coal.
+        // A pick can expose coal while carrying stone. Both fit one visit,
+        // in separate pockets and under separate accounts.
         var coal = rules.extraction().nativeSources().orElseThrow().materials().stream()
                 .filter(value -> value.before().kind().equals("minecraft:coal_ore")).findFirst().orElseThrow();
         var iron = rules.extraction().nativeSources().orElseThrow().materials().stream()
@@ -283,7 +283,21 @@ class MiningClearingTest {
         mixedState = new ExtractionOwnerState.ChildApplied(appliedJob, 11).apply(mixedState);
         var ack = mixedState.jobs().get(actor);
         var pendingCoal = OwnedMiningWork.acknowledged(rules, mixedState, ack, cutPick, stoneStock, Optional.of(person), List.of(cutPick, sparePick), 12);
-        assertEquals(MiningJob.Phase.DRAIN, pendingCoal.phase(), "a common contact must not mix coal into the carried stone");
+        assertEquals(MiningJob.Phase.TO_FACE, pendingCoal.phase(), "another product joins the visit while a pocket is free");
+        var mixedWork = pendingCoal.work().orElseThrow();
+        var mixedVisit = pendingCoal.transition(MiningJob.Phase.WORK, Optional.empty(), Optional.of(mixedWork.labour(new WorkProgress(
+                mixedWork.progress().requiredMilliWork(), mixedWork.progress().requiredMilliWork(), 13, 0, 13))), Optional.of(access), Optional.empty(), Optional.empty(), 13);
+        var carriedStone = stoneEffect.cargo().orElseThrow();
+        var carriedCoal = OwnedMiningWork.cold(rules, mixedState, mixedVisit, grant, cutPick, stoneStock, cold).orElseThrow().cargo().orElseThrow();
+        assertNotEquals(carriedStone.account(), carriedCoal.account(), "each product keeps its own custody account");
+        assertNotEquals(carriedStone.slot(), carriedCoal.slot(), "each product keeps its own pocket");
+        assertNotEquals(carriedStone.part().id(), carriedCoal.part().id());
+        var mixedLoad = stoneStock.resources().accrueColdActorExtractionPart(mixedWork.extraction().output().getFirst(), carriedCoal.part(),
+                carriedCoal.account(), actor, Optional.of(carriedCoal.slot()));
+        assertEquals(1, mixedLoad.totalQuantity(home, "minecraft:cobblestone")); assertEquals(1, mixedLoad.totalQuantity(home, "minecraft:coal"));
+        assertEquals(Optional.of(carriedStone.account()), mixedVisit.loadedCargo(mixedLoad), "loads leave the pockets one at a time");
+        // The same retained cut can also wait behind an unload, as at a shift boundary.
+        pendingCoal = pendingCoal.transition(MiningJob.Phase.DRAIN, Optional.empty(), pendingCoal.work(), pendingCoal.stock(), Optional.empty(), Optional.empty(), 12);
         assertTrue(OwnedMiningWork.canResumeAfterDeposit(rules, mixedState, pendingCoal, economy, cutPick),
                 "the actual selected unpaid cut remains productive while its incompatible cargo is unloaded");
         var cleanup = pendingCoal.transition(MiningJob.Phase.DRAIN, Optional.empty(), Optional.empty(), pendingCoal.stock(),
@@ -309,7 +323,7 @@ class MiningClearingTest {
         assertEquals(Optional.of(selectedSource.use()), pendingCoal.work().orElseThrow().sourceUse());
         var stoneLot = stoneEffect.cargo().orElseThrow().part();
         var stoneOrder = new ActorContainerItemOrder(stoneJob.id(), actor, ActorContainerItemOrder.Direction.PLACE,
-                new ActorContainerItemOrder.Portion.Fungible(stoneJob.cargoAccount(), new ResourceCustody.Actor(actor), warehouse,
+                new ActorContainerItemOrder.Portion.Fungible(stoneJob.cargoAccounts().getFirst(), new ResourceCustody.Actor(actor), warehouse,
                     new ResourceCustody.Container(endpoint.containerId()), Optional.empty(), stoneLot.itemKind(), Map.of(stoneLot.id(), 1)),
                 new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(endpoint.containerId()), at, stoneEffect.cargo().orElseThrow().slot(), 2, 1);
         var afterStoneDeposit = stoneStock.resources().transferActorOrderCold(stoneOrder);

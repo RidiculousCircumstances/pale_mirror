@@ -31,7 +31,12 @@ public record EquipmentDemand(String pool, List<EquipmentRequirement> requiremen
     }
     public long plannedWear() { return workWear.map(Wear::units).orElse(0L); }
     public long labourTicksPerWear() { return workWear.map(Wear::labourTicksPerUnit).orElse(0L); }
-    public boolean supports(ToolDefinition definition) { return requirements.stream().allMatch(requirement -> requirement.supports(definition)); }
+    /** Stock and orders count tools of the trade. A makeshift substitute may do
+     * the work, but it cannot cover this need or take a unit from its own trade. */
+    public boolean supports(ToolDefinition definition) {
+        return requirements.stream().allMatch(requirement -> requirement.supports(definition)
+                && !(requirement instanceof EquipmentRequirement.Operation operation && definition.makeshift(operation.requirement())));
+    }
     public long usableWear(ToolDefinition definition, io.farfrontier.palemirror.frontier.v3.model.ItemCondition condition) {
         int minimum = requirements.stream().filter(EquipmentRequirement.Operation.class::isInstance).map(EquipmentRequirement.Operation.class::cast)
                 .mapToInt(value -> value.requirement().wear()).max().orElse(1);

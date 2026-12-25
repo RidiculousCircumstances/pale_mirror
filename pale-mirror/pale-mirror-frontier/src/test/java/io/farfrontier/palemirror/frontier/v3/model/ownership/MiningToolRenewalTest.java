@@ -334,6 +334,26 @@ class MiningToolRenewalTest {
             assertTrue(OwnedMiningWork.candidates(RULES, unavailableState, coal, cell -> 0, healthyTools()).isEmpty());
         }
     }
+    @Test void onePickOpensSoilOverCoalWhenAToolExchangeCostsMoreThanSlowDigging() {
+        var state = mines(1, true);
+        var labour = Map.of(LIVING.getFirst().id().value(), 200_000L);
+        var digging = GrayboxToolProduction.pickaxeDigging(RULES, "test-pickaxe-digging");
+        assertNotEquals(RULES.contentSha256(), digging.contentSha256(), "a pinned world never gains the new tool rule silently");
+        assertTrue(EquipmentStockProjection.deficits(digging.tools(), List.of(tool("pick", "stone_pickaxe", 100), tool("shovel", "stone_shovel", 100)), demands(1)).isEmpty(),
+                "a makeshift digger must not be counted as the shovel and then missed as the pick");
+        var pickOnly = OwnedMiningWork.capacity(digging, state, labour, cell -> 0, requirement -> 0, List.of(exactTool("pick", "stone_pickaxe", 100)), LIVING, 0);
+        assertTrue(pickOnly.processes().stream().anyMatch(process -> process.product().equals("minecraft:coal")), "a pick can open the soil itself");
+        var rates = new ArrayList<Integer>();
+        for (long journey : List.of(0L, 5_000L)) {
+            var quote = OwnedMiningWork.capacity(digging, state, labour, cell -> journey, requirement -> 0, healthyTools(), LIVING, 0)
+                    .witnesses().values().stream().filter(value -> value.item().equals("minecraft:coal")).findFirst().orElseThrow();
+            var soil = quote.cuts().values().stream().filter(cut -> cut.material().toolRequirement().ability().equals(ToolAbilities.DIG)).findFirst().orElseThrow();
+            var tools = quote.cuts().values().stream().map(MiningProductionWitness.Cut::tool).collect(java.util.stream.Collectors.toSet());
+            assertEquals(journey == 0 ? 2 : 1, tools.size(), "a long walk is saved by carrying one tool; a free exchange keeps the faster shovel");
+            rates.add(soil.minimumRate());
+        }
+        assertEquals(4, rates.getFirst() / rates.getLast(), "the quote pays for the slower digging it selected");
+    }
     @Test void aMissingPrerequisiteToolKeepsCoalOutOfExecutableProductionAdvice() {
         var state = mines(1, true);
         var labour = Map.of(LIVING.getFirst().id().value(), 2_000L);

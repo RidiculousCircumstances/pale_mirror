@@ -105,13 +105,13 @@ class MiningProductionContractTest {
         var warehouse = extracted.resources().accounts().values().stream()
                 .filter(account -> account.custody().equals(new ResourceCustody.Container(port.containerId()))).findFirst().orElseThrow();
         var unload = new ActorContainerItemOrder(ready.id(), worker.id(), ActorContainerItemOrder.Direction.PLACE,
-                new ActorContainerItemOrder.Portion.Fungible(ready.cargoAccount(), new ResourceCustody.Actor(worker.id()), warehouse.id(),
+                new ActorContainerItemOrder.Portion.Fungible(ready.cargoAccounts().getFirst(), new ResourceCustody.Actor(worker.id()), warehouse.id(),
                         warehouse.custody(), Optional.empty(), lot.itemKind(), Map.of(lot.id(), 1)),
                 new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(port.containerId()), at, cargo.slot(), 2, 1);
         var stored = extracted.resources().transferActorOrderCold(unload);
         assertEquals(1, stored.accounts().get(warehouse.id()).lotQuantities().get(lot.id()));
         assertEquals(1, stored.totalQuantity(HOME, request.witness().item()));
-        assertFalse(stored.accounts().containsKey(ready.cargoAccount()));
+        assertFalse(stored.accounts().containsKey(ready.cargoAccounts().getFirst()));
         assertThrows(IllegalArgumentException.class, () -> stored.transferActorOrderCold(unload));
         for (var ware : updated.resources().lots().values()) {
             assertEquals(ware, stored.lots().get(ware.id()));

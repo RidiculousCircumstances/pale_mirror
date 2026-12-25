@@ -10,7 +10,8 @@ public final class GrayboxToolCatalog {
             java.util.Collection<ToolRequirement> requirements) {
         return requirements.stream().map(requirement -> catalog.definitions().values().stream()
                 .filter(definition -> definition.supports(requirement))
-                .min(java.util.Comparator.comparingInt(ToolDefinition::durability).thenComparing(ToolDefinition::itemKind))
+                .min(java.util.Comparator.comparing((ToolDefinition definition) -> definition.makeshift(requirement))
+                        .thenComparingInt(ToolDefinition::durability).thenComparing(ToolDefinition::itemKind))
                 .orElseThrow(() -> new IllegalArgumentException("initial work has no declared equipment provider")))
                 .distinct().sorted(java.util.Comparator.comparing(ToolDefinition::itemKind)).toList();
     }

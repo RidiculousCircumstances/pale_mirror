@@ -75,7 +75,7 @@ final class SettlementRun {
         var legal = validate ? Set.of("scenario", "foundation") : Set.of("scenario", "foundation", "out", "days", "ticks", "mode", "journal", "slices", "from", "save-at");
         if (!legal.containsAll(options.keySet()) || !options.containsKey("foundation"))
             throw new IllegalArgumentException("settlement requires --scenario and --foundation");
-        var state = SettlementPackage.open(Path.of(options.get("foundation")));
+        var state = SettlementPackage.open(Path.of(options.get("foundation")), scenario.rules());
         var rules = state.world.ruleset();
         if (!rules.id().equals(scenario.rules()) || state.world.seed() != scenario.seed()
                 || scenario.startTick() != 0 || scenario.resident() != -1 || scenario.settlement() != 0)

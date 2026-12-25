@@ -110,8 +110,8 @@ public final class MiningWorkReview {
         if (job.phase() == MiningJob.Phase.RELEASE_TOOL && tool.reservation().filter(value -> value.operation().equals(job.toolClaim().operation())).isEmpty())
             return change(input, job.transition(MiningJob.Phase.CLEARING, Optional.empty(), Optional.empty(), job.stock(), Optional.empty(), Optional.empty(), tick));
         if (!authority.alive()) {
-            var cargo = input.stock().resources().accounts().get(job.cargoAccount());
-            boolean cargoReleased = cargo == null || cargo.lotQuantities().isEmpty() || !cargo.custody().equals(new ResourceCustody.Actor(input.actor()));
+            boolean cargoReleased = job.cargoAccounts().stream().map(input.stock().resources().accounts()::get).allMatch(cargo ->
+                    cargo == null || cargo.lotQuantities().isEmpty() || !cargo.custody().equals(new ResourceCustody.Actor(input.actor())));
             if (!tool.nativePending() && tool.bodyCustodyReleased(input.actor()) && job.stock().isEmpty() && cargoReleased) {
                 if (tool.reservation().equals(Optional.of(job.toolClaim()))) return releaseTool(input, job);
                 return Optional.of(new ExtractionOwnerState.JobChanged(input.actor(), input.expected(), Optional.empty()));
@@ -193,8 +193,8 @@ public final class MiningWorkReview {
             if (job.toolRequest().isPresent()) return Optional.empty();
             if (job.work().isPresent() && !input.economy().permissions().permits(ResidentWorkKind.EXTRACTION, input.actor()))
                 return change(input, job.transition(MiningJob.Phase.DRAIN, job.toolRequest(), Optional.empty(), job.stock(), job.delivery(), job.release(), tick));
-            var cargo = input.stock().resources().accounts().get(job.cargoAccount());
-            if (cargo != null && !cargo.lotQuantities().isEmpty()) {
+            var cargo = job.loadedCargo(input.stock().resources()).map(input.stock().resources().accounts()::get).orElse(null);
+            if (cargo != null) {
                 var order = input.deposit().orElse(null);
                 if (order == null || !(order.portion() instanceof ActorContainerItemOrder.Portion.Fungible portion) || !portion.sourceAccountId().equals(cargo.id())
                         || !portion.lotQuantities().equals(cargo.lotQuantities()) || !cargo.claimQuantities().isEmpty()) return Optional.empty();
@@ -236,7 +236,7 @@ public final class MiningWorkReview {
             var prepared = input.effect().orElse(null);
             if (prepared == null || !prepared.worker().equals(grant) || !prepared.tool().before().equals(tool.item()) || !prepared.extraction().equals(work.extraction())
                         || prepared.tool().wear() != work.extraction().definition().toolRequirement().wear()
-                    || !prepared.access().equals(job.stock().orElseThrow()) || prepared.cargo().filter(cargo -> !cargo.account().equals(job.cargoAccount())).isPresent()
+                    || !prepared.access().equals(job.stock().orElseThrow()) || prepared.cargo().filter(cargo -> !job.cargoAccounts().contains(cargo.account())).isPresent()
                     || !(prepared.hot().filter(hot -> input.arrival().filter(value -> value.observation().actuation().equals(hot)).isPresent()).isPresent()
                         || prepared.cold().isPresent() && prepared.cold().equals(input.coldActor()))) return Optional.empty();
             var ready = work.prepare(prepared);

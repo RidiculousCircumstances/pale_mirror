@@ -1,5 +1,6 @@
 package io.farfrontier.palemirror.frontier.v3.simulation;
 
+import io.farfrontier.palemirror.frontier.v3.model.*;
 import com.google.gson.*;
 import io.farfrontier.palemirror.frontier.v3.persistence.FrontierGenesisCodec;
 import java.util.*;
@@ -90,6 +91,19 @@ final class SettlementPackage {
         if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || Files.size(file) > bound)
             throw new IOException("missing or oversized " + file.getFileName());
         return Files.readAllBytes(file);
+    }
+
+    /** Open one sealed place under later rules that provably change only the
+     * tool catalogue, so land, buildings, people and stocks stay identical. */
+    static SettlementFoundation open(Path root, String profile) throws IOException {
+        var sealed = open(root); var prior = sealed.world.ruleset();
+        if (prior.id().equals(profile)) return sealed;
+        var rules = FrontierRulesets.installed(profile);
+        if (!GrayboxToolProduction.pickaxeDigging(prior, profile).contentSha256().equals(rules.contentSha256()))
+            throw new IllegalArgumentException("rules change more than the tools of this foundation");
+        var world = sealed.world;
+        return new SettlementFoundation(new FrontierGenesisCodec.Image(new FrontierBootstrap(world.worldId(), world.seed(), world.bounds(),
+                world.settlements(), world.hive(), rules, world.terrain(), world.initialFieldLayouts()), sealed.image.forest()));
     }
 
     static SettlementFoundation open(Path root) throws IOException {

@@ -154,7 +154,30 @@ public record MiningJob(ResidentAuthorityChange.Acquire admission, Phase phase,
     }
     public SubjectId actor() { return admission.target().subject(); }
     public SubjectId id() { return admission.successor().activityOwnerId(); }
-    public SubjectId cargoAccount() { return new SubjectId(id().value() + "-mineral"); }
+    /** One pocket per product kind; the first keeps the name older saves use. */
+    public static final int MAXIMUM_CARGO_KINDS = 4;
+    public List<SubjectId> cargoAccounts() {
+        return java.util.stream.IntStream.rangeClosed(1, MAXIMUM_CARGO_KINDS)
+                .mapToObj(index -> new SubjectId(id().value() + "-mineral" + (index == 1 ? "" : "-" + index))).toList();
+    }
+    /** The next load still on this worker's body, in stable order. */
+    public Optional<SubjectId> loadedCargo(FungibleResourceLedger resources) {
+        return cargoAccounts().stream().filter(id -> loaded(resources, id)).findFirst();
+    }
+    /** A held kind stays in its own pocket; another kind takes a free one. */
+    public Optional<SubjectId> cargoAccount(FungibleResourceLedger resources, BlockExtraction.Output output) {
+        Optional<SubjectId> empty = Optional.empty();
+        for (var id : cargoAccounts()) {
+            if (!loaded(resources, id)) { if (empty.isEmpty()) empty = Optional.of(id); continue; }
+            var lots = resources.accounts().get(id).lotQuantities();
+            if (resources.lots().get(lots.keySet().iterator().next()).itemKind().equals(output.itemKind()))
+                return lots.values().stream().mapToInt(Integer::intValue).sum() + output.quantity() <= 64 ? Optional.of(id) : Optional.empty();
+        }
+        return empty.filter(id -> ActorConsumables.freePocket(resources, actor()).isPresent());
+    }
+    private static boolean loaded(FungibleResourceLedger resources, SubjectId id) {
+        var account = resources.accounts().get(id); return account != null && !account.lotQuantities().isEmpty();
+    }
     public Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder> movementOrder() {
         return goal().map(point -> new io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder(id(), actor(), phase().wireTag(),
                 movementRevision(), List.of(point), TraversalCapability.PEDESTRIAN,

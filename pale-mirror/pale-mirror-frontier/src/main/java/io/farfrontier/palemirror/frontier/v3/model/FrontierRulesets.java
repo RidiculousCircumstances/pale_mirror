@@ -87,6 +87,8 @@ public final class FrontierRulesets {
                 .filter(stock -> base.residentLife().foods().find(stock.itemKind()).isEmpty()).toList());
     }
     private static final FrontierRuleset SOLO_THIRTY = soloThirty();
+    /** The same land and people; a pickaxe can also dig, slowly. */
+    private static final FrontierRuleset SOLO_THIRTY_R2 = GrayboxToolProduction.pickaxeDigging(SOLO_THIRTY, "frontier-v3-natural-solo-30-r2");
     private static FrontierRuleset soloThirty() {
         var base = io.farfrontier.palemirror.frontier.v3.worldgen.NaturalWorldProfile.createSelected(
                 FURNISHED_RESTAURANT, "seed140-solo", "frontier-v3-natural-solo-base");
@@ -156,6 +158,7 @@ public final class FrontierRulesets {
             Map.entry(NATURAL_TWELVE.id(), NATURAL_TWELVE),
             Map.entry(NATURAL_TOOL_REPAIR.id(), NATURAL_TOOL_REPAIR),
             Map.entry(SOLO_THIRTY.id(), SOLO_THIRTY),
+            Map.entry(SOLO_THIRTY_R2.id(), SOLO_THIRTY_R2),
             Map.entry(NATURAL_THREE.id(), NATURAL_THREE),
             Map.entry(NATURAL_THREE_DEEP_SURVEY.id(), NATURAL_THREE_DEEP_SURVEY),
             Map.entry(TEXTILES_TERRAIN.id(), TEXTILES_TERRAIN),

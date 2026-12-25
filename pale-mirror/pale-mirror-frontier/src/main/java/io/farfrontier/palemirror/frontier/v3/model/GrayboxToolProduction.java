@@ -8,7 +8,7 @@ import io.farfrontier.palemirror.frontier.v3.model.tooling.ToolDefinition;
 import java.util.*;
 
 /** Initial content only. Recipe execution and equipment selection have no material/tool-name branches. */
-final class GrayboxToolProduction {
+public final class GrayboxToolProduction {
     static FrontierRuleset extend(FrontierRuleset base) {
         var recipes = new ArrayList<>(base.production().recipes());
         var equipment = new ArrayList<>(base.production().equipment()); equipment.add(ProductionEquipment.forge());
@@ -96,6 +96,23 @@ final class GrayboxToolProduction {
                 base.facilityCapacity(), base.combat(), base.hiveCommand(), base.residentLife(), base.resourceHarvestColdTravelTicksPerEdge(),
                 work, trade, foundingStocks, base.labour(), base.expedition(), base.extraction(),
                 base.execution(), production, base.fields(), new ToolCatalog(definitions), base.worldLayout(), base.forestry(), base.security(), base.ranged(),
+                base.clinical(), base.genesis());
+    }
+    /** A pickaxe loosens soil no faster than a bare hand, a quarter of a stone
+     * shovel. Worlds pinned to earlier rules keep separate tools. */
+    private static final int PICKAXE_DIGGING_SPEED = 250;
+    public static FrontierRuleset pickaxeDigging(FrontierRuleset base, String id) {
+        var definitions = new TreeMap<>(base.tools().definitions());
+        definitions.replaceAll((item, tool) -> {
+            if (!tool.abilities().containsKey(ToolAbilities.MINE) || tool.abilities().containsKey(ToolAbilities.DIG)) return tool;
+            var abilities = new HashMap<>(tool.abilities()); abilities.put(ToolAbilities.DIG, 0);
+            return new ToolDefinition(item, abilities, tool.durability(), tool.speedPermille(), tool.maintenanceReserve(),
+                    Map.of(ToolAbilities.DIG, PICKAXE_DIGGING_SPEED));
+        });
+        return new FrontierRuleset(id, base.schemaVersion(), base.cadence(), base.spatial(), base.rates(),
+                base.facilityCapacity(), base.combat(), base.hiveCommand(), base.residentLife(), base.resourceHarvestColdTravelTicksPerEdge(),
+                base.workCatalog(), base.goodsTrade(), base.initialSettlementStocks(), base.labour(), base.expedition(), base.extraction(),
+                base.execution(), base.production(), base.fields(), new ToolCatalog(definitions), base.worldLayout(), base.forestry(), base.security(), base.ranged(),
                 base.clinical(), base.genesis());
     }
     private GrayboxToolProduction() { }

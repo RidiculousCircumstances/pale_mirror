@@ -124,7 +124,8 @@ final class SettlementDig extends SettlementWork {
 
     private Optional<ActorContainerItemOrder> destination(MiningJob task) {
         if (task.phase() != MiningJob.Phase.DRAIN) return Optional.empty();
-        return destination(task.id(), task.cargoAccount(), task.admission().operation().sequence());
+        return task.loadedCargo(owners.stock().resources())
+                .flatMap(account -> destination(task.id(), account, task.admission().operation().sequence()));
     }
 
     private Optional<ResourceStockColdChange.Transfer> transfer(MiningJob task) {

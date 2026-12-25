@@ -175,21 +175,21 @@ public final class MiningProductionRequests {
     }
     public record Following(ExtractionLayout.Cell cell, long target, SourceProductionRequest.Use use) { }
     public static Optional<Following> following(FrontierRuleset rules, ExtractionOwnerState owner, MiningJob job,
-            ResourceStockState stock, ResidentProfile worker, ExactItemStack tool, boolean freePocket, List<ExactEquipmentState> equipment) {
-        var prior = job.work().orElseThrow(); var carried = prior.execution().orElseThrow().cargo().map(MiningJob.Cargo::part);
+            ResourceStockState stock, ResidentProfile worker, ExactItemStack tool, List<ExactEquipmentState> equipment) {
+        var prior = job.work().orElseThrow();
         var source = owner.sources().get(prior.site());
         boolean targetComplete = source != null && source.deposit().cells().get(prior.targetCell()).extractionOperation().isPresent();
         var selection = new Selection(stock, owner, Optional.of(job.actor()));
         var support = new MiningToolSupport(owner, stock, rules, equipment);
-        for (var candidate : selection.advance(PreparationSliceBudget.inline()).orElseThrow()) {
+        // Another requested block of this mine joins the visit only while its product fits the pockets.
+        var candidates = selection.advance(PreparationSliceBudget.inline()).orElseThrow().stream()
+                .filter(candidate -> candidate.source().deposit().site().id().equals(prior.site()))
+                .sorted(Comparator.comparingLong(candidate -> prior.station().manhattanDistance(candidate.cell().workstation()))).toList();
+        for (var candidate : candidates) {
             var cell = candidate.cell(); var output = cell.definition().coldOutput();
-            if (!candidate.source().deposit().site().id().equals(prior.site())) continue;
             boolean sameTarget = candidate.targetCell() == prior.targetCell();
             if (!targetComplete && !sameTarget) continue;
-            if (!sameTarget && (carried.isEmpty() || !cell.workstation().equals(prior.station()) || output.size() != 1
-                    || !output.getFirst().itemKind().equals(carried.orElseThrow().itemKind())
-                    || output.getFirst().quantity() > 64 - carried.orElseThrow().quantity())) continue;
-            if (!output.isEmpty() && carried.isEmpty() && !freePocket) continue;
+            if (!sameTarget && !output.isEmpty() && job.cargoAccount(stock.resources(), output.getFirst()).isEmpty()) continue;
             var key = new MiningProductionWitness.Key(prior.site(), cell.id());
             var use = selection.bind(worker, tool, rules, prior.site(), cell.id(), candidate.targetCell(),
                     cut -> cut.tool().equals(tool.id()) || support.allows(key, cut, tool));

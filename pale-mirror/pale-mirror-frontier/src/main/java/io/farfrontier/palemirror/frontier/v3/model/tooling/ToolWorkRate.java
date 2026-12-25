@@ -7,7 +7,7 @@ public final class ToolWorkRate {
     public static int speedPermille(int workerSpeed, ToolCatalog tools, ExactItemStack item, ToolRequirement requirement) {
         if (workerSpeed < 1 || !tools.serviceable(item, requirement))
             throw new IllegalArgumentException("work speed requires a suitable serviceable tool and positive worker rate");
-        return combine(workerSpeed, tools.require(item.itemKind()).speedPermille());
+        return combine(workerSpeed, tools.require(item.itemKind()).speedPermille(requirement.ability()));
     }
     /** Same rate for a captured immutable tool definition, without pretending
      * an exhausted or transferred quoted item is currently serviceable. */

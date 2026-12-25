@@ -1504,16 +1504,16 @@ public final class SettlementManufacturing {
 
         private Optional<MiningJob.Handoff> miningHandoff(MiningJob job, ResidentProfile worker, ActorBodyOwnerState body, double speed) {
             var output = new HashSet<String>();
-            var cargo = stock.resources().accounts().get(job.cargoAccount());
-            if (cargo != null) cargo.lotQuantities().keySet().stream().map(stock.resources().lots()::get)
+            job.cargoAccounts().stream().map(stock.resources().accounts()::get).filter(Objects::nonNull)
+                    .flatMap(cargo -> cargo.lotQuantities().keySet().stream()).map(stock.resources().lots()::get)
                     .map(ResourceLot::itemKind).forEach(output::add);
             boolean cutting = switch (job.phase()) {
                 case ADMITTING, RESERVING_TOOL, TO_TOOL, TAKE_TOOL, TO_FACE, WORK, EFFECT, ACKNOWLEDGE -> true;
                 default -> false;
             };
             if (cutting) job.work().ifPresent(work -> work.extraction().output().forEach(value -> output.add(value.itemKind())));
-            if (output.size() > 1) return Optional.empty();
-            var receivers = output.stream().findFirst().map(this::storageContacts).orElse(List.of());
+            // A mixed load normally empties at one shared store.
+            var receivers = output.stream().sorted().flatMap(kind -> storageContacts(kind).stream()).distinct().toList();
             var remaining = OptionalLong.empty();
             if (job.work().isPresent()) {
                 var work = job.work().orElseThrow();

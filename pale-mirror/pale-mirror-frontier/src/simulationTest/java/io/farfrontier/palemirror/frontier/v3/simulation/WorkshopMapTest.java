@@ -200,7 +200,7 @@ class WorkshopMapTest {
             assertEquals(MiningJob.Phase.ACKNOWLEDGE, shift.job().phase());
             assertEquals(1, shift.tool().item().condition().damage());
             shift.reopenMiningOwners();
-            var cargo = shift.ledger().resources().accounts().get(shift.job().cargoAccount());
+            var cargo = shift.ledger().resources().accounts().get(shift.job().cargoAccounts().getFirst());
             assertEquals(new ResourceCustody.Actor(shift.job().actor()), cargo.custody());
             assertEquals(1, cargo.lotQuantities().size());
             assertEquals(1, shift.ledger().resources().totalQuantity(world.home, "minecraft:cobblestone"));

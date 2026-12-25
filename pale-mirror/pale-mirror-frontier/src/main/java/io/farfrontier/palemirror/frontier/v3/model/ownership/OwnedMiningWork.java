@@ -104,7 +104,7 @@ public final class OwnedMiningWork {
                 ToLongFunction<ExtractionLayout.Cell> travel, List<ExactItemStack> availableTools) {
             this.missing = Map.copyOf(missing); labour = cutLabour(rules, travel);
             tools = new ToolBudget(rules, state.owner().subject(), availableTools,
-                    state.sources().values().stream().map(ExtractionOwnerState.Source::deposit).toList());
+                    state.sources().values().stream().map(ExtractionOwnerState.Source::deposit).toList(), List.of(), travel);
             var occupied = state.jobs().values().stream().flatMap(job -> job.work().stream()).map(MiningJob.Work::site).collect(java.util.stream.Collectors.toSet());
             sources = state.sources().values().stream().filter(source -> !occupied.contains(source.deposit().site().id()))
                     .sorted(Comparator.comparing(source -> source.deposit().site().id())).iterator();
@@ -174,12 +174,11 @@ public final class OwnedMiningWork {
         private final FrontierRuleset rules;
         private final List<ResidentProfile> workers;
         private final Map<String, Map<BlockExtraction.Definition, Integer>> rates = new HashMap<>();
+        private final ToLongFunction<ExtractionLayout.Cell> travel;
         private record Assignment(Map<String, Long> spent, Map<Long, String> cells) { }
-        ToolBudget(FrontierRuleset rules, SubjectId home, List<ExactItemStack> tools, List<ExtractionDeposit> deposits) {
-            this(rules, home, tools, deposits, List.of());
-        }
-        ToolBudget(FrontierRuleset rules, SubjectId home, List<ExactItemStack> tools, List<ExtractionDeposit> deposits, List<ResidentProfile> workers) {
-            this.rules = rules; this.workers = List.copyOf(workers);
+        ToolBudget(FrontierRuleset rules, SubjectId home, List<ExactItemStack> tools, List<ExtractionDeposit> deposits,
+                List<ResidentProfile> workers, ToLongFunction<ExtractionLayout.Cell> travel) {
+            this.rules = rules; this.workers = List.copyOf(workers); this.travel = travel;
             for (var tool : tools) {
                 if (!tool.economicOwnerId().equals(home)) continue;
                 var definition = rules.tools().definitions().get(tool.itemKind());
@@ -200,13 +199,39 @@ public final class OwnedMiningWork {
                     material -> MiningWorkEstimate.minimumRate(rules, workers, exact.get(tool), material));
         }
         long work(ExtractionLayout.Cell cell, String tool, long completed) { return MiningWorkEstimate.duration(rules, cell.definition(), rate(cell, tool), completed); }
-        long cost(List<ExtractionLayout.Cell> cuts, Assignment assignment, ToLongFunction<ExtractionLayout.Cell> travel) {
+        long cost(List<ExtractionLayout.Cell> cuts, Assignment assignment) {
             return cuts.stream().mapToLong(cell -> Math.addExact(travel.applyAsLong(cell), work(cell, assignment.cells().get(cell.id()), 0))).reduce(0, Math::addExact);
         }
         Optional<Assignment> assign(List<ExtractionLayout.Cell> cuts, Map<String, Long> remaining) {
             return assign(cuts, remaining, Map.of());
         }
+        /** One tool for the whole path saves the walk home to exchange it. Keep
+         * the specialised tools when slower digging would cost more than that. */
         Optional<Assignment> assign(List<ExtractionLayout.Cell> cuts, Map<String, Long> remaining, Map<Long, String> retained) {
+            var split = specialised(cuts, remaining, retained);
+            if (split.isPresent() && split.orElseThrow().spent().size() < 2) return split;
+            var requirements = cuts.stream().map(cut -> cut.definition().toolRequirement()).collect(java.util.stream.Collectors.toSet());
+            if (requirements.size() < 2) return split;
+            long wear = cuts.stream().mapToLong(cut -> cut.definition().toolRequirement().wear()).sum();
+            var single = availability.getOrDefault(requirements.iterator().next(), List.of()).stream()
+                    .filter(id -> remaining.get(id) >= wear)
+                    .filter(id -> requirements.stream().allMatch(requirement -> availability.getOrDefault(requirement, List.of()).contains(id)))
+                    .filter(id -> cuts.stream().allMatch(cut -> !retained.containsKey(cut.id()) || retained.get(cut.id()).equals(id)))
+                    .min(Comparator.<String>comparingLong(id -> labour(cuts, cut -> id))
+                            .thenComparing(Comparator.<String>comparingLong(remaining::get).reversed()).thenComparing(Comparator.naturalOrder()));
+            if (single.isEmpty()) return split;
+            var tool = single.orElseThrow();
+            if (split.isPresent()) {
+                var cells = split.orElseThrow().cells();
+                if (labour(cuts, cut -> tool) > Math.addExact(labour(cuts, cut -> cells.get(cut.id())), travel.applyAsLong(cuts.getLast()))) return split;
+            }
+            return Optional.of(new Assignment(Map.of(tool, wear), cuts.stream().collect(java.util.stream.Collectors.toUnmodifiableMap(
+                    ExtractionLayout.Cell::id, cut -> tool))));
+        }
+        private long labour(List<ExtractionLayout.Cell> cuts, java.util.function.Function<ExtractionLayout.Cell, String> tool) {
+            return cuts.stream().mapToLong(cut -> work(cut, tool.apply(cut), 0)).reduce(0, Math::addExact);
+        }
+        private Optional<Assignment> specialised(List<ExtractionLayout.Cell> cuts, Map<String, Long> remaining, Map<Long, String> retained) {
             var trial = new HashMap<>(remaining); var assigned = new HashMap<String, Long>(); var cells = new HashMap<Long, String>();
             for (var cut : cuts) {
                 var requirement = cut.definition().toolRequirement();
@@ -269,19 +294,14 @@ public final class OwnedMiningWork {
             ExactEquipmentState tool, ResourceStockState stock, Optional<ResidentProfile> worker, List<ExactEquipmentState> equipment, long tick) {
         var prior = job.work().orElseThrow(); var source = state.sources().get(prior.site());
         if (source != null && tool != null && !tool.retired() && !tool.nativePending() && tool.reservation().equals(Optional.of(job.toolClaim()))) {
-            var carried = prior.execution().orElseThrow().cargo().map(MiningJob.Cargo::part);
-            boolean freePocket = carried.isEmpty() && stock != null && ActorConsumables.freePocket(stock.resources(), job.actor()).isPresent();
             var cell = stock == null ? Optional.<MiningProductionRequests.Following>empty() : worker.flatMap(person ->
-                    MiningProductionRequests.following(rules, state, job, stock, person, tool.item(), freePocket, equipment));
+                    MiningProductionRequests.following(rules, state, job, stock, person, tool.item(), equipment));
             if (cell.isPresent()) {
                 var selected = cell.orElseThrow(); var next = selected.cell();
                 var work = MiningJob.prepare(source, next, selected.target(), job.admission().successor(), job.id(), rules, tick).source(selected.use());
                 var output = next.definition().coldOutput();
-                boolean fits = output.isEmpty() || carried.isPresent() && output.size() == 1
-                        && output.getFirst().itemKind().equals(carried.orElseThrow().itemKind())
-                        && output.getFirst().quantity() <= 64 - carried.orElseThrow().quantity();
-                boolean sameVisit = carried.isEmpty() || prior.station().equals(work.station()) && fits;
-                return job.transition(sameVisit ? MiningJob.Phase.TO_FACE : MiningJob.Phase.DRAIN,
+                boolean fits = output.isEmpty() || output.size() == 1 && job.cargoAccount(stock.resources(), output.getFirst()).isPresent();
+                return job.transition(fits ? MiningJob.Phase.TO_FACE : MiningJob.Phase.DRAIN,
                         Optional.empty(), Optional.of(work), job.stock().flatMap(MiningJob::releaseStock), Optional.empty(), Optional.empty(), tick);
             }
         }
@@ -379,7 +399,7 @@ public final class OwnedMiningWork {
         long crewWork = labour.values().stream().sorted(Comparator.reverseOrder()).limit(staffing.targetWorkers())
                 .reduce(0L, Math::addExact);
         var planning = rules.goodsTrade().supplyPlanning();
-        var toolBudget = new ToolBudget(rules, home, tools, deposits, workers);
+        var toolBudget = new ToolBudget(rules, home, tools, deposits, workers, travel);
         var usable = toolBudget.usable;
         var work = new HashMap<BlockExtraction.Definition, List<Prospect>>();
         var bySite = new HashMap<SubjectId, ExtractionDeposit>(); deposits.forEach(deposit -> bySite.put(deposit.site().id(), deposit));
@@ -400,7 +420,7 @@ public final class OwnedMiningWork {
                     if (cuts.isEmpty() || assigned.isEmpty()) continue;
                     work.computeIfAbsent(material.getKey(), ignored -> new ArrayList<>()).add(new Prospect(
                             new Workfront(deposit.site().id(), layout.require(cell).workstation()), cell,
-                            cuts, toolBudget.cost(cuts, assigned.orElseThrow(), travel)));
+                            cuts, toolBudget.cost(cuts, assigned.orElseThrow())));
                 }
             }
         }
@@ -525,9 +545,15 @@ public final class OwnedMiningWork {
                 || !actor.actor().body().location().supportingSurface().equals(work.station())
                 || !actor.actor().body().owner().subject().equals(job.actor())) return Optional.empty();
         if (!work.matchesCurrent(source)) return Optional.empty();
-        var ledger = ActorCarriedResources.releaseSavedBindings(stock.resources(), job.cargoAccount(), actor.actor(), actor.vacancy());
+        var ledger = stock.resources();
+        if (!work.extraction().output().isEmpty()) {
+            var held = job.cargoAccount(ledger, work.extraction().output().getFirst());
+            if (held.isEmpty()) return Optional.empty();
+            ledger = ActorCarriedResources.releaseSavedBindings(ledger, held.orElseThrow(), actor.actor(), actor.vacancy());
+        }
         var prepared = plan(rules, job, grant, tool, stock, ledger, work.extraction(), Optional.of(actor), Optional.empty(), source.surface().orElseThrow().generation());
-        prepared.flatMap(MiningJob.Execution::cargo).ifPresent(value -> ledger.accrueColdActorExtractionPart(work.extraction().output().getFirst(), value.part(), value.account(), job.actor(), Optional.of(value.slot())));
+        var available = ledger;
+        prepared.flatMap(MiningJob.Execution::cargo).ifPresent(value -> available.accrueColdActorExtractionPart(work.extraction().output().getFirst(), value.part(), value.account(), job.actor(), Optional.of(value.slot())));
         return prepared;
     }
     /** Actual HOT loot is supplied by the native batch port. Its pocket/tool
@@ -542,10 +568,12 @@ public final class OwnedMiningWork {
                 || !extraction.equals(work.extraction()) || extraction.output().size() > 1) return Optional.empty();
         if (extraction.output().isEmpty()) return Optional.of(new MiningJob.Execution(DecisionIdentifiers.next(), grant, hot, cold, sourceGeneration,
                 ToolUse.prepare(tool.item(), rules.tools(), extraction.definition().toolRequirement()), access, Optional.empty(), extraction));
-        var output = extraction.output().getFirst(); var cargo = ledger.accounts().get(job.cargoAccount()); ActorItemSlot.Pocket slot; ResourceLot part;
+        var output = extraction.output().getFirst(); var held = job.cargoAccount(ledger, output); if (held.isEmpty()) return Optional.empty();
+        var account = held.orElseThrow(); var cargo = ledger.accounts().get(account); ActorItemSlot.Pocket slot; ResourceLot part;
         if (cargo == null) {
             var free = ActorConsumables.freePocket(ledger, job.actor()); if (free.isEmpty()) return Optional.empty(); slot = free.orElseThrow();
-            part = new ResourceLot(new SubjectId("lot:mineral-" + job.id().value().replace(':', '-') + "-" + job.movementRevision()), grant.controller().subject(), output.itemKind(), output.quantity(), "mining", List.of());
+            part = new ResourceLot(new SubjectId("lot:mineral-" + job.id().value().replace(':', '-') + "-" + job.movementRevision()
+                    + (account.equals(job.cargoAccounts().getFirst()) ? "" : "-" + (job.cargoAccounts().indexOf(account) + 1))), grant.controller().subject(), output.itemKind(), output.quantity(), "mining", List.of());
         } else {
             if (cargo.lotQuantities().size() != 1 || !cargo.claimQuantities().isEmpty() || !(cargo.actorPresentation().orElse(null) instanceof ActorItemSlot.Pocket pocket)) return Optional.empty();
             slot = pocket; var prior = ledger.lots().get(cargo.lotQuantities().keySet().iterator().next());
@@ -553,7 +581,7 @@ public final class OwnedMiningWork {
             part = prior.withQuantity(prior.quantity() + output.quantity());
         }
         return Optional.of(new MiningJob.Execution(DecisionIdentifiers.next(), grant, hot, cold, sourceGeneration, ToolUse.prepare(tool.item(), rules.tools(), work.extraction().definition().toolRequirement()),
-                access, Optional.of(new MiningJob.Cargo(part, job.cargoAccount(), slot)), extraction));
+                access, Optional.of(new MiningJob.Cargo(part, account, slot)), extraction));
     }
     public static MiningJob.Completion completion(MiningJob job, MiningJob.Execution prepared, ExactEquipmentState tool, ResourceStockState stock,
             Optional<OwnedWorkEffect.NativeResult> nativeResult) {
