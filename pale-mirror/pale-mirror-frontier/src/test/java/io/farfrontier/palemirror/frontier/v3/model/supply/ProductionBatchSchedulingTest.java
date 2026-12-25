@@ -313,4 +313,17 @@ class ProductionBatchSchedulingTest {
             assertEquals(0, draft.withHaul(Optional.of(haul.withoutInbound())).allocate("bread", 1, 100, Set.of("bake")).quantity());
         }
     }
+    /** Charcoal made in the smelter for the smelter itself: its last run, not the older fire, precedes the iron. */
+    @Test void fuelMadeAtTheSameStationPrecedesTheRunItFeeds() {
+        var char_ = new SupplyPlanner.Process("char", "charcoal", 1, Map.of("log", 1), 10, Map.of("coal", 30L), 0, 0, 10, 8, 0, Map.of());
+        var iron = new SupplyPlanner.Process("iron", "ingot", 1, Map.of("ore", 1), 40, Map.of("charcoal", 60L), 0, 0, 40, 4, 0, Map.of());
+        var fire = new ProductionChainAllocation.ProcessStock("smelter", Map.of(), Map.of(), 30, 10_000);
+        var problem = plan(List.of(char_, iron), Map.of("ingot", 0L, "charcoal", 0L, "log", 8L, "ore", 4L, "coal", 0L),
+                Map.of("char", fire, "iron", fire));
+        var made = problem.allocate("ingot", 1, 1000, Set.of("iron"));
+        assertEquals(1, made.quantity());
+        var flows = made.next().materialWitness().orElseThrow().heat();
+        assertEquals(List.of("char#0", "iron#0"), flows.stream().map(ProductionMaterialWitness.HeatTransfer::consumer).toList());
+        assertEquals(Optional.of("char#0"), flows.getLast().predecessor());
+    }
 }

@@ -1016,13 +1016,17 @@ final class BatchProductionSchedule {
                 if (draws == null) continue;
                 long arrival = trial.deliver(draws, scope, latest);
                 if (arrival < 0) continue;
-                long next = trial.stationSlot(p, heatKey, Math.max(start, arrival), duration);
+                // This fuel may have been made at the same station. Its run is then the
+                // predecessor of this one, and it has already spent part of the retained heat.
+                var before = trial.heat.getOrDefault(heatKey, oldHeat);
+                long next = trial.stationSlot(p, heatKey, Math.max(Math.max(start, arrival), before.at()), duration);
                 if (next > latest) {
                     trial.blockedStations.add(heatKey);
                     continue;
                 }
                 copy(trial);
                 start = next;
+                oldHeat = before;
                 usable = Math.max(0, oldHeat.amount() - (start - oldHeat.at()));
                 fuels.computeIfAbsent(f.getKey(), k -> new ArrayList<>()).addAll(draws);
                 freshHeat += n * f.getValue();
@@ -1056,7 +1060,8 @@ final class BatchProductionSchedule {
                     copy(chosen);
                     fuels.put(f.getKey(), selected);
                     freshHeat += low * f.getValue();
-                    start = Math.max(start, date(selected));
+                    oldHeat = heat.getOrDefault(heatKey, oldHeat);
+                    start = Math.max(Math.max(start, oldHeat.at()), date(selected));
                 }
             }
         }
