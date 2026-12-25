@@ -180,6 +180,7 @@ final class MealVisit {
     }
 
     ResourceStockState stock() { return stock; }
+    private boolean usesStock() { return household.view().stock().filter(use -> use.resident().equals(actor)).isPresent(); }
     private ResidentAuthorityState person() { return people.get(actor); }
     private ActorBodyOwnerState body() { return bodies.get(actor); }
     private SettlementActivityState.Person resident() { return household.view().people().get(actor); }
@@ -212,7 +213,7 @@ final class MealVisit {
         if (!policy.admits(authority, change)) throw new IllegalStateException("meal handoff declined");
         authority = new ResidentAuthorityEvent.Opened(change).apply(authority);
         if (change instanceof ResidentAuthorityChange.Release) {
-            if (household.view().stock().isPresent() || body().travel().isPresent())
+            if (usesStock() || body().travel().isPresent())
                 throw new IllegalStateException("meal access still active");
             vacancy().require(body().body());
             for (var receipt : List.of(
@@ -256,7 +257,7 @@ final class MealVisit {
                 .mapToInt(account -> stock.resources().unclaimedQuantity(account.id(), household.home, FoodCatalog.BREAD)).sum();
         return new Reading(tick, wake, key, value.meal().map(meal -> meal.activity().phase().name()).orElse("CLOSED"),
                 actor.value(), household.view().revision(), stock.revision(), stored, carried, value.mealsConsumed(), value.nutrition(),
-                opened && value.meal().isEmpty() && person().current().isEmpty() && household.view().stock().isEmpty());
+                opened && value.meal().isEmpty() && person().current().isEmpty() && !usesStock());
     }
 
     Reading step(long now) {

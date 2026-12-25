@@ -48,17 +48,16 @@ final class SettlementMeals implements AutoCloseable {
     }
 
     private void schedule(SubjectId id) { schedule(id, now()); }
+    /** An open visit integrates satiety and starvation exactly at its own next step, so it needs no second clock. */
     private void schedule(SubjectId id, long earliest) {
+        if (active.containsKey(id)) return;
         var due = Math.max(population.next(id), earliest);
         var prior = thresholds.put(id, due);
         if (Objects.equals(prior, due) || due == Long.MAX_VALUE) return;
         queue.post(due, TurnQueue.Lane.INPUT, "resident/nutrition/" + id.value(), () -> {
             turns.add(queue.dispatch());
             if (!thresholds.remove(id, due)) return;
-            if (active.containsKey(id)) {
-                advance(active.get(id));
-                return;
-            }
+            if (active.containsKey(id)) return;
             if (population.view().people().get(id).production().isPresent()) {
                 // Its own review reads hunger and parks attended work at the next boundary.
                 ledger.add(Map.of("tick", now(), "actor", id.value(), "event", "NUTRITION_WITH_APPOINTMENT"));
@@ -187,9 +186,9 @@ final class SettlementMeals implements AutoCloseable {
         ledger.add(entry);
         if (prior != owners.stock().revision()) changed.run();
         count();
-        schedule(id);
         if (observation.closed()) {
             active.remove(id);
+            schedule(id);
             request();
             admitWaiting();
             return;
