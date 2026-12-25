@@ -6,7 +6,14 @@ import java.util.*;
 public record SupplyPlanningRules(Map<String, SupplyPolicy> commodities, int maximumOrderItems,
                                   int workCargoSlots, int personalFoodItems, int maximumTripCargoStacks,
                                   Optional<ReservePolicy> reserves, Optional<SourcingRules> sourcing,
-                                  Optional<io.farfrontier.palemirror.frontier.v3.model.economy.EconomicPlanningRules> economics) {
+                                  Optional<io.farfrontier.palemirror.frontier.v3.model.economy.EconomicPlanningRules> economics,
+                                  Map<String, Integer> collectionLots) {
+    /** Without collection lots every finished item is fetched as soon as it is made. */
+    public SupplyPlanningRules(Map<String, SupplyPolicy> commodities, int maximumOrderItems,
+            int workCargoSlots, int personalFoodItems, int maximumTripCargoStacks, Optional<ReservePolicy> reserves,
+            Optional<SourcingRules> sourcing, Optional<io.farfrontier.palemirror.frontier.v3.model.economy.EconomicPlanningRules> economics) {
+        this(commodities, maximumOrderItems, workCargoSlots, personalFoodItems, maximumTripCargoStacks, reserves, sourcing, economics, Map.of());
+    }
     public SupplyPlanningRules(Map<String, SupplyPolicy> commodities, int maximumOrderItems,
             int workCargoSlots, int personalFoodItems, int maximumTripCargoStacks, Optional<ReservePolicy> reserves,
             Optional<SourcingRules> sourcing) {
@@ -29,8 +36,15 @@ public record SupplyPlanningRules(Map<String, SupplyPolicy> commodities, int max
                 || workCargoSlots != 1 || personalFoodItems < 1 || personalFoodItems > 64
                 || maximumTripCargoStacks < 1 || maximumTripCargoStacks > 32)
             throw new IllegalArgumentException("invalid bounded supply rules");
+        collectionLots = Map.copyOf(collectionLots);
+        if (collectionLots.values().stream().anyMatch(lot -> lot < 2 || lot > 64) || !commodities.keySet().containsAll(collectionLots.keySet()))
+            throw new IllegalArgumentException("invalid finished goods collection lot");
         if (economics.isPresent() && (reserves.isEmpty() || sourcing.isEmpty()))
             throw new IllegalArgumentException("economic planning requires reserve and sourcing facts");
+    }
+    public SupplyPlanningRules collecting(Map<String, Integer> lots) {
+        return new SupplyPlanningRules(commodities, maximumOrderItems, workCargoSlots, personalFoodItems, maximumTripCargoStacks,
+                reserves, sourcing, economics, lots);
     }
     public static SupplyPlanningRules disabled() { return new SupplyPlanningRules(Map.of(), 64, 1, 8, 1); }
     public boolean enabled() { return !commodities.isEmpty(); }
@@ -41,6 +55,7 @@ public record SupplyPlanningRules(Map<String, SupplyPolicy> commodities, int max
                 + economics.map(value -> "economics=" + value.canonicalText() + "|").orElse("")
                 + maximumOrderItems + ":" + workCargoSlots + ":" + personalFoodItems + ":" + maximumTripCargoStacks + "|"
                 + commodities.entrySet().stream().sorted(Map.Entry.comparingByKey())
-                    .map(e -> e.getKey() + "=" + e.getValue().canonicalText()).collect(java.util.stream.Collectors.joining("|"));
+                    .map(e -> e.getKey() + "=" + e.getValue().canonicalText()).collect(java.util.stream.Collectors.joining("|"))
+                + (collectionLots.isEmpty() ? "" : "|collection=" + new TreeMap<>(collectionLots));
     }
 }

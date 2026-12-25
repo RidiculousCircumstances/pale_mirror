@@ -94,6 +94,19 @@ public final class FrontierRulesets {
             new io.farfrontier.palemirror.frontier.v3.api.SubjectId("settlement:1"), 30);
     /** The same party; its smelter also chars wood into a fuel worth carrying. */
     private static final FrontierRuleset SOLO_THIRTY_R4 = CharcoalBurning.extend(SOLO_THIRTY_R3, "frontier-v3-natural-solo-30-r4");
+    /** The same rules; bread is carried from the oven in useful lots while the store holds a day of food. */
+    private static final FrontierRuleset SOLO_THIRTY_R5 = collecting(SOLO_THIRTY_R3, "frontier-v3-natural-solo-30-r5");
+    private static final FrontierRuleset SOLO_THIRTY_R6 = collecting(SOLO_THIRTY_R4, "frontier-v3-natural-solo-30-r6");
+    private static FrontierRuleset collecting(FrontierRuleset base, String id) {
+        var trade = base.goodsTrade();
+        var next = new GoodsTradeRules(trade.reviewInterval(), trade.orderLifetime(), trade.maximumBatch(), trade.maximumPairReviews(), trade.policies(),
+                trade.supplyPlanning().collecting(java.util.Map.of(FoodCatalog.BREAD, 16)), trade.pricing());
+        return new FrontierRuleset(id, base.schemaVersion(), base.cadence(), base.spatial(), base.rates(),
+                base.facilityCapacity(), base.combat(), base.hiveCommand(), base.residentLife(), base.resourceHarvestColdTravelTicksPerEdge(),
+                base.workCatalog(), next, base.initialSettlementStocks(), base.labour(), base.expedition(), base.extraction(),
+                base.execution(), base.production(), base.fields(), base.tools(), base.worldLayout(), base.forestry(), base.security(), base.ranged(),
+                base.clinical(), base.genesis());
+    }
     private static FrontierRuleset soloThirty() {
         var base = io.farfrontier.palemirror.frontier.v3.worldgen.NaturalWorldProfile.createSelected(
                 FURNISHED_RESTAURANT, "seed140-solo", "frontier-v3-natural-solo-base");
@@ -166,6 +179,8 @@ public final class FrontierRulesets {
             Map.entry(SOLO_THIRTY_R2.id(), SOLO_THIRTY_R2),
             Map.entry(SOLO_THIRTY_R3.id(), SOLO_THIRTY_R3),
             Map.entry(SOLO_THIRTY_R4.id(), SOLO_THIRTY_R4),
+            Map.entry(SOLO_THIRTY_R5.id(), SOLO_THIRTY_R5),
+            Map.entry(SOLO_THIRTY_R6.id(), SOLO_THIRTY_R6),
             Map.entry(NATURAL_THREE.id(), NATURAL_THREE),
             Map.entry(NATURAL_THREE_DEEP_SURVEY.id(), NATURAL_THREE_DEEP_SURVEY),
             Map.entry(TEXTILES_TERRAIN.id(), TEXTILES_TERRAIN),
@@ -221,6 +236,8 @@ public final class FrontierRulesets {
 
     private FrontierRulesets() { }
 
+    /** Finished bread waits at the oven for a lot of sixteen; for new worlds only. */
+    public static FrontierRuleset withBreadLots(FrontierRuleset base, String id) { return collecting(base, id); }
     public static FrontierRuleset withCharcoal(FrontierRuleset base, String id) { return CharcoalBurning.extend(base, id); }
 
     public static FrontierRuleset production() { return PRODUCTION; }

@@ -34,6 +34,17 @@ public final class SettlementDeliveryDemands {
         }
         return speeds;
     }
+    /** Food already where residents fetch it. Loaves still at an oven are what the collection decides about. */
+    private static Map<String, Integer> warehoused(ResourceStockState stock, Collection<ContainerRecord> stores) {
+        var home = stock.owner().subject(); int bread = 0;
+        for (var store : stores) {
+            if (!ResourceStorageSelection.permitsWithdrawal(store, home, Set.of(ResourceStorageRole.WAREHOUSE))) continue;
+            var custody = store.storage().orElseThrow().endpoint().custody();
+            for (var account : stock.resources().accounts().values()) if (account.custody().equals(custody))
+                bread = Math.addExact(bread, stock.resources().unclaimedQuantity(account.id(), home, FoodCatalog.BREAD));
+        }
+        return Map.of(FoodCatalog.BREAD, bread);
+    }
     public static Result read(Input input) {
         var resources = input.resources(); var stations = input.stations(); var stores = input.stores(); var items = input.equipment();
         var household = input.household(); var economy = input.economy(); var living = input.living(); var speeds = input.speeds();
@@ -61,6 +72,11 @@ public final class SettlementDeliveryDemands {
             result.addAll(StationDeliveryNeeds.read(input.bootstrap().ruleset(), station, resources, stores, items,
                     SettlementWorkshopServicePort.forWorkplace(facility, station.station().workplaceId()).exteriorApproach(), speed, tick, fuelFloor, nextInput, previousDemands, courierManifests));
         }
+        var bread = Map.of(FoodCatalog.BREAD, HouseholdFoodDemand.breadConsumption(input.bootstrap().ruleset(), living, tick)
+                .over(input.bootstrap().ruleset().residentLife().dayTicks()));
+        var fetched = OutputCollection.worthwhile(input.bootstrap().ruleset(), result, warehoused(resources, stores), bread,
+                previousDemands, courierManifests, tick);
+        result = new ArrayList<>(fetched);
         if (food.isPresent() && economy.isPresent()) {
             var crops = new TreeMap<String, Long>();
             OwnedCropDemand.deliveryBatches(input.bootstrap().ruleset(), economy.orElseThrow(), food.orElseThrow())
