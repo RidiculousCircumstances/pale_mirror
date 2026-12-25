@@ -4,7 +4,7 @@ Implementation: /home/rd/proj/pale-mirror-work/economic-execution-20261222/code/
 
 User assigned production_continuity_sol to continue from cc5a83e45. First result A0–A3 through the first real decision, then A4–A6 through 60 days and a separate one-day server comparison. Main stays off. Isolated 1×30 only. Defer stopped-world import and balance changes.
 
-**08:18 Almaty, 25 Dec.** [1×30](docs/analysis/offline-economy-20261224/SETTLEMENT-30.md) Изолированный мир 1×30 чисто остановлен t24020. Приёмка заявки до работника и резервирования топора в автономном цикле дошла до t612. Дальше личное посещение и подтверждённая передача.
+**08:27 Almaty, 25 Dec.** [1×30](docs/analysis/offline-economy-20261224/SETTLEMENT-30.md) А4, a4-contact74. Выдача точного топора, дуб 2/2 добыт и доставлен, орудие возвращено, ожидается закрытие полномочий. Сутки и 60 суток открыты.
 
 ## [Settlement scaling P0–P4](docs/work-orders/PM-SETTLEMENT-SCALING-20261223.md) · 23 Dec 19:55 Almaty
 
