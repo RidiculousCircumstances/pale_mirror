@@ -64,6 +64,21 @@ class OwnedForestrySupplyCapacityTest {
     private static long available(OwnedForestrySupplyCapacity.Capacity capacity, long tick) {
         return capacity.processes().stream().mapToLong(process -> process.recipesAvailableBy(tick)).sum();
     }
+    @Test void declaredFuelReserveComesAfterBreadAndBeforeOtherStocks() {
+        for (var id : List.of("frontier-v3-natural-solo-30-r7", "frontier-v3-natural-solo-30-r6")) {
+            var rules = FrontierRulesets.installed(id); boolean reserve = id.endsWith("r7");
+            var stockOwner = new CanonicalOwnerId(BOOT.worldId(), CanonicalOwnerId.Kind.RESOURCE_CUSTODY, HOME);
+            var stock = OwnedStockFixtures.fresh(stockOwner, new FungibleResourceLedger(Map.of(), Map.of(), Map.of(), Map.of()),
+                    Map.of(new CanonicalOwnerId(BOOT.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, HOME), Set.of(io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.PRODUCTION)));
+            var activity = SettlementActivityState.fresh(new CanonicalOwnerId(BOOT.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, HOME), List.of(PERSON.id()), rules.residentLife());
+            var priorities = OwnedProductionDemand.calculate(new OwnedProductionDemand.Input(rules, HOME, stock, List.of(), List.of(), List.of(), activity, List.of(), List.of(PERSON),
+                    Map.of("minecraft:charcoal", 30L, "minecraft:arrow", 128L, "minecraft:bread", 10L), List.of(), 0, WINDOW, Map.of())).coverage().orElseThrow().priorities();
+            assertEquals(0, priorities.get("minecraft:bread"));
+            assertEquals(2, priorities.get("minecraft:charcoal"));
+            assertEquals(reserve ? 3 : 2, priorities.get("minecraft:arrow"), id);
+        }
+    }
+
     @Test void selectedTimberPrefixSurvivesProjectionRecoveryAndForeignLoss() {
         var forest = forest(new Tree(1, 0, 5, "minecraft:oak")); var capacity = capacity(forest, axe(0, 64));
         var stockOwner = new CanonicalOwnerId(BOOT.worldId(), CanonicalOwnerId.Kind.RESOURCE_CUSTODY, HOME);

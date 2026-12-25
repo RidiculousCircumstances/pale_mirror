@@ -1800,7 +1800,10 @@ public final class OwnedProductionDemand {
             if (wanted == 0) continue;
             var alternatives = processes.stream().filter(process -> process.product().equals(root.getKey()))
                     .map(SupplyPlanner.Process::id).collect(java.util.stream.Collectors.toSet());
-            int priority = root.getKey().equals(FoodCatalog.BREAD) ? 0 : restores.containsKey(root.getKey()) ? 1 : 2;
+            // A declared fuel reserve feeds the ovens, so it goes before arrows and bandages kept in store.
+            var reserve = input.rules().goodsTrade().supplyPlanning().fuelPerResident();
+            int priority = root.getKey().equals(FoodCatalog.BREAD) ? 0 : restores.containsKey(root.getKey()) ? 1
+                    : reserve.isEmpty() || reserve.containsKey(root.getKey()) ? 2 : 3;
             productionRoots.add(new ProductionChainAllocation.Request(root.getKey(), wanted, input.window().ticks(), scoped.ids(alternatives), priority));
         }
         equipmentBounds.forEach((item, quantity) -> productionRoots.add(new ProductionChainAllocation.Request(item, quantity,
