@@ -108,6 +108,7 @@ final class SettlementCourier extends SettlementWork {
     private Receiving receiving(LogisticsJob job) {
         var proved = stockRequest().isPresent() ? Optional.<Receiving>empty() : onward(job);
         if (proved.isPresent()) return proved.orElseThrow();
+        if (job.cargo() instanceof LogisticsJob.Equipment tool) return receiving(job, tool);
         if (!(job.cargo() instanceof LogisticsJob.Materials material) || job.phase() != LogisticsJob.Phase.TAKE
                 && job.phase() != LogisticsJob.Phase.TO_DESTINATION && job.phase() != LogisticsJob.Phase.PLACE) return Receiving.READY;
         var place = material.trip().place();
@@ -127,6 +128,16 @@ final class SettlementCourier extends SettlementWork {
                 .<LogisticsJob.Cargo>map(order -> new LogisticsJob.Materials(material.trip().withPlace(order)));
         if (alternative.isEmpty()) return new Receiving(LogisticsReview.Receiving.CAPACITY, false, Optional.empty());
         return new Receiving(LogisticsReview.Receiving.READY, true, alternative);
+    }
+
+    /** A full store sends the courier to another one with room, as on the server. */
+    private Receiving receiving(LogisticsJob job, LogisticsJob.Equipment tool) {
+        boolean arrived = job.phase() == LogisticsJob.Phase.PLACE;
+        if (!arrived && job.phase() != LogisticsJob.Phase.TO_DESTINATION || grant().isEmpty() || tool.reservation().isEmpty()
+                || tool.pending().isPresent() || item().nativePending() || toolFits(tool.receiving())) return Receiving.READY;
+        if (arrived) return new Receiving(LogisticsReview.Receiving.READY, true, Optional.empty());
+        return new Receiving(LogisticsReview.Receiving.EQUIPMENT_RECEIVER, false, toolReceiver(tool.receiving())
+                .map(store -> new LogisticsJob.Equipment(tool.item(), tool.pickup(), store, tool.reservation(), tool.pending())));
     }
 
     private Optional<ExactEquipmentChange> exactVisit(LogisticsJob.Equipment cargo) {

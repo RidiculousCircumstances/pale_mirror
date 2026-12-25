@@ -52,6 +52,20 @@ class CharcoalBurningTest {
         assertEquals(before.goodsTrade().supplyPlanning(), staged.goodsTrade().supplyPlanning().stagingReserves(0));
     }
 
+    @Test void mendingAWorkingToolRestoresAllOfItOnlyUnderItsOwnProfile() {
+        var before = FrontierRulesets.installed("frontier-v3-natural-solo-30-r11");
+        var renewing = FrontierRulesets.installed("frontier-v3-natural-solo-30-r12");
+        assertFalse(before.goodsTrade().supplyPlanning().canonicalText().contains("renewsWornTools"));
+        assertTrue(renewing.goodsTrade().supplyPlanning().renewsWornTools());
+        assertNotEquals(before.contentSha256(), renewing.contentSha256());
+        for (var tool : java.util.List.of("wooden_hoe", "stone_hoe", "stone_axe", "stone_pickaxe")) {
+            var id = new ProductionRecipe.Id("pale_mirror:repair_" + tool);
+            int whole = renewing.tools().require("minecraft:" + tool).durability();
+            assertEquals(new ProductionRecipeOutcome.Repair(whole), renewing.production().require(id).outcome());
+            assertEquals(new ProductionRecipeOutcome.Repair(whole / 2), before.production().require(id).outcome());
+        }
+    }
+
     @Test void bareLogsStopBeingFuelButKeepTheHeatOfWhatIsMadeOfThem() {
         var refined = FrontierRulesets.installed("frontier-v3-natural-solo-30-r8");
         for (var harvest : rules.forestry().harvests()) {

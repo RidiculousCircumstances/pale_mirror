@@ -7,12 +7,12 @@ public record SupplyPlanningRules(Map<String, SupplyPolicy> commodities, int max
                                   int workCargoSlots, int personalFoodItems, int maximumTripCargoStacks,
                                   Optional<ReservePolicy> reserves, Optional<SourcingRules> sourcing,
                                   Optional<io.farfrontier.palemirror.frontier.v3.model.economy.EconomicPlanningRules> economics,
-                                  Map<String, Integer> collectionLots, Map<String, Integer> fuelPerResident, long urgentFoodTicks) {
+                                  Map<String, Integer> collectionLots, Map<String, Integer> fuelPerResident, long urgentFoodTicks, boolean renewsWornTools) {
     /** Without collection lots every finished item is fetched as soon as it is made. */
     public SupplyPlanningRules(Map<String, SupplyPolicy> commodities, int maximumOrderItems,
             int workCargoSlots, int personalFoodItems, int maximumTripCargoStacks, Optional<ReservePolicy> reserves,
             Optional<SourcingRules> sourcing, Optional<io.farfrontier.palemirror.frontier.v3.model.economy.EconomicPlanningRules> economics) {
-        this(commodities, maximumOrderItems, workCargoSlots, personalFoodItems, maximumTripCargoStacks, reserves, sourcing, economics, Map.of(), Map.of(), 0);
+        this(commodities, maximumOrderItems, workCargoSlots, personalFoodItems, maximumTripCargoStacks, reserves, sourcing, economics, Map.of(), Map.of(), 0, false);
     }
     public SupplyPlanningRules(Map<String, SupplyPolicy> commodities, int maximumOrderItems,
             int workCargoSlots, int personalFoodItems, int maximumTripCargoStacks, Optional<ReservePolicy> reserves,
@@ -48,18 +48,23 @@ public record SupplyPlanningRules(Map<String, SupplyPolicy> commodities, int max
     }
     public SupplyPlanningRules collecting(Map<String, Integer> lots) {
         return new SupplyPlanningRules(commodities, maximumOrderItems, workCargoSlots, personalFoodItems, maximumTripCargoStacks,
-                reserves, sourcing, economics, lots, fuelPerResident, urgentFoodTicks);
+                reserves, sourcing, economics, lots, fuelPerResident, urgentFoodTicks, renewsWornTools);
     }
     /** Fuel made ahead of the baking that will need it, in items for each resident. */
     public SupplyPlanningRules reservingFuel(Map<String, Integer> perResident) {
         return new SupplyPlanningRules(commodities, maximumOrderItems, workCargoSlots, personalFoodItems, maximumTripCargoStacks,
-                reserves, sourcing, economics, collectionLots, perResident, urgentFoodTicks);
+                reserves, sourcing, economics, collectionLots, perResident, urgentFoodTicks, renewsWornTools);
     }
     /** Only this much food comes before everything else; the rest is a reserve and is filled in step with the
      * other reserves. Zero keeps the whole food target first. */
     public SupplyPlanningRules stagingReserves(long urgentFoodTicks) {
         return new SupplyPlanningRules(commodities, maximumOrderItems, workCargoSlots, personalFoodItems, maximumTripCargoStacks,
-                reserves, sourcing, economics, collectionLots, fuelPerResident, urgentFoodTicks);
+                reserves, sourcing, economics, collectionLots, fuelPerResident, urgentFoodTicks, renewsWornTools);
+    }
+    /** A new tool is made only when no worn one of its kind waits for repair, so a store never fills with dead tools. */
+    public SupplyPlanningRules renewingTools() {
+        return new SupplyPlanningRules(commodities, maximumOrderItems, workCargoSlots, personalFoodItems, maximumTripCargoStacks,
+                reserves, sourcing, economics, collectionLots, fuelPerResident, urgentFoodTicks, true);
     }
     public static SupplyPlanningRules disabled() { return new SupplyPlanningRules(Map.of(), 64, 1, 8, 1); }
     public boolean enabled() { return !commodities.isEmpty(); }
@@ -73,6 +78,7 @@ public record SupplyPlanningRules(Map<String, SupplyPolicy> commodities, int max
                     .map(e -> e.getKey() + "=" + e.getValue().canonicalText()).collect(java.util.stream.Collectors.joining("|"))
                 + (collectionLots.isEmpty() ? "" : "|collection=" + new TreeMap<>(collectionLots))
                 + (fuelPerResident.isEmpty() ? "" : "|fuelReserve=" + new TreeMap<>(fuelPerResident))
-                + (urgentFoodTicks == 0 ? "" : "|urgentFood=" + urgentFoodTicks);
+                + (urgentFoodTicks == 0 ? "" : "|urgentFood=" + urgentFoodTicks)
+                + (renewsWornTools ? "|renewsWornTools" : "");
     }
 }

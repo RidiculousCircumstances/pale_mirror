@@ -306,7 +306,7 @@ abstract class SettlementWork {
     /** Another warehouse for a carried tool whose own receiver has no space. Empty keeps the current return. */
     protected final Optional<ShipmentEndpoint> toolReceiver(ShipmentEndpoint current) {
         if (body().travel().isPresent() || item().nativePending()
-                || !(item().item().custody() instanceof InventoryCustody.Actor carrier) || receives(carrier, opening.port(current.containerId()), current))
+                || !(item().item().custody() instanceof InventoryCustody.Actor carrier) || toolFits(current))
             return Optional.empty();
         var origin = body().body().location().supportingSurface();
         var stores = opening.sources().values().stream().filter(store -> store.container().storage().isPresent()
@@ -327,6 +327,11 @@ abstract class SettlementWork {
             if (search.exhausted()) return Optional.empty();
         }
         throw new IllegalStateException("tool receiver search did not finish for " + actor.value());
+    }
+
+    /** False only for a carried tool that this store has no room for now. */
+    protected final boolean toolFits(ShipmentEndpoint store) {
+        return !(item().item().custody() instanceof InventoryCustody.Actor carrier) || receives(carrier, opening.port(store.containerId()), store);
     }
 
     private boolean receives(InventoryCustody.Actor carrier, ResourceStockGenesis.Source store, ShipmentEndpoint endpoint) {

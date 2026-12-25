@@ -109,9 +109,11 @@ final class SettlementPackage {
                 reserving.contentSha256(), FrontierRulesets.withoutLogFuel(reserving, profile).contentSha256(),
                 FrontierRulesets.withStagedReserves(reserving, profile).contentSha256(),
                 FrontierRulesets.withHarvestLots(reserving, profile).contentSha256(),
-                FrontierRulesets.withHarvestLots(FrontierRulesets.withStagedReserves(reserving, profile), profile).contentSha256())
+                FrontierRulesets.withHarvestLots(FrontierRulesets.withStagedReserves(reserving, profile), profile).contentSha256(),
+                FrontierRulesets.withRenewedTools(FrontierRulesets.withHarvestLots(FrontierRulesets.withStagedReserves(reserving, profile), profile), profile)
+                        .contentSha256())
                 .contains(rules.contentSha256()))
-            throw new IllegalArgumentException("rules change more than the tools, founding supplies, fuels, reserves and collection lots of this foundation");
+            throw new IllegalArgumentException("rules change more than the tools and their repair, founding supplies, fuels, reserves and collection lots of this foundation");
         var world = sealed.world;
         return new SettlementFoundation(new FrontierGenesisCodec.Image(new FrontierBootstrap(world.worldId(), world.seed(), world.bounds(),
                 world.settlements(), world.hive(), rules, world.terrain(), world.initialFieldLayouts()), sealed.image.forest()));

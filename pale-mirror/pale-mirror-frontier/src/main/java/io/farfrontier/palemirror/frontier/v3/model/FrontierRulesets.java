@@ -106,6 +106,7 @@ public final class FrontierRulesets {
     /** As r7 and as r9, with grain carried to the store in lots of five loaves. */
     private static final FrontierRuleset SOLO_THIRTY_R10 = withHarvestLots(SOLO_THIRTY_R7, "frontier-v3-natural-solo-30-r10");
     private static final FrontierRuleset SOLO_THIRTY_R11 = withHarvestLots(SOLO_THIRTY_R9, "frontier-v3-natural-solo-30-r11");
+    private static final FrontierRuleset SOLO_THIRTY_R12 = withRenewedTools(SOLO_THIRTY_R11, "frontier-v3-natural-solo-30-r12");
     private static FrontierRuleset collecting(FrontierRuleset base, String id) {
         return supplying(base, id, base.goodsTrade().supplyPlanning().collecting(java.util.Map.of(FoodCatalog.BREAD, 16)));
     }
@@ -198,6 +199,7 @@ public final class FrontierRulesets {
             Map.entry(SOLO_THIRTY_R9.id(), SOLO_THIRTY_R9),
             Map.entry(SOLO_THIRTY_R10.id(), SOLO_THIRTY_R10),
             Map.entry(SOLO_THIRTY_R11.id(), SOLO_THIRTY_R11),
+            Map.entry(SOLO_THIRTY_R12.id(), SOLO_THIRTY_R12),
             Map.entry(NATURAL_THREE.id(), NATURAL_THREE),
             Map.entry(NATURAL_THREE_DEEP_SURVEY.id(), NATURAL_THREE_DEEP_SURVEY),
             Map.entry(TEXTILES_TERRAIN.id(), TEXTILES_TERRAIN),
@@ -266,6 +268,28 @@ public final class FrontierRulesets {
     }
     public static FrontierRuleset withStagedReserves(FrontierRuleset base, String id) {
         return supplying(base, id, base.goodsTrade().supplyPlanning().stagingReserves(48_000));
+    }
+    /** Half a repair took the same trips to the forge as a whole new tool, so worn tools were never mended and
+     * filled the warehouse. A repair of a working tool now restores all of it and comes before a new one. */
+    public static FrontierRuleset withRenewedTools(FrontierRuleset base, String id) {
+        var working = java.util.Set.of(io.farfrontier.palemirror.frontier.v3.model.tooling.ToolAbilities.CHOP,
+                io.farfrontier.palemirror.frontier.v3.model.tooling.ToolAbilities.MINE, io.farfrontier.palemirror.frontier.v3.model.tooling.ToolAbilities.DIG,
+                io.farfrontier.palemirror.frontier.v3.model.tooling.ToolAbilities.TILL, io.farfrontier.palemirror.frontier.v3.model.tooling.ToolAbilities.HARVEST);
+        var catalog = base.production();
+        var recipes = catalog.recipes().stream().map(recipe -> {
+            var tool = base.tools().find(recipe.product().itemKind());
+            if (!(recipe.outcome() instanceof ProductionRecipeOutcome.Repair) || tool.isEmpty()
+                    || java.util.Collections.disjoint(tool.orElseThrow().abilities().keySet(), working)) return recipe;
+            return new ProductionRecipe(recipe.id(), recipe.capability(), recipe.ingredients(), recipe.product(), recipe.requiresCombustion(),
+                    recipe.processingMode(), new ProductionRecipeOutcome.Repair(tool.orElseThrow().durability()), recipe.nativeCraftingRecipe());
+        }).toList();
+        var production = new ProductionCatalog(recipes, catalog.fuels(), catalog.equipment(), catalog.automaticPolicies(), catalog.stockPolicies());
+        var supplied = supplying(base, id, base.goodsTrade().supplyPlanning().renewingTools());
+        return new FrontierRuleset(id, base.schemaVersion(), base.cadence(), base.spatial(), base.rates(),
+                base.facilityCapacity(), base.combat(), base.hiveCommand(), base.residentLife(), base.resourceHarvestColdTravelTicksPerEdge(),
+                base.workCatalog(), supplied.goodsTrade(), base.initialSettlementStocks(), base.labour(), base.expedition(), base.extraction(),
+                base.execution(), production, base.fields(), base.tools(), base.worldLayout(), base.forestry(), base.security(), base.ranged(),
+                base.clinical(), base.genesis());
     }
     public static FrontierRuleset withoutLogFuel(FrontierRuleset base, String id) {
         var catalog = base.production();

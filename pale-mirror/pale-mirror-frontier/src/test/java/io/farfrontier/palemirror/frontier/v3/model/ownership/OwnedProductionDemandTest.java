@@ -1069,6 +1069,32 @@ class OwnedProductionDemandTest {
         }
     }
 
+    /** Worn tools that are never mended stay in the store for good and in the end leave no room for anything. */
+    @ParameterizedTest @CsvSource({"false,0", "true,2"})
+    void spentToolsAreMendedBeforeNewOnesAreMade(boolean renewing, int expectedRepairs) {
+        var base = FrontierRulesets.installed("frontier-v3-natural-twelve-r43");
+        var rules = renewing ? FrontierRulesets.withRenewedTools(base, "renewing-tools") : base;
+        var workers = BOOTSTRAP.settlements().getFirst().residents().stream().limit(24)
+                .map(value -> HumanPopulation.initialProfile(BOOTSTRAP, value, 0)).toList();
+        var household = SettlementActivityState.fresh(HOUSE, workers.stream().map(ResidentProfile::id).toList(), rules.residentLife());
+        var forge = station("renewing_forge", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION);
+        var stock = batchStock(Map.of("minecraft:cobblestone", 16, "minecraft:stick", 16, "minecraft:oak_planks", 40));
+        var items = new ArrayList<ExactEquipmentState>();
+        for (int index = 0; index < 2; index++) {
+            var item = new ExactItemStack(new SubjectId("item:spent-" + index), HOME, "minecraft:stone_hoe", 1,
+                    new InventoryCustody.ContainerSlot(stock.stores().getFirst().id(), index + 1), new ItemCondition(131, 130));
+            items.add(ExactEquipmentState.fresh(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.EXACT_CUSTODY, item.id()),
+                    item, Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION))));
+        }
+        var needs = List.of(new EquipmentDemand("field", List.of(new ToolRequirement(ToolAbilities.TILL, 0, 1)), 2, 200, 100));
+        var input = new OwnedProductionDemand.Input(rules, HOME, stock.stock(), stock.stores(), needs, items, household,
+                List.of(forge), workers, Map.of(), List.of(), 0, new SupplyPlanningWindow(96000));
+        var result = OwnedProductionDemand.calculateDomestic(input, SourcingMarket.none(), Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+        var tools = result.requests().stream().filter(request -> rules.tools().find(request.recipe().product().itemKind()).isPresent()).toList();
+        assertEquals(expectedRepairs, tools.stream().filter(request -> request.maintenance().isPresent()).count(), () -> diagnostic(result));
+        assertEquals(renewing, tools.stream().allMatch(request -> request.maintenance().isPresent()), () -> diagnostic(result));
+    }
+
     @Test void threeRepairsAndOneNewToolCanMeetTheSmallJointDemandWithoutSacrificingFood() {
         var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r43");
         var workers = BOOTSTRAP.settlements().getFirst().residents().stream().limit(24)

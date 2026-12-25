@@ -1663,6 +1663,8 @@ public final class OwnedProductionDemand {
                 if (!local && deficit.demand().acquisition() == EquipmentDemand.Acquisition.PRODUCE_LOCAL) continue;
                 long quantity = Math.min(input.rules().goodsTrade().supplyPlanning().maximumOrderItems(),
                         Math.max(deficit.missingUnits(), Math.ceilDiv(deficit.missingWear(), usable)));
+                if (local && input.rules().goodsTrade().supplyPlanning().renewsWornTools()) quantity -= wornTools(deficit.demand(), tool, available);
+                if (quantity <= 0) continue;
                 equipmentDates.merge(tool.itemKind(), EquipmentWearValuation.serviceDeadline(shortage, input.rules(),
                         tool.itemKind(), input.window().ticks(), firstOutputs.getOrDefault(tool.itemKind(), 0L)), Math::min);
                 if (local) offerRecovery(recovery, deficit.demand(), tool, tool.itemKind(), usable, true);
@@ -2305,6 +2307,21 @@ public final class OwnedProductionDemand {
         if (resources.accounts().containsKey(account)) resources.accounts().get(account).lotQuantities().keySet().stream().map(id -> resources.lots().get(id).itemKind()).distinct()
                 .forEach(kind -> result.merge(kind, resources.unclaimedQuantity(account, stock.owner().subject(), kind), Math::addExact));
         return result;
+    }
+    /** Spent tools for the same work that a workshop of this home can mend. One of another kind counts only while its
+     * repair material is in stock, so a spent iron tool without iron does not keep a wooden one from being made. */
+    private long wornTools(EquipmentDemand demand, ToolDefinition wanted, Map<String, Integer> available) {
+        return input.equipment().stream().filter(state -> !state.retired() && !state.nativePending()).filter(state -> {
+            var item = state.item();
+            var tool = input.rules().tools().find(item.itemKind()).orElse(null);
+            return tool != null && demand.supports(tool) && item.economicOwnerId().equals(input.home()) && item.condition().damage() > 0
+                    && demand.usableWear(tool, item.condition()) == 0
+                    && repairRecipes.stream().anyMatch(recipe -> recipe.product().itemKind().equals(tool.itemKind())
+                        && (tool.itemKind().equals(wanted.itemKind()) || recipe.allocate(available, 1).isPresent())
+                        && maintenanceCandidate(state, item, recipe, demand)
+                        && input.stations().stream().anyMatch(station -> station.station().maintenanceSlot().isPresent()
+                            && input.rules().production().supports(station.station(), recipe)));
+        }).count();
     }
     private boolean maintenanceCandidate(ExactEquipmentState state, ExactItemStack item, ProductionRecipe recipe, EquipmentDemand demand) {
         if (item.custody() instanceof InventoryCustody.Actor carrier)
