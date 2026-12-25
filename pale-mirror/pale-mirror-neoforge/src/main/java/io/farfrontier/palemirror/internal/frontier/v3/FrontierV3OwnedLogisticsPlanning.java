@@ -65,9 +65,7 @@ final class FrontierV3OwnedLogisticsPlanning {
     private record Completion(Object future, long atNanos) { }
     private static final java.util.concurrent.atomic.AtomicLong LIFETIMES = new java.util.concurrent.atomic.AtomicLong();
     static int comparePickupEffort(long leftDistance, int leftQuantity, long rightDistance, int rightQuantity) {
-        if (leftDistance < 0 || rightDistance < 0 || leftQuantity < 1 || rightQuantity < 1 || leftQuantity > 64 || rightQuantity > 64)
-            throw new IllegalArgumentException("invalid bounded pickup offer");
-        return Long.compare(Math.multiplyExact(Math.max(1L, leftDistance), rightQuantity), Math.multiplyExact(Math.max(1L, rightDistance), leftQuantity));
+        return SettlementStaffingReview.comparePickupEffort(leftDistance, leftQuantity, rightDistance, rightQuantity);
     }
     /** The consumer can collect finite finished output directly. A separate
      * producer collection into storage is an alternative, not a prerequisite. */

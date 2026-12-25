@@ -1,5 +1,6 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
+import io.farfrontier.palemirror.frontier.v3.model.ownership.SettlementManufacturing;
 import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
@@ -20,15 +21,15 @@ class FrontierV3ProductionCaptureViewTest {
         var foreign = store("foreign", OTHER, 30, ResourceStorageFilter.all(), ResourceStorageRole.WAREHOUSE);
         var wheat = store("wheat", HOME, 40, new ResourceStorageFilter(false, Set.of("minecraft:wheat"), Map.of()), ResourceStorageRole.WAREHOUSE);
         var declarations = List.of(second, foreign, first, wheat);
-        var eligible = FrontierV3OwnedManufacturing.storageCandidates(HOME, declarations, LOG);
+        var eligible = SettlementManufacturing.storageCandidates(HOME, declarations, LOG);
         assertEquals(List.of(second, first), eligible);
-        assertSame(eligible, FrontierV3OwnedManufacturing.storageCandidates(HOME, declarations, LOG));
-        assertEquals(eligible, ProductionCaptureParity.readReference(() -> FrontierV3OwnedManufacturing.storageCandidates(HOME, declarations, LOG)));
-        assertEquals(List.of(first, second), FrontierV3OwnedManufacturing.storageCandidates(HOME, List.of(first, second), LOG));
+        assertSame(eligible, SettlementManufacturing.storageCandidates(HOME, declarations, LOG));
+        assertEquals(eligible, ProductionCaptureParity.readReference(() -> SettlementManufacturing.storageCandidates(HOME, declarations, LOG)));
+        assertEquals(List.of(first, second), SettlementManufacturing.storageCandidates(HOME, List.of(first, second), LOG));
         var mutable = new ArrayList<>(declarations);
-        assertEquals(eligible, FrontierV3OwnedManufacturing.storageCandidates(HOME, mutable, LOG));
+        assertEquals(eligible, SettlementManufacturing.storageCandidates(HOME, mutable, LOG));
         mutable.remove(first);
-        assertEquals(List.of(second), FrontierV3OwnedManufacturing.storageCandidates(HOME, mutable, LOG));
+        assertEquals(List.of(second), SettlementManufacturing.storageCandidates(HOME, mutable, LOG));
     }
 
     @Test void theSameDeclarationsCannotRetainAStaleNativeAvailabilityImage() {
@@ -50,10 +51,10 @@ class FrontierV3ProductionCaptureViewTest {
         assertEquals(Set.of(second.id()), reader.read(pending));
         assertEquals(Set.of(first.id(), second.id()), reader.read(restored));
         assertEquals(List.of(first.storage().orElseThrow().endpoint().station().support(), second.storage().orElseThrow().endpoint().station().support()),
-                FrontierV3OwnedManufacturing.storageContacts(HOME, stores, stock(initial), LOG));
+                SettlementManufacturing.storageContacts(HOME, stores, stock(initial), LOG));
         assertEquals(List.of(second.storage().orElseThrow().endpoint().station().support()),
-                FrontierV3OwnedManufacturing.storageContacts(HOME, stores, stock(pending), LOG));
-        assertEquals(2, FrontierV3OwnedManufacturing.storageContacts(HOME, stores, stock(restored), LOG).size());
+                SettlementManufacturing.storageContacts(HOME, stores, stock(pending), LOG));
+        assertEquals(2, SettlementManufacturing.storageContacts(HOME, stores, stock(restored), LOG).size());
     }
     private static ContainerRecord store(String suffix, SubjectId home, int x, ResourceStorageFilter filter, ResourceStorageRole role) {
         var id = new SubjectId("container:" + suffix);

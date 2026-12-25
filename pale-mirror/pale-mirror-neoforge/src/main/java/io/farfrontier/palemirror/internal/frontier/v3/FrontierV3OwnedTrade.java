@@ -1,5 +1,6 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
+import io.farfrontier.palemirror.frontier.v3.model.ownership.SettlementManufacturing;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.api.FixedScalar;
 import io.farfrontier.palemirror.frontier.v3.kernel.*;
@@ -49,12 +50,12 @@ final class FrontierV3OwnedTrade {
         this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.actors = actors; this.system = system; this.ready = ready;
         homes = bindings.trades().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).map(Home::new).toList();
     }
-    FrontierV3OwnedManufacturing.Market market(SubjectId home, long tick) {
+    SettlementManufacturing.Market market(SubjectId home, long tick) {
         try (var ignored = metrics.economicPhase(FrontierV3PerformanceMetrics.EconomicPhase.MARKET, home)) {
             return captureMarket(home, tick);
         }
     }
-    private FrontierV3OwnedManufacturing.Market captureMarket(SubjectId home, long tick) {
+    private SettlementManufacturing.Market captureMarket(SubjectId home, long tick) {
         var policy = bootstrap.ruleset().goodsTrade().supplyPlanning().sourcing().orElseThrow();
         var finance = bindings.finance().state();
         long cash = finance.map(value -> value.ledger().availableToReserve(home).raw()).orElse(0L);
@@ -62,7 +63,7 @@ final class FrontierV3OwnedTrade {
                 .map(trade -> trade.fundedReceivables(value).raw())).orElse(0L);
         var offers = new ArrayList<TradeMarketPricing.Offer>();
         var exports = new ArrayList<TradeMarketPricing.ProspectiveExport>();
-        var qualifications = new HashMap<FrontierV3OwnedManufacturing.Market.QuoteKey, java.util.function.Supplier<FrontierV3OwnedManufacturing.Market.QuoteCapacity>>();
+        var qualifications = new HashMap<SettlementManufacturing.Market.QuoteKey, java.util.function.Supplier<SettlementManufacturing.Market.QuoteCapacity>>();
         long publicationBuilds = 0, publicationReuses = 0;
         for (var publisher : homes) {
             long buildsBefore = publisher.group.publicationBuilds(), reusesBefore = publisher.group.publicationReuses();
@@ -79,11 +80,11 @@ final class FrontierV3OwnedTrade {
         var peers = FrontierV3OwnedManufacturing.peerSelections(bindings, home, offers, tick);
         metrics.marketInputs(home, homes.size(), peers.examined(), offers.size(), exports.size(), qualifications.size(),
                 publicationBuilds, publicationReuses, peers.refreshed());
-        return new FrontierV3OwnedManufacturing.Market(cash, receivables, revisions,
+        return new SettlementManufacturing.Market(cash, receivables, revisions,
                 prices, prospective, tick, policy.switchingSavingsPermille(), policy.labourValuePerTick(),
                 consumptions, peers.selections(),
                     FrontierV3OwnedManufacturing.activeOperations(bindings, home), bindings.trades().get(home).state().flatMap(TradeOwnerState::exchange),
-                Optional.of(new FrontierV3OwnedManufacturing.Market.Publications(offers, exports, Optional.of(qualifications))));
+                Optional.of(new SettlementManufacturing.Market.Publications(offers, exports, Optional.of(qualifications))));
     }
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index) { homes.get(index).advance(level, environment); }
     void preparationCapacityChanged(SubjectId organizer) {
@@ -144,7 +145,7 @@ final class FrontierV3OwnedTrade {
             var entity = nativeLevel == null ? null : nativeLevel.getEntity(ActorBodyId.entityId(bootstrap.worldId(), job.actor()));
             return !(entity instanceof Villager resident) || FrontierV3SemanticMovement.arrived(nativeLevel, resident, job.target());
         }
-        FrontierV3OwnedManufacturing.Input manufacturing(long tick) {
+        SettlementManufacturing.Input manufacturing(long tick) {
             var machines = bindings.homeStations(owner.owner.subject()).stream().flatMap(value -> value.state().stream()).toList();
             var living = people.stream().map(residents::get).flatMap(person -> person.authorityView().stream()).map(PersistentResidentAuthority.Projection::state)
                     .filter(ResidentAuthorityState::alive).map(value -> value.profile().orElseThrow()).toList();
@@ -293,7 +294,7 @@ final class FrontierV3OwnedTrade {
             return carried < required;
         }
         boolean quote(ServerLevel level, FrontierV3ResidentEnvironment environment, TradeOwnerState state, FinanceOwnerState finance,
-                FrontierV3OwnedManufacturing.Input input) {
+                SettlementManufacturing.Input input) {
             if (quotation != null) {
                 // The currently published quote remains usable while its
                 // successor is being calculated. Only submission owns the

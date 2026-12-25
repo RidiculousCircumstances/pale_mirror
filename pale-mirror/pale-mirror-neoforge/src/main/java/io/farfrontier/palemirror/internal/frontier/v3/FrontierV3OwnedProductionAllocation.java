@@ -1,7 +1,8 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
+import io.farfrontier.palemirror.frontier.v3.model.ownership.SettlementManufacturing;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
-import io.farfrontier.palemirror.internal.frontier.v3.FrontierV3OwnedManufacturing.Market.DomesticCheckpoint;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.SettlementManufacturing.Market.DomesticCheckpoint;
 import io.farfrontier.palemirror.frontier.v3.kernel.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.supply.*;
@@ -18,7 +19,7 @@ import org.apache.pekko.actor.typed.ActorSystem;
 /** Independent execution proposals and nonbinding outlooks. Both use the existing
  * bounded forecast service, charged to their settlement at their own urgency. */
 final class FrontierV3OwnedProductionAllocation {
-    record Choice(Advice advice, Basis basis, FrontierV3OwnedManufacturing.Market market, ProductionExecutionProgramme programme,
+    record Choice(Advice advice, Basis basis, SettlementManufacturing.Market market, ProductionExecutionProgramme programme,
             OwnerCalculationDependency origin) {
         Choice observed(List<ProductionStationOwnerState> stations, ProductionCatalog catalog) {
             var next = programme.observe(stations, catalog);
@@ -135,12 +136,12 @@ final class FrontierV3OwnedProductionAllocation {
             return available;
         }
     }
-    record Snapshot(FrontierV3OwnedManufacturing.Input input, FrontierV3OwnedManufacturing.Market market,
+    record Snapshot(SettlementManufacturing.Input input, SettlementManufacturing.Market market,
             List<LogisticsJob> couriers, Basis basis) { }
     record Advice(OwnedProductionDemand.Result demand, long validUntil, ProductionSourceCatalog.SourceUse sourceUse, DomesticCheckpoint checkpoint) { }
     sealed interface Calculation permits ExecutionCalculated, ForecastCalculated, IncompleteCalculation { }
     record ExecutionCalculated(Advice advice) implements Calculation { }
-    private record ForecastCalculated(FrontierV3OwnedManufacturing.Market.ForecastAssessment assessment) implements Calculation { }
+    private record ForecastCalculated(SettlementManufacturing.Market.ForecastAssessment assessment) implements Calculation { }
     private record IncompleteCalculation(String reason) implements Calculation { }
     enum PreparationScope { DOMESTIC, CURRENT_SUPPLY, LOCAL_RENEWAL, PORTFOLIO }
     record PreparationState(String scope, long generation, long capturedTick, OwnerWait condition, String phase, String failure, boolean current, String retry,
@@ -245,7 +246,7 @@ final class FrontierV3OwnedProductionAllocation {
         String outcome = "CREATED", admissionGate = "NONE";
         List<SourcingMarket.Selection> acceptedSources = List.of();
         Optional<TradeMarketPricing.Offer> acceptedTransport = Optional.empty();
-        Optional<FrontierV3OwnedManufacturing.Market.CurrentSupply> consideredSupply = Optional.empty();
+        Optional<SettlementManufacturing.Market.CurrentSupply> consideredSupply = Optional.empty();
         boolean fullReviewPending;
         FrontierV3ReplanEvidence.FullReviewOrigin fullReviewOrigin = FrontierV3ReplanEvidence.FullReviewOrigin.NONE;
         long fullReviewOriginTick = -1;
@@ -296,7 +297,7 @@ final class FrontierV3OwnedProductionAllocation {
         }
 
         final Map<String, Long> basisChanges = new TreeMap<>();
-        final java.util.concurrent.atomic.AtomicReference<FrontierV3OwnedManufacturing.Market> latestMarket = new java.util.concurrent.atomic.AtomicReference<>();
+        final java.util.concurrent.atomic.AtomicReference<SettlementManufacturing.Market> latestMarket = new java.util.concurrent.atomic.AtomicReference<>();
         Home(SubjectId id) {
             this.id = id;
             for (var scope : PreparationScope.values()) preparationWorkerCost.put(scope, new WorkerCost());
@@ -327,13 +328,13 @@ final class FrontierV3OwnedProductionAllocation {
     private final ActorSystem<?> system;
     private final Runnable ready;
     private final List<Home> homes;
-    private final java.util.function.BiFunction<SubjectId, Long, FrontierV3OwnedManufacturing.Market> market;
+    private final java.util.function.BiFunction<SubjectId, Long, SettlementManufacturing.Market> market;
     private final java.util.function.Consumer<SubjectId> preparationCapacityChanged;
     private final java.util.function.BiConsumer<SubjectId, Set<String>> exportCapacityChanged;
     private final java.util.function.BiConsumer<CanonicalOwnerId, Long> ownerDeadline;
     FrontierV3OwnedProductionAllocation(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings,
             Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready,
-            java.util.function.BiFunction<SubjectId, Long, FrontierV3OwnedManufacturing.Market> market,
+            java.util.function.BiFunction<SubjectId, Long, SettlementManufacturing.Market> market,
             java.util.function.Consumer<SubjectId> preparationCapacityChanged,
             java.util.function.BiConsumer<SubjectId, Set<String>> exportCapacityChanged, FrontierV3PerformanceMetrics metrics,
             java.util.function.BiConsumer<CanonicalOwnerId, Long> ownerDeadline) {
@@ -1268,11 +1269,11 @@ final class FrontierV3OwnedProductionAllocation {
         if (support.current(tick)) result.entrySet().removeIf(entry -> support.covers(entry.getKey(), entry.getValue()));
         return Map.copyOf(result);
     }
-    static boolean needsLocalRenewal(FrontierV3OwnedManufacturing.Input input, OwnedProductionDemand.Result demand,
+    static boolean needsLocalRenewal(SettlementManufacturing.Input input, OwnedProductionDemand.Result demand,
             Map<String, Long> remaining, boolean expired, HouseholdFoodDemand.Demand food, Map<String, Long> unbackedProcesses) {
         return needsLocalRenewal(input, demand, remaining, expired, food, unbackedProcesses, ProductionMaterialContinuation.Assessment.UNKNOWN);
     }
-    static boolean needsLocalRenewal(FrontierV3OwnedManufacturing.Input input, OwnedProductionDemand.Result demand,
+    static boolean needsLocalRenewal(SettlementManufacturing.Input input, OwnedProductionDemand.Result demand,
             Map<String, Long> remaining, boolean expired, HouseholdFoodDemand.Demand food, Map<String, Long> unbackedProcesses,
             ProductionMaterialContinuation.Assessment materialContinuation) {
         // Missing supply of selected work must not disappear just because no
@@ -1305,10 +1306,10 @@ final class FrontierV3OwnedProductionAllocation {
                     && StationSupplyPlanning.promisedOrder(station, input.stock()).isEmpty()
                     && input.rules().production().supports(station.station(), recipe)));
     }
-    static boolean hasUnbackedWork(FrontierV3OwnedManufacturing.Input input) {
+    static boolean hasUnbackedWork(SettlementManufacturing.Input input) {
         return hasUnbackedWork(input, Set.of());
     }
-    private static boolean hasUnbackedWork(FrontierV3OwnedManufacturing.Input input, Set<SubjectId> expectedStations) {
+    private static boolean hasUnbackedWork(SettlementManufacturing.Input input, Set<SubjectId> expectedStations) {
         for (var station : input.stations()) {
             if (expectedStations.contains(station.owner().subject())) continue;
             var order = StationSupplyPlanning.promisedOrder(station, input.stock());
@@ -1367,7 +1368,7 @@ final class FrontierV3OwnedProductionAllocation {
                 && ProductionExecutionProgramme.omitsUncontestedPreparation(stock, stations, plan);
     }
 
-    static boolean deferReplacement(DomesticCheckpoint checkpoint, FrontierV3OwnedManufacturing.Input input,
+    static boolean deferReplacement(DomesticCheckpoint checkpoint, SettlementManufacturing.Input input,
             SettlementProductionPlan plan) {
         if (deferReplacement(checkpoint, input.stock(), input.stations(), plan)) return true;
         if (checkpoint != DomesticCheckpoint.LOCAL_RENEWAL) return false;
@@ -1383,7 +1384,7 @@ final class FrontierV3OwnedProductionAllocation {
         return false;
     }
 
-    private static long remainingSource(FrontierV3OwnedManufacturing.CanonicalProduction canonical, SourceProductionRequest request) {
+    private static long remainingSource(SettlementManufacturing.CanonicalProduction canonical, SourceProductionRequest request) {
         var progress = canonical.sourceProgress(request);
         return progress.producerMatches() ? progress.remaining().orElse(request.quantity()) : request.quantity();
     }
@@ -1391,7 +1392,7 @@ final class FrontierV3OwnedProductionAllocation {
     /** A loss in one producer's admitted request says nothing about another.
      * Shared tool losses identify a request only if there is exactly one request
      * for that producer. Otherwise the full comparison must resolve the pool. */
-    private static boolean requestBackingLost(FrontierV3OwnedManufacturing.Input input,
+    private static boolean requestBackingLost(SettlementManufacturing.Input input,
             SettlementProductionPlan plan, SourceProductionRequest request) {
         var producer = request.witness().producer();
         boolean soleRequest = plan.sourceRequests().stream().filter(value -> value.witness().producer().equals(producer)).count() == 1;
@@ -1441,7 +1442,7 @@ final class FrontierV3OwnedProductionAllocation {
         var remaining = programme.remaining();
         return requests.stream().anyMatch(request -> remaining.getOrDefault(request.recipe().id().value(), 0L) > 0);
     }
-    private static Optional<String> sourceSupportChange(FrontierV3OwnedManufacturing.Input input) {
+    private static Optional<String> sourceSupportChange(SettlementManufacturing.Input input) {
         return input.field().flatMap(field -> CultivationProductionRequests.supportChange(field, input.stock(), input.rules(), input.equipment(), input.living()).map(Enum::name))
                 .or(() -> input.mining().flatMap(mines -> MiningProductionRequests.supportChange(mines, input.stock(), input.rules(), input.equipment(), input.living()).map(Enum::name)))
                 .or(() -> input.forest().flatMap(forest -> TimberProductionRequests.supportChange(forest, input.stock(), input.rules(), input.equipment(), input.living()).map(Enum::name)));
@@ -1449,7 +1450,7 @@ final class FrontierV3OwnedProductionAllocation {
     /** Recovery discards transient allowances, not admitted owner work. An
      * urgent-only prefix has not compared this continuing canonical remainder.
      * Keep it intact; never union its quotas with a new bootstrap allowance. */
-    static boolean keepsCanonicalIncumbent(DomesticCheckpoint checkpoint, FrontierV3OwnedManufacturing.Input input) {
+    static boolean keepsCanonicalIncumbent(DomesticCheckpoint checkpoint, SettlementManufacturing.Input input) {
         if (checkpoint != DomesticCheckpoint.URGENT) return false;
         var canonical = input.canonicalProduction().orElse(null);
         if (canonical == null) return false;
@@ -1483,7 +1484,7 @@ final class FrontierV3OwnedProductionAllocation {
         }
         return false;
     }
-    private static boolean canonicalSourceBackingLost(FrontierV3OwnedManufacturing.Input input, SettlementProductionPlan plan) {
+    private static boolean canonicalSourceBackingLost(SettlementManufacturing.Input input, SettlementProductionPlan plan) {
         var cropChange = input.field().flatMap(field -> CultivationProductionRequests.supportChange(field, input.stock(), input.rules(), input.equipment()));
         var miningChange = input.mining().flatMap(mines -> MiningProductionRequests.supportChange(mines, input.stock(), input.rules(), input.equipment()));
         boolean toolFacts = canonicalSourceToolsKnown(plan, input.equipment());
@@ -1550,7 +1551,7 @@ final class FrontierV3OwnedProductionAllocation {
                 home.profiledSlices(scope, () -> continuation.advance(() -> {
                     try {
                         if (purpose == OwnedProductionDemand.Purpose.PORTFOLIO)
-                            return new ForecastCalculated(snapshot.market().forecastAssessment(snapshot.input()));
+                            return new ForecastCalculated(snapshot.market().forecastAssessment(snapshot.input(), FrontierV3OwnedManufacturing::evidence));
                         var result = currentSupplyStage ? snapshot.market().calculateCurrentSupply(snapshot.input())
                                 : snapshot.market().calculate(snapshot.input(), purpose);
                         return qualify(home, snapshot, result);
@@ -1780,7 +1781,7 @@ final class FrontierV3OwnedProductionAllocation {
     }
     private ProductionPlanningContinuation domesticContinuation(Home home, Snapshot snapshot,
             java.util.concurrent.atomic.AtomicReference<Calculation> prefix, FrontierV3PreparationContinuation completion) {
-        return new ProductionPlanningContinuation(FrontierV3OwnedManufacturing.Market.DomesticPrefix.class, value -> {
+        return new ProductionPlanningContinuation(SettlementManufacturing.Market.DomesticPrefix.class, value -> {
             prefix.set(qualify(home, snapshot, value.demand(), value.checkpoint()));
             if (completion.active()) { bindings.economicCompletionReady(bindings.economies().get(home.id).owner); ready.run(); }
         });
@@ -1926,7 +1927,7 @@ final class FrontierV3OwnedProductionAllocation {
                 definition.exchange().ifPresent(cycle -> facts.put("exchangeProposal", FrontierV3OwnedTrade.exchangeFacts(
                         TradeExchangeIntent.planned(cycle, definition.exchange().orElseThrow().sale().order().lane().atTick(), definition.window().ticks()))));
                 definition.transport().ifPresent(operation -> {
-                    var terms = new LinkedHashMap<>(FrontierV3OwnedManufacturing.Market.offerFacts(operation));
+                    var terms = new LinkedHashMap<>(SettlementManufacturing.Market.offerFacts(operation));
                     terms.put("phase", operation.departure().name()); facts.put("acceptedTransport", Collections.unmodifiableMap(terms));
                 });
             });

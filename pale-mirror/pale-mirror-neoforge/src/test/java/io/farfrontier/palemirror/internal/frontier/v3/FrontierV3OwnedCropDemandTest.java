@@ -1,5 +1,6 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
+import io.farfrontier.palemirror.frontier.v3.model.ownership.SettlementManufacturing;
 import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
@@ -33,10 +34,10 @@ class FrontierV3OwnedCropDemandTest {
             grants.put(person.id(), ResidentAuthorityState.vacant(authority, Map.of(household.owner(), Set.of(ActorActivityKind.MEAL)))
                     .withInitialProfile(person).opened(request).completed());
         }
-        var blocked = FrontierV3OwnedManufacturing.mealObligations(household, grants);
+        var blocked = SettlementManufacturing.mealObligations(household, grants);
         assertEquals(Set.of(residents.get(0).id(), residents.get(1).id()), blocked, "authority publications expose an obligation before household projection catches up");
         var base = input(0, 1);
-        var facts = new FrontierV3OwnedManufacturing.Input(BOOT, HOME, base.stock(), base.stores(), base.equipment(), household, base.stations(), residents,
+        var facts = new SettlementManufacturing.Input(BOOT, HOME, base.stock(), base.stores(), base.equipment(), household, base.stations(), residents,
                 base.clinical(), base.economy(), base.security(), base.field(), base.forest(), base.mining(), 1, Map.of(), base.surveys(), base.shipment(),
                 base.mineralOpportunities(), base.window(), Map.of(), List.of(), List.of(), Map.of(), blocked);
         assertEquals(List.of(residents.get(2)), facts.productiveWorkers());
@@ -49,7 +50,7 @@ class FrontierV3OwnedCropDemandTest {
                 .checkpointed(new ResidentAuthorityChange.Checkpoint(release, ResidentAuthorityChange.Party.ACTIVITY, household.owner()))
                 .checkpointed(new ResidentAuthorityChange.Checkpoint(release, ResidentAuthorityChange.Party.PHYSICAL,
                         new CanonicalOwnerId(BOOT.worldId(), CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, residents.getFirst().id()))).completed());
-        assertEquals(Set.of(residents.get(1).id()), FrontierV3OwnedManufacturing.mealObligations(household, grants));
+        assertEquals(Set.of(residents.get(1).id()), SettlementManufacturing.mealObligations(household, grants));
     }
     @Test void economicReceiptWaitsForItsExactStockAllocationThenResumes() {
         var base = input(0, 1);
@@ -133,24 +134,24 @@ class FrontierV3OwnedCropDemandTest {
                 io.farfrontier.palemirror.frontier.v3.persistence.ResourceStockCodec.snapshot(stock));
         var economy = new SettlementEconomyState(plan.owner(), 1, ResidentWorkPermissions.none(), 0, 0, Optional.empty(), Optional.empty(), Optional.of(plan), 1);
         var pursuit = CultivationProductionRequests.reviewPursuit(request, field, stock, RULES, 1, false).orElseThrow();
-        var recovered = new FrontierV3OwnedManufacturing.Input(BOOT, HOME, stock, List.of(), List.of(tool), HOUSE, List.of(), List.of(PERSON),
+        var recovered = new SettlementManufacturing.Input(BOOT, HOME, stock, List.of(), List.of(tool), HOUSE, List.of(), List.of(PERSON),
                 base.clinical(), economy, base.security(), Optional.of(field), Optional.empty(), Optional.empty(), 1, Map.of(), Map.of(),
                 base.shipment(), List.of(), base.window(), Map.of(), List.of(pursuit));
-        var urgent = FrontierV3OwnedManufacturing.Market.DomesticCheckpoint.URGENT;
+        var urgent = SettlementManufacturing.Market.DomesticCheckpoint.URGENT;
         assertTrue(FrontierV3OwnedProductionAllocation.keepsCanonicalIncumbent(urgent, recovered),
                 "no transient Java choice/allowance survived recovery, but the admitted producer wait did");
         assertEquals(3, recovered.canonicalRemainder().orElseThrow().sources().get(request.use()).batches(),
                 "compatible comparison must carry the same unfinished admitted harvest");
         assertTrue(CultivationProductionRequests.admission(stock, field, site, PERSON, item, RULES, List.of(tool)).use().isPresent());
-        assertFalse(FrontierV3OwnedProductionAllocation.keepsCanonicalIncumbent(FrontierV3OwnedManufacturing.Market.DomesticCheckpoint.COMPLETE, recovered),
+        assertFalse(FrontierV3OwnedProductionAllocation.keepsCanonicalIncumbent(SettlementManufacturing.Market.DomesticCheckpoint.COMPLETE, recovered),
                 "normal economic comparison can still replace the canonical programme");
-        var lost = new FrontierV3OwnedManufacturing.Input(BOOT, HOME, stock, List.of(), List.of(), HOUSE, List.of(), List.of(PERSON),
+        var lost = new SettlementManufacturing.Input(BOOT, HOME, stock, List.of(), List.of(), HOUSE, List.of(), List.of(PERSON),
                 base.clinical(), economy, base.security(), Optional.of(field), Optional.empty(), Optional.empty(), 1, Map.of(), Map.of(),
                 base.shipment(), List.of(), base.window(), Map.of(), List.of(pursuit));
         assertTrue(FrontierV3OwnedProductionAllocation.keepsCanonicalIncumbent(urgent, lost), "an absent tool publication is UNKNOWN, not confirmed loss");
         var brokenItem = new ExactItemStack(toolId, HOME, item.itemKind(), 1, item.custody(), new ItemCondition(131, 131));
         var broken = ExactEquipmentState.fresh(tool.owner(), brokenItem, tool.permittedUses());
-        var impaired = new FrontierV3OwnedManufacturing.Input(BOOT, HOME, stock, List.of(), List.of(broken), HOUSE, List.of(), List.of(PERSON),
+        var impaired = new SettlementManufacturing.Input(BOOT, HOME, stock, List.of(), List.of(broken), HOUSE, List.of(), List.of(PERSON),
                 base.clinical(), economy, base.security(), Optional.of(field), Optional.empty(), Optional.empty(), 1, Map.of(), Map.of(),
                 base.shipment(), List.of(), base.window(), Map.of(), List.of(pursuit));
         assertFalse(FrontierV3OwnedProductionAllocation.keepsCanonicalIncumbent(urgent, impaired), "actual lost harvest wear permits urgent repair/replanning");
@@ -160,25 +161,25 @@ class FrontierV3OwnedCropDemandTest {
         while (ripe.cell(cell).crop() != ResourceFieldCycle.Crop.MATURE) ripe = ripe.advanceGrowth(cell);
         var mature = new CultivationOwnerState(field.owner(), 2, field.landRevision(), fields.replace(fields.site(site), ripe), field.grants(), Optional.empty(), 0, 0,
                 Map.of(), field.surfaces(), field.plantTick(), Map.of(), Map.of());
-        var queued = new FrontierV3OwnedManufacturing.Input(BOOT, HOME, stock, List.of(), List.of(tool), HOUSE, List.of(), List.of(PERSON),
+        var queued = new SettlementManufacturing.Input(BOOT, HOME, stock, List.of(), List.of(tool), HOUSE, List.of(), List.of(PERSON),
                 base.clinical(), economy, base.security(), Optional.of(mature), Optional.empty(), Optional.empty(), 1, Map.of(), Map.of(),
                 base.shipment(), List.of(), base.window(), Map.of(), List.of());
         assertTrue(FrontierV3OwnedProductionAllocation.keepsCanonicalIncumbent(urgent, queued),
                 "recovery before the first producer review cannot erase a real mature crop's admitted source");
         assertTrue(CultivationProductionRequests.admission(stock, mature, site, PERSON, item, RULES, List.of(tool)).use().isPresent());
-        var unpublished = new FrontierV3OwnedManufacturing.Input(BOOT, HOME, stock, List.of(), List.of(tool), HOUSE, List.of(), List.of(PERSON),
+        var unpublished = new SettlementManufacturing.Input(BOOT, HOME, stock, List.of(), List.of(tool), HOUSE, List.of(), List.of(PERSON),
                 base.clinical(), economy, base.security(), Optional.empty(), Optional.empty(), Optional.empty(), 1, Map.of(), Map.of(),
                 base.shipment(), List.of(), base.window(), Map.of(), List.of());
         assertTrue(FrontierV3OwnedProductionAllocation.keepsCanonicalIncumbent(urgent, unpublished), "an absent producer image is UNKNOWN, not remaining zero");
         assertTrue(unpublished.canonicalRemainder().isEmpty(), "unknown progress protects urgent work but cannot certify compatible coverage");
         var finished = new CultivationOwnerState(field.owner(), 2, field.landRevision(), field.fields(), field.grants(), Optional.empty(), 0, 0, Map.of(), field.surfaces(),
                 field.plantTick(), Map.of(ResourceSiteKind.WHEAT_FIELD, 3L), Map.of(ResourceSiteKind.WHEAT_FIELD, 1L));
-        var exhausted = new FrontierV3OwnedManufacturing.Input(BOOT, HOME, stock, List.of(), List.of(tool), HOUSE, List.of(), List.of(PERSON),
+        var exhausted = new SettlementManufacturing.Input(BOOT, HOME, stock, List.of(), List.of(tool), HOUSE, List.of(), List.of(PERSON),
                 base.clinical(), economy, base.security(), Optional.of(finished), Optional.empty(), Optional.empty(), 1, Map.of(), Map.of(),
                 base.shipment(), List.of(), base.window(), Map.of(), List.of(pursuit));
         assertFalse(FrontierV3OwnedProductionAllocation.keepsCanonicalIncumbent(urgent, exhausted), "a late old pursuit cannot revive fulfilled source allowance");
         assertTrue(exhausted.canonicalRemainder().orElseThrow().sources().isEmpty(), "known completion releases the source obligation");
-        var renewal = FrontierV3OwnedManufacturing.Market.DomesticCheckpoint.LOCAL_RENEWAL;
+        var renewal = SettlementManufacturing.Market.DomesticCheckpoint.LOCAL_RENEWAL;
         var omitted = new SettlementProductionPlan(plan.owner(), 2, Set.of(), Set.of(), List.of(), Map.of(),
                 List.of(), new SupplyPlanner.Plan(Map.of()), Map.of(), List.of());
         assertTrue(FrontierV3OwnedProductionAllocation.deferReplacement(renewal, queued, omitted),
@@ -195,7 +196,7 @@ class FrontierV3OwnedCropDemandTest {
         int oneHarvest = witness.crop().crop().harvestTool().wear();
         var partialItem = new ExactItemStack(toolId, HOME, item.itemKind(), 1, item.custody(), new ItemCondition(131, 131-reserve-oneHarvest));
         var partialTool = ExactEquipmentState.fresh(tool.owner(), partialItem, tool.permittedUses());
-        var partiallyBacked = new FrontierV3OwnedManufacturing.Input(BOOT, HOME, stock, List.of(), List.of(partialTool), HOUSE, List.of(), List.of(PERSON),
+        var partiallyBacked = new SettlementManufacturing.Input(BOOT, HOME, stock, List.of(), List.of(partialTool), HOUSE, List.of(), List.of(PERSON),
                 base.clinical(), economy, base.security(), Optional.of(field), Optional.empty(), Optional.empty(), 1, Map.of(), Map.of(),
                 base.shipment(), List.of(), base.window(), Map.of(), List.of(pursuit));
         assertEquals(Optional.of(CultivationProductionRequests.SupportChange.TOOL_CAPACITY_LOST),
@@ -222,7 +223,7 @@ class FrontierV3OwnedCropDemandTest {
         var mixedStock = base.stock().apply(new ResourceAllocationChanged(base.stock().owner(),
                 new OwnerOperationId(mixedPlan.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, 1), mixedPlan));
         var mixedEconomy = new SettlementEconomyState(plan.owner(), 1, ResidentWorkPermissions.none(), 0, 0, Optional.empty(), Optional.empty(), Optional.of(mixedPlan), 1);
-        var mixed = new FrontierV3OwnedManufacturing.Input(BOOT, HOME, mixedStock, List.of(), List.of(broken, axe), HOUSE, List.of(), List.of(PERSON),
+        var mixed = new SettlementManufacturing.Input(BOOT, HOME, mixedStock, List.of(), List.of(broken, axe), HOUSE, List.of(), List.of(PERSON),
                 base.clinical(), mixedEconomy, base.security(), Optional.of(field), Optional.empty(), Optional.empty(), 1, Map.of(), Map.of(),
                 base.shipment(), List.of(), base.window(), Map.of(), List.of(pursuit));
         var keepsTimber = new SettlementProductionPlan(plan.owner(), 2, Set.of(), Set.of(timber.witness().item()), List.of(), Map.of(timber.witness().item(), 3L),
@@ -233,7 +234,7 @@ class FrontierV3OwnedCropDemandTest {
                 "the urgent prefix has not compared the independent timber obligation");
         assertFalse(FrontierV3OwnedProductionAllocation.deferReplacement(renewal, mixed, keepsTimber),
                 "local repair may replace only the request with proven lost backing");
-        var unknownAxe = new FrontierV3OwnedManufacturing.Input(BOOT, HOME, mixedStock, List.of(), List.of(broken), HOUSE, List.of(), List.of(PERSON),
+        var unknownAxe = new SettlementManufacturing.Input(BOOT, HOME, mixedStock, List.of(), List.of(broken), HOUSE, List.of(), List.of(PERSON),
                 base.clinical(), mixedEconomy, base.security(), Optional.of(field), Optional.empty(), Optional.empty(), 1, Map.of(), Map.of(),
                 base.shipment(), List.of(), base.window(), Map.of(), List.of(pursuit));
         assertFalse(FrontierV3OwnedProductionAllocation.deferReplacement(renewal, unknownAxe, keepsTimber),
@@ -241,7 +242,7 @@ class FrontierV3OwnedCropDemandTest {
         assertFalse(FrontierV3OwnedProductionAllocation.deferReplacement(renewal, exhausted, omitted),
                 "completed output is not protected as unfinished source work");
         assertFalse(FrontierV3OwnedProductionAllocation.deferReplacement(
-                FrontierV3OwnedManufacturing.Market.DomesticCheckpoint.COMPLETE, queued, omitted),
+                SettlementManufacturing.Market.DomesticCheckpoint.COMPLETE, queued, omitted),
                 "a terminal decision may replace the earlier source");
         var readyBakery = bakery(12, 4, 0, 2); var fresh = readyBakery.stock();
         // The earlier recovery fixture deliberately has a future three-unit
@@ -256,20 +257,20 @@ class FrontierV3OwnedCropDemandTest {
                 Map.of(cell, ResourceFieldPhysicalSurface.Condition.of(ripe.cell(cell))));
         var observedMature = new CultivationOwnerState(mature.owner(), 3, mature.landRevision(), mature.fields(), mature.grants(), Optional.empty(),
                 0, 0, Map.of(), Map.of(site, ripeSurface), mature.plantTick(), Map.of(), Map.of());
-        var combined = new FrontierV3OwnedManufacturing.Input(BOOT, HOME, stocked, readyBakery.stores(), List.of(tool), readyBakery.activities(),
+        var combined = new SettlementManufacturing.Input(BOOT, HOME, stocked, readyBakery.stores(), List.of(tool), readyBakery.activities(),
                 readyBakery.stations(), readyBakery.living(), readyBakery.clinical(), liveEconomy, readyBakery.security(), Optional.of(observedMature),
                 Optional.empty(), Optional.empty(), 1, Map.of());
         var pricing = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();
-        var local = new FrontierV3OwnedManufacturing.Market(1, 0, List.of(), List.of(), List.of(), 0,
+        var local = new SettlementManufacturing.Market(1, 0, List.of(), List.of(), List.of(), 0,
                 pricing.switchingSavingsPermille(), pricing.labourValuePerTick(), List.of(), Map.of());
-        var published = new java.util.concurrent.atomic.AtomicReference<FrontierV3OwnedManufacturing.Market.DomesticPrefix>();
-        var preparation = new ProductionPlanningContinuation(FrontierV3OwnedManufacturing.Market.DomesticPrefix.class,
+        var published = new java.util.concurrent.atomic.AtomicReference<SettlementManufacturing.Market.DomesticPrefix>();
+        var preparation = new ProductionPlanningContinuation(SettlementManufacturing.Market.DomesticPrefix.class,
                 value -> published.compareAndSet(null, value));
         Optional<OwnedProductionDemand.Result> finishedCalculation = Optional.empty();
         for (int visit = 0; visit < 512 && published.get() == null && finishedCalculation.isEmpty(); visit++)
             finishedCalculation = preparation.advance(() -> local.calculate(combined, OwnedProductionDemand.Purpose.DOMESTIC));
         var compatible = Objects.requireNonNull(published.get());
-        assertEquals(FrontierV3OwnedManufacturing.Market.DomesticCheckpoint.COMPATIBLE, compatible.checkpoint());
+        assertEquals(SettlementManufacturing.Market.DomesticCheckpoint.COMPATIBLE, compatible.checkpoint());
         var execution = local.projectExecution(combined, compatible.demand());
         var nextPlan = SettlementProductionPlanning.choose(RULES, liveEconomy, stocked, combined.stores(), combined.equipment(), combined.living(),
                 combined.activities(), combined.stations(), List.of(), execution, combined.tick());
@@ -339,7 +340,7 @@ class FrontierV3OwnedCropDemandTest {
     @Test void blockedAcceptedBatchRefreshesItsSupplyWithoutAnotherFreeOvenOrRecipeAllowance() {
         var ready = bakery(3, 1, 0, 2);
         var policy = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();
-        var market = new FrontierV3OwnedManufacturing.Market(1_000_000_000L, 0, List.of(), List.of(), List.of(), 0,
+        var market = new SettlementManufacturing.Market(1_000_000_000L, 0, List.of(), List.of(), List.of(), 0,
                 policy.switchingSavingsPermille(), policy.labourValuePerTick(), List.of(), Map.of());
         var calculation = new ProductionPlanningContinuation(); Optional<OwnedProductionDemand.Result> selected = Optional.empty();
         for (int visit = 0; visit < 1024 && selected.isEmpty(); visit++) selected = calculation.advance(() -> market.calculateLocalRenewal(ready));
@@ -355,7 +356,7 @@ class FrontierV3OwnedCropDemandTest {
         var ledger = depleted.stock().resources().transferToNewAccount(source.id(),
                 new CustodyAccount(ContainerResourceAccounts.id(port), port, Map.of(grain, 3), Map.of()));
         var stock = OwnedStockFixtures.fresh(depleted.stock().owner(), ledger, depleted.stock().controllers());
-        var blocked = new FrontierV3OwnedManufacturing.Input(BOOT, HOME, stock, ready.stores(), ready.equipment(), ready.activities(),
+        var blocked = new SettlementManufacturing.Input(BOOT, HOME, stock, ready.stores(), ready.equipment(), ready.activities(),
                 List.of(oven), ready.living(), ready.clinical(), ready.economy(), ready.security(), ready.field(), ready.forest(), ready.mining(), 0, Map.of());
         assertFalse(oven.canPrepare(), "the original order still owns the only oven");
         assertTrue(FrontierV3OwnedProductionAllocation.needsLocalRenewal(blocked, decision,
@@ -393,7 +394,7 @@ class FrontierV3OwnedCropDemandTest {
         var full = supply.transferToNewAccount(depot.id(), new CustodyAccount(ContainerResourceAccounts.id(port), port, Map.of(grain, 3), Map.of()));
         var fuelPort = oven.station().custody(ActorContainerItemOrder.StationPort.FUEL);
         full = full.transferToNewAccount(depot.id(), new CustodyAccount(ContainerResourceAccounts.id(fuelPort), fuelPort, Map.of(fuel, 1), Map.of()));
-        var backed = new FrontierV3OwnedManufacturing.Input(BOOT, HOME,
+        var backed = new SettlementManufacturing.Input(BOOT, HOME,
                 OwnedStockFixtures.fresh(stock.owner(), full, stock.controllers()), ready.stores(), ready.equipment(), ready.activities(),
                 List.of(oven), ready.living(), ready.clinical(), ready.economy(), ready.security(), ready.field(), ready.forest(), ready.mining(), 0, Map.of());
         assertFalse(FrontierV3OwnedProductionAllocation.hasUnbackedWork(backed), "an occupied but fully supplied oven is not a renewal trigger");
@@ -403,7 +404,7 @@ class FrontierV3OwnedCropDemandTest {
         var replenished = bakery(12, 4, 0, 4);
         var policy = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();
         Supplier<List<TradeMarketPricing.Offer>> unavailable = () -> { throw new AssertionError("optional prices are still pending"); };
-        var market = new FrontierV3OwnedManufacturing.Market(1_000_000_000L, 0, List.of(), List.of(unavailable),
+        var market = new SettlementManufacturing.Market(1_000_000_000L, 0, List.of(), List.of(unavailable),
                 List.of(() -> { throw new AssertionError("optional export search is still pending"); }), first.tick(),
                 policy.switchingSavingsPermille(), policy.labourValuePerTick(), List.of(), Map.of());
         var initial = new ProductionPlanningContinuation(); Optional<OwnedProductionDemand.Result> before = Optional.empty();
@@ -427,7 +428,7 @@ class FrontierV3OwnedCropDemandTest {
     @Test void unstartedAllowanceMustRenewWhenItsMaterialBackingIsGone() {
         var ready = bakery(12, 4, 0, 4);
         var policy = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();
-        var market = new FrontierV3OwnedManufacturing.Market(1_000_000_000L, 0, List.of(), List.of(), List.of(), 0,
+        var market = new SettlementManufacturing.Market(1_000_000_000L, 0, List.of(), List.of(), List.of(), 0,
                 policy.switchingSavingsPermille(), policy.labourValuePerTick(), List.of(), Map.of());
         var calculation = new ProductionPlanningContinuation(); Optional<OwnedProductionDemand.Result> selected = Optional.empty();
         for (int visit = 0; visit < 1024 && selected.isEmpty(); visit++) selected = calculation.advance(() -> market.calculateLocalRenewal(ready));
@@ -456,7 +457,7 @@ class FrontierV3OwnedCropDemandTest {
         var lane = ownTrip(input, "minecraft:coal", 8, 2, 100, 1000);
         var use = lane.requirements().consumption().orElseThrow();
         var policy = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();
-        var market = new FrontierV3OwnedManufacturing.Market(1_000_000_000L, 0, List.of(), List.of(), List.of(), input.tick(),
+        var market = new SettlementManufacturing.Market(1_000_000_000L, 0, List.of(), List.of(), List.of(), input.tick(),
                 policy.switchingSavingsPermille(), policy.labourValuePerTick(), List.of(use), Map.of());
         var continuation = new ProductionPlanningContinuation(); Optional<OwnedProductionDemand.Result> result = Optional.empty();
         for (int visit = 0; visit < 1024 && result.isEmpty(); visit++) result = continuation.advance(() -> market.calculateLocalRenewal(input));
@@ -472,7 +473,7 @@ class FrontierV3OwnedCropDemandTest {
         Supplier<List<TradeMarketPricing.Offer>> unavailable = () -> {
             throw new AssertionError("local capacity cannot wait for hypothetical trade routes");
         };
-        var market = new FrontierV3OwnedManufacturing.Market(1_000_000_000L, 0, List.of(), List.of(unavailable),
+        var market = new SettlementManufacturing.Market(1_000_000_000L, 0, List.of(), List.of(unavailable),
                 List.of(), input.tick(), policy.switchingSavingsPermille(), policy.labourValuePerTick(), List.of(), Map.of());
         var publications = new ArrayList<ProductionForecast.FoodCapacity>();
         var continuation = new ProductionPlanningContinuation(ProductionForecast.FoodCapacity.class, publications::add);
@@ -500,14 +501,14 @@ class FrontierV3OwnedCropDemandTest {
         var futureLane = new TradeMarketPricing.Offer(new SubjectId("trade:optional-produced-coal"), peer, HOME, peer,
                 "minecraft:coal", 4, new FixedScalar(1), lane.delivery(), true, 100, 0, 100_000);
         var future = new TradeMarketPricing.ProspectiveExport(futureLane, new FixedScalar(1000), 1000, 90_000, 100);
-        Map<FrontierV3OwnedManufacturing.Market.QuoteKey, Supplier<FrontierV3OwnedManufacturing.Market.QuoteCapacity>> checks = Map.of(
-                new FrontierV3OwnedManufacturing.Market.QuoteKey(lane.reference(), false), () -> FrontierV3OwnedManufacturing.Market.QuoteCapacity.available(64),
-                new FrontierV3OwnedManufacturing.Market.QuoteKey(futureLane.reference(), true), () -> {
+        Map<SettlementManufacturing.Market.QuoteKey, Supplier<SettlementManufacturing.Market.QuoteCapacity>> checks = Map.of(
+                new SettlementManufacturing.Market.QuoteKey(lane.reference(), false), () -> SettlementManufacturing.Market.QuoteCapacity.available(64),
+                new SettlementManufacturing.Market.QuoteKey(futureLane.reference(), true), () -> {
                     throw new AssertionError("future source qualification is still pending independently");
                 });
-        var market = new FrontierV3OwnedManufacturing.Market(1000, 0, List.of(), List.of(() -> List.of(lane)),
+        var market = new SettlementManufacturing.Market(1000, 0, List.of(), List.of(() -> List.of(lane)),
                 List.of(unavailable), 0, policy.switchingSavingsPermille(), policy.labourValuePerTick(), List.of(), Map.of(), List.of(),
-                Optional.empty(), Optional.of(new FrontierV3OwnedManufacturing.Market.Publications(List.of(lane), List.of(future), Optional.of(checks))));
+                Optional.empty(), Optional.of(new SettlementManufacturing.Market.Publications(List.of(lane), List.of(future), Optional.of(checks))));
         var continuation = new ProductionPlanningContinuation(); Optional<OwnedProductionDemand.Result> completed = Optional.empty();
         for (int visit = 0; visit < 1024 && completed.isEmpty(); visit++) completed = continuation.advance(() -> market.calculateCurrentSupply(input));
         var decision = completed.orElseThrow();
@@ -528,10 +529,10 @@ class FrontierV3OwnedCropDemandTest {
                 FoodCatalog.BREAD, 64, new FixedScalar(1),
                 new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(new FixedScalar(0), 0), false,
                 arrival, input.tick(), input.tick() + 1000);
-        var market = new FrontierV3OwnedManufacturing.Market(1000, 0, List.of(), List.of(() -> List.of(lane)), List.of(), input.tick(),
+        var market = new SettlementManufacturing.Market(1000, 0, List.of(), List.of(() -> List.of(lane)), List.of(), input.tick(),
                 pricing.switchingSavingsPermille(), pricing.labourValuePerTick(), List.of(), Map.of());
         var continuation = new ProductionPlanningContinuation();
-        var captured = new java.util.concurrent.atomic.AtomicReference<FrontierV3OwnedManufacturing.Input>();
+        var captured = new java.util.concurrent.atomic.AtomicReference<SettlementManufacturing.Input>();
         Optional<OwnedProductionDemand.Result> completed = Optional.empty();
         for (int slice = 0; slice < 1024 && completed.isEmpty(); slice++) completed = continuation.advance(() -> {
             var adjusted = input.forMarket(sourcing);
@@ -571,10 +572,10 @@ class FrontierV3OwnedCropDemandTest {
                     FoodCatalog.BREAD, 64, new FixedScalar(1),
                     new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(FixedScalar.ZERO, 0), false,
                     50, 0, 100_000).organizationApproved(false);
-            var market = new FrontierV3OwnedManufacturing.Market(1_000_000_000L, 0, List.of(), List.of(() -> List.of(foreign, conditional, own)),
+            var market = new SettlementManufacturing.Market(1_000_000_000L, 0, List.of(), List.of(() -> List.of(foreign, conditional, own)),
                     List.of(), 0, policy.switchingSavingsPermille(), policy.labourValuePerTick(), List.of(), Map.of());
-            var prefixes = new ArrayList<FrontierV3OwnedManufacturing.Market.DomesticPrefix>();
-            var continuation = new ProductionPlanningContinuation(FrontierV3OwnedManufacturing.Market.DomesticPrefix.class, prefixes::add);
+            var prefixes = new ArrayList<SettlementManufacturing.Market.DomesticPrefix>();
+            var continuation = new ProductionPlanningContinuation(SettlementManufacturing.Market.DomesticPrefix.class, prefixes::add);
             Optional<OwnedProductionDemand.Result> completed = Optional.empty(); boolean early = false;
             for (int visit = 0; visit < 2048 && completed.isEmpty(); visit++) {
                 completed = continuation.advance(() -> currentSupply ? market.calculateCurrentSupply(input)
@@ -609,7 +610,7 @@ class FrontierV3OwnedCropDemandTest {
                 new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(FixedScalar.ZERO, 0), false, 100, 0, 100_000);
         var collection = ownTrip(input, FoodCatalog.BREAD, 4, 1, 100, 100, "alternative-collection");
         var policy = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();
-        var market = new FrontierV3OwnedManufacturing.Market(1_000_000_000L, 0, List.of(), List.of(() -> List.of(delivery, collection)),
+        var market = new SettlementManufacturing.Market(1_000_000_000L, 0, List.of(), List.of(() -> List.of(delivery, collection)),
                 List.of(), 0, policy.switchingSavingsPermille(), policy.labourValuePerTick(), List.of(), Map.of());
         var result = market.calculateCurrentSupply(input);
         assertTrue(result.definition().orElseThrow().transport().isEmpty(),
@@ -629,7 +630,7 @@ class FrontierV3OwnedCropDemandTest {
                 otherBuyer, List.of(new SourcingMarket.Selection(fuel.reference().value(), fuel.item(), 1, 10_000_000, 100,
                         ProcurementSelection.Departure.DEFERRED, Optional.of(HOME))));
         var policy = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();
-        var market = new FrontierV3OwnedManufacturing.Market(100_000_000, 0, List.of(), List.of(() -> List.of(food, fuel)),
+        var market = new SettlementManufacturing.Market(100_000_000, 0, List.of(), List.of(() -> List.of(food, fuel)),
                 List.of(), 0, policy.switchingSavingsPermille(), policy.labourValuePerTick(), List.of(), requests);
         var result = market.calculateCurrentSupply(input);
         assertEquals(fuel.reference(), result.definition().orElseThrow().transport().orElseThrow().reference(),
@@ -717,11 +718,11 @@ class FrontierV3OwnedCropDemandTest {
         var wish = new SourcingMarket.Selection(sale.reference().value(), sale.item(), 1, sale.invoice(1), 100,
                 ProcurementSelection.Departure.DEFERRED, Optional.of(HOME));
         var policy = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();
-        var before = new FrontierV3OwnedManufacturing.Market(1_000_000_000L, 0, List.of(), List.of(() -> List.of(sale)), List.of(), 0,
+        var before = new SettlementManufacturing.Market(1_000_000_000L, 0, List.of(), List.of(() -> List.of(sale)), List.of(), 0,
                 policy.switchingSavingsPermille(), policy.labourValuePerTick(), List.of(), Map.of(peer, List.of(wish)));
         var result = runMarket(input, before);
         assertEquals(sale.reference(), result.definition().orElseThrow().transport().orElseThrow().reference());
-        var withdrawn = new FrontierV3OwnedManufacturing.Market(before.cash(), 0, List.of(), before.prices(), List.of(), 0,
+        var withdrawn = new SettlementManufacturing.Market(before.cash(), 0, List.of(), before.prices(), List.of(), 0,
                 before.switchingSavings(), before.labour(), List.of(), Map.of());
         assertTrue(before.selectedGate(withdrawn, result, true).startsWith("SELECTED_BUYER_INTENT_CHANGED/"));
         assertTrue(withdrawn.canWithdrawTradePreparation(result));
@@ -736,7 +737,7 @@ class FrontierV3OwnedCropDemandTest {
         assertTrue(cleanupOnly.requests().isEmpty(), "cleanup must not require or authorize another production batch");
         assertTrue(cleanupOnly.definition().orElseThrow().transport().isEmpty());
         var other = BOOT.settlements().get(2).id();
-        var unrelated = new FrontierV3OwnedManufacturing.Market(before.cash(), 0, List.of(), before.prices(), List.of(), 0,
+        var unrelated = new SettlementManufacturing.Market(before.cash(), 0, List.of(), before.prices(), List.of(), 0,
                 before.switchingSavings(), before.labour(), List.of(), Map.of(peer, List.of(wish), other, List.of(wish)));
         assertEquals("READY", before.selectedGate(unrelated, result, true));
     }
@@ -753,7 +754,7 @@ class FrontierV3OwnedCropDemandTest {
         assertTrue(local.consumptions().isEmpty());
         assertTrue(local.definition().orElseThrow().commitments().workerTicks().isEmpty());
         assertEquals(0, input.stock().resources().totalQuantity(HOME, "minecraft:coal"));
-        var acceptedGroup = new FrontierV3OwnedManufacturing.Market(before.cash(), 0, List.of(), before.prices(), List.of(), input.tick(),
+        var acceptedGroup = new SettlementManufacturing.Market(before.cash(), 0, List.of(), before.prices(), List.of(), input.tick(),
                 before.switchingSavings(), before.labour(), List.of(original.requirements().consumption().orElseThrow()), Map.of());
         assertFalse(acceptedGroup.canWithdrawTradePreparation(result), "the accepted-group handoff precedes TransportJob publication");
     }
@@ -767,7 +768,7 @@ class FrontierV3OwnedCropDemandTest {
     @Test void domesticBreadCanExecuteBeforeExportCapacityAndFoodSensitivityAreKnown() {
         var input = suppliedBakery();
         var pricing = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();
-        var market = new FrontierV3OwnedManufacturing.Market(0, 0, List.of(), List.of(), List.of(), 0,
+        var market = new SettlementManufacturing.Market(0, 0, List.of(), List.of(), List.of(), 0,
                 pricing.switchingSavingsPermille(), pricing.labourValuePerTick(), List.of(), Map.of());
         var result = market.calculate(input, OwnedProductionDemand.Purpose.DOMESTIC);
         assertTrue(result.pendingAssessments().contains("PORTFOLIO_OUTLOOK"));
@@ -780,10 +781,10 @@ class FrontierV3OwnedCropDemandTest {
 @Test void admittedPartialChoiceCanImproveWithoutChargingItsFirstOrderTwice() {
         var input = at(bakery(64, 8, 0, 4), RULES.residentLife().dayTicks());
         var policy = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();
-        var market = new FrontierV3OwnedManufacturing.Market(1_000_000_000L, 0, List.of(), List.of(), List.of(),
+        var market = new SettlementManufacturing.Market(1_000_000_000L, 0, List.of(), List.of(), List.of(),
                 input.tick(), policy.switchingSavingsPermille(), policy.labourValuePerTick(), List.of(), Map.of());
-        var publications = new ArrayList<FrontierV3OwnedManufacturing.Market.DomesticPrefix>();
-        var scope = new ProductionPlanningContinuation(FrontierV3OwnedManufacturing.Market.DomesticPrefix.class, publications::add);
+        var publications = new ArrayList<SettlementManufacturing.Market.DomesticPrefix>();
+        var scope = new ProductionPlanningContinuation(SettlementManufacturing.Market.DomesticPrefix.class, publications::add);
         Optional<OwnedProductionDemand.Result> finished = Optional.empty();
         for (int i = 0; i < 512 && publications.isEmpty(); i++)
             finished = scope.advance(() -> market.calculate(input, OwnedProductionDemand.Purpose.DOMESTIC));
@@ -800,7 +801,7 @@ class FrontierV3OwnedCropDemandTest {
                 new OwnerOperationId(plan.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, plan.sequence()), plan));
         var economy = new SettlementEconomyEvent.ProductionAdmitted(plan.sequence()).apply(
                 new SettlementEconomyEvent.ProductionPlanned(input.economy().productionAdmitted(), plan).apply(input.economy()));
-        FrontierV3OwnedManufacturing.Market.DomesticPrefix better = null;
+        SettlementManufacturing.Market.DomesticPrefix better = null;
         for (int i = 0; i < 512 && better == null && finished.isEmpty(); i++) {
             finished = scope.advance(() -> market.calculate(input, OwnedProductionDemand.Purpose.DOMESTIC));
             better = publications.stream().filter(next -> next.checkpoint() == first.checkpoint() && next.improves(first))
@@ -811,7 +812,7 @@ class FrontierV3OwnedCropDemandTest {
         var refined = charged.refine(2, input.tick() + 96000, better.demand());
         assertEquals(charged.charges(), refined.charges());
         assertTrue(refined.remaining().get(BakeryRecipes.BREAD.value()) > charged.remaining().get(BakeryRecipes.BREAD.value()));
-        var current = new FrontierV3OwnedManufacturing.Input(BOOT, HOME, stock, input.stores(), input.equipment(), input.activities(),
+        var current = new SettlementManufacturing.Input(BOOT, HOME, stock, input.stores(), input.equipment(), input.activities(),
                 input.stations(), input.living(), input.clinical(), economy, input.security(), input.field(), input.forest(), input.mining(),
                 input.tick() + 1, input.incoming());
         var projected = market.projectExecution(current, better.demand(), refined.remaining());
@@ -827,7 +828,7 @@ class FrontierV3OwnedCropDemandTest {
     @Test void acceptedChoiceReconcilesTheSamePhysicalFactsDuringFastAndDelayedPreparation() {
         var current = at(bakery(64, 8, 0, 4), RULES.residentLife().dayTicks());
         var pricing = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();
-        var market = new FrontierV3OwnedManufacturing.Market(0, 0, List.of(), List.of(), List.of(), current.tick(),
+        var market = new SettlementManufacturing.Market(0, 0, List.of(), List.of(), List.of(), current.tick(),
                 pricing.switchingSavingsPermille(), pricing.labourValuePerTick(), List.of(), Map.of());
         var accepted = market.calculate(current, OwnedProductionDemand.Purpose.DOMESTIC);
         var blocked = at(bakery(0, 8, 0, 4), current.tick());
@@ -839,7 +840,7 @@ class FrontierV3OwnedCropDemandTest {
                 new SettlementEconomyEvent.ProductionPlanned(blocked.economy().productionAdmitted(), empty).apply(blocked.economy()));
         var readyStock = current.stock().apply(new ResourceAllocationChanged(current.stock().owner(),
                 new OwnerOperationId(empty.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, empty.sequence()), empty));
-        var ready = new FrontierV3OwnedManufacturing.Input(BOOT, HOME, readyStock, current.stores(), current.equipment(), current.activities(),
+        var ready = new SettlementManufacturing.Input(BOOT, HOME, readyStock, current.stores(), current.equipment(), current.activities(),
                 current.stations(), current.living(), current.clinical(), admitted, current.security(), current.field(), current.forest(), current.mining(),
                 current.tick() + 1, current.incoming());
         var oldFacts = continuationSnapshot(blocked, market);
@@ -848,7 +849,7 @@ class FrontierV3OwnedCropDemandTest {
                 io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.SETTLEMENT, HOME);
         var origin = new OwnerCalculationDependency("accepted-programme", 1, owner, Optional.empty());
         var advice = new FrontierV3OwnedProductionAllocation.Advice(accepted, ready.tick() + 96000,
-                ProductionSourceCatalog.SourceUse.NONE, FrontierV3OwnedManufacturing.Market.DomesticCheckpoint.COMPLETE);
+                ProductionSourceCatalog.SourceUse.NONE, SettlementManufacturing.Market.DomesticCheckpoint.COMPLETE);
         var programme = ProductionExecutionProgramme.open(admitted.owner(), 1, advice.validUntil(), accepted);
         var outcomes = new ArrayList<SettlementProductionPlan>();
         for (boolean fast : List.of(true, false)) {
@@ -886,8 +887,8 @@ class FrontierV3OwnedCropDemandTest {
         assertEquals("CHOICE_EXPIRED", FrontierV3OwnedProductionAllocation.reconcileCurrent(expired, newFacts, ready.tick(),
                 ignored -> {}, null, ignored -> fail("old generation cannot publish")));
     }
-    private static FrontierV3OwnedProductionAllocation.Snapshot continuationSnapshot(FrontierV3OwnedManufacturing.Input input,
-            FrontierV3OwnedManufacturing.Market market) {
+    private static FrontierV3OwnedProductionAllocation.Snapshot continuationSnapshot(SettlementManufacturing.Input input,
+            SettlementManufacturing.Market market) {
         var blank = Map.of();
         var basis = new FrontierV3OwnedProductionAllocation.Basis(input.stock().resources(), input.stock().access(), input.stock().pending(),
                 null, null, null, input.mineralOpportunities(), ProductionSourceCatalog.read(input.field(), input.forest(), input.mining(), input.mineralOpportunities()),
@@ -901,14 +902,14 @@ class FrontierV3OwnedCropDemandTest {
         var input = at(bakery(64, 8, 0, 4), RULES.residentLife().dayTicks());
         var optional = ownTrip(input, "minecraft:coal", 8, 2, 100, 1000);
         var market = market(input, optional);
-        var first = new java.util.concurrent.atomic.AtomicReference<FrontierV3OwnedManufacturing.Market.DomesticPrefix>();
-        var continuation = new ProductionPlanningContinuation(FrontierV3OwnedManufacturing.Market.DomesticPrefix.class,
+        var first = new java.util.concurrent.atomic.AtomicReference<SettlementManufacturing.Market.DomesticPrefix>();
+        var continuation = new ProductionPlanningContinuation(SettlementManufacturing.Market.DomesticPrefix.class,
                 prefix -> first.compareAndSet(null, prefix));
         Optional<OwnedProductionDemand.Result> complete = Optional.empty();
         for (int visit = 0; visit < 512 && first.get() == null && complete.isEmpty(); visit++)
             complete = continuation.advance(() -> market.calculate(input, OwnedProductionDemand.Purpose.DOMESTIC));
         var early = Objects.requireNonNull(first.get(), "the local programme must not wait for optional trade comparison");
-        assertEquals(FrontierV3OwnedManufacturing.Market.DomesticCheckpoint.URGENT, early.checkpoint());
+        assertEquals(SettlementManufacturing.Market.DomesticCheckpoint.URGENT, early.checkpoint());
         var accepted = market.calculate(input, OwnedProductionDemand.Purpose.DOMESTIC);
         var canonical = SettlementProductionPlanning.choose(RULES, input.economy(), input.stock(), input.stores(), input.equipment(), input.living(),
                 input.activities(), input.stations(), List.of(), accepted, input.tick());
@@ -917,18 +918,18 @@ class FrontierV3OwnedCropDemandTest {
                 new OwnerOperationId(canonical.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, canonical.sequence()), canonical));
         var admittedEconomy = new SettlementEconomyState(canonical.owner(), input.economy().revision() + 1, input.economy().permissions(), 0, 0,
                 Optional.empty(), Optional.empty(), Optional.of(canonical), canonical.sequence());
-        var recovered = new FrontierV3OwnedManufacturing.Input(BOOT, HOME, admittedStock, input.stores(), input.equipment(), input.activities(), input.stations(),
+        var recovered = new SettlementManufacturing.Input(BOOT, HOME, admittedStock, input.stores(), input.equipment(), input.activities(), input.stations(),
                 input.living(), input.clinical(), admittedEconomy, input.security(), input.field(), input.forest(), input.mining(), input.tick(), input.incoming());
         assertTrue(FrontierV3OwnedProductionAllocation.keepsCanonicalIncumbent(early.checkpoint(), recovered),
                 "available raw materials do not finish the old bread programme; its transformation must survive loss of the transient choice");
-        var afterRecovery = new java.util.concurrent.atomic.AtomicReference<FrontierV3OwnedManufacturing.Market.DomesticPrefix>();
-        var recovery = new ProductionPlanningContinuation(FrontierV3OwnedManufacturing.Market.DomesticPrefix.class,
+        var afterRecovery = new java.util.concurrent.atomic.AtomicReference<SettlementManufacturing.Market.DomesticPrefix>();
+        var recovery = new ProductionPlanningContinuation(SettlementManufacturing.Market.DomesticPrefix.class,
                 prefix -> afterRecovery.compareAndSet(null, prefix));
         Optional<OwnedProductionDemand.Result> recoveredDecision = Optional.empty();
         for (int visit = 0; visit < 512 && afterRecovery.get() == null && recoveredDecision.isEmpty(); visit++)
             recoveredDecision = recovery.advance(() -> market.calculate(recovered, OwnedProductionDemand.Purpose.DOMESTIC));
         var compatible = Objects.requireNonNull(afterRecovery.get(), "saved unfinished bread must permit a compatible early decision");
-        assertEquals(FrontierV3OwnedManufacturing.Market.DomesticCheckpoint.COMPATIBLE, compatible.checkpoint());
+        assertEquals(SettlementManufacturing.Market.DomesticCheckpoint.COMPATIBLE, compatible.checkpoint());
         var preserved = compatible.demand().definition().orElseThrow().commitments().remainder().orElseThrow();
         assertTrue(preserved.covers(recovered.canonicalRemainder().orElseThrow()));
         assertTrue(compatible.demand().chain().stream().anyMatch(step -> step.product().equals(FoodCatalog.BREAD) && step.batches() > 0));
@@ -958,14 +959,14 @@ class FrontierV3OwnedCropDemandTest {
         var input = at(bakery(64, 8, 0, 4), RULES.residentLife().dayTicks());
         var optional = ownTrip(input, "minecraft:coal", 8, 2, 100, 1000);
         var market = market(input, optional);
-        var publications = new ArrayList<FrontierV3OwnedManufacturing.Market.DomesticPrefix>();
-        var continuation = new ProductionPlanningContinuation(FrontierV3OwnedManufacturing.Market.DomesticPrefix.class, publications::add);
+        var publications = new ArrayList<SettlementManufacturing.Market.DomesticPrefix>();
+        var continuation = new ProductionPlanningContinuation(SettlementManufacturing.Market.DomesticPrefix.class, publications::add);
         Optional<OwnedProductionDemand.Result> completed = Optional.empty();
         for (int visit = 0; visit < 512 && completed.isEmpty(); visit++)
             completed = continuation.advance(() -> market.calculateLocalRenewal(input));
         assertTrue(completed.isPresent());
         assertFalse(publications.isEmpty(), "the local common witness must be delivered through the existing continuation observer");
-        assertTrue(publications.stream().allMatch(value -> value.checkpoint() == FrontierV3OwnedManufacturing.Market.DomesticCheckpoint.LOCAL_RENEWAL));
+        assertTrue(publications.stream().allMatch(value -> value.checkpoint() == SettlementManufacturing.Market.DomesticCheckpoint.LOCAL_RENEWAL));
         var published = publications.getFirst().demand();
         assertTrue(published.coverage().orElseThrow().obligationsCovered());
         assertTrue(published.sourcingSelections().isEmpty(), "renewal does not invent consent to an optional journey");
@@ -986,8 +987,8 @@ class FrontierV3OwnedCropDemandTest {
                 new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(FixedScalar.ZERO, 0), false,
                 100, 0, 100_000).organizationApproved(true);
         var market = market(input, supplier);
-        var checkpoints = new ArrayList<FrontierV3OwnedManufacturing.Market.DomesticPrefix>();
-        var continuation = new ProductionPlanningContinuation(FrontierV3OwnedManufacturing.Market.DomesticPrefix.class,
+        var checkpoints = new ArrayList<SettlementManufacturing.Market.DomesticPrefix>();
+        var continuation = new ProductionPlanningContinuation(SettlementManufacturing.Market.DomesticPrefix.class,
                 checkpoints::add);
         Optional<OwnedProductionDemand.Result> completed = Optional.empty();
         for (int visit = 0; visit < 2048 && completed.isEmpty(); visit++)
@@ -996,7 +997,7 @@ class FrontierV3OwnedCropDemandTest {
         assertTrue(checkpoints.getFirst().demand().sourcingSelections().isEmpty());
         assertEquals(2, checkpoints.size(), "replaying nested trials must not republish or regress either stage");
         var refined = checkpoints.getLast();
-        assertEquals(FrontierV3OwnedManufacturing.Market.DomesticCheckpoint.SUPPLY, refined.checkpoint());
+        assertEquals(SettlementManufacturing.Market.DomesticCheckpoint.SUPPLY, refined.checkpoint());
         var previous = ProductionExecutionProgramme.open(input.economy().owner(), 1, 100_000, checkpoints.getFirst().demand());
         assertFalse(FrontierV3OwnedProductionAllocation.keepsIncumbent(refined.checkpoint(), Optional.of(previous), checkpoints.getFirst().demand().requests(), 0),
                 "a common supply comparison may replace the incumbent while optional transport still waits");
@@ -1046,7 +1047,7 @@ class FrontierV3OwnedCropDemandTest {
         var nearReserve = HouseholdFoodDemand.calculate(RULES, input.living(), HOUSE, input.stock(), 0);
         assertTrue(consumed > nearReserve.breadTarget(), "the multi-day workload must exceed the short replenishment reserve");
         var pricing = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();
-        var market = new FrontierV3OwnedManufacturing.Market(0, 0, List.of(), List.of(), List.of(), 0,
+        var market = new SettlementManufacturing.Market(0, 0, List.of(), List.of(), List.of(), 0,
                 pricing.switchingSavingsPermille(), pricing.labourValuePerTick(), List.of(), Map.of());
         var production = market.calculate(input);
         assertTrue(production.targets().get(FoodCatalog.BREAD) >= consumed + nearReserve.breadSafety(),
@@ -1055,7 +1056,7 @@ class FrontierV3OwnedCropDemandTest {
                 .mapToLong(ProductionChainAllocation.PlannedProcess::batches).sum();
         assertTrue(selected >= consumed, "real available grain and heat must back the selected multi-day bread chain");
     }
-    private static FrontierV3OwnedManufacturing.Input suppliedBakery() {
+    private static SettlementManufacturing.Input suppliedBakery() {
         var base = input(0, 0); var at = new SurfaceAnchor(BOOT.settlements().getFirst().anchor());
         var depot = new SubjectId("container:food-input"); var account = ContainerResourceAccounts.id(new ResourceCustody.Container(depot));
         var grain = new SubjectId("lot:food-grain"); var fuel = new SubjectId("lot:food-fuel");
@@ -1072,7 +1073,7 @@ class FrontierV3OwnedCropDemandTest {
                 List.of(0, 1), 2, OptionalInt.of(3), OptionalInt.of(4));
         var registration = new WorldRegistration(new CanonicalOwnerId(BOOT.worldId(), CanonicalOwnerId.Kind.WORLD_REGISTRATION, new SubjectId("world:test")),
                 UUID.randomUUID(), 140, "a".repeat(64));
-        return new FrontierV3OwnedManufacturing.Input(BOOT, HOME, stock, List.of(store), List.of(), HOUSE,
+        return new SettlementManufacturing.Input(BOOT, HOME, stock, List.of(store), List.of(), HOUSE,
                 List.of(ProductionStationOwnerState.fresh(registration, HOME, spec)), List.of(PERSON), base.clinical(), base.economy(), base.security(),
                 Optional.empty(), Optional.empty(), Optional.empty(), 0, Map.of());
     }
@@ -1109,12 +1110,12 @@ class FrontierV3OwnedCropDemandTest {
         var unrelated = new TradeMarketPricing.Offer(new SubjectId("trade:unselected-iron"), lane.buyer(), lane.seller(), lane.organizer(),
                 "minecraft:iron_ingot", 10, new FixedScalar(50), lane.delivery(), lane.collection(), lane.deliveryTicks(), 0, lane.expires());
         var checked = new java.util.concurrent.atomic.AtomicInteger();
-        var published = new FrontierV3OwnedManufacturing.Market.Publications(List.of(lane, unrelated), List.of(), Optional.of(Map.of(
-                new FrontierV3OwnedManufacturing.Market.QuoteKey(lane.reference(), false), () -> { checked.incrementAndGet(); return FrontierV3OwnedManufacturing.Market.QuoteCapacity.available(lane.quantity()); },
-                new FrontierV3OwnedManufacturing.Market.QuoteKey(unrelated.reference(), false), () -> { throw new AssertionError("unselected qualification"); })));
+        var published = new SettlementManufacturing.Market.Publications(List.of(lane, unrelated), List.of(), Optional.of(Map.of(
+                new SettlementManufacturing.Market.QuoteKey(lane.reference(), false), () -> { checked.incrementAndGet(); return SettlementManufacturing.Market.QuoteCapacity.available(lane.quantity()); },
+                new SettlementManufacturing.Market.QuoteKey(unrelated.reference(), false), () -> { throw new AssertionError("unselected qualification"); })));
         // Native admission must not re-run the lazy stock/crew qualification.
         Supplier<List<TradeMarketPricing.Offer>> forbidden = () -> { throw new AssertionError("qualification on the native drain"); };
-        var changed = new FrontierV3OwnedManufacturing.Market(before.cash(), before.receivables(), List.of(999L), List.of(forbidden), List.of(), 1,
+        var changed = new SettlementManufacturing.Market(before.cash(), before.receivables(), List.of(999L), List.of(forbidden), List.of(), 1,
                 before.switchingSavings(), before.labour(), List.of(), Map.of(), List.of(), Optional.empty(), Optional.of(published));
         assertNotEquals(before.basis(), changed.basis());
         assertEquals("READY", before.selectedGate(changed, result, false), "unselected quote revisions cannot veto the selected food chain");
@@ -1122,7 +1123,7 @@ class FrontierV3OwnedCropDemandTest {
         assertEquals("READY", before.selectedGate(changed, result, true));
         assertEquals(1, checked.get(), "the worker qualifies only the selected key, once");
         assertFalse(changed.projectExecution(input, result).demand().requests().isEmpty(), "current-stock projection still produces an executable plan");
-        var receivable = new FrontierV3OwnedManufacturing.Market(before.cash() - 10, 10, List.of(), List.of(() -> List.of(lane)), List.of(), 0,
+        var receivable = new SettlementManufacturing.Market(before.cash() - 10, 10, List.of(), List.of(() -> List.of(lane)), List.of(), 0,
                 before.switchingSavings(), before.labour(), List.of(), Map.of());
         assertEquals("READY", receivable.selectedGate(changed, result, false), "payment of a receivable into cash cannot revoke a funded selection");
 
@@ -1132,10 +1133,10 @@ class FrontierV3OwnedCropDemandTest {
         assertEquals("READY", before.selectedGate(market(at(input, 1), renewed), result, true), "a new timestamp and unused capacity do not change the selected lot or absolute deadline");
 
         var capacity = new java.util.concurrent.atomic.AtomicInteger(approved.quantity());
-        var currentCapacity = new FrontierV3OwnedManufacturing.Market.Publications(
+        var currentCapacity = new SettlementManufacturing.Market.Publications(
                 List.of(renewed.lot(approved.quantity()).organizationApproved(true)), List.of(), Optional.of(Map.of(
-                new FrontierV3OwnedManufacturing.Market.QuoteKey(lane.reference(), false), () -> FrontierV3OwnedManufacturing.Market.QuoteCapacity.available(capacity.get()))));
-        var reduced = new FrontierV3OwnedManufacturing.Market(before.cash(), 0, List.of(), List.of(forbidden), List.of(), 1,
+                new SettlementManufacturing.Market.QuoteKey(lane.reference(), false), () -> SettlementManufacturing.Market.QuoteCapacity.available(capacity.get()))));
+        var reduced = new SettlementManufacturing.Market(before.cash(), 0, List.of(), List.of(forbidden), List.of(), 1,
                 before.switchingSavings(), before.labour(), List.of(), Map.of(), List.of(), Optional.empty(), Optional.of(currentCapacity));
         assertEquals("READY", market(at(input, 1), renewed).selectedGate(reduced, result, true),
                 "losing unused quote capacity cannot revoke the selected lot");
@@ -1161,16 +1162,16 @@ class FrontierV3OwnedCropDemandTest {
                 new FixedScalar(lane.goods().raw() + 1), lane.delivery(), lane.collection(), lane.deliveryTicks(), lane.atTick(), lane.expires(),
                 lane.departure(), lane.preparation(), lane.requirements(), lane.organizerApproved());
         assertTrue(before.selectedGate(market(input, expensive), result, true).startsWith("SELECTED_PURCHASE_CHANGED/"));
-        var unavailablePublication = new FrontierV3OwnedManufacturing.Market.Publications(List.of(lane), List.of(), Optional.of(Map.of(
-                new FrontierV3OwnedManufacturing.Market.QuoteKey(lane.reference(), false), () -> FrontierV3OwnedManufacturing.Market.QuoteCapacity.refused("TEST_STOCK_UNAVAILABLE"))));
-        var unavailable = new FrontierV3OwnedManufacturing.Market(before.cash(), 0, List.of(), List.of(() -> List.of()), List.of(), 1,
+        var unavailablePublication = new SettlementManufacturing.Market.Publications(List.of(lane), List.of(), Optional.of(Map.of(
+                new SettlementManufacturing.Market.QuoteKey(lane.reference(), false), () -> SettlementManufacturing.Market.QuoteCapacity.refused("TEST_STOCK_UNAVAILABLE"))));
+        var unavailable = new SettlementManufacturing.Market(before.cash(), 0, List.of(), List.of(() -> List.of()), List.of(), 1,
                 before.switchingSavings(), before.labour(), List.of(), Map.of(), List.of(), Optional.empty(), Optional.of(unavailablePublication));
         assertTrue(before.selectedGate(unavailable, result, true).startsWith("SELECTED_PURCHASE_CHANGED/"), "withdrawn stock/crew qualification must still reject");
         assertTrue(before.selectedGate(unavailable, result, true).endsWith("/TEST_STOCK_UNAVAILABLE"), "the actual qualification cause must survive the market boundary");
-        var poor = new FrontierV3OwnedManufacturing.Market(0, 0, List.of(), List.of(() -> List.of(lane)), List.of(), 1,
+        var poor = new SettlementManufacturing.Market(0, 0, List.of(), List.of(() -> List.of(lane)), List.of(), 1,
                 before.switchingSavings(), before.labour(), List.of(), Map.of());
         assertEquals("SELECTED_BUDGET_CHANGED", before.selectedGate(poor, result, true));
-        var expired = new FrontierV3OwnedManufacturing.Market(before.cash(), 0, List.of(), List.of(() -> List.of(lane)), List.of(), lane.expires(),
+        var expired = new SettlementManufacturing.Market(before.cash(), 0, List.of(), List.of(() -> List.of(lane)), List.of(), lane.expires(),
                 before.switchingSavings(), before.labour(), List.of(), Map.of());
         assertTrue(before.selectedGate(expired, result, true).startsWith("SELECTED_PURCHASE_CHANGED/"));
     }
@@ -1187,9 +1188,9 @@ class FrontierV3OwnedCropDemandTest {
         for (boolean secondOwnTrip : List.of(false, true)) {
             var offers = new ArrayList<>(List.of(foreign, near));
             if (secondOwnTrip) offers.add(far);
-            var market = new FrontierV3OwnedManufacturing.Market(1_000_000_000L, 0, List.of(), List.of(() -> offers), List.of(), 0,
+            var market = new SettlementManufacturing.Market(1_000_000_000L, 0, List.of(), List.of(() -> offers), List.of(), 0,
                     policy.switchingSavingsPermille(), policy.labourValuePerTick(), List.of(), Map.of(), List.of(), Optional.empty(),
-                    Optional.of(new FrontierV3OwnedManufacturing.Market.Publications(offers, List.of())));
+                    Optional.of(new SettlementManufacturing.Market.Publications(offers, List.of())));
             var result = runMarket(input, market);
             assertEquals(near.reference(), result.definition().orElseThrow().transport().orElseThrow().reference());
             assertEquals(input.window().ticks() + near.preparationTicks(input.tick()) + 1000, input.resultHorizon(result),
@@ -1252,9 +1253,9 @@ class FrontierV3OwnedCropDemandTest {
         assertTrue(runMarket(input, alternative).definition().orElseThrow().transport().isPresent(), "the alternative must be independently admissible");
         var lanes = List.of(preferred, alternative);
         var policy = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();
-        var market = new FrontierV3OwnedManufacturing.Market(1_000_000_000L, 0, List.of(), List.of(() -> lanes), List.of(), input.tick(),
+        var market = new SettlementManufacturing.Market(1_000_000_000L, 0, List.of(), List.of(() -> lanes), List.of(), input.tick(),
                 policy.switchingSavingsPermille(), policy.labourValuePerTick(), List.of(), Map.of(), List.of(), Optional.empty(),
-                Optional.of(new FrontierV3OwnedManufacturing.Market.Publications(lanes, List.of())));
+                Optional.of(new SettlementManufacturing.Market.Publications(lanes, List.of())));
         var result = runMarket(input, market);
         assertEquals(alternative.reference(), result.definition().orElseThrow().transport().orElseThrow().reference(),
                 "a preliminary price preference cannot exclude an independently feasible departure");
@@ -1313,9 +1314,9 @@ class FrontierV3OwnedCropDemandTest {
             var selection = new SourcingMarket.Selection(lane.reference().value(), lane.item(), 1, lane.invoice(1), lane.deliveryTicks(),
                     ProcurementSelection.Departure.READY, Optional.of(HOME));
             var policy = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();
-            var market = new FrontierV3OwnedManufacturing.Market(0, 0, List.of(), List.of(() -> List.of(lane)), List.of(), 0,
+            var market = new SettlementManufacturing.Market(0, 0, List.of(), List.of(() -> List.of(lane)), List.of(), 0,
                     policy.switchingSavingsPermille(), policy.labourValuePerTick(), List.of(), Map.of(peer, List.of(selection)), List.of(), Optional.empty(),
-                    Optional.of(new FrontierV3OwnedManufacturing.Market.Publications(List.of(lane), List.of())));
+                    Optional.of(new SettlementManufacturing.Market.Publications(List.of(lane), List.of())));
             var continuation = new ProductionPlanningContinuation(); Optional<OwnedProductionDemand.Result> completed = Optional.empty();
             for (int visit = 0; visit < 1024 && completed.isEmpty(); visit++)
                 completed = continuation.advance(() -> currentSupply ? market.calculateCurrentSupply(input)
@@ -1338,9 +1339,9 @@ class FrontierV3OwnedCropDemandTest {
         var selection = new SourcingMarket.Selection(lane.reference().value(), lane.item(), 1, lane.invoice(1), lane.deliveryTicks(),
                 ProcurementSelection.Departure.READY, Optional.of(HOME));
         var policy = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();
-        var market = new FrontierV3OwnedManufacturing.Market(0, 0, List.of(), List.of(() -> List.of(lane)), List.of(), 0,
+        var market = new SettlementManufacturing.Market(0, 0, List.of(), List.of(() -> List.of(lane)), List.of(), 0,
                 policy.switchingSavingsPermille(), policy.labourValuePerTick(), List.of(), Map.of(peer, List.of(selection)), List.of(), Optional.empty(),
-                Optional.of(new FrontierV3OwnedManufacturing.Market.Publications(List.of(lane), List.of())));
+                Optional.of(new SettlementManufacturing.Market.Publications(List.of(lane), List.of())));
         var result = runMarket(input, market);
         var facts = market.publications().orElseThrow().assessments().get(OwnedProductionDemand.Purpose.DOMESTIC);
         assertEquals(true, facts.get("retained"));
@@ -1364,7 +1365,7 @@ class FrontierV3OwnedCropDemandTest {
                 100, 0, 100_000).requiring(crew);
         var export = new TradeMarketPricing.ProspectiveExport(sale, new FixedScalar(2000), 100_000, input.window().ticks(), 100);
         var policy = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();
-        var market = new FrontierV3OwnedManufacturing.Market(0, 0, List.of(), List.of(() -> List.of(purchase)), List.of(() -> List.of(export)), 0,
+        var market = new SettlementManufacturing.Market(0, 0, List.of(), List.of(() -> List.of(purchase)), List.of(() -> List.of(export)), 0,
                 policy.switchingSavingsPermille(), 0, List.of(), Map.of());
         var publications = new ArrayList<ProductionForecast.FoodCapacity>();
         var continuation = new ProductionPlanningContinuation(ProductionForecast.FoodCapacity.class, publications::add); Optional<OwnedProductionDemand.Result> result = Optional.empty();
@@ -1391,7 +1392,7 @@ class FrontierV3OwnedCropDemandTest {
                 new FixedScalar(10), new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(FixedScalar.ZERO, 0), true, 100, 0, 100_000);
         var policy = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();
         for (long cash : List.of(0L, 60L)) {
-            var market = new FrontierV3OwnedManufacturing.Market(cash, 0, List.of(), List.of(() -> List.of(lane)), List.of(), 0,
+            var market = new SettlementManufacturing.Market(cash, 0, List.of(), List.of(() -> List.of(lane)), List.of(), 0,
                     policy.switchingSavingsPermille(), 0, List.of(), Map.of(), List.of(), Optional.of(goal));
             var continuation = new ProductionPlanningContinuation(); Optional<OwnedProductionDemand.Result> result = Optional.empty();
             for (int visit = 0; visit < 2048 && result.isEmpty(); visit++) result = continuation.advance(() -> market.calculate(input));
@@ -1400,24 +1401,24 @@ class FrontierV3OwnedCropDemandTest {
             else assertTrue(bought > 0 && bought <= 6, "the continued goal uses a new quote and a finite funded lot");
         }
     }
-    private static OwnedProductionDemand.Result runMarket(FrontierV3OwnedManufacturing.Input input, TradeMarketPricing.Offer lane) {
+    private static OwnedProductionDemand.Result runMarket(SettlementManufacturing.Input input, TradeMarketPricing.Offer lane) {
         return runMarket(input, market(input, lane));
     }
-    private static OwnedProductionDemand.Result runMarket(FrontierV3OwnedManufacturing.Input input, FrontierV3OwnedManufacturing.Market market) {
+    private static OwnedProductionDemand.Result runMarket(SettlementManufacturing.Input input, SettlementManufacturing.Market market) {
         var continuation = new ProductionPlanningContinuation(); Optional<OwnedProductionDemand.Result> result = Optional.empty();
         for (int visit = 0; visit < 1024 && result.isEmpty(); visit++) result = continuation.advance(() -> market.calculate(input, OwnedProductionDemand.Purpose.DOMESTIC));
         return result.orElseThrow();
     }
-    private static FrontierV3OwnedManufacturing.Market market(FrontierV3OwnedManufacturing.Input input, TradeMarketPricing.Offer lane) {
+    private static SettlementManufacturing.Market market(SettlementManufacturing.Input input, TradeMarketPricing.Offer lane) {
         var policy = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();
-        return new FrontierV3OwnedManufacturing.Market(1_000_000_000L, 0, List.of(), List.of(() -> List.of(lane)), List.of(), input.tick(),
+        return new SettlementManufacturing.Market(1_000_000_000L, 0, List.of(), List.of(() -> List.of(lane)), List.of(), input.tick(),
                 policy.switchingSavingsPermille(), policy.labourValuePerTick(), List.of(), Map.of(), List.of(), Optional.empty(),
-                Optional.of(new FrontierV3OwnedManufacturing.Market.Publications(List.of(lane), List.of())));
+                Optional.of(new SettlementManufacturing.Market.Publications(List.of(lane), List.of())));
     }
-    private static TradeMarketPricing.Offer ownTrip(FrontierV3OwnedManufacturing.Input input, String item, int quantity, int rations, long delivery, long away) {
+    private static TradeMarketPricing.Offer ownTrip(SettlementManufacturing.Input input, String item, int quantity, int rations, long delivery, long away) {
         return ownTrip(input, item, quantity, rations, delivery, away, "finite-resource-test");
     }
-    private static TradeMarketPricing.Offer ownTrip(FrontierV3OwnedManufacturing.Input input, String item, int quantity, int rations, long delivery, long away, String identity) {
+    private static TradeMarketPricing.Offer ownTrip(SettlementManufacturing.Input input, String item, int quantity, int rations, long delivery, long away, String identity) {
         var quote = new SubjectId("trade:" + identity);
         var use = new ResourceConsumptionCommitment(new SubjectId("transport:" + identity), quote,
                 owner(CanonicalOwnerId.Kind.TRANSPORT), FoodCatalog.BREAD, rations,
@@ -1435,18 +1436,18 @@ class FrontierV3OwnedCropDemandTest {
                 .preparing(inquiry.requirements().consumption().orElseThrow(), requiredBy);
     }
     /** Isolate cash/title planning while backing the independent, unchanged first-aid policy. */
-    private static FrontierV3OwnedManufacturing.Input medicallySupplied(FrontierV3OwnedManufacturing.Input input) {
+    private static SettlementManufacturing.Input medicallySupplied(SettlementManufacturing.Input input) {
         assertEquals(0, input.stock().allocations().sequence());
         var lot = new ResourceLot(new SubjectId("lot:fixture-first-aid"), HOME, RULES.clinical().bandage(), 1, "fixture", List.of());
         var resources = input.stock().resources().issue(lot, new CustodyAccount(new SubjectId("custody:fixture-first-aid"),
                 new ResourceCustody.Actor(input.living().getFirst().id()), Map.of(lot.id(), 1), Map.of(), Optional.of(new ActorItemSlot.Pocket(1))));
         var stock = OwnedStockFixtures.fresh(input.stock().owner(), resources, input.stock().controllers());
-        return new FrontierV3OwnedManufacturing.Input(input.bootstrap(), input.home(), stock, input.stores(), input.equipment(),
+        return new SettlementManufacturing.Input(input.bootstrap(), input.home(), stock, input.stores(), input.equipment(),
                 input.activities(), input.stations(), input.living(), input.clinical(), input.economy(), input.security(),
                 input.field(), input.forest(), input.mining(), input.tick(), input.incoming(), input.surveys(), input.shipment(),
                 input.mineralOpportunities(), input.window(), input.sourceBodies(), input.sourcePursuits(), input.materialTransits());
     }
-    private static FrontierV3OwnedManufacturing.Input bakery(int wheat, int coal, int bread, int count) {
+    private static SettlementManufacturing.Input bakery(int wheat, int coal, int bread, int count) {
         var base = suppliedBakery(); var depot = base.stores().getFirst().id(); var account = ContainerResourceAccounts.id(new ResourceCustody.Container(depot));
         var lots = new TreeMap<SubjectId, ResourceLot>(); var held = new TreeMap<SubjectId, Integer>();
         for (var entry : Map.of("minecraft:wheat", wheat, "minecraft:coal", coal, FoodCatalog.BREAD, bread).entrySet()) if (entry.getValue() > 0) {
@@ -1458,7 +1459,7 @@ class FrontierV3OwnedCropDemandTest {
         var stock = OwnedStockFixtures.fresh(owner(CanonicalOwnerId.Kind.RESOURCE_CUSTODY), resources, base.stock().controllers());
         var people = BOOT.settlements().getFirst().residents().stream().limit(count).map(person -> HumanPopulation.initialProfile(BOOT, person, 0)).toList();
         var house = SettlementActivityState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY), people.stream().map(ResidentProfile::id).toList(), RULES.residentLife());
-        return new FrontierV3OwnedManufacturing.Input(BOOT, HOME, stock, base.stores(), List.of(), house, base.stations(), people,
+        return new SettlementManufacturing.Input(BOOT, HOME, stock, base.stores(), List.of(), house, base.stations(), people,
                 ClinicalOwnerState.fresh(owner(CanonicalOwnerId.Kind.CLINICAL), people.stream().map(ResidentProfile::id).toList()), base.economy(), base.security(),
                 Optional.empty(), Optional.empty(), Optional.empty(), 0, Map.of());
     }
@@ -1498,13 +1499,13 @@ class FrontierV3OwnedCropDemandTest {
         assertTrue(advice.current().orElseThrow().missing().get(ResourceSiteKind.WHEAT_FIELD) > before,
                 "unpublished hunger must reach demand even without stock/household messages");
     }
-    private static FrontierV3OwnedManufacturing.Input at(FrontierV3OwnedManufacturing.Input input, long tick) {
-        return new FrontierV3OwnedManufacturing.Input(input.bootstrap(), input.home(), input.stock(), input.stores(), input.equipment(), input.activities(), input.stations(), input.living(),
+    private static SettlementManufacturing.Input at(SettlementManufacturing.Input input, long tick) {
+        return new SettlementManufacturing.Input(input.bootstrap(), input.home(), input.stock(), input.stores(), input.equipment(), input.activities(), input.stations(), input.living(),
                 input.clinical(), input.economy(), input.security(), input.field(), input.forest(), input.mining(), tick, input.incoming());
     }
     @Test void initialAdviceWaitsForTheEconomicDecisionInsteadOfRunningAnotherPortfolioSolver() {
         var advice = new FrontierV3OwnedCropDemand(); var queue = new Queued(); var selected = input(0, 0);
-        var fresh = new FrontierV3OwnedManufacturing.Input(selected.bootstrap(), selected.home(), selected.stock(), selected.stores(), selected.equipment(), selected.activities(),
+        var fresh = new SettlementManufacturing.Input(selected.bootstrap(), selected.home(), selected.stock(), selected.stores(), selected.equipment(), selected.activities(),
                 selected.stations(), selected.living(), selected.clinical(), SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY), ResidentWorkPermissions.none()),
                 selected.security(), selected.field(), selected.forest(), selected.mining(), selected.tick(), selected.incoming());
         advice.advance(fresh, queue::schedule, () -> { });
@@ -1515,7 +1516,7 @@ class FrontierV3OwnedCropDemandTest {
     }
     @Test void cropAdviceUsesTheAcceptedRawNeedEvenWhenALocalRecalculationWouldSelectNone() {
         var before = input(64, 0);
-        var selected = new FrontierV3OwnedManufacturing.Input(before.bootstrap(), before.home(), before.stock(), before.stores(), before.equipment(), before.activities(),
+        var selected = new SettlementManufacturing.Input(before.bootstrap(), before.home(), before.stock(), before.stores(), before.equipment(), before.activities(),
                 before.stations(), before.living(), before.clinical(), economy(Map.of(ResourceSiteKind.COTTON_FIELD.resourceKind(), 17L)), before.security(),
                 before.field(), before.forest(), before.mining(), before.tick(), before.incoming());
         assertEquals(17L, FrontierV3OwnedCropDemand.Advice.calculate(selected).missing().get(ResourceSiteKind.COTTON_FIELD),
@@ -1536,14 +1537,14 @@ class FrontierV3OwnedCropDemandTest {
         return new SettlementEconomyState(initial.owner(), initial.revision() + 1, initial.permissions(), initial.guardTarget(), initial.offerSequence(),
                 initial.pending(), initial.lastSettled(), Optional.of(plan), 1);
     }
-    private static FrontierV3OwnedManufacturing.Input input(int wheat, long tick) {
+    private static SettlementManufacturing.Input input(int wheat, long tick) {
         var lot = new SubjectId("lot:grain"); var account = new SubjectId("account:grain");
         var ledger = wheat == 0 ? FungibleResourceLedger.empty() : new FungibleResourceLedger(
                 Map.of(lot, new ResourceLot(lot, HOME, "minecraft:wheat", wheat, "prepared-input", List.of())), Map.of(),
                 Map.of(account, new CustodyAccount(account, new ResourceCustody.Actor(PERSON.id()), Map.of(lot, wheat), Map.of(), Optional.of(new ActorItemSlot.Pocket(0)))), Map.of());
         var stock = OwnedStockFixtures.fresh(owner(CanonicalOwnerId.Kind.RESOURCE_CUSTODY), ledger,
                 Map.of(owner(CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY), Set.of(ActorActivityKind.PRODUCTION)));
-        return new FrontierV3OwnedManufacturing.Input(BOOT, HOME, stock, List.of(), List.of(), HOUSE, List.of(), List.of(PERSON),
+        return new SettlementManufacturing.Input(BOOT, HOME, stock, List.of(), List.of(), HOUSE, List.of(), List.of(PERSON),
                 ClinicalOwnerState.fresh(owner(CanonicalOwnerId.Kind.CLINICAL), List.of(PERSON.id())),
                 economy(Map.of()),
                 GuardRecruitmentState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_SECURITY), RULES), Optional.empty(), Optional.empty(), Optional.empty(), tick, Map.of());

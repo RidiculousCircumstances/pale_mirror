@@ -5,28 +5,12 @@ import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningContinuation;
 import java.util.*;
 
-/** The decision, addressable stock change and delivery receipt are separate
- * transitions. Recruitment can only see the published stock projection. */
-final class WorkshopReview {
+final class WorkshopReview extends SettlementAdmission {
     private final WorkshopMap world;
-    private final OwnerMailbox<SettlementEconomyState, SettlementEconomyEvent> economy;
-    private final OwnerMailbox<ResourceStockState, ResourceStockChange> stock;
 
     WorkshopReview(WorkshopMap world) {
+        super(world.economy, world.stock);
         this.world = world;
-        economy = new OwnerMailbox<>(world.economy, SettlementEconomyState::revision, (s, event) -> event.apply(s));
-        stock = new OwnerMailbox<>(world.stock, ResourceStockState::revision, ResourceStockState::apply);
-    }
-
-    SettlementEconomyState economy() { return economy.view(); }
-    ResourceStockState stock() { return stock.view(); }
-
-    private void economicEvent(SettlementEconomyEvent event) {
-        var state = economy();
-        var key = new OwnerMailbox.Key(state.owner(), state.revision() + 1);
-        var receipt = economy.decide(key, state.revision(), before -> Optional.of(event));
-        economy.publish(receipt);
-        economy.acknowledge(receipt);
     }
 
     /** Only the opening quote goes through this adapter. Its physical inputs
@@ -79,29 +63,6 @@ final class WorkshopReview {
         if (task.answer == null) throw new IllegalStateException("unfinished opening search");
         active = null;
         return Optional.of(publishDecision(task.answer, task.stockRevision()));
-    }
-
-    OwnerMailbox.Receipt<ResourceStockChange> publishDecision(SettlementProductionPlan decision, long stockRevision) {
-        economicEvent(new SettlementEconomyEvent.ProductionPlanned(economy().productionAdmitted(), decision));
-        var plan = economy().production().orElseThrow();
-        var operation = new OwnerOperationId(plan.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, plan.sequence());
-        var allocation = new ResourceAllocationChanged(stock().owner(), operation, plan);
-        return stock.decide(new OwnerMailbox.Key(operation.producer(), operation.sequence()), stockRevision,
-                before -> Optional.of(allocation));
-    }
-
-    void publish(OwnerMailbox.Receipt<ResourceStockChange> receipt) {
-        stock.publish(receipt);
-    }
-
-    void acknowledge(OwnerMailbox.Receipt<ResourceStockChange> receipt) {
-        stock.acknowledge(receipt);
-        var plan = economy().production().orElseThrow();
-        if (!(receipt.event().orElseThrow() instanceof ResourceAllocationChanged admitted)
-                || !admitted.plan().equals(plan) || !stock().accepted(admitted))
-            throw new IllegalStateException("stock has not confirmed this decision");
-        if (economy().productionAdmitted() < plan.sequence())
-            economicEvent(new SettlementEconomyEvent.ProductionAdmitted(plan.sequence()));
     }
 
     ResidentWorkPermissions allocation() {

@@ -1,5 +1,6 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
+import io.farfrontier.palemirror.frontier.v3.model.ownership.SettlementManufacturing;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
@@ -49,7 +50,7 @@ final class FrontierV3OwnedGroupTrade {
     long productionPriceRevision(SubjectId home, long tick) { return planning.productionPriceRevision(home, tick); }
     java.util.function.Supplier<List<TradeMarketPricing.ProspectiveExport>> prospectiveExports(long tick) { return planning.prospectiveExports(tick); }
     java.util.function.Supplier<List<TradeMarketPricing.Offer>> pricing(long tick) { return planning.pricing(tick); }
-    FrontierV3OwnedManufacturing.Market.Publications productionPublications(long tick) { return planning.productionPublications(tick); }
+    SettlementManufacturing.Market.Publications productionPublications(long tick) { return planning.productionPublications(tick); }
     long publicationBuilds() { return planning.publicationBuilds(); }
     long publicationReuses() { return planning.publicationReuses(); }
     /** True means this continuation owns the trade adapter visit. */
@@ -101,7 +102,7 @@ final class FrontierV3OwnedGroupTrade {
         var input = new GroupTradeReview.Input(transport.state().orElseThrow(), finance, seller, stock, economy, buyingEconomy, Optional.empty(), publication.refusedMoney(), publication.refusedSale(), refused, level.getGameTime(), Optional.empty());
         send(level, state, input); trace(level, state); return true;
     }
-    void prepare(ServerLevel level, FrontierV3ResidentEnvironment environment, TradeOwnerState state, FinanceOwnerState finance, FrontierV3OwnedManufacturing.Input manufacturing) {
+    void prepare(ServerLevel level, FrontierV3ResidentEnvironment environment, TradeOwnerState state, FinanceOwnerState finance, SettlementManufacturing.Input manufacturing) {
         staffingRetryTicks = Math.max(1, environment.geometry().bootstrap().ruleset().cadence().strategicReviewInterval());
         if (workforceExpires > 0 && level.getGameTime() >= workforceExpires) clearOffers();
         if (staffingBasis != null) {

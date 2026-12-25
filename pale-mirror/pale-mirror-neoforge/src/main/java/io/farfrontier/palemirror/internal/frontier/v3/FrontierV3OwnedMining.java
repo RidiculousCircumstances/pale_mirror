@@ -1,5 +1,6 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
+import io.farfrontier.palemirror.frontier.v3.model.ownership.SettlementManufacturing;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.kernel.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
@@ -20,7 +21,7 @@ import org.apache.pekko.actor.typed.javadsl.AskPattern;
  * Surveyed material is a forecast, never inventory or a command to mine. */
 final class FrontierV3OwnedMining {
     record Input(FrontierWorldState geometry, ExtractionOwnerState mines, SiteUseState rights,
-            Map<SubjectId, ResourceFieldLayout> fields, FrontierV3OwnedManufacturing.Input manufacturing, OwnedProductionDemand.FuelProspect fuel, Optional<String> previewProduct) { }
+            Map<SubjectId, ResourceFieldLayout> fields, SettlementManufacturing.Input manufacturing, OwnedProductionDemand.FuelProspect fuel, Optional<String> previewProduct) { }
     static final class Preparation {
         final Input input;
         volatile FrontierWorldState latestGeometry;

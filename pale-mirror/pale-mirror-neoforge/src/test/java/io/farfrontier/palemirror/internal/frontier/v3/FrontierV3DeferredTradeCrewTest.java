@@ -1,5 +1,6 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
+import io.farfrontier.palemirror.frontier.v3.model.ownership.SettlementManufacturing;
 import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
@@ -111,7 +112,7 @@ class FrontierV3DeferredTradeCrewTest {
         var plan = new SettlementProductionPlan(economy.owner(), 1, Set.of(), Set.of("minecraft:bread"), List.of(), Map.of(), List.of(),
                 supply, Map.of("minecraft:bread", 20L), List.of());
         economy = new SettlementEconomyEvent.ProductionPlanned(0, plan).apply(economy);
-        var manufacturing = new FrontierV3OwnedManufacturing.Input(f.boot, f.town.id(), base.destination(), List.of(), List.of(), null,
+        var manufacturing = new SettlementManufacturing.Input(f.boot, f.town.id(), base.destination(), List.of(), List.of(), null,
                 List.of(), List.of(), null, economy, null, Optional.empty(), Optional.empty(), Optional.empty(), 0, Map.of());
         var bids = new ArrayList<>(base.buyer().intents()); bids.add(new GoodsParticipantPolicy.Intent("minecraft:bread", GoodsTradeOrder.Side.BUY, 20, FixedScalar.whole(20)));
         var seller = base.sellers().getFirst(); var asks = new ArrayList<>(seller.trade().intents());
@@ -280,7 +281,7 @@ class FrontierV3DeferredTradeCrewTest {
         assertEquals(1, group.publicationBuilds()); assertEquals(1, group.publicationReuses());
         assertEquals(first.purchases(), repeat.purchases());
         assertEquals(1, first.purchases().size());
-        var key = new FrontierV3OwnedManufacturing.Market.QuoteKey(quote.offer().reference(), false);
+        var key = new SettlementManufacturing.Market.QuoteKey(quote.offer().reference(), false);
         assertNotSame(first.qualifications().orElseThrow().get(key), repeat.qualifications().orElseThrow().get(key), "each read has its own captured qualification");
         assertTrue(first.qualifications().orElseThrow().get(key).get().quantity() > 0);
         assertTrue(group.productionPriceRevision(quote.offer().buyer(), 0) > 0);
@@ -360,7 +361,7 @@ class FrontierV3DeferredTradeCrewTest {
             var initial = f.input(scenario == 4 ? List.of(worker, f.replacement) : List.of(worker), stock);
             var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(f.boot.worldId(),
                     CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, f.town.id()), ResidentWorkPermissions.none());
-            var manufacturing = new FrontierV3OwnedManufacturing.Input(f.boot, f.town.id(), stock,
+            var manufacturing = new SettlementManufacturing.Input(f.boot, f.town.id(), stock,
                     List.of(), List.of(), null, List.of(), List.of(), null, economy, null,
                     Optional.empty(), Optional.empty(), Optional.empty(), 0, Map.of());
             var finance = new FinanceOwnerState(new CanonicalOwnerId(f.boot.worldId(), CanonicalOwnerId.Kind.FINANCE,
@@ -632,7 +633,7 @@ class FrontierV3DeferredTradeCrewTest {
         FrontierV3OwnedGroupTradePlanning.Input priceInput(long grain,long tick) {
             var stock=new ResourceStockGenesis(town.id(),FungibleResourceLedger.empty(),homeSeed.sources(),homeSeed.mobile(),homeSeed.personal()).initial(boot.worldId());
             var economy=SettlementEconomyState.fresh(new CanonicalOwnerId(boot.worldId(),CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY,town.id()),ResidentWorkPermissions.none());
-            var manufacturing=new FrontierV3OwnedManufacturing.Input(boot,town.id(),stock,List.of(),List.of(),null,List.of(),List.of(),null,economy,null,Optional.empty(),Optional.empty(),Optional.empty(),tick,Map.of());
+            var manufacturing=new SettlementManufacturing.Input(boot,town.id(),stock,List.of(),List.of(),null,List.of(),List.of(),null,economy,null,Optional.empty(),Optional.empty(),Optional.empty(),tick,Map.of());
             var finance=new FinanceOwnerState(new CanonicalOwnerId(boot.worldId(),CanonicalOwnerId.Kind.FINANCE,new SubjectId("world:finance")),0,EconomicLedger.bootstrap(boot),Map.of());
             var hungry=new FrontierV3OwnedGroupTradePlanning.Participant(original.authority(),original.body(),Optional.of(new ResidentNutrition(ResidentNutritionStatus.STARVING,0,0,0)));
             var bake=new SupplyPlanner.Process("bake","minecraft:bread",1,Map.of("minecraft:wheat",1),0,Map.of(),0,1,1,100,1,Map.of("worker",1000L));

@@ -1,5 +1,6 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
+import io.farfrontier.palemirror.frontier.v3.model.ownership.SettlementManufacturing;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
 import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation;
@@ -12,7 +13,7 @@ import static io.farfrontier.palemirror.internal.frontier.v3.FrontierV3EconomyPr
 final class FrontierV3ForecastEvidence {
     private FrontierV3ForecastEvidence() { }
     record Output(String item, String category) { }
-    static Map<String, Object> read(FrontierV3OwnedManufacturing.Input input, OwnedProductionDemand.Result result, ProductionForecast forecast) {
+    static Map<String, Object> read(SettlementManufacturing.Input input, OwnedProductionDemand.Result result, ProductionForecast forecast) {
         var definitions = new HashMap<String, SupplyPlanner.Process>();
         var sources = new HashSet<String>();
         result.definition().ifPresent(definition -> {

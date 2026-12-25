@@ -1,5 +1,6 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
+import io.farfrontier.palemirror.frontier.v3.model.ownership.SettlementManufacturing;
 import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.geometry.*;
@@ -30,7 +31,7 @@ class FrontierV3MiningRecoveryTest {
                 Map.of(extraction, Set.of(io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.EXTRACTION)));
         var person = HumanPopulation.initialProfile(boot, boot.settlements().getFirst().residents().getFirst(), 0);
         var activity = SettlementActivityState.fresh(new CanonicalOwnerId(boot.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, home), List.of(person.id()), boot.ruleset().residentLife());
-        var input = new FrontierV3OwnedManufacturing.Input(boot, home, stock, List.of(), List.of(), activity, List.of(), List.of(person),
+        var input = new SettlementManufacturing.Input(boot, home, stock, List.of(), List.of(), activity, List.of(), List.of(person),
                 ClinicalOwnerState.fresh(new CanonicalOwnerId(boot.worldId(), CanonicalOwnerId.Kind.CLINICAL, home), List.of(person.id())), economy,
                 GuardRecruitmentState.fresh(new CanonicalOwnerId(boot.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_SECURITY, home), boot.ruleset()),
                 Optional.empty(), Optional.empty(), Optional.of(mines), 1, Map.of());

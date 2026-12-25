@@ -1,5 +1,6 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
+import io.farfrontier.palemirror.frontier.v3.model.ownership.SettlementManufacturing;
 import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.kernel.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
@@ -18,7 +19,7 @@ final class FrontierV3OwnedProductionPlanning {
     record Input(FrontierWorldState geometry, CanonicalOwnerId controller, ResidentAuthorityState authority, ActorActuationFacts body,
             PersistentResourceStock.Indexed stock, Map<SubjectId, ResourceStockGenesis.Source> sources, List<ProductionStationOwnerState> stations,
             List<ResidentProfile> living, SettlementActivityState household, Set<SubjectId> busyStations, List<LogisticsJob> arrivedSupplies,
-            List<StationSupplyPlanning.Delivery> approaching, FrontierV3OwnedManufacturing.Input manufacturing) { }
+            List<StationSupplyPlanning.Delivery> approaching, SettlementManufacturing.Input manufacturing) { }
     private record Step(Optional<HouseholdProductionJob> job) { }
     private record StationOffer(SubjectId station, Optional<StationSupplyOrder> order, Optional<ProductionOperation.Id> parked) { }
     record PreparationState(SubjectId actor, CommandId command, String phase, Optional<OwnerWait> condition, String failure) { }

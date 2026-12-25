@@ -1,5 +1,6 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
+import io.farfrontier.palemirror.frontier.v3.model.ownership.SettlementManufacturing;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import java.util.*;
@@ -12,7 +13,7 @@ final class FrontierV3OwnedCropDemand {
     record Advice(Map<ResourceSiteKind, Long> missing, Map<ResourceSiteKind, Long> immediateMissing, Map<ResourceSiteKind, Long> deadlines,
             Map<ResourceSiteKind, OwnedCropDemand.DeliveryBatch> batches, long atTick) {
         Advice { missing = Map.copyOf(missing); immediateMissing = Map.copyOf(immediateMissing); deadlines = Map.copyOf(deadlines); batches = Map.copyOf(batches); }
-        static Advice calculate(FrontierV3OwnedManufacturing.Input input) {
+        static Advice calculate(SettlementManufacturing.Input input) {
             var food = HouseholdFoodDemand.calculate(input.rules(), input.living(), input.activities(), input.stock(), input.tick());
             var production = input.economy().production().orElseThrow();
             return new Advice(OwnedCropDemand.read(input.rules(), food, production.shortfalls(), production.supply()),
@@ -21,7 +22,7 @@ final class FrontierV3OwnedCropDemand {
         }
     }
     private CompletableFuture<Advice> pending;
-    private FrontierV3OwnedManufacturing.Input basis;
+    private SettlementManufacturing.Input basis;
     private Advice current;
     private OwnerCalculationDependency lastIdentity;
     Optional<OwnerCalculationDependency> lastIdentity() { return Optional.ofNullable(lastIdentity); }
@@ -35,7 +36,7 @@ final class FrontierV3OwnedCropDemand {
         return Optional.of(new io.farfrontier.palemirror.frontier.v3.model.ownership.OwnerWait(calculation.identity(),
                 io.farfrontier.palemirror.frontier.v3.model.ownership.OwnerWait.ExpectedResult.CALCULATION_COMPLETION, "FIELD_DEMAND", tick));
     }
-    void advance(FrontierV3OwnedManufacturing.Input latest,
+    void advance(SettlementManufacturing.Input latest,
             Function<Supplier<Optional<Advice>>, Optional<CompletableFuture<Advice>>> schedule, Runnable wake) {
         // Advice is not a reservation/commit. Accept progress even if another
         // publication arrived, then coalesce a refresh; exact revision rejection
@@ -53,7 +54,7 @@ final class FrontierV3OwnedCropDemand {
             pending = future; future.whenComplete((ignored, error) -> wake.run());
         });
     }
-    private static boolean sameInputs(FrontierV3OwnedManufacturing.Input a, FrontierV3OwnedManufacturing.Input b) {
+    private static boolean sameInputs(SettlementManufacturing.Input a, SettlementManufacturing.Input b) {
         return a.bootstrap() == b.bootstrap() && a.home().equals(b.home())
                 && a.stock().resources() == b.stock().resources() && a.stock().sources() == b.stock().sources()
                 && a.activities().people() == b.activities().people() && a.stores().equals(b.stores())
