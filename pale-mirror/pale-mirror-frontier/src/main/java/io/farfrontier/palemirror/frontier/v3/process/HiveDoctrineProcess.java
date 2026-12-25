@@ -10,12 +10,9 @@ import java.util.Optional;
 public final class HiveDoctrineProcess {
     private HiveDoctrineProcess() { }
 
-    public static HiveDoctrineState select(FrontierWorldState state, long now, boolean interceptionAllowed) {
-        Optional<HiveOperationKnowledge.Sighting> sighting = interceptionAllowed
-                ? state.strategicPlans().hiveOperationKnowledge().freshest(now,
-                        state.bootstrap().ruleset().cadence().hivePerceptionRefreshInterval()) : Optional.empty();
+    public static HiveDoctrineState select(FrontierWorldState state, long now) {
         Optional<HiveSettlementKnowledge.Sighting> settlement = state.strategicPlans().hiveSettlementKnowledge().freshest(state.bootstrap().ruleset(), now);
-        if (sighting.isPresent() || settlement.isPresent()) return new HiveDoctrineState(HiveDoctrine.INTERDICT, now);
+        if (settlement.isPresent()) return new HiveDoctrineState(HiveDoctrine.INTERDICT, now);
         if (hasStoredBiomass(state) || state.strategicPlans().hiveTerritoryKnowledge().freshInfection(state.bootstrap().ruleset(), now).isEmpty()) {
             return new HiveDoctrineState(HiveDoctrine.CONSOLIDATE, now);
         }
@@ -33,6 +30,10 @@ public final class HiveDoctrineProcess {
         return state.inventory().items().values().stream().anyMatch(item -> item.itemKind().equals("minecraft:rotten_flesh")
                 && item.custody() instanceof InventoryCustody.ContainerSlot slot && state.isHiveStore(slot.containerId())
                 && item.count() > 0 && item.economicOwnerId().equals(state.bootstrap().hive().id())
-        );
+        ) || state.inventory().fungibleResources().accounts().values().stream().anyMatch(account -> account.custody() instanceof ResourceCustody.Container container
+                && state.isHiveStore(container.containerId()) && account.lotQuantities().entrySet().stream().anyMatch(entry -> {
+                    ResourceLot lot = state.inventory().fungibleResources().lots().get(entry.getKey());
+                    return lot.economicOwnerId().equals(state.bootstrap().hive().id()) && lot.itemKind().equals("minecraft:rotten_flesh") && entry.getValue() > 0;
+                }));
     }
 }

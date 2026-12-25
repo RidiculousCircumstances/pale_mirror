@@ -5,6 +5,7 @@ import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.api.FixedPosition;
 import io.farfrontier.palemirror.frontier.v3.api.FixedScalar;
 import io.farfrontier.palemirror.frontier.v3.api.PhysicalIntent;
+import io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentRoleBinding;
 import io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentId;
 import io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentKind;
 import io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentStatus;
@@ -68,7 +69,7 @@ public final class RouteConstructionProcess {
             return List.of(new ProposedEvent(SYSTEM, new ScheduleEffect.Created(start(task,
                     Math.addExact(action.dueAt().ticks(), state.bootstrap().ruleset().cadence().routeConstructionScanInterval())))));
         }
-        if (state.routeTopology().supplyPassable(state.bootstrap(), settlement.id())) {
+        if (state.routeTopology().routePassable(state.bootstrap(), settlement.id())) {
             // A retry may arrive after its same-cell repair completed.  There is then no
             // remaining damaged route to replace, so the pending bypass task ends visibly
             // without inventing a second topology.
@@ -89,7 +90,7 @@ public final class RouteConstructionProcess {
         } catch (IllegalArgumentException unavailable) {
             return List.of(transition(task, StrategicTaskStatus.BLOCKED));
         }
-        return List.of(transition(task, StrategicTaskStatus.ACTIVE), new ProposedEvent(FrontierRouteNetwork.OWNER, new RouteConstructionStarted(project)));
+        return List.of(transition(task, StrategicTaskStatus.ACTIVE), new ProposedEvent(FrontierRouteNetwork.OWNER, io.farfrontier.palemirror.frontier.v3.model.EngineeringExecutionEvents.constructionStarted(state, project)));
     }
 
     public static List<ProposedEvent> plan(FrontierWorldState state, ScheduledAction action) {
@@ -103,7 +104,7 @@ public final class RouteConstructionProcess {
         // to freeze an already admitted construction crew indefinitely.
         RouteConstruction active = activeProject.orElse(null);
         if (active != null && state.physicalIntents().values().stream().anyMatch(intent -> (intent.kind() == PhysicalIntentKind.ROUTE_CONSTRUCTION
-                || intent.kind() == PhysicalIntentKind.ROUTE_CONSTRUCTION_MATERIAL_LOADING) && intent.subjectIds().contains(active.id())
+                || intent.kind() == PhysicalIntentKind.ROUTE_CONSTRUCTION_MATERIAL_LOADING) && intent.roles().require(io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentSubjectRole.ROUTE_CONSTRUCTION_PROJECT).equals(active.id())
                 && (intent.status() == PhysicalIntentStatus.PREPARED || intent.status() == PhysicalIntentStatus.RUNNING))) return List.of(next);
         Optional<RouteConstruction> ready = state.routeConstructions().values().stream().filter(value -> value.status() == RouteConstructionStatus.READY)
                 .sorted(Comparator.comparing(RouteConstruction::id)).findFirst();
@@ -117,12 +118,19 @@ public final class RouteConstructionProcess {
 
     private static List<ProposedEvent> planBuilding(FrontierWorldState state, RouteConstruction current,
                                                      ScheduledAction action, Optional<ProposedEvent> retry) {
-        if (current.team().isPresent() && !EngineeringToolCustody.ready(state, current.team().orElseThrow())) {
-            if (!EngineeringDepotService.atStations(state, current, EngineeringJourneyPurpose.MUSTER_DEPOT)) {
-                return admitDepotJourney(state, current, EngineeringJourneyPurpose.MUSTER_DEPOT, action, retry);
+        if (!EngineeringExecutionAuthority.crewLiving(state, current)) return retryOnly(retry);
+        if (current.team().isPresent()) {
+            var visitProgress = EngineeringDepotService.progress(state, current);
+            if (visitProgress != EngineeringDepotService.VisitProgress.NONE && visitProgress != EngineeringDepotService.VisitProgress.CLEARED) {
+                if (visitProgress == EngineeringDepotService.VisitProgress.CLEAR_REQUIRED)
+                    return admitDepotJourney(state, current, EngineeringJourneyPurpose.MUSTER_DEPOT, PhysicalIntentKind.EQUIPMENT_ISSUE, action, retry);
+                if (visitProgress == EngineeringDepotService.VisitProgress.TRANSFER_READY)
+                    return EngineeringEquipmentProcess.issueOne(state, current).map(intent -> withRetry(List.of(new ProposedEvent(current.settlementId(),
+                            new PhysicalIntentPrepared(intent))), retry)).orElseGet(() -> retryOnly(retry));
+                return retryOnly(retry);
             }
-            return EngineeringEquipmentProcess.issueOne(state, current).map(intent -> withRetry(List.of(new ProposedEvent(current.settlementId(),
-                    new PhysicalIntentPrepared(intent))), retry)).orElseGet(() -> retryOnly(retry));
+            if (!EngineeringToolCustody.ready(state, current.team().orElseThrow()))
+                return admitDepotJourney(state, current, EngineeringJourneyPurpose.MUSTER_DEPOT, PhysicalIntentKind.EQUIPMENT_ISSUE, action, retry);
         }
         if (current.team().isPresent() && (current.assembly().isEmpty()
                 || current.assembly().orElseThrow().purpose() == EngineeringJourneyPurpose.MUSTER_DEPOT)) {
@@ -162,14 +170,10 @@ public final class RouteConstructionProcess {
                 .anyMatch(lease -> FrontierSceneBehaviors.engineeringWorksite(lease).projectId().equals(project.id())
                         && lease.status() != SceneLeaseStatus.CLOSED);
         if (retainedHotOrRecovery) return retryOnly(retry);
-        // A COLD cursor is born only after every predecessor ambient body has been durably
-        // drained.  Compiling from an old COLD location while a loaded body is still governed
-        // by WORK/PATROL would create two positions for one person.  The next scan retries
-        // after ordinary HOT drain, which records the body's actual final floor first.
-        if (project.team().orElseThrow().memberIds().stream().map(state.ambientLeases()::get)
-                .anyMatch(lease -> lease != null && lease.status() != AmbientLeaseStatus.CLOSED)) return retryOnly(retry);
+        // Exact same-owner HOT continuation retains the body; recovery or a scene must settle first.
+        if (!EngineeringExecutionAuthority.mayStartJourney(state, project)) return retryOnly(retry);
         return withRetry(List.of(new ProposedEvent(FrontierRouteNetwork.OWNER,
-                new RouteConstructionAssemblyStarted(project.id(), EngineeringWorksite.compile(state, project))),
+                io.farfrontier.palemirror.frontier.v3.model.EngineeringExecutionEvents.constructionAssemblyStarted(state, project.id(), EngineeringWorksite.compile(state, project))),
                 new ProposedEvent(SYSTEM, new ScheduleEffect.Created(assemblyProgress(project.id(), nextAssemblyDue(state, action.dueAt().ticks()))))), retry);
     }
 
@@ -184,6 +188,7 @@ public final class RouteConstructionProcess {
                 || (project.status() != RouteConstructionStatus.BUILDING && project.status() != RouteConstructionStatus.READY)
                 || project.team().isEmpty() || project.assembly().isEmpty()) return List.of();
         EngineeringWorkAssembly assembly = project.assembly().orElseThrow();
+        if (!EngineeringExecutionAuthority.crewLiving(state, project)) return List.of();
         if (assembly.complete()) return List.of();
         ProposedEvent next = new ProposedEvent(SYSTEM, new ScheduleEffect.Created(assemblyProgress(project.id(), nextAssemblyDue(state, action.dueAt().ticks()))));
         boolean retainedHotOrRecovery = assembly.purpose() == EngineeringJourneyPurpose.WORKSITE && state.sceneLeases().values().stream()
@@ -191,17 +196,21 @@ public final class RouteConstructionProcess {
                 .anyMatch(lease -> FrontierSceneBehaviors.engineeringWorksite(lease).projectId().equals(project.id())
                         && lease.status() != SceneLeaseStatus.CLOSED);
         if (retainedHotOrRecovery) return List.of(next);
-        SubjectId advancing = assembly.safeAdvances().stream().filter(member -> {
-            AmbientActorLease lease = state.ambientLeases().get(member);
-            return lease == null || lease.status() == AmbientLeaseStatus.CLOSED;
-        }).findFirst().orElse(null);
+        var selectedApproach = EngineeringJourneyKnowledge.selectApproach(state, project);
+        if (selectedApproach.isPresent()) return List.of(new ProposedEvent(FrontierRouteNetwork.OWNER,
+                new RouteConstructionAssemblyApproachPlanned(project.id(), EngineeringExecutionAuthority.assemblyCurrent(state, project),
+                        selectedApproach.orElseThrow())), next);
+        SubjectId advancing = assembly.safeAdvances().stream()
+                .filter(member -> ActorExecutionCoordinator.coldAvailable(state, member))
+                .filter(member -> io.farfrontier.palemirror.frontier.v3.model.EngineeringJourneyKnowledge.openEdge(state, project, member))
+                .findFirst().orElse(null);
         if (advancing == null) return List.of(next);
         EngineeringWorkAssembly advanced = assembly.advance(advancing);
         ProposedEvent progressed = advanced.complete() ? new ProposedEvent(project.id(),
                 new ScheduleEffect.Created(progress(project, Math.addExact(action.dueAt().ticks(), 1)))) : null;
         return progressed == null ? List.of(new ProposedEvent(FrontierRouteNetwork.OWNER,
-                new RouteConstructionAssemblyAdvanced(project.id(), advanced)), next) : List.of(
-                new ProposedEvent(FrontierRouteNetwork.OWNER, new RouteConstructionAssemblyAdvanced(project.id(), advanced)), progressed, next);
+                io.farfrontier.palemirror.frontier.v3.model.EngineeringExecutionEvents.constructionAssemblyAdvanced(state, project.id(), advanced)), next) : List.of(
+                new ProposedEvent(FrontierRouteNetwork.OWNER, io.farfrontier.palemirror.frontier.v3.model.EngineeringExecutionEvents.constructionAssemblyAdvanced(state, project.id(), advanced)), progressed, next);
     }
 
     /** Runs a retained construction owner after a local state transition, without a strategic review. */
@@ -226,15 +235,12 @@ public final class RouteConstructionProcess {
     }
 
     private static List<ProposedEvent> admitDepotJourney(FrontierWorldState state, RouteConstruction project,
-                                                           EngineeringJourneyPurpose purpose, ScheduledAction action, Optional<ProposedEvent> retry) {
-        EngineeringWorkAssembly current = project.assembly().orElse(null);
-        if (current != null) return retryOnly(retry);
-        if (project.team().orElseThrow().memberIds().stream().map(state.ambientLeases()::get)
-                .anyMatch(lease -> lease != null && lease.status() != AmbientLeaseStatus.CLOSED)) return retryOnly(retry);
+                                                           EngineeringJourneyPurpose purpose, PhysicalIntentKind operation, ScheduledAction action, Optional<ProposedEvent> retry) {
+        if (!EngineeringExecutionAuthority.mayStartJourney(state, project)) return retryOnly(retry);
         EngineeringWorkAssembly journey;
-        try { journey = EngineeringDepotService.compile(state, project, purpose); }
-        catch (IllegalArgumentException unavailable) { return retryOnly(retry); }
-        return withRetry(List.of(new ProposedEvent(FrontierRouteNetwork.OWNER, new RouteConstructionAssemblyStarted(project.id(), journey)),
+        try { journey = EngineeringDepotService.compile(state, project, purpose, operation, action.dueAt().ticks()); }
+        catch (io.farfrontier.palemirror.frontier.v3.model.navigation.KnownPedestrianNavigation.RouteUnavailable unavailable) { return retryOnly(retry); }
+        return withRetry(List.of(new ProposedEvent(FrontierRouteNetwork.OWNER, io.farfrontier.palemirror.frontier.v3.model.EngineeringExecutionEvents.constructionAssemblyStarted(state, project.id(), journey)),
                 new ProposedEvent(SYSTEM, new ScheduleEffect.Created(assemblyProgress(project.id(), nextAssemblyDue(state, action.dueAt().ticks()))))), retry);
     }
 
@@ -244,7 +250,7 @@ public final class RouteConstructionProcess {
      * arbitrary player road or a Minecraft pathfinding result into canonical topology.
      */
     private static Optional<RouteConstruction> candidate(FrontierWorldState state, Settlement settlement) {
-        List<BlockPosition> current = state.routeTopology().supplyWaypoints(state.bootstrap(), settlement.id());
+        List<BlockPosition> current = state.routeTopology().settlementWaypoints(state.bootstrap(), settlement.id());
         BlockPosition origin = current.getFirst(), destination = current.getLast();
         BlockPosition detourEgress = origin.offset(-36, 0, 0);
         for (int laneOffset : DETOUR_LANE_OFFSETS) {
@@ -277,10 +283,9 @@ public final class RouteConstructionProcess {
         List<SubjectId> members = state.humanPopulation().residents().values().stream()
                 .filter(resident -> resident.settlementId().equals(settlementId))
                 .filter(resident -> assignments.idle(resident.id()))
-                .filter(resident -> FrontierWorldStateSupport.workCapable(state, resident))
+                .filter(resident -> FrontierWorldStateSupport.availableForNewAssignment(state, resident))
                 .filter(resident -> resident.capability(HumanCapability.ENGINEERING) > 0)
-                .sorted(Comparator.comparing((ResidentProfile resident) -> resident.profession() != ResidentProfession.ENGINEER)
-                        .thenComparing(Comparator.comparing((ResidentProfile resident) -> resident.capability(HumanCapability.ENGINEERING)).reversed())
+                .sorted(Comparator.comparingInt((ResidentProfile resident) -> resident.capability(HumanCapability.ENGINEERING)).reversed()
                         .thenComparing(ResidentProfile::id))
                 .limit(INITIAL_ROUTE_REPAIR_CREW_SIZE).map(ResidentProfile::id).toList();
         return members.isEmpty() ? null : EngineeringRecoveryTeam.forWorkOrder(projectId, settlementId, members);
@@ -299,9 +304,9 @@ public final class RouteConstructionProcess {
         // than reused when the next unit is requested after a restart.
         return new PhysicalIntent(new PhysicalIntentId("intent:route-material-load-" + project.id().value().replace(':', '-') + "-" + project.confirmedCells()),
                 PhysicalIntentKind.ROUTE_CONSTRUCTION_MATERIAL_LOADING, PhysicalIntentStatus.PREPARED, project.id(),
-                List.of(FrontierRouteNetwork.OWNER, project.id(), cargo, cargoItemId(project), material.id()),
+                PhysicalIntentRoleBinding.routeConstructionLoading(FrontierRouteNetwork.OWNER, project.id(), cargo, cargoItemId(project), material.id()),
                 new FixedPosition(FixedScalar.whole(position.x()), FixedScalar.whole(position.y()), FixedScalar.whole(position.z())), 0,
-                PhysicalPostcondition.ROUTE_CONSTRUCTION_MATERIAL_LOADED_OBSERVED);
+                PhysicalPostcondition.ROUTE_CONSTRUCTION_MATERIAL_LOADED_OBSERVED, io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentLifecycleOwner.ENGINEERING_WORKSITE);
     }
     public static SubjectId cargoId(RouteConstruction project) {
         return new SubjectId("cargo:route-build-" + project.id().value().substring("construction:".length()) + "-" + project.confirmedCells());
@@ -315,14 +320,14 @@ public final class RouteConstructionProcess {
         BlockPosition position = project.workCells().get(project.confirmedCells());
         return new PhysicalIntent(new PhysicalIntentId("intent:route-build-" + project.id().value().replace(':', '-') + "-" + project.confirmedCells()),
                 PhysicalIntentKind.ROUTE_CONSTRUCTION, PhysicalIntentStatus.PREPARED, FrontierRouteNetwork.OWNER,
-                List.of(FrontierRouteNetwork.OWNER, project.id(), cargoId, materialId),
+                PhysicalIntentRoleBinding.routeConstruction(FrontierRouteNetwork.OWNER, project.id(), cargoId, materialId),
                 new FixedPosition(FixedScalar.whole(position.x()), FixedScalar.whole(position.y()), FixedScalar.whole(position.z())), 0,
-                PhysicalPostcondition.ROUTE_CONSTRUCTION_OBSERVED);
+                PhysicalPostcondition.ROUTE_CONSTRUCTION_OBSERVED, io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentLifecycleOwner.ENGINEERING_WORKSITE);
     }
 
     private static Optional<List<BlockPosition>> acceptedWorkCells(FrontierWorldState state, SubjectId settlementId, List<BlockPosition> route) {
         try {
-            RouteTopology topology = state.routeTopology().replaceSupplyRoute(state.bootstrap(), settlementId, route);
+            RouteTopology topology = state.routeTopology().replaceSettlementRoute(state.bootstrap(), settlementId, route);
             List<BlockPosition> workCells = FrontierRouteNetwork.constructionCells(state.bootstrap(), state.routeTopology(), settlementId, route);
             if (!FrontierRouteNetwork.isPassable(state.bootstrap(), route, state.physicalDeltas()) || workCells.isEmpty()
                     || FrontierGrayboxPlan.compile(state.withRouteTopology(topology)).cells().isEmpty()) return Optional.empty();
@@ -341,20 +346,20 @@ public final class RouteConstructionProcess {
     }
 
     private static boolean routeContains(FrontierWorldState state, SubjectId settlementId, BlockPosition position) {
-        return FrontierRouteNetwork.containsOperationSurfaceCell(state.routeTopology().supplyWaypoints(state.bootstrap(), settlementId), position);
+        return FrontierRouteNetwork.containsOperationSurfaceCell(state.routeTopology().settlementWaypoints(state.bootstrap(), settlementId), position);
     }
 
     public static FrontierWorldState reducePrepared(FrontierWorldState state, SubjectId subject, PhysicalIntent intent) {
         if (!subject.equals(FrontierRouteNetwork.OWNER) || intent.kind() != PhysicalIntentKind.ROUTE_CONSTRUCTION
-                || !intent.causeSubjectId().equals(FrontierRouteNetwork.OWNER) || intent.subjectIds().size() != 4
-                || !intent.subjectIds().contains(FrontierRouteNetwork.OWNER)) throw new IllegalArgumentException("route construction intent has an invalid owner");
+                || !intent.causeSubjectId().equals(FrontierRouteNetwork.OWNER)
+                || !intent.roles().require(io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentSubjectRole.ROUTE).equals(FrontierRouteNetwork.OWNER)) throw new IllegalArgumentException("route construction intent has an invalid owner");
         if (state.physicalIntents().values().stream().anyMatch(existing -> existing.kind() == PhysicalIntentKind.ROUTE_CONSTRUCTION
                 && (existing.status() == PhysicalIntentStatus.PREPARED || existing.status() == PhysicalIntentStatus.RUNNING))) throw new IllegalArgumentException("only one route construction cell may be active");
         RouteConstructionStateSupport.validateIntent(state, intent);
         return state.preparePhysicalIntent(intent);
     }
     public static List<ProposedEvent> planTransition(FrontierWorldState state, PhysicalIntent intent, PhysicalIntentTransition transition, long now) {
-        RouteConstruction project = intent.subjectIds().stream().map(state.routeConstructions()::get).filter(java.util.Objects::nonNull).findFirst()
+        RouteConstruction project = java.util.Optional.ofNullable(state.routeConstructions().get(intent.roles().require(io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentSubjectRole.ROUTE_CONSTRUCTION_PROJECT)))
                 .orElseThrow(() -> new IllegalArgumentException("route construction transition has no project"));
         StrategicTask task = constructionTask(state, project.settlementId(), StrategicTaskStatus.ACTIVE);
         ProposedEvent physical = new ProposedEvent(FrontierRouteNetwork.OWNER, transition);
@@ -368,14 +373,23 @@ public final class RouteConstructionProcess {
     private static List<ProposedEvent> planReady(FrontierWorldState state, RouteConstruction value,
                                                    ScheduledAction action, Optional<ProposedEvent> retry) {
         StrategicTask task = constructionTask(state, value.settlementId(), StrategicTaskStatus.ACTIVE);
-        if (value.team().isPresent() && !EngineeringEquipmentProcess.returnedOrLost(state, value)) {
-            if (!EngineeringDepotService.atStations(state, value, EngineeringJourneyPurpose.RETURN_DEPOT)) {
-                return admitDepotJourney(state, value, EngineeringJourneyPurpose.RETURN_DEPOT, action, retry);
+        if (value.team().isPresent()) {
+            if (!EngineeringExecutionAuthority.crewLiving(state, value)) return retryOnly(retry);
+            var visitProgress = EngineeringDepotService.progress(state, value);
+            if (visitProgress != EngineeringDepotService.VisitProgress.NONE && visitProgress != EngineeringDepotService.VisitProgress.CLEARED) {
+                if (visitProgress == EngineeringDepotService.VisitProgress.CLEAR_REQUIRED)
+                    return admitDepotJourney(state, value, EngineeringJourneyPurpose.RETURN_DEPOT, PhysicalIntentKind.EQUIPMENT_RETURN, action, retry);
+                if (visitProgress == EngineeringDepotService.VisitProgress.TRANSFER_READY)
+                    return EngineeringEquipmentProcess.returnOne(state, value).map(intent -> withRetry(List.of(new ProposedEvent(value.settlementId(),
+                            new PhysicalIntentPrepared(intent))), retry)).orElseGet(() -> retryOnly(retry));
+                return retryOnly(retry);
             }
-            return EngineeringEquipmentProcess.returnOne(state, value).map(intent -> withRetry(List.of(new ProposedEvent(value.settlementId(),
-                    new PhysicalIntentPrepared(intent))), retry)).orElseGet(() -> retryOnly(retry));
+            if (!EngineeringEquipmentProcess.returnedOrLost(state, value))
+                return admitDepotJourney(state, value, EngineeringJourneyPurpose.RETURN_DEPOT, PhysicalIntentKind.EQUIPMENT_RETURN, action, retry);
         }
-        ProposedEvent cutover = new ProposedEvent(FrontierRouteNetwork.OWNER, new RouteTopologyCutover(value.id()));
+
+        if (!RouteConstructionStateSupport.readyToCutover(state, value)) return retryOnly(retry);
+        ProposedEvent cutover = new ProposedEvent(FrontierRouteNetwork.OWNER, io.farfrontier.palemirror.frontier.v3.model.EngineeringExecutionEvents.cutover(state, value.id()));
         ProposedEvent completed = transition(task, StrategicTaskStatus.COMPLETED);
         return action.kind().equals("frontier.route_construction.return_progress") ? List.of(cutover, completed) : withRetry(List.of(cutover, completed), retry);
     }

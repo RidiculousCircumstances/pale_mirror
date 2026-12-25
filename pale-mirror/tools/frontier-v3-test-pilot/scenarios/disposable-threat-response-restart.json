@@ -1,0 +1,312 @@
+{
+  "schema": 1,
+  "id": "disposable_threat_response_restart",
+  "isolation": {
+    "mode": "disposable_lite",
+    "seed": 41
+  },
+  "server": {
+    "host": "127.0.0.1",
+    "port": 25583,
+    "profile": "peaceful-guards"
+  },
+  "pilot": {
+    "username": "pmresponse"
+  },
+  "setup": [
+    {
+      "type": "command",
+      "command": "/execute in minecraft:overworld run fill 10 62 -140 14 65 -136 minecraft:stone"
+    },
+    {
+      "type": "command",
+      "command": "/gamemode creative"
+    },
+    {
+      "type": "command",
+      "command": "/attribute @s minecraft:generic.max_health base set 100"
+    },
+    {
+      "type": "command",
+      "command": "/effect give @s minecraft:instant_health 1 5 true"
+    },
+    {
+      "type": "assert_fixture",
+      "timeoutMs": 120000,
+      "checks": [
+        {
+          "view": "actor",
+          "id": "resident:1-13",
+          "expect": {
+            "status": "ok",
+            "life": "ALIVE",
+            "assignment": "FIELD_HARVEST",
+            "safety": {
+              "requested": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "command",
+      "command": "/execute in pale_mirror:frontier_graybox run tp @s -1486 80 -1360"
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-13",
+          "field": "position"
+        }
+      },
+      "settleMs": 0,
+      "offset": {
+        "x": 4,
+        "y": 0,
+        "z": 0
+      }
+    },
+    {
+      "type": "visit_nearest_entity",
+      "entityType": "minecraft:villager",
+      "nameContains": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-13",
+          "field": "name"
+        }
+      },
+      "maxDistance": 64,
+      "timeoutMs": 30000,
+      "workerId": "resident:1-13"
+    },
+    {
+      "type": "assert_fixture",
+      "timeoutMs": 30000,
+      "checks": [
+        {
+          "view": "actor",
+          "id": "resident:1-13",
+          "expect": {
+            "physicalAdmission": {
+              "bodyCustody": {
+                "phase": "RUNNING"
+              },
+              "status": "INDEXED"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "command",
+      "command": "/gamemode survival"
+    }
+  ],
+  "actions": [
+    {
+      "type": "look_nearest_entity",
+      "entityType": "minecraft:villager",
+      "nameContains": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-13",
+          "field": "name"
+        }
+      },
+      "maxDistance": 64,
+      "timeoutMs": 30000,
+      "workerId": "resident:1-13"
+    },
+    {
+      "type": "attack_nearest_entity",
+      "entityType": "minecraft:villager",
+      "nameContains": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-13",
+          "field": "name"
+        }
+      },
+      "maxDistance": 32,
+      "maxAttacks": 3,
+      "requireRemoval": false,
+      "requireDamage": true,
+      "timeoutMs": 30000,
+      "causalMilestone": "real_harm_to_current_farmer",
+      "workerId": "resident:1-13"
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-13",
+      "expect": {
+        "status": "ok",
+        "activityKind": "SAFETY",
+        "safety": {
+          "active": true,
+          "moving": true
+        }
+      },
+      "pollIntervalMs": 250,
+      "timeoutMs": 30000,
+      "causalMilestone": "safety_owns_the_same_named_body"
+    },
+    {
+      "type": "observe_entity_motion",
+      "id": "settlement:1",
+      "workerId": "resident:1-13",
+      "entityType": "minecraft:villager",
+      "maxDistance": 96,
+      "durationTicks": 60,
+      "sampleEveryTicks": 1,
+      "timeoutMs": 30000,
+      "causalMilestone": "actual_escape_motion_with_authoritative_pose"
+    },
+    {
+      "type": "look_nearest_entity",
+      "entityType": "minecraft:villager",
+      "nameContains": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-13",
+          "field": "name"
+        }
+      },
+      "maxDistance": 96,
+      "timeoutMs": 10000,
+      "workerId": "resident:1-13"
+    },
+    {
+      "type": "inspect",
+      "view": "actor",
+      "id": "resident:1-13"
+    },
+    {
+      "type": "visit",
+      "dimension": "minecraft:overworld",
+      "position": {
+        "x": 12,
+        "y": 66,
+        "z": -138
+      },
+      "settleMs": 15000
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-13",
+      "expect": {
+        "status": "ok",
+        "life": "ALIVE",
+        "safety": {
+          "requested": false
+        }
+      },
+      "timeoutMs": 60000,
+      "causalMilestone": "expired_threat_releases_safety_after_restart"
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-13",
+      "expect": {
+        "status": "ok",
+        "continuationDepth": 0,
+        "safety": {
+          "requested": false
+        }
+      },
+      "timeoutMs": 60000,
+      "causalMilestone": "prior_activity_resumed_or_lawfully_completed"
+    },
+    {
+      "type": "inspect",
+      "view": "actor",
+      "id": "resident:1-13"
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "site",
+          "id": "site:1-wheat-field",
+          "field": "firstCrop"
+        }
+      },
+      "offset": {
+        "x": -2,
+        "y": 0,
+        "z": 9
+      },
+      "settleMs": 1000
+    },
+    {
+      "type": "observe_harvest_semantics",
+      "siteId": "site:1-wheat-field",
+      "durationTicks": 400,
+      "sampleEveryTicks": 20,
+      "maxCanonicalStallTicks": 1200,
+      "timeoutMs": 120000,
+      "causalMilestone": "field_progress_after_safety_recovery"
+    },
+    {
+      "type": "inspect",
+      "view": "site",
+      "id": "site:1-wheat-field"
+    }
+  ],
+  "restart": {
+    "mode": "graceful",
+    "afterAction": 6,
+    "resumeSetup": [
+      {
+        "type": "command",
+        "command": "/gamemode creative"
+      }
+    ]
+  },
+  "assertions": [
+    {
+      "after": 10,
+      "view": "actor",
+      "id": "resident:1-13",
+      "expect": {
+        "status": "ok",
+        "life": "ALIVE",
+        "continuationDepth": 0,
+        "safety": {
+          "requested": false
+        }
+      }
+    },
+    {
+      "after": 13,
+      "view": "site",
+      "id": "site:1-wheat-field",
+      "expect": {
+        "status": "ok",
+        "conflictDisposition": null
+      }
+    }
+  ],
+  "zeroPlayerPrelude": {
+    "kind": "cold_duty_cycle",
+    "advanceTicks": 10000,
+    "timeoutMs": 900000
+  },
+  "frames": [
+    {
+      "after": 5,
+      "name": "named-farmer-escaping-real-player-harm"
+    },
+    {
+      "after": 12,
+      "name": "productive-field-after-threat-recovery"
+    }
+  ]
+}

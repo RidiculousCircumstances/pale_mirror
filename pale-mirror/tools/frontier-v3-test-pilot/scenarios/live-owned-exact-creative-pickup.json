@@ -1,0 +1,375 @@
+{
+  "schema": 1,
+  "id": "live_owned_exact_creative_pickup",
+  "server": {
+    "host": "127.0.0.1",
+    "port": 25589,
+    "viewDistance": 6
+  },
+  "pilot": {
+    "username": "pmownerprobe"
+  },
+  "setup": [
+    {
+      "type": "command",
+      "command": "/gamemode creative"
+    },
+    {
+      "type": "command",
+      "command": "/effect give @s minecraft:night_vision 240 0 true"
+    },
+    {
+      "type": "command",
+      "command": "/clear @s"
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-1",
+          "field": "position"
+        }
+      },
+      "settleMs": 1000,
+      "offset": {
+        "x": 4,
+        "y": 0,
+        "z": 4
+      }
+    },
+    {
+      "type": "assert_fixture",
+      "checks": [
+        {
+          "view": "actor",
+          "id": "resident:1-1",
+          "expect": {
+            "ownership": "PEKKO_PERSISTENT",
+            "authorityRecovered": true
+          }
+        }
+      ],
+      "timeoutMs": 40000
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-1",
+          "field": "equipmentInputPosition"
+        }
+      },
+      "settleMs": 1000
+    },
+    {
+      "type": "assert_fixture",
+      "checks": [
+        {
+          "view": "actor",
+          "id": "resident:1-1",
+          "expect": {
+            "inputEquipmentId": "item:prepared-owner-guard-sword",
+            "inputEquipmentLoanHeld": false,
+            "inputEquipmentStored": true,
+            "inputEquipmentCustody": "CONTAINER",
+            "inputEquipmentContainerSlot": 0,
+            "inputEquipmentNativeStoredCount": 1,
+            "inputEquipmentMenuMovePending": false,
+            "homeGuardCount": 0,
+            "economicGuardTarget": 0
+          }
+        }
+      ],
+      "timeoutMs": 40000
+    }
+  ],
+  "actions": [
+    {
+      "type": "open_container",
+      "position": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-1",
+          "field": "equipmentInputPosition"
+        },
+        "offset": {
+          "x": 1,
+          "y": 0,
+          "z": 0
+        }
+      },
+      "timeoutMs": 10000
+    },
+    {
+      "type": "quick_move_from_container",
+      "item": "minecraft:iron_sword",
+      "count": 1,
+      "timeoutMs": 20000
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-1",
+      "expect": {
+        "inputEquipmentId": "item:prepared-owner-guard-sword",
+        "inputEquipmentLoanHeld": false,
+        "inputEquipmentStored": false,
+        "inputEquipmentCustody": "PLAYER",
+        "inputEquipmentContainerSlot": -1,
+        "inputEquipmentNativeStoredCount": 0,
+        "inputEquipmentMenuMovePending": false,
+        "homeGuardCount": 0,
+        "economicGuardTarget": 0,
+        "inputEquipmentNativePlayerCount": 1,
+        "inputEquipmentMenuMoveClosed": true,
+        "inputEquipmentMenuMoveOutcome": "APPLIED"
+      },
+      "timeoutMs": 20000,
+      "causalMilestone": "same_exact_sword_taken_through_native_chest_menu"
+    },
+    {
+      "type": "close_container"
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-1",
+          "field": "equipmentInputPosition"
+        }
+      },
+      "settleMs": 0,
+      "offset": {
+        "x": 0,
+        "y": 8,
+        "z": 0
+      }
+    },
+    {
+      "type": "attempt_player_drop",
+      "item": "minecraft:iron_sword",
+      "count": 1,
+      "mode": "hotbar"
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-1",
+      "expect": {
+        "inputEquipmentCustody": "WORLD_CARRIER",
+        "inputEquipmentRetired": false,
+        "inputEquipmentTossPending": false,
+        "inputEquipmentTossClosed": true,
+        "inputEquipmentNativeCarrierCount": 1,
+        "inputEquipmentNativePlayerCount": 0,
+        "inputEquipmentPickupPending": false,
+        "inputEquipmentCarrierGrounded": true
+      },
+      "timeoutMs": 20000,
+      "causalMilestone": "owned_sword_tossed_from_player_without_an_actor_loan"
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-1",
+          "field": "inputEquipmentCarrierPosition"
+        }
+      },
+      "settleMs": 0
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-1",
+      "expect": {
+        "inputEquipmentCustody": "PLAYER",
+        "inputEquipmentRetired": false,
+        "inputEquipmentPickupPending": false,
+        "inputEquipmentPickupClosed": true,
+        "inputEquipmentPickupDisposition": "INVENTORY",
+        "inputEquipmentPickupOutcome": "APPLIED",
+        "inputEquipmentNativePlayerCount": 1,
+        "inputEquipmentNativeCarrierCount": 0
+      },
+      "timeoutMs": 20000,
+      "causalMilestone": "same_owned_sword_reached_actual_inventory"
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-1",
+          "field": "equipmentInputPosition"
+        }
+      },
+      "settleMs": 0,
+      "offset": {
+        "x": 0,
+        "y": 8,
+        "z": 0
+      }
+    },
+    {
+      "type": "command",
+      "command": "/give @s minecraft:cobblestone 2240",
+      "nativeInput": true
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "player_inventory",
+      "id": "pmownerprobe",
+      "expect": {
+        "status": "ok",
+        "totalCount": 2241,
+        "carried": {
+          "count": 0
+        },
+        "itemCounts": {
+          "minecraft:cobblestone": 2240
+        }
+      },
+      "timeoutMs": 10000
+    },
+    {
+      "type": "attempt_player_drop",
+      "item": "minecraft:iron_sword",
+      "count": 1,
+      "mode": "hotbar"
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-1",
+      "expect": {
+        "inputEquipmentCustody": "WORLD_CARRIER",
+        "inputEquipmentRetired": false,
+        "inputEquipmentTossPending": false,
+        "inputEquipmentTossClosed": true,
+        "inputEquipmentNativeCarrierCount": 1,
+        "inputEquipmentNativePlayerCount": 0,
+        "inputEquipmentPickupPending": false,
+        "inputEquipmentCarrierGrounded": true
+      },
+      "timeoutMs": 20000,
+      "causalMilestone": "same_sword_retossed_before_full_inventory_pickup"
+    },
+    {
+      "type": "command",
+      "command": "/gamemode spectator",
+      "nativeInput": true
+    },
+    {
+      "type": "command",
+      "command": "/item replace entity @s weapon.mainhand with minecraft:cobblestone 64",
+      "nativeInput": true
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "player_inventory",
+      "id": "pmownerprobe",
+      "expect": {
+        "status": "ok",
+        "totalCount": 2304,
+        "carried": {
+          "count": 0
+        },
+        "itemCounts": {
+          "minecraft:cobblestone": 2304
+        }
+      },
+      "timeoutMs": 10000
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-1",
+          "field": "inputEquipmentCarrierPosition"
+        }
+      },
+      "settleMs": 0
+    },
+    {
+      "type": "command",
+      "command": "/gamemode creative",
+      "nativeInput": true
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-1",
+      "expect": {
+        "inputEquipmentId": "item:prepared-owner-guard-sword",
+        "inputEquipmentCustody": "RETIRED",
+        "inputEquipmentRetired": true,
+        "inputEquipmentPickupPending": false,
+        "inputEquipmentPickupClosed": true,
+        "inputEquipmentPickupDisposition": "CREATIVE_DISCARD",
+        "inputEquipmentPickupOutcome": "APPLIED",
+        "inputEquipmentNativePlayerCount": 0,
+        "inputEquipmentNativeCarrierCount": 0,
+        "inputEquipmentNativeStoredCount": 0,
+        "homeGuardCount": 0,
+        "economicGuardTarget": 0
+      },
+      "timeoutMs": 20000,
+      "causalMilestone": "creative_discard_retired_same_exact_weapon"
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "player_inventory",
+      "id": "pmownerprobe",
+      "expect": {
+        "status": "ok",
+        "totalCount": 2304,
+        "carried": {
+          "count": 0
+        },
+        "itemCounts": {
+          "minecraft:cobblestone": 2304
+        }
+      },
+      "timeoutMs": 10000
+    },
+    {
+      "type": "inspect",
+      "view": "actor",
+      "id": "resident:1-1"
+    }
+  ],
+  "assertions": [
+    {
+      "after": 22,
+      "view": "actor",
+      "id": "resident:1-1",
+      "expect": {
+        "inputEquipmentId": "item:prepared-owner-guard-sword",
+        "inputEquipmentCustody": "RETIRED",
+        "inputEquipmentRetired": true,
+        "inputEquipmentPickupPending": false,
+        "inputEquipmentPickupClosed": true,
+        "inputEquipmentPickupDisposition": "CREATIVE_DISCARD",
+        "inputEquipmentPickupOutcome": "APPLIED",
+        "inputEquipmentNativePlayerCount": 0,
+        "inputEquipmentNativeCarrierCount": 0,
+        "inputEquipmentNativeStoredCount": 0,
+        "homeGuardCount": 0,
+        "economicGuardTarget": 0
+      }
+    }
+  ],
+  "frames": []
+}

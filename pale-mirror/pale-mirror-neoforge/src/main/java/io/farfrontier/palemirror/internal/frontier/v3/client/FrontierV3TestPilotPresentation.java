@@ -20,7 +20,10 @@ final class FrontierV3TestPilotPresentation {
         clear(minecraft);
     }
 
-    static void preparePlayerCapture(Minecraft minecraft) { clear(minecraft); }
+    static void preparePlayerCapture(Minecraft minecraft) {
+        if (originalHideGui != null) minecraft.options.hideGui = originalHideGui;
+        clear(minecraft);
+    }
 
     static void clear(Minecraft minecraft) {
         minecraft.gui.getChat().clearMessages(false);
@@ -35,10 +38,20 @@ final class FrontierV3TestPilotPresentation {
         }
     }
 
+    static Entity nearestVisibleNamedEntity(Minecraft minecraft,com.google.gson.JsonObject action){
+        String name=FrontierV3PilotPresentationName.resolve(minecraft,action);if(name==null)return null;
+        var type=ResourceLocation.parse(action.get("entityType").getAsString());
+        double maximum=action.has("maxDistance")?action.get("maxDistance").getAsDouble():64.0;
+        return minecraft.level.getEntitiesOfClass(Entity.class,minecraft.player.getBoundingBox().inflate(maximum),entity->
+                FrontierV3PilotEntityIdentity.matches(minecraft,action,entity) && !entity.isRemoved()
+                && BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).equals(type) && entity.getCustomName()!=null
+                && entity.getCustomName().getString().contains(name) && minecraft.player.hasLineOfSight(entity))
+                .stream().min(java.util.Comparator.comparingDouble((Entity e)->e.distanceToSqr(minecraft.player)).thenComparing(Entity::getUUID)).orElse(null);
+    }
     static Entity nearestVisibleNamedEntity(Minecraft minecraft, ResourceLocation expectedType, String expectedName, double maximum) {
         return minecraft.level.getEntitiesOfClass(Entity.class, minecraft.player.getBoundingBox().inflate(maximum), entity ->
                         !entity.isRemoved() && BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).equals(expectedType)
-                                && (entity instanceof Display.TextDisplay || entity.isCustomNameVisible())
+                                // A hover-only name does not make the locally rendered body invisible.
                                 && entity.getCustomName() != null && entity.getCustomName().getString().contains(expectedName)
                                 && minecraft.player.hasLineOfSight(entity))
                 .stream().sorted(java.util.Comparator.comparingDouble((Entity entity) -> entity.distanceToSqr(minecraft.player))
@@ -54,7 +67,10 @@ final class FrontierV3TestPilotPresentation {
                 .stream().sorted(java.util.Comparator.comparingDouble((Entity entity) -> entity.distanceToSqr(minecraft.player))
                         .thenComparing(Entity::getUUID)).limit(8).map(entity -> entity.getUUID() + "@"
                         + entity.getBlockX() + "," + entity.getBlockY() + "," + entity.getBlockZ() + "/los="
-                        + minecraft.player.hasLineOfSight(entity) + "/distance=" + Math.round(eye.distanceTo(entity.getEyePosition())))
+                        + minecraft.player.hasLineOfSight(entity) + "/nameVisible=" + entity.isCustomNameVisible()
+                        + "/distance=" + Math.round(eye.distanceTo(entity.getEyePosition()))
+                        + "/viewDot=" + Math.round(minecraft.player.getViewVector(1.0F).normalize()
+                                .dot(entity.position().subtract(eye).normalize()) * 100.0D))
                 .collect(java.util.stream.Collectors.joining(";"));
     }
 }

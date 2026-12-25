@@ -1,0 +1,369 @@
+{
+  "schema": 1,
+  "date": "2026-11-10",
+  "classification": "isolated library evaluation; no production migration or HOT acceptance",
+  "sourceBase": "535061d2024850c1615f8f732355b6f6259362b6",
+  "experimentSourceSha256": {
+    "pale-mirror-frontier/build.gradle": "46d0490266bc68e9b5465572c7c154e151ca683e53bc165fafa6f85b5055ca06",
+    "pale-mirror-frontier/src/pekkoExperiment/java/io/farfrontier/palemirror/frontier/v3/model/ExperimentDispatch.java": "77ae834cdbce9c4107887e5d2410f01ac28898ee8848f1f19e2a3171452fc2b4",
+    "pale-mirror-frontier/src/pekkoExperiment/java/io/farfrontier/palemirror/frontier/v3/model/ExperimentResidentInputs.java": "95068f42b674d1677aecda30f19c431dd44d3d7a5e162da31971aa8d37992ca7",
+    "pale-mirror-frontier/src/pekkoExperiment/java/io/farfrontier/palemirror/frontier/v3/model/PekkoIsolationExperiment.java": "e163a119c81dd452a9aa1f92c900cdd60b5fcff5c7fd6cae7c1a2554417bd1a4",
+    "pale-mirror-frontier/src/pekkoExperiment/java/io/farfrontier/palemirror/frontier/v3/model/ShipmentRecoveryExperiment.java": "00e710f93739de514e4e934e269e2aadbfe780455bbc28179ab21fe84d9666c6"
+  },
+  "candidate": {
+    "group": "org.apache.pekko",
+    "artifact": "pekko-actor-typed_2.13",
+    "version": "2.0.0",
+    "repository": "https://repo.maven.apache.org/maven2/",
+    "officialDocumentation": "https://pekko.apache.org/docs/pekko/2.0/typed/actors.html",
+    "java": "Java21",
+    "mainHeapLimit": "2GiB",
+    "recoveryChildHeapLimit": "1GiB"
+  },
+  "controls": {
+    "GLOBAL": "One serialized mailbox with two available workers: models exact-preparation serialization; not the full production kernel.",
+    "JAVA": "Independent bounded per-owner Java mailboxes using a shared two-worker executor.",
+    "PEKKO": "Independent Pekko Typed actors using two default-dispatcher workers and throughput1; bounded mailbox only on experiment actors.",
+    "commonAdmission": "16 accepted outstanding per owner,32 total; explicit rejection. Framework internal control queues are not covered by this application bound."
+  },
+  "residentInput": {
+    "snapshot": "build/natural-world/evidence/resource-parity-20261109/navigation-cost-study-20261110/crash/snapshot-00000000000003341613.bin",
+    "sha256": "3a32c367f25bcd8c372d84884e23b843fa5a318abdd7edf6f63c8a7f65cb6858",
+    "description": "tick=587718 fullPopulation=60 sampledAdmitted={SubjectId[value=settlement:1]=[SubjectId[value=resident:1-11], SubjectId[value=resident:1-12], SubjectId[value=resident:1-14], SubjectId[value=resident:1-15], SubjectId[value=resident:1-16]], SubjectId[value=settlement:2]=[SubjectId[value=resident:2-1], SubjectId[value=resident:2-10], SubjectId[value=resident:2-11], SubjectId[value=resident:2-12], SubjectId[value=resident:2-13]]}",
+    "calculation": "Actual ResidentActivityProcess.plan; choose five Ready residents per town using actual admission. Native checkpoint remains unchanged with all60 residents.",
+    "navigation": "Captured route requests remain PLANNING with no acquired searches; full declared route-demand identity and all proposed events compared to direct oracle.",
+    "publication": "Read-only preparation results, not independent canonical mutations. Fixed captured inputs, not actual live notification frequency."
+  },
+  "correctness": {
+    "receipt": "build/simulation-throughput/pekko-isolation-20261110/confirmed",
+    "checks": [
+      "GLOBAL: owner B remains behind controlled pending A (expected control limitation)",
+      "GLOBAL: bounded admission, accepted work drain and explicit failure/continuation PASS",
+      "GLOBAL: actual shipment load -> abrupt JVM halt -> fresh JVM recovery -> COLD travel -> unload -> pay once -> second recovery PASS",
+      "JAVA: owner B completes actual resident calculation while A remains gated and its queue is full",
+      "JAVA: bounded admission, accepted work drain and explicit failure/continuation PASS",
+      "JAVA: actual shipment load -> abrupt JVM halt -> fresh JVM recovery -> COLD travel -> unload -> pay once -> second recovery PASS",
+      "PEKKO: owner B completes actual resident calculation while A remains gated and its queue is full",
+      "PEKKO: bounded admission, accepted work drain and explicit failure/continuation PASS",
+      "PEKKO: actual shipment load -> abrupt JVM halt -> fresh JVM recovery -> COLD travel -> unload -> pay once -> second recovery PASS",
+      "ALL: byte-identical complete canonical state after actual transport, payment and recovery"
+    ],
+    "finalCanonicalSha256ByMode": {
+      "GLOBAL": "ac9947af60e752dac1940b5c62badd2446b84ac93a2bbb6267680a41a83b6f49",
+      "JAVA": "ac9947af60e752dac1940b5c62badd2446b84ac93a2bbb6267680a41a83b6f49",
+      "PEKKO": "ac9947af60e752dac1940b5c62badd2446b84ac93a2bbb6267680a41a83b6f49"
+    },
+    "shipmentScope": "Separate existing admitted-contract GoodsTradeTest fixture, world frontier:goods-trade-core/seed17. Initial courier is placed at the source as a declared precondition; subsequent travel uses the actual COLD movement owner.",
+    "restart": "For each mode, a child JVM halts23 after production FileStore acknowledges durable loading, before close. A different child JVM recovers initial snapshot+WAL, travels, unloads, pays once, rejects duplicate acceptance, acknowledges receipt and verifies another store recovery.",
+    "journal": "Existing FrontierFileStore, payload/state codecs, TransactionReplayer, full FrontierWorldStateTransitionValidator and reducers. No PekkoPersistence or second canonical store.",
+    "observedJourneyEvents": "{frontier.actor_movement_cold_advanced=2, frontier.actor_movement_started=1, frontier.goods_trade_accepted=1, frontier.shipment_cold_transferred=1, frontier.shipment_receipt_acknowledged=1, kernel.schedule_cancelled=1, kernel.schedule_created=2, kernel.schedule_rescheduled=5}"
+  },
+  "measurements": {
+    "units": "Nanos fields summarized in milliseconds; allocated bytes in decimal MB; compilation/gc in milliseconds.",
+    "method": "Two independent measurement JVMs; three complete unreported warm-up rounds across all adapters, eight extra warm batches for each new adapter, three measured rounds with rotating adapter order. Startup/close and oracle comparison excluded. Every measured result matches direct oracle.",
+    "processCpu": "Entire measurement JVM, including GC/JIT/framework; no subtraction of compilation elapsed time.",
+    "handlerAllocation": "Allocation inside business envelope; not total framework allocation or retained heap.",
+    "forks": [
+      {
+        "receipt": "build/simulation-throughput/pekko-isolation-20261110/steady",
+        "rounds": 3,
+        "batchesPerRound": 256,
+        "residentPreparationsPerRound": 2560,
+        "modes": {
+          "GLOBAL": {
+            "wallNanos": {
+              "median": 1067.714414,
+              "min": 1050.990378,
+              "max": 1213.145281
+            },
+            "processCpuNanos": {
+              "median": 1240.0,
+              "min": 1230.0,
+              "max": 1380.0
+            },
+            "handlerCpuNanos": {
+              "median": 1040.538627,
+              "min": 1024.087349,
+              "max": 1185.109229
+            },
+            "handlerAllocatedBytes": {
+              "median": 1164.767232,
+              "min": 1164.656576,
+              "max": 1164.767232
+            },
+            "queueNanos": {
+              "median": 372.970378,
+              "min": 355.809123,
+              "max": 435.725095
+            },
+            "compilationMillis": {
+              "median": 1.0,
+              "min": 0.0,
+              "max": 14.0
+            },
+            "gcMillis": {
+              "median": 14.0,
+              "min": 13.0,
+              "max": 15.0
+            },
+            "peakOutstanding": 2
+          },
+          "JAVA": {
+            "wallNanos": {
+              "median": 646.869509,
+              "min": 614.91358,
+              "max": 693.662347
+            },
+            "processCpuNanos": {
+              "median": 1130.0,
+              "min": 1080.0,
+              "max": 1410.0
+            },
+            "handlerCpuNanos": {
+              "median": 930.028881,
+              "min": 885.917836,
+              "max": 1018.163066
+            },
+            "handlerAllocatedBytes": {
+              "median": 1135.44192,
+              "min": 1135.44192,
+              "max": 1135.570512
+            },
+            "queueNanos": {
+              "median": 7.885117,
+              "min": 7.758778,
+              "max": 8.389667
+            },
+            "compilationMillis": {
+              "median": 3.0,
+              "min": 0.0,
+              "max": 186.0
+            },
+            "gcMillis": {
+              "median": 16.0,
+              "min": 15.0,
+              "max": 18.0
+            },
+            "peakOutstanding": 2
+          },
+          "PEKKO": {
+            "wallNanos": {
+              "median": 570.620397,
+              "min": 552.19053,
+              "max": 634.696652
+            },
+            "processCpuNanos": {
+              "median": 960.0,
+              "min": 940.0,
+              "max": 1150.0
+            },
+            "handlerCpuNanos": {
+              "median": 828.338926,
+              "min": 793.540268,
+              "max": 914.277461
+            },
+            "handlerAllocatedBytes": {
+              "median": 1135.44192,
+              "min": 1135.44192,
+              "max": 1135.562952
+            },
+            "queueNanos": {
+              "median": 8.92878,
+              "min": 8.896605,
+              "max": 9.115878
+            },
+            "compilationMillis": {
+              "median": 5.0,
+              "min": 0.0,
+              "max": 17.0
+            },
+            "gcMillis": {
+              "median": 12.0,
+              "min": 7.0,
+              "max": 16.0
+            },
+            "peakOutstanding": 3
+          }
+        },
+        "pekkoVersusJavaWallRatio": 0.8821259760444204,
+        "pekkoVersusJavaProcessCpuRatio": 0.8495575221238938
+      },
+      {
+        "receipt": "build/simulation-throughput/pekko-isolation-20261110/steady-2",
+        "rounds": 3,
+        "batchesPerRound": 256,
+        "residentPreparationsPerRound": 2560,
+        "modes": {
+          "GLOBAL": {
+            "wallNanos": {
+              "median": 1345.998308,
+              "min": 1242.624166,
+              "max": 1491.581928
+            },
+            "processCpuNanos": {
+              "median": 1850.0,
+              "min": 1730.0,
+              "max": 2070.0
+            },
+            "handlerCpuNanos": {
+              "median": 1308.727353,
+              "min": 1210.321108,
+              "max": 1443.761129
+            },
+            "handlerAllocatedBytes": {
+              "median": 1280.520024,
+              "min": 1280.40768,
+              "max": 1280.630784
+            },
+            "queueNanos": {
+              "median": 477.078528,
+              "min": 454.932244,
+              "max": 529.950064
+            },
+            "compilationMillis": {
+              "median": 1.0,
+              "min": 1.0,
+              "max": 18.0
+            },
+            "gcMillis": {
+              "median": 19.0,
+              "min": 18.0,
+              "max": 25.0
+            },
+            "peakOutstanding": 2
+          },
+          "JAVA": {
+            "wallNanos": {
+              "median": 689.003488,
+              "min": 633.864035,
+              "max": 864.162863
+            },
+            "processCpuNanos": {
+              "median": 1520.0,
+              "min": 1290.0,
+              "max": 2060.0
+            },
+            "handlerCpuNanos": {
+              "median": 983.09583,
+              "min": 909.760645,
+              "max": 1269.393381
+            },
+            "handlerAllocatedBytes": {
+              "median": 1251.427224,
+              "min": 1251.305472,
+              "max": 1251.544344
+            },
+            "queueNanos": {
+              "median": 9.337107,
+              "min": 8.089388,
+              "max": 10.560372
+            },
+            "compilationMillis": {
+              "median": 8.0,
+              "min": 0.0,
+              "max": 447.0
+            },
+            "gcMillis": {
+              "median": 15.0,
+              "min": 13.0,
+              "max": 21.0
+            },
+            "peakOutstanding": 2
+          },
+          "PEKKO": {
+            "wallNanos": {
+              "median": 673.154598,
+              "min": 663.527102,
+              "max": 785.986399
+            },
+            "processCpuNanos": {
+              "median": 1550.0,
+              "min": 1420.0,
+              "max": 1730.0
+            },
+            "handlerCpuNanos": {
+              "median": 961.987358,
+              "min": 954.260334,
+              "max": 1137.604213
+            },
+            "handlerAllocatedBytes": {
+              "median": 1251.546888,
+              "min": 1251.4368,
+              "max": 1251.669072
+            },
+            "queueNanos": {
+              "median": 11.116054,
+              "min": 9.869703,
+              "max": 12.913792
+            },
+            "compilationMillis": {
+              "median": 3.0,
+              "min": 0.0,
+              "max": 13.0
+            },
+            "gcMillis": {
+              "median": 21.0,
+              "min": 11.0,
+              "max": 23.0
+            },
+            "peakOutstanding": 2
+          }
+        },
+        "pekkoVersusJavaWallRatio": 0.9769973733427603,
+        "pekkoVersusJavaProcessCpuRatio": 1.019736842105263
+      }
+    ]
+  },
+  "interpretation": {
+    "technicalResult": "Pekko Typed can run the actual pure calculation and preserve the existing canonical custody/recovery boundary in this isolated JVM prototype.",
+    "architectureResult": "Both per-owner controls allow the second owner to finish real resident preparation while the first is gated and its admitted queue is full; serialized control remains blocked as expected.",
+    "performanceResult": "Pekko median wall is about11.8% below Java in fork1 and2.3% below in fork2. Whole-JVM CPU is lower in fork1 but slightly higher in fork2. Small shared-host comparison does not establish a stable additional library speedup.",
+    "decision": "Do not adopt Pekko in production on performance grounds from this evidence. Keep as a technically viable actor-runtime candidate if the deeper ownership migration is selected; do not create a production actor layer merely to reproduce existing queues."
+  },
+  "notEstablished": [
+    "Native HOT physics/navigation performance,20 settlements,hive or simultaneous battles.",
+    "Actual NeoForge ModLauncher/classloader or full modpack integration of Pekko; isolated Java21 executable only.",
+    "Independent mutable canonical settlement domains, inter-domain transaction protocol or migration of production scheduling.",
+    "PekkoPersistence durability guarantees: existing Pale Mirror journal owns recovery in all controls.",
+    "Autonomous economic matching or native physical item-transfer exactly-once effects."
+  ],
+  "superseded": [
+    "run-1 failed because the bounded mailbox was incorrectly assigned to framework guardians; task-owned JVM was terminated and named application mailbox fixed.",
+    "run-2/run-3/confirmed short timing rows are exploratory and excluded from final performance table; confirmed correctness is retained. Later changes only split phases, lengthened warm-up/measurement and changed post-measurement reporting."
+  ],
+  "verification": {
+    "experimentCorrectness": "10 checks PASS",
+    "residentMeasuredOracleComparisons": 46080,
+    "guardrailsAndPackagedJar": "PASS; pekko-gates.log",
+    "dependencyIsolation": "PASS; no Pekko in frontier or NeoForge runtimeClasspath; pinned Pekko2.0.0/Scala2.13.18 only in pekkoExperimentRuntimeClasspath. Receipt: build/natural-world/pekko-dependency-isolation.log",
+    "server": "Production source behavior and installed535 build/world were not changed or restarted.",
+    "artifactIsolation": [
+      {
+        "path": "pale-mirror-frontier/build/libs/pale-mirror-frontier-0.3.0-SNAPSHOT.jar",
+        "sha256": "2f27531c893205572769574158ecb234f244afe7143c1ff4a49808f35b5e5fdf",
+        "experimentOrPekkoEntries": 0
+      },
+      {
+        "path": "pale-mirror-neoforge/build/libs/pale_mirror-0.3.0-SNAPSHOT.jar",
+        "sha256": "fc7f9ab898118bd86aa8b289e3801c8f90b6562f9170dcd13290aefc794d1919",
+        "experimentOrPekkoEntries": 0
+      },
+      {
+        "path": "/home/rd/far-frontier-server/mods/pale_mirror-hosted.jar",
+        "sha256": "1cfa16ee4138e0e2091b02398d976baa335c2776a05d0cf9fe9870d547c60cf0",
+        "experimentOrPekkoEntries": 0
+      }
+    ],
+    "cleanup": "No experiment JVM, child JVM or task Gradle remained after verification; IDE language-server Gradle preserved. Main service invocation afbd2855eebd46c09db0c9bd5ef08087 remains active with unchanged core hash.",
+    "memory": "Manually sampled only; final MemAvailable37424MiB, memory PSI full avg10/60/300 all0. No background monitor or peak-RSS claim."
+  },
+  "reproduce": {
+    "task": ":pale-mirror-frontier:frontierV3PekkoExperiment",
+    "properties": [
+      "pekkoSnapshot=<retained native checkpoint>",
+      "pekkoOutput=<new private output directory>",
+      "pekkoPhase=ALL|CHECKS|MEASURE"
+    ],
+    "wrapper": "build/natural-world/native-parity-gradle.sh supplies the pack disabled-mod catalog; timeout180s used for each task invocation."
+  }
+}

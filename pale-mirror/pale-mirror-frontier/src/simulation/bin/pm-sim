@@ -1,0 +1,4 @@
+#!/usr/bin/env sh
+set -eu
+base=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+exec "${JAVA_HOME:+$JAVA_HOME/bin/}java" --enable-native-access=ALL-UNNAMED -cp "$base/lib/*" io.farfrontier.palemirror.frontier.v3.simulation.SimulationMain "$@"

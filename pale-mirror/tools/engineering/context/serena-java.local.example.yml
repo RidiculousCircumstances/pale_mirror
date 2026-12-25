@@ -1,0 +1,32 @@
+# Pale Mirror Java navigation: use this checkout's build and bounded JDT heap.
+ls_specific_settings:
+  java:
+    gradle_wrapper_enabled: true
+    gradle_java_home: "/home/rd/.gradle/jdks/eclipse_adoptium-21-amd64-linux.2"
+    jdtls_xmx: "3G"
+    jdtls_xms: "100m"
+    # Native override replaces the default settings map. Keep the build wrapper
+    # and runtime explicit; only the language-server import disables parallelism.
+    initializationOptions:
+      settings:
+        java:
+          configuration:
+            updateBuildConfiguration: automatic
+            runtimes:
+              - name: JavaSE-21
+                path: /home/rd/.gradle/jdks/eclipse_adoptium-21-amd64-linux.2
+                default: true
+          import:
+            generatesMetadataFilesAtProjectRoot: false
+            gradle:
+              enabled: true
+              wrapper:
+                enabled: true
+              java:
+                home: /home/rd/.gradle/jdks/eclipse_adoptium-21-amd64-linux.2
+              arguments: "--no-parallel --no-configuration-cache --max-workers=2"
+              jvmArguments: "-Xmx2G -Xms128m -Dorg.gradle.parallel=false -Dorg.gradle.configuration-cache=false -Dorg.gradle.workers.max=2"
+              annotationProcessing:
+                enabled: true
+          autobuild:
+            enabled: false

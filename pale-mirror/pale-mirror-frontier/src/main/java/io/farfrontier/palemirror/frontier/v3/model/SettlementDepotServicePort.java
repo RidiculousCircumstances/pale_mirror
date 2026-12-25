@@ -41,6 +41,27 @@ public record SettlementDepotServicePort(SubjectId settlementId, SubjectId depot
     public static SettlementDepotServicePort forDepot(SettlementStructure depot) {
         Objects.requireNonNull(depot, "depot structure");
         if (depot.kind() != StructureKind.DEPOT) throw new IllegalArgumentException("only a depot owns a depot service port");
+        var ports = PORTS.get();
+        var retained = ports.get(depot);
+        if (retained != null) return retained;
+        if (ports.size() >= MAX_RETAINED_PORTS) ports.clear();
+        var compiled = compileDepot(depot);
+        ports.put(depot, compiled);
+        return compiled;
+    }
+
+    private static final int MAX_RETAINED_PORTS = 128;
+    private static final ThreadLocal<java.util.IdentityHashMap<SettlementStructure, SettlementDepotServicePort>> PORTS =
+            ThreadLocal.withInitial(java.util.IdentityHashMap::new);
+
+    private static SettlementDepotServicePort compileDepot(SettlementStructure depot) {
+        if(depot.definition().representation()==io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingDefinition.Representation.AUTHORED) {
+            var layout=io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingSpatialPlan.of(depot);var port=layout.primaryEntrance();var exterior=port.exteriorApproach();
+            if(exterior.size()<2)throw new IllegalArgumentException("depot entry lacks its service approach");
+            return new SettlementDepotServicePort(depot.settlementId(),depot.id(),depot.facing(),exterior.get(exterior.size()-2),exterior.getLast(),port.thresholdSurface(),
+                    layout.placement().support(layout.definition().anchor("container")),
+                    java.util.stream.Stream.of("station_left","station_right","loading_left","loading_right").map(key->layout.placement().support(layout.definition().anchor(key))).toList());
+        }
         SurfaceAnchor center = new SurfaceAnchor(depot.anchor());
         int exteriorDistance = exteriorDistance(depot.facing());
         SurfaceAnchor threshold = depot.facing().step(center, exteriorDistance - 1);
@@ -54,9 +75,19 @@ public record SettlementDepotServicePort(SubjectId settlementId, SubjectId depot
 
     /** The chest body is one block above this exact supported socket surface. */
     public BlockPosition containerPosition() { return socketSurface.support().offset(0, 1, 0); }
+    /** Freight meets an authored exterior station, not the one-body doorway throat. */
+    public SurfaceAnchor loadingSurface() {
+        return stations.stream().filter(station -> adjacent(station, exteriorApproach)).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("depot lacks a declared exterior loading station"));
+    }
     public List<SurfaceAnchor> ownedAccessSurfaces() {
         java.util.ArrayList<SurfaceAnchor> owned = new java.util.ArrayList<>(); owned.add(serviceSurface); owned.addAll(stations);
         return List.copyOf(owned);
+    }
+    public ServiceAccessBoundary accessBoundary() {
+        java.util.HashSet<SurfaceAnchor> occupied = new java.util.HashSet<>(ownedAccessSurfaces());
+        occupied.add(exteriorApproach);
+        return new ServiceAccessBoundary(occupied);
     }
     public List<BlockPosition> throatAirCells() {
         BlockPosition threshold = thresholdSurface.support();
@@ -64,7 +95,7 @@ public record SettlementDepotServicePort(SubjectId settlementId, SubjectId depot
     }
     public FacilityTraversalPort topologyPort() {
         return new FacilityTraversalPort(depotId, facing, List.of(exteriorApproach, serviceSurface), thresholdSurface,
-                socketSurface, stations, Set.of(TraversalCapability.PEDESTRIAN));
+                socketSurface, stations, stations, Set.of(TraversalCapability.PEDESTRIAN));
     }
 
     private static int exteriorDistance(FacilityFacing facing) {

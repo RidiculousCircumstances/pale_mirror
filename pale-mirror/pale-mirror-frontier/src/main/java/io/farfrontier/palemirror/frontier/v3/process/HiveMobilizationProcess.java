@@ -3,6 +3,7 @@ package io.farfrontier.palemirror.frontier.v3.process;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.api.ProposedEvent;
 import io.farfrontier.palemirror.frontier.v3.model.ActorLocation;
+import io.farfrontier.palemirror.frontier.v3.model.ActorExecutionCoordinator;
 import io.farfrontier.palemirror.frontier.v3.model.AmbientActorLease;
 import io.farfrontier.palemirror.frontier.v3.model.AmbientGoalKind;
 import io.farfrontier.palemirror.frontier.v3.model.AmbientLeaseStatus;
@@ -27,6 +28,12 @@ import io.farfrontier.palemirror.frontier.v3.model.HiveMobilizationReleaseStarte
 import io.farfrontier.palemirror.frontier.v3.model.HiveMobilizationStarted;
 import io.farfrontier.palemirror.frontier.v3.model.HiveMobilizationStatus;
 import io.farfrontier.palemirror.frontier.v3.model.HiveTaskAssembly;
+import io.farfrontier.palemirror.frontier.v3.model.HiveAssemblyExecutionAuthority;
+import io.farfrontier.palemirror.frontier.v3.model.ActorExecutionComposition;
+import io.farfrontier.palemirror.frontier.v3.model.HiveReturnAssembly;
+import io.farfrontier.palemirror.frontier.v3.model.HiveReturnExecutionAuthority;
+import io.farfrontier.palemirror.frontier.v3.model.SettlementAssaultExecutionAuthority;
+import io.farfrontier.palemirror.frontier.v3.model.HiveMobilizationReturnAdvanced;
 import io.farfrontier.palemirror.frontier.v3.model.HiveNest;
 import io.farfrontier.palemirror.frontier.v3.model.HiveOrgan;
 import io.farfrontier.palemirror.frontier.v3.model.HiveSettlementKnowledge;
@@ -120,7 +127,8 @@ public final class HiveMobilizationProcess {
         lifecycles.put(released.bioformId(), lifecycle.assembling());
         Map<SubjectId, ActorLocation> actors = new LinkedHashMap<>(state.actorLocations());
         actors.put(released.bioformId(), actor.withBody(BodyPosition.above(HiveCocoonPlan.wakingSurface(hibernaculum, lifecycle.homeSlot().orElseThrow()))));
-        return state.withChanges(FrontierWorldStateUpdate.begin().actorLocations(actors).hiveColony(
+        return ActorExecutionComposition.LIFECYCLE.prepareVacant(state, released.execution()).commit(state,
+                FrontierWorldStateUpdate.begin().actorLocations(actors).hiveColony(
                 state.hiveColony().withBioformLifecycles(lifecycles).confirmMobilizationRelease(mobilization.id(), released.bioformId(), completedAssembly)));
     }
 
@@ -130,6 +138,30 @@ public final class HiveMobilizationProcess {
                 new SimInstant(dueAt), 0, mobilizationId, "frontier.hive.mobilization.assembly_progress", 1);
     }
 
+    /** One durable COLD clock for the parent-owned return; it never recomputes a route. */
+    public static ScheduledAction returnProgress(SubjectId mobilizationId, long dueAt) {
+        return new ScheduledAction(new ScheduleId("schedule:hive-mobilization-return-" + mobilizationId.value().replace(':', '-')),
+                new SimInstant(dueAt), 0, mobilizationId, "frontier.hive.mobilization.return_progress", 1);
+    }
+
+    public static List<ProposedEvent> planReturnProgress(FrontierWorldState state, ScheduledAction action) {
+        HiveMobilization mobilization = state.hiveColony().mobilizations().get(action.subject());
+        if (mobilization == null || mobilization.status() != HiveMobilizationStatus.RETURNING
+                || !returnProgress(mobilization.id(), action.dueAt().ticks()).id().equals(action.id())) return List.of();
+        HiveReturnAssembly returning = mobilization.returnAssembly().orElseThrow();
+        if (returning.complete()) return List.of();
+        HiveReturnExecutionAuthority.currentGroup(state, mobilization);
+        long nextDue = Math.addExact(action.dueAt().ticks(), state.bootstrap().ruleset().cadence().migrationStepInterval());
+        ProposedEvent retry = new ProposedEvent(SYSTEM, new ScheduleEffect.Created(returnProgress(mobilization.id(), nextDue)));
+        if (!ActorExecutionCoordinator.coldAvailable(state, returning.members().keySet())) return List.of(retry);
+        SubjectId advancing = returning.safeAdvances().stream()
+                .filter(actor -> HiveAssemblyCorridor.stepClear(state, actor, returning.members().get(actor))).findFirst().orElse(null);
+        return advancing == null ? List.of(retry) : List.of(new ProposedEvent(mobilization.hiveId(),
+                new HiveMobilizationReturnAdvanced(mobilization.id(), advancing,
+                        io.farfrontier.palemirror.frontier.v3.model.HiveTraversalStep.cold(returning.members().get(advancing)),
+                        HiveReturnExecutionAuthority.current(state, mobilization.id(), advancing))), retry);
+    }
+
     /** Advances only one stored edge after every exact member has returned from HOT custody. */
     public static List<ProposedEvent> planAssemblyProgress(FrontierWorldState state, ScheduledAction action) {
         HiveMobilization mobilization = state.hiveColony().mobilizations().get(action.subject());
@@ -137,15 +169,20 @@ public final class HiveMobilizationProcess {
                 || !assemblyProgress(mobilization.id(), action.dueAt().ticks()).id().equals(action.id())) return List.of();
         HiveTaskAssembly assembly = mobilization.assembly().orElseThrow();
         if (assembly.complete()) return List.of();
+        if (mobilization.memberIds().stream().anyMatch(actor ->
+                state.actorLocations().get(actor).condition().status() != io.farfrontier.palemirror.frontier.v3.model.ActorLifeStatus.ALIVE))
+            return List.of(new ProposedEvent(mobilization.hiveId(),
+                    io.farfrontier.palemirror.frontier.v3.model.HiveMobilizationDiagnosticProducer.DEPARTURE_UNAVAILABLE.create(mobilization.id())));
         long nextDue = Math.addExact(action.dueAt().ticks(), state.bootstrap().ruleset().cadence().migrationStepInterval());
         ProposedEvent retry = new ProposedEvent(SYSTEM, new ScheduleEffect.Created(assemblyProgress(mobilization.id(), nextDue)));
-        if (mobilization.memberIds().stream().map(state.ambientLeases()::get)
-                .anyMatch(lease -> lease != null && lease.status() != io.farfrontier.palemirror.frontier.v3.model.AmbientLeaseStatus.CLOSED)) return List.of(retry);
-        SubjectId advancing = assembly.safeAdvances().stream().findFirst().orElse(null);
+        if (!ActorExecutionCoordinator.coldAvailable(state, mobilization.memberIds())) return List.of(retry);
+        SubjectId advancing = assembly.safeAdvances().stream()
+                .filter(actor -> HiveAssemblyCorridor.stepClear(state, actor, assembly.members().get(actor))).findFirst().orElse(null);
         if (advancing == null) return List.of(retry);
         HiveTaskAssembly next = assembly.advance(advancing);
         ProposedEvent advanced = new ProposedEvent(mobilization.hiveId(), new HiveMobilizationAssemblyAdvanced(mobilization.id(), advancing,
-                assembly.members().get(advancing).cursor()));
+                io.farfrontier.palemirror.frontier.v3.model.HiveTraversalStep.cold(assembly.members().get(advancing)),
+                HiveAssemblyExecutionAuthority.current(state, mobilization.id(), advancing)));
         if (!next.complete()) return List.of(advanced, retry);
         List<ProposedEvent> departure = HiveSettlementAssaultProcess.planAssemblyDeparture(state, mobilization, next, action.dueAt().ticks());
         List<ProposedEvent> events = new ArrayList<>(departure.size() + 1);
@@ -157,24 +194,17 @@ public final class HiveMobilizationProcess {
     /** Reducer validation preserves the same topology, exact body and one-step cursor relation. */
     public static FrontierWorldState reduceAssemblyAdvanced(FrontierWorldState state, SubjectId subject, HiveMobilizationAssemblyAdvanced advanced) {
         HiveMobilization mobilization = requireMobilization(state, subject, advanced.mobilizationId());
-        List<io.farfrontier.palemirror.frontier.v3.model.AmbientActorLease> active = mobilization.memberIds().stream().map(state.ambientLeases()::get)
-                .filter(lease -> lease != null && lease.status() != io.farfrontier.palemirror.frontier.v3.model.AmbientLeaseStatus.CLOSED).toList();
-        if (mobilization.status() != HiveMobilizationStatus.ASSEMBLING
-                || (!active.isEmpty() && (active.stream().anyMatch(lease -> lease.status() != io.farfrontier.palemirror.frontier.v3.model.AmbientLeaseStatus.HOT
-                || lease.goal() != io.farfrontier.palemirror.frontier.v3.model.AmbientGoalKind.HIVE_TASK_ASSEMBLY)
-                || state.ambientLeases().get(advanced.bioformId()) == null
-                || state.ambientLeases().get(advanced.bioformId()).status() != io.farfrontier.palemirror.frontier.v3.model.AmbientLeaseStatus.HOT))) {
-            throw new IllegalArgumentException("hive assembly cursor may advance only from COLD or its exact HOT task lease");
-        }
+        if (mobilization.status() != HiveMobilizationStatus.ASSEMBLING)
+            throw new IllegalArgumentException("only an assembling hive parent may advance");
         HiveTaskAssembly assembly = mobilization.assembly().orElseThrow();
         HiveTaskAssembly.Member member = assembly.members().get(advanced.bioformId());
         ActorLocation actor = state.actorLocations().get(advanced.bioformId());
-        if (member == null || member.cursor() != advanced.expectedCursor() || actor == null || !actor.supportingSurface().equals(member.currentSurface())) {
-            throw new IllegalArgumentException("hive assembly body no longer matches its retained cursor");
-        }
+        io.farfrontier.palemirror.frontier.v3.model.HiveTraversalAuthority.validate(state, advanced.execution(), member,
+                advanced.step(), AmbientGoalKind.HIVE_TASK_ASSEMBLY, mobilization.memberIds());
         HiveTaskAssembly next = assembly.advance(advanced.bioformId());
         Map<SubjectId, ActorLocation> actors = new LinkedHashMap<>(state.actorLocations());
-        actors.put(advanced.bioformId(), actor.withBody(BodyPosition.above(next.members().get(advanced.bioformId()).currentSurface())));
+        if (advanced.step().hotArrival().isEmpty())
+            actors.put(advanced.bioformId(), actor.withBody(BodyPosition.above(next.members().get(advanced.bioformId()).currentSurface())));
         Map<SubjectId, io.farfrontier.palemirror.frontier.v3.model.AmbientActorLease> ambient = new LinkedHashMap<>(state.ambientLeases());
         io.farfrontier.palemirror.frontier.v3.model.AmbientActorLease lease = ambient.get(advanced.bioformId());
         if (lease != null && lease.status() == io.farfrontier.palemirror.frontier.v3.model.AmbientLeaseStatus.HOT) {
@@ -187,9 +217,40 @@ public final class HiveMobilizationProcess {
                 state.hiveColony().advanceMobilizationAssembly(mobilization.id(), advanced.bioformId())));
     }
 
+    /** Reducer counterpart of one retained survivor return edge. */
+    public static FrontierWorldState reduceReturnAdvanced(FrontierWorldState state, SubjectId subject, HiveMobilizationReturnAdvanced advanced) {
+        HiveMobilization mobilization = requireMobilization(state, subject, advanced.mobilizationId());
+        state.actorExecutions().requireCurrent(advanced.execution());
+        if (mobilization.status() != HiveMobilizationStatus.RETURNING) {
+            throw new IllegalArgumentException("only a returning hive parent may advance homeward");
+        }
+        HiveReturnAssembly returning = mobilization.returnAssembly().orElseThrow();
+        HiveTaskAssembly.Member member = returning.members().get(advanced.bioformId());
+        ActorLocation actor = state.actorLocations().get(advanced.bioformId());
+        AmbientActorLease lease = state.ambientLeases().get(advanced.bioformId());
+        io.farfrontier.palemirror.frontier.v3.model.HiveTraversalAuthority.validate(state, advanced.execution(), member,
+                advanced.step(), AmbientGoalKind.HIVE_TASK_RETURN, returning.members().keySet());
+        HiveReturnAssembly next = returning.advance(advanced.bioformId());
+        Map<SubjectId, ActorLocation> actors = new LinkedHashMap<>(state.actorLocations());
+        if (advanced.step().hotArrival().isEmpty())
+            actors.put(advanced.bioformId(), actor.withBody(BodyPosition.above(next.members().get(advanced.bioformId()).currentSurface())));
+        Map<SubjectId, AmbientActorLease> ambient = new LinkedHashMap<>(state.ambientLeases());
+        if (lease != null && lease.status() == AmbientLeaseStatus.HOT) {
+            HiveTaskAssembly.Member advancedMember = next.members().get(advanced.bioformId());
+            SurfaceAnchor target = advancedMember.arrived() ? advancedMember.currentSurface() : advancedMember.nextSurface();
+            ambient.put(advanced.bioformId(), lease.withGoal(AmbientGoalKind.HIVE_TASK_RETURN, target.standingBody()));
+        }
+        var update = FrontierWorldStateUpdate.begin().actorLocations(actors).ambientLeases(ambient).hiveColony(
+                state.hiveColony().advanceMobilizationReturn(mobilization.id(), advanced.bioformId()));
+        if (next.complete()) update.actorExecutions(ActorExecutionComposition.LIFECYCLE.retireCurrentGroup(
+                state.actorExecutions(), HiveReturnExecutionAuthority.currentGroup(state, mobilization)));
+        return state.withChanges(update);
+    }
+
     /** Reducer for the exact completed-assembly custody hand-off; never an external command. */
     public static FrontierWorldState reduceDeparted(FrontierWorldState state, SubjectId subject, HiveMobilizationDeparted departed) {
         HiveMobilization mobilization = requireMobilization(state, subject, departed.mobilizationId());
+        departed.executions().requireCurrent(state.actorExecutions());
         HiveTaskAssembly assembly = mobilization.assembly().orElseThrow();
         if (mobilization.status() != HiveMobilizationStatus.ASSEMBLING || !assembly.complete()
                 || mobilization.memberIds().stream().anyMatch(id -> {
@@ -199,7 +260,7 @@ public final class HiveMobilizationProcess {
                 })) {
             throw new IllegalArgumentException("only the exact complete staged group may depart");
         }
-        if (!departed.assault().taskId().equals(mobilization.taskId()) || !departed.assault().hiveId().equals(mobilization.hiveId())
+        if (!departed.assault().expeditionId().equals(mobilization.expeditionId()) || !departed.assault().taskId().equals(mobilization.taskId()) || !departed.assault().hiveId().equals(mobilization.hiveId())
                 || !departed.assault().sighting().equals(mobilization.sighting()) || !departed.assault().overseerId().equals(mobilization.overseerId())
                 || !departed.assault().attackerIds().equals(mobilization.memberIds())
                 || state.strategicPlans().settlementAssaults().containsKey(departed.assault().id())) {
@@ -224,8 +285,9 @@ public final class HiveMobilizationProcess {
                 leases.put(memberId, lease.withStatus(AmbientLeaseStatus.CLOSED));
             }
         }
-        return state.withChanges(FrontierWorldStateUpdate.begin().hiveColony(state.hiveColony().departMobilization(mobilization.id()))
-                .ambientLeases(leases).strategicPlans(state.strategicPlans().startSettlementAssault(departed.assault())));
+        return SettlementAssaultExecutionAuthority.admit(state, departed.assault(), departed.assaultExecutions(), Optional.of(departed.executions()),
+                FrontierWorldStateUpdate.begin().hiveColony(state.hiveColony().departMobilization(mobilization.id()))
+                        .ambientLeases(leases).strategicPlans(state.strategicPlans().startSettlementAssault(departed.assault())));
     }
 
     public static FrontierWorldState reduceConflicted(FrontierWorldState state, SubjectId subject, HiveMobilizationConflicted conflicted) {
@@ -281,6 +343,9 @@ public final class HiveMobilizationProcess {
                 || task.kind() != StrategicTaskKind.ASSAULT_SETTLEMENT || task.status() != StrategicTaskStatus.ACTIVE
                 || !task.ownerId().equals(subject) || state.hiveColony().mobilizations().containsKey(mobilization.id())) {
             throw new IllegalArgumentException("hive mobilization must retain one active exact hive assault task");
+        }
+        if (!state.strategicPlans().currentDecisionAuthority(task.authorityId(), task.authorityEpoch())) {
+            throw new IllegalArgumentException("hive mobilization task has stale decision authority");
         }
     }
 

@@ -1,9 +1,11 @@
 package io.farfrontier.palemirror.frontier.v3.model;
+import io.farfrontier.palemirror.frontier.v3.model.combat.*;
 import io.farfrontier.palemirror.frontier.v3.process.FrontierWorldProcessCatalog;
 import io.farfrontier.palemirror.frontier.v3.process.FrontierDurationProcessDriverRegistry;
 import io.farfrontier.palemirror.frontier.v3.process.FrontierProcessSceneSdk;
 import io.farfrontier.palemirror.frontier.v3.process.SettlementServiceWorkProcess;
 import io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 
 import io.farfrontier.palemirror.frontier.v3.api.FixedRatio;
 import io.farfrontier.palemirror.frontier.v3.api.FixedScalar;
@@ -36,10 +38,62 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class FrontierWorldProcessCatalogTest {
+    @Test void retiredHiveSupplyHasNoProcessScheduleOrPayloadOwner() {
+        var registry = FrontierWorldRuntimeDefinition.processRegistry();
+        for (String kind : List.of("frontier.supply.task.start", "frontier.supply.cargo.load",
+                "frontier.operation.assembly", "frontier.operation.progress", "frontier.terminal_logistics.retention",
+                "frontier.hive_route_engagement.start", "frontier.hive_route_engagement.progress",
+                "frontier.hive_route_engagement.combat", "frontier.objective.interrupt"))
+            assertThrows(IllegalArgumentException.class, () -> registry.requireScheduledOwner(kind), kind);
+        for (String type : List.of("frontier.supply_contract_created", "frontier.cargo_loaded", "frontier.cargo_delivered",
+                "frontier.operation_created", "frontier.route_engagement_started", "frontier.hot_scout_operation_observed")) {
+            assertThrows(IllegalArgumentException.class, () -> registry.requireCommandOwner(type), type);
+            assertThrows(IllegalArgumentException.class, () -> registry.requireReducedEventOwner(type), type);
+            assertThrows(IllegalArgumentException.class,
+                    () -> FrontierWorldRuntimeDefinition.payloadCodecs().decode(type, new byte[0]), type);
+        }
+    }
+    @Test void retiredOwnerlessObservationHasNoCommandEventOrCodecOwner() {
+        var registry = FrontierWorldRuntimeDefinition.processRegistry();
+        String retired = "frontier.ambient_actor_observed";
+        assertThrows(IllegalArgumentException.class, () -> registry.requireCommandOwner(retired));
+        assertThrows(IllegalArgumentException.class, () -> registry.requireReducedEventOwner(retired));
+        assertThrows(IllegalArgumentException.class,
+                () -> FrontierWorldRuntimeDefinition.payloadCodecs().decode(retired, new byte[0]));
+    }
     @Test
-    void everyWorldPayloadCodecHasOneReducerOwnerBeforeRuntimeConfiguration() {
+    void residentLifePhysicalObservationsHaveOneCommandOwner() {
         DeterministicProcessRegistry registry = FrontierWorldRuntimeDefinition.processRegistry();
+        for (String type : List.of("frontier.resident_metabolism_changed", "frontier.resident_meal_hot_arrived",
+                "frontier.resident_meal_hot_effect_prepared", "frontier.resident_meal_hot_effect_observed",
+                "frontier.resident_meal_resource_effect_observed",
+                "frontier.resident_meal_portion_disposition_observed",
+                "frontier.resident_meal_hot_hand_materialized", "frontier.resident_meal_hot_hand_released",
+                "frontier.resident_meal_hot_access_cleared")) {
+            assertEquals("population", registry.requireCommandOwner(type), type);
+        }
+        assertEquals("actor-movement", registry.requireCommandOwner("frontier.actor_movement_hot_observed"));
+        assertEquals("actor-body", registry.requireCommandOwner("frontier.actor_body_died"));
+        assertEquals("actor-movement", registry.requireScheduledOwner(
+                io.farfrontier.palemirror.frontier.v3.process.ActorMovementProcess.PROGRESS));
+    }
+
+
+
+    @Test
+    void everyWorldEventHasOneReducerAndTransferBatchRemainsCommandOnly() {
+        DeterministicProcessRegistry registry = FrontierWorldRuntimeDefinition.processRegistry();
+        String transferBatch = "frontier.physical_inventory_transfers_observed";
+        assertEquals("physical-observation", registry.requireCommandOwner(transferBatch));
+        assertThrows(IllegalArgumentException.class, () -> registry.requireReducedEventOwner(transferBatch));
+        assertTrue(FrontierWorldProcessCatalog.allWorldPayloadTypes().contains(transferBatch));
+        String storageConfirmation="frontier.physical_intent_storage_confirmed";
+        assertEquals("physical-observation",registry.requireCommandOwner(storageConfirmation));
+        assertThrows(IllegalArgumentException.class,()->registry.requireReducedEventOwner(storageConfirmation));
         for (String type : FrontierWorldProcessCatalog.allWorldPayloadTypes()) {
+            // A batch command emits its ordinary owned transfer events atomically; it is
+            // deliberately not itself an event which could apply those transfers twice.
+            if (type.equals(transferBatch)||type.equals(storageConfirmation)) continue;
             assertFalse(registry.requireReducedEventOwner(type).isBlank());
         }
     }
@@ -115,7 +169,7 @@ class FrontierWorldProcessCatalogTest {
                         new FrontierDurationProcessDriverRegistry.ColdDriver(FrontierDurationProcessDriverRegistry.Family.RESOURCE_SITE_HARVEST,
                                 "frontier.resource_site.harvest.cold_progress"),
                         new FrontierDurationProcessDriverRegistry.HotDriver(FrontierDurationProcessDriverRegistry.Family.RESOURCE_SITE_HARVEST,
-                                SceneCauseKind.LOGISTICS)),
+                                SceneCauseKind.SETTLEMENT_ASSAULT)),
                 FrontierWorldProcessCatalog.scheduledKinds(), java.util.Set.of(SceneCauseKind.values())));
     }
 
@@ -125,10 +179,22 @@ class FrontierWorldProcessCatalogTest {
         for (String type : List.of(
                 "frontier.resource_site_harvest_crop_prepared",
                 "frontier.resource_site_harvest_progressed",
+                "frontier.resource_site_harvest_blocked_cell_skipped",
                 "frontier.resource_site_harvest_hot_traversal_advanced",
                 "frontier.resource_site_harvest_scene_lease_prepared",
                 "frontier.resource_site_harvest_scene_lease_handoff")) {
             assertEquals("resource-sites", registry.requireCommandOwner(type), type);
+        }
+    }
+
+    @Test
+    void expeditionMarchPhysicalObservationsHaveTheHiveOwnerBeforeAnExecutorCanSubmitThem() {
+        DeterministicProcessRegistry registry = FrontierWorldRuntimeDefinition.processRegistry();
+        for (String type : List.of(
+                "frontier.settlement_assault_formation_observed",
+                "frontier.settlement_assault_march_issue_observed")) {
+            assertEquals("hive", registry.requireCommandOwner(type), type);
+            assertEquals("hive", registry.requireReducedEventOwner(type), type);
         }
     }
 
@@ -162,7 +228,7 @@ class FrontierWorldProcessCatalogTest {
     @Test
     void sharedSceneReleaseMayEmitTheTypedProductionFinalizationItPhysicallyConfirms() {
         var releaseExecutor = FrontierWorldProcessCatalog.descriptors().stream()
-                .filter(descriptor -> descriptor.id().equals("logistics-scenes"))
+                .filter(descriptor -> descriptor.id().equals("scene-lifecycle"))
                 .findFirst().orElseThrow();
         assertTrue(releaseExecutor.emittedPayloadTypes().contains("frontier.production_work_scene_finalized"));
     }
@@ -189,18 +255,77 @@ class FrontierWorldProcessCatalogTest {
     @Test
     void everyProcessDescriptorRoundTripsOneOwnedRepresentativePayload() {
         Map<String, FrontierPayload> representatives = Map.ofEntries(
+                Map.entry("seat-contact",new io.farfrontier.palemirror.frontier.v3.model.seating.SeatEvent.Released(new SubjectId("resident:representative"),1)),
+                Map.entry("resident-routines",new io.farfrontier.palemirror.frontier.v3.model.routine.RoutineEvent.Ended(
+                        new io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId(new SubjectId("resident:representative"),
+                                io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.LEISURE,new SubjectId("resident:representative"),1),1)),
+                Map.entry("guard-ammunition",new GuardAmmunitionEvent.Cancelled(new SubjectId("guard:representative"),1)),
+                Map.entry("ranged-combat",new io.farfrontier.palemirror.frontier.v3.model.combat.RangedEvent.Completed(new SubjectId("guard:representative"),1,false,List.of())),
+                Map.entry("clinical-care",new io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalEvent.Ended(new SubjectId("clinical:representative"),1)),
+                Map.entry("rest-place",new io.farfrontier.palemirror.frontier.v3.model.rest.RestEvent.Released(new SubjectId("resident:representative"),1)),
+                Map.entry("security",new io.farfrontier.palemirror.frontier.v3.model.security.SecurityEvent.Incident(new SubjectId("settlement:representative"),
+                        new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId(new SubjectId("resident:representative"),1),
+                        new CombatTarget(CombatTarget.Kind.PLAYER,new java.util.UUID(1,2),"pale_mirror:frontier_graybox"),new BlockPosition(0,63,0),Optional.empty(),1)),
+                Map.entry("evasion",new EvasionEvent.Ended(new SubjectId("resident:representative"),new SubjectId("safety:representative"),1)),
+                Map.entry("combat",new io.farfrontier.palemirror.frontier.v3.model.combat.CombatEvent.Completed(
+                        new SubjectId("guard:representative"),1,io.farfrontier.palemirror.frontier.v3.model.combat.MeleeOutcome.CANCELLED,new ItemCondition(250,0))),
+                Map.entry("guard", new GuardDutyEvent.Changed(new SubjectId("guard:representative"), 1, GuardDutyEvent.Change.ENDED, Optional.empty())),
                 Map.entry("kernel-schedule", new ScheduleEffect.Cancelled(new ScheduleId("schedule:representative"))),
                 Map.entry("physical-observation", new PhysicalIntentTransition(new PhysicalIntentId("intent:representative"),
                         io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentStatus.RUNNING, Optional.empty())),
                 Map.entry("replica-custody", new PhysicalReplicaCustodyPayloads.ReplicaDeclared(PhysicalReplicaRecord.expected(
                         new SubjectId("object:representative"), "crate", 1L, "fingerprint:representative", "provenance:representative"))),
-                Map.entry("ambient-actors", new AmbientActorObserved(new SubjectId("actor:representative"), new BodyPosition(1, 64, 1), FixedScalar.ONE)),
-                Map.entry("logistics-scenes", new SceneLeaseTransition(new SceneLeaseId("scene:representative"), SceneLeaseStatus.HOT)),
-                Map.entry("population", new ResidentMigrationBlocked(new SubjectId("resident:representative"), ResidentMigrationBlockReason.QUARANTINE)),
+                Map.entry("ambient-actors", new AmbientLeaseReleased(new SubjectId("actor:representative"), new BodyPosition(1, 64, 1), FixedScalar.ONE)),
+                Map.entry("actor-body", new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyReleased(
+                        new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId(new SubjectId("actor:representative"), 1L))),
+                Map.entry("scene-lifecycle", new SceneLeaseTransition(new SceneLeaseId("scene:representative"), SceneLeaseStatus.HOT)),
+                Map.entry("population", ResidentMigrationDiagnosticProducer.QUARANTINE.create(new io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId(
+                        new SubjectId("resident:representative"), io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.TRANSIT,
+                        new SubjectId("resident:representative"), 1L))),
+                Map.entry("actor-execution", new ActorExecutionResumed(
+                        new ActorExecutionId(new SubjectId("resident:representative"), ActorActivityKind.FIELD_HARVEST,
+                                new SubjectId("job:representative"), 1L),
+                        new ActorExecutionId(new SubjectId("resident:representative"), ActorActivityKind.FIELD_HARVEST,
+                                new SubjectId("job:representative"), 3L), java.util.Optional.empty(), 2L)),
+                Map.entry("actor-movement", new io.farfrontier.palemirror.frontier.v3.model.navigation.ActorMovementColdAdvanced(
+                        new SubjectId("resident:representative"), 1L, 2L,
+                        new io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId(
+                                new SubjectId("resident:representative"),
+                                io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.SERVICE_EXIT,
+                                new SubjectId("resident:representative"), 1L))),
                 Map.entry("economy", new MarketDemandExpired(new SubjectId("demand:representative"))),
+                Map.entry("production-stations", new ProductionStationFuelChanged(ProductionStationFuelChanged.Stage.COLD_CONSUMED,
+                        new ProductionStationFuelBurn(new SubjectId("station:representative"), new SubjectId("container:representative"),
+                                new SubjectId("account:representative"), 1, 0, "minecraft:coal",
+                                Map.of(new SubjectId("lot:representative"), 1), 1600, List.of(), 1), List.of(), 1)),
+                Map.entry("defender-equipment-return-visit", returnVisitRepresentative()),
+                Map.entry("goods-trade", new GoodsTradeRetired(java.util.Set.of(new SubjectId("order:representative")), java.util.Set.of())),
+                Map.entry("shipments", new ShipmentRetired(new SubjectId("shipment:representative"), 1L)),
+                Map.entry("unit-groups", new io.farfrontier.palemirror.frontier.v3.model.group.UnitGroupAdvanced(
+                        new SubjectId("group:representative"), 1L,
+                        io.farfrontier.palemirror.frontier.v3.model.group.UnitGroupAdvanced.Change.CLOSE, 2L, Optional.empty(), Optional.empty())),
+                Map.entry("pedestrian-planning", new io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPlanningReady(
+                        io.farfrontier.palemirror.frontier.v3.process.UnitGroupProcess.progress(new SubjectId("group:representative"), 6000))),
+                Map.entry("navigation-geometry", new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationGeometryObserved(
+                        0, Map.of(new BlockPosition(0, 64, 0), io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationObservation.unavailable(
+                                io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationObservation.Kind.WRITE_PENDING)))),
+                Map.entry("transport-missions", new TransportMissionRetired(new SubjectId("mission:representative"), 1L)),
+                Map.entry("expedition-supplies", new ExpeditionSupplyColdLoaded(new SubjectId("mission:representative"), new SubjectId("claim:representative"))),
+                Map.entry("unit-inventory", new UnitInventoryDispositionObserved(
+                        new ActorBodyId(new SubjectId("resident:representative"), 1), new SubjectId("custody:representative"), 1,
+                        UnitInventoryDispositionObserved.Outcome.MISSING_BEFORE_LOOT, Optional.empty())),
                 Map.entry("resource-sites", new ResourceSiteGrowthAdvanced(new SubjectId("site:representative"), 1L, 0)),
+                Map.entry("cultivation", new CultivationReviewed(-1L, 6000L)),
+                Map.entry("extraction", new ExtractionSourceBoundary(
+                        new io.farfrontier.palemirror.frontier.v3.model.extraction.ExtractionRegion(new SubjectId("extraction:representative"), 0, 0),
+                        ExtractionSourceBoundary.Operation.PREPARE, 0, 0, "source:representative")),
+                Map.entry("forestry", new ForestrySourceBoundary(
+                        new io.farfrontier.palemirror.frontier.v3.model.forestry.TreeReference(
+                            new io.farfrontier.palemirror.frontier.v3.model.forestry.TreeId(java.util.UUID.fromString("04ef3c5e-e41f-4f4f-af2a-bee3f4710d17")), 1,
+                            new io.farfrontier.palemirror.frontier.v3.model.forestry.ForestRegion(0, 0)),
+                        ForestrySourceBoundary.Operation.PREPARE, 0, 0, "source:representative")),
                 Map.entry("hive", new InfectionChanged(new InfectionCell(1, 1), new FixedRatio(FixedScalar.ONE))),
-                Map.entry("infrastructure", new RouteTopologyCutover(new SubjectId("route-construction:representative"))),
+                Map.entry("infrastructure", new RouteTopologyCutover(new SubjectId("route-construction:representative"), Optional.empty())),
                 Map.entry("settlement-service-work", serviceWorkRepresentative()),
                 Map.entry("strategy", new StrategicTaskTransition(new SubjectId("task:representative"), StrategicTaskStatus.ACTIVE)));
         assertEquals(FrontierWorldProcessCatalog.descriptors().stream().map(
@@ -225,33 +350,26 @@ class FrontierWorldProcessCatalogTest {
         assertEquals(wal, KernelCodec.decodeTransaction(KernelCodec.encodeTransaction(wal, codecs), codecs));
     }
 
-    private static SettlementServiceWorkStarted serviceWorkRepresentative() {
-        FrontierBootstrap bootstrap = FrontierBootstrapper.create(new WorldId("frontier:service-representative"), 301L);
-        Settlement settlement = bootstrap.settlements().stream().filter(value -> value.id().value().equals("settlement:9")).findFirst().orElseThrow();
-        SettlementStructure infirmary = settlement.structures().stream().filter(value -> value.kind() == StructureKind.INFIRMARY).findFirst().orElseThrow();
-        InfectionCell cell = treatmentCell(bootstrap, infirmary);
-        SubjectId depot = FrontierWorldState.depotId(settlement.id()), item = new SubjectId("item:service-representative-reagent");
-        FrontierWorldState initial = FrontierWorldState.initial(bootstrap).withInfection(cell, new FixedRatio(new FixedScalar(750_000L)));
-        StrategicObjective objective = new StrategicObjective(new SubjectId("objective:service-representative"), settlement.id(),
-                StrategicObjectiveKind.SETTLEMENT_CONTAIN_LOCAL_INFECTION, Optional.of(cell), 1, StrategicObjectiveStatus.ACTIVE);
-        StrategicTask task = new StrategicTask(new SubjectId("task:service-representative"), objective.id(), settlement.id(),
-                StrategicTaskKind.DECONTAMINATE_INFECTION_CELL, Optional.of(cell), List.of(StrategicTaskRequirement.ACTIVE_INFIRMARY,
-                StrategicTaskRequirement.EXACT_DECONTAMINATION_REAGENT), List.of(), StrategicTaskStatus.PENDING);
-        FrontierWorldState state = initial.withStrategicPlans(StrategicPlanState.empty().addObjective(objective).addTask(task)).withInventory(initial.inventory()
-                .withSurfaceStatus(depot, ContainerSurfaceStatus.PREPARED).withSurfaceStatus(depot, ContainerSurfaceStatus.ACTIVE)
-                .store(new ExactItemStack(item, settlement.id(), DecontaminationPolicy.REAGENT, 1, new InventoryCustody.ContainerSlot(depot, 1))));
-        return SettlementServiceWorkProcess.planDecontamination(state, SettlementServiceWorkProcess.scan(1, 1_000L)).stream()
-                .map(ProposedEvent::payload).filter(SettlementServiceWorkStarted.class::isInstance).map(SettlementServiceWorkStarted.class::cast).findFirst().orElseThrow();
+    private static DefenderEquipmentReturnVisitChanged returnVisitRepresentative() {
+        SubjectId owner = new SubjectId("assault:representative"), actor = new SubjectId("defender:representative"),
+                item = new SubjectId("equipment:representative"), container = new SubjectId("container:representative");
+        var station = new SurfaceAnchor(new BlockPosition(1, 64, 1));
+        var access = new ResourceStorageAccess(new ShipmentEndpoint.Storage(new SubjectId("settlement:representative"),
+                container, station, Optional.empty(), station), List.of(station), new ServiceAccessBoundary(java.util.Set.of(station)));
+        var visit = new DefenderEquipmentReturnVisit(new PhysicalIntentId("intent:representative-return"),
+                io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentRoleBinding.assaultEquipmentReturn(owner, actor, item, container), access,
+                new io.farfrontier.palemirror.frontier.v3.api.PhysicalContainerSlot(container, 0), new EquipmentServiceRequest(new ServiceAccessDemand.Identity(
+                        ServiceAccessDemand.Kind.DEFENDER_EQUIPMENT, owner, actor, container), 1));
+        return new DefenderEquipmentReturnVisitChanged(owner, Optional.of(visit), Optional.empty());
     }
 
-    private static InfectionCell treatmentCell(FrontierBootstrap bootstrap, SettlementStructure infirmary) {
-        for (int radius = 4; radius <= 32; radius += 4) for (int dx = -radius; dx <= radius; dx += 4) for (int dz = -radius; dz <= radius; dz += 4) {
-            if (Math.abs(dx) != radius && Math.abs(dz) != radius) continue;
-            InfectionCell candidate = InfectionCell.at(infirmary.anchor().offset(dx, 0, dz));
-            try {
-                if (!InfectionTreatmentWorksite.candidates(bootstrap, candidate).isEmpty()) return candidate;
-            } catch (IllegalArgumentException ignored) { }
-        }
-        throw new IllegalStateException("service representative has no treatment cell");
+    private static SettlementServiceWorkTraversalBlocked serviceWorkRepresentative() {
+        var actor=new SubjectId("resident:service-representative");var work=new SubjectId("service:representative");
+        var execution=new ActorExecutionId(actor,ActorActivityKind.SETTLEMENT_SERVICE,work,1);
+        var observation=new SettlementServiceWorkObservation(new io.farfrontier.palemirror.frontier.v3.model.execution.ActorHotObservation(
+                new io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationId(new ActorBodyId(actor,1),execution),1),
+                SettlementServiceWorkPhase.APPROACH_INPUT,0,0,0,1);
+        return new SettlementServiceWorkTraversalBlocked(work,new SceneLeaseId("scene:representative"),new BodyPosition(0,64,0),1,observation);
     }
+
 }

@@ -1,7 +1,7 @@
 package io.farfrontier.palemirror.frontier.v3.model;
 
+import io.farfrontier.palemirror.frontier.v3.model.geometry.RegionalBlockSet;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -21,24 +21,29 @@ public final class InfectionTreatmentWorksite {
         Objects.requireNonNull(bootstrap, "infection treatment bootstrap");
         Objects.requireNonNull(cell, "infection treatment cell");
         Set<BlockPosition> occupied = immutableOccupancy(bootstrap);
+        var ground = KnownPedestrianGround.forBootstrap(bootstrap);
         BlockPosition origin = cell.originAtY(0);
         List<SurfaceAnchor> values = new ArrayList<>();
         for (int[] offset : List.of(new int[] { 1, 1 }, new int[] { 2, 1 }, new int[] { 1, 2 }, new int[] { 2, 2 })) {
             int x = Math.addExact(origin.x(), offset[0]), z = Math.addExact(origin.z(), offset[1]);
-            SurfaceAnchor station = SurfaceAnchor.at(x, Math.addExact(bootstrap.terrain().supportYAt(x, z), 1), z);
+            SurfaceAnchor station = ground.at(x, z);
             if (bootstrap.bounds().contains(station.support()) && clear(station, occupied)) values.add(station);
         }
         if (values.isEmpty()) throw new IllegalArgumentException("infection cell has no immutable treatment worksite: " + cell);
         return List.copyOf(values);
     }
 
+    private static final ImmutableResultView<String, RegionalBlockSet> OCCUPANCY = new ImmutableResultView<>(4);
+
     static Set<BlockPosition> immutableOccupancy(FrontierBootstrap bootstrap) {
-        Set<BlockPosition> occupied = new LinkedHashSet<>();
-        for (Settlement settlement : bootstrap.settlements()) {
-            occupied.addAll(FrontierSettlementActorSlots.intactStructureOccupancy(bootstrap.terrain(), settlement.structures()));
-        }
-        occupied.addAll(FrontierGrayboxPlan.intactOrganOccupancy(bootstrap.hive().organs()));
-        return Set.copyOf(occupied);
+        return OCCUPANCY.get(List.of(bootstrap), "immutable-fabric", () -> {
+            var parts = new ArrayList<RegionalBlockSet>();
+            for (var settlement : bootstrap.settlements())
+                parts.add(RegionalBlockSet.copyOf(FrontierSettlementActorSlots.intactStructureOccupancy(
+                        bootstrap.terrain(), settlement.structures())));
+            parts.add(RegionalBlockSet.copyOf(FrontierGrayboxPlan.intactOrganOccupancy(bootstrap.hive().organs())));
+            return RegionalBlockSet.union(parts);
+        });
     }
 
     private static boolean clear(SurfaceAnchor station, Set<BlockPosition> occupied) {

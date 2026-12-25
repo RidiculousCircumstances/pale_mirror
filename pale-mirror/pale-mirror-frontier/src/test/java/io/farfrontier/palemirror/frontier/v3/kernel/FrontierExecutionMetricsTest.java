@@ -1,79 +1,59 @@
 package io.farfrontier.palemirror.frontier.v3.kernel;
 
-import io.farfrontier.palemirror.frontier.v3.api.FrontierEngine;
 import io.farfrontier.palemirror.frontier.v3.api.SimInstant;
-import io.farfrontier.palemirror.frontier.v3.api.WorldId;
-import io.farfrontier.palemirror.frontier.v3.model.FrontierWorldProjection;
-import io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState;
-import io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
+/** The observational span boundary used by V3 host turns, ticks and native saves. */
 class FrontierExecutionMetricsTest {
     @Test
-    void reportsCompleteDueActionStagesWithoutChangingCanonicalBytes() {
-        WorldId world = new WorldId("frontier:execution-metrics");
-        FrontierEngineConfiguration<FrontierWorldState, FrontierWorldProjection> baseline = FrontierWorldRuntimeDefinition.configuration(world, 712L);
-        CapturingMetrics metrics = new CapturingMetrics();
-        FrontierEngine<FrontierWorldProjection> measured = FrontierEngines.create(baseline.withExecutionMetrics(metrics));
-        FrontierEngine<FrontierWorldProjection> control = FrontierEngines.create(baseline);
-
-        measured.advanceTo(new SimInstant(1L), new WorkBudget(128, 512));
-        control.advanceTo(new SimInstant(1L), new WorkBudget(128, 512));
-
-        assertArrayEquals(control.checkpoint().canonicalState(), measured.checkpoint().canonicalState());
-        assertTrue(metrics.stages.contains(FrontierExecutionMetrics.Stage.SCHEDULE_ALLOCATION));
-        assertTrue(metrics.stages.contains(FrontierExecutionMetrics.Stage.SCHEDULE_PLAN));
-        assertTrue(metrics.stages.contains(FrontierExecutionMetrics.Stage.REDUCTION));
-        assertTrue(metrics.stages.contains(FrontierExecutionMetrics.Stage.VALIDATION));
-        assertTrue(metrics.stages.contains(FrontierExecutionMetrics.Stage.TRANSACTION));
-        assertTrue(metrics.queueObserved, "queue depth and deferred-lag observation is emitted on every canonical advance");
+    void forwardsHostAttributionAndClosesTheSpanAfterWork() {
+        var observed = new ArrayList<String>();
+        var metrics = new Metrics() {
+            @Override public Span begin(Stage stage, String kind, String owner) {
+                observed.add(stage + ":" + kind + ":" + owner);
+                return () -> observed.add("closed");
+            }
+        };
+        try (var ignored = FrontierExecutionMetrics.safelyBegin(metrics,
+                FrontierExecutionMetrics.Stage.PHYSICAL, "native-save-level", "world:test")) {
+            observed.add("saved");
+        }
+        assertEquals(List.of("PHYSICAL:native-save-level:world:test", "saved", "closed"), observed);
     }
 
     @Test
-    void failedObservationCannotChangeCanonicalOutcome() {
-        WorldId world = new WorldId("frontier:faulting-execution-metrics");
-        FrontierEngineConfiguration<FrontierWorldState, FrontierWorldProjection> baseline = FrontierWorldRuntimeDefinition.configuration(world, 713L);
-        FrontierEngine<FrontierWorldProjection> measured = FrontierEngines.create(baseline.withExecutionMetrics(new FaultingMetrics()));
-        FrontierEngine<FrontierWorldProjection> control = FrontierEngines.create(baseline);
-
-        measured.advanceTo(new SimInstant(1L), new WorkBudget(128, 512));
-        control.advanceTo(new SimInstant(1L), new WorkBudget(128, 512));
-
-        assertArrayEquals(control.checkpoint().canonicalState(), measured.checkpoint().canonicalState(),
-                "a failed timing callback may not alter canonical events, schedules or state");
+    void failedObserverCannotInterruptWorkOrEscapeSpanClose() {
+        // Opening and closing are separate failure boundaries. Both must be exercised;
+        // an opening failure cannot accidentally stand in for a closing failure.
+        for (boolean failOnOpen : List.of(true, false)) {
+            var attempted = new ArrayList<String>();
+            var metrics = new Metrics() {
+                @Override public Span begin(Stage stage, String kind, String owner) {
+                    attempted.add("open");
+                    if (failOnOpen) throw new IllegalStateException("collector unavailable");
+                    return () -> {
+                        attempted.add("close");
+                        throw new IllegalStateException("collector close failed");
+                    };
+                }
+            };
+            try (var ignored = FrontierExecutionMetrics.safelyBegin(metrics,
+                    FrontierExecutionMetrics.Stage.HOST_TURN, "ready-turn", "world:test")) {
+                attempted.add("work completed");
+            }
+            assertEquals(failOnOpen ? List.of("open", "work completed")
+                    : List.of("open", "work completed", "close"), attempted);
+        }
     }
 
-    private static final class CapturingMetrics implements FrontierExecutionMetrics {
-        private final List<Stage> stages = new ArrayList<>();
-        private boolean queueObserved;
-
-        @Override public Span begin(Stage stage, String kind, String owner) {
-            return () -> stages.add(stage);
-        }
-
-        @Override public void observeQueue(SimInstant instant, int queueDepth, Optional<ScheduledAction> deferred) {
-            queueObserved = true;
-        }
-
+    private abstract static class Metrics implements FrontierExecutionMetrics {
+        @Override public void observeQueue(SimInstant instant, int queueDepth, Optional<ScheduledAction> deferred) { }
         @Override public Snapshot snapshot() { return Snapshot.empty(); }
-    }
-
-    private static final class FaultingMetrics implements FrontierExecutionMetrics {
-        @Override public Span begin(Stage stage, String kind, String owner) {
-            return () -> { throw new IllegalStateException("synthetic diagnostic close failure"); };
-        }
-
-        @Override public void observeQueue(SimInstant instant, int queueDepth, Optional<ScheduledAction> deferred) {
-            throw new IllegalStateException("synthetic queue observation failure");
-        }
-
-        @Override public Snapshot snapshot() { throw new IllegalStateException("synthetic snapshot failure"); }
     }
 }

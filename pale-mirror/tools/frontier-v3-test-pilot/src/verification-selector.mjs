@@ -33,7 +33,7 @@ export function validateDependencyManifest(value) {
 
 /** Exact T1 ownership is declarative: a narrow change cannot silently run an all-module suite. */
 function validateT1(value) {
-  const modules = ['frontier', 'neoforge', 'domain', 'api'];
+  const modules = ['frontier', 'neoforge', 'visuals'];
   if (!value || !Array.isArray(value.nodeTests) || value.nodeTests.some((path) => !safePath(path) || !path.endsWith('.test.mjs'))
       || value.nodeTests.length > 32 || !Array.isArray(value.gradleTests) || value.gradleTests.length > 64
       || !value.allModules || typeof value.allModules !== 'object' || Array.isArray(value.allModules)) {

@@ -28,6 +28,31 @@ public final class HiveInfectionProcess {
      */
     private HiveInfectionProcess() { }
 
+    private record Inputs(FrontierBootstrap bootstrap, StrategicTask task,
+            boolean operationalGanglion, Optional<FixedRatio> targetInfection) {
+        static Inputs capture(FrontierWorldState state, SubjectId taskId) {
+            var task = state.strategicPlans().tasks().get(taskId);
+            return new Inputs(state.bootstrap(), task, hasOperationalGanglion(state),
+                    task == null ? Optional.empty() : task.infectionTarget().map(state.infection()::get));
+        }
+    }
+
+    static FrontierScheduledPlanner planner() {
+        return new FrontierScheduledPlanner() {
+            @Override public boolean admissionInPreparation(ScheduledAction action) { return true; }
+            @Override public List<ProposedEvent> plan(FrontierWorldState state, ScheduledAction action) {
+                return HiveInfectionProcess.plan(state, action);
+            }
+            @Override public Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAdvisory<FrontierWorldState>> advice(
+                    FrontierWorldState state, ScheduledAction action, SimInstant at) {
+                var owner = new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
+                        io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.HIVE, state.bootstrap().hive().id());
+                return Optional.of(DeadlineScheduledAdvice.capture(owner, state, action, at,
+                        current -> Inputs.capture(current, action.subject()), () -> HiveInfectionProcess.plan(state, action)));
+            }
+        };
+    }
+
     public static ScheduledAction task(StrategicTask task, int pulse, long dueAt) {
         if (task.kind() != StrategicTaskKind.SPREAD_INFECTION_CELL || pulse <= 0) throw new IllegalArgumentException("invalid hive infection task schedule");
         String id = task.id().value().replace(':', '-') + "-" + pulse;
@@ -38,7 +63,7 @@ public final class HiveInfectionProcess {
     public static List<ProposedEvent> plan(FrontierWorldState state, ScheduledAction action) {
         StrategicTask task = state.strategicPlans().tasks().get(action.subject());
         if (task == null || task.kind() != StrategicTaskKind.SPREAD_INFECTION_CELL || !task.ownerId().equals(state.bootstrap().hive().id())) {
-            // A strategic interception may terminate and compact an older expansion task
+            // A strategic decision may terminate and compact an older expansion task
             // before this persisted due action reaches the scheduler.  The task lifecycle,
             // not the historical schedule entry, owns whether the pulse still exists.  The
             // kernel still needs the explicit cancellation so it cannot silently drop work.

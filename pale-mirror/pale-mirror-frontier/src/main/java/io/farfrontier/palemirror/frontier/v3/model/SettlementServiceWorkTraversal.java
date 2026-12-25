@@ -9,39 +9,55 @@ import java.util.Set;
 /** Compiles one resident-owned service corridor without consulting loaded Minecraft blocks. */
 public final class SettlementServiceWorkTraversal {
     private SettlementServiceWorkTraversal() { }
-
-    public static Plan compileDecontamination(FrontierBootstrap bootstrap, Settlement settlement, ActorLocation worker,
-                                              InfectionCell target, SubjectId workId) {
-        Objects.requireNonNull(bootstrap, "service traversal bootstrap");
+    public static Plan compileDecontamination(FrontierWorldState state, Settlement settlement, SubjectId workerId, ActorLocation worker,
+                                                 InfectionCell target, SubjectId workId, ResourceStorageAccess source) {
+        Objects.requireNonNull(state, "service traversal state");
         Objects.requireNonNull(worker, "service traversal worker");
+        Objects.requireNonNull(workerId, "service traversal worker id");
+        if (!worker.equals(state.actorLocations().get(workerId)))
+            throw new IllegalArgumentException("service traversal worker differs from its declared identity");
         Objects.requireNonNull(target, "service traversal infection target");
         Objects.requireNonNull(workId, "service traversal work id");
         Objects.requireNonNull(settlement, "service traversal settlement");
+        if (!settlement.equals(FrontierWorldStateSupport.settlement(state.bootstrap(), settlement.id())))
+            throw new IllegalArgumentException("service traversal requires its exact settlement");
         SurfaceAnchor start = worker.supportingSurface();
-        Set<BlockPosition> occupied = new java.util.LinkedHashSet<>(InfectionTreatmentWorksite.immutableOccupancy(bootstrap));
-        SettlementStructure depot = settlement.structures().stream().filter(value -> value.kind() == StructureKind.DEPOT)
-                .findFirst().orElseThrow(() -> new IllegalArgumentException("service settlement has no depot"));
-        SettlementDepotServicePort depotPort = SettlementDepotServicePort.forDepot(depot);
-        // A declared depot port is the sole exception to its building's otherwise solid
-        // immutable occupancy.  Do not infer this from a chest location: the immutable port
-        // explicitly owns these walkable hand-off surfaces.
-        depotPort.ownedAccessSurfaces().forEach(surface -> {
-            occupied.remove(surface.support()); occupied.remove(surface.support().offset(0, 1, 0)); occupied.remove(surface.support().offset(0, 2, 0));
-        });
-        for (SurfaceAnchor inputStation : depotPort.stations()) for (SurfaceAnchor workStation : InfectionTreatmentWorksite.candidates(bootstrap, target)) {
-            try {
-                List<SurfaceAnchor> input = BoundedPedestrianApproach.compile(bootstrap, start, inputStation, occupied,
-                        (x, z) -> SurfaceAnchor.at(x, Math.addExact(bootstrap.terrain().supportYAt(x, z), 1), z), "service-work");
-                List<SurfaceAnchor> work = BoundedPedestrianApproach.compile(bootstrap, inputStation, workStation, occupied,
-                        (x, z) -> SurfaceAnchor.at(x, Math.addExact(bootstrap.terrain().supportYAt(x, z), 1), z), "service-work");
-                return new Plan(inputStation, workStation,
-                        topology("input", workId, input), topology("work", workId, work));
-            } catch (IllegalArgumentException unavailable) {
-                // The finite candidate order is the immutable admission policy.  A later HOT
-                // collision records a conflict; it is never an excuse to re-enter this compiler.
+        if (!Objects.requireNonNull(source).settlementId().equals(settlement.id()))
+            throw new IllegalArgumentException("service source belongs to another settlement");
+        var knowledge = ResourceStorageNavigation.forEndpoint(state, source.endpoint());
+        for (SurfaceAnchor inputStation : source.stations())
+            for (SurfaceAnchor workStation : InfectionTreatmentWorksite.candidates(state.bootstrap(), target)) {
+                try {
+                    var inputOrder = new io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder(
+                            workId, workerId, 1L, 1L, List.of(inputStation), TraversalCapability.PEDESTRIAN,
+                            io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.EXACT_STATION);
+                    var workOrder = new io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder(
+                            workId, workerId, 2L, 1L, List.of(workStation), TraversalCapability.PEDESTRIAN,
+                            io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.EXACT_STATION);
+                    return new Plan(inputStation, workStation, topology("input", workId, knowledge.plannedPath(start, inputOrder)),
+                            topology("work", workId, knowledge.plannedPath(inputStation, workOrder)));
+                } catch (io.farfrontier.palemirror.frontier.v3.model.navigation.KnownPedestrianNavigation.RouteUnavailable unavailable) {
+                    if (unavailable.status() != io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.NO_PATH)
+                        throw unavailable;
+                }
             }
-        }
-        throw new IllegalArgumentException("service work has no bounded immutable route to infection treatment station: " + target);
+
+        throw new io.farfrontier.palemirror.frontier.v3.model.navigation.KnownPedestrianNavigation.RouteUnavailable(
+                "service work has no bounded known route to infection station: " + target);
+    }
+
+    /** Check the chosen pair of legs against current facts, never rediscover stations or routes. */
+    public static void requireSelected(FrontierWorldState state, SettlementServiceWork work) {
+        var source = ResourceStorageAccess.at(state, work.inputSource().containerId());
+        var actor = Objects.requireNonNull(state.actorLocations().get(work.workerId()), "service admission worker");
+        if (!source.settlementId().equals(work.settlementId()) || !source.stations().contains(work.inputStation())
+                || !(work.target() instanceof SettlementServiceTarget.Infection infection)
+                || !InfectionTreatmentWorksite.candidates(state.bootstrap(), infection.cell()).contains(work.workStation())
+                || !work.inputTraversal().linearCorridorSurfaces().getFirst().equals(actor.supportingSurface()))
+            throw new IllegalArgumentException("service admission has foreign source, target or departure geometry");
+        var knowledge = ResourceStorageNavigation.forEndpoint(state, source.endpoint());
+        knowledge.requireRoute(work.inputTraversal().linearCorridorSurfaces());
+        knowledge.requireRoute(work.workTraversal().linearCorridorSurfaces());
     }
 
     private static TraversalTopology topology(String leg, SubjectId workId, List<SurfaceAnchor> corridor) {

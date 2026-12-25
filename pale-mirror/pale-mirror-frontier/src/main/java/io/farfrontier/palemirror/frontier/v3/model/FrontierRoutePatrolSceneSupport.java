@@ -13,9 +13,9 @@ import java.util.Set;
 /**
  * Exact candidate, admission and observed-arrival boundary for class-D patrol movement.
  *
- * <p>The patrol is the sole spatial truth.  The ordinary actor location remains COLD-owned
- * while the scene is HOT; each accepted physical arrival atomically advances both the same
- * patrol formation and the lease recovery anchor.  It never manufactures a generic guard goal.</p>
+ * <p>The patrol retains route targets and formation checkpoints. ActorLocation owns actual
+ * supported position in both providers; observed HOT arrival updates only the patrol checkpoint
+ * after independent common body inspection. It never manufactures a generic guard goal.</p>
  */
 public final class FrontierRoutePatrolSceneSupport {
     private FrontierRoutePatrolSceneSupport() { }
@@ -28,7 +28,7 @@ public final class FrontierRoutePatrolSceneSupport {
     }
 
     public static Optional<Candidate> candidate(FrontierWorldState state, RoutePatrol patrol) {
-        if (!patrol.active() || hasScene(state, patrol.taskId())) return Optional.empty();
+        if (!patrol.active() || !patrol.tacticalPlan().currentFor(state.strategicPlans()) || hasScene(state, patrol.taskId())) return Optional.empty();
         StrategicTask task = state.strategicPlans().tasks().get(patrol.taskId());
         if (task == null || task.status() != StrategicTaskStatus.ACTIVE || !task.ownerId().equals(patrol.settlementId())) return Optional.empty();
         Map<SubjectId, BodyPosition> bodies = bodies(patrol);
@@ -57,7 +57,7 @@ public final class FrontierRoutePatrolSceneSupport {
         Candidate candidate = candidate(state, patrol).orElseThrow(() -> new IllegalArgumentException("route-patrol scene has no exact ready formation"));
         Set<SubjectId> members = lease.members().stream().map(SceneMember::actorId).collect(java.util.stream.Collectors.toSet());
         if (!lease.handoffPosition().equals(candidate.handoffPosition()) || !members.equals(new LinkedHashSet<>(patrol.memberIds()))
-                || !lease.memberPositions().equals(candidate.memberBodies())) {
+                || !lease.memberBodies(state.actorLocations()).equals(candidate.memberBodies())) {
             throw new IllegalArgumentException("route-patrol scene must retain its exact formation and cursor");
         }
     }
@@ -67,32 +67,41 @@ public final class FrontierRoutePatrolSceneSupport {
         if (lease == null || lease.status() != SceneLeaseStatus.HOT || !FrontierSceneBehaviors.isRoutePatrol(lease)
                 || !FrontierSceneBehaviors.routePatrol(lease).taskId().equals(patrol.taskId())
                 || !lease.members().stream().map(SceneMember::actorId).collect(java.util.stream.Collectors.toSet())
-                .equals(new LinkedHashSet<>(patrol.memberIds())) || !lease.memberPositions().equals(bodies(patrol))) {
+                .equals(new LinkedHashSet<>(patrol.memberIds()))) {
             throw new IllegalArgumentException("route-patrol observation has no matching HOT formation lease");
         }
         return lease;
     }
 
-    /** Atomically commits exactly the retained next physical arrival, never a world-derived sidestep. */
-    public static FrontierWorldState advanceObserved(FrontierWorldState state, RoutePatrol current, SceneLeaseId leaseId,
-                                                     SubjectId actorId, BodyPosition observedBody) {
-        SceneLease lease = requireHotLease(state, current, leaseId);
-        if (!current.safeAdvances().contains(actorId)) throw new IllegalArgumentException("route-patrol observation is not a safe retained advance");
-        RoutePatrol next = current.advance(actorId);
-        Map<SubjectId, BodyPosition> expected = bodies(next);
-        if (!observedBody.equals(expected.get(actorId))) throw new IllegalArgumentException("route-patrol observation did not reach its retained next body");
-        Map<SceneLeaseId, SceneLease> leases = new LinkedHashMap<>(state.sceneLeases());
-        leases.put(leaseId, lease.withMemberPositions(expected));
-        return state.withChanges(FrontierWorldStateUpdate.begin()
-                .strategicPlans(state.strategicPlans().advancePatrol(current.taskId(), actorId))
-                .sceneLeases(leases));
+    public static FrontierWorldState advanceFormationObserved(FrontierWorldState state, RoutePatrol current, RoutePatrolFormationObserved observed) {
+        observed.predecessor().requireCurrent(current);
+        RoutePatrolExecutionAuthority.requireCurrent(state, current, observed.executions());
+        requireCurrentPlan(state, current); SceneLease lease = requireHotLease(state, current, observed.leaseId());
+        if (lease.revision() != observed.leaseRevision()) throw new IllegalArgumentException("patrol observation has a stale scope revision");
+        RoutePatrol next = current.advanceFormation(); Map<SubjectId, BodyPosition> expected = bodies(next);
+        if (!expected.equals(observed.bodies())) throw new IllegalArgumentException("route-patrol formation observation did not reach its retained edge");
+        for (var actuation : observed.actuations().members()) ActorBodyAuthority.requireActuation(state, actuation);
+        for (var entry : expected.entrySet()) {
+            var actor = state.actorLocations().get(entry.getKey());
+            if (actor == null || actor.condition().status() != ActorLifeStatus.ALIVE || !actor.body().equals(entry.getValue()))
+                throw new IllegalArgumentException("patrol HOT arrival lacks independent common body inspection");
+        }
+        var update = FrontierWorldStateUpdate.begin().strategicPlans(state.strategicPlans().advancePatrolFormation(current.taskId()));
+        if (!next.active()) update.actorExecutions(RoutePatrolExecutionAuthority.retired(state, current));
+        return state.withChanges(update);
     }
 
-    public static BodyPosition releasedBody(FrontierWorldState state, SceneLease lease, SubjectId actorId, BodyPosition observed) {
+    public static void validateRelease(FrontierWorldState state, SceneLease lease, SubjectId actorId, BodyPosition observed) {
         RoutePatrol patrol = require(state, FrontierSceneBehaviors.routePatrol(lease));
-        BodyPosition expected = bodies(patrol).get(actorId);
-        if (expected == null || !expected.equals(observed)) throw new IllegalArgumentException("route-patrol scene release diverged from its retained formation");
-        return expected;
+        if (!patrol.active()) {
+            if (!patrol.memberIds().contains(actorId)) throw new IllegalArgumentException("terminal patrol release has a foreign member");
+            // A stopped formation may be between checkpoints (including assembly).
+            // Releasing its observed bodies must not teleport them onto the travel route.
+            return;
+        }
+        requireCurrentPlan(state, patrol);
+        if (!patrol.memberIds().contains(actorId) || !state.actorLocations().get(actorId).body().equals(observed))
+            throw new IllegalArgumentException("patrol scope release lacks independent common body inspection");
     }
 
     public static Map<SubjectId, BodyPosition> bodies(RoutePatrol patrol) {
@@ -106,6 +115,12 @@ public final class FrontierRoutePatrolSceneSupport {
         return state.sceneLeases().values().stream().filter(lease -> lease.status() != SceneLeaseStatus.CLOSED)
                 .filter(FrontierSceneBehaviors::isRoutePatrol)
                 .anyMatch(lease -> FrontierSceneBehaviors.routePatrol(lease).taskId().equals(taskId));
+    }
+
+    private static void requireCurrentPlan(FrontierWorldState state, RoutePatrol patrol) {
+        if (!patrol.tacticalPlan().currentFor(state.strategicPlans())) {
+            throw new IllegalArgumentException("route-patrol scene has stale tactical authority");
+        }
     }
 
     public record Candidate(SubjectId taskId, SubjectId settlementId, SubjectId leaderId, BlockPosition handoffPosition,

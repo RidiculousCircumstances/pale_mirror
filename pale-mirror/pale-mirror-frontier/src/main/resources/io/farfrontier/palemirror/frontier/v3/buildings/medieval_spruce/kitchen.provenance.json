@@ -1,0 +1,17 @@
+{
+  "sourceRef": "a9b03edfbbd5359b148c85284ea038066d689866",
+  "source": "fundamentals/cook2.blueprint",
+  "sourceSha256": "28e034354e402f0c841147957f7fc59ff247d1ea872675bbb340551e7751c844",
+  "license": "private test derivative; upstream ARR",
+  "adaptations": [
+    "original native blocks, shapes and materials retained with pinned dependencies",
+    "terrain placeholders and colony controllers omitted; complete source foundation retained; surveyed ground datum and explicit excavation volumes distinguish terrain from source air",
+    "supported open entrance",
+    "declared machine/operator aisle and service points",
+    "no entities, inventories or foreign controllers; typed visual data retained",
+    "reviewed Handcrafted 4.0.3 window-six furniture replaces vanilla mock seats/tables; walls, cooking aisle, storage and DINING semantics retained"
+  ],
+  "blocks": 1587,
+  "beds": 0,
+  "furnitureLayoutSha256": "4bf21ada799344fc3487b5b98fe1bd4b3eaaeeb55edb57f5d01cfe7c3dc96f03"
+}

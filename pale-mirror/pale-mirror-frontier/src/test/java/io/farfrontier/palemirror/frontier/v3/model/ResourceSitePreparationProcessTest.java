@@ -30,7 +30,7 @@ class ResourceSitePreparationProcessTest {
                 .allMatch(action -> action.dueAt().ticks() == configuration.initialState().bootstrap().ruleset().cadence().resourceInitialPreparationTick()));
 
         var engine = FrontierEngines.create(configuration);
-        engine.advanceTo(new SimInstant(100L), new WorkBudget(64, 512));
+        engine.advanceTo(new SimInstant(100L), new WorkBudget(4_096, 32_768));
 
         FrontierWorldState state = new FrontierWorldStateCodec().decode(engine.checkpoint().canonicalState());
         assertEquals(io.farfrontier.palemirror.frontier.v3.api.EngineStatus.Kind.ACTIVE, engine.status().kind());
@@ -38,6 +38,8 @@ class ResourceSitePreparationProcessTest {
         assertTrue(state.resourceSites().sites().values().stream().allMatch(site -> site.phase() == ResourceSitePhase.GROWING && site.growthStage() == 0));
         assertEquals(12, engine.checkpoint().schedules().stream().filter(action -> action.kind().equals("frontier.resource_site.growth")).count());
     }
+
+    /** FREE is a preference, not a ban on starting useful ordinary work. */
 
     @Test
     void canonicalPreparationPayloadRoundTripsAndCannotCompleteTheWrongJob() {
@@ -70,12 +72,34 @@ class ResourceSitePreparationProcessTest {
     @Test
     void oneObservedOwnedCropLossIsDurablySiteSpecificAndCannotNameForeignGeometry() {
         FrontierWorldState growing = prepared(); BlockPosition crop = FrontierResourceSitePlan.compile(growing.bootstrap()).get(new SubjectId("site:1-wheat-field")).cropSlots().getFirst();
-        ResourceSiteConflictObserved loss = new ResourceSiteConflictObserved(new SubjectId("site:1-wheat-field"), crop, "player:test");
+        ResourceSiteConflictObserved loss = new ResourceSiteConflictObserved(new SubjectId("site:1-wheat-field"), crop, ResourceSiteDiagnosticProducer.PLAYER_REMOVED);
 
-        assertEquals(ResourceSitePhase.CONFLICT, ResourceSiteProcess.reduceConflict(growing, loss.siteId(), loss).resourceSites().site(loss.siteId()).phase());
+        assertEquals(ResourceSitePhase.CONFLICT, ResourceSiteProcess.reduceConflict(growing, loss.siteId(), loss, 0L).resourceSites().site(loss.siteId()).phase());
         assertEquals(loss, FrontierWorldRuntimeDefinition.payloadCodecs().decode(loss.type(), FrontierWorldRuntimeDefinition.payloadCodecs().encode(loss)));
         assertThrows(IllegalArgumentException.class, () -> ResourceSiteProcess.reduceConflict(growing, loss.siteId(),
-                new ResourceSiteConflictObserved(loss.siteId(), new BlockPosition(crop.x() - 1, crop.y(), crop.z()), "player:test")));
+                new ResourceSiteConflictObserved(loss.siteId(), new BlockPosition(crop.x() - 1, crop.y(), crop.z()), ResourceSiteDiagnosticProducer.PLAYER_REMOVED), 0L));
+    }
+
+    @Test
+    void firstAcceptedConflictRetainsItsImmutableIncidentAcrossSnapshotAndEquivalentRepeats() {
+        FrontierWorldState growing = prepared(); SubjectId siteId = new SubjectId("site:1-wheat-field");
+        BlockPosition crop = FrontierResourceSitePlan.compile(growing.bootstrap()).get(siteId).cropSlots().getFirst();
+        ResourceSiteConflictObserved first = new ResourceSiteConflictObserved(siteId, crop, ResourceSiteDiagnosticProducer.PLAYER_REMOVED);
+        FrontierWorldState accepted = ResourceSiteProcess.reduceConflict(growing, siteId, first, 0L);
+        ConflictIncident incident = accepted.resourceSites().site(siteId).conflictDisposition().orElseThrow().incident();
+
+        assertEquals("incident:resource-site:1-wheat-field", incident.id());
+        assertEquals(DiagnosticCategory.DOMAIN_DISRUPTION, incident.category());
+        assertEquals(siteId, incident.ownerId()); assertEquals(siteId, incident.subjectId());
+        assertEquals("conflict:incident:resource-site:1-wheat-field", incident.traceCorrelation());
+        assertTrue(incident.expectedFact().contains("phase=GROWING"));
+        assertTrue(incident.observedFact().contains("PLAYER_REMOVED_MANAGED_CELL"));
+        assertEquals(accepted, ResourceSiteProcess.reduceConflict(accepted, siteId,
+                new ResourceSiteConflictObserved(siteId, crop, ResourceSiteDiagnosticProducer.EXPLOSION_DAMAGE), 0L), "an equivalent later observation cannot overwrite the first source");
+        FrontierWorldState reloaded = new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(accepted));
+        assertEquals(incident, reloaded.resourceSites().site(siteId).conflictDisposition().orElseThrow().incident(),
+                "snapshot/WAL state retains the canonical incident-to-trace link");
+        assertEquals(first, FrontierWorldRuntimeDefinition.payloadCodecs().decode(first.type(), FrontierWorldRuntimeDefinition.payloadCodecs().encode(first)));
     }
 
     private static FrontierWorldState prepared() {

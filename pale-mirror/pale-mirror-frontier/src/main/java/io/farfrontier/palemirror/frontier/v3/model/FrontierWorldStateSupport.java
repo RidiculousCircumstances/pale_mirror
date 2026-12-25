@@ -1,6 +1,7 @@
 package io.farfrontier.palemirror.frontier.v3.model;
 
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.api.WorldId;
 
 import java.util.AbstractMap;
 import java.util.Collection;
@@ -16,6 +17,27 @@ import java.util.Set;
 /** Pure invariant helpers shared by the canonical frontier world state. */
 public final class FrontierWorldStateSupport {
     private FrontierWorldStateSupport() { }
+    private record Declarations(Map<SubjectId, Settlement> settlements, Map<SubjectId, SettlementStructure> structures,
+                                Map<SubjectId, SubjectId> structureHomes) { }
+    private static final ImmutableResultView<String, Declarations> DECLARATIONS = new ImmutableResultView<>(4);
+    private static Declarations declarations(FrontierBootstrap bootstrap) {
+        return DECLARATIONS.get(List.of(bootstrap), "bootstrap-declarations", () -> {
+            var settlements = new java.util.HashMap<SubjectId, Settlement>();
+            var structures = new java.util.HashMap<SubjectId, SettlementStructure>();
+            var homes = new java.util.HashMap<SubjectId, SubjectId>();
+            for (var settlement : bootstrap.settlements()) {
+                if (settlements.putIfAbsent(settlement.id(), settlement) != null)
+                    throw new IllegalArgumentException("duplicate bootstrap settlement declaration");
+                for (var structure : settlement.structures()) {
+                    if (structures.putIfAbsent(structure.id(), structure) != null)
+                        throw new IllegalArgumentException("duplicate bootstrap structure declaration");
+                    homes.put(structure.id(), settlement.id());
+                }
+            }
+            return new Declarations(ImmutableLookupMap.copyOf(settlements), ImmutableLookupMap.copyOf(structures), ImmutableLookupMap.copyOf(homes));
+        });
+    }
+
 
     static Set<SubjectId> bioformIds(FrontierBootstrap bootstrap) {
         Set<SubjectId> ids = new HashSet<>();
@@ -24,19 +46,26 @@ public final class FrontierWorldStateSupport {
     }
 
     public static Bioform bioform(FrontierBootstrap bootstrap, HiveColony colony, SubjectId id) {
-        return java.util.stream.Stream.concat(bootstrap.hive().bioforms().stream(), colony.spawnedBioforms().values().stream())
-                .filter(bioform -> bioform.id().equals(id)).findFirst().orElseThrow(() -> new IllegalArgumentException("unknown hive bioform"));
+        for (var bioform : bootstrap.hive().bioforms()) if (bioform.id().equals(id)) return bioform;
+        for (var bioform : colony.spawnedBioforms().values()) if (bioform.id().equals(id)) return bioform;
+        throw new IllegalArgumentException("unknown hive bioform");
     }
 
     static Set<SubjectId> structureIds(FrontierBootstrap bootstrap) {
-        Set<SubjectId> ids = new HashSet<>();
-        bootstrap.settlements().forEach(settlement -> settlement.structures().forEach(structure -> ids.add(structure.id())));
-        return ids;
+        return declarations(bootstrap).structures().keySet();
+    }
+    static Set<SubjectId> settlementIds(FrontierBootstrap bootstrap) {
+        return declarations(bootstrap).settlements().keySet();
+    }
+
+    static boolean hasSettlement(FrontierBootstrap bootstrap, SubjectId settlementId) {
+        return declarations(bootstrap).settlements().containsKey(settlementId);
     }
 
     public static Settlement settlement(FrontierBootstrap bootstrap, SubjectId settlementId) {
-        return bootstrap.settlements().stream().filter(value -> value.id().equals(settlementId)).findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("unknown production settlement: " + settlementId.value()));
+        var settlement = declarations(bootstrap).settlements().get(settlementId);
+        if (settlement == null) throw new IllegalArgumentException("unknown production settlement: " + settlementId.value());
+        return settlement;
     }
 
     static SettlementStructure structure(Settlement settlement, SubjectId structureId) {
@@ -45,33 +74,30 @@ public final class FrontierWorldStateSupport {
     }
 
     static SettlementStructure structureById(FrontierBootstrap bootstrap, SubjectId structureId) {
-        return bootstrap.settlements().stream().flatMap(settlement -> settlement.structures().stream())
-                .filter(structure -> structure.id().equals(structureId)).findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("unknown structure: " + structureId.value()));
+        var structure = declarations(bootstrap).structures().get(structureId);
+        if (structure == null) throw new IllegalArgumentException("unknown structure: " + structureId.value());
+        return structure;
     }
 
     public static SubjectId structureSettlement(FrontierBootstrap bootstrap, SubjectId structureId) {
-        return bootstrap.settlements().stream().filter(settlement -> settlement.structures().stream()
-                        .anyMatch(structure -> structure.id().equals(structureId))).map(Settlement::id).findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("unknown settlement structure: " + structureId.value()));
+        var home = declarations(bootstrap).structureHomes().get(structureId);
+        if (home == null) throw new IllegalArgumentException("unknown settlement structure: " + structureId.value());
+        return home;
     }
 
     public static boolean isHiveOrgan(FrontierBootstrap bootstrap, HiveColony colony, SubjectId ownerId) {
         return bootstrap.hive().organs().stream().anyMatch(organ -> organ.id().equals(ownerId)) || colony.addedOrgans().containsKey(ownerId);
     }
 
-    public static SubjectId semanticOwner(FrontierBootstrap bootstrap, HiveColony colony, SubjectId ownerId) {
-        if (ownerId.value().startsWith("structure:")) return structureSettlement(bootstrap, ownerId);
-        if (isHiveOrgan(bootstrap, colony, ownerId)) return bootstrap.hive().id();
-        if (FrontierRouteNetwork.OWNER.equals(ownerId)) return ownerId;
-        throw new IllegalArgumentException("unknown repairable semantic owner: " + ownerId.value());
-    }
-
     public static SubjectId actorOwner(FrontierWorldState state, SubjectId actorId) {
-        ResidentProfile resident = state.humanPopulation().resident(actorId);
-        if (resident != null) return resident.settlementId();
-        return java.util.stream.Stream.concat(state.bootstrap().hive().bioforms().stream(), state.hiveColony().spawnedBioforms().values().stream())
-                .anyMatch(bioform -> bioform.id().equals(actorId)) ? state.bootstrap().hive().id() : null;
+        ActorLocation declaration = state.actorLocations().get(actorId);
+        if (declaration == null) return null;
+        // The stored nominal kind selects the owner schema. Membership only validates it.
+        return switch (declaration.kind()) {
+            case RESIDENT -> resident(state, actorId).settlementId();
+            case BIOFORM -> bioform(state.bootstrap(), state.hiveColony(), actorId).hiveId();
+            case PACK_ANIMAL -> state.transportFleet().require(actorId).homeSettlementId();
+        };
     }
 
     static ResidentProfile resident(FrontierWorldState state, SubjectId residentId) {
@@ -80,81 +106,38 @@ public final class FrontierWorldStateSupport {
         return resident;
     }
 
-    public static Optional<ResidentProfile> availableWorkResident(FrontierWorldState state, SubjectId settlementId, ResidentProfession profession) {
-        HumanAssignmentProjection assignments = HumanAssignmentProjection.compile(state);
-        return state.humanPopulation().residents().values().stream()
-                .filter(resident -> resident.settlementId().equals(settlementId) && resident.profession() == profession)
-                .filter(resident -> workCapable(state, resident))
-                .filter(resident -> assignments.idle(resident.id()))
-                .sorted(byProfessionCapability(profession)).findFirst();
+    public static Optional<ResidentProfile> availableWorkResident(FrontierWorldState state, SubjectId settlementId, HumanCapability capability) {
+        return SettlementWorkforce.candidates(state, settlementId, capability).stream().findFirst();
     }
 
-    public static Optional<ResidentProfile> availableRouteResident(FrontierWorldState state, SubjectId settlementId, ResidentProfession profession) {
-        return availableRouteResidents(state, settlementId, profession).stream().findFirst();
+    public static Optional<ResidentProfile> availableRouteResident(FrontierWorldState state, SubjectId settlementId, HumanCapability capability) {
+        return availableRouteResidents(state, settlementId, capability).stream().findFirst();
     }
 
     /** Deterministic exact candidates for one route owner; callers choose a bounded named formation. */
-    public static List<ResidentProfile> availableRouteResidents(FrontierWorldState state, SubjectId settlementId, ResidentProfession profession) {
-        HumanAssignmentProjection assignments = HumanAssignmentProjection.compile(state);
-        return state.humanPopulation().residents().values().stream()
-                .filter(resident -> resident.settlementId().equals(settlementId) && resident.profession() == profession)
-                .filter(resident -> workCapable(state, resident))
-                .filter(resident -> assignments.idle(resident.id()))
-                .sorted(byProfessionCapability(profession)).toList();
+    public static List<ResidentProfile> availableRouteResidents(FrontierWorldState state, SubjectId settlementId, HumanCapability capability) {
+        return SettlementWorkforce.candidates(state, settlementId, capability);
     }
 
-    public static Optional<ResidentProfile> availableFieldResident(FrontierWorldState state, SubjectId settlementId, ResidentProfession profession) {
-        HumanAssignmentProjection assignments = HumanAssignmentProjection.compile(state);
-        return state.humanPopulation().residents().values().stream()
-                .filter(resident -> resident.settlementId().equals(settlementId) && resident.profession() == profession)
-                .filter(resident -> workCapable(state, resident))
-                .filter(resident -> assignments.idle(resident.id()))
-                .sorted(byProfessionCapability(profession)).findFirst();
+    public static Optional<ResidentProfile> availableFieldResident(FrontierWorldState state, SubjectId settlementId, HumanCapability capability) {
+        return SettlementWorkforce.candidates(state, settlementId, capability).stream().findFirst();
     }
 
-    /** Compatibility selection for callers still holding only the legacy bootstrap affinity. */
-    public static Optional<ResidentProfile> availableWorkResident(FrontierWorldState state, SubjectId settlementId, ResidentRole role) {
-        return availableWorkResident(state, settlementId, ResidentProfession.fromBootstrapAffinity(role));
+    public static Optional<ResidentProfile> availableWorkResident(FrontierWorldState state, SubjectId settlementId,
+                                                                 ResidentWorkKind work, HumanCapability capability) {
+        return SettlementWorkforce.candidates(state, settlementId, work, capability).stream().findFirst();
     }
 
-    /** Compatibility selection for callers still holding only the legacy bootstrap affinity. */
-    public static Optional<ResidentProfile> availableRouteResident(FrontierWorldState state, SubjectId settlementId, ResidentRole role) {
-        return availableRouteResident(state, settlementId, ResidentProfession.fromBootstrapAffinity(role));
-    }
-
-    /** Compatibility selection for callers still holding only the legacy bootstrap affinity. */
-    public static Optional<ResidentProfile> availableFieldResident(FrontierWorldState state, SubjectId settlementId, ResidentRole role) {
-        return availableFieldResident(state, settlementId, ResidentProfession.fromBootstrapAffinity(role));
-    }
-
-    /**
-     * Nutrition governs admission to new work, while an already durable job retains its exact
-     * worker until that job resolves or reaches its own explicit failure boundary.  This avoids
-     * silently cancelling a physical effect halfway through its acknowledged lifecycle.
-     */
+    /** Hunger requests a feasible meal; only actual loss of life removes work capability. */
     public static boolean workCapable(FrontierWorldState state, ResidentProfile resident) {
-        return state.actorLocations().get(resident.id()).condition().status() == ActorLifeStatus.ALIVE
-                && state.humanPopulation().nutrition(resident.id()).status() != ResidentNutritionStatus.STARVING;
+        return state.actorLocations().get(resident.id()).condition().status() == ActorLifeStatus.ALIVE;
     }
 
-    static boolean retainsParticipantClaim(FrontierWorldState state, RouteOperation operation) {
-        return retainsParticipantClaim(state.contracts(), operation);
+    /** New owners cannot borrow a person during retained self-care; existing work keeps its claim. */
+    public static boolean availableForNewAssignment(FrontierWorldState state, ResidentProfile resident) {
+        return SettlementWorkforce.availableForNewAssignment(state, resident);
     }
 
-    static boolean retainsParticipantClaim(Map<SubjectId, SupplyContract> contracts, RouteOperation operation) {
-        return switch (operation.stage()) {
-            case ASSEMBLING, EN_ROUTE, RETURNING -> true;
-            // Delivery acknowledgement does not release people: the same exact residents still
-            // own their return journey until the operation reaches its home route point.
-            case ARRIVED -> true;
-            case COMPLETED, FAILED, INTERRUPTED -> false;
-        };
-    }
-
-    public static boolean activeOperationClaim(FrontierWorldState state, SubjectId residentId) {
-        return state.operations().values().stream().anyMatch(operation -> retainsParticipantClaim(state, operation)
-                && operation.participantIds().contains(residentId));
-    }
 
     public static boolean activeEmploymentClaim(FrontierWorldState state, SubjectId residentId) {
         return state.companies().employmentContracts().values().stream().anyMatch(contract -> contract.residentId().equals(residentId)
@@ -164,11 +147,6 @@ public final class FrontierWorldStateSupport {
     public static boolean activePatrolClaim(FrontierWorldState state, SubjectId residentId) {
         return state.strategicPlans().routePatrols().values().stream().anyMatch(patrol -> patrol.active()
                 && patrol.memberIds().contains(residentId));
-    }
-
-    private static Comparator<ResidentProfile> byProfessionCapability(ResidentProfession profession) {
-        return Comparator.comparingInt((ResidentProfile resident) -> resident.capability(profession.primaryCapability())).reversed()
-                .thenComparing(ResidentProfile::id);
     }
 
     public static void requirePosition(WorldBounds bounds, BlockPosition position) {
@@ -187,16 +165,69 @@ public final class FrontierWorldStateSupport {
         return item.economicOwnerId();
     }
 
-    static void validateActorItemCustody(Set<SubjectId> actors, ExactInventory inventory) {
-        if (inventory.items().values().stream().anyMatch(item -> item.custody() instanceof InventoryCustody.Actor actor
-                && !actors.contains(actor.actorId()))) throw new IllegalArgumentException("actor-held item must retain one canonical actor");
+    private static final ImmutableInvariantCheck<Void> ACTOR_EXACT_CUSTODY = new ImmutableInvariantCheck<>();
+    private static final ImmutableInvariantCheck<Void> ACTOR_FUNGIBLE_CUSTODY = new ImmutableInvariantCheck<>();
+    private static final ImmutableInvariantCheck<Void> ACTOR_STACK_CUSTODY = new ImmutableInvariantCheck<>();
+    private static final ImmutableRegistryView<SubjectId, CustodyAccount, ResourceCustody> RESOURCE_HOLDERS =
+            new ImmutableRegistryView<>(FungibleResourceLedger.MAX_ACCOUNTS, java.util.Objects::equals);
+
+    static void validateActorItemCustody(FrontierBootstrap bootstrap, Map<SubjectId, ActorLocation> locations,
+                                         ExactInventory inventory, FencedRecoveryState recovery) {
+        var actors = ActorIdentityDeclarations.declaredKinds(bootstrap, locations);
+        var itemFacts = ExactInventoryItemFacts.rows(inventory.items());
+        ACTOR_EXACT_CUSTODY.validate(() -> {
+            if (itemFacts.values().stream().anyMatch(item -> item.custody() instanceof InventoryCustody.Actor actor
+                    && !actors.containsKey(actor.actorId())))
+                throw new IllegalArgumentException("actor-held item must retain one canonical actor");
+        }, bootstrap, actors, itemFacts);
+        var holders = RESOURCE_HOLDERS.project(bootstrap, inventory.fungibleResources().accounts(), (id, account) -> account.custody());
+        ACTOR_FUNGIBLE_CUSTODY.validate(() -> {
+            for (var custody : holders.values())
+                if (custody instanceof ResourceCustody.Actor actor && !actors.containsKey(actor.actorId()))
+                    throw new IllegalArgumentException("actor-held resource must retain one canonical actor");
+        }, bootstrap, actors, holders);
+        var lives = ActorIdentityDeclarations.lifeStatuses(bootstrap, locations);
+        ACTOR_STACK_CUSTODY.validate(() -> validateActorStackCustody(bootstrap.worldId(), lives, inventory, recovery),
+                bootstrap, lives, inventory.fungibleResources().bindings(), recovery);
+    }
+
+    private static void validateActorStackCustody(WorldId worldId, Map<SubjectId, ActorLifeStatus> lives,
+                                                 ExactInventory inventory, FencedRecoveryState recovery) {
+        for (PhysicalStackBinding binding : inventory.fungibleResources().bindings().values()) {
+            if (binding.address() instanceof PhysicalStackAddress.ActorStack hand
+                    && (!lives.containsKey(hand.actorId())
+                    || !hand.entityId().equals(SceneLease.deterministicEntityId(worldId, hand.actorId())))) {
+                throw new IllegalArgumentException("actor-hand resource binding has a foreign actor or body");
+            }
+            if (binding.address() instanceof PhysicalStackAddress.ActorStack hand) {
+                var id = io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId.recoveryBindingId(hand.actorId());
+                var body = recovery.current().get(id);
+                var retired = recovery.tombstones().get(id);
+                if (lives.get(hand.actorId()) == ActorLifeStatus.ALIVE) {
+                    if (body == null || body.asset() != FencedRecoveryAsset.BODY || body.ownerRevision() != 0L
+                            || !body.ownerId().equals(hand.actorId())
+                            || body.phase() != FencedRecoveryPhase.RUNNING && body.phase() != FencedRecoveryPhase.AMBIGUOUS)
+                        throw new IllegalArgumentException("actor resource binding lacks its independently admitted body");
+                } else if (body != null || retired == null || retired.asset() != FencedRecoveryAsset.BODY
+                        || retired.ownerRevision() != 0L || !retired.ownerId().equals(hand.actorId())
+                        || retired.disposition() != FencedRecoveryDisposition.REJECT_STALE) {
+                    throw new IllegalArgumentException("deceased actor resource binding lacks its retained body retirement");
+                }
+                // Retained bindings are last resource-layout evidence, not actuation
+                // authority or a declaration that a fatality consumed/dropped the stack.
+            }
+        }
     }
 
     static void validateEconomicClaims(FrontierBootstrap bootstrap, ExactInventory inventory) {
         Set<SubjectId> owners = new HashSet<>();
         bootstrap.settlements().forEach(settlement -> owners.add(settlement.id()));
         owners.add(bootstrap.hive().id()); owners.add(FrontierRouteNetwork.OWNER);
-        if (inventory.items().values().stream().anyMatch(item -> !owners.contains(item.economicOwnerId()))) throw new IllegalArgumentException("item claim owner must be a canonical frontier economy actor");
+        if (ExactInventoryItemFacts.rows(inventory.items()).values().stream().anyMatch(item -> !owners.contains(item.economicOwnerId()))) throw new IllegalArgumentException("item claim owner must be a canonical frontier economy actor");
+    }
+
+    static void validateSettlementPolicies(FrontierBootstrap bootstrap, HumanPopulation population) {
+        SettlementPolicyValidation.validate(bootstrap, population);
     }
 
     static <K, V> Map<K, V> immutableMap(Map<K, V> input, String label) {
@@ -235,19 +266,19 @@ public final class FrontierWorldStateSupport {
             return attachment == null || attachment == trusted.attachment ? trusted : trusted.withAttachment(attachment);
         }
         // A world-state transition replaces one owned index but passes every
-        // untouched index back through this constructor.  Map.copyOf retains an
+        // untouched index back through this constructor. The lookup snapshot retains an
         // already immutable map.  Keep a private marker around that validated
         // copy so later strict audits can distinguish it from an arbitrary
         // externally supplied Map without repeating a full entry scan.
-        input.forEach((key, value) -> {
+        if (!(input instanceof ImmutableLookupMap<?, ?>)) input.forEach((key, value) -> {
             Objects.requireNonNull(key, label + " key");
             Objects.requireNonNull(value, label + " value");
         });
-        return new ValidatedImmutableMap<>(Map.copyOf(input), attachment);
+        return new ValidatedImmutableMap<>(ImmutableLookupMap.copyOf(input), attachment);
     }
 
     /** Immutable, validated map identity local to canonical state construction. */
-    private static final class ValidatedImmutableMap<K, V> extends AbstractMap<K, V> {
+    static final class ValidatedImmutableMap<K, V> extends AbstractMap<K, V> implements ImmutableMapImage<K, V> {
         private final Map<K, V> values;
         private final Object attachment;
 
@@ -257,6 +288,18 @@ public final class FrontierWorldStateSupport {
 
         private ValidatedImmutableMap<K, V> withAttachment(Object nextAttachment) { return new ValidatedImmutableMap<>(values, nextAttachment); }
 
+        @Override public Optional<Set<K>> changedKeysFrom(Map<?, ?> predecessor) {
+            if (values instanceof ImmutableMapImage<?, ?> image) {
+                @SuppressWarnings("unchecked") var typed = (ImmutableMapImage<K, V>) image;
+                return typed.changedKeysFrom(predecessor);
+            }
+            return Optional.empty();
+        }
+
+        @Override public Map<K, V> immutableStorage() { return values; }
+        @Override public Object keyOrderIdentity() {
+            return values instanceof ImmutableMapImage<?, ?> image ? image.keyOrderIdentity() : values;
+        }
         @Override public Set<Entry<K, V>> entrySet() { return values.entrySet(); }
         @Override public V get(Object key) { return values.get(key); }
         @Override public boolean containsKey(Object key) { return values.containsKey(key); }

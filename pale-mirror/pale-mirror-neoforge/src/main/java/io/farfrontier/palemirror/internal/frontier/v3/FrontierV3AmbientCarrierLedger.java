@@ -1,0 +1,656 @@
+package io.farfrontier.palemirror.internal.frontier.v3;
+
+import io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId;
+
+import io.farfrontier.palemirror.frontier.v3.model.ActorKind;
+
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.api.WorldId;
+import io.farfrontier.palemirror.frontier.v3.model.FrontierDomainRelationships;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.datafix.DataFixTypes;
+import net.minecraft.world.level.saveddata.SavedData;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/** Bounded inactive-body evidence; canonical actors and rosters remain domain-owned. */
+final class FrontierV3AmbientCarrierLedger extends SavedData {
+    private static final String NAME = "pale_mirror_frontier_v3_ambient_carriers";
+    static final int FORMAT = 13;
+    private static final int MAX_CARRIERS = 4_096;
+    private final Map<SubjectId, Carrier> carriers;
+    // EntityStorage's deserializer must fence returned bodies even while the
+    // server waits in vanilla flush. All mutable ledger access shares this
+    // monitor; disk workers receive immutable rows and never acquire it.
+    private synchronized void markDirty(SubjectId actor) { setDirty(); }
+    private final Map<SubjectId, FrontierV3ActorAdoption> pendingAdoptions = new LinkedHashMap<>();
+    /** Separately bounded lifetime markers; successful save never makes an actor fresh again. */
+    private final Map<SubjectId, FrontierV3ActorFirstAdmission> firstAdmissions = new LinkedHashMap<>();
+    /** A stored body was requested for vanilla loading after this departure. */
+    private final java.util.Set<SubjectId> returnReads = new java.util.HashSet<>();
+    private final Map<SubjectId, FrontierV3ActorBodyDeparture> bodyDepartures = new LinkedHashMap<>();
+    private final Map<SubjectId, FrontierV3ActorBodyDeparture> bodyDepartureConflicts = new LinkedHashMap<>();
+    private final Map<SubjectId, Long> savedBodyDepartures = new LinkedHashMap<>();
+    /** High-water marks survive receipt withdrawal; loading a body is not a new physical incarnation. */
+    private final Map<SubjectId, Long> bodyResidences = new LinkedHashMap<>();
+    private final Map<SubjectId, FrontierV3BodyAdmissionOperation> bodyOperations = new LinkedHashMap<>();
+    synchronized java.util.Optional<FrontierV3BodyAdmissionOperation> bodyOperation(SubjectId actor) { return java.util.Optional.ofNullable(bodyOperations.get(actor)); }
+    synchronized List<FrontierV3BodyAdmissionOperation> bodyOperations() { return List.copyOf(bodyOperations.values()); }
+    synchronized boolean canRetainBodyOperation(SubjectId actor) { return bodyOperations.size() < MAX_CARRIERS && !bodyOperations.containsKey(actor); }
+    synchronized void retainBodyOperation(FrontierV3BodyAdmissionOperation value) {
+        if (!currentBodyResidence(value.actor(), value.residence()) || !value.undo().current(this)
+                || value.rejected() || !canRetainBodyOperation(value.actor()))
+            throw new IllegalStateException("body operation lost exact admission authority");
+        bodyOperations.put(value.actor(), value); markDirty(value.actor());
+    }
+    synchronized void rejectBodyOperation(FrontierV3BodyAdmissionOperation value) {
+        if (!value.equals(bodyOperations.get(value.actor()))) throw new IllegalStateException("stale body operation rollback");
+        if (value.rejected()) return;
+        if (!value.undo().reject(this)) throw new IllegalStateException("body operation lost exact rollback predecessor");
+        bodyOperations.put(value.actor(), value.rejection()); markDirty(value.actor());
+    }
+    synchronized void forgetBodyOperation(FrontierV3BodyAdmissionOperation value) {
+        if (!bodyOperations.remove(value.actor(), value)) throw new IllegalStateException("stale body operation closure");
+        markDirty(value.actor());
+    }
+    private FrontierV3AmbientCarrierLedger() { this(new LinkedHashMap<>()); }
+    private FrontierV3AmbientCarrierLedger(Map<SubjectId, Carrier> carriers) { this.carriers = carriers; }
+    static FrontierV3AmbientCarrierLedger emptyForTest() { return new FrontierV3AmbientCarrierLedger(); }
+    synchronized long beginBodyResidence(FrontierV3ActorCarrierComposition.Declaration live) {
+        var first = firstAdmissions.get(live.actorId());
+        if (live.representation() != FrontierV3ActorCarrierComposition.Representation.LIVE_BODY
+                || first == null || !first.identity().matches(live) || hasBodyDeparture(live.actorId())
+                || hasDepartureConflict(live.actorId())
+                || !bodyResidences.containsKey(live.actorId()) && bodyResidences.size() >= MAX_CARRIERS)
+            throw new IllegalArgumentException("body residence requires an exact admitted lifetime with no outstanding departure");
+        long next = Math.addExact(bodyResidences.getOrDefault(live.actorId(), 0L), 1L);
+        bodyResidences.put(live.actorId(), next); markDirty(live.actorId()); return next;
+    }
+    synchronized boolean currentBodyResidence(SubjectId actor, long generation) {
+        return generation > 0L && java.util.Objects.equals(bodyResidences.get(actor), generation);
+    }
+    synchronized long bodyResidence(SubjectId actor) { return bodyResidences.getOrDefault(actor, 0L); }
+    synchronized boolean knownBodyResidence(SubjectId actor, long generation) {
+        return generation > 0L && bodyResidences.containsKey(actor) && generation <= bodyResidences.get(actor);
+    }
+    synchronized java.util.Optional<FrontierV3ActorBodyDeparture> bodyDeparture(SubjectId actor) {
+        return java.util.Optional.ofNullable(bodyDepartures.get(actor));
+    }
+    synchronized boolean hasBodyDeparture(SubjectId actor) {
+        return bodyDepartures.containsKey(actor);
+    }
+    synchronized List<FrontierV3ActorBodyDeparture> bodyDepartures() {
+        return bodyDepartures.values().stream().sorted(Comparator.comparing(value -> value.identity().actorId())).toList();
+    }
+    synchronized boolean recordBodyDeparture(FrontierV3ActorBodyDeparture receipt) {
+        var actor = receipt.identity().actorId();
+        if (!currentBodyResidence(actor, receipt.residenceGeneration())) return false;
+        var previous = bodyDepartures.get(actor);
+        if (previous != null) {
+            if (!previous.equals(receipt) && bodyDepartureConflicts.putIfAbsent(actor, receipt) == null) {
+                savedBodyDepartures.remove(actor); markDirty(actor);
+            }
+            // A repeated callback cannot turn a returned/read body into a new departure.
+            return previous.equals(receipt) && !hasDepartureConflict(actor);
+        }
+        if (bodyDepartures.size() >= MAX_CARRIERS || bodyDepartures.values().stream().anyMatch(value ->
+                value.identity().entityId().equals(receipt.identity().entityId()))) return false;
+        bodyDepartures.put(actor, receipt); markDirty(actor); return true;
+    }
+    synchronized boolean savedBodyDeparture(FrontierV3ActorBodyDeparture receipt) {
+        var actor = receipt.identity().actorId();
+        return receipt.equals(bodyDepartures.get(actor)) && java.util.Objects.equals(savedBodyDepartures.get(actor), receipt.residenceGeneration())
+                && !returnReads.contains(actor) && !hasDepartureConflict(actor);
+    }
+    /** Saved inactive custody survives a positively refused successor insertion.
+     * Allocation high-water remains monotone; native callbacks still require the
+     * exact current residence. No UUID absence or older generation alone suffices.
+     */
+    synchronized boolean retainedSavedBodyCustody(FrontierV3ActorBodyDeparture receipt) {
+        var actor = receipt.identity().actorId();
+        return retainedInactiveBodyDeparture(receipt) && savedBodyDeparture(receipt)
+                && !bodyOperations.containsKey(actor);
+    }
+    private boolean retainedInactiveBodyDeparture(FrontierV3ActorBodyDeparture receipt) {
+        var actor = receipt.identity().actorId(); var carrier = carriers.get(actor);
+        return carrier != null && carrier.identity().equals(receipt.identity())
+                && receipt.equals(bodyDepartures.get(actor)) && knownBodyResidence(actor, receipt.residenceGeneration())
+                && !pendingAdoptions.containsKey(actor);
+    }
+    synchronized boolean confirmSavedBodyDeparture(FrontierV3ActorBodyDeparture receipt) {
+        var actor = receipt.identity().actorId();
+        if (!receipt.equals(bodyDepartures.get(actor)) || returnReads.contains(actor) || hasDepartureConflict(actor)) return false;
+        if (savedBodyDepartures.putIfAbsent(actor, receipt.residenceGeneration()) == null) markDirty(actor);
+        return true;
+    }
+
+    /** Only after the exact returning fenced replica has actually been discarded. */
+    synchronized boolean confirmFencedReturnDiscarded(FrontierV3ActorBodyDeparture receipt) {
+        var actor = receipt.identity().actorId();
+        if (!receipt.equals(bodyDepartures.get(actor)) || hasDepartureConflict(actor)
+                || !(currentBodyResidence(actor, receipt.residenceGeneration()) || retainedInactiveBodyDeparture(receipt))
+                || !fencesBody(receipt.identity().liveBody(FrontierV3ActorCarrierComposition.Owner.ACTOR_BODY, 0L, receipt.identity().epoch()))
+                || !returnReads.remove(actor)) return false;
+        savedBodyDepartures.put(actor, receipt.residenceGeneration()); markDirty(actor); return true;
+    }
+
+
+    /** One durable publication for one positively saved batch, never one whole-ledger write per body. */
+    synchronized void publishSavedDepartures(List<FrontierV3ActorBodyDeparture> bodies, Runnable persist) {
+        java.util.Objects.requireNonNull(persist, "departure publication");
+        if (bodies.size() > MAX_CARRIERS) throw new IllegalArgumentException("departure publication exceeds receipt capacity");
+        if (bodies.isEmpty()) return;
+        var previous = new java.util.HashMap<>(savedBodyDepartures);
+        try {
+            bodies.forEach(this::confirmSavedBodyDeparture);
+            if (!previous.equals(savedBodyDepartures)) persist.run();
+        } catch (RuntimeException | Error failedPublication) {
+            // A failed publication cannot grant a new saved-body permission in memory.
+            savedBodyDepartures.clear(); savedBodyDepartures.putAll(previous);
+            bodies.forEach(value -> markDirty(value.identity().actorId()));
+            throw failedPublication;
+        }
+    }
+    synchronized boolean resumeBodyDeparture(FrontierV3ActorBodyDeparture receipt) {
+        var actor = receipt.identity().actorId();
+        if (!receipt.equals(bodyDepartures.get(actor)) || hasDepartureConflict(actor)) return false;
+        var fenced = carriers.get(actor);
+        if (fenced != null && !fenced.identity().equals(receipt.identity())) return false;
+        carriers.remove(actor); forgetDeparture(actor); return true;
+    }
+    synchronized boolean markBodyReturnRead(FrontierV3ActorBodyDeparture receipt) {
+        var actor = receipt.identity().actorId();
+        if (!receipt.equals(bodyDepartures.get(actor))) return false;
+        if (returnReads.add(actor)) { savedBodyDepartures.remove(actor); markDirty(actor); }
+        return true;
+    }
+    synchronized java.util.Optional<FrontierV3ActorFirstAdmission> firstAdmission(SubjectId actor) {
+        return java.util.Optional.ofNullable(firstAdmissions.get(actor));
+    }
+    synchronized List<FrontierV3ActorFirstAdmission> firstAdmissions() {
+        return firstAdmissions.values().stream().sorted(Comparator.comparing(value -> value.identity().actorId())).toList();
+    }
+    /** Physical history is independent of execution or scene ownership. */
+    synchronized boolean permitsRecordedOwner(FrontierV3ActorOwnerBinding observed) {
+        var adoption = pendingAdoptions.get(observed.declaration().actorId());
+        if (adoption != null && !adoption.matches(observed)) return false;
+        var first = firstAdmissions.get(observed.declaration().actorId());
+        if (first == null) return false;
+        if (!first.identity().matches(observed.declaration())
+                || first.phase() == FrontierV3ActorFirstAdmission.Phase.NEVER_CREATED
+                || first.phase() == FrontierV3ActorFirstAdmission.Phase.PROVEN_ABSENT) return false;
+        if (first.phase() == FrontierV3ActorFirstAdmission.Phase.ESTABLISHED) return true;
+        return observed.equals(first.attempt().orElseThrow());
+    }
+    /** Called only by explicit initialization/birth issuance, never an absence-based admission fallback. */
+    synchronized boolean registerFirstAdmission(FrontierV3ActorFirstAdmission permit) {
+        return registerFirstAdmissions(List.of(permit));
+    }
+    /** Fresh bootstrap and a multi-birth WAL transaction publish no partial permission set. */
+    synchronized boolean registerFirstAdmissions(List<FrontierV3ActorFirstAdmission> permits) {
+        java.util.Objects.requireNonNull(permits, "first-admission permissions");
+        if (permits.size() > MAX_CARRIERS) return false;
+        var additions = new LinkedHashMap<SubjectId, FrontierV3ActorFirstAdmission>();
+        var actors = new java.util.HashSet<SubjectId>();
+        var entities = new java.util.HashSet<java.util.UUID>();
+        for (FrontierV3ActorFirstAdmission permit : permits) {
+            if (permit == null) return false;
+            var actor = permit.identity().actorId();
+            var id = permit.identity().entityId();
+            if (!actors.add(actor) || !entities.add(id)
+                    || permit.phase() != FrontierV3ActorFirstAdmission.Phase.NEVER_CREATED || permit.attemptGeneration() != 0L
+                    || carriers.containsKey(actor) || pendingAdoptions.containsKey(actor)
+                    || hasDepartureConflict(actor)) return false;
+            var previous = firstAdmissions.get(actor);
+            if (previous != null) {
+                if (!previous.equals(permit)) return false;
+                continue;
+            }
+            if (firstAdmissions.size() + additions.size() >= MAX_CARRIERS
+                    || firstAdmissions.values().stream().anyMatch(value -> value.identity().entityId().equals(id))
+                    || carriers.values().stream().anyMatch(value -> value.identity().entityId().equals(id))
+                    || pendingAdoptions.values().stream().anyMatch(value -> value.admitted().entityId().equals(id))
+                    ) return false;
+            additions.put(actor, permit);
+        }
+        if (!additions.isEmpty()) {
+            firstAdmissions.putAll(additions);
+            additions.keySet().forEach(this::markDirty);
+        }
+        return true;
+    }
+    synchronized boolean beginFirstAdmission(FrontierV3ActorOwnerBinding target) {
+        var actor = target.declaration().actorId(); var permit = firstAdmissions.get(actor);
+        if (permit == null || permit.phase() != FrontierV3ActorFirstAdmission.Phase.NEVER_CREATED
+                    && permit.phase() != FrontierV3ActorFirstAdmission.Phase.PROVEN_ABSENT
+                || inventorySize() >= MAX_CARRIERS
+                || carriers.containsKey(actor) || pendingAdoptions.containsKey(actor)
+                || hasDepartureConflict(actor)) return false;
+        final FrontierV3ActorFirstAdmission pending;
+        try { pending = permit.begin(target); } catch (IllegalArgumentException invalid) { return false; }
+        firstAdmissions.put(actor, pending); markDirty(actor); return true;
+    }
+    /** Offline publisher only; absence proof and this transition must share one durable publication. */
+    synchronized boolean rearmFirstAdmissionAfterAbsence(FrontierV3ActorFirstAdmission expected, String receipt) {
+        var actor = expected.identity().actorId();
+        if (expected.phase() != FrontierV3ActorFirstAdmission.Phase.PENDING
+                || !expected.equals(firstAdmissions.get(actor)) || receipt == null
+                || carriers.containsKey(actor) || pendingAdoptions.containsKey(actor)
+                || hasDepartureConflict(actor)) return false;
+        firstAdmissions.put(actor, expected.rearmAfterProvenAbsence(expected.attempt().orElseThrow(), receipt));
+        markDirty(actor); return true;
+    }
+    /** Startup reconciliation only: canonical birth was not published and no creation ever began. */
+    synchronized boolean retireUnbornPermission(io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState recovered,
+                                  FrontierV3ActorFirstAdmission expected) {
+        return retireUnbornPermissions(recovered, List.of(expected));
+    }
+    /** Validate every candidate before removing any permission from the shared SavedData image. */
+    synchronized boolean retireUnbornPermissions(io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState recovered,
+                                    List<FrontierV3ActorFirstAdmission> expected) {
+        java.util.Objects.requireNonNull(recovered, "recovered actor state");
+        java.util.Objects.requireNonNull(expected, "unpublished birth permissions");
+        var actors = new java.util.HashSet<SubjectId>();
+        for (FrontierV3ActorFirstAdmission permission : expected) {
+            if (permission == null || !actors.add(permission.identity().actorId())
+                    || !canRetireUnbornPermission(recovered, permission)) return false;
+        }
+        if (actors.isEmpty()) return true;
+        actors.forEach(firstAdmissions::remove);
+        actors.forEach(this::markDirty);
+        return true;
+    }
+    private synchronized boolean canRetireUnbornPermission(io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState recovered,
+                                              FrontierV3ActorFirstAdmission expected) {
+        var actor = expected.identity().actorId();
+        if (expected.phase() != FrontierV3ActorFirstAdmission.Phase.NEVER_CREATED
+                || !expected.equals(firstAdmissions.get(actor)) || recovered.actorLocations().containsKey(actor)
+                || recovered.bootstrap().independentlyOwnedResidents().contains(actor)
+                || !expected.identity().entityId().equals(io.farfrontier.palemirror.frontier.v3.model.SceneLease
+                    .deterministicEntityId(recovered.bootstrap().worldId(), actor))
+                || carriers.containsKey(actor) || pendingAdoptions.containsKey(actor)
+                || hasDepartureConflict(actor)) return false;
+        return true;
+    }
+    synchronized boolean rejectUncreatedFirstAdmission(FrontierV3ActorFirstAdmission expected) {
+        var actor = expected.identity().actorId();
+        if (expected.phase() != FrontierV3ActorFirstAdmission.Phase.PENDING || !expected.equals(firstAdmissions.get(actor))
+                || carriers.containsKey(actor) || pendingAdoptions.containsKey(actor)
+                || hasDepartureConflict(actor)) return false;
+        var next = expected.rejectedBeforeCreation(expected.attempt().orElseThrow());
+        if (!next.equals(expected)) { firstAdmissions.put(actor, next); markDirty(actor); }
+        return true;
+    }
+    synchronized boolean acknowledgeFirstAdmission(FrontierV3ActorFirstAdmission expected, FrontierV3ActorOwnerBinding saved) {
+        var actor = expected.identity().actorId();
+        if (expected.phase() != FrontierV3ActorFirstAdmission.Phase.PENDING || !expected.equals(firstAdmissions.get(actor))
+                || !expected.attempt().orElseThrow().equals(saved)
+                || carriers.containsKey(actor) || hasDepartureConflict(actor)) return false;
+        firstAdmissions.put(actor, expected.saved(saved)); markDirty(actor); return true;
+    }
+    /** Runs on the native entity-storage mailbox before the same bytes deserialize.
+     * This is a live custody fence, not an independent disk commit. */
+    synchronized void publishStoredReturnFence(net.minecraft.world.level.ChunkPos chunk, CompoundTag raw) {
+        FrontierV3DepartureReturnReadFence.fenceStoredInventory(chunk, raw, this);
+    }
+    static FrontierV3AmbientCarrierLedger get(ServerLevel level, WorldId worldId) {
+        var path = storageFile(level, worldId);
+        var ledger = level.getDataStorage().computeIfAbsent(new SavedData.Factory<>(() -> {
+            if (java.nio.file.Files.exists(path)) throw new IllegalStateException("actor checkpoint could not be decoded");
+            return new FrontierV3AmbientCarrierLedger();
+        }, FrontierV3AmbientCarrierLedger::load), fileName(worldId));
+        FrontierV3PhysicalStores.register(level, worldId, FrontierV3PhysicalStoreKind.ACTORS, ledger,
+                () -> FrontierV3CheckpointData.writeImage(ledger, level.registryAccess(), path),
+                () -> "{\"mode\":\"WORLD_CHECKPOINT\",\"dirty\":" + ledger.isDirty() + "}");
+        return ledger;
+    }
+    private static String fileName(WorldId worldId) {
+        return NAME + "_" + Base64.getUrlEncoder().withoutPadding().encodeToString(worldId.value().getBytes(StandardCharsets.UTF_8));
+    }
+    static java.nio.file.Path storageFile(ServerLevel level, WorldId worldId) {
+        var dimension = net.minecraft.world.level.dimension.DimensionType.getStorageFolder(level.dimension(),
+                level.getServer().getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT));
+        return dimension.resolve("data").resolve(fileName(worldId) + ".dat");
+    }
+    synchronized Reconciliation reconciliation(FrontierV3ActorCarrierComposition.Declaration live) {
+        if (hasDepartureConflict(live.actorId())) return Reconciliation.DEPARTURE_CONFLICT;
+        Carrier carrier = carriers.get(live.actorId());
+        if (carrier == null) return Reconciliation.NO_FENCED_CARRIER;
+        if (!carrier.identity.entityId().equals(live.entityId())) return Reconciliation.UUID_MISMATCH;
+        if (carrier.identity.kind() != live.kind()) return Reconciliation.KIND_MISMATCH;
+        if (live.representation() != FrontierV3ActorCarrierComposition.Representation.LIVE_BODY) return Reconciliation.REPRESENTATION_MISMATCH;
+        return live.epoch() <= carrier.identity().epoch() ? Reconciliation.STALE_REVISION : Reconciliation.READY;
+    }
+    /** Reject a live exact body plus a retained inactive carrier before either custody changes. */
+    synchronized Reconciliation reconciliation(FrontierV3ActorCarrierComposition.Declaration live, boolean liveBodyPresent) {
+        Reconciliation result = reconciliation(live);
+        return liveBodyPresent && result != Reconciliation.NO_FENCED_CARRIER
+                ? Reconciliation.CONCURRENT_CUSTODY : result;
+    }
+    synchronized boolean canFence(FrontierV3ActorCarrierComposition.Declaration inactive, long physicalRevision, long ambientRevision) {
+        if (inactive.representation() != FrontierV3ActorCarrierComposition.Representation.INACTIVE_CARRIER || physicalRevision < 1L || ambientRevision < 0L
+                || hasDepartureConflict(inactive.actorId()) || carriers.containsKey(inactive.actorId())) return false;
+        var adoption = pendingAdoptions.get(inactive.actorId());
+        var first = firstAdmissions.get(inactive.actorId());
+        if (first != null && (!first.identity().matches(inactive)
+                || first.phase() == FrontierV3ActorFirstAdmission.Phase.NEVER_CREATED
+                || first.phase() == FrontierV3ActorFirstAdmission.Phase.PROVEN_ABSENT
+                || first.phase() == FrontierV3ActorFirstAdmission.Phase.PENDING
+                    && !first.attempt().orElseThrow().declaration().inactiveCarrier().equals(inactive))) return false;
+        // The caller has validated the current canonical owner. A lawful same-body
+        // successor can have another owner/revision, but cannot change its physical
+        // generation, UUID or kind. This fence supersedes only that exact body.
+        if (adoption != null && (!adoption.admitted().entityId().equals(inactive.entityId())
+                || adoption.admitted().kind() != inactive.kind()
+                || adoption.admitted().epoch() != inactive.epoch())) return false;
+        if (adoption == null
+                && (first == null || first.phase() != FrontierV3ActorFirstAdmission.Phase.PENDING)
+                && inventorySize() >= MAX_CARRIERS) return false;
+        return carriers.values().stream().noneMatch(value -> value.identity.entityId().equals(inactive.entityId()))
+                && pendingAdoptions.values().stream().noneMatch(value -> !value.admitted().actorId().equals(inactive.actorId())
+                    && value.admitted().entityId().equals(inactive.entityId()));
+    }
+    synchronized boolean fence(FrontierV3ActorCarrierComposition.Declaration inactive, long physicalRevision, long ambientRevision) {
+        if (hasDepartureConflict(inactive.actorId())) return false;
+        Carrier next = new Carrier(inactive, physicalRevision, ambientRevision);
+        Carrier previous = carriers.get(inactive.actorId());
+        if (previous != null) return previous.equals(next);
+        if (!canFence(inactive, physicalRevision, ambientRevision)) return false;
+        carriers.put(inactive.actorId(), next);
+        var first = firstAdmissions.get(inactive.actorId());
+        if (first != null && first.phase() == FrontierV3ActorFirstAdmission.Phase.PENDING)
+            firstAdmissions.put(inactive.actorId(), first.fencedAsInactive(inactive));
+        pendingAdoptions.remove(inactive.actorId());
+        markDirty(inactive.actorId()); return true;
+    }
+    synchronized boolean matchesCarrier(FrontierV3ActorCarrierComposition.Declaration inactive, long physicalRevision, long ambientRevision) {
+        return new Carrier(inactive, physicalRevision, ambientRevision).equals(carriers.get(inactive.actorId()));
+    }
+    synchronized boolean hasCarrier(SubjectId actorId) { return carriers.containsKey(actorId); }
+    synchronized java.util.Optional<Carrier> inactiveCarrier(SubjectId actorId) { return java.util.Optional.ofNullable(carriers.get(actorId)); }
+    /** Historical body cleanup uses the fence's own epoch, not a newer ambient lease revision. */
+    synchronized boolean fencesBody(FrontierV3ActorCarrierComposition.Declaration live) {
+        var carrier = carriers.get(live.actorId());
+        return live.representation() == FrontierV3ActorCarrierComposition.Representation.LIVE_BODY
+                && !hasDepartureConflict(live.actorId()) && carrier != null
+                && carrier.identity().equals(live.inactiveCarrier());
+    }
+    /** Validate the complete survivor set before installing any release fence. */
+    synchronized boolean canFenceAll(List<Carrier> requested) {
+        var actors = new java.util.HashSet<SubjectId>();
+        var entities = new java.util.HashSet<java.util.UUID>();
+        int projectedSize = inventorySize();
+        for (Carrier value : requested) {
+            var actor = value.identity().actorId();
+            if (!actors.add(actor) || !entities.add(value.identity().entityId()) || hasDepartureConflict(actor)) return false;
+            if (matchesCarrier(value.identity(), value.physicalRevision(), value.ambientRevision())) continue;
+            if (!canFence(value.identity(), value.physicalRevision(), value.ambientRevision())) return false;
+            projectedSize++;
+            if (pendingAdoptions.containsKey(actor)) projectedSize--;
+            var first = firstAdmissions.get(actor);
+            if (first != null && first.phase() == FrontierV3ActorFirstAdmission.Phase.PENDING) projectedSize--;
+        }
+        return projectedSize <= MAX_CARRIERS;
+    }
+
+    synchronized boolean fenceAll(List<Carrier> requested) {
+        if (!canFenceAll(requested)) return false;
+        // Server-thread-owned map: the preflight and mutation cannot interleave.
+        // Capacity-releasing transfers go first so a valid complete set cannot
+        // transiently exceed the inventory bound because of member order.
+        var ordered = requested.stream().sorted(java.util.Comparator.comparingInt(value -> {
+            var actor = value.identity().actorId();
+            return (pendingAdoptions.containsKey(actor) ? -1 : 0)
+                    + (firstAdmissions.containsKey(actor)
+                        && firstAdmissions.get(actor).phase() == FrontierV3ActorFirstAdmission.Phase.PENDING ? -1 : 0);
+        })).toList();
+        for (Carrier value : ordered) {
+            if (!fence(value.identity(), value.physicalRevision(), value.ambientRevision()))
+                throw new IllegalStateException("validated scene release fence changed during publication");
+        }
+        return true;
+    }
+    synchronized boolean returnRead(SubjectId actor) { return returnReads.contains(actor); }
+    synchronized boolean hasDepartureConflict(SubjectId actor) { return bodyDepartureConflicts.containsKey(actor); }
+    synchronized boolean retireDeadActor(io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState state, SubjectId actor) {
+        var location = state.actorLocations().get(actor);
+        if (location == null || location.condition().status() != io.farfrontier.palemirror.frontier.v3.model.ActorLifeStatus.DEAD
+                || state.fencedRecovery().current().containsKey(
+                        ActorBodyId.recoveryBindingId(actor))) return false;
+        if (carriers.remove(actor) != null) markDirty(actor);
+        if (pendingAdoptions.remove(actor) != null) markDirty(actor);
+        if (firstAdmissions.remove(actor) != null) markDirty(actor);
+        if (bodyResidences.remove(actor) != null) markDirty(actor);
+        forgetDeparture(actor);
+        return true;
+    }
+    /** Explicit resolved cleanup; mere reappearance must not discard contradictory evidence. */
+    synchronized void forgetDeparture(SubjectId actor) {
+        boolean changed = bodyDepartures.remove(actor) != null;
+        changed |= bodyDepartureConflicts.remove(actor) != null;
+        changed |= savedBodyDepartures.remove(actor) != null;
+        changed |= returnReads.remove(actor);
+        if (changed) markDirty(actor);
+    }
+    synchronized long reconstructionEpoch(SubjectId actorId) { Carrier carrier = carriers.get(actorId); if (carrier == null) throw new IllegalStateException("missing v3 ambient carrier"); return Math.addExact(carrier.identity.epoch(), 1L); }
+    synchronized boolean adopt(FrontierV3ActorOwnerBinding binding) {
+        var live = binding.declaration();
+        var first = firstAdmissions.get(live.actorId());
+        if (first != null && (first.phase() != FrontierV3ActorFirstAdmission.Phase.ESTABLISHED
+                || !first.identity().matches(live))) return false;
+        if (hasBodyDeparture(live.actorId()) && bodyDeparture(live.actorId()).filter(this::savedBodyDeparture).isEmpty()) return false;
+        if (reconciliation(live) != Reconciliation.READY || pendingAdoptions.containsKey(live.actorId())
+               ) return false;
+        final FrontierV3ActorAdoption pending;
+        try { pending = new FrontierV3ActorAdoption(carriers.get(live.actorId()), binding,
+                bodyDeparture(live.actorId()), bodyDeparture(live.actorId()).filter(this::savedBodyDeparture).isPresent()); }
+        catch (IllegalArgumentException invalid) { return false; }
+        // Changing representation is not confirmation of an entity-region save.
+        // Retain both exact endpoints until the save observer or a superseding
+        // physical fence resolves the transfer; this is not inactive custody.
+        pendingAdoptions.put(live.actorId(), pending);
+        carriers.remove(live.actorId()); forgetDeparture(live.actorId()); markDirty(live.actorId()); return true;
+    }
+    synchronized java.util.Optional<FrontierV3ActorAdoption> pendingAdoption(SubjectId actor) {
+        return java.util.Optional.ofNullable(pendingAdoptions.get(actor));
+    }
+    /** Only a synchronous, explicit no-admission result may call this, never absence after restart. */
+    synchronized boolean rejectUncreatedAdoption(FrontierV3ActorAdoption expected) {
+        var actor = expected.admitted().actorId();
+        if (!expected.equals(pendingAdoptions.get(actor)) || carriers.containsKey(actor)
+                || hasDepartureConflict(actor) || hasBodyDeparture(actor) || returnReads.contains(actor)) return false;
+        carriers.put(actor, expected.predecessor());
+        expected.predecessorDeparture().ifPresent(departure -> {
+            bodyDepartures.put(actor, departure);
+            if (expected.predecessorSaved()) savedBodyDepartures.put(actor, departure.residenceGeneration());
+        });
+        pendingAdoptions.remove(actor); markDirty(actor); return true;
+    }
+    synchronized List<FrontierV3ActorAdoption> pendingAdoptions() {
+        return pendingAdoptions.values().stream().sorted(Comparator.comparing(value -> value.admitted().actorId())).toList();
+    }
+    /** Caller supplies the exact completed admission accepted by its canonical owner. */
+    synchronized boolean acknowledgeAdoption(FrontierV3ActorAdoption expected,
+                                FrontierV3ActorOwnerBinding binding) {
+        var saved = binding.declaration();
+        if (!expected.matches(binding) || hasDepartureConflict(saved.actorId())
+                || !expected.equals(pendingAdoptions.get(saved.actorId()))) return false;
+        pendingAdoptions.remove(saved.actorId()); markDirty(saved.actorId()); return true;
+    }
+    private synchronized int inventorySize() {
+        return carriers.size() + pendingAdoptions.size()
+                + (int) firstAdmissions.values().stream().filter(value -> value.phase() == FrontierV3ActorFirstAdmission.Phase.PENDING).count();
+    }
+    synchronized int inactiveCount() { return carriers.size(); }
+    synchronized List<FrontierDomainRelationships.CarrierEvidence> relationshipEvidence() {
+        return carriers.values().stream().sorted(Comparator.comparing(value -> value.identity.actorId().value())).map(value ->
+                new FrontierDomainRelationships.CarrierEvidence(value.identity.actorId(), "carrier:" + value.identity.entityId(), "carrier-revision:" + value.physicalRevision)).toList();
+    }
+    static FrontierV3AmbientCarrierLedger load(CompoundTag tag, HolderLookup.Provider registries) {
+        if (!tag.contains("format", Tag.TAG_INT) || tag.getInt("format") != FORMAT
+                || !tag.getAllKeys().equals(java.util.Set.of("format", "bodyResidences", "bodyDepartures", "bodyDepartureConflicts",
+                    "savedBodyDepartures", "carriers", "pendingAdoptions", "firstAdmissions", "returnReads", "bodyOperations")))
+            throw new IllegalStateException("incompatible v3 actor carrier ledger");
+        ListTag values = inventory(tag, "carriers");
+        Map<SubjectId, Carrier> restored = new LinkedHashMap<>();
+        for (Tag raw : values) {
+            Carrier carrier = Carrier.load((CompoundTag) raw);
+            if (restored.putIfAbsent(carrier.identity.actorId(), carrier) != null
+                    || restored.values().stream().anyMatch(value -> !value.identity.actorId().equals(carrier.identity.actorId())
+                    && value.identity.entityId().equals(carrier.identity.entityId()))) {
+                throw new IllegalStateException("duplicate v3 ambient carrier evidence");
+            }
+        }
+        var ledger = new FrontierV3AmbientCarrierLedger(restored);
+        for (Tag raw : inventory(tag, "bodyOperations")) {
+            var value = FrontierV3BodyAdmissionOperation.load((CompoundTag) raw);
+            if (ledger.bodyOperations.putIfAbsent(value.actor(), value) != null) throw new IllegalStateException("duplicate body operation");
+        }
+        for (Tag raw : inventory(tag, "bodyResidences")) {
+            var row = (CompoundTag) raw;
+            if (!row.contains("actor", Tag.TAG_STRING) || !row.contains("generation", Tag.TAG_LONG)
+                    || row.getLong("generation") < 1L
+                    || ledger.bodyResidences.putIfAbsent(new SubjectId(row.getString("actor")), row.getLong("generation")) != null)
+                throw new IllegalStateException("invalid body residence high-water mark");
+        }
+        for (Tag raw : inventory(tag, "bodyDepartures")) {
+            var receipt = FrontierV3ActorBodyDeparture.load((CompoundTag) raw);
+            if (!ledger.knownBodyResidence(receipt.identity().actorId(), receipt.residenceGeneration())
+                    || ledger.bodyDepartures.values().stream().anyMatch(value -> value.identity().entityId().equals(receipt.identity().entityId()))
+                    || ledger.bodyDepartures.putIfAbsent(receipt.identity().actorId(), receipt) != null)
+                throw new IllegalStateException("duplicate actor body departure");
+        }
+        for (Tag raw : inventory(tag, "bodyDepartureConflicts")) {
+            var receipt = FrontierV3ActorBodyDeparture.load((CompoundTag) raw);
+            var actor = receipt.identity().actorId();
+            if (!ledger.bodyDepartures.containsKey(actor) || ledger.bodyDepartures.get(actor).equals(receipt)
+                    || ledger.bodyDepartureConflicts.putIfAbsent(actor, receipt) != null)
+                throw new IllegalStateException("invalid actor body departure conflict");
+        }
+        for (Tag raw : inventory(tag, "savedBodyDepartures")) {
+            var row = (CompoundTag) raw;
+            if (!row.contains("actor", Tag.TAG_STRING) || !row.contains("residenceGeneration", Tag.TAG_LONG))
+                throw new IllegalStateException("incomplete body save marker");
+            var actor = new SubjectId(row.getString("actor"));
+            if (!ledger.bodyDepartures.containsKey(actor) || ledger.hasDepartureConflict(actor)
+                    || ledger.bodyDepartures.get(actor).residenceGeneration() != row.getLong("residenceGeneration")
+                    || ledger.savedBodyDepartures.putIfAbsent(actor, row.getLong("residenceGeneration")) != null)
+                throw new IllegalStateException("invalid body save marker");
+        }
+        // Earlier format5 files did not retain these transfers. Missing history
+        // stays missing: it is never manufactured from a current body or lease.
+        if (tag.contains("pendingAdoptions")) {
+            for (Tag raw : inventory(tag, "pendingAdoptions")) {
+                var pending = FrontierV3ActorAdoption.load((CompoundTag) raw);
+                var identity = pending.admitted();
+                if (ledger.carriers.containsKey(identity.actorId())
+                        || ledger.carriers.values().stream().anyMatch(value -> value.identity().entityId().equals(identity.entityId()))
+                        || ledger.pendingAdoptions.values().stream().anyMatch(value -> value.admitted().entityId().equals(identity.entityId()))
+                        || ledger.pendingAdoptions.putIfAbsent(identity.actorId(), pending) != null
+                        || ledger.carriers.size() + ledger.pendingAdoptions.size() > MAX_CARRIERS) {
+                    throw new IllegalStateException("duplicate or overflowing actor adoption evidence");
+                }
+            }
+        }
+        if (tag.contains("firstAdmissions")) {
+            for (Tag raw : inventory(tag, "firstAdmissions")) {
+                var first = FrontierV3ActorFirstAdmission.load((CompoundTag) raw);
+                var actor = first.identity().actorId();
+                if (ledger.firstAdmissions.putIfAbsent(actor, first) != null
+                        || ledger.inventorySize() > MAX_CARRIERS
+                        || ledger.firstAdmissions.values().stream().anyMatch(value -> !value.identity().actorId().equals(actor)
+                            && value.identity().entityId().equals(first.identity().entityId()))
+                        || ledger.carriers.values().stream().anyMatch(value -> !value.identity().actorId().equals(actor)
+                            && value.identity().entityId().equals(first.identity().entityId()))
+                        || ledger.pendingAdoptions.values().stream().anyMatch(value -> !value.admitted().actorId().equals(actor)
+                            && value.admitted().entityId().equals(first.identity().entityId())))
+                    throw new IllegalStateException("duplicate first-admission identity");
+                var carrier = ledger.carriers.get(actor); var adoption = ledger.pendingAdoptions.get(actor);
+                if (carrier != null && (!first.identity().matches(carrier.identity()) || first.phase() != FrontierV3ActorFirstAdmission.Phase.ESTABLISHED)
+                        || adoption != null && (!first.identity().matches(adoption.admitted()) || first.phase() != FrontierV3ActorFirstAdmission.Phase.ESTABLISHED))
+                    throw new IllegalStateException("first-admission history contradicts current custody");
+            }
+        }
+        for (Tag raw : inventory(tag, "returnReads")) {
+            var row = (CompoundTag) raw;
+            if (!row.contains("actor", Tag.TAG_STRING) || row.size() != 1) throw new IllegalStateException("invalid body return-read marker");
+            var actor = new SubjectId(row.getString("actor"));
+            if (!ledger.returnReads.add(actor)) throw new IllegalStateException("duplicate body return-read marker");
+        }
+        for (var actor : ledger.savedBodyDepartures.keySet()) {
+            if (ledger.hasDepartureConflict(actor) || ledger.returnReads.contains(actor))
+                throw new IllegalStateException("saved body marker conflicts with retained evidence");
+        }
+        for (var actor : ledger.returnReads) {
+            if (!ledger.hasBodyDeparture(actor)) throw new IllegalStateException("orphan body return-read marker");
+        }
+        for (var receipt : ledger.bodyDepartures.values()) {
+            if (!ledger.currentBodyResidence(receipt.identity().actorId(), receipt.residenceGeneration())
+                    && !ledger.retainedInactiveBodyDeparture(receipt))
+                throw new IllegalStateException("older body departure has no retained inactive custody");
+        }
+        for (var actor : ledger.bodyResidences.keySet()) {
+            if (!ledger.firstAdmissions.containsKey(actor)) throw new IllegalStateException("orphan body residence history");
+        }
+        ledger.setDirty(false);
+        return ledger;
+    }
+    private static ListTag inventory(CompoundTag tag, String key) {
+        if (!(tag.get(key) instanceof ListTag rows) || (!rows.isEmpty() && rows.getElementType() != Tag.TAG_COMPOUND)
+                || rows.size() > MAX_CARRIERS) throw new IllegalStateException("invalid carrier inventory: " + key);
+        return rows;
+    }
+    @Override public synchronized CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+        tag.putInt("format", FORMAT); ListTag values = new ListTag();
+        var operations = new ListTag(); bodyOperations.values().stream().sorted(Comparator.comparing(FrontierV3BodyAdmissionOperation::actor))
+                .map(FrontierV3BodyAdmissionOperation::save).forEach(operations::add); tag.put("bodyOperations", operations);
+        var residences = new ListTag();
+        bodyResidences.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(entry -> {
+            var row = new CompoundTag(); row.putString("actor", entry.getKey().value()); row.putLong("generation", entry.getValue());
+            residences.add(row);
+        });
+        tag.put("bodyResidences", residences);
+        var physical = new ListTag(); bodyDepartures().forEach(value -> physical.add(value.save()));
+        tag.put("bodyDepartures", physical);
+        var bodyConflicts = new ListTag();
+        bodyDepartureConflicts.values().stream().sorted(Comparator.comparing(value -> value.identity().actorId()))
+                .forEach(value -> bodyConflicts.add(value.save()));
+        tag.put("bodyDepartureConflicts", bodyConflicts);
+        var markers = new ListTag();
+        savedBodyDepartures.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(entry -> {
+            var row = new CompoundTag(); row.putString("actor", entry.getKey().value());
+            row.putLong("residenceGeneration", entry.getValue()); markers.add(row);
+        });
+        tag.put("savedBodyDepartures", markers);
+        carriers.values().stream().sorted(Comparator.comparing(value -> value.identity.actorId().value())).forEach(value -> values.add(value.save()));
+        tag.put("carriers", values);
+        var adoptions = new ListTag();
+        pendingAdoptions().forEach(value -> adoptions.add(value.save()));
+        tag.put("pendingAdoptions", adoptions);
+        var first = new ListTag(); firstAdmissions().forEach(value -> first.add(value.save())); tag.put("firstAdmissions", first);
+        ListTag returns = new ListTag();
+        returnReads.stream().sorted().forEach(actor -> {
+            var row = new CompoundTag(); row.putString("actor", actor.value()); returns.add(row);
+        });
+        tag.put("returnReads", returns);
+        return tag;
+    }
+    enum Reconciliation {
+        NO_FENCED_CARRIER, READY, UUID_MISMATCH, KIND_MISMATCH, REPRESENTATION_MISMATCH,
+        STALE_REVISION, CONCURRENT_CUSTODY, DEPARTURE_CONFLICT
+    }
+    record Carrier(FrontierV3ActorCarrierComposition.Declaration identity, long physicalRevision, long ambientRevision) {
+        Carrier { if (identity.representation() != FrontierV3ActorCarrierComposition.Representation.INACTIVE_CARRIER || physicalRevision < 1L || ambientRevision < 0L) throw new IllegalArgumentException("invalid ambient carrier evidence"); }
+        CompoundTag save() { return FrontierV3CarrierJournalImage.carrier(this); }
+        static Carrier load(CompoundTag tag) { return FrontierV3CarrierJournalImage.carrier(tag); }
+    }
+}

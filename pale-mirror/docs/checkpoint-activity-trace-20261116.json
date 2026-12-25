@@ -1,0 +1,116 @@
+{
+  "schema": 1,
+  "claim": "Narrow passive resident activity trace integration, not full migration, farm harvest, performance or visual acceptance",
+  "source": "2785a2496c62e08e4e958f7da32c706cb19dc3eb",
+  "implementationCommit": "bd6cc0118a44910ab85233500a2825739d901246",
+  "world": "food-r29-natural-seed140-20261116",
+  "incarnation": "94710ebd-afb7-48ad-bec7-1554a1af5f2a",
+  "database": "pm_food_natural_r29_20261116",
+  "runtime": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/natural-food-r29-20261116/runtime",
+  "mainServer": "untouched/inactive",
+  "frozenClassesResourcesRechecked": true,
+  "commands": [
+    "pale_mirror v3 activity_trace start settlement:1 120 64",
+    "pale_mirror v3 activity_trace status",
+    "pale_mirror v3 activity_trace dump",
+    "pale_mirror v3 activity_trace stop"
+  ],
+  "recording": {
+    "file": "build/natural-food-r29-20261116/runtime/debug/pale-mirror/activities/activity-d31d2c1b-7050-4816-9eeb-7897ecd2044d.jfr",
+    "summary": {
+      "schema": 1,
+      "capture": "cec93c17-f33d-42cc-9a2a-005a8e870cc1",
+      "identity": "94710ebd-afb7-48ad-bec7-1554a1af5f2a/frontier:graybox/settlement:1",
+      "firstObservedAt": "2026-11-16T03:18:06.403567508Z",
+      "lastObservedAt": "2026-11-16T03:20:38.630343905Z",
+      "events": 2661,
+      "containsStart": true,
+      "containsEnd": true,
+      "missingSequencesInsideWindow": 0,
+      "jfrDataLossEvents": 0,
+      "producerErrors": 0,
+      "dedupCacheEvictions": 0,
+      "duplicateEffects": 0,
+      "conflictingEffects": 0,
+      "statesTruncated": false,
+      "completeCapture": true,
+      "confirmedEvents": {
+        "field-effect:PLANTED:OWNER_APPLIED": 21,
+        "field-effect:TILLED:OWNER_APPLIED": 22,
+        "transfer:OWNER_CLOSED:APPLIED": 11
+      },
+      "confirmedPlacedItems": {
+        "minecraft:bread": 1,
+        "minecraft:coal": 2,
+        "minecraft:wheat": 6
+      }
+    }
+  },
+  "automaticServerStop": {
+    "file": "build/natural-food-r29-20261116/runtime/debug/pale-mirror/activities/activity-da02aafc-c0b2-456f-8078-f3be495eb096.jfr",
+    "summary": {
+      "schema": 1,
+      "capture": "7c6d30a0-496e-4604-8898-2f3e44351042",
+      "identity": "94710ebd-afb7-48ad-bec7-1554a1af5f2a/frontier:graybox/settlement:1",
+      "firstObservedAt": "2026-11-16T03:21:48.940868592Z",
+      "lastObservedAt": "2026-11-16T03:21:51.007525433Z",
+      "events": 100,
+      "containsStart": true,
+      "containsEnd": true,
+      "missingSequencesInsideWindow": 0,
+      "jfrDataLossEvents": 0,
+      "producerErrors": 0,
+      "dedupCacheEvictions": 0,
+      "duplicateEffects": 0,
+      "conflictingEffects": 0,
+      "statesTruncated": false,
+      "completeCapture": true,
+      "confirmedEvents": {},
+      "confirmedPlacedItems": {}
+    }
+  },
+  "effectModes": {
+    "transfer:OWNER_CLOSED:COLD": 11,
+    "field-effect:TILLED:COLD": 15,
+    "field-effect:PLANTED:COLD": 14,
+    "field-effect:PLANTED:HOT": 7,
+    "field-effect:TILLED:HOT": 7
+  },
+  "nativeBodySamples": 33,
+  "controls": {
+    "COLD": "tick rate1000 until tick6161, no client",
+    "HOT": "ordinary observer pmforksupply at warehouse roof3558.5,86,2343.5;20TPS; no NPC/resource/task forcing",
+    "snapshotExportsContinueRecording": true
+  },
+  "checks": {
+    "ActivityTraceTest": "4 PASS, activity-trace-command-check.log; exact command argument, concurrent owners+scope, live/duplicate/conflicting receipts, producer loss/damaged file",
+    "CultivationOwnerContinuationTest.consumerRepliesDoNotReleaseTheFieldBeforeBothDirectoryPublications": "1 PASS actual R2DBC; pending consumer replies are not field application; activity-trace-prepare.log",
+    "mainPilotStyleFullPackPreparation": "PASS",
+    "guardrails": "NOT GREEN: old debt collector requires deleted FrontierV3SceneExecutor.java (absent in parent HEAD27db too); verifyArchitecture/contract/continuity PASS"
+  },
+  "shutdown": "all dimensions saved2026-11-16T03:21:52.123Z;PMV3_OPERATION_QUIESCED pending0 at03:21:52.516Z;server/client/Xvfb inactive/MainPID0",
+  "files": {
+    "build/natural-food-r29-20261116/frozen-candidate.json": "d7b0ee041f6fe1527456aa1274ff1f847ea279e75995bd3d8c8d33554ba9f30c",
+    "build/natural-food-r29-20261116/trace-smoke-commands.log": "27971ec6e49fd69d1941827d84b4855ec85cd7fe64770fd92df8a1c511e16148",
+    "build/natural-food-r29-20261116/trace-hot-commands.log": "062c67668bc1727adc7b58fd1f07f4c3abe79794c1abed0c1c6b0c756ff94a60",
+    "build/natural-food-r29-20261116/trace-cold-history.json": "4fa15245bafb34b49c0635bf2da8571af51fb62e10d342e7b68da1396fbdbb06",
+    "build/natural-food-r29-20261116/trace-hot-actors.json": "20c6f483f0e1dc991c73e6f54ad2080039a893af57e4c2df0542e7d3d5604f59",
+    "build/natural-food-r29-20261116/runtime/logs/latest.log": "2387354cbfa1b2e2455907800cd28e44a3d6a1b2e9d3b898a92ff341467bc43e",
+    "build/natural-food-r29-20261116/runtime/debug/pale-mirror/activities/activity-d31d2c1b-7050-4816-9eeb-7897ecd2044d.jfr": "9bef5d43834fc3a2eb82d288ebfac83bcc1e07efc5de74b7e0954bd13c99b5fb",
+    "build/natural-food-r29-20261116/runtime/debug/pale-mirror/activities/activity-d31d2c1b-7050-4816-9eeb-7897ecd2044d.jfr.summary.json": "41191c51ec186df43a08021fa0c340a5aa53e63127720263539897537ad7dfe4",
+    "build/natural-food-r29-20261116/runtime/debug/pale-mirror/activities/activity-d31d2c1b-7050-4816-9eeb-7897ecd2044d.jfr.txt": "8d7641c7fc669b895479c7e1586296e87a7c7bd7b4db31accb6b2b0279f46f1e",
+    "build/natural-food-r29-20261116/runtime/debug/pale-mirror/activities/activity-d31d2c1b-7050-4816-9eeb-7897ecd2044d.jfr.events.jsonl": "3fad1110e6badb13459f87b6e4222ec12aad364f2acbe72dd9a4f116f272fd35",
+    "build/natural-food-r29-20261116/runtime/debug/pale-mirror/activities/activity-da02aafc-c0b2-456f-8078-f3be495eb096.jfr": "23e4499c36dc439691f4259dddb03e4761ec63dac865f1ee3487defc53f9f8f9",
+    "build/natural-food-r29-20261116/runtime/debug/pale-mirror/activities/activity-da02aafc-c0b2-456f-8078-f3be495eb096.jfr.summary.json": "74a61cbd600bc621e7f9eb188035473ec3ded7a46c832566bb462e4e3fe669a8",
+    "build/natural-food-r29-20261116/runtime/debug/pale-mirror/activities/activity-da02aafc-c0b2-456f-8078-f3be495eb096.jfr.txt": "765fd295e78bb2ba2e7d26d35491725ee512619ef6e18d374cf9544e7c9c16b1",
+    "build/natural-food-r29-20261116/runtime/debug/pale-mirror/activities/activity-da02aafc-c0b2-456f-8078-f3be495eb096.jfr.events.jsonl": "5dea12dd86508065aeef7b18df5a8e9c81ffd4a09ae0a70ffc4eb1d6f4adfa8d",
+    "build/natural-food-r29-20261116/runtime/debug/pale-mirror/activities/activity-0e48ff52-ae6e-438c-80d7-58a47a1dbd39.jfr": "9057b4ab0ec36acee2916b502ca652b1014b003ba7e1f68b7369a3a14be9efb4",
+    "build/natural-food-r29-20261116/runtime/debug/pale-mirror/activities/activity-0e48ff52-ae6e-438c-80d7-58a47a1dbd39.jfr.summary.json": "aefb2100ce93b8179a2551f1ec33e40798446dc92a6389bf6d964419c94d3757",
+    "build/natural-food-r29-20261116/runtime/debug/pale-mirror/activities/activity-0e48ff52-ae6e-438c-80d7-58a47a1dbd39.jfr.txt": "3606ba77b873b0ae572057f03f914d1247328b8b9ca8cedf291c49afcf223671",
+    "build/natural-food-r29-20261116/runtime/debug/pale-mirror/activities/activity-0e48ff52-ae6e-438c-80d7-58a47a1dbd39.jfr.events.jsonl": "d77f7b0a84b8d2d289a24b2e3e58a9bb1664299da9da7688177f4b84b32d1b4d",
+    "build/natural-food-r29-20261116/runtime/debug/pale-mirror/activities/activity-bf5a5b2f-ccea-4934-b329-f28ba53d6cba.jfr": "80ef9bf72dee312ada7791a8aa0e45d01b57ff8c7bd048665bf0cfd1ff1c430c",
+    "build/natural-food-r29-20261116/runtime/debug/pale-mirror/activities/activity-bf5a5b2f-ccea-4934-b329-f28ba53d6cba.jfr.summary.json": "c7cb01a4b93f0da4bbe73783525849a8978f49fd6d1e92db9199bf45fb0f5be1",
+    "build/natural-food-r29-20261116/runtime/debug/pale-mirror/activities/activity-bf5a5b2f-ccea-4934-b329-f28ba53d6cba.jfr.txt": "3d31728a4f8fb5a91c9beb895f53e45fc5f1ef6cb50b1c39a8bfb086af229d92",
+    "build/natural-food-r29-20261116/runtime/debug/pale-mirror/activities/activity-bf5a5b2f-ccea-4934-b329-f28ba53d6cba.jfr.events.jsonl": "5a25aa8e8d78ee3885dbfb2303fd862af350bf3e4ded763067d007d7dd47da3c"
+  }
+}

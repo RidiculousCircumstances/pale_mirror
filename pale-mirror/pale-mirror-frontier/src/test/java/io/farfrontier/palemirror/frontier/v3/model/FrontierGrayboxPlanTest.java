@@ -5,32 +5,53 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class FrontierGrayboxPlanTest {
-    @Test
-    void activeEngineeringWorksiteHasExactTemporaryFloorsAndTheirLossConflictsOnlyThatProject() {
-        FrontierWorldState state = FrontierV3FixtureCatalog.engineeringWorksiteConfiguration(
-                new io.farfrontier.palemirror.frontier.v3.api.WorldId("frontier:graybox-worksite-staging"), 41L).initialState();
-        RouteConstruction project = state.routeConstructions().values().stream().findFirst().orElseThrow();
-        java.util.List<BlockPosition> staging = EngineeringWorksite.activeStagingCells(state.bootstrap(), state.routeTopology(), project);
-        assertEquals(project.team().orElseThrow().memberIds().size(), staging.size(),
-                "the complete exact crew must receive one canonical temporary floor each");
-        FrontierGrayboxPlan plan = FrontierGrayboxPlan.compile(state);
-        staging.forEach(position -> assertEquals(new GrayboxCell(position, project.id(), GrayboxMaterial.WORKSITE,
-                GrayboxSemanticPart.WORKSITE_STAGING), plan.cells().get(position),
-                "temporary support must remain distinct from both a route and a completed building"));
 
-        BlockPosition broken = staging.getFirst();
-        FrontierWorldState conflicted = state.recordPhysicalDelta(new PhysicalDelta(broken, PhysicalDeltaKind.KNOWN_SEMANTIC_LOSS,
-                java.util.Optional.of(project.id()), java.util.Optional.of(GrayboxSemanticPart.WORKSITE_STAGING), "player:test"));
-        assertEquals(RouteConstructionStatus.CONFLICT, conflicted.routeConstructions().get(project.id()).status(),
-                "breaking the project-owned floor must be an immediate canonical construction conflict, never a silent rebuild");
-        assertEquals(null, FrontierGrayboxPlan.compile(conflicted).cells().get(broken),
-                "a broken temporary floor must not remain in desired-state materialization after that conflict");
-        assertEquals(conflicted, new io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec().decode(
-                new io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec().encode(conflicted)),
-                "the exact staging loss and its project conflict must survive recovery");
+    @Test void toolProfileKeepsEveryForgeOffTheSharedRoadAndOtherBuildings() {
+        var bootstrap = FrontierBootstrapper.create(new WorldId("frontier:tool-graybox-layout"), 41L, FrontierRulesets.toolGraybox());
+        var state = FrontierWorldState.initial(bootstrap);
+        var plan = FrontierGrayboxPlan.compileStableStructuralBaseline(state);
+        for (var settlement : bootstrap.settlements()) {
+            var forge = settlement.structures().stream().filter(s -> s.kind() == StructureKind.FORGE).findFirst().orElseThrow();
+            for (var support : SettlementStructureFootprint.supportSurfaces(forge))
+                assertEquals(forge.id(), plan.cells().get(support.support()).semanticTarget().subjectId());
+        }
+    }
+    @Test void generationUsesTheSameInitialSettlementCellsButNoRuntimeWorkOrHiveOverlay() {
+        var state = initial();
+        var generated = FrontierGrayboxPlan.compileInitialSettlementFabric(state.bootstrap()).cells();
+        var runtime = FrontierGrayboxPlan.compileStableStructuralBaseline(state).cells();
+        assertTrue(generated.size() > 1000);
+        var structural = new java.util.LinkedHashMap<>(generated);
+        var declaredMachines = new java.util.HashSet<BlockPosition>();
+        for (var container : state.inventory().containers().values()) {
+            if (container.productionStation().isEmpty()) continue;
+            var station = container.productionStation().orElseThrow();
+            var position = state.inventory().surfaces().get(container.id()).position();
+            assertTrue(declaredMachines.add(position), "initial machine positions must be exclusive");
+            var equipment = state.bootstrap().ruleset().production().requireEquipment(station.equipmentType());
+            assertEquals(new GrayboxCell(position,
+                    new PhysicalDeltaSemanticTarget(PhysicalDeltaSemanticTargetKind.SETTLEMENT_STRUCTURE, station.facilityId()),
+                    new StructureMaterial.Authored(ProductionEquipment.installation(station.equipmentType(), station.facing()),
+                            equipment.portableItemKind()), GrayboxSemanticPart.INSTALLED_EQUIPMENT), generated.get(position));
+            var prior = runtime.get(position);
+            assertTrue(prior == null || (prior.ownerId().equals(station.facilityId()) && prior.material().emptySpace()),
+                    "equipment can only replace its own structural clearance");
+            if (prior == null) structural.remove(position); else structural.put(position, prior);
+        }
+        assertFalse(declaredMachines.isEmpty());
+        var targets = java.util.Set.of(PhysicalDeltaSemanticTargetKind.SETTLEMENT_STRUCTURE,
+                PhysicalDeltaSemanticTargetKind.SETTLEMENT_INFRASTRUCTURE, PhysicalDeltaSemanticTargetKind.ROUTE_NETWORK);
+        generated.values().forEach(cell -> assertTrue(targets.contains(cell.semanticTarget().kind())));
+        var runtimeStructures = new java.util.LinkedHashMap<BlockPosition, GrayboxCell>();
+        runtime.forEach((position, cell) -> {
+            if (targets.contains(cell.semanticTarget().kind())) runtimeStructures.put(position, cell);
+        });
+        assertEquals(runtimeStructures, structural, "all non-machine fabric must exactly match the structural baseline");
     }
 
     @Test
@@ -42,88 +63,51 @@ class FrontierGrayboxPlanTest {
         assertEquals(first.cells(), second.cells());
         assertTrue(first.cells().size() > 10_000);
         assertTrue(first.cells().values().stream().anyMatch(cell -> cell.ownerId().value().equals("structure:1-depot")
-                && cell.material() == GrayboxMaterial.DEPOT));
-        assertTrue(first.cells().values().stream().anyMatch(cell -> cell.ownerId().value().equals("organ:west-ganglion")
-                && cell.semanticPart() == GrayboxSemanticPart.HIVE_TISSUE));
+                && cell.material() instanceof StructureMaterial.Authored));
         assertTrue(first.cells().values().stream().anyMatch(cell -> cell.material() == GrayboxMaterial.ROUTE));
-        state.bootstrap().hive().organs().stream().filter(organ -> organ.kind() == HiveOrganKind.GANGLION).forEach(ganglion -> {
-            for (int y = 1; y <= 2; y++) {
-                assertEquals(null, first.cells().get(ganglion.anchor().offset(2, y, 0)), "Ganglion east throat is a real semantic opening");
-                assertEquals(null, first.cells().get(ganglion.anchor().offset(-2, y, 0)), "Ganglion west throat is a real semantic opening");
-                assertEquals(null, first.cells().get(ganglion.anchor().offset(0, y, 2)), "Ganglion south throat is a real semantic opening");
-                assertEquals(null, first.cells().get(ganglion.anchor().offset(0, y, -2)), "Ganglion north throat is a real semantic opening");
-            }
-        });
         assertEquals(state.infection(), first.infection());
     }
 
-    @Test
-    void structuralInputIgnoresActorMotionButInvalidatesOnSilhouetteChange() {
-        FrontierWorldState state = initial();
-        var actor = state.humanPopulation().residentIds().stream().sorted().findFirst().orElseThrow();
-        FrontierWorldState moved = state.withActorBody(actor, state.actorLocations().get(actor).body().offset(1, 0, 0));
-        FrontierWorldState damaged = state.withStructureCondition(new io.farfrontier.palemirror.frontier.v3.api.SubjectId("structure:1-workshop"),
-                StructureCondition.DAMAGED);
 
-        assertEquals(FrontierGrayboxPlan.structuralInput(state), FrontierGrayboxPlan.structuralInput(moved),
-                "actor-only canonical revisions must retain the same structural projection");
-        assertFalse(FrontierGrayboxPlan.structuralInput(state).equals(FrontierGrayboxPlan.structuralInput(damaged)),
-                "a visible structural condition change must rebuild the projection");
-    }
 
     @Test
     void physicalLossIsAnExactDynamicMaskOverTheRetainedStructuralBaseline() {
         FrontierWorldState state = initial();
         GrayboxCell lost = FrontierGrayboxPlan.compile(state).cells().values().stream()
-                .filter(cell -> cell.ownerId().value().equals("organ:west-ganglion")).findFirst().orElseThrow();
+                .filter(cell -> cell.semanticTarget().kind() == PhysicalDeltaSemanticTargetKind.SETTLEMENT_STRUCTURE
+                        && !cell.material().emptySpace()).findFirst().orElseThrow();
         BlockPosition broken = lost.position();
         FrontierWorldState afterLoss = state.recordPhysicalDelta(new PhysicalDelta(broken, PhysicalDeltaKind.KNOWN_SEMANTIC_LOSS,
-                java.util.Optional.of(lost.ownerId()), java.util.Optional.of(lost.semanticPart()), "player:test"));
+                java.util.Optional.of(lost.semanticTarget()), java.util.Optional.of(lost.semanticPart()), "player:test"));
 
-        assertEquals(FrontierGrayboxPlan.structuralInput(state), FrontierGrayboxPlan.structuralInput(afterLoss),
-                "one exact observed loss must not invalidate the immutable world-wide structural baseline");
         assertEquals(FrontierGrayboxPlan.compileStructuralBaseline(state).cells(), FrontierGrayboxPlan.compileStructuralBaseline(afterLoss).cells(),
                 "the cached baseline retains only geometry; the canonical loss is applied as a per-cell projection mask");
         assertEquals(null, FrontierGrayboxPlan.compile(afterLoss).cells().get(broken),
                 "the player-facing desired projection still excludes the exact lost cell");
     }
 
-    @Test
-    void localObjectCellIndexMatchesTheFullPlanForEveryBuildingAndHiveOrgan() {
-        FrontierWorldState state = initial();
-        GrayboxCell lost = FrontierGrayboxPlan.compile(state).cells().values().stream()
-                .filter(cell -> cell.ownerId().value().startsWith("organ:")).findFirst().orElseThrow();
-        state = state.recordPhysicalDelta(new PhysicalDelta(lost.position(), PhysicalDeltaKind.KNOWN_SEMANTIC_LOSS,
-                java.util.Optional.of(lost.ownerId()), java.util.Optional.of(lost.semanticPart()), "test:object-index-loss"));
-
-        java.util.Map<io.farfrontier.palemirror.frontier.v3.api.SubjectId, java.util.Set<BlockPosition>> expected = new java.util.LinkedHashMap<>();
-        FrontierGrayboxPlan.compile(state).cells().values().stream()
-                .filter(cell -> cell.ownerId().value().startsWith("structure:") || cell.ownerId().value().startsWith("organ:"))
-                .forEach(cell -> expected.computeIfAbsent(cell.ownerId(), ignored -> new java.util.LinkedHashSet<>()).add(cell.position()));
-        java.util.Map<io.farfrontier.palemirror.frontier.v3.api.SubjectId, java.util.Set<BlockPosition>> immutable = new java.util.LinkedHashMap<>();
-        expected.forEach((owner, positions) -> immutable.put(owner, java.util.Set.copyOf(positions)));
-
-        assertEquals(java.util.Map.copyOf(immutable), FrontierGrayboxPlan.currentObjectCellsByOwner(state),
-                "local board contamination must retain exact object geometry and aftermath without rebuilding the route network");
-    }
 
     @Test
-    void destroyedStructureHasNoDesiredCellsButOtherOwnersRemain() {
+    void aggregateConditionDoesNotEraseSurvivingFabricOrOtherOwners() {
         FrontierWorldState state = initial().withStructureCondition(new io.farfrontier.palemirror.frontier.v3.api.SubjectId("structure:1-workshop"), StructureCondition.DESTROYED);
         FrontierGrayboxPlan plan = FrontierGrayboxPlan.compile(state);
 
-        assertFalse(plan.cells().values().stream().anyMatch(cell -> cell.ownerId().value().equals("structure:1-workshop")));
+        assertTrue(plan.cells().values().stream().anyMatch(cell -> cell.ownerId().value().equals("structure:1-workshop")),
+                "only exact confirmed losses remove cells; an aggregate label does not demolish the fabric");
         assertTrue(plan.cells().values().stream().anyMatch(cell -> cell.ownerId().value().equals("structure:1-hall")));
     }
 
     @Test
     void cargoOperationUsesTheSameRouteNetworkAsTheVisibleCorridor() {
         FrontierWorldState state = initial();
-        var waypoints = FrontierRouteNetwork.supplyWaypoints(state.bootstrap(), state.bootstrap().settlements().getFirst().id());
+        var waypoints = FrontierRouteNetwork.settlementWaypoints(state.bootstrap(), state.bootstrap().settlements().getFirst().id());
         var plan = FrontierGrayboxPlan.compile(state);
 
         assertTrue(waypoints.stream().skip(1).allMatch(position -> plan.cells().containsKey(position)));
-        assertTrue(waypoints.stream().skip(1).allMatch(position -> plan.cells().get(position).ownerId().equals(FrontierRouteNetwork.OWNER)));
+        assertTrue(waypoints.stream().skip(1).allMatch(position -> java.util.Set.of(
+                PhysicalDeltaSemanticTargetKind.ROUTE_NETWORK, PhysicalDeltaSemanticTargetKind.SETTLEMENT_STRUCTURE,
+                PhysicalDeltaSemanticTargetKind.SETTLEMENT_INFRASTRUCTURE).contains(plan.cells().get(position).semanticTarget().kind())));
+        assertTrue(waypoints.stream().anyMatch(p -> FrontierRouteNetwork.isSurfaceCell(state.bootstrap(), state.routeTopology(), p)));
     }
 
     @Test
@@ -133,32 +117,14 @@ class FrontierGrayboxPlanTest {
         state.bootstrap().settlements().forEach(settlement -> {
             SettlementStructure hall = settlement.structures().stream().filter(structure -> structure.kind() == StructureKind.HALL).findFirst().orElseThrow();
             SettlementAccessPort port = SettlementAccessPort.forHall(hall);
-            assertEquals(new GrayboxCell(port.assemblyFloor(), hall.id(), GrayboxMaterial.HALL, GrayboxSemanticPart.PUBLIC_ACCESS_SURFACE),
-                    plan.cells().get(port.assemblyFloor()), "public assembly sill must retain exact Hall provenance");
-            assertEquals(new GrayboxCell(port.routeFloor(), FrontierRouteNetwork.OWNER, GrayboxMaterial.ROUTE, GrayboxSemanticPart.ROUTE_SURFACE),
-                    plan.cells().get(port.routeFloor()), "public assembly sill must join the route graph at its exact route cell");
-            assertEquals(new GrayboxCell(port.assemblyFloor(), hall.id(), GrayboxMaterial.HALL, GrayboxSemanticPart.PUBLIC_ACCESS_SURFACE),
-                    plan.cells().get(port.assemblyFloor()), "Hall-owned sill must win the declared public-route seam");
-            port.throatAirCells().forEach(position -> assertEquals(null, plan.cells().get(position),
-                    "Hall throat must retain two body-clear cells: " + hall.id()));
+            assertAuthoredContact(state, plan, hall, port.assemblySurface());
+            assertTrue(settlement.layout().paving().contains(port.routeFloor()));
+            assertNotNull(plan.cells().get(port.routeFloor()), "Hall frontage joins the retained street graph");
+            assertAuthoredContact(state, plan, hall, port.topologyPort().thresholdSurface());
             assertEquals(FrontierGrayboxPlan.intactStructureCell(state.bootstrap().terrain(), hall, port.assemblyFloor()), plan.cells().get(port.assemblyFloor()));
         });
     }
 
-    @Test
-    void activeConvoyFormationAndCargoHaveExactPlannedSupportAcrossTheWholeCarriageway() {
-        FrontierWorldState state = FrontierDevelopmentScenarios.routeSceneReturnFixture(
-                new io.farfrontier.palemirror.frontier.v3.api.WorldId("frontier:carriageway-support"), 91L).state();
-        RouteOperation operation = state.operations().get(new io.farfrontier.palemirror.frontier.v3.api.SubjectId("operation:supply-1-2"));
-        OperationTravel travel = operation.activeTravel().orElseThrow();
-        FrontierGrayboxPlan plan = FrontierGrayboxPlan.compile(state);
-
-        travel.formation().forEach((actor, body) -> org.junit.jupiter.api.Assertions.assertNotNull(
-                plan.cells().get(body.supportingSurface().support()),
-                () -> "active convoy body must have a compiled exact support: " + actor));
-        org.junit.jupiter.api.Assertions.assertNotNull(plan.cells().get(travel.cargoAnchor().surface().support()),
-                "active convoy cargo must have a compiled exact support");
-    }
 
     @Test
     void everyInfirmaryCompilesAnOpenTreatmentPortAndReachableBoundedCareFormation() {
@@ -167,10 +133,12 @@ class FrontierGrayboxPlanTest {
         state.bootstrap().settlements().forEach(settlement -> {
             SettlementStructure infirmary = settlement.structures().stream().filter(structure -> structure.kind() == StructureKind.INFIRMARY).findFirst().orElseThrow();
             SettlementInfirmaryTreatmentPort port = SettlementInfirmaryTreatmentPort.forInfirmary(infirmary);
-            port.ownedAccessSurfaces().forEach(surface -> assertEquals(new GrayboxCell(surface.support(), infirmary.id(), GrayboxMaterial.INFIRMARY, GrayboxSemanticPart.PUBLIC_ACCESS_SURFACE),
-                    plan.cells().get(surface.support()), "treatment access walk must retain exact infirmary provenance"));
-            port.throatAirCells().forEach(position -> assertEquals(null, plan.cells().get(position),
-                    "infirmary throat must retain two body-clear cells: " + infirmary.id()));
+            var authored = io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingSpatialPlan.of(infirmary).primaryEntrance();
+            assertEquals(authored.exteriorApproach(), port.topologyPort().exteriorApproach(),
+                    "the adapter must preserve every authored grade, including intermediate steps");
+            assertEquals(authored.ingressSurfaces(), port.arrivalSurfaces());
+            port.ownedAccessSurfaces().forEach(surface -> assertAuthoredContact(state, plan, infirmary, surface, false));
+            assertAuthoredContact(state, plan, infirmary, port.throatSurface(), false);
             assertEquals(2, port.ingressSurfaces().size() - 1, "treatment ingress must retain two adjacent portal transitions");
             for (int index = 1; index < port.arrivalSurfaces().size(); index++) {
                 SurfaceAnchor previous = port.arrivalSurfaces().get(index - 1), current = port.arrivalSurfaces().get(index);
@@ -181,26 +149,11 @@ class FrontierGrayboxPlanTest {
             }
             for (int ordinal = 0; ordinal < 3; ordinal++) {
                 SurfaceAnchor floor = port.treatmentSurface(ordinal);
-                assertEquals(new GrayboxCell(floor.support(), infirmary.id(), GrayboxMaterial.INFIRMARY, GrayboxSemanticPart.FOUNDATION), plan.cells().get(floor.support()),
-                        "treatment position must be a retained infirmary floor: " + infirmary.id());
-                assertEquals(null, plan.cells().get(floor.support().offset(0, 1, 0)), "treatment body clearance must stay open: " + infirmary.id());
-                assertEquals(null, plan.cells().get(floor.support().offset(0, 2, 0)), "treatment head clearance must stay open: " + infirmary.id());
+                assertAuthoredContact(state, plan, infirmary, floor);
             }
         });
     }
 
-    @Test
-    void everyBootstrapContainerHasOnePlannedProvenanceSupportSocket() {
-        FrontierWorldState state = initial();
-        FrontierGrayboxPlan plan = FrontierGrayboxPlan.compile(state);
-
-        state.inventory().surfaces().values().forEach(surface -> {
-            GrayboxCell support = FrontierContainerSocketPlan.support(state, surface).orElseThrow();
-            assertEquals(support, plan.cells().get(support.position()), "socket must be part of the immutable graybox plan: " + surface.containerId());
-            assertEquals(null, plan.cells().get(surface.position()),
-                    "the exact chest body cell must remain clear of the structural plan: " + surface.containerId());
-        });
-    }
 
     @Test
     void everyDepotHasAVisibleWalkableServicePortRatherThanAnInteriorRemoteChestSocket() {
@@ -209,110 +162,62 @@ class FrontierGrayboxPlanTest {
         state.bootstrap().settlements().forEach(settlement -> {
             SettlementStructure depot = settlement.structures().stream().filter(structure -> structure.kind() == StructureKind.DEPOT).findFirst().orElseThrow();
             SettlementDepotServicePort port = SettlementDepotServicePort.forDepot(depot);
-            assertEquals(port.containerPosition(), state.inventory().surfaces().get(FrontierWorldState.depotId(settlement.id())).position(),
-                    "the exact depot chest must use its semantic service socket");
-            port.ownedAccessSurfaces().forEach(surface -> assertEquals(new GrayboxCell(surface.support(), depot.id(), GrayboxMaterial.DEPOT,
-                    GrayboxSemanticPart.PUBLIC_ACCESS_SURFACE), plan.cells().get(surface.support()),
-                    "the depot service floor must retain depot provenance"));
-            port.throatAirCells().forEach(cell -> assertEquals(null, plan.cells().get(cell),
-                    "the depot service doorway must retain two-body headroom"));
+            var inventory = io.farfrontier.palemirror.frontier.v3.model.buildings.AuthoredStoragePlan.compile(state.bootstrap())
+                    .stream().filter(entry -> entry.container().id().equals(FrontierWorldState.depotId(settlement.id())))
+                    .findFirst().orElseThrow();
+            assertEquals(inventory.surface(), state.inventory().surfaces().get(inventory.container().id()));
+            var storage = (ShipmentEndpoint.Storage) inventory.container().storage().orElseThrow().endpoint();
+            assertEquals(java.util.Optional.of(depot.id()), storage.facilityId());
+            assertEquals(port.loadingSurface(), GoodsParticipantDeclarations.endpoint(settlement).station());
+            port.ownedAccessSurfaces().forEach(surface -> assertAuthoredContact(state, plan, depot, surface, false));
+            assertAuthoredContact(state, plan, depot, port.thresholdSurface(), false);
             port.stations().forEach(station -> {
-                assertEquals(null, plan.cells().get(station.support().offset(0, 1, 0)), "service station feet cell must stay clear");
-                assertEquals(null, plan.cells().get(station.support().offset(0, 2, 0)), "service station head cell must stay clear");
+                assertAuthoredContact(state, plan, depot, station);
+                // A non-colliding torch may occupy a body cell. Clearance comes
+                // from the common native-shape provider, not map-key absence.
             });
         });
     }
 
-    @Test
-    void everyWorkshopHasAVisibleWalkableTwoStationWorkPort() {
-        FrontierWorldState state = initial(); FrontierGrayboxPlan plan = FrontierGrayboxPlan.compile(state);
-
-        state.bootstrap().settlements().forEach(settlement -> {
-            SettlementStructure workshop = settlement.structures().stream().filter(structure -> structure.kind() == StructureKind.WORKSHOP).findFirst().orElseThrow();
-            SettlementWorkshopServicePort port = SettlementWorkshopServicePort.forWorkshop(workshop);
-            port.ownedAccessSurfaces().forEach(surface -> assertEquals(new GrayboxCell(surface.support(), workshop.id(), GrayboxMaterial.WORKSHOP,
-                    GrayboxSemanticPart.PUBLIC_ACCESS_SURFACE), plan.cells().get(surface.support()),
-                    "the workshop approach must retain exact workshop provenance"));
-            assertEquals(6, port.throatAirCells().size(),
-                    "a graybox workshop needs a three-wide, two-high loading portal so the active worker is readable from its public approach");
-            port.throatAirCells().forEach(position -> assertEquals(null, plan.cells().get(position),
-                    "the workshop loading portal must retain body-clear cells: " + workshop.id()));
-            assertEquals(2, port.topologyPort().stations().size(), "work must retain separate input and processing stations");
-            assertEquals(new GrayboxCell(port.inputStation().support(), workshop.id(), GrayboxMaterial.WORKSHOP_INPUT,
-                            GrayboxSemanticPart.WORKSHOP_INPUT_STATION), plan.cells().get(port.inputStation().support()),
-                    "the material hand-off surface must be a color-distinct, workshop-owned graybox tile");
-            assertEquals(new GrayboxCell(port.workStation().support(), workshop.id(), GrayboxMaterial.WORKSHOP_PROCESS,
-                            GrayboxSemanticPart.WORKSHOP_PROCESS_STATION), plan.cells().get(port.workStation().support()),
-                    "the active processing surface must be a color-distinct, workshop-owned graybox tile");
-            port.topologyPort().stations().forEach(station -> {
-                assertEquals(null, plan.cells().get(station.support().offset(0, 1, 0)), "work station feet cell must stay clear");
-                assertEquals(null, plan.cells().get(station.support().offset(0, 2, 0)), "work station head cell must stay clear");
-            });
-        });
-    }
-
-    @Test
-    void exactOrganCellCountMatchesTheMaterializedSemanticGeometry() {
-        FrontierWorldState state = initial();
-        FrontierGrayboxPlan plan = FrontierGrayboxPlan.compile(state);
-
-        state.bootstrap().hive().organs().forEach(organ -> assertEquals(
-                plan.cells().values().stream().filter(cell -> cell.ownerId().equals(organ.id())).count(),
-                FrontierGrayboxPlan.intactOrganCellCount(organ),
-                "operational damage threshold must count the exact compiled organ geometry: " + organ.id()));
-    }
 
     @Test
     void everyBootstrapResidentUsesOneClearDeterministicStreetOrPerimeterSlot() {
         FrontierWorldState state = initial();
         FrontierGrayboxPlan plan = FrontierGrayboxPlan.compile(state);
 
+        var declarations = OwnedActorDeclaration.of(state.bootstrap());
         state.bootstrap().settlements().forEach(settlement -> {
             java.util.Set<BlockPosition> positions = new java.util.HashSet<>();
             settlement.residents().forEach(resident -> {
-                BodyPosition body = state.actorLocations().get(resident.id()).body();
+                var declaration = declarations.get(resident.id());
+                BodyPosition body = declaration.initialLocation().body();
                 BlockPosition position = new BlockPosition(body.x(), body.y(), body.z());
                 assertTrue(positions.add(position), "resident slots must not overlap: " + resident.id());
-                GrayboxCell foot = plan.cells().get(position);
-                assertTrue(foot == null || foot.semanticPart() == GrayboxSemanticPart.ROUTE_SURFACE,
-                        "resident foot cell may use a route surface but must stay outside structure geometry: " + resident.id());
-                assertEquals(null, plan.cells().get(position.offset(0, 1, 0)), "resident body clearance must stay outside graybox geometry: " + resident.id());
-                assertEquals(null, plan.cells().get(position.offset(0, 2, 0)), "resident head clearance must stay outside graybox geometry: " + resident.id());
+                var knowledge = KnownPedestrianRouteKnowledge.forFrontier(state)
+                        .forProfile(declaration.initialLocation().navigationProfile());
+                assertFalse(knowledge.geometry().blocked(SurfaceAnchor.at(body.x(), body.y() - 1, body.z())),
+                        "declared resident body must fit its initial support: " + resident.id());
             });
         });
     }
 
-    @Test
-    void everyBootstrapBioformUsesOneClearDeterministicHivePerimeterSlot() {
-        FrontierWorldState state = initial();
-        FrontierGrayboxPlan plan = FrontierGrayboxPlan.compile(state);
 
-        state.bootstrap().hive().bioforms().forEach(bioform -> {
-            BodyPosition body = state.actorLocations().get(bioform.id()).body();
-            BlockPosition position = new BlockPosition(body.x(), body.y(), body.z());
-            BioformLifecycle lifecycle = state.hiveColony().bioformLifecycles().get(bioform.id());
-            if (lifecycle.phase().occupiesCocoon()) {
-                HiveCocoonSlot slot = lifecycle.homeSlot().orElseThrow();
-                HiveOrgan hibernaculum = state.bootstrap().hive().organs().stream().filter(organ -> organ.id().equals(slot.hibernaculumId())).findFirst().orElseThrow();
-                BlockPosition cocoon = HiveCocoonPlan.cocoonCell(hibernaculum, slot);
-                assertEquals(new SurfaceAnchor(cocoon), body.supportingSurface(), "dormant bioform remains at its exact owned cocoon");
-                assertEquals(bioform.id(), plan.cells().get(cocoon).ownerId(), "cocoon block is owned by its exact occupant");
-                assertEquals(GrayboxSemanticPart.COCOON, plan.cells().get(cocoon).semanticPart());
-                assertEquals(GrayboxMaterial.HIVE_COCOON, plan.cells().get(cocoon).material(), "living cocoon must contrast with its cyan hibernaculum tray");
-                assertEquals(GrayboxMaterial.HIVE_COCOON,
-                        FrontierGrayboxPlan.intactSemanticCell(state.bootstrap(), state.hiveColony(), bioform.id(), cocoon).material(),
-                        "physical-loss baseline must use the same exact cocoon palette as projection");
-                assertEquals(null, plan.cells().get(cocoon.offset(0, 1, 0)), "an individual cocoon must stay open to normal player interaction");
-                return;
-            }
-            GrayboxCell foot = plan.cells().get(position);
-            assertTrue(foot == null || foot.semanticPart() == GrayboxSemanticPart.ROUTE_SURFACE,
-                    "bioform foot cell must stay outside hive organ geometry: " + bioform.id());
-            assertEquals(null, plan.cells().get(position.offset(0, 1, 0)),
-                    "bioform body clearance must stay outside hive organ geometry: " + bioform.id());
-            assertEquals(null, plan.cells().get(position.offset(0, 2, 0)),
-                    "active bioform head clearance must stay outside hive organ geometry: " + bioform.id());
-        });
+    private static void assertAuthoredContact(FrontierWorldState state, FrontierGrayboxPlan plan,
+            SettlementStructure structure, SurfaceAnchor surface) {
+        assertAuthoredContact(state, plan, structure, surface, true);
+    }
+
+    private static void assertAuthoredContact(FrontierWorldState state, FrontierGrayboxPlan plan,
+            SettlementStructure structure, SurfaceAnchor surface, boolean station) {
+        var expected = io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingSpatialPlan.of(structure).blocks().get(surface.support());
+        assertNotNull(expected, "a declared facility contact needs its exact authored support");
+        assertEquals(expected, plan.cells().get(surface.support()));
+        assertEquals(structure.id(), expected.ownerId());
+        var knowledge = KnownPedestrianRouteKnowledge.forSettlement(state, structure.settlementId(), java.util.List.of(
+                new KnownPedestrianRouteKnowledge.Passage(structure, KnownPedestrianRouteKnowledge.Passage.Reach.STATIONS)))
+                .forProfile(io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.VILLAGER);
+        assertTrue(station ? knowledge.clearStation(surface) : !knowledge.geometry().blocked(surface),
+                "native geometry must admit the declared station or transit contact: " + structure.id() + " " + surface);
     }
 
     private static FrontierWorldState initial() {

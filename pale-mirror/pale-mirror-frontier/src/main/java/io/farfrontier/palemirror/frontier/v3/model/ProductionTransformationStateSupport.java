@@ -1,5 +1,8 @@
 package io.farfrontier.palemirror.frontier.v3.model;
 
+import io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentRoleBinding;
+import io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentSubjectRole;
+
 import io.farfrontier.palemirror.frontier.v3.api.PhysicalIntent;
 import io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentKind;
 import io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentStatus;
@@ -14,17 +17,44 @@ import java.util.Map;
 public final class ProductionTransformationStateSupport {
     private ProductionTransformationStateSupport() { }
 
+    /** Revoke only unstarted exact-item actuators when their reference container releases. */
+    static FrontierWorldState releasePreparedForContainer(FrontierWorldState state, SubjectId containerId) {
+        var intents = new LinkedHashMap<>(state.physicalIntents());
+        var recovery = state.fencedRecovery();
+        for (ProductionJob job : state.productionJobs().values()) {
+            if (!(job.inputHold() instanceof ProductionInputHold.Materialized)
+                    || !FrontierWorldState.depotId(job.settlementId()).equals(containerId)) continue;
+            for (PhysicalIntent intent : state.physicalIntents().values()) {
+                if (!intent.causeSubjectId().equals(job.id())) continue;
+                if (intent.status() != PhysicalIntentStatus.PREPARED) {
+                    throw new IllegalArgumentException("started exact production retains its physical container custody");
+                }
+                validateIntent(state, intent);
+                recovery = FencedRecoveryPhysicalIntentSupport.composed(recovery, intent, FencedRecoveryAsset.EFFECT);
+                intents.remove(intent.id());
+            }
+        }
+        // The exact item remains in the released canonical inventory. Existing COLD work
+        // consumes that retained item; no container fingerprint or quantity changes here.
+        return state.withChanges(FrontierWorldStateUpdate.begin().physicalIntents(intents).fencedRecovery(recovery));
+    }
+
     public static void validateIntent(FrontierWorldState state, PhysicalIntent intent) {
         if (intent.kind() != PhysicalIntentKind.PRODUCTION_TRANSFORMATION) return;
+        if (intent.roles().schema() == io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentRoleSchema.PRODUCTION_RESOURCES) {
+            FungibleProductionStateSupport.validateIntent(state, intent); return;
+        }
         ProductionJob job = state.productionJobs().get(intent.causeSubjectId());
-        if (job == null || !intent.subjectIds().equals(List.of(job.id(), job.consumedItemId(), job.outputItemId()))) {
+        if (job == null || !intent.roles().equals(PhysicalIntentRoleBinding.production(job.id(), job.consumedItemId(), job.outputItemId()))) {
             throw new IllegalArgumentException("production transformation must bind its active job, input and output");
         }
         if (!(job.inputHold() instanceof ProductionInputHold.Materialized)) {
             throw new IllegalArgumentException("only a materialized production input may receive a physical transformation");
         }
-        if (!job.workProgress().terminalEffectEligible()) {
-            throw new IllegalArgumentException("production transformation requires observed output readiness");
+        SubjectId depot = FrontierWorldState.depotId(job.settlementId());
+        if (intent.status() == PhysicalIntentStatus.PREPARED && ReferenceContainerCustody.hasLiveCustody(state, depot)
+                && !ReferenceContainerCustody.hasOperationalCustody(state, depot)) {
+            throw new IllegalArgumentException("production transformation awaits operational container custody");
         }
         ExactItemStack input = state.inventory().items().get(job.consumedItemId());
         if (input == null || !input.economicOwnerId().equals(job.settlementId()) || !"minecraft:wheat".equals(input.itemKind())
@@ -32,23 +62,32 @@ public final class ProductionTransformationStateSupport {
                 || !slot.containerId().equals(FrontierWorldState.depotId(job.settlementId())) || input.count() != job.outputCount()) {
             throw new IllegalArgumentException("production transformation has no matching exact depot wheat input");
         }
+        validateWorkAndFinance(state, intent, job);
+    }
+
+    static void validateWorkAndFinance(FrontierWorldState state, PhysicalIntent intent, ProductionJob job) {
+        if (!job.workProgress().terminalEffectEligible()
+                || job.traversalCursor() != job.workTraversal().linearCorridorSurfaces().size() - 1) {
+            throw new IllegalArgumentException("production transformation requires observed output readiness");
+        }
         activeTask(state, job);
         java.util.Optional<EmploymentContract> contract = intent.status() == PhysicalIntentStatus.RUNNING
                 || intent.status() == PhysicalIntentStatus.UNKNOWN_AFTER_RESTART
-                ? CompanyWorkPaymentStateSupport.settlementContractFor(state, job) : CompanyWorkPaymentStateSupport.contractFor(state, job);
-        contract.ifPresent(value -> {
-            FinancialReservation expected = CompanyWorkPaymentStateSupport.reservation(job, value);
+                ? ProductionCommercialStateSupport.settlementContractFor(state, job) : ProductionCommercialStateSupport.contractFor(state, job);
+        if (ProductionCommercialStateSupport.requiresInvoice(job)) contract.ifPresent(value -> {
+            FinancialReservation expected = ProductionCommercialStateSupport.reservation(job, value);
             if (!state.inventory().economics().reservations().containsKey(expected.id())) {
                 throw new IllegalArgumentException("production transformation has no held company finance");
             }
         });
-        if (intent.status() == PhysicalIntentStatus.PREPARED && contract.isEmpty()) {
+        if (job.rights().mode() != ProductionRights.Mode.PUBLIC_PRODUCTION && contract.isEmpty()) {
             throw new IllegalArgumentException("prepared production transformation has no living exact worker");
         }
     }
 
-    static FrontierWorldState complete(FrontierWorldState state, PhysicalIntent intent, ProductionTransformationObservation observation,
+    public static FrontierWorldState complete(FrontierWorldState state, PhysicalIntent intent, ProductionTransformationObservation observation,
                                        Map<io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentId, PhysicalIntent> intents) {
+        validateReceipt(intent, observation);
         validateIntent(state, intent);
         ProductionJob job = state.productionJobs().get(intent.causeSubjectId());
         ExactItemStack input = state.inventory().items().get(job.consumedItemId());
@@ -57,10 +96,11 @@ public final class ProductionTransformationStateSupport {
                 || job.outputCount() != observation.outputCount()) {
             throw new IllegalArgumentException("production transformation receipt does not match its durable job");
         }
-        FrontierWorldState paidState = CompanyWorkPaymentStateSupport.settleCommittedPhysicalWork(state, job);
+        FrontierWorldState paidState = ProductionCommercialStateSupport.settleCommittedPhysicalWork(state, job);
         java.util.Optional<MarketWorkOrder> order = paidState.companies().market().acceptedForJob(job.id());
         if (order.isPresent()) {
-            paidState = paidState.withCompanies(paidState.companies().withMarket(paidState.companies().market().complete(order.orElseThrow().id())));
+            paidState = paidState.withCompanies(paidState.companies().withMarket(
+                    paidState.companies().market().complete(order.orElseThrow().id(), job)));
         }
         InventoryCustody.ContainerSlot source = (InventoryCustody.ContainerSlot) input.custody();
         ExactItemStack output = new ExactItemStack(job.outputItemId(), job.settlementId(), job.outputItemKind(), job.outputCount(), source);
@@ -70,18 +110,20 @@ public final class ProductionTransformationStateSupport {
         Map<PhysicalObservationId, PhysicalEffectObservation> observations = new LinkedHashMap<>(state.physicalObservations()); observations.put(observation.id(), observation);
         StrategicPlanState plans = state.strategicPlans().transitionTask(activeTask(state, job).id(), StrategicTaskStatus.COMPLETED);
         return paidState.withChanges(FrontierWorldStateUpdate.begin().inventory(paidState.inventory().withoutItem(input.id()).store(output))
-                .productionJobs(jobs).physicalIntents(nextIntents).physicalObservations(observations).strategicPlans(plans));
+                .productionJobs(jobs).physicalIntents(nextIntents).physicalObservations(observations).strategicPlans(plans)
+                .actorExecutions(ActorExecutionComposition.LIFECYCLE.retire(state, job.workerId(),
+                        io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.PRODUCTION, job.id())));
     }
 
     static void validateReceipt(PhysicalIntent intent, ProductionTransformationObservation observation) {
         if (intent.kind() != PhysicalIntentKind.PRODUCTION_TRANSFORMATION || !intent.id().equals(observation.intentId())
-                || intent.subjectIds().size() != 3 || !intent.subjectIds().get(1).equals(observation.inputItemId())
-                || !intent.subjectIds().get(2).equals(observation.outputItemId())) {
+                || !intent.roles().require(PhysicalIntentSubjectRole.INPUT_ITEM).equals(observation.inputItemId())
+                || !intent.roles().require(PhysicalIntentSubjectRole.OUTPUT_ITEM).equals(observation.outputItemId())) {
             throw new IllegalArgumentException("production transformation receipt names a foreign intent or item");
         }
     }
 
-    static FrontierWorldState unknown(FrontierWorldState state, PhysicalIntent intent,
+    public static FrontierWorldState unknown(FrontierWorldState state, PhysicalIntent intent,
                                       Map<io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentId, PhysicalIntent> intents) {
         ProductionJob job = state.productionJobs().get(intent.causeSubjectId());
         if (job == null) throw new IllegalArgumentException("production failure has no active job");
@@ -92,6 +134,9 @@ public final class ProductionTransformationStateSupport {
     }
 
     public static Target target(FrontierWorldState state, PhysicalIntent intent) {
+        if (intent.roles().schema() != io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentRoleSchema.PRODUCTION) {
+            throw new IllegalArgumentException("exact production target requires its declared exact-item schema");
+        }
         validateIntent(state, intent);
         ProductionJob job = state.productionJobs().get(intent.causeSubjectId());
         ExactItemStack input = state.inventory().items().get(job.consumedItemId());
@@ -102,15 +147,15 @@ public final class ProductionTransformationStateSupport {
         return new Target(job, input, output, source, surface.position());
     }
 
-    private static StrategicTask activeTask(FrontierWorldState state, ProductionJob job) {
+    static StrategicTask activeTask(FrontierWorldState state, ProductionJob job) {
         return taskFor(state, job, StrategicTaskStatus.ACTIVE);
     }
 
     private static StrategicTask taskFor(FrontierWorldState state, ProductionJob job, StrategicTaskStatus status) {
-        return state.strategicPlans().tasks().values().stream().filter(task -> task.ownerId().equals(job.settlementId())
-                && task.kind() == StrategicTaskKind.PRODUCE_BREAD && task.status() == status)
-                .reduce((left, right) -> { throw new IllegalArgumentException("production task binding is ambiguous"); })
-                .orElseThrow(() -> new IllegalArgumentException("production has no active strategic task"));
+        StrategicTask task = state.strategicPlans().tasks().get(job.taskId());
+        if (task == null || !task.ownerId().equals(job.settlementId()) || task.kind() != StrategicTaskKind.PRODUCE_AT_STATION
+                || task.status() != status) throw new IllegalArgumentException("production has no exact active strategic task");
+        return task;
     }
 
     public record Target(ProductionJob job, ExactItemStack input, ExactItemStack output, InventoryCustody.ContainerSlot slot, BlockPosition chestPosition) { }

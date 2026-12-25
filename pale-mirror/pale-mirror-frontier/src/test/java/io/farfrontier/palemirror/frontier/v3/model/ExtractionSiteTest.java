@@ -1,0 +1,96 @@
+package io.farfrontier.palemirror.frontier.v3.model;
+
+import io.farfrontier.palemirror.frontier.v3.api.WorldId;
+import io.farfrontier.palemirror.frontier.v3.model.extraction.*;
+import io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec;
+import org.junit.jupiter.api.Test;
+import java.util.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Contract: authored finite fronts, real initial storage/tools and no depletion replay after hydration. */
+class ExtractionSiteTest {
+    @Test void sixExteriorDepositsKeepTheirFiniteHistoryAndStarterToolsThroughRecovery() {
+        var bootstrap = FrontierBootstrapper.create(new WorldId("frontier:quarry-test"), 20260918065L,
+                FrontierRulesets.installed("frontier-v3-quarry-graybox-r13"));
+        var state = FrontierWorldState.initial(bootstrap);
+        assertEquals(6, state.extractionSites().deposits().size());
+        var deposit = state.extractionSites().deposits().values().stream()
+                .sorted(Comparator.comparing(value -> value.site().id())).findFirst().orElseThrow();
+        int cellsPerSite = bootstrap.ruleset().extraction().width() * bootstrap.ruleset().extraction().depth() * 2;
+        assertEquals(cellsPerSite, deposit.cells().size());
+        assertEquals(bootstrap.ruleset().extraction().width(), deposit.available(Set.of()).size());
+        assertEquals(2, state.inventory().items().values().stream().filter(item ->
+                item.custody() instanceof InventoryCustody.ContainerSlot slot
+                    && slot.containerId().equals(QuarryStorageFixture.container(state, deposit.site()))).count());
+        for (var site : state.extractionSites().deposits().values()) {
+            var layout = site.site().layout();
+            var view = KnownPedestrianRouteKnowledge.forFrontier(state);
+            var target = site.available(Set.of()).getFirst().workstation();
+            var order = new io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder(
+                    site.site().id(), new io.farfrontier.palemirror.frontier.v3.api.SubjectId("resident:quarry-probe"), 0, 1,
+                    List.of(target), TraversalCapability.PEDESTRIAN,
+                    io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.EXACT_STATION);
+            var route = view.path(layout.entrance(), order);
+            view.requireRoute(route);
+            assertEquals(target, route.getLast());
+            assertTrue(route.stream().map(SurfaceAnchor::y).distinct().count() > 1);
+            assertTrue(view.geometry().blocked(new SurfaceAnchor(site.available(Set.of()).getFirst().source().offset(0, -2, 0))));
+            assertEquals(2, SettlementWorkPolicy.permissions(state, site.site().settlementId()).workers(ResidentWorkKind.EXTRACTION).size());
+            var endpoint = new ShipmentEndpoint.ExtractiveSite(site.site().settlementId(), site.site().id(), QuarryStorageFixture.container(state, site.site()), layout.storagePort());
+            var home = FrontierWorldStateSupport.settlement(bootstrap, site.site().settlementId());
+            var depot = GoodsParticipantDeclarations.endpoint(home);
+            var hauling = new io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder(site.site().id(), order.actorId(), 1, 1,
+                    List.of(depot.station()), TraversalCapability.PEDESTRIAN,
+                    io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.EXACT_STATION);
+            var shipmentGeometry = ShipmentEndpointComposition.knowledge(state, List.of(endpoint, depot));
+            shipmentGeometry.requireRoute(shipmentGeometry.path(layout.storagePort(), hauling));
+            assertTrue(ServiceAccessCoordinator.boundary(state, endpoint.containerId()).occupied(layout.storagePort().standingBody()));
+            assertTrue(ReferenceContainerCustody.isReferenceContainer(state, endpoint.containerId()));
+            assertEquals("container.extractive-storage", ReferenceContainerCustody.semanticKind(state, endpoint.containerId()));
+            var point = ServiceBoundaryComposition.declaration(state, endpoint.containerId()).identity();
+            assertEquals(ServicePointId.Kind.EXTRACTIVE_STORAGE, point.kind());
+            assertFalse(KnownServiceExitNavigation.supportedExitStations(state, site.site().settlementId(), endpoint.containerId(), order.actorId(), layout.storagePort()).isEmpty());
+            assertThrows(IllegalArgumentException.class, () -> ServiceBoundaryComposition.require(state,
+                    new ServicePointId(ServicePointId.Kind.SETTLEMENT_DEPOT, point.settlementId(), point.containerId())));
+            assertThrows(IllegalArgumentException.class, () -> ShipmentEndpointComposition.validate(state,
+                    new ShipmentEndpoint.Depot(home.id(), site.site().id(), QuarryStorageFixture.container(state, site.site()), layout.storagePort())));
+        }
+        var upper = deposit.available(Set.of()).getFirst();
+        var extracted = deposit.extracted(upper.id(), 1, "effect:test-upper");
+        assertThrows(IllegalArgumentException.class, () -> extracted.extracted(upper.id(), 2, "effect:test-upper-again"));
+        assertTrue(extracted.accessibleSources(Set.of()).stream().anyMatch(cell -> cell.id() == upper.id() + 1));
+        // Geometric access does not grant the settlement's development permission.
+        var developed = extracted.develop(extracted.development().revision(), Set.of(upper.id() + 1));
+        assertTrue(developed.available(Set.of()).stream().anyMatch(cell -> cell.id() == upper.id() + 1));
+        var next = state.withChanges(FrontierWorldStateUpdate.begin().extractionSites(state.extractionSites().replace(extracted)));
+        var geometry = new ExtractionGeometryIndex(ExtractionGeometryIndex.declarations(state.extractionSites()));
+        assertEquals(ExtractionRegion.all(state.extractionSites()), geometry.regions());
+        assertTrue(geometry.matches(ExtractionGeometryIndex.declarations(next.extractionSites())), "depletion must not invalidate immutable source geometry");
+        assertEquals(cellsPerSite * state.extractionSites().deposits().size(), geometry.regions().stream().mapToInt(region -> geometry.cells(region).size()).sum());
+        assertTrue(geometry.regions(new ExtractionGeometryIndex.Chunk(10000, 10000)).isEmpty());
+        for (var region : geometry.regions()) assertEquals(region.cells(state.extractionSites()), geometry.cells(region));
+        var codec = new FrontierWorldStateCodec();
+        assertEquals(next, codec.decode(codec.encode(next)));
+        assertEquals(state.inventory(), next.inventory()); // Depletion history alone is not permission to mint output.
+        var lower = developed.available(Set.of()).stream().filter(cell -> cell.id() == upper.id() + 1).findFirst().orElseThrow();
+        var opened = next.withChanges(FrontierWorldStateUpdate.begin().extractionSites(next.extractionSites().replace(developed.extracted(lower.id(), 1, "effect:test-lower"))));
+        var after = KnownPedestrianRouteKnowledge.forFrontier(opened);
+        assertFalse(after.geometry().blocked(new SurfaceAnchor(lower.source().offset(0, -1, 0))));
+        assertTrue(KnownPedestrianRouteKnowledge.forFrontier(state).geometry().blocked(new SurfaceAnchor(lower.source().offset(0, -1, 0))));
+    }
+    @Test void externallyRemovedAndBlockedSourcesAreNotHarvestedOrSilentlyRegenerated() {
+        var bootstrap = FrontierBootstrapper.create(new WorldId("frontier:quarry-disruption"), 20260918065L,
+                FrontierRulesets.installed("frontier-v3-quarry-graybox-r1"));
+        var state = FrontierWorldState.initial(bootstrap);
+        var deposit = state.extractionSites().deposits().values().iterator().next();
+        var fronts = deposit.available(Set.of()); var removed = fronts.getFirst(); var blocked = fronts.get(1);
+        deposit = deposit.observe(removed.id(), 1, removed.definition().after());
+        deposit = deposit.observe(blocked.id(), 1, new BlockExtraction.Block("minecraft:bedrock", Map.of()));
+        var changed = deposit;
+        assertEquals(6, changed.available(Set.of()).stream().filter(cell -> cell.source().y() == removed.source().y()).count());
+        assertThrows(IllegalArgumentException.class, () -> changed.extracted(removed.id(), 2, "effect:test-removed"));
+        assertThrows(IllegalArgumentException.class, () -> changed.observe(blocked.id(), 1, blocked.definition().after()));
+        assertTrue(changed.available(Set.of()).stream().anyMatch(cell -> cell.id() == removed.id() + 1));
+        assertFalse(changed.available(Set.of()).stream().anyMatch(cell -> cell.id() == blocked.id() + 1));
+    }
+}

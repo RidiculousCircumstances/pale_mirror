@@ -5,6 +5,7 @@ import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.api.CommandRejection;
 import io.farfrontier.palemirror.frontier.v3.api.ProposedEvent;
 import io.farfrontier.palemirror.frontier.v3.api.RejectionCode;
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.kernel.CommandPlan;
 
 import java.util.ArrayList;
@@ -22,10 +23,12 @@ public final class FrontierWorldPhysicalObservationProcess {
         }
         List<ProposedEvent> events = new ArrayList<>();
         events.add(new ProposedEvent(FrontierExecutionSubjects.PHYSICAL_EXECUTOR, observed));
+        appendMealRouteWakeups(after, List.of(observed.delta()), submittedAt, events);
+        appendActorMovementRouteWakeups(after, List.of(observed.delta()), submittedAt, events);
         appendProductionFacilityFailures(after, List.of(observed.delta()), events);
-        if (isKnownRouteLoss(observed.delta()) && !hasActiveAffectedOperation(after, observed.delta())) {
+        if (observed.delta().isKnownRouteLoss()) {
             for (Settlement settlement : after.bootstrap().settlements()) {
-                if (!after.routeTopology().supplyPassable(after.bootstrap(), settlement.id())) {
+                if (!after.routeTopology().routePassable(after.bootstrap(), settlement.id())) {
                     var reconsideration = StrategicObjectiveProcess.routeReconsideration(settlement.id(), observed.delta().position(), "loss", Math.addExact(submittedAt, 1L));
                     events.add(new ProposedEvent(settlement.id(), new io.farfrontier.palemirror.frontier.v3.kernel.ScheduleEffect.Created(reconsideration)));
                 }
@@ -48,13 +51,15 @@ public final class FrontierWorldPhysicalObservationProcess {
         }
         List<ProposedEvent> events = new ArrayList<>();
         events.add(new ProposedEvent(FrontierExecutionSubjects.PHYSICAL_EXECUTOR, observed));
+        appendMealRouteWakeups(after, observed.deltas(), submittedAt, events);
+        appendActorMovementRouteWakeups(after, observed.deltas(), submittedAt, events);
         appendProductionFacilityFailures(after, observed.deltas(), events);
         java.util.Optional<PhysicalDelta> genericRouteLoss = observed.deltas().stream()
-                .filter(FrontierWorldPhysicalObservationProcess::isKnownRouteLoss)
-                .filter(delta -> !hasActiveAffectedOperation(after, delta)).findFirst();
+                .filter(PhysicalDelta::isKnownRouteLoss)
+                .findFirst();
         if (genericRouteLoss.isPresent()) {
             for (Settlement settlement : after.bootstrap().settlements()) {
-                if (!after.routeTopology().supplyPassable(after.bootstrap(), settlement.id())) {
+                if (!after.routeTopology().routePassable(after.bootstrap(), settlement.id())) {
                     PhysicalDelta cause = genericRouteLoss.orElseThrow();
                     var reconsideration = StrategicObjectiveProcess.routeReconsideration(settlement.id(), cause.position(), "loss", Math.addExact(submittedAt, 1L));
                     events.add(new ProposedEvent(settlement.id(), new io.farfrontier.palemirror.frontier.v3.kernel.ScheduleEffect.Created(reconsideration)));
@@ -70,9 +75,42 @@ public final class FrontierWorldPhysicalObservationProcess {
         return FrontierWorldPhysicalDeltaSupport.recordAll(state, observed.deltas());
     }
 
-    private static boolean isKnownRouteLoss(PhysicalDelta delta) {
-        return delta.kind() == PhysicalDeltaKind.KNOWN_SEMANTIC_LOSS && delta.ownerId().filter(FrontierRouteNetwork.OWNER::equals).isPresent()
-                && delta.semanticPart().filter(part -> part == GrayboxSemanticPart.ROUTE_SURFACE || part == GrayboxSemanticPart.ROUTE_FOUNDATION).isPresent();
+    private static void appendMealRouteWakeups(FrontierWorldState state, List<PhysicalDelta> deltas,
+                                                long submittedAt, List<ProposedEvent> events) {
+        state.humanPopulation().meals().values().stream()
+                .filter(meal -> meal.coldTravel().isPresent())
+                .filter(meal -> deltas.stream().anyMatch(delta ->
+                        ResidentMealProcess.travelIntersects(meal, delta.position())))
+                .sorted(java.util.Comparator.comparing(ResidentMeal::residentId))
+                .forEach(meal -> {
+                    events.add(new ProposedEvent(meal.residentId(),
+                            new ResidentMealColdStep(meal.residentId(), meal.phase(), submittedAt, meal.executionId())));
+                    events.add(new ProposedEvent(meal.residentId(),
+                            new io.farfrontier.palemirror.frontier.v3.kernel.ScheduleEffect.Rescheduled(
+                                    ResidentMealProcess.progress(meal, Math.addExact(meal.startedAtTick(), 1L)).id(),
+                                    ResidentMealProcess.progress(meal, Math.max(Math.addExact(submittedAt, 1L),
+                                            Math.addExact(meal.startedAtTick(), 1L))))));
+                });
+    }
+
+    private static void appendActorMovementRouteWakeups(FrontierWorldState state, List<PhysicalDelta> deltas,
+                                                         long submittedAt, List<ProposedEvent> events) {
+        state.actorMovements().values().stream()
+                .filter(movement -> movement.coldTravel().isPresent())
+                .filter(movement -> deltas.stream().anyMatch(delta ->
+                        ActorMovementProcess.travelIntersects(movement, delta.position())))
+                .sorted(java.util.Comparator.comparing(movement -> movement.order().actorId()))
+                .forEach(movement -> {
+                    var actor = movement.order().actorId();
+                    events.add(new ProposedEvent(actor,
+                            new io.farfrontier.palemirror.frontier.v3.model.navigation.ActorMovementColdAdvanced(
+                                    actor, movement.order().goalRevision(), submittedAt, movement.executionId())));
+                    events.add(new ProposedEvent(actor,
+                            new io.farfrontier.palemirror.frontier.v3.kernel.ScheduleEffect.Rescheduled(
+                                    ActorMovementProcess.progress(movement, Math.addExact(movement.issuedAtTick(), 1L)).id(),
+                                    ActorMovementProcess.progress(movement, Math.max(Math.addExact(submittedAt, 1L),
+                                            Math.addExact(movement.issuedAtTick(), 1L))))));
+                });
     }
 
     /**
@@ -82,18 +120,13 @@ public final class FrontierWorldPhysicalObservationProcess {
      * actual convoy cause and can saturate the bounded scheduler.  Its terminal
      * failure emits the exact operation-backed reconsideration instead.
      */
-    private static boolean hasActiveAffectedOperation(FrontierWorldState state, PhysicalDelta delta) {
-        return state.operations().values().stream()
-                .filter(operation -> operation.stage() == OperationStage.ASSEMBLING || operation.stage() == OperationStage.EN_ROUTE
-                        || operation.stage() == OperationStage.RETURNING || operation.stage() == OperationStage.ARRIVED)
-                .anyMatch(operation -> FrontierRouteNetwork.containsOperationSurfaceCell(operation.route(), delta.position()));
-    }
 
     /** One physical observation may damage several graybox cells, but each named workshop job is blocked once. */
     private static void appendProductionFacilityFailures(FrontierWorldState after, List<PhysicalDelta> deltas, List<ProposedEvent> events) {
         deltas.stream().filter(delta -> delta.kind() == PhysicalDeltaKind.KNOWN_SEMANTIC_LOSS)
-                .map(delta -> delta.ownerId().orElse(null)).filter(owner -> owner != null && owner.value().startsWith("structure:"))
-                .distinct().sorted().filter(structure -> after.structureConditions().get(structure) != StructureCondition.INTACT)
+                .map(PhysicalDelta::semanticTarget).flatMap(java.util.Optional::stream)
+                .filter(target -> target.kind() == PhysicalDeltaSemanticTargetKind.SETTLEMENT_STRUCTURE).map(PhysicalDeltaSemanticTarget::subjectId)
+                .distinct().sorted()
                 .forEach(structure -> events.addAll(ProductionProcess.planFacilityUnavailable(after, structure)));
     }
 
@@ -124,9 +157,237 @@ public final class FrontierWorldPhysicalObservationProcess {
         if (surface == null || surface.status() != ContainerSurfaceStatus.ACTIVE) {
             throw new IllegalArgumentException("resource deposit needs an active owned container surface");
         }
-        if (!state.containerSlotAvailable(slot)) {
+        // This is an observed external postimage, not admission of future production.
+        // Soft output/inbound reservations cannot veto an item the player already put
+        // into a vacant physical slot. Their owners re-assess the displaced capacity;
+        // the composed click boundary separately fences actual in-flight effects.
+        if (!state.inventory().slotVacant(slot)) {
             throw new IllegalArgumentException("resource deposit targets an occupied canonical slot");
         }
         return state.withInventory(state.inventory().store(deposited.item()));
+    }
+
+    static CommandPlan planFungibleLayout(FrontierWorldState state, FungibleStackLayoutObserved observed) {
+        CustodyAccount account = state.inventory().fungibleResources().accounts().get(observed.accountId());
+        if (account == null) return new CommandPlan.Rejected(new CommandRejection(RejectionCode.REJECTED_BY_POLICY,
+                "fungible layout observation has an unknown custody account"));
+        SubjectId owner = owner(state, account);
+        try { reduceFungibleLayout(state, owner, observed); }
+        catch (IllegalArgumentException invalid) { return new CommandPlan.Rejected(new CommandRejection(RejectionCode.REJECTED_BY_POLICY, invalid.getMessage())); }
+        return new CommandPlan.Accepted(List.of(new ProposedEvent(owner, observed)));
+    }
+
+    static FrontierWorldState reduceFungibleLayout(FrontierWorldState state, SubjectId subject, FungibleStackLayoutObserved observed) {
+        FungibleResourceLedger ledger = state.inventory().fungibleResources(); CustodyAccount account = ledger.accounts().get(observed.accountId());
+        if (account == null || !subject.equals(owner(state, account))) throw new IllegalArgumentException("fungible layout observation has no owning subject");
+        if (account.custody() instanceof ResourceCustody.Actor) {
+            throw new IllegalArgumentException("actor-hand layout requires its exact work/physical-effect owner");
+        }
+        if (account.custody() instanceof ResourceCustody.Container container
+                && ReferenceContainerCustody.isReferenceContainer(state, container.containerId())) {
+            PhysicalCustodyLease lease = state.replicaCustody().custodyByScope().get(ReferenceContainerCustody.scopeId(container.containerId()));
+            if (!ReferenceContainerCustody.hasOperationalCustody(state, container.containerId())
+                    || lease.status() != PhysicalCustodyLeaseStatus.ACQUIRED || lease.authorityEpoch() != observed.authorityEpoch()) {
+                throw new IllegalArgumentException("fungible layout requires the current acquired reference custody epoch");
+            }
+        }
+        List<PhysicalStackBinding> bindings = FungiblePhysicalObservation.bind(ledger, account.id(), observed.authorityEpoch(), observed.stacks());
+        return ProductionResourceCustody.bind(state, account.id(), observed.authorityEpoch(), bindings);
+    }
+
+    static CommandPlan planFungibleHandoff(FrontierWorldState state, FungibleResourceHandoffObserved observed, long now) {
+        CustodyAccount source = state.inventory().fungibleResources().accounts().get(observed.sourceAccountId());
+        if (source == null) return new CommandPlan.Rejected(new CommandRejection(RejectionCode.REJECTED_BY_POLICY,
+                "fungible handoff has an unknown source account"));
+        SubjectId owner = owner(state, source);
+        try { reduceFungibleHandoff(state, owner, observed, now); }
+        catch (IllegalArgumentException invalid) { return new CommandPlan.Rejected(new CommandRejection(RejectionCode.REJECTED_BY_POLICY, invalid.getMessage())); }
+        List<ProposedEvent> events = new java.util.ArrayList<>();
+        events.add(new ProposedEvent(owner, observed));
+        if (!observed.forfeitedClaimIds().isEmpty()) {
+            for (var activity : FungibleClaimForfeitureStateSupport.released(state, observed)) {
+                activity.cancelledProgress().ifPresent(id -> events.add(new ProposedEvent(activity.actor(),
+                        new io.farfrontier.palemirror.frontier.v3.kernel.ScheduleEffect.Cancelled(id))));
+                events.add(ResidentActivityProcess.wakeAfterActivity(activity.actor(), now));
+            }
+        }
+        return new CommandPlan.Accepted(List.copyOf(events));
+    }
+
+    static CommandPlan planFungibleStockDeparture(FrontierWorldState state, FungibleStockDepartureObserved observed,
+                                                  long now) {
+        try {
+            reduceFungibleStockDeparture(state, observed.economicOwnerId(), observed, now);
+        } catch (IllegalArgumentException invalid) {
+            return new CommandPlan.Rejected(new CommandRejection(RejectionCode.REJECTED_BY_POLICY, invalid.getMessage()));
+        }
+        List<ProposedEvent> events = new java.util.ArrayList<>();
+        events.add(new ProposedEvent(observed.economicOwnerId(), observed));
+        for (var activity : SourceStockClaimLoss.released(state, observed)) {
+            activity.cancelledProgress().ifPresent(id -> events.add(new ProposedEvent(activity.actor(),
+                    new io.farfrontier.palemirror.frontier.v3.kernel.ScheduleEffect.Cancelled(id))));
+            events.add(ResidentActivityProcess.wakeAfterActivity(activity.actor(), now));
+        }
+        events.add(playerStockWake(observed.economicOwnerId(), observed.interactionId(), now));
+        return new CommandPlan.Accepted(List.copyOf(events));
+    }
+
+    static FrontierWorldState reduceFungibleStockDeparture(FrontierWorldState state, SubjectId subject,
+                                                          FungibleStockDepartureObserved observed, long now) {
+        FungibleResourceLedger ledger = state.inventory().fungibleResources();
+        CustodyAccount source = ledger.accounts().get(observed.sourceAccountId());
+        ContainerRecord container = state.inventory().containers().get(observed.containerId());
+        ContainerSurface surface = state.inventory().surfaces().get(observed.containerId());
+        if (source == null || !(source.custody() instanceof ResourceCustody.Container actual)
+                || !actual.containerId().equals(observed.containerId()) || container == null
+                || surface == null || ReferenceContainerCustody.blocksCanonicalUse(state, observed.containerId())
+                || ContainerPhysicalAuthorityComposition.pending(state, observed.containerId())
+                || !container.ownerId().equals(subject) || !subject.equals(observed.economicOwnerId())
+                || observed.departedLots().keySet().stream().anyMatch(id -> {
+                    ResourceLot lot = ledger.lots().get(id);
+                    return lot == null || !lot.economicOwnerId().equals(subject);
+                })) {
+            throw new IllegalArgumentException("stock departure lacks its declared current owner and container");
+        }
+        if (ReferenceContainerCustody.isReferenceContainer(state, observed.containerId())) {
+            PhysicalCustodyLease lease = state.replicaCustody().custodyByScope()
+                    .get(ReferenceContainerCustody.scopeId(observed.containerId()));
+            if (lease == null || lease.status() != PhysicalCustodyLeaseStatus.ACQUIRED
+                    || !ReferenceContainerCustody.hasOperationalCustody(state, observed.containerId())
+                    || lease.authorityEpoch() != observed.authorityEpoch()) {
+                throw new IllegalArgumentException("stock departure lacks its current physical custody epoch");
+            }
+        }
+        if (!observed.equals(FungibleContainerPlayerEdit.classify(ledger, observed.sourceAccountId(),
+                (ResourceCustody.Container) source.custody(), observed.economicOwnerId(), observed.authorityEpoch(),
+                observed.playerId(), observed.interactionId(), observed.remaining(),
+                SourceStockClaimLoss.admissibleClaims(state, observed.sourceAccountId()))))
+            throw new IllegalArgumentException("stock departure differs from its exact witnessed edit classification");
+        FrontierWorldState next = SourceStockClaimLoss.settle(state, observed, now);
+        for (var activity : SourceStockClaimLoss.released(state, observed)) {
+            if (activity.retargetAtTick().isPresent()) next = ResidentActivityProcess.retargetHotResident(
+                    next, activity.actor(), activity.retargetAtTick().getAsLong());
+        }
+        return next;
+    }
+
+    static CommandPlan planFungibleStockContribution(FrontierWorldState state,
+                                                     FungibleStockContributionObserved observed, long now) {
+        try {
+            reduceFungibleStockContribution(state, observed.contribution().economicOwnerId(), observed);
+        } catch (IllegalArgumentException invalid) {
+            return new CommandPlan.Rejected(new CommandRejection(RejectionCode.REJECTED_BY_POLICY, invalid.getMessage()));
+        }
+        return new CommandPlan.Accepted(List.of(new ProposedEvent(observed.contribution().economicOwnerId(), observed),
+                playerStockWake(observed.contribution().economicOwnerId(), observed.interactionId(), now)));
+    }
+
+    private static ProposedEvent playerStockWake(SubjectId settlementId, java.util.UUID interactionId,
+                                                 long now) {
+        return new ProposedEvent(settlementId, new io.farfrontier.palemirror.frontier.v3.kernel.ScheduleEffect.ReconsiderationRequested(
+                StrategicObjectiveProcess.playerStockReconsideration(settlementId, interactionId,
+                        Math.addExact(now, 1L))));
+    }
+
+    static FrontierWorldState reduceFungibleStockContribution(FrontierWorldState state, SubjectId subject,
+                                                              FungibleStockContributionObserved observed) {
+        FungibleResourceLedger ledger = state.inventory().fungibleResources();
+        CustodyAccount account = ledger.accounts().get(observed.accountId());
+        ContainerRecord container = state.inventory().containers().get(observed.containerId());
+        ContainerSurface surface = state.inventory().surfaces().get(observed.containerId());
+        if (account != null && !(account.custody() instanceof ResourceCustody.Container custody
+                && custody.containerId().equals(observed.containerId())) || container == null
+                || surface == null || ReferenceContainerCustody.blocksCanonicalUse(state, observed.containerId())
+                || !container.ownerId().equals(subject) || !subject.equals(observed.contribution().economicOwnerId())
+                || ContainerPhysicalAuthorityComposition.pending(state, observed.containerId())) {
+            throw new IllegalArgumentException("stock contribution lacks its declared idle owned container");
+        }
+        PhysicalCustodyLease lease = state.replicaCustody().custodyByScope()
+                .get(ReferenceContainerCustody.scopeId(observed.containerId()));
+        if (lease == null || lease.status() != PhysicalCustodyLeaseStatus.ACQUIRED
+                || !ReferenceContainerCustody.hasOperationalCustody(state, observed.containerId())
+                || lease.authorityEpoch() != observed.authorityEpoch()) {
+            throw new IllegalArgumentException("stock contribution lacks current physical custody authority");
+        }
+        FungibleResourceLedger contributed = ledger.contributeObserved(observed.accountId(), new ResourceCustody.Container(observed.containerId(), observed.section()),
+                observed.authorityEpoch(), observed.contribution(), observed.observed());
+        return state.withInventory(state.inventory().withFungibleResources(contributed));
+    }
+
+    static FrontierWorldState reduceFungibleHandoff(FrontierWorldState state, SubjectId subject, FungibleResourceHandoffObserved observed, long now) {
+        FungibleResourceLedger ledger = state.inventory().fungibleResources(); CustodyAccount source = ledger.accounts().get(observed.sourceAccountId());
+        if (source == null || !subject.equals(owner(state, source))) throw new IllegalArgumentException("fungible handoff has no owning subject");
+        return FungibleResourceHandoffStateSupport.apply(state, observed, now);
+    }
+
+    static CommandPlan planFungibleBindingRelease(FrontierWorldState state, FungibleStackBindingsReleased released, long now) {
+        CustodyAccount account = state.inventory().fungibleResources().accounts().get(released.accountId());
+        if (account == null) return new CommandPlan.Rejected(new CommandRejection(RejectionCode.REJECTED_BY_POLICY,
+                "fungible binding release has an unknown custody account"));
+        SubjectId owner = owner(state, account);
+        var events = new ArrayList<ProposedEvent>();
+        FrontierWorldState after;
+        try {
+            after = state;
+            PhysicalCustodyLease containerLease = null;
+            if (account.custody() instanceof ResourceCustody.Container container) {
+                containerLease = state.replicaCustody().custodyByScope().get(ReferenceContainerCustody.scopeId(container.containerId()));
+                if (containerLease == null || !containerLease.objectId().equals(container.containerId())
+                        || !containerLease.providerId().equals(ReferenceContainerCustody.PROVIDER_ID)
+                        || containerLease.authorityEpoch() != released.authorityEpoch()) {
+                    throw new IllegalArgumentException("fungible container release requires its exact reference custody epoch");
+                }
+                ReferenceContainerCustody.requireUnchangedRelease(state, container.containerId());
+                if (containerLease.status() == PhysicalCustodyLeaseStatus.ACQUIRED) {
+                    var checkpoint = new PhysicalReplicaCustodyPayloads.CustodyCheckpointed(containerLease.scopeId(),
+                            containerLease.authorityEpoch(), containerLease.expectedCanonicalRevision(), containerLease.expectedReplicaRevision());
+                    after = after.withChanges(FrontierWorldStateUpdate.begin().replicaCustody(after.replicaCustody().checkpoint(
+                            checkpoint.scopeId(), checkpoint.expectedEpoch(), checkpoint.expectedCanonicalRevision(), checkpoint.expectedReplicaRevision())));
+                    events.add(new ProposedEvent(checkpoint.scopeId(), checkpoint));
+                }
+            }
+            var accounts = account.custody() instanceof ResourceCustody.Container container
+                    ? ReferenceContainerCustody.boundFungibleAccountIds(state, container.containerId())
+                    : java.util.Set.of(released.accountId());
+            if (!accounts.contains(released.accountId())) throw new IllegalArgumentException("release has no current bound layout");
+            for (var id : accounts.stream().sorted().toList()) {
+                var member = new FungibleStackBindingsReleased(id, released.authorityEpoch());
+                after = reduceFungibleBindingRelease(after, owner, member);
+                events.add(new ProposedEvent(owner, member));
+            }
+            if (containerLease != null) {
+                // One canonical transaction closes both layout and reference scope. Publishing
+                // between these facts strands COLD input behind a live scope if its chunk loads.
+                var closed = new PhysicalReplicaCustodyPayloads.CustodyReleased(containerLease.scopeId(),
+                        containerLease.authorityEpoch(), containerLease.expectedCanonicalRevision(), containerLease.expectedReplicaRevision());
+                after = ReferenceContainerCustody.release(after, closed);
+                events.add(new ProposedEvent(closed.scopeId(), closed));
+            }
+        } catch (IllegalArgumentException invalid) {
+            return new CommandPlan.Rejected(new CommandRejection(RejectionCode.REJECTED_BY_POLICY, invalid.getMessage()));
+        }
+        events.addAll(ProductionProcess.resumeReleasedEffects(state, after, now));
+        return new CommandPlan.Accepted(List.copyOf(events));
+    }
+
+    static FrontierWorldState reduceFungibleBindingRelease(FrontierWorldState state, SubjectId subject, FungibleStackBindingsReleased released) {
+        FungibleResourceLedger ledger = state.inventory().fungibleResources(); CustodyAccount account = ledger.accounts().get(released.accountId());
+        if (account == null || !subject.equals(owner(state, account))) throw new IllegalArgumentException("fungible binding release has no owning subject");
+        if (account.custody() instanceof ResourceCustody.Actor) {
+            throw new IllegalArgumentException("actor-hand release requires its exact scene/work owner");
+        }
+        return ProductionResourceCustody.release(state, released.accountId(), released.authorityEpoch());
+    }
+
+    private static SubjectId owner(FrontierWorldState state, CustodyAccount account) {
+        if (account.custody() instanceof ResourceCustody.Container container) {
+            ContainerRecord record = state.inventory().containers().get(container.containerId());
+            if (record == null) throw new IllegalArgumentException("fungible custody account has no known container owner");
+            return record.ownerId();
+        }
+        return account.lotQuantities().keySet().stream().map(id -> state.inventory().fungibleResources().lots().get(id))
+                .map(ResourceLot::economicOwnerId).distinct().reduce((left, right) -> {
+                    throw new IllegalArgumentException("fungible physical account has mixed economic owners");
+                }).orElseThrow(() -> new IllegalArgumentException("fungible custody account has no resource owner"));
     }
 }

@@ -7,8 +7,8 @@ import { promisify } from 'node:util';
 import { createConnection } from 'node:net';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { defaultPilotProfile, jfrCaptureRequest, loadScenario, pilotCrashBoundary, restartSegments } from './scenario.mjs';
-import { requestRconStop } from './rcon.mjs';
+import { defaultPilotProfile, jfrCaptureRequest, loadScenario, pilotCrashBoundary, requireCurrentScenario, restartSegments, scenarioDeadlineMs } from './scenario.mjs';
+import { requestRconQuery, requestRconSaveFlush, requestRconStop } from './rcon.mjs';
 import { PhaseTiming } from './timing.mjs';
 import { writeFailureBundle } from './failure-bundle.mjs';
 import { boundedCleanupFailures, finalizeFailurePath } from './failure-finalization.mjs';
@@ -22,27 +22,38 @@ import { withGracefulSaveGate } from './graceful-save-gate.mjs';
 import { prearmSaveOwnerObserver, startSaveOwnerObservation } from './save-owner-observer.mjs';
 import { admitSaveOwnerObserverContract, requireSaveOwnerObserverEvidence } from './f02b-save-owner-observer-contract.mjs';
 import { assertRecoveryCarrierManifest } from './f02b-native-semantic.mjs';
+import { persistentRecoveryMetadata, resolveIsolatedScenarioOuterAttempt } from './isolated-scenario-attempt.mjs';
+import { armNaturalDemandEpisode, awaitNaturalDemandEpisodeArmed, stopPilotNaturalDemandCarrier } from './natural-demand-episode.mjs';
+import { snapshotPlayerSave } from './player-save-snapshot.mjs';
 
 const [scenarioPath, outputPath = `build/frontier-v3-scenarios/${basename(process.argv[2] ?? 'scenario.json', '.json')}-${Date.now()}.json`] = process.argv.slice(2);
 if (!scenarioPath) throw new Error('usage: npm run scenario:isolated -- <scenario.json> [manifest.json]');
-if (!process.env.DISPLAY) throw new Error('a native visible pilot requires DISPLAY=:0');
-
+const grayboxDatapackOverride = process.env.FRONTIER_V3_PILOT_GRAYBOX_DATAPACK_DIRECTORY;
+if (grayboxDatapackOverride === '') throw new Error('explicit graybox datapack directory must not be empty');
+let grayboxDatapack = null;
 const sourcePath = resolve(scenarioPath);
 // The disposable runner writes a private loopback-port variant for its actual
 // client connection.  Keep the checked-in declaration digest alongside the
 // runtime-scenario digest so an evidence consumer never has to conflate them.
 const { scenario, sha256: scenarioDeclarationSha256 } = await loadScenario(sourcePath);
+requireCurrentScenario(scenario);
 if (scenario.isolation?.mode !== 'disposable_lite') throw new Error('isolated runner requires isolation.mode=disposable_lite');
 const recoveryCarrier = scenario.id === 'disposable_f02b_normal_product_recovery';
+// F0.3 needs a real durable player/container recovery boundary.  Its pilot-only
+// stop mode reuses the accepted all-holder quiescence admission before invoking
+// Minecraft's ordinary halt.  It is deliberately opt-in and cannot alter RC-6's
+// local recovery carrier, whose different contract must not wait for unrelated
+// vanilla holder closure.
+const naturalDemandStop = scenario.recoveryStop === 'natural_demand';
+if (naturalDemandStop && !scenario.id.startsWith('disposable_f03_fungible_')) {
+  throw new Error('natural-demand stop is reserved for declared F0.3 fungible recovery scenarios');
+}
 // A post-recovery rendezvous would need a third explicitly declared recovery segment. Reject it
 // instead of replaying ordinary player actions after a killed JVM and manufacturing evidence.
 if (scenario.crash?.phase === 'after_restart') {
   throw new Error('F0.V crash scenarios currently require phase=before_restart with one non-replayed recovery half');
 }
-const initialCanonicalHold = process.env.FRONTIER_V3_PILOT_INITIAL_CANONICAL_HOLD === 'true';
-if (process.env.FRONTIER_V3_PILOT_INITIAL_CANONICAL_HOLD !== undefined && !initialCanonicalHold) {
-  throw new Error('FRONTIER_V3_PILOT_INITIAL_CANONICAL_HOLD must be true when declared');
-}
+if (!process.env.DISPLAY) throw new Error('a native visible pilot requires DISPLAY=:0');
 const project = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const ownerObservationRequirement = await admitSaveOwnerObserverContract({ project,
   requirement: process.env.FRONTIER_V3_F02B_SAVE_OWNER_OBSERVER_REQUIREMENT,
@@ -65,6 +76,9 @@ if (diagnosticAdmissionOnly === 'true') {
   console.log(JSON.stringify({ status: 'admitted', receipt: ownerObservationRequirement.receipt }));
   process.exit(0);
 }
+// The wrapper may precommit one current outer attempt. It is correlation-only:
+// scenario/declaration authority and the distinct client action run ID remain unchanged.
+const runId = resolveIsolatedScenarioOuterAttempt(process.env.FRONTIER_V3_ISOLATED_OUTER_ATTEMPT);
 const timing = new PhaseTiming();
 const gradle = process.env.FRONTIER_V3_GRADLE ?? resolve(project, 'gradlew');
 timing.begin('source.build_identity_resolution');
@@ -76,7 +90,6 @@ if (saveOwnerObserverRoot !== undefined && saveOwnerObserverRoot === '') {
   throw new Error('FRONTIER_V3_SAVE_OWNER_OBSERVER_ROOT must not be empty when declared');
 }
 let retainedOwnerObservation = null;
-const runId = randomUUID();
 const lifecycle = await createLifecycleBarrierSession(resolve(project, 'build/frontier-v3-scenarios'), newLifecycleIdentity({
   buildIdentitySha256: createHash('sha256').update(JSON.stringify(buildIdentity)).digest('hex'),
   workerId: process.env.FRONTIER_V3_PILOT_WORKER_ID ?? 'local-standalone', runId, scenarioId: scenario.id,
@@ -125,10 +138,20 @@ let recoveryMetadata = null;
 const recoveryCheckpoints = {};
 // A crash intentionally destroys the socket. Its recovery uses a fresh ordinary client; the
 // one-client persistent-restart proof stays a separate F0.V.4 scenario.
+// A second ordinary release/restart has three real player segments.  The persistent pilot is
+// intentionally a one-restart client-reuse proof, so route this declared multi-boundary
+// carrier through fresh ordinary clients rather than pretending its single resume nonce covers
+// another durable server lifetime.
 const usePersistentClient = process.env.FRONTIER_V3_PILOT_USE_PERSISTENT_CLIENT !== 'false' && scenario.crash === undefined;
 let crashEvidence = null;
+let preStopSaveAllFlush = null;
 let failure = null;
+let terminalCleanup = null;
 const gracefulSaveGateReceipts = [];
+// Native F0.3 receipts bind the actual all-holder server-thread admission that
+// preceded each ordinary durable halt.  This remains pilot-only evidence and
+// cannot become product demand, ticket, or chunk authority.
+const naturalDemandStops = [];
 timing.begin('scenario.total');
 try {
   const recovery = restartSegments(scenario);
@@ -148,6 +171,13 @@ try {
     await writeScenario(beforeRestartScenario, recovery.before);
     if (scenario.crash !== undefined) {
       crashEvidence = await runPilotUntilCrash(beforeRestartScenario, beforeRestartManifest, server, clientSegments, 'before_restart', scenario.crash);
+      if (scenario.crash.playerSave !== undefined) {
+        // The owned server JVM is already gone here. Capture the actual persisted player bytes
+        // before a replacement process can load or save them; this distinguishes physical-first
+        // from canonical-first arrival without manufacturing either side of the handoff.
+        crashEvidence = Object.freeze({ ...crashEvidence,
+          playerSave: await snapshotPlayerSave(disposableWorld, scenario.crash.playerSave) });
+      }
       server = null;
     } else {
       await runPilot(beforeRestartScenario, beforeRestartManifest, server, clientSegments, 'before_restart', {
@@ -157,6 +187,7 @@ try {
         // global vanilla-generation proof and can reject unrelated work.
         awaitNormalDemandLoss: !recoveryCarrier
       });
+
     }
     console.log(`PMV3_ISOLATED recovery=before-complete mode=${recovery.mode}`);
     if (server !== null) {
@@ -167,6 +198,11 @@ try {
         await publishLifecycleBarrier(lifecycle, LifecycleBarrier.GAME_PORT_CLOSED, { port });
       }
       else {
+        if (scenario.restart.preStopSaveAllFlush === true) {
+          const reply = await requestRconSaveFlush({ port: server.rconPort, password: server.rconPassword });
+          preStopSaveAllFlush = Object.freeze({ serverRunId: server.serverRunId,
+            serverPid: server.serverPid, reply, at: new Date().toISOString() });
+        }
         abruptStopAttempted = true;
         await timedStop('abrupt_exact_jvm_stop', () => stopServerAbruptly(server, port));
         await publishLifecycleBarrier(lifecycle, LifecycleBarrier.GAME_PORT_CLOSED, { port });
@@ -177,6 +213,11 @@ try {
     server = await startServer(false);
     if (recoveryCarrier) recoveryCheckpoints.recovered = server.recoveryCheckpoint;
     console.log('PMV3_ISOLATED recovery=server-restarted');
+    // A saved HOT body's no-demand recovery must be observed before a returning
+    // pilot can create a fresh scene demand. This is only a bounded, declared
+    // zero-player observation interval; it does not fast-forward canonical time.
+    if (scenario.restart.postRestartZeroPlayerSettleMs !== undefined)
+      await noPlayerSettle(scenario.restart.postRestartZeroPlayerSettleMs);
     // The replacement server is a normal live JVM and must receive the
     // ordinary durable stop path if the after-restart pilot fails.
     abruptStopAttempted = false;
@@ -185,29 +226,40 @@ try {
     console.log('PMV3_ISOLATED recovery=after-complete');
     recoveryMetadata = { mode: recovery.mode, world, splitAfterAction: scenario.restart.afterAction, beforeRestartManifest,
       ...(recoveryCarrier ? { checkpoints: recoveryCheckpoints } : {}),
+      ...(preStopSaveAllFlush === null ? {} : { preStopSaveAllFlush }),
       crash: crashEvidence };
   } else {
     await mkdir(sessionDirectory, { recursive: true });
     await writeFile(resolve(sessionDirectory, 'run-id'), `${runId}\n`, 'utf8');
     await writeScenario(sessionScenario, recovery.before);
     await requirePreparedF0vBuild(project, buildIdentity);
-    const persistentPilot = startPersistentPilot(sourcePath, output, sessionScenario, sessionDirectory);
+    const persistentPilot = await startPersistentPilot(sourcePath, output, sessionScenario, sessionDirectory);
     // The persistent-pilot wrapper is a Node supervisor; only the Minecraft client's own
     // prepared barrier identifies the JVM that later reconnects.  Keep that identity before
     // accepting its after-restart acknowledgement so a wrapper exit cannot masquerade as a
     // missing client lifecycle transition.
     const preparedClient = await awaitLifecycleBarrierFromPilot(LifecycleBarrier.PREPARED_CLIENT_READY, 300_000, persistentPilot,
       (entry) => entry.detail.segment === 'before_restart');
-    await awaitLifecycleBarrierFromPilot(LifecycleBarrier.SCENARIO_SEGMENT_COMPLETE, 300_000, persistentPilot,
+    await awaitLifecycleBarrierFromPilot(LifecycleBarrier.SCENARIO_SEGMENT_COMPLETE, scenarioDeadlineMs(recovery.before), persistentPilot,
       (entry) => entry.detail.segment === 'before_restart');
     await awaitLifecycleBarrierFromPilot(LifecycleBarrier.CLIENT_NORMALLY_DISCONNECTED, 300_000, persistentPilot,
       (entry) => entry.detail.segment === 'before_restart');
+    if (scenario.assertNoServerTickStallDuringIngress === true) {
+      persistentPilot.ingressResponsiveness.push(await assertOrdinaryIngressResponsiveness(
+        persistentPilot.initialServerLogStart, scenario.pilot.username, 'before_restart'));
+    }
+    if (naturalDemandStop) await awaitNormalDemandLoss(server, 'before_restart');
     console.log(`PMV3_ISOLATED recovery=before-complete mode=${recovery.mode} client=persistent`);
     if (recovery.mode === 'graceful') {
       await timedStop('graceful_save_and_port_close', () => stopServerSafely(server, port));
       await publishLifecycleBarrier(lifecycle, LifecycleBarrier.DURABLE_SERVER_SAVE, { serverRunId: server.serverRunId });
       await publishLifecycleBarrier(lifecycle, LifecycleBarrier.GAME_PORT_CLOSED, { port });
     } else {
+      if (scenario.restart.preStopSaveAllFlush === true) {
+        const reply = await requestRconSaveFlush({ port: server.rconPort, password: server.rconPassword });
+        preStopSaveAllFlush = Object.freeze({ serverRunId: server.serverRunId,
+          serverPid: server.serverPid, reply, at: new Date().toISOString() });
+      }
       abruptStopAttempted = true;
       await timedStop('abrupt_exact_jvm_stop', () => stopServerAbruptly(server, port));
       await publishLifecycleBarrier(lifecycle, LifecycleBarrier.GAME_PORT_CLOSED, { port });
@@ -217,6 +269,11 @@ try {
     server = await startServer(false);
     console.log('PMV3_ISOLATED recovery=server-restarted');
     abruptStopAttempted = false;
+    if (scenario.restart.postRestartZeroPlayerSettleMs !== undefined)
+      await noPlayerSettle(scenario.restart.postRestartZeroPlayerSettleMs);
+    if (scenario.assertNoServerTickStallDuringIngress === true) {
+      persistentPilot.restartServerLogStart = await logByteLength(serverLog);
+    }
     await writeScenario(sessionScenario, recovery.after);
     // `resumed` is durable test-pilot control evidence while `resume` is the exact nonce the
     // client validates before asking Minecraft to make one ordinary new connection.
@@ -224,10 +281,20 @@ try {
     await writeFile(resolve(sessionDirectory, 'resume'), `${runId}\n`, 'utf8');
     await awaitLifecycleBarrierFromPilot(LifecycleBarrier.SAME_CLIENT_RECONNECTED_STATE_CLEARED, 300_000, persistentPilot,
       (entry) => entry.detail.clientPid === preparedClient.detail.clientPid);
+    if (scenario.assertNoServerTickStallDuringIngress === true) {
+      persistentPilot.ingressResponsiveness.push(await assertOrdinaryIngressResponsiveness(
+        persistentPilot.restartServerLogStart, scenario.pilot.username, 'after_restart'));
+    }
     await finishPersistentPilot(persistentPilot, clientSegments);
+    if (naturalDemandStop) await awaitNormalDemandLoss(server, 'after_restart');
     console.log('PMV3_ISOLATED recovery=after-complete client=persistent');
-    recoveryMetadata = { mode: recovery.mode, world, splitAfterAction: scenario.restart.afterAction,
-      clientSession: { runId, reusedJvm: true, controlDirectory: sessionDirectory } };
+    // The persistent-client branch must retain the same immutable before-restart manifest as
+    // the one-client branch.  It is the only evidence-bearing record of the ordinary HOT
+    // departure, so omitting it made a later carrier silently unable to bind release to its
+    // recovered COLD result.
+    recoveryMetadata = Object.freeze({ ...persistentRecoveryMetadata({ mode: recovery.mode, world,
+      splitAfterAction: scenario.restart.afterAction, beforeRestartManifest, runId, controlDirectory: sessionDirectory }),
+      ...(preStopSaveAllFlush === null ? {} : { preStopSaveAllFlush }) });
   }
   if (jfr !== undefined) await awaitJfrEvidence(jfr);
   completed = true;
@@ -241,7 +308,19 @@ try {
     originalFailure: failure,
     cleanup: async (attempt) => {
       const serverStopped = await attempt('server_cleanup', async () => {
-        if (server != null && !abruptStopAttempted) await stopServerForCleanup(server, port);
+        if (server != null && !abruptStopAttempted) {
+          // A completed recovery carrier has already established its one real
+          // durable stop/restart boundary before this final replacement server
+          // runs terminal observations.  That replacement owns no later
+          // persistence claim.  Re-requesting Minecraft's stop here can spend
+          // the teardown budget endlessly draining vanilla ChunkMap unloads
+          // (after the terminal domain assertions are sealed) without adding
+          // product evidence. Dispose only the exact nonce-announced JVM.
+          // Ordinary paths and the pre-restart boundary still require the
+          // typed Minecraft durable-save acknowledgement.
+          if (completed && recoveryMetadata !== null) terminalCleanup = await disposeCompletedRecoveryServer(server, port);
+          else await stopServerForCleanup(server, port);
+        }
       });
       const scenariosRemoved = await attempt('ephemeral_scenarios', async () => {
         await Promise.all([ephemeralScenario, beforeRestartScenario, afterRestartScenario].map((path) => rm(path, { force: true })));
@@ -257,7 +336,6 @@ try {
       }
     },
     emitFailureBundle: async ({ terminalFailure, cleanupFailures }) => {
-      const decodedWalTail = await decodeWalTail(disposableWorld);
       const diagnosticSnapshots = await retainedDiagnostics([output, beforeRestartManifest]);
       const bundle = await writeFailureBundle({ project, output, scenarioPath: sourcePath, runId,
         timing: timing.snapshot({ runner: 'isolated-native', status: 'failed' }), failure: terminalFailure, serverLog,
@@ -271,7 +349,7 @@ try {
           ownerObservationRequirement: ownerObservationRequirementFact(ownerObservationRequirement,
             server?.ownerObservation ?? lastServerAttempt?.ownerObservation ?? retainedOwnerObservation),
           cleanupFailures: boundedCleanupFailures(cleanupFailures) },
-        termination: { portClosed: !await portOpen(port), abruptStopAttempted }, decodedWalTail, diagnosticSnapshots,
+        termination: { portClosed: !await portOpen(port), abruptStopAttempted }, diagnosticSnapshots,
         lifecycleDirectory: lifecycle.directory, serverLogText: lastServerAttempt?.output() });
       console.error(`PMV3_ISOLATED failure_bundle=${bundle}`);
       return bundle;
@@ -290,6 +368,7 @@ if (completed) {
   // for a one-server scenario that has no recovery record.
   manifest.isolation = { world, port, freshWorld: true };
   manifest.scenarioDeclarationSha256 = scenarioDeclarationSha256;
+  manifest.grayboxDatapack = grayboxDatapack;
   manifest.recovery = recoveryMetadata;
   // Retain the immutable supervisor journal so the post-child F0.2B consumer
   // can reject a missing/stale/wrong-server durable-save or recovered-read
@@ -298,6 +377,8 @@ if (completed) {
   manifest.build = buildIdentity;
   manifest.clientSegments = clientSegments;
   manifest.gracefulSaveGate = gracefulSaveGateReceipts;
+  manifest.naturalDemandStops = naturalDemandStops;
+  manifest.terminalCleanup = terminalCleanup;
   manifest.ownerObservation = ownerObservationFact(server?.ownerObservation ?? lastServerAttempt?.ownerObservation ?? retainedOwnerObservation);
   manifest.ownerObservationRequirement = ownerObservationRequirementFact(ownerObservationRequirement,
     server?.ownerObservation ?? lastServerAttempt?.ownerObservation ?? retainedOwnerObservation);
@@ -305,7 +386,6 @@ if (completed) {
     requireSaveOwnerObserverEvidence(ownerObservationRequirement,
       server?.ownerObservation ?? lastServerAttempt?.ownerObservation ?? retainedOwnerObservation);
   }
-  manifest.initialCanonicalHold = initialCanonicalHold;
   manifest.timing = timing.finish({ runner: 'isolated-native', restartMode: recoveryMetadata?.mode ?? 'none' });
   if (recoveryCarrier) {
     const beforeRestart = JSON.parse(await readFile(resolve(manifest.recovery.beforeRestartManifest), 'utf8'));
@@ -330,6 +410,9 @@ async function startServer(reset) {
       '-PfrontierV3PilotReset=true', `-PfrontierV3PilotRunId=${serverRunId}`,
       `-PfrontierV3PilotProfile=${scenario.server.profile ?? defaultPilotProfile()}`,
       `-PfrontierV3PilotViewDistance=${scenario.server.viewDistance ?? 10}`];
+    if (grayboxDatapackOverride !== undefined) {
+      serverArgs.push(`-PfrontierV3PilotGrayboxDatapackDirectory=${resolve(grayboxDatapackOverride)}`);
+    }
     if (process.env.FRONTIER_V3_PILOT_PREPARED_RUNTIME === 'true') {
       serverArgs.push('-PfrontierV3PilotPreparedRuntime=true');
     } else if (process.env.FRONTIER_V3_PILOT_PREPARED_RUNTIME !== undefined) {
@@ -354,6 +437,20 @@ async function startServer(reset) {
       throw new Error(`disposable v3 recovery world is unavailable: ${disposableWorld}`, { cause: failure });
     }
   }
+  const dimensionFile = 'data/pale_mirror/dimension/frontier_graybox.json';
+  const installedDimension = await readFile(resolve(disposableWorld, 'datapacks/pale-mirror-graybox', dimensionFile));
+  const dimensionSha256 = createHash('sha256').update(installedDimension).digest('hex');
+  if (grayboxDatapack !== null && grayboxDatapack.dimensionSha256 !== dimensionSha256) {
+    throw new Error('graybox datapack changed across the retained recovery boundary');
+  }
+  if (grayboxDatapackOverride !== undefined && createHash('sha256')
+      .update(await readFile(resolve(grayboxDatapackOverride, dimensionFile))).digest('hex') !== dimensionSha256) {
+    throw new Error('prepared native world did not receive the explicitly selected graybox datapack');
+  }
+  const generator = JSON.parse(installedDimension.toString('utf8')).generator;
+  grayboxDatapack = Object.freeze({ dimensionSha256, generator: generator.type,
+    biomeRuleset: generator.biomes?.ruleset ?? null,
+    sourceDirectory: grayboxDatapackOverride === undefined ? 'workspace-default' : resolve(grayboxDatapackOverride) });
   // Initial preparation can reset only the disposable game directory.  Every launch then proves
   // the same artifact/classpath identity before a server JVM starts; recovery never resolves or
   // rebuilds a replacement world or launch work.
@@ -366,7 +463,6 @@ async function startServer(reset) {
     'pale_mirror.frontier_v3.pilot.lifecycle_control_directory': lifecycle.directory,
     'pale_mirror.frontier_v3.pilot.profile': scenario.server.profile ?? defaultPilotProfile(),
     ...(recoveryCarrier ? { 'pale_mirror.frontier_v3.pilot.recovery_checkpoint': 'true' } : {}),
-    ...(reset && initialCanonicalHold ? { 'pale_mirror.frontier_v3.pilot.initial_canonical_hold': 'true' } : {}),
     ...(crash === undefined ? {} : {
       'pale_mirror.frontier_v3.pilot.crash.boundary': crash.boundary,
       'pale_mirror.frontier_v3.pilot.crash.owner': crash.owner,
@@ -399,8 +495,22 @@ async function startServer(reset) {
   timing.end(phase, { runId: serverRunId });
   await publishLifecycleBarrier(lifecycle, reset ? LifecycleBarrier.SERVER_RUN_READY : LifecycleBarrier.RECOVERY_SERVER_READY,
     { serverRunId, serverPid: session.serverPid });
+  if (naturalDemandStop) {
+    session.naturalDemandArm = await armNaturalDemandEpisode(lifecycle, session, {
+      lateMembershipPolicy: 'retain_until_ready'
+    });
+    // This acknowledgement is produced by the live server tick before any
+    // ordinary client joins.  A host-side token alone cannot later authorize
+    // a stop, and a stale server cannot inherit this arm.
+    await awaitNaturalDemandEpisodeArmed(lifecycle, session, session.naturalDemandArm, DURABLE_STOP_TIMEOUT_MS);
+  }
   session.startupLifecycle = 'READY';
   return session;
+}
+
+/** Declared no-player wall interval lets vanilla retire the departed client's ordinary holders. */
+async function noPlayerSettle(milliseconds) {
+  await new Promise(resolve => setTimeout(resolve, milliseconds));
 }
 
 async function startJfrCapture(server, request) {
@@ -458,17 +568,25 @@ async function serverSignalOrExit(server, signal, suffix, timeoutMs, label) {
     exit.close();
   }
 }
-async function runPilot(scenarioFile, manifest, server, clientSegments, segment, { awaitNormalDemandLoss = true } = {}) {
-  if (typeof awaitNormalDemandLoss !== 'boolean') throw new Error('pilot demand-loss policy is malformed');
+async function runPilot(scenarioFile, manifest, server, clientSegments, segment, { awaitNormalDemandLoss: waitForNormalDemandLoss = true } = {}) {
+  if (typeof waitForNormalDemandLoss !== 'boolean') throw new Error('pilot demand-loss policy is malformed');
   await requirePreparedF0vBuild(project, buildIdentity);
   const phase = `client_segment.${segment}`;
   timing.begin(phase);
+  // Capture this append-only, exact-JVM log boundary before launching the
+  // ordinary client. Prelude/operator evidence cannot be relabelled as an
+  // ingress result (or vice versa).
+  const serverLogStart = scenario.assertNoServerTickStallDuringIngress === true
+    ? await logByteLength(serverLog) : undefined;
   const pilot = spawn(process.execPath, [resolve(dirname(fileURLToPath(import.meta.url)), 'run-scenario.mjs'), scenarioFile, manifest], {
     cwd: project, env: { ...process.env, FRONTIER_V3_PILOT_PROFILE: 'lite', FRONTIER_V3_GRADLE: gradle,
       FRONTIER_V3_PREPARED_BUILD_IDENTITY: preparedIdentityPath,
       FRONTIER_V3_PILOT_LIFECYCLE_CONTROL_DIRECTORY: lifecycle.directory,
       FRONTIER_V3_PILOT_LIFECYCLE_SEGMENT: segment,
-      FRONTIER_V3_PILOT_LIFECYCLE_TERMINAL: segment === 'before_restart' ? 'false' : 'true' }, stdio: 'inherit'
+      // Middle recovery segments still need an authenticated ordinary client departure;
+      // only the final segment is permitted to publish the terminal assertion barrier.
+      FRONTIER_V3_PILOT_LIFECYCLE_CLOSE: 'true',
+      FRONTIER_V3_PILOT_LIFECYCLE_TERMINAL: ['before_restart', 'middle_restart'].includes(segment) ? 'false' : 'true' }, stdio: 'inherit'
   });
   const code = await exited(pilot);
   timing.end(phase, { exitCode: code });
@@ -485,8 +603,42 @@ async function runPilot(scenarioFile, manifest, server, clientSegments, segment,
       { clientPid: pilot.pid, segment });
   }
   const clientManifest = JSON.parse(await readFile(manifest, 'utf8'));
-  clientSegments.push({ segment, manifest, runId: clientManifest.runId, timing: clientManifest.timing });
-  if (!awaitNormalDemandLoss) return;
+  const ingressResponsiveness = scenario.assertNoServerTickStallDuringIngress === true
+    ? await assertOrdinaryIngressResponsiveness(serverLogStart, scenario.pilot.username, segment) : undefined;
+  clientSegments.push({ segment, manifest, runId: clientManifest.runId, timing: clientManifest.timing, ingressResponsiveness });
+  if (!waitForNormalDemandLoss) return;
+  await awaitNormalDemandLoss(server, segment);
+}
+
+async function logByteLength(path) {
+  try { return (await stat(path)).size; }
+  catch (error) {
+    if (error?.code === 'ENOENT') return 0;
+    throw error;
+  }
+}
+
+/**
+ * Binds responsiveness to one actual ordinary-client session. It intentionally
+ * does not score ticks or run a benchmark: the watchdog's observable precursor
+ * is Minecraft's own server-thread warning. A missing join or log rotation is
+ * a failed receipt rather than a green inference.
+ */
+async function assertOrdinaryIngressResponsiveness(offset, username, segment) {
+  const bytes = await readFile(serverLog);
+  if (offset > bytes.length) throw new Error(`server log rotated during ordinary ${segment} client ingress`);
+  const text = bytes.subarray(offset).toString('utf8');
+  const join = new RegExp(`\\b${escapeRegExp(username)} joined the game\\b`).exec(text);
+  if (join === null) throw new Error(`ordinary ${segment} client never joined the exact disposable server`);
+  if (/Can't keep up! Is the server overloaded\?/.test(text.slice(join.index))) {
+    throw new Error(`server tick stall during ordinary ${segment} client ingress/movement interval`);
+  }
+  return Object.freeze({ status: 'ok', ordinaryClientJoined: true, noServerTickStall: true, logStartByte: offset });
+}
+
+function escapeRegExp(value) { return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+
+async function awaitNormalDemandLoss(server, segment) {
   // Terminal semantics are frozen before the runner writes this nonce.  The server can now
   // observe its ordinary demand-loss hysteresis/release without a client or a cleanup RCON
   // request racing that ownership boundary.
@@ -494,7 +646,15 @@ async function runPilot(scenarioFile, manifest, server, clientSegments, segment,
     `${lifecycle.identity.runId}:${server.serverRunId}\n`, { encoding: 'utf8', flag: 'wx' });
   await serverSignalOrExit(server, LifecycleSignal.NORMAL_DEMAND_LOSS_RELEASE, server.serverRunId,
     DURABLE_STOP_TIMEOUT_MS, 'normal demand-loss release');
-  await publishLifecycleBarrier(lifecycle, LifecycleBarrier.NORMAL_DEMAND_LOSS_RELEASE, { serverRunId: server.serverRunId, segment });
+  // A terminal client segment has already sealed its lifecycle journal before
+  // its normal socket departure.  The live server signal is still required for
+  // a natural-demand stop, but appending an earlier-phase barrier after that
+  // terminal fact would corrupt the monotonic journal rather than describe a
+  // new product transition.  Before-restart segments retain the barrier.
+  const barriers = await readLifecycleBarriers(lifecycle);
+  if (!barriers.some(entry => entry.barrier === LifecycleBarrier.TERMINAL_ASSERTION_COMPLETE)) {
+    await publishLifecycleBarrier(lifecycle, LifecycleBarrier.NORMAL_DEMAND_LOSS_RELEASE, { serverRunId: server.serverRunId, segment });
+  }
 }
 
 /**
@@ -602,11 +762,13 @@ async function waitForCrashBoundary(server, pilot, crash, segment, timeoutMs) {
 }
 
 /** Starts exactly one visible Minecraft client JVM for both sides of a restart boundary. */
-function startPersistentPilot(contractScenario, manifest, runtimeScenario, controlDirectory) {
+async function startPersistentPilot(contractScenario, manifest, runtimeScenario, controlDirectory) {
   // The caller checked the exact same identity immediately before this one persistent JVM is
   // born.  Its after-restart half uses the already-running client, not a rebuilt replacement.
   const phase = 'client_segment.persistent_restart';
   timing.begin(phase, { reusableJvm: true });
+  const initialServerLogStart = scenario.assertNoServerTickStallDuringIngress === true
+    ? await logByteLength(serverLog) : undefined;
   const child = spawn(process.execPath, [resolve(dirname(fileURLToPath(import.meta.url)), 'run-scenario.mjs'), contractScenario, manifest], {
     cwd: project,
     env: { ...process.env, FRONTIER_V3_PILOT_PROFILE: 'lite', FRONTIER_V3_GRADLE: gradle,
@@ -616,7 +778,7 @@ function startPersistentPilot(contractScenario, manifest, runtimeScenario, contr
       FRONTIER_V3_PILOT_LIFECYCLE_CONTROL_DIRECTORY: lifecycle.directory },
     stdio: 'inherit'
   });
-  return { child, manifest, phase };
+  return { child, manifest, phase, initialServerLogStart, ingressResponsiveness: [] };
 }
 
 async function finishPersistentPilot(pilot, clientSegments) {
@@ -625,7 +787,7 @@ async function finishPersistentPilot(pilot, clientSegments) {
   if (code !== 0) throw new Error(`persistent isolated native pilot exited with ${code}`);
   const clientManifest = JSON.parse(await readFile(pilot.manifest, 'utf8'));
   clientSegments.push({ segment: 'persistent_restart', manifest: pilot.manifest, runId: clientManifest.runId,
-    timing: clientManifest.timing, reusedJvm: true });
+    timing: clientManifest.timing, reusedJvm: true, ingressResponsiveness: pilot.ingressResponsiveness });
 }
 
 async function awaitLifecycleBarrierFromPilot(barrier, timeoutMs, pilot, predicate = () => true) {
@@ -737,8 +899,20 @@ async function stopServerSafely(server, serverPort) {
       output: server.output, outputRevision: server.outputRevision, outputAfter: server.outputAfter
     });
     try {
-      await requestRconStop({ port: server.rconPort, password: server.rconPassword });
-      const durable = await awaitLifecycleSignal(lifecycle, LifecycleSignal.DURABLE_SERVER_SAVE, server.serverRunId, DURABLE_STOP_TIMEOUT_MS);
+      let durable;
+      if (naturalDemandStop) {
+        if (server.naturalDemandArm === undefined) throw new Error('F0.3 natural-demand stop has no exact server arm');
+        const naturalStop = await stopPilotNaturalDemandCarrier({ lifecycle, server, arm: server.naturalDemandArm,
+          timeoutMs: DURABLE_STOP_TIMEOUT_MS,
+          awaitDurable: async () => await awaitLifecycleSignal(lifecycle, LifecycleSignal.DURABLE_SERVER_SAVE,
+            server.serverRunId, DURABLE_STOP_TIMEOUT_MS) });
+        durable = naturalStop.durable;
+        naturalDemandStops.push(Object.freeze({ serverRunId: server.serverRunId, serverPid: server.serverPid,
+          arm: server.naturalDemandArm, eligible: naturalStop.eligible, admitted: naturalStop.admitted }));
+      } else {
+        await requestRconStop({ port: server.rconPort, password: server.rconPassword });
+        durable = await awaitLifecycleSignal(lifecycle, LifecycleSignal.DURABLE_SERVER_SAVE, server.serverRunId, DURABLE_STOP_TIMEOUT_MS);
+      }
       if (recoveryCarrier) server.recoveryCheckpoint = recoveryCheckpointFromSignal(durable, 'durable_stop');
       ownerObserver?.finish({ kind: 'durable_server_save' });
     } catch (failure) {
@@ -793,6 +967,26 @@ async function stopServerForCleanup(server, serverPort) {
   }
 }
 
+/**
+ * The replacement server of a completed recovery scenario has no later
+ * save/restart claim. This is bounded process disposal, never a substitute
+ * for the already-established durable save acknowledgement or recovery boundary.
+ */
+async function disposeCompletedRecoveryServer(server, serverPort) {
+  if (!Number.isInteger(server.serverPid) || server.serverPid <= 1) {
+    throw new Error('completed abrupt-recovery server lacks its exact JVM identity');
+  }
+  try {
+    killIfPresent(server.serverPid);
+    await ownedServerExit(server, serverPort, 45_000,
+      'completed recovery scenario retained its exact replacement JVM or game port');
+    return Object.freeze({ mode: 'exact_owned_post_semantic_disposal', serverPid: server.serverPid,
+      port: serverPort, portClosed: true });
+  } finally {
+    releaseWrapper(server.child);
+  }
+}
+
 /** Bounded forensic state captured before exact-child cleanup; never an acknowledgement substitute. */
 async function gracefulShutdownEvidence(server, worldDirectory) {
   const pid = server.serverPid;
@@ -802,6 +996,16 @@ async function gracefulShutdownEvidence(server, worldDirectory) {
   for (const name of ['status', 'stat', 'wchan']) {
     try { evidence[`proc_${name}`] = (await readFile(`/proc/${pid}/${name}`, 'utf8')).slice(0, 16 * 1024); }
     catch (failure) { evidence[`proc_${name}`] = { unavailable: failure?.code ?? String(failure) }; }
+  }
+  // This is only a bounded forensic capture after the normal durable-save acknowledgement
+  // failed.  It observes the exact nonce-announced child before cleanup; it never turns a
+  // missing Minecraft durable-save fact into an acknowledgement or changes stop ordering.
+  try {
+    const dump = await promisify(execFile)('jcmd', [String(pid), 'Thread.print', '-l'],
+      { timeout: 10_000, maxBuffer: 1_048_576 });
+    evidence.threadDump = { status: 'captured', output: `${dump.stdout}${dump.stderr}` };
+  } catch (failure) {
+    evidence.threadDump = { status: 'unavailable', detail: String(failure?.message ?? failure) };
   }
   return evidence;
 }
@@ -924,19 +1128,6 @@ function directoryChange(directory, deadline) {
   const remaining = deadline - Date.now();
   if (remaining <= 0) finish(false); else timer = setTimeout(() => finish(false), remaining);
   return Object.freeze({ wait, close: () => finish(false) });
-}
-
-/** Test-fixture-only read of the retained WAL tail after all server processes have stopped. */
-async function decodeWalTail(worldDirectory) {
-  const directory = resolve(worldDirectory, 'frontier-v3/frontier_graybox');
-  const execute = promisify(execFile);
-  try {
-    const { stdout } = await execute(gradle, [':pale-mirror-frontier:frontierV3WalTailDiagnostic', '--quiet', `--args=${directory}`],
-      { cwd: project, maxBuffer: 256 * 1024 });
-    return stdout.split('\n').filter((line) => line.startsWith('PMV3_WAL_TAIL ')).map((line) => JSON.parse(line.slice('PMV3_WAL_TAIL '.length)));
-  } catch (error) {
-    return { unavailable: true, reason: String(error?.message ?? error).slice(0, 2048) };
-  }
 }
 
 /** Reads only the bounded pilot diagnostics already written by the failed native attempt. */

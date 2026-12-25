@@ -81,18 +81,17 @@ public final class HiveSettlementAssaultProcess {
         if (task == null || task.kind() != StrategicTaskKind.ASSAULT_SETTLEMENT || task.status() != StrategicTaskStatus.ACTIVE
                 || !task.ownerId().equals(mobilization.hiveId()) || !targetGeometryExists(state, mobilization.sighting())
                 || !currentSightingSupportsDeparture(state, mobilization, now) || !hasFreshLocalTerritory(state, mobilization.sighting(), now)) {
-            return List.of(new ProposedEvent(mobilization.hiveId(), new HiveMobilizationConflicted(mobilization.id(),
-                    HiveMobilizationConflictReason.DEPARTURE_UNAVAILABLE, Optional.empty())));
+            return List.of(new ProposedEvent(mobilization.hiveId(), HiveMobilizationDiagnosticProducer.DEPARTURE_UNAVAILABLE.create(mobilization.id())));
         }
         SettlementAssault assault = assaultFromAssembly(state, task, mobilization, completedAssembly);
         if (assault == null) {
-            return List.of(new ProposedEvent(mobilization.hiveId(), new HiveMobilizationConflicted(mobilization.id(),
-                    HiveMobilizationConflictReason.DEPARTURE_UNAVAILABLE, Optional.empty())));
+            return List.of(new ProposedEvent(mobilization.hiveId(), HiveMobilizationDiagnosticProducer.DEPARTURE_UNAVAILABLE.create(mobilization.id())));
         }
-        List<ProposedEvent> events = new ArrayList<>();
+        List<ProposedEvent> events = new ArrayList<>(ProductionProcess.planSettlementDefenceInterruptions(state, assault));
         // One payload owns both ends of the custody transfer. A separate start event would
         // expose a departed roster without a strategic owner between WAL reductions.
-        events.add(new ProposedEvent(mobilization.hiveId(), new HiveMobilizationDeparted(mobilization.id(), assault)));
+        events.add(new ProposedEvent(mobilization.hiveId(), new HiveMobilizationDeparted(mobilization.id(), assault,
+                HiveAssemblyExecutionAuthority.currentGroup(state, mobilization), SettlementAssaultExecutionAuthority.admission(state, assault))));
         events.addAll(postAdmission(state, assault, now));
         return List.copyOf(events);
     }
@@ -104,44 +103,66 @@ public final class HiveSettlementAssaultProcess {
                 || !action.id().equals(progress(assault, action.dueAt().ticks()).id())) return List.of();
         if (assault.status() == SettlementAssaultStatus.WAITING_FOR_BATTLE) {
             List<SubjectId> attackers = livingCombatantAttackers(state, assault), defenders = livingDefenders(state, assault);
-            if (attackers.isEmpty() || defenders.isEmpty()) return terminal(assault, attackers, defenders);
+            if (attackers.isEmpty() || defenders.isEmpty()) return terminal(state, assault, attackers, defenders, action.dueAt().ticks());
             if (FrontierSettlementAssaultBattlefield.candidate(state, assault).isEmpty()) {
-                return List.of(new ProposedEvent(assault.hiveId(), new SettlementAssaultTransition(assault.id(), SettlementAssaultStatus.CONFLICT)));
+                return List.of(new ProposedEvent(assault.hiveId(), TerminalDiagnosticProducer.assaultConflict(assault.id(), io.farfrontier.palemirror.frontier.v3.model.SettlementAssaultExecutionAuthority.current(state, assault))));
             }
             if (!coldAvailable(state, assault)) return List.of(schedule(progress(assault, action.dueAt().ticks()
                     + state.bootstrap().ruleset().cadence().hiveSettlementAssaultStepInterval())));
-            return List.of(new ProposedEvent(assault.hiveId(), new SettlementAssaultTransition(assault.id(), SettlementAssaultStatus.COLD_COMBAT)),
+            return List.of(new ProposedEvent(assault.hiveId(), new SettlementAssaultTransition(assault.id(), SettlementAssaultStatus.COLD_COMBAT,
+                    io.farfrontier.palemirror.frontier.v3.model.SettlementAssaultExecutionAuthority.current(state, assault))),
                     schedule(combat(assault, action.dueAt().ticks() + state.bootstrap().ruleset().cadence().hiveSettlementAssaultCombatInterval())));
         }
         if (!coldAvailable(state, assault)) return List.of(schedule(progress(assault, action.dueAt().ticks()
                 + state.bootstrap().ruleset().cadence().hiveSettlementAssaultStepInterval())));
-        SettlementAssaultAttacker next = assault.attackers().stream().filter(value -> !value.atDestination()).findFirst().orElse(null);
-        if (next == null) return List.of(new ProposedEvent(assault.hiveId(), new SettlementAssaultTransition(assault.id(), SettlementAssaultStatus.WAITING_FOR_BATTLE)),
+        if (assault.march().complete()) return List.of(new ProposedEvent(assault.hiveId(), new SettlementAssaultTransition(assault.id(), SettlementAssaultStatus.WAITING_FOR_BATTLE,
+                io.farfrontier.palemirror.frontier.v3.model.SettlementAssaultExecutionAuthority.current(state, assault))),
                 schedule(progress(assault, action.dueAt().ticks() + state.bootstrap().ruleset().cadence().hiveSettlementAssaultStepInterval())));
-        return List.of(new ProposedEvent(assault.hiveId(), new SettlementAssaultAttackerAdvanced(assault.id(), next.actorId(), next.routeIndex() + 1)),
-                schedule(progress(assault, action.dueAt().ticks() + state.bootstrap().ruleset().cadence().hiveSettlementAssaultStepInterval())));
+        // COLD advances exactly one shared formation edge per due action.  The event names the
+        // Overseer only as the retained command owner; it does not restore independent member
+        // cursors.  This gives the same one-edge causality as HOT observations and makes a
+        // demand return/restart resume from an unambiguous formation cursor.
+        SettlementAssaultAttackerAdvanced advance = new SettlementAssaultAttackerAdvanced(assault.id(), assault.overseerId(),
+                ExpeditionMarchStep.capture(assault.march()), io.farfrontier.palemirror.frontier.v3.model.SettlementAssaultExecutionAuthority.current(state, assault));
+        SettlementAssault next;
+        try { next = assault.advanceFormation(); }
+        catch (IllegalArgumentException blockedFormation) {
+            return List.of(new ProposedEvent(assault.hiveId(), TerminalDiagnosticProducer.assaultConflict(
+                    assault.id(), SettlementAssaultExecutionAuthority.current(state, assault))));
+        }
+        if (!ExpeditionBodyCheckpoint.openFormation(state, assault, next)) return List.of(new ProposedEvent(assault.hiveId(),
+                TerminalDiagnosticProducer.assaultConflict(assault.id(), SettlementAssaultExecutionAuthority.current(state, assault))));
+        return List.of(new ProposedEvent(assault.hiveId(), advance), schedule(progress(next,
+                action.dueAt().ticks() + state.bootstrap().ruleset().cadence().hiveSettlementAssaultStepInterval())));
     }
 
     public static List<ProposedEvent> planCombat(FrontierWorldState state, ScheduledAction action) {
         SettlementAssault assault = state.strategicPlans().settlementAssaults().get(action.subject());
         if (assault == null || assault.status() != SettlementAssaultStatus.COLD_COMBAT
                 || !action.id().equals(combat(assault, action.dueAt().ticks()).id())) return List.of();
+        if (assault.tacticalPlan().phase() == TacticalPlanPhase.RETREAT) {
+            return resolvedWithReturn(state, assault, SettlementAssaultOutcome.ABORTED, action.dueAt().ticks());
+        }
         List<SubjectId> attackers = livingCombatantAttackers(state, assault), defenders = livingDefenders(state, assault);
-        if (attackers.isEmpty() || defenders.isEmpty()) return terminal(assault, attackers, defenders);
-        if (FrontierSettlementAssaultBattlefield.candidate(state, assault).isEmpty()) {
-            return List.of(new ProposedEvent(assault.hiveId(), new SettlementAssaultTransition(assault.id(), SettlementAssaultStatus.CONFLICT)));
+        if (attackers.isEmpty() || defenders.isEmpty()) return terminal(state, assault, attackers, defenders, action.dueAt().ticks());
+        if (!FrontierSettlementAssaultBattlefield.permitsColdContinuation(state, assault)) {
+            return List.of(new ProposedEvent(assault.hiveId(), TerminalDiagnosticProducer.assaultConflict(assault.id(), io.farfrontier.palemirror.frontier.v3.model.SettlementAssaultExecutionAuthority.current(state, assault))));
         }
         if (!coldAvailable(state, assault)) return List.of(schedule(combat(assault, action.dueAt().ticks()
                 + state.bootstrap().ruleset().cadence().hiveSettlementAssaultCombatInterval())));
         boolean hiveTurn = (assault.nextStrikeEpoch() & 1) == 0;
         SubjectId attacker = choose(hiveTurn ? attackers : defenders, assault.nextStrikeEpoch());
         SubjectId target = choose(hiveTurn ? defenders : attackers, assault.nextStrikeEpoch());
-        SettlementAssaultStrike strike = new SettlementAssaultStrike(assault.id(), attacker, target, assault.nextStrikeEpoch(), damage(state, attacker));
+        SettlementAssaultStrike strike = new SettlementAssaultStrike(assault.id(), attacker, target, assault.nextStrikeEpoch(), damage(state, attacker),
+                io.farfrontier.palemirror.frontier.v3.model.SettlementAssaultExecutionAuthority.current(state, assault));
         FixedScalar after = state.actorLocations().get(target).condition().health().minus(strike.damage());
         List<ProposedEvent> events = new ArrayList<>(List.of(new ProposedEvent(assault.hiveId(), strike)));
+        deferredBomberAftermath(state, assault, attacker, action.dueAt().ticks()).ifPresent(aftermath ->
+                events.add(new ProposedEvent(assault.hiveId(), new DeferredAftermathPrepared(aftermath))));
         if (after.compareTo(FixedScalar.ZERO) <= 0 && ((hiveTurn && defenders.size() == 1) || (!hiveTurn && attackers.size() == 1))) {
-            events.add(new ProposedEvent(assault.hiveId(), new SettlementAssaultResolved(assault.id(),
-                    hiveTurn ? SettlementAssaultOutcome.HIVE_VICTORY : SettlementAssaultOutcome.SETTLEMENT_VICTORY)));
+            FrontierWorldState afterStrike = reduceStrike(state, assault.hiveId(), strike);
+            events.addAll(resolvedWithReturn(afterStrike, afterStrike.strategicPlans().settlementAssaults().get(assault.id()),
+                    hiveTurn ? SettlementAssaultOutcome.HIVE_VICTORY : SettlementAssaultOutcome.SETTLEMENT_VICTORY, action.dueAt().ticks()));
         } else events.add(schedule(combat(assault, action.dueAt().ticks()
                 + state.bootstrap().ruleset().cadence().hiveSettlementAssaultCombatInterval())));
         return List.copyOf(events);
@@ -152,7 +173,8 @@ public final class HiveSettlementAssaultProcess {
         StrategicTask task = state.strategicPlans().tasks().get(assault.taskId());
         if (!subject.equals(assault.hiveId()) || task == null || task.kind() != StrategicTaskKind.ASSAULT_SETTLEMENT
                 || task.status() != StrategicTaskStatus.ACTIVE || !task.ownerId().equals(subject)
-                || !isExactOverseer(state, assault.overseerId()) || state.strategicPlans().settlementAssaults().containsKey(assault.id())) {
+                || !assault.tacticalPlan().currentFor(state.strategicPlans()) || !isExactOverseer(state, assault.overseerId())
+                || state.strategicPlans().settlementAssaults().containsKey(assault.id())) {
             throw new IllegalArgumentException("settlement assault start has a foreign owner, stale sighting or inactive task");
         }
         HiveMobilization mobilization = state.hiveColony().mobilizations().values().stream()
@@ -160,27 +182,52 @@ public final class HiveSettlementAssaultProcess {
         if (mobilization != null) {
             throw new IllegalArgumentException("a cocoon mobilisation may start its assault only through its atomic departure payload");
         }
-        return state.withStrategicPlans(state.strategicPlans().startSettlementAssault(assault));
+        return SettlementAssaultExecutionAuthority.admit(state, assault, started.executions(), Optional.empty(),
+                FrontierWorldStateUpdate.begin().strategicPlans(state.strategicPlans().startSettlementAssault(assault)));
     }
 
     public static FrontierWorldState reduceAdvanced(FrontierWorldState state, SubjectId subject, SettlementAssaultAttackerAdvanced advanced) {
         SettlementAssault assault = assault(state, advanced.assaultId());
-        if (!subject.equals(assault.hiveId()) || !coldAvailable(state, assault)) {
+        SettlementAssaultExecutionAuthority.requireCurrent(state, assault, advanced.executions());
+        if (!subject.equals(assault.hiveId()) || !assault.tacticalPlan().currentFor(state.strategicPlans()) || !coldAvailable(state, assault)) {
             throw new IllegalArgumentException("COLD assault advance has a foreign owner or leased actor");
         }
-        SettlementAssault next = assault.advanceAttacker(advanced.attackerId(), advanced.routeIndex());
-        SettlementAssaultAttacker attacker = next.attackers().stream().filter(value -> value.actorId().equals(advanced.attackerId())).findFirst().orElseThrow();
-        return state.withActorBody(attacker.actorId(), BodyPosition.above(new SurfaceAnchor(attacker.position())), state.strategicPlans().replaceSettlementAssault(next));
+        advanced.predecessor().requireCurrent(assault.march());
+        if (!advanced.attackerId().equals(assault.overseerId()) || assault.status() != SettlementAssaultStatus.APPROACHING) {
+            throw new IllegalArgumentException("COLD assault advance must name the current retained formation edge");
+        }
+        SettlementAssault next = assault.advanceFormation();
+        if (!ExpeditionBodyCheckpoint.openFormation(state, assault, next))
+            throw new IllegalArgumentException("COLD expedition cannot cross unknown or closed physical geometry: "
+                    + assault.formationBodies() + " -> " + next.formationBodies());
+        Map<SubjectId, ActorLocation> actors = new LinkedHashMap<>(state.actorLocations());
+        for (Map.Entry<SubjectId, BodyPosition> body : next.formationBodies().entrySet()) {
+            ActorLocation current = actors.get(body.getKey());
+            if (!current.body().equals(assault.formationBodies().get(body.getKey())))
+                throw new IllegalArgumentException("COLD expedition body diverges from its retained continuation");
+            actors.put(body.getKey(), current.withBody(body.getValue()));
+        }
+        return state.withChanges(FrontierWorldStateUpdate.begin().actorLocations(actors)
+                .strategicPlans(state.strategicPlans().replaceSettlementAssault(next)));
+    }
+
+    public static FrontierWorldState reduceFormationObserved(FrontierWorldState state, SubjectId subject, SettlementAssaultFormationObserved observed) {
+        return FrontierSettlementAssaultSceneSupport.advanceFormationObserved(state, subject, observed);
+    }
+
+    public static FrontierWorldState reduceMarchIssueObserved(FrontierWorldState state, SubjectId subject, SettlementAssaultMarchIssueObserved observed) {
+        return FrontierSettlementAssaultSceneSupport.recordMarchIssue(state, subject, observed);
     }
 
     public static FrontierWorldState reduceTransition(FrontierWorldState state, SubjectId subject, SettlementAssaultTransition transition) {
         SettlementAssault assault = assault(state, transition.assaultId());
+        SettlementAssaultExecutionAuthority.requireCurrent(state, assault, transition.executions());
         boolean waiting = transition.status() == SettlementAssaultStatus.WAITING_FOR_BATTLE
                 && (!assault.allAttackersAtBattlefield() || !coldAvailable(state, assault));
         boolean cold = transition.status() == SettlementAssaultStatus.COLD_COMBAT
                 && (!assault.allAttackersAtBattlefield() || !coldAvailable(state, assault)
                 || FrontierSettlementAssaultBattlefield.candidate(state, assault).isEmpty());
-        if (!subject.equals(assault.hiveId()) || waiting || cold) {
+        if (!subject.equals(assault.hiveId()) || !assault.tacticalPlan().currentFor(state.strategicPlans()) || waiting || cold) {
             throw new IllegalArgumentException("settlement assault transition has invalid COLD authority");
         }
         return state.withStrategicPlans(state.strategicPlans().transitionSettlementAssault(assault.id(), transition.status()));
@@ -188,7 +235,9 @@ public final class HiveSettlementAssaultProcess {
 
     public static FrontierWorldState reduceStrike(FrontierWorldState state, SubjectId subject, SettlementAssaultStrike strike) {
         SettlementAssault assault = assault(state, strike.assaultId());
-        if (!subject.equals(assault.hiveId()) || assault.status() != SettlementAssaultStatus.COLD_COMBAT || !coldAvailable(state, assault)
+        SettlementAssaultExecutionAuthority.requireCurrent(state, assault, strike.executions());
+        if (!subject.equals(assault.hiveId()) || !assault.tacticalPlan().currentFor(state.strategicPlans())
+                || assault.status() != SettlementAssaultStatus.COLD_COMBAT || !coldAvailable(state, assault)
                 || strike.epoch() != assault.nextStrikeEpoch()) throw new IllegalArgumentException("invalid COLD settlement assault strike");
         boolean hiveTurn = (strike.epoch() & 1) == 0;
         if (hiveTurn != assault.combatantAttackerIds().contains(strike.attackerId()) || hiveTurn == assault.combatantAttackerIds().contains(strike.targetId())
@@ -199,13 +248,15 @@ public final class HiveSettlementAssaultProcess {
         FixedScalar remaining = target.condition().health().minus(strike.damage());
         Map<SubjectId, ActorLocation> actors = new LinkedHashMap<>(state.actorLocations());
         actors.put(strike.targetId(), remaining.compareTo(FixedScalar.ZERO) <= 0 ? target.deadAt(target.body())
-                : new ActorLocation(target.body(), target.condition().withHealth(remaining)));
+                : target.withObserved(target.body(),target.condition().withHealth(remaining)));
         return copy(state, actors, state.strategicPlans().replaceSettlementAssault(assault.afterStrike(strike.epoch())));
     }
 
     public static FrontierWorldState reduceResolved(FrontierWorldState state, SubjectId subject, SettlementAssaultResolved resolved) {
         SettlementAssault assault = assault(state, resolved.assaultId());
-        if (!subject.equals(assault.hiveId()) || assault.status() == SettlementAssaultStatus.RESOLVED || assault.status() == SettlementAssaultStatus.HOT
+        SettlementAssaultExecutionAuthority.requireCurrent(state, assault, resolved.executions());
+        if (!subject.equals(assault.hiveId()) || !assault.tacticalPlan().currentFor(state.strategicPlans())
+                || assault.status() == SettlementAssaultStatus.RESOLVED || assault.status() == SettlementAssaultStatus.HOT
                 || resolved.outcome() != SettlementAssaultOutcome.ABORTED && outcome(state, assault) != resolved.outcome()) {
             throw new IllegalArgumentException("settlement assault resolution disagrees with exact combatants");
         }
@@ -213,7 +264,7 @@ public final class HiveSettlementAssaultProcess {
         StrategicTask task = plans.tasks().get(assault.taskId());
         plans = plans.transitionTask(task.id(), resolved.outcome() == SettlementAssaultOutcome.HIVE_VICTORY
                 ? StrategicTaskStatus.COMPLETED : StrategicTaskStatus.BLOCKED);
-        return state.withStrategicPlans(plans);
+        return HiveReturnExecutionAuthority.resolve(state, assault, plans, resolved.returnAdmission());
     }
 
     private static SettlementAssault assault(FrontierWorldState state, SubjectId id) {
@@ -257,27 +308,35 @@ public final class HiveSettlementAssaultProcess {
 
     private static SettlementAssault assault(FrontierWorldState state, StrategicTask task, HiveSettlementKnowledge.Sighting sighting,
                                              SubjectId overseerId, List<SubjectId> attackers, Map<SubjectId, SurfaceAnchor> starts) {
+        if (!state.strategicPlans().currentDecisionAuthority(task.authorityId(), task.authorityEpoch())) return null;
         HumanAssignmentProjection assignments = HumanAssignmentProjection.compile(state);
         List<SubjectId> defenders = state.humanPopulation().residents().values().stream().filter(value -> value.settlementId().equals(sighting.settlementId()))
                 .filter(value -> assignments.idle(value.id()) || ProductionProcess.interruptibleForSettlementDefence(state, value.id()).isPresent())
-                .filter(value -> FrontierWorldStateSupport.workCapable(state, value))
-                .sorted(Comparator.comparing((ResidentProfile value) -> value.profession() != ResidentProfession.SECURITY_WORKER)
-                        .thenComparing(Comparator.comparing((ResidentProfile value) -> value.capability(HumanCapability.SECURITY)).reversed())
+                .filter(value -> FrontierWorldStateSupport.availableForNewAssignment(state, value))
+                .sorted(Comparator.comparingInt((ResidentProfile value) -> value.capability(HumanCapability.SECURITY)).reversed()
                         .thenComparing(Comparator.comparing((ResidentProfile value) -> value.capability(HumanCapability.CIVIC)).reversed())
                         .thenComparing(ResidentProfile::id))
                 .limit(SettlementAssault.MAX_DEFENDERS).map(ResidentProfile::id).toList();
         if (defenders.isEmpty()) return null;
         List<BlockPosition> floors = FrontierSettlementAssaultBattlefield.attackerFloors(state, sighting, defenders, attackers.size()).orElse(null);
         if (floors == null) return null;
-        return new SettlementAssault(new SubjectId("assault:" + task.id().value().substring("task:".length())), task.id(), task.ownerId(), sighting,
-                overseerId, java.util.stream.IntStream.range(0, attackers.size()).mapToObj(index -> new SettlementAssaultAttacker(attackers.get(index),
-                        approach(state, starts.get(attackers.get(index)).support(), floors.get(index)), 0)).toList(),
-                defenders, SettlementAssaultStatus.APPROACHING, 0, Optional.empty());
+        SubjectId assaultId = new SubjectId("assault:" + task.id().value().substring("task:".length()));
+        List<SettlementAssaultAttacker> selectedAttackers = java.util.stream.IntStream.range(0, attackers.size()).mapToObj(index ->
+                new SettlementAssaultAttacker(attackers.get(index), approach(state, starts.get(attackers.get(index)).support(), floors.get(index)), 0)).toList();
+        var destinations = java.util.stream.IntStream.range(0, attackers.size()).boxed().collect(java.util.stream.Collectors.toMap(
+                attackers::get, index -> new SurfaceAnchor(floors.get(index))));
+        ExpeditionMarch march;
+        try { march = ExpeditionMarchCompiler.compile(state, assaultId, overseerId, starts, destinations); }
+        catch (HiveGroundNavigation.RouteUnavailable unavailable) { return null; }
+        return new SettlementAssault(assaultId, task.id(), task.ownerId(), sighting, overseerId, selectedAttackers, march,
+                SettlementDefenderUnit.forAssault(assaultId, sighting.settlementId(), defenders),
+                TacticalPlan.hiveExpedition(task, assaultId, overseerId, attackers, defenders, sighting.settlementAnchor()),
+                SettlementAssaultStatus.APPROACHING, 0, Optional.empty());
     }
 
     private static List<ProposedEvent> admit(FrontierWorldState state, SettlementAssault assault, long now) {
-        List<ProposedEvent> events = new ArrayList<>();
-        events.add(new ProposedEvent(assault.hiveId(), new SettlementAssaultStarted(assault)));
+        List<ProposedEvent> events = new ArrayList<>(ProductionProcess.planSettlementDefenceInterruptions(state, assault));
+        events.add(new ProposedEvent(assault.hiveId(), new SettlementAssaultStarted(assault, SettlementAssaultExecutionAuthority.admission(state, assault))));
         events.addAll(postAdmission(state, assault, now));
         return List.copyOf(events);
     }
@@ -285,7 +344,6 @@ public final class HiveSettlementAssaultProcess {
     /** Effects and schedules that follow an already atomically admitted assault. */
     private static List<ProposedEvent> postAdmission(FrontierWorldState state, SettlementAssault assault, long now) {
         List<ProposedEvent> events = new ArrayList<>();
-        events.addAll(ProductionProcess.planSettlementDefenceInterruptions(state, assault));
         events.add(schedule(progress(assault, now + state.bootstrap().ruleset().cadence().hiveSettlementAssaultStepInterval())));
         events.add(schedule(DefenderEquipmentProcess.review(assault, now + 1L)));
         events.add(schedule(DefenderEquipmentReturnProcess.review(assault, now + 1L)));
@@ -315,13 +373,17 @@ public final class HiveSettlementAssaultProcess {
     }
 
     private static boolean availableBioform(FrontierWorldState state, SubjectId id, SettlementAssault currentAssault) {
-        AmbientActorLease ambient = state.ambientLeases().get(id);
         // Strategic COLD movement has no authority to pull an exact identity through an intact
         // cocoon.  Mobilisation is its own lifecycle boundary; until then only deployed forms
         // may be selected for an assault.
-        return HivePhysiologySupport.availableForIndependentOperation(state, id)
-                && (ambient == null || ambient.status() == AmbientLeaseStatus.CLOSED)
-                && state.strategicPlans().routeEngagements().values().stream().noneMatch(value -> value.status() != RouteEngagementStatus.RESOLVED && value.attackerIds().contains(id))
+        // A departed mobilisation deliberately remains non-terminal until the same expedition
+        // returns.  Its child assault is therefore not an independent operation, but it is the
+        // sole canonical continuation of that retained parent; treating it as independent here
+        // deadlocks every COLD approach immediately after the atomic departure hand-off.
+        var execution = state.actorExecutions().current(io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.SETTLEMENT_ASSAULT).get(id);
+        boolean declaredAssault = currentAssault != null && execution != null && execution.activityOwnerId().equals(currentAssault.id());
+        return (declaredAssault || HivePhysiologySupport.availableForIndependentOperation(state, id))
+                && ActorExecutionCoordinator.coldAvailable(state, id)
                 && state.strategicPlans().settlementAssaults().values().stream().noneMatch(value -> !value.equals(currentAssault)
                 && value.status() != SettlementAssaultStatus.RESOLVED && value.attackerIds().contains(id));
     }
@@ -330,9 +392,9 @@ public final class HiveSettlementAssaultProcess {
         List<SubjectId> combatants = new ArrayList<>(assault.attackerIds());
         combatants.addAll(assault.defenderIds());
         HumanAssignmentProjection assignments = HumanAssignmentProjection.compile(state);
-        return FrontierSceneAdmission.available(state, combatants)
-                && assault.attackerIds().stream().allMatch(id -> availableBioform(state, id, assault))
-                && assault.defenderIds().stream().allMatch(id -> assignments.assignment(id).kind() == HumanAssignmentKind.SETTLEMENT_DEFENCE
+        return ActorExecutionCoordinator.coldAvailable(state, combatants)
+                && assault.attackerIds().stream().filter(id -> alive(state, id)).allMatch(id -> availableBioform(state, id, assault))
+                && assault.defenderIds().stream().filter(id -> alive(state, id)).allMatch(id -> assignments.assignment(id).kind() == HumanAssignmentKind.SETTLEMENT_DEFENCE
                 && assignments.assignment(id).ownerId().filter(assault.id()::equals).isPresent()
                 && !FrontierSceneAdmission.reservedByOtherThanSettlementAssault(state, id, assault.id()));
     }
@@ -340,6 +402,29 @@ public final class HiveSettlementAssaultProcess {
     private static List<SubjectId> livingCombatantAttackers(FrontierWorldState state, SettlementAssault assault) { return assault.combatantAttackerIds().stream().filter(id -> alive(state, id)).sorted().toList(); }
     private static List<SubjectId> livingDefenders(FrontierWorldState state, SettlementAssault assault) { return assault.defenderIds().stream().filter(id -> alive(state, id)).sorted().toList(); }
     private static boolean alive(FrontierWorldState state, SubjectId actor) { return state.actorLocations().get(actor) != null && state.actorLocations().get(actor).condition().status() == ActorLifeStatus.ALIVE; }
+    /**
+     * COLD combat commits its exact causal result now.  A bomber's later visible rubble is only
+     * one declared Hall foundation cell, not a delayed bomb or a claim that unloaded shielding
+     * was observed.  The loaded executor will inspect this exact owned cell before it writes.
+     */
+    private static Optional<DeferredAftermath> deferredBomberAftermath(FrontierWorldState state, SettlementAssault assault, SubjectId attacker, long now) {
+        Bioform bioform = allBioforms(state).get(attacker);
+        if (bioform == null || !bioform.isExplosiveAssaulter()) return Optional.empty();
+        Settlement settlement = FrontierWorldStateSupport.settlement(state.bootstrap(), assault.settlementId());
+        SettlementStructure hall = settlement.structures().stream().filter(value -> value.kind() == StructureKind.HALL)
+                .min(Comparator.comparing(SettlementStructure::id)).orElse(null);
+        if (hall == null || state.structureConditions().get(hall.id()) == StructureCondition.DESTROYED) return Optional.empty();
+        BlockPosition position = hall.anchor();
+        GrayboxCell cell = FrontierGrayboxPlan.intactStructureCell(state.bootstrap().terrain(), hall, position);
+        if (cell == null || state.physicalDeltas().containsKey(position)) return Optional.empty();
+        SubjectId id = new SubjectId("aftermath:" + assault.id().value().substring("assault:".length()) + "-bomber-" + assault.nextStrikeEpoch());
+        // The cause is the exact semantic strike, not merely the bioform that happened to make it.
+        SubjectId cause = SettlementAssaultCauseIdentity.strike(assault.id(), attacker, assault.nextStrikeEpoch());
+        return Optional.of(new DeferredAftermath(id, assault.hiveId(), cause, now, java.util.OptionalLong.empty(), "captive-bomber-strike:" + assault.id().value(),
+                DeferredAftermathKnowledge.KNOWN_CLEAR, assault.nextStrikeEpoch(), List.of(new DeferredAftermathCell(position,
+                new PhysicalDeltaSemanticTarget(PhysicalDeltaSemanticTargetKind.SETTLEMENT_STRUCTURE, cell.ownerId()), cell.material(), cell.semanticPart(),
+                -1L, DeferredAftermathCellStatus.PENDING)), 0));
+    }
     private static SubjectId choose(List<SubjectId> values, int epoch) { return values.get(Math.floorMod(epoch, values.size())); }
     private static SettlementAssaultOutcome outcome(FrontierWorldState state, SettlementAssault assault) {
         boolean attackers = !livingCombatantAttackers(state, assault).isEmpty(), defenders = !livingDefenders(state, assault).isEmpty();
@@ -348,12 +433,27 @@ public final class HiveSettlementAssaultProcess {
         if (!attackers) return SettlementAssaultOutcome.ABORTED;
         throw new IllegalArgumentException("settlement assault still has living combatants");
     }
-    private static List<ProposedEvent> terminal(SettlementAssault assault, List<SubjectId> attackers, List<SubjectId> defenders) {
+    private static List<ProposedEvent> terminal(FrontierWorldState state, SettlementAssault assault, List<SubjectId> attackers,
+                                                List<SubjectId> defenders, long now) {
         SettlementAssaultOutcome outcome = attackers.isEmpty() && defenders.isEmpty() ? SettlementAssaultOutcome.ABORTED
                 : attackers.isEmpty() ? SettlementAssaultOutcome.SETTLEMENT_VICTORY : SettlementAssaultOutcome.HIVE_VICTORY;
-        return List.of(new ProposedEvent(assault.hiveId(), new SettlementAssaultResolved(assault.id(), outcome)));
+        return resolvedWithReturn(state, assault, outcome, now);
     }
-    private static FixedScalar damage(FrontierWorldState state, SubjectId actor) { return RouteEngagementCombatRules.damage(state, actor); }
+    private static List<ProposedEvent> resolvedWithReturn(FrontierWorldState state, SettlementAssault assault,
+                                                           SettlementAssaultOutcome outcome, long now) {
+        var resolved = resolution(state, assault, outcome);
+        List<ProposedEvent> events = new ArrayList<>(List.of(new ProposedEvent(assault.hiveId(), resolved)));
+        if (resolved.returnAdmission() instanceof HiveReturnAdmission.Returning returning)
+            events.add(new ProposedEvent(assault.hiveId(), new ScheduleEffect.Created(HiveMobilizationProcess.returnProgress(
+                    returning.mobilizationId(), Math.addExact(now, state.bootstrap().ruleset().cadence().migrationStepInterval())))));
+        return List.copyOf(events);
+    }
+    public static SettlementAssaultResolved resolution(FrontierWorldState state, SettlementAssault assault,
+                                                      SettlementAssaultOutcome outcome) {
+        return new SettlementAssaultResolved(assault.id(), outcome, HiveReturnExecutionAuthority.planResolution(state, assault),
+                SettlementAssaultExecutionAuthority.current(state, assault));
+    }
+    private static FixedScalar damage(FrontierWorldState state, SubjectId actor) { return FrontierCombatRules.damage(state, actor); }
     private static List<BlockPosition> approach(FrontierWorldState state, BlockPosition start, BlockPosition end) {
         if (start.equals(end)) return List.of(start);
         long dx = (long) end.x() - start.x(), dy = (long) end.y() - start.y(), dz = (long) end.z() - start.z();

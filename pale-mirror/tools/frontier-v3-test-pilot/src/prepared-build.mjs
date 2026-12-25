@@ -18,7 +18,7 @@ export const PREPARED_SOURCE_PREFIXES = Object.freeze([
   'pale-mirror-frontier/', 'pale-mirror-neoforge/', 'pale-mirror-visuals/', 'settings.gradle',
   'scripts/with-private-xvfb.sh', 'scripts/private-xvfb-glx-probe.py',
   'tools/frontier-v3-test-pilot/', 'tools/engineering/curate_bunkhouse_rice_bags.mjs',
-  'tools/engineering/verify_visual_compile_dependencies.mjs', 'docs/frontier-v3-'
+  'docs/frontier-v3-'
 ]);
 
 /**

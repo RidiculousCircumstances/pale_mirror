@@ -158,8 +158,7 @@ export function verificationTierCatalog(project, outputDirectory, contractPath, 
     ['T0', descriptor('T0', 'node_schema', [{ id: 'node_schema', command: process.execPath, args: ['--test',
       'tools/frontier-v3-test-pilot/test/evidence-cache.test.mjs', 'tools/frontier-v3-test-pilot/test/verification-selector.test.mjs',
       'tools/frontier-v3-test-pilot/test/lifecycle-barrier.test.mjs', 'tools/frontier-v3-test-pilot/test/persistent-matrix.test.mjs',
-      'tools/frontier-v3-test-pilot/test/development-fixture-image.test.mjs', 'tools/frontier-v3-test-pilot/test/development-fixture-runtime.test.mjs',
-      'tools/frontier-v3-test-pilot/test/feedback-timing.test.mjs'] }], 'schema_and_protocol')],
+      'tools/frontier-v3-test-pilot/test/development-fixture-image.test.mjs', 'tools/frontier-v3-test-pilot/test/development-fixture-runtime.test.mjs'] }], 'schema_and_protocol')],
     ['T1', descriptor('T1', 'focused_owner_contract', t1, 'focused_owner_and_codec')],
     ['T2', descriptor('T2', 'scene_gametest', [{ id: 'scene_gametest', command: resolve(root, 'gradlew'), args: [
       ':pale-mirror-neoforge:runFrontierV3SceneGameTestServer', '--offline', '--no-daemon'] }], 'named_scene_gametest')],
@@ -195,14 +194,14 @@ export function focusedT1Descriptor(project, manifest, selection, t1Scope = 'SEL
   // Conservative unknown/multiple paths must actually execute every production owner, not a
   // convenient subset derived from a partial match.
   if (selection.conservative || t1Scope === 'CONSERVATIVE') {
-    ['frontier', 'neoforge', 'domain', 'api'].forEach((module) => allModules.add(module));
+    ['frontier', 'neoforge', 'visuals'].forEach((module) => allModules.add(module));
     manifest.rules.flatMap((rule) => rule.t1.nodeTests).forEach((path) => nodeTests.add(path));
   }
   const commands = [];
   if (nodeTests.size > 0) commands.push({ id: 'focused_node', command: process.execPath,
     args: ['--test', ...[...nodeTests].sort()] });
   const task = Object.freeze({ frontier: ':pale-mirror-frontier:test', neoforge: ':pale-mirror-neoforge:test',
-    domain: ':pale-mirror-domain:test', api: ':pale-mirror-api:test' });
+    visuals: ':pale-mirror-visuals:test' });
   for (const module of Object.keys(task)) {
     const tests = [...(gradleTests.get(module) ?? [])].sort();
     if (!allModules.has(module) && tests.length === 0) continue;

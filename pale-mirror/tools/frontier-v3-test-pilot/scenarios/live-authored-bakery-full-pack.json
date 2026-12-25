@@ -1,0 +1,220 @@
+{
+  "schema": 1,
+  "id": "live_authored_bakery_full_pack",
+  "server": {
+    "host": "127.0.0.1",
+    "port": 25565,
+    "viewDistance": 6
+  },
+  "pilot": {
+    "username": "PMBakeryAudit"
+  },
+  "setup": [
+    {
+      "type": "command",
+      "command": "/gamemode creative"
+    },
+    {
+      "type": "assert_fixture",
+      "timeoutMs": 30000,
+      "checks": [
+        {
+          "view": "process",
+          "id": "task:settlement-1-settlement_produce_bread-1",
+          "expect": {
+            "status": "ok",
+            "result": {
+              "kind": "PRODUCE_AT_STATION",
+              "taskStatus": "COMPLETED"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "settlement",
+          "id": "settlement:1",
+          "field": "routeSurface"
+        }
+      },
+      "settleMs": 0
+    },
+    {
+      "type": "command",
+      "command": "/pale_mirror v3 building export structure:1-workshop bakery_live_pack"
+    },
+    {
+      "type": "command",
+      "command": "/pale_mirror v3 building validate bakery_live_pack"
+    },
+    {
+      "type": "command",
+      "command": "/pale_mirror v3 building overlay bakery_live_pack"
+    }
+  ],
+  "actions": [
+    {
+      "type": "look",
+      "at": {
+        "diagnostic": {
+          "view": "container",
+          "id": "container:structure-1-workshop-bakery-station",
+          "field": "position"
+        }
+      }
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "container",
+          "id": "container:structure-1-workshop-bakery-station",
+          "field": "position"
+        }
+      },
+      "offset": {
+        "x": -5,
+        "y": -1,
+        "z": 0
+      },
+      "settleMs": 0
+    },
+    {
+      "type": "look",
+      "at": {
+        "diagnostic": {
+          "view": "container",
+          "id": "container:structure-1-workshop-bakery-station",
+          "field": "position"
+        }
+      }
+    },
+    {
+      "type": "assert_visible_block",
+      "position": {
+        "diagnostic": {
+          "view": "container",
+          "id": "container:structure-1-workshop-bakery-station",
+          "field": "position"
+        }
+      },
+      "timeoutMs": 30000
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "container",
+      "id": "container:structure-1-workshop-bakery-station",
+      "expect": {
+        "status": "ok",
+        "replica": {
+          "state": "OBSERVED_CURRENT"
+        },
+        "custody": {
+          "status": "ACQUIRED"
+        }
+      },
+      "timeoutMs": 60000
+    },
+    {
+      "type": "open_container",
+      "position": {
+        "diagnostic": {
+          "view": "container",
+          "id": "container:structure-1-workshop-bakery-station",
+          "field": "position"
+        }
+      },
+      "timeoutMs": 30000
+    },
+    {
+      "type": "close_container"
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "container",
+          "id": "container:1-depot",
+          "field": "position"
+        }
+      },
+      "offset": {
+        "x": -1,
+        "y": 0,
+        "z": 0
+      },
+      "settleMs": 0
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "container",
+      "id": "container:1-depot",
+      "expect": {
+        "status": "ok",
+        "replica": {
+          "state": "OBSERVED_CURRENT"
+        },
+        "custody": {
+          "status": "ACQUIRED"
+        }
+      },
+      "timeoutMs": 60000
+    },
+    {
+      "type": "inspect",
+      "view": "process",
+      "id": "task:settlement-1-settlement_produce_bread-1"
+    },
+    {
+      "type": "inspect",
+      "view": "summary",
+      "id": ""
+    }
+  ],
+  "assertions": [
+    {
+      "after": 10,
+      "view": "process",
+      "id": "task:settlement-1-settlement_produce_bread-1",
+      "expect": {
+        "status": "ok",
+        "result": {
+          "kind": "PRODUCE_AT_STATION",
+          "taskStatus": "COMPLETED"
+        }
+      }
+    },
+    {
+      "after": 11,
+      "view": "summary",
+      "id": "",
+      "expect": {
+        "status": "ok",
+        "inventoryConflicts": 0,
+        "sceneConflicts": 0
+      }
+    }
+  ],
+  "frames": [
+    {
+      "after": 1,
+      "name": "medieval-spruce-bakery-exterior"
+    },
+    {
+      "after": 4,
+      "name": "medieval-spruce-bakery-interior-markup",
+      "presentation": "player"
+    },
+    {
+      "after": 6,
+      "name": "current-bakery-production-bench",
+      "presentation": "player"
+    }
+  ]
+}

@@ -23,14 +23,16 @@ public final class FrontierWorldPhysicalDeltaSupport {
             if (!position.equals(delta.position())) throw new IllegalArgumentException("physical delta key differs from position evidence");
             FrontierWorldStateSupport.requirePosition(bootstrap.bounds(), position);
             if (delta.kind() != PhysicalDeltaKind.KNOWN_SEMANTIC_LOSS) continue;
-            if (FrontierRouteNetwork.OWNER.equals(delta.ownerId().orElseThrow())) {
+            PhysicalDeltaSemanticTarget target = delta.semanticTarget().orElseThrow();
+            if (target.kind() == PhysicalDeltaSemanticTargetKind.ROUTE_NETWORK) {
+                if (!FrontierRouteNetwork.OWNER.equals(target.subjectId())) throw new IllegalArgumentException("route loss names a foreign target");
                 GrayboxSemanticPart part = delta.semanticPart().orElseThrow();
                 if (part != GrayboxSemanticPart.ROUTE_SURFACE && part != GrayboxSemanticPart.ROUTE_FOUNDATION) {
                     throw new IllegalArgumentException("route loss must name a route surface or foundation");
                 }
                 continue;
             }
-            GrayboxCell expected = FrontierGrayboxPlan.intactSemanticCell(bootstrap, colony, topology, constructions, delta.ownerId().orElseThrow(), position);
+            GrayboxCell expected = FrontierGrayboxPlan.intactSemanticCell(bootstrap, colony, topology, constructions, target.subjectId(), position);
             if (expected == null || expected.semanticPart() != delta.semanticPart().orElseThrow()) {
                 throw new IllegalArgumentException("known physical delta is not an exact semantic cell");
             }
@@ -60,17 +62,21 @@ public final class FrontierWorldPhysicalDeltaSupport {
         }
         Map<BlockPosition, PhysicalDelta> next = new LinkedHashMap<>(state.physicalDeltas());
         deltas.forEach(delta -> next.put(delta.position(), delta));
-        FrontierWorldState changed = state.withChanges(FrontierWorldStateUpdate.begin().physicalDeltas(next));
+        var unobserved = new LinkedHashMap<BlockPosition, io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationObservation>();
+        deltas.forEach(delta -> unobserved.put(delta.position(), io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationObservation
+                .unavailable(io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationObservation.Kind.NOT_OBSERVED)));
+        // Loss-only evidence does not prove the new collision shape. Invalidate any
+        // older observation; the confirmed structural protocol supplies its shape atomically.
+        FrontierWorldState changed = state.withChanges(FrontierWorldStateUpdate.begin().physicalDeltas(next)
+                .navigationGeometry(state.navigationGeometry().observe(state.navigationGeometry().revision(), unobserved)));
         for (PhysicalDelta delta : deltas) {
-            if (!isKnownRouteLoss(delta)) continue;
-            RouteTopology topology = changed.routeTopology().blockAffectedSupplyEdges(changed.bootstrap(), delta.position());
-            Map<SubjectId, RouteOperation> operations = new LinkedHashMap<>();
-            changed.operations().forEach((operationId, operation) -> operations.put(operationId, operation.blockTravelAt(delta.position())));
-            changed = changed.withChanges(FrontierWorldStateUpdate.begin().routeTopology(topology).operations(operations));
+            if (!delta.isKnownRouteLoss()) continue;
+            RouteTopology topology = changed.routeTopology().blockAffectedRouteEdges(changed.bootstrap(), delta.position());
+            changed = changed.withChanges(FrontierWorldStateUpdate.begin().routeTopology(topology));
         }
         for (PhysicalDelta delta : deltas) {
             if (!isKnownWorksiteStagingLoss(delta)) continue;
-            SubjectId projectId = delta.ownerId().orElseThrow();
+            SubjectId projectId = delta.semanticTarget().orElseThrow().subjectId();
             RouteConstruction project = changed.routeConstructions().get(projectId);
             if (project != null && project.status() == RouteConstructionStatus.BUILDING) {
                 Map<SubjectId, RouteConstruction> projects = new LinkedHashMap<>(changed.routeConstructions());
@@ -83,8 +89,9 @@ public final class FrontierWorldPhysicalDeltaSupport {
             }
         }
         for (PhysicalDelta delta : deltas) {
-            if (delta.kind() == PhysicalDeltaKind.KNOWN_SEMANTIC_LOSS && delta.ownerId().orElseThrow().value().startsWith("structure:")) {
-                changed = changed.recordStructureDamage(new StructureDamaged(delta.ownerId().orElseThrow(), delta.position(), delta.semanticPart().orElseThrow(), delta.cause()));
+            if (delta.kind() == PhysicalDeltaKind.KNOWN_SEMANTIC_LOSS
+                    && delta.semanticTarget().orElseThrow().kind() == PhysicalDeltaSemanticTargetKind.SETTLEMENT_STRUCTURE) {
+                changed = changed.recordStructureDamage(new StructureDamaged(delta.semanticTarget().orElseThrow().subjectId(), delta.position(), delta.semanticPart().orElseThrow(), delta.cause()));
             }
         }
         for (PhysicalDelta delta : deltas) {
@@ -93,19 +100,15 @@ public final class FrontierWorldPhysicalDeltaSupport {
         return changed;
     }
 
-    private static boolean isKnownRouteLoss(PhysicalDelta delta) {
-        return delta.kind() == PhysicalDeltaKind.KNOWN_SEMANTIC_LOSS
-                && delta.ownerId().filter(FrontierRouteNetwork.OWNER::equals).isPresent()
-                && delta.semanticPart().filter(part -> part == GrayboxSemanticPart.ROUTE_SURFACE || part == GrayboxSemanticPart.ROUTE_FOUNDATION).isPresent();
-    }
-
     private static boolean isKnownWorksiteStagingLoss(PhysicalDelta delta) {
         return delta.kind() == PhysicalDeltaKind.KNOWN_SEMANTIC_LOSS
+                && delta.semanticTarget().filter(target -> target.kind() == PhysicalDeltaSemanticTargetKind.ROUTE_CONSTRUCTION).isPresent()
                 && delta.semanticPart().filter(GrayboxSemanticPart.WORKSITE_STAGING::equals).isPresent();
     }
 
     private static boolean isCocoonLoss(PhysicalDelta delta) {
         return delta.kind() == PhysicalDeltaKind.KNOWN_SEMANTIC_LOSS
+                && delta.semanticTarget().filter(target -> target.kind() == PhysicalDeltaSemanticTargetKind.HIVE_COCOON).isPresent()
                 && delta.semanticPart().filter(GrayboxSemanticPart.COCOON::equals).isPresent();
     }
 
@@ -118,7 +121,7 @@ public final class FrontierWorldPhysicalDeltaSupport {
      * materialization remains the executor's boundary.
      */
     private static FrontierWorldState releaseCocoonOccupant(FrontierWorldState state, PhysicalDelta loss) {
-        SubjectId bioformId = loss.ownerId().orElseThrow();
+        SubjectId bioformId = loss.semanticTarget().orElseThrow().subjectId();
         BioformLifecycle lifecycle = state.hiveColony().bioformLifecycles().get(bioformId);
         if (lifecycle == null || !cocoonCanStillBePhysicallyPresent(lifecycle)) {
             throw new IllegalArgumentException("cocoon loss does not retain an exact physical occupant");
@@ -165,12 +168,14 @@ public final class FrontierWorldPhysicalDeltaSupport {
 
     private static void validateCurrent(FrontierWorldState state, PhysicalDelta delta) {
         if (delta.kind() != PhysicalDeltaKind.KNOWN_SEMANTIC_LOSS) return;
+        PhysicalDeltaSemanticTarget target = delta.semanticTarget().orElseThrow();
         GrayboxCell expected = FrontierGrayboxPlan.intactSemanticCell(state.bootstrap(), state.hiveColony(), state.routeTopology(),
-                state.routeConstructions(), delta.ownerId().orElseThrow(), delta.position());
+                state.routeConstructions(), target.subjectId(), delta.position());
         if (expected == null || expected.semanticPart() != delta.semanticPart().orElseThrow()) {
             throw new IllegalArgumentException("known physical delta is not an exact current semantic cell");
         }
-        if (expected.semanticPart() == GrayboxSemanticPart.COCOON) {
+        validateSemanticTarget(state, target, expected);
+        if (target.kind() == PhysicalDeltaSemanticTargetKind.HIVE_COCOON) {
             BioformLifecycle lifecycle = state.hiveColony().bioformLifecycles().get(expected.ownerId());
             if (lifecycle == null || !cocoonCanStillBePhysicallyPresent(lifecycle)) {
                 throw new IllegalArgumentException("only an exact physically retained cocoon may become a new physical loss");
@@ -178,28 +183,41 @@ public final class FrontierWorldPhysicalDeltaSupport {
         }
     }
 
+    private static void validateSemanticTarget(FrontierWorldState state, PhysicalDeltaSemanticTarget target, GrayboxCell expected) {
+        if (!target.subjectId().equals(expected.ownerId())) throw new IllegalArgumentException("physical delta target differs from exact semantic subject");
+        switch (target.kind()) {
+            case SETTLEMENT_STRUCTURE -> FrontierWorldStateSupport.structureById(state.bootstrap(), target.subjectId());
+            case HIVE_ORGAN -> {
+                if (hiveOrganOrNull(state, target.subjectId()) == null) throw new IllegalArgumentException("physical delta names an absent hive organ");
+            }
+            case HIVE_COCOON -> {
+                if (!state.hiveColony().bioformLifecycles().containsKey(target.subjectId())) throw new IllegalArgumentException("physical delta names an absent cocoon occupant");
+            }
+            case ROUTE_NETWORK -> {
+                if (!FrontierRouteNetwork.OWNER.equals(target.subjectId())) throw new IllegalArgumentException("physical delta route target is invalid");
+            }
+            case ROUTE_CONSTRUCTION -> {
+                if (!state.routeConstructions().containsKey(target.subjectId())) throw new IllegalArgumentException("physical delta names an absent route construction");
+            }
+            case SETTLEMENT_INFRASTRUCTURE -> FrontierWorldStateSupport.settlement(state.bootstrap(), target.subjectId());
+        }
+    }
+
     static FrontierWorldState recordStructureDamage(FrontierWorldState state, StructureDamaged damage) {
-        Objects.requireNonNull(state, "state"); Objects.requireNonNull(damage, "structure damage");
-        SettlementStructure structure = FrontierWorldStateSupport.structureById(state.bootstrap(), damage.structureId());
-        GrayboxCell expected = FrontierGrayboxPlan.intactStructureCell(state.bootstrap().terrain(), structure, damage.position());
-        if (expected == null || expected.semanticPart() != damage.semanticPart()) throw new IllegalArgumentException("observed damage is not an exact cell of its named structure");
-        StructureDamage current = state.structureDamage().getOrDefault(damage.structureId(), StructureDamage.empty(damage.structureId()));
-        StructureDamage nextDamage = current.record(damage.position(), damage.semanticPart(), damage.cause());
-        Map<SubjectId, StructureDamage> nextDamageIndex = new LinkedHashMap<>(state.structureDamage()); nextDamageIndex.put(damage.structureId(), nextDamage);
-        int destructiveThreshold = (FrontierGrayboxPlan.intactStructureCellCount(state.bootstrap().terrain(), structure) + 2) / 3;
-        StructureCondition currentCondition = state.structureConditions().get(damage.structureId());
-        StructureCondition nextCondition = currentCondition == StructureCondition.DESTROYED || nextDamage.cells().size() >= destructiveThreshold
-                ? StructureCondition.DESTROYED : StructureCondition.DAMAGED;
-        Map<SubjectId, StructureCondition> nextConditions = new LinkedHashMap<>(state.structureConditions()); nextConditions.put(damage.structureId(), nextCondition);
-        return state.withChanges(FrontierWorldStateUpdate.begin().structureConditions(nextConditions).structureDamage(nextDamageIndex)
-                .resourceSites(state.resourceSitesForCondition(damage.structureId(), nextCondition)));
+        return StructureIntegrity.recordDamage(state, damage);
     }
 
     static boolean organOperational(FrontierBootstrap bootstrap, HiveColony colony, Map<BlockPosition, PhysicalDelta> deltas, SubjectId organId) {
         HiveOrgan organ = bootstrap.hive().organs().stream().filter(value -> value.id().equals(organId)).findFirst().orElse(colony.addedOrgans().get(organId));
         if (organ == null) throw new IllegalArgumentException("unknown hive organ: " + organId.value());
         long lost = deltas.values().stream().filter(delta -> delta.kind() == PhysicalDeltaKind.KNOWN_SEMANTIC_LOSS
-                && delta.ownerId().orElseThrow().equals(organId)).count();
+                && delta.semanticTarget().filter(target -> target.kind() == PhysicalDeltaSemanticTargetKind.HIVE_ORGAN
+                && target.subjectId().equals(organId)).isPresent()).count();
         return lost < (FrontierGrayboxPlan.intactOrganCellCount(bootstrap.terrain(), organ) + 2L) / 3L;
+    }
+
+    private static HiveOrgan hiveOrganOrNull(FrontierWorldState state, SubjectId organId) {
+        return java.util.stream.Stream.concat(state.bootstrap().hive().organs().stream(), state.hiveColony().addedOrgans().values().stream())
+                .filter(organ -> organ.id().equals(organId)).findFirst().orElse(null);
     }
 }

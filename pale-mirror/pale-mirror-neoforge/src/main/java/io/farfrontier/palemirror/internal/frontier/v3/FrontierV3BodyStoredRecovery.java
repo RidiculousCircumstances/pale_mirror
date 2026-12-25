@@ -1,0 +1,152 @@
+package io.farfrontier.palemirror.internal.frontier.v3;
+
+import io.farfrontier.palemirror.PaleMirrorMod;
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId;
+import net.minecraft.server.level.ServerLevel;
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.function.Supplier;
+
+/** Missing unload callbacks are a body-lifetime concern, independent of activity or scene. */
+final class FrontierV3BodyStoredRecovery {
+    private static final int MAX_BATCH = 256;
+    private static final long MIN_REARM_TICKS = 20L;
+    private static final Map<Object, Queue> QUEUES = new IdentityHashMap<>();
+    private FrontierV3BodyStoredRecovery() { }
+
+    /** Independent publications join the same bounded census, never a legacy world-image mirror. */
+    static void offerIndependent(ServerLevel level, FrontierV3ResidentEnvironment environment,
+            Supplier<Optional<FrontierV3StoredBodyDeparture.Access>> source) {
+        var access = source.get().orElse(null); if (access == null) return;
+        var state = access.body(); var actor = state.owner().subject();
+        var binding = state.recovery().current().get(ActorBodyId.recoveryBindingId(actor));
+        if (binding == null || binding.phase() != FencedRecoveryPhase.RUNNING && binding.phase() != FencedRecoveryPhase.AMBIGUOUS
+                || state.location().condition().status() != ActorLifeStatus.ALIVE) return;
+        var ledger = FrontierV3AmbientCarrierLedger.get(level, state.owner().world());
+        var recorded = ledger.bodyDeparture(actor); var entity = ActorBodyId.entityId(state.owner().world(), actor);
+        if (ledger.hasDepartureConflict(actor) || ledger.returnRead(actor) || ledger.pendingAdoption(actor).isPresent()
+                || (recorded.isPresent() ? !recorded.orElseThrow().current(state) || ledger.savedBodyDeparture(recorded.orElseThrow()) : ledger.hasBodyDeparture(actor))
+                || level.getEntity(entity) != null || FrontierV3BodyInsertionPermit.get(level, state.owner().world(), actor) != null) return;
+        var stamp = FrontierV3EntityWriteEpochs.globalStamp(level); if (stamp.isEmpty()) return;
+        var candidate = new Candidate(new ActorBodyId(actor, binding.authorityEpoch()), state.location(), entity);
+        var queue = QUEUES.computeIfAbsent(environment, ignored -> new Queue());
+        if (queue.pending.containsKey(actor) || queue.active != null && queue.active.candidates().containsKey(actor)
+                || new Attempt(candidate, stamp.orElseThrow(), Optional.of(access)).equals(queue.attempted.get(actor))) return;
+        if (queue.pending.size() < MAX_BATCH) queue.pending.put(actor, new Probe(candidate, Optional.of(access), source));
+    }
+
+    /** An observed-but-unconfirmed unload needs the same positive disk proof as a missing callback. */
+    static boolean permitsStoredProof(FrontierWorldState state, FrontierV3AmbientCarrierLedger ledger, SubjectId actor) {
+        if (ledger.hasDepartureConflict(actor) || ledger.returnRead(actor)) return false;
+        var recorded = ledger.bodyDeparture(actor);
+        return recorded.isPresent() ? recorded.orElseThrow().current(state) && !ledger.savedBodyDeparture(recorded.orElseThrow())
+                : !ledger.hasBodyDeparture(actor);
+    }
+
+    static void progressIndependent(ServerLevel level, FrontierV3ResidentEnvironment environment) {
+        progress(level, environment, environment::geometry, (candidate, proof, column, snapshot) -> {
+            throw new IllegalStateException("resident stored-body probe lost its persistent-owner access");
+        });
+    }
+    static void forgetIndependent(FrontierV3ResidentEnvironment environment) { QUEUES.remove(environment); }
+    @FunctionalInterface private interface LegacyConfirmation {
+        boolean confirm(Candidate candidate, FrontierV3StoredBodyEvidence.Proof proof, net.minecraft.world.level.ChunkPos column, FrontierV3StoredEntityInspection.StampedSnapshot snapshot);
+    }
+    private static void progress(ServerLevel level, Object owner, Supplier<FrontierWorldState> current, LegacyConfirmation legacy) {
+        var queue = QUEUES.get(owner);
+        if (queue == null || queue.lastProgressAt == level.getGameTime()) return;
+        queue.lastProgressAt = level.getGameTime();
+        if (queue.active != null) {
+            if (!queue.active.future().isDone()) return;
+            var active = queue.active;
+            try {
+                var proof = active.future().join();
+                var budget = new FrontierV3PhysicalTransitionBudget(1_000_000L, System::nanoTime);
+                int processed = 0;
+                while (active.remaining.hasNext() && processed < 8 && budget.tryStart()) {
+                    var probe = active.remaining.next(); processed++;
+                    var candidate = probe.candidate();
+                    var columns = proof.census().sightings().getOrDefault(candidate.entity(), Set.of());
+                    if (columns.size() != 1) {
+                        unresolved(candidate, columns.isEmpty() ? "SAVED_BODY_ABSENT" : "DUPLICATE_SAVED_BODY");
+                        continue;
+                    }
+                    var column = columns.iterator().next();
+                    var snapshot = proof.snapshots().get(column);
+                    if (snapshot == null || level.areEntitiesLoaded(column.toLong())) continue;
+                    boolean confirmed = probe.independent().isPresent()
+                            ? FrontierV3StoredBodyDeparture.confirm(level, probe.independent().orElseThrow(), probe.source(), candidate.body(), proof.census(), column, snapshot)
+                            : legacy.confirm(candidate, proof, column, snapshot);
+                    if (confirmed)
+                        PaleMirrorMod.LOGGER.info("PMV3_BODY_STORED_RECOVERY actor={} epoch={} column={} result=SAVED_DEPARTURE_PROVED",
+                                candidate.body().actorId().value(), candidate.body().physicalEpoch(), column);
+                    else unresolved(candidate, "STALE_OR_INCOMPLETE_BODY_EVIDENCE");
+                }
+                if (active.remaining.hasNext()) return;
+                queue.active = null;
+            } catch (CompletionException failure) {
+                queue.active = null;
+                PaleMirrorMod.LOGGER.warn("PMV3_BODY_STORED_RECOVERY batch={} reason={}", active.candidates().size(), failure.toString());
+            }
+        }
+        if (queue.pending.isEmpty() || level.getGameTime() - queue.lastStartedAt < MIN_REARM_TICKS
+                || FrontierV3DepartureReturnReadFence.anyReadPending(level)) return;
+        var epoch = FrontierV3EntityWriteEpochs.globalStamp(level);
+        if (epoch.isEmpty()) return;
+        var selected = Map.copyOf(queue.pending); queue.pending.clear();
+        // Retain only current-lifetime attempts. This is volatile evidence memory, not a new authority.
+        var state = current.get();
+        queue.attempted.keySet().removeIf(actor -> {
+            var source = queue.independentSources.get(actor);
+            return source == null ? state == null || !state.fencedRecovery().current().containsKey(ActorBodyId.recoveryBindingId(actor))
+                    : source.get().filter(access -> access.body().recovery().current().containsKey(ActorBodyId.recoveryBindingId(actor))).isEmpty();
+        });
+        queue.independentSources.keySet().retainAll(queue.attempted.keySet());
+        selected.forEach((actor, probe) -> {
+            queue.attempted.put(actor, new Attempt(probe.candidate(), epoch.orElseThrow(), probe.independent()));
+            if (probe.independent().isPresent()) queue.independentSources.put(actor, probe.source());
+        });
+        var ids = selected.values().stream().map(Probe::candidate).map(Candidate::entity).collect(java.util.stream.Collectors.toSet());
+        queue.lastStartedAt = level.getGameTime();
+        var retired = new HashMap<UUID, java.util.function.Predicate<net.minecraft.nbt.CompoundTag>>();
+        selected.values().forEach(probe -> probe.independent().ifPresent(access -> {
+            var body = access.body();
+            long residence = FrontierV3AmbientCarrierLedger.get(level, body.owner().world()).bodyResidence(body.owner().subject());
+            retired.put(probe.candidate().entity(), raw -> FrontierV3StoredBodyImage.from(raw)
+                    .filter(saved -> FrontierV3StoredBodyDeparture.retired(body, residence, saved)).isPresent());
+        }));
+        queue.active = new Batch(selected, FrontierV3StoredBodyEvidence.inspect(level, ids, retired));
+    }
+
+    private static void unresolved(Candidate candidate, String reason) {
+        PaleMirrorMod.LOGGER.warn("PMV3_BODY_STORED_RECOVERY actor={} epoch={} reason={}",
+                candidate.body().actorId().value(), candidate.body().physicalEpoch(), reason);
+    }
+    record Candidate(ActorBodyId body, ActorLocation location, UUID entity) { }
+    private record Probe(Candidate candidate, Optional<FrontierV3StoredBodyDeparture.Access> independent,
+                         Supplier<Optional<FrontierV3StoredBodyDeparture.Access>> source) { }
+    private record Attempt(Candidate candidate, long writeEpoch, Optional<FrontierV3StoredBodyDeparture.Access> independent) {
+        Attempt(Candidate candidate, long writeEpoch) { this(candidate, writeEpoch, Optional.empty()); }
+    }
+    private static final class Batch {
+        private final Map<SubjectId, Probe> candidates;
+        private final CompletableFuture<FrontierV3StoredBodyEvidence.Proof> future;
+        private final Iterator<Probe> remaining;
+        Batch(Map<SubjectId, Probe> candidates, CompletableFuture<FrontierV3StoredBodyEvidence.Proof> future) {
+            this.candidates = candidates; this.future = future; remaining = candidates.values().iterator();
+        }
+        Map<SubjectId, Probe> candidates() { return candidates; }
+        CompletableFuture<FrontierV3StoredBodyEvidence.Proof> future() { return future; }
+    }
+    private static final class Queue {
+        final Map<SubjectId, Probe> pending = new LinkedHashMap<>();
+        final Map<SubjectId, Attempt> attempted = new HashMap<>();
+        final Map<SubjectId, Supplier<Optional<FrontierV3StoredBodyDeparture.Access>>> independentSources = new HashMap<>();
+        Batch active;
+        long lastStartedAt = -MIN_REARM_TICKS;
+        long lastProgressAt = Long.MIN_VALUE;
+    }
+}

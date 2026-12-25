@@ -22,7 +22,7 @@ import java.util.regex.Pattern;
  * It never reads or mutates canonical state.  The Node supervisor validates
  * the copied immutable identity and decides the barrier-journal transition.
  */
-final class FrontierV3PilotLifecycleSignal {
+public final class FrontierV3PilotLifecycleSignal {
     static final String CONTROL_DIRECTORY_PROPERTY = "pale_mirror.frontier_v3.pilot.lifecycle_control_directory";
     static final String RUN_ID_PROPERTY = "pale_mirror.frontier_v3.pilot.run_id";
     /** Enables only the disposable F0.2B recovery evidence carrier. */
@@ -34,7 +34,7 @@ final class FrontierV3PilotLifecycleSignal {
         publish("server_run_ready", System.getProperty(RUN_ID_PROPERTY, ""), recoveryCheckpoint(server, "recovery_boot"));
     }
 
-    static void durableServerSave(MinecraftServer server) {
+    public static void durableServerSave(MinecraftServer server) {
         // This method is called only from the MinecraftServer.stopServer tail:
         // the normal graceful save has completed, but the pilot has not
         // restarted or reintroduced a client.  The snapshot is therefore the
@@ -149,10 +149,10 @@ final class FrontierV3PilotLifecycleSignal {
     /** Parses the exact production diagnostic envelope used by both checkpoint reads. */
     static JsonObject diagnosticPayload(String diagnostic) {
         Objects.requireNonNull(diagnostic, "diagnostic");
-        if (!diagnostic.startsWith(FrontierV3DiagnosticJson.PREFIX)) {
+        if (!diagnostic.startsWith(FrontierV3ServerDiagnostic.PREFIX)) {
             throw new IllegalArgumentException("pilot recovery checkpoint diagnostic prefix is invalid");
         }
-        JsonElement payload = JsonParser.parseString(diagnostic.substring(FrontierV3DiagnosticJson.PREFIX.length()));
+        JsonElement payload = JsonParser.parseString(diagnostic.substring(FrontierV3ServerDiagnostic.PREFIX.length()));
         if (!payload.isJsonObject()) {
             throw new IllegalArgumentException("pilot recovery checkpoint diagnostic payload is not an object");
         }

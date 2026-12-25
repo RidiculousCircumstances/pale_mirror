@@ -1,0 +1,459 @@
+{
+  "schema": 1,
+  "id": "live_natural_world_restaurant_tail_recovery",
+  "server": {
+    "host": "127.0.0.1",
+    "port": 25585,
+    "viewDistance": 8
+  },
+  "pilot": {
+    "username": "pmnaturalaudit"
+  },
+  "setup": [
+    {
+      "type": "assert_fixture",
+      "timeoutMs": 30000,
+      "checks": [
+        {
+          "view": "summary",
+          "id": "",
+          "expect": {
+            "status": "ok",
+            "settlements": 2,
+            "requiredConflicts": 0
+          }
+        },
+        {
+          "view": "actor",
+          "id": "resident:1-1",
+          "expect": {
+            "status": "ok",
+            "life": "ALIVE"
+          }
+        },
+        {
+          "view": "actor",
+          "id": "resident:1-4",
+          "expect": {
+            "status": "ok",
+            "life": "ALIVE"
+          }
+        },
+        {
+          "view": "actor",
+          "id": "resident:1-5",
+          "expect": {
+            "status": "ok",
+            "life": "ALIVE"
+          }
+        },
+        {
+          "view": "actor",
+          "id": "resident:1-9",
+          "expect": {
+            "status": "ok",
+            "life": "ALIVE"
+          }
+        },
+        {
+          "view": "actor",
+          "id": "resident:1-23",
+          "expect": {
+            "status": "ok",
+            "life": "ALIVE"
+          }
+        },
+        {
+          "view": "actor",
+          "id": "resident:1-26",
+          "expect": {
+            "status": "ok",
+            "life": "ALIVE"
+          }
+        },
+        {
+          "view": "actor",
+          "id": "resident:1-32",
+          "expect": {
+            "status": "ok",
+            "life": "ALIVE"
+          }
+        },
+        {
+          "view": "actor",
+          "id": "resident:1-36",
+          "expect": {
+            "status": "ok",
+            "life": "ALIVE"
+          }
+        }
+      ]
+    },
+    {
+      "type": "command",
+      "command": "/gamemode creative"
+    },
+    {
+      "type": "command",
+      "command": "/effect give @s minecraft:night_vision 300 0 true"
+    }
+  ],
+  "actions": [
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:1",
+          "field": "layout.facilities.KITCHEN.facadeView"
+        }
+      },
+      "settleMs": 1500
+    },
+    {
+      "type": "look",
+      "at": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:1",
+          "field": "layout.facilities.KITCHEN.entrance"
+        }
+      }
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "resident_life",
+      "id": "resident:1-1",
+      "expect": {
+        "status": "ok",
+        "nutrition": "NOURISHED",
+        "mealPhase": "NONE"
+      },
+      "timeoutMs": 120000,
+      "pollIntervalMs": 1000,
+      "causalMilestone": "retained_restaurant_meal_completed_resident_1_1"
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "resident_life",
+      "id": "resident:1-4",
+      "expect": {
+        "status": "ok",
+        "nutrition": "NOURISHED",
+        "mealPhase": "NONE"
+      },
+      "timeoutMs": 120000,
+      "pollIntervalMs": 1000,
+      "causalMilestone": "retained_restaurant_meal_completed_resident_1_4"
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "resident_life",
+      "id": "resident:1-5",
+      "expect": {
+        "status": "ok",
+        "nutrition": "NOURISHED",
+        "mealPhase": "NONE"
+      },
+      "timeoutMs": 120000,
+      "pollIntervalMs": 1000,
+      "causalMilestone": "retained_restaurant_meal_completed_resident_1_5"
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "resident_life",
+      "id": "resident:1-9",
+      "expect": {
+        "status": "ok",
+        "nutrition": "NOURISHED",
+        "mealPhase": "NONE"
+      },
+      "timeoutMs": 120000,
+      "pollIntervalMs": 1000,
+      "causalMilestone": "retained_restaurant_meal_completed_resident_1_9"
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "resident_life",
+      "id": "resident:1-23",
+      "expect": {
+        "status": "ok",
+        "nutrition": "NOURISHED",
+        "mealPhase": "NONE"
+      },
+      "timeoutMs": 120000,
+      "pollIntervalMs": 1000,
+      "causalMilestone": "retained_restaurant_meal_completed_resident_1_23"
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "resident_life",
+      "id": "resident:1-26",
+      "expect": {
+        "status": "ok",
+        "nutrition": "NOURISHED",
+        "mealPhase": "NONE"
+      },
+      "timeoutMs": 120000,
+      "pollIntervalMs": 1000,
+      "causalMilestone": "retained_restaurant_meal_completed_resident_1_26"
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "resident_life",
+      "id": "resident:1-32",
+      "expect": {
+        "status": "ok",
+        "nutrition": "NOURISHED",
+        "mealPhase": "NONE"
+      },
+      "timeoutMs": 120000,
+      "pollIntervalMs": 1000,
+      "causalMilestone": "retained_restaurant_meal_completed_resident_1_32"
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "resident_life",
+      "id": "resident:1-36",
+      "expect": {
+        "status": "ok",
+        "nutrition": "NOURISHED",
+        "mealPhase": "NONE"
+      },
+      "timeoutMs": 120000,
+      "pollIntervalMs": 1000,
+      "causalMilestone": "retained_restaurant_meal_completed_resident_1_36"
+    },
+    {
+      "type": "inspect",
+      "view": "summary",
+      "id": ""
+    },
+    {
+      "type": "visit",
+      "dimension": "minecraft:overworld",
+      "position": {
+        "x": 9,
+        "y": -59,
+        "z": 1
+      },
+      "settleMs": 0
+    },
+    {
+      "type": "wait",
+      "ms": 15000
+    },
+    {
+      "type": "inspect",
+      "view": "summary",
+      "id": ""
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:1",
+          "field": "layout.facilities.KITCHEN.facadeView"
+        }
+      },
+      "settleMs": 1500
+    },
+    {
+      "type": "look",
+      "at": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:1",
+          "field": "layout.facilities.KITCHEN.entrance"
+        }
+      }
+    },
+    {
+      "type": "inspect",
+      "view": "resident_life",
+      "id": "resident:1-1"
+    },
+    {
+      "type": "inspect",
+      "view": "resident_life",
+      "id": "resident:1-4"
+    },
+    {
+      "type": "inspect",
+      "view": "resident_life",
+      "id": "resident:1-5"
+    },
+    {
+      "type": "inspect",
+      "view": "resident_life",
+      "id": "resident:1-9"
+    },
+    {
+      "type": "inspect",
+      "view": "resident_life",
+      "id": "resident:1-23"
+    },
+    {
+      "type": "inspect",
+      "view": "resident_life",
+      "id": "resident:1-26"
+    },
+    {
+      "type": "inspect",
+      "view": "resident_life",
+      "id": "resident:1-32"
+    },
+    {
+      "type": "inspect",
+      "view": "resident_life",
+      "id": "resident:1-36"
+    },
+    {
+      "type": "visit",
+      "dimension": "minecraft:overworld",
+      "position": {
+        "x": 9,
+        "y": -59,
+        "z": 1
+      },
+      "settleMs": 0
+    },
+    {
+      "type": "wait",
+      "ms": 15000
+    },
+    {
+      "type": "inspect",
+      "view": "summary",
+      "id": ""
+    }
+  ],
+  "frames": [
+    {
+      "after": 11,
+      "name": "restaurant-after-last-eight-meals"
+    },
+    {
+      "after": 24,
+      "name": "restaurant-after-demand-return"
+    }
+  ],
+  "assertions": [
+    {
+      "after": 11,
+      "view": "summary",
+      "id": "",
+      "expect": {
+        "status": "ok",
+        "requiredConflicts": 0,
+        "sceneConflicts": 0,
+        "inventoryConflicts": 0
+      }
+    },
+    {
+      "after": 14,
+      "view": "summary",
+      "id": "",
+      "expect": {
+        "status": "ok",
+        "requiredConflicts": 0,
+        "sceneConflicts": 0,
+        "inventoryConflicts": 0
+      }
+    },
+    {
+      "after": 27,
+      "view": "summary",
+      "id": "",
+      "expect": {
+        "status": "ok",
+        "requiredConflicts": 0,
+        "sceneConflicts": 0,
+        "inventoryConflicts": 0
+      }
+    },
+    {
+      "after": 17,
+      "view": "resident_life",
+      "id": "resident:1-1",
+      "expect": {
+        "status": "ok",
+        "nutrition": "NOURISHED",
+        "mealPhase": "NONE"
+      }
+    },
+    {
+      "after": 18,
+      "view": "resident_life",
+      "id": "resident:1-4",
+      "expect": {
+        "status": "ok",
+        "nutrition": "NOURISHED",
+        "mealPhase": "NONE"
+      }
+    },
+    {
+      "after": 19,
+      "view": "resident_life",
+      "id": "resident:1-5",
+      "expect": {
+        "status": "ok",
+        "nutrition": "NOURISHED",
+        "mealPhase": "NONE"
+      }
+    },
+    {
+      "after": 20,
+      "view": "resident_life",
+      "id": "resident:1-9",
+      "expect": {
+        "status": "ok",
+        "nutrition": "NOURISHED",
+        "mealPhase": "NONE"
+      }
+    },
+    {
+      "after": 21,
+      "view": "resident_life",
+      "id": "resident:1-23",
+      "expect": {
+        "status": "ok",
+        "nutrition": "NOURISHED",
+        "mealPhase": "NONE"
+      }
+    },
+    {
+      "after": 22,
+      "view": "resident_life",
+      "id": "resident:1-26",
+      "expect": {
+        "status": "ok",
+        "nutrition": "NOURISHED",
+        "mealPhase": "NONE"
+      }
+    },
+    {
+      "after": 23,
+      "view": "resident_life",
+      "id": "resident:1-32",
+      "expect": {
+        "status": "ok",
+        "nutrition": "NOURISHED",
+        "mealPhase": "NONE"
+      }
+    },
+    {
+      "after": 24,
+      "view": "resident_life",
+      "id": "resident:1-36",
+      "expect": {
+        "status": "ok",
+        "nutrition": "NOURISHED",
+        "mealPhase": "NONE"
+      }
+    }
+  ]
+}

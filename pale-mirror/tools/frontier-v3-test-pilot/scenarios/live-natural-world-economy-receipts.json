@@ -1,0 +1,201 @@
+{
+  "schema": 1,
+  "id": "live_natural_world_economy_receipts",
+  "server": {
+    "host": "127.0.0.1",
+    "port": 25585,
+    "viewDistance": 8
+  },
+  "pilot": {
+    "username": "pmnaturalecon"
+  },
+  "setup": [
+    {
+      "type": "assert_fixture",
+      "timeoutMs": 30000,
+      "checks": [
+        {
+          "view": "summary",
+          "id": "",
+          "expect": {
+            "status": "ok",
+            "settlements": 2,
+            "requiredConflicts": 0
+          }
+        }
+      ]
+    },
+    {
+      "type": "command",
+      "command": "/gamemode spectator"
+    },
+    {
+      "type": "command",
+      "command": "/effect give @s minecraft:night_vision 300 0 true"
+    }
+  ],
+  "actions": [
+    {
+      "type": "inspect",
+      "view": "process",
+      "id": "settlement:1",
+      "causalMilestone": "retained_atomic_sale_and_payment_settlement_1"
+    },
+    {
+      "type": "inspect",
+      "view": "process",
+      "id": "settlement:2",
+      "causalMilestone": "retained_atomic_sale_and_payment_settlement_2"
+    },
+    {
+      "type": "inspect",
+      "view": "site",
+      "id": "site:cultivation-settlement-1-1",
+      "causalMilestone": "economically_declared_native_field_settlement_1"
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:1",
+          "field": "layout.facilities.FARM.facadeView"
+        }
+      },
+      "settleMs": 1500
+    },
+    {
+      "type": "look",
+      "at": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:1",
+          "field": "layout.facilities.FARM.entrance"
+        }
+      }
+    },
+    {
+      "type": "assert_visible_block",
+      "position": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:1",
+          "field": "layout.facilities.FARM.entrance"
+        }
+      },
+      "timeoutMs": 30000
+    },
+    {
+      "type": "inspect",
+      "view": "site",
+      "id": "site:cultivation-settlement-2-1",
+      "causalMilestone": "economically_declared_native_field_settlement_2"
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:2",
+          "field": "layout.facilities.FARM.facadeView"
+        }
+      },
+      "settleMs": 1500
+    },
+    {
+      "type": "look",
+      "at": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:2",
+          "field": "layout.facilities.FARM.entrance"
+        }
+      }
+    },
+    {
+      "type": "assert_visible_block",
+      "position": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:2",
+          "field": "layout.facilities.FARM.entrance"
+        }
+      },
+      "timeoutMs": 30000
+    },
+    {
+      "type": "inspect",
+      "view": "summary",
+      "id": ""
+    }
+  ],
+  "assertions": [
+    {
+      "after": 1,
+      "view": "process",
+      "id": "settlement:1",
+      "expect": {
+        "status": "ok",
+        "family": "frontier.goods-participant",
+        "completedCommodities": {
+          "minecraft:oak_planks": true
+        }
+      }
+    },
+    {
+      "after": 2,
+      "view": "process",
+      "id": "settlement:2",
+      "expect": {
+        "status": "ok",
+        "family": "frontier.goods-participant",
+        "completedCommodities": {
+          "minecraft:oak_planks": true
+        }
+      }
+    },
+    {
+      "after": 3,
+      "view": "site",
+      "id": "site:cultivation-settlement-1-1",
+      "expect": {
+        "status": "ok",
+        "owner": "settlement:1",
+        "facility": "structure:1-farm"
+      }
+    },
+    {
+      "after": 7,
+      "view": "site",
+      "id": "site:cultivation-settlement-2-1",
+      "expect": {
+        "status": "ok",
+        "owner": "settlement:2",
+        "facility": "structure:2-farm"
+      }
+    },
+    {
+      "after": 11,
+      "view": "summary",
+      "id": "",
+      "expect": {
+        "status": "ok",
+        "requiredConflicts": 0,
+        "inventoryConflicts": 0,
+        "sceneConflicts": 0
+      }
+    }
+  ],
+  "frames": [
+    {
+      "after": 6,
+      "name": "natural-farm-and-land-1"
+    },
+    {
+      "after": 10,
+      "name": "natural-farm-and-land-2"
+    }
+  ]
+}

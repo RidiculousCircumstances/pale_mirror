@@ -1,6 +1,7 @@
 package io.farfrontier.palemirror.frontier.v3.model;
 
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.RegionalBlockSet;
 
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -16,41 +17,60 @@ import java.util.Set;
  * same declared orthogonal segments into its visible three-cell carriageway. A segment may
  * declare a bounded grade; the compiler expands it into surveyed adjacent steps. There is no second
  * hand-authored route for materialization. The centre cell remains the canonical topology;
- * its two lateral cells are the physical envelope needed by a real convoy body formation and
- * cargo carrier.</p>
+ * its two lateral cells are the physical envelope needed by public pedestrian movement.</p>
  */
 public final class FrontierRouteNetwork {
     public static final SubjectId OWNER = new SubjectId("route:frontier-network");
     public static final SubjectId MAINTENANCE_CONTAINER = new SubjectId("container:frontier-route-maintenance");
 
+    // One disposable immutable declaration view. Availability/physical damage is evaluated
+    // by its owning layers, not compiled into the authored road footprint.
+    private static FrontierBootstrap cachedBootstrap;
+    private static Map<SubjectId, List<BlockPosition>> cachedRoutes;
+    private static Set<BlockPosition> cachedSurfaces;
+    private static RouteFootprint cachedFootprint;
+
     private FrontierRouteNetwork() { }
 
-    public static List<BlockPosition> supplyWaypoints(FrontierBootstrap bootstrap, SubjectId settlementId) {
+    private static final ImmutableResultView<SubjectId,List<BlockPosition>> ROUTES=new ImmutableResultView<>(SimulationCapacity.MAX_SETTLEMENTS*2);
+    public static List<BlockPosition> settlementWaypoints(FrontierBootstrap bootstrap,SubjectId settlementId) {
+        return ROUTES.get(List.of(bootstrap),settlementId,()->compileSettlementWaypoints(bootstrap,settlementId));
+    }
+    private static List<BlockPosition> compileSettlementWaypoints(FrontierBootstrap bootstrap, SubjectId settlementId) {
         Objects.requireNonNull(bootstrap, "bootstrap"); Objects.requireNonNull(settlementId, "settlement id");
         Settlement settlement = bootstrap.settlements().stream().filter(value -> value.id().equals(settlementId)).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("unknown route settlement: " + settlementId.value()));
         SettlementAccessPort access = SettlementAccessPort.forHall(settlement.structures().stream().filter(value -> value.kind() == StructureKind.HALL).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("settlement lacks its Hall access port")));
         BlockPosition origin = access.routeSurface().support();
-        BlockPosition destination = supplyNest(bootstrap).anchor().offset(4, 0, -4);
-        BlockPosition lane = origin.offset(0, 0, 36);
-        // The previous source route visited the central junction and then retraced the same
-        // physical corridor for southern settlements.  A traversal topology is a surveyed
-        // graph, not an ordered list allowed to duplicate one surface under two node IDs:
-        // retracing would make availability, recovery and HOT/COLD cursors ambiguous.  The
-        // direct vertical leg is the same real carriageway without the artificial out-and-back.
-        return List.of(origin, lane, new BlockPosition(-405, origin.y(), lane.z()),
-                new BlockPosition(-405, destination.y(), destination.z()), destination);
+        var front=settlement.layout().extensionFronts().stream().min(java.util.Comparator.comparingInt(p->
+                Math.abs(p.x()-origin.x())+Math.abs(p.z()-origin.z()))).orElseThrow();
+        var local=SettlementLocalCirculation.path(settlement,new SurfaceAnchor(origin),front);
+        var waypoints=new ArrayList<BlockPosition>();waypoints.add(origin);
+        for(int i=1;i<local.size()-1;i++) {
+            var a=local.get(i-1);var b=local.get(i);var c=local.get(i+1);
+            if(b.x()-a.x()!=c.x()-b.x() || b.z()-a.z()!=c.z()-b.z() || b.y()-a.y()!=c.y()-b.y())waypoints.add(b.support());
+        }
+        if(!waypoints.getLast().equals(front.support()))waypoints.add(front.support());
+        if(waypoints.size()==2)waypoints.add(1,local.get(local.size()/2).support());
+        var lane=front.support();
+        if(bootstrap.ruleset().worldLayout().roads()!=FrontierWorldLayout.Roads.LOCAL_ACCESS) {
+            var publicJunction=surveyedGridSurface(bootstrap,junctionX(bootstrap),bootstrap.bounds().minZ()+512);
+            var reserved=bootstrap.settlements().stream().flatMap(home->home.layout().plots().values().stream()).map(SettlementLayout.Plot::bounds).toList();
+            var connection=PlanCorridorSearch.connect(lane,publicJunction,bootstrap.bounds(),bootstrap.terrain(),reserved,1);
+            waypoints.addAll(connection.subList(1,connection.size()));
+        }
+        return List.copyOf(waypoints);
     }
 
-    public static void validateSupplyWaypoints(FrontierBootstrap bootstrap, SubjectId settlementId, List<BlockPosition> route) {
+    public static void validateSettlementWaypoints(FrontierBootstrap bootstrap, SubjectId settlementId, List<BlockPosition> route) {
         Objects.requireNonNull(bootstrap, "bootstrap"); Objects.requireNonNull(settlementId, "settlement id"); Objects.requireNonNull(route, "route");
         Settlement settlement = bootstrap.settlements().stream().filter(value -> value.id().equals(settlementId)).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("unknown route settlement: " + settlementId.value()));
         SettlementAccessPort access = SettlementAccessPort.forHall(settlement.structures().stream().filter(value -> value.kind() == StructureKind.HALL).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("settlement lacks its Hall access port")));
         if (route.size() < RouteTopology.MIN_WAYPOINTS || route.size() > RouteTopology.MAX_WAYPOINTS || !route.getFirst().equals(access.routeSurface().support())
-                || !route.getLast().equals(supplyNest(bootstrap).anchor().offset(4, 0, -4))) throw new IllegalArgumentException("replacement route has invalid endpoints or size");
+                || !route.getLast().equals(settlementWaypoints(bootstrap, settlementId).getLast())) throw new IllegalArgumentException("replacement route has invalid endpoints or size");
         for (int index = 1; index < route.size(); index++) {
             BlockPosition from = route.get(index - 1), to = route.get(index);
             if (!bootstrap.bounds().contains(from) || !bootstrap.bounds().contains(to) || !isDeclaredGrade(from, to)) {
@@ -59,10 +79,6 @@ public final class FrontierRouteNetwork {
         }
     }
 
-    public static HiveNest supplyNest(FrontierBootstrap bootstrap) {
-        Objects.requireNonNull(bootstrap, "bootstrap");
-        return bootstrap.hive().seedNests().getFirst();
-    }
 
     /**
      * The route's exact maintenance stock has a real, separately claimed surface. A player or a
@@ -70,16 +86,46 @@ public final class FrontierRouteNetwork {
      * becomes route authority.
      */
     public static BlockPosition maintenanceContainerPosition(FrontierBootstrap bootstrap) {
+        return maintenanceContainerSupport(bootstrap).position().offset(0, 1, 0);
+    }
+
+    /** Geometry ownership is declared here, independently of ownership of the stored stock. */
+    public static GrayboxCell maintenanceContainerSupport(FrontierBootstrap bootstrap) {
         Objects.requireNonNull(bootstrap, "bootstrap");
-        return new BlockPosition(-405, 65, 250);
+        if (bootstrap.ruleset().worldLayout().roads() == FrontierWorldLayout.Roads.HISTORICAL_GRID) {
+            var support = surveyedGridSurface(bootstrap, junctionX(bootstrap) + 1, bootstrap.bounds().minZ() + 512);
+            return new GrayboxCell(support, new PhysicalDeltaSemanticTarget(PhysicalDeltaSemanticTargetKind.ROUTE_NETWORK, OWNER),
+                    GrayboxMaterial.ROUTE, GrayboxSemanticPart.ROUTE_SURFACE);
+        }
+        var home = bootstrap.settlements().getFirst();
+        var support = home.layout().paving().stream()
+                .min(java.util.Comparator.comparingInt(BlockPosition::x).thenComparingInt(BlockPosition::z)).orElseThrow();
+        return new GrayboxCell(support, new PhysicalDeltaSemanticTarget(PhysicalDeltaSemanticTargetKind.SETTLEMENT_INFRASTRUCTURE, home.id()),
+                GrayboxMaterial.ROUTE, GrayboxSemanticPart.PUBLIC_ACCESS_SURFACE);
+    }
+
+    /**
+     * The content policy declares the shared junction inset from the western bound.
+     * Keep that topology-relative datum here instead of smuggling an absolute overworld
+     * coordinate into every reconstructed bootstrap: recovery and isolated physical fixtures
+     * may legitimately preserve the same immutable profile at a translated world origin.
+     */
+    private static int junctionX(FrontierBootstrap bootstrap) {
+        return Math.addExact(bootstrap.bounds().minX(), SettlementLayoutRules.standard().globalRoadInset());
     }
 
     public static Set<BlockPosition> surfaceCells(FrontierBootstrap bootstrap) {
         return surfaceCells(bootstrap, RouteTopology.initial());
     }
 
-    public static Set<BlockPosition> surfaceCells(FrontierBootstrap bootstrap, RouteTopology topology) {
-        return compileSurfaceCells(bootstrap, topology);
+    public static synchronized Set<BlockPosition> surfaceCells(FrontierBootstrap bootstrap, RouteTopology topology) {
+        Objects.requireNonNull(bootstrap, "bootstrap"); Objects.requireNonNull(topology, "route topology");
+        var routes = topology.replacementRoutes();
+        if (cachedBootstrap != bootstrap || !routes.equals(cachedRoutes)) {
+            var compiled = compileSurfaceCells(bootstrap, topology);
+            cachedBootstrap = bootstrap; cachedRoutes = routes; cachedSurfaces = compiled; cachedFootprint = null;
+        }
+        return cachedSurfaces;
     }
 
     /**
@@ -91,13 +137,14 @@ public final class FrontierRouteNetwork {
      * enters a loaded scene.  This is still a pure, immutable compiler result; callers may not
      * cache it as world authority.</p>
      */
-    static RouteFootprint footprint(FrontierBootstrap bootstrap, RouteTopology topology) {
-        Set<BlockPosition> surfaces = compileSurfaceCells(bootstrap, topology);
+    static synchronized RouteFootprint footprint(FrontierBootstrap bootstrap, RouteTopology topology) {
+        Set<BlockPosition> surfaces = surfaceCells(bootstrap, topology);
+        if (cachedFootprint != null) return cachedFootprint;
         Set<BlockPosition> foundations = new LinkedHashSet<>();
         for (BlockPosition surface : surfaces) {
             int terrain = bootstrap.terrain().supportYAt(surface.x(), surface.z());
-            if (terrain >= surface.y()) {
-                throw new IllegalArgumentException("route surface is not above its immutable terrain support at " + surface);
+            if (terrain > surface.y()) {
+                throw new IllegalArgumentException("route surface is below its immutable terrain support at " + surface);
             }
             for (int y = terrain + 1; y < surface.y(); y++) {
                 BlockPosition footing = new BlockPosition(surface.x(), y, surface.z());
@@ -107,28 +154,59 @@ public final class FrontierRouteNetwork {
                 if (!surfaces.contains(footing)) foundations.add(footing);
             }
         }
-        return new RouteFootprint(surfaces, Set.copyOf(foundations));
+        var footprint = new RouteFootprint(surfaces, foundations);
+        cachedFootprint = footprint;
+        return footprint;
+    }
+
+    private record RoadSegment(BlockPosition from, BlockPosition to) { }
+    private record RoadSegments(List<RoadSegment> segments,
+            Map<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region, List<RoadSegment>> regions) {
+        List<RoadSegment> near(int x, int z) {
+            return regions.getOrDefault(new io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region(
+                    Math.floorDiv(x, 16), Math.floorDiv(z, 16)), List.of());
+        }
+    }
+    private static final ImmutableResultView<String, RoadSegments> SEGMENTS = new ImmutableResultView<>(4);
+    private static RoadSegments roadSegments(FrontierBootstrap bootstrap, RouteTopology topology) {
+        return SEGMENTS.get(List.of(bootstrap, topology.replacementRoutes()), "declared-road-segments", () -> {
+            var segments = new ArrayList<RoadSegment>();
+            for (var settlement : bootstrap.settlements()) {
+                // Native genesis retains the town's physically admitted paving.
+                // Its patrol waypoints do not authorize a second three-wide deck
+                // beyond that street. Explicit replacement construction still does.
+                if(bootstrap.ruleset().genesis().provider()==io.farfrontier.palemirror.frontier.v3.worldgen.WorldGenesisSpec.Provider.NATURAL_NOISE
+                        && bootstrap.ruleset().worldLayout().roads()==FrontierWorldLayout.Roads.LOCAL_ACCESS
+                        && !topology.replacementRoutes().containsKey(settlement.id()))continue;
+                var route = topology.settlementWaypoints(bootstrap, settlement.id());
+                for (int i = 1; i < route.size(); i++) segments.add(new RoadSegment(route.get(i - 1), route.get(i)));
+            }
+            // Global corridors already join their declared common junction; local-access
+            // profiles deliberately have no extra centre-offset grid through occupied plots.
+            var regions = new java.util.HashMap<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region, List<RoadSegment>>();
+            for (var segment : segments) {
+                for (int x = Math.floorDiv(Math.min(segment.from().x(), segment.to().x()) - 1, 16);
+                        x <= Math.floorDiv(Math.max(segment.from().x(), segment.to().x()) + 1, 16); x++)
+                    for (int z = Math.floorDiv(Math.min(segment.from().z(), segment.to().z()) - 1, 16);
+                            z <= Math.floorDiv(Math.max(segment.from().z(), segment.to().z()) + 1, 16); z++)
+                        regions.computeIfAbsent(new io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region(x, z),
+                                ignored -> new ArrayList<>()).add(segment);
+            }
+            var frozen = new java.util.HashMap<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region, List<RoadSegment>>();
+            regions.forEach((region, local) -> frozen.put(region, List.copyOf(local)));
+            return new RoadSegments(List.copyOf(segments), Map.copyOf(frozen));
+        });
     }
 
     private static Set<BlockPosition> compileSurfaceCells(FrontierBootstrap bootstrap, RouteTopology topology) {
         Objects.requireNonNull(bootstrap, "bootstrap"); Objects.requireNonNull(topology, "route topology");
         Set<BlockPosition> cells = new LinkedHashSet<>();
-        List<Settlement> settlements = bootstrap.settlements();
-        for (int index = 0; index < settlements.size(); index++) {
-            Settlement settlement = settlements.get(index); BlockPosition anchor = settlement.anchor();
-            int laneZ = anchor.z() + 36; int laneX = anchor.x() + 36;
-            addCarriagewaySegment(cells, surveyedGridSurface(bootstrap, anchor.x(), laneZ), surveyedGridSurface(bootstrap, laneX, laneZ));
-            addCarriagewaySegment(cells, surveyedGridSurface(bootstrap, laneX, anchor.z()), surveyedGridSurface(bootstrap, laneX, laneZ));
-            if (index % 4 != 3) addCarriagewaySegment(cells, surveyedGridSurface(bootstrap, laneX, laneZ),
-                    surveyedGridSurface(bootstrap, settlements.get(index + 1).anchor().x() + 36, laneZ));
-            if (index < 8) addCarriagewaySegment(cells, surveyedGridSurface(bootstrap, laneX, laneZ),
-                    surveyedGridSurface(bootstrap, laneX, settlements.get(index + 4).anchor().z() + 36));
-        }
-        for (Settlement settlement : settlements) {
-            List<BlockPosition> supply = topology.supplyWaypoints(bootstrap, settlement.id());
-            for (int index = 1; index < supply.size(); index++) addCarriagewaySegment(cells, supply.get(index - 1), supply.get(index));
-        }
-        return Set.copyOf(cells);
+        for (var segment : roadSegments(bootstrap, topology).segments())
+            addCarriagewaySegment(cells, segment.from(), segment.to());
+        // Long parallel roads cluster coordinate hashes in a flat Set.copyOf table.
+        // Keep the immutable footprint in the shared spatial representation instead.
+        cells.removeIf(p->SettlementLandIndex.reservesColumn(bootstrap,p));
+        return RegionalBlockSet.copyOf(cells);
     }
 
     /**
@@ -144,28 +222,16 @@ public final class FrontierRouteNetwork {
     /** Exact immutable route layers from one deterministic topology compilation. */
     record RouteFootprint(Set<BlockPosition> surfaceCells, Set<BlockPosition> foundationCells) {
         RouteFootprint {
-            surfaceCells = Set.copyOf(surfaceCells); foundationCells = Set.copyOf(foundationCells);
+            surfaceCells = RegionalBlockSet.copyOf(surfaceCells); foundationCells = RegionalBlockSet.copyOf(foundationCells);
         }
     }
 
     /** True when a canonical floor cell is occupied by the one-block visible route surface. */
     public static boolean isSurfaceCell(FrontierBootstrap bootstrap, RouteTopology topology, BlockPosition position) {
         Objects.requireNonNull(bootstrap, "bootstrap"); Objects.requireNonNull(topology, "route topology"); Objects.requireNonNull(position, "route position");
-        List<Settlement> settlements = bootstrap.settlements();
-        for (int index = 0; index < settlements.size(); index++) {
-            Settlement settlement = settlements.get(index); BlockPosition anchor = settlement.anchor();
-            int laneZ = anchor.z() + 36, laneX = anchor.x() + 36;
-            if (onCarriagewaySegment(position, surveyedGridSurface(bootstrap, anchor.x(), laneZ), surveyedGridSurface(bootstrap, laneX, laneZ))
-                    || onCarriagewaySegment(position, surveyedGridSurface(bootstrap, laneX, anchor.z()), surveyedGridSurface(bootstrap, laneX, laneZ))
-                    || index % 4 != 3 && onCarriagewaySegment(position, surveyedGridSurface(bootstrap, laneX, laneZ),
-                    surveyedGridSurface(bootstrap, settlements.get(index + 1).anchor().x() + 36, laneZ))
-                    || index < 8 && onCarriagewaySegment(position, surveyedGridSurface(bootstrap, laneX, laneZ),
-                    surveyedGridSurface(bootstrap, laneX, settlements.get(index + 4).anchor().z() + 36))) return true;
-        }
-        for (Settlement settlement : settlements) {
-            List<BlockPosition> supply = topology.supplyWaypoints(bootstrap, settlement.id());
-            for (int index = 1; index < supply.size(); index++) if (onCarriagewaySegment(position, supply.get(index - 1), supply.get(index))) return true;
-        }
+        if(SettlementLandIndex.reservesColumn(bootstrap,position))return false;
+        for (var segment : roadSegments(bootstrap, topology).near(position.x(), position.z()))
+            if (onCarriagewaySegment(position, segment.from(), segment.to())) return true;
         return false;
     }
 
@@ -179,24 +245,10 @@ public final class FrontierRouteNetwork {
      */
     public static java.util.Optional<BlockPosition> surfaceAt(FrontierBootstrap bootstrap, RouteTopology topology, int x, int z) {
         Objects.requireNonNull(bootstrap, "route bootstrap"); Objects.requireNonNull(topology, "route topology");
+        if(SettlementLandIndex.reservesColumn(bootstrap,new BlockPosition(x,0,z)))return java.util.Optional.empty();
         int highest = Integer.MIN_VALUE;
-        List<Settlement> settlements = bootstrap.settlements();
-        for (int index = 0; index < settlements.size(); index++) {
-            Settlement settlement = settlements.get(index); BlockPosition anchor = settlement.anchor();
-            int laneZ = anchor.z() + 36, laneX = anchor.x() + 36;
-            highest = Math.max(highest, surfaceYAtCarriagewayColumn(x, z, surveyedGridSurface(bootstrap, anchor.x(), laneZ), surveyedGridSurface(bootstrap, laneX, laneZ)));
-            highest = Math.max(highest, surfaceYAtCarriagewayColumn(x, z, surveyedGridSurface(bootstrap, laneX, anchor.z()), surveyedGridSurface(bootstrap, laneX, laneZ)));
-            if (index % 4 != 3) highest = Math.max(highest, surfaceYAtCarriagewayColumn(x, z,
-                    surveyedGridSurface(bootstrap, laneX, laneZ), surveyedGridSurface(bootstrap, settlements.get(index + 1).anchor().x() + 36, laneZ)));
-            if (index < 8) highest = Math.max(highest, surfaceYAtCarriagewayColumn(x, z,
-                    surveyedGridSurface(bootstrap, laneX, laneZ), surveyedGridSurface(bootstrap, laneX, settlements.get(index + 4).anchor().z() + 36)));
-        }
-        for (Settlement settlement : settlements) {
-            List<BlockPosition> supply = topology.supplyWaypoints(bootstrap, settlement.id());
-            for (int index = 1; index < supply.size(); index++) {
-                highest = Math.max(highest, surfaceYAtCarriagewayColumn(x, z, supply.get(index - 1), supply.get(index)));
-            }
-        }
+        for (var segment : roadSegments(bootstrap, topology).near(x, z))
+            highest = Math.max(highest, surfaceYAtCarriagewayColumn(x, z, segment.from(), segment.to()));
         return highest == Integer.MIN_VALUE ? java.util.Optional.empty() : java.util.Optional.of(new BlockPosition(x, highest, z));
     }
 
@@ -209,25 +261,11 @@ public final class FrontierRouteNetwork {
      */
     public static boolean isFoundationCell(FrontierBootstrap bootstrap, RouteTopology topology, BlockPosition position) {
         Objects.requireNonNull(bootstrap, "bootstrap"); Objects.requireNonNull(topology, "route topology"); Objects.requireNonNull(position, "route position");
-        int terrain = bootstrap.terrain().supportYAt(position.x(), position.z());
-        if (position.y() <= terrain) return false;
-        List<Settlement> settlements = bootstrap.settlements();
-        for (int index = 0; index < settlements.size(); index++) {
-            Settlement settlement = settlements.get(index); BlockPosition anchor = settlement.anchor();
-            int laneZ = anchor.z() + 36, laneX = anchor.x() + 36;
-            if (supportsFoundationAt(position, terrain, surveyedGridSurface(bootstrap, anchor.x(), laneZ), surveyedGridSurface(bootstrap, laneX, laneZ))
-                    || supportsFoundationAt(position, terrain, surveyedGridSurface(bootstrap, laneX, anchor.z()), surveyedGridSurface(bootstrap, laneX, laneZ))
-                    || index % 4 != 3 && supportsFoundationAt(position, terrain, surveyedGridSurface(bootstrap, laneX, laneZ),
-                    surveyedGridSurface(bootstrap, settlements.get(index + 1).anchor().x() + 36, laneZ))
-                    || index < 8 && supportsFoundationAt(position, terrain, surveyedGridSurface(bootstrap, laneX, laneZ),
-                    surveyedGridSurface(bootstrap, laneX, settlements.get(index + 4).anchor().z() + 36))) return true;
-        }
-        for (Settlement settlement : settlements) {
-            List<BlockPosition> supply = topology.supplyWaypoints(bootstrap, settlement.id());
-            for (int index = 1; index < supply.size(); index++) {
-                if (supportsFoundationAt(position, terrain, supply.get(index - 1), supply.get(index))) return true;
-            }
-        }
+        if(SettlementLandIndex.reservesColumn(bootstrap,position))return false;
+        int terrain=bootstrap.terrain().supportYAt(position.x(),position.z());
+        if(position.y()<=terrain)return false;
+        for(var segment:roadSegments(bootstrap,topology).near(position.x(),position.z()))
+            if(supportsFoundationAt(position,terrain,segment.from(),segment.to()))return true;
         return false;
     }
 
@@ -235,8 +273,8 @@ public final class FrontierRouteNetwork {
     public static List<BlockPosition> constructionCells(FrontierBootstrap bootstrap, RouteTopology active, SubjectId settlementId,
                                                  List<BlockPosition> replacement) {
         Objects.requireNonNull(bootstrap, "bootstrap"); Objects.requireNonNull(active, "active topology");
-        validateSupplyWaypoints(bootstrap, settlementId, replacement);
-        // Only this supply route changes. Building both full-world surface sets made a local
+        validateSettlementWaypoints(bootstrap, settlementId, replacement);
+        // Only this settlement route changes. Building both full-world surface sets made a local
         // construction admission proportional to every settlement corridor and, on recovery,
         // repeated that work for each retained project. The exact set difference is simply the
         // replacement's own surface cells that are not already active anywhere in the network.
@@ -248,7 +286,8 @@ public final class FrontierRouteNetwork {
         // that it was supposed to start.  The LinkedHashSet keeps the declared route's
         // deterministic egress-to-destination order, letting the crew extend a real usable
         // work front from its settlement without inventing a path or teleporting.
-        for (BlockPosition cell : replacementCells) if (!isSurfaceCell(bootstrap, active, cell)) required.add(cell);
+        for (BlockPosition cell : replacementCells)
+            if (!SettlementLandIndex.reservesColumn(bootstrap,cell) && !isSurfaceCell(bootstrap, active, cell)) required.add(cell);
         return List.copyOf(required);
     }
 
@@ -260,7 +299,11 @@ public final class FrontierRouteNetwork {
     public static boolean isPassable(FrontierBootstrap bootstrap, List<BlockPosition> waypoints,
                               Map<BlockPosition, PhysicalDelta> deltas) {
         Objects.requireNonNull(bootstrap, "bootstrap"); Objects.requireNonNull(waypoints, "waypoints"); Objects.requireNonNull(deltas, "physical deltas");
-        return deltas.keySet().stream().noneMatch(position -> containsOperationSurfaceCell(waypoints, position));
+        if (deltas.isEmpty()) return true;
+        // One exact operation envelope for this read, not another full corridor
+        // compilation for every unrelated observed loss in the world.
+        var surfaces = operationSurfaceCells(waypoints);
+        return deltas.keySet().stream().noneMatch(surfaces::contains);
     }
 
     public static boolean containsOperationSurfaceCell(List<BlockPosition> waypoints, BlockPosition position) {
@@ -328,6 +371,10 @@ public final class FrontierRouteNetwork {
         return cells.stream().filter(deltas::containsKey).findFirst();
     }
 
+    /** Exact owned carriageway footprint; observation does not authorize a detour or repair. */
+    public static Set<BlockPosition> physicalSurfaceCells(List<BlockPosition> waypoints) {
+        return java.util.Collections.unmodifiableSet(operationSurfaceCells(List.copyOf(waypoints)));
+    }
     private static Set<BlockPosition> operationSurfaceCells(List<BlockPosition> waypoints) {
         Set<BlockPosition> cells = new LinkedHashSet<>();
         for (int index = 1; index < waypoints.size(); index++) addCarriagewaySegment(cells, waypoints.get(index - 1), waypoints.get(index));
@@ -341,6 +388,9 @@ public final class FrontierRouteNetwork {
      * meet to form the one small square a translated convoy needs to turn without teleporting.
      */
     private static void addCarriagewaySegment(Set<BlockPosition> cells, BlockPosition from, BlockPosition to) {
+        // Concatenated operation legs can share their exact junction. It is one
+        // support cell, not a new edge with an invented grade or lateral direction.
+        if (from.equals(to)) { cells.add(from); return; }
         addSegment(cells, from, to);
         if (from.x() == to.x()) {
             addSegment(cells, from.offset(-1, 0, 0), to.offset(-1, 0, 0));
@@ -366,7 +416,7 @@ public final class FrontierRouteNetwork {
 
     /** One bootstrap-owned surface datum for a fixed-grid junction; never a Minecraft height query. */
     private static BlockPosition surveyedGridSurface(FrontierBootstrap bootstrap, int x, int z) {
-        return new BlockPosition(x, Math.addExact(bootstrap.terrain().supportYAt(x, z), 1), z);
+        return new BlockPosition(x, bootstrap.terrain().supportYAt(x, z), z);
     }
 
     /** Returns the deck elevation at one carriageway column, or a sentinel when it is outside. */

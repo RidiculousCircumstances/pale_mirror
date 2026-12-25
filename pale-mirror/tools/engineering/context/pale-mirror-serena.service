@@ -1,0 +1,16 @@
+[Unit]
+Description=Pale Mirror shared Serena Java navigation
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -B -u /home/rd/proj/pm-f06r3-facility-lane-recovery/pale-mirror/tools/engineering/context/serena_launcher.py --http
+Restart=on-failure
+RestartSec=5
+KillMode=control-group
+TimeoutStopSec=15
+MemoryHigh=6G
+MemoryMax=8G
+CPUQuota=200%
+
+[Install]
+WantedBy=default.target

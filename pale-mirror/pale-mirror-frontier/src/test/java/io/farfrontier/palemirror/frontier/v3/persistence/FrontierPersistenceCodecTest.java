@@ -22,6 +22,30 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class FrontierPersistenceCodecTest {
     @Test
+    void unsupportedWorldsAreRejectedBeforeHeaderSelectionOrHydration() {
+        var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:footprint-version"), 91L));
+        var codec = new FrontierWorldStateCodec();
+        var encoded = codec.encode(state);
+        assertEquals(FrontierStateSchema.VERSION, Byte.toUnsignedInt(encoded[4]) * 256 + Byte.toUnsignedInt(encoded[5]));
+        assertEquals(state.bootstrap().worldId(), FrontierWorldSnapshotHeader.read(encoded).worldId());
+        assertArrayEquals(encoded, codec.encode(codec.decode(encoded)));
+        for (int legacy = 177; legacy < FrontierStateSchema.VERSION; legacy++) {
+            var old = encoded.clone(); old[4] = (byte) (legacy >>> 8); old[5] = (byte) legacy;
+            var before = old.clone();
+            org.junit.jupiter.api.Assertions.assertTrue(assertThrows(IllegalArgumentException.class,
+                    () -> FrontierWorldSnapshotHeader.read(old)).getMessage().contains("schema " + legacy));
+            org.junit.jupiter.api.Assertions.assertTrue(assertThrows(IllegalArgumentException.class,
+                    () -> codec.decode(old)).getMessage().contains("schema " + legacy));
+            assertArrayEquals(before, old, "rejection must not rewrite an old world");
+        }
+        var oldByteHeader = new byte[encoded.length - 1];
+        System.arraycopy(encoded, 0, oldByteHeader, 0, 4); oldByteHeader[4] = (byte) 255;
+        System.arraycopy(encoded, 6, oldByteHeader, 5, encoded.length - 6);
+        assertThrows(IllegalArgumentException.class, () -> FrontierWorldSnapshotHeader.read(oldByteHeader));
+        assertThrows(IllegalArgumentException.class, () -> codec.decode(oldByteHeader));
+    }
+
+    @Test
     void snapshotRoundTripsWithCompleteKernelStateAndChecksum() {
         CheckpointImage image = new CheckpointImage(new WorldId("frontier:persistence"), new Revision(3L), new SimInstant(10L),
                 new byte[] {1, 2, 3}, List.of(new ScheduledAction(new ScheduleId("schedule:one"), new SimInstant(12L), 0,
@@ -43,6 +67,11 @@ class FrontierPersistenceCodecTest {
     void preCurrentEnvelopeAndTruncatedSnapshotsFailClosed() {
         byte[] encoded = FrontierPersistenceCodec.encodeSnapshot(new SnapshotRecord(new CheckpointImage(new WorldId("frontier:empty"), Revision.ZERO,
                 SimInstant.ZERO, new byte[0], List.of(), List.of()), 0L));
+        assertEquals(106, Byte.toUnsignedInt(encoded[4]));
+        for (int version = 74; version < 106; version++) {
+            byte[] oldEnvelope = encoded.clone(); oldEnvelope[4] = (byte) version;
+            assertThrows(IllegalArgumentException.class, () -> FrontierPersistenceCodec.decodeSnapshot(oldEnvelope));
+        }
         encoded[4] = 44;
         assertThrows(IllegalArgumentException.class, () -> FrontierPersistenceCodec.decodeSnapshot(encoded));
         assertThrows(IllegalArgumentException.class, () -> FrontierPersistenceCodec.decodeSnapshot(new byte[] {0, 1, 2}));

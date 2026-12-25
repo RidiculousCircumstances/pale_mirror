@@ -1,0 +1,36 @@
+# Centralized operating cash cycle (R262)
+
+This change addresses the source contradictions in [the cash-cycle investigation](economic-cash-cycle-20261025.md). It does not promise that every geography or arbitrary market survives forever.
+
+## Owners and connected behavior
+
+- Equipment declares expected renewal materials and fabrication heat for currently installed, used tools, including healthy tools. Registered reserve facts carry these quantities without giving the common planner knowledge of field/mining jobs. Forecasts issue neither items nor repair work.
+- The economic planner combines minimum recovery inputs and future renewal in one operating cash envelope. Real stock and dated arrivals cover inputs once. Allocations never exceed actual money. Procurement protects complementary operating inputs; an immediate food alternative may displace an unbacked future plan.
+- Existing surplus can have an explicitly declared operating recovery sale. The offered bounded lot must be expected to finance the whole currently unfunded operating requirement. The participant selects one commodity proposal, accounts for all already-bound receivables, and stops new discounted admission once paid cash covers the requirement. Receiving money still requires actual accepted goods. Ordinary retention and new-production profitability remain separate.
+- Pricing observes the whole physically releasable surplus; admission applies the current sale-purpose exposure limit. Reservations for one mission may span multiple64-unit contracts without creating another liquidation allowance for each buyer.
+- Price advice uses full mission quantities, fixed freight, cash freight, deadlines, journey duration, crew time and departure eligibility. It calls the same ProcurementSelection policy as actual procurement. Advice is not route proof or an assured future sale.
+- New profile r27 restores initial coal quotes2/3 after the changed fuel recipe. Historical selectors remain unchanged; adaptive prices remain free. Initial total money and resource endowments are unchanged. Schema305 explicitly stores operating budgets and stable stock-sale purpose tags and rejects older worlds.
+
+## Verification
+
+Source verification:127 focused Frontier/architecture checks and2 NeoForge diagnostic checks passed; guardrails passed, including current-format recovery and older-schema rejection. Java/NeoForge compilation passed. One old assertion still required cash-clamping the BUY willingness ceiling removed in R260; it now verifies that willingness and the actual funded invoice remain separate. The explicit stock-sale purpose has no ownerless/default constructor. Packaged build and real fresh-world outcomes remain pending. No test-injected transaction or diagnostic counterfactual may be reported as a delivered caravan or restored production. Native physical execution is unchanged; new economic behavior needs actual transaction/production observations.
+
+## First integrated run and connected navigation defect
+
+The clean R262 JAR592bfe82d (SHA512d1f8bb2914645c3379ca1be3d43b6657396bcb810b4a87a9d13b56f647d8049ef49c87a60646662cf5f1809b430d8636db9233a3f641888b4078b90e51ea21ab) started in fresh r27/schema305 world0886eb55-012e-4266-891c-377c99683f42. Its first24k operator request did not complete: at14:10:05 the navigation worker pool rejected submission with2active workers/8queued. This is a product failure, not successful economic evidence. The old R260 world and this failed R262 world remain for diagnosis.
+
+Static cause: cancellation/invalidation removed an accepted asynchronous slice from inFlight before the executor returned. The planner recycled the apparent free slot and could exceed the bounded executor queue. The connected R263 correction retains retired slices until their actual completion, counts spent work, and never publishes their result. Limits, synchronous fallback, task priorities and quarantine policy are unchanged. A bounded-worker cancellation/replacement regression requires both no over-submission and eventual completion of current demands. Verification and the replacement live run remain pending.
+
+## Deployed correction and bounded actual outcome
+
+Executable source ef0bf8892 includes the operating-cycle change592bfe82d and the cancelled-worker-slot repair. Pack9ab384e selects r27. Clean detached packaged build and source/JAR/runtime/profile checks passed. Running world `frontier-v3-r263-cash-cycle-20261025`, UUID895efd44-ccff-42c8-a1f3-8eb6547657c2, seed126/schema305. SHA512b6817a716bada12225e999a701a0a403e457af998784b0a08b6a13c6f24b58f2e0ff09a28e9d83ac3d415b8758c08e3dd0d4edc3bcc1e8727143f8141f70c193.47focused navigation checks passed; the unchanged economic129checks are reused from the coherent change.
+
+Three relative24k requests COMPLETED (reached24418,48985,73320). Request4 was REJECTED at89894 when the ordinary player entered HOT and resident6-13 required physical presentation. This is the declared physical-work barrier, not a quarantine or a completed fourth request. The remaining advancement is0. Native rate was restored20 on player connection, and no further acceleration was submitted. Headless200/400 rates are test acceleration, not production performance acceptance.
+
+Actual collector snapshot91333 records4paid receipts: coal2,9,36 and wheat50. Produced bread122, consumed food continues;355residents/10currently hungry, compared with165hungry at24592 and20at49036. Counts fluctuate with normal need/service travel and do not alone prove starvation or its absence. Total cash remains1,200coins. Mossbrook paid4coins for2coal and retains96; Southgate balance100 includes98.82reserved, leaving1.18available, so its balance must not be described as entirely spendable. These are actual reserved/paid transactions and output, not test-issued goods or expected receipts. Current-format persisted snapshots independently retain operating input budgets, prices and tool condition.
+
+At final performance observation the navigation wait set, active and deferred searches, in-flight and queued worker slices were all0; no new ERROR/quarantine after the repair. Ordinary player-connected100-tick sample:2.7msaverage/P996.7ms. Recent64hostticks max12.55ms, but the lifetime whole-host peak during the run was223.19ms. Its cause is not established by the coarse attribution; this is NOT strict80ms/per-visit5s acceptance. No graphical frame-based/native product acceptance is claimed by the economic soak.
+
+Receipts (local build evidence):r263-fresh-verify.log, r263-navigation-verification.log, r263-soak.log and soak-performance.jsonl, r263-segment-{1,2,3}-economy.json, r263-final-{economy.json,snapshot.bin,operating.txt,performance.txt}, r263-normal-final-health.txt. Failed R262 evidence is retained separately.
+
+The centralized implementation is delivered. E5long-term economic balance remains OPEN: the planned144k observation was not completed after the player entered, no long-run equilibrium or terminal tool-restoration cycle is inferred, and the new bounded stock-recovery branch has focused semantic coverage rather than an observed distressed-town sale in this window. Preserved R260 and failedR262 worlds remain diagnostic data; source/pack are committed without push.

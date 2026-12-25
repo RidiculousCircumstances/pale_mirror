@@ -42,9 +42,9 @@ public final class PopulationMigrationProcess {
         FrontierWorldState working = state;
         for (ResidentMigrationJourney journey : orderedJourneys(state, ordinal)) {
             if (journey.status() == ResidentMigrationStatus.BLOCKED && HumanPopulationStateSupport.migrationBlockReason(working, journey) == null) {
-                events.add(new ProposedEvent(journey.originSettlementId(), new ResidentMigrationResumed(journey.residentId())));
-                events.add(schedule(progress(journey.residentId(), Math.addExact(action.dueAt().ticks(), state.bootstrap().ruleset().cadence().migrationStepInterval()))));
-                working = HumanPopulationStateSupport.resumeMigration(working, new ResidentMigrationResumed(journey.residentId()));
+                events.add(new ProposedEvent(journey.originSettlementId(), new ResidentMigrationResumed(journey.residentId(), journey.executionId())));
+                events.add(schedule(progress(journey, Math.addExact(action.dueAt().ticks(), state.bootstrap().ruleset().cadence().migrationStepInterval()))));
+                working = HumanPopulationStateSupport.resumeMigration(working, new ResidentMigrationResumed(journey.residentId(), journey.executionId()));
             }
         }
         int capacity = Math.min(MAX_NEW_JOURNEYS_PER_REVIEW, MAX_ACTIVE_JOURNEYS - working.humanPopulation().migrations().size());
@@ -56,7 +56,7 @@ public final class PopulationMigrationProcess {
                 if (candidate.isEmpty()) continue;
                 Candidate value = candidate.orElseThrow();
                 events.add(new ProposedEvent(value.origin().id(), new ResidentMigrationStarted(value.journey())));
-                events.add(schedule(progress(value.journey().residentId(), Math.addExact(action.dueAt().ticks(), state.bootstrap().ruleset().cadence().migrationStepInterval()))));
+                events.add(schedule(progress(value.journey(), Math.addExact(action.dueAt().ticks(), state.bootstrap().ruleset().cadence().migrationStepInterval()))));
                 working = HumanPopulationStateSupport.startMigration(working, value.journey());
                 started++; admitted = true;
             }
@@ -67,28 +67,52 @@ public final class PopulationMigrationProcess {
 
     public static List<ProposedEvent> planProgress(FrontierWorldState state, ScheduledAction action) {
         ResidentMigrationJourney journey = state.humanPopulation().migration(action.subject());
-        if (journey == null || !progress(action.subject()).id().equals(action.id())) return List.of();
+        if (journey == null || !progress(journey, action.dueAt().ticks()).id().equals(action.id())) return List.of();
+        state.actorExecutions().requireCurrent(journey.executionId());
         if (journey.status() == ResidentMigrationStatus.BLOCKED) return List.of();
         ResidentMigrationBlockReason reason = HumanPopulationStateSupport.migrationBlockReason(state, journey);
-        if (reason != null) return List.of(new ProposedEvent(journey.originSettlementId(), new ResidentMigrationBlocked(journey.residentId(), reason)));
+        if (reason != null) return List.of(new ProposedEvent(journey.originSettlementId(), producer(reason).create(journey.executionId())));
         if (!coldAvailable(state, journey.residentId())) {
-            return List.of(schedule(progress(journey.residentId(), Math.addExact(action.dueAt().ticks(), state.bootstrap().ruleset().cadence().migrationStepInterval()))));
+            return List.of(schedule(progress(journey, Math.addExact(action.dueAt().ticks(), state.bootstrap().ruleset().cadence().migrationStepInterval()))));
         }
         if (journey.arriving()) return List.of(new ProposedEvent(journey.destinationSettlementId(), new ResidentMigrated(journey.residentId(),
-                journey.destinationHouseholdId(), journey.destinationSettlementId(), journey.currentPosition())));
-        return List.of(new ProposedEvent(journey.originSettlementId(), new ResidentMigrationAdvanced(journey.residentId(), journey.nextRouteIndex())),
-                schedule(progress(journey.residentId(), Math.addExact(action.dueAt().ticks(), state.bootstrap().ruleset().cadence().migrationStepInterval()))));
+                journey.destinationHouseholdId(), journey.destinationSettlementId(), journey.currentPosition(), journey.executionId())));
+        if (journey.spatial().pending()) {
+            Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.TraversalRejoin> approach;
+            try { approach = ResidentMigrationJourneyKnowledge.approach(state, journey); }
+            catch (io.farfrontier.palemirror.frontier.v3.model.navigation.KnownPedestrianNavigation.RouteUnavailable pending) {
+                if (pending.status() == io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.NO_PATH)
+                    throw pending;
+                return List.of(schedule(progress(journey,
+                        Math.addExact(action.dueAt().ticks(), state.bootstrap().ruleset().cadence().migrationStepInterval()))));
+            }
+            if (approach.isEmpty()) return List.of(schedule(progress(journey,
+                    Math.addExact(action.dueAt().ticks(), state.bootstrap().ruleset().cadence().migrationStepInterval()))));
+            return List.of(new ProposedEvent(journey.originSettlementId(),
+                new ResidentMigrationRejoinAdvanced(journey.residentId(), journey.routeRevision(),
+                        approach.orElseThrow().nextCursor(ResidentMigrationJourney.MAX_COLD_ADVANCE_BLOCKS), journey.executionId(), approach.orElseThrow())),
+                schedule(progress(journey, Math.addExact(action.dueAt().ticks(), state.bootstrap().ruleset().cadence().migrationStepInterval()))));
+        }
+        return List.of(new ProposedEvent(journey.originSettlementId(), new ResidentMigrationAdvanced(journey.residentId(), journey.nextRouteIndex(), journey.routeRevision(), journey.executionId())),
+                schedule(progress(journey, Math.addExact(action.dueAt().ticks(), state.bootstrap().ruleset().cadence().migrationStepInterval()))));
     }
 
-    public static FrontierWorldState reduceHotAdvance(FrontierWorldState state, ResidentTransitAdvanced advanced) {
+    public static FrontierWorldState reduceHotAdvance(FrontierWorldState state, ResidentTransitAdvanced advanced,
+                                                      long atTick) {
         FrontierWorldState advancedState = HumanPopulationStateSupport.advanceMigrationHot(state, advanced);
         ResidentMigrationJourney journey = advancedState.humanPopulation().migration(advanced.residentId());
         if (journey.arriving()) {
             advancedState = advancedState.recordResidentMigration(new ResidentMigrated(journey.residentId(), journey.destinationHouseholdId(),
-                    journey.destinationSettlementId(), journey.currentPosition()));
+                    journey.destinationSettlementId(), journey.currentPosition(), journey.executionId()));
         }
-        AmbientActorProcess.AmbientGoal goal = AmbientActorProcess.goalFor(advancedState, advanced.residentId());
+        AmbientActorProcess.AmbientGoal goal = AmbientActorProcess.goalFor(advancedState, advanced.residentId(), atTick);
         return AmbientLeaseStateProcess.retarget(advancedState, advanced.residentId(), goal.kind(), BodyPosition.above(new SurfaceAnchor(goal.position())));
+    }
+
+    private static ResidentMigrationDiagnosticProducer producer(ResidentMigrationBlockReason reason) {
+        return switch (reason) { case QUARANTINE -> ResidentMigrationDiagnosticProducer.QUARANTINE;
+            case DESTINATION_HOUSING_LOST -> ResidentMigrationDiagnosticProducer.DESTINATION_HOUSING_LOST;
+            case ROUTE_OBSTRUCTED -> ResidentMigrationDiagnosticProducer.ROUTE_OBSTRUCTED; };
     }
 
     private static Optional<Candidate> candidate(FrontierWorldState state, Settlement source) {
@@ -100,6 +124,8 @@ public final class PopulationMigrationProcess {
         if (destination.isEmpty()) return Optional.empty();
         Optional<ResidentProfile> resident = state.humanPopulation().residents().values().stream().filter(value -> value.settlementId().equals(source.id()))
                 .filter(value -> !state.humanPopulation().migrations().containsKey(value.id()))
+                .filter(value -> !state.humanPopulation().meals().containsKey(value.id())
+                        && !state.actorMovements().containsKey(value.id()))
                 .filter(value -> !FrontierWorldStateSupport.activeEmploymentClaim(state, value.id()))
                 .filter(value -> state.actorLocations().get(value.id()).condition().status() == ActorLifeStatus.ALIVE).filter(value -> coldAvailable(state, value.id()))
                 .sorted(Comparator.comparing(ResidentProfile::id)).findFirst();
@@ -109,10 +135,17 @@ public final class PopulationMigrationProcess {
                 .min(Comparator.comparingLong((Household value) -> state.humanPopulation().residents().values().stream().filter(personInHome -> personInHome.householdId().equals(value.id())).count())
                         .thenComparing(Household::id)).orElseThrow();
         int arrivalOrdinal = Math.toIntExact(SettlementFacilityCapability.livingResidents(state, target.id())
-                + state.humanPopulation().inboundHousingReservations(target.id()));
+                + state.humanPopulation().inboundHousingReservations(target.id())) + state.bootstrap().independentHomeReservations(target.id());
         BlockPosition arrival = FrontierSettlementActorSlots.residentSlot(state.bootstrap().bounds(), state.bootstrap().terrain(), target,
                 Math.toIntExact(SettlementFacilityCapability.housingCapacity(state, target.id())), arrivalOrdinal);
-        return Optional.of(new Candidate(source, journey(state, person, source, household, target, arrival)));
+        try {
+            return Optional.of(new Candidate(source, journey(state, person, source, household, target, arrival)));
+        } catch (io.farfrontier.palemirror.frontier.v3.model.navigation.KnownPedestrianNavigation.RouteUnavailable unavailable) {
+            // Admission owns no resident/bed until the shared planner has a usable route.
+            // Pending knowledge and proven obstruction both retain the ordinary review,
+            // rather than quarantining the world or manufacturing a journey.
+            return Optional.empty();
+        }
     }
 
     private static ResidentMigrationJourney journey(FrontierWorldState state, ResidentProfile resident, Settlement source, Household household,
@@ -122,27 +155,27 @@ public final class PopulationMigrationProcess {
             throw new IllegalArgumentException("migration corridor has a known physical obstruction");
         }
         return new ResidentMigrationJourney(resident.id(), source.id(), household.id(), destination.id(), route, 0,
-                ResidentMigrationStatus.EN_ROUTE, Optional.empty());
+                ResidentMigrationStatus.EN_ROUTE, Optional.empty(), state.actorExecutions().next(resident.id(),
+                        io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.TRANSIT, resident.id()), StationApproachState.initial());
     }
 
     private static boolean displaced(FrontierWorldState state, Settlement settlement) { return overflow(state, settlement) > 0; }
     private static int overflow(FrontierWorldState state, Settlement settlement) {
-        return Math.max(0, SettlementFacilityCapability.livingResidents(state, settlement.id()) - SettlementFacilityCapability.housingCapacity(state, settlement.id()));
+        return Math.max(0, SettlementFacilityCapability.livingResidents(state, settlement.id()) - SettlementFacilityCapability.legacyHousingCapacity(state, settlement.id()));
     }
     private static int freeBeds(FrontierWorldState state, Settlement settlement) {
-        return Math.max(0, Math.toIntExact(SettlementFacilityCapability.housingCapacity(state, settlement.id())
+        return Math.max(0, Math.toIntExact(SettlementFacilityCapability.legacyHousingCapacity(state, settlement.id())
                 - SettlementFacilityCapability.livingResidents(state, settlement.id()) - state.humanPopulation().inboundHousingReservations(settlement.id())));
     }
     private static boolean corridorPassable(FrontierWorldState state, Settlement source, Settlement destination) {
-        List<BlockPosition> route = new ArrayList<>(state.routeTopology().supplyWaypoints(state.bootstrap(), source.id()));
-        List<BlockPosition> reverse = new ArrayList<>(state.routeTopology().supplyWaypoints(state.bootstrap(), destination.id()));
+        List<BlockPosition> route = new ArrayList<>(state.routeTopology().settlementWaypoints(state.bootstrap(), source.id()));
+        List<BlockPosition> reverse = new ArrayList<>(state.routeTopology().settlementWaypoints(state.bootstrap(), destination.id()));
         java.util.Collections.reverse(reverse);
         route.addAll(reverse);
         return FrontierRouteNetwork.isPassable(state.bootstrap(), route, state.physicalDeltas());
     }
-    private static boolean coldAvailable(FrontierWorldState state, SubjectId residentId) {
-        return FrontierSceneAdmission.available(state, List.of(residentId))
-                && !FrontierWorldStateSupport.activeOperationClaim(state, residentId)
+    static boolean coldAvailable(FrontierWorldState state, SubjectId residentId) {
+        return ActorExecutionCoordinator.coldAvailable(state, residentId)
                 && !FrontierWorldStateSupport.activePatrolClaim(state, residentId)
                 && !FrontierWorldStateSupport.activeEmploymentClaim(state, residentId);
     }
@@ -167,12 +200,10 @@ public final class PopulationMigrationProcess {
         if (index == settlements.size()) throw new IllegalArgumentException("migration references unknown settlement");
         return Math.floorMod(index - Math.floorMod(ordinal, settlements.size()), settlements.size());
     }
-    private static ScheduledAction progress(SubjectId residentId, long dueAt) {
-        return new ScheduledAction(progress(residentId).id(), new SimInstant(dueAt), 0, residentId, "frontier.population.migration.progress", 1);
-    }
-    private static ScheduledAction progress(SubjectId residentId) {
-        return new ScheduledAction(new ScheduleId("schedule:resident-migration-progress-" + residentId.value().substring("resident:".length())),
-                SimInstant.ZERO, 0, residentId, "frontier.population.migration.progress", 1);
+    static ScheduledAction progress(ResidentMigrationJourney journey, long dueAt) {
+        return new ScheduledAction(new ScheduleId("schedule:resident-migration-progress-"
+                + journey.residentId().value().substring("resident:".length()) + "-execution-" + journey.executionId().generation()),
+                new SimInstant(dueAt), 0, journey.residentId(), "frontier.population.migration.progress", 1);
     }
     private static ProposedEvent schedule(ScheduledAction action) { return new ProposedEvent(action.subject(), new ScheduleEffect.Created(action)); }
     private record Candidate(Settlement origin, ResidentMigrationJourney journey) { }

@@ -3,9 +3,11 @@ package io.farfrontier.palemirror.frontier.v3.process;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 
 import io.farfrontier.palemirror.frontier.v3.api.ProposedEvent;
+import io.farfrontier.palemirror.frontier.v3.api.FrontierCommand;
 import io.farfrontier.palemirror.frontier.v3.api.FixedPosition;
 import io.farfrontier.palemirror.frontier.v3.api.FixedScalar;
 import io.farfrontier.palemirror.frontier.v3.api.PhysicalIntent;
+import io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentRoleBinding;
 import io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentId;
 import io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentKind;
 import io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentStatus;
@@ -15,6 +17,7 @@ import io.farfrontier.palemirror.frontier.v3.api.SimInstant;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.kernel.ScheduleEffect;
 import io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAction;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.KnownPedestrianNavigation;
 
 import java.util.Comparator;
 import java.util.List;
@@ -23,12 +26,28 @@ import java.util.Optional;
 
 /** Executes exact settlement production only as a durable strategic task. */
 public final class ProductionProcess {
+    public static List<ProposedEvent> planRelationshipConflict(FrontierWorldState state, FrontierCommand command, SceneLease lease, ProductionWorkTraversalBlocked blocked) {
+        SubjectId jobId = FrontierSceneBehaviors.productionWork(lease).jobId();
+        ProductionJob job = state.productionJobs().get(jobId);
+        if (job == null) throw new IllegalArgumentException("relationship conflict lease has no exact job");
+        MarketWorkOrder order = state.companies().market().acceptedForJob(jobId)
+                .orElseThrow(() -> new IllegalArgumentException("relationship conflict job has no exact order"));
+        StrategicTask task = activeTask(state, job);
+        if (!order.taskId().equals(job.taskId())) throw new IllegalArgumentException("relationship conflict job has a foreign accepted task");
+        RelationshipIncident incident = new RelationshipIncident(FrontierDomainRelationships.Kind.ORDER_JOB, order.id(), order.id(),
+                "lease-job=" + jobId.value(), "asserted-job=" + blocked.jobId().value(), FrontierDomainRelationships.IncidentReason.STALE_RELATION,
+                FrontierDomainRelationships.Disposition.FAIL_CLOSED_LOCAL, command.expectedRevision().next().value(), "command:" + command.id().value());
+        return List.of(new ProposedEvent(order.taskId(), new MarketRelationshipIncidentRecorded(order.id(), incident)),
+                new ProposedEvent(job.settlementId(), ProductionDiagnosticProducer.RELATIONSHIP_CONFLICT.create(job.settlementId(), job.facilityId(), job.id(), task.id())), transition(task, StrategicTaskStatus.BLOCKED),
+                new ProposedEvent(job.settlementId(), new SceneLeaseTransition(lease.id(), SceneLeaseStatus.DRAINING)));
+    }
     private static final String WHEAT = "minecraft:wheat";
     private static final String BREAD = "minecraft:bread";
+    /** One COLD checkpoint may retain this many already-stationary processing ticks. */
     private ProductionProcess() { }
 
     public static ScheduledAction start(StrategicTask task, long dueAt) {
-        if (task.kind() != StrategicTaskKind.PRODUCE_BREAD) throw new IllegalArgumentException("invalid production task schedule");
+        if (task.kind() != StrategicTaskKind.PRODUCE_AT_STATION) throw new IllegalArgumentException("invalid production task schedule");
         return new ScheduledAction(new ScheduleId("schedule:production-task-start-" + task.id().value().replace(':', '-')), new SimInstant(dueAt), 0,
                 task.id(), "frontier.settlement.production.task.start", 1);
     }
@@ -42,7 +61,9 @@ public final class ProductionProcess {
     public static FrontierWorldState rebaseForAmbientHandoff(FrontierWorldState state, SubjectId subject,
                                                                ProductionWorkSceneLeaseHandoff handoff) {
         ProductionJob job = FrontierProductionWorkSceneSupport.require(state, FrontierSceneBehaviors.productionWork(handoff.lease()));
-        Settlement settlement = settlement(state, job.settlementId()); SettlementStructure workshop = workshop(settlement);
+        FrontierProductionWorkSceneSupport.requireCurrentWorker(state, job);
+        Settlement settlement = settlement(state, job.settlementId());
+        SettlementStructure workshop = settlement.structures().stream().filter(value -> value.id().equals(job.facilityId())).findFirst().orElseThrow();
         if (!subject.equals(job.settlementId()) || !workshop.id().equals(job.facilityId()) || handoff.ambientMembers().size() != 1
                 || !handoff.ambientMembers().getFirst().actorId().equals(job.workerId())) {
             throw new IllegalArgumentException("production-work hand-off must capture its one exact workshop worker");
@@ -52,54 +73,93 @@ public final class ProductionProcess {
         if (current == null || current.condition().status() != ActorLifeStatus.ALIVE) {
             throw new IllegalArgumentException("production-work hand-off has no living worker");
         }
-        TraversalTopology rebased = ProductionWorkTraversal.compile(state.bootstrap(), workshop,
-                new ActorLocation(capture.body(), current.condition()), job.id());
+        if (job.stationWork().isPresent()) return state;
+        if (job.traversalCursor() != 0 || !job.workProgress().equals(ProductionWorkProgress.notStarted()) || job.spatial().pending()) {
+            if (!capture.body().equals(current.body()))
+                throw new IllegalArgumentException("production hand-off requires independent current body inspection");
+            SurfaceAnchor retained = job.spatial().current(job.workTraversal().linearCorridorSurfaces().get(job.traversalCursor()));
+            return retained.equals(capture.body().supportingSurface()) ? state : replaceJob(state,
+                    job.withSpatial(ProductionJourneyKnowledge.checkpoint(job, capture.body().supportingSurface())));
+        }
+        TraversalTopology rebased = ProductionWorkTraversal.compile(state, workshop, job.workerId(),
+                current.withBody(capture.body()), job.id());
         return FrontierProductionWorkSceneSupport.replaceJob(state, job.rebaseUnstartedTraversal(rebased));
     }
 
     public static List<ProposedEvent> planStart(FrontierWorldState state, ScheduledAction action) {
-        StrategicTask task = task(state, action.subject(), StrategicTaskStatus.PENDING); Settlement settlement = settlement(state, task.ownerId());
-        SettlementStructure workshop = workshop(settlement);
-        if (state.structureConditions().get(workshop.id()) != StructureCondition.INTACT) return blocked(task, settlement, workshop, workshop.id(), ProductionBlockReason.FACILITY_UNAVAILABLE);
-        if (FrontierWorldStateSupport.availableWorkResident(state, settlement.id(), ResidentProfession.INDUSTRIAL_WORKER).isEmpty()) {
-            return blocked(task, settlement, workshop, workshop.id(), ProductionBlockReason.WORKER_UNAVAILABLE);
+        return planStart(state, action, action.dueAt().ticks());
+    }
+    public static List<ProposedEvent> planStart(FrontierWorldState state, ScheduledAction action, long now) {
+        try { return planReadyStart(state, action, now); }
+        catch (KnownPedestrianNavigation.RouteUnavailable pending) {
+            return List.of(reschedule(action, new ScheduledAction(action.id(), new SimInstant(Math.addExact(now,
+                    state.bootstrap().ruleset().cadence().resourceHarvestRetryInterval())), action.priority(), action.subject(), action.kind(), action.weight())));
         }
-        Optional<ExactItemStack> input = wheat(state, settlement);
-        if (input.isEmpty()) return blocked(task, settlement, workshop, workshop.id(), ProductionBlockReason.INPUT_UNAVAILABLE);
-        SubjectId depot = FrontierWorldState.depotId(settlement.id());
-        if (ReferenceContainerCustody.blocksCanonicalUse(state, depot)) {
-            return blocked(task, settlement, workshop, depot, ProductionBlockReason.INPUT_UNAVAILABLE);
-        }
-        boolean physicalCustody = ReferenceContainerCustody.hasLiveCustody(state, depot);
-        int ordinal = state.strategicPlans().objectives().get(task.objectiveId()).decisionOrdinal();
-        ProductionJob job = job(state, settlement, workshop, input.orElseThrow(), ordinal, !physicalCustody);
-        // Finance is a start precondition.  A blocked task must not leave a durable job
-        // occupying its workshop: otherwise a later objective review could create a
-        // second job for the same facility and quarantine the canonical engine.
-        if (!CompanyWorkPaymentProcess.canReserve(state, job)) {
-            return blocked(task, settlement, workshop, workshop.id(), ProductionBlockReason.FINANCE_UNAVAILABLE);
-        }
-        return List.of(transition(task, StrategicTaskStatus.ACTIVE), new ProposedEvent(settlement.id(), new ProductionStarted(job, input.orElseThrow().id())), schedule(complete(job, action.dueAt().ticks() + 100L)));
+    }
+    private static List<ProposedEvent> planReadyStart(FrontierWorldState state, ScheduledAction action, long now) {
+        StrategicTask task = task(state, action.subject(), StrategicTaskStatus.PENDING);
+        return ProductionPlanningComposition.start(state, task, action, now);
+    }
+
+    /** Restores the consumed completion action when an unstarted physical effect returns to COLD. */
+    public static List<ProposedEvent> resumeReleasedEffects(FrontierWorldState before, FrontierWorldState after, long now) {
+        return before.productionJobs().values().stream().sorted(Comparator.comparing(ProductionJob::id))
+                .filter(job -> after.productionJobs().containsKey(job.id()))
+                .filter(job -> before.physicalIntents().values().stream().anyMatch(intent -> intent.causeSubjectId().equals(job.id())
+                        && !after.physicalIntents().containsKey(intent.id())))
+                .map(job -> new ProposedEvent(job.settlementId(), new ScheduleEffect.Created(complete(job, Math.addExact(now, 1L)))))
+                .toList();
     }
 
     public static List<ProposedEvent> planCompletion(FrontierWorldState state, ScheduledAction action) {
+        return planCompletion(state, action, action.dueAt().ticks());
+    }
+
+    public static List<ProposedEvent> planCompletion(FrontierWorldState state, ScheduledAction action, long currentTick) {
         ProductionJob job = state.productionJobs().get(action.subject());
         // A blocked scene retires its job durably before this one-shot action becomes due.
         // The consumed schedule must then be a harmless deterministic no-op, not a quarantine.
         if (job == null) return List.of();
-        Settlement settlement = settlement(state, job.settlementId()); StrategicTask task = activeTask(state, settlement.id()); SettlementStructure workshop = workshop(settlement);
-        if (state.structureConditions().get(workshop.id()) != StructureCondition.INTACT) return failActiveJob(state, task, settlement, workshop, job, ProductionBlockReason.FACILITY_UNAVAILABLE);
+        if (state.humanPopulation().meals().containsKey(job.workerId()))
+            // This is a present ownership wait, not missed historical work. Replaying
+            // old retry deadlines can starve the meal that must release this job.
+            return List.of(reschedule(action, complete(job, Math.addExact(Math.max(currentTick, action.dueAt().ticks()), 20L))));
+        if (!state.actorExecutions().owns(job.workerId(),
+                    io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.PRODUCTION, job.id())
+                || job.stationWork().filter(work -> work.phase() == StationWorkState.Phase.DELIVERED).isEmpty()
+                    && !ResidentActivityCoordinator.ordinaryWorkPermitted(state, job.workerId(), Math.max(currentTick, action.dueAt().ticks())))
+            return List.of(reschedule(action, complete(job, ResidentActivityCoordinator.nextOrdinaryWorkCheck(
+                    state, job.workerId(), Math.max(currentTick, action.dueAt().ticks())))));
+        if (job.stationWork().isPresent()) return StationWorkCompletionPlanning.plan(state, job, action, currentTick);
+        Settlement settlement = settlement(state, job.settlementId()); StrategicTask task = activeTask(state, job); SettlementStructure workshop = workshop(settlement);
+        if (!FacilityFunctionAvailability.mayUse(state, workshop.id())) return failActiveJob(state, task, settlement, workshop, job, ProductionDiagnosticProducer.FACILITY_UNAVAILABLE);
         if (ReferenceContainerCustody.blocksCanonicalUse(state, FrontierWorldState.depotId(settlement.id()))) {
-            return failActiveJob(state, task, settlement, workshop, job, ProductionBlockReason.INPUT_UNAVAILABLE);
+            return failActiveJob(state, task, settlement, workshop, job, ProductionDiagnosticProducer.INPUT_UNAVAILABLE);
         }
         boolean marketBacked = state.companies().market().acceptedForJob(job.id()).isPresent();
         if (state.actorLocations().get(job.workerId()).condition().status() != ActorLifeStatus.ALIVE
-                || (marketBacked && CompanyWorkPaymentProcess.contractFor(state, job).isEmpty())) {
-            return failActiveJob(state, task, settlement, workshop, job, ProductionBlockReason.WORKER_UNAVAILABLE);
+                || (marketBacked && ProductionCommercialProcess.contractFor(state, job).isEmpty())) {
+            return failActiveJob(state, task, settlement, workshop, job, ProductionDiagnosticProducer.WORKER_UNAVAILABLE);
+        }
+        SubjectId depot = FrontierWorldState.depotId(settlement.id());
+        boolean physicalCustody = ReferenceContainerCustody.hasLiveCustody(state, depot);
+        if (job.workProgress().terminalEffectEligible() && !ActorExecutionCoordinator.coldAvailable(state, job.workerId())) {
+            return List.of(reschedule(action, complete(job, Math.addExact(action.dueAt().ticks(), 20L))));
+        }
+        if (physicalCustody && !ReferenceContainerCustody.hasOperationalCustody(state, depot)) {
+            return List.of(reschedule(action, complete(job, Math.addExact(action.dueAt().ticks(), 20L))));
         }
         if (job.inputHold() instanceof ProductionInputHold.Materialized) {
+            // A materialized hold is exclusive only while the reference-container adapter has
+            // a current lease.  Once that lease is gone, the retained route and exact input
+            // return to COLD ownership; an old replica observation may not keep the recipe
+            // semantically open.
             if (!job.workProgress().terminalEffectEligible()) {
-                return List.of(schedule(complete(job, Math.addExact(action.dueAt().ticks(), 20L))));
+                if (!physicalCustody) return planColdWorkAdvance(state, job, action);
+                // A current lease owns the live traversal.  It must advance through its HOT
+                // scene, never leap straight from an unworked materialized input to a final
+                // physical transform.
+                return List.of(reschedule(action, complete(job, Math.addExact(action.dueAt().ticks(), 20L))));
             }
             // The worker scene owns the live body until its release receipt is committed.  A
             // physical output receipt must never remove this job while the HOT/DRAINING lease
@@ -109,22 +169,66 @@ public final class ProductionProcess {
             if (hasOpenWorkScene(state, job.id())) {
                 return List.of(reschedule(action, complete(job, Math.addExact(action.dueAt().ticks(), 20L))));
             }
+            if (!physicalCustody && hasStartedProductionTransformation(state, job.id())) {
+                // RUNNING is still a real-world ambiguity boundary.  A merely PREPARED
+                // transform has performed no effect and is retired atomically by the COLD
+                // completion reducer below.
+                return List.of(reschedule(action, complete(job, Math.addExact(action.dueAt().ticks(), 20L))));
+            }
+        }
+        if (job.inputHold() instanceof ProductionInputHold.FungibleBound held) {
+            if (!job.workProgress().terminalEffectEligible() || hasOpenWorkScene(state, job.id())) {
+                return List.of(reschedule(action, complete(job, Math.addExact(action.dueAt().ticks(), 20L))));
+            }
+            PhysicalIntent intent = new PhysicalIntent(new PhysicalIntentId("intent:production-resource-" + job.id().value().replace(':', '-')),
+                    PhysicalIntentKind.PRODUCTION_TRANSFORMATION, PhysicalIntentStatus.PREPARED, job.id(),
+                    PhysicalIntentRoleBinding.productionResources(job.id(), held.itemId(), job.outputItemId(), held.claimId(), held.accountId(), depot),
+                    fixed(state.actorLocations().get(job.workerId()).supportingSurface().support()), 0,
+                    PhysicalPostcondition.PRODUCTION_TRANSFORMED_OBSERVED, io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentLifecycleOwner.PRODUCTION_WORK);
+            return List.of(new ProposedEvent(settlement.id(), new PhysicalIntentPrepared(intent)));
+        }
+        if (job.inputHold() instanceof ProductionInputHold.FungibleCold held) {
+            if (ReferenceContainerCustody.hasLiveCustody(state, FrontierWorldState.depotId(settlement.id()))) {
+                return List.of(reschedule(action, complete(job, Math.addExact(action.dueAt().ticks(), 20L))));
+            }
+            if (!job.workProgress().terminalEffectEligible()) return planColdWorkAdvance(state, job, action);
+            if (!retainsFungibleInput(state, job, held.accountId(), held.inputLots())) {
+                return failActiveJob(state, task, settlement, workshop, job, ProductionDiagnosticProducer.INPUT_UNAVAILABLE);
+            }
+            ResourceLot output = new ResourceLot(job.outputItemId(), job.rights().resourceOwner().id(), job.outputItemKind(), job.outputCount(), "recipe:bread", inputLineage(held.inputLots()));
+            return List.of(new ProposedEvent(settlement.id(), new FungibleProductionCompleted(job.id(), output)), transition(task, StrategicTaskStatus.COMPLETED));
         }
         if (job.inputHold() instanceof ProductionInputHold.Cold held) {
+            // Releasing a materialized input returns the existing route to COLD; it does not
+            // turn the first subsequent schedule review into an implicit transformation.  The
+            // retained cursor/progress remains the sole semantic-work authority until the
+            // worker reaches OUTPUT_READY.
+            if (!job.workProgress().terminalEffectEligible()) {
+                return planColdWorkAdvance(state, job, action);
+            }
             ExactItemStack input = held.item();
             if (!(input.custody() instanceof InventoryCustody.ContainerSlot source) || !source.containerId().equals(FrontierWorldState.depotId(settlement.id()))) {
                 throw new IllegalStateException("cold production hold has no settlement depot source slot");
             }
-            ExactItemStack output = new ExactItemStack(job.outputItemId(), settlement.id(), job.outputItemKind(), job.outputCount(), source);
+            ExactItemStack output = new ExactItemStack(job.outputItemId(), job.rights().resourceOwner().id(), job.outputItemKind(), job.outputCount(), source);
+            return List.of(new ProposedEvent(settlement.id(), new ProductionCompleted(job.id(), output)), transition(task, StrategicTaskStatus.COMPLETED));
+        }
+        if (job.inputHold() instanceof ProductionInputHold.Materialized && !physicalCustody) {
+            ExactItemStack input = state.inventory().items().get(job.consumedItemId());
+            if (input == null || !(input.custody() instanceof InventoryCustody.ContainerSlot source) || !source.containerId().equals(depot)) {
+                return failActiveJob(state, task, settlement, workshop, job, ProductionDiagnosticProducer.INPUT_UNAVAILABLE);
+            }
+            ExactItemStack output = new ExactItemStack(job.outputItemId(), job.rights().resourceOwner().id(), job.outputItemKind(), job.outputCount(), source);
             return List.of(new ProposedEvent(settlement.id(), new ProductionCompleted(job.id(), output)), transition(task, StrategicTaskStatus.COMPLETED));
         }
         ExactItemStack input = state.inventory().items().get(job.consumedItemId());
         if (input == null || !(input.custody() instanceof InventoryCustody.ContainerSlot slot) || !slot.containerId().equals(FrontierWorldState.depotId(settlement.id()))) {
-            return failActiveJob(state, task, settlement, workshop, job, ProductionBlockReason.INPUT_UNAVAILABLE);
+            return failActiveJob(state, task, settlement, workshop, job, ProductionDiagnosticProducer.INPUT_UNAVAILABLE);
         }
         PhysicalIntent intent = new PhysicalIntent(new PhysicalIntentId("intent:production-transform-" + job.id().value().substring("job:".length())),
-                PhysicalIntentKind.PRODUCTION_TRANSFORMATION, PhysicalIntentStatus.PREPARED, job.id(), List.of(job.id(), job.consumedItemId(), job.outputItemId()),
-                fixed(state.actorLocations().get(job.workerId()).supportingSurface().support()), 0, PhysicalPostcondition.PRODUCTION_TRANSFORMED_OBSERVED);
+                PhysicalIntentKind.PRODUCTION_TRANSFORMATION, PhysicalIntentStatus.PREPARED, job.id(), PhysicalIntentRoleBinding.production(job.id(), job.consumedItemId(), job.outputItemId()),
+                fixed(state.actorLocations().get(job.workerId()).supportingSurface().support()), 0, PhysicalPostcondition.PRODUCTION_TRANSFORMED_OBSERVED,
+                io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentLifecycleOwner.PRODUCTION_WORK);
         return List.of(new ProposedEvent(settlement.id(), new PhysicalIntentPrepared(intent)));
     }
 
@@ -141,8 +245,8 @@ public final class ProductionProcess {
                                     && intent.status() == PhysicalIntentStatus.PREPARED);
                     if (!preEffect) return java.util.stream.Stream.empty();
                     Settlement settlement = settlement(state, job.settlementId());
-                    return failActiveJob(state, activeTask(state, settlement.id()), settlement, workshop(settlement), job,
-                            ProductionBlockReason.WORKER_UNAVAILABLE).stream();
+                    return failActiveJob(state, activeTask(state, job), settlement, workshop(settlement), job,
+                            ProductionDiagnosticProducer.WORKER_UNAVAILABLE).stream();
                 }).toList();
     }
 
@@ -153,12 +257,13 @@ public final class ProductionProcess {
      */
     public static Optional<ProductionJob> interruptibleForSettlementDefence(FrontierWorldState state, SubjectId workerId) {
         return state.productionJobs().values().stream().filter(job -> job.workerId().equals(workerId))
-                .filter(job -> job.inputHold() instanceof ProductionInputHold.Cold)
+                .filter(job -> coldHold(job.inputHold()))
                 .filter(job -> state.physicalIntents().values().stream().noneMatch(intent -> intent.causeSubjectId().equals(job.id())))
                 .filter(job -> state.companies().market().acceptedForJob(job.id()).isPresent())
-                .filter(job -> CompanyWorkPaymentProcess.contractFor(state, job).isPresent())
-                .filter(job -> state.strategicPlans().tasks().values().stream().anyMatch(task -> task.ownerId().equals(job.settlementId())
-                        && task.kind() == StrategicTaskKind.PRODUCE_BREAD && task.status() == StrategicTaskStatus.ACTIVE))
+                .filter(job -> ProductionCommercialProcess.contractFor(state, job).isPresent())
+                .filter(job -> state.strategicPlans().tasks().get(job.taskId()) instanceof StrategicTask task
+                        && task.ownerId().equals(job.settlementId()) && task.kind() == StrategicTaskKind.PRODUCE_AT_STATION
+                        && task.status() == StrategicTaskStatus.ACTIVE)
                 .reduce((left, right) -> { throw new IllegalArgumentException("one worker cannot retain two interruptible production jobs"); });
     }
 
@@ -169,49 +274,95 @@ public final class ProductionProcess {
     }
 
     public static FrontierWorldState reduceStarted(FrontierWorldState state, SubjectId subject, ProductionStarted started) {
-        ProductionJob job = started.job(); requireOwner(subject, job.settlementId()); Settlement settlement = settlement(state, job.settlementId());
-        SettlementStructure workshop = workshop(settlement);
-        if (!workshop.id().equals(job.facilityId()) || state.structureConditions().get(workshop.id()) != StructureCondition.INTACT) throw new IllegalArgumentException("production start facility is unavailable");
-        if (!crafter(state, settlement).id().equals(job.workerId())) throw new IllegalArgumentException("production start worker is not the deterministic facility crafter");
-        ExactItemStack input = state.inventory().items().get(started.inputItemId());
-        if (input == null || !WHEAT.equals(input.itemKind()) || !(input.custody() instanceof InventoryCustody.ContainerSlot slot)
-                || !slot.containerId().equals(FrontierWorldState.depotId(settlement.id()))) throw new IllegalArgumentException("production start input is unavailable or not in its depot");
-        if (ReferenceContainerCustody.blocksCanonicalUse(state, slot.containerId())) throw new IllegalArgumentException("production start cannot use conflicted depot evidence");
-        if (input.count() != job.outputCount() || !BREAD.equals(job.outputItemKind())) throw new IllegalArgumentException("production output is not a verified wheat conversion");
-        boolean physicalCustody = ReferenceContainerCustody.hasLiveCustody(state, FrontierWorldState.depotId(settlement.id()));
-        if (physicalCustody != (job.inputHold() instanceof ProductionInputHold.Materialized)) {
-            throw new IllegalArgumentException("production input hold does not match its admitted HOT/COLD boundary");
-        }
-        TraversalTopology expectedTraversal = ProductionWorkTraversal.compile(state.bootstrap(), workshop, state.actorLocations().get(job.workerId()), job.id());
-        if (!job.workProgress().equals(ProductionWorkProgress.notStarted()) || job.traversalCursor() != 0 || !job.workTraversal().equals(expectedTraversal)) {
-            throw new IllegalArgumentException("production start must retain its exact worker-to-workshop traversal");
-        }
-        StrategicTask task = activeTask(state, settlement.id()); validateMarketOrder(state, task, job);
-        FrontierWorldState startedState = physicalCustody ? state.withProductionJob(job) : state.startProductionJob(job, started.inputItemId());
-        return CompanyWorkPaymentProcess.reserve(startedState, job);
+        return StationWorkAdmission.admit(state, subject, started);
+    }
+
+    public static FrontierWorldState reduceBakeryColdStep(FrontierWorldState state, SubjectId subject, BakeryColdStep step) {
+        return StationWorkProcess.reduceColdStep(state, subject, step);
+    }
+    public static FrontierWorldState reduceBakeryHotBlockChanged(FrontierWorldState state, SubjectId subject,
+                                                                   BakeryHotBlockChanged changed) {
+        return StationWorkProcess.hotBlockChanged(state, subject, changed);
+    }
+    public static FrontierWorldState reduceBakeryHotEffectPrepared(FrontierWorldState state, SubjectId subject, BakeryHotEffectPrepared prepared) {
+        return StationWorkProcess.prepareHotEffect(state, subject, prepared);
+    }
+    public static FrontierWorldState reduceBakeryHotDeliveryAborted(FrontierWorldState state, SubjectId subject, BakeryHotDeliveryAborted aborted) {
+        return StationWorkProcess.abortHotDelivery(state, subject, aborted);
+    }
+    public static FrontierWorldState reduceBakeryHotEffectObserved(FrontierWorldState state, SubjectId subject, BakeryHotEffectObserved observed) {
+        return StationWorkProcess.observeHotEffect(state, subject, observed);
+    }
+    public static FrontierWorldState reduceBakeryRetiredEffectObserved(FrontierWorldState state, SubjectId subject, BakeryRetiredEffectObserved observed) {
+        return StationWorkProcess.observeRetiredEffect(state, subject, observed);
+    }
+    public static FrontierWorldState reduceBakeryWorkChanged(FrontierWorldState state, SubjectId subject, BakeryWorkChanged changed) {
+        return StationWorkProcess.workChanged(state, subject, changed);
+    }
+    public static FrontierWorldState reduceBakeryHotHandRelease(FrontierWorldState state, SubjectId subject, BakeryHotHandRelease released) {
+        return StationWorkProcess.releaseHotHand(state, subject, released);
+    }
+    public static FrontierWorldState reduceBakeryHotHandMaterialized(FrontierWorldState state, SubjectId subject,
+                                                                      BakeryHotHandMaterialized observed) {
+        return StationWorkProcess.materializeHotHand(state, subject, observed);
+    }
+    public static FrontierWorldState reduceBakeryInputReallocated(FrontierWorldState state, SubjectId subject,
+                                                                   BakeryInputReallocated reallocated) {
+        return StationWorkProcess.reduceInputReallocated(state, subject, reallocated);
     }
 
     public static FrontierWorldState reduceCompleted(FrontierWorldState state, SubjectId subject, ProductionCompleted completed) {
         ProductionJob job = state.productionJobs().get(completed.jobId());
         if (job == null) throw new IllegalArgumentException("production completion has no active job");
+        job.requireColdCompletion(state);
         requireOwner(subject, job.settlementId()); Settlement settlement = settlement(state, job.settlementId()); SettlementStructure workshop = workshop(settlement);
-        if (state.structureConditions().get(workshop.id()) != StructureCondition.INTACT) throw new IllegalArgumentException("production completion facility is unavailable");
+        if (!FacilityFunctionAvailability.mayUse(state, workshop.id())) throw new IllegalArgumentException("production completion facility is unavailable");
         if (!(completed.output().custody() instanceof InventoryCustody.ContainerSlot slot) || !slot.containerId().equals(FrontierWorldState.depotId(settlement.id()))) {
             throw new IllegalArgumentException("production output is not stored in its settlement depot");
         }
         if (ReferenceContainerCustody.blocksCanonicalUse(state, slot.containerId())) throw new IllegalArgumentException("production completion cannot use conflicted depot evidence");
-        if (!completed.output().economicOwnerId().equals(settlement.id())) throw new IllegalArgumentException("production output claim does not belong to its settlement");
-        if (!(job.inputHold() instanceof ProductionInputHold.Cold) || state.inventory().items().containsKey(job.consumedItemId())) {
-            throw new IllegalArgumentException("materialized production output requires a physical transformation receipt");
+        if (!completed.output().economicOwnerId().equals(job.rights().resourceOwner().id())) throw new IllegalArgumentException("production output claim does not belong to its settlement");
+        boolean coldHeld = job.inputHold() instanceof ProductionInputHold.Cold && !state.inventory().items().containsKey(job.consumedItemId());
+        boolean releasedMaterialized = job.inputHold() instanceof ProductionInputHold.Materialized
+                && !ReferenceContainerCustody.hasLiveCustody(state, slot.containerId())
+                && materializedInputMatches(state, job) && !hasStartedProductionTransformation(state, job.id());
+        if (!coldHeld && !releasedMaterialized) {
+            throw new IllegalArgumentException("production completion requires COLD custody or an unstarted released materialized hold");
         }
         if (state.actorLocations().get(job.workerId()).condition().status() != ActorLifeStatus.ALIVE) {
             throw new IllegalArgumentException("cold production cannot complete after its worker has died");
         }
-        StrategicTask task = activeTask(state, settlement.id()); validateMarketOrder(state, task, job);
-        FrontierWorldState paid = CompanyWorkPaymentProcess.settle(state, job);
+        StrategicTask task = activeTask(state, job); validateMarketOrder(state, task, job);
+        FrontierWorldState paid = ProductionCommercialProcess.settle(state, job);
         java.util.Optional<MarketWorkOrder> order = paid.companies().market().acceptedForJob(job.id());
-        if (order.isPresent()) paid = paid.withCompanies(paid.companies().withMarket(paid.companies().market().complete(order.orElseThrow().id())));
+        if (order.isPresent()) paid = paid.withCompanies(paid.companies().withMarket(paid.companies().market().complete(order.orElseThrow().id(), job)));
         return paid.completeProductionJob(completed.jobId(), completed.output());
+    }
+
+    public static FrontierWorldState reduceFungibleCompleted(FrontierWorldState state, SubjectId subject, FungibleProductionCompleted completed) {
+        ProductionJob job = state.productionJobs().get(completed.jobId());
+        if (job == null || !(job.inputHold() instanceof ProductionInputHold.FungibleCold held) || !subject.equals(job.settlementId())) {
+            throw new IllegalArgumentException("fungible production completion has no owned COLD job");
+        }
+        job.requireColdCompletion(state);
+        Settlement settlement = settlement(state, job.settlementId()); SettlementStructure workshop = workshop(settlement);
+        if (!FacilityFunctionAvailability.mayUse(state, workshop.id())
+                || ReferenceContainerCustody.blocksCanonicalUse(state, FrontierWorldState.depotId(settlement.id()))
+                || ReferenceContainerCustody.hasLiveCustody(state, FrontierWorldState.depotId(settlement.id()))) {
+            throw new IllegalArgumentException("fungible production completion cannot bypass current physical custody");
+        }
+        ClaimAllocation claim = state.inventory().fungibleResources().claims().get(held.claimId());
+        if (!retainsFungibleInput(state, job, held.accountId(), held.inputLots()) || claim == null
+                || claim.quantity() != job.outputCount() || claim.purpose() != ClaimPurpose.PRODUCTION_WORK
+                || !claim.claimantId().equals(job.id())
+                || !completed.output().lineage().equals(inputLineage(held.inputLots()))) {
+            throw new IllegalArgumentException("fungible production completion has no exact reserved wheat input");
+        }
+        StrategicTask task = activeTask(state, job); validateMarketOrder(state, task, job);
+        FrontierWorldState paid = ProductionCommercialProcess.settle(state, job);
+        java.util.Optional<MarketWorkOrder> order = paid.companies().market().acceptedForJob(job.id());
+        if (order.isPresent()) paid = paid.withCompanies(paid.companies().withMarket(paid.companies().market().complete(order.orElseThrow().id(), job)));
+        return paid.completeFungibleProductionJob(job.id(), completed.output());
     }
 
     /** The scene may progress only this job's retained worker/station state machine. */
@@ -219,7 +370,7 @@ public final class ProductionProcess {
         ProductionJob job = state.productionJobs().get(progressed.jobId());
         if (job == null || !subject.equals(job.settlementId())) throw new IllegalArgumentException("production work progress has no owned active job");
         Settlement settlement = settlement(state, job.settlementId()); SettlementStructure workshop = workshop(settlement);
-        if (!job.facilityId().equals(workshop.id()) || state.structureConditions().get(workshop.id()) != StructureCondition.INTACT
+        if (!job.facilityId().equals(workshop.id()) || !FacilityFunctionAvailability.mayUse(state, workshop.id())
                 || state.actorLocations().get(job.workerId()).condition().status() != ActorLifeStatus.ALIVE) {
             throw new IllegalArgumentException("production work progress has unavailable worker or facility");
         }
@@ -231,10 +382,11 @@ public final class ProductionProcess {
         int workCursor = job.workTraversal().linearCorridorSurfaces().size() - 1;
         SurfaceAnchor observedStation = job.workTraversal().linearCorridorSurfaces().get(job.traversalCursor());
         SceneLease lease = FrontierProductionWorkSceneSupport.requireHotLease(state, job, progressed.leaseId());
+        progressed.observation().require(state, job, lease, progressed.observedWorker());
         if (!progressed.observedWorker().equals(observedStation.standingBody())) {
             throw new IllegalArgumentException("production work progress must name the observed retained worker station");
         }
-        if (!lease.memberPosition(job.workerId()).equals(observedStation.standingBody())) {
+        if (!lease.memberBody(state.actorLocations(), job.workerId()).equals(observedStation.standingBody())) {
             throw new IllegalArgumentException("production work progress must retain the HOT worker at its current station");
         }
         boolean legal = switch (current.stage()) {
@@ -262,7 +414,81 @@ public final class ProductionProcess {
             throw new IllegalArgumentException("production work traversal must name its observed next retained station");
         }
         return FrontierProductionWorkSceneSupport.advanceWorker(state, job, job.withWorkTraversal(job.workTraversal(), advanced.nextCursor()),
-                advanced.leaseId(), advanced.observedWorker());
+                advanced.leaseId(), advanced.observedWorker(), advanced.observation());
+    }
+
+    /**
+     * COLD owns the same retained work route and semantic dwell whenever no physical scene owns
+     * its worker.  The final chest transformation remains a separately observed physical intent;
+     * this transition never reads or writes Minecraft.  It prevents ordinary first ingress from
+     * becoming the event that starts an industrial worker's route.
+     */
+    public static FrontierWorldState reduceColdWorkAdvanced(FrontierWorldState state, SubjectId subject, ProductionColdWorkAdvanced advanced) {
+        ProductionJob job = state.productionJobs().get(advanced.jobId());
+        if (job == null || !subject.equals(job.settlementId()) || !ActorExecutionCoordinator.coldAvailable(state, job.workerId())
+                || hasOpenWorkScene(state, job.id())) throw new IllegalArgumentException("production cold work has a physical owner");
+        var actor = state.actorLocations().get(job.workerId());
+        state.actorExecutions().requireCurrent(advanced.execution());
+        if (!advanced.execution().actorId().equals(job.workerId()) || actor == null
+                || !advanced.expectedBody().equals(actor.body()) || advanced.expectedCursor() != job.traversalCursor()
+                || !advanced.expectedProgress().equals(job.workProgress()) || advanced.spatialRevision() != job.spatial().revision())
+            throw new IllegalArgumentException("production COLD receipt has stale execution, body or owner predecessor");
+        var step = ProductionColdJourney.requireNext(state, job, advanced.approach()).orElseThrow(
+                () -> new IllegalArgumentException("production COLD approach is not known traversable"));
+        if (advanced.nextCursor() != step.cursor() || !advanced.next().equals(step.progress()))
+            throw new IllegalArgumentException("production COLD receipt is not its exact retained successor");
+        ProductionJob replacement = step.cursor() == job.traversalCursor() && step.progress().equals(job.workProgress())
+                ? job.withSpatial(step.spatial()) : job.withWorkTraversal(job.workTraversal(), step.cursor())
+                    .withWorkProgress(step.progress()).withSpatial(step.spatial());
+        ExactInventory inventory = state.inventory();
+        java.util.Map<PhysicalIntentId, PhysicalIntent> intents = state.physicalIntents();
+        if (job.inputHold() instanceof ProductionInputHold.Materialized) {
+            SubjectId depot = FrontierWorldState.depotId(job.settlementId());
+            if (ReferenceContainerCustody.hasLiveCustody(state, depot)) {
+                throw new IllegalArgumentException("production cold work cannot take a currently leased materialized input");
+            }
+            ExactItemStack input = inventory.items().get(job.consumedItemId());
+            if (input == null || !materializedInputMatches(state, job)) {
+                throw new IllegalArgumentException("production cold work has no exact released materialized input");
+            }
+            java.util.Map<PhysicalIntentId, PhysicalIntent> nextIntents = new java.util.LinkedHashMap<>(intents);
+            for (PhysicalIntent intent : intents.values()) if (intent.causeSubjectId().equals(job.id())) {
+                if (intent.kind() != PhysicalIntentKind.PRODUCTION_TRANSFORMATION || intent.status() != PhysicalIntentStatus.PREPARED) {
+                    throw new IllegalArgumentException("production cold work cannot supersede a started physical transformation");
+                }
+                nextIntents.remove(intent.id());
+            }
+            intents = java.util.Map.copyOf(nextIntents);
+            inventory = inventory.withoutItem(input.id());
+            replacement = replacement.withInputHold(new ProductionInputHold.Cold(input));
+        }
+        java.util.Map<SubjectId, ActorLocation> actors = ImmutableLookupMap.withEntry(state.actorLocations(), job.workerId(), actor.withBody(step.body()));
+        java.util.Map<SubjectId, ProductionJob> jobs = new java.util.LinkedHashMap<>(state.productionJobs()); jobs.put(replacement.id(), replacement);
+        return state.withChanges(FrontierWorldStateUpdate.begin().inventory(inventory).physicalIntents(intents)
+                .productionJobs(jobs).actorLocations(actors));
+    }
+
+    private static List<ProposedEvent> planColdWorkAdvance(FrontierWorldState state, ProductionJob job, ScheduledAction action) {
+        if (!ActorExecutionCoordinator.coldAvailable(state, job.workerId()) || hasOpenWorkScene(state, job.id())) {
+            return List.of(reschedule(action, complete(job, Math.addExact(action.dueAt().ticks(), 20L))));
+        }
+        var execution = state.actorExecutions().current(io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.PRODUCTION)
+                .get(job.workerId());
+        long nextDue = Math.addExact(action.dueAt().ticks(), ProductionWorkProgress.SIMULATION_TICKS_PER_WORK_UNIT);
+        if (execution == null || !execution.activityOwnerId().equals(job.id()))
+            return List.of(reschedule(action, complete(job, nextDue)));
+        java.util.Optional<ProductionColdJourney.Step> step;
+        try { step = ProductionColdJourney.next(state, job); }
+        catch (io.farfrontier.palemirror.frontier.v3.model.navigation.KnownPedestrianNavigation.RouteUnavailable pending) {
+            if (pending.status() == io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.NO_PATH)
+                throw pending;
+            return List.of(reschedule(action, complete(job, nextDue)));
+        }
+        if (step.isEmpty()) return List.of(reschedule(action, complete(job, nextDue)));
+        var next = step.orElseThrow();
+        return List.of(new ProposedEvent(job.settlementId(), new ProductionColdWorkAdvanced(job.id(), next.cursor(), next.progress(),
+                execution, state.actorLocations().get(job.workerId()).body(), job.traversalCursor(), job.workProgress(), job.spatial().revision(), next.approach())),
+                reschedule(action, complete(job, nextDue)));
     }
 
     /**
@@ -274,23 +500,29 @@ public final class ProductionProcess {
                                                                  ProductionWorkTraversalBlocked blocked) {
         reduceWorkTraversalBlocked(state, subject, blocked);
         ProductionJob job = state.productionJobs().get(blocked.jobId());
-        Settlement settlement = settlement(state, job.settlementId()); StrategicTask task = activeTask(state, settlement.id());
+        Settlement settlement = settlement(state, job.settlementId()); StrategicTask task = activeTask(state, job);
         return List.of(new ProposedEvent(settlement.id(), blocked),
-                new ProposedEvent(settlement.id(), new ProductionBlocked(settlement.id(), job.facilityId(), job.id(), ProductionBlockReason.ROUTE_BLOCKED)),
+                new ProposedEvent(settlement.id(), ProductionDiagnosticProducer.ROUTE_BLOCKED.create(settlement.id(), job.facilityId(), job.id(), task.id())),
                 transition(task, StrategicTaskStatus.BLOCKED), new ProposedEvent(settlement.id(), new SceneLeaseTransition(blocked.leaseId(), SceneLeaseStatus.DRAINING)));
     }
 
     /** Validates immutable worker/cursor evidence.  State changes are represented by the following durable effects. */
     public static FrontierWorldState reduceWorkTraversalBlocked(FrontierWorldState state, SubjectId subject, ProductionWorkTraversalBlocked blocked) {
         ProductionJob job = state.productionJobs().get(blocked.jobId());
+        SceneLease assertedLease = state.sceneLeases().get(blocked.leaseId());
+        if (assertedLease != null && FrontierSceneBehaviors.isProductionWork(assertedLease)
+                && !FrontierSceneBehaviors.productionWork(assertedLease).jobId().equals(blocked.jobId())) {
+            throw new IllegalArgumentException("production traversal asserted job differs from exact lease cause");
+        }
         if (job == null || !subject.equals(job.settlementId()) || job.workProgress().terminalEffectEligible()
                 || blocked.blockedNextCursor() != job.traversalCursor() + 1
                 || blocked.blockedNextCursor() >= job.workTraversal().linearCorridorSurfaces().size()) {
             throw new IllegalArgumentException("production work traversal block is not one retained next edge");
         }
         SceneLease lease = FrontierProductionWorkSceneSupport.requireHotLease(state, job, blocked.leaseId());
+        blocked.observation().require(state, job, lease, blocked.observedWorker());
         BodyPosition current = job.workTraversal().linearCorridorSurfaces().get(job.traversalCursor()).standingBody();
-        if (!blocked.observedWorker().equals(current) || !lease.memberPosition(job.workerId()).equals(current)) {
+        if (!blocked.observedWorker().equals(current) || !lease.memberBody(state.actorLocations(), job.workerId()).equals(current)) {
             throw new IllegalArgumentException("production work traversal block must retain its worker at the current cursor");
         }
         return state;
@@ -305,7 +537,7 @@ public final class ProductionProcess {
     public static FrontierWorldState reduceInterrupted(FrontierWorldState state, SubjectId subject, long now, ProductionInterrupted interrupted) {
         ProductionJob job = state.productionJobs().get(interrupted.jobId());
         if (job == null || !subject.equals(job.settlementId()) || !job.workerId().equals(interrupted.workerId())
-                || !job.settlementId().equals(interrupted.sighting().settlementId()) || !(job.inputHold() instanceof ProductionInputHold.Cold)
+                || !job.settlementId().equals(interrupted.sighting().settlementId()) || !coldHold(job.inputHold())
                 || state.physicalIntents().values().stream().anyMatch(intent -> intent.causeSubjectId().equals(job.id()))) {
             throw new IllegalArgumentException("production interruption must retain one untouched COLD job at its defended settlement");
         }
@@ -316,33 +548,43 @@ public final class ProductionProcess {
                 state.strategicPlans().hiveSettlementKnowledge().entries().get(interrupted.sighting().settlementId()))) {
             throw new IllegalArgumentException("production interruption must retain one current active settlement assault cause");
         }
-        StrategicTask production = activeTask(state, job.settlementId());
+        StrategicTask production = activeTask(state, job);
         MarketWorkOrder order = state.companies().market().acceptedForJob(job.id()).orElseThrow(() ->
                 new IllegalArgumentException("interrupted production must retain one accepted market work order"));
-        EmploymentContract contract = CompanyWorkPaymentProcess.contractFor(state, job).orElseThrow(() ->
+        EmploymentContract contract = ProductionCommercialProcess.contractFor(state, job).orElseThrow(() ->
                 new IllegalArgumentException("interrupted production must retain its active worker contract"));
-        FinancialReservation reservation = CompanyWorkPaymentProcess.reservation(job, contract);
-        if (!order.reservationId().equals(reservation.id()) || !order.sellerId().equals(contract.companyId())
+        FinancialReservation reservation = ProductionCommercialProcess.reservation(job, contract);
+        if (!order.reservationId().equals(reservation.id()) || !order.sellerId().equals(contract.employer().id())
                 || !state.inventory().economics().reservations().containsKey(reservation.id())) {
             throw new IllegalArgumentException("production interruption has no matching exact financial reservation");
         }
         FrontierWorldState released = state.cancelProductionJob(job.id());
         ExactInventory inventory = released.inventory().withEconomics(released.inventory().economics().release(reservation.id()));
         StrategicPlanState plans = released.strategicPlans().transitionTask(production.id(), StrategicTaskStatus.BLOCKED);
-        return released.withInventory(inventory).withCompanies(released.companies().withMarket(
-                released.companies().market().cancel(order.id(), MarketWorkOrderStatus.CANCELLED))).withStrategicPlans(plans);
+        return released.withChanges(FrontierWorldStateUpdate.begin().inventory(inventory).companies(released.companies().withMarket(
+                released.companies().market().cancel(order.id(), MarketWorkOrderStatus.CANCELLED))).strategicPlans(plans));
     }
 
     public static FrontierWorldState reduceBlocked(FrontierWorldState state, SubjectId subject, ProductionBlocked blocked) {
-        requireOwner(subject, blocked.settlementId()); Settlement settlement = settlement(state, blocked.settlementId()); SettlementStructure workshop = workshop(settlement);
+        requireOwner(subject, blocked.settlementId()); Settlement settlement = settlement(state, blocked.settlementId());
+        ProductionJob retainedJob = state.productionJobs().get(blocked.workId());
+        SettlementStructure workshop = retainedJob == null ? workshop(settlement)
+                : settlement.structures().stream().filter(facility -> facility.id().equals(retainedJob.facilityId())).findFirst()
+                        .orElseThrow(() -> new IllegalArgumentException("production job lost its declared facility"));
         if (!workshop.id().equals(blocked.facilityId())) throw new IllegalArgumentException("production block refers to a foreign facility");
-        SubjectId depot = FrontierWorldState.depotId(settlement.id()); boolean wheatPresent = wheat(state, settlement).isPresent();
+        StrategicTask declaredTask = task(state, blocked.taskId(), retainedJob == null ? StrategicTaskStatus.PENDING : StrategicTaskStatus.ACTIVE);
+        if (!declaredTask.ownerId().equals(settlement.id()) || retainedJob != null && !retainedJob.taskId().equals(declaredTask.id())) {
+            throw new IllegalArgumentException("production block must name the exact owner task of its job or pending work");
+        }
+        SubjectId depot = FrontierWorldState.depotId(settlement.id());
+        boolean wheatPresent = BakeryBatchSelection.available(state, settlement.id()).isPresent();
         switch (blocked.reason()) {
             case INPUT_UNAVAILABLE -> {
                 ProductionJob job = state.productionJobs().get(blocked.workId());
                 if (job != null) {
-                    if (!job.settlementId().equals(settlement.id()) || !(job.inputHold() instanceof ProductionInputHold.Materialized)
-                            || materializedInputMatches(state, job)) {
+                    boolean unavailable = ReferenceContainerCustody.blocksCanonicalUse(state, depot)
+                            || (job.inputHold() instanceof ProductionInputHold.Materialized && !materializedInputMatches(state, job));
+                    if (!job.settlementId().equals(settlement.id()) || !unavailable) {
                         throw new IllegalArgumentException("materialized production input block precondition does not hold");
                     }
                     break;
@@ -351,9 +593,10 @@ public final class ProductionProcess {
                 // unavailability: canonical wheat is deliberately retained, but this exact
                 // depot must not admit it until its evidence is reconciled.  Bind that form to
                 // the depot identity so it cannot be forged as an ordinary no-input block.
-                boolean conflictedDepot = blocked.workId().equals(depot) && ReferenceContainerCustody.blocksCanonicalUse(state, depot);
+                boolean conflictedDepot = BakeryBatchSelection.storedInputContainers(state, settlement.id()).contains(blocked.workId())
+                        && ReferenceContainerCustody.blocksCanonicalUse(state, blocked.workId());
                 if (!conflictedDepot && (!blocked.workId().equals(workshop.id()) || wheatPresent
-                        || state.structureConditions().get(workshop.id()) != StructureCondition.INTACT)) {
+                        || !FacilityFunctionAvailability.mayUse(state, workshop.id()))) {
                     throw new IllegalArgumentException("production input block precondition does not hold");
                 }
             }
@@ -362,49 +605,33 @@ public final class ProductionProcess {
                 if ((!pending && !state.productionJobs().containsKey(blocked.workId())) || state.firstFreeContainerSlot(depot).isPresent()) throw new IllegalArgumentException("production storage block precondition does not hold");
             }
             case FACILITY_UNAVAILABLE -> {
-                if (state.structureConditions().get(workshop.id()) == StructureCondition.INTACT) throw new IllegalArgumentException("production facility block precondition does not hold");
+                if (retainedJob == null ? FacilityFunctionAvailability.mayUse(state, workshop.id())
+                        : ProductionFacilityAvailability.mayUseJob(state, retainedJob))
+                    throw new IllegalArgumentException("production facility block precondition does not hold");
             }
             case WORKER_UNAVAILABLE -> {
                 ProductionJob job = state.productionJobs().get(blocked.workId());
                 if (job != null) {
                     if (!job.settlementId().equals(settlement.id()) || (state.actorLocations().get(job.workerId()).condition().status() == ActorLifeStatus.ALIVE
-                            && (!state.companies().market().acceptedForJob(job.id()).isPresent() || CompanyWorkPaymentProcess.contractFor(state, job).isPresent()))) {
+                            && (!state.companies().market().acceptedForJob(job.id()).isPresent() || ProductionCommercialProcess.contractFor(state, job).isPresent()))) {
                         throw new IllegalArgumentException("active production worker block precondition does not hold");
                     }
                     break;
                 }
-                if (!blocked.workId().equals(workshop.id()) || state.structureConditions().get(workshop.id()) != StructureCondition.INTACT
-                        || FrontierWorldStateSupport.availableWorkResident(state, settlement.id(), ResidentProfession.INDUSTRIAL_WORKER).isPresent()) {
+                if (!blocked.workId().equals(workshop.id()) || !FacilityFunctionAvailability.mayUse(state, workshop.id())
+                        || FrontierWorldStateSupport.availableWorkResident(state, settlement.id(), ResidentWorkKind.PRODUCTION, HumanCapability.INDUSTRY).isPresent()) {
                     throw new IllegalArgumentException("production worker block precondition does not hold");
                 }
             }
             case FINANCE_UNAVAILABLE -> {
                 ProductionJob job = state.productionJobs().get(blocked.workId());
                 if (job != null) {
-                    if (!job.settlementId().equals(settlement.id()) || CompanyWorkPaymentProcess.canReserve(state, job)) {
+                    if (!job.settlementId().equals(settlement.id()) || ProductionCommercialProcess.canReserve(state, job)) {
                         throw new IllegalArgumentException("production finance block precondition does not hold");
                     }
                     break;
                 }
-                // A finance failure is normally admitted before ProductionStarted.  Bind a
-                // start-time block to the exact pending task and prospective job so a forged
-                // block cannot free a facility that actually has available funds.
-                StrategicTask pending = task(state, state.strategicPlans().tasks().values().stream()
-                        .filter(value -> value.ownerId().equals(settlement.id()) && value.kind() == StrategicTaskKind.PRODUCE_BREAD
-                                && value.status() == StrategicTaskStatus.PENDING)
-                        .map(StrategicTask::id).reduce((left, right) -> {
-                            throw new IllegalArgumentException("production finance block has ambiguous pending task");
-                        }).orElseThrow(() -> new IllegalArgumentException("production finance block has no pending task")), StrategicTaskStatus.PENDING);
-                Optional<ExactItemStack> prospectiveInput = wheat(state, settlement);
-                if (!blocked.workId().equals(workshop.id()) || prospectiveInput.isEmpty()
-                        || FrontierWorldStateSupport.availableWorkResident(state, settlement.id(), ResidentProfession.INDUSTRIAL_WORKER).isEmpty()) {
-                    throw new IllegalArgumentException("production finance start block precondition does not hold");
-                }
-                int ordinal = state.strategicPlans().objectives().get(pending.objectiveId()).decisionOrdinal();
-                boolean cold = !ReferenceContainerCustody.hasLiveCustody(state, depot);
-                if (CompanyWorkPaymentProcess.canReserve(state, job(state, settlement, workshop, prospectiveInput.orElseThrow(), ordinal, cold))) {
-                    throw new IllegalArgumentException("production finance start block has available funds");
-                }
+                throw new IllegalArgumentException("production finance block has no retained commercial job; public admission has no invoice");
             }
             case ROUTE_BLOCKED -> {
                 ProductionJob job = state.productionJobs().get(blocked.workId());
@@ -413,9 +640,19 @@ public final class ProductionProcess {
                     throw new IllegalArgumentException("production route block lacks its retained active worker scene");
                 }
             }
+            case RELATIONSHIP_CONFLICT -> {
+                ProductionJob job = state.productionJobs().get(blocked.workId());
+                MarketWorkOrder order = job == null ? null : state.companies().market().workOrders().values().stream()
+                        .filter(value -> value.jobId().equals(job.id()) && value.status() == MarketWorkOrderStatus.CONFLICT).findFirst().orElse(null);
+                if (job == null || !job.settlementId().equals(settlement.id()) || order == null
+                        || order.relationshipIncident().isEmpty() || !order.relationshipIncident().orElseThrow().ownerId().equals(order.id())) {
+                    throw new IllegalArgumentException("production relationship conflict lacks its exact retained order incident");
+                }
+            }
         }
         ProductionJob job = state.productionJobs().get(blocked.workId());
         if (job == null || state.companies().market().acceptedForJob(job.id()).isPresent() || hasOpenWorkScene(state, job.id())) return state;
+        if (job.stationWork().isPresent()) return state;
         return state.cancelProductionJob(job.id());
     }
 
@@ -426,30 +663,45 @@ public final class ProductionProcess {
                 || !FrontierSceneBehaviors.productionWork(lease).jobId().equals(finalized.jobId()) || job == null || !subject.equals(job.settlementId())) {
             throw new IllegalArgumentException("production scene finalization lacks its closed exact job scene");
         }
-        StrategicTask task = task(state, state.strategicPlans().tasks().values().stream().filter(value -> value.ownerId().equals(job.settlementId())
-                && value.kind() == StrategicTaskKind.PRODUCE_BREAD && value.status() == StrategicTaskStatus.BLOCKED).map(StrategicTask::id)
-                .reduce((left, right) -> { throw new IllegalArgumentException("production scene finalization has ambiguous blocked task"); })
-                .orElseThrow(() -> new IllegalArgumentException("production scene finalization has no blocked task")), StrategicTaskStatus.BLOCKED);
+        if (job.stationWork().isPresent()) {
+            // Releasing a failed scene does not retire actor/station cargo. The blocked job
+            // remains its exact custodian until a later explicit recovery/compensation flow.
+            task(state, job.taskId(), StrategicTaskStatus.BLOCKED);
+            return state;
+        }
         Optional<MarketWorkOrder> order = state.companies().market().acceptedForJob(job.id());
+        if (order.isEmpty()) order = state.companies().market().workOrders().values().stream()
+                .filter(value -> value.jobId().equals(job.id()) && value.status() == MarketWorkOrderStatus.CONFLICT && value.relationshipIncident().isPresent()).findFirst();
+        StrategicTask blockedTask = task(state, job.taskId(), StrategicTaskStatus.BLOCKED);
+        if (!blockedTask.ownerId().equals(job.settlementId())
+                || order.isPresent() && !order.orElseThrow().taskId().equals(job.taskId())) {
+            throw new IllegalArgumentException("production scene finalization lacks its exact job/task/order relation");
+        }
         if (order.isEmpty()) return state.cancelProductionJob(job.id());
         FinancialReservation reservation = state.inventory().economics().reservations().get(order.orElseThrow().reservationId());
         if (reservation == null || !reservation.reasonId().equals(job.id()) || !reservation.payerId().equals(job.settlementId())) {
             throw new IllegalArgumentException("production scene finalization has no exact market reservation");
         }
         FrontierWorldState released = state.cancelProductionJob(job.id());
-        return released.withInventory(released.inventory().withEconomics(released.inventory().economics().release(reservation.id())))
-                .withCompanies(released.companies().withMarket(released.companies().market().cancel(order.orElseThrow().id(), MarketWorkOrderStatus.CANCELLED)));
+        FrontierWorldState reservationReleased = released.withInventory(released.inventory().withEconomics(released.inventory().economics().release(reservation.id())));
+        if (order.orElseThrow().status() == MarketWorkOrderStatus.CONFLICT) {
+            return reservationReleased;
+        }
+        return reservationReleased.withCompanies(reservationReleased.companies().withMarket(
+                reservationReleased.companies().market().cancel(order.orElseThrow().id(), MarketWorkOrderStatus.CANCELLED)));
     }
 
-    private static List<ProposedEvent> blocked(StrategicTask task, Settlement settlement, SettlementStructure workshop, SubjectId work, ProductionBlockReason reason) {
-        return List.of(new ProposedEvent(settlement.id(), new ProductionBlocked(settlement.id(), workshop.id(), work, reason)), transition(task, StrategicTaskStatus.BLOCKED));
+    static List<ProposedEvent> blocked(StrategicTask task, Settlement settlement, SettlementStructure workshop, SubjectId work, ProductionDiagnosticProducer producer) {
+        return List.of(new ProposedEvent(settlement.id(), producer.create(settlement.id(), workshop.id(), work, task.id())), transition(task, StrategicTaskStatus.BLOCKED));
     }
-    private static List<ProposedEvent> failActiveJob(FrontierWorldState state, StrategicTask task, Settlement settlement, SettlementStructure workshop,
-                                                      ProductionJob job, ProductionBlockReason reason) {
+    static List<ProposedEvent> failActiveJob(FrontierWorldState state, StrategicTask task, Settlement settlement, SettlementStructure workshop,
+                                                      ProductionJob job, ProductionDiagnosticProducer producer) {
+        if (job.stationWork().isPresent())
+            return blocked(task, settlement, workshop, job.id(), producer);
         Optional<MarketWorkOrder> order = state.companies().market().acceptedForJob(job.id());
-        if (order.isEmpty() || hasOpenWorkScene(state, job.id())) return blocked(task, settlement, workshop, job.id(), reason);
-        return List.of(new ProposedEvent(settlement.id(), new ProductionBlocked(settlement.id(), workshop.id(), job.id(), reason)),
-                new ProposedEvent(settlement.id(), new MarketWorkOrderCancelled(order.orElseThrow().id(), job.id(), reason)));
+        if (order.isEmpty() || hasOpenWorkScene(state, job.id())) return blocked(task, settlement, workshop, job.id(), producer);
+        return List.of(new ProposedEvent(settlement.id(), producer.create(settlement.id(), workshop.id(), job.id(), task.id())),
+                new ProposedEvent(settlement.id(), new MarketWorkOrderCancelled(order.orElseThrow().id(), job.id(), producer.reason())));
     }
     /**
      * A player/world custody observation may remove the exact input before a materialized
@@ -458,6 +710,33 @@ public final class ProductionProcess {
      * release before the job and market reservation retire. Once an intent exists, the effect
      * owns recovery rather than fabricating a refund.
      */
+    static boolean hasMaterializedInput(FrontierWorldState state, SubjectId itemId) {
+        return state.productionJobs().values().stream().anyMatch(job -> job.consumedItemId().equals(itemId)
+                && job.inputHold() instanceof ProductionInputHold.Materialized);
+    }
+
+    static FrontierWorldState observeMaterializedInputDeparture(FrontierWorldState state, SubjectId itemId,
+                                                                 InventoryCustody source, ExactInventory inventory) {
+        ProductionJob job = state.productionJobs().values().stream()
+                .filter(value -> value.consumedItemId().equals(itemId) && value.stationWork().isPresent()
+                        && value.inputHold() instanceof ProductionInputHold.Materialized
+                        && value.stationWork().orElseThrow().phase() == StationWorkState.Phase.DEPOT_PICKUP)
+                .findFirst().orElse(null);
+        if (job == null) return state.withInventory(inventory);
+        SubjectId depot = FrontierWorldState.depotId(job.settlementId());
+        ExactItemStack current = inventory.items().get(itemId);
+        if (current != null && current.custody() instanceof InventoryCustody.ContainerSlot slot
+                && slot.containerId().equals(depot)) return state.withInventory(inventory);
+        BakeryWorkBlock.Reason reason = job.stationWork().orElseThrow().pendingPhysicalStep().isPresent()
+                ? BakeryWorkBlock.Reason.AMBIGUOUS_EFFECT : BakeryWorkBlock.Reason.SOURCE_CHANGED;
+        BakeryWorkBlock block = new BakeryWorkBlock(reason, depot,
+                source instanceof InventoryCustody.ContainerSlot slot ? slot.slot() : -1,
+                "minecraft:wheat", current == null ? 0 : current.count());
+        var jobs = new java.util.LinkedHashMap<>(state.productionJobs());
+        jobs.put(job.id(), job.withStationWork(job.stationWork().orElseThrow().withBlock(java.util.Optional.of(block))));
+        return state.withChanges(FrontierWorldStateUpdate.begin().inventory(inventory).productionJobs(jobs));
+    }
+
     public static List<ProposedEvent> planMaterializedInputDeparture(FrontierWorldState state, SubjectId itemId, ProposedEvent observation) {
         Objects.requireNonNull(state, "state"); Objects.requireNonNull(itemId, "item id"); Objects.requireNonNull(observation, "observation");
         ProductionJob job = state.productionJobs().values().stream().filter(candidate -> candidate.consumedItemId().equals(itemId)
@@ -467,16 +746,21 @@ public final class ProductionProcess {
         if (job == null || state.physicalIntents().values().stream().anyMatch(intent -> intent.causeSubjectId().equals(job.id()))) {
             return List.of(observation);
         }
+        // Bakery owns a retained order and replaces an uncollected depot input. The
+        // physical observation atomically records its local source block in the reducer.
+        if (job.stationWork().isPresent()
+                && job.stationWork().orElseThrow().phase() == StationWorkState.Phase.DEPOT_PICKUP)
+            return List.of(observation);
         MarketWorkOrder order = state.companies().market().acceptedForJob(job.id()).orElseThrow(() ->
                 new IllegalArgumentException("a materialized production input without an effect must retain its accepted market order"));
-        Settlement settlement = settlement(state, job.settlementId()); StrategicTask task = activeTask(state, settlement.id());
+        Settlement settlement = settlement(state, job.settlementId()); StrategicTask task = activeTask(state, job);
         SceneLease liveScene = state.sceneLeases().values().stream().filter(FrontierSceneBehaviors::isProductionWork)
                 .filter(lease -> lease.status() != SceneLeaseStatus.CLOSED && FrontierSceneBehaviors.productionWork(lease).jobId().equals(job.id()))
                 .reduce((left, right) -> { throw new IllegalArgumentException("materialized production input has multiple live worker scenes"); }).orElse(null);
         if (liveScene != null) {
             java.util.List<ProposedEvent> events = new java.util.ArrayList<>();
             events.add(observation);
-            events.add(new ProposedEvent(settlement.id(), new ProductionBlocked(settlement.id(), job.facilityId(), job.id(), ProductionBlockReason.INPUT_UNAVAILABLE)));
+            events.add(new ProposedEvent(settlement.id(), ProductionDiagnosticProducer.INPUT_UNAVAILABLE.create(settlement.id(), job.facilityId(), job.id(), task.id())));
             events.add(transition(task, StrategicTaskStatus.BLOCKED));
             if (liveScene.status() == SceneLeaseStatus.PREPARED) {
                 // No scene body was authoritative yet. Close the retained lease by a typed
@@ -493,7 +777,7 @@ public final class ProductionProcess {
             }
             return java.util.List.copyOf(events);
         }
-        return List.of(observation, new ProposedEvent(settlement.id(), new ProductionBlocked(settlement.id(), job.facilityId(), job.id(), ProductionBlockReason.INPUT_UNAVAILABLE)),
+        return List.of(observation, new ProposedEvent(settlement.id(), ProductionDiagnosticProducer.INPUT_UNAVAILABLE.create(settlement.id(), job.facilityId(), job.id(), task.id())),
                 new ProposedEvent(settlement.id(), new MarketWorkOrderCancelled(order.id(), job.id(), ProductionBlockReason.INPUT_UNAVAILABLE)));
     }
 
@@ -511,14 +795,16 @@ public final class ProductionProcess {
         Objects.requireNonNull(state, "state"); Objects.requireNonNull(facilityId, "facility id");
         List<ProposedEvent> events = new java.util.ArrayList<>();
         for (ProductionJob job : state.productionJobs().values().stream().filter(candidate -> candidate.facilityId().equals(facilityId))
+                .filter(candidate -> !ProductionFacilityAvailability.mayUseJob(state, candidate))
                 .sorted(Comparator.comparing(ProductionJob::id)).toList()) {
             if (state.physicalIntents().values().stream().anyMatch(intent -> intent.causeSubjectId().equals(job.id()))) continue;
             Settlement settlement = settlement(state, job.settlementId());
-            StrategicTask task = state.strategicPlans().tasks().values().stream().filter(candidate -> candidate.ownerId().equals(settlement.id())
-                    && candidate.kind() == StrategicTaskKind.PRODUCE_BREAD && candidate.status() == StrategicTaskStatus.ACTIVE)
-                    .reduce((left, right) -> { throw new IllegalArgumentException("production facility loss has ambiguous active task"); }).orElse(null);
-            if (task == null) continue;
-            events.add(new ProposedEvent(settlement.id(), new ProductionBlocked(settlement.id(), job.facilityId(), job.id(), ProductionBlockReason.FACILITY_UNAVAILABLE)));
+            StrategicTask task = state.strategicPlans().tasks().get(job.taskId());
+            if (task == null || task.kind() != StrategicTaskKind.PRODUCE_AT_STATION || !task.ownerId().equals(job.settlementId())) {
+                throw new IllegalArgumentException("production facility loss has no exact job task");
+            }
+            if (task.status() != StrategicTaskStatus.ACTIVE) continue;
+            events.add(new ProposedEvent(settlement.id(), ProductionDiagnosticProducer.FACILITY_UNAVAILABLE.create(settlement.id(), job.facilityId(), job.id(), task.id())));
             events.add(transition(task, StrategicTaskStatus.BLOCKED));
             SceneLease scene = state.sceneLeases().values().stream().filter(FrontierSceneBehaviors::isProductionWork)
                     .filter(lease -> lease.status() != SceneLeaseStatus.CLOSED && FrontierSceneBehaviors.productionWork(lease).jobId().equals(job.id()))
@@ -534,6 +820,8 @@ public final class ProductionProcess {
                 }
                 continue;
             }
+            if (job.stationWork().isPresent())
+                continue; // A bakery allocation remains owned by its accepted job even before pickup.
             state.companies().market().acceptedForJob(job.id()).ifPresent(order -> events.add(new ProposedEvent(settlement.id(),
                     new MarketWorkOrderCancelled(order.id(), job.id(), ProductionBlockReason.FACILITY_UNAVAILABLE))));
         }
@@ -553,59 +841,100 @@ public final class ProductionProcess {
     }
     private static StrategicTask task(FrontierWorldState state, SubjectId id, StrategicTaskStatus status) {
         StrategicTask task = state.strategicPlans().tasks().get(id);
-        if (task == null || task.kind() != StrategicTaskKind.PRODUCE_BREAD || task.status() != status) throw new IllegalStateException("production schedule has no matching strategic task");
+        if (task == null || task.kind() != StrategicTaskKind.PRODUCE_AT_STATION || task.status() != status) throw new IllegalStateException("production schedule has no matching strategic task");
         return task;
     }
-    private static StrategicTask activeTask(FrontierWorldState state, SubjectId settlement) {
-        return state.strategicPlans().tasks().values().stream().filter(task -> task.ownerId().equals(settlement)
-                && task.kind() == StrategicTaskKind.PRODUCE_BREAD && task.status() == StrategicTaskStatus.ACTIVE).reduce((left, right) -> {
-                    throw new IllegalArgumentException("production task binding is ambiguous");
-                }).orElseThrow(() -> new IllegalArgumentException("production has no active strategic task"));
-    }
-    private static Optional<ExactItemStack> wheat(FrontierWorldState state, Settlement settlement) {
-        SubjectId depot = FrontierWorldState.depotId(settlement.id());
-        return state.inventory().items().values().stream().sorted(Comparator.comparing(ExactItemStack::id)).filter(item -> WHEAT.equals(item.itemKind())
-                && item.custody() instanceof InventoryCustody.ContainerSlot slot && slot.containerId().equals(depot)).findFirst();
+    static StrategicTask activeTask(FrontierWorldState state, ProductionJob job) {
+        StrategicTask task = task(state, job.taskId(), StrategicTaskStatus.ACTIVE);
+        if (!task.ownerId().equals(job.settlementId()))
+            throw new IllegalArgumentException("production job declares a foreign strategic task owner");
+        state.companies().market().acceptedForJob(job.id()).ifPresent(order -> {
+            if (!order.taskId().equals(task.id()))
+                throw new IllegalArgumentException("production market order contradicts the job's declared task");
+        });
+        return task;
     }
     private static boolean materializedInputMatches(FrontierWorldState state, ProductionJob job) {
         ExactItemStack input = state.inventory().items().get(job.consumedItemId());
-        return input != null && input.economicOwnerId().equals(job.settlementId()) && WHEAT.equals(input.itemKind()) && input.count() == job.outputCount()
+        return input != null && input.economicOwnerId().equals(job.rights().resourceOwner().id()) && WHEAT.equals(input.itemKind()) && input.count() == job.outputCount()
                 && input.custody() instanceof InventoryCustody.ContainerSlot slot && slot.containerId().equals(FrontierWorldState.depotId(job.settlementId()));
     }
+    public static boolean completionHeld(FrontierWorldState state, ScheduledAction action) {
+        ProductionJob job = state.productionJobs().get(action.subject());
+        return job != null && action.equals(complete(job, action.dueAt().ticks())) && (hasOpenWorkScene(state, job.id()) || state.actorMovements().containsKey(job.workerId())
+                && (job.stationWork().isEmpty() || StationWorkMovementPlanning.held(state, job, action.dueAt().ticks())));
+    }
+
+    /** This parent waits for its declared worker/owner, not an unaddressed per-tick poll. */
+    public static java.util.Set<SubjectId> completionWakeDependencies(FrontierWorldState state, ScheduledAction action) {
+        var job = state.productionJobs().get(action.subject());
+        if (job == null) return java.util.Set.of();
+        return java.util.Set.of(job.id(), job.workerId(), job.facilityId(), job.settlementId());
+    }
+
     private static boolean hasOpenWorkScene(FrontierWorldState state, SubjectId jobId) {
         return state.sceneLeases().values().stream().filter(FrontierSceneBehaviors::isProductionWork)
                 .anyMatch(lease -> lease.status() != SceneLeaseStatus.CLOSED && FrontierSceneBehaviors.productionWork(lease).jobId().equals(jobId));
     }
+    private static boolean hasStartedProductionTransformation(FrontierWorldState state, SubjectId jobId) {
+        return state.physicalIntents().values().stream().anyMatch(intent -> intent.causeSubjectId().equals(jobId)
+                && intent.kind() == PhysicalIntentKind.PRODUCTION_TRANSFORMATION && intent.status() != PhysicalIntentStatus.PREPARED);
+    }
     private static FrontierWorldState replaceJob(FrontierWorldState state, ProductionJob replacement) {
         return FrontierProductionWorkSceneSupport.replaceJob(state, replacement);
     }
-    private static Settlement settlement(FrontierWorldState state, SubjectId id) { return FrontierWorldStateSupport.settlement(state.bootstrap(), id); }
-    private static SettlementStructure workshop(Settlement settlement) { return settlement.structures().stream().filter(value -> value.kind() == StructureKind.WORKSHOP).findFirst()
+    static Settlement settlement(FrontierWorldState state, SubjectId id) { return FrontierWorldStateSupport.settlement(state.bootstrap(), id); }
+    private static boolean retainsFungibleInput(FrontierWorldState state, ProductionJob job, SubjectId accountId,
+                                                java.util.Map<SubjectId, Integer> inputLots) {
+        FungibleResourceLedger resources = state.inventory().fungibleResources();
+        CustodyAccount account = resources.accounts().get(accountId);
+        return account != null && inputLots.values().stream().mapToInt(Integer::intValue).sum() == job.outputCount()
+                && inputLots.entrySet().stream().allMatch(entry -> {
+                    ResourceLot lot = resources.lots().get(entry.getKey());
+                    return lot != null && lot.economicOwnerId().equals(job.rights().resourceOwner().id()) && WHEAT.equals(lot.itemKind())
+                            && account.lotQuantities().getOrDefault(lot.id(), 0) >= entry.getValue();
+                });
+    }
+    private static List<SubjectId> inputLineage(java.util.Map<SubjectId, Integer> inputLots) {
+        return inputLots.keySet().stream().sorted().toList();
+    }
+    static SettlementStructure workshop(Settlement settlement) { return settlement.structures().stream().filter(value -> value.kind() == StructureKind.WORKSHOP).findFirst()
             .orElseThrow(() -> new IllegalStateException("settlement lacks workshop")); }
-    private static ResidentProfile crafter(FrontierWorldState state, Settlement settlement) { return FrontierWorldStateSupport.availableWorkResident(state, settlement.id(), ResidentProfession.INDUSTRIAL_WORKER)
-            .orElseThrow(() -> new IllegalStateException("settlement lacks crafter")); }
-    private static ProductionJob job(FrontierWorldState state, Settlement settlement, SettlementStructure workshop, ExactItemStack input, int ordinal, boolean cold) {
-        ResidentProfile worker = crafter(state, settlement); String number = settlement.id().value().substring("settlement:".length());
-        ProductionInputHold hold = cold ? new ProductionInputHold.Cold(input) : new ProductionInputHold.Materialized(input.id());
-        SubjectId jobId = jobId(settlement, ordinal);
-        TraversalTopology traversal = ProductionWorkTraversal.compile(state.bootstrap(), workshop,
-                state.actorLocations().get(worker.id()), jobId);
-        return new ProductionJob(jobId, settlement.id(), workshop.id(), worker.id(), input.id(), hold,
-                new SubjectId("item:production-" + number + "-" + ordinal + "-bread"), BREAD, input.count(),
-                ProductionWorkProgress.notStarted(), traversal, 0);
+    private static boolean coldHold(ProductionInputHold hold) {
+        return hold instanceof ProductionInputHold.Cold || hold instanceof ProductionInputHold.FungibleCold;
     }
-    public static SubjectId jobId(Settlement settlement, int ordinal) {
-        return new SubjectId("job:production-" + settlement.id().value().substring("settlement:".length()) + "-" + ordinal);
+    public static SubjectId jobId(StrategicTask task) {
+        if (task.kind() != StrategicTaskKind.PRODUCE_AT_STATION) {
+            throw new IllegalArgumentException("production job identity requires a bread task");
+        }
+        // Review ordinals are local to schedule families. A stock wake can reuse
+        // one while a previous commercial order remains in the bounded audit.
+        return new SubjectId("job:production-" + task.id().value().substring("task:".length()));
     }
-    private static void validateMarketOrder(FrontierWorldState state, StrategicTask task, ProductionJob job) {
+    static void validateMarketOrder(FrontierWorldState state, StrategicTask task, ProductionJob job) {
+        if (job.rights().mode() == ProductionRights.Mode.PUBLIC_PRODUCTION) {
+            job.rights().validate(state, job);
+            if (state.companies().market().demands().values().stream().anyMatch(demand -> demand.reasonId().equals(task.id()))
+                    || state.companies().market().acceptedForJob(job.id()).isPresent())
+                throw new IllegalArgumentException("public production cannot complete a commercial service order");
+            return;
+        }
+        if (job.rights().mode() == ProductionRights.Mode.COMPANY_OWN_ACCOUNT) {
+            job.rights().validate(state, job);
+            if (state.strategicPlans().objectives().get(task.objectiveId()).kind() != StrategicObjectiveKind.SETTLEMENT_COMPANY_PRODUCTION
+                    || ProductionCommercialProcess.contractFor(state, job).isEmpty()
+                    || state.companies().market().acceptedForJob(job.id()).isPresent())
+                throw new IllegalArgumentException("own-account production requires a separate company proposal and exact employment, not a public invoice");
+            return;
+        }
         boolean demandExists = state.companies().market().demands().values().stream().anyMatch(demand -> demand.reasonId().equals(task.id()));
         if (!demandExists) return; // Explicit compatibility for old fixtures/snapshots that predate the v3 market boundary.
         MarketWorkOrder order = state.companies().market().acceptedForJob(job.id()).orElseThrow(() ->
                 new IllegalArgumentException("market-backed production has no accepted exact work order"));
-        EmploymentContract contract = CompanyWorkPaymentProcess.contractFor(state, job).orElseThrow(() ->
+        EmploymentContract contract = ProductionCommercialProcess.contractFor(state, job).orElseThrow(() ->
                 new IllegalArgumentException("market-backed production has no exact employment contract"));
-        FinancialReservation expected = CompanyWorkPaymentProcess.reservation(job, contract);
-        if (!order.taskId().equals(task.id()) || !order.sellerId().equals(contract.companyId()) || !order.reservationId().equals(expected.id())
+        FinancialReservation expected = ProductionCommercialProcess.reservation(job, contract);
+        if (!order.taskId().equals(task.id()) || !order.sellerId().equals(contract.employer().id()) || !order.reservationId().equals(expected.id())
                 || !order.acceptedTotalPrice().equals(contract.invoicePerCompletedJob())) {
             throw new IllegalArgumentException("market-backed production order no longer matches its durable job terms");
         }
@@ -615,11 +944,10 @@ public final class ProductionProcess {
      * public scheduler boundary, but may not invent an alternate completion kind or schedule
      * identity for the same job.
      */
-    public static ScheduledAction complete(ProductionJob job, long due) { return new ScheduledAction(new ScheduleId("schedule:production-task-complete-" + job.id().value().substring("job:".length())),
-            new SimInstant(due), 0, job.id(), "frontier.settlement.production.task.complete", 1); }
-    private static ProposedEvent transition(StrategicTask task, StrategicTaskStatus status) { return new ProposedEvent(task.ownerId(), new StrategicTaskTransition(task.id(), status)); }
-    private static ProposedEvent schedule(ScheduledAction action) { return new ProposedEvent(action.subject(), new ScheduleEffect.Created(action)); }
-    private static ProposedEvent reschedule(ScheduledAction current, ScheduledAction replacement) {
+    public static ScheduledAction complete(ProductionJob job, long due) { return ProductionContinuation.at(job, due); }
+    static ProposedEvent transition(StrategicTask task, StrategicTaskStatus status) { return new ProposedEvent(task.ownerId(), new StrategicTaskTransition(task.id(), status)); }
+    static ProposedEvent schedule(ScheduledAction action) { return new ProposedEvent(action.subject(), new ScheduleEffect.Created(action)); }
+    static ProposedEvent reschedule(ScheduledAction current, ScheduledAction replacement) {
         if (!current.id().equals(replacement.id())) throw new IllegalArgumentException("production completion reschedule must retain its stable identity");
         return new ProposedEvent(current.subject(), new ScheduleEffect.Rescheduled(current.id(), replacement));
     }

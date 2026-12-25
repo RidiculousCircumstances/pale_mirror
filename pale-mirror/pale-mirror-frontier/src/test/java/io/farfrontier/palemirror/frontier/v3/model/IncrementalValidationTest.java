@@ -1,0 +1,104 @@
+package io.farfrontier.palemirror.frontier.v3.model;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAction;
+import org.junit.jupiter.api.Test;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+import static org.junit.jupiter.api.Assertions.*;
+
+class IncrementalValidationTest {
+    @Test void fieldPhysicalClosureRechecksChangedIntentReceiptAndLifecycleAfterSuccessfulEvidence() {
+        var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:field-physical-reads"), 125L));
+        var site = state.resourceSites().declarations().keySet().iterator().next();
+        var id = ResourceSitePhysicalIntentStateSupport.intentId(site);
+        var preparation = new ResourceSitePreparationJob(new SubjectId("job:site-prepare-" + site.value().substring("site:".length())), site, id);
+        var preparing = state.resourceSites().site(site).preparing(preparation);
+        var cycle = state.resourceSites().cycle(site);
+        var sites = state.resourceSites().replace(preparing.prepared(), ResourceFieldCycle.seeded(site, cycle.layout(), 1));
+        var prepared = new PhysicalIntent(id, PhysicalIntentKind.RESOURCE_SITE_PREPARATION, PhysicalIntentStatus.PREPARED,
+                site, PhysicalIntentRoleBinding.sitePreparation(site, preparation.id()),
+                new FixedPosition(FixedScalar.ZERO, FixedScalar.whole(64), FixedScalar.ZERO), 0,
+                PhysicalPostcondition.RESOURCE_SITE_PREPARED_OBSERVED, PhysicalIntentLifecycleOwner.RESOURCE_SITE_PREPARATION);
+        var receipt = new ResourceSitePreparationObservation(new PhysicalObservationId("observation:field-reference-prepared"), id, site, 1, 1);
+        var confirmed = prepared.withStatus(PhysicalIntentStatus.CONFIRMED, java.util.Optional.of(receipt.id()));
+        Map<PhysicalIntentId, PhysicalIntent> intents = ImmutableLookupMap.copyOf(Map.of(id, confirmed));
+        Map<PhysicalObservationId, PhysicalEffectObservation> observations = ImmutableLookupMap.copyOf(Map.of(receipt.id(), receipt));
+        ResourceSitePhysicalIntentStateSupport.validateState(sites, intents, observations);
+        assertThrows(IllegalArgumentException.class, () -> ResourceSitePhysicalIntentStateSupport.validateState(sites, intents, Map.of()),
+                "receipt retirement must invalidate an unchanged lifecycle's successful evidence");
+        var foreignReceipt = new ResourceSitePreparationObservation(receipt.id(), id, new SubjectId("site:foreign"), 1, 1);
+        assertThrows(IllegalArgumentException.class, () -> ResourceSitePhysicalIntentStateSupport.validateState(sites, intents,
+                ImmutableLookupMap.withEntry(observations, receipt.id(), foreignReceipt)), "same-address foreign receipt cannot inherit its predecessor's proof");
+        assertThrows(IllegalArgumentException.class, () -> ResourceSitePhysicalIntentStateSupport.validateState(sites,
+                ImmutableLookupMap.withEntry(intents, id, prepared), observations), "changed intent status cannot reuse a confirmed-field proof");
+        var unprepared = state.resourceSites().replace(preparing);
+        assertThrows(IllegalArgumentException.class, () -> ResourceSitePhysicalIntentStateSupport.validateState(unprepared, intents, observations),
+                "a lifecycle-only change must recheck the physical boundary");
+        assertDoesNotThrow(() -> ResourceSitePhysicalIntentStateSupport.validateState(sites, intents, observations));
+        assertDoesNotThrow(() -> ImmutableInvariantCheck.full(() -> {
+            ResourceSitePhysicalIntentStateSupport.validateState(sites, intents, observations); return null;
+        }));
+        var recovered = new io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec().decode(
+                new io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec().encode(state));
+        assertDoesNotThrow(() -> ResourceSitePhysicalIntentStateSupport.validateState(recovered.resourceSites(), Map.of(), Map.of()));
+    }
+    @Test void structureMembershipCannotReuseSuccessfulEvidenceAfterEitherInsertionOrRemoval() {
+        var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:structure-membership"), 125L));
+        var first = state.structureConditions().keySet().iterator().next();
+        for (var changed : List.of(ImmutableLookupMap.withoutEntry(state.structureConditions(), first),
+                ImmutableLookupMap.withEntry(state.structureConditions(), new SubjectId("structure:foreign"), StructureCondition.INTACT))) {
+            var preview = FrontierWorldState.duringUnpublishedTransition(() -> state.withChanges(
+                    FrontierWorldStateUpdate.begin().structureConditions(changed)));
+            assertThrows(IllegalArgumentException.class, () -> FrontierWorldStateTransitionValidator.INSTANCE.validateTransition(state, preview));
+            assertThrows(IllegalArgumentException.class, () -> FrontierWorldStateTransitionValidator.INSTANCE.validateInitial(preview));
+        }
+        assertDoesNotThrow(() -> FrontierWorldStateTransitionValidator.INSTANCE.validateTransition(state, state));
+    }
+    @Test void successfulEvidenceIsIdentityBoundAndFullAuditNeverUsesIt() {
+        var check = new ImmutableInvariantCheck<Void>(); var calls = new AtomicInteger();
+        var first = new Object(); var second = new Object();
+        check.validate(calls::incrementAndGet, first, null);
+        check.validate(calls::incrementAndGet, first, null);
+        assertEquals(1, calls.get());
+        assertThrows(IllegalArgumentException.class, () -> check.validate(() -> { throw new IllegalArgumentException("bad"); }, second, null));
+        check.validate(calls::incrementAndGet, second, null);
+        assertEquals(2, calls.get(), "failed checks cannot bless a changed input");
+        ImmutableInvariantCheck.full(() -> { check.validate(calls::incrementAndGet, second, null); return null; });
+        assertEquals(3, calls.get());
+    }
+
+
+
+
+    @Test void retiredResourceRejectsUnchangedIncomingScheduleButAtomicCancellationIsValid() {
+        var before = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:incremental-reference"), 421L));
+        var owner = before.bootstrap().settlements().getFirst().id();
+        var lot = new SubjectId("lot:bootstrap-1-wheat");
+        var action = new ScheduledAction(new ScheduleId("schedule:lot-observation"), new SimInstant(1), 1, lot, "test.reference", 1);
+        FrontierReferenceClosure.validateScheduledSubjects(before, List.of(action));
+        var terrainChanged = before.recordPhysicalDelta(new PhysicalDelta(new BlockPosition(0, 64, 0),
+                PhysicalDeltaKind.UNKNOWN_SCAR, java.util.Optional.empty(), java.util.Optional.empty(), "ordinary-observation"));
+        var addressed = new io.farfrontier.palemirror.frontier.v3.kernel.ScheduleReadView() {
+            @Override public List<ScheduledAction> snapshot() { throw new AssertionError("ordinary validation copied the entire queue"); }
+            @Override public List<ScheduledAction> forSubjects(java.util.Set<SubjectId> subjects) {
+                return subjects.contains(lot) ? List.of(action) : List.of();
+            }
+            @Override public java.util.Optional<ScheduledAction> action(ScheduleId id) { return java.util.Optional.of(action).filter(value -> value.id().equals(id)); }
+        };
+        assertDoesNotThrow(() -> FrontierWorldStateTransitionValidator.INSTANCE.validateTransaction(before, terrainChanged, List.of(),
+                addressed, addressed, List.of()));
+        var ledger = before.inventory().fungibleResources();
+        var amount = ledger.lots().get(lot).quantity();
+        var changed = ledger.transformCold(ReferenceContainerCustody.scopeId(FrontierWorldState.depotId(owner)),
+                Map.of(lot, amount), Map.of(), new ResourceLot(new SubjectId("lot:replacement-bread"), owner,
+                        ResidentMeal.BREAD_KIND, 1, "test", List.of()));
+        var after = before.withInventory(before.inventory().withFungibleResources(changed));
+        assertThrows(IllegalArgumentException.class, () -> FrontierReferenceClosure.validateTransition(before, after,
+                addressed, List.of()), "retirement cannot evade validation by leaving the schedule unchanged");
+        assertDoesNotThrow(() -> FrontierReferenceClosure.validateTransition(before, after, io.farfrontier.palemirror.frontier.v3.kernel.ScheduleReadView.of(List.of()), List.of()));
+        assertThrows(IllegalArgumentException.class, () -> FrontierReferenceClosure.validateTransition(after, after,
+                addressed, List.of(action)), "new references must also exist");
+    }
+}

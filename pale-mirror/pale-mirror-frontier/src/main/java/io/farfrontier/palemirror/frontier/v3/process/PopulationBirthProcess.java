@@ -1,14 +1,10 @@
 package io.farfrontier.palemirror.frontier.v3.process;
 
+import io.farfrontier.palemirror.frontier.v3.model.combat.*;
+
+import io.farfrontier.palemirror.frontier.v3.model.combat.CombatStyleCatalog;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 
-import io.farfrontier.palemirror.frontier.v3.api.FixedPosition;
-import io.farfrontier.palemirror.frontier.v3.api.FixedScalar;
-import io.farfrontier.palemirror.frontier.v3.api.PhysicalIntent;
-import io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentId;
-import io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentKind;
-import io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentStatus;
-import io.farfrontier.palemirror.frontier.v3.api.PhysicalPostcondition;
 import io.farfrontier.palemirror.frontier.v3.api.ProposedEvent;
 import io.farfrontier.palemirror.frontier.v3.api.ScheduleId;
 import io.farfrontier.palemirror.frontier.v3.api.SimInstant;
@@ -21,13 +17,64 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Bounded demographic growth: one physical, exact-food permit at a time per settlement.
- * A birth exists only after the owned stack is durably observed consumed.
+ * Bounded demographic growth: one canonical, exact-portion food commitment at a time per settlement.
+ * The semantic food consequence is durable before its delayed resident admission; a serialized
+ * depot replica is only a later projection of that current canonical balance.
  */
 public final class PopulationBirthProcess {
     public static final String BREAD = "minecraft:bread";
 
     private PopulationBirthProcess() { }
+
+    /** The permit already consumed its ration. Completion validates only this
+     * household/output and the settlement's current housing boundary. */
+    private record CompletionInputs(FrontierBootstrap bootstrap, ResidentBirthJob job, Household household,
+            ResidentProfile outputResident, ActorLocation outputActor, int living, int housing) {
+        static CompletionInputs capture(FrontierWorldState state, SubjectId id) {
+            var job = state.humanPopulation().birthJobs().get(id);
+            return job == null ? new CompletionInputs(state.bootstrap(), null, null, null, null, 0, 0)
+                    : new CompletionInputs(state.bootstrap(), job, state.humanPopulation().households().get(job.householdId()),
+                            state.humanPopulation().resident(job.resident().id()), state.actorLocations().get(job.resident().id()),
+                            SettlementFacilityCapability.livingResidents(state, job.settlementId()),
+                            SettlementFacilityCapability.legacyHousingCapacity(state, job.settlementId()));
+        }
+    }
+
+    static FrontierScheduledPlanner completionPlanner() {
+        return new FrontierScheduledPlanner() {
+            @Override public boolean admissionInPreparation(ScheduledAction action) { return true; }
+            @Override public List<ProposedEvent> plan(FrontierWorldState state, ScheduledAction action) {
+                return planCompletion(state, action);
+            }
+            @Override public Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledPreparation> preparation(
+                    FrontierWorldState state, ScheduledAction action, SimInstant at) {
+                if (state.humanPopulation().birthJobs().containsKey(action.subject())) return Optional.empty();
+                return Optional.of(new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledPreparation.Ready(
+                        () -> List.of(new ProposedEvent(action.subject(), new ScheduleEffect.Cancelled(action.id())))));
+            }
+            @Override public Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAdvisory<FrontierWorldState>> advice(
+                    FrontierWorldState state, ScheduledAction action, SimInstant at) {
+                var job = state.humanPopulation().birthJobs().get(action.subject());
+                if (job == null) return Optional.empty();
+                if (!complete(job, job.resident().birthTick()).equals(action) || at.compareTo(action.dueAt()) < 0)
+                    throw new IllegalArgumentException("birth completion lacks its exact permit clock");
+                var owner = new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
+                        io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.SETTLEMENT, job.settlementId());
+                return Optional.of(io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAdvisory.owned(owner, () -> {
+                    var input = CompletionInputs.capture(state, action.subject());
+                    if (input.outputResident() != null || input.outputActor() != null)
+                        throw new IllegalArgumentException("birth permit collides with an admitted output identity");
+                    if (input.living() >= input.housing())
+                        return io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAdvisory.Completion.waiting(
+                                io.farfrontier.palemirror.frontier.v3.kernel.ScheduledHold.untimed(action,
+                                        java.util.Set.of(input.job().settlementId(), input.job().id()),
+                                        current -> input.equals(CompletionInputs.capture(current, action.subject()))));
+                    return DeadlineScheduledAdvice.capture(owner, state, action, at,
+                            current -> CompletionInputs.capture(current, action.subject()), () -> planCompletion(state, action)).prepare();
+                }));
+            }
+        };
+    }
 
     public static ScheduledAction review(SubjectId settlementId, int ordinal, long dueAt) {
         return new ScheduledAction(new ScheduleId("schedule:resident-birth-review-" + suffix(settlementId) + "-" + ordinal), new SimInstant(dueAt), 0,
@@ -35,100 +82,84 @@ public final class PopulationBirthProcess {
     }
 
     public static List<ProposedEvent> planReview(FrontierWorldState state, ScheduledAction action) {
-        Settlement settlement = FrontierWorldStateSupport.settlement(state.bootstrap(), action.subject());
-        List<ProposedEvent> events = new java.util.ArrayList<>();
-        events.add(schedule(review(settlement.id(), nextOrdinal(action), action.dueAt().ticks() + state.bootstrap().ruleset().cadence().populationBirthReviewInterval())));
-        if (hasActiveJob(state, settlement.id()) || !hasHousing(state, settlement.id())) return List.copyOf(events);
-        // A retained replica is evidence, not a spending authority.  The one
-        // exceptional boundary is an actually live physical custodian: do not
-        // create a second exact-item consumer while that owner is responsible
-        // for the chest.  Once it is safely released, COLD planning remains
-        // eligible even if its presentation surface is UNMATERIALIZED.
-        SubjectId depot = FrontierWorldState.depotId(settlement.id());
-        if (ReferenceContainerCustody.blocksCanonicalUse(state, depot)) return List.copyOf(events);
-        if (ReferenceContainerCustody.isReferenceContainer(state, depot)
-                && ReferenceContainerCustody.hasLiveCustody(state, depot)) return List.copyOf(events);
-        Optional<ExactItemStack> food = food(state, settlement.id());
-        if (food.isEmpty()) return List.copyOf(events);
-        Household household = household(state, settlement.id());
-        if (household == null) return List.copyOf(events);
-        int ordinal = nextOrdinal(action);
-        int placementOrdinal = Math.toIntExact(state.humanPopulation().residents().values().stream()
-                .filter(resident -> resident.settlementId().equals(settlement.id())).count());
-        ResidentBirthJob job = job(state.bootstrap().bounds(), state.bootstrap().terrain(), settlement,
-                Math.toIntExact(SettlementFacilityCapability.housingCapacity(state, settlement.id())), household, food.orElseThrow(), ordinal, placementOrdinal,
-                action.dueAt().ticks() + state.bootstrap().ruleset().cadence().populationBirthCompletionDelay());
-        PhysicalIntent intent = new PhysicalIntent(job.consumptionIntentId(), PhysicalIntentKind.EXACT_ITEM_CONSUMPTION,
-                PhysicalIntentStatus.PREPARED, job.id(), List.of(job.id(), job.foodItemId()), fixed(job.position()), 0,
-                PhysicalPostcondition.EXACT_ITEM_CONSUMED_OBSERVED);
-        events.add(new ProposedEvent(settlement.id(), new ResidentBirthStarted(job)));
-        events.add(new ProposedEvent(settlement.id(), new PhysicalIntentPrepared(intent)));
-        return List.copyOf(events);
+        return planReview(state, action, action.dueAt().ticks());
+    }
+    public static List<ProposedEvent> planReview(FrontierWorldState state, ScheduledAction action, long atTick) {
+        return reviewEvents(state.bootstrap(), action, prepareReview(state, action, atTick), atTick);
     }
 
-    public static List<ProposedEvent> planTransition(FrontierWorldState state, PhysicalIntent intent, PhysicalIntentTransition transition, long now) {
-        ResidentBirthJob job = jobForIntent(state, intent);
-        ProposedEvent physical = new ProposedEvent(job.settlementId(), transition);
-        if (transition.status() == PhysicalIntentStatus.CONFIRMED) return List.of(physical,
-                schedule(complete(job, now + state.bootstrap().ruleset().cadence().populationBirthCompletionDelay())));
-        if (transition.status() == PhysicalIntentStatus.UNKNOWN_AFTER_RESTART) {
-            return List.of(physical, new ProposedEvent(job.settlementId(), new ResidentBirthCancelled(job.id())));
-        }
-        return List.of(physical);
+    record BirthSelection(Household household, ColdResourceConsumption food, BlockPosition position) { }
+    record ReviewDecision(SubjectId home, int ordinal, Optional<BirthSelection> selection) { }
+
+    /** Selection and slot compilation belong to the home actor. No resources are
+     * consumed here, and the output's birth clock is established at publication. */
+    static ReviewDecision prepareReview(FrontierWorldState state, ScheduledAction action, long atTick) {
+        Settlement settlement = FrontierWorldStateSupport.settlement(state.bootstrap(), action.subject());
+        int ordinal = nextOrdinal(action);
+        var empty = new ReviewDecision(settlement.id(), ordinal, Optional.empty());
+        if (hasActiveJob(state, settlement.id()) || !hasHousing(state, settlement.id())
+                || !SettlementFoodPolicy.allowsPopulationGrowth(state, settlement.id(), atTick)) return empty;
+        var food = food(state, settlement); if (food.isEmpty()) return empty;
+        var household = household(state, settlement.id()); if (household == null) return empty;
+        int placementOrdinal = Math.toIntExact(state.humanPopulation().residents().values().stream()
+                .filter(resident -> resident.settlementId().equals(settlement.id())).count()) + state.bootstrap().independentHomeReservations(settlement.id());
+        var position = FrontierSettlementActorSlots.residentSlot(state.bootstrap().bounds(), state.bootstrap().terrain(), settlement,
+                SettlementFacilityCapability.housingCapacity(state, settlement.id()), placementOrdinal);
+        return new ReviewDecision(settlement.id(), ordinal, Optional.of(new BirthSelection(household, food.orElseThrow(), position)));
+    }
+
+    static List<ProposedEvent> reviewEvents(FrontierBootstrap bootstrap, ScheduledAction action, ReviewDecision decision, long atTick) {
+        if (!decision.home().equals(action.subject()) || decision.ordinal() != nextOrdinal(action))
+            throw new IllegalArgumentException("birth decision has a foreign home or review ordinal");
+        var events = new java.util.ArrayList<ProposedEvent>();
+        events.add(schedule(review(decision.home(), decision.ordinal(), Math.addExact(atTick, bootstrap.ruleset().cadence().populationBirthReviewInterval()))));
+        decision.selection().ifPresent(selected -> {
+            var settlement = FrontierWorldStateSupport.settlement(bootstrap, decision.home());
+            long birthTick = Math.addExact(atTick, bootstrap.ruleset().cadence().populationBirthCompletionDelay());
+            var job = job(settlement, selected.household(), selected.food(), decision.ordinal(), selected.position(), birthTick,
+                    bootstrap.ruleset().residentLife(), bootstrap.seed());
+            events.add(new ProposedEvent(settlement.id(), new ResidentBirthStarted(job)));
+            events.add(schedule(complete(job, birthTick)));
+        });
+        return List.copyOf(events);
     }
 
     public static List<ProposedEvent> planCompletion(FrontierWorldState state, ScheduledAction action) {
         ResidentBirthJob job = state.humanPopulation().birthJobs().get(action.subject());
         if (job == null) throw new IllegalStateException("resident birth completion has no active permit: " + action.subject().value());
-        PhysicalIntent consumption = state.physicalIntents().get(job.consumptionIntentId());
-        if (consumption == null || consumption.status() != PhysicalIntentStatus.CONFIRMED) {
-            throw new IllegalStateException("resident birth completion has no confirmed food receipt");
-        }
-        return List.of(new ProposedEvent(job.settlementId(), new ResidentBorn(job.resident(), job.position())));
+        if (!complete(job, job.resident().birthTick()).equals(action))
+            throw new IllegalArgumentException("resident birth completion lacks its exact retained schedule");
+        return List.of(new ProposedEvent(job.settlementId(), new ResidentBorn(job.id(), job.resident(), job.position(),
+                new io.farfrontier.palemirror.frontier.v3.api.ActorBirthIdentity(job.resident().id(),
+                        io.farfrontier.palemirror.frontier.v3.api.ActorBirthIdentity.Kind.RESIDENT))),
+                schedule(ResidentNeedProcess.review(job.resident().id(), ResidentNutrition.nourishedAtTick(job.resident().birthTick())
+                        .nextThresholdTick(state.bootstrap().ruleset().residentLife(),
+                                job.resident().characteristics().effectiveMetabolismPermille(job.resident().birthTick())))),
+                schedule(ResidentActivityProcess.review(job.resident().id(), Math.addExact(job.resident().birthTick(), 1L))));
     }
 
-    public static FrontierWorldState reduceStarted(FrontierWorldState state, SubjectId subject, ResidentBirthStarted started) {
+    public static FrontierWorldState reduceStarted(FrontierWorldState state, SubjectId subject, ResidentBirthStarted started, long atTick) {
         ResidentBirthJob job = started.job();
-        if (!subject.equals(job.settlementId()) || !hasHousing(state, job.settlementId()) || !food(state, job.settlementId()).map(item -> item.id().equals(job.foodItemId())).orElse(false)) {
-            throw new IllegalArgumentException("resident birth start lacks owned active food and housing");
+        if (!subject.equals(job.settlementId()) || !hasHousing(state, job.settlementId())
+                || !SettlementFoodPolicy.allowsPopulationGrowth(state, job.settlementId(), atTick)
+                || !ColdResourceConsumptionSupport.available(state, job.food(), java.util.Set.of(ResourceStorageRole.WAREHOUSE))) {
+            throw new IllegalArgumentException("resident birth start lacks unfenced canonical food and housing");
         }
-        return state.startResidentBirth(job);
-    }
-
-    public static FrontierWorldState reduceCancelled(FrontierWorldState state, SubjectId subject, ResidentBirthCancelled cancelled) {
-        ResidentBirthJob job = state.humanPopulation().birthJobs().get(cancelled.jobId());
-        if (job == null || !subject.equals(job.settlementId())) throw new IllegalArgumentException("resident birth cancellation lacks its settlement permit");
-        PhysicalIntent intent = state.physicalIntents().get(job.consumptionIntentId());
-        if (intent == null || intent.status() != PhysicalIntentStatus.UNKNOWN_AFTER_RESTART) {
-            throw new IllegalArgumentException("resident birth cancellation requires unknown physical food result");
-        }
-        return state.cancelResidentBirth(job.id());
-    }
-
-    public static FrontierWorldState reducePrepared(FrontierWorldState state, SubjectId subject, PhysicalIntent intent) {
-        ResidentBirthJob job = jobForIntent(state, intent);
-        if (!subject.equals(job.settlementId()) || !intent.subjectIds().equals(List.of(job.id(), job.foodItemId())) || !food(state, job.settlementId())
-                .map(item -> item.id().equals(job.foodItemId())).orElse(false)) {
-            throw new IllegalArgumentException("resident birth food intent does not bind an active owned stack");
-        }
-        return state.preparePhysicalIntent(intent);
+        // This is one semantic event: retain the exact pending resident and
+        // atomically commit exactly one ration.  No PhysicalIntent is created,
+        // so an unvisited replica cannot fence the rest of its stack from COLD
+        // provisioning or turn a player visit into demographic eligibility.
+        ExactInventory consumed = ColdResourceConsumptionSupport.consume(state, job.food(), java.util.Set.of(ResourceStorageRole.WAREHOUSE));
+        return state.startResidentBirth(job).withInventory(consumed);
     }
 
     public static FrontierWorldState reduceBorn(FrontierWorldState state, SubjectId subject, ResidentBorn birth) {
         if (!subject.equals(birth.resident().settlementId())) throw new IllegalArgumentException("resident birth lacks its settlement owner");
-        ResidentBirthJob job = state.humanPopulation().birthJobs().values().stream()
-                .filter(value -> value.resident().equals(birth.resident()) && value.position().equals(birth.position())).findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("resident birth has no active exact permit"));
-        PhysicalIntent intent = state.physicalIntents().get(job.consumptionIntentId());
-        if (intent == null || intent.status() != PhysicalIntentStatus.CONFIRMED) throw new IllegalArgumentException("resident birth food has not been physically confirmed");
+        ResidentBirthJob job = state.humanPopulation().birthJobs().get(birth.jobId());
+        if (job == null || !job.settlementId().equals(subject)
+                || !job.resident().equals(birth.resident()) || !job.position().equals(birth.position()))
+            throw new IllegalArgumentException("resident birth has no active exact job and output");
         return state.completeResidentBirth(job);
-    }
-
-    public static ResidentBirthJob jobForIntent(FrontierWorldState state, PhysicalIntent intent) {
-        if (intent.kind() != PhysicalIntentKind.EXACT_ITEM_CONSUMPTION) throw new IllegalArgumentException("resident birth has invalid physical intent kind");
-        ResidentBirthJob job = state.humanPopulation().birthJobs().get(intent.causeSubjectId());
-        if (job == null || !job.consumptionIntentId().equals(intent.id())) throw new IllegalArgumentException("resident birth food intent has no active permit");
-        return job;
     }
 
     private static boolean hasActiveJob(FrontierWorldState state, SubjectId settlementId) {
@@ -136,16 +167,12 @@ public final class PopulationBirthProcess {
     }
 
     private static boolean hasHousing(FrontierWorldState state, SubjectId settlementId) {
-        return SettlementFacilityCapability.livingResidents(state, settlementId) < SettlementFacilityCapability.housingCapacity(state, settlementId);
+        return SettlementFacilityCapability.livingResidents(state, settlementId) < SettlementFacilityCapability.legacyHousingCapacity(state, settlementId);
     }
 
-    private static Optional<ExactItemStack> food(FrontierWorldState state, SubjectId settlementId) {
-        SubjectId depot = FrontierWorldState.depotId(settlementId);
-        boolean referenceDepot = ReferenceContainerCustody.isReferenceContainer(state, depot);
-        if (referenceDepot && ReferenceContainerCustody.blocksCanonicalUse(state, depot)) return Optional.empty();
-        return state.inventory().items().values().stream().sorted(Comparator.comparing(ExactItemStack::id)).filter(item -> BREAD.equals(item.itemKind())
-                && item.count() >= 1 && item.custody() instanceof InventoryCustody.ContainerSlot slot && slot.containerId().equals(depot)
-                && (referenceDepot || state.inventory().surfaces().get(depot).status() == ContainerSurfaceStatus.ACTIVE)).findFirst();
+    private static Optional<ColdResourceConsumption> food(FrontierWorldState state, Settlement settlement) {
+        return ColdResourceConsumptionSupport.select(state, settlement.id(), BREAD, 1,
+                new SurfaceAnchor(settlement.anchor()), java.util.Set.of(ResourceStorageRole.WAREHOUSE));
     }
 
     private static Household household(FrontierWorldState state, SubjectId settlementId) {
@@ -154,17 +181,24 @@ public final class PopulationBirthProcess {
                         .filter(resident -> resident.householdId().equals(value.id())).count()).thenComparing(Household::id)).orElse(null);
     }
 
-    private static ResidentBirthJob job(WorldBounds bounds, TerrainSurfacePlan terrain, Settlement settlement, int housingBeds,
-                                        Household household, ExactItemStack food, int ordinal, int placementOrdinal, long birthTick) {
+    private static ResidentBirthJob job(Settlement settlement, Household household, ColdResourceConsumption food,
+                                        int ordinal, BlockPosition position, long birthTick,
+                                        FrontierRuleset.ResidentLife residentLife, long seed) {
         String suffix = suffix(settlement.id()) + "-" + ordinal;
-        ResidentProfile resident = new ResidentProfile(new SubjectId("resident:" + suffix(settlement.id()) + "-born-" + ordinal), household.id(), settlement.id(), ResidentRole.FARMER,
-                birthTick, HumanPopulation.birthSkills(ordinal));
-        return new ResidentBirthJob(new SubjectId("job:resident-birth-" + suffix), settlement.id(), household.id(), food.id(),
-                new PhysicalIntentId("intent:resident-birth-food-" + suffix), resident,
-                FrontierSettlementActorSlots.residentSlot(bounds, terrain, settlement, housingBeds, placementOrdinal));
+        SubjectId residentId = residentId(settlement.id(), ordinal);
+        ResidentProfile resident = new ResidentProfile(residentId, household.id(), settlement.id(), ResidentRole.FARMER,
+                ResidentNames.create(seed, residentId),
+                birthTick, HumanPopulation.birthSkills(ordinal),CombatStyleCatalog.standard().forBirth(seed,residentId),CombatProfileGeneration.create(seed,residentId.value().hashCode()))
+                .withCharacteristics(ResidentCharacteristics.initial(residentLife,
+                        residentId));
+        return new ResidentBirthJob(new SubjectId("job:resident-birth-" + suffix), settlement.id(), household.id(), food,
+                new SubjectId("commitment:resident-birth-food-" + suffix), resident,
+                position);
     }
 
-    private static int nextOrdinal(ScheduledAction action) {
+    static SubjectId residentId(SubjectId home, int ordinal) { return new SubjectId("resident:" + suffix(home) + "-born-" + ordinal); }
+
+    static int nextOrdinal(ScheduledAction action) {
         String prefix = "schedule:resident-birth-review-" + suffix(action.subject()) + "-";
         if (!action.id().value().startsWith(prefix)) throw new IllegalStateException("resident birth review has invalid stable identity");
         return Math.addExact(Integer.parseInt(action.id().value().substring(prefix.length())), 1);
@@ -176,6 +210,5 @@ public final class PopulationBirthProcess {
     }
 
     private static ProposedEvent schedule(ScheduledAction action) { return new ProposedEvent(action.subject(), new ScheduleEffect.Created(action)); }
-    private static FixedPosition fixed(BlockPosition position) { return new FixedPosition(FixedScalar.whole(position.x()), FixedScalar.whole(position.y()), FixedScalar.whole(position.z())); }
     private static String suffix(SubjectId settlementId) { return settlementId.value().substring("settlement:".length()); }
 }

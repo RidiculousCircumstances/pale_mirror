@@ -22,7 +22,7 @@ final class BioformProfileStateCodec {
     static void write(DataOutputStream output, Bioform bioform) throws IOException {
         output.writeByte(bioform.chassis().wireTag()); output.writeByte(bioform.assignment().wireTag()); output.writeByte(bioform.mutations().size());
         for (BioformMutation mutation : bioform.mutations().stream().sorted(Comparator.comparingInt(BioformMutation::wireTag)).toList()) output.writeByte(mutation.wireTag());
-        FrontierWorldStateCodec.writePosition(output, bioform.position());
+        FrontierValueCodec.writePosition(output, bioform.position());
     }
 
     static Bioform read(DataInputStream input, SubjectId id, SubjectId hive, SubjectId nest) throws IOException {
@@ -33,7 +33,7 @@ final class BioformProfileStateCodec {
         for (int index = 0; index < count; index++) if (!mutations.add(FrontierWireTags.require(BioformMutation.class, input.readUnsignedByte()))) {
             throw new IllegalArgumentException("duplicate bioform mutation");
         }
-        BlockPosition position = FrontierWorldStateCodec.readPosition(input);
+        BlockPosition position = FrontierValueCodec.readPosition(input);
         return new Bioform(id, hive, nest, chassis, Set.copyOf(mutations), assignment, position);
     }
 }

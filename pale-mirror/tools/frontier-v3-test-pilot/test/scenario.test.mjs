@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readdir, readFile } from 'node:fs/promises';
-import { correlation, diagnosticForAssertion, diagnosticFromPilotLine, hasDiagnosticResponses, jfrCaptureRequest, logOffsetAfterMarker, newManifest, pilotCrashBoundary, pilotDiagnosticActionStep, pilotFailureFromLine, pilotServerPid, pilotServerQuarantineFailure, pilotServerReady, restartSegments, scenarioDeadlineMs, selectMutterXauthority, traceRecord, validateScenario } from '../src/scenario.mjs';
-import { decodeRconFrames, encodeRconFrame } from '../src/rcon.mjs';
+import { createServer } from 'node:net';
+import { correlation, diagnosticForAssertion, diagnosticFromPilotLine, hasDiagnosticResponses, jfrCaptureRequest, logOffsetAfterMarker, newManifest, pilotCrashBoundary, pilotDiagnosticActionStep, pilotFailureFromLine, pilotServerPid, pilotServerQuarantineFailure, pilotServerReady, restartSegments, scenarioDeadlineMs, selectMutterXauthority, traceRecord, requireCurrentScenario, validateScenario } from '../src/scenario.mjs';
+import { decodeRconFrames, encodeRconFrame, requestRconQuery } from '../src/rcon.mjs';
 
 const scenario = {
   schema: 1,
@@ -15,10 +16,48 @@ const scenario = {
   frames: [{ after: 2, name: 'after-break' }]
 };
 
+test('new combat damage needs a distinct packet baseline and a bounded wait', async () => {
+  const value=JSON.parse(await readFile(new URL('../scenarios/live-pekko-guard-response.json',import.meta.url),'utf8'));
+  assert.doesNotThrow(()=>validateScenario(value));
+  const hit=value.actions.find(action=>action.belowFrom!==undefined);
+  for(const invalid of [{belowFrom:''},{belowFrom:42},{minimumFrom:hit.belowFrom},{timeoutMs:120001}]) {
+    const changed=structuredClone(value);
+    Object.assign(changed.actions.find(action=>action.belowFrom!==undefined),invalid);
+    assert.throws(()=>validateScenario(changed),/player_health/);
+  }
+});
+
+test('natural town carrier admits published overview anchors before launching a client', async () => {
+  const declaration = await readFile(new URL('../scenarios/live-natural-world-layout.json', import.meta.url), 'utf8');
+  assert.doesNotThrow(() => validateScenario(JSON.parse(declaration)));
+  assert.throws(() => validateScenario(JSON.parse(declaration.replaceAll('layout.overviewView', 'layout.unpublishedView'))), /visit needs/);
+});
+
 test('scenario separates setup from evidence-bearing actions', () => {
   assert.doesNotThrow(() => validateScenario(scenario));
   assert.throws(() => validateScenario({ ...scenario, actions: [{ type: 'command', command: '/kill @s' }] }), /unsupported actions action/);
+  assert.doesNotThrow(() => validateScenario({ ...scenario, actions: [{ type: 'command', command: '/pale_mirror v3 building preview layout' }], assertions: [], frames: [] }));
+  assert.throws(() => validateScenario({ ...scenario, actions: [{ type: 'command', command: '/pale_mirror v3 building paste layout' }] }), /unsupported actions action/);
+  assert.doesNotThrow(() => validateScenario({ ...scenario, actions: [{ type: 'command', command: '/pale_mirror v3 building layout preview draft structure:1-housing-1' }], assertions: [], frames: [] }));
+  assert.throws(() => validateScenario({ ...scenario, actions: [{ type: 'command', command: '/pale_mirror v3 building layout paste draft' }] }), /unsupported actions action/);
   assert.throws(() => validateScenario({ ...scenario, setup: [{ type: 'break', position: { x: 1, y: 2, z: 3 } }] }), /unsupported setup action/);
+});
+
+test('declared native player prerequisites cannot carry canonical mutations or item metadata', () => {
+  const probe = command => ({...scenario, actions:[{type:'command',nativeInput:true,command}],assertions:[],frames:[]});
+  for(const command of ['/gamemode spectator','/give @s minecraft:cobblestone 2240','/item replace entity @s weapon.mainhand with minecraft:cobblestone 64'])
+    assert.doesNotThrow(()=>validateScenario(probe(command)));
+  for(const command of ['/kill @s','/give @p minecraft:cobblestone 64','/give @s minecraft:iron_sword[minecraft:custom_data={owner:1}] 1','/pale_mirror v3 building paste draft'])
+    assert.throws(()=>validateScenario(probe(command)));
+  assert.throws(()=>validateScenario({...scenario,actions:[{type:'command',command:'/gamemode spectator'}],assertions:[],frames:[]}));
+});
+
+test('terminal assertions cannot await a different view from their exact diagnostic action', () => {
+  const value = { ...scenario, actions: [{ type: 'inspect', view: 'resource', id: 'custody:receiver' }],
+    assertions: [{ after: 1, view: 'process', id: 'shipment:goods', expect: { status: 'ok' } }], frames: [] };
+  assert.throws(() => validateScenario(value), /must match its declared diagnostic action/);
+  assert.doesNotThrow(() => validateScenario({ ...value,
+    assertions: [{ after: 1, view: 'resource', id: 'custody:receiver', expect: { status: 'ok' } }] }));
 });
 
 test('persistent-pilot lifecycle failures are machine-readable control-plane evidence', () => {
@@ -36,12 +75,43 @@ test('disposable RCON uses bounded little-endian authenticated frames and retain
   assert.throws(() => decodeRconFrames(Buffer.from([1, 0, 0, 0, 0])), /invalid RCON frame length/);
 });
 
+test('disposable RCON query retains all split command response frames through bounded PMV3 JSON', async () => {
+  const server = createServer(socket => {
+    let bytes = Buffer.alloc(0);
+    socket.on('data', chunk => {
+      bytes = Buffer.concat([bytes, chunk]);
+      const decoded = decodeRconFrames(bytes); bytes = decoded.tail;
+      for (const frame of decoded.frames) {
+        if (frame.id === 71_001) socket.write(encodeRconFrame(71_001, 2, ''));
+        if (frame.id === 71_002) {
+          assert.equal(frame.payload, 'pale_mirror v3 inspect performance');
+          socket.write(Buffer.concat([
+            encodeRconFrame(71_002, 0, 'PMV3_DIAG {"kind":'),
+            encodeRconFrame(71_002, 0, '"performance"}')
+          ]));
+        }
+      }
+    });
+  });
+  await new Promise((resolve, reject) => server.listen(0, '127.0.0.1', error => error ? reject(error) : resolve()));
+  try {
+    const response = await requestRconQuery({ port: server.address().port, password: 'one-time-secret',
+      command: 'pale_mirror v3 inspect performance' });
+    assert.equal(response, 'PMV3_DIAG {"kind":"performance"}');
+  } finally {
+    await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+});
+
 test('summary diagnostics need no object identity while object diagnostics do', () => {
   const inspection = { ...scenario, actions: [{ type: 'inspect', view: 'summary', id: '' }], assertions: [], frames: [] };
   assert.doesNotThrow(() => validateScenario(inspection));
   assert.throws(() => validateScenario({ ...inspection, actions: [{ type: 'inspect', view: 'site', id: '' }] }), /inspect needs a read-only v3 view and id/);
   assert.doesNotThrow(() => validateScenario({ ...inspection, actions: [{ type: 'inspect', view: 'performance', id: '' }] }));
+  assert.doesNotThrow(() => validateScenario({ ...inspection, actions: [{ type: 'inspect', view: 'resource', id: 'custody:container-1-depot' }] }));
+  assert.doesNotThrow(() => validateScenario({ ...inspection, actions: [{ type: 'inspect', view: 'recovery', id: 'recovery:body_resident_1-16' }] }));
   assert.doesNotThrow(() => validateScenario({ ...scenario, assertions: [{ after: 0, view: 'summary', id: '', expect: { status: 'ok' } }] }));
+  assert.doesNotThrow(() => validateScenario({ ...scenario, assertions: [{ after: 0, view: 'recovery', id: 'recovery:body_resident_1-16', expect: { status: 'ok' } }] }));
   assert.throws(() => validateScenario({ ...scenario, assertions: [{ after: 0, view: 'site', id: '', expect: { status: 'ok' } }] }), /invalid diagnostic assertion/);
 });
 
@@ -51,8 +121,24 @@ test('native pilot may await a bounded fresh read-only diagnostic predicate', ()
   assert.doesNotThrow(() => validateScenario(diagnosticWait));
   assert.throws(() => validateScenario({ ...diagnosticWait, actions: [{ ...diagnosticWait.actions[0], expect: [] }] }), /wait_until_diagnostic/);
   assert.throws(() => validateScenario({ ...diagnosticWait, actions: [{ ...diagnosticWait.actions[0], timeoutMs: 300_001 }] }), /wait_until_diagnostic/);
+  assert.doesNotThrow(() => validateScenario({ ...diagnosticWait, actions: [{ ...diagnosticWait.actions[0],
+    expect: { phase: 'HARVESTING', growthEpoch: 1 }, requireIncreaseAt: 'growthStage', timeoutMs: 600_000 }] }));
+  assert.throws(() => validateScenario({ ...diagnosticWait, actions: [{ ...diagnosticWait.actions[0],
+    expect: { phase: 'HARVESTING', growthEpoch: 1 }, timeoutMs: 600_000 }] }), /wait_until_diagnostic/);
+  assert.throws(() => validateScenario({ ...diagnosticWait, actions: [{ ...diagnosticWait.actions[0],
+    expect: { phase: 'HARVESTING', growthEpoch: 1 }, requireIncreaseAt: 'growthStage', timeoutMs: 600_001 }] }), /wait_until_diagnostic/);
   assert.doesNotThrow(() => validateScenario({ ...diagnosticWait, actions: [{ ...diagnosticWait.actions[0], requireIncreaseAt: 'cursor.index' }] }));
   assert.throws(() => validateScenario({ ...diagnosticWait, actions: [{ ...diagnosticWait.actions[0], requireIncreaseAt: 'cursor index' }] }), /wait_until_diagnostic/);
+  assert.doesNotThrow(() => validateScenario({ ...diagnosticWait, actions: [{ ...diagnosticWait.actions[0], pollIntervalMs: 50 }] }));
+  assert.throws(() => validateScenario({ ...diagnosticWait, actions: [{ ...diagnosticWait.actions[0], pollIntervalMs: 49 }] }), /wait_until_diagnostic/);
+});
+
+test('graphical harvest oracle binds only the current named site and a bounded canonical window', () => {
+  const oracle = { ...scenario, assertions: [], frames: [], actions: [{ type: 'observe_harvest_semantics', siteId: 'site:1-wheat-field', durationTicks: 600, sampleEveryTicks: 5, maxCanonicalStallTicks: 300, timeoutMs: 60_000 }] };
+  assert.doesNotThrow(() => validateScenario(oracle));
+  assert.doesNotThrow(() => validateScenario({ ...oracle, actions: [{ ...oracle.actions[0], timeoutMs: 600_000 }] }));
+  assert.throws(() => validateScenario({ ...oracle, actions: [{ ...oracle.actions[0], maxCanonicalStallTicks: 19 }] }), /observe_harvest_semantics/);
+  assert.throws(() => validateScenario({ ...oracle, actions: [{ ...oracle.actions[0], timeoutMs: 600_001 }] }), /observe_harvest_semantics/);
 });
 
 test('native pilot recognizes the distinct read-only route construction and maintenance views', () => {
@@ -91,10 +177,34 @@ test('native pilot moves an exact real player stack into a container before acce
   assert.throws(() => validateScenario({ ...ingress, actions: [{ ...ingress.actions[2], count: 0 }] }), /quick_move_from_container/);
 });
 
+test('native pilot permits only a bounded ordinary proper container-stack split', () => {
+  const split = { ...scenario, actions: [{ type: 'split_move_from_container', item: 'minecraft:wheat', sourceCount: 64, movedCount: 32,
+    timeoutMs: 10_000 }], assertions: [], frames: [] };
+  assert.doesNotThrow(() => validateScenario(split));
+  assert.throws(() => validateScenario({ ...split, actions: [{ ...split.actions[0], movedCount: 64 }] }), /split_move_from_container/);
+  assert.throws(() => validateScenario({ ...split, actions: [{ ...split.actions[0], movedCount: 0 }] }), /split_move_from_container/);
+});
+
+test('native pilot reorders only one exact stack into a bounded chest slot', () => {
+  const reorder = { ...scenario, actions: [{ type: 'move_within_container', item: 'minecraft:wheat', count: 64,
+    destinationSlot: 6, timeoutMs: 10_000 }], assertions: [], frames: [] };
+  assert.doesNotThrow(() => validateScenario(reorder));
+  assert.throws(() => validateScenario({ ...reorder, actions: [{ ...reorder.actions[0], destinationSlot: 27 }] }), /move_within_container/);
+  assert.throws(() => validateScenario({ ...reorder, actions: [{ ...reorder.actions[0], count: 0 }] }), /move_within_container/);
+});
+
 test('an isolated scenario has an explicit deterministic disposable-world seed', () => {
   const isolated = { ...scenario, isolation: { mode: 'disposable_lite', seed: 41 } };
   assert.doesNotThrow(() => validateScenario(isolated));
+  assert.doesNotThrow(() => validateScenario({ ...isolated, isolation: { mode: 'disposable_lite', seed: 20_260_918_065 } }));
+  for (const seed of [Number.MAX_SAFE_INTEGER + 1, 1.5, NaN])
+    assert.throws(() => validateScenario({ ...isolated, isolation: { mode: 'disposable_lite', seed } }), /isolation/);
   assert.throws(() => validateScenario({ ...isolated, isolation: { mode: 'shared', seed: 41 } }), /isolation/);
+});
+
+test('fungible native recovery declares the all-holder graceful-stop boundary', () => {
+  assert.doesNotThrow(() => validateScenario({ ...scenario, recoveryStop: 'natural_demand' }));
+  assert.throws(() => validateScenario({ ...scenario, recoveryStop: 'direct_rcon' }), /recoveryStop/);
 });
 
 test('a canonical startup quarantine fails a nonce-owned disposable server immediately', () => {
@@ -113,16 +223,22 @@ test('chunk visits are ordinary-player travel and may be causal evidence actions
   assert.throws(() => validateScenario({ ...visit, setup: [{ ...visit.setup[0], position: { diagnostic: { ...retainedProcessCursor.diagnostic, field: 'cursor.actorBody' } } }] }), /visit needs/);
 });
 
+test('a demand-bound visit has no client-local settle completion and names its exact scene', () => {
+  const visit = { ...scenario, actions: [{ type: 'visit', dimension: 'pale_mirror:frontier_graybox',
+    position: { x: -360, y: 65, z: -352 }, settleMs: 0,
+    demandHandshake: { request: 'settlement-assault-visit', assault: 'assault:development-settlement-assault', handoff: { x: -360, y: 64, z: -340 } } }], assertions: [], frames: [] };
+  assert.doesNotThrow(() => validateScenario(visit));
+  assert.throws(() => validateScenario({ ...visit, actions: [{ ...visit.actions[0], settleMs: 1_000 }] }), /visit needs/);
+  assert.throws(() => validateScenario({ ...visit, actions: [{ ...visit.actions[0], demandHandshake: { request: 'Foreign', assault: 'assault:foreign' } }] }), /visit needs/);
+});
+
 test('native pilot permits only named isolated development profiles', () => {
-  assert.doesNotThrow(() => validateScenario({ ...scenario, server: { ...scenario.server, profile: 'scene-return' } }));
   assert.doesNotThrow(() => validateScenario({ ...scenario, server: { ...scenario.server, profile: 'settlement-assault' } }));
   assert.doesNotThrow(() => validateScenario({ ...scenario, server: { ...scenario.server, profile: 'hive-nutrient-transfer' } }));
-  assert.doesNotThrow(() => validateScenario({ ...scenario, server: { ...scenario.server, profile: 'hot-scout-sighting' } }));
-  assert.doesNotThrow(() => validateScenario({ ...scenario, server: { ...scenario.server, profile: 'hot-scout-intercept' } }));
   assert.doesNotThrow(() => validateScenario({ ...scenario, server: { ...scenario.server, profile: 'hot-scout-patrol-recovery' } }));
-  assert.doesNotThrow(() => validateScenario({ ...scenario, server: { ...scenario.server, profile: 'operation-assembly' } }));
   assert.doesNotThrow(() => validateScenario({ ...scenario, server: { ...scenario.server, profile: 'hive-mobilization' } }));
-  assert.doesNotThrow(() => validateScenario({ ...scenario, server: { ...scenario.server, profile: 'settlement-provision' } }));
+  assert.doesNotThrow(() => validateScenario({ ...scenario, server: { ...scenario.server, profile: 'expedition-provisioning' } }));
+  assert.throws(() => validateScenario({ ...scenario, server: { ...scenario.server, profile: 'settlement-provision' } }), /profile/);
   assert.doesNotThrow(() => validateScenario({ ...scenario, server: { ...scenario.server, profile: 'health-quarantine' } }));
   assert.doesNotThrow(() => validateScenario({ ...scenario, server: { ...scenario.server, profile: 'medical-treatment' } }));
   assert.doesNotThrow(() => validateScenario({ ...scenario, server: { ...scenario.server, profile: 'resident-transit' } }));
@@ -131,9 +247,25 @@ test('native pilot permits only named isolated development profiles', () => {
   assert.throws(() => validateScenario({ ...scenario, server: { ...scenario.server, profile: 'arbitrary-fixture' } }), /profile/);
 });
 
+test('retired development profiles and operation actions are rejected', () => {
+  for (const profile of ['uncontested-supply', 'autonomous-supply-interception', 'hot-scene-strike',
+    'scene-return', 'hot-scout-sighting', 'hot-scout-intercept', 'operation-assembly', 'quarry-front-vera']) {
+    assert.throws(() => validateScenario({ ...scenario, server: { ...scenario.server, profile } }), /profile/);
+  }
+  for (const type of ['visit_operation', 'look_operation']) {
+    assert.throws(() => validateScenario({ ...scenario, actions: [{ type, operation: 'operation:retired' }] }), /action/);
+  }
+});
+
 test('native pilot permits one ordinary bounded block placement as causal evidence', () => {
   const placement = { ...scenario, actions: [{ type: 'place', item: 'minecraft:stone', position: { x: 1, y: 65, z: 2 }, timeoutMs: 10_000 }], assertions: [], frames: [] };
   assert.doesNotThrow(() => validateScenario(placement));
+  for (const field of ['firstCrop', 'lastCrop']) {
+    const position = { diagnostic: { view: 'site', id: 'site:1-wheat-field', field } };
+    assert.doesNotThrow(() => validateScenario({ ...placement, actions: [{ ...placement.actions[0], position }] }));
+  }
+  assert.throws(() => validateScenario({ ...placement, actions: [{ ...placement.actions[0],
+    position: { diagnostic: { view: 'site', id: 'site:1-wheat-field', field: 'cropSlots' } } }] }), /position/);
   assert.throws(() => validateScenario({ ...placement, actions: [{ ...placement.actions[0], item: 'stone' }] }), /place needs/);
   assert.throws(() => validateScenario({ ...placement, actions: [{ ...placement.actions[0], timeoutMs: 120_001 }] }), /place needs/);
 });
@@ -152,6 +284,16 @@ test('semantic visible checks are bounded evidence actions, not world mutations'
   assert.doesNotThrow(() => validateScenario(visible));
   assert.throws(() => validateScenario({ ...visible, actions: [{ ...visible.actions[1], maxDistance: 129 }] }), /assert_visible_board/);
   assert.throws(() => validateScenario({ ...visible, setup: [visible.actions[0]] }), /unsupported setup action/);
+});
+
+test('semantic board checks may use only the current site board-plan anchor', () => {
+  const board = { diagnostic: { view: 'site', id: 'site:1-wheat-field', field: 'boardPosition' } };
+  assert.doesNotThrow(() => validateScenario({ ...scenario, setup: [], actions: [
+    { type: 'look', at: board }, { type: 'assert_visible_board', text: 'WHEAT FIELD', position: board, timeoutMs: 10_000 }
+  ], assertions: [], frames: [] }));
+  assert.throws(() => validateScenario({ ...scenario, setup: [], actions: [
+    { type: 'assert_visible_board', text: 'WHEAT FIELD', position: { diagnostic: { view: 'site', id: 'site:1-wheat-field', field: 'unpublished' } }, timeoutMs: 10_000 }
+  ], assertions: [], frames: [] }), /assert_visible_board/);
 });
 
 test('materialization may follow only named immutable diagnostic anchors', () => {
@@ -182,6 +324,11 @@ test('native pilot may right-click one visible v3 board and await only its local
   assert.doesNotThrow(() => validateScenario(interaction));
   assert.throws(() => validateScenario({ ...interaction, actions: [{ ...interaction.actions[0], title: '' }] }), /interact_board/);
   assert.throws(() => validateScenario({ ...interaction, actions: [{ ...interaction.actions[0], maxDistance: 129 }] }), /interact_board/);
+  const resident = { ...interaction, actions: [{ type: 'look_nearest_entity', entityType: 'minecraft:villager',
+    nameContains: { diagnostic: { view: 'actor', id: 'resident:1-15', field: 'name' } }, timeoutMs: 30000 }] };
+  assert.doesNotThrow(() => validateScenario(resident));
+  assert.throws(() => validateScenario({ ...resident, actions: [{ ...resident.actions[0],
+    nameContains: { diagnostic: { view: 'actor', id: 'resident:1-15', field: 'role' } } }] }), /look_nearest_entity/);
 });
 
 test('restart runner slices action-relative assertions without a second scenario language', () => {
@@ -201,6 +348,33 @@ test('restart runner slices action-relative assertions without a second scenario
   assert.deepEqual(segments.after.assertions.map((value) => value.after), [1]);
   assert.deepEqual(segments.after.frames.map((value) => value.after), [2]);
   assert.throws(() => validateScenario({ ...recoverable, restart: { mode: 'graceful', afterAction: 3 } }), /restart needs/);
+});
+
+test('declared two-boundary recovery keeps each ordinary COLD interval and action range distinct', () => {
+  const recoverable = { ...scenario, setup: [], actions: [
+    { type: 'wait', ms: 10 }, { type: 'wait', ms: 10 }, { type: 'wait', ms: 10 }, { type: 'wait', ms: 10 }, { type: 'wait', ms: 10 }
+  ], assertions: [{ after: 2, view: 'summary', id: '', expect: { status: 'ok' } }, { after: 4, view: 'summary', id: '', expect: { status: 'ok' } }], frames: [],
+  restart: { mode: 'graceful', afterAction: 1, zeroPlayerAdvanceTicks: 1, zeroPlayerTimeoutMs: 1_000,
+    secondary: { afterAction: 3, zeroPlayerAdvanceTicks: 1, zeroPlayerTimeoutMs: 1_000 } } };
+  assert.doesNotThrow(() => validateScenario(recoverable));
+  const segments = restartSegments(recoverable);
+  assert.equal(segments.before.actions.length, 1);
+  assert.equal(segments.middle.actions.length, 2);
+  assert.equal(segments.after.actions.length, 2);
+  assert.deepEqual(segments.middle.assertions.map(value => value.after), [1]);
+  assert.deepEqual(segments.after.assertions.map(value => value.after), [1]);
+  assert.throws(() => validateScenario({ ...recoverable, restart: { ...recoverable.restart, mode: 'abrupt' } }), /restart needs/);
+});
+
+test('post-restart zero-player observation is finite and does not declare canonical fast-forward', () => {
+  const recoverable = { ...scenario, setup: [], actions: [{ type: 'wait', ms: 10 }, { type: 'wait', ms: 10 }],
+    assertions: [], frames: [], restart: { mode: 'graceful', afterAction: 1,
+      postRestartZeroPlayerSettleMs: 20_000 } };
+  assert.doesNotThrow(() => validateScenario(recoverable));
+  assert.throws(() => validateScenario({ ...recoverable, restart: { ...recoverable.restart,
+    postRestartZeroPlayerSettleMs: 120_001 } }), /restart needs/);
+  assert.throws(() => validateScenario({ ...recoverable, restart: { ...recoverable.restart,
+    postRestartZeroPlayerSettleMs: -1 } }), /restart needs/);
 });
 
 test('an armed crash names one exact durable boundary and cannot broaden an abrupt scenario', () => {
@@ -309,9 +483,9 @@ test('runner does not let an earlier matching diagnostic satisfy a later action-
 });
 
 test('an action-bound assertion retains its own diagnostic when a later action reads the same object', () => {
-  const assertion = { after: 4, view: 'operation', id: 'operation:supply-1-2' };
-  const cold = { actionStep: 4, value: { kind: 'operation', id: 'operation:supply-1-2', hiveEngagement: { status: 'COLD_COMBAT' } } };
-  const hot = { actionStep: 6, value: { kind: 'operation', id: 'operation:supply-1-2', hiveEngagement: { status: 'HOT' } } };
+  const assertion = { after: 4, view: 'process', id: 'job:site-harvest-1-wheat-field-1' };
+  const cold = { actionStep: 4, value: { kind: 'process', id: 'job:site-harvest-1-wheat-field-1', status: 'COLD' } };
+  const hot = { actionStep: 6, value: { kind: 'process', id: 'job:site-harvest-1-wheat-field-1', status: 'HOT' } };
   assert.equal(diagnosticForAssertion([cold, hot], assertion), cold);
 });
 
@@ -382,4 +556,99 @@ test('checked-in scenarios parse through the declared runner boundary', async ()
     const source = await readFile(new URL(`../scenarios/${name}`, import.meta.url), 'utf8');
     assert.doesNotThrow(() => validateScenario(JSON.parse(source)), name);
   }
+});
+
+test('scale pressure retains its exact HOT union at five 30-second JFR boundaries', async () => {
+  const source = await readFile(new URL('../scenarios/disposable-settlement-assault-scale-jfr.json', import.meta.url), 'utf8');
+  const pressure = JSON.parse(source);
+  assert.doesNotThrow(() => validateScenario(pressure));
+  assert.equal(pressure.actions[0].view, 'scene');
+  assert.equal(pressure.actions[1].view, 'process');
+  assert.deepEqual(pressure.actions[2], { type: 'wait_until_diagnostic', view: 'performance', id: '', expect: {
+    status: 'ok', frontier: { hotSceneLeases: 2, sceneActorBindings: 29, managedActorBindings: 42 }
+  }, timeoutMs: 30000 });
+  assert.deepEqual(pressure.actions.slice(3).map(action => action.type), ['wait', 'wait_until_diagnostic', 'wait', 'wait_until_diagnostic', 'wait', 'wait_until_diagnostic', 'wait', 'wait_until_diagnostic']);
+  assert.deepEqual(pressure.actions.filter(action => action.type === 'wait').map(action => action.ms), [30000, 30000, 30000, 30000]);
+  assert.deepEqual(pressure.assertions.map(assertion => assertion.after), [3, 5, 7, 9, 11]);
+});
+
+test('F0.3 abrupt player recovery re-enters ordinary source demand before custody inspection', async () => {
+  const source = await readFile(new URL('../scenarios/disposable-f03-fungible-player-abrupt.json', import.meta.url), 'utf8');
+  const abrupt = JSON.parse(source);
+  assert.doesNotThrow(() => validateScenario(abrupt));
+  const segments = restartSegments(abrupt);
+  assert.deepEqual(segments.after.setup, [{ type: 'visit', dimension: 'pale_mirror:frontier_graybox',
+    position: { x: -340, y: 65, z: -329 }, settleMs: 1000 }]);
+  assert.equal(segments.after.actions[0].type, 'wait_until_diagnostic');
+});
+
+
+test('persistent client deadline includes the declared disconnected COLD and restart interval', () => {
+  const value = { ...scenario, restart: { mode: 'graceful', afterAction: 1,
+    zeroPlayerAdvanceTicks: 6000, zeroPlayerTimeoutMs: 900000, zeroPlayerSettleMs: 35000 } };
+  assert.doesNotThrow(() => validateScenario(value));
+  assert.ok(scenarioDeadlineMs(value) >= scenarioDeadlineMs(scenario) + 935_000,
+    'the complete declared COLD wait and demand-release interval must fit');
+});
+
+
+test('player-only camera rendezvous stays bounded before and between semantic observations', () => {
+  const camera={...scenario,assertions:[],frames:[]};
+  const action={type:'visit_nearest_entity',entityType:'minecraft:villager',nameContains:'Guard',maxDistance:64,timeoutMs:30000};
+  assert.doesNotThrow(()=>validateScenario({...camera,setup:[action]}));
+  assert.doesNotThrow(()=>validateScenario({...camera,actions:[action]}));
+  assert.throws(()=>validateScenario({...camera,setup:[{...action,maxDistance:129}]}));
+  assert.doesNotThrow(()=>validateScenario({...camera,actions:[{...action,standOff:8}]}));
+  assert.throws(()=>validateScenario({...camera,actions:[{...action,standOff:16.1}]}));
+  assert.throws(()=>validateScenario({...camera,actions:[{...action,workerId:'container:foreign'}]}));
+});
+
+test('station work facing carrier requires actual work and a resolvable declared target', async () => {
+  const value=JSON.parse(await readFile(new URL('../scenarios/disposable-station-work-facing.json', import.meta.url),'utf8'));
+  assert.doesNotThrow(()=>validateScenario(value));
+  const missingWork=structuredClone(value);delete missingWork.actions[9].requiredWorkGestures;
+  assert.throws(()=>validateScenario(missingWork));
+  const foreign=structuredClone(value);foreign.actions[9].workFacingTarget.diagnostic.field='foreignTarget';
+  assert.throws(()=>validateScenario(foreign));
+});
+
+test('routine camera travel reads its retained typed goal without granting resident mutation', () => {
+  const visit = { type: 'visit', dimension: 'pale_mirror:frontier_graybox', position: {
+    diagnostic: { view: 'resident_life', id: 'resident:1-12', field: 'routineGoal' }
+  }, settleMs: 0 };
+  const value = { ...scenario, actions: [visit], assertions: [], frames: [] };
+  assert.doesNotThrow(() => validateScenario(value));
+  for (const reference of [{ view: 'resident_life', id: 'site:1', field: 'routineGoal' },
+    { view: 'resident_life', id: 'resident:1-12', field: 'undeclaredGoal' }]) {
+    assert.throws(() => validateScenario({ ...value, actions: [{ ...visit, position: { diagnostic: reference } }] }), /visit needs/);
+  }
+});
+
+test('bench intervention addresses only its exact declared read-only seat contact', () => {
+  const reference = { view: 'resident_life', id: 'resident:1-12', field: 'routineSeat' };
+  const value = { ...scenario, actions: [{ type: 'break', position: { diagnostic: reference }, timeoutMs: 10000 }], assertions: [], frames: [] };
+  assert.doesNotThrow(() => validateScenario(value));
+  assert.throws(() => validateScenario({ ...value, actions: [{ type: 'break', position: {
+    diagnostic: { ...reference, id: 'job:foreign' }
+  } }] }), /block position/);
+});
+
+test('ordinary actor-adjacent placement admits only bounded declared anchor translations', () => {
+  const position = { diagnostic: { view: 'actor', id: 'resident:1-22', field: 'position' }, offset: { x: 1, y: 0, z: 0 } };
+  const value = { ...scenario, actions: [{ type: 'place', position, item: 'minecraft:oak_door', timeoutMs: 3000 }], assertions: [], frames: [] };
+  assert.doesNotThrow(() => validateScenario(value));
+  for (const delta of [{ x: 33, y: 0, z: 0 }, { x: 1, y: 9, z: 0 }, { x: 0.5, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }]) {
+    assert.throws(() => validateScenario({ ...value, actions: [{ ...value.actions[0], position: { ...position, offset: delta } }] }), /position/);
+  }
+  assert.throws(() => validateScenario({ ...value, actions: [{ ...value.actions[0], position: { ...position,
+    diagnostic: { ...position.diagnostic, id: 'job:foreign' } } }] }), /position/);
+  assert.throws(() => validateScenario({ ...value, actions: [{ ...value.actions[0],
+    position: { x: 1, y: 64, z: 1, offset: { x: 1, y: 0, z: 0 } } }] }), /position/);
+});
+
+
+test('current pilot rejects a historical advance before runtime launch', () => {
+  assert.doesNotThrow(() => requireCurrentScenario(scenario));
+  assert.throws(() => requireCurrentScenario({ ...scenario, zeroPlayerPrelude: { advanceTicks: 1 } }), /retired Frontier advance/);
+  assert.throws(() => requireCurrentScenario({ ...scenario, actions: [{ type: 'fast_forward_to_instant' }] }), /retired Frontier advance/);
 });

@@ -1,0 +1,134 @@
+package io.farfrontier.palemirror.internal.frontier.v3;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.kernel.PayloadCodecs;
+import io.farfrontier.palemirror.frontier.v3.persistence.NativePhysicalPayloadCodecs;
+import net.minecraft.server.level.ServerLevel;
+import java.util.UUID;
+
+/** Delivers retained native results to their canonical owner. Minecraft and PG
+ * recovery use one world checkpoint; ordinary owner acceptance remains durable. */
+final class FrontierV3OperationConfirmation {
+    // Serialization has no world engine, process scheduler or recovery lifecycle.
+    private static final PayloadCodecs PAYLOAD_CODECS = NativePhysicalPayloadCodecs.create();
+    static PayloadCodecs payloadCodecs() { return PAYLOAD_CODECS; }
+    enum Outcome { CONFIRMED, AWAITING_NATIVE_EVIDENCE, AWAITING_CANONICAL_COMMIT, REJECTED }
+    /** The coordinator needs exact durable acceptance, not a legacy WAL receipt shape. */
+    interface ReceiptBoundary {
+        void pin(CommandId id);
+        void release(CommandId id);
+        boolean accepted(CommandId id);
+        CommandResult submit(CommandId id, SubjectId owner, FrontierPayload consequence);
+        default void afterCommit(CommandResult result, Runnable continuation) {
+            if (result instanceof CommandResult.Accepted) continuation.run();
+        }
+    }
+    private FrontierV3OperationConfirmation() { }
+    /** Same native coordinator for an independently persisted canonical owner. */
+    static boolean submitRecovery(ServerLevel level, ReceiptBoundary canonical, UUID ticket,
+            FrontierPayload consequence, Runnable ready) {
+        var ledger = FrontierV3OperationLedger.get(level);
+        if (!FrontierV3MinecraftOperation.recoverOutcome(level, ticket)) return false;
+        return submitRecovery(ledger, canonical, ticket, consequence);
+    }
+
+    static boolean submit(FrontierV3OperationLedger ledger, ReceiptBoundary canonical, UUID ticket, FrontierPayload consequence) {
+        return submitOutcome(ledger, canonical, ticket, consequence) == Outcome.CONFIRMED;
+    }
+    static Outcome submitOutcome(FrontierV3OperationLedger ledger, ReceiptBoundary canonical, UUID ticket, FrontierPayload consequence) {
+        var operation = ledger.require(ticket);
+        if (!ledger.nativeOutcomeAvailable(ticket)) return Outcome.AWAITING_NATIVE_EVIDENCE;
+        if (operation.ownerClosed()) return Outcome.CONFIRMED;
+        var retained = ledger.ownerCommand(ticket);
+        var command = retained.orElseGet(() -> new FrontierV3OperationLedger.OwnerCommand(
+                new CommandId("physical-operation:" + ticket), consequence));
+        if (!command.fingerprint().equals(fingerprint(consequence)))
+            throw new IllegalArgumentException("changed physical consequence requires explicit owner recovery");
+        ledger.bindOwnerCommand(ticket, command);
+        canonical.pin(command.id());
+        if (!canonical.accepted(command.id())) {
+            var result = canonical.submit(command.id(), operation.declaration().owner(), consequence);
+            if (!(result instanceof CommandResult.Accepted)) {
+                if (result instanceof CommandResult.Pending pending && pending.reason() == CommandResult.Pending.Reason.DURABILITY
+                        && command.closure() == FrontierV3OperationLedger.OwnerCommand.Closure.AUTOMATIC)
+                    canonical.afterCommit(result, () -> close(ledger, canonical, ticket, command));
+                // Synchronous rejection owns no canonical receipt. Retaining an absent
+                // command here would let unrelated waiting operations exhaust the pin pool.
+                if (result instanceof CommandResult.Rejected
+                        || result instanceof CommandResult.Pending pending && pending.reason() == CommandResult.Pending.Reason.PREDECESSOR)
+                    canonical.release(command.id());
+                return result instanceof CommandResult.Rejected ? Outcome.REJECTED : Outcome.AWAITING_CANONICAL_COMMIT;
+            }
+        }
+        if (command.closure() == FrontierV3OperationLedger.OwnerCommand.Closure.AUTOMATIC)
+            close(ledger, canonical, ticket, command);
+        return Outcome.CONFIRMED;
+    }
+
+    static boolean completeOwner(FrontierV3OperationLedger ledger, ReceiptBoundary canonical, UUID ticket) {
+        var command = ledger.ownerCommand(ticket).orElseThrow();
+        if (command.closure() != FrontierV3OperationLedger.OwnerCommand.Closure.EXPLICIT_OWNER)
+            throw new IllegalArgumentException("operation does not declare explicit owner closure");
+        canonical.pin(command.id());
+        if (!canonical.accepted(command.id())) { canonical.release(command.id()); return false; }
+        close(ledger, canonical, ticket, command); return true;
+    }
+
+    static boolean submitRecovery(FrontierV3OperationLedger ledger, ReceiptBoundary canonical,
+            UUID ticket, FrontierPayload consequence) {
+        if (!ledger.nativeOutcomeAvailable(ticket)) return false;
+        if (ledger.require(ticket).ownerClosed()) return true;
+        var retained = ledger.ownerCommand(ticket);
+        if (retained.isPresent()) {
+            var previous = retained.orElseThrow(); canonical.pin(previous.id());
+            if (canonical.accepted(previous.id())) {
+                if (previous.closure() == FrontierV3OperationLedger.OwnerCommand.Closure.AUTOMATIC)
+                    close(ledger, canonical, ticket, previous);
+                return true;
+            }
+            canonical.release(previous.id()); // No accepted history to pin while waiting for the physical binding.
+            String digest = fingerprint(consequence);
+            if (!previous.fingerprint().equals(digest)) {
+                var successor = new FrontierV3OperationLedger.OwnerCommand(
+                        new CommandId("physical-operation:" + ticket + "/recovery/" + digest), consequence,
+                        previous.closure(), previous.context());
+                ledger.replaceUnacceptedOwnerCommand(ticket, previous, successor);
+                // The predecessor has no receipt, so it owns no committed history.
+                // The successor cannot submit until its exact binding is durable below.
+            }
+        }
+        return submitOutcome(ledger, canonical, ticket, consequence) == Outcome.CONFIRMED;
+    }
+
+    /** A transferred owner resumes its already-bound native consequence even
+     * after the accepted transition has retired the old physical generation. */
+    static boolean resumeBound(ServerLevel level, ReceiptBoundary canonical,
+            FrontierV3OperationReceipt.Protocol protocol, SubjectId owner, String operationKey, Runnable ready) {
+        var ledger = FrontierV3OperationLedger.get(level);
+        var operation = ledger.find(protocol, owner, operationKey).orElse(null);
+        if (operation == null || operation.ownerClosed()) return false;
+        var command = ledger.ownerCommand(operation.ticket()).orElse(null);
+        if (command == null) return false;
+        submitRecovery(level, canonical, operation.ticket(), command.consequence(), ready);
+        return true;
+    }
+
+    private static void close(FrontierV3OperationLedger ledger, ReceiptBoundary canonical,
+            UUID ticket, FrontierV3OperationLedger.OwnerCommand command) {
+        if (ledger.require(ticket).declaration().protocol() == FrontierV3OperationReceipt.Protocol.NATIVE_OBSERVATION)
+            io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info("PMV3_NATIVE_FACT_COMMITTED ticket={} owner={} type={}",
+                    ticket,ledger.require(ticket).declaration().owner().value(),command.consequence().type());
+        ledger.closeOwner(ticket);
+        // Keep the exact result until the producer has acknowledged its own
+        // Closed transition. The producer then forgets the native continuation.
+        canonical.release(command.id());
+    }
+
+    static String fingerprint(FrontierPayload payload) {
+        try {
+            var digest = java.security.MessageDigest.getInstance("SHA-256");
+            digest.update(payload.type().getBytes(java.nio.charset.StandardCharsets.UTF_8)); digest.update((byte) 0);
+            return java.util.HexFormat.of().formatHex(digest.digest(FrontierV3OperationConfirmation.payloadCodecs().encode(payload)));
+        } catch (java.security.NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
+    }
+}

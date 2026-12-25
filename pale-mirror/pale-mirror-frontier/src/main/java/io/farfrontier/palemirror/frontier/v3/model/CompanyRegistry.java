@@ -11,7 +11,7 @@ import java.util.Set;
 
 /** Bounded legal/institution register. It deliberately holds neither money nor physical item custody. */
 public record CompanyRegistry(Map<SubjectId, Company> companies, Map<SubjectId, EmploymentContract> employmentContracts,
-                              MarketOrderBook market) {
+                              MarketOrderBook market, GoodsTradeState goodsTrade) {
     public static final int MAX_COMPANIES = 1_024;
     public static final int MAX_EMPLOYMENT_CONTRACTS = 4_096;
 
@@ -19,23 +19,32 @@ public record CompanyRegistry(Map<SubjectId, Company> companies, Map<SubjectId, 
         companies = Map.copyOf(companies);
         employmentContracts = Map.copyOf(employmentContracts);
         Objects.requireNonNull(market, "market order book");
+        Objects.requireNonNull(goodsTrade, "goods trade registry");
         if (companies.size() > MAX_COMPANIES) throw new IllegalArgumentException("company registry retention limit exceeded");
         if (employmentContracts.size() > MAX_EMPLOYMENT_CONTRACTS) throw new IllegalArgumentException("employment contract retention limit exceeded");
         for (Map.Entry<SubjectId, Company> entry : companies.entrySet()) {
             if (!entry.getKey().equals(entry.getValue().id())) throw new IllegalArgumentException("company registry key must match company identity");
         }
-        Set<SubjectId> currentlyEmployed = new HashSet<>();
+        Set<java.util.List<SubjectId>> currentlyEmployed = new HashSet<>();
         for (Map.Entry<SubjectId, EmploymentContract> entry : employmentContracts.entrySet()) {
             if (!entry.getKey().equals(entry.getValue().id())) throw new IllegalArgumentException("employment contract key must match contract identity");
-            if (!companies.containsKey(entry.getValue().companyId())) throw new IllegalArgumentException("employment contract must name a registered company");
-            if (entry.getValue().status() != EmploymentContractStatus.TERMINATED && !currentlyEmployed.add(entry.getValue().residentId())) {
-                throw new IllegalArgumentException("resident cannot retain multiple current employment contracts");
+            WorkEmployer employer = entry.getValue().employer();
+            if (employer.kind() == EconomicOwnerKind.COMPANY
+                    && (!companies.containsKey(employer.id())
+                        || !companies.get(employer.id()).settlementId().equals(employer.settlementId())))
+                throw new IllegalArgumentException("company employment must name its exact registered legal home");
+            if (!currentlyEmployed.add(java.util.List.of(employer.id(), entry.getValue().residentId()))) {
+                throw new IllegalArgumentException("one employer/resident pair must retain one unambiguous agreement including committed-work history");
             }
         }
     }
 
     public CompanyRegistry(Map<SubjectId, Company> companies, Map<SubjectId, EmploymentContract> employmentContracts) {
         this(companies, employmentContracts, MarketOrderBook.empty());
+    }
+    public CompanyRegistry(Map<SubjectId, Company> companies, Map<SubjectId, EmploymentContract> employmentContracts,
+                           MarketOrderBook market) {
+        this(companies, employmentContracts, market, GoodsTradeState.empty());
     }
     public CompanyRegistry(Map<SubjectId, Company> companies) { this(companies, Map.of(), MarketOrderBook.empty()); }
     public static CompanyRegistry empty() { return new CompanyRegistry(Map.of(), Map.of(), MarketOrderBook.empty()); }
@@ -48,39 +57,59 @@ public record CompanyRegistry(Map<SubjectId, Company> companies, Map<SubjectId, 
             throw new IllegalArgumentException("settlement already has an active company for purpose: " + company.purpose());
         }
         Map<SubjectId, Company> next = new LinkedHashMap<>(companies); next.put(company.id(), company);
-        return new CompanyRegistry(next, employmentContracts, market);
+        return new CompanyRegistry(next, employmentContracts, market, goodsTrade);
     }
 
     public CompanyRegistry openEmployment(EmploymentContract contract) {
         Objects.requireNonNull(contract, "employment contract");
-        Company company = companies.get(contract.companyId());
-        if (company == null || company.status() != CompanyStatus.ACTIVE) throw new IllegalArgumentException("employment needs an active registered company");
-        if (!company.settlementId().value().startsWith("settlement:")) throw new IllegalArgumentException("employment company has an invalid settlement");
+        if (contract.employer().kind() == EconomicOwnerKind.COMPANY) {
+            Company company = companies.get(contract.employer().id());
+            if (company == null || company.status() != CompanyStatus.ACTIVE
+                    || !company.settlementId().equals(contract.employer().settlementId()))
+                throw new IllegalArgumentException("company employment needs an active exact company home");
+        }
         if (employmentContracts.containsKey(contract.id())) throw new IllegalArgumentException("employment contract identity already exists: " + contract.id().value());
-        if (employmentContracts.values().stream().anyMatch(existing -> existing.residentId().equals(contract.residentId())
-                && existing.status() != EmploymentContractStatus.TERMINATED)) {
-            throw new IllegalArgumentException("resident already has a current employment contract");
+        if (employmentContracts.values().stream().anyMatch(existing -> existing.employer().equals(contract.employer())
+                && existing.residentId().equals(contract.residentId()))) {
+            throw new IllegalArgumentException("employer/resident pair already has a retained work agreement");
         }
         Map<SubjectId, EmploymentContract> next = new LinkedHashMap<>(employmentContracts); next.put(contract.id(), contract);
-        return new CompanyRegistry(companies, next, market);
+        return new CompanyRegistry(companies, next, market, goodsTrade);
     }
 
     public CompanyRegistry settle(SubjectId contractId) {
         EmploymentContract contract = employmentContracts.get(Objects.requireNonNull(contractId, "employment contract id"));
         if (contract == null) throw new IllegalArgumentException("unknown employment contract");
         Map<SubjectId, EmploymentContract> next = new LinkedHashMap<>(employmentContracts); next.put(contractId, contract.settleOneCommittedJob());
-        return new CompanyRegistry(companies, next, market);
+        return new CompanyRegistry(companies, next, market, goodsTrade);
     }
 
     public CompanyRegistry terminate(SubjectId contractId) {
         EmploymentContract contract = employmentContracts.get(Objects.requireNonNull(contractId, "employment contract id"));
         if (contract == null) throw new IllegalArgumentException("unknown employment contract");
         Map<SubjectId, EmploymentContract> next = new LinkedHashMap<>(employmentContracts); next.put(contractId, contract.terminate());
-        return new CompanyRegistry(companies, next, market);
+        return new CompanyRegistry(companies, next, market, goodsTrade);
+    }
+
+    /** Institutional consequence in the same update as exact physical death, not a later event. */
+    public CompanyRegistry acknowledgeDeath(SubjectId residentId) {
+        Objects.requireNonNull(residentId, "dead resident");
+        var active = employmentContracts.values().stream()
+                .filter(contract -> contract.residentId().equals(residentId)
+                        && contract.status() == EmploymentContractStatus.ACTIVE)
+                .sorted(Comparator.comparing(EmploymentContract::id)).toList();
+        // Already committed work may still invoice this retained terminated contract.
+        CompanyRegistry result = this;
+        for (var contract : active) result = result.terminate(contract.id());
+        return result;
     }
 
     public CompanyRegistry withMarket(MarketOrderBook nextMarket) {
-        return new CompanyRegistry(companies, employmentContracts, nextMarket);
+        return new CompanyRegistry(companies, employmentContracts, nextMarket, goodsTrade);
+    }
+
+    public CompanyRegistry withGoodsTrade(GoodsTradeState next) {
+        return new CompanyRegistry(companies, employmentContracts, market, next);
     }
 
     public Optional<Company> activeWorksCompany(SubjectId settlementId) {
@@ -89,8 +118,8 @@ public record CompanyRegistry(Map<SubjectId, Company> companies, Map<SubjectId, 
                 .sorted(Comparator.comparing(Company::id)).findFirst();
     }
 
-    public Optional<EmploymentContract> activeEmployment(SubjectId companyId, SubjectId residentId) {
-        return employmentContracts.values().stream().filter(contract -> contract.companyId().equals(companyId)
+    public Optional<EmploymentContract> activeEmployment(WorkEmployer employer, SubjectId residentId) {
+        return employmentContracts.values().stream().filter(contract -> contract.employer().equals(employer)
                 && contract.residentId().equals(residentId) && contract.status() == EmploymentContractStatus.ACTIVE)
                 .sorted(Comparator.comparing(EmploymentContract::id)).findFirst();
     }

@@ -6,9 +6,9 @@ audit: docs/frontier-v3-architecture-audit.md
 # amendment with a new finding and exit gate.
 hotspot_line_ceiling:
   pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/FrontierWorldState.java: 960
-  pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/runtime/FrontierWorldRuntimeDefinition.java: 80
+  pale-mirror-frontier/src/testFixtures/java/io/farfrontier/palemirror/frontier/v3/runtime/FrontierWorldRuntimeDefinition.java: 80
   pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/process/FrontierWorldCommandPlanner.java: 48
-  pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/process/FrontierWorldEventReducer.java: 32
+  pale-mirror-frontier/src/testFixtures/java/io/farfrontier/palemirror/frontier/v3/process/FrontierWorldEventReducer.java: 32
   pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/persistence/FrontierWorldPayloadCodecs.java: 833
   pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/persistence/FrontierWorldStateCodec.java: 808
 
@@ -26,35 +26,33 @@ process_unhashed_tuning_constants:
 # pattern: F0.2 must remove entries as replica realization and custody leases
 # replace ContainerSurfaceStatus.ACTIVE. New files or references fail.
 historical_surface_active_references:
-  max_total: 34
+  # Shrunk to the inspected remaining inventory; no additional ACTIVE authority.
+  # RouteMaterialSource consolidates the prior construction/maintenance checks
+  # (one remaining check in each caller plus one shared check, previously four).
+  # ReferenceSurfaceRecovery still requires fresh provenance and exact epochs.
+  max_total: 23
   allowed_files:
-    pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/CargoLoadingStateSupport.java: 1
     pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/DecontaminationStateSupport.java: 1
-    pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/EngineeringEquipmentStateSupport.java: 1
-    pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/EquipmentIssueStateSupport.java: 1
-    pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/EquipmentReturnStateSupport.java: 1
     pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/ExactItemConsumptionStateSupport.java: 1
-    pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/FrontierSettlementWorkDiagnostic.java: 2
     pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/FrontierWireTags.java: 1
+    pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/IndependentContainerSlotChanged.java: 1
     pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/MedicalEvacuationStateSupport.java: 1
     pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/ProductionTransformationStateSupport.java: 1
-    pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/RouteConstructionStateSupport.java: 2
-    pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/RouteMaintenanceStateSupport.java: 2
+    pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/ReferenceSurfaceRecovery.java: 1
+    pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/RouteConstructionStateSupport.java: 1
+    pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/RouteMaintenanceStateSupport.java: 1
+    pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/RouteMaterialSource.java: 1
     pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/SettlementServiceInputIssueStateSupport.java: 1
+    pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/ownership/EquipmentContainerMove.java: 2
+    pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/ownership/ManufacturedEquipmentOrigin.java: 1
+    pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/ownership/StationEquipmentOrigin.java: 1
     pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/process/ContainerSurfaceProcess.java: 1
     pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/process/DecontaminationProcess.java: 1
-    pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/process/DefenderEquipmentProcess.java: 1
-    pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/process/DefenderEquipmentReturnProcess.java: 1
-    pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/process/EngineeringEquipmentProcess.java: 2
     pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/process/FrontierWorldPhysicalObservationProcess.java: 1
-    pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/process/MedicalTreatmentProcess.java: 1
-    pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/process/PopulationBirthProcess.java: 1
     pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/process/RouteConstructionProcess.java: 1
     pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/process/RouteMaintenanceProcess.java: 2
-    pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/process/SettlementProvisionProcess.java: 2
     pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/process/SettlementServiceWorkProcess.java: 1
     pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/process/StructuralRepairProcess.java: 1
-    pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/process/SupplyOperationProcess.java: 2
 max_production_development_configurations: 0
 max_lifecycle_fixture_profile_branches: 0
 max_process_classes_in_model: 0
@@ -87,18 +85,13 @@ scene_cause_type_branches:
     pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/persistence/SceneCauseStateCodec.java: 8
     pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/persistence/SettlementServiceWorkPayloadCodecs.java: 1
 
-# The closed SceneBehavior registry is the only production dispatch boundary.
-# Direct `FrontierSceneBehaviors.isX(...)` predicates inside generic scene
-# infrastructure are a cause-specific branch leak. The retained baseline is
-# explicit and shrinking; in particular, adding harvest policy back to
-# FrontierV3SceneExecutor breaks this guard before runtime.
+# Common scene admission, host lifecycle and activity navigation must not
+# select a concrete activity policy through historical scene predicates.
 forbidden_scene_cause_predicates:
-  max_total: 6
+  max_total: 2
   allowed_files:
     pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/FrontierSceneAdmission.java: 1
     pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/FrontierSceneOwnerSupport.java: 1
-    pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3SceneExecutor.java: 1
-    pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3SceneReadiness.java: 3
 
 v3_gametest_forced_chunk_loads:
   max_total: 0

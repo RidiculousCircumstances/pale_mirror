@@ -686,6 +686,8 @@ test('F0.2B recovery semantic milestones remain stable when an unrelated evidenc
   const before = scenario.actions.filter(action => action.causalMilestone).map(action => action.causalMilestone);
   const inserted = structuredClone(scenario);
   inserted.actions.splice(12, 0, { type: 'inspect', view: 'summary', id: '' });
+  for (const assertion of inserted.assertions ?? []) if (assertion.after >= 12) assertion.after++;
+  if (inserted.restart?.afterAction >= 12) inserted.restart.afterAction++;
   validateScenario(inserted);
   assert.deepEqual(inserted.actions.filter(action => action.causalMilestone).map(action => action.causalMilestone), before,
     'a transport-only action insertion cannot rebind the retained causal facts to another semantic milestone');
@@ -693,7 +695,7 @@ test('F0.2B recovery semantic milestones remain stable when an unrelated evidenc
 
 test('F0.2B foreign-container lane observes the ordinary break before placing foreign evidence', async () => {
   const project = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-  const scenario = JSON.parse(await readFile(resolve(project, 'tools/frontier-v3-test-pilot/scenarios/disposable-f02b-depot-foreign-restart.json'), 'utf8'));
+  const scenario = JSON.parse(await readFile(resolve(project, 'tools/frontier-v3-test-pilot/scenarios/retired/disposable-f02b-depot-foreign-restart.json'), 'utf8'));
   const position = { diagnostic: { view: 'container', id: 'container:1-depot', field: 'position' } };
   assert.deepEqual(scenario.actions.slice(1, 4), [
     { type: 'break', position },

@@ -1,0 +1,325 @@
+{
+  "schema": 1,
+  "scope": "R32 player-free HOT lifecycle and recording fixes; not full migration or full farm acceptance",
+  "controls": {
+    "players": 0,
+    "dimension": "pale_mirror:frontier_graybox",
+    "bounds": [
+      3488,
+      2272,
+      3647,
+      2415
+    ],
+    "coreColumns": 90,
+    "fullColumns": 182,
+    "establishment": "COLD to game tick6000",
+    "activeTickRate": 100,
+    "returnTo20BeforeStop": true,
+    "performanceClaim": false,
+    "economyResourceJobForcingDuringObservation": false,
+    "mainServer": "unchanged"
+  },
+  "runs": [
+    {
+      "name": "r33",
+      "source": "f86cfd5adbe362901a0aecdd72185a5fa42b63a1",
+      "world": "food-r33-natural-seed140-20261116",
+      "database": "pm_food_natural_r33_20261116",
+      "active": {
+        "at": "2026-11-16T06:21:08.991Z",
+        "expectedEnd": "2026-11-16T06:41:08.195Z",
+        "status": {
+          "activeLimitMillis": 1200000,
+          "activeMillis": 796,
+          "bounds": {
+            "minX": 3488,
+            "minZ": 2272,
+            "maxX": 3647,
+            "maxZ": 2415
+          },
+          "coreColumns": 90,
+          "dimension": "pale_mirror:frontier_graybox",
+          "fullColumns": 182,
+          "heldTickets": 90,
+          "id": "cd79b6d3-2c5a-43f3-97b8-b2816d04322a",
+          "loadedCore": 90,
+          "loadedFull": 182,
+          "phase": "ACTIVE",
+          "ready": 90,
+          "reason": "REQUESTED",
+          "remainingBodies": 0,
+          "settlement": "settlement:1",
+          "tickingCore": 90,
+          "trace": "RECORDING debug/pale-mirror/activities/activity-5359c25f-bfe5-4e5d-96b7-7f872de9a2f2.jfr {capture=c38c1281-8dda-4bda-a988-5a92b6e96c9b, file=debug/pale-mirror/activities/activity-5359c25f-bfe5-4e5d-96b7-7f872de9a2f2.jfr, evictedKeys=0, bytes=0, maxBytes=67108864, events=127, maxAgeSeconds=7200, closed=false, errors=0}",
+          "trackedBodies": 26,
+          "waitingFor": []
+        },
+        "runtime": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/natural-food-r33-20261116/runtime",
+        "source": "f86cfd5adbe362901a0aecdd72185a5fa42b63a1"
+      },
+      "terminal": {
+        "at": "2026-11-16T06:25:49.676Z",
+        "status": {
+          "activeLimitMillis": 1200000,
+          "activeMillis": 271446,
+          "bounds": {
+            "minX": 3488,
+            "minZ": 2272,
+            "maxX": 3647,
+            "maxZ": 2415
+          },
+          "coreColumns": 90,
+          "dimension": "pale_mirror:frontier_graybox",
+          "fullColumns": 182,
+          "heldTickets": 0,
+          "id": "cd79b6d3-2c5a-43f3-97b8-b2816d04322a",
+          "loadedCore": 1,
+          "loadedFull": 1,
+          "phase": "STOPPED",
+          "ready": 90,
+          "reason": "OPERATOR_STOP",
+          "remainingBodies": 0,
+          "settlement": "settlement:1",
+          "tickingCore": 0,
+          "trace": "SAVED debug/pale-mirror/activities/activity-5359c25f-bfe5-4e5d-96b7-7f872de9a2f2.jfr {capture=c38c1281-8dda-4bda-a988-5a92b6e96c9b, file=debug/pale-mirror/activities/activity-5359c25f-bfe5-4e5d-96b7-7f872de9a2f2.jfr, evictedKeys=0, bytes=0, maxBytes=67108864, events=25318, maxAgeSeconds=7200, closed=true, errors=0}",
+          "trackedBodies": 32,
+          "waitingFor": []
+        }
+      },
+      "nativeSaveObserved": true,
+      "bodyPhases": {
+        "UNMATERIALIZED": 5,
+        "RETIRED": 32
+      },
+      "nativeBodiesRemaining": 0,
+      "body13": {
+        "bodyEpoch": 1,
+        "bodyPhase": "RETIRED",
+        "bodyDepartureSaved": true,
+        "bodyColdGate": "COLD_TRAVEL",
+        "homeSourceConflicts": 0
+      },
+      "body13EpochsSeen": [
+        1
+      ],
+      "trace": {
+        "schema": 1,
+        "capture": "c38c1281-8dda-4bda-a988-5a92b6e96c9b",
+        "identity": "eaacea71-5e11-4bf9-b35e-498476bdd94e/frontier:graybox/settlement:1",
+        "firstObservedAt": "2026-11-16T06:21:03.345304885Z",
+        "lastObservedAt": "2026-11-16T06:25:41.393927295Z",
+        "events": 25318,
+        "containsStart": true,
+        "containsEnd": true,
+        "missingSequencesInsideWindow": 0,
+        "jfrDataLossEvents": 0,
+        "producerErrors": 0,
+        "dedupCacheEvictions": 0,
+        "duplicateEffects": 0,
+        "conflictingEffects": 0,
+        "statesTruncated": false,
+        "completeCapture": true,
+        "confirmedEvents": {
+          "field-effect:PLANTED:OWNER_APPLIED": 48,
+          "field-effect:TILLED:OWNER_APPLIED": 56,
+          "transfer:OWNER_CLOSED:APPLIED": 22
+        },
+        "confirmedPlacedItems": {
+          "minecraft:bread": 3,
+          "minecraft:coal": 3,
+          "minecraft:wheat": 9
+        }
+      },
+      "jfrBytes": 5622297,
+      "highVolumeEvents": {
+        "pale_mirror.DelayPoint": 0,
+        "pale_mirror.ExecutionStage": 0,
+        "pale_mirror.ClockTurn": 0,
+        "pale_mirror.ClockAttempt": 0,
+        "pale_mirror.ClockState": 0,
+        "pale_mirror.SchedulePressure": 0
+      },
+      "fieldEffectsByMode": {
+        "('TILLED', 'HOT')": 56,
+        "('PLANTED', 'HOT')": 48
+      },
+      "currentCompiledRootsUnchanged": {},
+      "filesSha256": {
+        "build/natural-food-r33-20261116/frozen-candidate.json": "3007a047de928cbb1fd738b08a2bd0f9da131b4b1fdbaf456fb35bbcf0e0c88e",
+        "build/natural-food-r33-20261116/active.json": "30481a16959bbb9a81862db328be94a7b6cc92fcc90b3d25af2460072bae0944",
+        "build/natural-food-r33-20261116/terminal.json": "2b65deaa859ef15b92b94258b1a45ba2536c1683572dcb0c7dc81a659517c743",
+        "build/natural-food-r33-20261116/final-roster.json": "6e34ebc7a8c9825fb10ff9884e390e720be970f05668f2e148732fbb405528f3",
+        "build/natural-food-r33-20261116/observation.jsonl": "6daf283a3dcd708921cba4b13c0cacc2075178541df3b6bf163eee320bdcf597",
+        "build/natural-food-r33-20261116/runtime/logs/latest.log": "5e091978658ba504f285351704b62b42ed30e975b65603f3276e101c7148ed6e",
+        "build/natural-food-r33-20261116/runtime/debug/pale-mirror/activities/activity-5359c25f-bfe5-4e5d-96b7-7f872de9a2f2.jfr": "a02b00ee227e5a6b4e454e6e3a88d4750418a14f8ecfe1220428572eab3b78f7",
+        "build/natural-food-r33-20261116/runtime/debug/pale-mirror/activities/activity-5359c25f-bfe5-4e5d-96b7-7f872de9a2f2.jfr.summary.json": "5adf7b8aacd8dc8ba136d4bb5fb060d30f1a0af5216dd375c58ed88743621cc6",
+        "build/natural-food-r33-20261116/runtime/debug/pale-mirror/activities/activity-5359c25f-bfe5-4e5d-96b7-7f872de9a2f2.jfr.events.jsonl": "e1c8fa352b3402afaf8712477a8902dabee9df500ac7cea35ba2ca53fc1542a0",
+        "build/natural-food-r33-20261116/final-jfr-summary.txt": "c61d9c76df5dcae9d08482a39aeb3c2cb3db421c77784da21702f860478c4030"
+      }
+    },
+    {
+      "name": "r34",
+      "source": "b912ab1bab12257dfc3c41b3c19aed14ac3a7343",
+      "world": "food-r34-natural-seed140-20261116",
+      "database": "pm_food_natural_r34_20261116",
+      "active": {
+        "at": "2026-11-16T06:37:53.104Z",
+        "expectedEnd": "2026-11-16T06:57:52.491Z",
+        "status": {
+          "activeLimitMillis": 1200000,
+          "activeMillis": 613,
+          "bounds": {
+            "minX": 3488,
+            "minZ": 2272,
+            "maxX": 3647,
+            "maxZ": 2415
+          },
+          "coreColumns": 90,
+          "dimension": "pale_mirror:frontier_graybox",
+          "fullColumns": 182,
+          "heldTickets": 90,
+          "id": "c8b13c75-f2b2-4356-a172-fb20893dcb57",
+          "loadedCore": 90,
+          "loadedFull": 182,
+          "phase": "ACTIVE",
+          "ready": 90,
+          "reason": "REQUESTED",
+          "remainingBodies": 0,
+          "settlement": "settlement:1",
+          "tickingCore": 90,
+          "trace": "RECORDING debug/pale-mirror/activities/activity-53a85810-098e-44be-9d9e-74ffceea9a97.jfr {errors=0, closed=false, maxAgeSeconds=7200, events=128, maxBytes=67108864, bytes=0, evictedKeys=0, file=debug/pale-mirror/activities/activity-53a85810-098e-44be-9d9e-74ffceea9a97.jfr, capture=7473b720-26b1-4932-9aad-1758d91f5b74}",
+          "trackedBodies": 26,
+          "waitingFor": []
+        },
+        "runtime": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/natural-food-r34-20261116/runtime",
+        "source": "b912ab1bab12257dfc3c41b3c19aed14ac3a7343"
+      },
+      "terminal": {
+        "at": "2026-11-16T06:42:33.771Z",
+        "status": {
+          "activeLimitMillis": 1200000,
+          "activeMillis": 271239,
+          "bounds": {
+            "minX": 3488,
+            "minZ": 2272,
+            "maxX": 3647,
+            "maxZ": 2415
+          },
+          "coreColumns": 90,
+          "dimension": "pale_mirror:frontier_graybox",
+          "fullColumns": 182,
+          "heldTickets": 0,
+          "id": "c8b13c75-f2b2-4356-a172-fb20893dcb57",
+          "loadedCore": 0,
+          "loadedFull": 0,
+          "phase": "STOPPED",
+          "ready": 90,
+          "reason": "OPERATOR_STOP",
+          "remainingBodies": 0,
+          "settlement": "settlement:1",
+          "tickingCore": 0,
+          "trace": "SAVED debug/pale-mirror/activities/activity-53a85810-098e-44be-9d9e-74ffceea9a97.jfr {errors=0, closed=true, maxAgeSeconds=7200, events=20515, maxBytes=67108864, bytes=0, evictedKeys=0, file=debug/pale-mirror/activities/activity-53a85810-098e-44be-9d9e-74ffceea9a97.jfr, capture=7473b720-26b1-4932-9aad-1758d91f5b74}",
+          "trackedBodies": 34,
+          "waitingFor": []
+        }
+      },
+      "nativeSaveObserved": true,
+      "bodyPhases": {
+        "UNMATERIALIZED": 3,
+        "RETIRED": 34
+      },
+      "nativeBodiesRemaining": 0,
+      "body13": {
+        "bodyEpoch": 2,
+        "bodyPhase": "RETIRED",
+        "bodyDepartureSaved": true,
+        "bodyColdGate": "KNOWN_ROUTE_UNAVAILABLE",
+        "homeSourceConflicts": 0
+      },
+      "body13EpochsSeen": [
+        1,
+        2
+      ],
+      "trace": {
+        "schema": 1,
+        "capture": "7473b720-26b1-4932-9aad-1758d91f5b74",
+        "identity": "3eedff47-c195-45f3-85a1-ef41e4e3e9b0/frontier:graybox/settlement:1",
+        "firstObservedAt": "2026-11-16T06:37:47.440401816Z",
+        "lastObservedAt": "2026-11-16T06:42:25.428317309Z",
+        "events": 20515,
+        "containsStart": true,
+        "containsEnd": true,
+        "missingSequencesInsideWindow": 0,
+        "jfrDataLossEvents": 0,
+        "producerErrors": 0,
+        "dedupCacheEvictions": 0,
+        "duplicateEffects": 0,
+        "conflictingEffects": 0,
+        "statesTruncated": false,
+        "completeCapture": true,
+        "confirmedEvents": {
+          "field-effect:PLANTED:OWNER_APPLIED": 71,
+          "field-effect:TILLED:OWNER_APPLIED": 75,
+          "transfer:OWNER_CLOSED:APPLIED": 22
+        },
+        "confirmedPlacedItems": {
+          "minecraft:bread": 3,
+          "minecraft:coal": 3,
+          "minecraft:wheat": 9
+        }
+      },
+      "jfrBytes": 4684530,
+      "highVolumeEvents": {
+        "pale_mirror.DelayPoint": 0,
+        "pale_mirror.ExecutionStage": 0,
+        "pale_mirror.ClockTurn": 0,
+        "pale_mirror.ClockAttempt": 0,
+        "pale_mirror.ClockState": 0,
+        "pale_mirror.SchedulePressure": 0
+      },
+      "fieldEffectsByMode": {
+        "('TILLED', 'HOT')": 75,
+        "('PLANTED', 'HOT')": 71
+      },
+      "currentCompiledRootsUnchanged": {
+        "pale-mirror-neoforge/build/classes/java/main": true,
+        "pale-mirror-neoforge/build/resources/main": true,
+        "pale-mirror-neoforge/build/classes/java/pilot": true,
+        "pale-mirror-neoforge/build/resources/pilot": true,
+        "pale-mirror-frontier/build/classes/java/main": true,
+        "pale-mirror-frontier/build/resources/main": true,
+        "pale-mirror-domain/build/classes/java/main": true,
+        "pale-mirror-api/build/classes/java/main": true
+      },
+      "filesSha256": {
+        "build/natural-food-r34-20261116/frozen-candidate.json": "9f5d240ee39d63b34018e36c0535cbe49fdaaec475056670e1e5ef2b6d593ae0",
+        "build/natural-food-r34-20261116/active.json": "e4bab08f65b0456c691c04276a6f4ed6c1e371836b513d4fbed33b4b806a3b6c",
+        "build/natural-food-r34-20261116/terminal.json": "c25b5345891f920b5c671f610096e99a20d33edd5ffb1970a6d237b2126518e1",
+        "build/natural-food-r34-20261116/final-roster.json": "11922b36dbee45d0ee6df943adf7927b71f40d3c4891e5cabcf9bc0d8b252831",
+        "build/natural-food-r34-20261116/observation.jsonl": "d7578e988daaea4ed9e8fe8c55f51100b8a2a593736c8155b56c8aa2853c56d6",
+        "build/natural-food-r34-20261116/runtime/logs/latest.log": "660361a3d47e5219238a86b7b6095b38881450e2f47912fdc7d8967e8a1e2525",
+        "build/natural-food-r34-20261116/runtime/debug/pale-mirror/activities/activity-53a85810-098e-44be-9d9e-74ffceea9a97.jfr": "b4ff4b825cdcd4f5fcb315bf59f475d257773966b3606ce0900f9d23ce503590",
+        "build/natural-food-r34-20261116/runtime/debug/pale-mirror/activities/activity-53a85810-098e-44be-9d9e-74ffceea9a97.jfr.summary.json": "07fa3312d30312dd02f9fcbc72d9b9667eff0d11f727a585ec9644fc288032de",
+        "build/natural-food-r34-20261116/runtime/debug/pale-mirror/activities/activity-53a85810-098e-44be-9d9e-74ffceea9a97.jfr.events.jsonl": "33ce7a8195823cd8b47814d9258aeffe8f31e278cf1200683a8d04dbe8442362",
+        "build/natural-food-r34-20261116/final-jfr-summary.txt": "77c0ee6e7b05b3744314943bc4b7c3a9134b7c8801c733e3f7f75ee0b67628e9"
+      },
+      "body13PositiveSavedDepartures": [
+        "[16Nov2026 11:39:20.441] [Server thread/INFO] [io.farfrontier.palemirror.PaleMirrorMod/]: PMV3_BODY_STORED_RECOVERY actor=resident:1-13 epoch=1 column=[220, 151] result=SAVED_DEPARTURE_PROVED",
+        "[16Nov2026 11:41:37.819] [Server thread/INFO] [io.farfrontier.palemirror.PaleMirrorMod/]: PMV3_BODY_STORED_RECOVERY actor=resident:1-13 epoch=2 column=[219, 151] result=SAVED_DEPARTURE_PROVED"
+      ],
+      "nativeShutdown": [
+        "[16Nov2026 11:42:36.106] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: ThreadedAnvilChunkStorage: All dimensions are saved",
+        "[16Nov2026 11:42:36.335] [Server thread/INFO] [io.farfrontier.palemirror.PaleMirrorMod/]: PMV3_OPERATION_QUIESCED pending=0"
+      ],
+      "sourceConflictsAtFinalRoster": 0
+    }
+  ],
+  "verification": {
+    "initialFocusedLog": "build/tactical-fork/r33-fix-check.log",
+    "initialFocusedCases": 11,
+    "additionalCensusLog": "build/tactical-fork/r34-census-check2.log",
+    "additionalCensusCases": 4,
+    "wholeGuardrails": "not rerun: known unchanged debt checker references deleted SceneExecutor",
+    "retainedFailedBaseline": "docs/checkpoint-hot-region-findings-20261116.md"
+  }
+}

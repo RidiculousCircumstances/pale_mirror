@@ -1,0 +1,88 @@
+package io.farfrontier.palemirror.frontier.v3.model.forestry;
+
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.tooling.ToolRequirement;
+import java.util.*;
+
+/** Hashed content and policy. No timers, stock, people or generator instances. */
+public record ForestryRules(List<Patch> patches, int reserveItems, int resumeBelowItems,
+                            int workersPerSettlement, int cargoItems, long reviewTicks,
+                            ToolRequirement tool, List<TreeHarvestProfile> harvests, Optional<StarterEquipment> starterEquipment, Source source) {
+    public enum Source { AUTHORED_PATCHES, NATIVE_TREES }
+    /** Historical producer explicitly declares authored patch ownership. */
+    public ForestryRules(List<Patch> patches, int reserveItems, int resumeBelowItems, int workersPerSettlement,
+            int cargoItems, long reviewTicks, ToolRequirement tool, List<TreeHarvestProfile> harvests,
+            Optional<StarterEquipment> starterEquipment) {
+        this(patches,reserveItems,resumeBelowItems,workersPerSettlement,cargoItems,reviewTicks,tool,harvests,
+                starterEquipment,Source.AUTHORED_PATCHES);
+    }
+    public record StarterEquipment(String itemKind, int quantity) {
+        public StarterEquipment { if (itemKind == null || !itemKind.matches("[a-z0-9_]+:[a-z0-9_/]+") || quantity < 1 || quantity > 8)
+            throw new IllegalArgumentException("invalid explicit forestry startup equipment"); }
+    }
+    public ForestryRules(List<Patch> patches, int reserveItems, int resumeBelowItems, int workersPerSettlement,
+            int cargoItems, long reviewTicks, ToolRequirement tool, List<TreeHarvestProfile> harvests) {
+        this(patches, reserveItems, resumeBelowItems, workersPerSettlement, cargoItems, reviewTicks, tool, harvests, Optional.empty());
+    }
+    public ForestryRules withStarterEquipment(String kind, int quantity) {
+        return new ForestryRules(patches, reserveItems, resumeBelowItems, workersPerSettlement, cargoItems, reviewTicks, tool, harvests,
+                Optional.of(new StarterEquipment(kind, quantity)), source);
+    }
+    public ForestryRules withReserve(int target, int resumeBelow) {
+        return new ForestryRules(patches, target, resumeBelow, workersPerSettlement, cargoItems, reviewTicks,
+                tool, harvests, starterEquipment, source);
+    }
+    public record Patch(String id, SubjectId knownBy, int innerRadius, int outerRadius,
+                        int spacing, int densityPermille, long salt) {
+        public Patch {
+            Objects.requireNonNull(knownBy);
+            if (id == null || !id.matches("[a-z0-9_]+:[a-z0-9_./-]+") || innerRadius < 32
+                    || outerRadius <= innerRadius || outerRadius > 256 || spacing < 5 || spacing > 32
+                    || densityPermille < 1 || densityPermille > 1000)
+                throw new IllegalArgumentException("invalid authored forest patch");
+        }
+        String canonicalText() { return id + ":" + knownBy.value() + ":" + innerRadius + ":" + outerRadius
+                + ":" + spacing + ":" + densityPermille + ":" + salt; }
+    }
+    public ForestryRules {
+        Objects.requireNonNull(source);
+        if(source==Source.NATIVE_TREES && !patches.isEmpty())throw new IllegalArgumentException("native trees cannot carry authored forest patches");
+        patches = List.copyOf(patches); starterEquipment = Objects.requireNonNull(starterEquipment); Objects.requireNonNull(tool); harvests = List.copyOf(harvests);
+        if (patches.size() > 32 || patches.stream().map(Patch::id).distinct().count() != patches.size()
+                || reserveItems < 0 || reserveItems > 65536 || resumeBelowItems < 0 || resumeBelowItems > reserveItems
+                || reserveItems > 0 && resumeBelowItems == 0
+                || workersPerSettlement < 1 || workersPerSettlement > 8 || cargoItems < 1 || cargoItems > 64
+                || reviewTicks < 1 || harvests.isEmpty() || harvests.size() > 32
+                || harvests.stream().map(TreeHarvestProfile::id).distinct().count() != harvests.size()
+                || harvests.stream().map(profile -> profile.species() + "|" + profile.logKind()).distinct().count() != harvests.size())
+            throw new IllegalArgumentException("invalid bounded forestry policy");
+    }
+    public boolean enabled() { return source==Source.NATIVE_TREES || !patches.isEmpty(); }
+    public static ForestryRules disabled() {
+        return new ForestryRules(List.of(), 256, 192, 2, 64, 200,
+                new ToolRequirement("pale_mirror:chop", 1, 1), initialHarvests());
+    }
+    public static ForestryRules graybox() {
+        return new ForestryRules(List.of(
+                new Patch("pale_mirror:clearwater_forest", new SubjectId("settlement:7"), 64, 144, 7, 680, 103),
+                new Patch("pale_mirror:dawnbridge_forest", new SubjectId("settlement:3"), 72, 128, 9, 530, 211),
+                new Patch("pale_mirror:hearthvale_forest", new SubjectId("settlement:6"), 80, 152, 8, 610, 307)),
+                256, 192, 2, 64, 20, new ToolRequirement("pale_mirror:chop", 1, 1), initialHarvests());
+    }
+    private static List<TreeHarvestProfile> initialHarvests() {
+        return List.of(new TreeHarvestProfile("pale_mirror:oak_felling_v1", "minecraft:oak", "minecraft:oak_log",
+                "minecraft:blocks/oak_log", "minecraft:oak_log"));
+    }
+    public TreeHarvestProfile requireHarvest(String species, String logKind) {
+        return harvests.stream().filter(profile -> profile.species().equals(species) && profile.logKind().equals(logKind))
+                .findFirst().orElseThrow(() -> new IllegalArgumentException("tree material has no declared harvest capability"));
+    }
+    public String canonicalText() {
+        String declaration=source==Source.AUTHORED_PATCHES ? "" : "source:native_trees_v1|";
+        return declaration + patches.stream().sorted(Comparator.comparing(Patch::id)).map(Patch::canonicalText)
+                .collect(java.util.stream.Collectors.joining(";")) + "|" + reserveItems + ":" + resumeBelowItems
+                + ":" + workersPerSettlement + ":" + cargoItems + ":" + reviewTicks + ":" + tool.canonicalText() + "|startup:" + starterEquipment + "|"
+                + harvests.stream().sorted(Comparator.comparing(TreeHarvestProfile::id)).map(TreeHarvestProfile::canonicalText)
+                    .collect(java.util.stream.Collectors.joining(";"));
+    }
+}

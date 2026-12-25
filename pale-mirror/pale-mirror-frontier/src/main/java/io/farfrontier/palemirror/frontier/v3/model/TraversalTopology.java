@@ -20,8 +20,13 @@ import java.util.Set;
  */
 public record TraversalTopology(TraversalTopologyId id, long revision, SubjectId provenance,
                                 Map<TraversalNodeId, SurfaceAnchor> nodes, List<Edge> edges) {
-    public static final int MAX_NODES = 4_096;
-    public static final int MAX_EDGES = 8_192;
+    // Explicit inspection/engineering graphs, not the shared navigator's search budget.
+    // A declared distant-world road may be longer than one old 4096-node corridor.
+    public static final int MAX_NODES = 16_384;
+    public static final int MAX_EDGES = 32_768;
+    /** Geometry-only rows per computing thread, with no world or cursor history.
+     * An ID/revision is never evidence that two graph declarations are equal. */
+    private static final ImmutableKeyedInputView<TraversalTopologyId, List<SurfaceAnchor>> CORRIDORS = new ImmutableKeyedInputView<>(16);
 
     public TraversalTopology {
         id = Objects.requireNonNull(id, "traversal topology id");
@@ -33,9 +38,16 @@ public record TraversalTopology(TraversalTopologyId id, long revision, SubjectId
                 throw new IllegalArgumentException("duplicate traversal node");
             }
         });
-        if (nodeCopy.isEmpty() || nodeCopy.size() > MAX_NODES || new LinkedHashSet<>(nodeCopy.values()).size() != nodeCopy.size()) {
+        if (nodeCopy.isEmpty() || nodeCopy.size() > MAX_NODES) {
             throw new IllegalArgumentException("traversal topology nodes are invalid");
         }
+        // A traversal node is a stable plan identity, not a coordinate alias.  A cyclic or
+        // return journey may legitimately visit the same surveyed support twice under two
+        // distinct retained node identities (for example, a new field epoch can begin with
+        // its farmer standing on the slot it will later harvest).  Coordinates remain exact
+        // on every edge; only a self-edge is invalid below.  Collapsing these nodes by
+        // SurfaceAnchor would lose the second semantic visit and makes a retained actor
+        // impossible to continue without relocation or a fabricated replacement body.
         // Edge cursors and bounded physical scans consume this order.  Preserve the surveyed
         // compiler order rather than letting an immutable-map implementation reorder nodes.
         nodes = Collections.unmodifiableMap(nodeCopy);
@@ -104,6 +116,9 @@ public record TraversalTopology(TraversalTopologyId id, long revision, SubjectId
      * Branching terrain graphs require a separately retained route and may not be flattened here.
      */
     public List<SurfaceAnchor> linearCorridorSurfaces() {
+        return CORRIDORS.get(TraversalTopology.class, id, List.of(nodes, edges), this::compileLinearCorridor);
+    }
+    private List<SurfaceAnchor> compileLinearCorridor() {
         if (edges.size() != nodes.size() - 1) throw new IllegalStateException("traversal topology is not a linear corridor");
         if (edges.isEmpty()) return List.of(nodes.values().iterator().next());
         List<SurfaceAnchor> result = new ArrayList<>();
@@ -112,7 +127,7 @@ public record TraversalTopology(TraversalTopologyId id, long revision, SubjectId
             if (!expected.equals(edge.from())) throw new IllegalStateException("traversal topology edge order is not one corridor");
             result.add(nodes.get(edge.to())); expected = edge.to();
         }
-        if (new LinkedHashSet<>(result).size() != nodes.size()) throw new IllegalStateException("traversal topology corridor omits or repeats a node");
+        if (result.size() != nodes.size()) throw new IllegalStateException("traversal topology corridor omits or repeats a node");
         return List.copyOf(result);
     }
 

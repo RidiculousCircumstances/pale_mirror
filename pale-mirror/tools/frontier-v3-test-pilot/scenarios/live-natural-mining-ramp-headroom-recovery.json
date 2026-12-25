@@ -1,0 +1,298 @@
+{
+  "schema": 1,
+  "id": "live_natural_mining_ramp_headroom_recovery",
+  "server": {
+    "host": "127.0.0.1",
+    "port": 25585,
+    "viewDistance": 6
+  },
+  "pilot": {
+    "username": "pmnaturalaudit"
+  },
+  "setup": [
+    {
+      "type": "assert_fixture",
+      "timeoutMs": 30000,
+      "checks": [
+        {
+          "view": "summary",
+          "id": "",
+          "expect": {
+            "status": "ok",
+            "settlements": 2,
+            "requiredConflicts": 0
+          }
+        },
+        {
+          "view": "process",
+          "id": "settlement:1/native-mine/1",
+          "expect": {
+            "status": "ok",
+            "result": {
+              "minedOpenedFront": true,
+              "resourceStocks": {
+                "minecraft:cobblestone": {
+                  "hasExtraction": true,
+                  "firstSource": {
+                    "x": 3564,
+                    "y": 65,
+                    "z": 2361
+                  }
+                }
+              }
+            },
+            "position": {
+              "x": 3567,
+              "y": 68,
+              "z": 2361
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "command",
+      "command": "/gamemode spectator"
+    },
+    {
+      "type": "command",
+      "command": "/effect give @s minecraft:night_vision 300 0 true"
+    }
+  ],
+  "actions": [
+    {
+      "type": "inspect",
+      "view": "process",
+      "id": "settlement:1/native-mine/1",
+      "causalMilestone": "retained_real_stone_extraction_before_visibility"
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "x": 3567,
+        "y": 68,
+        "z": 2361
+      },
+      "settleMs": 1500,
+      "causalMilestone": "ordinary_visibility_of_the_retained_native_cut"
+    },
+    {
+      "type": "look",
+      "at": {
+        "x": 3566,
+        "y": 66,
+        "z": 2361
+      }
+    },
+    {
+      "type": "wait_until_block",
+      "position": {
+        "x": 3564,
+        "y": 65,
+        "z": 2361
+      },
+      "block": "minecraft:air",
+      "timeoutMs": 60000
+    },
+    {
+      "type": "wait_until_block",
+      "position": {
+        "x": 3564,
+        "y": 67,
+        "z": 2361
+      },
+      "block": "minecraft:air",
+      "timeoutMs": 60000,
+      "causalMilestone": "descending_edge_headroom_is_an_actual_mined_source"
+    },
+    {
+      "type": "assert_visible_block",
+      "position": {
+        "x": 3566,
+        "y": 66,
+        "z": 2361
+      },
+      "timeoutMs": 30000
+    },
+    {
+      "type": "inspect",
+      "view": "process",
+      "id": "settlement:1/native-mine/1",
+      "causalMilestone": "removed_native_source_projected_without_resurrection"
+    },
+    {
+      "type": "visit",
+      "dimension": "minecraft:overworld",
+      "position": {
+        "x": 0,
+        "y": 80,
+        "z": 0
+      },
+      "settleMs": 0
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "process",
+      "id": "settlement:1/native-mine/1",
+      "expect": {
+        "status": "ok",
+        "result": {
+          "workersCold": true,
+          "liveSourceRegions": 0
+        }
+      },
+      "timeoutMs": 90000
+    },
+    {
+      "type": "inspect",
+      "view": "summary",
+      "id": ""
+    },
+    {
+      "type": "inspect",
+      "view": "process",
+      "id": "settlement:1/native-mine/1",
+      "causalMilestone": "same_native_depletion_after_graceful_restart"
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "x": 3567,
+        "y": 68,
+        "z": 2361
+      },
+      "settleMs": 1500
+    },
+    {
+      "type": "look",
+      "at": {
+        "x": 3566,
+        "y": 66,
+        "z": 2361
+      }
+    },
+    {
+      "type": "wait_until_block",
+      "position": {
+        "x": 3564,
+        "y": 65,
+        "z": 2361
+      },
+      "block": "minecraft:air",
+      "timeoutMs": 60000
+    },
+    {
+      "type": "wait_until_block",
+      "position": {
+        "x": 3564,
+        "y": 67,
+        "z": 2361
+      },
+      "block": "minecraft:air",
+      "timeoutMs": 60000,
+      "causalMilestone": "same_mined_headroom_after_graceful_restart"
+    },
+    {
+      "type": "assert_visible_block",
+      "position": {
+        "x": 3566,
+        "y": 66,
+        "z": 2361
+      },
+      "timeoutMs": 30000
+    },
+    {
+      "type": "inspect",
+      "view": "process",
+      "id": "settlement:1/native-mine/1",
+      "causalMilestone": "same_native_cut_remains_physically_removed_after_restart"
+    },
+    {
+      "type": "inspect",
+      "view": "summary",
+      "id": ""
+    }
+  ],
+  "restart": {
+    "mode": "graceful",
+    "afterAction": 10,
+    "resumeSetup": [
+      {
+        "type": "command",
+        "command": "/gamemode spectator"
+      },
+      {
+        "type": "command",
+        "command": "/effect give @s minecraft:night_vision 300 0 true"
+      }
+    ]
+  },
+  "assertions": [
+    {
+      "after": 7,
+      "view": "process",
+      "id": "settlement:1/native-mine/1",
+      "expect": {
+        "status": "ok",
+        "result": {
+          "minedOpenedFront": true,
+          "resourceStocks": {
+            "minecraft:cobblestone": {
+              "hasExtraction": true
+            }
+          }
+        }
+      }
+    },
+    {
+      "after": 10,
+      "view": "summary",
+      "id": "",
+      "expect": {
+        "status": "ok",
+        "requiredConflicts": 0,
+        "inventoryConflicts": 0,
+        "sceneConflicts": 0
+      }
+    },
+    {
+      "after": 17,
+      "view": "process",
+      "id": "settlement:1/native-mine/1",
+      "expect": {
+        "status": "ok",
+        "result": {
+          "minedOpenedFront": true,
+          "resourceStocks": {
+            "minecraft:cobblestone": {
+              "hasExtraction": true
+            }
+          }
+        }
+      }
+    },
+    {
+      "after": 18,
+      "view": "summary",
+      "id": "",
+      "expect": {
+        "status": "ok",
+        "requiredConflicts": 0,
+        "inventoryConflicts": 0,
+        "sceneConflicts": 0
+      }
+    }
+  ],
+  "frames": [
+    {
+      "after": 7,
+      "name": "native-ramp-headroom-before-graceful-restart"
+    },
+    {
+      "after": 17,
+      "name": "native-ramp-headroom-after-graceful-restart"
+    }
+  ]
+}

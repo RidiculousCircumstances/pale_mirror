@@ -188,7 +188,7 @@ test('conservative T1 is an explicit full registered-owner baseline, never an ac
   assert.equal(conservative.t1Scope, 'CONSERVATIVE');
   assert.deepEqual(selected.tiers.find((tier) => tier.tier === 'T1').descriptor.commands.map((command) => command.id), ['focused_node']);
   assert.deepEqual(conservative.tiers.find((tier) => tier.tier === 'T1').descriptor.commands.map((command) => command.id), [
-    'focused_node', 'focused_frontier', 'focused_neoforge', 'focused_domain', 'focused_api'
+    'focused_node', 'focused_frontier', 'focused_neoforge', 'focused_visuals'
   ]);
   const selectedArgs = selected.tiers.find((tier) => tier.tier === 'T1').descriptor.commands[0].args;
   const conservativeArgs = conservative.tiers.find((tier) => tier.tier === 'T1').descriptor.commands[0].args;
@@ -202,7 +202,7 @@ test('NeoForge T1 puts its exact test filter after the Test task, never after pi
   const project = await fixture(); context.after(() => rm(resolve(project, '..'), { recursive: true, force: true }));
   const manifest = {
     rules: [{ id: 'neoforge-owner', t1: { nodeTests: [], gradleTests: [{ module: 'neoforge', className: 'example.ExactTest' }],
-      allModules: { frontier: false, neoforge: false, domain: false, api: false } } }]
+      allModules: { frontier: false, neoforge: false, visuals: false } } }]
   };
   const commands = focusedT1Descriptor(project, manifest, { selections: [{ owner: 'neoforge-owner' }], conservative: false });
   const args = commands[0].args;
@@ -242,5 +242,5 @@ async function fixture() {
 }
 
 function t1(nodeTests) {
-  return { nodeTests, gradleTests: [], allModules: { frontier: false, neoforge: false, domain: false, api: false } };
+  return { nodeTests, gradleTests: [], allModules: { frontier: false, neoforge: false, visuals: false } };
 }

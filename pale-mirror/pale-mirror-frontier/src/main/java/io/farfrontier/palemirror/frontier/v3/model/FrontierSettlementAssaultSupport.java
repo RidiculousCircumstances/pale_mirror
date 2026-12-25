@@ -16,8 +16,6 @@ final class FrontierSettlementAssaultSupport {
         bootstrap.hive().bioforms().forEach(value -> hiveBioforms.add(value.id()));
         hiveBioforms.addAll(colony.spawnedBioforms().keySet());
         Set<SubjectId> routeAttackers = new HashSet<>();
-        plans.routeEngagements().values().stream().filter(value -> value.status() != RouteEngagementStatus.RESOLVED)
-                .forEach(value -> routeAttackers.addAll(value.attackerIds()));
         Set<SubjectId> activeAttackers = new HashSet<>();
         Set<SubjectId> activeSettlements = new HashSet<>();
         for (SettlementAssault assault : plans.settlementAssaults().values()) {
@@ -37,7 +35,7 @@ final class FrontierSettlementAssaultSupport {
                 boolean approachOwnsPosition = assault.status() == SettlementAssaultStatus.APPROACHING
                         || assault.status() == SettlementAssaultStatus.WAITING_FOR_BATTLE;
                 if (approachOwnsPosition && location.condition().status() == ActorLifeStatus.ALIVE
-                        && !location.supportingSurface().support().equals(attacker.position())) {
+                        && !location.body().equals(assault.formationBodies().get(attacker.actorId()))) {
                     throw new IllegalArgumentException("COLD assault attacker must retain its exact approach position");
                 }
                 if (active && (!activeAttackers.add(attacker.actorId()) || routeAttackers.contains(attacker.actorId()))) {

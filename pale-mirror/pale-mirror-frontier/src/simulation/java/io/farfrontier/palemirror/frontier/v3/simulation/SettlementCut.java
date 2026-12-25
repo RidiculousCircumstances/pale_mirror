@@ -1,0 +1,273 @@
+package io.farfrontier.palemirror.frontier.v3.simulation;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
+import io.farfrontier.palemirror.frontier.v3.model.supply.*;
+import io.farfrontier.palemirror.frontier.v3.model.tooling.*;
+import java.util.*;
+
+/** Opening COLD owner facts for the shared forestry admission calculation. */
+final class SettlementCut extends SettlementWork {
+    private final SettlementTimber forest;
+    private TimberWorkSelection.Preparation preparation;
+    private TimberWorkSelection.ExitPreparation exit;
+    private boolean exitReady;
+    private boolean exitRefused;
+
+    private void proveDeparture() {
+        var here = body().body();
+        if (exit == null) {
+            var facts = ActorActuationFacts.owned(here.owner(), here.location(), Optional.empty(), person());
+            exit = new TimberWorkSelection.ExitPreparation(job().work().orElseThrow().felling(), person().profile().orElseThrow(), facts);
+        }
+        var status = exit.advance(opening.state.geography());
+        if (status.isEmpty()) {
+            queue.post(queue.dispatch().tick() + 1, TurnQueue.Lane.CONTINUATION, "forestry/egress", this::advance);
+            return;
+        }
+        exitReady = status.orElseThrow().isPresent();
+        exitRefused = !exitReady;
+        audit.add(Map.of("tick", queue.dispatch().tick(), "egress", exit.reason(), "route", exit.routeStatus(), "current", exit.current(opening.state.geography())));
+        wake("forestry/egress-checked");
+    }
+
+    private void applyEffect() {
+        var now = queue.dispatch().tick();
+        var actual = job();
+        var completion = actual.work().orElseThrow().completed().orElseThrow();
+        if (!item().lastWork().equals(Optional.of(completion.tool()))) {
+            exact(completion.tool());
+            wake("forestry/wear");
+            return;
+        }
+        if (!owners.stock().accepted(completion.output())) {
+            owners.transfer(completion.output(), now);
+            audit.add(Map.of("tick", now, "quantity", completion.output().output().quantity(), "product", completion.output().output().itemKind(),
+                    "credit", completion.output().account().value(), "revision", owners.stock().revision()));
+            wake("forestry/extraction");
+            return;
+        }
+        if (!completion.result().observe(Optional.of(owners.stock()), Optional.of(item())).ready())
+            throw new IllegalStateException("missing published wear or timber receipt");
+        forest.publish(new ForestryOwnerState.ChildApplied(actual, now));
+        var settled = job();
+        var prior = settled.work().orElseThrow();
+        audit.add(Map.of("tick", now, "applied", prior.applied(), "tree", prior.felling().tree().id().toString(),
+                "revision", forest.state().revision()));
+        var remaining = prior.advance();
+        var changed = settled.transition(remaining.isPresent() ? ForestryJob.Phase.WORK : ForestryJob.Phase.DRAIN,
+                Optional.empty(), remaining, settled.stock().flatMap(ForestryWorkReview::release), Optional.empty(), Optional.empty(), now);
+        forest.publish(new ForestryOwnerState.JobChanged(actor, Optional.of(settled), Optional.of(changed)));
+        wake("forestry/receipt");
+    }
+
+    @Override String scope() { return "forestry"; }
+    @Override CanonicalOwnerId controller() { return forest.state().owner(); }
+    @Override Optional<SurfaceAnchor> goal() { return job().goal(); }
+    @Override Optional<MovementOrder> movementOrder() { return job().movementOrder(); }
+    @Override Optional<ShipmentEndpoint> toolSource() { return Optional.of(job().toolClaim().source()); }
+    @Override Optional<ResidentAuthorityState.Grant> grant() { return job().activeGrant(person()); }
+    @Override boolean openStock() { return job().stock().isPresent(); }
+
+    private ForestryJob job() { return forest.state().jobs().get(actor); }
+    @Override void wake(String why) {
+        queue.post(queue.dispatch().tick(), TurnQueue.Lane.REVIEW, why, this::advance);
+    }
+
+    private void advance() {
+        turns.add(queue.dispatch());
+        var at = queue.dispatch().tick();
+        var current = job();
+        if (current == null) {
+            audit.add(Map.of("tick", at, "retired", actor.value(), "slot", item().item().custody(),
+                    "permissionFree", person().current().isEmpty()));
+            exit = null;
+            exitReady = exitRefused = false;
+            return;
+        }
+        if (current.release().isPresent() && person().current().isPresent()) {
+            approve(current.release().orElseThrow());
+            wake("forestry/released");
+            return;
+        }
+        if (current.phase() == ForestryJob.Phase.EFFECT) {
+            applyEffect();
+            return;
+        }
+        if (current.phase() == ForestryJob.Phase.TO_TREE && !exitReady && !exitRefused
+                && current.goal().filter(station -> station.equals(body().body().location().supportingSurface())).isPresent()) {
+            proveDeparture();
+            return;
+        }
+        if (current.stock().filter(change -> !owners.stock().accepted(change)).isPresent()) {
+            var operation = current.stock().orElseThrow();
+            owners.transfer(operation, at);
+            audit.add(Map.of("tick", at, "command", operation.operation().kind().name(), "stockRevision", owners.stock().revision()));
+            wake("forestry/borrow-receipt");
+            return;
+        }
+        var proposed = inspect(Optional.empty());
+        if (proposed.isPresent()) {
+            forest.publish(proposed.orElseThrow());
+            audit.add(Map.of("tick", at, "old", current.phase(), "phase", job() == null ? "RETIRED" : job().phase().name(), "jobRevision", forest.state().revision()));
+            wake("forestry/publication");
+            return;
+        }
+        if (current.toolRequest().isPresent()) {
+            var command = current.toolRequest().orElseThrow();
+            queue.post(at, TurnQueue.Lane.PUBLISH, "equipment/forestry", () -> {
+                turns.add(queue.dispatch());
+                deliver(command);
+            });
+            return;
+        }
+        if (current.goal().filter(station -> !station.equals(body().body().location().supportingSurface())).isPresent()) {
+            travel();
+            return;
+        }
+        var running = current.work().map(ForestryJob.Work::progress).filter(WorkProgress::running);
+        if (running.isPresent() && running.orElseThrow().activeUntilTick() > at) {
+            var due = running.orElseThrow().activeUntilTick();
+            audit.add(Map.of("tick", at, "phase", current.phase(), "workDue", due));
+            queue.post(due, TurnQueue.Lane.REVIEW, "forestry/work-due", this::advance);
+            return;
+        }
+        var rules = opening.state.world.ruleset();
+        var admission = OrdinaryWorkReadiness.admission(rules, opening.population.view(), person().profile().orElseThrow(), at);
+        if (current.phase() == ForestryJob.Phase.DRAIN && !admission.permitted()) {
+            var due = SettlementDailySchedule.from(rules.residentLife()).nextWindowBoundaryAfter(at);
+            audit.add(Map.of("tick", at, "phase", current.phase().name(), "wait", admission.reason().name(),
+                    "dayPart", admission.window(), "next", due, "worker", actor.value(), "held", item().item().custody()));
+            queue.post(due, TurnQueue.Lane.REVIEW, "forestry/work-window", this::advance);
+            return;
+        }
+        audit.add(Map.of("tick", at, "phase", current.phase().name(), "firstWait", "NO_CHANGE"));
+    }
+
+    private Optional<ActorContainerItemOrder> destination(ForestryJob task) {
+        if (task.phase() != ForestryJob.Phase.DRAIN) return Optional.empty();
+        return destination(task.id(), task.cargoAccount(), task.admission().operation().sequence());
+    }
+
+    private Optional<ResourceStockColdChange.Transfer> transfer(ForestryJob task) {
+        if (task.phase() != ForestryJob.Phase.DEPOSIT) return Optional.empty();
+        var loan = task.stock().filter(ResourceStockChange.Borrow.class::isInstance)
+                .map(ForestryJob::access).filter(owners.stock()::accepted);
+        return transfer(task.delivery().orElseThrow(), loan);
+    }
+
+    private Optional<ExactEquipmentChange> transferIntent() {
+        var active = job();
+        if (active == null || active.toolRequest().isPresent() || body().travel().isPresent()) return Optional.empty();
+        boolean take = active.phase() == ForestryJob.Phase.TAKE_TOOL;
+        if (!take && active.phase() != ForestryJob.Phase.RETURN_TOOL) return Optional.empty();
+        return transferTool(take, active.returnSlot(), take ? active.toolClaim().source() : active.toolReturn(), active.toolClaim().operation());
+    }
+
+    private Optional<ForestryOwnerState.JobChanged> inspect(Optional<ForestryJob> offer) {
+        var turn = queue.dispatch();
+        var state = opening.person(actor);
+        var b = state.body();
+        var a = state.authority();
+        var current = Optional.ofNullable(forest.state().jobs().get(actor));
+        var vacancy = new ActorBodyTravel.Vacancy(b.body().owner(), ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0);
+        vacancy.require(b.body());
+        var rules = opening.state.world.ruleset();
+        var admission = OrdinaryWorkReadiness.admission(rules, opening.population.view(), a.profile().orElseThrow(), turn.tick());
+        var physical = new OwnedWorkEffect.ColdResult(b, vacancy);
+        var effect = current.filter(work -> work.phase() == ForestryJob.Phase.WORK)
+                .filter(work -> work.stock().filter(owners.stock()::accepted).isPresent())
+                .filter(work -> work.work().orElseThrow().progress().complete() && exitReady)
+                .flatMap(work -> OwnedForestryWork.cold(rules, forest.state(), work, work.activeGrant(a).orElseThrow(),
+                        item(), owners.stock(), physical));
+        var captured = new ForestryWorkReview.Input(actor, current, a, b, owners.economy(), opening.tools.get(implement), owners.stock(),
+                Optional.empty(), Optional.of(physical), offer, transferIntent(), effect,
+                current.flatMap(this::destination), Optional.empty(), current.flatMap(this::transfer), false, admission.permitted(), turn.tick(), Optional.empty(),
+                exitRefused, Optional.empty(), Optional.empty(), false, exitReady);
+        return ForestryWorkReview.review(forest.state(), rules, captured);
+    }
+
+    private void authorize() {
+        turns.add(queue.dispatch());
+        approve(job().admission());
+        queue.post(queue.dispatch().tick(), TurnQueue.Lane.REVIEW, "forestry/reservation", () -> {
+            turns.add(queue.dispatch());
+            forest.publish(inspect(Optional.empty()).orElseThrow());
+            var requestTool = forest.state().jobs().get(actor).toolRequest().orElseThrow();
+            queue.post(queue.dispatch().tick(), TurnQueue.Lane.PUBLISH, "equipment/reserve", () -> {
+                turns.add(queue.dispatch());
+                var actual = opening.tools.get(implement).apply(requestTool);
+                opening.tools.put(implement, actual);
+                audit.add(Map.of("tick", queue.dispatch().tick(), "exact", implement.value(),
+                        "equipmentRevision", actual.revision(), "custody", actual.item().custody(),
+                        "reserved", actual.reservation().isPresent()));
+                wake("forestry/tool-reserved");
+            });
+        });
+    }
+
+    SettlementCut(TurnQueue queue, SettlementOpening opening, SettlementAdmission owners, SettlementTimber forest,
+            List<TurnQueue.Wake> turns) {
+        super(queue, opening, owners, turns, new ArrayList<>());
+        this.forest = forest;
+    }
+
+    List<Map<String, Object>> audit() { return List.copyOf(audit); }
+
+    private TimberWorkSelection.Input capture(long tick) {
+        var stock = owners.stock();
+        var workers = opening.workers(stock);
+        return new TimberWorkSelection.Input(opening.state.geography(), forest.state(), owners.economy(), workers.people(), workers.tools(),
+                opening.population.view(), stock, opening.state.storage, Set.of(), Set.of(), tick);
+    }
+
+    void begin() {
+        turns.add(queue.dispatch());
+        if (preparation != null || !forest.state().jobs().isEmpty()
+                || TimberProductionRequests.read(owners.stock(), forest.state()).isEmpty()) return;
+        preparation = new TimberWorkSelection.Preparation(capture(queue.dispatch().tick()));
+        next();
+    }
+
+    private void next() {
+        queue.post(queue.dispatch().tick() + 1, TurnQueue.Lane.CONTINUATION, "forestry/job", () -> {
+            turns.add(queue.dispatch());
+            var answer = FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(preparation::advance));
+            if (answer.isEmpty()) {
+                next();
+                return;
+            }
+            var predecessor = preparation.input();
+            var auditRow = new TreeMap<>(preparation.diagnosticFacts(answer));
+            auditRow.put("tick", queue.dispatch().tick());
+            auditRow.put("reason", preparation.status());
+            auditRow.put("staffPublication", predecessor.economy().revision());
+            audit.add(auditRow);
+            preparation = null;
+            var choice = answer.orElseThrow();
+            choice.job().ifPresent(job -> queue.post(queue.dispatch().tick(), TurnQueue.Lane.PUBLISH, "forestry/job-admit", () -> {
+                turns.add(queue.dispatch());
+                if (!TimberProductionRequests.sameSelection(TimberProductionRequests.read(predecessor.stock(), predecessor.forest()),
+                        TimberProductionRequests.read(owners.stock(), forest.state()))) {
+                    auditRow.put("retry", "SOURCE_USE_CHANGED");
+                    begin();
+                    return;
+                }
+                actor = job.actor();
+                implement = job.toolClaim().target().subject();
+                var selection = inspect(Optional.of(job));
+                if (selection.isEmpty()) {
+                    auditRow.put("retry", "DECLINED_ON_PUBLICATION");
+                    return;
+                }
+                forest.publish(selection.orElseThrow());
+                queue.post(queue.dispatch().tick() + 1, TurnQueue.Lane.INPUT, "resident/admit", this::authorize);
+                auditRow.put("actor", job.actor().value());
+                auditRow.put("admitted", forest.state().revision());
+            }));
+        });
+    }
+}

@@ -1,0 +1,27 @@
+plugins { id 'java-library' }
+
+def nativeTarget = layout.buildDirectory.dir('cargo')
+def nativeResources = layout.buildDirectory.dir('generated/native-resources')
+def os = System.getProperty('os.name').toLowerCase(Locale.ROOT)
+def platform = os.contains('linux') ? 'linux' : os.contains('mac') ? 'macos' : os.contains('win') ? 'windows' : 'unsupported'
+def architecture = System.getProperty('os.arch') in ['amd64', 'x86_64'] ? 'x86_64' : System.getProperty('os.arch') in ['aarch64', 'arm64'] ? 'aarch64' : 'unsupported'
+def libraryName = platform == 'windows' ? 'pm_navigation.dll' : platform == 'macos' ? 'libpm_navigation.dylib' : 'libpm_navigation.so'
+
+tasks.register('buildNativeNavigation', Exec) {
+    workingDir layout.projectDirectory.dir('rust')
+    commandLine 'cargo', 'build', '--release', '--locked', '--target-dir', nativeTarget.get().asFile
+    inputs.files(fileTree('rust') { include 'src/**', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml' })
+    outputs.file(nativeTarget.map { it.file('release/' + libraryName) })
+}
+tasks.register('stageNativeNavigation', Copy) {
+    dependsOn tasks.named('buildNativeNavigation')
+    from nativeTarget.map { it.file('release/' + libraryName) }
+    into nativeResources.map { it.dir('META-INF/pale-mirror/native/' + platform + '-' + architecture) }
+}
+sourceSets.main.resources.srcDir(nativeResources)
+tasks.named('processResources') { dependsOn tasks.named('stageNativeNavigation') }
+tasks.register('testNativeNavigation', Exec) {
+    workingDir layout.projectDirectory.dir('rust')
+    commandLine 'cargo', 'test', '--locked', '--target-dir', nativeTarget.get().asFile
+    inputs.files(fileTree('rust') { include 'src/**', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml' })
+}

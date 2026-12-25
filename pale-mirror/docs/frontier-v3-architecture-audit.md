@@ -1,5 +1,9 @@
 # Frontier v3 simulation architecture audit
 
+> Historical evidence: the aggregate-engine `frontierV3ScaleAudit` and
+> `ScheduledAdvisoryKernelTest` described below were retired in the T7 cleanup.
+> They are not supported checks of the current independent-owner V3 runtime.
+
 Status: historical defect register and revision-bound evidence.
 
 The dates and revisions below delimit each finding and closure; they do not

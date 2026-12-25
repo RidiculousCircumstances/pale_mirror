@@ -1,0 +1,220 @@
+package io.farfrontier.palemirror.internal.frontier.v3;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.kernel.*;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.combat.CombatMethod;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
+import io.farfrontier.palemirror.frontier.v3.model.security.*;
+import io.farfrontier.palemirror.frontier.v3.process.*;
+import io.farfrontier.palemirror.internal.frontier.v3.ownership.*;
+import java.time.Duration;
+import java.util.*;
+import java.util.concurrent.*;
+import net.minecraft.server.level.ServerLevel;
+import org.apache.pekko.actor.typed.ActorSystem;
+import org.apache.pekko.actor.typed.javadsl.AskPattern;
+
+/** Guard-specific recruitment preparation using already published staffing. Economy owns retained delivery;
+ * resident, equipment and security owners independently validate admission. */
+final class FrontierV3OwnedGuardEmployment {
+    private record Person(ResidentAuthorityState authority, ActorBodyOwnerState body) { }
+    private record Input(FrontierWorldState sources, SettlementEconomyState economy, GuardRecruitmentState security,
+            List<Person> people, List<FrontierV3GuardEquipmentAvailability.Stock> stock,Optional<CanonicalOwnerId> stockOwner, long tick) { }
+    private record Result(SettlementEconomyEvent.Reviewed decision) { }
+    private static final class Preparation {
+        private final Input input;
+        private FrontierWorldState geometry;
+        private int geometryRefusals;
+        private List<Person> candidates;
+        private ResidentWorkPermissions permissions;
+        private ResidentWorkSelection.PreferencePreparation preference;
+        private record Choice(FrontierV3GuardEquipmentAvailability.Stock stock, CombatMethod method) { }
+        private List<Choice> choices;
+        private int candidate, choice;
+        private KnownPedestrianRouteKnowledge knowledge;
+        private int target;
+        Preparation(Input input) {
+            this.input = input; this.geometry = input.sources();
+            permissions = input.economy().permissions(); target = input.economy().guardTarget();
+        }
+        Optional<Result> advance() {
+            var rules = input.sources().bootstrap().ruleset(); var home = input.economy().owner().subject();
+            if (candidates == null) {
+                candidates = input.people().stream().filter(person -> permissions.permits(ResidentWorkKind.GUARD, person.authority().owner().subject())
+                        && person.authority().alive() && person.authority().current().isEmpty() && person.authority().pending().isEmpty()
+                        && person.authority().continuations().isEmpty() && person.body().body().location().condition().status() == ActorLifeStatus.ALIVE)
+                        .sorted(Comparator.comparingInt((Person person) -> permissions.priority(ResidentWorkKind.GUARD, person.authority().owner().subject()))
+                            .thenComparing(Comparator.comparingInt((Person person) -> person.authority().profile().orElseThrow().capability(HumanCapability.SECURITY)).reversed())
+                            .thenComparing(person -> person.authority().owner().subject())).toList();
+                return Optional.empty();
+            }
+            if (input.security().pending().isPresent() || input.security().appointments().size() >= target || candidate >= candidates.size()) return completed(Optional.empty());
+            var person = candidates.get(candidate);
+            if (preference == null) preference = ResidentWorkComposition.SELECTION.preparePreference(input.sources(), person.authority().profile().orElseThrow(),
+                    ResidentWorkKind.GUARD, input.tick(), permissions);
+            if (!preference.advance(PreparationSliceBudget.bounded(8))) return Optional.empty();
+            var preferred = preference.result();
+            if (preferred.isEmpty() || !preferred.orElseThrow().preferred()) { preference = null; candidate++; return Optional.empty(); }
+            if (choices == null) {
+                int ranged = input.security().policy().rangedTarget(target);
+                long currentRanged = input.security().appointments().values().stream().filter(value -> value.duty().method() == CombatMethod.CROSSBOW).count();
+                var options = new ArrayList<Choice>();
+                for (var method : List.of(CombatMethod.MELEE, CombatMethod.CROSSBOW)) {
+                    if(method==CombatMethod.CROSSBOW && input.stockOwner().isEmpty())continue;
+                    long current = method == CombatMethod.CROSSBOW ? currentRanged : input.security().appointments().size() - currentRanged;
+                    int desired = method == CombatMethod.CROSSBOW ? ranged : target - ranged;
+                    if (current >= desired) continue;
+                    for (var stock : input.stock()) {
+                        var item = stock.state();
+                        if (!stock.weapon().methods().contains(method)) continue;
+                        options.add(new Choice(stock, method));
+                    }
+                }
+                choices = List.copyOf(options);
+            }
+            if (choice >= choices.size()) { choices = null; knowledge = null; choice = 0; preference = null; candidate++; return Optional.empty(); }
+            if (knowledge == null) knowledge = KnownPedestrianRouteKnowledge.forPublicJourney(geometry, home, List.of()).forProfile(person.body().body().location().navigationProfile());
+            var selected = choices.get(choice); var stock = selected.stock(); var item = stock.state();
+            var endpoint = stock.storage().container().storage().orElseThrow().endpoint();
+            try { knowledge.plannedBetween(person.body().body().location().supportingSurface(), endpoint.station()); }
+            catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
+                if (unavailable.status() == PedestrianRouteResult.Status.NO_PATH) { choice++; geometryRefusals++; }
+                // An unresolved query remains at this exact candidate. The native
+                // wait index acquires its existing route demand and wakes this cursor.
+                return Optional.empty();
+            }
+            var actor = person.authority().owner().subject();
+            var offer = new GuardRecruitmentOffer(input.security().owner(), new OwnerOperationId(input.economy().owner(), OwnerOperationId.Kind.GUARD_RECRUITMENT_OFFER,
+                    Math.incrementExact(input.economy().offerSequence())), new SubjectId("guard-duty:" + actor.value().replace(':', '-')),
+                    person.authority().owner(), person.authority().generation(), item.owner(), item.item(), item.revision(), endpoint, selected.method(), target,
+                    selected.method()==CombatMethod.CROSSBOW?input.stockOwner():Optional.empty());
+            return completed(Optional.of(offer));
+        }
+        /** Only a completed worker portion may refresh its geometric read view.
+         * CPU yields retain every cursor; changed negative geometry invalidates
+         * only geometric refusals, never substitutes a different economic offer.
+         */
+        boolean refreshGeometry(FrontierWorldState current) {
+            if (KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, current)) return false;
+            geometry = current; knowledge = null;
+            if (geometryRefusals > 0) { candidate = 0; choice = 0; choices = null; preference = null; geometryRefusals = 0; }
+            return true;
+        }
+        private Optional<Result> completed(Optional<GuardRecruitmentOffer> offer) {
+            return Optional.of(new Result(new SettlementEconomyEvent.Reviewed(input.economy().revision(), permissions, target, offer)));
+        }
+    }
+    private final FrontierBootstrap bootstrap;
+    private final Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents;
+    private final FrontierV3SecurityOwners.Bindings bindings;
+    private final ActorSystem<?> system;
+    private final Runnable ready;
+    private static final class Planning {
+        final Preparation preparation;
+        final PedestrianPreparationWaitIndex.Key key;
+        CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Result>>> future;
+        boolean waiting;
+        Planning(Input input) {
+            preparation = new Preparation(input);
+            key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, input.economy().owner().subject()),
+                    new CommandId("executor:economic-employment-" + input.economy().owner().subject().value().replace(':', '-') + "-" + input.economy().revision()));
+        }
+    }
+    private final Map<SubjectId, Planning> plans = new LinkedHashMap<>();
+    private record Delivery(SettlementEconomyEvent.Reviewed decision, CompletableFuture<PersistentSettlementEconomy.Receipt> receipt) { }
+    private final Map<SubjectId, Delivery> deliveries = new LinkedHashMap<>();
+    private final Map<SubjectId, Set<GuardStaffingAvailability.Weapon>> stockReadiness = new LinkedHashMap<>();
+    private record Staffing(ResidentWorkPermissions permissions, int guardTarget) { }
+    private final Map<SubjectId, Staffing> staffing = new LinkedHashMap<>();
+    private final Map<SubjectId, Long> nextReview = new LinkedHashMap<>();
+    private String gate = "RECOVERING";
+    private int cursor;
+    FrontierV3OwnedGuardEmployment(FrontierBootstrap bootstrap, Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents,
+            FrontierV3SecurityOwners.Bindings bindings, ActorSystem<?> system, Runnable ready) {
+        this.bootstrap = bootstrap; this.residents = residents; this.bindings = bindings; this.system = system; this.ready = ready;
+    }
+    String diagnostic() { return gate; }
+    void advance(ServerLevel level, FrontierV3ResidentEnvironment environment) {
+        var homes = bootstrap.settlements(); var budget = new FrontierV3PhysicalTransitionBudget(500_000L, System::nanoTime);
+        for (int count = 0; count < Math.min(4, homes.size()) && budget.tryStart(); count++) {
+            cursor = Math.floorMod(cursor, homes.size()); var home = homes.get(cursor++); advance(level, environment, home);
+        }
+    }
+    private void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, Settlement home) {
+        var economy = bindings.economies().get(home.id()); var security = bindings.homes().get(home.id());
+        if (economy == null || security == null || economy.state().isEmpty() || security.view().isEmpty()) return;
+        if (economy.failed() || security.failed()) throw new IllegalStateException("economic employment owner stopped");
+        var state = economy.state().orElseThrow();
+        var delivery = deliveries.get(home.id());
+        if (delivery != null) {
+            if (!delivery.receipt().isDone()) return;
+            if (delivery.receipt().isCompletedExceptionally()) {
+                if (state.revision() == delivery.decision().expectedRevision()) send(home.id(), economy, delivery.decision());
+                else deliveries.remove(home.id());
+                gate = "RECONCILING_ECONOMIC_DELIVERY"; return;
+            }
+            var receipt = delivery.receipt().join(); economy.published(new PersistentSettlementEconomy.Projection(receipt.state().revision(), receipt.state())); deliveries.remove(home.id());
+            nextReview.put(home.id(), level.getGameTime() + bootstrap.ruleset().cadence().strategicReviewInterval()); return;
+        }
+        if (state.pending().isPresent()) { gate = "WAITING_RETAINED_EMPLOYMENT"; return; }
+        var plan = plans.get(home.id());
+        if (plan != null) {
+            // UNKNOWN_GEOMETRY is a wait for a newer geometric read view. A
+            // completed query against the old immutable view cannot wake itself.
+            if (plan.future != null && !plan.future.isDone()) return;
+            if (plan.preparation.refreshGeometry(environment.geometry())) {
+                if (plan.future != null) { plan.future.join(); plan.future = null; }
+                FrontierV3ResidentNavigation.releaseNative(plan.key); plan.waiting = false;
+            }
+            if (plan.waiting) {
+                if (!FrontierV3ResidentNavigation.nativeReady(plan.key)) return;
+                plan.waiting = false;
+            }
+            if (plan.future != null) {
+                if (!plan.future.isDone()) return;
+                var step = plan.future.join(); plan.future = null;
+                if (step.observation().result().isPresent()) {
+                    var result = step.observation().result().orElseThrow(); plans.remove(home.id()); FrontierV3ResidentNavigation.releaseNative(plan.key);
+                    if (result.decision().expectedRevision() != state.revision()) return;
+                    send(home.id(), economy, result.decision()); gate = "PUBLISHING_ECONOMIC_CHOICE"; return;
+                }
+                plan.waiting = FrontierV3ResidentNavigation.awaitNative(plan.key, step, ready); gate = "WAITING_EQUIPMENT_ROUTE"; return;
+            }
+            prepare(environment, plan); return;
+        }
+        if (!bootstrap.ruleset().labour().entries().containsKey(ResidentWorkKind.GUARD)) return;
+        var people = new ArrayList<Person>();
+        for (var declaration : home.residents()) {
+            var person = residents.get(declaration.id()); if (person == null || person.failed() || person.authorityView().isEmpty() || person.bodyView().isEmpty()) return;
+            people.add(new Person(person.authorityView().orElseThrow().state(), person.bodyView().orElseThrow().state()));
+        }
+        var available = FrontierV3GuardEquipmentAvailability.capture(level, bootstrap.ruleset(), bindings, state, security.view().orElseThrow().state());
+        if (available.isEmpty()) return;
+        var stock = available.orElseThrow();
+        var readiness = stock.stream().map(FrontierV3GuardEquipmentAvailability.Stock::weapon).collect(java.util.stream.Collectors.toUnmodifiableSet());
+        var priorReadiness = stockReadiness.put(home.id(), readiness);
+        var policy = new Staffing(state.permissions(), state.guardTarget()); var previousPolicy = staffing.put(home.id(), policy);
+        if (readiness.equals(priorReadiness) && policy.equals(previousPolicy) && level.getGameTime() < nextReview.getOrDefault(home.id(), 0L)) return;
+        var resource=bindings.resources().get(home.id());
+        var input = new Input(environment.geometry(), state, security.view().orElseThrow().state(), List.copyOf(people), List.copyOf(stock),
+                resource==null?Optional.empty():Optional.of(resource.owner), level.getGameTime());
+        var task = new Planning(input); plans.put(home.id(), task); prepare(environment, task);
+        gate = "ECONOMIC_PREPARATION";
+    }
+    private void prepare(FrontierV3ResidentEnvironment environment, Planning task) {
+        var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(task.key);
+        environment.<PedestrianRoutePlanning.Prepared<Optional<Result>>>prepareOwnerSlices(task.key.owner(), ScheduledExecutionUrgency.ORDINARY, () -> {
+            var step = PedestrianRoutePlanning.prepare(view, reads,
+                    () -> FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(task.preparation::advance)));
+            return PedestrianRoutePlanning.completedStep(step);
+        }).ifPresent(future -> { task.future = future; future.whenComplete((ignored, failure) -> ready.run()); });
+    }
+    private void send(SubjectId home, FrontierV3SecurityOwners.EconomyHandle economy, SettlementEconomyEvent.Reviewed decision) {
+        var future = org.apache.pekko.pattern.Patterns.retry(() -> AskPattern.<PersistentSettlementEconomy.Command, PersistentSettlementEconomy.Receipt>ask(economy.actor,
+                reply -> new PersistentSettlementEconomy.Review(decision, reply), Duration.ofSeconds(3), system.scheduler()), 2, Duration.ofMillis(50), system).toCompletableFuture();
+        deliveries.put(home, new Delivery(decision, future)); future.whenComplete((ignored, failure) -> ready.run());
+    }
+
+}

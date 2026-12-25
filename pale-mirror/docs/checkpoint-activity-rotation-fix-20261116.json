@@ -1,0 +1,123 @@
+{
+  "scope": "Protect active activity JFR destination during eight-archive rotation",
+  "codeSource": "e20eb26d57d28becb37b9e80b13420a76ee3b1a2",
+  "runtime": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/natural-food-r36-20261116/runtime",
+  "world": "food-r36-natural-seed140-20261116",
+  "database": "pm_food_natural_r36_20261116",
+  "manifestSha256": "0e68a7e780edb1980963bf2368474c87205490044a8eacb92c7d6e3acc4f4f8d",
+  "classResources": {
+    "pale-mirror-neoforge/build/classes/java/main": "4b1f2634e405c86a0c402f1700d46657502df6a858820156bb5457299ebfc1da",
+    "pale-mirror-neoforge/build/resources/main": "73c1a218b0015a05ef5d4d6f41a776618deaa3a0388ced04db0666ccd0525653",
+    "pale-mirror-neoforge/build/classes/java/pilot": "6bf8a8254094a9ffc03be80e86b9fcd1744cc7f5193f91c680c8b509dcae20a0",
+    "pale-mirror-neoforge/build/resources/pilot": "eb75dbaf2fe0b78191ce702bd4a9256d37fc316d98c73f869411821b55100767",
+    "pale-mirror-frontier/build/classes/java/main": "3d005ace21f94ef9dd6c62937ca60e6d7ca477fcbfdc8368f5de01429d3c1e94",
+    "pale-mirror-frontier/build/resources/main": "2557139007d0ed29184dfeb8debc60c59075c6a546fde194610318247cf692fd",
+    "pale-mirror-domain/build/classes/java/main": "db8ca6e3de460d5b8b720b470308aee986ae46c83d1d92df399fb95f1512a300",
+    "pale-mirror-api/build/classes/java/main": "33e10b027d85a2bfd33d01d74a90d968de232115a26ad56012778068c9a83039"
+  },
+  "compiledRootsRecheckedAfterExit": true,
+  "jarSha256": "877e509dfb6325da5faa86a458257b60f08ff2a0038a9a6f1fae8cdb4b18b952",
+  "focusedTests": [
+    {
+      "name": "io.farfrontier.palemirror.internal.frontier.v3.ActivityTraceRetentionTest",
+      "tests": "1",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTraceTest",
+      "tests": "4",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    }
+  ],
+  "checks": [
+    "compilePilotJava",
+    "verifyJavaStyle",
+    "verifyArchitecture",
+    "verifyPackagedJar",
+    "prepareFrontierV3PilotNativeEnvironment"
+  ],
+  "checkLog": "build/tactical-fork/r36-rotation-check.log",
+  "native": {
+    "dumps": {
+      "count": 10,
+      "allActiveDestinationsPresent": true,
+      "archiveCounts": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        9,
+        9
+      ]
+    },
+    "activeDestination": "debug/pale-mirror/activities/activity-bc26d677-4ed4-4c33-8c59-b242c2acd891.jfr",
+    "finalArchiveCount": 8,
+    "finalSummary": {
+      "capture": "f14e33a0-b9aa-40e6-b59e-ca8297c9c542",
+      "identity": "3b068285-e73b-4064-a305-a416e7c6f518/frontier:graybox/settlement:1",
+      "firstObservedAt": "2026-11-16T08:33:43.770789365Z",
+      "lastObservedAt": "2026-11-16T08:33:45.098721106Z",
+      "events": 62,
+      "containsStart": true,
+      "containsEnd": true,
+      "completeCapture": true,
+      "missingSequencesInsideWindow": 0,
+      "jfrDataLossEvents": 0,
+      "producerErrors": 0,
+      "conflictingEffects": 0,
+      "statesTruncated": false
+    },
+    "nativeSaved": true,
+    "taskService": "inactive, MainPID=0",
+    "mainServer": "untouched, inactive",
+    "gameClient": "not started"
+  },
+  "evidenceSha256": {
+    "build/natural-food-r36-20261116/check-rotation.mjs": "afc6b5a511178b0fa2cc51ee9b8c4181f4e3e2864f6879796e2b238b7898df5d",
+    "build/natural-food-r36-20261116/frozen-candidate.json": "f2e46d70b78bd4ee9a57d2d77499b7b54694858eaf284f45f1ce51a07ab1c4ca",
+    "build/natural-food-r36-20261116/rotation-observation.jsonl": "839f35bf185d2174812e9d5e24b9bdc13e94c3f6cce87015caa30c041811c631",
+    "build/natural-food-r36-20261116/rotation-result.json": "6ff01da4914314ec3f30b93ce314e0c279c0903d94e459a33e27c7372e5dc0be",
+    "build/natural-food-r36-20261116/runtime/debug/pale-mirror/activities/activity-194616d7-4dd6-4644-8083-9881c3eaf59c.jfr": "754d5910201769c8dc874402915383cad7a286587c8a04c4e897d6c330d4aa4a",
+    "build/natural-food-r36-20261116/runtime/debug/pale-mirror/activities/activity-194616d7-4dd6-4644-8083-9881c3eaf59c.jfr.events.jsonl": "76604250a677509cf9163ea605d5c2066b09c1b77df9f4fe0c3f5af299bd9184",
+    "build/natural-food-r36-20261116/runtime/debug/pale-mirror/activities/activity-194616d7-4dd6-4644-8083-9881c3eaf59c.jfr.summary.json": "a76dff02ef8da71f8d90b10c68c295b790df08d76e3f84a93c6df4f87550d4cc",
+    "build/natural-food-r36-20261116/runtime/debug/pale-mirror/activities/activity-194616d7-4dd6-4644-8083-9881c3eaf59c.jfr.txt": "4cc92af481ae06a4394a6b1c00ef638edd0fa835afc3596da32dfc38305b3ccf",
+    "build/natural-food-r36-20261116/runtime/debug/pale-mirror/activities/activity-207dd018-c559-462f-98c9-b072bad9289d.jfr": "0faedb3c9fd950a6cfeccfa6e07ad446541f423adb7e7158885be88161341c7c",
+    "build/natural-food-r36-20261116/runtime/debug/pale-mirror/activities/activity-207dd018-c559-462f-98c9-b072bad9289d.jfr.events.jsonl": "f092da087802daf33d4fa04622b74130fa01d16b489c373c121a07da11e298a3",
+    "build/natural-food-r36-20261116/runtime/debug/pale-mirror/activities/activity-207dd018-c559-462f-98c9-b072bad9289d.jfr.summary.json": "98ae108c0d80d6feb600beee374f3226b69267e498cdbab56c030e6f88ebc388",
+    "build/natural-food-r36-20261116/runtime/debug/pale-mirror/activities/activity-207dd018-c559-462f-98c9-b072bad9289d.jfr.txt": "c4a77d03a4177d9db2d57000b2fa943ed18fddb01fb0554aa5cb1528e579122f",
+    "build/natural-food-r36-20261116/runtime/debug/pale-mirror/activities/activity-291318c6-7f5a-489a-80b7-40b25e01d3bf.jfr": "fe77330416c82c856594f265bc4f2495b48eaa023e24ef787889e50d5105a198",
+    "build/natural-food-r36-20261116/runtime/debug/pale-mirror/activities/activity-291318c6-7f5a-489a-80b7-40b25e01d3bf.jfr.events.jsonl": "f03231b33fca2833899fd63ceef4f80b8983fe8224add5922676f34a94960aa0",
+    "build/natural-food-r36-20261116/runtime/debug/pale-mirror/activities/activity-291318c6-7f5a-489a-80b7-40b25e01d3bf.jfr.summary.json": "5cad9bb8e8ab36053e972ada6eedc6e8dda5ccdeeea320c5c57b4150119dda4a",
+    "build/natural-food-r36-20261116/runtime/debug/pale-mirror/activities/activity-291318c6-7f5a-489a-80b7-40b25e01d3bf.jfr.txt": "c1acbc7666df37a4448daaa423e131f7ab40a7fc0deabe5094ed163b7d607fa4",
+    "build/natural-food-r36-20261116/runtime/debug/pale-mirror/activities/activity-5c884fd3-ab22-4d47-8538-679acb39aaa8.jfr": "0570729448cf41207fa7e91bdae7ac2819d06664508ba3f524d6ab914a8f8d2c",
+    "build/natural-food-r36-20261116/runtime/debug/pale-mirror/activities/activity-5c884fd3-ab22-4d47-8538-679acb39aaa8.jfr.events.jsonl": "4da2c8398c5f8e6be30b3c53d0f0e81a61f3b4a25d3dc9eab44596e704bcb71a",
+    "build/natural-food-r36-20261116/runtime/debug/pale-mirror/activities/activity-5c884fd3-ab22-4d47-8538-679acb39aaa8.jfr.summary.json": "9bbefe45964b3f76619921c74c39907d446f5d39e0e3bd66c2d433d3806fc662",
+    "build/natural-food-r36-20261116/runtime/debug/pale-mirror/activities/activity-5c884fd3-ab22-4d47-8538-679acb39aaa8.jfr.txt": "87fe9ec6c3e64578a922a821755bb07f6051506402eae60dd65a55f2d6821e45",
+    "build/natural-food-r36-20261116/runtime/debug/pale-mirror/activities/activity-85323c34-90c0-4e93-9c41-b360edafff49.jfr": "8a2a8eb1748010cd119e244ec9162d0ef1e210951a8aca21006ff9f783a963db",
+    "build/natural-food-r36-20261116/runtime/debug/pale-mirror/activities/activity-85323c34-90c0-4e93-9c41-b360edafff49.jfr.events.jsonl": "49593c6048bea47e2e2a9e7298a5157f0f7a286704d091b0d49b8b258b776de2",
+    "build/natural-food-r36-20261116/runtime/debug/pale-mirror/activities/activity-85323c34-90c0-4e93-9c41-b360edafff49.jfr.summary.json": "b4736c1914ad051464132d20e438bf8727b6732622138c7a7d561f154f62adaa",
+    "build/natural-food-r36-20261116/runtime/debug/pale-mirror/activities/activity-85323c34-90c0-4e93-9c41-b360edafff49.jfr.txt": "3dbbd56c415777bedf09d4e3e0072dc965f913e87bb9ea2d41db7ff9d555549d",
+    "build/natural-food-r36-20261116/runtime/debug/pale-mirror/activities/activity-bc26d677-4ed4-4c33-8c59-b242c2acd891.jfr": "252fc68c48e66d70bf147e1c0a4d2d300ac887e8214131704a7066ddf3cb9182",
+    "build/natural-food-r36-20261116/runtime/debug/pale-mirror/activities/activity-bc26d677-4ed4-4c33-8c59-b242c2acd891.jfr.events.jsonl": "e76e4eddadbf89e029142970b9bbd4ca749a3249bb095b6419d4469fb829cd20",
+    "build/natural-food-r36-20261116/runtime/debug/pale-mirror/activities/activity-bc26d677-4ed4-4c33-8c59-b242c2acd891.jfr.summary.json": "892f2e63548e731e4672cfdc8ba82b2ed388489a43611b20e34c942b0b6051b9",
+    "build/natural-food-r36-20261116/runtime/debug/pale-mirror/activities/activity-bc26d677-4ed4-4c33-8c59-b242c2acd891.jfr.txt": "5ab00b34692e2bcdb6648a6380e6291eb27bf387a0812699454fa1cee59d49aa",
+    "build/natural-food-r36-20261116/runtime/debug/pale-mirror/activities/activity-ec017d8a-e235-41dc-91f4-8bfe43fd945a.jfr": "1ecb6a6d6aacf243b83a037eb3f13c80a8e2acdc13eff7d6b9051779bfcad220",
+    "build/natural-food-r36-20261116/runtime/debug/pale-mirror/activities/activity-ec017d8a-e235-41dc-91f4-8bfe43fd945a.jfr.events.jsonl": "bd3e52c4eb1f8d0d01432c67324b41a4d9b45637ba16c0ebf498f4019fc974f2",
+    "build/natural-food-r36-20261116/runtime/debug/pale-mirror/activities/activity-ec017d8a-e235-41dc-91f4-8bfe43fd945a.jfr.summary.json": "a60070173615c1e1ffaa4e36edcfec351d85f1cad6b6adb0e725e152e8cbcc75",
+    "build/natural-food-r36-20261116/runtime/debug/pale-mirror/activities/activity-ec017d8a-e235-41dc-91f4-8bfe43fd945a.jfr.txt": "b24ec35d8b8b902cc404083e925b6ffe28f4a35459cf4f0beb5bb5696423ad23",
+    "build/natural-food-r36-20261116/runtime/debug/pale-mirror/activities/activity-f38f5a47-0238-49b8-ac02-908eb700cf2f.jfr": "7266dea141eb5049e1bf2c767972087ca90da92449fdb670ae457a5a0a9d7a01",
+    "build/natural-food-r36-20261116/runtime/debug/pale-mirror/activities/activity-f38f5a47-0238-49b8-ac02-908eb700cf2f.jfr.events.jsonl": "b0ef33d853e1874c3ed4e3dcd86db3c13192823fc9fa1a8c3e54bb22e8fe92bf",
+    "build/natural-food-r36-20261116/runtime/debug/pale-mirror/activities/activity-f38f5a47-0238-49b8-ac02-908eb700cf2f.jfr.summary.json": "aa493cd21a246908ead69f5c0dcd1374a3fd211ae168a6dbbf792d4ff2760b14",
+    "build/natural-food-r36-20261116/runtime/debug/pale-mirror/activities/activity-f38f5a47-0238-49b8-ac02-908eb700cf2f.jfr.txt": "a6a191b09d57818f288d3ea58309df7b3aa5191f77ba33ba5929abaf83ee5edd",
+    "build/natural-food-r36-20261116/runtime/logs/latest.log": "0a3b470e27a0c12660b6b4d5ce28c2d533da9d937cd0aa785ffbd4fe7cf6626d"
+  },
+  "limits": "Diagnostic file lifecycle only; no repeated farm or full migration acceptance. Whole guardrails retain the known unchanged SceneExecutor debt-checker failure."
+}

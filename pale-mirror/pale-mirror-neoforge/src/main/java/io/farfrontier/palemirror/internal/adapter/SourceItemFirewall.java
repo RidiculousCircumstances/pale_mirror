@@ -9,10 +9,7 @@ public final class SourceItemFirewall {
     private SourceItemFirewall() { }
 
     public static Optional<BlockedSourceItem> classify(ItemStack stack) {
-        return AdapterRegistry.sourceAdapters().stream()
-                .map(adapter -> adapter.classifyExcludedItem(stack))
-                .flatMap(Optional::stream)
-                .findFirst();
+        return AdapterRegistry.classifyExcludedItem(stack);
     }
 
     public static boolean blocks(ItemStack stack) {

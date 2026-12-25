@@ -1,0 +1,205 @@
+{
+  "schema": 1,
+  "id": "live_owned_guard_stock_death_effect_recovery",
+  "server": {
+    "host": "127.0.0.1",
+    "port": 25589,
+    "viewDistance": 6
+  },
+  "pilot": {
+    "username": "pmownerprobe"
+  },
+  "setup": [
+    {
+      "type": "command",
+      "command": "/gamemode creative"
+    },
+    {
+      "type": "command",
+      "command": "/effect give @s minecraft:night_vision 240 0 true"
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "x": -1510,
+        "y": 64,
+        "z": -1390
+      },
+      "settleMs": 0
+    }
+  ],
+  "actions": [
+    {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-22",
+      "expect": {
+        "life": "DEAD",
+        "authorityDead": true,
+        "guardPhase": null,
+        "equipmentDeathClosed": true,
+        "equipmentDeathPending": false,
+        "equipmentLoanHeld": false,
+        "nativeEquipmentCarrierCount": 1,
+        "bodyFatalityPending": false,
+        "homeGroundArrows": 32,
+        "homeNativeGroundArrows": 32,
+        "homeNativeGroundArrowEntities": 1,
+        "homeStockNativePending": 0
+      },
+      "timeoutMs": 30000,
+      "causalMilestone": "one_full_ammunition_drop_and_weapon_role_body_closure"
+    },
+    {
+      "type": "inspect",
+      "view": "actor",
+      "id": "resident:1-22"
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-22",
+          "field": "homeGroundPosition"
+        }
+      },
+      "settleMs": 0
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-22",
+      "expect": {
+        "homeGroundArrows": 0,
+        "homeNativeGroundArrows": 0,
+        "homeNativeGroundArrowEntities": 0,
+        "homeStockNativePending": 0,
+        "homeStockNativeClosed": 0,
+        "homeManagedArrows": 32
+      },
+      "timeoutMs": 20000,
+      "causalMilestone": "ordinary_player_pickup_closed_stock_and_native_operation"
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-22",
+          "field": "equipmentCustodyPosition"
+        }
+      },
+      "settleMs": 0
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-22",
+      "expect": {
+        "equipmentCustody": "PLAYER",
+        "equipmentPickupPending": false,
+        "equipmentPickupClosed": true,
+        "nativeEquipmentCarrierCount": 0
+      },
+      "timeoutMs": 20000,
+      "causalMilestone": "ordinary_player_picked_up_and_closed_exact_weapon"
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "player_inventory",
+      "id": "pmownerprobe",
+      "expect": {
+        "status": "ok",
+        "name": "pmownerprobe",
+        "itemCounts": {
+          "minecraft:arrow": 32,
+          "minecraft:crossbow": 1
+        }
+      },
+      "timeoutMs": 10000,
+      "causalMilestone": "native_player_received_exact_original_ammunition"
+    },
+    {
+      "type": "inspect",
+      "view": "actor",
+      "id": "resident:1-22"
+    },
+    {
+      "type": "inspect",
+      "view": "player_inventory",
+      "id": "pmownerprobe"
+    },
+    {
+      "type": "wait",
+      "ms": 4000
+    },
+    {
+      "type": "inspect",
+      "view": "actor",
+      "id": "resident:1-22"
+    },
+    {
+      "type": "inspect",
+      "view": "player_inventory",
+      "id": "pmownerprobe"
+    }
+  ],
+  "assertions": [
+    {
+      "after": 11,
+      "view": "actor",
+      "id": "resident:1-22",
+      "expect": {
+        "ownership": "PEKKO_PERSISTENT",
+        "authorityRecovered": true,
+        "authorityDead": true,
+        "life": "DEAD",
+        "bodyPhase": "RETIRED",
+        "nativePresent": false,
+        "bodyFatalityPending": false,
+        "guardPhase": null,
+        "equipmentDeathClosed": true,
+        "equipmentLoanHeld": false,
+        "equipmentCustody": "PLAYER",
+        "equipmentPickupClosed": true,
+        "equipmentPickupPending": false,
+        "nativeEquipmentCarrierCount": 0,
+        "homeStockReady": true,
+        "homeManagedArrows": 32,
+        "homeGroundArrows": 0,
+        "homeNativeGroundArrows": 0,
+        "homeStockNativePending": 0,
+        "homeStockNativeClosed": 0
+      }
+    },
+    {
+      "after": 12,
+      "view": "player_inventory",
+      "id": "pmownerprobe",
+      "expect": {
+        "status": "ok",
+        "name": "pmownerprobe",
+        "itemCounts": {
+          "minecraft:arrow": 32,
+          "minecraft:crossbow": 1
+        }
+      }
+    }
+  ],
+  "frames": [
+    {
+      "after": 1,
+      "name": "recovered-owned-death-drop",
+      "presentation": "clean"
+    },
+    {
+      "after": 9,
+      "name": "recovered-drop-picked-up",
+      "presentation": "player"
+    }
+  ]
+}

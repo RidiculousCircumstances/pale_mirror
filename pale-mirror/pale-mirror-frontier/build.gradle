@@ -4,73 +4,138 @@ plugins {
 }
 
 dependencies {
+    implementation project(':pale-mirror-navigation-native')
+    // Minecraft already supplies this library; only explicitly declared jarJar
+    // dependencies are embedded by the NeoForge adapter.
+    implementation 'com.google.guava:guava:32.1.2-jre'
+    implementation 'it.unimi.dsi:fastutil:8.5.12'
+    implementation 'org.jgrapht:jgrapht-core:1.5.3'
+    implementation 'org.pcollections:pcollections:5.0.0'
     testImplementation platform('org.junit:junit-bom:5.11.4')
     testImplementation 'org.junit.jupiter:junit-jupiter'
+    testImplementation 'com.tngtech.archunit:archunit-junit5:1.5.0'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
+tasks.register('frontierV3OwnerFactsDiagnostic', JavaExec) {
+    group = 'verification'
+    description = 'Measures actual public valuation reads and exports exact answers on a retained checkpoint.'
+    classpath = sourceSets.testFixtures.runtimeClasspath
+    mainClass = 'io.farfrontier.palemirror.frontier.v3.model.FrontierV3OwnerFactsDiagnostic'
+    maxHeapSize = '4g'
+    workingDir = rootProject.layout.projectDirectory.asFile
+    def snapshot = providers.gradleProperty('ownerFactsSnapshot')
+    def output = providers.gradleProperty('ownerFactsOutput')
+    doFirst { args(snapshot.get(), output.get()) }
+}
 sourceSets.named('test') {
     compileClasspath += sourceSets.testFixtures.output
     runtimeClasspath += sourceSets.testFixtures.output
 }
 
 tasks.withType(Test).configureEach {
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
+    // Rich authored-world fixtures retain bounded process-wide geometry caches.
+    // Isolate batches of worlds; do not accumulate every fixture in one JVM.
+    maxHeapSize = '4g'
+    forkEvery = 32
     useJUnitPlatform()
-    if (name != 'wave1Benchmark' && name != 'frontierV3AnnualAudit' && name != 'frontierV3ScaleAudit') {
-        useJUnitPlatform {
-            excludeTags 'benchmark'
-            excludeTags 'annual-audit'
-            excludeTags 'scale-audit'
-        }
-    }
 }
 
-tasks.register('frontierV3WalTailDiagnostic', JavaExec) {
-    group = 'verification'
-    description = 'Prints at most sixteen decoded records from a retained Frontier v3 disposable WAL tail.'
-    classpath = sourceSets.testFixtures.runtimeClasspath
-    mainClass = 'io.farfrontier.palemirror.frontier.v3.persistence.FrontierV3WalTailDiagnostic'
-}
 
-tasks.register('wave1Benchmark', Test) {
-    group = 'verification'
-    description = 'Runs the reproducible Frontier v3 Wave 1 kernel benchmark fixture.'
-    testClassesDirs = sourceSets.test.output.classesDirs
-    classpath = sourceSets.test.runtimeClasspath
-    useJUnitPlatform { includeTags 'benchmark' }
-    include '**/FrontierKernelBenchmarkTest.class'
-    testLogging {
-        events 'passed', 'failed'
-        showStandardStreams = true
+// Private offline JVM host. Reuse only the existing portable JSON reader and replay verifier from
+// the capture tooling. No adapter output, game runtime or testing fixtures.
+sourceSets {
+    simulation {
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
+    simulationTest {
+        // The exchange integration test reuses the canonical interrupted-journey fixture.
+        // The installed simulator above still has no dependency on the test classes.
+        compileClasspath += sourceSets.simulation.output + sourceSets.main.output + sourceSets.test.output
+        runtimeClasspath += sourceSets.simulation.output + sourceSets.main.output + sourceSets.test.output
     }
 }
-
-tasks.register('frontierV3AnnualAudit', Test) {
+configurations {
+    simulationImplementation.extendsFrom implementation
+    simulationRuntimeOnly.extendsFrom runtimeOnly
+    // The resident policy uses an executable model, exactly as in runtimeBundle.
+    simulationImplementation.exclude group: 'org.eclipse.jdt', module: 'ecj'
+    simulationTestImplementation.extendsFrom simulationImplementation
+    simulationTestRuntimeOnly.extendsFrom simulationRuntimeOnly
+}
+dependencies {
+    simulationImplementation 'com.google.code.gson:gson:2.13.2'
+    simulationImplementation 'org.drools:drools-model-compiler:10.2.0'
+    simulationRuntimeOnly 'org.drools:drools-tms:10.2.0'
+    simulationTestImplementation platform('org.junit:junit-bom:5.11.4')
+    simulationTestImplementation 'org.junit.jupiter:junit-jupiter'
+    simulationTestRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+tasks.named('compileSimulationJava', JavaCompile) {
+    source(rootProject.file('pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/ownership/ResidentAuthorityRules.java'))
+    source(rootProject.file('pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/ownership/FieldWorkRules.java'))
+    source(rootProject.file('pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3FieldSelections.java'))
+    source(rootProject.file('pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/trace/ProductionChoiceJson.java'))
+    source(rootProject.file('pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/trace/ProductionChoiceReplay.java'))
+}
+def simulationMain = 'io.farfrontier.palemirror.frontier.v3.simulation.SimulationMain'
+tasks.register('simulate', JavaExec) {
     group = 'verification'
-    description = 'Runs the deterministic four-seed Frontier v3 annual COLD-autonomy audit.'
-    testClassesDirs = sourceSets.test.output.classesDirs
-    classpath = sourceSets.test.runtimeClasspath
-    useJUnitPlatform { includeTags 'annual-audit' }
-    include '**/FrontierV3AnnualAutonomyAuditTest.class'
-    def selectedSeeds = providers.systemProperty('pale_mirror.frontier_v3.annual_audit.seeds').orNull
-    if (selectedSeeds != null && !selectedSeeds.isBlank()) {
-        systemProperty 'pale_mirror.frontier_v3.annual_audit.seeds', selectedSeeds
-    }
-    testLogging {
-        events 'passed', 'failed'
-        showStandardStreams = true
+    description = 'Run an isolated offline economy experiment.'
+    classpath = sourceSets.simulation.runtimeClasspath
+    mainClass = simulationMain
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
+}
+tasks.register('simulationTest', Test) {
+    group = 'verification'
+    description = 'Check offline owner transitions and repeatability.'
+    testClassesDirs = sourceSets.simulationTest.output.classesDirs
+    classpath = sourceSets.simulationTest.runtimeClasspath
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
+    dependsOn 'installSimulation'
+    def lib = layout.buildDirectory.dir('install/pm-sim/lib')
+    inputs.dir(lib)
+    systemProperty 'staged.simulation.lib', lib.get().asFile.absolutePath
+    useJUnitPlatform { excludeTags 'long-offline' }
+}
+tasks.register('extendedSimulationTest', Test) {
+    group = 'verification'
+    description = 'Compare month-long tick, sparse and interrupted offline workshop histories.'
+    testClassesDirs = sourceSets.simulationTest.output.classesDirs
+    classpath = sourceSets.simulationTest.runtimeClasspath
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
+    maxHeapSize = '2g'
+    useJUnitPlatform { includeTags 'long-offline' }
+    shouldRunAfter tasks.named('simulationTest')
+}
+def offlineSimulatorRevision = providers.exec {
+    workingDir rootProject.projectDir
+    commandLine 'git', 'rev-parse', 'HEAD'
+}.standardOutput.asText.map { it.trim() }
+tasks.named('processSimulationResources', ProcessResources) {
+    inputs.property('sourceRevision', offlineSimulatorRevision)
+    from('src/simulation/version') {
+        expand(revision: offlineSimulatorRevision.get())
     }
 }
-
-tasks.register('frontierV3ScaleAudit', Test) {
-    group = 'verification'
-    description = 'Runs the same-seed twelve-settlement Frontier v3 pressure, fairness and WAL-replay audit.'
-    testClassesDirs = sourceSets.test.output.classesDirs
-    classpath = sourceSets.test.runtimeClasspath
-    useJUnitPlatform { includeTags 'scale-audit' }
-    include '**/FrontierV3ScaleAuditTest.class'
-    testLogging {
-        events 'passed', 'failed'
-        showStandardStreams = true
+def simulationJar = tasks.register('simulationJar', Jar) {
+    archiveClassifier = 'simulation'
+    from sourceSets.simulation.output
+    manifest.attributes('Main-Class': simulationMain)
+}
+tasks.register('installSimulation', Sync) {
+    group = 'distribution'
+    description = 'Stage the pm-sim command and runtime outside the game.'
+    into layout.buildDirectory.dir('install/pm-sim')
+    from('src/simulation/bin') {
+        into 'bin'
+        filePermissions { unix('rwxr-xr-x') }
+    }
+    into('lib') {
+        from simulationJar.flatMap { it.archiveFile }
+        from tasks.named('jar', Jar).flatMap { it.archiveFile }
+        from configurations.simulationRuntimeClasspath
     }
 }

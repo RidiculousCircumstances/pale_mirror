@@ -94,10 +94,6 @@ public final class HiveTerritoryPerceptionProcess {
         return java.util.stream.Stream.concat(bootstrap.hive().organs().stream(), colony.addedOrgans().values().stream()).toList();
     }
 
-    private static boolean isOperational(HiveOrgan organ, Map<SubjectId, StructureCondition> structures) {
-        return structures.getOrDefault(organ.id(), StructureCondition.INTACT) != StructureCondition.DESTROYED;
-    }
-
     private static boolean canCurrentlyObserve(FrontierWorldState state, HiveTerritoryKnowledge.Belief belief) {
         SubjectId observer = belief.observerId();
         HiveOrgan organ = organs(state.bootstrap(), state.hiveColony()).stream().filter(value -> value.id().equals(observer)).findFirst().orElse(null);

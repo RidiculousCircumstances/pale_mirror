@@ -9,11 +9,32 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class FrontierResourceSitePlanTest {
+    @Test void currentLiveSeedPlacesAllTwelveLargerFieldsWithoutOverwritingOtherPlans() {
+        var bootstrap = FrontierBootstrapper.create(new WorldId("frontier:graybox"), 20260918065L);
+        var sites = FrontierResourceSitePlan.compile(bootstrap);
+        assertEquals(12, sites.size());
+        assertTrue(sites.values().stream().allMatch(site -> site.layout().cells().size() == 256));
+        assertEquals(3072, sites.values().stream().flatMap(site -> site.cropSlots().stream()).distinct().count());
+        assertTrue(sites.values().stream().flatMap(site -> site.managedSlots().stream()).allMatch(bootstrap.bounds()::contains));
+    }
+
+    @Test
+    void equalButIndependentlyRecoveredBootstrapsDoNotShareAnIdentityScopedDerivedPlan() {
+        FrontierBootstrap initial = FrontierBootstrapper.create(new WorldId("frontier:resource-sites-identity"), 91L);
+        FrontierBootstrap recovered = FrontierBootstrapper.create(new WorldId("frontier:resource-sites-identity"), 91L);
+
+        assertEquals(initial, recovered, "the recovery fixture must retain the same immutable geometry");
+        assertNotSame(initial, recovered, "the recovery fixture must not reuse the live canonical bootstrap object");
+        assertNotSame(FrontierResourceSitePlan.compile(initial), FrontierResourceSitePlan.compile(recovered),
+                "derived geometry is scoped to its exact immutable bootstrap owner, not value-equality cache work");
+    }
+
     @Test
     void bootstrapDerivesTwelveBoundedNonOverlappingWheatFieldsOutsideStructuresAndRoutes() {
         FrontierBootstrap bootstrap = FrontierBootstrapper.create(new WorldId("frontier:resource-sites"), 91L);
@@ -27,7 +48,12 @@ class FrontierResourceSitePlanTest {
 
         assertEquals(first, second); assertEquals(12, first.size());
         for (ResourceSite site : first.values()) {
-            assertEquals(ResourceSiteKind.WHEAT_FIELD, site.kind()); assertEquals(64, site.cropSlots().size());
+            assertEquals(ResourceSiteKind.WHEAT_FIELD, site.kind()); assertEquals(256, site.cropSlots().size());
+            assertEquals(0, site.irrigationSlots().size(), "managed agriculture neither requires nor constructs irrigation");
+            assertEquals(15, site.cropSlots().stream().mapToInt(BlockPosition::x).max().orElseThrow()
+                    - site.cropSlots().stream().mapToInt(BlockPosition::x).min().orElseThrow());
+            assertEquals(15, site.cropSlots().stream().mapToInt(BlockPosition::z).max().orElseThrow()
+                    - site.cropSlots().stream().mapToInt(BlockPosition::z).min().orElseThrow());
             assertEquals(site.cropSlots().stream().map(slot -> slot.offset(0, -1, 0)).toList(), site.soilSlots());
             assertTrue(site.managedSlots().stream().allMatch(bootstrap.bounds()::contains));
             assertTrue(site.managedSlots().stream().noneMatch(structureCells::contains),

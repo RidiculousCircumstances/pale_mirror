@@ -21,6 +21,11 @@ public record HiveColony(Map<SubjectId, HiveOrgan> addedOrgans, Map<SubjectId, B
     public static final int MAX_NUTRIENT_TRANSFERS = 128;
     public static final int MAX_NUTRIENT_RECEIPTS = 512;
     public static final int MAX_MOBILIZATIONS = 128;
+    private record ValidatedColony(FrontierBootstrap bootstrap, HiveColony colony) { }
+    // Both inputs are deeply immutable. Only an already successful exact pair may
+    // reuse this proof; deserialization, organ growth or lifecycle changes revalidate.
+    // One entry is sufficient for ordinary unrelated resident/world transitions.
+    private static volatile ValidatedColony validatedColony;
 
     public HiveColony {
         addedOrgans = immutable(addedOrgans, "added hive organs");
@@ -205,6 +210,14 @@ public record HiveColony(Map<SubjectId, HiveOrgan> addedOrgans, Map<SubjectId, B
         return new HiveColony(addedOrgans, spawnedBioforms, growthJobs, nutrientTransfers, nutrientReceipts, bioformLifecycles, next);
     }
 
+    public HiveColony checkpointMobilizationMember(SubjectId mobilizationId, SubjectId actor, HiveTaskAssembly.Member checkpoint) {
+        var current = mobilizations.get(Objects.requireNonNull(mobilizationId));
+        if (current == null) throw new IllegalArgumentException("unknown hive spatial checkpoint owner");
+        var next = new LinkedHashMap<>(mobilizations);
+        next.put(mobilizationId, current.checkpointMember(actor, checkpoint));
+        return new HiveColony(addedOrgans, spawnedBioforms, growthJobs, nutrientTransfers, nutrientReceipts, bioformLifecycles, next);
+    }
+
     /** Retains the one canonical assembly cursor transition for its exact task-owned member. */
     public HiveColony advanceMobilizationAssembly(SubjectId mobilizationId, SubjectId memberId) {
         HiveMobilization current = mobilizations.get(Objects.requireNonNull(mobilizationId, "hive mobilization id"));
@@ -231,7 +244,80 @@ public record HiveColony(Map<SubjectId, HiveOrgan> addedOrgans, Map<SubjectId, B
         return new HiveColony(addedOrgans, spawnedBioforms, growthJobs, nutrientTransfers, nutrientReceipts, nextLifecycles, nextMobilizations);
     }
 
+    /** Retains the parent result after its exact departed assault reaches a terminal outcome. */
+    public HiveColony completeMobilization(SubjectId mobilizationId) {
+        HiveMobilization current = mobilizations.get(Objects.requireNonNull(mobilizationId, "hive mobilization id"));
+        if (current == null) throw new IllegalArgumentException("unknown hive mobilization: " + mobilizationId.value());
+        Map<SubjectId, HiveMobilization> next = new LinkedHashMap<>(mobilizations);
+        next.put(mobilizationId, current.complete());
+        return new HiveColony(addedOrgans, spawnedBioforms, growthJobs, nutrientTransfers, nutrientReceipts, bioformLifecycles, next);
+    }
+
+    /** Atomically gives each living departed member to its parent-owned exact homeward cursor. */
+    public HiveColony beginMobilizationReturn(SubjectId mobilizationId, HiveReturnAssembly retainedReturn) {
+        HiveMobilization current = mobilizations.get(Objects.requireNonNull(mobilizationId, "hive mobilization id"));
+        if (current == null) throw new IllegalArgumentException("unknown hive mobilization: " + mobilizationId.value());
+        HiveMobilization nextMobilization = current.beginReturn(retainedReturn);
+        Map<SubjectId, BioformLifecycle> lifecycles = new LinkedHashMap<>(bioformLifecycles);
+        for (SubjectId survivor : retainedReturn.members().keySet()) {
+            BioformLifecycle lifecycle = lifecycles.get(survivor);
+            if (lifecycle == null) throw new IllegalArgumentException("returning survivor has no lifecycle");
+            lifecycles.put(survivor, lifecycle.returning());
+        }
+        Map<SubjectId, HiveMobilization> next = new LinkedHashMap<>(mobilizations);
+        next.put(mobilizationId, nextMobilization);
+        return new HiveColony(addedOrgans, spawnedBioforms, growthJobs, nutrientTransfers, nutrientReceipts, lifecycles, next);
+    }
+
+    /** Moves only one return cursor and restores ordinary active custody when the parent closes. */
+    public HiveColony advanceMobilizationReturn(SubjectId mobilizationId, SubjectId memberId) {
+        HiveMobilization current = mobilizations.get(Objects.requireNonNull(mobilizationId, "hive mobilization id"));
+        if (current == null) throw new IllegalArgumentException("unknown hive mobilization: " + mobilizationId.value());
+        HiveMobilization nextMobilization = current.advanceReturn(memberId);
+        Map<SubjectId, BioformLifecycle> lifecycles = new LinkedHashMap<>(bioformLifecycles);
+        if (nextMobilization.status() == HiveMobilizationStatus.COMPLETED) {
+            for (SubjectId survivor : nextMobilization.returnAssembly().orElseThrow().members().keySet()) {
+                BioformLifecycle lifecycle = lifecycles.get(survivor);
+                if (lifecycle == null || lifecycle.phase() != BioformLifecyclePhase.RETURNING) {
+                    throw new IllegalArgumentException("completed return survivor lacks returning custody");
+                }
+                lifecycles.put(survivor, lifecycle.active());
+            }
+        }
+        Map<SubjectId, HiveMobilization> next = new LinkedHashMap<>(mobilizations);
+        next.put(mobilizationId, nextMobilization);
+        return new HiveColony(addedOrgans, spawnedBioforms, growthJobs, nutrientTransfers, nutrientReceipts, lifecycles, next);
+    }
+
+    /** The resource-free homeward owner settles casualty and remaining physiology atomically. */
+    public HiveColony acknowledgeReturnCasualty(SubjectId mobilizationId, SubjectId memberId) {
+        var current = mobilizations.get(Objects.requireNonNull(mobilizationId));
+        if (current == null) throw new IllegalArgumentException("unknown returning parent");
+        var updated = current.acknowledgeReturnCasualty(memberId);
+        var lifecycles = new LinkedHashMap<>(bioformLifecycles);
+        var casualty = lifecycles.get(memberId);
+        if (casualty == null || casualty.phase() != BioformLifecyclePhase.RETURNING)
+            throw new IllegalArgumentException("return casualty has no exact returning physiology");
+        // ACTIVE is physiology, not living status or permission to issue a new activity.
+        // Common fatality commits the independent ActorCondition.DEAD in this transaction.
+        lifecycles.put(memberId, casualty.active());
+        if (updated.status() == HiveMobilizationStatus.COMPLETED) {
+            for (var survivor : updated.returnAssembly().orElseThrow().members().keySet()) {
+                var lifecycle = lifecycles.get(survivor);
+                if (lifecycle == null || lifecycle.phase() != BioformLifecyclePhase.RETURNING)
+                    throw new IllegalArgumentException("completed survivor lacks returning physiology");
+                lifecycles.put(survivor, lifecycle.active());
+            }
+        }
+        var next = new LinkedHashMap<>(mobilizations);
+        next.put(mobilizationId, updated);
+        return new HiveColony(addedOrgans, spawnedBioforms, growthJobs, nutrientTransfers, nutrientReceipts, lifecycles, next);
+    }
+
     void validateAgainst(FrontierBootstrap bootstrap) {
+        Objects.requireNonNull(bootstrap, "hive validation bootstrap");
+        var previous = validatedColony;
+        if (previous != null && previous.bootstrap() == bootstrap && previous.colony() == this) return;
         var hive = bootstrap.hive();
         var organIds = hive.organs().stream().map(HiveOrgan::id).collect(java.util.stream.Collectors.toSet());
         var bioformIds = hive.bioforms().stream().map(Bioform::id).collect(java.util.stream.Collectors.toSet());
@@ -270,9 +356,12 @@ public record HiveColony(Map<SubjectId, HiveOrgan> addedOrgans, Map<SubjectId, B
                 }
                 BioformLifecyclePhase expected = mobilization.status() == HiveMobilizationStatus.DEPARTED
                         ? BioformLifecyclePhase.ACTIVE
+                        : mobilization.status() == HiveMobilizationStatus.RETURNING
+                        ? (mobilization.returnAssembly().orElseThrow().members().containsKey(member)
+                                ? BioformLifecyclePhase.RETURNING : BioformLifecyclePhase.ACTIVE)
+                        : mobilization.status().terminal() ? null
                         : mobilization.releasedMemberIds().contains(member)
-                        ? BioformLifecyclePhase.ASSEMBLING
-                        : (mobilization.status().terminal() ? null : BioformLifecyclePhase.WAKING);
+                        ? BioformLifecyclePhase.ASSEMBLING : BioformLifecyclePhase.WAKING;
                 if (expected != null && lifecycle.phase() != expected) {
                     throw new IllegalArgumentException("hive mobilization lifecycle does not match its physical release phase");
                 }
@@ -304,12 +393,18 @@ public record HiveColony(Map<SubjectId, HiveOrgan> addedOrgans, Map<SubjectId, B
             }
             organIds.add(organ.id()); bioformIds.add(bioform.id());
         }
+        validatedColony = new ValidatedColony(bootstrap, this);
     }
 
     private static <T> Map<SubjectId, T> immutable(Map<SubjectId, T> source, String label) {
         Objects.requireNonNull(source, label);
-        LinkedHashMap<SubjectId, T> values = new LinkedHashMap<>();
-        source.forEach((id, value) -> values.put(Objects.requireNonNull(id, label + " id"), Objects.requireNonNull(value, label + " value")));
-        return Map.copyOf(values);
+        source.forEach((id, value) -> {
+            Objects.requireNonNull(id, label + " id");
+            Objects.requireNonNull(value, label + " value");
+        });
+        // State transitions pass unchanged canonical indexes back through their owning HiveColony.
+        // Map.copyOf preserves its own immutable input, making that continuity explicit for
+        // projection freshness without adding a persisted version or a second authority.
+        return Map.copyOf(source);
     }
 }

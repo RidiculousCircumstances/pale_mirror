@@ -1,0 +1,200 @@
+{
+  "schema": 1,
+  "id": "live_natural_world_seated_meal_recovery",
+  "server": {
+    "host": "127.0.0.1",
+    "port": 25565,
+    "viewDistance": 6
+  },
+  "pilot": {
+    "username": "PMAudit"
+  },
+  "setup": [
+    {
+      "type": "assert_fixture",
+      "timeoutMs": 30000,
+      "checks": [
+        {
+          "view": "actor",
+          "id": "resident:1-14",
+          "expect": {
+            "status": "ok",
+            "life": "ALIVE"
+          }
+        },
+        {
+          "view": "actor",
+          "id": "resident:1-26",
+          "expect": {
+            "status": "ok",
+            "life": "ALIVE"
+          }
+        }
+      ]
+    },
+    {
+      "type": "command",
+      "command": "/gamemode creative"
+    },
+    {
+      "type": "command",
+      "command": "/effect give @s minecraft:night_vision 300 0 true"
+    }
+  ],
+  "actions": [
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "x": 3513,
+        "y": 67,
+        "z": 2351
+      },
+      "settleMs": 1500
+    },
+    {
+      "type": "look",
+      "at": {
+        "x": 3516,
+        "y": 68,
+        "z": 2351
+      }
+    },
+    {
+      "type": "inspect",
+      "view": "actor",
+      "id": "resident:1-14"
+    },
+    {
+      "type": "inspect",
+      "view": "actor",
+      "id": "resident:1-26"
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "resident_life",
+      "id": "resident:1-14",
+      "expect": {
+        "status": "ok",
+        "nutrition": "NOURISHED",
+        "mealPhase": "NONE"
+      },
+      "timeoutMs": 120000,
+      "pollIntervalMs": 1000,
+      "causalMilestone": "retained_seated_meal_closed_resident_1_14"
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "resident_life",
+      "id": "resident:1-26",
+      "expect": {
+        "status": "ok",
+        "nutrition": "NOURISHED",
+        "mealPhase": "NONE"
+      },
+      "timeoutMs": 120000,
+      "pollIntervalMs": 1000,
+      "causalMilestone": "retained_seated_meal_closed_resident_1_26"
+    },
+    {
+      "type": "look",
+      "at": {
+        "x": 3516,
+        "y": 68,
+        "z": 2351
+      }
+    },
+    {
+      "type": "visit",
+      "dimension": "minecraft:overworld",
+      "position": {
+        "x": 9,
+        "y": -59,
+        "z": 1
+      },
+      "settleMs": 0
+    },
+    {
+      "type": "wait",
+      "ms": 15000
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "x": 3513,
+        "y": 67,
+        "z": 2351
+      },
+      "settleMs": 1500
+    },
+    {
+      "type": "look",
+      "at": {
+        "x": 3516,
+        "y": 68,
+        "z": 2351
+      }
+    },
+    {
+      "type": "inspect",
+      "view": "resident_life",
+      "id": "resident:1-14"
+    },
+    {
+      "type": "inspect",
+      "view": "resident_life",
+      "id": "resident:1-26"
+    },
+    {
+      "type": "visit",
+      "dimension": "minecraft:overworld",
+      "position": {
+        "x": 9,
+        "y": -59,
+        "z": 1
+      },
+      "settleMs": 0
+    },
+    {
+      "type": "wait",
+      "ms": 15000
+    }
+  ],
+  "frames": [
+    {
+      "after": 4,
+      "name": "retained-diners-before"
+    },
+    {
+      "after": 7,
+      "name": "retained-meals-closed"
+    },
+    {
+      "after": 13,
+      "name": "after-natural-unload-return"
+    }
+  ],
+  "assertions": [
+    {
+      "after": 12,
+      "view": "resident_life",
+      "id": "resident:1-14",
+      "expect": {
+        "status": "ok",
+        "nutrition": "NOURISHED",
+        "mealPhase": "NONE"
+      }
+    },
+    {
+      "after": 13,
+      "view": "resident_life",
+      "id": "resident:1-26",
+      "expect": {
+        "status": "ok",
+        "nutrition": "NOURISHED",
+        "mealPhase": "NONE"
+      }
+    }
+  ]
+}

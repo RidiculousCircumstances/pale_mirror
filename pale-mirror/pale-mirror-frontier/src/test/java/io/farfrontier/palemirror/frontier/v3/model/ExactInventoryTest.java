@@ -1,5 +1,7 @@
 package io.farfrontier.palemirror.frontier.v3.model;
 
+import io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile;
+
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import org.junit.jupiter.api.Test;
 
@@ -9,9 +11,85 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ExactInventoryTest {
+    @Test void exactActorCustodyQueriesFollowTransferAndRetirementWithoutMutatingTheirPredecessor() {
+        var actor = new SubjectId("actor:holder"); var other = new SubjectId("resident:other");
+        var owner = new SubjectId("settlement:one");
+        var first = new ExactItemStack(new SubjectId("item:a"), owner, "minecraft:iron_pickaxe", 1, new InventoryCustody.Actor(actor));
+        var second = new ExactItemStack(new SubjectId("item:b"), owner, "minecraft:iron_hoe", 1, new InventoryCustody.Actor(actor));
+        var inventory = new ExactInventory(Map.of(), Map.of(second.id(), second, first.id(), first), Map.of(), Map.of());
+        var held = inventory.actorItems(actor);
+        assertEquals(List.of(first, second), held); assertTrue(inventory.actorItems(other).isEmpty());
+        assertThrows(UnsupportedOperationException.class, held::clear);
+        var moved = first.withCustody(new InventoryCustody.Actor(other));
+        var transferred = new ExactInventory(Map.of(), Map.of(second.id(), second, moved.id(), moved), Map.of(), Map.of());
+        assertEquals(List.of(second), transferred.actorItems(actor)); assertEquals(List.of(moved), transferred.actorItems(other));
+        assertEquals(List.of(first, second), held); assertEquals(held, inventory.actorItems(actor));
+        var retired = new ExactInventory(Map.of(), Map.of(second.id(), second), Map.of(), Map.of());
+        assertTrue(retired.actorItems(other).isEmpty()); assertEquals(List.of(second), retired.actorItems(actor));
+    }
+    @Test void exactEquipmentUsesDeclaredActorsRatherThanIdentityPrefixes() {
+        var actor = new SubjectId("actor:pack/settlement-1");
+        var item = new SubjectId("item:animal-equipment");
+        var inventory = new ExactInventory(Map.of(), Map.of(item, new ExactItemStack(item,
+                new SubjectId("settlement:one"), "minecraft:saddle", 1, new InventoryCustody.Actor(actor))),
+                Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
+        var locations = Map.of(actor, ActorLocation.standingOn(new SurfaceAnchor(new BlockPosition(0, 64, 0)), ActorKind.PACK_ANIMAL, UnitNavigationProfile.DONKEY));
+        var world = FrontierBootstrapper.create(new io.farfrontier.palemirror.frontier.v3.api.WorldId("test:equipment-registry"), 91L);
+        assertDoesNotThrow(() -> FrontierWorldStateSupport.validateActorItemCustody(world, locations, inventory, FencedRecoveryState.empty()));
+        assertEquals(List.of(item), inventory.actorItems(actor).stream().map(ExactItemStack::id).toList());
+        assertThrows(IllegalArgumentException.class, () -> FrontierWorldStateSupport.validateActorItemCustody(
+                world, Map.of(), inventory, FencedRecoveryState.empty()), "unregistered actor custody still fails world validation");
+        var lot = new SubjectId("lot:held-food"); var account = new SubjectId("custody:held-food");
+        var resources = new FungibleResourceLedger(Map.of(lot, new ResourceLot(lot, new SubjectId("settlement:one"),
+                "minecraft:bread", 2, "fixture", List.of())), Map.of(), Map.of(account,
+                new CustodyAccount(account, new ResourceCustody.Actor(actor), Map.of(lot, 2), Map.of())), Map.of());
+        var carried = inventory.withFungibleResources(resources);
+        assertDoesNotThrow(() -> FrontierWorldStateSupport.validateActorItemCustody(world, locations, carried, FencedRecoveryState.empty()));
+        assertThrows(IllegalArgumentException.class, () -> FrontierWorldStateSupport.validateActorItemCustody(
+                world, Map.of(), carried, FencedRecoveryState.empty()), "unchanged resource holders must follow actor removal");
+    }
+
+    @Test void unboundColdStockAndReservationsExplainCapacityWithoutPhysicalBindings() {
+        SubjectId container = new SubjectId("container:capacity"), owner = new SubjectId("settlement:one");
+        var items = new java.util.LinkedHashMap<SubjectId, ExactItemStack>();
+        for (int slot = 20; slot < 24; slot++) {
+            var id = new SubjectId("item:tool-" + slot);
+            items.put(id, new ExactItemStack(id, owner, "minecraft:iron_pickaxe", 1,
+                    new InventoryCustody.ContainerSlot(container, slot)));
+        }
+        var inventory = new ExactInventory(Map.of(container, new ContainerRecord(container, owner, 27)),
+                items, Map.of(), Map.of(), Map.of(), Map.of(), surfaceFor(container));
+        SubjectId lot = new SubjectId("lot:cold-wheat"), account = new SubjectId("custody:capacity");
+        inventory = inventory.withFungibleResources(new FungibleResourceLedger(
+                Map.of(lot, new ResourceLot(lot, owner, "minecraft:wheat", 1316, "test", List.of())), Map.of(),
+                Map.of(account, new CustodyAccount(account, new ResourceCustody.Container(container),
+                        Map.of(lot, 1316), Map.of())), Map.of()));
+        var reserved = java.util.Set.of(24, 25);
+        var capacity = inventory.containerCapacity(container, reserved);
+        assertEquals(4, capacity.exactSlots());
+        assertEquals(0, capacity.boundFungibleSlots());
+        assertEquals(21, capacity.packedFungibleSlots());
+        assertEquals(2, capacity.reservedSlots());
+        assertTrue(capacity.reservationsValid());
+        assertEquals(0, capacity.freeCapacitySlots());
+        assertTrue(inventory.availableSlots(container, reserved).isEmpty());
+        assertEquals(1, inventory.containerCapacity(container, java.util.Set.of(24)).freeCapacitySlots());
+        var warmed = inventory; var resources = warmed.fungibleResources();
+        var wrongHolder = new FungibleResourceLedger(resources.lots(), resources.claims(), Map.of(account,
+                new CustodyAccount(account, new ResourceCustody.Container(new SubjectId("container:absent")),
+                        Map.of(lot, 1316), Map.of())), resources.bindings());
+        assertThrows(IllegalArgumentException.class, () -> warmed.withFungibleResources(wrongHolder),
+                "unchanged stock cannot certify a changed missing custody endpoint");
+        assertThrows(IllegalArgumentException.class, () -> warmed.withEconomics(new EconomicLedger(Map.of())),
+                "unchanged items and containers still require their current owner registry");
+        assertDoesNotThrow(warmed::validateComplete);
+    }
+
     @Test
     void containerSurfaceCanOnlyAdvanceDurablyOrBecomeAVisibleConflict() {
         SubjectId container = new SubjectId("container:surface");
@@ -97,6 +175,151 @@ class ExactInventoryTest {
     }
 
     @Test
+    void fungibleHotBindingCannotOverlapLegacyExactEquipmentOrCargoSlots() {
+        SubjectId container = new SubjectId("container:colliding");
+        SubjectId owner = new SubjectId("settlement:one");
+        SubjectId item = new SubjectId("item:tool");
+        SubjectId lot = new SubjectId("lot:bread");
+        SubjectId account = new SubjectId("custody:colliding");
+        ExactItemStack tool = new ExactItemStack(item, owner, "minecraft:iron_pickaxe", 1,
+                new InventoryCustody.ContainerSlot(container, 0));
+        FungibleResourceLedger resources = FungibleResourceLedger.empty().issue(
+                new ResourceLot(lot, owner, "minecraft:bread", 4, "bootstrap", List.of()),
+                new CustodyAccount(account, new ResourceCustody.Container(container), Map.of(lot, 4), Map.of()))
+                .rebind(account, 2L, List.of(new PhysicalStackBinding(new SubjectId("binding:colliding"), account,
+                        new PhysicalStackAddress.ContainerSlot(new InventoryCustody.ContainerSlot(container, 0)), 2L,
+                        "minecraft:bread", Map.of(lot, 4), Map.of())));
+
+        assertThrows(IllegalArgumentException.class, () -> new ExactInventory(
+                Map.of(container, new ContainerRecord(container, owner, 2)), Map.of(item, tool), Map.of(), Map.of(),
+                Map.of(), Map.of(), surfaceFor(container), EconomicLedger.fromClaimHolders(
+                        List.of(new ContainerRecord(container, owner, 2)), List.of(tool), List.of()), resources));
+    }
+
+    @Test
+    void freeSlotSelectionSkipsAnExistingFungiblePhysicalStack() {
+        SubjectId container = new SubjectId("container:bound-wheat");
+        SubjectId owner = new SubjectId("settlement:one");
+        SubjectId lot = new SubjectId("lot:bound-wheat");
+        SubjectId account = new SubjectId("custody:bound-wheat");
+        InventoryCustody.ContainerSlot bound = new InventoryCustody.ContainerSlot(container, 0);
+        FungibleResourceLedger resources = FungibleResourceLedger.empty().issue(
+                new ResourceLot(lot, owner, "minecraft:wheat", 64, "bootstrap", List.of()),
+                new CustodyAccount(account, new ResourceCustody.Container(container), Map.of(lot, 64), Map.of()))
+                .rebind(account, 1L, List.of(new PhysicalStackBinding(new SubjectId("binding:bound-wheat"), account,
+                        new PhysicalStackAddress.ContainerSlot(bound), 1L, "minecraft:wheat", Map.of(lot, 64), Map.of())));
+        ExactInventory inventory = new ExactInventory(Map.of(container, new ContainerRecord(container, owner, 2)),
+                Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), surfaceFor(container),
+                EconomicLedger.fromClaimHolders(List.of(new ContainerRecord(container, owner, 2)), List.of(), List.of()), resources);
+
+        assertFalse(inventory.slotVacant(bound));
+        assertTrue(inventory.slotVacant(new InventoryCustody.ContainerSlot(container, 1)));
+        assertEquals(1, inventory.firstFreeSlot(container).orElseThrow());
+        assertThrows(IllegalArgumentException.class, () -> inventory.store(new ExactItemStack(
+                new SubjectId("item:wrong-overlap"), owner, "minecraft:wheat", 1, bound)));
+    }
+
+    @Test
+    void unboundColdStockReservesPhysicalCapacityBeforeExactStore() {
+        SubjectId container = new SubjectId("container:cold-wheat");
+        SubjectId owner = new SubjectId("settlement:one");
+        SubjectId lot = new SubjectId("lot:cold-wheat");
+        SubjectId account = new SubjectId("custody:cold-wheat");
+        FungibleResourceLedger resources = FungibleResourceLedger.empty().issue(
+                new ResourceLot(lot, owner, "minecraft:wheat", 64, "bootstrap", List.of()),
+                new CustodyAccount(account, new ResourceCustody.Container(container), Map.of(lot, 64), Map.of()));
+        ContainerRecord record = new ContainerRecord(container, owner, 2);
+        ExactInventory initial = new ExactInventory(Map.of(container, record), Map.of(), Map.of(), Map.of(),
+                Map.of(), Map.of(), surfaceFor(container),
+                EconomicLedger.fromClaimHolders(List.of(record), List.of(), List.of()), resources);
+        assertEquals(List.of(0, 1), initial.availableSlots(container));
+        ExactInventory withHistoricalConflict = initial.recordConflict(
+                InventoryDiagnosticProducer.PLAYER_EXPECTED_SLOT_MISSING.create(
+                        new SubjectId("conflict:retired-slot"), new SubjectId("item:retired"), container, 1));
+        assertEquals(List.of(0, 1), withHistoricalConflict.availableSlots(container),
+                "retained conflict evidence is not current physical slot occupancy");
+
+        ExactInventory oneExact = initial.store(new ExactItemStack(new SubjectId("item:tool"), owner,
+                "minecraft:iron_pickaxe", 1, new InventoryCustody.ContainerSlot(container, 0)));
+        assertTrue(oneExact.firstFreeSlot(container).isEmpty());
+        assertFalse(oneExact.slotVacant(new InventoryCustody.ContainerSlot(container, 1)));
+        assertThrows(IllegalArgumentException.class, () -> oneExact.store(new ExactItemStack(
+                new SubjectId("item:overfill"), owner, "minecraft:cobblestone", 1,
+                new InventoryCustody.ContainerSlot(container, 1))));
+        assertEquals(List.of(0, 1), oneExact.withoutItem(new SubjectId("item:tool")).availableSlots(container));
+        assertEquals(1, initial.store(new ExactItemStack(new SubjectId("item:other-slot"), owner,
+                "minecraft:iron_pickaxe", 1, new InventoryCustody.ContainerSlot(container, 1)))
+                .itemAt(container, 1).orElseThrow().count());
+    }
+
+    @Test
+    void allContainerIngressRejectsNewOvercommitButOldEvidenceRemainsRecoverable() {
+        SubjectId container = new SubjectId("container:capacity-ingress");
+        SubjectId owner = new SubjectId("settlement:one");
+        ContainerRecord record = new ContainerRecord(container, owner, 2);
+        SubjectId toolId = new SubjectId("item:capacity-tool");
+        ExactItemStack tool = new ExactItemStack(toolId, owner, "minecraft:iron_pickaxe", 1,
+                new InventoryCustody.ContainerSlot(container, 0));
+        SubjectId lot = new SubjectId("lot:capacity-wheat");
+        SubjectId account = new SubjectId("custody:capacity-wheat");
+        FungibleResourceLedger wheat = FungibleResourceLedger.empty().issue(
+                new ResourceLot(lot, owner, "minecraft:wheat", 64, "bootstrap", List.of()),
+                new CustodyAccount(account, new ResourceCustody.Container(container), Map.of(lot, 64), Map.of()));
+        EconomicLedger economics = EconomicLedger.fromClaimHolders(List.of(record), List.of(tool), List.of());
+        ExactInventory oneExact = new ExactInventory(Map.of(container, record), Map.of(toolId, tool), Map.of(),
+                Map.of(), Map.of(), Map.of(), surfaceFor(container), economics, wheat);
+
+        SubjectId incomingId = new SubjectId("item:incoming-actor");
+        InventoryCustody.Actor actor = new InventoryCustody.Actor(new SubjectId("resident:capacity-worker"));
+        Map<SubjectId, ExactItemStack> withActor = new java.util.HashMap<>(oneExact.items());
+        withActor.put(incomingId, new ExactItemStack(incomingId, owner, "minecraft:cobblestone", 1, actor));
+        ExactInventory actorHeld = new ExactInventory(oneExact.containers(), withActor, Map.of(), Map.of(),
+                Map.of(), Map.of(), oneExact.surfaces(), economics, wheat);
+        assertThrows(IllegalArgumentException.class, () -> actorHeld.moveObservedItem(incomingId, actor,
+                new InventoryCustody.ContainerSlot(container, 1)));
+
+        SubjectId cargoId = new SubjectId("cargo:capacity-exact");
+        SubjectId cargoItemId = new SubjectId("item:capacity-cargo");
+        Map<SubjectId, ExactItemStack> withCargo = new java.util.HashMap<>(oneExact.items());
+        withCargo.put(cargoItemId, new ExactItemStack(cargoItemId, owner, "minecraft:cobblestone", 1,
+                new InventoryCustody.Cargo(cargoId)));
+        ExactInventory exactCargo = new ExactInventory(oneExact.containers(), withCargo,
+                Map.of(cargoId, new CargoBatch(cargoId, owner, List.of(cargoItemId))), Map.of(), Map.of(), Map.of(),
+                oneExact.surfaces(), economics, wheat);
+        assertThrows(IllegalArgumentException.class, () -> exactCargo.completeCargoHandoff(cargoId,
+                List.of(new CargoHandoffPlacement(cargoItemId, new InventoryCustody.ContainerSlot(container, 1)))));
+
+        SubjectId secondId = new SubjectId("item:capacity-second");
+        ExactInventory fullExact = new ExactInventory(Map.of(container, record), Map.of(toolId, tool,
+                secondId, new ExactItemStack(secondId, owner, "minecraft:cobblestone", 1,
+                        new InventoryCustody.ContainerSlot(container, 1))), Map.of(), Map.of(), Map.of(), Map.of(),
+                surfaceFor(container), economics);
+        assertThrows(IllegalArgumentException.class, () -> fullExact.withFungibleResources(wheat));
+
+        SubjectId fungibleCargoId = new SubjectId("cargo:capacity-wheat");
+        FungibleResourceLedger carried = FungibleResourceLedger.empty().issue(
+                new ResourceLot(lot, owner, "minecraft:wheat", 64, "bootstrap", List.of()),
+                new CustodyAccount(account, new ResourceCustody.Cargo(fungibleCargoId), Map.of(lot, 64), Map.of()));
+        ExactInventory fungibleCargo = new ExactInventory(fullExact.containers(), fullExact.items(),
+                Map.of(fungibleCargoId, CargoBatch.fungible(fungibleCargoId, owner)), Map.of(), Map.of(), Map.of(),
+                fullExact.surfaces(), economics, carried);
+        assertFalse(fungibleCargo.canReceiveFungibleCargo(fungibleCargoId, container),
+                "a full receiver must reject the arrival before its reducer can quarantine the world");
+        assertThrows(IllegalArgumentException.class, () -> fungibleCargo.completeFungibleCargoHandoff(fungibleCargoId, container));
+        assertTrue(fungibleCargo.withoutItem(secondId).canReceiveFungibleCargo(fungibleCargoId, container),
+                "the same retained cargo becomes admissible after capacity is released");
+
+        // A format-compatible old image may be decoded and reduced; an unrelated
+        // no-op must not make historical overcommit an unrecoverable world.
+        ExactInventory legacyOvercommit = new ExactInventory(fullExact.containers(), fullExact.items(), Map.of(),
+                Map.of(), Map.of(), Map.of(), fullExact.surfaces(), economics, wheat);
+        assertEquals(legacyOvercommit, legacyOvercommit.withFungibleResources(wheat));
+        assertTrue(legacyOvercommit.withoutItem(secondId).itemAt(container, 1).isEmpty());
+        assertTrue(legacyOvercommit.withoutItem(secondId).availableSlots(container).isEmpty(),
+                "removing the overcommit restores a full but valid two-slot image");
+    }
+
+    @Test
     void loadingCargoMovesTheSameExactStackWithoutDuplicatingIt() {
         SubjectId container = new SubjectId("container:depot");
         SubjectId owner = new SubjectId("settlement:one");
@@ -165,7 +388,37 @@ class ExactInventoryTest {
 
         assertEquals(new InventoryCustody.Actor(actor), equipped.items().get(item).custody());
         assertEquals(List.of(item), equipped.actorItems(actor).stream().map(ExactItemStack::id).toList());
-        assertThrows(IllegalArgumentException.class, () -> new InventoryCustody.Actor(new SubjectId("structure:armory")));
+        assertTrue(equipped.actorItems(new SubjectId("actor:pack/settlement-1")).isEmpty(),
+                "empty equipment lookup accepts any registered actor kind, not only resident/bioform prefixes");
+    }
+
+    @Test
+    void exactActorOrderMovesOneStackOutAndBackWithoutInventingANewIdentity() {
+        SubjectId container = new SubjectId("container:bakery-depot");
+        SubjectId owner = new SubjectId("settlement:one");
+        SubjectId actor = new SubjectId("resident:baker");
+        SubjectId job = new SubjectId("job:bakery");
+        SubjectId itemId = new SubjectId("item:bakery-wheat");
+        InventoryCustody.ContainerSlot slot = new InventoryCustody.ContainerSlot(container, 0);
+        ExactItemStack wheat = new ExactItemStack(itemId, owner, "minecraft:wheat", 64, slot);
+        ExactInventory stored = new ExactInventory(Map.of(container, new ContainerRecord(container, owner, 2)),
+                Map.of(itemId, wheat), Map.of(), Map.of(), Map.of(), Map.of(), surfaceFor(container));
+        ActorContainerItemOrder.ContainerEndpoint.ExactSlot endpoint =
+                new ActorContainerItemOrder.ContainerEndpoint.ExactSlot(slot);
+        ActorContainerItemOrder take = new ActorContainerItemOrder(job, actor, ActorContainerItemOrder.Direction.TAKE,
+                new ActorContainerItemOrder.Portion.Exact(wheat), endpoint, SurfaceAnchor.at(1, 64, 1),
+                ActorContainerItemOrder.Hand.MAIN, 0, 1);
+        ExactInventory carried = stored.transferActorOrder(take);
+        assertEquals(new InventoryCustody.Actor(actor), carried.items().get(itemId).custody());
+        assertTrue(carried.itemAt(container, 0).isEmpty());
+        assertThrows(IllegalArgumentException.class, () -> carried.transferActorOrder(take));
+        ExactItemStack held = carried.items().get(itemId);
+        ActorContainerItemOrder place = new ActorContainerItemOrder(job, actor, ActorContainerItemOrder.Direction.PLACE,
+                new ActorContainerItemOrder.Portion.Exact(held), endpoint, SurfaceAnchor.at(1, 64, 1),
+                ActorContainerItemOrder.Hand.MAIN, 1, 1);
+        ExactInventory returned = carried.transferActorOrder(place);
+        assertEquals(wheat, returned.items().get(itemId));
+        assertThrows(IllegalArgumentException.class, () -> returned.transferActorOrder(place));
     }
 
     @Test
@@ -198,7 +451,7 @@ class ExactInventoryTest {
         InventoryCustody.ContainerSlot slot = new InventoryCustody.ContainerSlot(container, 3);
         ExactInventory inventory = new ExactInventory(Map.of(container, new ContainerRecord(container, owner, 9)),
                 Map.of(item, new ExactItemStack(item, owner, "minecraft:bread", 8, slot)), Map.of(), Map.of(), Map.of(), Map.of(), surfaceFor(container));
-        InventoryConflict conflict = new InventoryConflict(new SubjectId("conflict:inventory-bread"), item, container, 3, InventoryConflictKind.MISSING);
+        InventoryConflict conflict = InventoryDiagnosticProducer.PLAYER_EXPECTED_SLOT_MISSING.create(new SubjectId("conflict:inventory-bread"), item, container, 3);
 
         ExactInventory observed = inventory.recordConflict(conflict);
         assertEquals(conflict, observed.conflicts().get(conflict.id()));
@@ -207,7 +460,7 @@ class ExactInventoryTest {
         ExactInventory consumed = observed.consume(item, 8);
         assertEquals(conflict, consumed.conflicts().get(conflict.id()),
                 "durable conflict evidence remains anchored at its physical container after its original exact subject retires");
-        assertThrows(IllegalArgumentException.class, () -> observed.recordConflict(new InventoryConflict(conflict.id(), item, container, 3, InventoryConflictKind.FOREIGN_OR_DUPLICATE)));
+        assertThrows(IllegalArgumentException.class, () -> observed.recordConflict(InventoryDiagnosticProducer.PLAYER_FOREIGN_OR_DUPLICATE_SLOT.create(conflict.id(), item, container, 3)));
     }
 
     private static Map<SubjectId, ContainerSurface> surfaceFor(SubjectId container) {

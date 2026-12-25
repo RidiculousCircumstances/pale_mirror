@@ -10,10 +10,10 @@ import io.farfrontier.palemirror.frontier.v3.model.ResourceSiteHarvestJob;
 import io.farfrontier.palemirror.frontier.v3.model.ResourceSiteHarvestSceneCause;
 import io.farfrontier.palemirror.frontier.v3.model.FrontierResourceSiteHarvestSceneSupport;
 import io.farfrontier.palemirror.frontier.v3.model.ProductionWorkSceneFinalized;
-import io.farfrontier.palemirror.frontier.v3.model.RouteEngagement;
-import io.farfrontier.palemirror.frontier.v3.model.RouteOperation;
 import io.farfrontier.palemirror.frontier.v3.model.RoutePatrol;
 import io.farfrontier.palemirror.frontier.v3.model.RoutePatrolBlocked;
+import io.farfrontier.palemirror.frontier.v3.model.RoutePatrolBlockReason;
+import io.farfrontier.palemirror.frontier.v3.model.RoutePatrolDiagnosticProducer;
 import io.farfrontier.palemirror.frontier.v3.model.StrategicTaskStatus;
 import io.farfrontier.palemirror.frontier.v3.model.StrategicTaskTransition;
 import io.farfrontier.palemirror.frontier.v3.model.SceneContinuation;
@@ -45,6 +45,9 @@ public final class FrontierSceneContinuationPlanner {
 
     public static List<ProposedEvent> releaseEvents(FrontierWorldState state, SceneLease lease, long submittedAt,
                                                     SceneLeaseReleased released, Optional<ScheduledAction> binding) {
+        // The reducer repeats this atomic disposition; do not journal an impossible release.
+        io.farfrontier.palemirror.frontier.v3.model.SceneStrikeStateSupport.prepareRelease(state, lease);
+        io.farfrontier.palemirror.frontier.v3.model.FrontierSceneLeaseStateSupport.requireNoBoundSceneHand(state, lease);
         SceneReleasePlan plan = FrontierSceneBehaviors.releasePlan(state, lease, submittedAt, released);
         return events(state, plan.owner(), plan.released(), plan.continuation(), submittedAt, binding);
     }
@@ -53,6 +56,16 @@ public final class FrontierSceneContinuationPlanner {
     public static List<ProposedEvent> releaseEvents(FrontierWorldState state, SceneLease lease, long submittedAt,
                                                     SceneLeaseReleased released) {
         return releaseEvents(state, lease, submittedAt, released, Optional.empty());
+    }
+
+    /** The typed hand release has already validated a single atomic unbind + body exit. */
+    public static List<ProposedEvent> harvestHandReleaseEvents(FrontierWorldState state, SceneLease lease,
+                                                               long submittedAt,
+                                                               io.farfrontier.palemirror.frontier.v3.model.ResourceSiteHarvestHandRelease released,
+                                                               Optional<ScheduledAction> binding) {
+        SceneReleasePlan plan = FrontierSceneBehaviors.releasePlan(state, lease, submittedAt, released.sceneRelease());
+        FrontierWorldState after = ResourceSiteHarvestProcess.reduceHandRelease(state, plan.owner(), released);
+        return events(after, plan.owner(), released, plan.continuation(), submittedAt, binding);
     }
 
     public static List<ProposedEvent> recoveryUnresolvedEvents(FrontierWorldState state, SceneLease lease, long submittedAt,
@@ -80,9 +93,6 @@ public final class FrontierSceneContinuationPlanner {
     private static Map<SceneContinuation.Kind, ContinuationHandler> handlers() {
         EnumMap<SceneContinuation.Kind, ContinuationHandler> handlers = new EnumMap<>(SceneContinuation.Kind.class);
         register(handlers, new NoneHandler());
-        register(handlers, new ResumeOperationHandler());
-        register(handlers, new FailOperationHandler());
-        register(handlers, new ResumeEngagementHandler());
         register(handlers, new ResumeSettlementAssaultHandler());
         register(handlers, new FinalizeProductionWorkHandler());
         register(handlers, new ResumeProductionCompletionHandler());
@@ -115,34 +125,6 @@ public final class FrontierSceneContinuationPlanner {
         }
     }
 
-    private static final class ResumeOperationHandler implements ContinuationHandler {
-        @Override public SceneContinuation.Kind kind() { return SceneContinuation.Kind.RESUME_OPERATION; }
-        @Override public List<ProposedEvent> events(FrontierWorldState state, SceneContinuation continuation, long submittedAt, Optional<ScheduledAction> binding) {
-            if (!(continuation instanceof SceneContinuation.ResumeOperation resume)) throw invalid(continuation, kind());
-            RouteOperation operation = requireOperation(state, resume.operationId());
-            return List.of(new ProposedEvent(operation.settlementId(), new ScheduleEffect.Created(
-                    SupplyOperationProcess.operationProgress(operation, resume.dueAt()))));
-        }
-    }
-
-    private static final class FailOperationHandler implements ContinuationHandler {
-        @Override public SceneContinuation.Kind kind() { return SceneContinuation.Kind.FAIL_OPERATION; }
-        @Override public List<ProposedEvent> events(FrontierWorldState state, SceneContinuation continuation, long submittedAt, Optional<ScheduledAction> binding) {
-            if (!(continuation instanceof SceneContinuation.FailOperation failure)) throw invalid(continuation, kind());
-            return SupplyOperationProcess.failed(state, requireOperation(state, failure.operationId()), failure.reason(), submittedAt);
-        }
-    }
-
-    private static final class ResumeEngagementHandler implements ContinuationHandler {
-        @Override public SceneContinuation.Kind kind() { return SceneContinuation.Kind.RESUME_ENGAGEMENT; }
-        @Override public List<ProposedEvent> events(FrontierWorldState state, SceneContinuation continuation, long submittedAt, Optional<ScheduledAction> binding) {
-            if (!(continuation instanceof SceneContinuation.ResumeEngagement resume)) throw invalid(continuation, kind());
-            RouteEngagement engagement = state.strategicPlans().routeEngagements().get(resume.engagementId());
-            if (engagement == null) throw new IllegalArgumentException("scene continuation has no route engagement");
-            return List.of(new ProposedEvent(engagement.hiveId(), new ScheduleEffect.Created(
-                    HiveRouteEngagementProcess.combat(engagement, resume.dueAt()))));
-        }
-    }
 
     private static final class ResumeSettlementAssaultHandler implements ContinuationHandler {
         @Override public SceneContinuation.Kind kind() { return SceneContinuation.Kind.RESUME_SETTLEMENT_ASSAULT; }
@@ -161,7 +143,8 @@ public final class FrontierSceneContinuationPlanner {
             if (!(continuation instanceof SceneContinuation.FinalizeProductionWork finalize)) throw invalid(continuation, kind());
             ProductionJob job = state.productionJobs().get(finalize.jobId());
             if (job == null) throw new IllegalArgumentException("production scene finalization has no active job");
-            return List.of(new ProposedEvent(job.settlementId(), new ProductionWorkSceneFinalized(finalize.leaseId(), job.id())));
+            return List.of(new ProposedEvent(job.settlementId(), new ProductionWorkSceneFinalized(finalize.leaseId(), job.id())),
+                    new ProposedEvent(job.id(), new ScheduleEffect.Cancelled(ProductionProcess.complete(job, submittedAt).id())));
         }
     }
 
@@ -197,7 +180,8 @@ public final class FrontierSceneContinuationPlanner {
             if (!(continuation instanceof SceneContinuation.BlockRoutePatrol block)) throw invalid(continuation, kind());
             RoutePatrol patrol = state.strategicPlans().routePatrols().get(block.taskId());
             if (patrol == null || !patrol.active()) throw new IllegalArgumentException("scene recovery has no active route patrol");
-            return List.of(new ProposedEvent(patrol.settlementId(), new RoutePatrolBlocked(patrol.taskId())),
+            return List.of(new ProposedEvent(patrol.settlementId(), RoutePatrolDiagnosticProducer.RECOVERY_UNRESOLVED.create(patrol.taskId(),
+                    io.farfrontier.palemirror.frontier.v3.model.RoutePatrolExecutionAuthority.current(state, patrol))),
                     new ProposedEvent(patrol.settlementId(), new StrategicTaskTransition(patrol.taskId(), StrategicTaskStatus.BLOCKED)));
         }
     }
@@ -207,21 +191,21 @@ public final class FrontierSceneContinuationPlanner {
         @Override public List<ProposedEvent> events(FrontierWorldState state, SceneContinuation continuation, long submittedAt,
                                                     Optional<ScheduledAction> binding) {
             if (!(continuation instanceof SceneContinuation.ResumeResourceSiteHarvest resume)) throw invalid(continuation, kind());
+            ScheduledAction retained = binding.orElseThrow(
+                    () -> new IllegalArgumentException("resource-site harvest release has no engine schedule binding"));
+            if (!retained.kind().equals(ResourceSiteHarvestProcess.COLD_PROGRESS_KIND))
+                throw new IllegalArgumentException("resource-site harvest release has a foreign owner declaration kind");
+            if (!retained.subject().equals(resume.siteId()))
+                throw new IllegalArgumentException("resource-site harvest release binding names another site owner");
             ResourceSiteHarvestJob job = FrontierResourceSiteHarvestSceneSupport.require(state,
-                    new ResourceSiteHarvestSceneCause(resume.jobId()));
-            ResourceSiteHarvestProcess.requireContinuationBinding(job, binding.orElseThrow(
-                    () -> new IllegalArgumentException("resource-site harvest release has no engine schedule binding")));
+                    new ResourceSiteHarvestSceneCause(resume.siteId(), resume.jobId()));
+            ResourceSiteHarvestProcess.requireContinuationBinding(job, retained);
             // A drain performs no semantic traversal. The validated engine action remains in its
             // queue untouched, so its identity and bytes cannot be reconstructed from release time.
             return List.of();
         }
     }
 
-    private static RouteOperation requireOperation(FrontierWorldState state, io.farfrontier.palemirror.frontier.v3.api.SubjectId operationId) {
-        RouteOperation operation = state.operations().get(operationId);
-        if (operation == null) throw new IllegalArgumentException("scene continuation has no route operation");
-        return operation;
-    }
 
     private static IllegalArgumentException invalid(SceneContinuation continuation, SceneContinuation.Kind expected) {
         return new IllegalArgumentException("scene continuation kind/type mismatch: expected " + expected + ", got " + continuation.getClass().getSimpleName());

@@ -5,7 +5,6 @@ import io.farfrontier.palemirror.frontier.v3.api.SimInstant;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.api.WorldId;
 
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -17,7 +16,7 @@ import java.util.UUID;
 /** Immutable durable claim preventing concurrent COLD and HOT execution of one typed scene. */
 public record SceneLease(SceneLeaseId id, WorldId worldId, SceneCause cause, BlockPosition handoffPosition,
                          SimInstant handoffInstant, long revision, SceneLeaseStatus status, List<SceneMember> members,
-                         Map<SubjectId, BodyPosition> memberPositions, Set<SubjectId> ambientHandoffActorIds,
+                         Set<SubjectId> ambientHandoffActorIds,
                          Optional<SceneRecoveryEvidence> recoveryEvidence) {
     public SceneLease {
         Objects.requireNonNull(id, "scene lease id");
@@ -27,18 +26,14 @@ public record SceneLease(SceneLeaseId id, WorldId worldId, SceneCause cause, Blo
         if (revision < 0) throw new IllegalArgumentException("scene lease revision must be non-negative");
         Objects.requireNonNull(status, "scene lease status");
         cause = Objects.requireNonNull(cause, "scene cause");
+        cause.validateLeaseStatus(status);
         members = List.copyOf(members);
-        Map<SubjectId, BodyPosition> positions = new LinkedHashMap<>();
-        memberPositions.forEach((actor, position) -> positions.put(Objects.requireNonNull(actor, "scene member position actor"),
-                Objects.requireNonNull(position, "scene member position")));
-        memberPositions = Map.copyOf(positions);
         ambientHandoffActorIds = Set.copyOf(ambientHandoffActorIds);
         recoveryEvidence = Objects.requireNonNull(recoveryEvidence, "scene lease recovery evidence");
         if (members.isEmpty() || members.size() > 32 || members.stream().map(SceneMember::actorId).distinct().count() != members.size()
                 || members.stream().map(SceneMember::entityId).distinct().count() != members.size()
-                || !members.stream().map(SceneMember::actorId).collect(java.util.stream.Collectors.toSet()).containsAll(ambientHandoffActorIds)
-                || !memberPositions.keySet().equals(members.stream().map(SceneMember::actorId).collect(java.util.stream.Collectors.toSet()))) {
-            throw new IllegalArgumentException("scene lease must have one to thirty-two distinct members and bodies");
+                || !members.stream().map(SceneMember::actorId).collect(java.util.stream.Collectors.toSet()).containsAll(ambientHandoffActorIds)) {
+            throw new IllegalArgumentException("scene lease must have one to thirty-two distinct participants");
         }
         for (SceneMember member : members) {
             if (!deterministicEntityId(worldId, member.actorId()).equals(member.entityId())) {
@@ -50,26 +45,19 @@ public record SceneLease(SceneLeaseId id, WorldId worldId, SceneCause cause, Blo
         }
     }
 
-    public static SceneLease atExactPositions(SceneLeaseId id, WorldId worldId, SubjectId operationId, SubjectId cargoId,
-                                              BlockPosition handoffPosition, BlockPosition cargoPosition, SimInstant handoffInstant, long revision,
-                                              SceneLeaseStatus status, Optional<SubjectId> engagementId, List<SceneMember> members,
-                                              Map<SubjectId, BodyPosition> memberPositions) {
-        return new SceneLease(id, worldId, new LogisticsSceneCause(operationId, cargoId, engagementId, cargoPosition), handoffPosition, handoffInstant,
-                revision, status, members, memberPositions, Set.of(), Optional.empty());
-    }
 
     /** New scene families must use an explicit typed cause; their owner validates it before preparation. */
     public static SceneLease forCause(SceneLeaseId id, WorldId worldId, SceneCause cause, BlockPosition handoffPosition,
                                       SimInstant handoffInstant, long revision, SceneLeaseStatus status, List<SceneMember> members,
-                                      Map<SubjectId, BodyPosition> memberPositions, Set<SubjectId> ambientHandoffActorIds,
+                                      Set<SubjectId> ambientHandoffActorIds,
                                       Optional<SceneRecoveryEvidence> recoveryEvidence) {
-        return new SceneLease(id, worldId, cause, handoffPosition, handoffInstant, revision, status, members, memberPositions,
+        return new SceneLease(id, worldId, cause, handoffPosition, handoffInstant, revision, status, members,
                 ambientHandoffActorIds, recoveryEvidence);
     }
 
     /** One canonical actor retains the same physical identity across ambient and scene leases. */
     public static UUID deterministicEntityId(WorldId worldId, SubjectId actorId) {
-        return UUID.nameUUIDFromBytes(("frontier-v3:actor:" + worldId.value() + ":" + actorId.value()).getBytes(StandardCharsets.UTF_8));
+        return io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId.entityId(worldId, actorId);
     }
 
     /** The lease is intentionally not part of physical identity. */
@@ -79,36 +67,47 @@ public record SceneLease(SceneLeaseId id, WorldId worldId, SceneCause cause, Blo
     }
 
     public SceneLease withStatus(SceneLeaseStatus nextStatus) {
-        return new SceneLease(id, worldId, cause, handoffPosition, handoffInstant, revision, nextStatus, members, memberPositions,
+        return new SceneLease(id, worldId, cause, handoffPosition, handoffInstant, revision, nextStatus, members,
                 ambientHandoffActorIds, nextStatus == SceneLeaseStatus.UNKNOWN_AFTER_RESTART ? recoveryEvidence : Optional.empty());
     }
-    public SceneLease withAmbientHandoff(Set<SubjectId> actorIds) {
-        return new SceneLease(id, worldId, cause, handoffPosition, handoffInstant, revision, status, members, memberPositions, actorIds, recoveryEvidence);
+    /** The accepted handoff owns this irreversible decision, independent of later item custody. */
+    /** Work may be suspended while this lease still owns physical consequences. */
+    public boolean retainsMemberCustody(SubjectId actorId) {
+        return status != SceneLeaseStatus.CLOSED && members.stream().anyMatch(member -> member.actorId().equals(actorId));
     }
-    public SceneLease withMemberPositions(Map<SubjectId, BodyPosition> positions) {
-        return new SceneLease(id, worldId, cause, handoffPosition, handoffInstant, revision, status, members, positions, ambientHandoffActorIds, recoveryEvidence);
+    public SceneLease withAmbientHandoff(Set<SubjectId> actorIds) {
+        return new SceneLease(id, worldId, cause, handoffPosition, handoffInstant, revision, status, members, actorIds, recoveryEvidence);
     }
     /**
-     * Advances a non-combat HOT logistics scene at the same durable grid checkpoint as its
-     * operation.  The lease keeps its identity and body UUIDs; only its current recovery anchor
-     * moves, so a return/restart never seeks the caravan at a stale segment origin.
+     * Before an ambient hand-off is accepted, an unstarted process may compile its first
+     * retained surface from the exact observed body.  Keep the pre-acceptance lease anchor in
+     * lockstep with that durable start; this does not alter an admitted scene's identity,
+     * instant, members, or progress.
      */
-    public SceneLease rebaseHotOperationTravel(OperationTravel prior, OperationTravel next) {
-        Objects.requireNonNull(prior, "prior operation travel"); Objects.requireNonNull(next, "next operation travel");
-        LogisticsSceneCause logistics = FrontierSceneBehaviors.logistics(this);
-        if (status != SceneLeaseStatus.HOT || logistics.engagementId().isPresent() || !memberPositions.equals(prior.formation())
-                || !logistics.cargoPosition().equals(prior.cargoAnchor().surface().support()) || !next.isExactHotAdvanceFrom(prior)) {
-            throw new IllegalArgumentException("HOT logistics scene does not match its current operation travel");
-        }
-        return new SceneLease(id, worldId,
-                new LogisticsSceneCause(logistics.operationId(), logistics.cargoId(), logistics.engagementId(), next.cargoAnchor().surface().support()),
-                next.currentPosition(), handoffInstant, revision, status, members, next.formation(), ambientHandoffActorIds, recoveryEvidence);
+    public SceneLease withHandoffPosition(BlockPosition position) {
+        return new SceneLease(id, worldId, cause, Objects.requireNonNull(position, "scene lease handoff position"), handoffInstant, revision,
+                status, members, ambientHandoffActorIds, recoveryEvidence);
     }
+    /** Retains the exact missing-body evidence for the current recovery boundary. */
     public SceneLease withRecoveryEvidence(SceneRecoveryEvidence evidence) {
-        return new SceneLease(id, worldId, cause, handoffPosition, handoffInstant, revision, status, members, memberPositions,
+        return new SceneLease(id, worldId, cause, handoffPosition, handoffInstant, revision, status, members,
                 ambientHandoffActorIds, Optional.of(Objects.requireNonNull(evidence, "scene recovery evidence")));
     }
-    public BodyPosition memberPosition(SubjectId actorId) { return memberPositions.get(Objects.requireNonNull(actorId, "scene actor")); }
+    /** Read-only participant view of the sole canonical position owner; never persisted here. */
+    public BodyPosition memberBody(Map<SubjectId, ActorLocation> actorLocations, SubjectId actorId) {
+        Objects.requireNonNull(actorLocations, "canonical actor locations");
+        Objects.requireNonNull(actorId, "scene actor");
+        if (members.stream().noneMatch(member -> member.actorId().equals(actorId)))
+            throw new IllegalArgumentException("body query names a foreign scene participant");
+        ActorLocation actor = actorLocations.get(actorId);
+        if (actor == null) throw new IllegalArgumentException("scene participant has no canonical actor location");
+        return actor.body();
+    }
+    public Map<SubjectId, BodyPosition> memberBodies(Map<SubjectId, ActorLocation> actorLocations) {
+        Map<SubjectId, BodyPosition> result = new LinkedHashMap<>();
+        for (SceneMember member : members) result.put(member.actorId(), memberBody(actorLocations, member.actorId()));
+        return Map.copyOf(result);
+    }
     /** Converts current-domain support cells supplied by scene candidates to exact body cells. */
     public static Map<SubjectId, BodyPosition> bodiesAboveSupportCells(Map<SubjectId, BlockPosition> supports) {
         Map<SubjectId, BodyPosition> result = new LinkedHashMap<>();

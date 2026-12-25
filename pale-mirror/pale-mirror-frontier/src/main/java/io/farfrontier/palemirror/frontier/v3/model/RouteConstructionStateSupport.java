@@ -1,6 +1,8 @@
 package io.farfrontier.palemirror.frontier.v3.model;
 
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentRoleBinding;
+import io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentSubjectRole;
 import io.farfrontier.palemirror.frontier.v3.api.PhysicalIntent;
 import io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentKind;
 import io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentStatus;
@@ -18,7 +20,6 @@ public final class RouteConstructionStateSupport {
     static void validate(FrontierBootstrap bootstrap, RouteTopology topology, Map<SubjectId, RouteConstruction> constructions,
                          Map<SubjectId, ActorLocation> actors,
                          HumanPopulation population, Map<SubjectId, ProductionJob> jobs, ResourceSiteState sites,
-                         Map<SubjectId, RouteOperation> operations, Map<SubjectId, SupplyContract> contracts,
                          StrategicPlanState plans, Map<SubjectId, AmbientActorLease> ambientLeases) {
         if (constructions.size() > MAX_CONSTRUCTIONS) throw new IllegalArgumentException("route construction retention limit exceeded");
         HashSet<SubjectId> settlements = new HashSet<>();
@@ -27,33 +28,29 @@ public final class RouteConstructionStateSupport {
             if (!entry.getKey().equals(project.id()) || !settlements.add(project.settlementId())) {
                 throw new IllegalArgumentException("route construction identity or settlement is duplicated");
             }
-            FrontierRouteNetwork.validateSupplyWaypoints(bootstrap, project.settlementId(), project.waypoints());
+            FrontierRouteNetwork.validateSettlementWaypoints(bootstrap, project.settlementId(), project.waypoints());
             List<BlockPosition> required = project.workCells();
             if (required.isEmpty() || project.confirmedCells() > required.size()) throw new IllegalArgumentException("route construction cursor is invalid");
             if (project.status() == RouteConstructionStatus.READY != (project.confirmedCells() == required.size())) {
                 throw new IllegalArgumentException("route construction readiness does not match confirmed work");
             }
             EngineeringWorksite.validate(bootstrap, topology, project);
-            project.assembly().ifPresent(assembly -> assembly.positions().forEach((member, position) -> {
-                ActorLocation actor = actors.get(member);
-                if (actor == null || !actor.supportingSurface().support().equals(position)) {
-                    throw new IllegalArgumentException("engineering assembly must retain each member's exact canonical position");
-                }
-            }));
+            // A semantic checkpoint is not the independently observed physical pose.
             project.assembly().ifPresent(assembly -> assembly.members().forEach((memberId, cursor) -> {
                 AmbientActorLease lease = ambientLeases.get(memberId);
                 if (lease == null || lease.status() == AmbientLeaseStatus.CLOSED) return;
-                BlockPosition expected = cursor.arrived() ? cursor.currentPosition() : cursor.corridor().get(cursor.cursor() + 1);
-                if (lease.goal() != AmbientGoalKind.ENGINEERING_ASSEMBLY
-                        || !lease.goalBody().supportingSurface().support().equals(expected)) {
-                    throw new IllegalArgumentException("active engineering assembly lease must retain its one exact next cursor");
+                // A departing scope can retain its captured old goal until it is closed.
+                // Motion/arrival admission checks the current goal and revision explicitly.
+                if (lease.goal() != AmbientGoalKind.ENGINEERING_ASSEMBLY) {
+                    throw new IllegalArgumentException("engineering assembly has a foreign active scope");
                 }
             }));
         }
-        RouteConstructionTeamStateSupport.validate(population, constructions, Map.of(), jobs, sites, operations, contracts, plans);
+        RouteConstructionTeamStateSupport.validate(population, constructions, Map.of(), jobs, sites, plans);
     }
 
-    static FrontierWorldState begin(FrontierWorldState state, RouteConstruction project) {
+    static FrontierWorldState begin(FrontierWorldState state, RouteConstruction project,
+                                    java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionGroup> executions) {
         if (state.routeConstructions().containsKey(project.id()) || state.routeConstructions().values().stream()
                 .anyMatch(current -> current.settlementId().equals(project.settlementId()))) {
             throw new IllegalArgumentException("route construction is already active for this identity or settlement");
@@ -62,7 +59,7 @@ public final class RouteConstructionStateSupport {
                 state.bootstrap(), state.routeTopology(), project.settlementId(), project.waypoints())) : project;
         if (admitted.workCells().isEmpty()) throw new IllegalArgumentException("route construction has no immutable work plan");
         Map<SubjectId, RouteConstruction> next = new LinkedHashMap<>(state.routeConstructions()); next.put(admitted.id(), admitted);
-        return state.withChanges(FrontierWorldStateUpdate.begin().routeConstructions(next));
+        return EngineeringExecutionAuthority.admit(state, admitted, executions, FrontierWorldStateUpdate.begin().routeConstructions(next));
     }
 
     /** Legacy hydration derives absent pre-schema-86 work plans once; current snapshots retain theirs verbatim. */
@@ -80,12 +77,14 @@ public final class RouteConstructionStateSupport {
 
     public static void validateIntent(FrontierWorldState state, PhysicalIntent intent) {
         if (intent.kind() != PhysicalIntentKind.ROUTE_CONSTRUCTION) throw new IllegalArgumentException("route construction intent kind is invalid");
-        RouteConstruction project = intent.subjectIds().stream().map(state.routeConstructions()::get).filter(java.util.Objects::nonNull)
-                .findFirst().orElseThrow(() -> new IllegalArgumentException("route construction intent lacks an active project"));
+        RouteConstruction project = java.util.Optional.ofNullable(state.routeConstructions()
+                .get(intent.roles().require(PhysicalIntentSubjectRole.ROUTE_CONSTRUCTION_PROJECT)))
+                .filter(java.util.Objects::nonNull)
+                .orElseThrow(() -> new IllegalArgumentException("route construction intent lacks an active project"));
         SubjectId cargoId = project.cargoId().orElseThrow(() -> new IllegalArgumentException("route construction intent has no loaded material cargo"));
-        if (!intent.subjectIds().contains(cargoId)) throw new IllegalArgumentException("route construction intent lacks its material cargo");
-        SubjectId materialId = intent.subjectIds().stream().filter(id -> !id.equals(FrontierRouteNetwork.OWNER) && !id.equals(project.id()) && !id.equals(cargoId))
-                .findFirst().orElseThrow(() -> new IllegalArgumentException("route construction intent lacks its exact material"));
+        EngineeringExecutionAuthority.requireWork(state, project);
+        if (!intent.roles().require(PhysicalIntentSubjectRole.CARGO).equals(cargoId)) throw new IllegalArgumentException("route construction intent lacks its material cargo");
+        SubjectId materialId = intent.roles().require(PhysicalIntentSubjectRole.MATERIAL);
         ExactItemStack material = state.inventory().items().get(materialId);
         if (project.status() != RouteConstructionStatus.BUILDING || material == null || !material.itemKind().equals(GrayboxMaterial.ROUTE.repairItemKind())
                 || !material.custody().equals(new InventoryCustody.Cargo(cargoId)) || state.inventory().cargo().get(cargoId) == null
@@ -97,15 +96,15 @@ public final class RouteConstructionStateSupport {
     }
 
     public static void validateMaterialLoadingIntent(FrontierWorldState state, PhysicalIntent intent) {
-        if (intent.kind() != PhysicalIntentKind.ROUTE_CONSTRUCTION_MATERIAL_LOADING || !intent.subjectIds().contains(FrontierRouteNetwork.OWNER)
-                || intent.subjectIds().size() != 5 || !intent.causeSubjectId().equals(intent.subjectIds().get(1))) {
+        if (intent.kind() != PhysicalIntentKind.ROUTE_CONSTRUCTION_MATERIAL_LOADING || !intent.roles().require(PhysicalIntentSubjectRole.ROUTE).equals(FrontierRouteNetwork.OWNER)
+                || !intent.causeSubjectId().equals(intent.roles().require(PhysicalIntentSubjectRole.ROUTE_CONSTRUCTION_PROJECT))) {
             throw new IllegalArgumentException("route construction material loading has invalid ownership");
         }
         RouteConstruction project = state.routeConstructions().get(intent.causeSubjectId());
         if (project == null || project.status() != RouteConstructionStatus.BUILDING || project.cargoId().isPresent()) {
             throw new IllegalArgumentException("route construction material loading has no unassigned active project");
         }
-        SubjectId cargoId = intent.subjectIds().get(2), cargoItemId = intent.subjectIds().get(3), itemId = intent.subjectIds().get(4);
+        SubjectId cargoId = intent.roles().require(PhysicalIntentSubjectRole.CARGO), cargoItemId = intent.roles().require(PhysicalIntentSubjectRole.CARGO_ITEM), itemId = intent.roles().require(PhysicalIntentSubjectRole.SOURCE_ITEM);
         if (!cargoId.equals(project.plannedCargoId()) || state.inventory().cargo().containsKey(cargoId)
                 || !cargoItemId.equals(project.plannedCargoItemId()) || state.inventory().items().containsKey(cargoItemId)) {
             throw new IllegalArgumentException("route construction material loading has invalid cargo identity");
@@ -125,8 +124,8 @@ public final class RouteConstructionStateSupport {
         validateMaterialLoadingIntent(state, intent);
         ExactItemStack item = state.inventory().items().get(observation.sourceItemId());
         if (!intent.id().equals(observation.intentId()) || !intent.causeSubjectId().equals(observation.projectId())
-                || !intent.subjectIds().get(2).equals(observation.cargoId()) || !intent.subjectIds().get(3).equals(observation.cargoItemId())
-                || item == null || !item.id().equals(intent.subjectIds().get(4))
+                || !intent.roles().require(PhysicalIntentSubjectRole.CARGO).equals(observation.cargoId()) || !intent.roles().require(PhysicalIntentSubjectRole.CARGO_ITEM).equals(observation.cargoItemId())
+                || item == null || !item.id().equals(intent.roles().require(PhysicalIntentSubjectRole.SOURCE_ITEM))
                 || observation.sourceRemainingCount() != item.count() - 1) {
             throw new IllegalArgumentException("route construction material receipt does not match its prepared pickup");
         }
@@ -144,15 +143,15 @@ public final class RouteConstructionStateSupport {
                                                            Map<io.farfrontier.palemirror.frontier.v3.api.PhysicalObservationId, PhysicalEffectObservation> observations,
                                                            PhysicalIntent intent, RouteConstructionMaterialLoadObservation observation) {
         if (intent.kind() != PhysicalIntentKind.ROUTE_CONSTRUCTION_MATERIAL_LOADING || !intent.id().equals(observation.intentId())
-                || !intent.causeSubjectId().equals(observation.projectId()) || intent.subjectIds().size() != 5
-                || !intent.subjectIds().getFirst().equals(FrontierRouteNetwork.OWNER)
-                || !intent.subjectIds().get(2).equals(observation.cargoId()) || !intent.subjectIds().get(3).equals(observation.cargoItemId())
-                || !intent.subjectIds().get(4).equals(observation.sourceItemId())) {
+                || !intent.causeSubjectId().equals(observation.projectId())
+                || !intent.roles().require(PhysicalIntentSubjectRole.ROUTE).equals(FrontierRouteNetwork.OWNER)
+                || !intent.roles().require(PhysicalIntentSubjectRole.CARGO).equals(observation.cargoId()) || !intent.roles().require(PhysicalIntentSubjectRole.CARGO_ITEM).equals(observation.cargoItemId())
+                || !intent.roles().require(PhysicalIntentSubjectRole.SOURCE_ITEM).equals(observation.sourceItemId())) {
             throw new IllegalArgumentException("route construction material recovery receipt has foreign identities");
         }
         RouteConstruction project = projects.get(observation.projectId()); CargoBatch cargo = inventory.cargo().get(observation.cargoId());
         if (project == null) throw new IllegalArgumentException("route construction material recovery receipt has no active project");
-        if (project.cargoId().isEmpty() && cargo == null && matchesSource(inventory, observation, observation.sourceRemainingCount() + 1)) {
+        if (project.cargoId().isEmpty() && cargo == null && RouteMaterialSource.matches(inventory, observation.sourceItemId(), observation.sourceRemainingCount() + 1)) {
             // The same atomic transaction has confirmed physical removal but has not yet reduced its cargo event.
             return;
         }
@@ -172,20 +171,11 @@ public final class RouteConstructionStateSupport {
         throw new IllegalArgumentException("route construction material recovery receipt lacks its exact COLD cargo or confirmed consumption");
     }
 
-    private static boolean matchesSource(ExactInventory inventory, RouteConstructionMaterialLoadObservation observation, int count) {
-        ExactItemStack source = inventory.items().get(observation.sourceItemId());
-        if (count == 0) return source == null;
-        if (source == null || source.count() != count || !(source.custody() instanceof InventoryCustody.ContainerSlot slot)
-                || !slot.containerId().equals(FrontierRouteNetwork.MAINTENANCE_CONTAINER)) return false;
-        ContainerSurface surface = inventory.surfaces().get(slot.containerId());
-        return surface != null && surface.status() == ContainerSurfaceStatus.ACTIVE;
-    }
-
-    static FrontierWorldState complete(FrontierWorldState state, PhysicalIntent intent, RouteConstructionObservation observation,
+    public static FrontierWorldState complete(FrontierWorldState state, PhysicalIntent intent, RouteConstructionObservation observation,
                                        Map<io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentId, PhysicalIntent> intents) {
         validateIntent(state, intent);
         RouteConstruction project = state.routeConstructions().get(observation.projectId());
-        if (project == null || !intent.subjectIds().contains(observation.projectId()) || !intent.subjectIds().contains(observation.itemId())
+        if (project == null || !intent.roles().require(PhysicalIntentSubjectRole.ROUTE_CONSTRUCTION_PROJECT).equals(observation.projectId()) || !intent.roles().require(PhysicalIntentSubjectRole.MATERIAL).equals(observation.itemId())
                 || !observation.position().equals(nextCell(state, project))) throw new IllegalArgumentException("route construction receipt differs from active work");
         ExactItemStack material = state.inventory().items().get(observation.itemId());
         if (material == null) throw new IllegalArgumentException("route construction receipt lacks its COLD cargo item");
@@ -198,17 +188,19 @@ public final class RouteConstructionStateSupport {
         intents.put(intent.id(), intent.withStatus(io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentStatus.CONFIRMED, java.util.Optional.of(observation.id())));
         Map<io.farfrontier.palemirror.frontier.v3.api.PhysicalObservationId, PhysicalEffectObservation> observations = new LinkedHashMap<>(state.physicalObservations());
         observations.put(observation.id(), observation);
-        return state.withChanges(FrontierWorldStateUpdate.begin().inventory(state.inventory().consumeCargoUnit(project.cargoId().orElseThrow(), observation.itemId()))
+        return EngineeringExecutionAuthority.workSettled(state, project, FrontierWorldStateUpdate.begin().inventory(state.inventory().consumeCargoUnit(project.cargoId().orElseThrow(), observation.itemId()))
                 .physicalIntents(intents).physicalObservations(observations).routeConstructions(projects).sceneLeases(leases));
     }
 
-    static FrontierWorldState conflict(FrontierWorldState state, PhysicalIntent intent,
+    public static FrontierWorldState conflict(FrontierWorldState state, PhysicalIntent intent,
                                        Map<io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentId, PhysicalIntent> intents) {
-        RouteConstruction project = intent.subjectIds().stream().map(state.routeConstructions()::get).filter(java.util.Objects::nonNull)
-                .findFirst().orElseThrow(() -> new IllegalArgumentException("route construction conflict lacks its project"));
+        RouteConstruction project = java.util.Optional.ofNullable(state.routeConstructions()
+                .get(intent.roles().require(PhysicalIntentSubjectRole.ROUTE_CONSTRUCTION_PROJECT)))
+                .filter(java.util.Objects::nonNull)
+                .orElseThrow(() -> new IllegalArgumentException("route construction conflict lacks its project"));
         Map<SubjectId, RouteConstruction> projects = new LinkedHashMap<>(state.routeConstructions());
         projects.put(project.id(), project.withConfirmedCells(project.confirmedCells(), RouteConstructionStatus.CONFLICT));
-        intents.put(intent.id(), intent.withStatus(io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentStatus.UNKNOWN_AFTER_RESTART, java.util.Optional.empty()));
+        intents.put(intent.id(), intent.withRecoveryUnknown(PhysicalIntentRecoveryDiagnosticProducer.ENGINEERING_WORKSITE.stamp(intent)));
         return state.withChanges(FrontierWorldStateUpdate.begin().physicalIntents(intents).routeConstructions(projects)
                 .sceneLeases(FrontierEngineeringWorkSceneSupport.drainProjectWorksites(state, project.id())));
     }
@@ -217,20 +209,50 @@ public final class RouteConstructionStateSupport {
         RouteConstruction project = state.routeConstructions().get(projectId);
         if (project == null || project.status() != RouteConstructionStatus.READY) throw new IllegalArgumentException("route topology cutover requires ready construction");
         if (project.confirmedCells() != project.workCells().size()) throw new IllegalArgumentException("route topology cutover has incomplete physical construction");
+        if (!readyToCutover(state, project))
+            throw new IllegalArgumentException("route topology cutover cannot discard tools, unsettled effects or retained worksite leases");
         Map<SubjectId, RouteConstruction> projects = new LinkedHashMap<>(state.routeConstructions()); projects.remove(projectId);
         Map<io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentId, PhysicalIntent> intents = new LinkedHashMap<>(state.physicalIntents());
         java.util.Set<io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentId> retired = intents.values().stream()
-                .filter(intent -> intent.subjectIds().contains(projectId)).map(PhysicalIntent::id).collect(java.util.stream.Collectors.toSet());
+                .filter(intent -> ownsIntent(intent, projectId)).map(PhysicalIntent::id).collect(java.util.stream.Collectors.toSet());
         retired.forEach(intents::remove);
         Map<io.farfrontier.palemirror.frontier.v3.api.PhysicalObservationId, PhysicalEffectObservation> observations = new LinkedHashMap<>(state.physicalObservations());
         observations.entrySet().removeIf(entry -> retired.contains(entry.getValue().intentId()));
+        Map<io.farfrontier.palemirror.frontier.v3.api.SceneLeaseId, SceneLease> leases = new LinkedHashMap<>(state.sceneLeases());
+        leases.entrySet().removeIf(entry -> FrontierSceneBehaviors.isEngineeringWorksite(entry.getValue())
+                && FrontierSceneBehaviors.engineeringWorksite(entry.getValue()).projectId().equals(projectId)
+                && entry.getValue().status() == SceneLeaseStatus.CLOSED);
         return state.withChanges(FrontierWorldStateUpdate.begin().physicalIntents(intents).physicalObservations(observations)
-                .routeConstructions(projects).routeTopology(state.routeTopology().replaceSupplyRoute(state.bootstrap(), project.settlementId(), project.waypoints())));
+                .sceneLeases(leases)
+                .routeConstructions(projects).routeTopology(state.routeTopology().replaceSettlementRoute(state.bootstrap(), project.settlementId(), project.waypoints()))
+                .actorExecutions(EngineeringExecutionAuthority.retired(state, project)));
+    }
+
+    public static boolean readyToCutover(FrontierWorldState state, RouteConstruction project) {
+        return project.status() == RouteConstructionStatus.READY
+                && EngineeringDepotService.clearedForCompletion(state, project)
+                && project.engineeringTeam().stream().flatMap(team -> team.memberIds().stream())
+                .noneMatch(member -> EngineeringToolCustody.holdsTool(state, member))
+                && state.physicalIntents().values().stream().noneMatch(intent -> ownsIntent(intent, project.id())
+                && intent.status() != PhysicalIntentStatus.CONFIRMED)
+                && state.sceneLeases().values().stream().filter(FrontierSceneBehaviors::isEngineeringWorksite)
+                .noneMatch(lease -> FrontierSceneBehaviors.engineeringWorksite(lease).projectId().equals(project.id())
+                        && lease.status() != SceneLeaseStatus.CLOSED);
+    }
+
+    private static boolean ownsIntent(PhysicalIntent intent, SubjectId projectId) {
+        return switch (intent.roles().schema()) {
+            case ROUTE_CONSTRUCTION, ROUTE_CONSTRUCTION_LOADING ->
+                    intent.roles().require(PhysicalIntentSubjectRole.ROUTE_CONSTRUCTION_PROJECT).equals(projectId);
+            case ENGINEERING_EQUIPMENT_ISSUE, ENGINEERING_EQUIPMENT_RETURN ->
+                    intent.roles().require(PhysicalIntentSubjectRole.ENGINEERING_WORK_ORDER).equals(projectId);
+            default -> false;
+        };
     }
 
     public static FrontierWorldState reduceStarted(FrontierWorldState state, SubjectId subject, RouteConstructionStarted started) {
         if (!subject.equals(FrontierRouteNetwork.OWNER)) throw new IllegalArgumentException("route construction must be owned by the route network");
-        return begin(state, started.project());
+        return begin(state, started.project(), started.executions());
     }
     public static FrontierWorldState reduceMaterialLoaded(FrontierWorldState state, SubjectId subject, RouteConstructionMaterialLoaded loaded) {
         if (!subject.equals(FrontierRouteNetwork.OWNER)) throw new IllegalArgumentException("route construction material cargo must be owned by the route network");
@@ -255,14 +277,20 @@ public final class RouteConstructionStateSupport {
     public static FrontierWorldState reduceAssemblyStarted(FrontierWorldState state, SubjectId subject, RouteConstructionAssemblyStarted started) {
         if (!subject.equals(FrontierRouteNetwork.OWNER)) throw new IllegalArgumentException("route construction assembly must be owned by the route network");
         RouteConstruction project = state.routeConstructions().get(started.projectId());
-        if (project == null || (project.assembly().isPresent() && !(project.assembly().orElseThrow().purpose() == EngineeringJourneyPurpose.MUSTER_DEPOT
-                && project.assembly().orElseThrow().complete() && started.assembly().purpose() == EngineeringJourneyPurpose.WORKSITE))) {
-            throw new IllegalArgumentException("route construction assembly has no unassembled project");
-        }
+        if (project == null) throw new IllegalArgumentException("route construction assembly has no unassembled project");
+        EngineeringDepotService.requireSuccessor(state, project, started.assembly());
         EngineeringWorksite.validate(state.bootstrap(), state.routeTopology(), project.withAssembly(started.assembly()));
         Map<SubjectId, RouteConstruction> projects = new LinkedHashMap<>(state.routeConstructions());
         projects.put(project.id(), project.withAssembly(started.assembly()));
-        return state.withChanges(FrontierWorldStateUpdate.begin().routeConstructions(projects));
+        return EngineeringExecutionAuthority.assembled(state, project, started.assembly(), started.executions(), started.workExecutions(),
+                EngineeringJourneyKnowledge.successorUpdate(state, started.assembly()).routeConstructions(projects));
+    }
+    public static FrontierWorldState reduceApproachPlanned(FrontierWorldState state, SubjectId subject, RouteConstructionAssemblyApproachPlanned planned) {
+        if (!subject.equals(FrontierRouteNetwork.OWNER)) throw new IllegalArgumentException("construction approach lacks route-network ownership");
+        var owner = state.routeConstructions().get(planned.projectId());
+        var assembly = EngineeringJourneyKnowledge.requireSelected(state, owner, planned.executions(), planned.selection());
+        var owners = new LinkedHashMap<>(state.routeConstructions()); owners.put(owner.id(), owner.withAdvancedAssembly(assembly));
+        return state.withChanges(EngineeringJourneyKnowledge.approachUpdate(state, planned.selection().actorId(), assembly).routeConstructions(owners));
     }
 
     public static FrontierWorldState reduceAssemblyAdvanced(FrontierWorldState state, SubjectId subject, RouteConstructionAssemblyAdvanced advanced) {
@@ -272,35 +300,37 @@ public final class RouteConstructionStateSupport {
         if (current == null || !current.members().keySet().equals(advanced.assembly().members().keySet())) {
             throw new IllegalArgumentException("route construction assembly has no matching current crew");
         }
-        SubjectId moved = current.members().keySet().stream().filter(member -> current.members().get(member).cursor() != advanced.assembly().members().get(member).cursor())
-                .reduce((left, right) -> { throw new IllegalArgumentException("engineering assembly advances more than one member"); }).orElseThrow(() ->
-                        new IllegalArgumentException("engineering assembly advances no member"));
-        if (!current.advance(moved).equals(advanced.assembly())) throw new IllegalArgumentException("engineering assembly advances outside its exact corridor");
-        Map<SubjectId, ActorLocation> actors = new LinkedHashMap<>(state.actorLocations());
-        ActorLocation prior = actors.get(moved);
-        if (prior == null || prior.condition().status() != ActorLifeStatus.ALIVE) throw new IllegalArgumentException("engineering assembly advances a nonliving member");
-        actors.put(moved, new ActorLocation(BodyPosition.above(new SurfaceAnchor(advanced.assembly().members().get(moved).currentPosition())), prior.condition()));
+        SubjectId moved = EngineeringAssemblyProgress.validate(state, project, advanced.assembly(), advanced.executions(), advanced.hotArrival());
+        var update = FrontierWorldStateUpdate.begin();
+        if (advanced.hotArrival().isEmpty()) {
+            Map<SubjectId, ActorLocation> actors = new LinkedHashMap<>(state.actorLocations());
+            ActorLocation prior = actors.get(moved);
+            actors.put(moved, prior.withBody(advanced.assembly().members().get(moved).currentSurface().standingBody()));
+            update.actorLocations(actors);
+        }
         Map<SubjectId, RouteConstruction> projects = new LinkedHashMap<>(state.routeConstructions());
         projects.put(project.id(), project.withAdvancedAssembly(advanced.assembly()));
         Map<SubjectId, AmbientActorLease> ambient = new LinkedHashMap<>(state.ambientLeases());
         AmbientActorLease lease = ambient.get(moved);
         if (lease != null && lease.status() == AmbientLeaseStatus.HOT && lease.goal() == AmbientGoalKind.ENGINEERING_ASSEMBLY) {
             EngineeringWorkAssembly.Member member = advanced.assembly().members().get(moved);
-            BlockPosition target = member.arrived() ? member.currentPosition() : member.corridor().get(member.cursor() + 1);
-            ambient.put(moved, lease.withGoal(AmbientGoalKind.ENGINEERING_ASSEMBLY, BodyPosition.above(new SurfaceAnchor(target))));
+            SurfaceAnchor target = member.ambientTarget();
+            ambient.put(moved, lease.withGoal(AmbientGoalKind.ENGINEERING_ASSEMBLY, target.standingBody()));
         }
-        return state.withChanges(FrontierWorldStateUpdate.begin().actorLocations(actors).routeConstructions(projects).ambientLeases(ambient));
+        return EngineeringExecutionAuthority.assembled(state, project, advanced.assembly(), advanced.executions(), advanced.workExecutions(),
+                update.routeConstructions(projects).ambientLeases(ambient));
     }
 
     public static FrontierWorldState reduceCutover(FrontierWorldState state, SubjectId subject, RouteTopologyCutover cutover) {
         if (!subject.equals(FrontierRouteNetwork.OWNER)) throw new IllegalArgumentException("route topology cutover must be owned by the route network");
+        EngineeringExecutionAuthority.requireTerminal(state, state.routeConstructions().get(cutover.projectId()), cutover.executions());
         return cutover(state, cutover.projectId());
     }
 
     static void validateReceipt(FrontierBootstrap bootstrap, RouteTopology topology, Map<SubjectId, RouteConstruction> projects,
                                 PhysicalIntent intent, RouteConstructionObservation observation) {
-        if (intent.kind() != PhysicalIntentKind.ROUTE_CONSTRUCTION || !intent.subjectIds().contains(observation.projectId())
-                || !intent.subjectIds().contains(observation.itemId())) throw new IllegalArgumentException("route construction receipt has foreign subjects");
+        if (intent.kind() != PhysicalIntentKind.ROUTE_CONSTRUCTION || !intent.roles().require(PhysicalIntentSubjectRole.ROUTE_CONSTRUCTION_PROJECT).equals(observation.projectId())
+                || !intent.roles().require(PhysicalIntentSubjectRole.MATERIAL).equals(observation.itemId())) throw new IllegalArgumentException("route construction receipt has foreign subjects");
         RouteConstruction project = projects.get(observation.projectId());
         if (project == null || !project.workCells().contains(observation.position())) throw new IllegalArgumentException("route construction receipt is outside its replacement corridor");
     }

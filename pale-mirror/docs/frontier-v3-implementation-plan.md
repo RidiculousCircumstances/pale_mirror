@@ -1,5 +1,16 @@
 # Pale Mirror Frontier v3 implementation plan
 
+## Hive-supply retirement — 2026-10-07
+
+The obsolete settlement-to-hive bread-supply feature is removed, not disabled.
+Its SupplyContract, RouteOperation, OperationAssembly, OperationTravel,
+interception, cart, payload and fixture families are not current implementation
+requirements. Historical paragraphs below cannot authorize restoring them.
+Current inter-settlement trade uses GoodsTradeContract, Shipment,
+TransportMission and UnitGroup with generic resource custody, UAE and navigation.
+Independent hive physiology, assault and internal nutrient transport remain.
+State schema 258 and persistence envelope 102 reject old disposable worlds.
+
 Status: approved product execution plan for
 [`frontier-v3-contract.md`](frontier-v3-contract.md).
 This document owns product sequencing, not agent workflow.

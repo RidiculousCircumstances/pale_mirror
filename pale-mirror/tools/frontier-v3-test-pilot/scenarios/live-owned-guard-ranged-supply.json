@@ -1,0 +1,234 @@
+{
+  "schema": 1,
+  "id": "live_owned_guard_ranged_supply",
+  "server": {
+    "host": "127.0.0.1",
+    "port": 25589,
+    "viewDistance": 6
+  },
+  "pilot": {
+    "username": "pmownerprobe"
+  },
+  "setup": [
+    {
+      "type": "command",
+      "command": "/gamemode creative"
+    },
+    {
+      "type": "command",
+      "command": "/effect give @s minecraft:night_vision 240 0 true"
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "x": -1567,
+        "y": 64,
+        "z": -1396
+      },
+      "settleMs": 1000
+    },
+    {
+      "type": "assert_fixture",
+      "timeoutMs": 40000,
+      "checks": [
+        {
+          "view": "actor",
+          "id": "resident:1-1",
+          "expect": {
+            "ownership": "PEKKO_PERSISTENT",
+            "nativePresent": true,
+            "nativeRecorded": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-1",
+          "field": "equipmentInputPosition"
+        }
+      },
+      "settleMs": 1000
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "x": -1510,
+        "y": 64,
+        "z": -1390
+      },
+      "settleMs": 0
+    }
+  ],
+  "actions": [
+    {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-1",
+      "expect": {
+        "homeGuardCount": 3,
+        "homeGuardRosterTruncated": false
+      },
+      "timeoutMs": 120000,
+      "causalMilestone": "economic_mixed_roster_obtains_real_owned_ammunition"
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-22",
+      "expect": {
+        "guardMethod": "CROSSBOW",
+        "guardPhase": "ON_DUTY",
+        "guardStockAccess": "ACTIVE",
+        "guardOwnedArrows": 32,
+        "guardSupplyPending": false,
+        "guardStockEffectPending": false
+      },
+      "timeoutMs": 120000,
+      "causalMilestone": "economic_archer_owns_completed_finite_stock_take"
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-22",
+          "field": "position"
+        }
+      },
+      "offset": {
+        "x": 4,
+        "y": 0,
+        "z": 4
+      },
+      "settleMs": 500
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-22",
+      "expect": {
+        "guardMethod": "CROSSBOW",
+        "guardPhase": "ON_DUTY",
+        "guardAtPost": true,
+        "guardOwnedArrows": 32,
+        "guardNativeArrows": 32,
+        "guardSupplyPending": false,
+        "guardStockEffectPending": false,
+        "nativeRecorded": true,
+        "bodyPhase": "RUNNING",
+        "birthOwnerPending": false
+      },
+      "timeoutMs": 90000,
+      "causalMilestone": "supplied_archer_releases_source_and_returns_to_actual_post"
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "x": -1240,
+        "y": 64,
+        "z": -1216
+      },
+      "settleMs": 0,
+      "causalMilestone": "player_leaves_armed_guard_scene"
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-1",
+      "expect": {
+        "homeGuardCount": 3,
+        "homeSavedColdGuardCount": 3,
+        "homeArmedGuardCount": 0,
+        "homeResponseCount": 0
+      },
+      "timeoutMs": 120000,
+      "causalMilestone": "all_exact_guard_bodies_have_saved_cold_custody"
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-22",
+      "expect": {
+        "nativePresent": false,
+        "guardOwnedArrows": 32,
+        "guardStockEffectPending": false
+      },
+      "timeoutMs": 10000,
+      "causalMilestone": "archer_stock_retained_without_native_body"
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-22",
+          "field": "position"
+        }
+      },
+      "offset": {
+        "x": 4,
+        "y": 0,
+        "z": 4
+      },
+      "settleMs": 500
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-22",
+      "expect": {
+        "guardMethod": "CROSSBOW",
+        "guardPhase": "ON_DUTY",
+        "guardAtPost": true,
+        "guardOwnedArrows": 32,
+        "guardNativeArrows": 32,
+        "guardSupplyPending": false,
+        "guardStockEffectPending": false,
+        "nativeRecorded": true,
+        "bodyPhase": "RUNNING",
+        "birthOwnerPending": false
+      },
+      "timeoutMs": 120000,
+      "causalMilestone": "same_stock_returns_in_current_native_body_at_actual_post"
+    },
+    {
+      "type": "wait",
+      "ms": 5000
+    },
+    {
+      "type": "inspect",
+      "view": "actor",
+      "id": "resident:1-22"
+    }
+  ],
+  "assertions": [
+    {
+      "after": 11,
+      "view": "actor",
+      "id": "resident:1-22",
+      "expect": {
+        "guardMethod": "CROSSBOW",
+        "guardPhase": "ON_DUTY",
+        "guardOwnedArrows": 32,
+        "guardNativeArrows": 32,
+        "nativePresent": true,
+        "nativeRecorded": true,
+        "guardSupplyPending": false,
+        "guardStockEffectPending": false,
+        "bodyPhase": "RUNNING",
+        "birthOwnerPending": false
+      }
+    }
+  ],
+  "frames": []
+}

@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.Objects;
 
-/** One shared polity/economy graph rooted at exactly two seed nests. */
+/** A declared hive, or an explicitly absent hive during resident-only migration. */
 public record Hive(SubjectId id, List<HiveNest> seedNests, List<HiveOrgan> organs, List<Bioform> bioforms) {
     /**
      * A seed nest starts with only the organs that have a current canonical function.  The
@@ -23,33 +23,39 @@ public record Hive(SubjectId id, List<HiveNest> seedNests, List<HiveOrgan> organ
         organs = List.copyOf(organs);
         bioforms = List.copyOf(bioforms);
         List<HiveNest> declaredNests = seedNests;
-        if (seedNests.size() != 2) throw new IllegalArgumentException("bootstrap hive requires exactly two seed nests");
-        if (organs.size() != seedNests.size() * (REQUIRED_SINGLETON_SEED_ORGANS.size() + REQUIRED_HIBERNACULA_PER_NEST)) {
-            throw new IllegalArgumentException("bootstrap hive requires exactly its implemented seed organs at every nest");
-        }
-        if (declaredNests.stream().anyMatch(nest -> !id.equals(nest.hiveId()))
-                || organs.stream().anyMatch(organ -> !id.equals(organ.hiveId()) || declaredNests.stream().noneMatch(nest -> nest.id().equals(organ.nestId())))
-                || bioforms.stream().anyMatch(bioform -> !id.equals(bioform.hiveId()))) {
-            throw new IllegalArgumentException("hive child ownership does not match");
-        }
-        if (organs.stream().map(HiveOrgan::id).distinct().count() != organs.size()
-                || organs.stream().flatMap(organ -> organ.containerId().stream()).distinct().count()
-                != organs.stream().map(HiveOrgan::containerId).filter(java.util.Optional::isPresent).count()) {
-            throw new IllegalArgumentException("hive organ identities and storage surfaces must be unique");
-        }
-        requireNonOverlappingOrganFootprints(organs);
-        for (HiveNest nest : declaredNests) {
-            for (HiveOrganKind kind : REQUIRED_SINGLETON_SEED_ORGANS) {
-                if (organs.stream().filter(organ -> organ.nestId().equals(nest.id()) && organ.kind() == kind).count() != 1) {
-                    throw new IllegalArgumentException("each seed nest must own one of every required seed organ");
+        if (!seedNests.isEmpty() || !organs.isEmpty() || !bioforms.isEmpty()) {
+            if (seedNests.size() != 2) throw new IllegalArgumentException("bootstrap hive requires exactly two seed nests");
+            if (organs.size() != seedNests.size() * (REQUIRED_SINGLETON_SEED_ORGANS.size() + REQUIRED_HIBERNACULA_PER_NEST)) {
+                throw new IllegalArgumentException("bootstrap hive requires exactly its implemented seed organs at every nest");
+            }
+            if (declaredNests.stream().anyMatch(nest -> !id.equals(nest.hiveId()))
+                    || organs.stream().anyMatch(organ -> !id.equals(organ.hiveId()) || declaredNests.stream().noneMatch(nest -> nest.id().equals(organ.nestId())))
+                    || bioforms.stream().anyMatch(bioform -> !id.equals(bioform.hiveId()))) {
+                throw new IllegalArgumentException("hive child ownership does not match");
+            }
+            if (organs.stream().map(HiveOrgan::id).distinct().count() != organs.size()
+                    || organs.stream().flatMap(organ -> organ.containerId().stream()).distinct().count()
+                    != organs.stream().map(HiveOrgan::containerId).filter(java.util.Optional::isPresent).count()) {
+                throw new IllegalArgumentException("hive organ identities and storage surfaces must be unique");
+            }
+            requireNonOverlappingOrganFootprints(organs);
+            for (HiveNest nest : declaredNests) {
+                for (HiveOrganKind kind : REQUIRED_SINGLETON_SEED_ORGANS) {
+                    if (organs.stream().filter(organ -> organ.nestId().equals(nest.id()) && organ.kind() == kind).count() != 1) {
+                        throw new IllegalArgumentException("each seed nest must own one of every required seed organ");
+                    }
+                }
+                if (organs.stream().filter(organ -> organ.nestId().equals(nest.id()) && organ.kind() == HiveOrganKind.HIBERNACULUM).count()
+                        != REQUIRED_HIBERNACULA_PER_NEST) {
+                    throw new IllegalArgumentException("each seed nest must own its exact HIBERNACULUM capacity");
                 }
             }
-            if (organs.stream().filter(organ -> organ.nestId().equals(nest.id()) && organ.kind() == HiveOrganKind.HIBERNACULUM).count()
-                    != REQUIRED_HIBERNACULA_PER_NEST) {
-                throw new IllegalArgumentException("each seed nest must own its exact HIBERNACULUM capacity");
-            }
         }
+
     }
+
+    /** No nests, structures, population or autonomous hive work are declared. */
+    public static Hive absent(SubjectId id) { return new Hive(id, List.of(), List.of(), List.of()); }
 
     public HiveOrgan primaryStore() {
         return organs.stream().filter(organ -> organ.kind() == HiveOrganKind.STORE)

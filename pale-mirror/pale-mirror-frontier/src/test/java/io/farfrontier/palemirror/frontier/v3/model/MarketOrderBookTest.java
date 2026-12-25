@@ -45,7 +45,12 @@ class MarketOrderBookTest {
         assertThrows(IllegalArgumentException.class, () -> accepted.accept(new MarketWorkOrder(new SubjectId("order:northwatch-bread-duplicate"),
                 demand.id(), expensive.id(), seller, demand.reasonId(), new SubjectId("job:northwatch-bread-duplicate"), new SubjectId("reservation:northwatch-bread-duplicate"), expensive.totalPrice(),
                 MarketWorkOrderStatus.ACCEPTED), 121L));
-        assertEquals(MarketDemandStatus.FULFILLED, accepted.complete(order.id()).demands().get(demand.id()).status());
+        ProductionJob completedJob = new ProductionJob(order.jobId(), order.taskId(), buyer, new SubjectId("structure:northwatch-workshop"),
+                new SubjectId("resident:northwatch-baker"), new SubjectId("item:northwatch-wheat"),
+                new SubjectId("item:northwatch-bread"), "minecraft:bread", 64);
+        MarketOrderBook fulfilled = accepted.complete(order.id(), completedJob);
+        assertEquals(MarketDemandStatus.FULFILLED, fulfilled.demands().get(demand.id()).status());
+        assertEquals(TerminalProductionReceipt.of(completedJob), fulfilled.workOrders().get(order.id()).terminalReceipt().orElseThrow());
     }
 
     @Test
@@ -88,12 +93,6 @@ class MarketOrderBookTest {
 
     private static FrontierWorldState foundedState() {
         FrontierWorldState state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:market-book"), 88L));
-        for (Settlement settlement : state.bootstrap().settlements()) {
-            for (var event : CompanyFoundationProcess.plan(state, CompanyFoundationProcess.review(settlement.id(), 1, 4_000L))) {
-                if (event.payload() instanceof CompanyRegistered registered) state = CompanyFoundationProcess.reduce(state, settlement.id(), registered);
-                if (event.payload() instanceof EmploymentContractOpened opened) state = CompanyFoundationProcess.reduceEmployment(state, settlement.id(), opened);
-            }
-        }
         return state;
     }
 }

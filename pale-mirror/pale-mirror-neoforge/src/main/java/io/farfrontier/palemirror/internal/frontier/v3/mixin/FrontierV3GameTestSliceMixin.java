@@ -22,8 +22,22 @@ abstract class FrontierV3GameTestSliceMixin {
     private static void frontierV3$selectGameTestSlice(CallbackInfoReturnable<Collection<TestFunction>> callback) {
         String slice = System.getProperty(FrontierV3GameTestSlice.PROPERTY, "");
         if (slice.isBlank()) return;
-        callback.setReturnValue(callback.getReturnValue().stream()
+        String name = System.getProperty("pale_mirror.frontier_v3.game_test_name", "");
+        var selected = callback.getReturnValue().stream()
                 .filter(test -> FrontierV3GameTestSlice.includes(slice, test.batchName()))
-                .toList());
+                .filter(test -> name.isBlank() || test.testName().equals(name))
+                .toList();
+        if (!name.isBlank()) {
+            if (selected.size() != 1) throw new IllegalArgumentException("named GameTest must select exactly one test in its slice: " + name);
+            // Vanilla's reporter only prints the message and hides the originating
+            // frame. A named diagnostic run needs the actual exception as evidence.
+            net.minecraft.gametest.framework.GlobalTestReporter.replaceWith(new net.minecraft.gametest.framework.LogTestReporter() {
+                @Override public void onTestFailed(net.minecraft.gametest.framework.GameTestInfo test) {
+                    super.onTestFailed(test);
+                    io.farfrontier.palemirror.PaleMirrorMod.LOGGER.error("PMV3_NAMED_GAME_TEST_FAILED name={}", test.getTestName(), test.getError());
+                }
+            });
+        }
+        callback.setReturnValue(selected);
     }
 }

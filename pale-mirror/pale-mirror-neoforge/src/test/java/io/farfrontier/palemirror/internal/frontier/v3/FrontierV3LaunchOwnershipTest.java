@@ -1,19 +1,28 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
-import io.farfrontier.palemirror.frontier.v3.api.WorldId;
-import io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition;
-import io.farfrontier.palemirror.internal.world.SourceGrayboxRuntime;
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class FrontierV3LaunchOwnershipTest {
     private static final String PROPERTY = "pale_mirror.frontier_v3.enabled";
     private static final String FIXTURE_PROFILE_PROPERTY = "pale_mirror.frontier_v3.pilot.profile";
     private static final String FIXTURE_RUN_ID_PROPERTY = "pale_mirror.frontier_v3.pilot.run_id";
+
+    @Test void freshWorldSelectsOnlyAnExplicitInstalledRuleset() {
+        String property = "pale_mirror.frontier_v3.ruleset";
+        String prior = System.getProperty(property);
+        try {
+            System.setProperty(property, "frontier-v3-trade-playtest-r3");
+            var selected = FrontierV3WorldgenSettings.ruleset();
+            assertEquals("frontier-v3-trade-playtest-r3", selected.id());
+            System.setProperty(property, "not-installed");
+            assertThrows(IllegalArgumentException.class, () -> FrontierV3WorldgenSettings.ruleset());
+        } finally { restore(property, prior); }
+    }
 
     @Test
     void enabledV3LaunchRetainsPhysicalWorldOwnershipEvenWithoutAnActiveRuntime() {
@@ -21,19 +30,10 @@ class FrontierV3LaunchOwnershipTest {
         try {
             System.clearProperty(PROPERTY);
             assertFalse(FrontierV3ServerLifecycle.v3LaunchOwnsPhysicalWorld(),
-                    "a normal legacy launch may own its legacy graybox");
-            assertFalse(FrontierV3ServerLifecycle.freezesLegacySourceRuntime(),
-                    "a normal legacy launch may construct its selected source graybox runtime");
-            assertTrue(SourceGrayboxRuntime.availableForSelectedLaunch(),
-                    "a normal legacy launch may construct its selected source graybox runtime");
-
+                    "an unselected V3 launch does not own the physical world");
             System.setProperty(PROPERTY, "true");
             assertTrue(FrontierV3ServerLifecycle.v3LaunchOwnsPhysicalWorld(),
-                    "a v3 launch must exclude v2 even before startup or after a v3 quarantine");
-            assertTrue(FrontierV3ServerLifecycle.freezesLegacySourceRuntime(),
-                    "v3 must freeze the legacy source runtime before any broad callback can hydrate it");
-            assertFalse(SourceGrayboxRuntime.availableForSelectedLaunch(),
-                    "a v3 launch must reject source runtime construction before a chunk callback can deserialize v2");
+                    "launch selection owns the world before startup and after quarantine");
         } finally {
             if (prior == null) System.clearProperty(PROPERTY);
             else System.setProperty(PROPERTY, prior);
@@ -45,13 +45,11 @@ class FrontierV3LaunchOwnershipTest {
         String priorProfile = System.getProperty(FIXTURE_PROFILE_PROPERTY);
         String priorRunId = System.getProperty(FIXTURE_RUN_ID_PROPERTY);
         try {
+            var expected = FrontierV3WorldgenSettings.ruleset();
             System.setProperty(FIXTURE_PROFILE_PROPERTY, "settlement-assault");
             System.setProperty(FIXTURE_RUN_ID_PROPERTY, "an-arbitrary-live-jvm");
-            WorldId world = new WorldId("frontier:production-bootstrap");
-            var expected = FrontierWorldRuntimeDefinition.configuration(world, 91L);
-            var actual = FrontierV3ServerLifecycle.initialConfiguration(world, 91L);
-            assertArrayEquals(expected.stateCodec().encode(expected.initialState()), actual.stateCodec().encode(actual.initialState()));
-            assertEquals(expected.initialSchedules(), actual.initialSchedules());
+            var actual = FrontierV3WorldgenSettings.ruleset();
+            assertEquals(expected, actual);
         } finally {
             restore(FIXTURE_PROFILE_PROPERTY, priorProfile);
             restore(FIXTURE_RUN_ID_PROPERTY, priorRunId);

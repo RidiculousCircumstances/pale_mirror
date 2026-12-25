@@ -1,0 +1,58 @@
+package io.farfrontier.palemirror.frontier.v3.persistence;
+
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+/** Common bounded container/actor witness grammar; operation owners validate allowed custody. */
+final class PhysicalObservationStackCodec {
+    private PhysicalObservationStackCodec() { }
+    static void writeStacks(DataOutputStream output, List<FungiblePhysicalObservation.Stack> stacks) throws IOException {
+        if (stacks.size() > ContainerRecord.MAX_SLOTS) throw new IllegalArgumentException("physical witness exceeds the bounded container topology");
+        output.writeByte(stacks.size());
+        for (var stack : stacks) {
+            switch (stack.address()) {
+                case PhysicalStackAddress.ContainerSlot slot -> {
+                    output.writeByte(0); FrontierValueCodec.writeSubject(output, slot.slot().containerId());
+                    output.writeByte(slot.slot().slot());
+                }
+                case PhysicalStackAddress.ActorHand hand -> {
+                    // Tags 0/1 retain their existing container/OFF-hand meaning.
+                    output.writeByte(hand.hand() == ActorContainerItemOrder.Hand.OFF ? 1 : 2);
+                    FrontierValueCodec.writeSubject(output, hand.actorId());
+                    FrontierValueCodec.writeString(output, hand.entityId().toString());
+                }
+                case PhysicalStackAddress.ActorPocket pocket -> {
+                    output.writeByte(3); FrontierValueCodec.writeSubject(output, pocket.actorId());
+                    FrontierValueCodec.writeString(output, pocket.entityId().toString()); output.writeByte(pocket.slot());
+                }
+                default -> throw new IllegalArgumentException("operation witness requires a container or declared actor slot");
+            }
+            FrontierValueCodec.writeString(output, stack.itemKind()); output.writeByte(stack.quantity());
+        }
+    }
+    static List<FungiblePhysicalObservation.Stack> readStacks(DataInputStream input) throws IOException {
+        int count = input.readUnsignedByte();
+        if (count > ContainerRecord.MAX_SLOTS) throw new IllegalArgumentException("physical witness exceeds the bounded container topology");
+        List<FungiblePhysicalObservation.Stack> result = new ArrayList<>();
+        for (int index = 0; index < count; index++) {
+            PhysicalStackAddress address = switch (input.readUnsignedByte()) {
+                case 0 -> new PhysicalStackAddress.ContainerSlot(new InventoryCustody.ContainerSlot(
+                        FrontierValueCodec.readSubject(input).value(), input.readUnsignedByte()));
+                case 1 -> new PhysicalStackAddress.ActorHand(FrontierValueCodec.readSubject(input).value(),
+                        UUID.fromString(FrontierValueCodec.readString(input)), ActorContainerItemOrder.Hand.OFF);
+                case 2 -> new PhysicalStackAddress.ActorHand(FrontierValueCodec.readSubject(input).value(),
+                        UUID.fromString(FrontierValueCodec.readString(input)), ActorContainerItemOrder.Hand.MAIN);
+                case 3 -> new PhysicalStackAddress.ActorPocket(FrontierValueCodec.readSubject(input).value(),
+                        UUID.fromString(FrontierValueCodec.readString(input)), input.readUnsignedByte());
+                default -> throw new IllegalArgumentException("unknown operation witness address");
+            };
+            result.add(new FungiblePhysicalObservation.Stack(address, FrontierValueCodec.readString(input), input.readUnsignedByte()));
+        }
+        return List.copyOf(result);
+    }
+}

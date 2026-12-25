@@ -1,0 +1,1460 @@
+{
+  "schema": 1,
+  "scope": "Static source inventory, not runtime acceptance or a second planner",
+  "sourceRef": "cdfa2010b4a613750593995d033b443c729b6778",
+  "targetRef": "32e96d9065895e2533ca0c7f36eecdfaa46e20a6",
+  "map": "docs/v3-behaviour-transfer-map.md",
+  "legacyCatalog": "pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/process/FrontierWorldProcessCatalog.java",
+  "legacyScheduled": [
+    {
+      "kind": "frontier.resident.routine.progress",
+      "expression": "ResidentRoutineProcess.PROGRESS",
+      "catalogLine": 217,
+      "domains": [
+        "D02"
+      ],
+      "handlerReferences": [
+        "ResidentRoutineProcess"
+      ]
+    },
+    {
+      "kind": "frontier.evasion.review",
+      "expression": "EvasionProcess.REVIEW",
+      "catalogLine": 218,
+      "domains": [
+        "D03"
+      ],
+      "handlerReferences": [
+        "EvasionReviewAdvice"
+      ]
+    },
+    {
+      "kind": "frontier.security.review",
+      "expression": "io.farfrontier.palemirror.frontier.v3.model.security.SecurityReview.KIND",
+      "catalogLine": 219,
+      "domains": [
+        "D04",
+        "D05"
+      ],
+      "handlerReferences": [
+        "SecurityReviewAdvice"
+      ]
+    },
+    {
+      "kind": "frontier.clinical.review",
+      "expression": "io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalContinuation.REVIEW",
+      "catalogLine": 220,
+      "domains": [
+        "D08"
+      ],
+      "handlerReferences": [
+        "ClinicalCareProcess"
+      ]
+    },
+    {
+      "kind": "frontier.clinical.progress",
+      "expression": "io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalContinuation.PROGRESS",
+      "catalogLine": 221,
+      "domains": [
+        "D08"
+      ],
+      "handlerReferences": [
+        "ClinicalCareProcess"
+      ]
+    },
+    {
+      "kind": "frontier.guard.review",
+      "expression": "GuardContinuation.REVIEW",
+      "catalogLine": 223,
+      "domains": [
+        "D04",
+        "D05"
+      ],
+      "handlerReferences": [
+        "GuardReviewAdvice"
+      ]
+    },
+    {
+      "kind": "frontier.guard.progress",
+      "expression": "GuardContinuation.PROGRESS",
+      "catalogLine": 224,
+      "domains": [
+        "D04",
+        "D05"
+      ],
+      "handlerReferences": [
+        "GuardProgressAdvice"
+      ]
+    },
+    {
+      "kind": "frontier.cultivation.review",
+      "expression": "CultivationProcessModule.REVIEW",
+      "catalogLine": 226,
+      "domains": [
+        "D09"
+      ],
+      "handlerReferences": [
+        "CultivationProcessModule"
+      ]
+    },
+    {
+      "kind": "frontier.production_station.review",
+      "expression": "ProductionStationProcessModule.REVIEW",
+      "catalogLine": 227,
+      "domains": [
+        "D12"
+      ],
+      "handlerReferences": [
+        "ProductionStationProcessModule"
+      ]
+    },
+    {
+      "kind": "frontier.resource_hauling.review",
+      "expression": "ResourceHaulingPolicy.REVIEW",
+      "catalogLine": 228,
+      "domains": [
+        "D13"
+      ],
+      "handlerReferences": [
+        "ResourceHaulingPolicy"
+      ]
+    },
+    {
+      "kind": "frontier.forestry.review",
+      "expression": "ForestryContinuation.REVIEW",
+      "catalogLine": 229,
+      "domains": [
+        "D10"
+      ],
+      "handlerReferences": [
+        "ForestryWorkProcess"
+      ]
+    },
+    {
+      "kind": "frontier.forestry.progress",
+      "expression": "ForestryContinuation.PROGRESS",
+      "catalogLine": 231,
+      "domains": [
+        "D10"
+      ],
+      "handlerReferences": [
+        "ForestryWorkProcess"
+      ]
+    },
+    {
+      "kind": "frontier.extraction.review",
+      "expression": "ExtractionContinuation.REVIEW",
+      "catalogLine": 232,
+      "domains": [
+        "D11"
+      ],
+      "handlerReferences": [
+        "NativeExtractionReviewAdvice"
+      ]
+    },
+    {
+      "kind": "frontier.extraction.progress",
+      "expression": "ExtractionContinuation.PROGRESS",
+      "catalogLine": 233,
+      "domains": [
+        "D11"
+      ],
+      "handlerReferences": [
+        "ExtractionWorkProcess"
+      ]
+    },
+    {
+      "kind": "frontier.hive.presence.initialize",
+      "expression": "HivePresenceProcess.INITIALIZE",
+      "catalogLine": 242,
+      "domains": [
+        "X04"
+      ],
+      "handlerReferences": [
+        "HivePresenceProcess"
+      ]
+    },
+    {
+      "kind": "frontier.hive.infection.task",
+      "expression": "\"frontier.hive.infection.task\"",
+      "catalogLine": 243,
+      "domains": [
+        "X04"
+      ],
+      "handlerReferences": [
+        "HiveInfectionProcess"
+      ]
+    },
+    {
+      "kind": "frontier.settlement.production.task.start",
+      "expression": "\"frontier.settlement.production.task.start\"",
+      "catalogLine": 244,
+      "domains": [
+        "D12"
+      ],
+      "handlerReferences": [
+        "ProductionProcess"
+      ]
+    },
+    {
+      "kind": "frontier.settlement.production.task.complete",
+      "expression": "\"frontier.settlement.production.task.complete\"",
+      "catalogLine": 246,
+      "domains": [
+        "D12"
+      ],
+      "handlerReferences": [
+        "ProductionProcess"
+      ]
+    },
+    {
+      "kind": "frontier.hive.growth.task.start",
+      "expression": "\"frontier.hive.growth.task.start\"",
+      "catalogLine": 263,
+      "domains": [
+        "X04"
+      ],
+      "handlerReferences": [
+        "HiveGrowthProcess"
+      ]
+    },
+    {
+      "kind": "frontier.hive.growth.task.complete",
+      "expression": "\"frontier.hive.growth.task.complete\"",
+      "catalogLine": 264,
+      "domains": [
+        "X04"
+      ],
+      "handlerReferences": [
+        "HiveGrowthProcess"
+      ]
+    },
+    {
+      "kind": "frontier.hive.nutrient.transfer.progress",
+      "expression": "\"frontier.hive.nutrient.transfer.progress\"",
+      "catalogLine": 265,
+      "domains": [
+        "X04"
+      ],
+      "handlerReferences": [
+        "HiveNutrientTransferProcess"
+      ]
+    },
+    {
+      "kind": "frontier.hive.mobilization.assembly_progress",
+      "expression": "\"frontier.hive.mobilization.assembly_progress\"",
+      "catalogLine": 266,
+      "domains": [
+        "X04"
+      ],
+      "handlerReferences": [
+        "HiveMobilizationProcess"
+      ]
+    },
+    {
+      "kind": "frontier.hive.mobilization.return_progress",
+      "expression": "\"frontier.hive.mobilization.return_progress\"",
+      "catalogLine": 267,
+      "domains": [
+        "X04"
+      ],
+      "handlerReferences": [
+        "HiveReturnProgressAdvice"
+      ]
+    },
+    {
+      "kind": "frontier.population.birth.review",
+      "expression": "\"frontier.population.birth.review\"",
+      "catalogLine": 268,
+      "domains": [
+        "X01"
+      ],
+      "handlerReferences": [
+        "PopulationBirthReviewAdvice"
+      ]
+    },
+    {
+      "kind": "frontier.population.birth.complete",
+      "expression": "\"frontier.population.birth.complete\"",
+      "catalogLine": 269,
+      "domains": [
+        "X01"
+      ],
+      "handlerReferences": [
+        "PopulationBirthProcess"
+      ]
+    },
+    {
+      "kind": "frontier.population.migration.review",
+      "expression": "\"frontier.population.migration.review\"",
+      "catalogLine": 270,
+      "domains": [
+        "X01"
+      ],
+      "handlerReferences": [
+        "PopulationMigrationProcess"
+      ]
+    },
+    {
+      "kind": "frontier.population.migration.progress",
+      "expression": "\"frontier.population.migration.progress\"",
+      "catalogLine": 271,
+      "domains": [
+        "X01"
+      ],
+      "handlerReferences": [
+        "PopulationMigrationProgressAdvice"
+      ]
+    },
+    {
+      "kind": "frontier.population.defender_equipment.review",
+      "expression": "DefenderEquipmentProcess.REVIEW_ACTION",
+      "catalogLine": 272,
+      "domains": [
+        "D04",
+        "D05"
+      ],
+      "handlerReferences": [
+        "DefenderEquipmentProcess"
+      ]
+    },
+    {
+      "kind": "frontier.population.defender_equipment_return.review",
+      "expression": "DefenderEquipmentReturnProcess.REVIEW_ACTION",
+      "catalogLine": 273,
+      "domains": [
+        "D04",
+        "D05"
+      ],
+      "handlerReferences": [
+        "DefenderEquipmentReturnProcess"
+      ]
+    },
+    {
+      "kind": "frontier.resident.need.review",
+      "expression": "ResidentNeedProcess.REVIEW",
+      "catalogLine": 274,
+      "domains": [
+        "D01"
+      ],
+      "handlerReferences": [
+        "ResidentNeedProcess"
+      ]
+    },
+    {
+      "kind": "frontier.resident.activity.review",
+      "expression": "ResidentActivityProcess.REVIEW",
+      "catalogLine": 275,
+      "domains": [
+        "D00",
+        "D01",
+        "D17"
+      ],
+      "handlerReferences": [
+        "ResidentActivityProcess",
+        "ResidentActivityOwnerAdvice"
+      ]
+    },
+    {
+      "kind": "frontier.resident.meal.progress",
+      "expression": "ResidentMealProcess.PROGRESS",
+      "catalogLine": 305,
+      "domains": [
+        "D01"
+      ],
+      "handlerReferences": [
+        "ResidentMealProcess"
+      ]
+    },
+    {
+      "kind": "frontier.goods_trade.receipt_review",
+      "expression": "GoodsTradeReceiptProcess.REVIEW",
+      "catalogLine": 320,
+      "domains": [
+        "D14",
+        "X05"
+      ],
+      "handlerReferences": [
+        "GoodsTradeReceiptProcess"
+      ]
+    },
+    {
+      "kind": "frontier.internal_shipment_receive",
+      "expression": "InternalShipmentReceipts.RECEIVE",
+      "catalogLine": 321,
+      "domains": [
+        "D13"
+      ],
+      "handlerReferences": [
+        "InternalShipmentReceipts"
+      ]
+    },
+    {
+      "kind": "frontier.goods.participant.review",
+      "expression": "GoodsParticipantProcess.REVIEW",
+      "catalogLine": 322,
+      "domains": [
+        "D14",
+        "X05"
+      ],
+      "handlerReferences": [
+        "GoodsParticipantProcess"
+      ]
+    },
+    {
+      "kind": "frontier.goods.participant.opportunity",
+      "expression": "GoodsParticipantWakeup.OPPORTUNITY",
+      "catalogLine": 323,
+      "domains": [
+        "D14",
+        "X05"
+      ],
+      "handlerReferences": [
+        "GoodsParticipantProcess"
+      ]
+    },
+    {
+      "kind": "frontier.shipment.progress",
+      "expression": "ShipmentProcess.PROGRESS",
+      "catalogLine": 324,
+      "domains": [
+        "D13",
+        "D14",
+        "D15"
+      ],
+      "handlerReferences": [
+        "ShipmentProcess"
+      ]
+    },
+    {
+      "kind": "frontier.unit_group.progress",
+      "expression": "UnitGroupProcess.PROGRESS",
+      "catalogLine": 335,
+      "domains": [
+        "D15"
+      ],
+      "handlerReferences": [
+        "UnitGroupProcess"
+      ]
+    },
+    {
+      "kind": "frontier.transport_mission.progress",
+      "expression": "TransportMissionProcess.PROGRESS",
+      "catalogLine": 336,
+      "domains": [
+        "D15"
+      ],
+      "handlerReferences": [
+        "TransportMissionProcess"
+      ]
+    },
+    {
+      "kind": "frontier.actor.movement.progress",
+      "expression": "ActorMovementProcess.PROGRESS",
+      "catalogLine": 351,
+      "domains": [
+        "D18",
+        "D19"
+      ],
+      "handlerReferences": [
+        "ActorMovementProcess"
+      ]
+    },
+    {
+      "kind": "frontier.market.clear",
+      "expression": "\"frontier.market.clear\"",
+      "catalogLine": 371,
+      "domains": [
+        "D14",
+        "X05"
+      ],
+      "handlerReferences": [
+        "MarketClearingProcess"
+      ]
+    },
+    {
+      "kind": "frontier.resource_site.growth",
+      "expression": "\"frontier.resource_site.growth\"",
+      "catalogLine": 373,
+      "domains": [
+        "D09"
+      ],
+      "handlerReferences": [
+        "ResourceFieldGrowthProcess"
+      ]
+    },
+    {
+      "kind": "frontier.resource_site.prepare",
+      "expression": "\"frontier.resource_site.prepare\"",
+      "catalogLine": 374,
+      "domains": [
+        "D09"
+      ],
+      "handlerReferences": [
+        "ResourceSiteProcess"
+      ]
+    },
+    {
+      "kind": "frontier.resource_site.harvest",
+      "expression": "\"frontier.resource_site.harvest\"",
+      "catalogLine": 375,
+      "domains": [
+        "D09"
+      ],
+      "handlerReferences": [
+        "ResourceSiteHarvestProcess"
+      ]
+    },
+    {
+      "kind": "frontier.resource_site.harvest.cold_progress",
+      "expression": "\"frontier.resource_site.harvest.cold_progress\"",
+      "catalogLine": 377,
+      "domains": [
+        "D09"
+      ],
+      "handlerReferences": [
+        "ResourceSiteHarvestProcess",
+        "HarvestEquipmentReturnAdvice"
+      ]
+    },
+    {
+      "kind": "frontier.objective.resource_harvest",
+      "expression": "\"frontier.objective.resource_harvest\"",
+      "catalogLine": 395,
+      "domains": [
+        "D09"
+      ],
+      "handlerReferences": [
+        "StrategicObjectiveProcess"
+      ]
+    },
+    {
+      "kind": "frontier.structural_repair.scan",
+      "expression": "\"frontier.structural_repair.scan\"",
+      "catalogLine": 397,
+      "domains": [
+        "X02"
+      ],
+      "handlerReferences": [
+        "StructuralRepairProcess"
+      ]
+    },
+    {
+      "kind": "frontier.route_construction.scan",
+      "expression": "\"frontier.route_construction.scan\"",
+      "catalogLine": 398,
+      "domains": [
+        "X02"
+      ],
+      "handlerReferences": [
+        "RouteConstructionProcess"
+      ]
+    },
+    {
+      "kind": "frontier.route_construction.start",
+      "expression": "\"frontier.route_construction.start\"",
+      "catalogLine": 399,
+      "domains": [
+        "X02"
+      ],
+      "handlerReferences": [
+        "RouteConstructionProcess"
+      ]
+    },
+    {
+      "kind": "frontier.route_construction.assembly_progress",
+      "expression": "\"frontier.route_construction.assembly_progress\"",
+      "catalogLine": 400,
+      "domains": [
+        "X02"
+      ],
+      "handlerReferences": [
+        "RouteConstructionProcess"
+      ]
+    },
+    {
+      "kind": "frontier.route_construction.progress",
+      "expression": "\"frontier.route_construction.progress\"",
+      "catalogLine": 401,
+      "domains": [
+        "X02"
+      ],
+      "handlerReferences": [
+        "RouteConstructionProcess"
+      ]
+    },
+    {
+      "kind": "frontier.route_construction.return_progress",
+      "expression": "\"frontier.route_construction.return_progress\"",
+      "catalogLine": 402,
+      "domains": [
+        "X02"
+      ],
+      "handlerReferences": [
+        "RouteConstructionProcess"
+      ]
+    },
+    {
+      "kind": "frontier.route_maintenance.scan",
+      "expression": "\"frontier.route_maintenance.scan\"",
+      "catalogLine": 403,
+      "domains": [
+        "X02"
+      ],
+      "handlerReferences": [
+        "RouteMaintenanceProcess"
+      ]
+    },
+    {
+      "kind": "frontier.route_maintenance.assembly_progress",
+      "expression": "\"frontier.route_maintenance.assembly_progress\"",
+      "catalogLine": 404,
+      "domains": [
+        "X02"
+      ],
+      "handlerReferences": [
+        "RouteMaintenanceProcess"
+      ]
+    },
+    {
+      "kind": "frontier.route_maintenance.progress",
+      "expression": "\"frontier.route_maintenance.progress\"",
+      "catalogLine": 405,
+      "domains": [
+        "X02"
+      ],
+      "handlerReferences": [
+        "RouteMaintenanceProcess"
+      ]
+    },
+    {
+      "kind": "frontier.route_maintenance.return_progress",
+      "expression": "\"frontier.route_maintenance.return_progress\"",
+      "catalogLine": 406,
+      "domains": [
+        "X02"
+      ],
+      "handlerReferences": [
+        "RouteMaintenanceProcess"
+      ]
+    },
+    {
+      "kind": "frontier.route_patrol.start",
+      "expression": "\"frontier.route_patrol.start\"",
+      "catalogLine": 407,
+      "domains": [
+        "D05"
+      ],
+      "handlerReferences": [
+        "RoutePatrolStartAdvice"
+      ]
+    },
+    {
+      "kind": "frontier.route_patrol.progress",
+      "expression": "\"frontier.route_patrol.progress\"",
+      "catalogLine": 408,
+      "domains": [
+        "D05"
+      ],
+      "handlerReferences": [
+        "RoutePatrolProgressAdvice"
+      ]
+    },
+    {
+      "kind": "frontier.hive.scout.patrol",
+      "expression": "\"frontier.hive.scout.patrol\"",
+      "catalogLine": 409,
+      "domains": [
+        "X04"
+      ],
+      "handlerReferences": [
+        "HiveScoutPatrolProcess"
+      ]
+    },
+    {
+      "kind": "frontier.decontamination.scan",
+      "expression": "\"frontier.decontamination.scan\"",
+      "catalogLine": 410,
+      "domains": [
+        "X03"
+      ],
+      "handlerReferences": [
+        "SettlementServiceWorkProcess"
+      ]
+    },
+    {
+      "kind": "frontier.objective.review",
+      "expression": "\"frontier.objective.review\"",
+      "catalogLine": 411,
+      "domains": [
+        "D00"
+      ],
+      "handlerReferences": [
+        "StrategicObjectiveProcess"
+      ]
+    },
+    {
+      "kind": "frontier.objective.stock_reconsider",
+      "expression": "\"frontier.objective.stock_reconsider\"",
+      "catalogLine": 420,
+      "domains": [
+        "D00"
+      ],
+      "handlerReferences": [
+        "StrategicObjectiveProcess"
+      ]
+    },
+    {
+      "kind": "frontier.objective.reconsider",
+      "expression": "\"frontier.objective.reconsider\"",
+      "catalogLine": 422,
+      "domains": [
+        "D00"
+      ],
+      "handlerReferences": [
+        "StrategicObjectiveProcess"
+      ]
+    },
+    {
+      "kind": "frontier.objective.assault",
+      "expression": "\"frontier.objective.assault\"",
+      "catalogLine": 424,
+      "domains": [
+        "X04"
+      ],
+      "handlerReferences": [
+        "StrategicObjectiveProcess"
+      ]
+    },
+    {
+      "kind": "frontier.settlement_assault.start",
+      "expression": "\"frontier.settlement_assault.start\"",
+      "catalogLine": 425,
+      "domains": [
+        "X04"
+      ],
+      "handlerReferences": [
+        "HiveSettlementAssaultProcess"
+      ]
+    },
+    {
+      "kind": "frontier.settlement_assault.progress",
+      "expression": "\"frontier.settlement_assault.progress\"",
+      "catalogLine": 426,
+      "domains": [
+        "X04"
+      ],
+      "handlerReferences": [
+        "HiveSettlementAssaultProcess"
+      ]
+    },
+    {
+      "kind": "frontier.settlement_assault.combat",
+      "expression": "\"frontier.settlement_assault.combat\"",
+      "catalogLine": 427,
+      "domains": [
+        "X04"
+      ],
+      "handlerReferences": [
+        "HiveSettlementAssaultProcess"
+      ]
+    }
+  ],
+  "legacyModules": [
+    {
+      "id": "forestry",
+      "module": "ForestryProcessModule",
+      "catalogLine": 160,
+      "domains": [
+        "D10"
+      ]
+    },
+    {
+      "id": "guard",
+      "module": "GuardProcessModule",
+      "catalogLine": 161,
+      "domains": [
+        "D04",
+        "D05"
+      ]
+    },
+    {
+      "id": "clinical-care",
+      "module": "ClinicalProcessModule",
+      "catalogLine": 162,
+      "domains": [
+        "D08"
+      ]
+    },
+    {
+      "id": "rest-place",
+      "module": "RestPlaceProcessModule",
+      "catalogLine": 162,
+      "domains": [
+        "D02"
+      ]
+    },
+    {
+      "id": "seat-contact",
+      "module": "SeatProcessModule",
+      "catalogLine": 162,
+      "domains": [
+        "D02",
+        "D01"
+      ]
+    },
+    {
+      "id": "resident-routines",
+      "module": "ResidentRoutineProcessModule",
+      "catalogLine": 162,
+      "domains": [
+        "D02"
+      ]
+    },
+    {
+      "id": "security",
+      "module": "SecurityProcessModule",
+      "catalogLine": 163,
+      "domains": [
+        "D04"
+      ]
+    },
+    {
+      "id": "combat",
+      "module": "CombatProcessModule",
+      "catalogLine": 164,
+      "domains": [
+        "D06"
+      ]
+    },
+    {
+      "id": "ranged-combat",
+      "module": "RangedProcessModule",
+      "catalogLine": 165,
+      "domains": [
+        "D07"
+      ]
+    },
+    {
+      "id": "guard-ammunition",
+      "module": "GuardAmmunitionProcessModule",
+      "catalogLine": 166,
+      "domains": [
+        "D07"
+      ]
+    },
+    {
+      "id": "evasion",
+      "module": "EvasionProcessModule",
+      "catalogLine": 167,
+      "domains": [
+        "D03"
+      ]
+    },
+    {
+      "id": "cultivation",
+      "module": "CultivationProcessModule",
+      "catalogLine": 168,
+      "domains": [
+        "D09"
+      ]
+    },
+    {
+      "id": "defender-equipment-return-visit",
+      "module": "DefenderEquipmentReturnVisitProcessModule",
+      "catalogLine": 169,
+      "domains": [
+        "D04",
+        "D16"
+      ]
+    },
+    {
+      "id": "extraction",
+      "module": "ExtractionWorkProcessModule",
+      "catalogLine": 170,
+      "domains": [
+        "D11"
+      ]
+    },
+    {
+      "id": "physical-observation",
+      "module": "FrontierPhysicalProcessModule",
+      "catalogLine": 171,
+      "domains": [
+        "D16",
+        "D19",
+        "D21"
+      ]
+    },
+    {
+      "id": "replica-custody",
+      "module": "FrontierReplicaCustodyProcessModule",
+      "catalogLine": 172,
+      "domains": [
+        "D19",
+        "D23"
+      ]
+    },
+    {
+      "id": "ambient-actors",
+      "module": "FrontierAmbientProcessModule",
+      "catalogLine": 173,
+      "domains": [
+        "D19"
+      ]
+    },
+    {
+      "id": "scene-lifecycle",
+      "module": "FrontierSceneLifecycleProcessModule",
+      "catalogLine": 174,
+      "domains": [
+        "D17",
+        "D19",
+        "D23"
+      ]
+    },
+    {
+      "id": "population",
+      "module": "FrontierPopulationProcessModule",
+      "catalogLine": 175,
+      "domains": [
+        "D01",
+        "D04",
+        "D20",
+        "X01",
+        "X05"
+      ]
+    },
+    {
+      "id": "actor-movement",
+      "module": "FrontierActorMovementProcessModule",
+      "catalogLine": 176,
+      "domains": [
+        "D18"
+      ]
+    },
+    {
+      "id": "actor-execution",
+      "module": "FrontierActorExecutionProcessModule",
+      "catalogLine": 177,
+      "domains": [
+        "D17"
+      ]
+    },
+    {
+      "id": "actor-body",
+      "module": "FrontierActorBodyProcessModule",
+      "catalogLine": 178,
+      "domains": [
+        "D19",
+        "D20"
+      ]
+    },
+    {
+      "id": "economy",
+      "module": "FrontierEconomyProcessModule",
+      "catalogLine": 180,
+      "domains": [
+        "D12",
+        "D14",
+        "X05"
+      ]
+    },
+    {
+      "id": "production-stations",
+      "module": "ProductionStationProcessModule",
+      "catalogLine": 181,
+      "domains": [
+        "D12"
+      ]
+    },
+    {
+      "id": "goods-trade",
+      "module": "GoodsTradeProcessModule",
+      "catalogLine": 182,
+      "domains": [
+        "D14"
+      ]
+    },
+    {
+      "id": "shipments",
+      "module": "ShipmentProcessModule",
+      "catalogLine": 183,
+      "domains": [
+        "D13",
+        "D14",
+        "D15"
+      ]
+    },
+    {
+      "id": "unit-groups",
+      "module": "UnitGroupProcessModule",
+      "catalogLine": 184,
+      "domains": [
+        "D05",
+        "D15"
+      ]
+    },
+    {
+      "id": "pedestrian-planning",
+      "module": "PedestrianPlanningProcessModule",
+      "catalogLine": 185,
+      "domains": [
+        "D18"
+      ]
+    },
+    {
+      "id": "navigation-geometry",
+      "module": "NavigationGeometryProcessModule",
+      "catalogLine": 186,
+      "domains": [
+        "D18"
+      ]
+    },
+    {
+      "id": "transport-missions",
+      "module": "TransportMissionProcessModule",
+      "catalogLine": 187,
+      "domains": [
+        "D15"
+      ]
+    },
+    {
+      "id": "unit-inventory",
+      "module": "UnitInventoryProcessModule",
+      "catalogLine": 188,
+      "domains": [
+        "D16",
+        "D15"
+      ]
+    },
+    {
+      "id": "expedition-supplies",
+      "module": "ExpeditionSupplyProcessModule",
+      "catalogLine": 189,
+      "domains": [
+        "D15"
+      ]
+    },
+    {
+      "id": "resource-sites",
+      "module": "FrontierResourceSiteProcessModule",
+      "catalogLine": 190,
+      "domains": [
+        "D09"
+      ]
+    },
+    {
+      "id": "hive",
+      "module": "FrontierHiveProcessModule",
+      "catalogLine": 191,
+      "domains": [
+        "X04"
+      ]
+    },
+    {
+      "id": "infrastructure",
+      "module": "FrontierInfrastructureProcessModule",
+      "catalogLine": 192,
+      "domains": [
+        "D05",
+        "X02"
+      ]
+    },
+    {
+      "id": "settlement-service-work",
+      "module": "FrontierSettlementServiceWorkProcessModule",
+      "catalogLine": 193,
+      "domains": [
+        "X03"
+      ]
+    },
+    {
+      "id": "strategy",
+      "module": "FrontierStrategyProcessModule",
+      "catalogLine": 194,
+      "domains": [
+        "D00",
+        "X04"
+      ]
+    }
+  ],
+  "currentBodyCapabilitySource": "pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ResidentBodyActivities.java",
+  "currentBodyCapabilities": [
+    {
+      "activity": "PRESENCE",
+      "line": 25,
+      "domains": [
+        "D17",
+        "D19"
+      ]
+    },
+    {
+      "activity": "MEAL",
+      "line": 26,
+      "domains": [
+        "D01"
+      ]
+    },
+    {
+      "activity": "PRODUCTION",
+      "line": 27,
+      "domains": [
+        "D12"
+      ]
+    },
+    {
+      "activity": "FIELD_HARVEST",
+      "line": 28,
+      "domains": [
+        "D09"
+      ]
+    },
+    {
+      "activity": "EXTRACTION",
+      "line": 30,
+      "domains": [
+        "D11"
+      ]
+    },
+    {
+      "activity": "FORESTRY",
+      "line": 31,
+      "domains": [
+        "D10"
+      ]
+    },
+    {
+      "activity": "CLINICAL_CARE",
+      "line": 33,
+      "domains": [
+        "D08"
+      ]
+    },
+    {
+      "activity": "COURIER",
+      "line": 35,
+      "domains": [
+        "D13"
+      ]
+    },
+    {
+      "activity": "TRADE_TRANSPORT",
+      "line": 37,
+      "domains": [
+        "D14"
+      ]
+    },
+    {
+      "activity": "GROUP_MEMBER",
+      "line": 39,
+      "domains": [
+        "D05",
+        "D15"
+      ]
+    },
+    {
+      "activity": "GUARD",
+      "line": 42,
+      "domains": [
+        "D04",
+        "D05",
+        "D06",
+        "D07"
+      ]
+    },
+    {
+      "activity": "LEISURE",
+      "line": 43,
+      "domains": [
+        "D02"
+      ]
+    },
+    {
+      "activity": "SAFETY",
+      "line": 45,
+      "domains": [
+        "D03"
+      ]
+    }
+  ],
+  "currentOwnerKindSource": "pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/ownership/CanonicalOwnerId.java",
+  "currentOwnerKinds": [
+    {
+      "kind": "ACTOR_EXECUTION",
+      "wireTag": 1,
+      "domains": [
+        "D17"
+      ]
+    },
+    {
+      "kind": "SETTLEMENT_SECURITY",
+      "wireTag": 2,
+      "domains": [
+        "D04",
+        "D05"
+      ]
+    },
+    {
+      "kind": "EXACT_CUSTODY",
+      "wireTag": 3,
+      "domains": [
+        "D16"
+      ]
+    },
+    {
+      "kind": "COMBAT",
+      "wireTag": 4,
+      "domains": [
+        "D06",
+        "D07"
+      ]
+    },
+    {
+      "kind": "SETTLEMENT_ACTIVITY",
+      "wireTag": 5,
+      "domains": [
+        "D01",
+        "D12"
+      ]
+    },
+    {
+      "kind": "PHYSICAL_EXECUTION",
+      "wireTag": 6,
+      "domains": [
+        "D19",
+        "D20"
+      ]
+    },
+    {
+      "kind": "SETTLEMENT_ECONOMY",
+      "wireTag": 7,
+      "domains": [
+        "D00"
+      ]
+    },
+    {
+      "kind": "WORLD_REGISTRATION",
+      "wireTag": 8,
+      "domains": [
+        "D22",
+        "D23"
+      ]
+    },
+    {
+      "kind": "COMBAT_COORDINATION",
+      "wireTag": 9,
+      "domains": [
+        "D06",
+        "D07"
+      ]
+    },
+    {
+      "kind": "RESOURCE_CUSTODY",
+      "wireTag": 10,
+      "domains": [
+        "D16"
+      ]
+    },
+    {
+      "kind": "RESOURCE_PHYSICAL_EXECUTION",
+      "wireTag": 11,
+      "domains": [
+        "D16",
+        "D19"
+      ]
+    },
+    {
+      "kind": "EXACT_PHYSICAL_EXECUTION",
+      "wireTag": 12,
+      "domains": [
+        "D16",
+        "D19"
+      ]
+    },
+    {
+      "kind": "PRODUCTION_STATION",
+      "wireTag": 13,
+      "domains": [
+        "D12"
+      ]
+    },
+    {
+      "kind": "LAND_USE",
+      "wireTag": 14,
+      "domains": [
+        "D09",
+        "D10",
+        "D11"
+      ]
+    },
+    {
+      "kind": "CULTIVATION",
+      "wireTag": 15,
+      "domains": [
+        "D09"
+      ]
+    },
+    {
+      "kind": "FORESTRY",
+      "wireTag": 16,
+      "domains": [
+        "D10"
+      ]
+    },
+    {
+      "kind": "EXTRACTION",
+      "wireTag": 17,
+      "domains": [
+        "D11"
+      ]
+    },
+    {
+      "kind": "CLINICAL",
+      "wireTag": 18,
+      "domains": [
+        "D08"
+      ]
+    },
+    {
+      "kind": "LOGISTICS",
+      "wireTag": 19,
+      "domains": [
+        "D13"
+      ]
+    },
+    {
+      "kind": "TRADE",
+      "wireTag": 20,
+      "domains": [
+        "D14"
+      ]
+    },
+    {
+      "kind": "FINANCE",
+      "wireTag": 21,
+      "domains": [
+        "D14"
+      ]
+    },
+    {
+      "kind": "RESIDENT_BEHAVIOUR",
+      "wireTag": 22,
+      "domains": [
+        "D02",
+        "D03"
+      ]
+    },
+    {
+      "kind": "TRANSPORT",
+      "wireTag": 23,
+      "domains": [
+        "D15"
+      ]
+    }
+  ],
+  "selectedLeafComparison": [
+    {
+      "path": "pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/ResidentNutrition.java",
+      "byteIdentical": true,
+      "oldSha256": "cb1506ef6c0f2d99c65bffe3b02b4ff1e52cdd64838de895a3ba7ceee06fe65a",
+      "newSha256": "cb1506ef6c0f2d99c65bffe3b02b4ff1e52cdd64838de895a3ba7ceee06fe65a"
+    },
+    {
+      "path": "pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/FoodCatalog.java",
+      "byteIdentical": true,
+      "oldSha256": "221ae2db8125247cd944953f67ab1c6a0d86b4aa3d9da3349ca22b49a1e2cf7a",
+      "newSha256": "221ae2db8125247cd944953f67ab1c6a0d86b4aa3d9da3349ca22b49a1e2cf7a"
+    },
+    {
+      "path": "pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/FoodConsumptionForecast.java",
+      "byteIdentical": true,
+      "oldSha256": "e265a41aa83676c902a5ae092103815dd01ff1e6dfe3f99d7ecc2a44c84cc829",
+      "newSha256": "e265a41aa83676c902a5ae092103815dd01ff1e6dfe3f99d7ecc2a44c84cc829"
+    },
+    {
+      "path": "pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/BakeryBatchSelection.java",
+      "byteIdentical": true,
+      "oldSha256": "85651b78869b6af48c0f499fe7216dd203089f7ea1bac6d12dbdaf65c4d5d83d",
+      "newSha256": "85651b78869b6af48c0f499fe7216dd203089f7ea1bac6d12dbdaf65c4d5d83d"
+    },
+    {
+      "path": "pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/CultivationPlanning.java",
+      "byteIdentical": true,
+      "oldSha256": "ea9ce9ea7a48aba9fb40f59179933bb1423e6f4d4bc07ae592e6c0e782141c21",
+      "newSha256": "ea9ce9ea7a48aba9fb40f59179933bb1423e6f4d4bc07ae592e6c0e782141c21"
+    },
+    {
+      "path": "pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/ProductionStationClock.java",
+      "byteIdentical": true,
+      "oldSha256": "88ee9238b6faeee2a0f39753f6222836366e7f2b9ff0c0db483404616f1e5bab",
+      "newSha256": "88ee9238b6faeee2a0f39753f6222836366e7f2b9ff0c0db483404616f1e5bab"
+    },
+    {
+      "path": "pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/ProductionFuelPolicy.java",
+      "byteIdentical": false,
+      "oldSha256": "2cc9cbecb054c4c91027948974fbac917714c7d07709b3c7f59c38d16172709e",
+      "newSha256": "0075d1eedd0a623a41b5972e80f6a0d6194a8b74f9ccced7dc3cad878bc20b18"
+    },
+    {
+      "path": "pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/group/GroupFormation.java",
+      "byteIdentical": false,
+      "oldSha256": "dd82aea6f0b24c026e12c9a4651fd14c461039b4732e525581dadcbbdea97fd9",
+      "newSha256": "8d6fce0b5b22b8e29a0b8d1f8e59b3f284638dffe1a3c0fd5835406657af5890"
+    },
+    {
+      "path": "pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/group/GroupTravelCohesion.java",
+      "byteIdentical": false,
+      "oldSha256": "1232b15cfb0d358e43e061658cf6edea1c16edbca21afdb14f418962b67688f4",
+      "newSha256": "b0f52a54ac7cd2f61aeb806bdf4fdf343aa2fd3b76b0c70e8389b2835c68aec5"
+    },
+    {
+      "path": "pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/WorkProgress.java",
+      "byteIdentical": true,
+      "oldSha256": "d346471cfcc086b3e919239cfb1166f89c5698468036a0a4d811f308a577277d",
+      "newSha256": "d346471cfcc086b3e919239cfb1166f89c5698468036a0a4d811f308a577277d"
+    },
+    {
+      "path": "pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/GrayboxToolProduction.java",
+      "byteIdentical": true,
+      "oldSha256": "9682544f8921c16c547a0779329ae2b5dcf328e3b8b5e3935f25f6dd22ed1b34",
+      "newSha256": "9682544f8921c16c547a0779329ae2b5dcf328e3b8b5e3935f25f6dd22ed1b34"
+    },
+    {
+      "path": "pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/GrayboxForestryProduction.java",
+      "byteIdentical": true,
+      "oldSha256": "c98ab6b868a4da5cd57223f08625e06d38422982f327fbcab01f528499153183",
+      "newSha256": "c98ab6b868a4da5cd57223f08625e06d38422982f327fbcab01f528499153183"
+    },
+    {
+      "path": "pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/GrayboxWoodProduction.java",
+      "byteIdentical": true,
+      "oldSha256": "2a6e822082e63f400b3e483e6e1ba66baad50ffbe260d10a829b99eca2281ac0",
+      "newSha256": "2a6e822082e63f400b3e483e6e1ba66baad50ffbe260d10a829b99eca2281ac0"
+    },
+    {
+      "path": "pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/GrayboxTextileProduction.java",
+      "byteIdentical": false,
+      "oldSha256": "73e7193b34fee32df47b87d8834307249b8855658b028e21c98bd8322dcb2397",
+      "newSha256": "a7f91451a651dafd1bca67f701a1fc5ac5c7cc8c8e266652e45f7850d02dbd6b"
+    },
+    {
+      "path": "pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/GrayboxClinicalContent.java",
+      "byteIdentical": true,
+      "oldSha256": "74c93559ae1bc5bab0e4a9ef5082ae01292619cdbd0f89c67b5d641f11881201",
+      "newSha256": "74c93559ae1bc5bab0e4a9ef5082ae01292619cdbd0f89c67b5d641f11881201"
+    },
+    {
+      "path": "pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/GrayboxRangedContent.java",
+      "byteIdentical": true,
+      "oldSha256": "764f30bc987f3ac9693675535149782ef8e90534c7784321965e5ca2ee087ed6",
+      "newSha256": "764f30bc987f3ac9693675535149782ef8e90534c7784321965e5ca2ee087ed6"
+    }
+  ],
+  "limitations": [
+    "Registration establishes reachability, not historical ordinary success or semantic parity.",
+    "Native/player ingress and recipes are covered in the human-reviewed map, not exhaustively inferred by this table extractor.",
+    "A byte-identical leaf may have different or no live callers.",
+    "An owner kind is a declared protocol identity, not proof of a spawned actor."
+  ]
+}
