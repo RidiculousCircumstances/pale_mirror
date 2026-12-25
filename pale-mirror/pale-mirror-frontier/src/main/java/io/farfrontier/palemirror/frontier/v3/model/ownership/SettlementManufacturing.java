@@ -811,7 +811,8 @@ public final class SettlementManufacturing {
                 return new DomesticBaseline(decision, HouseholdServiceValuation.read(input.rules(),
                         decision.definition().orElseThrow().processes(), decision.coverage().orElseThrow()), Optional.empty());
             }
-            if (checkpointScope == DomesticCheckpoint.URGENT) publishCompatibleBaseline(input, load, purpose, resources);
+            var continued = checkpointScope == DomesticCheckpoint.URGENT ? continuedBaseline(input, load, purpose, resources)
+                    : Optional.<DomesticBaseline>empty();
             var frame = input.prepareComparisonFixed(SourcingMarket.none(), exports, load, OptionalLong.of(receivables), purpose, resources);
             // Scarcity is captured before solving, not recalculated from the
             // optimizer's output. The same values govern the later trip pair.
@@ -822,6 +823,9 @@ public final class SettlementManufacturing {
                 if (checkpoint.commonWitness()) publishDomesticPrefix(advice.project(checkpoint.alternatives().getFirst().allocation()),
                         checkpointScope, "DOMESTIC_EVENT_REFINEMENT", Optional.of(new DomesticWitness(alternative, values.unitValues(), checkpoint.alternatives().getFirst())));
             });
+            if (continued.isPresent() && (!choice.commonWitness() || !ProductionPortfolioChoice.worthSwitching(
+                    continued.orElseThrow().choice().orElseThrow().alternatives().getFirst(), choice.alternatives().getFirst(), switchingSavings)))
+                return continued.orElseThrow();
             if (choice.commonWitness()) {
                 var decision = advice.project(choice.alternatives().getFirst().allocation());
                 publishDomesticPrefix(decision, checkpointScope, checkpointScope == DomesticCheckpoint.LOCAL_RENEWAL
@@ -831,26 +835,39 @@ public final class SettlementManufacturing {
             return new DomesticBaseline(frame.withoutPlanningWitness(choice.alternatives().getFirst().feasibility())
                     .withPendingAssessment("DOMESTIC_COMMON_OBJECTIVE"), values, Optional.of(choice));
         }
-        private void publishCompatibleBaseline(Input input, long load, OwnedProductionDemand.Purpose purpose, ProductionCommitments resources) {
-            var remainder = input.canonicalRemainder(); if (remainder.isEmpty()) return;
+        /** The admitted programme finished together with whatever new work fits
+         * beside it. Empty when its remainder is unknown or no longer feasible. */
+        private Optional<DomesticBaseline> continuedBaseline(Input input, long load, OwnedProductionDemand.Purpose purpose, ProductionCommitments resources) {
+            var remainder = input.canonicalRemainder(); if (remainder.isEmpty()) return Optional.empty();
+            var exact = preservedBaseline(input, load, purpose, resources, remainder.orElseThrow());
+            if (exact.isPresent() || remainder.orElseThrow().stations().isEmpty()) return exact;
+            return preservedBaseline(input, load, purpose, resources, remainder.orElseThrow().workshopOrders());
+        }
+        /** Only an exact remainder is published early: an owner may keep every
+         * admitted producer under it. Continued orders compete at the end. */
+        private Optional<DomesticBaseline> preservedBaseline(Input input, long load, OwnedProductionDemand.Purpose purpose, ProductionCommitments resources,
+                ProductionRemainder remainder) {
             try {
                 var frame = input.prepareComparisonFixed(SourcingMarket.none(), List.of(), load, OptionalLong.of(receivables), purpose,
-                        resources.preserving(remainder.orElseThrow()));
+                        resources.preserving(remainder));
                 var values = HouseholdServiceValuation.read(input.rules(), frame.definition().orElseThrow().processes(), frame.coverage().orElseThrow());
                 var advice = frame.portfolio().orElseThrow(); var alternative = advice.alternative(cashValue(input, frame));
                 var choice = ProductionPortfolioChoice.optimize(alternative, values.unitValues(), checkpoint -> {
-                    if (checkpoint.commonWitness()) publishDomesticPrefix(advice.project(checkpoint.alternatives().getFirst().allocation()),
+                    if (checkpoint.commonWitness() && !remainder.ordersOnly()) publishDomesticPrefix(advice.project(checkpoint.alternatives().getFirst().allocation()),
                             DomesticCheckpoint.COMPATIBLE, "CANONICAL_REMAINDER_PRESERVED",
                             Optional.of(new DomesticWitness(alternative, values.unitValues(), checkpoint.alternatives().getFirst())));
                 });
-                observeChoice(purpose, input, "canonicalContinuation", choice);
-                if (choice.commonWitness()) publishDomesticPrefix(advice.project(choice.alternatives().getFirst().allocation()),
-                        DomesticCheckpoint.COMPATIBLE, "CANONICAL_REMAINDER_PRESERVED",
+                observeChoice(purpose, input, remainder.ordersOnly() ? "workshopContinuation" : "canonicalContinuation", choice);
+                if (!choice.commonWitness()) return Optional.empty();
+                var decision = advice.project(choice.alternatives().getFirst().allocation());
+                if (!remainder.ordersOnly()) publishDomesticPrefix(decision, DomesticCheckpoint.COMPATIBLE, "CANONICAL_REMAINDER_PRESERVED",
                         Optional.of(new DomesticWitness(alternative, values.unitValues(), choice.alternatives().getFirst())));
+                return Optional.of(new DomesticBaseline(decision, values, Optional.of(choice)));
             } catch (ProductionPlanningIncomplete unavailable) {
                 // A missing compatible mapping is not failure of the ordinary
                 // replacement calculation below, nor permission to omit a floor.
                 observe(Map.of("purpose", purpose.name(), "stage", "CANONICAL_REMAINDER_UNAVAILABLE", "reason", unavailable.getMessage()));
+                return Optional.empty();
             }
         }
         private record ForeignContext(Input input, List<TradeMarketPricing.Offer> lanes, List<SourcingMarket.Offer> offers,

@@ -52,4 +52,39 @@ class ProductionContinuationAllocationTest {
         assertEquals(4L, choice.alternatives().getFirst().allocation().quantities().get("bread"));
         assertTrue(choice.alternatives().getFirst().allocation().next().plannedProcesses().stream().noneMatch(process -> process.process().equals("next")));
     }
+    @Test void anOrderFinishedAfterTheFirstMealIsOwedByTheHorizonAndDoesNotRejectTheEarlyMeal() {
+        var oven = new SupplyPlanner.Process("oven", "bread", 1, Map.of(), 0, Map.of(), 0, 1, 1, 4, 1, Map.of("baker", 100L));
+        var forge = new SupplyPlanner.Process("forge", "sword", 1, Map.of(), 0, Map.of(), 0, 50, 50, 1, 50, Map.of("smith", 100L));
+        var original = new ProductionChainAllocation(List.of(oven, forge), Map.of("sword", 0L, "bread", 0L), Map.of(),
+                Map.of("baker", 100L, "smith", 100L), Map.of(), Map.of("bread", 100L, "sword", 1L))
+                .costing(new ProductionChainAllocation.Costing(1, Map.of()))
+                .requiredPortfolio(List.of(new ProductionChainAllocation.Request("bread", 2, 100, Set.of("oven"), 0)), List.of());
+        var problem = original.withProductionMinima(List.of(new ProductionChainAllocation.ProductionMinimum("ordered-sword", Map.of("forge", 1L), 1)));
+        var choice = ProductionPortfolioChoice.optimize(new ProductionPortfolioChoice.Alternative(problem, Map.of(), Map.of("bread", 2L), 0,
+                Map.of(), List.of(), 0, 0, Map.of("bread", new ProductionRequirement(1, 10)), Map.of()), Map.of("bread", 100L));
+        assertTrue(choice.commonWitness(), "a sword due in fifty ticks cannot be demanded with a meal due in ten");
+        var kept = choice.alternatives().getFirst();
+        assertEquals(1L, kept.earlyCoverage().get("bread"));
+        assertEquals(1L, kept.allocation().next().plannedProcesses().stream().filter(work -> work.process().equals("forge"))
+                .mapToLong(ProductionChainAllocation.PlannedProcess::batches).sum());
+    }
+    private static ProductionPortfolioChoice.Evaluation worth(long early, long capability, long score) {
+        var allocation = choose(fieldAndBakery()).alternatives().getFirst().allocation();
+        return new ProductionPortfolioChoice.Evaluation(allocation, 0, 0, 0, 0, 0, score, capability, 0, Map.of(), Map.of(), Map.of(),
+                Map.of("bread", early));
+    }
+    @Test void startedWorkIsReplacedOnlyByAMaterialGain() {
+        var kept = worth(60, 20, 1000);
+        assertFalse(ProductionPortfolioChoice.worthSwitching(kept, kept, 100));
+        assertFalse(ProductionPortfolioChoice.worthSwitching(kept, worth(60, 21, 1000), 100), "one more tool of twenty is noise");
+        assertFalse(ProductionPortfolioChoice.worthSwitching(kept, worth(60, 20, 1090), 100));
+        assertTrue(ProductionPortfolioChoice.worthSwitching(kept, worth(60, 20, 1200), 100));
+        assertTrue(ProductionPortfolioChoice.worthSwitching(kept, worth(70, 5, 1), 100), "food keeps its precedence");
+        assertFalse(ProductionPortfolioChoice.worthSwitching(kept, worth(50, 40, 9000), 100), "nothing repays a material loss of food");
+        assertFalse(ProductionPortfolioChoice.worthSwitching(worth(0, 0, -1000), worth(0, 0, -950), 100));
+        assertTrue(ProductionPortfolioChoice.worthSwitching(worth(0, 0, -1000), worth(0, 0, -800), 100));
+        var lost = ProductionPortfolioChoice.Evaluation.unavailable(ProductionPortfolioChoice.Feasibility.INFEASIBLE, Map.of());
+        assertTrue(ProductionPortfolioChoice.worthSwitching(lost, kept, 100));
+        assertFalse(ProductionPortfolioChoice.worthSwitching(kept, lost, 100));
+    }
 }

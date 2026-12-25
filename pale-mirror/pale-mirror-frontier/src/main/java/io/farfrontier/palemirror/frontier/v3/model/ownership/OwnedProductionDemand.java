@@ -773,8 +773,20 @@ public final class OwnedProductionDemand {
                     }
                     if (same) candidates.put(process.id(), (long) process.outputPerBatch());
                 }
-                if (candidates.isEmpty()) throw new ProductionPlanningIncomplete("CANONICAL_STATION_UNAVAILABLE/" + station);
+                if (candidates.isEmpty()) {
+                    // One order without a workplace today does not cancel the others.
+                    if (remainder.ordersOnly()) continue;
+                    throw new ProductionPlanningIncomplete("CANONICAL_STATION_UNAVAILABLE/" + station);
+                }
                 result.add(new ProductionChainAllocation.ProductionMinimum("station:" + station, candidates, entry.getValue()));
+            }
+            if (remainder.ordersOnly()) {
+                // Goods finished only to feed another order follow from that order.
+                // Required separately they would be made again beside it.
+                var fed = new HashSet<String>();
+                for (var order : result) for (var process : processes) if (order.processes().containsKey(process.id())) fed.addAll(process.inputs().keySet());
+                result.removeIf(order -> processes.stream().filter(process -> order.processes().containsKey(process.id()))
+                        .allMatch(process -> fed.contains(process.product())));
             }
             return List.copyOf(result);
         }

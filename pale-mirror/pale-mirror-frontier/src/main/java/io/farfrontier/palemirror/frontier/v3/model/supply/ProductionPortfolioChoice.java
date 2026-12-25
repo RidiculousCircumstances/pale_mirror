@@ -192,6 +192,22 @@ public final class ProductionPortfolioChoice {
             case TIE -> 0;
         };
     }
+    /** Whether a replacement repays abandoning work already under way. The
+     * criteria keep their order, but a difference inside the switching margin
+     * is noise of a moving stock, not a reason to discard gathered inputs. */
+    public static boolean worthSwitching(Evaluation continued, Evaluation replacement, int marginPermille) {
+        if (marginPermille < 0 || marginPermille >= 1000) throw new IllegalArgumentException("invalid switching margin");
+        if (!continued.feasible() || !replacement.feasible()) return replacement.feasible();
+        long[][] criteria = {{continued.earlyService(), replacement.earlyService()}, {continued.essentialService(), replacement.essentialService()},
+                {continued.capabilityService(), replacement.capabilityService()}, {continued.continuityService(), replacement.continuityService()},
+                {continued.score(), replacement.score()}};
+        for (var pair : criteria) {
+            var margin = java.math.BigInteger.valueOf(Math.max(Math.abs(pair[0]), Math.abs(pair[1]))).multiply(java.math.BigInteger.valueOf(marginPermille));
+            var gain = java.math.BigInteger.valueOf(pair[1]).subtract(java.math.BigInteger.valueOf(pair[0])).multiply(java.math.BigInteger.valueOf(1000));
+            if (gain.abs().compareTo(margin) > 0) return gain.signum() > 0;
+        }
+        return false;
+    }
     /** commonWitness means a selected feasible programme over the same frozen
      * values. An unresolved peer is not a proven refusal; the assessment describes a finite local comparison.
      * Unavailable alternatives carry no allocation that an executor can project. */

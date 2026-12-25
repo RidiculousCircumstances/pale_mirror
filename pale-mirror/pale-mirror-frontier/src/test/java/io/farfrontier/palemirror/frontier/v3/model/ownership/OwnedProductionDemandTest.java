@@ -254,6 +254,11 @@ class OwnedProductionDemandTest {
             assertEquals(successor ? 2L : 1L, remainder.stations().values().stream().mapToLong(Long::longValue).sum(),
                     "confirmed output is subtracted before importing the unfinished producer, not counted again as required production");
             assertTrue(ProductionRemainder.capture(plan, stock, Map.of()).isEmpty(), "missing source publication is not a zero remainder");
+            var orders = remainder.workshopOrders();
+            assertTrue(orders.sources().isEmpty(), "gathering may choose other cells and trees");
+            assertEquals(remainder.stations(), orders.stations(), "the ordered goods stay ordered");
+            assertThrows(IllegalArgumentException.class, () -> new ProductionRemainder(remainder.owner(), remainder.programme(), remainder.capturedAt(),
+                    remainder.sources(), remainder.stations(), true));
             var settled = new ProductionRemainder(remainder.owner(), remainder.programme(), remainder.capturedAt(), Map.of(), Map.of());
             assertTrue(remainder.covers(settled)); assertFalse(settled.covers(remainder));
             assertFalse(remainder.covers(new ProductionRemainder(remainder.owner(), "different-programme", remainder.capturedAt(), Map.of(), Map.of())));

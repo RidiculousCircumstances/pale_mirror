@@ -767,10 +767,15 @@ final class BatchPortfolioPlanning
             else search = search(early);
         }
 
+        /** Retained production is owed by the end of the horizon, not by the
+         * date of the first meal. It joins the later cut, after the early
+         * essentials are protected; an early witness has not checked it. */
+        private boolean owesProduction() { return !late && !p.productionMinima.isEmpty(); }
+
         private BatchProductionPlanning.Search search(List<Request> roots) {
             var next = new BatchProductionPlanning.Search(new BatchProductionPlanning.Query(
                     physical, hard, goals(roots, late, alternative), roots.stream().map(Request::priority).toList(),
-                    p.arrivals, p.reservations, false, p.productionMinima, late ? query.focus() : null), workLimit,
+                    p.arrivals, p.reservations, false, owesProduction() ? List.of() : p.productionMinima, late ? query.focus() : null), workLimit,
                     (left, right) -> ProductionPortfolioChoice.compare(evaluation(left, !late), evaluation(right, !late)));
             if (cursor == 0 && evaluated.isEmpty()) next.resume(ProductionPlanningContinuation.previous(late));
             return next;
@@ -818,7 +823,7 @@ final class BatchPortfolioPlanning
                             : new ProductionPlanningContinuation.Phases(early, residual);
                 }
                 var checked = finished ? Optional.of(search.result()) : search.improvement();
-                checked.ifPresent(value -> candidate = evaluation(value, !late));
+                if (!owesProduction()) checked.ifPresent(value -> candidate = evaluation(value, !late));
                 if (!finished) return false;
                 var found = search.result();
                 calculationLimited |= found.outcome().status() == ProductionSearchStatus.WORK_LIMIT;
@@ -836,7 +841,7 @@ final class BatchPortfolioPlanning
                 startLate();
                 return false;
             } catch (ProductionPlanningIncomplete failure) {
-                if (!late || prefix == null) throw failure;
+                if (!late || prefix == null || !p.productionMinima.isEmpty()) throw failure;
                 calculationLimited |= failure.reason() == ProductionPlanningIncomplete.Reason.WORK_LIMIT;
                 candidate = evaluation(prefix, true);
                 return true;

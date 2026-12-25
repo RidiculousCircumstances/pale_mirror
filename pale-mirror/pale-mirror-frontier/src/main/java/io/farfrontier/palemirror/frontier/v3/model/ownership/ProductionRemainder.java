@@ -7,7 +7,17 @@ import java.util.*;
  * neither stock nor another allowance. A compatible decision must solve these
  * quantities together with its new work, not append them after allocation. */
 public record ProductionRemainder(CanonicalOwnerId owner, String programme, long capturedAt,
-        Map<SourceProductionRequest.Use, Source> sources, Map<Station, Long> stations) {
+        Map<SourceProductionRequest.Use, Source> sources, Map<Station, Long> stations, boolean ordersOnly) {
+    public ProductionRemainder(CanonicalOwnerId owner, String programme, long capturedAt,
+            Map<SourceProductionRequest.Use, Source> sources, Map<Station, Long> stations) {
+        this(owner, programme, capturedAt, sources, stations, false);
+    }
+    /** What the workshops were asked to finish, whichever current sources
+     * supply it. Trees, cells and rock move between two decisions, so an exact
+     * source rarely survives; the ordered goods and their gathered inputs do. */
+    public ProductionRemainder workshopOrders() {
+        return new ProductionRemainder(owner, programme, capturedAt, Map.of(), stations, true);
+    }
     public record Source(SourceProductionRequest request, long batches) {
         public Source { Objects.requireNonNull(request); if (batches < 1 || batches > request.quantity()) throw new IllegalArgumentException("invalid source remainder"); }
         public long quantity() { return Math.multiplyExact(batches, request.witness() instanceof MiningProductionWitness mine ? mine.outputPerBatch() : 1); }
@@ -34,7 +44,7 @@ public record ProductionRemainder(CanonicalOwnerId owner, String programme, long
     public ProductionRemainder {
         Objects.requireNonNull(owner); Objects.requireNonNull(programme); sources = Map.copyOf(sources); stations = Map.copyOf(stations);
         if (owner.kind() != CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY || programme.isBlank() || capturedAt < 0
-                || sources.size() > 4096 || stations.size() > 4096 || stations.values().stream().anyMatch(value -> value < 1)
+                || ordersOnly && !sources.isEmpty() || sources.size() > 4096 || stations.size() > 4096 || stations.values().stream().anyMatch(value -> value < 1)
                 || sources.entrySet().stream().anyMatch(entry -> !entry.getKey().equals(entry.getValue().request().use())))
             throw new IllegalArgumentException("invalid canonical production remainder");
     }
