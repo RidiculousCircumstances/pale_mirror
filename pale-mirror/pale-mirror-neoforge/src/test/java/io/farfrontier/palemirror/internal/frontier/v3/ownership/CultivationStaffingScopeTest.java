@@ -134,6 +134,20 @@ class CultivationStaffingScopeTest {
             assertEquals(expectedCells, work(f, owner, renewed.person(), Optional.of(scope)).staffing().cells());
         }
     }
+    /** The plan had chosen 27 grains with 152 cells ripe and 228 grains lacking, and sent its farmers home. */
+    @Test void ripeGrainTheSettlementLacksIsNotHeldBackByTheSelectedTranche() {
+        var f = fixture(); var idle = new CultivationOwnerState.JobChanged(f.job().actor(), Optional.of(f.job()), Optional.empty()).apply(f.fields());
+        int yield = FieldAgronomy.yield(bootstrap(f), ResourceSiteKind.WHEAT_FIELD,
+                idle.fields().cycle(f.job().site()).layout().cells().getFirst().crop(), Map.of());
+        var lacking = cropSupply(f, 1, 3L * yield);
+        assertEquals(1, CultivationProductionRequests.remaining(lacking.request(), idle, lacking.stock()), "the programme itself is unchanged");
+        long capacity = lacking.request().witness().capacity();
+        assertEquals(Math.min(capacity, 3L * yield), CultivationProductionRequests.allowance(lacking.request(), idle, lacking.stock()));
+        var enough = cropSupply(f, 1, 0);
+        assertEquals(1, CultivationProductionRequests.allowance(enough.request(), idle, enough.stock()));
+        var endless = cropSupply(f, 1, Long.MAX_VALUE);
+        assertEquals(capacity, CultivationProductionRequests.allowance(endless.request(), idle, endless.stock()), "tools and field still bound it");
+    }
     @Test void carriedGrainIsDeliveredWhenHarvestQuotaDisappearsEvenBeforePermissionIsWithdrawn() {
         var f = fixture(); var stock = f.stock().apply(f.completion().output().orElseThrow());
         var job = f.job().transition(CultivationJob.Phase.SELECT_CELL, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), 0);

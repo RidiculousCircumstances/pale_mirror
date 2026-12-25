@@ -142,7 +142,7 @@ public final class CultivationStart {
         for (var request : CultivationProductionRequests.read(stock, owner)) {
             if (!admission.use().orElseThrow().equals(request.use())) continue;
             var quote = (CultivationProductionWitness) request.witness();
-            long left = CultivationProductionRequests.remaining(request, owner, stock)
+            long left = CultivationProductionRequests.allowance(request, owner, stock)
                     - CultivationProductionProgress.pendingOutput(owner, stock, quote.crop());
             // A crop request can cover several sites. Count earlier departures
             // only to the extent that local preparation cannot absorb them.

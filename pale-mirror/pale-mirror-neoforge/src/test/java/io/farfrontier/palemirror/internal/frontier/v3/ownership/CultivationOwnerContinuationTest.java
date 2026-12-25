@@ -30,7 +30,8 @@ class CultivationOwnerContinuationTest {
     static CropSupply cropSupply(Fixture f) {
         return cropSupply(f, 1);
     }
-    static CropSupply cropSupply(Fixture f, int quantity) {
+    static CropSupply cropSupply(Fixture f, int quantity) { return cropSupply(f, quantity, quantity); }
+    static CropSupply cropSupply(Fixture f, int quantity, long lacking) {
         var owner = f.fields().owner(); var rules = FrontierRulesets.installed("frontier-v3-clinical-care-r35");
         var boot = FrontierBootstrapper.create(owner.world(), 140, rules);
         var seed = HumanPopulation.initialProfile(boot, boot.settlements().getFirst().residents().getFirst(), 0);
@@ -44,7 +45,7 @@ class CultivationOwnerContinuationTest {
         var witness = (CultivationProductionWitness) witnesses.values().iterator().next();
         var request = SourceProductionRequest.selected(witness, quantity);
         var economic = new CanonicalOwnerId(owner.world(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, owner.subject());
-        var plan = new SettlementProductionPlan(economic, 1, Set.of(), Set.of(witness.item()), List.of(), Map.of(witness.item(), (long) quantity), List.of(),
+        var plan = new SettlementProductionPlan(economic, 1, Set.of(), Set.of(witness.item()), List.of(), Map.of(witness.item(), lacking), List.of(),
                 new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan(Map.of()), Map.of(witness.item(), (long) quantity), List.of(), List.of(), List.of(), List.of(request));
         var admitted = f.stock().apply(new ResourceAllocationChanged(f.stock().owner(), new OwnerOperationId(economic, OwnerOperationId.Kind.RESOURCE_ALLOCATE, 1), plan));
         admitted = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(admitted));

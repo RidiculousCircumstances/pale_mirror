@@ -47,6 +47,20 @@ public final class CultivationProductionRequests {
     }
     public static List<SourceProductionRequest> read(ResourceStockState stock, CultivationOwnerState owner) { return CultivationProductionProgress.read(stock, owner); }
     public static long remaining(SourceProductionRequest request, CultivationOwnerState owner, ResourceStockState stock) { return CultivationProductionProgress.remaining(request, owner, stock); }
+    /** What farmers may still harvest now. The selected quantity is one checked programme and changes with
+     * every review, while a standing ripe crop only keeps its cell from being sown again. Bread grain the
+     * accepted plan still lacks may therefore be cut beyond it, within the captured tools and field.
+     * Planning and unfinished-work accounting keep using {@link #remaining}. */
+    public static long allowance(SourceProductionRequest request, CultivationOwnerState owner, ResourceStockState stock) {
+        long selected = remaining(request, owner, stock);
+        var witness = (CultivationProductionWitness) request.witness();
+        if (witness.crop() != ResourceSiteKind.WHEAT_FIELD || stock.allocations().plan().isEmpty()) return selected;
+        var plan = stock.allocations().plan().orElseThrow();
+        long done = Math.max(0, output(owner, stock, witness.crop()) - witness.producedBefore());
+        long lacking = Math.min(witness.capacity(), Math.max(0, plan.shortfalls().getOrDefault(witness.item(), 0L)
+                - plan.supply().preferredPurchaseQuantities().getOrDefault(witness.item(), 0L)));
+        return Math.max(selected, lacking - done);
+    }
     public static Set<SubjectId> activeWorkers(CultivationOwnerState owner, ResourceStockState stock) {
         return owner.jobs().values().stream().filter(job -> job.work().isPresent() || job.stock().isPresent()
                 || Optional.ofNullable(stock.resources().accounts().get(job.cargoAccount()))
@@ -60,7 +74,7 @@ public final class CultivationProductionRequests {
                     io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain> surveys) {
         var requests = read(stock, owner);
         var available = new HashMap<SubjectId, Long>();
-        requests.forEach(request -> available.put(request.id(), Math.max(0, remaining(request, owner, stock)
+        requests.forEach(request -> available.put(request.id(), Math.max(0, allowance(request, owner, stock)
                 - CultivationProductionProgress.pendingOutput(owner, stock, ((CultivationProductionWitness) request.witness()).crop()))));
         var cropAvailable = new EnumMap<ResourceSiteKind, Long>(ResourceSiteKind.class);
         requests.forEach(request -> cropAvailable.merge(((CultivationProductionWitness) request.witness()).crop(),
@@ -114,7 +128,7 @@ public final class CultivationProductionRequests {
                 .collect(java.util.stream.Collectors.toSet());
         for (var request : read(stock, owner)) {
             var witness = (CultivationProductionWitness) request.witness();
-            if (witness.crop() != declaration.kind() || remaining(request, owner, stock) <= CultivationProductionProgress.pendingOutput(owner, stock, witness.crop())) continue;
+            if (witness.crop() != declaration.kind() || allowance(request, owner, stock) <= CultivationProductionProgress.pendingOutput(owner, stock, witness.crop())) continue;
             long limit = quotedCellLimit(cycle.layout(), witness.layouts().get(site));
             if (cycle.layout().cells().stream().anyMatch(cell -> cell.id().value() < limit
                     && !occupied.contains(cell.id()) && !owner.fields().hasPendingCellMutation(site, cell.id())
@@ -179,7 +193,7 @@ public final class CultivationProductionRequests {
                     else {
                         quotedRate = ToolWorkRate.combine(
                                 witness.minimumWorkerSpeed(), speeds.stream().mapToInt(Integer::intValue).min().orElseThrow());
-                        if (remaining(request, owner, stock) <= CultivationProductionProgress.pendingOutput(owner, stock, witness.crop())) reason = AdmissionReason.QUOTA_PENDING;
+                        if (allowance(request, owner, stock) <= CultivationProductionProgress.pendingOutput(owner, stock, witness.crop())) reason = AdmissionReason.QUOTA_PENDING;
                         else return new Admission(Optional.of(request.use()), rate < quotedRate
                                 ? AdmissionReason.ADMITTED_WITH_RATE_DRIFT : AdmissionReason.ADMITTED, rate, quotedRate, cellLimit);
                     }

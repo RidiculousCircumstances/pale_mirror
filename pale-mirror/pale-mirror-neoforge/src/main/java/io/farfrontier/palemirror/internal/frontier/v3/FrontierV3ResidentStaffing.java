@@ -36,7 +36,7 @@ final class FrontierV3ResidentStaffing {
     private static FieldReadiness fieldReadiness(CultivationOwnerState cultivation, ResourceStockState readinessStock) {
         var cropAllowances = cultivation == null ? Map.<SubjectId, Long>of() : CultivationProductionRequests.read(readinessStock, cultivation).stream()
                 .collect(java.util.stream.Collectors.toUnmodifiableMap(SourceProductionRequest::id,
-                        request -> CultivationProductionRequests.remaining(request, cultivation, readinessStock)));
+                        request -> CultivationProductionRequests.allowance(request, cultivation, readinessStock)));
         var fieldWorkScope = cultivation == null ? Map.<SubjectId, List<Long>>of() : cultivation.fields().cycles().entrySet().stream()
                 .collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey,
                         entry -> List.of(entry.getValue().layout().revision(), entry.getValue().sowing().revision(),
