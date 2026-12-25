@@ -49,10 +49,10 @@ class FrontierV3ForestryContactsTest {
         assertTrue(knowledge.clearStation(leaf), "present leaves can support walking but are not durable work footing");
         assertTrue(knowledge.clearStation(cut), "the prepared cut has not happened yet");
         var selected = List.of(leaf, cut, ground).stream()
-                .filter(point -> FrontierV3OwnedForestryWork.stableWorkStation(knowledge, felling, point)).findFirst();
+                .filter(point -> io.farfrontier.palemirror.frontier.v3.model.ownership.TimberWorkSelection.stableWorkStation(knowledge, felling, point)).findFirst();
         assertEquals(Optional.of(ground), selected, "eligible ground must win over doomed contacts instead of abandoning the tree after tool pickup");
-        assertTrue(FrontierV3OwnedForestryWork.stableWorkStation(knowledge, felling, permanent));
-        assertFalse(FrontierV3OwnedForestryWork.stableWorkStation(knowledge.withTaskExclusions(Set.of(ground)), felling, ground),
+        assertTrue(io.farfrontier.palemirror.frontier.v3.model.ownership.TimberWorkSelection.stableWorkStation(knowledge, felling, permanent));
+        assertFalse(io.farfrontier.palemirror.frontier.v3.model.ownership.TimberWorkSelection.stableWorkStation(knowledge.withTaskExclusions(Set.of(ground)), felling, ground),
                 "durable support cannot override an actual route exclusion");
     }
 
@@ -65,7 +65,7 @@ class FrontierV3ForestryContactsTest {
         var head = station.support().offset(0, 2, 0);
         var unknown = state.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(state.navigationGeometry().observe(
                 state.navigationGeometry().revision(), Map.of(head, NavigationObservation.unavailable(NavigationObservation.Kind.WRITE_PENDING)))));
-        var cursor = new FrontierV3OwnedForestryWork.ExitPreparation(f.felling(), profile, facts);
+        var cursor = new io.farfrontier.palemirror.frontier.v3.model.ownership.TimberWorkSelection.ExitPreparation(f.felling(), profile, facts);
         PedestrianRoutePlanner pending = (geometry, from, target) -> new PedestrianRouteResult(
                 PedestrianRouteResult.Status.PLANNING, List.of(), 0, 0, "endpoint observation pending");
         var wait = FrontierV3ResidentNavigation.captureStep(pending, PedestrianCalculationMemory.empty(), () -> cursor.advance(unknown)).orElseThrow();
@@ -118,7 +118,7 @@ class FrontierV3ForestryContactsTest {
         assertEquals(Map.of(unknownColumn, Set.of(), unknownClearance, Set.of(head)), missing.missingGeometry());
 
         var tree = fixture().felling().tree();
-        var request = new FrontierV3OwnedForestryWork.ContactSurvey(new SubjectId("item:test-axe"), tree, missing.missingGeometry(), "revision");
+        var request = new io.farfrontier.palemirror.frontier.v3.model.ownership.TimberWorkSelection.ContactSurvey(new SubjectId("item:test-axe"), tree, missing.missingGeometry(), "revision");
         var work = new FrontierV3OwnedForestryWork.ContactSurveyWork(request);
         var futures = new HashMap<PedestrianGeometryRevision.Region, java.util.concurrent.CompletableFuture<FrontierV3NavigationTerrain.Prospect>>();
         var wakes = new java.util.concurrent.atomic.AtomicInteger();

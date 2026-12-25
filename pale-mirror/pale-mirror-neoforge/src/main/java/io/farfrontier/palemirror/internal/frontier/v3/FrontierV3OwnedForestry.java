@@ -14,6 +14,8 @@ import io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentForest
 import io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentLandUse;
 import java.time.Duration;
 import java.util.*;
+import io.farfrontier.palemirror.frontier.v3.model.forestry.TimberDiscovery.Input;
+import static io.farfrontier.palemirror.frontier.v3.model.forestry.TimberDiscovery.*;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.server.level.ServerLevel;
 import org.apache.pekko.actor.typed.ActorSystem;
@@ -22,49 +24,21 @@ import org.apache.pekko.actor.typed.javadsl.AskPattern;
 /** Economically requested timber source admission. Survey/choice uses ordinary owner slices;
  * current land rights alone grant a tree, not discovery or an artificial order. */
 final class FrontierV3OwnedForestry {
-    private record Input(FrontierWorldState geometry, ForestryOwnerState forest, SiteUseState rights,
-            Map<String, Long> rawRequirements, Set<TreeId> explorationSources, FuelProspect heat, boolean needsSurveyOrder) { }
     private static final class Preparation {
-        final Input input;
-        List<GrayboxForestPlan.Header> candidates;
-        int cursor;
-        boolean exhausted;
-        FrontierV3ResourceProspecting.Columns surveyColumns;
-        Preparation(Input input) { this.input = input; }
+        private final Input input;
+        private final TimberDiscovery.Preparation selection;
+        private FrontierV3ResourceProspecting.Columns surveyColumns;
+
+        Preparation(Input input) {
+            this.input = input;
+            selection = new TimberDiscovery.Preparation(input);
+        }
+
         Optional<Optional<ForestryOwnerState.Pending>> advance() {
-            var rules = input.geometry().bootstrap().ruleset(); var home = input.forest().owner().subject();
-            if (candidates == null) {
-                var demand = sourceDemand(rules, input.forest(), input.rawRequirements(), input.explorationSources(), input.heat());
-                if (!demand.needed()) return Optional.of(Optional.empty());
-                var origin = FrontierWorldStateSupport.settlement(input.geometry().bootstrap(), home).anchor();
-                var species = rules.forestry().harvests().stream()
-                        .filter(harvest -> input.rawRequirements().getOrDefault(harvest.outputItem(), 0L) > 0)
-                        .map(TreeHarvestProfile::species).collect(java.util.stream.Collectors.toSet());
-                candidates = ForestKnowledge.knownBy(input.geometry(), home).stream().filter(value -> demand.accepts(value.species())).sorted(Comparator
-                        .comparing((GrayboxForestPlan.Header value) -> !species.contains(value.species()))
-                        .thenComparingDouble(value -> travelPerLog(origin, value.origin(), value.logs()))
-                        .thenComparing(value -> value.tree().id())).toList();
-                return Optional.empty();
-            }
-            var budget = PreparationSliceBudget.bounded(128);
-            while (cursor < candidates.size() && budget.tryAcquire()) {
-                var header = candidates.get(cursor++);
-                if (input.forest().sources().containsKey(header.tree().id()) || header.logs() > rules.forestry().cargoItems()) continue;
-                var area = input.rights().areas().get(header.operation().id());
-                if (area == null || !input.rights().available(area.id(), SiteUseState.Kind.FORESTRY, home)) continue;
-                var source = ForestKnowledge.require(input.geometry(), header.tree());
-                if (source.remaining() == 0) continue;
-                var tree = source.declaration();
-                if (tree.logs().size() > io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtractionBatch.MAX_BLOCKS) continue;
-                try {
-                    rules.production().requireFuel(rules.forestry().requireHarvest(tree.species(), tree.logs().block(0).kind()).outputItem());
-                    return Optional.of(Optional.of(new ForestryOwnerState.Pending(tree, header.operation(), area)));
-                } catch (IllegalArgumentException unavailable) { /* Unregistered content or a border tree is not this parcel's usable source. */ }
-            }
-            exhausted = cursor == candidates.size();
-            if (exhausted && input.needsSurveyOrder() && rules.genesis().natural().isPresent())
+            var result = selection.advance();
+            if (selection.exhausted() && input.needsSurveyOrder() && input.geometry().bootstrap().ruleset().genesis().natural().isPresent())
                 surveyColumns = timberSurvey(input.geometry(), input.forest());
-            return exhausted ? Optional.of(Optional.empty()) : Optional.empty();
+            return result;
         }
     }
     /** Revisit promising columns in the settlement's own initial survey before
@@ -94,59 +68,6 @@ final class FrontierV3OwnedForestry {
         }
         initial.sort(Comparator.comparingDouble(region -> effort.getOrDefault(region, Double.POSITIVE_INFINITY)));
         return new FrontierV3ResourceProspecting.Columns(boot, home, initial);
-    }
-
-    record SourceDemand(Set<String> deficientSpecies, boolean alternatives) {
-        SourceDemand { deficientSpecies = Set.copyOf(deficientSpecies); }
-        boolean needed() { return alternatives || !deficientSpecies.isEmpty(); }
-        boolean accepts(String species) { return alternatives || deficientSpecies.contains(species); }
-    }
-    static SourceDemand sourceDemand(FrontierRuleset rules, ForestryOwnerState forest,
-            Map<String, Long> rawRequirements, Set<TreeId> unavailable) {
-        return sourceDemand(rules, forest, rawRequirements, unavailable, FuelProspect.NONE);
-    }
-    static SourceDemand sourceDemand(FrontierRuleset rules, ForestryOwnerState forest,
-            Map<String, Long> rawRequirements, Set<TreeId> unavailable, FuelProspect heat) {
-        var requested = new HashMap<String, Long>();
-        for (var harvest : rules.forestry().harvests()) {
-            long missing = rawRequirements.getOrDefault(harvest.outputItem(), 0L);
-            if (missing > 0) requested.merge(harvest.species(), missing, Math::max);
-        }
-        if (requested.isEmpty() && heat.additionalHeat() == 0) return new SourceDemand(Set.of(), false);
-
-        // Maintain a small reserve of alternatives independent of the worker search.
-        // Each settled shortage also gets enough observed standing wood to cover its volume.
-        var standing = new HashMap<String, Long>();
-        var reserved = new HashSet<TreeId>();
-        forest.jobs().values().forEach(job -> job.work().ifPresent(work -> reserved.add(work.felling().tree().id())));
-        int candidates = 0;
-        for (var source : forest.sources().values()) {
-            var tree = source.tree();
-            var id = tree.declaration().id();
-            var species = tree.declaration().species();
-            if (tree.remaining() == 0 || tree.remaining() > rules.forestry().cargoItems()
-                    || source.surface().filter(value -> !value.loading().isEmpty()).isPresent() || unavailable.contains(id)) continue;
-            standing.merge(species, (long) tree.remaining(), Long::sum);
-            if (!reserved.contains(id)) candidates++;
-        }
-        int crew = rules.forestry().workersPerSettlement();
-        long cycleCapacity = (long) crew * rules.forestry().cargoItems();
-        var deficient = requested.entrySet().stream()
-                .filter(need -> standing.getOrDefault(need.getKey(), 0L) < Math.min(need.getValue(), cycleCapacity))
-                .map(Map.Entry::getKey).collect(java.util.stream.Collectors.toUnmodifiableSet());
-        if (heat.additionalHeat() > 0) {
-            var fuels = new HashSet<String>(); var known = new HashMap<String, Long>();
-            for (var harvest : rules.forestry().harvests()) {
-                long unit = heat.heatPerUnit().getOrDefault(harvest.outputItem(), 0L);
-                if (unit == 0 || !fuels.add(harvest.species())) continue;
-                known.merge(harvest.outputItem(), standing.getOrDefault(harvest.species(), 0L), Math::addExact);
-            }
-            if (heat.needsSources(known.keySet(), known)) {
-                fuels.addAll(deficient);
-                return new SourceDemand(fuels, !requested.isEmpty() && candidates <= crew);
-            }
-        }
-        return new SourceDemand(deficient, !requested.isEmpty() && candidates <= crew);
     }
 
     private static final class Task {
@@ -219,7 +140,7 @@ final class FrontierV3OwnedForestry {
             var selected = task.planning.join();
             nextReview.put(id, tick + bootstrap.ruleset().forestry().reviewTicks());
             if (selected.isEmpty()) {
-                if (!task.cursor.exhausted || !requestProspect(level, home, environment, task, rawRequirements, heat, tick)) tasks.remove(id);
+                if (!task.cursor.selection.exhausted() || !requestProspect(level, home, environment, task, rawRequirements, heat, tick)) tasks.remove(id);
                 return;
             }
             var proposal = selected.orElseThrow();
@@ -355,10 +276,6 @@ final class FrontierV3OwnedForestry {
         remainingInColumn.remove(home);
     }
 
-    private static double travelPerLog(BlockPosition home, BlockPosition tree, int logs) {
-        long travel = 1 + Math.abs((long) home.x() - tree.x()) + Math.abs((long) home.z() - tree.z());
-        return (double) travel / logs;
-    }
 
     private static SiteUseState.Area prospectArea(ServerLevel level, Region region, TreeDescriptor tree, SiteUseState rights, SubjectId home) {
         var known = rights.areas().values().stream().filter(area -> area.kind() == SiteUseState.Kind.FORESTRY

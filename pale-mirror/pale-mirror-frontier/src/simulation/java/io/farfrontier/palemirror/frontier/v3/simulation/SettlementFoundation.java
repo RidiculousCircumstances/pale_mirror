@@ -23,6 +23,7 @@ final class SettlementFoundation {
     final ForestryOwnerState forestry;
     final ExtractionOwnerState extraction;
     final List<ContainerRecord> storage;
+    final List<ResourceStockGenesis.Source> ports;
     final SettlementEconomyState economy;
 
     SettlementFoundation(FrontierGenesisCodec.Image image) {
@@ -46,7 +47,8 @@ final class SettlementFoundation {
         activities = SettlementActivityState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, home), ids, world.ruleset().residentLife());
         economy = SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, home), SettlementWorkPolicy.initial(town, world.ruleset().labour(), GrayboxQuarryPlan.producerSettlements(world).contains(town)));
         implementsById = origins.equipment().stream().map(seed -> seed.initial(world.worldId())).toList();
-        storage = origins.stock().getFirst().sources().stream().map(ResourceStockGenesis.Source::container)
+        ports = List.copyOf(origins.stock().getFirst().sources());
+        storage = ports.stream().map(ResourceStockGenesis.Source::container)
                 .sorted(Comparator.comparing(ContainerRecord::id)).toList();
         stations = storage.stream().flatMap(store -> store.productionStation().stream())
                 .map(spec -> ProductionStationOwnerState.fresh(registration, home, spec)).toList();

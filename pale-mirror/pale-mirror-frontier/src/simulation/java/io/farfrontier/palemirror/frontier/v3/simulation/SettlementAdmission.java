@@ -9,14 +9,37 @@ import java.util.*;
 class SettlementAdmission {
     private final OwnerMailbox<SettlementEconomyState, SettlementEconomyEvent> economy;
     private final OwnerMailbox<ResourceStockState, ResourceStockChange> stock;
+    private final CustodyBook book;
+    private long publicationTick;
+    private record Submission(OwnerOperationId operation, long mailboxSequence) { }
+    private final Map<CanonicalOwnerId, Submission> transfers = new HashMap<>();
 
     SettlementAdmission(SettlementEconomyState initial, ResourceStockState resources) {
         economy = new OwnerMailbox<>(initial, SettlementEconomyState::revision, (s, event) -> event.apply(s));
-        stock = new OwnerMailbox<>(resources, ResourceStockState::revision, ResourceStockState::apply);
+        book = new CustodyBook(resources);
+        stock = new OwnerMailbox<>(resources, ResourceStockState::revision, (state, change) -> book.apply(state, change, publicationTick));
     }
 
     SettlementEconomyState economy() { return economy.view(); }
     ResourceStockState stock() { return stock.view(); }
+    CustodyBook book() { return book; }
+
+    void transfer(ResourceStockChange action, long tick) {
+        var before = stock();
+        publicationTick = tick;
+        var operation = action.operation();
+        // A lease and its release use the same operation sequence in separate
+        // namespaces. The owner transport counts both deliveries.
+        var prior = transfers.get(operation.producer());
+        long sequence = prior == null ? 1 : prior.operation().equals(operation) ? prior.mailboxSequence()
+                : Math.incrementExact(prior.mailboxSequence());
+        var receipt = stock.decide(new OwnerMailbox.Key(operation.producer(), sequence),
+                before.revision(), current -> Optional.of(action));
+        stock.publish(receipt);
+        stock.acknowledge(receipt);
+        if (!stock().accepted(action)) throw new IllegalStateException("stock owner declined " + operation);
+        transfers.put(operation.producer(), new Submission(operation, sequence));
+    }
 
     final void economicEvent(SettlementEconomyEvent event) {
         var state = economy();
@@ -27,6 +50,11 @@ class SettlementAdmission {
     }
 
     OwnerMailbox.Receipt<ResourceStockChange> publishDecision(SettlementProductionPlan decision, long stockRevision) {
+        return publishDecision(decision, stockRevision, publicationTick);
+    }
+
+    OwnerMailbox.Receipt<ResourceStockChange> publishDecision(SettlementProductionPlan decision, long stockRevision, long at) {
+        publicationTick = at;
         economicEvent(new SettlementEconomyEvent.ProductionPlanned(economy().productionAdmitted(), decision));
         var plan = economy().production().orElseThrow();
         var operation = new OwnerOperationId(plan.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, plan.sequence());

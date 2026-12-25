@@ -1,4 +1,4 @@
-package io.farfrontier.palemirror.internal.frontier.v3;
+package io.farfrontier.palemirror.frontier.v3.model.forestry;
 
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
@@ -7,15 +7,15 @@ import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import java.util.*;
 
 /** Pure timber candidate ordering shared by admission and retained-job continuation. */
-final class FrontierV3ForestryRanking {
-    private FrontierV3ForestryRanking() { }
+public final class TimberRanking {
+    private TimberRanking() { }
 
-    static boolean sourceUsable(ForestryOwnerState.Source source, boolean hot) {
+    public static boolean sourceUsable(ForestryOwnerState.Source source, boolean hot) {
         return source.surface().filter(value -> value.permitsCold(source.tree())).isPresent()
                 || hot && source.surface().filter(value -> value.cold() || !value.loading().isEmpty()).isEmpty();
     }
 
-    static List<ForestryOwnerState.Source> rankTrees(FrontierRuleset rules, List<ForestryOwnerState.Source> sources,
+    public static List<ForestryOwnerState.Source> rankTrees(FrontierRuleset rules, List<ForestryOwnerState.Source> sources,
             ExactItemStack tool, boolean hot, SurfaceAnchor start, SubjectId home, ResourceStockState stock,
             List<ContainerRecord> stores, Set<String> availableItems) {
         var receivers = new HashMap<String, List<BlockPosition>>();
