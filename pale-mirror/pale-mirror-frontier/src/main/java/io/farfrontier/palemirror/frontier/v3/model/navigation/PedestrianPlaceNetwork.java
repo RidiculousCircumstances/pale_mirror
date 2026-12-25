@@ -60,7 +60,12 @@ final class PedestrianPlaceNetwork {
         if (graph.containsVertex(support)) return;
         if (supports.size() == MAX_SUPPORTS) { limited = true; return; }
         graph.addVertex(support); supports.add(support);
-        columns.computeIfAbsent(new TerrainColumn(support.x(), support.z()), ignored -> new ArrayList<>()).add(support);
+        // Declarations arrive from unordered sets. Levels of one column decide the edge order
+        // and thereby which equal corridor wins, so keep them independent of the process.
+        var column = columns.computeIfAbsent(new TerrainColumn(support.x(), support.z()), ignored -> new ArrayList<>(2));
+        int at = column.size();
+        while (at > 0 && column.get(at - 1).y() > support.y()) at--;
+        column.add(at, support);
     }
     int advance(int budget, BooleanSupplier mayContinue, boolean allowHeavy) {
         if (ready || limited) return 0;

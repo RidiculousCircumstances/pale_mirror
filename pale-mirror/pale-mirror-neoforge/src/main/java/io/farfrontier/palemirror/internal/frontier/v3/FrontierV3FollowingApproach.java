@@ -6,6 +6,7 @@ import io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionUrgency;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.OnwardApproach;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.OwnerWait;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
@@ -116,21 +117,11 @@ final class FrontierV3FollowingApproach {
 
     private static Advice inspect(ActorExecutionId admitted, io.farfrontier.palemirror.frontier.v3.api.SubjectId home, KnownPedestrianRouteKnowledge knowledge, Endpoints endpoints) {
         try {
-            var targets = endpoints.receivers();
-            if (targets.size() > 1) {
-                var geometry = knowledge.geometry();
-                targets = targets.stream().filter(point -> !geometry.clearanceKnown(point)
-                        || knowledge.surfacesAt(point.x(), point.z()).contains(point) && knowledge.clearStation(point)).toList();
-                if (targets.isEmpty()) return new Advice(Result.UNAVAILABLE, Set.of());
-            }
-            var route = KnownPedestrianNavigation.approach(knowledge.localPlaceRequest(home, endpoints.source(), targets,
-                    PedestrianRouteExtent.ACTIVITY_SEGMENT));
-            var selected = route.destination().orElseThrow();
-            int margin = endpoints.profile().footprintRadius() + 3;
-            var footprint = new HashSet<>(KnownPedestrianRouteKnowledge.geometryFootprint(route.route(), margin));
-            footprint.addAll(KnownPedestrianRouteKnowledge.geometryFootprint(List.of(selected), margin));
-            return new Advice(new Result(Readiness.REACHABLE, Optional.of(new FrontierV3PreparedDeparture(
-                    admitted, endpoints.profile(), selected, PedestrianPathProof.from(route.route())))), Set.copyOf(footprint));
+            return OnwardApproach.search(home, knowledge, endpoints.source(), endpoints.receivers(), endpoints.profile(),
+                            PedestrianRouteExtent.ACTIVITY_SEGMENT)
+                    .map(found -> new Advice(new Result(Readiness.REACHABLE, Optional.of(new FrontierV3PreparedDeparture(
+                            admitted, endpoints.profile(), found.contact(), PedestrianPathProof.from(found.route())))), found.footprint()))
+                    .orElseGet(() -> new Advice(Result.UNAVAILABLE, Set.of()));
         } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
             return new Advice(unavailable.awaitable() ? Result.WAITING : Result.UNAVAILABLE, Set.of());
         }

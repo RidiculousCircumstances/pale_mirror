@@ -763,7 +763,6 @@ final class FrontierV3OwnedLogistics {
             var passages = new ArrayList<KnownPedestrianRouteKnowledge.SettlementPassage>();
             var read = stock.state().orElseThrow();
             SubjectId receiver;
-            var contacts = List.of(job.cargo().destination());
             if (job.cargo() instanceof LogisticsJob.Equipment item) {
                 receiver = item.receiving().containerId();
                 passages.addAll(ShipmentEndpointComposition.passages(geometry, item.pickup()));
@@ -772,13 +771,6 @@ final class FrontierV3OwnedLogistics {
                 var trip = ((LogisticsJob.Materials) job.cargo()).trip();
                 var endpoint = trip.place().containerEndpoint();
                 receiver = endpoint.containerId();
-                var receiverSource = stock.sources.get(receiver);
-                if (endpoint instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation station)
-                    contacts = ProductionInteractionStations.potential(station.spec(), profile);
-                else if (receiverSource != null && receiverSource.container().storage().isPresent())
-                    contacts = StorageInteractionStations.potential(receiverSource.surface().position(),
-                            receiverSource.container().storage().orElseThrow().endpoint().station());
-                if (contacts.isEmpty()) contacts = List.of(job.cargo().destination());
                 for (var order : List.of(trip.take(), trip.place())) {
                     if (order.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation station)
                         passages.addAll(PedestrianLocalDeparture.interiorPassages(geometry, owner.owner.subject(), station.spec().workerStation()));
@@ -789,6 +781,9 @@ final class FrontierV3OwnedLogistics {
                     }
                 }
             }
+            var receiverSource = stock.sources.get(receiver);
+            var contacts = OnwardApproach.contacts(job, receiverSource == null ? Optional.empty() : receiverSource.container().storage()
+                    .map(storage -> new OnwardApproach.ResourceStorageAccess(receiverSource.surface().position(), storage.endpoint().station())), profile);
             var declared = read.sources().containers().get(receiver);
             if (declared == null)
                 return new ReceivingApproach(stock.sources.containsKey(receiver) ? FrontierV3FollowingApproach.Result.WAITING : FrontierV3FollowingApproach.Result.UNAVAILABLE,
