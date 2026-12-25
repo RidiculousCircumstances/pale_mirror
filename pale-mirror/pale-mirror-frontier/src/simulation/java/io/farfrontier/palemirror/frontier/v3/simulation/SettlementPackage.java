@@ -94,15 +94,16 @@ final class SettlementPackage {
     }
 
     /** Open one sealed place under later rules that provably change only the
-     * tool catalogue or the founders' supplies, so land, buildings and people stay identical. */
+     * tool catalogue, the founders' supplies or the fuels they can make, so land, buildings and people stay identical. */
     static SettlementFoundation open(Path root, String profile) throws IOException {
         var sealed = open(root); var prior = sealed.world.ruleset();
         if (prior.id().equals(profile)) return sealed;
         var rules = FrontierRulesets.installed(profile);
         var tools = GrayboxToolProduction.pickaxeDigging(prior, profile);
         var supplied = FoundingSupplies.forParty(tools, profile, sealed.home, sealed.people.size());
-        if (!Set.of(tools.contentSha256(), supplied.contentSha256()).contains(rules.contentSha256()))
-            throw new IllegalArgumentException("rules change more than the tools and founding supplies of this foundation");
+        var charred = FrontierRulesets.withCharcoal(supplied, profile);
+        if (!Set.of(tools.contentSha256(), supplied.contentSha256(), charred.contentSha256()).contains(rules.contentSha256()))
+            throw new IllegalArgumentException("rules change more than the tools, founding supplies and fuels of this foundation");
         var world = sealed.world;
         return new SettlementFoundation(new FrontierGenesisCodec.Image(new FrontierBootstrap(world.worldId(), world.seed(), world.bounds(),
                 world.settlements(), world.hive(), rules, world.terrain(), world.initialFieldLayouts()), sealed.image.forest()));

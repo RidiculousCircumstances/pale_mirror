@@ -1,0 +1,35 @@
+package io.farfrontier.palemirror.frontier.v3.model;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.Test;
+
+class CharcoalBurningTest {
+    private final FrontierRuleset before = FrontierRulesets.installed("frontier-v3-natural-solo-30-r3");
+    private final FrontierRuleset rules = FrontierRulesets.installed("frontier-v3-natural-solo-30-r4");
+
+    @Test void everyHarvestedSpeciesCharsOneLogIntoOnePiece() {
+        var recipes = rules.production().recipes().stream().filter(recipe -> recipe.product().itemKind().equals("minecraft:charcoal")).toList();
+        assertEquals(before.forestry().harvests().size(), recipes.size());
+        assertEquals(before.forestry().harvests().stream().map(harvest -> harvest.outputItem()).collect(Collectors.toSet()),
+                recipes.stream().flatMap(recipe -> recipe.ingredients().stream().flatMap(input -> input.acceptedItems().stream())).collect(Collectors.toSet()));
+        assertTrue(recipes.stream().allMatch(recipe -> recipe.product().quantity() == 1 && recipe.requiresCombustion()));
+    }
+
+    @Test void charcoalNeverFiresItsOwnBurningButFiresOtherRecipes() {
+        var catalog = rules.production();
+        for (var recipe : catalog.recipes()) {
+            boolean own = recipe.product().itemKind().equals("minecraft:charcoal");
+            assertEquals(!own, catalog.fuelsFor(recipe).stream().anyMatch(fuel -> fuel.itemKind().equals("minecraft:charcoal")), recipe.id().value());
+        }
+        assertEquals(1600, catalog.requireFuel("minecraft:charcoal").burnTicks());
+    }
+
+    @Test void earlierRulesKeepTheirContent() {
+        assertNotEquals(before.contentSha256(), rules.contentSha256());
+        assertTrue(before.production().fuels().stream().noneMatch(fuel -> fuel.itemKind().equals("minecraft:charcoal")));
+        assertEquals(before.initialSettlementStocks(), rules.initialSettlementStocks());
+        assertEquals(before.tools(), rules.tools());
+    }
+}

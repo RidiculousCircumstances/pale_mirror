@@ -406,7 +406,7 @@ public final class SettlementProductionPlanning {
                 .findFirst().or(() -> demand.chain().stream().filter(value -> value.process().equals(recipeId.value())).findFirst());
         branch.ifPresent(value -> { dependencies.putAll(value.inputs()); value.fuels().forEach((kind, count) -> dependencies.merge(kind, count, Math::addExact)); });
         if (recipe.requiresCombustion() && phase != SettlementProductionPlan.Phase.DISPATCH) {
-            rules.production().fuels().forEach(fuel -> fuels.put(fuel.itemKind(), fuel.burnTicks()));
+            rules.production().fuelsFor(recipe).forEach(fuel -> fuels.put(fuel.itemKind(), fuel.burnTicks()));
             fuelPort = Optional.of(station.station().custody(ActorContainerItemOrder.StationPort.FUEL));
             var port = fuelPort.orElseThrow();
             preferred = branch.flatMap(value -> value.fuels().keySet().stream().min(Comparator

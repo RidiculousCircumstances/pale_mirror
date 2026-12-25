@@ -46,7 +46,7 @@ public final class ProductionFuelPolicy {
         if (port != null) for (var fuel : catalog.fuels()) backed = Math.addExact(backed, Math.multiplyExact(resources.unclaimedQuantity(port.id(), home, fuel.itemKind()), fuel.burnTicks()));
         long missing = Math.max(0, required - backed); if (missing == 0) return java.util.Optional.empty();
         var available = new java.util.HashMap<String, Long>(); var oneSource = new java.util.HashMap<String, Long>(); var durations = new java.util.HashMap<String, Long>();
-        for (var fuel : catalog.fuels()) for (var source : containers) if (ResourceStorageSelection.permitsWithdrawal(source, home,
+        for (var fuel : catalog.fuelsFor(recipe)) for (var source : containers) if (ResourceStorageSelection.permitsWithdrawal(source, home,
                 java.util.Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))) {
             for (var account : FungibleResourceReadIndex.containerAccounts(resources, source.id())) {
                 long count = resources.unclaimedQuantity(account.id(), home, fuel.itemKind()); if (count == 0) continue;

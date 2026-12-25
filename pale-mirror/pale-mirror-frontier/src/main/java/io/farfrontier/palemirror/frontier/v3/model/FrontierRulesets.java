@@ -92,6 +92,8 @@ public final class FrontierRulesets {
     /** The same settlement, provisioned for the thirty people who found it. */
     private static final FrontierRuleset SOLO_THIRTY_R3 = FoundingSupplies.forParty(SOLO_THIRTY_R2, "frontier-v3-natural-solo-30-r3",
             new io.farfrontier.palemirror.frontier.v3.api.SubjectId("settlement:1"), 30);
+    /** The same party; its smelter also chars wood into a fuel worth carrying. */
+    private static final FrontierRuleset SOLO_THIRTY_R4 = CharcoalBurning.extend(SOLO_THIRTY_R3, "frontier-v3-natural-solo-30-r4");
     private static FrontierRuleset soloThirty() {
         var base = io.farfrontier.palemirror.frontier.v3.worldgen.NaturalWorldProfile.createSelected(
                 FURNISHED_RESTAURANT, "seed140-solo", "frontier-v3-natural-solo-base");
@@ -163,6 +165,7 @@ public final class FrontierRulesets {
             Map.entry(SOLO_THIRTY.id(), SOLO_THIRTY),
             Map.entry(SOLO_THIRTY_R2.id(), SOLO_THIRTY_R2),
             Map.entry(SOLO_THIRTY_R3.id(), SOLO_THIRTY_R3),
+            Map.entry(SOLO_THIRTY_R4.id(), SOLO_THIRTY_R4),
             Map.entry(NATURAL_THREE.id(), NATURAL_THREE),
             Map.entry(NATURAL_THREE_DEEP_SURVEY.id(), NATURAL_THREE_DEEP_SURVEY),
             Map.entry(TEXTILES_TERRAIN.id(), TEXTILES_TERRAIN),
@@ -217,6 +220,8 @@ public final class FrontierRulesets {
             Map.entry(LEGACY_PRE_RULESET_R79.id(), LEGACY_PRE_RULESET_R79));
 
     private FrontierRulesets() { }
+
+    public static FrontierRuleset withCharcoal(FrontierRuleset base, String id) { return CharcoalBurning.extend(base, id); }
 
     public static FrontierRuleset production() { return PRODUCTION; }
     public static FrontierRuleset fuelledQuarryGraybox() { return FUELLED_QUARRY_GRAYBOX; }

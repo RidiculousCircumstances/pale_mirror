@@ -1163,7 +1163,7 @@ public final class OwnedProductionDemand {
             }
         }
         var fuels = new TreeMap<String, Long>();
-        if (recipe.requiresCombustion()) input.rules().production().fuels().forEach(fuel -> fuels.put(fuel.itemKind(), fuel.burnTicks()));
+        if (recipe.requiresCombustion()) input.rules().production().fuelsFor(recipe).forEach(fuel -> fuels.put(fuel.itemKind(), fuel.burnTicks()));
         if (fuels.keySet().stream().anyMatch(reachable::contains)) fuels.keySet().removeIf(kind -> !reachable.contains(kind));
         int maximum = Math.toIntExact(Math.max(1, Math.ceilDiv(input.rules().goodsTrade().supplyPlanning().maximumOrderItems(), recipe.product().quantity())));
         return new SupplyPlanner.Process(recipe.id().value(), recipe.product().itemKind(), recipe.product().quantity(), materials,

@@ -66,6 +66,11 @@ public record ProductionCatalog(List<ProductionRecipe> recipes, List<Fuel> fuels
         return recipes.stream().filter(recipe -> recipe.id().equals(id)).findFirst().orElseThrow(
                 () -> new IllegalArgumentException("unregistered production recipe " + id.value()));
     }
+    /** Fuels a recipe may be planned and supplied with. A fuel is never burned to make itself:
+     * the plan would need its own product first. */
+    public List<Fuel> fuelsFor(ProductionRecipe recipe) {
+        return fuels.stream().filter(fuel -> !fuel.itemKind().equals(recipe.product().itemKind())).toList();
+    }
     public Fuel requireFuel(String kind) {
         return fuels.stream().filter(fuel -> fuel.itemKind().equals(kind)).findFirst().orElseThrow(
                 () -> new IllegalArgumentException("unregistered production fuel " + kind));
