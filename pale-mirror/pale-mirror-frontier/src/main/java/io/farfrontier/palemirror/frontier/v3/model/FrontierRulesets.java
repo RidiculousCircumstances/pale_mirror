@@ -291,6 +291,12 @@ public final class FrontierRulesets {
                 base.execution(), production, base.fields(), base.tools(), base.worldLayout(), base.forestry(), base.security(), base.ranged(),
                 base.clinical(), base.genesis());
     }
+    /** All the rules of r12 over another place and party. */
+    public static FrontierRuleset withSettlementEconomy(FrontierRuleset base, String id, io.farfrontier.palemirror.frontier.v3.api.SubjectId home, int people) {
+        var supplied = FoundingSupplies.forParty(GrayboxToolProduction.pickaxeDigging(base, id), id, home, people);
+        var fuelled = withFuelReserve(collecting(CharcoalBurning.extend(supplied, id), id), id);
+        return withRenewedTools(withHarvestLots(withStagedReserves(fuelled, id), id), id);
+    }
     public static FrontierRuleset withoutLogFuel(FrontierRuleset base, String id) {
         var catalog = base.production();
         var logs = base.forestry().harvests().stream().map(harvest -> harvest.outputItem()).collect(java.util.stream.Collectors.toSet());

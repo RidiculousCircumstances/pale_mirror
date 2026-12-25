@@ -19,6 +19,8 @@ import java.util.stream.IntStream;
  */
 public final class IndependentSettlementProfiles {
     private static final String PREFIX = "frontier-v3-independent-scaling-r1-";
+    /** The same places under the settlement economy of natural-solo-30-r12. */
+    private static final String ECONOMY = "-economy-r12";
     private static final int STRESS_SETTLEMENT_SURVEY_RADIUS = 176;
     private enum Scenario { INDEPENDENT, ISOLATED, LINKED, DENSE, LARGE, SPLIT, OVERLOADED, OVERLOAD_CONTROL, STRESS }
     private record Selection(List<Integer> sites, OptionalInt singleReference, int population, Scenario scenario) {
@@ -39,6 +41,7 @@ public final class IndependentSettlementProfiles {
         }
         for (int site = 2; site <= 10; site++) {
             result.put(PREFIX + "control-" + site, new Selection(List.of(site - 1), OptionalInt.of(site)));
+            result.put(PREFIX + "control-" + site + ECONOMY, new Selection(List.of(site - 1), OptionalInt.of(site)));
             result.put(PREFIX + "isolated-control-" + site, new Selection(List.of(site - 1), OptionalInt.of(site), 30, Scenario.ISOLATED));
         }
         result.put(PREFIX + "linked-five", new Selection(IntStream.range(0,5).boxed().toList(),OptionalInt.empty(),30,Scenario.LINKED));
@@ -123,7 +126,8 @@ public final class IndependentSettlementProfiles {
             }
             opening.forEach((item, quantity) -> stocks.add(new InitialSettlementStock(home, item, quantity)));
         }
-        return GrayboxToolProduction.renewableTools(natural, id, stocks);
+        var tools = GrayboxToolProduction.renewableTools(natural, id, stocks);
+        return id.endsWith(ECONOMY) ? FrontierRulesets.withSettlementEconomy(tools, id, new SubjectId("settlement:1"), selection.population()) : tools;
     }
 
     /** Named isolated diagnostics have no remote market addresses. Linked

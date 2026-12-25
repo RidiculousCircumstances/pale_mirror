@@ -52,6 +52,19 @@ class CharcoalBurningTest {
         assertEquals(before.goodsTrade().supplyPlanning(), staged.goodsTrade().supplyPlanning().stagingReserves(0));
     }
 
+    @Test void anotherPlaceGetsExactlyTheSameEconomy() {
+        var home = new io.farfrontier.palemirror.frontier.v3.api.SubjectId("settlement:1");
+        var r12 = FrontierRulesets.installed("frontier-v3-natural-solo-30-r12");
+        assertEquals(r12.contentSha256(), FrontierRulesets.withSettlementEconomy(FrontierRulesets.installed("frontier-v3-natural-solo-30"),
+                r12.id(), home, 30).contentSha256());
+        var place = FrontierRulesets.installed("frontier-v3-independent-scaling-r1-control-4");
+        var other = FrontierRulesets.installed("frontier-v3-independent-scaling-r1-control-4-economy-r12");
+        assertEquals(FrontierRulesets.withSettlementEconomy(place, other.id(), home, 30).contentSha256(), other.contentSha256());
+        assertEquals(place.worldLayout(), other.worldLayout());
+        assertEquals(r12.goodsTrade().supplyPlanning(), other.goodsTrade().supplyPlanning());
+        assertEquals(r12.production(), other.production());
+    }
+
     @Test void mendingAWorkingToolRestoresAllOfItOnlyUnderItsOwnProfile() {
         var before = FrontierRulesets.installed("frontier-v3-natural-solo-30-r11");
         var renewing = FrontierRulesets.installed("frontier-v3-natural-solo-30-r12");
