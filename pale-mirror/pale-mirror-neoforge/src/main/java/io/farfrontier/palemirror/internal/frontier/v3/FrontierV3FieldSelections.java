@@ -8,8 +8,8 @@ import java.util.function.Supplier;
 
 /** One serial, yielding calculation over an immutable finite worker cohort.
  * Drools sessions and tentative choices are confined to this calculation lane. */
-final class FrontierV3FieldSelections {
-    static final class Sessions implements AutoCloseable {
+public final class FrontierV3FieldSelections {
+    public static final class Sessions implements AutoCloseable {
         private final Map<SubjectId, FieldWorkRules> rules = new HashMap<>();
         private boolean closed;
         synchronized Optional<Integer> advance(FrontierV3FieldSelections batch) {
@@ -19,15 +19,15 @@ final class FrontierV3FieldSelections {
             closed = true; rules.values().forEach(FieldWorkRules::close); rules.clear();
         }
     }
-    record Request(SubjectId actor, ResourceFieldCycle cycle, SurfaceAnchor origin,
+    public record Request(SubjectId actor, ResourceFieldCycle cycle, SurfaceAnchor origin,
             FieldWorkRules.Demand demand, Set<ResourceFieldLayout.CellId> occupied, boolean harvestAdmitted, Set<ResourceFieldLayout.CellId> unsupported, long harvestCellLimit) {
-        Request {
+        public Request {
             occupied = Set.copyOf(occupied); unsupported = Set.copyOf(unsupported);
             if (harvestAdmitted ? harvestCellLimit < 2 : harvestCellLimit != 0)
                 throw new IllegalArgumentException("field choice requires explicit admitted cell scope");
         }
     }
-    record Choice(Request request, Optional<ResourceFieldWorkTarget> target, int sowEligible, int harvestEligible,
+    public record Choice(Request request, Optional<ResourceFieldWorkTarget> target, int sowEligible, int harvestEligible,
             int occupied, int mature, String reason) {
         int eligible() { return sowEligible + harvestEligible; }
         boolean current(ResourceFieldCycle cycle, SurfaceAnchor origin, boolean harvestDemand,
@@ -52,7 +52,7 @@ final class FrontierV3FieldSelections {
     }
     /** The declared seedbed under this worker is already the highest-priority
      * renewal. Other workstation layouts continue through ordinary selection. */
-    static Optional<ResourceFieldWorkTarget> localRenewal(ResourceFieldCycle cycle, SurfaceAnchor origin,
+    public static Optional<ResourceFieldWorkTarget> localRenewal(ResourceFieldCycle cycle, SurfaceAnchor origin,
             Set<ResourceFieldLayout.CellId> occupied) {
         return cycle.layout().soilAt(origin.support())
                 .filter(cell -> cell.workstation().equals(origin) && !occupied.contains(cell.id())
@@ -66,10 +66,10 @@ final class FrontierV3FieldSelections {
     private final Map<SubjectId, Set<ResourceFieldLayout.CellId>> tentative = new HashMap<>();
     private int next;
 
-    FrontierV3FieldSelections(List<Supplier<Request>> requests, Sessions sessions, java.util.function.Consumer<Choice> computed) {
+    public FrontierV3FieldSelections(List<Supplier<Request>> requests, Sessions sessions, java.util.function.Consumer<Choice> computed) {
         this.requests = List.copyOf(requests); this.sessions = sessions; this.computed = Objects.requireNonNull(computed);
     }
-    Optional<Integer> advance() {
+    public Optional<Integer> advance() {
         return sessions.advance(this);
     }
     private Optional<Integer> advance(Map<SubjectId, FieldWorkRules> rules) {

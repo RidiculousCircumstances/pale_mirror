@@ -5,6 +5,9 @@ import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region;
 import io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.tooling.*;
+import io.farfrontier.palemirror.frontier.v3.model.supply.*;
 import java.util.*;
 
 /** First published owner facts of one real home, before any first-tick command. */
@@ -46,6 +49,46 @@ final class SettlementOpening implements SettlementStaffingReview.Manufacturing 
         trade = TradeOwnerState.fresh(source.owner(CanonicalOwnerId.Kind.TRADE, town), authorities.keySet(),
                 GoodsParticipantDeclarations.initial(state.world).participants().get(town));
         security = GuardRecruitmentState.fresh(source.owner(CanonicalOwnerId.Kind.SETTLEMENT_SECURITY, town), state.world.ruleset());
+    }
+
+    record Workers(List<TimberWorkSelection.Person> people, List<TimberWorkSelection.Tool> tools) { }
+
+    Workers workers(ResourceStockState stock) {
+        var people = new ArrayList<TimberWorkSelection.Person>();
+        for (var resident : residents()) {
+            var body = resident.body();
+            var authority = resident.authority();
+            var physical = body.body();
+            var cold = Optional.<OwnedWorkEffect.ColdResult>empty();
+            if (body.travel().isEmpty()) {
+                var unavailable = new ActorBodyTravel.Vacancy(physical.owner(), ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0);
+                unavailable.require(physical);
+                cold = Optional.of(new OwnedWorkEffect.ColdResult(body, unavailable));
+            }
+            var facts = ActorActuationFacts.owned(physical.owner(), physical.location(),
+                    Optional.ofNullable(physical.recovery().current().get(ActorBodyId.recoveryBindingId(authority.owner().subject()))), authority);
+            people.add(new TimberWorkSelection.Person(authority, body, facts, false, cold));
+        }
+        var sources = new TreeMap<SubjectId, EquipmentContainerMove.Source>();
+        for (var source : state.ports) {
+            var container = source.container();
+            if (container.storage().isPresent()) {
+                sources.put(container.id(), new EquipmentContainerMove.Storage(container, source.surface(), source.custody(),
+                        EquipmentContainerMove.CapacityAuthority.INDEPENDENT_RESOURCE_OWNERS));
+            } else if (container.productionStation().isPresent()) {
+                sources.put(container.id(), new EquipmentContainerMove.StationOutput(container, source.surface(), source.custody()));
+            }
+        }
+        var tools = new ArrayList<TimberWorkSelection.Tool>();
+        for (var value : equipment()) {
+            if (!(value.lastItem().custody() instanceof InventoryCustody.ContainerSlot slot)) continue;
+            var source = sources.get(slot.containerId());
+            var receiver = EquipmentSourceAccess.returning(sources, value.lastItem());
+            if (source == null || receiver.isEmpty()) continue;
+            boolean cold = Optional.ofNullable(stock.sources().containers().get(slot.containerId())).filter(ResourceStockSource::permitsCold).isPresent();
+            tools.add(new TimberWorkSelection.Tool(value, source, receiver.orElseThrow(), false, cold));
+        }
+        return new Workers(List.copyOf(people), List.copyOf(tools));
     }
 
     @Override public List<ExactEquipmentState> equipment() { return List.copyOf(tools.values()); }

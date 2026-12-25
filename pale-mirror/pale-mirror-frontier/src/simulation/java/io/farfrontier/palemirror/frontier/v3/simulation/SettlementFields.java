@@ -30,6 +30,47 @@ final class SettlementFields {
     }
 
     CultivationOwnerState state() { return owner; }
+    Map<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region,
+            io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain> surveys() {
+        return forest.land().surveys();
+    }
+
+    void startGrowthClock() {
+        long cadence = state.world.ruleset().cadence().resourceGrowthStageInterval();
+        var due = Math.addExact(owner.plantTick(), cadence);
+        queue.post(due, TurnQueue.Lane.INPUT, "cultivation/growth", () -> {
+            turns.add(queue.dispatch());
+            var next = CultivationGrowth.advance(state.world, owner, queue.dispatch().tick(), surveys());
+            if (next.isPresent()) {
+                var event = next.orElseThrow();
+                publish(event);
+                if (!event.cells().isEmpty()) {
+                    audit.add(Map.of("tick", event.tick(), "growth", event.cells().size(), "revision", owner.revision()));
+                    changed.run();
+                }
+            }
+            startGrowthClock();
+        });
+    }
+
+    void observeDetachedColumns() {
+        for (var cycle : owner.fields().cycles().values()) {
+            var site = cycle.siteId();
+            for (var column : cycle.layout().occupiedChunks()) {
+                var source = owner.surfaces().getOrDefault(site, CultivationSurface.empty(cycle));
+                if (source.columns().get(column).residence() != CultivationSurface.Residence.UNOBSERVED) continue;
+                // The land planner just surveyed this initial field. Only the never-observed
+                // cells have that exact image. Later biological time belongs to the owner.
+                var observed = new HashMap<ResourceFieldLayout.CellId, ResourceFieldCycle.CellState>();
+                cycle.layout().cellsIn(column).forEach(cell -> observed.put(cell.id(), cycle.cell(cell.id())));
+                publish(CultivationOwnerState.SurfaceCaptured.from(owner, site, column, observed));
+            }
+        }
+    }
+
+    void publish(CultivationOwnerState.Change change) {
+        owner = change.apply(owner);
+    }
     List<Map<String, Object>> audit() { return List.copyOf(audit); }
 
     Map<io.farfrontier.palemirror.frontier.v3.api.SubjectId, ResourceFieldLayout> layouts() {
@@ -62,16 +103,16 @@ final class SettlementFields {
                 OwnedCropDemand.consumption(rules, food, production.supply()).get(crop), labour,
                 SettlementDailySchedule.from(rules.residentLife()), stores);
         selecting = true;
-        advance(preparation, now);
+        advance(preparation, owner.fields(), now);
     }
 
-    private void advance(CultivationLandPlanning preparation, long now) {
+    private void advance(CultivationLandPlanning preparation, ResourceSiteState predecessor, long now) {
         queue.post(now + 1, TurnQueue.Lane.CONTINUATION, "cultivation/selection", () -> {
             turns.add(queue.dispatch());
             long at = queue.dispatch().tick();
             var answer = preparation.advance(128);
             if (answer.isEmpty()) {
-                advance(preparation, at);
+                advance(preparation, predecessor, at);
                 return;
             }
             var result = answer.orElseThrow();
@@ -86,13 +127,15 @@ final class SettlementFields {
             queue.post(at + 1, TurnQueue.Lane.PUBLISH, "cultivation/validate", () -> {
                 turns.add(queue.dispatch());
                 selecting = false;
-                if (!preparation.current(capture())) {
+                boolean overlap = owner.jobs().values().stream().anyMatch(job ->
+                        !predecessor.cycle(job.site()).layout().equals(result.fields().cycle(job.site()).layout()));
+                if (!preparation.current(capture()) || overlap) {
                     queue.post(queue.dispatch().tick(), TurnQueue.Lane.REVIEW, "cultivation/retry", this::review);
                     return;
                 }
                 var next = queue.dispatch().tick() + state.world.ruleset().cadence().strategicReviewInterval();
-                owner = result.request().map(request -> owner.propose(owner.fields(), result.fields(), request, next))
-                        .orElseGet(() -> owner.select(owner.fields(), result.fields(), next)).apply(owner);
+                owner = result.request().map(request -> owner.propose(predecessor, result.fields(), request, next))
+                        .orElseGet(() -> owner.select(predecessor, result.fields(), next)).apply(owner);
                 result.request().ifPresentOrElse(this::admit, changed);
             });
         });

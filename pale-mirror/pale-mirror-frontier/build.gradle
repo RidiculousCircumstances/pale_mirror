@@ -75,6 +75,8 @@ dependencies {
 }
 tasks.named('compileSimulationJava', JavaCompile) {
     source(rootProject.file('pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/ownership/ResidentAuthorityRules.java'))
+    source(rootProject.file('pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/ownership/FieldWorkRules.java'))
+    source(rootProject.file('pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3FieldSelections.java'))
     source(rootProject.file('pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/trace/ProductionChoiceJson.java'))
     source(rootProject.file('pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/trace/ProductionChoiceReplay.java'))
 }

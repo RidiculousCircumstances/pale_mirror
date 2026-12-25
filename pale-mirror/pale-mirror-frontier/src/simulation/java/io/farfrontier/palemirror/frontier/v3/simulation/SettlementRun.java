@@ -53,6 +53,7 @@ final class SettlementRun {
             SettlementFields fields;
             SettlementMining mines;
             SettlementCut felling;
+            SettlementSowing sowing;
             boolean reviewing;
             boolean updated;
             Runnable review;
@@ -200,7 +201,10 @@ final class SettlementRun {
                         allocation.put("staffedAt", queue.dispatch().tick());
                         allocation.put("capturedAt", plan.capturedAt());
                         if (next.production().isEmpty()) council.changed();
-                        else queue.post(queue.dispatch().tick(), TurnQueue.Lane.REVIEW, "forestry/allocation", council.felling::begin);
+                        else {
+                            queue.post(queue.dispatch().tick(), TurnQueue.Lane.REVIEW, "forestry/allocation", council.felling::begin);
+                            queue.post(queue.dispatch().tick(), TurnQueue.Lane.REVIEW, "cultivation/allocation", council.sowing::begin);
+                        }
                         allocation.put("revision", next.revision());
                         allocation.put("guardTarget", next.guardTarget());
                         allocation.put("demands", plan.demands().stream().map(demand -> Map.of(
@@ -214,9 +218,11 @@ final class SettlementRun {
         }
         council.forest = new SettlementTimber(state, owners, queue, turns, forest -> council.changed());
         council.fields = new SettlementFields(opening, owners, council.forest, queue, turns, council::changed);
+        council.fields.startGrowthClock();
         council.mines = new SettlementMining(state, queue, turns, council.forest, council.fields, council::changed);
         council.felling = new SettlementCut(queue, opening, owners, council.forest, turns);
         council.review = () -> new Portfolio(owners.economy()).resumeLater();
+        council.sowing = new SettlementSowing(queue, opening, owners, council.forest, council.fields, council.mines, turns);
         council.staff = () -> new Review().begin();
         queue.post(0, TurnQueue.Lane.REVIEW, "staffing/capture", council.staff);
         try (var meals = new SettlementMeals(opening, owners, queue, turns, council::changed)) {
@@ -229,6 +235,7 @@ final class SettlementRun {
         Files.writeString(target.resolve("balance.csv"), owners.book().balance(owners.stock()), StandardOpenOption.CREATE_NEW);
         report.put("fields", council.fields.audit());
         report.put("mines", council.mines.audit());
+        report.put("cultivation", council.sowing.audit());
         report.put("felling", council.felling.audit());
         report.put("frontier", queue.frontier());
         report.put("unsupportedAfter", "discovery, time progression and physical owner commands");

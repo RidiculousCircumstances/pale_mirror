@@ -1,0 +1,225 @@
+package io.farfrontier.palemirror.frontier.v3.simulation;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
+import io.farfrontier.palemirror.frontier.v3.model.supply.*;
+import io.farfrontier.palemirror.frontier.v3.model.tooling.*;
+import java.util.*;
+
+/** Shared COLD publication protocol, with routes and custody determined by the active owner job. */
+abstract class SettlementWork {
+    protected final TurnQueue queue;
+    protected final SettlementOpening opening;
+    protected final SettlementAdmission owners;
+    protected final List<TurnQueue.Wake> turns;
+    protected final List<Map<String, Object>> audit;
+    protected SubjectId actor;
+    protected SubjectId implement;
+
+    SettlementWork(TurnQueue queue, SettlementOpening opening, SettlementAdmission owners, List<TurnQueue.Wake> turns,
+            List<Map<String, Object>> audit) {
+        this.queue = queue;
+        this.opening = opening;
+        this.owners = owners;
+        this.turns = turns;
+        this.audit = audit;
+    }
+
+    abstract String scope();
+    abstract CanonicalOwnerId controller();
+    abstract Optional<SurfaceAnchor> goal();
+    abstract Optional<MovementOrder> movementOrder();
+    abstract Optional<ShipmentEndpoint> toolSource();
+    abstract Optional<ResidentAuthorityState.Grant> grant();
+    abstract boolean openStock();
+    abstract void wake(String reason);
+
+    protected final ResidentAuthorityState person() { return opening.person(actor).authority(); }
+    protected final ActorBodyOwnerState body() { return opening.person(actor).body(); }
+    protected final ExactEquipmentState item() { return opening.tools.get(implement); }
+    protected final ActorBodyTravel.Vacancy vacancy() {
+        var warrant = new ActorBodyTravel.Vacancy(body().body().owner(), ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0);
+        warrant.require(body().body());
+        return warrant;
+    }
+
+    protected final void move(ActorBodyOwnerEvent.Change effect) {
+        var old = body();
+        var command = new ActorBodyOwnerEvent(old.body().owner(), new UUID(4, old.sequence() + 1), old.sequence(), effect);
+        var result = old.apply(command, opening.state.world.bounds());
+        opening.bodies.put(actor, result);
+        audit.add(Map.of("tick", queue.dispatch().tick(), "actor", actor.value(), "bodyRevision", result.sequence(),
+                "position", result.body().location().supportingSurface(), "event", effect.getClass().getSimpleName()));
+    }
+
+    protected final void travel() {
+        var origin = body().body().location();
+        var at = queue.dispatch().tick();
+        var input = opening.state;
+        var station = goal().orElseThrow();
+        var resident = person().profile().orElseThrow();
+        var known = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(input.geography,
+                input.home, origin.supportingSurface()));
+        if (toolSource().isPresent()) known.addAll(ShipmentEndpointComposition.passages(input.geography, toolSource().orElseThrow()));
+        var physical = body().body();
+        var facts = ActorActuationFacts.owned(physical.owner(), physical.location(), Optional.empty(), person());
+        var geometry = PedestrianLocalDeparture.forOwnedResident(input.geography, resident, facts, known);
+        var path = geometry.forProfile(origin.navigationProfile()).localPlaceBetween(input.home, origin.supportingSurface(), station);
+        var pace = ResidentWalkingPace.read(input.world.ruleset(), resident, LocomotionMode.WALK);
+        var grant = grant().orElseThrow();
+        var movement = new TimedKnownRoute(movementOrder().orElseThrow(), path, at,
+                Math.max(1L, (long) Math.ceil(1.0 / pace.blocksPerTick())), grant.execution().generation());
+        move(new ActorBodyOwnerEvent.TravelStarted(new ActorBodyTravel(grant, movement, vacancy())));
+        audit.add(Map.of("tick", at, "from", origin.supportingSurface(), "to", station, "arrivalDue", movement.arrivalTick()));
+        queue.post(movement.arrivalTick(), TurnQueue.Lane.INPUT, "body/forestry-arrival", () -> {
+            turns.add(queue.dispatch());
+            var current = body().travel().orElseThrow();
+            if (!movement.equals(current.journey()) || !current.grant().equals(grant) || grant().filter(grant::equals).isEmpty())
+                throw new IllegalStateException("work predecessor lost during movement");
+            long tick = queue.dispatch().tick();
+            move(new ActorBodyOwnerEvent.TravelCheckpointed(current, tick, movement.indexAt(tick)));
+            if (body().travel().isPresent() || !body().body().location().supportingSurface().equals(station))
+                throw new IllegalStateException("published journey lost its physical endpoint");
+            wake(scope() + "/arrival");
+        });
+    }
+
+    protected final ContainerExactImage image(SubjectId id) {
+        var slots = new TreeMap<Integer, ContainerExactImage.Entry>();
+        for (var tool : opening.tools.values()) {
+            if (tool.nativePending()) throw new IllegalStateException("exact custody observation awaits owner publication");
+            if (tool.currentItem().map(ExactItemStack::custody).orElse(null) instanceof InventoryCustody.ContainerSlot slot
+                    && slot.containerId().equals(id)
+                    && slots.putIfAbsent(slot.slot(), new ContainerExactImage.Entry(tool.owner(), tool.item())) != null)
+                throw new IllegalStateException("two tools claim one slot");
+        }
+        return new ContainerExactImage(owners.stock().owner(), id, slots);
+    }
+
+    protected final ColdContainerCapacity capacity(SubjectId id, ContainerExactImage inventory) {
+        var store = opening.state.storage.stream().filter(value -> value.id().equals(id)).findFirst().orElseThrow();
+        var controller = opening.state.owner(CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, opening.state.home);
+        return new ColdContainerCapacity(controller, owners.stock().sources().containers().get(id), store.compartmentLayout(), inventory.slots().keySet());
+    }
+
+    protected final void exact(ExactEquipmentChange event) {
+        var effect = item().apply(event);
+        opening.tools.put(implement, effect);
+        audit.add(Map.of("tick", queue.dispatch().tick(), "event", event.getClass().getSimpleName(), "implement", implement.value(),
+                "revision", effect.revision(), "heldBy", effect.item().custody(), "reserved", effect.reservation().isPresent()));
+    }
+
+    protected final void deliver(ExactEquipmentChange request) {
+        var now = queue.dispatch().tick();
+        exact(request);
+        if (request instanceof ColdEquipmentUse.Prepared prepared) {
+            var source = prepared.source().source();
+            var operation = prepared.source().operation();
+            owners.transfer(new ResourceStockSourceChange.ColdHeld(source, operation, prepared.source()), now);
+            var current = owners.stock().sources().containers().get(source.container());
+            var lease = current.coldLease().orElseThrow();
+            exact(new ColdEquipmentUse.Applied(prepared, lease));
+            var released = new OwnerOperationId(prepared.target(), OwnerOperationId.Kind.CONTAINER_COLD_RELEASE, operation.sequence());
+            owners.transfer(new ResourceStockSourceChange.ColdReleased(current, released, lease), now);
+            exact(new ColdEquipmentUse.Closed(prepared, true));
+        }
+        wake(scope() + "/equipment-result");
+    }
+
+    protected final void approve(ResidentAuthorityChange request) {
+        var person = opening.person(actor);
+        try (var policy = new io.farfrontier.palemirror.internal.frontier.v3.ownership.ResidentAuthorityRules(1)) {
+            if (!policy.admits(person.authority(), request)) throw new IllegalStateException("resident refused submitted work admission");
+            var pending = new ResidentAuthorityEvent.Opened(request).apply(person.authority());
+            if (request instanceof ResidentAuthorityChange.Release) {
+                if (openStock() || body().travel().isPresent() || implement != null && (item().reservation().isPresent()
+                        || item().item().custody().equals(new InventoryCustody.Actor(actor))))
+                    throw new IllegalStateException("resident cannot leave before custody settles");
+                vacancy();
+                for (var ack : List.of(
+                        new ResidentAuthorityChange.Checkpoint(request, ResidentAuthorityChange.Party.ACTIVITY, controller()),
+                        new ResidentAuthorityChange.Checkpoint(request, ResidentAuthorityChange.Party.PHYSICAL, body().body().owner()))) {
+                    if (!policy.admits(pending, ack)) throw new IllegalStateException("foreign work acknowledgement");
+                    pending = new ResidentAuthorityEvent.Checkpointed(ack).apply(pending);
+                }
+            }
+            if (!policy.completes(pending)) throw new IllegalStateException("work admission awaits predecessor");
+            var granted = new ResidentAuthorityEvent.Completed(request).apply(pending);
+            opening.authorities.put(actor, granted);
+            audit.add(Map.of("tick", queue.dispatch().tick(), "authority", actor.value(), "generation", granted.generation()));
+        }
+    }
+    protected final Optional<ActorContainerItemOrder> destination(SubjectId jobId, SubjectId account, long sequence) {
+        var stock = owners.stock();
+        var cargo = stock.resources().accounts().get(account);
+        if (cargo == null || cargo.lotQuantities().isEmpty() || !cargo.claimQuantities().isEmpty()) return Optional.empty();
+        var product = stock.resources().lots().get(cargo.lotQuantities().keySet().iterator().next()).itemKind();
+        int count = cargo.lotQuantities().values().stream().mapToInt(Integer::intValue).sum();
+        var home = opening.state.home;
+        var origin = body().body().location();
+        var context = opening.state.geography;
+        var facts = ActorActuationFacts.owned(body().body().owner(), origin, Optional.empty(), person());
+        var map = PedestrianLocalDeparture.forOwnedResident(context, person().profile().orElseThrow(), facts,
+                PedestrianLocalDeparture.interiorPassages(context, home, origin.supportingSurface()));
+        for (var store : SettlementManufacturing.storageCandidates(home, opening.state.storage, product)) {
+            var id = store.id();
+            var container = stock.sources().containers().get(id);
+            var target = new ResourceCustody.Container(id);
+            if (container == null || !container.permitsCold()
+                    || capacity(id, image(id)).remaining(stock.resources(), target, product) < count) continue;
+            var station = store.storage().orElseThrow().endpoint().station();
+            try {
+                map.localPlaceBetween(home, origin.supportingSurface(), station);
+            } catch (KnownPedestrianNavigation.RouteUnavailable missing) {
+                if (missing.awaitable()) throw missing;
+                continue;
+            }
+            return Optional.of(new ActorContainerItemOrder(jobId, actor, ActorContainerItemOrder.Direction.PLACE,
+                    new ActorContainerItemOrder.Portion.Fungible(cargo.id(), cargo.custody(), ContainerResourceAccounts.id(target),
+                            target, Optional.empty(), product, cargo.lotQuantities()),
+                    new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(id), station,
+                    cargo.actorPresentation().orElseThrow(), sequence, 1));
+        }
+        return Optional.empty();
+    }
+
+    protected final Optional<ResourceStockColdChange.Transfer> transfer(ActorContainerItemOrder delivery, Optional<ResourceStockChange.Borrow> access) {
+        if (body().travel().isPresent()) return Optional.empty();
+        var stock = owners.stock();
+        if (access.isEmpty() || !body().body().location().supportingSurface().equals(delivery.station())) return Optional.empty();
+        var container = delivery.containerEndpoint().containerId();
+        var context = stock.sources().containers().get(container);
+        if (!context.permitsCold()) return Optional.empty();
+        var issuer = controller();
+        var kind = OwnerOperationId.Kind.RESOURCE_TRANSFER;
+        var sequence = stock.operationSequences().getOrDefault(new ResourceStockState.Requester(issuer, kind), 0L) + 1;
+        return Optional.of(new ResourceStockColdChange.Transfer(stock.owner(), new OwnerOperationId(issuer, kind, sequence),
+                access.orElseThrow(), new ResourceStockColdChange.Actor(body(), vacancy()), delivery,
+                context, Optional.of(capacity(container, image(container)))));
+    }
+
+    protected final Optional<ExactEquipmentChange> transferTool(boolean take, InventoryCustody.ContainerSlot slot,
+            ShipmentEndpoint endpoint, OwnerOperationId reservation) {
+        var custody = item().item().custody();
+        if (take ? !custody.equals(slot) : !custody.equals(new InventoryCustody.Actor(actor))) return Optional.empty();
+        if (!body().body().location().supportingSurface().equals(endpoint.station())) return Optional.empty();
+        var grant = grant().orElseThrow();
+        var stock = owners.stock();
+        var source = stock.sources().containers().get(endpoint.containerId());
+        var exact = image(endpoint.containerId());
+        var capacity = capacity(endpoint.containerId(), exact);
+        var loan = new ContainerColdLease.Claim(source,
+                new OwnerOperationId(item().owner(), OwnerOperationId.Kind.CONTAINER_COLD_USE, item().revision() + 1),
+                actor, item().item(), take ? ActorContainerItemOrder.Direction.TAKE : ActorContainerItemOrder.Direction.PLACE,
+                slot.slot(), capacity, exact, endpoint);
+        var operation = new OwnerOperationId(grant.controller(), OwnerOperationId.Kind.EQUIPMENT_COLD_TRANSFER,
+                item().acceptedSequences().getOrDefault(grant.controller(), 0L) + 1);
+        var prepared = new ColdEquipmentUse.Prepared(item().owner(), operation, item().revision(), reservation,
+                grant, body(), vacancy(), loan);
+        prepared.source().requireCapacity(stock.resources());
+        return Optional.of(prepared);
+    }
+}
