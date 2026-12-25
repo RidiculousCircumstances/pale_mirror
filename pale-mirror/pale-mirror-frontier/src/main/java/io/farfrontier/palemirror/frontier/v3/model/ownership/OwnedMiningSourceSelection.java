@@ -42,6 +42,7 @@ public final class OwnedMiningSourceSelection {
     private int rejectedBlueprints, rejectedRoutes, rejectedTargets;
     private String traceGate = "DEMAND_SELECTION", routeReason = "", blueprintReason = "";
     private boolean routeAwaitable;
+    private Set<BlockPosition> unscouted = Set.of();
     public OwnedMiningSourceSelection(Input input) { this(input, Optional.empty()); }
     public OwnedMiningSourceSelection(Input input, Optional<MiningSourceOpportunity> preferred) {
         this.input = Objects.requireNonNull(input); this.preferred = Objects.requireNonNull(preferred);
@@ -54,6 +55,14 @@ public final class OwnedMiningSourceSelection {
      * a route proof; ordinary admission still checks the current approach. */
     public Set<Region> selectedSurveyReads() { Objects.requireNonNull(plan); return surveyReads; }
     public String gate() { return traceGate; }
+    /** Blocks the current approach cannot be decided without; empty while it is still being calculated. */
+    public Set<BlockPosition> unscouted() { return unscouted; }
+    /** For a host whose map cannot grow: the opening waiting for those blocks gives way to the next one. */
+    public void declineUnscouted() {
+        if (unscouted.isEmpty()) throw new IllegalStateException("no mine approach waits for scouting");
+        unscouted = Set.of(); rejectedRoutes++; traceGate = "ROUTE_UNSCOUTED";
+        next(geometry.bootstrap().ruleset().extraction().nativeSources().orElseThrow());
+    }
     public Set<String> wanted() { return wanted == null ? Set.of() : wanted; }
     public Map<String, Object> progress() {
         var facts = new TreeMap<String, Object>();
@@ -77,6 +86,7 @@ public final class OwnedMiningSourceSelection {
         return Map.copyOf(facts);
     }
     public Optional<Optional<ExtractionOwnerState.Pending>> advance(FrontierWorldState latestGeometry) {
+        unscouted = Set.of();
         if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latestGeometry)) {
             var currentGround = new DevelopmentGroundKnowledge(latestGeometry, LandUseExclusions.columns(latestGeometry, input.fields()), input.surveys());
             var currentPlan = target == null ? Optional.<NativeMiningBlueprint.Plan>empty()
@@ -179,7 +189,7 @@ public final class OwnedMiningSourceSelection {
             }
             routeReason=result.reason();routeAwaitable=result.awaitable();
             traceGate="ROUTE_"+result.status()+(routeAwaitable?"_WAIT":"_TERMINAL");
-            if (routeAwaitable) {PedestrianRoutePlanning.await(request);return Optional.empty();}
+            if (routeAwaitable) {unscouted=result.missingGeometry();PedestrianRoutePlanning.await(request);return Optional.empty();}
             if (result.status()!=PedestrianRouteResult.Status.FOUND) {rejectedRoutes++;next(policy);continue;}
             var path=result.route().reversed();
             boolean endpoints=!path.isEmpty()&&departures.contains(path.getFirst())&&entrance.equals(path.getLast());

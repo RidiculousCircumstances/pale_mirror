@@ -212,6 +212,27 @@ class OwnedMiningSourceSelectionTest {
         assertTrue(observed.requests().isEmpty(), "invalid advice is local reconsideration, not an invented route wait");
         assertEquals("SELECTED_BLUEPRINT_CHANGED", selection.gate());
     }
+    @Test void aCompleteMapPassesAnOpeningThatWaitsForUnrecordedBlocks() {
+        var selection = selection(); var refused = new AtomicReference<SurfaceAnchor>();
+        var beyond = new BlockPosition(30_000_000, 64, 30_000_000);
+        park(selection, (geometry, from, to) -> {
+            refused.set(to);
+            return new PedestrianRouteResult(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY, List.of(), 1, 1, "test:edge",
+                    Optional.empty(), Set.of(beyond));
+        });
+        assertEquals(Set.of(beyond), selection.unscouted());
+        selection.declineUnscouted();
+        Optional<Optional<ExtractionOwnerState.Pending>> result = Optional.empty();
+        while (result.isEmpty() && !Thread.currentThread().isInterrupted())
+            result = step(selection, WORLD, (geometry, from, to) -> found(from, to)).result();
+        assertNotEquals(refused.get(), result.orElseThrow().orElseThrow().site().layout().entrance());
+    }
+    @Test void aRouteStillBeingCalculatedIsNotMistakenForAnUnrecordedBlock() {
+        var selection = selection();
+        park(selection, (geometry, from, to) -> waiting());
+        assertEquals(Set.of(), selection.unscouted());
+        assertThrows(IllegalStateException.class, selection::declineUnscouted);
+    }
     @Test void aDisjointSurveyedOpeningRemainsAvailableAfterAllIndexedEntrancesFail() {
         var home = WORLD.bootstrap().settlements().getFirst().id();
         var primary = NativeMineralProspects.read(WORLD, home).stream()
