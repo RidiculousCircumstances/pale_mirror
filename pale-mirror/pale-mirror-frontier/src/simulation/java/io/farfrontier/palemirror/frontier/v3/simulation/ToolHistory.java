@@ -2,6 +2,8 @@ package io.farfrontier.palemirror.frontier.v3.simulation;
 
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.ExactEquipmentState;
+import io.farfrontier.palemirror.frontier.v3.model.tooling.ToolCatalog;
+import io.farfrontier.palemirror.frontier.v3.model.tooling.ToolDefinition;
 import java.util.*;
 
 /** One continuous asset per equipment owner. Positive and negative changes
@@ -14,17 +16,29 @@ final class ToolHistory {
         long restored;
         long held;
         long spent;
+        final ToolDefinition rule;
+        long noServiceWear;
         long previous;
         long firstUse = -1;
         long firstRepair = -1;
 
-        Account(ExactEquipmentState initial) { opening = last = initial; }
+        Account(ExactEquipmentState initial, ToolCatalog catalog) {
+            opening = last = initial;
+            rule = catalog.require(initial.item().itemKind());
+        }
+
+        // Remaining wear is a physical budget. The individual operation,
+        // ability, contact and permission still gate every use.
+        int serviceWear(ExactEquipmentState state) {
+            return state.currentItem().map(stack -> rule.usableWear(stack.condition(), 1)).orElse(0);
+        }
 
         void advance(long now) {
             long elapsed = Math.subtractExact(now, previous);
             if (elapsed < 0) throw new IllegalStateException("tool accounting went backwards");
             if (last.reservation().isPresent()) held += elapsed;
             if (last.currentItem().filter(item -> item.condition().usable()).isEmpty()) spent += elapsed;
+            if (serviceWear(last) == 0) noServiceWear += elapsed;
             previous = now;
         }
 
@@ -55,9 +69,9 @@ final class ToolHistory {
 
     private final TreeMap<SubjectId, Account> tools = new TreeMap<>();
 
-    ToolHistory(List<ExactEquipmentState> declared) {
+    ToolHistory(List<ExactEquipmentState> declared, ToolCatalog catalog) {
         for (var tool : declared)
-            if (tools.putIfAbsent(tool.owner().subject(), new Account(tool)) != null)
+            if (tools.putIfAbsent(tool.owner().subject(), new Account(tool, catalog)) != null)
                 throw new IllegalArgumentException("duplicate tool opening");
     }
 
@@ -67,7 +81,7 @@ final class ToolHistory {
     }
 
     String csv(long boundary) {
-        var rows = new StringBuilder("town,id,kind,openingDamage,wear,repaired,closingDamage,maximum,heldTicks,unusableTicks,firstWork,firstRepair,revision,retired,openClaim\n");
+        var rows = new StringBuilder("town,id,kind,openingDamage,wear,repaired,closingDamage,maximum,heldTicks,unusableTicks,firstWork,firstRepair,revision,retired,openClaim,maintenanceReserve,openingServiceWear,closingServiceWear,zeroServiceWearTicks\n");
         for (var entry : tools.entrySet()) {
             var account = entry.getValue();
             var end = account.last;
@@ -84,7 +98,10 @@ final class ToolHistory {
                     .append(account.worn).append(',').append(account.restored).append(',').append(item.condition().damage())
                     .append(',').append(item.condition().maximumDamage()).append(',').append(held).append(',').append(spent)
                     .append(',').append(account.firstUse).append(',').append(account.firstRepair).append(',')
-                    .append(end.revision()).append(',').append(end.retired()).append(',').append(end.reservation().isPresent()).append('\n');
+                    .append(end.revision()).append(',').append(end.retired()).append(',').append(end.reservation().isPresent())
+                    .append(',').append(account.rule.maintenanceReserve()).append(',').append(account.serviceWear(account.opening))
+                    .append(',').append(account.serviceWear(end))
+                    .append(',').append(account.noServiceWear + (account.serviceWear(end) == 0 ? span : 0L)).append('\n');
         }
         return rows.toString();
     }

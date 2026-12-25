@@ -34,6 +34,12 @@ final class ExtendedWorkshopTest {
         assertEquals(3, gate.get("eligibleRipeCells").getAsLong());
         assertEquals(3, gate.get("receivingMinimum").getAsInt());
         assertEquals(2, gate.get("usableHarvestWear").getAsInt());
+        var hoe = Files.readAllLines(output.resolve("tools.csv")).stream().filter(line -> line.contains(",minecraft:stone_hoe,"))
+                .findFirst().orElseThrow().split(",");
+        assertEquals(gate.get("serviceReserve").getAsInt(), Integer.parseInt(hoe[15]));
+        assertEquals(gate.get("usableHarvestWear").getAsInt(), Integer.parseInt(hoe[17]));
+        assertEquals(605, Long.parseLong(hoe[18]));
+        assertEquals(0, Long.parseLong(hoe[9]));
         assertEquals(3, gate.getAsJsonArray("harvestWear").get(2).getAsJsonObject().get("units").getAsLong());
     }
 

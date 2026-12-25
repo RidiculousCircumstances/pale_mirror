@@ -902,6 +902,11 @@ class WorkshopMapTest {
         assertTrue(Long.parseLong(hoe[11]) < Long.parseLong(hoe[10]), "wear before station payment");
         assertEquals("false", hoe[13]);
         assertEquals("false", hoe[14]);
+        assertEquals(1, Integer.parseInt(hoe[15]));
+        assertEquals(0, Integer.parseInt(hoe[16]));
+        assertEquals(130 - Integer.parseInt(hoe[6]), Integer.parseInt(hoe[17]));
+        assertEquals(Long.parseLong(hoe[11]), Long.parseLong(hoe[18]),
+                "the worn tool retained its last physical point until repair");
         assertEquals(2, meals.size());
         assertNotEquals(meals.getFirst().get("resident"), meals.getLast().get("resident"));
         assertTrue(picks.get(3).get("tick").getAsLong() > meals.getFirst().get("tick").getAsLong());

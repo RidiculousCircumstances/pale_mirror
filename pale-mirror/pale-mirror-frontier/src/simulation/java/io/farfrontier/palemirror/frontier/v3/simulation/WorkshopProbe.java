@@ -83,7 +83,7 @@ final class WorkshopProbe {
             };
             this.map = map;
             days = new WorkshopDays(map);
-            instruments = new ToolHistory(map.tools);
+            instruments = new ToolHistory(map.tools, map.rules.tools());
             review = new WorkshopReview(map);
             send(0, TurnQueue.Lane.REVIEW, "economy", this::decide);
         }
