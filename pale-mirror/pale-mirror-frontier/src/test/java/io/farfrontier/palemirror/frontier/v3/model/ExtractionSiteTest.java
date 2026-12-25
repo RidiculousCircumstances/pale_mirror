@@ -9,7 +9,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Contract: authored finite fronts, real initial storage/tools and no depletion replay after hydration. */
 class ExtractionSiteTest {
-    @Test void separateCouriersDeliverMiningStockAndWithdrawnMandatesDrainTheirExactCargo() {
+    @Test
+    @org.junit.jupiter.api.Timeout(value = 40, unit = java.util.concurrent.TimeUnit.MINUTES)
+    void separateCouriersDeliverMiningStockAndWithdrawnMandatesDrainTheirExactCargo() {
         var configuration = io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.configuration(
                 new WorldId("frontier:quarry-work-kernel"), 20260918065L, FrontierRulesets.installed("frontier-v3-quarry-graybox-r13"));
         var engine = io.farfrontier.palemirror.frontier.v3.kernel.FrontierEngines.createCanonicalStateAccess(configuration);
@@ -22,10 +24,14 @@ class ExtractionSiteTest {
         io.farfrontier.palemirror.frontier.v3.api.SubjectId firstJob = null, firstTool = null;
         boolean recoveredDelivery = false;
         FrontierWorldState continuation = null;
-        // Two real work windows, not a quota of unrelated settlements' internal events.
+        var receivingContainers = new HashSet<io.farfrontier.palemirror.frontier.v3.api.SubjectId>();
+        // Two canonical work windows. The outer wall-clock watchdog catches a hung engine;
+        // unrelated settlements' internal callbacks cannot shorten the semantic deadline.
         long deadline = Math.multiplyExact(2L, initial.bootstrap().ruleset().residentLife().dayTicks());
-        for (int boundary = 0; boundary < 100_000 && engine.executionView().instant().ticks() < deadline; boundary++) {
+        for (int boundary = 0; engine.executionView().instant().ticks() < deadline; boundary++) {
             var current = engine.canonicalState().state();
+            current.extractionSites().work().values().stream().filter(job -> job.siteId().equals(site.id()))
+                    .forEach(job -> receivingContainers.add(job.storageTarget().containerId()));
             if (firstJob == null) {
                 var started = current.extractionSites().work().values().stream().filter(job -> job.siteId().equals(site.id()))
                         .min(Comparator.comparing(ExtractionWork::id));
@@ -45,9 +51,15 @@ class ExtractionSiteTest {
                     recoveredDelivery = true;
                 }
             }
-            var homeStock = FungibleResourceCustodySupport.accountAtContainer(current, FrontierWorldState.depotId(site.settlementId()));
-            if (homeStock.isPresent() && current.inventory().fungibleResources().unclaimedQuantity(
-                    homeStock.orElseThrow().id(), site.settlementId(), "minecraft:cobblestone") >= 64) {
+            // Follow the declared destinations and this finite site's actual products. R13
+            // contains coal pockets; economic selection need not mine stone exclusively.
+            var products = current.extractionSites().deposits().get(site.id()).site().layout().outputKinds();
+            long stored = receivingContainers.stream().map(container ->
+                    FungibleResourceCustodySupport.accountAtContainer(current, container)).flatMap(Optional::stream)
+                    .mapToLong(account -> products.stream().mapToLong(kind ->
+                            current.inventory().fungibleResources().unclaimedQuantity(
+                                    account.id(), site.settlementId(), kind)).sum()).sum();
+            if (stored >= 64) {
                 deliveredHome = true; break;
             }
             var view = engine.executionView();
@@ -68,7 +80,8 @@ class ExtractionSiteTest {
         var retainedFirst = firstJob;
         assertTrue(deliveredHome, () -> "mining output did not reach its home depot; tick=" + engine.executionView().instant()
                 + " site=" + site.id() + " first=" + state.extractionSites().work().get(retainedFirst)
-                + " demand=" + ProductionStockDemand.read(state, site.settlementId(), "minecraft:cobblestone", 0L)
+                + " receiving containers=" + receivingContainers
+                + " products=" + state.extractionSites().deposits().get(site.id()).site().layout().outputKinds()
                 + " pending local stone shipments=" + state.shipments().shipments().values().stream()
                     .filter(shipment -> shipment.receiver().settlementId().equals(site.settlementId())
                             && shipment.itemKind().equals("minecraft:cobblestone") && !shipment.terminal())
