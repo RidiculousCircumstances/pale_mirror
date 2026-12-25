@@ -498,7 +498,8 @@ class WorkshopMapTest {
                 && row.get("tick").getAsLong() < labour.get("tick").getAsLong()).toList().getLast();
         long demand = paid.get("timberAdmitted").getAsLong();
         var removed = timberSteps.stream().filter(row -> row.get("action").getAsString().equals("LOG_REMOVED")).toList();
-        assertEquals(demand, removed.size());
+        assertTrue(demand > 0 && demand <= removed.size());
+        assertEquals(WorkshopGrove.HEIGHT, removed.size(), "a wanted tree is cut whole");
         assertEquals(labour.get("wake"), removed.getFirst().get("tick"));
         for (int position = 0; position < removed.size(); position++) {
             var cut = removed.get(position);
@@ -509,7 +510,7 @@ class WorkshopMapTest {
             assertEquals(0, cut.get("storedLogs").getAsInt());
         }
         var handback = timberSteps.getLast();
-        assertEquals(demand, handback.get("storedLogs").getAsLong());
+        assertEquals(removed.size(), handback.get("storedLogs").getAsInt());
         assertEquals(0, handback.get("heldLogs").getAsInt());
         assertFalse(handback.get("reserved").getAsBoolean());
         assertTrue(handback.get("tick").getAsLong() > removed.getLast().get("tick").getAsLong());
@@ -816,9 +817,12 @@ class WorkshopMapTest {
             var folder = root.resolve(clock);
             assertEquals(0, SimulationMain.execute(new String[]{"run", "--scenario", input.toString(), "--out", folder.toString(),
                     "--mode", clock, "--ticks", "68000"}, System.out, System.err));
-            var log = Files.readAllLines(folder.resolve("events.jsonl")).stream()
-                    .map(value -> com.google.gson.JsonParser.parseString(value).getAsJsonObject())
-                    .filter(value -> value.has("nutrition") && value.get("tick").getAsLong() == 62006).toList();
+            var events = Files.readAllLines(folder.resolve("events.jsonl")).stream()
+                    .map(value -> com.google.gson.JsonParser.parseString(value).getAsJsonObject()).toList();
+            long meal = events.stream().filter(row -> row.has("closed") && row.get("closed").getAsBoolean()
+                    && row.get("resident").getAsString().equals("resident:2-5")).findFirst().orElseThrow().get("tick").getAsLong();
+            // The meal moves with the work before it; the time until this resident's next hunger does not.
+            var log = events.stream().filter(value -> value.has("nutrition") && value.get("tick").getAsLong() == meal + 11000).toList();
             assertTrue(log.stream().anyMatch(row -> row.get("resident").getAsString().equals("resident:2-5")));
             assertEquals(log.size(), log.stream().map(row -> row.get("resident").getAsString()).distinct().count());
         }
@@ -912,11 +916,11 @@ class WorkshopMapTest {
         assertTrue(picks.get(3).get("tick").getAsLong() > meals.getFirst().get("tick").getAsLong());
         assertEquals(picks.getFirst().get("toolId"), picks.getLast().get("toolId"));
         assertTrue(picks.get(3).get("damage").getAsInt() > picks.get(2).get("damage").getAsInt());
-        assertEquals(3, events.stream().filter(row -> row.has("action")
+        assertEquals(WorkshopGrove.HEIGHT, events.stream().filter(row -> row.has("action")
                 && row.get("action").getAsString().equals("LOG_REMOVED")).count());
         assertEquals(3, charges.getFirst().get("readyFuel").getAsInt());
         boolean processing = profile.equals("workshop-carpentry");
-        assertEquals(processing ? 3 : 2, charges.getLast().get("readyFuel").getAsInt());
+        assertEquals(3, charges.getLast().get("readyFuel").getAsInt(), "the rest of the whole tree refills the oven");
         var inventory = events.stream().filter(row -> row.has("storedBoards")).toList();
         assertEquals(processing ? List.of(4, 1, 0) : List.of(0, 0),
                 inventory.stream().map(row -> row.get("storedBoards").getAsInt()).toList());
