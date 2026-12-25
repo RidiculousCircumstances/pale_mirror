@@ -98,15 +98,15 @@ final class SettlementMeals implements AutoCloseable {
     boolean ready(SubjectId id) {
         var person = population.view().people().get(id);
         if (person.meal().isPresent()) return false;
-        var life = population.rules.residentLife();
-        var nutrition = person.nutrition().accrueThrough(now(), life, opening.authorities.get(id).profile().orElseThrow()
-                .characteristics().effectiveMetabolismPermille(now()));
-        if (!nutrition.wantsFood(life)) return false;
-        return OwnedStockAvailability.stored(owners.stock(), population.stores).getOrDefault(FoodCatalog.BREAD, 0) > 0;
+        if (!person.nutrition().accrueThrough(now(), population.rules.residentLife(), opening.authorities.get(id).profile().orElseThrow()
+                .characteristics().effectiveMetabolismPermille(now())).wantsFood(population.rules.residentLife())) return false;
+        if (policy == null) policy = new ResidentAuthorityRules(1);
+        return MealVisit.reachable(population, owners, opening.authorities, opening.bodies, policy, access(), now(), id);
     }
 
     /** Released residents and arriving food can both make a waiting visit executable. */
     void request() {
+        admitWaiting();
         if (inspecting || population.frontier().isEmpty() || population.view().stock().isPresent()) return;
         inspecting = true;
         queue.post(now(), TurnQueue.Lane.REVIEW, "settlement/meal-offers", () -> {
@@ -136,13 +136,25 @@ final class SettlementMeals implements AutoCloseable {
         return seen;
     }
     private Reading seen;
+    /** The server offers a refused resident the same food again every few ticks. The answer depends only on
+     * the accepted plan and its free food, so here the resident waits for either to change. */
+    private final Map<SubjectId, Food> refused = new HashMap<>();
+    private record Food(long plan, long free) {
+        static Food of(SettlementAdmission owners) {
+            var allocations = owners.stock().allocations();
+            return new Food(allocations.sequence(), allocations.available(FoodCatalog.BREAD, Optional.empty()));
+        }
+    }
     private final class Reading implements MealVisit.Access {
         private final FrontierWorldState geography;
         private Reading(FrontierWorldState geography) { this.geography = geography; }
         FrontierWorldState geography() { return geography; }
-        @Override public KnownPedestrianRouteKnowledge knowledge(SubjectId resident) {
-            var passages = SupplySourceAccess.passages(geography, opening.state.home, owners.stock().resources(),
+        @Override public List<KnownPedestrianRouteKnowledge.SettlementPassage> passages() {
+            return SupplySourceAccess.passages(geography, opening.state.home, owners.stock().resources(),
                     id -> Optional.ofNullable(opening.sources().get(id)).map(ResourceStockGenesis.Source::container));
+        }
+        @Override public KnownPedestrianRouteKnowledge knowledge(SubjectId resident,
+                List<KnownPedestrianRouteKnowledge.SettlementPassage> passages) {
             return PedestrianLocalDeparture.forOwnedResident(geography, opening.authorities.get(resident).profile().orElseThrow(),
                     opening.facts(resident), passages);
         }
@@ -151,6 +163,7 @@ final class SettlementMeals implements AutoCloseable {
                     : StorageInteractionStations.potential(opening.port(source.containerId()).surface().position(), source.station());
         }
         @Override public boolean finishedOutput() { return true; }
+        @Override public boolean reconsiders(SubjectId resident) { return !Food.of(owners).equals(refused.get(resident)); }
     }
 
     private void advance(MealVisit visit) {
@@ -159,6 +172,7 @@ final class SettlementMeals implements AutoCloseable {
         visit.observe(access());
         var prior = owners.stock().revision();
         var observation = visit.step(now());
+        if (observation.event().equals(MealVisit.WITHDRAWAL_REFUSED)) refused.put(id, Food.of(owners));
         var entry = new TreeMap<String, Object>();
         entry.put("tick", now());
         entry.put("actor", id.value());
@@ -177,13 +191,29 @@ final class SettlementMeals implements AutoCloseable {
         if (observation.closed()) {
             active.remove(id);
             request();
+            admitWaiting();
             return;
         }
-        queue.post(observation.wake(), TurnQueue.Lane.RESUME, "meal/" + id.value(), () -> {
+        if (observation.event().equals(MealVisit.STOCK_IN_USE)) waiting.add(id);
+        else resume(visit, observation.wake());
+        admitWaiting();
+    }
+
+    private void resume(MealVisit visit, long at) {
+        queue.post(at, TurnQueue.Lane.RESUME, "meal/" + visit.residentId().value(), () -> {
             turns.add(queue.dispatch());
             advance(visit);
         });
     }
+
+    /** The next visitor proceeds when the previous one has returned the household's stock access. */
+    private void admitWaiting() {
+        if (waiting.isEmpty() || population.view().stock().isPresent()) return;
+        var next = waiting.removeFirst();
+        if (active.containsKey(next)) resume(active.get(next), now());
+        else admitWaiting();
+    }
+    private final ArrayDeque<SubjectId> waiting = new ArrayDeque<>();
 
     Map<String, Object> report() {
         var out = new TreeMap<String, Object>();

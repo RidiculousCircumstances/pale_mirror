@@ -41,7 +41,8 @@ abstract class SettlementWork {
 
     protected final ResidentAuthorityState person() { return opening.person(actor).authority(); }
     protected final ActorBodyOwnerState body() { return opening.person(actor).body(); }
-    protected final ExactEquipmentState item() { return opening.tools.get(implement); }
+    /** Null when the approved job needs no tool, for example sowing prepared soil by hand. */
+    protected final ExactEquipmentState item() { return implement == null ? null : opening.tools.get(implement); }
     protected final ActorBodyTravel.Vacancy vacancy() {
         var warrant = new ActorBodyTravel.Vacancy(body().body().owner(), ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0);
         warrant.require(body().body());
@@ -133,6 +134,13 @@ abstract class SettlementWork {
         if (request instanceof ColdEquipmentUse.Prepared prepared) {
             var source = prepared.source().source();
             var operation = prepared.source().operation();
+            if (!source.equals(owners.stock().sources().containers().get(source.container()))) {
+                // Another visitor used this container after the request was prepared. The stock owner refuses
+                // the stale source, nothing moves and the next review prepares a new request.
+                exact(new ColdEquipmentUse.Closed(prepared, false));
+                wake(scope() + "/equipment-refused");
+                return;
+            }
             owners.transfer(new ResourceStockSourceChange.ColdHeld(source, operation, prepared.source()), now);
             var current = owners.stock().sources().containers().get(source.container());
             var lease = current.coldLease().orElseThrow();

@@ -1424,9 +1424,7 @@ final class FrontierV3ResidentEconomy {
                 }
             }
             boolean mealReady = false;
-            boolean safeBoundary = job != null && job.output() instanceof HouseholdProductionJob.StationOutput
-                    && (job.awaitingSupply().isPresent() || job.phase() == HouseholdProductionJob.Phase.WAITING_ORDER
-                        || station.flatMap(value -> value.machine().operation()).filter(value -> value.id().equals(job.operation().id()) && value.transformed()).isPresent());
+            boolean safeBoundary = SettlementProductionReview.mealBoundary(job, station);
             if (safeBoundary && authority.pending().isEmpty() && authority.continuations().isEmpty()) {
                 int metabolism = authority.profile().orElseThrow().characteristics().effectiveMetabolismPermille(level.getGameTime());
                 var nutrition = activity.nutrition().accrueThrough(level.getGameTime(), bootstrap.ruleset().residentLife(), metabolism);

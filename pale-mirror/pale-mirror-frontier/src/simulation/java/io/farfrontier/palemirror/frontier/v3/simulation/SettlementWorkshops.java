@@ -210,9 +210,11 @@ final class SettlementWorkshops {
                 opening.living(), speeds, List.of(), buffers, opening.deliveries, List.copyOf(opening.logistics.jobs().values()), tick));
         fuelRequirements = result.fuel();
         if (!result.deliveries().equals(opening.deliveries)) {
+            var revised = result.deliveries().stream().filter(need -> !opening.deliveries.contains(need)).map(CargoDeliveryNeed::toString).sorted().toList();
             opening.deliveries = result.deliveries();
             declinedNeeds.clear();
-            audit.add(Map.of("tick", tick, "deliveries", opening.deliveries.stream().map(need -> need.id().value()).sorted().toList()));
+            audit.add(Map.of("tick", tick, "deliveries", opening.deliveries.stream().map(need -> need.id().value()).sorted().toList(),
+                    "revised", revised));
         }
         nextDemands = tick + Math.max(1, rules.cadence().resourceHarvestRetryInterval());
         queue.post(nextDemands, TurnQueue.Lane.REVIEW, "logistics/demand-deadline", () -> {

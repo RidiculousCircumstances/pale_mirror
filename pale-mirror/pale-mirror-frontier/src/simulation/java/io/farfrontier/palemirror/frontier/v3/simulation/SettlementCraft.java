@@ -103,7 +103,8 @@ final class SettlementCraft extends SettlementWork {
         var input = new SettlementProductionReview.Input(home, person(), body(), owners.stock(), owners.economy(),
                 Optional.of(opening.stations.get(location)), Optional.empty(), Optional.empty(), witness, cold, offer, Optional.empty(), false, now,
                 Optional.empty(), offer.isPresent() ? Optional.empty() : target(), job.flatMap(this::equipmentAction), Optional.empty(),
-                Optional.of(new SettlementProductionReview.AttendancePlan(opening.state.world.ruleset(), host.mealReady(actor),
+                Optional.of(new SettlementProductionReview.AttendancePlan(opening.state.world.ruleset(), job.filter(value -> SettlementProductionReview.mealBoundary(value, Optional.of(opening.stations.get(location))))
+                                .isPresent() && host.mealReady(actor),
                         opening.arrivedSupplies(), opening.approachingSupplies(now))), Optional.empty());
         var event = SettlementProductionReview.review(household, input);
         if (event.isEmpty()) return false;

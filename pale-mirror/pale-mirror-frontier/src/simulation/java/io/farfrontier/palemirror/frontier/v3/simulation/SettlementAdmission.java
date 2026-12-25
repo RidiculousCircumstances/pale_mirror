@@ -44,6 +44,18 @@ class SettlementAdmission {
         stockPublished.run();
     }
 
+    /** The accepted plan may leave no free units of a withdrawn item. The stock owner refuses such a request. */
+    Optional<String> refusal(ResourceStockChange action) {
+        if (!(action instanceof ResourceStockColdChange.Transfer transfer)) return Optional.empty();
+        try {
+            stock().allocations().spend(stock(), transfer.access(), transfer.order());
+            return Optional.empty();
+        } catch (IllegalArgumentException refused) {
+            if (!Objects.toString(refused.getMessage(), "").startsWith("ECONOMIC_ALLOCATION_REQUIRED")) throw refused;
+            return Optional.of(refused.getMessage());
+        }
+    }
+
     final void economicEvent(SettlementEconomyEvent event) {
         var state = economy();
         var key = new OwnerMailbox.Key(state.owner(), state.revision() + 1);

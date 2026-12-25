@@ -183,26 +183,8 @@ public final class PersistentSettlementActivity extends EventSourcedBehavior<Per
                     if (command.receipt().status() == PersistentResourceStock.Status.REFUSED) {
                         var use = state.stock().filter(value -> value.request().equals(command.request())).orElse(null);
                         if (use == null) return Effect().none();
-                        var current = command.receipt().state();
-                        if ((command.request() instanceof ResourceStockChange.Prepared || command.request() instanceof ResourceStockColdChange) && current.access().get(state.owner()) != null
-                                && current.access().get(state.owner()).equals(use.access()) && !current.pending().containsKey(state.owner())) {
-                            var release = new ResourceStockChange.Release(current.owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.RESOURCE_RELEASE,
-                                    use.access().operation().sequence() + 1), use.access());
-                            var person = state.people().get(use.resident());
-                            var resident = authority.get(use.resident());
-                            if (person.production().isPresent() && (command.request() instanceof ResourceStockChange.Transfer || command.request() instanceof ResourceStockColdChange.Transfer)) {
-                                var job = person.production().orElseThrow();
-                                if (job.phase() == HouseholdProductionJob.Phase.TAKE) person = person.withProduction(Optional.of(job.refuelling().isPresent() ? job.refuelUnused(job.changedAt()) : job.clearing(job.changedAt())));
-                                else if (job.phase() == HouseholdProductionJob.Phase.PLACE && job.materialTrip())
-                                    person = person.withProduction(Optional.of(job.waitingReturn(job.changedAt())));
-                            }
-                            if ((command.request() instanceof ResourceStockChange.Transfer || command.request() instanceof ResourceStockColdChange.Transfer) && person.meal().isPresent() && resident != null) {
-                                var meal = person.meal().orElseThrow();
-                                if (resident.permitsActuation(meal.activity().executionId())) person = person.withMeal(Optional.of(meal.clearing(meal.phaseAt())));
-                            }
-                            return Effect().persist(new SettlementActivityState.Changed(state.revision(), use.resident(), person,
-                                    Optional.of(new SettlementActivityState.StockUse(use.resident(), release)))).thenRun(this::publishAndResume);
-                        }
+                        var changed = HouseholdStockRefusal.reconsider(state, command.request(), command.receipt().state(), authority.get(use.resident()));
+                        if (changed.isPresent()) return Effect().persist(changed.orElseThrow()).thenRun(this::publishAndResume);
                         throw new IllegalStateException("household stock continuation refused outside a reconsiderable preimage: " + command.request().operation());
                     }
                     return Effect().none();

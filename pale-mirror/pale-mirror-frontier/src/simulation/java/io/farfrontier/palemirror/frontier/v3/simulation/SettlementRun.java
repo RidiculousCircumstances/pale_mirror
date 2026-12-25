@@ -126,6 +126,7 @@ final class SettlementRun {
                     var receipt = owners.publishDecision(choice, current.stock().revision(), at);
                     owners.publish(receipt);
                     owners.acknowledge(receipt);
+                    council.meals.request();
                     queue.post(at, TurnQueue.Lane.RECEIPT, "economy/admit", () -> {
                                 turns.add(queue.dispatch());
                                 var raw = owners.stock().allocations().rawRequirements();
