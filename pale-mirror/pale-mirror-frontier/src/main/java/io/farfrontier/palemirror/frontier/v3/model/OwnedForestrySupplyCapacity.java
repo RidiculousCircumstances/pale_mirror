@@ -113,6 +113,7 @@ public final class OwnedForestrySupplyCapacity {
         // charged again or forecast independently for another virtual worker.
         var assigned = new HashMap<TreeId, SubjectId>();
         forest.jobs().forEach((actor, job) -> job.work().ifPresent(work -> assigned.put(work.felling().tree().id(), actor)));
+        var scraps = scraps(rules, trees, origin, workers.stream().mapToLong(worker -> worker.wear).max().orElseThrow());
         for (var worker : workers) {
             var prior = retained.get(worker.person.id());
             if (prior != null && prior.cut().isPresent() && prior.receiver().isPresent()) {
@@ -131,7 +132,7 @@ public final class OwnedForestrySupplyCapacity {
                     used.add(cut.tree());
                 } else continue; // the admitted visit has no usable completion in this window
             }
-            for (var tree : trees) if (!assigned.containsKey(tree.tree().declaration().id()))
+            for (var tree : trees) if (!assigned.containsKey(tree.tree().declaration().id()) && !scraps.contains(tree.tree().declaration().id()))
                 worker.choices.add(new Quote(tree, visitWork(rules, worker, tree, worker.from, tick)));
         }
         var free = new PriorityQueue<Worker>(Comparator.comparingLong((Worker w) -> w.work).thenComparing(w -> w.person.id()));
@@ -204,6 +205,25 @@ public final class OwnedForestrySupplyCapacity {
             expenses.put(id, Math.multiplyExact(rules.forestry().tool().wear(), wearPrices.getOrDefault(worker.axe.itemKind(), 0L)));
         }
         return new Capacity(result, expenses, witnesses);
+    }
+    /** A log from a scrap costs this many times the labour of a log from the best tree at hand. */
+    private static final int SCRAP_COST = 10;
+    /** Trees not worth their own walk while a far better one stands. The plan sees free hours, not that
+     * the woodcutter who spends half a day on one log leaves a whole tree standing. Without a better
+     * tree that some present axe can fell, every tree remains an offer. */
+    private static Set<TreeId> scraps(FrontierRuleset rules, List<Tree> trees, BlockPosition origin, long wear) {
+        var costs = new HashMap<TreeId, Double>(); double best = Double.MAX_VALUE;
+        for (var source : trees) {
+            var tree = source.tree(); var at = tree.declaration().origin();
+            long walk = Math.addExact(origin.manhattanDistance(at), at.manhattanDistance(source.receiver()));
+            double cost = (double) Math.multiplyExact(walk, rules.resourceHarvestColdTravelTicksPerEdge()) / tree.remaining()
+                    + rules.workCatalog().require(source.harvest().logKind(), WorkOperation.EXTRACT).workUnits();
+            costs.put(tree.declaration().id(), cost);
+            if (Math.multiplyExact((long) tree.remaining(), rules.forestry().tool().wear()) <= wear) best = Math.min(best, cost);
+        }
+        double limit = best == Double.MAX_VALUE ? best : best * SCRAP_COST;
+        return costs.entrySet().stream().filter(entry -> entry.getValue() > limit).map(Map.Entry::getKey)
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
     }
     private static long visitWork(FrontierRuleset rules, Worker worker, Tree tree, BlockPosition from, long tick) {
         var definition = rules.workCatalog().require(tree.harvest().logKind(), WorkOperation.EXTRACT);

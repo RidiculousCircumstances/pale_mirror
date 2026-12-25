@@ -207,6 +207,16 @@ class OwnedForestrySupplyCapacityTest {
         assertTrue(available(after, ready) >= 10, "new alternatives cannot remove an unchanged feasible prefix");
         assertEquals(before.processes().getFirst().labourTicks(10), after.processes().getFirst().labourTicks(10));
     }
+    /** The only woodcutter of a settlement spent half a day on one acacia log while whole oaks stood. */
+    @Test void oneLogTreesAreNoOfferWhileARealTreeStandsAndAnAxeCanFellIt() {
+        var scrap = new Tree(300, 0, 1, "minecraft:acacia"); var oak = new Tree(60, 0, 16, "minecraft:oak");
+        var both = capacity(forest(scrap, oak), axe(0, 200), axe(1, 200));
+        assertEquals(Set.of("minecraft:oak_log"), both.processes().stream().map(SupplyPlanner.Process::product).collect(java.util.stream.Collectors.toSet()));
+        assertEquals(16, available(both, WINDOW.ticks()));
+        assertEquals(1, available(capacity(forest(scrap), axe(0, 200)), WINDOW.ticks()), "without a better tree even one log is an offer");
+        assertEquals(1, available(capacity(forest(scrap, oak), axe(0, 10)), WINDOW.ticks()), "a tree no present axe can fell does not hide it");
+        assertEquals(21, available(capacity(forest(new Tree(80, 0, 5, "minecraft:acacia"), oak), axe(0, 200)), WINDOW.ticks()), "a small tree nearby stays worth the walk");
+    }
     @Test void twoWorkersCannotCompleteThreeVisitsAtTheirFirstRelease() {
         var result = capacity(forest(new Tree(1, 0, 5, "minecraft:oak"), new Tree(-1, 0, 5, "minecraft:oak"),
                 new Tree(0, 1, 5, "minecraft:oak")), axe(0, 64), axe(1, 64));
