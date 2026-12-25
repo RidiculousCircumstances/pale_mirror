@@ -4,7 +4,6 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.kernel.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
-import io.farfrontier.palemirror.frontier.v3.model.buildings.AuthoredStoragePlan;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.internal.frontier.v3.ownership.*;
 import io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace;
@@ -135,7 +134,7 @@ final class FrontierV3OwnedLogistics {
                     publicationChanged(person.authorityId());
                     wakeCourier(actor);
                     if (!owner.demands.isEmpty() && currentJob(actor) == null
-                            && person.authorityView().filter(view -> FrontierV3OwnedLogisticsPlanning.Worker.available(view.state())).isPresent()
+                            && person.authorityView().filter(view -> DeliveryWorkSelection.Worker.available(view.state())).isPresent()
                             && bindings.economies().get(owner.owner.subject()).state().filter(economy ->
                                 economy.permissions().permits(ResidentWorkKind.LOGISTICS, actor)).isPresent())
                         ready.run();
@@ -197,13 +196,13 @@ final class FrontierV3OwnedLogistics {
             // competes for the single stock visit on actual arrival.
             return reply == null;
         }
-        private FrontierV3OwnedLogisticsPlanning.Input preparationInput(FrontierV3ResidentEnvironment environment,
+        private DeliveryWorkSelection.Input preparationInput(FrontierV3ResidentEnvironment environment,
                 LogisticsOwnerState state, ResourceStockState resources, SettlementEconomyState economy) {
             var workers = economy.permissions().workers(ResidentWorkKind.LOGISTICS).stream().sorted().map(residents::get)
                     .filter(person -> person != null && !person.failed() && person.authorityView().isPresent() && person.actuationFacts().isPresent())
-                    .map(person -> new FrontierV3OwnedLogisticsPlanning.Worker(person.authorityView().orElseThrow().state(), person.actuationFacts().orElseThrow()))
+                    .map(person -> new DeliveryWorkSelection.Worker(person.authorityView().orElseThrow().state(), person.actuationFacts().orElseThrow()))
                     .filter(worker -> worker.authority().alive()).toList();
-            return new FrontierV3OwnedLogisticsPlanning.Input(environment.geometry(), state, resources, stock.sources,
+            return new DeliveryWorkSelection.Input(environment.geometry(), state, resources, stock.sources,
                     bindings.homeEquipment(owner.owner.subject()).stream().flatMap(value -> value.state().stream()).toList(),
                     workers, owner.demands, buffers);
         }
@@ -764,7 +763,6 @@ final class FrontierV3OwnedLogistics {
             var passages = new ArrayList<KnownPedestrianRouteKnowledge.SettlementPassage>();
             var read = stock.state().orElseThrow();
             SubjectId receiver;
-            var contacts = List.of(job.cargo().destination());
             if (job.cargo() instanceof LogisticsJob.Equipment item) {
                 receiver = item.receiving().containerId();
                 passages.addAll(ShipmentEndpointComposition.passages(geometry, item.pickup()));
@@ -773,13 +771,6 @@ final class FrontierV3OwnedLogistics {
                 var trip = ((LogisticsJob.Materials) job.cargo()).trip();
                 var endpoint = trip.place().containerEndpoint();
                 receiver = endpoint.containerId();
-                var receiverSource = stock.sources.get(receiver);
-                if (endpoint instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation station)
-                    contacts = ProductionInteractionStations.potential(station.spec(), profile);
-                else if (receiverSource != null && receiverSource.container().storage().isPresent())
-                    contacts = StorageInteractionStations.potential(receiverSource.surface().position(),
-                            receiverSource.container().storage().orElseThrow().endpoint().station());
-                if (contacts.isEmpty()) contacts = List.of(job.cargo().destination());
                 for (var order : List.of(trip.take(), trip.place())) {
                     if (order.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation station)
                         passages.addAll(PedestrianLocalDeparture.interiorPassages(geometry, owner.owner.subject(), station.spec().workerStation()));
@@ -790,6 +781,9 @@ final class FrontierV3OwnedLogistics {
                     }
                 }
             }
+            var receiverSource = stock.sources.get(receiver);
+            var contacts = OnwardApproach.contacts(job, receiverSource == null ? Optional.empty() : receiverSource.container().storage()
+                    .map(storage -> new OnwardApproach.ResourceStorageAccess(receiverSource.surface().position(), storage.endpoint().station())), profile);
             var declared = read.sources().containers().get(receiver);
             if (declared == null)
                 return new ReceivingApproach(stock.sources.containsKey(receiver) ? FrontierV3FollowingApproach.Result.WAITING : FrontierV3FollowingApproach.Result.UNAVAILABLE,
@@ -799,7 +793,7 @@ final class FrontierV3OwnedLogistics {
             return new ReceivingApproach(onward.computeIfAbsent(job.actor(), ignored -> new FrontierV3FollowingApproach()).advance(job.admission().successor(),
                     new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, owner.owner.subject()),
                     job.cargo().source(), contacts, profile, geometry, job.phase() == LogisticsJob.Phase.TAKE, tick,
-                    () -> FrontierV3FollowingApproach.knowledge(geometry, passages, profile),
+                    () -> OnwardApproach.knowledge(geometry, passages, profile),
                     () -> {
                         var current = currentJob(job.actor());
                         if (current != null && current.admission().successor().equals(job.admission().successor())) wakeCourier(job.actor());
@@ -895,54 +889,16 @@ final class FrontierV3OwnedLogistics {
             long tick = level.getGameTime();
             var previousDemands = List.copyOf(owner.demands);
             var courierManifests = owner.state().map(value -> List.copyOf(value.jobs().values())).orElse(List.of());
-            var speeds = new HashMap<SubjectId, Integer>();
             var living = people.stream().map(residents::get).flatMap(person -> person.authorityView().stream()).map(PersistentResidentAuthority.Projection::state)
                     .filter(ResidentAuthorityState::alive).map(value -> value.profile().orElseThrow()).toList();
-            stations.forEach(station -> station.supply().ifPresent(order -> {
-                int speed = StationSupplyPlanning.provisioningSpeed(bootstrap.ruleset(), bootstrap.ruleset().production().require(order.recipe()), living);
-                if (speed > 0) speeds.put(station.station().id(), speed);
-            }));
-            stations.stream().filter(station -> station.supply().isEmpty()).forEach(station -> station.worker().ifPresent(worker -> {
-                var authority = residents.get(worker.execution().actorId()).authorityView().orElseThrow().state(); var recipe = bootstrap.ruleset().production().require(station.machine().operation().orElseThrow().recipeId());
-                speeds.put(station.station().id(), ResidentWorkStatistics.speedPermille(authority.profile().orElseThrow(), bootstrap.ruleset().workCatalog().require(recipe.product().itemKind(), WorkOperation.PRODUCE),
-                        bootstrap.ruleset().workCatalog()));
-            }));
+            var speeds = SettlementDeliveryDemands.speeds(bootstrap.ruleset(), stations, living,
+                    actor -> residents.get(actor).authorityView().orElseThrow().state().profile().orElseThrow());
             environment.<DemandPreparation>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, owner.owner.subject()), ScheduledExecutionUrgency.ORDINARY, () -> {
-                var result = new ArrayList<CargoDeliveryNeed>();
-                result.addAll(exportDemands);
-                var staging = ConsumptionStagingNeeds.read(bootstrap, resources, stores);
-                result.addAll(staging);
-                var heat = new HashMap<SubjectId, StationFuelReceiving.Requirement>();
-                var food = household.map(value -> HouseholdFoodDemand.calculate(bootstrap.ruleset(), living, value, resources, tick));
-                for (var station : stations) {
-                    var facility = FrontierWorldStateSupport.settlement(bootstrap, station.home()).structures().stream().filter(value -> value.id().equals(station.station().facilityId())).findFirst().orElseThrow();
-                    int speed = speeds.getOrDefault(station.station().id(), 1000);
-                    long fuelFloor = food.map(value -> HouseholdFuelDemand.nextLoadBurnTicks(bootstrap.ruleset(), value, resources, stations, station, stores, speed)).orElse(0L);
-                    var order = station.supply().orElse(null);
-                    var recipe = order != null ? bootstrap.ruleset().production().require(order.recipe()) : station.machine().operation()
-                            .filter(operation -> !operation.transformed()).map(operation -> bootstrap.ruleset().production().require(operation.recipeId())).orElse(null);
-                    long required = recipe == null ? 0 : ProductionFuelPolicy.requiredBurnTicks(bootstrap.ruleset().workCatalog(), recipe,
-                            station.machine(), order == null ? 1 : order.batches(), speed, tick, 0);
-                    heat.put(station.station().id(), new StationFuelReceiving.Requirement(StationFuelReceiving.Plan.read(station), required));
-                    int nextBatches = food.map(value -> HouseholdFoodBuffer.nextBatches(bootstrap.ruleset(), value, resources, stations, station, stores)).orElse(0);
-                    var nextInput = nextBatches == 0 ? Map.<String, Integer>of() : Map.of("minecraft:wheat", Math.multiplyExact(nextBatches,
-                            bootstrap.ruleset().production().require(BakeryRecipes.BREAD).inputUnitsPerBatch()));
-                    result.addAll(StationDeliveryNeeds.read(bootstrap.ruleset(), station, resources, stores, items,
-                            SettlementWorkshopServicePort.forWorkplace(facility, station.station().workplaceId()).exteriorApproach(), speed, tick, fuelFloor, nextInput, previousDemands, courierManifests));
-                }
-                var localBuffers = fieldContacts.getPublished(List.of(fields, stock.sources), () -> {
-                    var bufferIds = new HashSet<>(LocalBufferDeliveries.fieldContacts(fields.values(), stores));
-                    bufferIds.addAll(AuthoredStoragePlan.cropBuffers(bootstrap));
-                    return Set.copyOf(bufferIds);
-                });
-                if (food.isPresent() && economy.isPresent()) {
-                    var crops = new TreeMap<String, Long>();
-                    OwnedCropDemand.deliveryBatches(bootstrap.ruleset(), economy.orElseThrow(), food.orElseThrow())
-                            .forEach((crop, batch) -> crops.put(crop.resourceKind(), (long) batch.buffer()));
-                    result.addAll(LocalBufferDeliveries.read(owner.owner, resources, stores, localBuffers, items, courierManifests, result, crops));
-                }
-                return Optional.of(new DemandPreparation(ConsumptionStagingNeeds.coordinateCollections(result, staging, courierManifests,
-                        resources.allocations()), heat, localBuffers, basis, trigger, tick, System.nanoTime()));
+                var localBuffers = fieldContacts.getPublished(List.of(fields, stock.sources),
+                        () -> SettlementDeliveryDemands.buffers(bootstrap, fields.values(), stores));
+                var needs = SettlementDeliveryDemands.read(new SettlementDeliveryDemands.Input(bootstrap, owner.owner, resources, stations, stores, items,
+                        household, economy, living, speeds, exportDemands, localBuffers, previousDemands, courierManifests, tick));
+                return Optional.of(new DemandPreparation(needs.deliveries(), needs.fuel(), localBuffers, basis, trigger, tick, System.nanoTime()));
             }).ifPresent(future -> {
                 demands = future; preparingDemandBasis = basis; preparingDemandTick = tick;
                 demandContinuation.submitted(future, "DELIVERY_DEMANDS", tick, this::signalCurrent);
@@ -957,15 +913,15 @@ final class FrontierV3OwnedLogistics {
         }
         private void traceDemandChanges(List<CargoDeliveryNeed> before, List<CargoDeliveryNeed> after, long tick) {
             if (!FrontierV3DelayTrace.pointsEnabled()) return;
-            var previous = before.stream().map(FrontierV3OwnedLogisticsPlanning.RequestOrder::of).collect(java.util.stream.Collectors.toSet());
-            var current = after.stream().map(FrontierV3OwnedLogisticsPlanning.RequestOrder::of).collect(java.util.stream.Collectors.toSet());
+            var previous = before.stream().map(DeliveryWorkSelection.RequestOrder::of).collect(java.util.stream.Collectors.toSet());
+            var current = after.stream().map(DeliveryWorkSelection.RequestOrder::of).collect(java.util.stream.Collectors.toSet());
             var revision = owner.state().orElseThrow().revision();
             current.stream().filter(request -> !previous.contains(request)).sorted()
                     .forEach(request -> traceDemand(request, tick, revision, "AVAILABLE"));
             previous.stream().filter(request -> !current.contains(request)).sorted()
                     .forEach(request -> traceDemand(request, tick, revision, "WITHDRAWN"));
         }
-        private void traceDemand(FrontierV3OwnedLogisticsPlanning.RequestOrder request, long tick, long revision, String phase) {
+        private void traceDemand(DeliveryWorkSelection.RequestOrder request, long tick, long revision, String phase) {
             try (var scope = FrontierV3DelayTrace.operation(request.requester(), request.id(), tick, revision)) {
                 var executionOwner = new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, owner.owner.subject());
                 FrontierV3DelayTrace.task("DELIVERY_REQUEST", owner.owner.world().value(), executionOwner).mark(phase);

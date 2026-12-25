@@ -651,7 +651,7 @@ final class QuarryShift implements AutoCloseable {
 
     MealVisit readyMeal(StationDispatch arrival, long now) {
         if (now < tick || !stock.equals(arrival.stock())) throw new IllegalStateException("stale food pickup");
-        return new MealVisit(map, household, arrival, people, bodies, authorityRules, navigation, now);
+        return new MealVisit(map, household, arrival, people, bodies, authorityRules, MealVisit.Access.fixed(navigation), now);
     }
 
     FieldVisit farm(StationDispatch acquired, long now) {

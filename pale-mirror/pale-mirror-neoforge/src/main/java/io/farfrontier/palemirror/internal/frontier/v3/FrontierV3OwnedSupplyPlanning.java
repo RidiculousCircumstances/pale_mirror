@@ -154,11 +154,9 @@ final class FrontierV3OwnedSupplyPlanning {
                 if (declaration == null || !declaration.actorId().equals(input.body().actorId())) pocket = Optional.empty();
             }
             initializing = input.read().supply().accounts().values().iterator();
-            accounts = new PriorityQueue<>(Comparator
-                    .comparingInt((CustodyAccount value) -> -input.sources().get(((ResourceCustody.Container)value.custody()).containerId()).container().storage().map(ResourceStoragePolicy::priority).orElse(0))
-                    .thenComparingLong(value -> endpoint(value).station()
-                            .manhattanDistance(input.body().location().supportingSurface()))
-                    .thenComparing(value -> ((ResourceCustody.Container)value.custody()).containerId()).thenComparing(CustodyAccount::id));
+            accounts = new PriorityQueue<>(Comparator.comparing((CustodyAccount value) -> SupplySourceAccess.Rank.of(
+                    input.sources().get(((ResourceCustody.Container)value.custody()).containerId()).container(), endpoint(value), value.id(),
+                    input.body().location().supportingSurface())));
         }
         private ShipmentEndpoint endpoint(CustodyAccount account) {
             var custody = (ResourceCustody.Container) account.custody();

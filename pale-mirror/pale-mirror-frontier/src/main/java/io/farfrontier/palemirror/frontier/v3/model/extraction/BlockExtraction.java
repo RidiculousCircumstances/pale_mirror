@@ -24,6 +24,10 @@ public record BlockExtraction(String operationId,
                     !PROPERTY_KEY.matcher(entry.getKey()).matches() || !PROPERTY_VALUE.matcher(entry.getValue()).matches()))
                 throw new IllegalArgumentException("invalid extraction block properties");
         }
+        /** Source request identities hash this text. Immutable map order changes with every JVM. */
+        @Override public String toString() {
+            return "Block[kind=" + kind + ", properties=" + new java.util.TreeMap<>(properties) + "]";
+        }
     }
 
     public record Output(String itemKind, int quantity) {

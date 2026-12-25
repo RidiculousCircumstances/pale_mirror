@@ -97,7 +97,8 @@ public record ExtractionDeposit(ExtractionSite site, Map<Long, CellState> cells,
             }
             pending.addAll(site.layout().require(id).prerequisites());
         }
-        return Set.copyOf(cuts);
+        // Tool budgets are spent in this order; a prerequisite always has the smaller id.
+        return Collections.unmodifiableSortedSet(new TreeSet<>(cuts));
     }
     public ExtractionDeposit observe(long cellId, long expectedRevision, BlockExtraction.Block actual) {
         return transition(cellId, expectedRevision, Disposition.EXTERNALLY_CHANGED, actual, cells.get(cellId).extractionOperation());

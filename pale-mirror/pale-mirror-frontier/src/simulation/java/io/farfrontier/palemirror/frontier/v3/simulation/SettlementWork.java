@@ -36,10 +36,13 @@ abstract class SettlementWork {
     abstract Optional<ResidentAuthorityState.Grant> grant();
     abstract boolean openStock();
     abstract void wake(String reason);
+    /** Private service passages of the retained job, beyond its tool source. */
+    List<KnownPedestrianRouteKnowledge.SettlementPassage> passages(FrontierWorldState geometry) { return List.of(); }
 
     protected final ResidentAuthorityState person() { return opening.person(actor).authority(); }
     protected final ActorBodyOwnerState body() { return opening.person(actor).body(); }
-    protected final ExactEquipmentState item() { return opening.tools.get(implement); }
+    /** Null when the approved job needs no tool, for example sowing prepared soil by hand. */
+    protected final ExactEquipmentState item() { return implement == null ? null : opening.tools.get(implement); }
     protected final ActorBodyTravel.Vacancy vacancy() {
         var warrant = new ActorBodyTravel.Vacancy(body().body().owner(), ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0);
         warrant.require(body().body());
@@ -65,10 +68,16 @@ abstract class SettlementWork {
         var known = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(input.geography(),
                 input.home, origin.supportingSurface()));
         toolSource().ifPresent(source -> known.addAll(ShipmentEndpointComposition.passages(departure, source)));
+        known.addAll(passages(departure));
         var physical = body().body();
         var facts = ActorActuationFacts.owned(physical.owner(), physical.location(), Optional.empty(), person());
         var geometry = PedestrianLocalDeparture.forOwnedResident(input.geography(), resident, facts, known);
-        var path = geometry.forProfile(origin.navigationProfile()).localPlaceBetween(input.home, origin.supportingSurface(), station);
+        List<SurfaceAnchor> path;
+        try {
+            path = geometry.forProfile(origin.navigationProfile()).localPlaceBetween(input.home, origin.supportingSurface(), station);
+        } catch (KnownPedestrianNavigation.RouteUnavailable missing) {
+            throw new IllegalStateException("no route for " + scope() + " from " + origin.supportingSurface() + " to " + station + " at " + at, missing);
+        }
         var pace = ResidentWalkingPace.read(input.world.ruleset(), resident, LocomotionMode.WALK);
         var grant = grant().orElseThrow();
         var movement = new TimedKnownRoute(movementOrder().orElseThrow(), path, at,
@@ -125,6 +134,13 @@ abstract class SettlementWork {
         if (request instanceof ColdEquipmentUse.Prepared prepared) {
             var source = prepared.source().source();
             var operation = prepared.source().operation();
+            if (!source.equals(owners.stock().sources().containers().get(source.container()))) {
+                // Another visitor used this container after the request was prepared. The stock owner refuses
+                // the stale source, nothing moves and the next review prepares a new request.
+                exact(new ColdEquipmentUse.Closed(prepared, false));
+                wake(scope() + "/equipment-refused");
+                return;
+            }
             owners.transfer(new ResourceStockSourceChange.ColdHeld(source, operation, prepared.source()), now);
             var current = owners.stock().sources().containers().get(source.container());
             var lease = current.coldLease().orElseThrow();
@@ -157,6 +173,7 @@ abstract class SettlementWork {
             var granted = new ResidentAuthorityEvent.Completed(request).apply(pending);
             opening.authorities.put(actor, granted);
             audit.add(Map.of("tick", queue.dispatch().tick(), "authority", actor.value(), "generation", granted.generation()));
+            if (request instanceof ResidentAuthorityChange.Release) opening.released.run();
         }
     }
     protected final Optional<ActorContainerItemOrder> destination(SubjectId jobId, SubjectId account, long sequence) {
@@ -205,28 +222,23 @@ abstract class SettlementWork {
         var sequence = stock.operationSequences().getOrDefault(new ResourceStockState.Requester(issuer, kind), 0L) + 1;
         return Optional.of(new ResourceStockColdChange.Transfer(stock.owner(), new OwnerOperationId(issuer, kind, sequence),
                 access.orElseThrow(), new ResourceStockColdChange.Actor(body(), vacancy()), delivery,
-                context, Optional.of(capacity(container, image(container)))));
+                context, delivery.direction() == ActorContainerItemOrder.Direction.PLACE
+                        ? Optional.of(capacity(container, image(container))) : Optional.empty()));
     }
 
-    protected final Optional<ExactEquipmentChange> transferTool(boolean take, InventoryCustody.ContainerSlot slot,
-            ShipmentEndpoint endpoint, OwnerOperationId reservation) {
+    /** A return selects a currently free compartment, as the server does. The slot the tool was
+     * issued from is only a preference made before other residents used the same container. */
+    protected final Optional<ExactEquipmentChange> transferTool(boolean take, ShipmentEndpoint endpoint,
+            ExactEquipmentChange.Reserve claim) {
         var custody = item().item().custody();
-        if (take ? !custody.equals(slot) : !custody.equals(new InventoryCustody.Actor(actor))) return Optional.empty();
+        if (take ? !(custody instanceof InventoryCustody.ContainerSlot slot && slot.containerId().equals(endpoint.containerId()))
+                : !custody.equals(new InventoryCustody.Actor(actor))) return Optional.empty();
         if (!body().body().location().supportingSurface().equals(endpoint.station())) return Optional.empty();
-        var grant = grant().orElseThrow();
-        var stock = owners.stock();
-        var source = stock.sources().containers().get(endpoint.containerId());
         var exact = image(endpoint.containerId());
-        var capacity = capacity(endpoint.containerId(), exact);
-        var loan = new ContainerColdLease.Claim(source,
-                new OwnerOperationId(item().owner(), OwnerOperationId.Kind.CONTAINER_COLD_USE, item().revision() + 1),
-                actor, item().item(), take ? ActorContainerItemOrder.Direction.TAKE : ActorContainerItemOrder.Direction.PLACE,
-                slot.slot(), capacity, exact, endpoint);
-        var operation = new OwnerOperationId(grant.controller(), OwnerOperationId.Kind.EQUIPMENT_COLD_TRANSFER,
-                item().acceptedSequences().getOrDefault(grant.controller(), 0L) + 1);
-        var prepared = new ColdEquipmentUse.Prepared(item().owner(), operation, item().revision(), reservation,
-                grant, body(), vacancy(), loan);
-        prepared.source().requireCapacity(stock.resources());
-        return Optional.of(prepared);
+        var action = ColdEquipmentUse.plan(owners.stock(), item(), claim, grant().orElseThrow(), endpoint, take, body(), vacancy(),
+                opening.port(endpoint.containerId()).container(), capacity(endpoint.containerId(), exact), exact);
+        if (action.isEmpty()) throw new UnsupportedOperationException("tool receiver " + endpoint.containerId().value()
+                + " has no permitted space for " + item().owner().subject().value() + "; receiver reselection is not connected");
+        return action;
     }
 }

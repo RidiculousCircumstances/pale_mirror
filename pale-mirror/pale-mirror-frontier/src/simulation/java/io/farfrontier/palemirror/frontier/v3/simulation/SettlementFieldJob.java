@@ -152,8 +152,7 @@ final class SettlementFieldJob extends SettlementWork {
         if (task.equipment().isEmpty() || task.toolRequest().isPresent() || body().travel().isPresent()) return Optional.empty();
         boolean take = task.phase() == CultivationJob.Phase.TAKE_TOOL;
         if (!take && task.phase() != CultivationJob.Phase.RETURN_TOOL) return Optional.empty();
-        return transferTool(take, task.toolReturn().slot(), take ? task.toolClaim().source() : task.toolReturn().endpoint(),
-                task.toolClaim().operation());
+        return transferTool(take, take ? task.toolClaim().source() : task.toolReturn().endpoint(), task.toolClaim());
     }
 
     private Optional<CultivationOwnerState.JobChanged> inspect(CultivationJob task, long at) {

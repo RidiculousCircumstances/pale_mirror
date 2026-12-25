@@ -24,7 +24,7 @@ final class PedestrianSectorGoals {
         var roots=new LinkedHashMap<Vertex,SurfaceAnchor>();
         goals.forEach((vertex,points)->roots.put(vertex,points.stream().min(Comparator.comparingInt(SurfaceAnchor::x)
                 .thenComparingInt(SurfaceAnchor::z).thenComparingInt(SurfaceAnchor::y)).orElseThrow()));
-        var key=new Key(Map.copyOf(roots));List<Entry> candidates;
+        var key=new Key(java.util.Collections.unmodifiableMap(roots));List<Entry> candidates;
         synchronized(this) {candidates=entries.entrySet().stream().filter(row->row.getValue().equals(key)).map(Map.Entry::getKey).toList();}
         for(var candidate:candidates)if(candidate.matches(geometry)) {
             synchronized(this) {if(entries.containsKey(candidate)) {entries.get(candidate);hits.increment();return candidate;}}

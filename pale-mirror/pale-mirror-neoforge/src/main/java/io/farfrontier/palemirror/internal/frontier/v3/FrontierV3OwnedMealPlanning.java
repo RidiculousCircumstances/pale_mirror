@@ -319,13 +319,8 @@ final class FrontierV3OwnedMealPlanning {
                 .flatMap(endpoint -> ShipmentEndpointComposition.passages(current, endpoint).stream()).toList();
     }
     private static List<KnownPedestrianRouteKnowledge.SettlementPassage> sourcePassages(Input input, FrontierWorldState current) {
-        return input.stock().state().resources().accounts().values().stream()
-                .filter(account -> account.custody() instanceof ResourceCustody.Container)
-                .flatMap(account -> {
-                    var custody = (ResourceCustody.Container) account.custody(); var source = input.sources().get(custody.containerId());
-                    return source == null ? java.util.stream.Stream.<ShipmentEndpoint>empty()
-                            : ShipmentEndpointComposition.withdrawal(current.bootstrap(), source.container(), input.controller().subject(), custody, true).stream();
-                }).distinct().flatMap(endpoint -> ShipmentEndpointComposition.passages(current, endpoint).stream()).distinct().toList();
+        return SupplySourceAccess.passages(current, input.controller().subject(), input.stock().state().resources(),
+                id -> Optional.ofNullable(input.sources().get(id)).map(ResourceStockGenesis.Source::container));
     }
     void clearDining() {
         parking.clear();

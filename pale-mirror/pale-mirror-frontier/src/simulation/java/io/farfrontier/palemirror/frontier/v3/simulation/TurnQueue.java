@@ -17,8 +17,14 @@ final class TurnQueue {
     private Entry running;
     private long committed;
     private int peak;
+    /** Bounded preparation slices one calculation receives in one tick. This is host time, never a game rule. */
+    private final int slices;
+    private final Map<String, long[]> resumed = new HashMap<>();
 
-    TurnQueue(long origin, int limit) {
+    TurnQueue(long origin, int limit) { this(origin, limit, 1); }
+    TurnQueue(long origin, int limit, int slices) {
+        if (slices < 1) throw new IllegalArgumentException("invalid preparation grant");
+        this.slices = slices;
         if (origin < 0 || limit < 1) throw new IllegalArgumentException("invalid queue limits");
         this.limit = limit;
         committed = origin;
@@ -56,6 +62,14 @@ final class TurnQueue {
         queue.add(new Entry(at, round, lane, endpoint, insertions, running == null ? 0 : running.sequence(),
                 Objects.requireNonNull(delivery)));
         peak = Math.max(peak, queue.size());
+    }
+
+    /** Continues a yielded calculation: in this tick while its grant lasts, otherwise in the next one. */
+    void resume(String calculation, Runnable delivery) {
+        long tick = dispatch().tick();
+        var used = resumed.computeIfAbsent(calculation, ignored -> new long[] {-1, 0});
+        if (used[0] != tick) { used[0] = tick; used[1] = 0; }
+        post(++used[1] < slices ? tick : tick + 1, Lane.CONTINUATION, calculation, delivery);
     }
 
     void skipEmptyUntil(long target) {

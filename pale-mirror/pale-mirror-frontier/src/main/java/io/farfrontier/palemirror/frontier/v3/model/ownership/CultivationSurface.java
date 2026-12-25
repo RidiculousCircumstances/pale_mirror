@@ -59,6 +59,16 @@ public record CultivationSurface(long generation, long layoutRevision,
         require(cycle);var column=columns.get(ResourceFieldPhysicalSurface.chunkOf(cycle.layout().requireCell(cell)));
         return column!=null && column.residence()==Residence.DETACHED && saved.containsKey(cell);
     }
+    /** A field may grow inside a column that was captured before. Its new cells have no saved
+     * image, so neither residence can admit work there until the column is read again. */
+    public boolean needsObservation(ResourceFieldCycle cycle, ResourceFieldLayout.ChunkColumn column) {
+        return switch (Objects.requireNonNull(columns.get(column), "field column").residence()) {
+            case UNOBSERVED -> true;
+            case LOADING -> false;
+            case NATIVE, DETACHED -> cycle.layout().cellsIn(column).stream().anyMatch(cell -> !saved.containsKey(cell.id())
+                    && cycle.cell(cell.id()).soil() != ResourceFieldCycle.Soil.OBSTRUCTED && cycle.cell(cell.id()).crop() != ResourceFieldCycle.Crop.OBSTRUCTED);
+        };
+    }
     public boolean permitsNative(ResourceFieldCycle cycle, ResourceFieldLayout.CellId cell) {
         require(cycle);var column=columns.get(ResourceFieldPhysicalSurface.chunkOf(cycle.layout().requireCell(cell)));
         return column!=null && column.residence()==Residence.NATIVE;

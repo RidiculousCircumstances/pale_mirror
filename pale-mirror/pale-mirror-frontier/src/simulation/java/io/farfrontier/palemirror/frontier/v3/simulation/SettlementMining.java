@@ -16,6 +16,8 @@ final class SettlementMining {
     private ExtractionOwnerState mines;
     private boolean searching;
     private long nextReview;
+    private SettlementProductionPlan plan;
+    private OwnedProductionDemand.FuelProspect heat;
 
     SettlementMining(SettlementFoundation state, TurnQueue queue, List<TurnQueue.Wake> turns, SettlementTimber forest,
             SettlementFields fields, Runnable changed) {
@@ -56,6 +58,13 @@ final class SettlementMining {
     }
 
     void begin(SettlementProductionPlan plan, OwnedProductionDemand.FuelProspect heat) {
+        this.plan = plan;
+        this.heat = heat;
+        review();
+    }
+
+    /** Every search captures current owners. A deadline or refusal repeats it with the latest admitted plan. */
+    private void review() {
         turns.add(queue.dispatch());
         var tick = queue.dispatch().tick();
         if (searching || mines.pending().isPresent() || tick < Math.max(nextReview, mines.nextReviewTick())) return;
@@ -67,7 +76,7 @@ final class SettlementMining {
     }
 
     private void advance(OwnedMiningSourceSelection.Input capture, OwnedMiningSourceSelection cursor) {
-        queue.post(queue.dispatch().tick() + 1, TurnQueue.Lane.CONTINUATION, "mining/selection", () -> {
+        queue.resume("mining/selection", () -> {
             turns.add(queue.dispatch());
             var result = FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(() -> cursor.advance(state.geography())));
             if (result.isEmpty()) {
@@ -77,6 +86,7 @@ final class SettlementMining {
             searching = false;
             var tick = queue.dispatch().tick();
             nextReview = Math.addExact(tick, state.world.ruleset().extraction().reviewTicks());
+            reviewAt(nextReview);
             var selected = result.orElseThrow();
             audit.add(Map.of("tick", tick, "gate", cursor.gate(), "wanted", cursor.wanted().stream().sorted().toList(),
                     "offered", selected.isPresent()));
@@ -86,10 +96,23 @@ final class SettlementMining {
                 if (!mines.hasDeclarations(capture.mines().sourceDeclarations()) || proposal.areas().entrySet().stream().anyMatch(entry ->
                         !entry.getValue().equals(land.rights().areas().get(entry.getKey())) ||
                                 !land.rights().available(entry.getKey(), entry.getValue().kind(), state.home))) {
-                    audit.add(Map.of("tick", tick, "gate", "SOURCE_OR_PARCEL_CHANGED"));
+                    refused(tick, "SOURCE_OR_PARCEL_CHANGED");
                     return;
                 }
-                mines = mines.offer(capture.mines().sourceDeclarations(), proposal, nextReview).apply(mines);
+                if (!NativeMiningBlueprint.avoidsFields(proposal.site().layout(), fields.layouts().values())) {
+                    refused(tick, "FIELD_COLUMN_CONFLICT");
+                    return;
+                }
+                ExtractionOwnerState offered;
+                try {
+                    offered = mines.offer(capture.mines().sourceDeclarations(), proposal, nextReview).apply(mines);
+                } catch (IllegalArgumentException stale) {
+                    // A worker may enter the predecessor while its extension is being searched.
+                    // As in the persistent owner, refusal leaves state intact and asks for fresh facts.
+                    refused(tick, "OWNER_REFUSED");
+                    return;
+                }
+                mines = offered;
                 queue.post(tick, TurnQueue.Lane.PUBLISH, "land/extraction", () -> {
                     turns.add(queue.dispatch());
                     var prior = forest.land();
@@ -107,5 +130,15 @@ final class SettlementMining {
                 });
             }));
         });
+    }
+
+    private void refused(long tick, String reason) {
+        audit.add(Map.of("tick", tick, "gate", reason));
+        nextReview = 0;
+        reviewAt(tick + 1);
+    }
+
+    private void reviewAt(long at) {
+        queue.post(at, TurnQueue.Lane.REVIEW, "mining/review", this::review);
     }
 }

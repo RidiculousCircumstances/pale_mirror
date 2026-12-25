@@ -457,6 +457,22 @@ class SettlementMealConsequenceTest {
             });
         }
     }
+    @Test void refusedColdWithdrawalEndsTheVisitAndReleasesItsLoanWithoutFeeding() {
+        var f = fixture(ResidentMeal.Phase.TAKE); var actor = f.authority().owner().subject();
+        var body = new ActorBodyOwnerState(new ActorBodyState(f.body().body().owner(), f.body().body().location(), FencedRecoveryState.empty()), Optional.empty());
+        var absent = new ResourceStockColdChange.Actor(body, new ActorBodyTravel.Vacancy(body.body().owner(), ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+        var supply = f.home().people().get(actor).meal().orElseThrow().supply();
+        var request = new ResourceStockColdChange.Transfer(STOCK, new OwnerOperationId(HOUSEHOLD, OwnerOperationId.Kind.RESOURCE_TRANSFER, 1), f.access(), absent, supply,
+                ResourceStockSource.fresh(STOCK, supply.containerEndpoint().containerId()));
+        var asked = new SettlementActivityState(HOUSEHOLD, f.home().revision(), f.home().people(), Optional.of(new SettlementActivityState.StockUse(actor, request)));
+        var refused = HouseholdStockRefusal.reconsider(asked, request, f.stock(), f.authority()).orElseThrow().apply(asked);
+        var release = (ResourceStockChange.Release) refused.stock().orElseThrow().request();
+        assertTrue(f.stock().apply(release).access().isEmpty(), "another resident can use the store");
+        var person = refused.people().get(actor);
+        assertEquals(0, person.mealsConsumed()); assertEquals(asked.people().get(actor).nutrition(), person.nutrition());
+        assertTrue(SettlementMealReview.pendingStoragePortions(refused, f.stock().resources()).isEmpty(), "a cancelled visit promises no portion");
+        assertTrue(HouseholdStockRefusal.reconsider(refused, request, f.stock(), f.authority()).isEmpty(), "a repeated refusal cannot cancel twice");
+    }
     @Test void absentDinerStartsAndRetainsOneLoanWhileItsNativeFoodSourceLoads() {
         var f = fixture(ResidentMeal.Phase.TAKE); var actor = f.authority().owner().subject();
         var body = new ActorBodyOwnerState(new ActorBodyState(f.body().body().owner(), f.body().body().location(), FencedRecoveryState.empty()), Optional.empty());

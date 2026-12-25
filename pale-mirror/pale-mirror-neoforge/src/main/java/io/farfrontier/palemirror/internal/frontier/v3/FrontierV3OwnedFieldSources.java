@@ -78,8 +78,7 @@ final class FrontierV3OwnedFieldSources {
                 // that actual column; loaded is never a synonym for detached.
                 if((part.residence()==CultivationSurface.Residence.UNOBSERVED || part.residence()==CultivationSurface.Residence.NATIVE)
                         && !source.pending().contains(region)
-                        && (part.residence()==CultivationSurface.Residence.UNOBSERVED || cycle.layout().cellsIn(region).stream().anyMatch(cell -> !source.saved().containsKey(cell.id())
-                            && cycle.cell(cell.id()).soil()!=ResourceFieldCycle.Soil.OBSTRUCTED && cycle.cell(cell.id()).crop()!=ResourceFieldCycle.Crop.OBSTRUCTED))
+                        && source.needsObservation(cycle,region)
                         && state.jobs().values().stream().filter(job -> job.site().equals(site)).flatMap(job -> job.work().stream())
                             .noneMatch(work -> ResourceFieldPhysicalSurface.chunkOf(work.cell()).equals(region) && (work.execution().isPresent() || work.progress().running()))
                         && level.getChunkSource().getChunkNow(region.x(),region.z())!=null) {
@@ -87,7 +86,7 @@ final class FrontierV3OwnedFieldSources {
                     nativeCapture.nativeChunk=level.getChunkSource().getChunkNow(region.x(),region.z());
                     captures.put(site,nativeCapture);bindings.signalEconomicReady(owner.owner,ready);return;
                 }
-                if(part.residence()==CultivationSurface.Residence.DETACHED || part.residence()==CultivationSurface.Residence.LOADING
+                if(part.residence()==CultivationSurface.Residence.DETACHED && !source.needsObservation(cycle,region) || part.residence()==CultivationSurface.Residence.LOADING
                         || !FrontierV3StoredTerrainInspection.coldReadable(level,new ChunkPos(region.x(),region.z()))
                         || state.jobs().values().stream().filter(job -> job.site().equals(site)).flatMap(job -> job.work().stream())
                             .anyMatch(work -> ResourceFieldPhysicalSurface.chunkOf(work.cell()).equals(region) && (work.execution().isPresent() || work.progress().running())))continue;

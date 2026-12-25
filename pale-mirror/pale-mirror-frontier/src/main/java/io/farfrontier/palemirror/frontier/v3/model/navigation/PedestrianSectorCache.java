@@ -36,7 +36,7 @@ final class PedestrianSectorCache {
         final Map<PedestrianRegion.Tile,Integer> planes;
         Image(Key key, Map<Node, Node> areas, Map<Node, List<Portal>> outgoing, Map<Node, List<Portal>> incoming,
                 Map<Node, List<PedestrianRegionFrontiers.Gap>> unknownOut, Map<Node, List<PedestrianRegionFrontiers.Gap>> unknownIn, int portals, Set<PedestrianRegion.Tile> preparedRegions, Map<PedestrianRegion.Tile,Integer> planes) {
-            this.key = key; this.planes=Map.copyOf(planes); this.preparedRegions=Set.copyOf(preparedRegions); this.areas = Map.copyOf(areas); this.outgoing = freeze(outgoing); this.incoming = freeze(incoming);
+            this.key = key; this.planes=Map.copyOf(planes); this.preparedRegions=Set.copyOf(preparedRegions); this.areas = java.util.Collections.unmodifiableMap(new HashMap<>(areas)); this.outgoing = freeze(outgoing); this.incoming = freeze(incoming);
             this.unknownOut = freeze(unknownOut); this.unknownIn = freeze(unknownIn); this.portals = portals;
             representatives = areas.values().stream().distinct().sorted().toList();
             exits=upperEdges(this.outgoing,false);entrances=upperEdges(this.incoming,true);
@@ -51,7 +51,9 @@ final class PedestrianSectorCache {
             return freeze(result);
         }
         private static <K,V> Map<K,List<V>> freeze(Map<K,List<V>> source) {
-            var result = new HashMap<K,List<V>>(); source.forEach((k,v) -> result.put(k,List.copyOf(v))); return Map.copyOf(result);
+            // Edge lists are derived by visiting these maps. A salted immutable map would pick
+            // a different equal-length witness in every process.
+            var result = new HashMap<K,List<V>>(); source.forEach((k,v) -> result.put(k,List.copyOf(v))); return java.util.Collections.unmodifiableMap(result);
         }
         Node planeContact(io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor point) {
             var tile=PedestrianRegion.Tile.at(point);var y=planes.get(tile);return y!=null&&y==point.y()?new Node(tile,0):null;

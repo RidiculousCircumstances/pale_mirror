@@ -45,9 +45,13 @@ public final class StationDeliveryNeeds {
                 ? state.supply().filter(order -> order.output().equals(step.id()))
                     .flatMap(order -> firstInputs(rules.production(), state, stock, order))
                 : Optional.<Map<String, Integer>>empty();
-        for (var entry : stock.allocations().remaining().entrySet()) {
+        // Needs reach the courier in list order, so equal needs must not follow the hash order of one process.
+        var assigned = stock.allocations().remaining().entrySet().stream()
+                .filter(entry -> entry.getKey().producer().equals(state.owner()) && entry.getKey().step().equals(step.id()))
+                .sorted(Comparator.comparing((Map.Entry<EconomicResourceUse, Long> entry) -> entry.getKey().destination().containerId())
+                        .thenComparing(entry -> entry.getKey().item()).thenComparing(entry -> entry.getKey().destination().toString())).toList();
+        for (var entry : assigned) {
             var use = entry.getKey();
-            if (!use.producer().equals(state.owner()) || !use.step().equals(step.id())) continue;
             var target = use.destination().equals(step.input()) ? ActorContainerItemOrder.StationPort.INPUT : ActorContainerItemOrder.StationPort.FUEL;
             long carried = SettlementProductionPlanning.incoming(couriers, step.id(), state.owner(), use.destination(), use.item());
             long pinned = pinnedPickup(stock, use);

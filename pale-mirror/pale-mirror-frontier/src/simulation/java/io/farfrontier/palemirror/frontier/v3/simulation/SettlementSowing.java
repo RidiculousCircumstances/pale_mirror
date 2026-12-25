@@ -54,7 +54,7 @@ final class SettlementSowing {
     }
 
     private void advance() {
-        queue.post(queue.dispatch().tick() + 1, TurnQueue.Lane.CONTINUATION, "cultivation/work", () -> {
+        queue.resume("cultivation/work", () -> {
             var wake = queue.dispatch();
             turns.add(wake);
             var owner = new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, opening.state.home);

@@ -96,21 +96,16 @@ final class FrontierV3OwnedProductionAllocation {
             if (!peerSelections.equals(before.peerSelections)) changes.add("PEER_SELECTION");
             return Set.copyOf(changes);
         }
+        private ProductionAdmissionFacts admissionFacts() {
+            return new ProductionAdmissionFacts(catalog, living, weapons, stationDeclarations, consumptions);
+        }
         String continuationGate(Basis other, ProductionSourceCatalog.SourceUse sourceUse) {
             return semanticGate(other, sourceUse, false);
         }
         String semanticGate(Basis other, ProductionSourceCatalog.SourceUse sourceUse, boolean usesMarket) {
             if (other == null) return "NO_CURRENT_FACTS";
-            var sourceFailure=catalog.retentionFailure(other.catalog,sourceUse);
-            if (sourceFailure.isPresent()) return "SOURCE_DECLARATION_CHANGED/"+sourceFailure.orElseThrow();
-            for (var worker : living) {
-                var current = other.living.stream().filter(value -> value.id().equals(worker.id())).findFirst();
-                if (current.isEmpty() || worker.capabilities().entrySet().stream().anyMatch(entry -> current.orElseThrow().capability(entry.getKey()) < entry.getValue()))
-                    return "RESIDENT_CAPACITY_CHANGED";
-            }
-            if (!weapons.equals(other.weapons)) return "GUARD_POLICY_CHANGED";
-            if (!other.stationDeclarations.containsAll(stationDeclarations)) return "STATION_DECLARATION_CHANGED";
-            if (!consumptions.equals(other.consumptions)) return "CONSUMPTION_INTENT_CHANGED";
+            String premise = admissionFacts().gate(other.admissionFacts(), sourceUse);
+            if (!premise.equals(ProductionAdmissionFacts.READY)) return premise;
             // All provisional wishes are a reason to reconsider, not a veto
             // on unrelated work. Admission checks only the chosen seller's
             // buyer intent in Market.selectedGate, alongside its exact terms.

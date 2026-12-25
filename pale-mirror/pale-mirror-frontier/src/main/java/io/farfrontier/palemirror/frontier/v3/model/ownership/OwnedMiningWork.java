@@ -406,7 +406,10 @@ public final class OwnedMiningWork {
         }
         var result = new ArrayList<SupplyPlanner.Process>();
         var expenses = new HashMap<String, Long>(); var quotes = new HashMap<String, MiningProductionWitness>();
-        for (var entry : work.entrySet().stream().sorted(Comparator.comparing(value -> value.getKey().id())).toList()) {
+        for (var entry : work.entrySet().stream().sorted(Comparator
+                .comparing((Map.Entry<BlockExtraction.Definition, List<Prospect>> value) -> value.getKey().id())
+                // Grass and dirt share one recipe id.
+                .thenComparing(value -> value.getKey().toString())).toList()) {
             var material = entry.getKey(); var output = material.coldOutput().getFirst();
             var ordered = new ArrayList<>(entry.getValue().stream().sorted(projectOrder(entry.getValue())).toList());
             var paidCuts = new HashMap<SubjectId, Set<Long>>();

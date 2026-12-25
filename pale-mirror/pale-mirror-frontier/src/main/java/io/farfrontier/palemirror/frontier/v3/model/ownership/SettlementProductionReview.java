@@ -8,6 +8,14 @@ import java.util.*;
  * meals; waiting for a machine never retains inventory access or a thread. */
 public final class SettlementProductionReview {
     private SettlementProductionReview() { }
+    /** Attended work may yield to a meal only while it waits for supply or after its batch is transformed.
+     * Leaving on arrival would abandon ready materials and let the same vacancy recruit the same person again. */
+    public static boolean mealBoundary(HouseholdProductionJob job, Optional<ProductionStationOwnerState> station) {
+        return job != null && job.output() instanceof HouseholdProductionJob.StationOutput
+                && (job.awaitingSupply().isPresent() || job.phase() == HouseholdProductionJob.Phase.WAITING_ORDER
+                    || station.flatMap(value -> value.machine().operation())
+                        .filter(value -> value.id().equals(job.operation().id()) && value.transformed()).isPresent());
+    }
     public record AttendancePlan(FrontierRuleset rules, boolean mealReady, List<LogisticsJob> couriers, List<StationSupplyPlanning.Delivery> approaching) {
         public AttendancePlan(FrontierRuleset rules, boolean mealReady, List<LogisticsJob> couriers) { this(rules, mealReady, couriers, List.of()); }
         public AttendancePlan { Objects.requireNonNull(rules); couriers = List.copyOf(couriers); approaching = List.copyOf(approaching); }

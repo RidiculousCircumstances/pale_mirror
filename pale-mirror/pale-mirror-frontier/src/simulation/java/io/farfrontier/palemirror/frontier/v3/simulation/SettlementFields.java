@@ -58,11 +58,18 @@ final class SettlementFields {
             var site = cycle.siteId();
             for (var column : cycle.layout().occupiedChunks()) {
                 var source = owner.surfaces().getOrDefault(site, CultivationSurface.empty(cycle));
-                if (source.columns().get(column).residence() != CultivationSurface.Residence.UNOBSERVED) continue;
-                // The land planner just surveyed this initial field. Only the never-observed
-                // cells have that exact image. Later biological time belongs to the owner.
+                if (!source.needsObservation(cycle, column) || owner.jobs().values().stream().filter(job -> job.site().equals(site))
+                        .flatMap(job -> job.work().stream()).anyMatch(work -> ResourceFieldPhysicalSurface.chunkOf(work.cell()).equals(column)
+                                && (work.execution().isPresent() || work.progress().running()))) continue;
+                // The land planner just surveyed the new cells. A captured cell still holds its
+                // saved image: later biological time belongs to the owner.
                 var observed = new HashMap<ResourceFieldLayout.CellId, ResourceFieldCycle.CellState>();
-                cycle.layout().cellsIn(column).forEach(cell -> observed.put(cell.id(), cycle.cell(cell.id())));
+                cycle.layout().cellsIn(column).forEach(cell -> {
+                    var now = cycle.cell(cell.id());
+                    var kept = source.saved().get(cell.id());
+                    observed.put(cell.id(), kept == null ? now : new ResourceFieldCycle.CellState(kept.soil(), kept.crop(), kept.growthStage(),
+                            now.accounted(), now.yielded(), now.workAccessBlocked()));
+                });
                 publish(CultivationOwnerState.SurfaceCaptured.from(owner, site, column, observed));
             }
         }
@@ -109,7 +116,7 @@ final class SettlementFields {
     }
 
     private void advance(CultivationLandPlanning preparation, ResourceSiteState predecessor, long now) {
-        queue.post(now + 1, TurnQueue.Lane.CONTINUATION, "cultivation/selection", () -> {
+        queue.resume("cultivation/selection", () -> {
             turns.add(queue.dispatch());
             long at = queue.dispatch().tick();
             var answer = preparation.advance(128);
@@ -158,6 +165,7 @@ final class SettlementFields {
                 publish(owner.landAnswered(true, publication));
                 audit.add(Map.of("tick", queue.dispatch().tick(), "declarations", owner.fields().declarations().size(),
                         "grants", owner.grants().size(), "revision", owner.revision()));
+                observeDetachedColumns();
                 changed.run();
             });
         });
