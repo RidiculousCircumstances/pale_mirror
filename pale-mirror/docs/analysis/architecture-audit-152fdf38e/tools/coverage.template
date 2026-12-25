@@ -1,0 +1,12 @@
+<!doctype html><html lang=ru><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Pale Mirror · Реестр решений</title>
+<style>body{background:#f6f7f2;color:#152c31;font:15px system-ui;margin:3vw auto;padding:0 3vw;max-width:1200px}h1{border-top:4px solid #116554;padding-top:18px}header{position:sticky;top:0;background:#f6f7f2;padding:15px 0}input,select{padding:10px;border:1px solid #97b3af;border-radius:6px;font:inherit;max-width:88%;margin:3px}input{width:38%}td,th{padding:13px;vertical-align:top;text-align:left;border-bottom:1px solid #e0e5de}table{border-collapse:collapse;width:100%;background:white}td:last-child{overflow-wrap:anywhere}th{background:#173a40;color:white}a,b{color:#116554}small{color:#57696d}p{margin:8px 0}@media(max-width:720px){td,th{font-size:12px;padding:6px}td:first-child,td:nth-child(2),td:nth-child(3){display:block}thead{display:none}input{width:80%}}</style>
+<h1>Реестр решений · 152fdf38e</h1><p>Типы Z · приватные методы P · повторы D · циклические группы S · приоритетные участки H. Одна область может встречаться в нескольких срезах.</p><p>DELETE означает кандидата после повторной проверки. INVESTIGATE требует доказательств. RETAIN сохраняет текущую границу. MERGE и ISOLATE обозначают направление изменения.</p>
+<header><input id=q type=search aria-label="Поиск" placeholder="Файл, ID, задача или причина"><select id=mode aria-label="Решение"><option value="">Все решения</option><option>DELETE</option><option>RETAIN</option><option>INVESTIGATE</option><option>ISOLATE</option><option>MERGE</option></select><select id=kind aria-label="Раздел"><option value="">Все разделы</option><option value=Z>Типы</option><option value=P>Методы</option><option value=D>Повторы</option><option value=S>Циклы</option><option value=H>Приоритеты</option></select> <strong id=count>471</strong> · <a href="../implementation-tasks/README.md">Задания</a></header>
+<table><thead><tr><th>ID<th>Решение<th>Карточка<th>Основание и свидетельство</tr></thead><tbody>
+<!--ROWS-->
+</tbody></table>
+<script>
+const pick=id=>document.getElementById(id),all=Array.from(document.querySelectorAll('tbody tr'));
+function filter(){let n=0;for(let row of all){row.hidden=!(row.cells[0].textContent.startsWith(pick('kind').value)&&row.cells[1].textContent.includes(pick('mode').value)&&row.textContent.toLowerCase().includes(pick('q').value.trim().toLowerCase()));if(!row.hidden)n++}pick('count').textContent=n}
+for(const key of ['q','mode','kind'])pick(key).oninput=filter;filter()
+</script></html>

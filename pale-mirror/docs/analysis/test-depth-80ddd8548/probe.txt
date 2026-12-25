@@ -1,0 +1,28 @@
+frontier-v3-production-r15 settlements=12 declared=386 legacy=0
+multiple=[structure:1-workshop BAKING=3]
+settlement:1 workers=0 java.lang.IllegalArgumentException: facility has competing usable machine instances
+settlement:2 workers=0 batch=false
+settlement:3 workers=0 batch=false
+settlement:4 workers=0 batch=false
+settlement:5 workers=0 batch=false
+settlement:6 workers=0 batch=false
+settlement:7 workers=0 batch=false
+settlement:8 workers=0 batch=false
+settlement:9 workers=0 batch=false
+settlement:10 workers=0 batch=false
+settlement:11 workers=0 batch=false
+settlement:12 workers=0 batch=false
+frontier-v3-natural-twelve-r43 settlements=12 declared=330 legacy=0
+multiple=[structure:1-workshop BAKING=3, structure:10-workshop BAKING=3, structure:11-workshop BAKING=3, structure:12-workshop BAKING=3]
+settlement:1 workers=0 java.lang.IllegalArgumentException: facility has competing usable machine instances
+settlement:2 workers=0 java.lang.IllegalArgumentException: facility has competing usable machine instances
+settlement:3 workers=0 java.lang.IllegalArgumentException: facility has competing usable machine instances
+settlement:4 workers=0 java.lang.IllegalArgumentException: facility has competing usable machine instances
+settlement:5 workers=0 java.lang.IllegalArgumentException: facility has competing usable machine instances
+settlement:6 workers=0 java.lang.IllegalArgumentException: facility has competing usable machine instances
+settlement:7 workers=0 java.lang.IllegalArgumentException: facility has competing usable machine instances
+settlement:8 workers=0 java.lang.IllegalArgumentException: facility has competing usable machine instances
+settlement:9 workers=0 java.lang.IllegalArgumentException: facility has competing usable machine instances
+settlement:10 workers=0 java.lang.IllegalArgumentException: facility has competing usable machine instances
+settlement:11 workers=0 java.lang.IllegalArgumentException: facility has competing usable machine instances
+settlement:12 workers=0 java.lang.IllegalArgumentException: facility has competing usable machine instances

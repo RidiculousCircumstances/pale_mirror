@@ -1,0 +1,72 @@
+('embedded', 'neoforge') (75, 11599, 268, 8517)
+('embedded', 'visuals') (7, 1666, 39, 1166)
+('pilot', 'neoforge') (31, 2834, 30, 528)
+('test', 'domain') (81, 9742, 324, 6739)
+('test', 'frontier') (651, 110210, 3639, 85071)
+('test', 'neoforge') (243, 26033, 973, 19481)
+('test', 'runtime-libraries') (1, 64, 2, 52)
+('test', 'visuals') (19, 1884, 82, 1318)
+('testFixtures', 'frontier') (83, 7629, 0, 0)
+all test (995, 147933, 5020, 112661)
+reference 202 21529 0 57 [('internal/world', 56), ('PaleMirrorCommandRegistrar.java', 1)]
+process 267 35171 0 13 [('frontier/v3/model', 6), ('internal/frontier/v3', 3), ('frontier/v3/persistence', 3), ('frontier/v3/model/expedition', 1)]
+model 1522 98392 0 1385 [('internal/frontier/v3', 305), ('frontier/v3/process', 259), ('frontier/v3/persistence', 244), ('frontier/v3/model/ownership', 176), ('frontier/v3/model/navigation', 108), ('frontier/v3/model/combat', 51)]
+reference old-profile (202, 21529, 0, 0)
+reference top [('ReferenceSettlement', 500, 48), ('ReferenceMarketEconomy', 499, 18), ('ReferenceOperationManager', 499, 14), ('ReferenceInfectionModel', 498, 35), ('ReferenceWorld', 498, 41)]
+no users [('ReferenceObjectiveKind', 15), ('ReferenceDirectiveKind', 11)]
+process population (58, 13004, 0, 0)
+process resident (40, 9015, 0, 0)
+process top [('FrontierWorldProcessCatalog', 1009, 9), ('ProductionProcess', 956, 21), ('ResidentMealProcess', 941, 12), ('ResourceSiteHarvestProcess', 919, 12), ('StationWorkProcess', 734, 5)]
+no users []
+model payload (292, 6228, 0, 0)
+model population (122, 17900, 0, 0)
+model resident (57, 8306, 0, 0)
+model top [('FungibleResourceLedger', 1049, 343), ('KnownPedestrianRouteKnowledge', 988, 181), ('FrontierWorldState', 951, 977), ('FrontierGrayboxPlan', 884, 30), ('FrontierDomainRelationships', 815, 32)]
+no users [('FrontierSceneLabels', 89), ('InfectionOverlayCell', 37)]
+test old-profile (73, 8065, 262, 5346)
+test payload (10, 3148, 89, 2000)
+test population (165, 49738, 1347, 39134)
+test reflection (9, 2314, 65, 1908)
+test resident (101, 28602, 770, 22572)
+test top [('OwnedProductionDemandTest', 2380, 0), ('ProductionStationOwnerTest', 1369, 0), ('FrontierV3OwnedCropDemandTest', 1307, 0), ('PedestrianWorkerPlanningTest', 1132, 0), ('CultivationOwnerContinuationTest', 1050, 0)]
+embedded old-profile (21, 3983, 100, 2872)
+embedded population (2, 312, 3, 204)
+embedded resident (2, 312, 3, 204)
+embedded top [('FrontierV3LocalNavigationGameTests', 955, 0), ('LivingRegionGameTests', 506, 2), ('CoreRecoveryGameTests', 500, 0), ('SourceGrayboxMaterializerGameTests', 500, 13), ('SourceGrayboxStateNbtGameTests', 498, 0)]
+zero 4 152 2
+test profile by path (71, 7882, 259, 5292)
+embedded profile by path (21, 3983, 100, 2872)
+pilot profile by path (0, 0, 0, 0)
+frontier/v3/model (354, 63931, 1965, 49832)
+internal/frontier/v3 (160, 16582, 639, 12693)
+frontier/reference (63, 7277, 226, 4836)
+frontier/v3/model/navigation (59, 9898, 393, 7594)
+frontier/v3/model/ownership (56, 13210, 401, 10246)
+frontier/v3/process (50, 9774, 235, 7399)
+frontier/v3/persistence (39, 3062, 145, 2087)
+internal/frontier/v3/ownership (37, 5290, 130, 3774)
+frontier/v3/model/supply (23, 2725, 168, 2319)
+frontier/v3/kernel (20, 3692, 133, 2656)
+resident 165 88 6071
+deref 70 38 3064
+helper-deref 31 6 978
+first 12 9 272
+model small<=40 (857, 18241, 0, 0) large>=400 (17, 12099, 0, 0)
+exposed 1163
+process small<=40 (73, 1966, 0, 0) large>=400 (18, 11085, 0, 0)
+exposed 8
+reference small<=40 (96, 1878, 0, 0) large>=400 (13, 6053, 0, 0)
+exposed 17
+sourcegraybox (53, 7809, 0, 0)
+dups 8 125
+direct 41 34 2137
+risk 81 46 3308
+direct/first 52 42 2381
+reference no-users (2, 26, 0, 0)
+model no-users (2, 126, 0, 0)
+process no-users (0, 0, 0, 0)
+GT Counter({'GameTest': 307})
+reference callers Counter({'main': 37, 'embedded': 20})
+protected (26, 1727, 0, 0)
+source overlap []
+other jars 28 0

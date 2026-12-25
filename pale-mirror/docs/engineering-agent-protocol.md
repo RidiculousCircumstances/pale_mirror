@@ -61,6 +61,11 @@ an unrelated edit or checkout hash alone does not invalidate it. Run focused
 checks during iteration and applicable broader checks at integration/release
 milestones. Documentation-only edits use patch/link/config checks as affected,
 not the simulation suite. There are no fixed run/time quotas or per-run approvals.
+Do not run a test or simulation after each implementation step. Resolve visible
+source contradictions by reading the connected path and reviewing its diff;
+batch checks for the completed slice. Repeat a run only when a concrete remaining
+uncertainty requires it. A corrected test fixture or assertion does not by itself
+justify another long simulation.
 
 Before a costly run, inspect cheaply available prerequisites: actual subject,
 role/body, resources, reachability, ticking scope and suitable deadlines.

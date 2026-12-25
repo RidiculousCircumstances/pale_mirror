@@ -1,0 +1,2 @@
+io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ActorActuationTest	independentlyOwnedPermissionsFencePendingTransfersAndReplacementBodiesWithoutAWorldImage	FAILED	java.util.NoSuchElementException: No value present | FrontierV3ActorActuationTest.java:20
+io.farfrontier.palemirror.internal.frontier.v3.FrontierV3InspectionCardsTest	residentCardShowsNamedPersonAllSkillsAndActualCharacteristicWithoutGrantingRole	FAILED	java.util.NoSuchElementException | FrontierV3InspectionCardsTest.java:39

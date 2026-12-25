@@ -1,0 +1,22 @@
+{
+  "window": "2026-12-15 00:00 to 10:00 exclusive +05",
+  "wait": {
+    "BODY_UNAVAILABLE": 13164,
+    "SOURCE_UNAVAILABLE": 312
+  },
+  "unique": {
+    "BODY_UNAVAILABLE": 13164,
+    "SOURCE_UNAVAILABLE": 309
+  },
+  "same_id_recovered": {
+    "BODY_UNAVAILABLE": 0,
+    "SOURCE_UNAVAILABLE": 19
+  },
+  "body_categories": {
+    "custody:courier-": 8144,
+    "other": 108,
+    "field-work": 4070,
+    "forest-work": 299,
+    "mining-work": 543
+  }
+}

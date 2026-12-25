@@ -1,0 +1,13 @@
+--- a/pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/EconomicResourceAllocationTest.java
++++ b/pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/EconomicResourceAllocationTest.java
+@@ -294,8 +294,8 @@
+         assertEquals(0, travelling.allocations().available(LOG, Optional.of(use)), "TAKE consumes the old permission permanently");
+         assertTrue(travelling.allocations().retainsDelivery(use), "loaded cargo must keep its intended receiver");
+         assertEquals(5, travelling.resources().accounts().get(CARRIED).lotQuantities().get(LOGS));
+-        assertEquals(5, SettlementProductionPlanning.incoming(List.of(loaded), nextId, MILL, INPUT, LOG),
+-                "the next batch must account for the same port's older loaded delivery");
++        assertEquals(5, SettlementProductionPlanning.incoming(List.of(loaded), use.step(), MILL, INPUT, LOG));
++        assertEquals(0, SettlementProductionPlanning.incoming(List.of(loaded), nextId, MILL, INPUT, LOG));
+         assertFalse(travelling.allocations().releasesStationInputs(MILL));
+         var delivered = recovered(travelling.apply(new ResourceStockColdChange.Transfer(STOCK,
+                 new OwnerOperationId(COURIER, OwnerOperationId.Kind.RESOURCE_TRANSFER, 2), travelling.access().get(COURIER),

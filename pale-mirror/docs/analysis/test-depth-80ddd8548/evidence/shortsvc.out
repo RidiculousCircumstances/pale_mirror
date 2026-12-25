@@ -1,0 +1,4 @@
+io.farfrontier.palemirror.frontier.v3.model.ServiceAccessCapabilitiesTest	foreignVisitorWakesTheActualPointIncludingAfterItsExitContextIsRemoved	FAILED	java.lang.IllegalArgumentException: unknown actor: resident:11-1 | FrontierWorldState.java:809 | FrontierWorldState.java:806 | ServiceAccessCapabilitiesTest.java:194
+io.farfrontier.palemirror.frontier.v3.model.ServiceAccessCapabilitiesTest	derivedPointIndexReusesOneStateAndInvalidatesOnMutation	FAILED	java.lang.NullPointerException: Cannot invoke "io.farfrontier.palemirror.frontier.v3.model.ActorLocation.body()" because the return value of "java.util.Map.get(Object)" is null | ServiceAccessCapabilitiesTest.java:240
+io.farfrontier.palemirror.frontier.v3.model.ServiceAccessCapabilitiesTest	wrongFamilyPointPriorityAndDuplicateDemandFailBeforeArbitration	SUCCESSFUL	
+io.farfrontier.palemirror.frontier.v3.model.ServiceAccessCapabilitiesTest	incompleteNominalIdentityCannotBeConstructed	SUCCESSFUL	

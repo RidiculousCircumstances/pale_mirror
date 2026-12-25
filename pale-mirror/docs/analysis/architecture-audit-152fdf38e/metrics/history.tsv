@@ -1,0 +1,501 @@
+commit	main_files
+@152fdf38e 2026-12-14 fix(frontier): staff cultivation from admitted work and preserve active custody	4
+f559809ef 2026-12-14 fix(frontier): resume prepared field admissions through ready results	2
+39362406f 2026-12-14 Treat repeated calculation stages as observations rather than effects	1
+d82ce3cdc 2026-12-14 Keep field reply lineage bound to its submitted command	1
+489968cb4 2026-12-14 feat(frontier): connect admission attempts timing and predicate evidence	19
+b561eedf8 2026-12-14 fix(frontier): bind field reply gates to their actual lifetime	1
+9cd87e4b6 2026-12-14 fix(frontier): export bounded admission facts without Java internals	4
+1503237ba 2026-12-14 feat(frontier): carry causal decisions through field worker admission	10
+4f1d71c55 2026-12-14 fix(trace): preserve bounded route observations and incremental material origins	3
+d7dc11a82 2026-12-14 fix(trace): distinguish repeated work generations in station events	1
+c4f8681eb 2026-12-14 feat(frontier): retain causal intent through supply and food execution	47
+e3c8a8cb7 2026-12-14 fix(economy): preserve exact repair obligation through station binding	1
+34b0b1ce5 2026-12-14 fix(economy): admit compatible work with canonical production remainder	7
+a6f2bb5d2 2026-12-14 fix(cultivation): retire stale cell cursors after unloading	1
+403c48966 2026-12-14 fix(economy): recover source renewal and unload paused field cargo	7
+79d6030f5 2026-12-14 fix(frontier): continue selected mineral development through owner admission	11
+a7cd7d6ee 2026-12-14 fix(frontier): preserve canonical production across recovery prefixes	1
+4f9b636c7 2026-12-14 fix(frontier): retain crop plans across producer review waits	9
+37e988bdc 2026-12-14 fix(frontier): retain real material custody across production handoffs	13
+4cee397e0 2026-12-14 fix(frontier): retain chosen material continuations during source preparation	4
+cba9f614f 2026-12-14 feat(frontier): expose current keyed source execution pursuits	11
+3d2f0e6ce 2026-12-14 refactor(frontier): reuse keyed source preparation continuations	3
+875ae0f3e 2026-12-14 perf(frontier): reuse material provenance projections within export	3
+a564450ea 2026-12-14 fix(economy): derive material accounting independently of recording	4
+3efef8370 2026-12-14 feat(frontier): checkpoint selected material flows and producer receipts	26
+edfedc621 2026-12-14 feat(economy): publish qualified local work before refinement	2
+413951756 2026-12-14 feat(diagnostics): capture complete dated labour planning frames	2
+840b9a822 2026-12-14 fix(economy): retain source work when forecast rates drift	5
+f5ee02634 2026-12-14 fix(economy): preserve local preparation across provisional offers	2
+4ce0acf26 2026-12-14 fix(economy): deliver improving witnesses without resetting spent work	4
+90255db70 2026-12-14 fix(agriculture): advance backed harvests despite forecast rate drift	8
+5cfdf14a4 2026-12-14 fix(economy): bind shared labour to actual production dates	11
+2d42fca34 2026-12-14 test(frontier): reproduce overlapping early source labour promises	0
+64c302af0 2026-12-14 fix(frontier): isolate farmer preparation faults and retain navigation waits	4
+0b1216980 2026-12-14 fix(frontier): retain independent field selection results and failures	8
+4b50873de 2026-12-14 fix(navigation): finalize composed walking paths without geometric cycles	5
+ce7b02a68 2026-12-14 refactor(frontier): share exact work consequence adoption contracts	12
+52c6dd33b 2026-12-14 fix(frontier): expose ready continuations without inventing waits	3
+27ba9827e 2026-12-14 feat(frontier): attribute committed output to exact execution waits	1
+573e41241 2026-12-13 fix(frontier): retain station readiness gates through owner replies	4
+5b9e626bf 2026-12-13 refactor(economy): retain exact continuation for logistics demand preparation	4
+cdf1154f6 2026-12-13 fix(trace): preserve bounded provenance when a producer observation fails	1
+8b4860fd1 2026-12-13 fix(trace): record committed station order withdrawals with their stock basis	2
+e7dca0b9f 2026-12-13 refactor(economy): reuse exact continuation contract for receiving approaches	6
+014d36ca2 2026-12-13 fix(economy): share complete exact inventory for cold capacity and transfers	6
+eccf98506 2026-12-13 fix(economy): isolate failed calculations and reconcile exact plan acknowledgements	12
+e31602969 2026-12-13 fix(diagnostics): expose economic preparation before first stock admission	1
+2be25b560 2026-12-13 fix(runtime): fail native solver loading with original strategy errors	1
+50c1b0ebe 2026-12-13 fix(economy): share exact continuation lifecycle with worker preparation	5
+1aa47079e 2026-12-13 feat(diagnostics): explain retained execution waits from shared result contracts	2
+dc170d7a6 2026-12-13 fix(economy): retain exact courier preparation continuations and body clocks	6
+80ba24832 2026-12-13 fix(economy): resume courier stock refusals through exact request dependencies	10
+0f6c3a05d 2026-12-13 fix(economy): service admitted activity results before portfolio reconciliation	5
+39bf2f77f 2026-12-13 feat(diagnostics): attribute ready owner service to existing execution spans	3
+049e51ea3 2026-12-13 fix(economy): resume admitted station work through the bounded current activity lane	2
+d09521f0e 2026-12-13 feat(economy): resume stations on exact stock effects with shared result trace keys	12
+8d016ed8e 2026-12-13 feat(economy): drive station reviews and deadlines from retained owner conditions	9
+3d3def147 2026-12-13 feat(economy): bind courier preparation waits to actual calculation and navigation results	13
+55ed8c1f5 2026-12-13 feat(economy): retain execution-owned stock and publication waits through service	9
+01a3edbac 2026-12-13 fix(diagnostics): retain the complete gathered delivery manifest	1
+191f2d044 2026-12-13 feat(diagnostics): link delivery requests to retained economic execution	1
+fd07bd242 2026-12-13 fix(economy): deliver local renewal checkpoints through the existing continuation	3
+467f4ee57 2026-12-13 fix(diagnostics): use one identity for admitted crop commitments	1
+49b79118c 2026-12-13 perf(economy): reuse relaxation assessments within an unchanged planning scope	1
+196ab9f9c 2026-12-13 feat(diagnostics): join economic graph preparations to execution traces	2
+4346076b2 2026-12-13 fix(economy): preserve fully worked repair completion without new labour	1
+7d497fce6 2026-12-13 fix(diagnostics): trace retained preparation after recording starts	2
+9e3e5ea5c 2026-12-13 feat(diagnostics): join source quotas to decision and admission waits	4
+c5fee0c75 2026-12-13 fix(diagnostics): serialize completion optionals through shared adapters	1
+66e98e835 2026-12-13 fix(economy): select exact equipment completions with the common programme	6
+b63d5a3ad 2026-12-13 fix(forestry): consume prepared cargo receivers in the current work lane	2
+630582af2 2026-12-13 fix(diagnostics): account for assigned action portions and result delivery	0
+7b61f95a1 2026-12-13 fix(runtime): wake admitted work when native sources become ready	9
+071115aaf 2026-12-13 fix(economy): publish feasible domestic work during event refinement	4
+3b43ab3c6 2026-12-13 refactor(economy): plan and admit exact station continuations	11
+98069cffb 2026-12-13 fix(economy): retain accepted meal floors during physical projection	1
+db067bdb7 2026-12-13 refactor(economy): connect optional supply to full dated demand	8
+3d255376b 2026-12-13 fix(economy): isolate feasibility of alternative production programmes	4
+08a35f38c 2026-12-13 refactor(economy): select equipment alternatives in the shared portfolio	7
+aa80a9f25 2026-12-13 refactor(economy): derive execution supply from selected programme	3
+7fb2ac501 2026-12-13 refactor(economy): checkpoint joint optional purchase witnesses	5
+c0bbd6419 2026-12-13 fix(economy): separate equipment service benefit from use expense	6
+c5f1c5d95 2026-12-13 refactor(economy): checkpoint bounded equipment service allocation	7
+2fcd02401 2026-12-13 fix(economy): share the current domestic renewal baseline	1
+b47866578 2026-12-13 fix(economy): renew material backing of unstarted selected work	2
+41e6e9736 2026-12-13 feat(diagnostics): distinguish crop footprints from portfolio review	4
+c6a9fca92 2026-12-13 fix(economy): retain accepted harvest scope across field expansion	4
+06108103f 2026-12-13 fix(economy): align crop execution with accepted productive capacity	5
+4b3251af0 2026-12-13 fix(frontier): separate ready result adoption from activity service	3
+d51ee4051 2026-12-13 fix(frontier): resume parked meals and expose cumulative crop output	2
+0573ee3a3 2026-12-13 fix(frontier): resume courier publication waits from their producers	7
+00d51b777 2026-12-13 refactor(frontier): expose causal logistics review outcomes	4
+7a4b1e099 2026-12-13 feat(runtime): resume retained operations on stock publication	4
+a42afde44 2026-12-13 fix(diagnostics): serialize primitive optionals and pending geometry	2
+34d7bdc01 2026-12-13 fix(diagnostics): retain exception cause for failed inspections	1
+1d88ceab0 2026-12-13 feat(diagnostics): expose admitted stock and delivery execution	1
+6ed69d486 2026-12-13 fix(economy): continue mining with backed equivalent tool wear	4
+7285d02c4 2026-12-13 feat(economy): carry accepted mineral projects into mining execution	22
+dedfed392 2026-12-13 test(economy): isolate crop tool backing counterexamples	0
+b0e307b63 2026-12-13 fix(economy): preserve harvest capacity across field preparation	21
+b242ed8c6 2026-12-13 fix(cultivation): align prepared and applied harvest demand	1
+166652c36 2026-12-13 feat(economy): bind crop production to accepted source tranches	23
+3cbc0ee32 2026-12-12 fix(economy): preserve essential food through portfolio selection	4
+6e28778a1 2026-12-12 refactor(economy)!: bind timber work to selected source requests	24
+f44087357 2026-12-12 fix(economy): preserve selected repair workplaces through execution	7
+7f2e20715 2026-12-12 refactor(economy): unify cultivation workload across owners	6
+419f62c8a 2026-12-12 fix(economy): enable wooden tool repair with available materials	2
+251e77174 2026-12-12 fix(economy): reconcile bound orders before checkpoint adoption	1
+412eb5dcb 2026-12-12 fix(economy): keep live programmes across urgent planning checkpoints	2
+a17cbfbce 2026-12-12 fix(economy): preserve net immediate crop demand in work priority	3
+cea4decea 2026-12-12 fix(native): retain source release after demand cancellation	2
+019c710c3 2026-12-12 fix(native): detach sources from retained inactive C2ME chunks	9
+736f67700 2026-12-12 chore(diagnostics): expose native stock source residency gates	1
+2b3bf999d 2026-12-12 fix(agriculture): refill low buffers from independently ready loads	1
+8aec60726 2026-12-12 fix(mining): retain productive targets through clearing work	7
+47caba4db 2026-12-12 fix(mining): resume paid cuts in the effect-capable phase	1
+24f6e020d 2026-12-12 fix(planning): hand off urgent work before domestic optimization	2
+063ee6421 2026-12-12 fix(planning): split urgent and later domestic production releases	1
+4f719f962 2026-12-12 feat(diagnostics): expose complete field and equipment coverage counts	1
+3695cbb8d 2026-12-12 fix(planning): share extraction crew work across mineral forecasts	1
+70a5feb47 2026-12-12 feat(diagnostics): trace field workload and proposed workforce allocation	1
+22e132299 2026-12-12 fix(economy): select complete exact-item repairs in shared production planning	6
+13e7010bb 2026-12-12 fix(economy): retain earned field and mining labour across shift pauses	2
+4bb38450f 2026-12-12 fix(navigation): refine dry place closures for swimming profiles	1
+897fe2a87 2026-12-12 fix(forestry): await unresolved clearance before rejecting retained work	1
+21e0b1903 2026-12-12 fix(forestry): select work contacts that survive the planned cut	1
+f3d8a1da5 2026-12-12 fix(frontier): refresh preparation inputs at completed future boundaries	12
+e0bb5953f 2026-12-12 fix(navigation): restore spatial departure poses from saved native bodies	2
+b0b17688d 2026-12-12 fix(navigation): keep variable body preparation keys in command paths	2
+62c67d24d 2026-12-12 fix(testing): admit prepared goals before shared movement discovery	2
+2cd51fc8a 2026-12-12 fix(testing): await missing geometry for prepared walk destinations	1
+14808bb11 2026-12-12 feat(testing): admit explicit walks through the resident behaviour owner	4
+7934e9846 2026-12-12 feat(diagnostics): expose retained water crossing and goal identity	1
+2d0dc26f8 2026-12-12 feat(testing): prepare ordinary stroll destinations through their owner	4
+e5d1fdf31 2026-12-12 feat(navigation): retain bounded swimming across body custody changes	52
+59c400235 2026-12-12 fix(navigation): keep shore permissions separate from water volumes	1
+171c52446 2026-12-12 feat(navigation): prepare typed bounded water crossings	10
+c9178da01 2026-12-12 fix(navigation): keep regional advice off physical discovery critical path	3
+cfb37fa04 2026-12-12 fix(navigation): refine regional advice through shared passage checks	3
+037619753 2026-12-12 chore(navigation): retain selected geographic advice for inspection	1
+ee660f9f8 2026-12-12 fix(navigation): escalate exhausted local guidance to regional atlas	5
+28c675bc5 2026-12-12 feat(navigation): expose bounded geographic connector diagnostics	4
+c24463ca5 2026-12-12 fix(navigation): guide short goals after local search exhaustion	1
+6b54261ca 2026-12-12 fix(navigation): fill advisory gaps with world terrain forecast	7
+f5206bcb1 2026-12-12 fix(navigation): guide physical preparation with bounded geography	4
+ee75da092 2026-12-11 perf(navigation): retain component proofs by payload weight	1
+d91d0e1b5 2026-12-11 fix(navigation): account for retained incident crossing proofs	2
+91587d5f9 2026-12-11 perf(navigation): reuse incident crossings before neighbor preparation	6
+494fba410 2026-12-11 fix(navigation): continue regional discovery through widening demand windows	3
+fac9e443b 2026-12-11 fix(navigation): retain directed interior knowledge in regional topology	4
+64d58e8a5 2026-12-11 fix(navigation): keep sector acceleration off the route discovery critical path	4
+fefbd0c6a 2026-12-11 fix(navigation): refine capped local place probes	1
+9631a2235 2026-12-11 fix(navigation): resolve production waits and retain receiving destinations	13
+2a5c70e1f 2026-12-10 fix(economy): resume retained forestry stock handoffs on readiness	6
+d14b04b50 2026-12-10 fix(forestry): release stock access during exit preparation	1
+ad3f214e5 2026-12-10 fix(economy): forecast retained forestry work and cargo	11
+bf4de6781 2026-12-10 fix(production): retain buffers after executable order admission	2
+d7e5ac6e9 2026-12-10 fix(production): preserve useful station buffers between batches	6
+cc1367c1a 2026-12-10 fix(production): address station readiness to retained workers	2
+73077ac56 2026-12-10 fix(production): wake consumers on station lifecycle publication	1
+ccc7fe0d5 2026-12-10 fix(production): retain attendance across successor publication	3
+9736f0fde 2026-12-10 fix(supply): fund finite fuel prefixes without abandoning recovery	6
+a3179cfd4 2026-12-10 fix(forestry): require surviving footing before destructive work	2
+1206a00f5 2026-12-10 chore(diagnostics): expose receiving cursor and failed departure	2
+719965a2b 2026-12-10 fix(logistics): retain explicit receiving failures until inputs change	7
+bac11779a 2026-12-10 fix(navigation): preserve receiving search progress across publications	5
+bb0e4077a 2026-12-10 fix(mining): retain required cuts across byproduct delivery	2
+e1ec5c423 2026-12-10 fix(mining): preserve actual readiness in cargo continuations	1
+d8fd8c76d 2026-12-10 fix(mining): align worker project choice with source forecasts	3
+6e894a4c4 2026-12-10 fix(economy): deduplicate supply continuations	2
+12eff36b3 2026-12-10 fix(economy): refresh supplies without reopening production	1
+8acc77da6 2026-12-10 fix(economy): renew local work independently of optional trade	2
+ca7de40e0 2026-12-10 fix(trade): preserve admission alternation while draining results	1
+2123afa84 2026-12-10 chore(trade): expose bounded route admission bundle diagnostics	1
+fefbfbfa3 2026-12-10 perf(trade): separate contact preparation from economic forecasts	1
+6c5934b3b 2026-12-10 fix(trade): separate ready result delivery from fair preparation admission	1
+cb45b819b 2026-12-10 perf(economy): release completed and superseded solver models	2
+7ccf82778 2026-12-09 fix(economy): refine feasible monetary plans before date optimization	1
+8e5c40fa8 2026-12-09 feat(debug): capture frozen household objectives for food diagnosis	1
+98905f89d 2026-12-09 fix(debug): expose complete economic terms during partial preparation	3
+c9c3e77b8 2026-12-09 fix(economy): publish backed local work before optional trade search	1
+3da01acee 2026-12-09 feat(debug): expose accepted trade preparation withdrawals	1
+b7f703c0e 2026-12-09 perf(economy): reuse source dependencies during trade withdrawal	1
+c214f1c31 2026-12-09 fix(economy): withdraw obsolete trade preparation before resuming local work	3
+dfd20586d 2026-12-09 perf(economy): seed portfolio search with captured release schedules	1
+a541d4139 2026-12-09 fix(economy): retain completed plans across failed refinement	1
+5a3048372 2026-12-09 fix(trade): provision unowned crews without transient food credits	1
+fd0552d39 2026-12-09 fix(trade): revoke stale ready offers after physical refusal	1
+578bd2442 2026-12-09 fix(economy): bound portfolio search by finite service value	1
+2e059e43d 2026-12-09 fix(trade): align finite shipment consent with its exact invoice	5
+0db00c07f 2026-12-09 fix(trade): retain firm delivery terms and resume admitted provisions	3
+5813d9fc2 2026-12-09 fix(trade): evaluate alternative funded delivery requests	3
+866fc26e0 2026-12-09 fix(trade): reserve route capacity for queued request bundles	1
+4150c2471 2026-12-09 fix(trade): retain prepared routes until bounded admission	1
+1099a86db 2026-12-09 fix(trade): keep alternate departures on one finite seller lot	1
+8fe6b9891 2026-12-09 fix(economy): compare executable supplier lanes before conditional alternatives	1
+a0bdcaf11 2026-12-09 fix(trade): resume quotations when organizer approval changes	1
+70d8aedfc 2026-12-09 fix(trade): preserve dated transport approvals across owner handoffs	1
+f36a285db 2026-12-09 fix(economy): hand off confirmed supply before optional market searches	3
+2db94874b 2026-12-09 perf(economy): optimize one domestic baseline without a duplicate trip	3
+a7c348845 2026-12-09 fix(economy): reconsider current supply before optional market searches	2
+b3d9d68ba 2026-12-09 fix(economy): separate capacity forecasts from trade execution advice	2
+b0b121db9 2026-12-09 fix(trade): prepare provisioned dispatch alternatives before food-starved pickups	1
+396fad7c3 2026-12-09 perf(economy): share finite objective across domestic baseline and trip	1
+5a411f867 2026-12-09 fix(economy): isolate single-trip planning windows	1
+72d4d8726 2026-12-09 perf(economy): defer candidate household optimization to common choice	2
+81d4089af 2026-12-09 fix(economy): examine near trips before distant foreign windows	1
+a1a639d2b 2026-12-09 fix(trade): admit exact economic consent instead of indicative bids	4
+134f378d8 2026-12-09 fix(trade): value ready provisions before costing new production	2
+afdef5d81 2026-12-09 fix(economy): separate provisional trade wishes from executable dependencies	4
+6af57fc97 2026-12-09 fix(economy): isolate trip planning windows and retain completed prefixes	1
+a12adc7ad 2026-12-09 fix(economy): unify foreign and linked supply valuation	6
+98cc5a1b1 2026-12-09 fix(economy): jointly choose production and transport by finite value	8
+25639e068 2026-12-09 fix(economy): compare trips against captured production portfolios	9
+bff96cc41 2026-12-09 fix(frontier): retain replenishment costs for changed production plans	1
+1717833e8 2026-12-09 fix(frontier): value released stock separately from export production	1
+e42e0e78b 2026-12-09 feat(frontier): trace paired trade production allocations	8
+3ab94cebc 2026-12-09 fix(frontier): preserve production coverage while resolving required loads	3
+5cb1daec6 2026-12-09 chore(frontier): correlate required coverage with optimizer queries	4
+ee632fa6d 2026-12-09 chore(frontier): report coverage of dated economic obligations	2
+8bd2aefcc 2026-12-09 fix(frontier): bound provisions for deferred trade departure	1
+c699598de 2026-12-09 fix(frontier): publish completed trade routes before economic valuation	1
+518e99cf8 2026-12-09 fix(frontier): resume retained trade without acquiring a new route slot	2
+e338d1dd5 2026-12-09 fix(frontier): retain funded collection when goods become cheaper	3
+d9eae281e 2026-12-09 fix(debug): preserve trade status within the diagnostic byte budget	3
+856c3eb1e 2026-12-09 fix(frontier): date mineral supply by the execution work calendar	2
+b51fc7dc1 2026-12-09 feat(debug): expose admitted production source alternatives	1
+56e6b642c 2026-12-09 fix(frontier): refresh trade prices independently of physical lanes	1
+46ab45437 2026-12-09 fix(frontier): release qualified supply before optional trip trials	3
+d9042536a 2026-12-08 fix(frontier): retain exact trade qualification refusal causes	3
+e8e6147a8 2026-12-08 fix(frontier): bound trade family trace events individually	2
+dc757ac7c 2026-12-08 fix(frontier): preserve urgent trade preparation and feasible quoted lots	3
+9b3ecdcea 2026-12-08 fix(frontier): defer replenishment dates across stock acknowledgement	1
+af8b21964 2026-12-08 feat(frontier): schedule replenishment by consumption deadlines	9
+b9efaf30b 2026-12-08 fix(frontier): refresh supply demand on executable changes	4
+fd0e72f82 2026-12-08 fix(frontier): isolate execution from provisional peer selections	1
+f242f442c 2026-12-08 feat(frontier): continue finite production programmes during optimization	7
+6db2e2cd4 2026-12-08 fix(frontier): reconcile manufacturing progress without restarting planning	3
+3d7418cf1 2026-12-08 fix(frontier): preserve production release boundaries and metric delivery	9
+29c1155d3 2026-12-08 fix(frontier): overlap production supply and staff useful deliveries	12
+145e3dd7a 2026-12-08 fix(economy): assess alternative trade departures after preparation refusal	2
+de80c88ab 2026-12-08 fix(economy): preserve urgent meals across trade planning and stock claims	14
+56c9cbcfa 2026-12-08 fix(economy): include provision preparation in trade planning window	3
+ac07be756 2026-12-08 feat(diagnostics): expose trade preparation portfolio decisions	2
+16903e6c1 2026-12-08 fix(economy): price released stock for funded whole shipments	4
+b6c191fd3 2026-12-08 diag(economy): expose accepted workplace and resource allocation inputs	1
+61671713f 2026-12-08 fix(meals): stop counting issued food as pending at the source	2
+4a56510fe 2026-12-08 diag(meals): trace the exact pickup refusal and lot availability	2
+122a0cab9 2026-12-08 fix(economy): scope production admission to selected market terms	6
+1d6556918 2026-12-08 refactor(trade): publish quotes before aggregate economic planning	9
+853c85c32 2026-12-08 fix(trade): retain dated batch prices across live stock updates	2
+1a961cbc7 2026-12-08 fix(economy): value transport provisions as finite production lots	6
+58c4fe680 2026-12-08 fix(agriculture): use surveyed climate throughout field planning	6
+9f090a22c 2026-12-08 fix(economy): preserve field supply across land expansion	4
+734e34726 2026-12-08 fix(economy): align supply execution and trade preparation	14
+6dd9ad062 2026-12-07 fix(mining): give each resumed cargo batch its own lot	1
+807b2c009 2026-12-07 feat(economy): plan and resume funded sale-purchase cycles	18
+d9193210e 2026-12-07 fix(trade): wake buyers when organizer consent changes	3
+4eba314e7 2026-12-07 fix(economy): balance transport commitments with domestic production	15
+0a68d156e 2026-12-07 perf(navigation): index component members for frontier preparation	3
+857a64bb9 2026-12-07 fix(geometry): spread canonical fact version hashes in reader maps	1
+b8025327b 2026-12-07 feat(diagnostics): inspect retained navigation by settlement	5
+201899de4 2026-12-07 fix(owners): acknowledge and coalesce security peer publications	5
+2f2dfab92 2026-12-07 fix(mining): deliver contact batches before changing workfronts	3
+75d805cb3 2026-12-07 fix(navigation): exclude capacity-stopped reverse bounds from knowledge admission	1
+0474aa845 2026-12-07 fix(economy): publish completed food capacity before optional portfolio probes	6
+728baa030 2026-12-07 fix(economy): retain source advice through admitted mine extensions	1
+d7cc6c59b 2026-12-07 fix(economy): preserve feasible production prefixes across incomplete extensions	2
+46e377d68 2026-12-07 fix(economy): retain initial production search across bounded retries	1
+0de21bd07 2026-12-07 chore(economy): retain incomplete production forecast reasons	1
+01f30c8ac 2026-12-07 fix(economy): validate only selected source declaration dependencies	3
+01df7d0c2 2026-12-07 fix(navigation): retain survey continuations by bounded memory weight	5
+7213f0e95 2026-12-07 chore(navigation): expose retired knowledge search progress	2
+6812e72cd 2026-12-07 fix(navigation): retain valid sector images across knowledge waits	2
+77936e85b 2026-12-07 fix(navigation): repair multi-goal roots without losing unaffected searches	1
+3cfa96db6 2026-12-07 fix(forestry): let pending source searches admit one fresh alternative	3
+01c148b2f 2026-12-07 fix(forestry): select ready trees while untouched approaches wait	2
+967af7526 2026-12-07 fix(mining): admit any connected origin with one directed search	3
+31b96308d 2026-12-07 fix(navigation): fence sector refocus grants and expose retained connectivity	2
+86185ff58 2026-12-07 fix(navigation): repair changed search branches without replaying intact paths	2
+5665fbe1d 2026-12-07 fix(economy): preserve surveyed routes and fund near-term baking	7
+1e0b715ec 2026-12-07 fix(forestry): retain admitted tree across tool pickup	2
+2821c6174 2026-12-07 fix(persistence): bound every owner journal by snapshot retention	21
+8bd07ec6d 2026-12-07 fix(economy): bound mineral forecasts by shared exact tool wear	8
+cd6c9bc67 2026-12-07 fix(economy): align replenishment planning with funded delivery lead	6
+0472786f7 2026-12-07 fix(scheduler): preserve service entitlement across owner serialization	2
+9cc662d6e 2026-12-07 fix(trade): avoid preparing provisions for unfundable price advice	1
+6c831e1db 2026-12-07 fix(trade): separate physical price discovery from purchase admission	1
+fbe311df5 2026-12-07 perf(forestry): skip preparation without timber demand	1
+e7252b381 2026-12-07 fix(forestry): admit only currently requested timber work	1
+2c70837dc 2026-12-07 fix(navigation): bound cumulative terrain atlas by world columns	3
+66609e3aa 2026-12-07 fix(economy): prepare complete source cohorts and retain current trade quotes	2
+0f78b3366 2026-12-07 fix(diagnostics): capture purchase progress before worker retirement	1
+e558049ed 2026-12-07 fix(economy): retain purchase advice across concurrent owner progress	2
+ce1f78a21 2026-12-07 fix(navigation): admit ready cold discovery at movement boundary	4
+2943cedf7 2026-12-07 fix(navigation): preserve scoped cold route refusals	3
+380626a98 2026-12-07 fix(navigation): retain connections across hint rebuilds	1
+d969417e3 2026-12-07 perf(navigation): scope connection lookup to local places	4
+bd9c923a4 2026-12-07 feat(navigation): share certified local cold connections	15
+09a238108 2026-12-06 perf: retain Java reuse without unproven native frontier consumer	6
+4224b382d 2026-12-06 perf: bound native frontier lifetime and catalogue refusals	5
+cc3e7a9a2 2026-12-06 perf: checkpoint whole native frontier cursor pilot	2
+a64c709db 2026-12-06 perf: reuse navigation proofs and captured planning projections	8
+2fdbdeb49 2026-12-06 refactor(navigation): retire unprofitable native regional compilation	8
+5b0b70dd3 2026-12-06 perf(navigation): request column metadata without enumerating supports	2
+b2735bba0 2026-12-06 perf(navigation): compact uniform native sections and expose fact cache pressure	3
+6c8c3ba4d 2026-12-06 perf(navigation): retain native geometry context across bounded batches	4
+ee55a468b 2026-12-06 wip(navigation): connect bounded native probes to regional builders	7
+f3ac3e707 2026-12-06 wip(navigation): checkpoint shared native geometry feed and batch kernel	3
+1a96be041 2026-12-06 fix(navigation): share equal observed collision descriptors	1
+8f080b6b9 2026-12-06 perf(mining): validate development against indexed field footprints	7
+11d959de1 2026-12-06 perf(navigation): share compact raw geometry between Java and Rust	5
+578662a78 2026-12-06 docs(navigation): record deployed Rust kernel evidence and limits	0
+fec7398f0 2026-12-06 refactor(navigation): keep elapsed instrumentation in the transport layer	3
+2a4e7f97b 2026-12-06 perf(navigation): retain native local facts across remote obstacle edits	5
+7b6950597 2026-12-06 perf(navigation): compose effective geometry facts once for native export	9
+7a16bf57b 2026-12-06 chore(navigation): bind native cache to the game directory and record comparison	1
+0d015a575 2026-12-06 feat(navigation): validate selected place corridors in Rust	2
+84f03d34a 2026-12-06 perf(navigation): export demanded native geometry in vertical bands	1
+415ed7236 2026-12-06 chore(navigation): checkpoint Rust geometry and retained local search	21
+44d7d50a9 2026-12-06 fix: restore saved body custody after refused reconstruction	3
+587bd97a2 2026-12-06 fix(navigation): publish local estimates and complete household admission	4
+5f2423ff5 2026-12-05 perf(navigation): keep cheap local proofs ahead of place preparation	2
+f874cbe39 2026-12-05 fix(navigation): preserve preparation admission through precision changes	4
+54d3ca1ae 2026-12-05 fix(navigation): retain local precision changes within the same request	9
+e74210c51 2026-12-05 feat(navigation): prepare cold journeys over shared local places	8
+cc5397069 2026-12-05 perf(navigation): reuse body observations within captured regional geometry	5
+6d7a3f1a6 2026-12-05 perf(navigation): allocate immutable cell sections in small lazy pages	1
+6f48bbc88 2026-12-05 perf(navigation): compile ordinary collision masks in immutable sections	6
+675303335 2026-12-05 perf(navigation): retain typed body facts across immutable readers	6
+a3d2b1a2c 2026-12-05 perf(frontier): retain forecast prefixes and eliminate hot geometry allocation	5
+84b95f4dc 2026-12-05 chore(performance): checkpoint sector reuse and exact validation memo	2
+63169d27a 2026-12-05 fix(navigation): price upper paths by physical portal distance	2
+1573cd7f1 2026-12-05 feat(navigation): share bounded directed sector connectivity	3
+d585dd655 2026-12-05 chore(navigation): checkpoint shared sector graph experiment	6
+01fdce3b7 2026-12-05 fix(navigation): coalesce equivalent pending mining approaches	3
+3d1da9e19 2026-12-04 perf(simulation): reduce geometry and forecast allocations	13
+48816e1ce 2026-12-04 fix(navigation): scope unknown geometry to reachable transitions	18
+5b1a475fe 2026-12-04 fix(navigation): schedule bidirectional fronts by path lower bound	1
+49420a80f 2026-12-04 fix(navigation): share directed closures and search regions bidirectionally	6
+bb1f30072 2026-12-04 fix(navigation): suspend shared preparation until its producer yields	8
+73840a4bc 2026-12-04 fix(navigation): reuse live compiled graphs after cache eviction	4
+2a9ea5c2d 2026-12-04 fix(navigation): retain short proofs across partial graph warming	1
+c32a19dc7 2026-12-04 refactor(navigation): share compiled connectivity across travel and forecasts	14
+f8c5c112f 2026-12-04 perf(navigation): share completed regional geometry projections	3
+11940ba7e 2026-12-04 fix(economy): retain mineral forecasts across unrelated development	3
+668790069 2026-12-04 diag(frontier): distinguish economic basis changes at admission	1
+214801a34 2026-12-04 diag(frontier): expose economic preparation admission reasons	1
+51cec3a80 2026-12-04 perf(frontier): reuse immutable geometry lookups and labour budgets	5
+42f661915 2026-12-04 perf(frontier): decode chunk provenance through native NBT records	1
+192dcd2bf 2026-12-04 perf(frontier): skip source snapshots outside recovered declarations	13
+830049973 2026-12-04 perf(economy): retain captured manufacturing preparation across solver yields	2
+dbbc7cc56 2026-12-04 perf(navigation): select passage policy outside cell clearance loop	1
+e386b3051 2026-12-04 perf(navigation): align seam retention with compact topology working set	2
+5e2ab16e9 2026-12-04 perf(navigation): reuse column facts and prune impossible layer pairs	4
+1c48a4d0e 2026-12-04 perf(navigation): share cell sections by exact regional facts	3
+3dc9bdab6 2026-12-04 perf(navigation): narrow geometry invalidation and avoid per-cell allocations	7
+d3d8bf74f 2026-12-04 fix(navigation): share equal immutable regional payloads across readers	1
+a1f2fd2c7 2026-12-04 fix(economy): retain selected future fuel dependencies during admission	3
+d20dcdaf1 2026-12-04 chore(diagnostics): trace timber continuation admission gates	1
+199cb04fc 2026-12-04 fix(economy): admit station work from delivered local inputs	1
+6b1e32d5c 2026-12-04 fix(economy): exclude exhausted alternatives from executable witnesses	1
+e6caaa035 2026-12-04 fix(economy): publish resource uses from the current allocation	3
+07bdd8174 2026-12-04 fix(navigation): leave learned terrain before completing local refinement	1
+1dbaafe05 2026-12-04 fix(navigation): retire alternate approach after geographic handoff	1
+b0bd9db07 2026-12-04 fix(navigation): prepare known approaches during geographic contact waits	2
+b25297221 2026-12-04 fix(navigation): publish exact geometry before geographic handoff readiness	6
+281673028 2026-12-04 perf(navigation): share immutable columns across geometry proofs	1
+05a5f034c 2026-12-04 perf(economy): skip materially impossible standalone solves	2
+ef7aabeca 2026-12-04 fix(navigation): avoid pinning obsolete views in geometry hints	3
+d81d7c32a 2026-12-04 fix(navigation): release proof keys when weak graphs expire	1
+daed6c13d 2026-12-04 perf(economy): reuse compiled recipes during current-plan admission	1
+8cc789ab5 2026-12-04 fix(navigation): retain local facts for cached service contacts	2
+2da891055 2026-12-04 fix(economy): project current needs before admitting prepared work	4
+43a1a66e9 2026-12-03 fix(economy): admit equipment orders by unmet demand	3
+00eccaf0d 2026-12-03 fix(economy): distinguish source catalogues from work progress	2
+a5a1ae3e8 2026-12-03 fix(economy): separate forecasts from executable proposal admission	12
+5d6cc7dbc 2026-12-03 perf(navigation): share remote surfaces across departure refinements	2
+92e0348e3 2026-12-03 fix(economy): schedule dated production batches and station heat	2
+ddeb3e5c4 2026-12-03 docs(economy): audit CP-SAT behavior regressions	0
+644cfef1d 2026-12-03 fix(economy): refresh domestic plans ahead of stale portfolio forecasts	5
+c111ae9bd 2026-12-03 fix(economy): isolate phased forecasts from executable settlement work	9
+5b962950e 2026-12-03 fix(economy): decouple prepared execution from settlement advice	3
+10cb771b0 2026-12-03 fix(economy): preserve ready offer identity in dated supply forecasts	2
+5d0547dcd 2026-12-03 fix(economy): retain backed work when optional optimization is incomplete	7
+397d06663 2026-12-03 perf(economy): compact exact cumulative production constraints	1
+80c98fd91 2026-12-03 fix(trade): retain preparation when economic optimization yields	1
+97c64651a 2026-12-03 fix(economy): bound planning dates and capture incomplete solver cases	2
+25212cb74 2026-12-03 perf(economy): solve reachable production alternatives jointly	2
+61f08c9d6 2026-12-03 fix(economy): compare shared tool capacities numerically	1
+29c4ebedb 2026-12-03 feat(economy): select shared production portfolios with CP-SAT	10
+48914db6d 2026-12-03 fix(mining): reject overlapping declared excavation projects	2
+9b5cff860 2026-12-03 feat(economy): price conditional mineral openings and pin accepted investments	9
+f26fce2e9 2026-12-03 fix(mining): retain every surveyed ore face in compressed vertical runs	1
+e56bd53fc 2026-12-03 fix(mining): require direct standing clearance for adjacent faces	1
+aee1dbabc 2026-12-03 fix(mining): retain bounded transitive dependencies along long seams	1
+09f89d550 2026-12-03 fix(economy): share surveyed ore openings across dated mining batches	3
+e38c47564 2026-12-03 feat(navigation): reuse validated departure paths across resident activities	8
+e37d93c5a 2026-12-03 fix(navigation): carry prepared departures across pickup and fairly admit waiting movement	12
+52325e12a 2026-12-03 feat: schedule admitted production steps across resident chains	31
+651cb4a31 2026-12-03 Describe when to schedule preparation for an admitted resident job	0
+1667794f7 2026-12-03 Schedule assigned resident work independently of settlement forecasting	12
+300455a2f 2026-12-03 fix(economy): checkpoint the first unconfirmed prospect per settlement	4
+e9d95fe2b 2026-12-03 perf(economy): resume prospecting beyond locally recorded terrain	4
+f43c3809e 2026-12-03 Keep economic survey evidence outside the shared land snapshot	7
+5f8ca8ad7 2026-12-03 Date assembled export lots from feasible inputs and work	2
+e6fb776ad 2026-12-03 Prioritize a station’s final missing delivery without starving other hauls	4
+46bf71cc2 2026-12-03 Reject wet detour vertices before surveying candidate corridors	2
+c44f91151 2026-12-03 Let settlements offer deliverable manufacturing capacity to export buyers	1
+367733cc7 2026-12-03 Permit outdoor caravan resupply with the ordinary terrain view	2
+faf3b2c74 2026-12-03 Exclude late cargo before sharing export capacity and compact retained navigation facts	5
+993e54c0c 2026-12-03 Distinguish stocking targets from stock needed before replenishment	2
+e2c7cb47d 2026-12-03 perf(logistics): release contact geometry once a preparation step finishes	2
+60cf26f3b 2026-12-03 fix(economy): retain fenced owner commands when a reply times out	4
+ad487736b 2026-12-03 fix(staffing): release an active worker for a reachable vacancy	1
+2c41dfce6 2026-12-03 perf(economy): read household stock only for a requested work diagnostic	4
+a59886f24 2026-12-03 fix(cultivation): prepare only the visit chosen for the held harvest	2
+812236326 2026-12-03 perf(navigation): avoid clustered probes in the regional clearance lookup	1
+d8e31d22b 2026-12-03 fix(mining): continue newly exposed cuts after clearing vegetation	2
+77825a874 2026-12-03 fix(economy): replenish ovens from the selected fuel portfolio	2
+7b7a51cff 2026-12-03 Apply biological growth once per field and touched column	3
+1525e5fac 2026-12-03 Record native economic flows at the confirmed stock mutation	1
+c7b616f72 2026-12-03 Register native collision declarations for surveyed terrain	1
+b8464da90 2026-12-03 Resume admitted sowing at the worker's current seedbed	2
+29feb28b7 2026-12-02 Price operating labour and share finite capacity across tool alternatives	4
+53323e857 2026-12-02 Fund exact tool promises and supply selected forge runs together	4
+57b64c11d 2026-12-02 fix(cultivation): release each prepared cell to its waiting farmer	2
+61806f267 2026-12-02 fix(observatory): distinguish skipped stock snapshots from transaction gaps	1
+3c86ae102 2026-12-02 Date renewable harvests against actual shifts and a monotonic dispatch clock	4
+04b9b64e6 2026-12-02 Check founding provisions in the regional production scenario	0
+32cc59773 2026-12-02 Start the geographic production economy without prepared food	2
+a0fff7dfa 2026-12-02 Allow regional depots to stage funded caravan provisions from existing local stock	3
+dd6b81a76 2026-12-02 fix(forestry): revisit remaining timber in the local survey before expanding	2
+3ac1f7d5c 2026-12-02 Use the carrier departure contact for supply loading and prune insolvent prospective freight	1
+c70233550 2026-12-02 Price an import inquiry against dated seller capacity before stock reaches a warehouse	2
+899d7dcbd 2026-12-02 Quote funded bakery output against remaining grain, oven time and household rations	2
+1523a58f2 2026-12-02 Discover mineable fuel against uncovered heat and carry resource surveys past exhausted land	6
+123d2b31c 2026-12-02 Scout substitutable timber for attainable food demand and sequence solvent exchanges	6
+88c8760fe 2026-12-02 Rank available forestry tools by productive uses and respect existing custody	3
+fe11bedb3 2026-12-02 Budget dated food production and exchange against shared settlement labour	10
+328fe11b0 2026-12-02 Value caravan provisions at the dispatching town’s replacement cost	6
+b7885eb39 2026-12-02 Compare funded departure with a dated larger export lot	4
+1ba95e9ec 2026-12-02 Bind caravan dispatch to the funded freight option and useful cargo lot	5
+acc41024e 2026-12-02 Exclude reciprocal shipments of the same commodity across trade owners	4
+65cd1b6b9 2026-12-02 Qualify provision loading from the actual carrier position and footprint	1
+d0d014191 2026-12-02 Keep recurrent procurement open and date deliveries at handover	6
+ee071c1c7 2026-12-02 Price a subsequent purchase against dated proceeds while preserving funded admission	8
+e730a3223 2026-12-02 Evaluate complementary exports and imports with dated cash and transport capacity	13
+558be259f 2026-12-02 feat(economy): qualify source exports and forecast active trade deliveries	14
+3420c64d9 2026-12-02 feat(navigation): survey narrow crossings before funded caravan dispatch	4
+fe4922d28 2026-12-02 perf(economy): share immutable speculative allocation budgets	2
+be893eac7 2026-12-02 fix(navigation): resolve real profile-aware facility exits	3
+e076d2506 2026-12-02 feat(trace): distinguish cold departure preparation failures	1
+d3508b9c9 2026-12-02 fix(trace): identify each accepted forestry transition	1
+a7066acf3 2026-12-02 fix(transport): stage mixed crews outside cargo ports	4
+2de73dcd4 2026-12-02 feat(trace): expose forestry custody and phase completion	1
+fde42a921 2026-12-02 fix(navigation): recover adaptive atlas attachments and refused transport legs	4
+00d18ba9f 2026-12-02 fix(logistics): await usable receivers for carried equipment	3
+45058f4cf 2026-12-02 fix(economy): retire rejected supply and recover cancelled meal exits	6
+ffc83651d 2026-12-02 fix(economy): allocate field labour by completed harvest prefixes	2
+97fe3ac98 2026-12-02 perf(navigation): reuse indices for unchanged cell positions	1
+34bb65772 2026-12-02 fix(runtime): preserve restrictive root logging levels	1
+02e1b84a6 2026-12-02 fix(runtime): include private database transport in logging defaults	1
+2b77a8328 2026-12-02 fix(runtime): quiet inherited verbose owner-library logging	2
+d8113e948 2026-12-02 fix(economy): forecast finite forestry visits and shared labour	6
+620167ada 2026-12-02 fix(economy): plan recurring food over the capacity window	1
+ae1af33ad 2026-12-02 chore(trace): expose current trade dispatch availability	1
+5fccd79ff 2026-12-02 fix(navigation): resolve departures from changed partial supports	1
+e324c5074 2026-12-02 fix(agriculture): finish earned work after its labour window	3
+7802e6fb8 2026-12-02 fix(transport): stage provisions at reachable loading stock	6
+08befb799 2026-12-02 feat(trace): identify provision loading failures by quote and stock	1
+ecca44f97 2026-12-02 fix(logistics): resume or retire pickups before receiver waits	1
+66dcf06ed 2026-12-02 feat(trace): expose actual station staffing readiness	3
+38fbc3f7a 2026-12-02 fix(trade): validate deferred capacity with current crew	1
+58fe1df02 2026-12-02 fix(economy): publish accepted plans with their prepared advice	4
+68df21455 2026-12-02 fix(navigation): align regional and cell traversal costs	1
+dc61036bd 2026-12-02 fix(trade): require independently supplied trip provisions	9
+793183570 2026-12-02 fix(economy): bind trade provisions to selected procurement	8
+252138654 2026-12-02 fix(navigation): preserve local parking preparation across publications	5
+a17da2529 2026-12-01 perf(navigation): reuse compact connectivity for movement exploration	6
+c36a90de4 2026-12-01 perf(navigation): reduce geometry work and continuation round trips	8
+19f37664b 2026-12-01 docs(navigation): plan geometry and continuation improvements	0
+debce8017 2026-12-01 docs(navigation): distinguish loading approaches from macro travel	0
+f62566d63 2026-12-01 docs(navigation): attribute remaining expensive search stages	0
+5e78f0cf0 2026-12-01 perf(navigation): reuse inconclusive optional goal probes	2
+db2740179 2026-12-01 fix(navigation): retain coordinator CPU history across wakeups	3
+bd1322af3 2026-12-01 fix(navigation): resume calculations independently of native tick credits	8
+8b4000cca 2026-12-01 docs(simulation): record Temporal-free continuation and restart proof	0
+df3001b4d 2026-12-01 refactor(simulation): retire external Temporal stage coordination	17
+226ef0f2d 2026-12-01 chore(observability): report Temporal bridge outage and recovery	0
+57ea617fa 2026-12-01 fix(temporal): bound HTTP handlers and expire incomplete uploads	0
+d67019933 2026-12-01 perf(runtime): size bounded preparation pool to available CPU capacity	1
+0447ec28b 2026-12-01 perf(navigation): reuse immutable collision halo parts in geometry proofs	2
+979a3a749 2026-12-01 fix(navigation): propagate active urgency through atlas preparation	1
+c0352ae36 2026-12-01 fix(navigation): inherit active priority in shared geographic preparation	6
+685d02aa4 2026-12-01 fix(economy): requalify provisions against current buying consent	2
+7da319d35 2026-12-01 fix(transport): retain selected pickup contact separately from station	3
+10933739d 2026-12-01 fix(trade): retain provision preparation and withdraw retired quotes	1
+f4483bb4f 2026-12-01 fix(transport): reuse provisions retained in returning pack assets	2
+6b473ca01 2026-12-01 feat(economy): reserve provisions for funded trade preparation	37

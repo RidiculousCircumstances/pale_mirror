@@ -1,0 +1,7 @@
+type	lines	consumer	line	method
+pale-mirror-domain/src/main/java/io/farfrontier/palemirror/frontier/reference/ReferenceDirectiveKind.java	11	-	0	-
+pale-mirror-domain/src/main/java/io/farfrontier/palemirror/frontier/reference/ReferenceObjectiveKind.java	15	-	0	-
+pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/FrontierSceneLabels.java	89	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/HumanTacticalFunctionProjectionTest.java	55	exactAssignmentUnitLeadershipAndActorWeaponDeriveReadableDefenceFunctions
+pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/FrontierSceneLabels.java	89	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/HumanTacticalFunctionProjectionTest.java	99	exactAssignmentUnitLeadershipAndActorWeaponDeriveReadableDefenceFunctions
+pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/FrontierSceneLabels.java	89	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/HumanTacticalFunctionProjectionTest.java	164	exactEquipmentAndLeaderLossDeriveReadinessAndChangeTheSameSurvivorsColdCapability
+pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/InfectionOverlayCell.java	37	-	0	-
