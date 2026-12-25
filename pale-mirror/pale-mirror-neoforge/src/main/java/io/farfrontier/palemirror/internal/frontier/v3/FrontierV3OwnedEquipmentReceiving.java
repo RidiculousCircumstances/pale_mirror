@@ -28,37 +28,15 @@ final class FrontierV3OwnedEquipmentReceiving {
     }
     private static final class Planning {
         final Input input; final PedestrianPreparationWaitIndex.Key key;
-        volatile FrontierWorldState geometry, latest;
-        KnownPedestrianRouteKnowledge knowledge;
-        PedestrianAlternativeRoutes<ResourceStockGenesis.Source> approaches;
+        final EquipmentReceivingSearch search;
         boolean waiting;
-        volatile PedestrianRouteCandidates.Progress progress = new PedestrianRouteCandidates.Progress(0, 0, 0, 0, "PREPARING", "");
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<ShipmentEndpoint>>> future;
         Planning(Input input) {
-            this.input = input; geometry = input.geometry(); latest = geometry;
+            this.input = input;
+            search = new EquipmentReceivingSearch(new EquipmentReceivingSearch.Input(input.geometry(), input.grant().controller().subject(), input.profile(),
+                    input.actor(), input.item(), input.stores(), input.excluded(), input.excludedContacts()));
             key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, input.profile().settlementId()),
                     new io.farfrontier.palemirror.frontier.v3.api.CommandId("executor:exact-receiving/" + input.grant().execution().activityOwnerId().value().replace(':', '/') + "/" + input.item().owner().subject().value().replace(':', '/')));
-        }
-        Optional<ShipmentEndpoint> advance() {
-            if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest)) {
-                geometry = latest; knowledge = null;
-                if (approaches != null) approaches.refreshDescriptions();
-            }
-            if (knowledge == null) {
-                var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, input.grant().controller().subject(), input.actor().location().supportingSurface()));
-                input.stores().forEach(value -> passages.addAll(ShipmentEndpointComposition.passages(geometry, value.container().storage().orElseThrow().endpoint())));
-                knowledge = PedestrianLocalDeparture.forOwnedResident(geometry, input.profile(), input.actor(), passages);
-            }
-            if (approaches == null) approaches = PedestrianAlternativeRoutes.sharedSearch(input.stores().stream()
-                    .filter(selected -> !input.excluded().contains(selected.container().id()) && ResourceStorageSelection.permits(selected.container(),
-                            input.item().item().economicOwnerId(), input.item().item().itemKind(), Set.of(ResourceStorageRole.WAREHOUSE))).toList(),
-                    selected -> StorageInteractionStations.potential(selected.surface().position(), selected.container().storage().orElseThrow().endpoint().station()), 8);
-            var chosen = approaches.advance(knowledge::routeToAnyRequest, input.actor().location().supportingSurface(),
-                    point -> !input.excludedContacts().contains(point) && knowledge.surfacesAt(point.x(), point.z()).contains(point) && knowledge.clearStation(point),
-                    PreparationSliceBudget.bounded(128));
-            progress = approaches.progress();
-            return chosen.flatMap(value -> value).map(value -> value.value().container().storage().orElseThrow()
-                    .endpoint().withStation(value.route().destination().orElseThrow()));
         }
     }
     private final Runnable ready; private Planning task; private long retryAfter;
@@ -85,15 +63,14 @@ final class FrontierV3OwnedEquipmentReceiving {
         int permitted = 0, unknown = 0;
         var stores = new ArrayList<ResourceStockGenesis.Source>(); var full = new HashSet<io.farfrontier.palemirror.frontier.v3.api.SubjectId>();
         for (var store : resources.sources.values()) {
-            if (store.container().storage().isEmpty() || !ResourceStorageSelection.permits(store.container(), item.item().economicOwnerId(),
-                    item.item().itemKind(), Set.of(ResourceStorageRole.WAREHOUSE))) continue;
+            if (store.container().storage().isEmpty() || !EquipmentReceivingSearch.permits(store.container(), item)) continue;
             permitted++;
             var available = FrontierV3OwnedEquipmentTransactions.receiverAvailable(level, bindings, resources, item, store.container().storage().orElseThrow().endpoint(), hot);
             if (available.equals(Optional.of(true))) stores.add(store);
             else if (available.equals(Optional.of(false))) full.add(store.container().id());
             else unknown++;
         }
-        stores.sort(Comparator.comparingLong(value -> value.container().storage().orElseThrow().endpoint().station().manhattanDistance(actor.location().supportingSurface())));
+        stores.sort(EquipmentReceivingSearch.nearest(actor.location().supportingSurface()));
         var unavailable = new HashSet<>(full); unavailable.addAll(excluded);
         refused.entrySet().removeIf(entry -> !entry.getKey().origin().equals(actor.location().supportingSurface()) || entry.getValue().expired(environment.geometry(), tick));
         var excludedContacts = refused.keySet().stream().map(FrontierV3RejectedApproach.Contact::station).collect(java.util.stream.Collectors.toUnmodifiableSet());
@@ -104,7 +81,7 @@ final class FrontierV3OwnedEquipmentReceiving {
             facts.put("permitted", permitted); facts.put("positive", stores.size()); facts.put("full", full.size()); facts.put("unknown", unknown);
             facts.put("refusedContacts", refused.size()); facts.put("nextReviewTick", retryAfter);
             facts.put("futurePending", task != null && task.future != null); facts.put("waiting", task != null && task.waiting);
-            if (task != null) facts.put("progress", task.progress);
+            if (task != null) facts.put("progress", task.search.progress());
             selected.ifPresent(endpoint -> facts.put("selected", endpoint.containerId().value()));
             ActivityTrace.record(scope, grant.execution(), "equipment-receiving", ActivityTrace.Kind.DECISION,
                     selected.isPresent() ? "SELECTED" : task == null ? "RETRY" : "PREPARING", "ALTERNATE_CAPACITY", item.owner().subject().value(),
@@ -116,8 +93,8 @@ final class FrontierV3OwnedEquipmentReceiving {
         if (task != null && (!task.input.grant().equals(input.grant()) || !task.input.item().owner().equals(input.item().owner())
                 || !task.input.excluded().equals(input.excluded()) || !task.input.excludedContacts().equals(input.excludedContacts())
                 || !task.input.actor().location().equals(input.actor().location()) || !task.input.stores().equals(input.stores()))) clear();
-        if (task == null) { if (tick < retryAfter) return Optional.empty(); task = new Planning(input); } var cursor = task; cursor.latest = input.geometry();
-        if (cursor.waiting && !FrontierV3ResidentNavigation.nativeReady(cursor.key) && KnownPedestrianRouteKnowledge.sameGeometryInputs(cursor.geometry, cursor.latest)) return Optional.empty();
+        if (task == null) { if (tick < retryAfter) return Optional.empty(); task = new Planning(input); } var cursor = task; cursor.search.observe(input.geometry());
+        if (cursor.waiting && !FrontierV3ResidentNavigation.nativeReady(cursor.key) && cursor.search.currentGeometry()) return Optional.empty();
         cursor.waiting = false;
         if (cursor.future != null) {
             if (!cursor.future.isDone()) return Optional.empty(); var result = cursor.future.join(); cursor.future = null;
@@ -125,12 +102,12 @@ final class FrontierV3OwnedEquipmentReceiving {
             if (result.hasDependencyChanges()) { cursor.waiting = FrontierV3ResidentNavigation.awaitNative(cursor.key, result, ready); }
             return Optional.empty();
         }
-        if (cursor.approaches != null && cursor.approaches.exhausted()) {
+        if (cursor.search.exhausted()) {
             clear(); retryAfter = tick + Math.max(1, input.geometry().bootstrap().ruleset().cadence().resourceHarvestRetryInterval()); return Optional.empty();
         }
         var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(cursor.key);
         environment.<PedestrianRoutePlanning.Prepared<Optional<ShipmentEndpoint>>>prepareAssignedSlices(cursor.key.owner(), cursor.key.command(), ScheduledExecutionUrgency.ORDINARY,
-                () -> FrontierV3ResidentNavigation.captureStep(view, reads, cursor::advance)).ifPresent(future -> { cursor.future = future; future.whenComplete((ignored, failure) -> ready.run()); });
+                () -> FrontierV3ResidentNavigation.captureStep(view, reads, cursor.search::advance)).ifPresent(future -> { cursor.future = future; future.whenComplete((ignored, failure) -> ready.run()); });
         return Optional.empty();
     }
     void clear() { var old = task; task = null; if (old != null) { if (old.future != null) old.future.cancel(false); FrontierV3ResidentNavigation.releaseNative(old.key); } }

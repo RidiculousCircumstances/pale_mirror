@@ -139,17 +139,10 @@ final class FrontierV3OwnedEquipmentTransactions {
         var snapshot = FrontierV3ColdStorageCapacity.captureExact(bindings, resources, source); if (snapshot.isEmpty()) return Optional.empty();
         var capacity = snapshot.orElseThrow().capacity();
         var exact = snapshot.orElseThrow().exact();
-        var sections = new HashSet<ContainerSectionId>();
-        for (int slot = 0; slot < capacity.layout().capacity(); slot++)
-            if (!exact.slots().containsKey(slot) && EquipmentSourceAccess.permits(provider.container(), item.item(), endpoint, slot, false)
-                    && sections.add(capacity.layout().sectionAt(slot))) {
-                if (!(item.item().custody() instanceof InventoryCustody.Actor actor)) return Optional.empty();
-                var use = new ContainerColdLease.Claim(source, new OwnerOperationId(item.owner(), OwnerOperationId.Kind.CONTAINER_COLD_USE, item.revision() + 1),
-                        actor.actorId(), item.item(), ActorContainerItemOrder.Direction.PLACE, slot, capacity, exact, endpoint);
-                try { use.requireCapacity(resources.state().orElseThrow().resources()); return Optional.of(true); }
-                catch (IllegalArgumentException full) { /* Try another declared compartment. */ }
-            }
-        return Optional.of(false);
+        var slots = ColdEquipmentUse.freeCompartments(item, endpoint, provider.container(), capacity, exact);
+        if (slots.isEmpty()) return Optional.of(false);
+        if (!(item.item().custody() instanceof InventoryCustody.Actor carrier)) return Optional.empty();
+        return Optional.of(ColdEquipmentUse.receives(resources.state().orElseThrow(), item, carrier, endpoint, slots, capacity, exact));
     }
     private static OwnerOperationId operation(ExactEquipmentState item, ResidentAuthorityState.Grant grant, OwnerOperationId.Kind kind) {
         return new OwnerOperationId(grant.controller(), kind, item.acceptedSequences().getOrDefault(grant.controller(), 0L) + 1);

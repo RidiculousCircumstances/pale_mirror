@@ -17,11 +17,7 @@ public final class ColdEquipmentUse {
         var direction = taking ? ActorContainerItemOrder.Direction.TAKE : ActorContainerItemOrder.Direction.PLACE;
         var slots = new ArrayList<Integer>();
         if (taking && item.item().custody() instanceof InventoryCustody.ContainerSlot slot && slot.containerId().equals(source.container())) slots.add(slot.slot());
-        else if (!taking) {
-            var sections = new HashSet<ContainerSectionId>();
-            for (int slot = 0; slot < capacity.layout().capacity(); slot++) if (!exact.slots().containsKey(slot) && EquipmentSourceAccess.permits(installed, item.item(), endpoint, slot, false)
-                    && sections.add(capacity.layout().sectionAt(slot))) slots.add(slot);
-        }
+        else if (!taking) slots.addAll(freeCompartments(item, endpoint, installed, capacity, exact));
         for (int slot : slots) {
             var use = new ContainerColdLease.Claim(source, new OwnerOperationId(item.owner(), OwnerOperationId.Kind.CONTAINER_COLD_USE, item.revision() + 1),
                     grant.execution().actorId(), item.item(), direction, slot, capacity, exact, endpoint);
@@ -31,6 +27,28 @@ public final class ColdEquipmentUse {
             try { use.requireCapacity(stock.resources()); return Optional.of(request); } catch (IllegalArgumentException full) { /* Try another declared compartment. */ }
         }
         return Optional.empty();
+    }
+
+    /** One free slot in every declared compartment that admits this item. */
+    public static List<Integer> freeCompartments(ExactEquipmentState item, ShipmentEndpoint endpoint, ContainerRecord installed,
+            ColdContainerCapacity capacity, ContainerExactImage exact) {
+        var slots = new ArrayList<Integer>();
+        var sections = new HashSet<ContainerSectionId>();
+        for (int slot = 0; slot < capacity.layout().capacity(); slot++)
+            if (!exact.slots().containsKey(slot) && EquipmentSourceAccess.permits(installed, item.item(), endpoint, slot, false)
+                    && sections.add(capacity.layout().sectionAt(slot))) slots.add(slot);
+        return slots;
+    }
+
+    /** Whether one of these compartments can receive a carried item now. Advice only: it takes no lease. */
+    public static boolean receives(ResourceStockState stock, ExactEquipmentState item, InventoryCustody.Actor carrier, ShipmentEndpoint endpoint,
+            List<Integer> slots, ColdContainerCapacity capacity, ContainerExactImage exact) {
+        for (int slot : slots) {
+            var use = new ContainerColdLease.Claim(capacity.source(), new OwnerOperationId(item.owner(), OwnerOperationId.Kind.CONTAINER_COLD_USE, item.revision() + 1),
+                    carrier.actorId(), item.item(), ActorContainerItemOrder.Direction.PLACE, slot, capacity, exact, endpoint);
+            try { use.requireCapacity(stock.resources()); return true; } catch (IllegalArgumentException full) { /* Try another declared compartment. */ }
+        }
+        return false;
     }
 
     public record Prepared(CanonicalOwnerId target, OwnerOperationId operation, long expectedRevision, OwnerOperationId reservation,
