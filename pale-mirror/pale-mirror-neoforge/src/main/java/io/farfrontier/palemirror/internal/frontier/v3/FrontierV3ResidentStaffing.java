@@ -8,7 +8,6 @@ import io.farfrontier.palemirror.frontier.v3.model.security.*;
 import io.farfrontier.palemirror.internal.frontier.v3.ownership.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.SettlementStaffingReview.*;
 import java.time.Duration;
-import io.farfrontier.palemirror.frontier.v3.model.supply.LocalHaul;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.server.level.ServerLevel;
@@ -23,10 +22,10 @@ final class FrontierV3ResidentStaffing {
         Planning(Input input, Readiness readiness) { preparation = new Preparation(input); this.readiness = readiness; }
     }
     /** Executable work and vacant workers, not every stock/body clock revision. */
-    static Set<FrontierV3OwnedLogisticsPlanning.RequestOrder> uncoveredDeliveries(List<CargoDeliveryNeed> needs,
+    static Set<DeliveryWorkSelection.RequestOrder> uncoveredDeliveries(List<CargoDeliveryNeed> needs,
             Collection<LogisticsJob> jobs, ResourceAllocationState allocations) {
         return needs.stream().filter(need -> need.remainingAfter(jobs, allocations).isPresent())
-                .map(FrontierV3OwnedLogisticsPlanning.RequestOrder::of)
+                .map(DeliveryWorkSelection.RequestOrder::of)
                 .collect(java.util.stream.Collectors.toUnmodifiableSet());
     }
     private record Readiness(Set<SubjectId> suppliedStations, Set<SubjectId> vacantResidents, Set<CargoDeliveryNeed> deliveries,

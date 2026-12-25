@@ -114,22 +114,6 @@ final class FrontierV3FollowingApproach {
         return continuation.observation().map(value -> new Observation(execution, value.condition(), value.state(), ""));
     }
 
-    static PedestrianRouteRequest request(io.farfrontier.palemirror.frontier.v3.api.SubjectId home, KnownPedestrianRouteKnowledge knowledge, SurfaceAnchor pickup, SurfaceAnchor receiver) {
-        return knowledge.localPlaceRequest(home, pickup, List.of(receiver), PedestrianRouteExtent.ACTIVITY_SEGMENT);
-    }
-
-    static List<KnownPedestrianRouteKnowledge.SettlementPassage> passages(FrontierWorldState geometry, ShipmentEndpoint endpoint) {
-        if (endpoint instanceof ShipmentEndpoint.ProductionPort port)
-            return PedestrianLocalDeparture.interiorPassages(geometry, port.settlementId(), port.spec().workerStation());
-        return ShipmentEndpointComposition.passages(geometry, endpoint);
-    }
-
-    static KnownPedestrianRouteKnowledge knowledge(FrontierWorldState geometry,
-            List<KnownPedestrianRouteKnowledge.SettlementPassage> passages, UnitNavigationProfile profile) {
-        return (passages.isEmpty() ? KnownPedestrianRouteKnowledge.forFrontier(geometry)
-                : KnownPedestrianRouteKnowledge.forJourney(geometry, passages)).forProfile(profile);
-    }
-
     private static Advice inspect(ActorExecutionId admitted, io.farfrontier.palemirror.frontier.v3.api.SubjectId home, KnownPedestrianRouteKnowledge knowledge, Endpoints endpoints) {
         try {
             var targets = endpoints.receivers();

@@ -36,9 +36,9 @@ class FrontierV3LogisticsPlanningDemandTest {
         var later = new DeliveryObligation(new OwnerIntentReference(base.requester(), before.consumer().subject(), 8), before.role(), before.item(), 20);
         var planned = base.forObligation(before); var current = base.forObligation(later);
         var offered = offer(10).forObligation(Optional.of(before));
-        assertTrue(FrontierV3OwnedLogisticsPlanning.forCurrentNeed(planned, current, offered).isEmpty(),
+        assertTrue(DeliveryWorkSelection.forCurrentNeed(planned, current, offered).isEmpty(),
                 "same item, request and port are insufficient when its consuming order changed");
-        assertSame(offered, FrontierV3OwnedLogisticsPlanning.forCurrentNeed(planned, planned, offered).orElseThrow());
+        assertSame(offered, DeliveryWorkSelection.forCurrentNeed(planned, planned, offered).orElseThrow());
         var carried = offered.advance(LogisticsJob.Phase.TO_DESTINATION);
         var remaining = planned.remainingAfter(List.of(carried)).orElseThrow();
         assertEquals(10, ((CargoDeliveryNeed.Material) remaining.payload()).quantity());
@@ -77,7 +77,7 @@ class FrontierV3LogisticsPlanningDemandTest {
         var planned = need(3).scheduled(new CargoDeliveryNeed.Timing("batch:one", List.of(new CargoDeliveryNeed.Milestone(3, 100))));
         var current = need(3).scheduled(new CargoDeliveryNeed.Timing("batch:one", List.of(new CargoDeliveryNeed.Milestone(3, 80))));
         var ready = offer(3);
-        assertSame(ready, FrontierV3OwnedLogisticsPlanning.forCurrentNeed(planned, current, ready).orElseThrow(),
+        assertSame(ready, DeliveryWorkSelection.forCurrentNeed(planned, current, ready).orElseThrow(),
                 "deadline refinement cannot discard a valid prepared route and manifest");
     }
     @Test void supplyOffersIncludeActualFinishedOutputButNeverAnotherStationsInput() {
@@ -98,8 +98,8 @@ class FrontierV3LogisticsPlanningDemandTest {
         var stock = new ResourceStockGenesis(home.id(), ledger, seed.sources(), seed.mobile(), seed.personal()).initial(boot.worldId());
         var sources = seed.sources().stream().collect(java.util.stream.Collectors.toMap(value -> value.container().id(), value -> value));
         var owner = LogisticsOwnerState.fresh(new CanonicalOwnerId(boot.worldId(), CanonicalOwnerId.Kind.LOGISTICS, home.id()), List.of(home.residents().getFirst().id()));
-        var captured = new FrontierV3OwnedLogisticsPlanning.Input(geometry, owner, stock, sources, List.of(), List.of(), List.of());
-        var options = FrontierV3OwnedLogisticsPlanning.supplySources(captured, "minecraft:oak_planks");
+        var captured = new DeliveryWorkSelection.Input(geometry, owner, stock, sources, List.of(), List.of(), List.of());
+        var options = DeliveryWorkSelection.supplySources(captured, "minecraft:oak_planks");
         var direct = options.stream().filter(value -> value.accountId().equals(ContainerResourceAccounts.id(output))).findFirst().orElseThrow();
         assertEquals(8, direct.quantity());
         assertEquals(ActorContainerItemOrder.StationPort.OUTPUT, ((ShipmentEndpoint.ProductionPort) direct.endpoint()).port());
@@ -108,26 +108,26 @@ class FrontierV3LogisticsPlanningDemandTest {
 
     @org.junit.jupiter.api.Test
     void aNearbyCrumbDoesNotBeatAUsefulLoadButAFullStackCannotJustifyAnyDetour() {
-        assertTrue(FrontierV3OwnedLogisticsPlanning.comparePickupEffort(86, 2, 160, 63) > 0,
+        assertTrue(DeliveryWorkSelection.comparePickupEffort(86, 2, 160, 63) > 0,
                 "the observed two-grain trip must not outrank a useful larger delivery");
-        assertTrue(FrontierV3OwnedLogisticsPlanning.comparePickupEffort(10, 2, 1_000, 63) < 0,
+        assertTrue(DeliveryWorkSelection.comparePickupEffort(10, 2, 1_000, 63) < 0,
                 "quantity alone must not force a disproportionate detour");
-        assertTrue(FrontierV3OwnedLogisticsPlanning.comparePickupEffort(12, 3, 60, 3) < 0,
+        assertTrue(DeliveryWorkSelection.comparePickupEffort(12, 3, 60, 3) < 0,
                 "both offers are capped by today's three-unit need before ranking");
     }
 
     @org.junit.jupiter.api.Test
     void pickupRankingKeepsFractionPrecisionAndRejectsAnEmptyInventedLoad() {
-        assertTrue(FrontierV3OwnedLogisticsPlanning.comparePickupEffort(10, 3, 11, 3) < 0);
-        assertEquals(0, FrontierV3OwnedLogisticsPlanning.comparePickupEffort(12, 3, 20, 5));
-        assertTrue(FrontierV3OwnedLogisticsPlanning.comparePickupEffort(0, 2, 0, 1) < 0);
-        assertThrows(IllegalArgumentException.class, () -> FrontierV3OwnedLogisticsPlanning.comparePickupEffort(10, 0, 20, 3));
+        assertTrue(DeliveryWorkSelection.comparePickupEffort(10, 3, 11, 3) < 0);
+        assertEquals(0, DeliveryWorkSelection.comparePickupEffort(12, 3, 20, 5));
+        assertTrue(DeliveryWorkSelection.comparePickupEffort(0, 2, 0, 1) < 0);
+        assertThrows(IllegalArgumentException.class, () -> DeliveryWorkSelection.comparePickupEffort(10, 0, 20, 3));
     }
     @Test void anotherDeliveryMayReduceDemandWithoutDiscardingAStillUsefulOfferOrOverfillingIt() {
         var planned = need(63); var current = need(53); var small = offer(10);
-        assertSame(small, FrontierV3OwnedLogisticsPlanning.forCurrentNeed(planned, current, small).orElseThrow());
+        assertSame(small, DeliveryWorkSelection.forCurrentNeed(planned, current, small).orElseThrow());
         var original = offer(63);
-        var reduced = FrontierV3OwnedLogisticsPlanning.forCurrentNeed(planned, current, original).orElseThrow();
+        var reduced = DeliveryWorkSelection.forCurrentNeed(planned, current, original).orElseThrow();
         var before = ((LogisticsJob.Materials) original.cargo()).trip(); var after = ((LogisticsJob.Materials) reduced.cargo()).trip();
         var take = (ActorContainerItemOrder.Portion.Fungible) after.take().portion(); var place = (ActorContainerItemOrder.Portion.Fungible) after.place().portion();
         assertEquals(53, take.lotQuantities().values().stream().mapToInt(Integer::intValue).sum());
@@ -137,7 +137,7 @@ class FrontierV3LogisticsPlanningDemandTest {
         assertEquals(63, old.values().stream().mapToInt(Integer::intValue).sum());
         assertEquals(original.admission(), reduced.admission()); assertEquals(original.request(), reduced.request());
         assertEquals(LogisticsJob.Phase.ADMITTING, reduced.phase());
-        assertSame(small, FrontierV3OwnedLogisticsPlanning.forCurrentNeed(need(10), need(64), small).orElseThrow());
+        assertSame(small, DeliveryWorkSelection.forCurrentNeed(need(10), need(64), small).orElseThrow());
     }
     @Test void aDifferentRequestPortPayloadOrExactItemCannotInheritThePreparedOffer() {
         var planned = need(63); var offered = offer(10);
@@ -147,14 +147,14 @@ class FrontierV3LogisticsPlanningDemandTest {
                 new CargoDeliveryNeed(owner(CanonicalOwnerId.Kind.PRODUCTION_STATION, "station:other"), planned.id(), planned.route(), planned.payload()),
                 new CargoDeliveryNeed(planned.requester(), planned.id(), new CargoDeliveryNeed.Supply(endpoint.withStation(TO.offset(1, 0, 0))), planned.payload()),
                 new CargoDeliveryNeed(planned.requester(), planned.id(), planned.route(), new CargoDeliveryNeed.Material("minecraft:stone", 10))))
-            assertTrue(FrontierV3OwnedLogisticsPlanning.forCurrentNeed(planned, replacement, offered).isEmpty());
+            assertTrue(DeliveryWorkSelection.forCurrentNeed(planned, replacement, offered).isEmpty());
         var exact = owner(CanonicalOwnerId.Kind.EXACT_CUSTODY, "item:hoe");
         var exactNeed = new CargoDeliveryNeed(planned.requester(), planned.id(), planned.route(), new CargoDeliveryNeed.Equipment(exact));
         var pickup = new ShipmentEndpoint.Storage(HOME, SOURCE, FROM, Optional.empty(), FROM);
         var exactOffer = offered.cargo(new LogisticsJob.Equipment(exact, pickup, endpoint, Optional.empty(), Optional.empty()), LogisticsJob.Phase.ADMITTING);
-        assertSame(exactOffer, FrontierV3OwnedLogisticsPlanning.forCurrentNeed(exactNeed, exactNeed, exactOffer).orElseThrow());
+        assertSame(exactOffer, DeliveryWorkSelection.forCurrentNeed(exactNeed, exactNeed, exactOffer).orElseThrow());
         var another = new CargoDeliveryNeed(planned.requester(), planned.id(), planned.route(), new CargoDeliveryNeed.Equipment(owner(CanonicalOwnerId.Kind.EXACT_CUSTODY, "item:other")));
-        assertTrue(FrontierV3OwnedLogisticsPlanning.forCurrentNeed(exactNeed, another, exactOffer).isEmpty());
+        assertTrue(DeliveryWorkSelection.forCurrentNeed(exactNeed, another, exactOffer).isEmpty());
     }
     @Test void aRequestRolloverAccountsForTheActualManifestInsteadOfBlockingTheWholePort() {
         var before = need(6); var original = offer(3); var trip = ((LogisticsJob.Materials) original.cargo()).trip();
@@ -207,7 +207,7 @@ class FrontierV3LogisticsPlanningDemandTest {
         var fuel = new CargoDeliveryNeed(covered.requester(), new SubjectId("delivery:urgent-fuel"), covered.route(),
                 new CargoDeliveryNeed.Material("minecraft:coal", 2), true);
         var requests = FrontierV3ResidentStaffing.uncoveredDeliveries(List.of(covered, fuel), List.of(hauling), ResourceAllocationState.fresh());
-        assertEquals(Set.of(FrontierV3OwnedLogisticsPlanning.RequestOrder.of(fuel)), requests);
+        assertEquals(Set.of(DeliveryWorkSelection.RequestOrder.of(fuel)), requests);
         assertEquals(2, DeliveryWorkload.target(List.of(20L, 10L), List.of(new DeliveryWorkload.Request(100, 1000)), 64),
                 "the retained couriers can serve this next request after clearing, without withdrawing another farmer");
         assertEquals(3, DeliveryWorkload.target(List.of(2000L, 2000L), List.of(new DeliveryWorkload.Request(100, 1000)), 64),
@@ -224,7 +224,7 @@ class FrontierV3LogisticsPlanningDemandTest {
                 new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(secondStore.containerId()), TO, trip.take().actorSlot(), 3, 1);
         var grouped = first.cargo(new LogisticsJob.Materials(trip.addPickup(extra)), first.phase());
         var urgent = new CargoDeliveryNeed(need(3).requester(), need(3).id(), need(3).route(), new CargoDeliveryNeed.Material("minecraft:wheat", 3), true);
-        var kept = FrontierV3OwnedLogisticsPlanning.forCurrentNeed(need(5), urgent, grouped).orElseThrow();
+        var kept = DeliveryWorkSelection.forCurrentNeed(need(5), urgent, grouped).orElseThrow();
         var cargo = ((LogisticsJob.Materials)kept.cargo()).trip();
         assertTrue(cargo.following().isPresent(), "urgency must not discard the two units that complete this batch");
         assertEquals(1, cargo.take().portion().quantity());
@@ -259,17 +259,17 @@ class FrontierV3LogisticsPlanningDemandTest {
                 new CargoDeliveryNeed.Collect(endpoint), new CargoDeliveryNeed.Material("minecraft:stick", 1));
         var withdrawalOnly = ContainerRecord.storage(container.id(), home, 27, StorageBlockKind.BARREL,
                 new ResourceStoragePolicy(endpoint, ResourceStorageFilter.all().excluding(Set.of("minecraft:stick")), 0, ResourceStorageRole.WAREHOUSE));
-        var input = new FrontierV3OwnedLogisticsPlanning.Input(state, owner, stock,
+        var input = new DeliveryWorkSelection.Input(state, owner, stock,
                 Map.of(container.id(), new ResourceStockGenesis.Source(withdrawalOnly, source.surface(), source.custody())), List.of(), List.of(), List.of(request));
         var host = new FrontierV3OwnedLogisticsPlanning(() -> {}, () -> {}, event -> {});
-        var needType = Arrays.stream(FrontierV3OwnedLogisticsPlanning.class.getDeclaredClasses()).filter(type -> type.getSimpleName().equals("Need")).findFirst().orElseThrow();
+        var needType = DeliveryWorkSelection.Need.class;
         var needConstructor = needType.getDeclaredConstructor(CargoDeliveryNeed.class, io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.class);
         needConstructor.setAccessible(true);
         var need = needConstructor.newInstance(request, io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.VILLAGER);
         var planningType = Arrays.stream(FrontierV3OwnedLogisticsPlanning.class.getDeclaredClasses()).filter(type -> type.getSimpleName().equals("Planning")).findFirst().orElseThrow();
-        var constructor = planningType.getDeclaredConstructor(FrontierV3OwnedLogisticsPlanning.class, FrontierV3OwnedLogisticsPlanning.Input.class, needType);
-        constructor.setAccessible(true); var cursor = constructor.newInstance(host, input, need);
-        var advance = planningType.getDeclaredMethod("advance"); advance.setAccessible(true);
+        var constructor = planningType.getDeclaredConstructor(DeliveryWorkSelection.Input.class, needType);
+        constructor.setAccessible(true); var cursor = constructor.newInstance(input, need);
+        var advance = DeliveryWorkSelection.Preparation.class.getDeclaredMethod("advance"); advance.setAccessible(true);
         int contacts = StorageInteractionStations.potential(state.inventory().surfaces().get(container.id()).position(), endpoint.station()).size();
         assertTrue(contacts > 0, "exercise actual contact filtering, not an absent endpoint");
         boolean exhausted = false;
@@ -298,11 +298,11 @@ class FrontierV3LogisticsPlanningDemandTest {
         var owner = LogisticsOwnerState.fresh(new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.LOGISTICS, seed.settlement()), Set.of(ACTOR));
         var request = new CargoDeliveryNeed(owner.owner(), new SubjectId("delivery:stream"),
                 new CargoDeliveryNeed.Collect(source.container().storage().orElseThrow().endpoint()), new CargoDeliveryNeed.Material("minecraft:wheat", 1));
-        var basis = new FrontierV3OwnedLogisticsPlanning.Input(initial, owner, stock, stores, List.of(), List.of(), List.of(request));
+        var basis = new DeliveryWorkSelection.Input(initial, owner, stock, stores, List.of(), List.of(), List.of(request));
         var cursor = planningCursor(basis, request);
-        var latest = cursor.getClass().getDeclaredField("latest"); latest.setAccessible(true);
-        var receiverIndex = cursor.getClass().getDeclaredField("receiverIndex"); receiverIndex.setAccessible(true);
-        var receivers = cursor.getClass().getDeclaredField("receivers"); receivers.setAccessible(true);
+        var latest = DeliveryWorkSelection.Preparation.class.getDeclaredField("latest"); latest.setAccessible(true);
+        var receiverIndex = DeliveryWorkSelection.Preparation.class.getDeclaredField("receiverIndex"); receiverIndex.setAccessible(true);
+        var receivers = DeliveryWorkSelection.Preparation.class.getDeclaredField("receivers"); receivers.setAccessible(true);
         var demands = new HashSet<List<SurfaceAnchor>>(); boolean earlyQuery = false;
         var routes = recordingRoutes(demands, new PedestrianRouteResult(
                 PedestrianRouteResult.Status.PLANNING, List.of(), 0, 0, "pending"));
@@ -315,7 +315,7 @@ class FrontierV3LogisticsPlanningDemandTest {
                     .findFirst().orElseThrow().structures().getFirst().anchor();
             var published = initial.recordPhysicalDelta(new PhysicalDelta(remote, PhysicalDeltaKind.UNKNOWN_SCAR,
                     Optional.empty(), Optional.empty(), "test:remote-" + turn));
-            latest.set(cursor, new FrontierV3OwnedLogisticsPlanning.Input(published, owner, stock, stores, List.of(), List.of(), List.of(request)));
+            latest.set(cursor, new DeliveryWorkSelection.Input(published, owner, stock, stores, List.of(), List.of(), List.of(request)));
             try (var grant = io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.bind(() -> false)) {
                 var prepared = io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRoutePlanning.prepareCursor(routes,
                         io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianCalculationMemory.empty(), () -> advanceCursor(cursor));
@@ -353,15 +353,15 @@ class FrontierV3LogisticsPlanningDemandTest {
             return ExactEquipmentState.fresh(new CanonicalOwnerId(world, CanonicalOwnerId.Kind.EXACT_CUSTODY, id), item,
                     Map.of(owner.owner(), Set.of(ActorActivityKind.COURIER)));
         }).toList();
-        var cursor = planningCursor(new FrontierV3OwnedLogisticsPlanning.Input(geometry, owner, stock, endpoints,
+        var cursor = planningCursor(new DeliveryWorkSelection.Input(geometry, owner, stock, endpoints,
                 occupied, List.of(), List.of(request)), request);
-        var receivers = cursor.getClass().getDeclaredField("latestReceivers"); receivers.setAccessible(true);
-        var latest = cursor.getClass().getDeclaredField("latest"); latest.setAccessible(true);
+        var receivers = DeliveryWorkSelection.Preparation.class.getDeclaredField("latestReceivers"); receivers.setAccessible(true);
+        var latest = DeliveryWorkSelection.Preparation.class.getDeclaredField("latest"); latest.setAccessible(true);
         advanceCursor(cursor);
         var candidates = (List<?>) receivers.get(cursor);
         assertFalse(candidates.contains(full.storage().orElseThrow().endpoint()));
         assertTrue(candidates.contains(alternate));
-        latest.set(cursor, new FrontierV3OwnedLogisticsPlanning.Input(geometry, owner, stock, endpoints,
+        latest.set(cursor, new DeliveryWorkSelection.Input(geometry, owner, stock, endpoints,
                 List.of(), List.of(), List.of(request)));
         advanceCursor(cursor);
         assertTrue(((List<?>) receivers.get(cursor)).contains(full.storage().orElseThrow().endpoint()));
@@ -385,7 +385,7 @@ class FrontierV3LogisticsPlanningDemandTest {
         var request = new CargoDeliveryNeed(owner.owner(), new SubjectId("delivery:worker-wait"),
                 new CargoDeliveryNeed.Relocate(source.container().storage().orElseThrow().endpoint(),
                         destination.container().storage().orElseThrow().endpoint()), new CargoDeliveryNeed.Material("minecraft:wheat", 1));
-        var basis = new FrontierV3OwnedLogisticsPlanning.Input(geometry, owner, stock, byId, List.of(), List.of(), List.of(request));
+        var basis = new DeliveryWorkSelection.Input(geometry, owner, stock, byId, List.of(), List.of(), List.of(request));
         var host = new FrontierV3OwnedLogisticsPlanning(() -> {}, () -> {}, event -> {});
         var cursor = planningCursor(host, basis, request);
         var routes = PedestrianRoutePlanning.readView();
@@ -406,15 +406,15 @@ class FrontierV3LogisticsPlanningDemandTest {
         assertTrue(group.contacts().size() > 1, "the first cargo proof has an interchangeable pickup");
         var actualPickup = group.contacts().get(1);
         var location = ActorLocation.standingOn(actualPickup, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER);
-        var worker = new FrontierV3OwnedLogisticsPlanning.Worker(authority,
+        var worker = new DeliveryWorkSelection.Worker(authority,
                 new ActorActuationFacts(bootstrap.worldId(), resident.id(), location, Optional.empty(), Optional.empty(), false));
-        var latest = cursor.getClass().getDeclaredField("latest"); latest.setAccessible(true);
-        var workerInput = new FrontierV3OwnedLogisticsPlanning.Input(geometry, owner, stock, byId, List.of(), List.of(worker), List.of(request));
+        var latest = DeliveryWorkSelection.Preparation.class.getDeclaredField("latest"); latest.setAccessible(true);
+        var workerInput = new DeliveryWorkSelection.Input(geometry, owner, stock, byId, List.of(), List.of(worker), List.of(request));
         latest.set(cursor, workerInput);
         var prepared = ((Optional<?>) job.invoke(advanceUntilPublished(cursor, routes))).orElseThrow();
         var expected = prepared.getClass().getDeclaredMethod("job"); expected.setAccessible(true);
         var offer = cursor.getClass().getDeclaredField("offer"); offer.setAccessible(true); offer.set(cursor, prepared);
-        var selected = cursor.getClass().getDeclaredField("selected"); selected.setAccessible(true);
+        var selected = DeliveryWorkSelection.Preparation.class.getDeclaredField("selected"); selected.setAccessible(true);
         var need = selected.get(cursor); var key = need.getClass().getDeclaredMethod("key"); key.setAccessible(true);
         var tasks = host.getClass().getDeclaredField("tasks"); tasks.setAccessible(true);
         @SuppressWarnings("unchecked") var retained = (Map<Object,Object>) tasks.get(host);
@@ -465,11 +465,11 @@ class FrontierV3LogisticsPlanningDemandTest {
         var authority = ResidentAuthorityState.vacant(new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, resident.id()),
                 Map.of(owner.owner(), Set.of(ActorActivityKind.COURIER))).withInitialProfile(OwnedActorDeclaration.of(bootstrap).get(resident.id()).profile().orElseThrow());
         var location = ActorLocation.standingOn(endpoint.station(), ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER);
-        var worker = new FrontierV3OwnedLogisticsPlanning.Worker(authority,
+        var worker = new DeliveryWorkSelection.Worker(authority,
                 new ActorActuationFacts(bootstrap.worldId(), resident.id(), location, Optional.empty(), Optional.empty(), false));
         var need = new CargoDeliveryNeed(owner.owner(), new SubjectId("delivery:station-before-onward"),
                 new CargoDeliveryNeed.Supply(destination), new CargoDeliveryNeed.Material("minecraft:wheat", 1));
-        var input = new FrontierV3OwnedLogisticsPlanning.Input(geometry, owner, stock,
+        var input = new DeliveryWorkSelection.Input(geometry, owner, stock,
                 Map.of(warehouse.container().id(), warehouse, bakery.container().id(), bakery), List.of(), List.of(worker), List.of(need));
         var cursor = planningCursor(input, need);
         var routes = new PedestrianRoutePlanner() {
@@ -517,9 +517,9 @@ class FrontierV3LogisticsPlanningDemandTest {
         var owner = LogisticsOwnerState.fresh(new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.LOGISTICS, home.id()), Set.of(ACTOR));
         var request = new CargoDeliveryNeed(owner.owner(), new SubjectId("delivery:station-contacts"),
                 new CargoDeliveryNeed.Supply(receiving), new CargoDeliveryNeed.Material("minecraft:wheat", 1));
-        var cursor = planningCursor(new FrontierV3OwnedLogisticsPlanning.Input(geometry, owner, stock,
+        var cursor = planningCursor(new DeliveryWorkSelection.Input(geometry, owner, stock,
                 Map.of(storage.container().id(), storage), List.of(), List.of(), List.of(request)), request);
-        var fullCatalog = cursor.getClass().getDeclaredField("allContacts"); fullCatalog.setAccessible(true);
+        var fullCatalog = DeliveryWorkSelection.Preparation.class.getDeclaredField("allContacts"); fullCatalog.setAccessible(true);
         var firstPass = new HashSet<List<SurfaceAnchor>>();
         var fallback = new HashSet<List<SurfaceAnchor>>();
         for (int portion = 0; portion < 128; portion++) {
@@ -549,19 +549,19 @@ class FrontierV3LogisticsPlanningDemandTest {
         };
     }
 
-    private static Object planningCursor(FrontierV3OwnedLogisticsPlanning.Input input, CargoDeliveryNeed request) throws Exception {
+    private static Object planningCursor(DeliveryWorkSelection.Input input, CargoDeliveryNeed request) throws Exception {
         return planningCursor(new FrontierV3OwnedLogisticsPlanning(() -> {}, () -> {}, event -> {}), input, request);
     }
-    private static Object planningCursor(FrontierV3OwnedLogisticsPlanning host, FrontierV3OwnedLogisticsPlanning.Input input, CargoDeliveryNeed request) throws Exception {
-        var needType = Arrays.stream(FrontierV3OwnedLogisticsPlanning.class.getDeclaredClasses()).filter(type -> type.getSimpleName().equals("Need")).findFirst().orElseThrow();
+    private static Object planningCursor(FrontierV3OwnedLogisticsPlanning host, DeliveryWorkSelection.Input input, CargoDeliveryNeed request) throws Exception {
+        var needType = DeliveryWorkSelection.Need.class;
         var nc = needType.getDeclaredConstructor(CargoDeliveryNeed.class, io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.class); nc.setAccessible(true);
         var need = nc.newInstance(request, io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.VILLAGER);
         var type = Arrays.stream(FrontierV3OwnedLogisticsPlanning.class.getDeclaredClasses()).filter(value -> value.getSimpleName().equals("Planning")).findFirst().orElseThrow();
-        var constructor = type.getDeclaredConstructor(FrontierV3OwnedLogisticsPlanning.class, FrontierV3OwnedLogisticsPlanning.Input.class, needType);
-        constructor.setAccessible(true); return constructor.newInstance(host, input, need);
+        var constructor = type.getDeclaredConstructor(DeliveryWorkSelection.Input.class, needType);
+        constructor.setAccessible(true); return constructor.newInstance(input, need);
     }
     private static Optional<?> advanceCursor(Object cursor) {
-        try { var advance = cursor.getClass().getDeclaredMethod("advance"); advance.setAccessible(true); return (Optional<?>) advance.invoke(cursor); }
+        try { var advance = DeliveryWorkSelection.Preparation.class.getDeclaredMethod("advance"); advance.setAccessible(true); return (Optional<?>) advance.invoke(cursor); }
         catch (ReflectiveOperationException failure) { throw new RuntimeException(failure); }
     }
     private static final WorldId WORLD = new WorldId("test:logistics-remaining-demand");
