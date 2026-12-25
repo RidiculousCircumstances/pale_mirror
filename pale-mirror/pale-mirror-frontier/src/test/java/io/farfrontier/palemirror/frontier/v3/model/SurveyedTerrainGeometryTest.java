@@ -101,7 +101,9 @@ class SurveyedTerrainGeometryTest {
         var state=world();var building=state.bootstrap().settlements().getFirst().structures().getFirst();
         var wall=io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingSpatialPlan.of(building).blocks().values().stream()
                 .filter(c->c.material() instanceof StructureMaterial.Authored a && !a.emptySpace() && c.position().y()>64)
-                .sorted(Comparator.comparingInt(c->c.position().y())).findFirst().orElseThrow().position();
+                // One fixed block: the plan's own order varies between runs and can put a sign, which has no body, first.
+                .min(Comparator.<GrayboxCell>comparingInt(c->c.position().y()).thenComparingInt(c->c.position().x()).thenComparingInt(c->c.position().z()))
+                .orElseThrow().position();
         var current=KnownPedestrianGround.forFrontier(state);
         assertEquals("minecraft:stone",ExtractionTerrainFacts.at(state.bootstrap(),new BlockPosition(0,63,0)).orElseThrow().block().kind());
         assertTrue(ExtractionTerrainFacts.contains(state.bootstrap(),new BlockPosition(0,63,0)));
