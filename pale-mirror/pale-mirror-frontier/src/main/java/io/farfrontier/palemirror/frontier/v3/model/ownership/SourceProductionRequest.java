@@ -1,6 +1,7 @@
 package io.farfrontier.palemirror.frontier.v3.model.ownership;
 
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.ImmutableSnapshotView;
 import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
@@ -32,8 +33,12 @@ public record SourceProductionRequest(SubjectId id, ProductionSourceWitness witn
         };
     }
     public static SourceProductionRequest selected(ProductionSourceWitness witness, long quantity) {
-        String identity = witness.identity();
-        return new SourceProductionRequest(new SubjectId("source-work:" + UUID.nameUUIDFromBytes(identity.getBytes(StandardCharsets.UTF_8))), witness, quantity);
+        return new SourceProductionRequest(IDENTITIES.get(witness, "source-work", () -> identify(witness)), witness, quantity);
+    }
+    /** A captured alternative is immutable, while every projection of a plan names it again. */
+    private static final ImmutableSnapshotView<String, SubjectId> IDENTITIES = new ImmutableSnapshotView<>(256, 1);
+    private static SubjectId identify(ProductionSourceWitness witness) {
+        return new SubjectId("source-work:" + UUID.nameUUIDFromBytes(witness.identity().getBytes(StandardCharsets.UTF_8)));
     }
     public static List<SourceProductionRequest> select(Map<String, ProductionSourceWitness> witnesses,
             Set<String> sources, List<ProductionChainAllocation.PlannedProcess> chain) {
