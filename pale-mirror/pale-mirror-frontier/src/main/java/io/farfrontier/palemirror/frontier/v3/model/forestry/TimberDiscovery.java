@@ -48,7 +48,7 @@ public final class TimberDiscovery {
                 var tree = source.declaration();
                 if (tree.logs().size() > io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtractionBatch.MAX_BLOCKS) continue;
                 try {
-                    rules.production().requireFuel(rules.forestry().requireHarvest(tree.species(), tree.logs().block(0).kind()).outputItem());
+                    rules.production().requireHeat(rules.forestry().requireHarvest(tree.species(), tree.logs().block(0).kind()).outputItem());
                     return Optional.of(Optional.of(new ForestryOwnerState.Pending(tree, header.operation(), area)));
                 } catch (IllegalArgumentException unavailable) { /* Unregistered content or a border tree is not this parcel's usable source. */ }
             }

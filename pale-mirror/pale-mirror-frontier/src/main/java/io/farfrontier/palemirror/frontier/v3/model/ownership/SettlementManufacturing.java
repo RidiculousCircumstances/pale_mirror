@@ -1336,7 +1336,7 @@ public final class SettlementManufacturing {
             rules.fields().crops().forEach(crop -> sourceUses.put(FieldSupplyCapacity.processId(home, crop.kind()),
                     new ProductionSourceCatalog.SourceUse(Set.of(crop.kind()), false, false, Set.of())));
             long fuel = HouseholdFuelDemand.missingBurnTicks(rules, living, activities, stock, stations, stores, materialTransits, tick);
-            long burn = rules.forestry().harvests().stream().mapToLong(profile -> rules.production().requireFuel(profile.outputItem()).burnTicks()).min().orElseThrow();
+            long burn = rules.forestry().harvests().stream().mapToLong(profile -> rules.production().requireHeat(profile.outputItem())).min().orElseThrow();
             boolean continuingTimber = food.breadTarget() > 0 && rules.production().require(BakeryRecipes.BREAD).requiresCombustion()
                     && stations.stream().anyMatch(station -> station.station().capability() == ProductionStationSpec.Capability.BAKING);
             var weapons = OwnedGuardEquipmentDemand.read(economy, security);

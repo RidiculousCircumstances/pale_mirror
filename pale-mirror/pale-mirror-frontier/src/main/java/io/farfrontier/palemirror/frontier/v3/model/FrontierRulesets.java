@@ -99,6 +99,8 @@ public final class FrontierRulesets {
     private static final FrontierRuleset SOLO_THIRTY_R6 = collecting(SOLO_THIRTY_R4, "frontier-v3-natural-solo-30-r6");
     /** Also keeps two days of charcoal, so an oven does not wait for a tree still standing. */
     private static final FrontierRuleset SOLO_THIRTY_R7 = withFuelReserve(SOLO_THIRTY_R6, "frontier-v3-natural-solo-30-r7");
+    /** Timber reaches a furnace only as planks or charcoal, which give four times the heat of the bare log. */
+    private static final FrontierRuleset SOLO_THIRTY_R8 = withoutLogFuel(SOLO_THIRTY_R7, "frontier-v3-natural-solo-30-r8");
     private static FrontierRuleset collecting(FrontierRuleset base, String id) {
         return supplying(base, id, base.goodsTrade().supplyPlanning().collecting(java.util.Map.of(FoodCatalog.BREAD, 16)));
     }
@@ -187,6 +189,7 @@ public final class FrontierRulesets {
             Map.entry(SOLO_THIRTY_R5.id(), SOLO_THIRTY_R5),
             Map.entry(SOLO_THIRTY_R6.id(), SOLO_THIRTY_R6),
             Map.entry(SOLO_THIRTY_R7.id(), SOLO_THIRTY_R7),
+            Map.entry(SOLO_THIRTY_R8.id(), SOLO_THIRTY_R8),
             Map.entry(NATURAL_THREE.id(), NATURAL_THREE),
             Map.entry(NATURAL_THREE_DEEP_SURVEY.id(), NATURAL_THREE_DEEP_SURVEY),
             Map.entry(TEXTILES_TERRAIN.id(), TEXTILES_TERRAIN),
@@ -247,6 +250,17 @@ public final class FrontierRulesets {
     /** One charcoal a resident bakes about five loaves, more than two days of bread. */
     public static FrontierRuleset withFuelReserve(FrontierRuleset base, String id) {
         return supplying(base, id, base.goodsTrade().supplyPlanning().reservingFuel(java.util.Map.of(CharcoalBurning.CHARCOAL, 1)));
+    }
+    public static FrontierRuleset withoutLogFuel(FrontierRuleset base, String id) {
+        var catalog = base.production();
+        var logs = base.forestry().harvests().stream().map(harvest -> harvest.outputItem()).collect(java.util.stream.Collectors.toSet());
+        var production = new ProductionCatalog(catalog.recipes(), catalog.fuels().stream().filter(fuel -> !logs.contains(fuel.itemKind())).toList(),
+                catalog.equipment(), catalog.automaticPolicies(), catalog.stockPolicies());
+        return new FrontierRuleset(id, base.schemaVersion(), base.cadence(), base.spatial(), base.rates(),
+                base.facilityCapacity(), base.combat(), base.hiveCommand(), base.residentLife(), base.resourceHarvestColdTravelTicksPerEdge(),
+                base.workCatalog(), base.goodsTrade(), base.initialSettlementStocks(), base.labour(), base.expedition(), base.extraction(),
+                base.execution(), production, base.fields(), base.tools(), base.worldLayout(), base.forestry(), base.security(), base.ranged(),
+                base.clinical(), base.genesis());
     }
     public static FrontierRuleset withCharcoal(FrontierRuleset base, String id) { return CharcoalBurning.extend(base, id); }
 

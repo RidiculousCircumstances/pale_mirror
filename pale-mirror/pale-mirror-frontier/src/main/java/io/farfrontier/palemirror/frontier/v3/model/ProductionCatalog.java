@@ -75,6 +75,17 @@ public record ProductionCatalog(List<ProductionRecipe> recipes, List<Fuel> fuels
         return fuels.stream().filter(fuel -> fuel.itemKind().equals(kind)).findFirst().orElseThrow(
                 () -> new IllegalArgumentException("unregistered production fuel " + kind));
     }
+    /** Heat one unit of a raw material brings to a furnace: burned as it is where the catalogue allows that,
+     * otherwise through the best fuel a single recipe makes of it alone. */
+    public long requireHeat(String kind) {
+        var direct = fuels.stream().filter(fuel -> fuel.itemKind().equals(kind)).mapToLong(Fuel::burnTicks).findFirst();
+        if (direct.isPresent()) return direct.getAsLong();
+        return recipes.stream().filter(recipe -> recipe.outcome() instanceof ProductionRecipeOutcome.Fungible && recipe.ingredients().size() == 1
+                        && recipe.ingredients().getFirst().acceptedItems().contains(kind))
+                .mapToLong(recipe -> fuels.stream().filter(fuel -> fuel.itemKind().equals(recipe.product().itemKind())).mapToLong(Fuel::burnTicks).findFirst().orElse(0)
+                        * recipe.product().quantity() / recipe.ingredients().getFirst().quantity())
+                .max().stream().filter(heat -> heat > 0).findFirst().orElseThrow(() -> new IllegalArgumentException("material brings no declared heat " + kind));
+    }
     public ProductionEquipment requireEquipment(ProductionEquipment.Id id) {
         return equipment.stream().filter(value -> value.id().equals(id)).findFirst().orElseThrow(
                 () -> new IllegalArgumentException("unregistered production equipment " + id.value()));

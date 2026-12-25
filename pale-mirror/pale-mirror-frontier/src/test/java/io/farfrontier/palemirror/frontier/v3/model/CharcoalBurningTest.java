@@ -40,4 +40,17 @@ class CharcoalBurningTest {
         assertNotEquals(FrontierRulesets.installed("frontier-v3-natural-solo-30-r6").contentSha256(), next.contentSha256());
         assertEquals(rules.production(), next.production());
     }
+
+    @Test void bareLogsStopBeingFuelButKeepTheHeatOfWhatIsMadeOfThem() {
+        var refined = FrontierRulesets.installed("frontier-v3-natural-solo-30-r8");
+        for (var harvest : rules.forestry().harvests()) {
+            var log = harvest.outputItem();
+            assertEquals(300, rules.production().requireHeat(log));
+            assertThrows(IllegalArgumentException.class, () -> refined.production().requireFuel(log));
+            assertEquals(1600, refined.production().requireHeat(log));
+        }
+        assertEquals(1600, refined.production().requireFuel("minecraft:charcoal").burnTicks());
+        assertThrows(IllegalArgumentException.class, () -> refined.production().requireHeat("minecraft:stone"));
+        assertEquals(rules.production().recipes(), refined.production().recipes());
+    }
 }
