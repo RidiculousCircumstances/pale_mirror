@@ -91,7 +91,7 @@ class OwnedForestrySupplyCapacityTest {
         var selection = TimberProductionRequests.select(accepted, forest);
         assertEquals(Set.of(witness.tool()), selection.quotedTools());
         assertEquals(Set.of(tree.reference()), selection.quotedTrees());
-        assertEquals(3, selection.maximumLogs(PERSON, axe(0, 64), RULES, tree));
+        assertEquals(5, selection.maximumLogs(PERSON, axe(0, 64), RULES, tree), "a wanted tree is cut whole, although the plan asked for three of its logs");
         assertEquals(0, selection.maximumLogs(PERSON, axe(1, 64), RULES, tree));
         assertTrue(TimberProductionRequests.select(stock, forest).quotedTrees().isEmpty());
         var cut = tree.extract(0, "owned:already-adopted"); var source = forest.sources().values().iterator().next();
@@ -99,6 +99,10 @@ class OwnedForestrySupplyCapacityTest {
                 source.operation(), source.area(), source.grant(), Optional.empty())), Optional.empty(), 0, 0, Map.of());
         var limits = TimberProductionRequests.constrain(requests, stock, changed, ProductionExecutionProgramme.limits(chosen));
         assertEquals(2L, limits.get(witness.process()));
+        var enough = cut.extract(1, "owned:second").extract(2, "owned:third");
+        var satisfied = new ForestryOwnerState(forest.owner(), 1, Map.of(tree.declaration().id(), new ForestryOwnerState.Source(enough,
+                source.operation(), source.area(), source.grant(), Optional.empty())), Optional.empty(), 0, 0, Map.of());
+        assertEquals(0, TimberProductionRequests.select(accepted, satisfied).maximumLogs(PERSON, axe(0, 64), RULES, enough), "a met request sends nobody back");
         var projected = OwnedProductionDemand.projectExecution(input, chosen, Map.of(), OwnedProductionDemand.TimedSupply.EMPTY, limits).demand();
         assertEquals(requests, projected.definition().orElseThrow().sourceRequests(), "a supply refresh cannot reset the captured prefix after one cut");
         assertTrue(projected.chain().stream().filter(process -> process.process().equals(witness.process())).mapToLong(process -> process.batches()).sum() <= 2);

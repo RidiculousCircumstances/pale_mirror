@@ -67,10 +67,13 @@ public final class TimberProductionRequests {
             forest.jobs().keySet().forEach(actor -> result.put(actor, 0L));
             return new Staffing(Math.max(active.size(), forest.jobs().size()), result);
         }
+        /** The plan decides whether a tree is wanted, not where to stop cutting it. Its quantity
+         * follows every small change of stock, while the walk to the tree costs the same for one
+         * log as for all of them. Logs past the request are ordinary free stock of the settlement. */
         public int maximumLogs(ResidentProfile worker, ExactItemStack tool, FrontierRuleset rules, ForestTree tree) {
             var bound = sources.get(new Key(tool.id(), tree.reference()));
-            return bound == null || !canExecute((TimberProductionWitness) bound.request().witness(), worker, tool, rules) ? 0
-                    : Math.min(tree.remaining(), bound.remaining(tree, credited.getOrDefault(tree.declaration().id(), 0)));
+            return bound == null || !canExecute((TimberProductionWitness) bound.request().witness(), worker, tool, rules)
+                    || bound.remaining(tree, credited.getOrDefault(tree.declaration().id(), 0)) == 0 ? 0 : tree.remaining();
         }
         public Optional<SourceProductionRequest> forTree(ResidentProfile worker, ExactItemStack tool, FrontierRuleset rules, ForestTree tree) {
             var bound = sources.get(new Key(tool.id(), tree.reference()));
