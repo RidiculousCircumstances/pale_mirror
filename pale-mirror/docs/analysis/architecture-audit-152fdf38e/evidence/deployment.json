@@ -1,0 +1,12 @@
+{
+  "sourceRef": "152fdf38e23781d781f3f52820c2e2b3d9c036a7",
+  "sha512": "c0bd6822f762be1fb1ecf9d3fd2a902a856d52cd2ae5fa44a985af19c25d35e41091b95f0d8947ec60af2d314931b170a027163bd8c462661ffa5090260be1fe",
+  "sha256": "79b0daa49e772361820eb23b5dff6be46c0ecbb5762a56d4930ab743756f4c53",
+  "world": "natural-causal-handoff-seed140-20261214",
+  "worldInstance": "3b6f6706-4880-47a0-be14-44ab30f5b3d1",
+  "database": "pm_main_causal_handoff_20261214",
+  "notBefore": 1797272182,
+  "stage": "VERIFIED",
+  "intervention": "compatible clean-save resume; no gifts, jobs, reset or schema changes",
+  "processInstance": "91b8b5c4-3106-4ec5-81a7-f5f5e016164b"
+}

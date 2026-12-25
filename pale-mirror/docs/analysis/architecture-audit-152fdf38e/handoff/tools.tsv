@@ -1,0 +1,1025 @@
+path	kind	filename_mentions	examples	python_imports	syntax_note	task
+.agents/skills/pm-automodel/SKILL.md	guide	3	AGENTS.md; build.gradle; docs/archive/AGENTS_2026-09-22_pre_redirect.md			—
+.agents/skills/pm-automodel/agents/openai.yaml	resource	0				—
+.agents/skills/pm-foundry-audit/SKILL.md	guide	3	AGENTS.md; build.gradle; docs/archive/AGENTS_2026-09-22_pre_redirect.md			—
+.agents/skills/pm-foundry-audit/agents/openai.yaml	resource	0				—
+.agents/skills/pm-foundry-audit/references/rule-authoring.md	guide	1	.agents/skills/pm-foundry-audit/SKILL.md			—
+.agents/skills/pm-foundry-audit/scripts/compare_reports.py	python	1	.agents/skills/pm-foundry-audit/SKILL.md	__future__,argparse,collections,json,pathlib,sys,typing		—
+.agents/skills/pm-foundry-audit/scripts/summarize_report.py	python	1	.agents/skills/pm-foundry-audit/SKILL.md	__future__,argparse,collections,json,pathlib,sys,typing		—
+.agents/skills/pm-product-review/SKILL.md	guide	3	AGENTS.md; build.gradle; docs/archive/AGENTS_2026-09-22_pre_redirect.md			—
+.agents/skills/pm-product-review/agents/openai.yaml	resource	0				—
+.agents/skills/pm-product-review/references/review-frame.md	guide	1	.agents/skills/pm-product-review/SKILL.md			—
+.agents/skills/pm-release-verification/SKILL.md	guide	3	AGENTS.md; build.gradle; docs/archive/AGENTS_2026-09-22_pre_redirect.md			—
+.agents/skills/pm-release-verification/agents/openai.yaml	resource	0				—
+.agents/skills/pm-release-verification/references/gate-matrix.md	guide	1	.agents/skills/pm-release-verification/SKILL.md			—
+.agents/skills/pm-test-server-ops/SKILL.md	guide	3	AGENTS.md; build.gradle; docs/archive/AGENTS_2026-09-22_pre_redirect.md			—
+.agents/skills/pm-test-server-ops/agents/openai.yaml	resource	0				—
+.agents/skills/pm-test-server-ops/references/operations-map.md	guide	1	.agents/skills/pm-test-server-ops/SKILL.md			—
+.agents/skills/pm-visual-audit/SKILL.md	guide	3	AGENTS.md; build.gradle; docs/archive/AGENTS_2026-09-22_pre_redirect.md			—
+.agents/skills/pm-visual-audit/agents/openai.yaml	resource	0				—
+.agents/skills/pm-visual-audit/references/review-checklist.md	guide	1	.agents/skills/pm-visual-audit/SKILL.md			—
+.agents/skills/pm-worldgen-performance/SKILL.md	guide	3	AGENTS.md; build.gradle; docs/archive/AGENTS_2026-09-22_pre_redirect.md			—
+.agents/skills/pm-worldgen-performance/agents/openai.yaml	resource	0				—
+.agents/skills/pm-worldgen-performance/references/evidence.md	guide	1	.agents/skills/pm-worldgen-performance/SKILL.md			—
+architecture.yml	config	38	.agents/skills/pm-foundry-audit/SKILL.md; .agents/skills/pm-product-review/SKILL.md; build.gradle			FLOW-01
+build.gradle	build	0				FLOW-01
+gradle/owner-runtime-dependencies.gradle	build	0				FLOW-01
+pale-mirror-api/build.gradle	build	0				FLOW-01
+pale-mirror-domain/build.gradle	build	0				FLOW-01
+pale-mirror-frontier/build.gradle	build	0				FLOW-01
+pale-mirror-navigation-native/build.gradle	build	0				FLOW-01
+pale-mirror-neoforge/build.gradle	build	0				FLOW-01
+pale-mirror-runtime-libraries/build.gradle	build	0				FLOW-01
+pale-mirror-visuals/build.gradle	build	0				FLOW-01
+scripts/capture-runtime-jfr.sh	script	3	.agents/skills/pm-worldgen-performance/SKILL.md; docs/performance-operations.md; tools/frontier-v3-test-pilot/src/run-isolated-scenario.mjs			—
+scripts/capture-settlement-visuals.sh	script	2	.agents/skills/pm-visual-audit/SKILL.md; docs/settlement-visual-audit.md			—
+scripts/client-smoke-harness.sh	script	1	pale-mirror-neoforge/build.gradle			—
+scripts/create-integration-harness.sh	script	1	pale-mirror-neoforge/build.gradle			—
+scripts/crimson-integration-harness.sh	script	1	pale-mirror-neoforge/build.gradle			—
+scripts/dedicated-restart-harness.sh	script	1	pale-mirror-neoforge/build.gradle			—
+scripts/f0vb-native-pipeline.sh	script	0				TOOL-01
+scripts/ftb-integration-harness.sh	script	1	pale-mirror-neoforge/build.gradle			—
+scripts/generate-authored-mine-landmarks.py	python	1	pale-mirror-visuals/src/main/resources/data/pale_mirror_visuals/structure/mine-provenance.txt	__future__,gzip,hashlib,pathlib,struct		—
+scripts/harness/c2me.toml	config	1	scripts/visuals-integration-harness.sh			—
+scripts/harness/modernfix-mixins.properties	config	1	scripts/visuals-integration-harness.sh			—
+scripts/harness/pale-mirror-visuals-server.toml	config	6	docs/pale-mirror-visuals.md; docs/performance-operations.md; pale-mirror-visuals/src/main/java/io/farfrontier/palemirror/visuals/PaleMirrorVisualsMod.java			—
+scripts/import-curated-frontier-assets.sh	script	2	docs/VISUAL_ASSET_PROVENANCE.md; scripts/generate-authored-mine-landmarks.py			—
+scripts/install-visual-audit-camera-mods.sh	script	1	docs/settlement-visual-audit.md			—
+scripts/managed-railway-integration-harness.sh	script	1	pale-mirror-neoforge/build.gradle			—
+scripts/millenaire-integration-harness.sh	script	1	pale-mirror-neoforge/build.gradle			—
+scripts/prepare-living-frontier-exercise.sh	script	1	docs/living-frontier-0.3-completion.md			—
+scripts/private-xvfb-glx-probe.py	python	3	scripts/with-private-xvfb.sh; tools/frontier-v3-test-pilot/src/prepared-build.mjs; tools/frontier-v3-test-pilot/test/prepared-build.test.mjs	ctypes,json,os,sys		—
+scripts/spore-integration-harness.sh	script	1	pale-mirror-neoforge/build.gradle			—
+scripts/visual-audit-x11.py	python	3	scripts/capture-settlement-visuals.sh; tools/buildings/handcrafted-kitchen/trial.py; tools/frontier-v3-test-pilot/src/run-scenario.mjs	__future__,argparse,ctypes,ctypes.util,os,pathlib,re,shutil,subprocess,sys,time		—
+scripts/visuals-integration-harness.sh	script	1	pale-mirror-visuals/build.gradle			—
+scripts/with-private-xvfb.sh	script	9	docs/work-orders/PM-F02B-REFERENCE-CONTAINERS-01.md; tools/buildings/handcrafted-kitchen/README.md; tools/frontier-v3-test-pilot/fixtures/northwatch-access/README.md			—
+settings.gradle	build	0				FLOW-01
+tools/README.md	guide	12	.agents/skills/pm-visual-audit/SKILL.md; build.gradle; docs/README.md			—
+tools/automodel/README.md	guide	11	.agents/skills/pm-visual-audit/SKILL.md; build.gradle; docs/README.md			—
+tools/automodel/__init__.py	python	20	docs/frontier-graybox-canonical-state.json; docs/frontier-reference-daily-engine.json; docs/frontier-reference-field-foundation.json			—
+tools/automodel/adapters.py	python	0		__future__,contracts,pathlib,registry,typing		TOOL-01
+tools/automodel/anatomy/biomass_collector.v1.json	config	3	build.gradle; docs/automodel-v2.md; tools/engineering/test_automodel_multiview_ring.py			—
+tools/automodel/benchmark.py	python	1	build.gradle	PIL,__future__,contracts,dataclasses,json,math,pathlib,statistics,typing		—
+tools/automodel/checkpoint_receipt.py	python	3	build.gradle; docs/automodel-v2.md; tools/automodel/download_official_checkpoint.py	__future__,argparse,contracts,json,pathlib,registry,typing		—
+tools/automodel/contracts.py	python	1	build.gradle	__future__,dataclasses,enum,hashlib,json,pathlib,typing		—
+tools/automodel/download_official_checkpoint.py	python	1	docs/automodel-v2.md	__future__,argparse,checkpoint_receipt,hashlib,huggingface_hub,json,pathlib,re,requests,typing		—
+tools/automodel/environment_lock.py	python	1	docs/automodel-v2.md	__future__,argparse,contracts,importlib,json,pathlib,platform,sys,torch		—
+tools/automodel/model_registry.v1.json	config	3	build.gradle; tools/automodel/README.md; tools/automodel/registry.py			—
+tools/automodel/multiview_ring.py	python	3	build.gradle; docs/automodel-v2.md; tools/automodel/README.md	PIL,__future__,argparse,contracts,hashlib,json,pathlib,shutil,typing		—
+tools/automodel/orchestrator.py	python	4	build.gradle; docs/automodel-v2.md; tools/automodel/README.md	__future__,adapters,argparse,contracts,datetime,json,pathlib,registry,review,typing		—
+tools/automodel/pose_depth_ring.py	python	3	build.gradle; docs/automodel-v2.md; tools/automodel/README.md	PIL,__future__,argparse,contracts,json,multiview_ring,pathlib,registry,ring_benchmark,typing		—
+tools/automodel/prepare_vggt_pose_depth_input.py	python	3	build.gradle; docs/automodel-v2.md; tools/automodel/README.md	__future__,argparse,contracts,json,pathlib,shutil,typing		—
+tools/automodel/registry.py	python	1	build.gradle	__future__,contracts,dataclasses,pathlib,typing		—
+tools/automodel/review.py	python	1	build.gradle	PIL,__future__,contracts,json,pathlib,shutil,typing		—
+tools/automodel/ring_benchmark.py	python	3	build.gradle; docs/automodel-v2.md; tools/automodel/README.md	PIL,__future__,argparse,contracts,json,math,multiview_ring,pathlib,statistics,typing		—
+tools/automodel/stage_reference_bundle.py	python	4	build.gradle; docs/automodel-v2.md; tools/automodel/README.md	PIL,__future__,argparse,collections,contracts,json,pathlib,shutil,typing		—
+tools/blender/README.md	guide	12	.agents/skills/pm-visual-audit/SKILL.md; build.gradle; docs/README.md			—
+tools/blender/blender.toml.example	resource	0				—
+tools/blender/blender_common.py	python	1	tools/engineering/test_blender_vnc_controls.py	__future__,dataclasses,os,pathlib,socket,subprocess,time,tomllib		—
+tools/blender/blender_operation_client.py	python	5	build.gradle; tools/engineering/historical/test_collector_sculpt_protocol.py; tools/engineering/historical/test_collector_semantic_cage.py	__future__,base64,blender_common,json,pathlib,socket,threading,typing		—
+tools/blender/collect_windows_blender_outputs.py	python	5	build.gradle; tools/blender/README.md; tools/engineering/historical/test_collector_sculpt_protocol.py	__future__,argparse,blender_common,hashlib,json,pathlib,re,subprocess		—
+tools/blender/ops/apply_collector_diagnostic_solidity.py	python	2	tools/blender/blender_operation_client.py; tools/engineering/test_collector_direct_mesh_protocol.py	__future__,bpy,collector_direct_common,common,json,mathutils,pathlib,sys		—
+tools/blender/ops/apply_collector_front_mantle_grounding.py	python	2	tools/blender/blender_operation_client.py; tools/engineering/test_collector_direct_mesh_protocol.py	__future__,bpy,collector_direct_common,common,json,mathutils,pathlib,sys		—
+tools/blender/ops/apply_collector_primary_composition.py	python	2	tools/blender/blender_operation_client.py; tools/engineering/test_collector_direct_mesh_protocol.py	__future__,bpy,collector_direct_common,common,json,mathutils,pathlib,sys		—
+tools/blender/ops/apply_collector_tail_cleanup.py	python	2	tools/blender/blender_operation_client.py; tools/engineering/test_collector_direct_mesh_protocol.py	__future__,bmesh,bpy,collector_direct_common,common,json,mathutils,pathlib,sys		—
+tools/blender/ops/begin_collector_direct_mesh_pass.py	python	3	build.gradle; tools/blender/blender_operation_client.py; tools/engineering/test_collector_direct_mesh_protocol.py	__future__,bpy,collector_direct_common,pathlib,sys		—
+tools/blender/ops/capture_collector_direct_baseline.py	python	3	build.gradle; tools/blender/blender_operation_client.py; tools/engineering/test_collector_direct_mesh_protocol.py	__future__,collector_direct_common,pathlib,re,render_collector_direct_audit,sys		—
+tools/blender/ops/collector_artist_region.py	python	1	tools/engineering/test_collector_direct_mesh_protocol.py	__future__,mathutils,typing		—
+tools/blender/ops/collector_direct_common.py	python	2	build.gradle; tools/engineering/test_collector_direct_mesh_protocol.py	__future__,bpy,collections,common,hashlib,json,pathlib,re,typing		—
+tools/blender/ops/common.py	python	0		__future__,bpy,hashlib,json,math,mathutils,pathlib,typing		TOOL-01
+tools/blender/ops/complete_collector_direct_mesh_pass.py	python	3	build.gradle; tools/blender/blender_operation_client.py; tools/engineering/test_collector_direct_mesh_protocol.py	__future__,bpy,collector_direct_common,pathlib,render_collector_direct_audit,sys		—
+tools/blender/ops/continue_collector_direct_session.py	python	2	tools/blender/blender_operation_client.py; tools/engineering/test_collector_direct_mesh_protocol.py	__future__,bpy,collector_direct_common,pathlib,sys		—
+tools/blender/ops/create_collector_direct_session.py	python	3	build.gradle; tools/blender/blender_operation_client.py; tools/engineering/test_collector_direct_mesh_protocol.py	__future__,bpy,collector_direct_common,common,pathlib,sys		—
+tools/blender/ops/export_pmmesh.py	python	1	tools/blender/blender_operation_client.py	__future__,bpy,common,hashlib,json,pathlib,sys		—
+tools/blender/ops/historical/README.md	guide	12	.agents/skills/pm-visual-audit/SKILL.md; build.gradle; docs/README.md			—
+tools/blender/ops/historical/collector_trace_reconstruction/build_collector_semantic_cage.py	python	1	tools/engineering/historical/test_collector_semantic_cage.py	__future__,bpy,common,dataclasses,hashlib,json,math,mathutils,pathlib,sys,typing		—
+tools/blender/ops/historical/collector_trace_reconstruction/build_collector_trace_cage.py	python	0		__future__,bpy,common,math,pathlib,sys		TOOL-01
+tools/blender/ops/historical/collector_trace_reconstruction/build_collector_volume.py	python	0		__future__,bpy,common,math,pathlib,sys		TOOL-01
+tools/blender/ops/historical/collector_trace_reconstruction/create_collector_base.py	python	1	tools/engineering/test_collector_direct_mesh_protocol.py	__future__,bpy,common,pathlib,sys		—
+tools/blender/ops/historical/collector_v05_sculpt_v03/apply_collector_sculpt_pass.py	python	2	tools/engineering/historical/test_collector_sculpt_protocol.py; tools/engineering/test_collector_direct_mesh_protocol.py	__future__,bpy,collections,collector_sculpt_common,math,mathutils,pathlib,sys		—
+tools/blender/ops/historical/collector_v05_sculpt_v03/capture_collector_sculpt_baseline.py	python	1	tools/engineering/historical/test_collector_sculpt_protocol.py	__future__,collector_sculpt_common,pathlib,render_collector_sculpt_audit,sys		—
+tools/blender/ops/historical/collector_v05_sculpt_v03/collector_sculpt_common.py	python	1	tools/engineering/historical/test_collector_sculpt_protocol.py	__future__,bpy,collections,common,hashlib,json,pathlib,typing		—
+tools/blender/ops/historical/collector_v05_sculpt_v03/create_collector_sculpt_branch.py	python	1	tools/engineering/historical/test_collector_sculpt_protocol.py	__future__,bpy,collector_sculpt_common,common,pathlib,sys		—
+tools/blender/ops/historical/collector_v05_sculpt_v03/render_collector_sculpt_audit.py	python	1	tools/engineering/historical/test_collector_sculpt_protocol.py	__future__,bpy,collector_sculpt_common,common,pathlib,re,render_audit,sys		—
+tools/blender/ops/historical/collector_v05_sculpt_v03/repair_collector_sculpt_branch_metadata.py	python	1	tools/engineering/historical/test_collector_sculpt_protocol.py	__future__,bpy,collector_sculpt_common,pathlib,sys		—
+tools/blender/ops/historical/collector_v05_sculpt_v03/validate_collector_sculpt_branch.py	python	1	tools/engineering/historical/test_collector_sculpt_protocol.py	__future__,bpy,collector_sculpt_common,common,pathlib,sys		—
+tools/blender/ops/historical/hunyuan2mv_v01_v05/build_hunyuan2mv_v03_trace_hull_proxy.py	python	1	tools/engineering/test_hunyuan2mv_review_contract.py	__future__,bpy,collections,common,import_hunyuan2mv_candidate,math,mathutils,mathutils.bvhtree,pathlib,sys		—
+tools/blender/ops/historical/hunyuan2mv_v01_v05/fit_hunyuan2mv_v03_trace_proxy.py	python	1	tools/engineering/test_hunyuan2mv_review_contract.py	__future__,bpy,common,import_hunyuan2mv_candidate,pathlib,sys		—
+tools/blender/ops/historical/hunyuan2mv_v01_v05/import_hunyuan2mv_candidate.py	python	1	tools/engineering/test_hunyuan2mv_review_contract.py	__future__,bpy,common,dataclasses,hashlib,json,pathlib,sys		—
+tools/blender/ops/historical/hunyuan2mv_v01_v05/render_hunyuan2mv_candidate_audit.py	python	1	tools/engineering/test_hunyuan2mv_review_contract.py	__future__,bpy,common,import_hunyuan2mv_candidate,pathlib,re,render_audit,sys		—
+tools/blender/ops/historical/hunyuan2mv_v01_v05/smooth_hunyuan2mv_v03_trace_hull_proxy.py	python	1	tools/engineering/test_hunyuan2mv_review_contract.py	__future__,bpy,common,import_hunyuan2mv_candidate,pathlib,sys		—
+tools/blender/ops/historical/sf3d_v01/import_sf3d_candidate.py	python	1	tools/engineering/test_hunyuan2mv_review_contract.py	__future__,bpy,common,hashlib,json,pathlib,sys		—
+tools/blender/ops/historical/sf3d_v01/render_sf3d_candidate_audit.py	python	1	tools/engineering/test_hunyuan2mv_review_contract.py	__future__,bpy,common,import_sf3d_candidate,pathlib,re,sys		—
+tools/blender/ops/inspect_asset.py	python	1	tools/blender/blender_operation_client.py	__future__,bpy,bpy_extras.object_utils,common,pathlib,sys		—
+tools/blender/ops/inspect_collector_artist_mantle_topology.py	python	2	tools/blender/blender_operation_client.py; tools/engineering/test_collector_direct_mesh_protocol.py	__future__,collections,collector_artist_region,collector_direct_common,pathlib,sys		—
+tools/blender/ops/inspect_collector_master_sculpt_assets.py	python	2	tools/blender/blender_operation_client.py; tools/engineering/test_collector_direct_mesh_protocol.py	__future__,bpy,collector_direct_common,pathlib,sys		—
+tools/blender/ops/inspect_collector_tail_components.py	python	2	tools/blender/blender_operation_client.py; tools/engineering/test_collector_direct_mesh_protocol.py	__future__,apply_collector_tail_cleanup,collector_direct_common,common,pathlib,sys		—
+tools/blender/ops/open_asset.py	python	1	tools/blender/blender_operation_client.py	__future__,bpy,common,pathlib,sys		—
+tools/blender/ops/prepare_collector_artist_leading_mantle.py	python	2	tools/blender/blender_operation_client.py; tools/engineering/test_collector_direct_mesh_protocol.py	__future__,bpy,collector_artist_region,collector_direct_common,pathlib,sys		—
+tools/blender/ops/prepare_collector_master_artist_session.py	python	2	tools/blender/blender_operation_client.py; tools/engineering/test_collector_direct_mesh_protocol.py	__future__,bpy,collector_direct_common,common,pathlib,render_audit,sys		—
+tools/blender/ops/record_collector_direct_review.py	python	3	build.gradle; tools/blender/blender_operation_client.py; tools/engineering/test_collector_direct_mesh_protocol.py	__future__,collector_direct_common,pathlib,sys		—
+tools/blender/ops/render_audit.py	python	1	tools/blender/blender_operation_client.py	__future__,bpy,common,pathlib,re,sys		—
+tools/blender/ops/render_collector_direct_audit.py	python	3	build.gradle; tools/blender/blender_operation_client.py; tools/engineering/test_collector_direct_mesh_protocol.py	__future__,bpy,collector_direct_common,common,pathlib,re,render_audit,sys		—
+tools/blender/ops/repair_collector_direct_backup_metadata.py	python	2	tools/blender/blender_operation_client.py; tools/engineering/test_collector_direct_mesh_protocol.py	__future__,bpy,collector_direct_common,pathlib,sys		—
+tools/blender/ops/rollback_collector_direct_mesh_pass.py	python	3	build.gradle; tools/blender/blender_operation_client.py; tools/engineering/test_collector_direct_mesh_protocol.py	__future__,bpy,collector_direct_common,pathlib,sys		—
+tools/blender/ops/save_asset.py	python	1	tools/blender/blender_operation_client.py	__future__,bpy,common,pathlib,sys		—
+tools/blender/ops/validate_asset.py	python	1	tools/blender/blender_operation_client.py	__future__,bpy,common,pathlib,sys		—
+tools/blender/ops/validate_collector_direct_session.py	python	3	build.gradle; tools/blender/blender_operation_client.py; tools/engineering/test_collector_direct_mesh_protocol.py	__future__,bpy,collector_direct_common,common,pathlib,sys		—
+tools/blender/pm_blender_cli.py	python	5	build.gradle; tools/blender/README.md; tools/engineering/historical/test_collector_sculpt_protocol.py	__future__,argparse,blender_operation_client,json		—
+tools/blender/pm_blender_mcp.py	python	4	build.gradle; tools/engineering/historical/test_collector_sculpt_protocol.py; tools/engineering/test_collector_direct_mesh_protocol.py	__future__,blender_operation_client,mcp.server.fastmcp,typing		—
+tools/blender/pm_vnc_gui.py	python	2	tools/blender/README.md; tools/engineering/test_blender_vnc_controls.py	PIL,__future__,argparse,blender_common,json,pathlib,re,vnc_common,vncdotool		—
+tools/blender/pm_winapp_gui.py	python	3	build.gradle; tools/blender/README.md; tools/engineering/test_blender_winapp_controls.py	__future__,argparse,blender_common,json,pathlib,re,winapp_common		—
+tools/blender/pmmesh_schema_v1.json	config	1	tools/blender/sync_windows_blender_workspace.py			—
+tools/blender/pyproject.toml	config	1	tools/engineering/test_blender_vnc_controls.py			—
+tools/blender/resize_x11_window.py	python	1	tools/visuals/harvester/harvester_visual_audit.mjs	__future__,argparse,ctypes,ctypes.util,re,subprocess,sys,time		—
+tools/blender/setup_windows_blender_profile.py	python	2	tools/blender/README.md; tools/engineering/test_blender_profile_launcher.py	__future__,argparse,base64,blender_common,hashlib,json,vnc_common		—
+tools/blender/setup_windows_tightvnc.py	python	1	tools/engineering/test_blender_vnc_controls.py	__future__,blender_common,json,sys,vnc_common		—
+tools/blender/setup_windows_winapp.py	python	3	build.gradle; tools/blender/README.md; tools/engineering/test_blender_winapp_controls.py	__future__,blender_common,json,winapp_common		—
+tools/blender/sync_windows_blender_workspace.py	python	6	build.gradle; tools/blender/README.md; tools/engineering/historical/test_collector_sculpt_protocol.py	__future__,argparse,base64,blender_common,hashlib,json,pathlib,subprocess,tempfile		—
+tools/blender/uv.lock	resource	0				—
+tools/blender/vnc_common.py	python	1	tools/engineering/test_blender_vnc_controls.py	__future__,base64,blender_common,pathlib,re,subprocess		—
+tools/blender/winapp_common.py	python	2	build.gradle; tools/engineering/test_blender_winapp_controls.py	PIL,__future__,base64,blender_common,hashlib,json,pathlib,re,subprocess,time,typing,vnc_common		—
+tools/blender/windows/pm_winapp_capture.ps1	resource	0				—
+tools/blender/windows/pm_winapp_console.ps1	resource	0				—
+tools/buildings/README.md	guide	12	.agents/skills/pm-visual-audit/SKILL.md; build.gradle; docs/README.md			—
+tools/buildings/handcrafted-kitchen/README.md	guide	12	.agents/skills/pm-visual-audit/SKILL.md; build.gradle; docs/README.md			—
+tools/buildings/handcrafted-kitchen/dependencies.json	config	4	docs/frontier-v3-reactor-evaluation-results.md; tools/buildings/handcrafted-kitchen/README.md; tools/buildings/handcrafted-kitchen/prepare.py			—
+tools/buildings/handcrafted-kitchen/gradle.sh	script	4	tools/buildings/handcrafted-kitchen/run-trial.sh; tools/buildings/maximum-level/gradle.sh; tools/buildings/maximum-level/run-review.sh			—
+tools/buildings/handcrafted-kitchen/layouts.json	config	3	tools/buildings/handcrafted-kitchen/README.md; tools/buildings/handcrafted-kitchen/promote.py; tools/buildings/handcrafted-kitchen/trial.py			—
+tools/buildings/handcrafted-kitchen/prepare.py	python	1	tools/buildings/handcrafted-kitchen/README.md	hashlib,json,pathlib,subprocess,urllib.request		—
+tools/buildings/handcrafted-kitchen/promote.py	python	1	tools/buildings/handcrafted-kitchen/README.md	gzip,hashlib,io,json,nbtlib,pathlib		—
+tools/buildings/handcrafted-kitchen/run-trial.sh	script	1	tools/buildings/handcrafted-kitchen/README.md			—
+tools/buildings/handcrafted-kitchen/trial.init.gradle	build	0				FLOW-01
+tools/buildings/handcrafted-kitchen/trial.py	python	1	tools/buildings/handcrafted-kitchen/run-trial.sh	asyncio,base64,json,mcp,mcp.client.stdio,os,pathlib,runpy,sys,time,vibecraft.client_bridge,vibecraft.config		—
+tools/buildings/import_medieval_spruce.py	python	1	tools/buildings/README.md	argparse,base64,gzip,hashlib,import_settlement_set,io,json,nbtlib,pathlib		—
+tools/buildings/import_settlement_set.py	python	1	tools/buildings/README.md	argparse,base64,gzip,hashlib,io,json,nbtlib,pathlib		—
+tools/buildings/leisure_sources.json	config	0				—
+tools/buildings/maximum-level/gradle.sh	script	3	tools/buildings/handcrafted-kitchen/run-trial.sh; tools/buildings/maximum-level/run-review.sh; tools/frontier-v3-test-pilot/fixtures/northwatch-access/README.md			—
+tools/buildings/maximum-level/review_client.py	python	1	tools/buildings/maximum-level/run-review.sh	asyncio,base64,json,mcp,mcp.client.stdio,os,pathlib,sys,time		—
+tools/buildings/maximum-level/review_leisure.py	python	0		asyncio,json,mcp,mcp.client.stdio,os,pathlib,sys,time		TOOL-01
+tools/buildings/maximum-level/run-review.sh	script	1	tools/buildings/README.md			—
+tools/buildings/maximum_level_sources.json	config	1	tools/buildings/README.md			—
+tools/buildings/native_dependencies.json	config	1	pale-mirror-neoforge/build.gradle			—
+tools/buildings/restaurant_sources.json	config	1	tools/buildings/README.md			—
+tools/buildings/settlement_sources.json	config	2	tools/buildings/README.md; tools/buildings/import_settlement_set.py			—
+tools/da3/run_da3_ring.py	python	4	build.gradle; docs/automodel-v2.md; tools/automodel/README.md	PIL,__future__,argparse,contracts,depth_anything_3.api,json,numpy,pathlib,pose_depth_ring,ring_benchmark,safetensors.torch,subprocess,sys,torch,typing		—
+tools/economy-observatory/.gitignore	resource	0				—
+tools/economy-observatory/README.md	guide	12	.agents/skills/pm-visual-audit/SKILL.md; build.gradle; docs/README.md			—
+tools/economy-observatory/food_balance.py	python	1	tools/economy-observatory/README.md	argparse,json,pathlib,sqlite3		—
+tools/economy-observatory/performance.py	python	0		collections,rcon,threading,time		TOOL-01
+tools/economy-observatory/players.py	python	0		math,rcon,threading,time		TOOL-01
+tools/economy-observatory/rcon.py	python	0		json,socket,struct,time		TOOL-01
+tools/economy-observatory/server.py	python	3	tools/economy-observatory/README.md; tools/vibecraft/mcp-server/src/vibecraft/tool_schemas.py; tools/vibecraft/mcp-server/src/vibecraft/tools/__init__.py	argparse,contextlib,csv,http.server,io,json,pathlib,performance,players,store,terrain,threading,time,urllib.parse		—
+tools/economy-observatory/store.py	python	0		contextlib,json,pathlib,sqlite3,time		TOOL-01
+tools/economy-observatory/terrain.py	python	0		json,os,pathlib,tempfile,threading,time		TOOL-01
+tools/economy-observatory/test_performance.py	python	0		performance,rcon,struct,time,unittest,unittest.mock		TOOL-01
+tools/economy-observatory/test_players.py	python	0		pathlib,players,unittest,unittest.mock		TOOL-01
+tools/economy-observatory/test_server.py	python	0		json,server,socket,threading,types,unittest,urllib.request		TOOL-01
+tools/economy-observatory/test_store.py	python	0		contextlib,food_balance,pathlib,store,tempfile,unittest		TOOL-01
+tools/economy-observatory/test_terrain.py	python	0		json,pathlib,tempfile,terrain,time,unittest		TOOL-01
+tools/economy-observatory/web/app.js	script	2	tools/economy-observatory/server.py; tools/economy-observatory/web/index.html			—
+tools/economy-observatory/web/index.html	resource	1	tools/economy-observatory/server.py			—
+tools/economy-observatory/web/map.js	script	2	tools/economy-observatory/server.py; tools/economy-observatory/web/index.html			—
+tools/economy-observatory/web/style.css	resource	0				—
+tools/edit360_orbit/README.md	guide	12	.agents/skills/pm-visual-audit/SKILL.md; build.gradle; docs/README.md			—
+tools/edit360_orbit/low_vram_fp16_sample_two.py	python	1	tools/engineering/test_edit360_orbit_contract.py	__future__,argparse,gc,pathlib,scripts.sampling.simple_video_sample,sys,torch,weakref		—
+tools/edit360_orbit/preflight_imports.py	python	3	build.gradle; tools/engineering/test_edit360_orbit_contract.py; tools/engineering/test_sv3d_orbit_contract.py	__future__,argparse,importlib,pathlib,sys,torch		—
+tools/edit360_orbit/prepare_generated_front.py	python	2	tools/edit360_orbit/README.md; tools/engineering/test_edit360_orbit_contract.py	PIL,__future__,argparse,contracts,json,pathlib,prepare_opposite_anchor,stage_reference_bundle,sys		—
+tools/edit360_orbit/prepare_opposite_anchor.py	python	2	tools/edit360_orbit/README.md; tools/engineering/test_edit360_orbit_contract.py	PIL,__future__,argparse,collections,contracts,json,pathlib,stage_reference_bundle,sys		—
+tools/edit360_orbit/record_input_visual_review.py	python	1	tools/engineering/test_edit360_orbit_contract.py	PIL,__future__,argparse,automodel.contracts,pathlib,sys		—
+tools/edit360_orbit/review_edit360_sequence.py	python	1	tools/engineering/test_edit360_orbit_contract.py	PIL,__future__,argparse,contracts,json,pathlib,sys,typing		—
+tools/edit360_orbit/run_windows_edit360.ps1	resource	0				—
+tools/edit360_orbit/run_windows_edit360_capture.ps1	resource	0				—
+tools/edit360_orbit/upstream_sample_two.py	python	0		__future__,argparse,pathlib,scripts.sampling.simple_video_sample,sys		TOOL-01
+tools/engineering/agent_assist/README.md	guide	12	.agents/skills/pm-visual-audit/SKILL.md; build.gradle; docs/README.md			—
+tools/engineering/agent_assist/async_profile.py	python	1	tools/engineering/agent_assist/README.md	__future__,argparse,hashlib,json,os,pathlib,subprocess,time,typing		—
+tools/engineering/agent_assist/runtime_context.py	python	2	tools/engineering/agent_assist/README.md; tools/engineering/test_agent_assist.py	__future__,argparse,collections,hashlib,json,os,pathlib,re,sqlite3,stat,sys,tempfile,time,typing,verification_selector		—
+tools/engineering/agent_assist/verification_catalog.json	config	1	tools/engineering/agent_assist/verification_selector.py			—
+tools/engineering/agent_assist/verification_selector.py	python	1	tools/engineering/agent_assist/README.md	__future__,argparse,fnmatch,json,pathlib,re,typing		—
+tools/engineering/architecture_contract.py	python	2	build.gradle; tools/engineering/context/test_repository_context.py	__future__,argparse,pathlib,typing,yaml		—
+tools/engineering/combat_trace.py	python	0		argparse,collections,json,math,pathlib		TOOL-01
+tools/engineering/context/README.md	guide	12	.agents/skills/pm-visual-audit/SKILL.md; build.gradle; docs/README.md			—
+tools/engineering/context/cross_links.yml	config	2	tools/engineering/context/repository_context.py; tools/engineering/context/test_context_freshness.py			—
+tools/engineering/context/pale-mirror-serena.service	resource	0				—
+tools/engineering/context/repository_context.py	python	3	tools/engineering/context/README.md; tools/engineering/context/test_context_freshness.py; tools/engineering/context/test_repository_context.py	__future__,argparse,fcntl,hashlib,json,os,pathlib,select,shutil,stat,subprocess,sys,time,typing,yaml		—
+tools/engineering/context/serena-codebase-memory-quality.md	guide	1	tools/engineering/context/README.md			—
+tools/engineering/context/serena-java.local.example.yml	config	1	tools/engineering/context/README.md			—
+tools/engineering/context/serena_launcher.py	python	1	tools/engineering/context/README.md	__future__,argparse,json,os,repository_context		—
+tools/engineering/context/test_context_freshness.py	python	0		fcntl,importlib.util,io,json,pathlib,subprocess,tempfile,unittest,unittest.mock		TOOL-01
+tools/engineering/context/test_repository_context.py	python	0		importlib.util,json,pathlib,subprocess,tempfile,unittest,unittest.mock		TOOL-01
+tools/engineering/continuity_ledger.py	python	1	build.gradle	__future__,argparse,collections.abc,pathlib,re,sys		—
+tools/engineering/curate_bunkhouse_rice_bags.mjs	script	2	tools/frontier-v3-test-pilot/src/prepared-build.mjs; tools/frontier-v3-test-pilot/test/monorepo-ci-layout.test.mjs			—
+tools/engineering/frontier_v3_architecture_debt.py	python	2	build.gradle; docs/frontier-v3-architecture-audit.md	__future__,argparse,pathlib,re,typing,yaml		—
+tools/engineering/frontier_v3_architecture_debt.yml	config	6	build.gradle; docs/archive/AGENTS_2026-09-22_pre_redirect.md; docs/archive/CONTINUITY_2026-09-05_engineer_handoff.md			—
+tools/engineering/historical/test_collector_sculpt_protocol.py	python	0		__future__,ast,hashlib,json,pathlib		TOOL-01
+tools/engineering/historical/test_collector_semantic_cage.py	python	0		__future__,ast,hashlib,json,pathlib		TOOL-01
+tools/engineering/requirements-ci.txt	resource	0				—
+tools/engineering/test_agent_assist.py	python	1	tools/engineering/agent_assist/verification_catalog.json	__future__,async_profile,json,os,pathlib,runtime_context,stat,subprocess,sys,tempfile,unittest,verification_selector		—
+tools/engineering/test_architecture_contract.py	python	1	build.gradle	__future__,architecture_contract,copy,pathlib,unittest,yaml		—
+tools/engineering/test_automodel_contracts.py	python	1	build.gradle	PIL,__future__,adapters,benchmark,checkpoint_receipt,contracts,download_official_checkpoint,environment_lock,hashlib,json,orchestrator,pathlib,prepare_vggt_pose_depth_input,registry,review,stage_reference_bundle,sys,tempfile,unittest		—
+tools/engineering/test_automodel_multiview_ring.py	python	1	build.gradle	PIL,__future__,contracts,hashlib,json,multiview_ring,pathlib,shutil,sys,tempfile,unittest		—
+tools/engineering/test_automodel_pose_depth_ring.py	python	1	build.gradle	PIL,__future__,contracts,hashlib,json,pathlib,pose_depth_ring,ring_benchmark,sys,tempfile,unittest		—
+tools/engineering/test_automodel_ring_benchmark.py	python	1	build.gradle	__future__,contracts,json,pathlib,ring_benchmark,sys,tempfile,unittest		—
+tools/engineering/test_blender_profile_launcher.py	python	0		__future__,ast,pathlib		TOOL-01
+tools/engineering/test_blender_vnc_controls.py	python	0		__future__,ast,pathlib		TOOL-01
+tools/engineering/test_blender_winapp_controls.py	python	1	build.gradle	__future__,ast,pathlib		—
+tools/engineering/test_collector_direct_mesh_protocol.py	python	1	build.gradle	__future__,ast,hashlib,json,pathlib		—
+tools/engineering/test_continuity_ledger.py	python	1	build.gradle	__future__,continuity_ledger,pathlib,sys,tempfile,unittest		—
+tools/engineering/test_da3_ring_contract.py	python	1	build.gradle	checkpoint_receipt,pathlib,sys		—
+tools/engineering/test_edit360_orbit_contract.py	python	1	build.gradle	pathlib		—
+tools/engineering/test_frontier_v3_architecture_debt.py	python	1	build.gradle	__future__,copy,frontier_v3_architecture_debt,pathlib,unittest,yaml		—
+tools/engineering/test_harvester_anatomical_models.mjs	script	1	build.gradle			—
+tools/engineering/test_harvester_blind_pairwise.py	python	1	build.gradle	PIL,__future__,importlib.util,json,pathlib,sys,tempfile		—
+tools/engineering/test_harvester_contour_overlay.py	python	1	build.gradle	PIL,importlib.util,json,pathlib,tempfile,unittest		—
+tools/engineering/test_harvester_primary_model_overlay.py	python	1	build.gradle	PIL,__future__,importlib.util,json,pathlib,tempfile		—
+tools/engineering/test_harvester_turntable_contact_sheet.py	python	0		PIL,__future__,importlib.util,json,os,pathlib,tempfile		TOOL-01
+tools/engineering/test_harvester_volume_bakeoff.py	python	1	build.gradle	__future__,importlib.util,pathlib		—
+tools/engineering/test_hunyuan2mv_external_sheet_preparation.py	python	1	build.gradle	PIL,__future__,importlib.util,json,pathlib,tempfile		—
+tools/engineering/test_hunyuan2mv_geometry_review_contract.py	python	0		__future__,pathlib		TOOL-01
+tools/engineering/test_hunyuan2mv_preparation.py	python	3	build.gradle; docs/work-orders/PM-CI-EXTERNAL-INPUTS-01.md; tools/engineering/test_hunyuan2mv_preparation_contract.py	__future__,importlib.util,json,os,pathlib,tempfile		—
+tools/engineering/test_hunyuan2mv_preparation_contract.py	python	2	build.gradle; docs/work-orders/PM-CI-EXTERNAL-INPUTS-01.md	PIL,__future__,importlib.util,pathlib,tempfile		—
+tools/engineering/test_hunyuan2mv_primary_anchored_preparation.py	python	0		__future__,importlib.util,json,os,pathlib,tempfile		TOOL-01
+tools/engineering/test_hunyuan2mv_review_contract.py	python	1	build.gradle	__future__,pathlib		—
+tools/engineering/test_hunyuan2mv_runner_contract.py	python	0		__future__,pathlib		TOOL-01
+tools/engineering/test_hunyuan2mv_upstream_probe_contract.py	python	0		__future__,pathlib		TOOL-01
+tools/engineering/test_sv3d_multiview_benchmark.py	python	1	build.gradle	__future__,evaluate_synthetic_multiview_benchmark,json,pathlib,prepare_synthetic_multiview_benchmark,sys,tempfile,unittest		—
+tools/engineering/test_sv3d_orbit_contract.py	python	1	build.gradle	pathlib		—
+tools/engineering/test_vggt_omega_collector_pilot.py	python	1	build.gradle	__future__,hashlib,importlib.util,json,pathlib,tempfile		—
+tools/engineering/test_vggt_omega_point_cloud_review.py	python	0		__future__,importlib.util,pathlib,tempfile		TOOL-01
+tools/engineering/test_vggt_omega_turntable_preparer.py	python	0		PIL,__future__,hashlib,importlib.util,json,pathlib,tempfile		TOOL-01
+tools/engineering/test_vggt_reviewed_ring_contract.py	python	1	build.gradle	__future__,pathlib,unittest		—
+tools/engineering/verify_visual_compile_dependencies.mjs	script	2	tools/frontier-v3-test-pilot/src/prepared-build.mjs; tools/frontier-v3-test-pilot/test/monorepo-ci-layout.test.mjs			—
+tools/frontier-v3-test-pilot/README.md	guide	12	.agents/skills/pm-visual-audit/SKILL.md; build.gradle; docs/README.md			—
+tools/frontier-v3-test-pilot/contracts/dependency-manifest.json	config	3	tools/frontier-v3-test-pilot/src/verification-runner.mjs; tools/frontier-v3-test-pilot/test/verification-runner.test.mjs; tools/frontier-v3-test-pilot/test/verification-selector.test.mjs			—
+tools/frontier-v3-test-pilot/contracts/resource-site-harvest-f0v.json	config	14	docs/archive/CONTINUITY_2026-09-05_native_r7.md; docs/archive/CONTINUITY_2026-09-06_native_r9.md; docs/work-orders/PM-F0VA-PERSISTENT-RUNNER-01.md			—
+tools/frontier-v3-test-pilot/fixtures/live-simulation-target.example.json	config	1	tools/frontier-v3-test-pilot/README.md			—
+tools/frontier-v3-test-pilot/fixtures/northwatch-access/README.md	guide	12	.agents/skills/pm-visual-audit/SKILL.md; build.gradle; docs/README.md			—
+tools/frontier-v3-test-pilot/fixtures/northwatch-access/fullpack.json	config	1	tools/frontier-v3-test-pilot/fixtures/northwatch-access/mods.init.gradle			—
+tools/frontier-v3-test-pilot/fixtures/northwatch-access/gradle.sh	script	4	tools/buildings/handcrafted-kitchen/run-trial.sh; tools/buildings/maximum-level/gradle.sh; tools/buildings/maximum-level/run-review.sh			—
+tools/frontier-v3-test-pilot/fixtures/northwatch-access/mods.init.gradle	build	0				FLOW-01
+tools/frontier-v3-test-pilot/fixtures/northwatch-access/mods.json	config	1	tools/frontier-v3-test-pilot/fixtures/northwatch-access/mods.init.gradle			—
+tools/frontier-v3-test-pilot/package-lock.json	config	0				—
+tools/frontier-v3-test-pilot/package.json	config	4	docs/work-orders/PM-F0VA-LOCAL-EXIT-AUDIT-01.md; tools/engineering/context/serena-codebase-memory-quality.md; tools/frontier-v3-test-pilot/src/verification-runner.mjs			—
+tools/frontier-v3-test-pilot/scenarios/community-field-boundary-revisit.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/community-field-projection-diagnosis.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/community-field-visibility.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-accelerated-expedition-boundary.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-async-storage-ingress.json	config	1	docs/performance-operations.md			—
+tools/frontier-v3-test-pilot/scenarios/disposable-authored-bakery-production-restart.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-bakery-full-cycle-restart.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-bakery-hot-cold-hand-delivery.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-bakery-owned-stock-reorder.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-buyer-collection-restart.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-clinical-care-restart.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-cold-bomber-aftermath-restart.json	config	2	tools/frontier-v3-test-pilot/src/run-f02c-aftermath-carrier.mjs; tools/frontier-v3-test-pilot/test/f02c-aftermath-carrier.test.mjs			—
+tools/frontier-v3-test-pilot/scenarios/disposable-combat-maneuvers.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-communal-dining.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-concurrent-field-harvest-restart.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-consolidated-trade-restart.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-coordinated-melee.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-cotton-textile-chain.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-defender-equipment-death.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-defender-equipment-restart.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-defender-equipment-return-restart.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-depot-player-gift-exit.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-depot-player-multistack-exit.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-distributed-quarry-recovery.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-engineering-equipment-restart.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-engineering-worksite-restart.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-equipment-repair-restart.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-expedition-provisioning-restart.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-f02b-normal-never-visited.json	config	2	tools/frontier-v3-test-pilot/src/run-f02b-native-semantic.mjs; tools/frontier-v3-test-pilot/test/f02b-native-semantic.test.mjs			—
+tools/frontier-v3-test-pilot/scenarios/disposable-f02b-normal-product-recovery.json	config	5	tools/frontier-v3-test-pilot/src/f02b-native-semantic.mjs; tools/frontier-v3-test-pilot/src/f02b-save-owner-observer-contract.mjs; tools/frontier-v3-test-pilot/src/run-f02b-native-semantic.mjs			—
+tools/frontier-v3-test-pilot/scenarios/disposable-f02b-normal-visited-unloaded.json	config	2	tools/frontier-v3-test-pilot/src/run-f02b-native-semantic.mjs; tools/frontier-v3-test-pilot/test/f02b-native-semantic.test.mjs			—
+tools/frontier-v3-test-pilot/scenarios/disposable-f02b-normal-zero-player.json	config	2	tools/frontier-v3-test-pilot/src/run-f02b-native-semantic.mjs; tools/frontier-v3-test-pilot/test/f02b-native-semantic.test.mjs			—
+tools/frontier-v3-test-pilot/scenarios/disposable-f03-fungible-observer-free.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-f03-fungible-player-abrupt.json	config	2	tools/frontier-v3-test-pilot/src/run-f05-hard-crash-carrier.mjs; tools/frontier-v3-test-pilot/test/scenario.test.mjs			—
+tools/frontier-v3-test-pilot/scenarios/disposable-f03-fungible-player-graceful.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-f05-fenced-player-canonical-first-abrupt.json	config	2	tools/frontier-v3-test-pilot/src/run-f05-hard-crash-carrier.mjs; tools/frontier-v3-test-pilot/test/f05-hard-crash-carrier.test.mjs			—
+tools/frontier-v3-test-pilot/scenarios/disposable-f06-observer-neutrality.json	config	2	tools/frontier-v3-test-pilot/src/run-f06-observer-neutrality-carrier.mjs; tools/frontier-v3-test-pilot/test/f06-observer-neutrality-carrier.test.mjs			—
+tools/frontier-v3-test-pilot/scenarios/disposable-f06-resource-site-harvest-obstruction.json	config	1	tools/frontier-v3-test-pilot/test/f06-resource-site-harvest-obstruction-carrier.test.mjs			—
+tools/frontier-v3-test-pilot/scenarios/disposable-f06-resource-site-harvest-progress.json	config	2	tools/frontier-v3-test-pilot/src/run-f06-resource-site-harvest-progress-carrier.mjs; tools/frontier-v3-test-pilot/test/f06-resource-site-harvest-progress-carrier.test.mjs			—
+tools/frontier-v3-test-pilot/scenarios/disposable-f06r2-two-settlement-hive-visibility.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-f06r3-cold-production.json	config	2	tools/frontier-v3-test-pilot/src/run-f06r3-cold-production-carrier.mjs; tools/frontier-v3-test-pilot/test/f06r3-cold-production-carrier.test.mjs			—
+tools/frontier-v3-test-pilot/scenarios/disposable-f06r3-cold-restart-duty.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-f06r3-cold-semantic.json	config	1	tools/frontier-v3-test-pilot/src/run-f06r3-cold-semantic-carrier.mjs			—
+tools/frontier-v3-test-pilot/scenarios/disposable-f06r3-cold-terminal.json	config	2	tools/frontier-v3-test-pilot/src/run-f06r3-cold-terminal-carrier.mjs; tools/frontier-v3-test-pilot/test/f06r3-cold-terminal-carrier.test.mjs			—
+tools/frontier-v3-test-pilot/scenarios/disposable-f06r3-complete-first-ingress.json	config	2	tools/frontier-v3-test-pilot/src/run-f06r3-complete-first-ingress-carrier.mjs; tools/frontier-v3-test-pilot/test/f06r3-complete-first-ingress-carrier.test.mjs			—
+tools/frontier-v3-test-pilot/scenarios/disposable-f06r3-fast-forward-rejection.json	config	1	tools/frontier-v3-test-pilot/src/run-f06r3-fast-forward-rejection-carrier.mjs			—
+tools/frontier-v3-test-pilot/scenarios/disposable-f06r3-first-visibility-cold-continuity.json	config	2	tools/frontier-v3-test-pilot/src/run-f06r3-first-visibility-cold-continuity-carrier.mjs; tools/frontier-v3-test-pilot/test/f06r3-first-visibility-cold-continuity-carrier.test.mjs			—
+tools/frontier-v3-test-pilot/scenarios/disposable-f06r3-hot-release-cold-terminal.json	config	2	tools/frontier-v3-test-pilot/src/run-f06r3-hot-release-cold-terminal-carrier.mjs; tools/frontier-v3-test-pilot/test/f06r3-hot-release-cold-terminal-carrier.test.mjs			—
+tools/frontier-v3-test-pilot/scenarios/disposable-f06r3-ingress-control.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-f06r3-live-integrity.json	config	2	tools/frontier-v3-test-pilot/src/run-f06r3-live-integrity-carrier.mjs; tools/frontier-v3-test-pilot/test/f06r3-live-integrity-carrier.test.mjs			—
+tools/frontier-v3-test-pilot/scenarios/disposable-f06r3-recovered-duty.json	config	2	tools/frontier-v3-test-pilot/src/run-f06r3-recovered-duty-carrier.mjs; tools/frontier-v3-test-pilot/test/f06r3-recovered-duty-carrier.test.mjs			—
+tools/frontier-v3-test-pilot/scenarios/disposable-f06r3-terminal-reentry.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-forestry-external-reserve.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-forestry-growth-intervention.json	config	1	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/client/FrontierV3TestPilotScenarioTest.java			—
+tools/frontier-v3-test-pilot/scenarios/disposable-forestry-hot-cold.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-fuelled-bench-break-replace.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-fuelled-bench-player-restart.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-fuelled-quarry-production-restart.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-fungible-production-midwork-restart.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-fungible-two-lot-production-midwork-restart.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-genesis-ingress-recovery.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-geology-baseline-recovery.json	config	1	docs/performance-operations.md			—
+tools/frontier-v3-test-pilot/scenarios/disposable-goods-shipment-hot-cold-restart.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-handcrafted-kitchen.json	config	1	tools/buildings/handcrafted-kitchen/run-trial.sh			—
+tools/frontier-v3-test-pilot/scenarios/disposable-hearthvale-mine-ingress.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-hive-cocoon-wake-restart.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-hive-expedition-march.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-hive-growth.json	config	1	tools/frontier-v3-test-pilot/test/f02b-native-semantic.test.mjs			—
+tools/frontier-v3-test-pilot/scenarios/disposable-hive-mobilization-release-restart.json	config	1	tools/frontier-v3-test-pilot/test/scenario.test.mjs			—
+tools/frontier-v3-test-pilot/scenarios/disposable-hive-nutrient-transfer-restart.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-hive-return-restart.json	config	2	tools/frontier-v3-test-pilot/src/run-f04-hive-return-carrier.mjs; tools/frontier-v3-test-pilot/test/f04-hive-return-carrier.test.mjs			—
+tools/frontier-v3-test-pilot/scenarios/disposable-hot-cold-economy-observation.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-hot-cold-economy-soak.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-hot-medical-treatment-restart.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-hot-scout-patrol-recovery-restart.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-lite-smoke-abrupt-restart.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-lite-smoke-graceful-restart.json	config	3	docs/work-orders/PM-F0VA-VERIFY-01.md; tools/frontier-v3-test-pilot/src/run-f0va-independent-matrix.mjs; tools/frontier-v3-test-pilot/src/run-f0va-persistent-matrix.mjs			—
+tools/frontier-v3-test-pilot/scenarios/disposable-lite-smoke.json	config	3	tools/frontier-v3-test-pilot/src/run-f0va-independent-matrix.mjs; tools/frontier-v3-test-pilot/src/run-f0va-persistent-matrix.mjs; tools/frontier-v3-test-pilot/test/verification-selector.test.mjs			—
+tools/frontier-v3-test-pilot/scenarios/disposable-materialized-production-handoff-diagnostic.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-materialized-production-input-theft.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-materialized-production-midwork-restart.json	config	1	tools/frontier-v3-test-pilot/test/production-midwork-restart.test.mjs			—
+tools/frontier-v3-test-pilot/scenarios/disposable-materialized-production-order-board.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-materialized-production-route-blocked.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-materialized-production-work-restart.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-materialized-production-worker-death.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-melee-tactics-restart.json	config	1	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/client/FrontierV3TestPilotScenarioTest.java			—
+tools/frontier-v3-test-pilot/scenarios/disposable-northwatch-board-card.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-northwatch-dining-pose-cycle.json	config	1	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/client/FrontierV3TestPilotScenarioTest.java			—
+tools/frontier-v3-test-pilot/scenarios/disposable-northwatch-dining-removed-chair.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-northwatch-furnished-restaurant.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-northwatch-kitchen-reload.json	config	1	tools/buildings/README.md			—
+tools/frontier-v3-test-pilot/scenarios/disposable-northwatch-leisure-removed-bench.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-northwatch-leisure-seats.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-northwatch-living-routines.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-northwatch-maximum-levels.json	config	2	tools/buildings/maximum-level/review_client.py; tools/buildings/maximum-level/run-review.sh			—
+tools/frontier-v3-test-pilot/scenarios/disposable-northwatch-player-withdrawal.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-northwatch-quarantine.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-northwatch-routine-human-presentation.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-northwatch-seated-dining.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-northwatch-storage-queue.json	config	1	tools/frontier-v3-test-pilot/fixtures/northwatch-access/README.md			—
+tools/frontier-v3-test-pilot/scenarios/disposable-peaceful-guards-restart.json	config	1	docs/frontier-v3-peaceful-guard-plan.md			—
+tools/frontier-v3-test-pilot/scenarios/disposable-plain-sword-container-restart.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-quarry-front-vera-cycle.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-quarry-mining-hauling.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-redwillow-field-abrupt-restart.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-redwillow-field-restart.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-redwillow-harvest-unload-return.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-redwillow-harvest.json	config	1	tools/frontier-v3-test-pilot/README.md			—
+tools/frontier-v3-test-pilot/scenarios/disposable-redwillow-player-ingress.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-resident-claimed-bread-exit.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-resident-hot-meal.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-resident-ingress-restart.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-resident-townhall-cards.json	config	1	tools/frontier-v3-test-pilot/README.md			—
+tools/frontier-v3-test-pilot/scenarios/disposable-resident-transit-restart.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-resident-worker-meal.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-route-maintenance-cold-source-fairness.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-route-patrol-restart.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-sa-active-target-player-loss.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-sa-field-65-after-cold-part.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-sa-field-65-last-cell-restart.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-sa-field-65-two-batches.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-sa-field-blocked-final-cell-goal.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-sa-field-foreign-crop-clearance.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-sa-field-foreign-support-restart.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-sa-field-prewrite-diagnostic.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-sa-field-world-crop-loss.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-sa-field-world-soil-damage.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-sa-field-world-soil-repair.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-sa-fields-demand-return.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-sa-first-harvest-hand.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-sa-harvest-restart-successor.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-sa-harvest-successor.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-sa-player-crop-continuity.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-sa-player-crop-partial-harvest.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-sa-stored-worker-health-abrupt.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-sa-stored-worker-health-restart.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-sa-worker-health-release-restart.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-security-response-restart.json	config	1	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/client/FrontierV3TestPilotScenarioTest.java			—
+tools/frontier-v3-test-pilot/scenarios/disposable-service-decontamination-restart.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-settlement-assault-restart.json	config	2	tools/frontier-v3-test-pilot/src/run-f02c-hot-receipt-carrier.mjs; tools/frontier-v3-test-pilot/test/f02c-hot-receipt-declaration.test.mjs			—
+tools/frontier-v3-test-pilot/scenarios/disposable-settlement-assault-scale-jfr.json	config	2	tools/frontier-v3-test-pilot/test/f06-scale-pressure-carrier.test.mjs; tools/frontier-v3-test-pilot/test/scenario.test.mjs			—
+tools/frontier-v3-test-pilot/scenarios/disposable-settlement-security-restart.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-station-work-facing.json	config	2	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/client/FrontierV3TestPilotScenarioTest.java; tools/frontier-v3-test-pilot/test/scenario.test.mjs			—
+tools/frontier-v3-test-pilot/scenarios/disposable-stepped-route-restart.json	config	1	tools/frontier-v3-test-pilot/test/scenario.test.mjs			—
+tools/frontier-v3-test-pilot/scenarios/disposable-storage-composed-menu.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-storage-ground-hauling.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-storage-mine-replacement.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-storage-player-operation-abrupt.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-storage-territorial-adoption.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-structural-outcomes-and-site.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-threat-response-restart.json	config	1	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/client/FrontierV3TestPilotScenarioTest.java			—
+tools/frontier-v3-test-pilot/scenarios/disposable-traversal-foundry-port-obstruction.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-traversal-foundry-restart.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/disposable-vibecraft-bridge.json	config	1	tools/vibecraft/run-native-smoke.sh			—
+tools/frontier-v3-test-pilot/scenarios/disposable-wood-inputs-fuel-restart.json	config	1	docs/wood-production-and-combustion-plan.md			—
+tools/frontier-v3-test-pilot/scenarios/disposable-wood-production-world.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/dynamic-farming-first-visibility.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/field-player-break.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-authored-bakery-courtyard-pursuit.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-authored-bakery-full-pack.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-authored-bakery-gates-and-cellar.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-authored-single-and-double-doors.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-authored-storage-break.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-authored-storage-menu.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-bakery-retained-conflict-recovery.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-bakery-workshop-knowledge-recovery.json	config	1	docs/performance-operations.md			—
+tools/frontier-v3-test-pilot/scenarios/live-building-equipment-layout.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-carrier-journal-admission.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-clearwater-suspended-baker-ingress.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-combat-coordination.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-combat-equipment-secondary-storage.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-combat-equipment-setup.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-combat-fatality-recovery.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-combat-maneuvers.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-combat-moving-target.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-combat-pressure-open-ground.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-combat-pressure-response.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-combat-proficiency.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-combat-responsive.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-combat-styles.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-combat-trace.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-crossbow-equipment-recovery.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-crossbow-equipment-supply.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-crossbow-reload-and-exact-shot.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-crossbow-support-fire.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-distant-mining-ingress.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-distant-settlement-hops.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-distant-stonefield-ingress.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-economic-recovery-r254.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-field-explosion-after-restart.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-field-explosion-recovery.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-field-preparation-handoff.json	config	1	docs/native-operation-preparation-r245.md			—
+tools/frontier-v3-test-pilot/scenarios/live-first-area-ingress.json	config	1	docs/economic-recovery-r254.md			—
+tools/frontier-v3-test-pilot/scenarios/live-forestry-preflight.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-generated-ingress.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-hall-import-fidelity.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-handcrafted-kitchen-seed139.json	config	1	tools/buildings/handcrafted-kitchen/README.md			—
+tools/frontier-v3-test-pilot/scenarios/live-hearthvale-field-observation.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-hearthvale-player-stock-exit.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-hot-service-circulation.json	config	1	docs/hot-movement-static-audit-r267.md			—
+tools/frontier-v3-test-pilot/scenarios/live-human-resident-carry.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-human-residents.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-iron-deposits.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-kitchen-barrel-menu.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-manual-passage-pursuit.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-melee-hostility-recovery.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-melee-techniques.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-mine-reentry.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-mobile-container-departure.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-mobile-player-container-edit.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-native-clinical-guard-safety.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-native-combat-controller.json	config	1	tools/frontier-v3-test-pilot/README.md			—
+tools/frontier-v3-test-pilot/scenarios/live-native-combat-equipment-setup.json	config	1	tools/frontier-v3-test-pilot/README.md			—
+tools/frontier-v3-test-pilot/scenarios/live-native-crossbow-position-continuation.json	config	1	tools/frontier-v3-test-pilot/README.md			—
+tools/frontier-v3-test-pilot/scenarios/live-native-economic-input-setup.json	config	1	tools/frontier-v3-test-pilot/README.md			—
+tools/frontier-v3-test-pilot/scenarios/live-native-melee-pursuit-continuation.json	config	2	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/client/FrontierV3TestPilotScenarioTest.java; tools/frontier-v3-test-pilot/README.md			—
+tools/frontier-v3-test-pilot/scenarios/live-native-melee-single-hit.json	config	1	tools/frontier-v3-test-pilot/README.md			—
+tools/frontier-v3-test-pilot/scenarios/live-native-spruce-buildings.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-natural-civilian-protection-pending-hit.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-natural-guard-combat-return.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-natural-guard-pending-hit-recovery.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-natural-mining-ramp-headroom-recovery.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-natural-owned-field-cold-to-hot.json	config	1	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/client/FrontierV3TestPilotScenarioTest.java			—
+tools/frontier-v3-test-pilot/scenarios/live-natural-owned-guard-supply-checkpoint-continuation.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-natural-owned-guard-supply-to-post.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-natural-resource-parity-recovery.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-natural-world-dining-recovery.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-natural-world-economy-receipts.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-natural-world-field-meal-yield-recovery.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-natural-world-field-recovery-retained.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-natural-world-field-recovery-yield.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-natural-world-layout.json	config	2	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/client/FrontierV3TestPilotScenarioTest.java; tools/frontier-v3-test-pilot/test/scenario.test.mjs			—
+tools/frontier-v3-test-pilot/scenarios/live-natural-world-meal-departure-recovery.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-natural-world-partial-contact-blocked.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-natural-world-partial-contact-recovered.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-natural-world-restaurant-tail-recovery.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-natural-world-seated-meal-recovery.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-northwatch-harvest.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-northwatch-leisure-preflight.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-northwatch-living-preflight.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-northwatch-maya-food-departure.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-northwatch-melee-latency.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-northwatch-storage-preflight.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-owned-body-birth.json	config	1	tools/frontier-v3-test-pilot/README.md			—
+tools/frontier-v3-test-pilot/scenarios/live-owned-body-recovery.json	config	1	tools/frontier-v3-test-pilot/README.md			—
+tools/frontier-v3-test-pilot/scenarios/live-owned-exact-container-move-recovery.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-owned-exact-container-move.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-owned-exact-creative-pickup-recovery.json	config	1	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/client/FrontierV3PilotNativeInputTest.java			—
+tools/frontier-v3-test-pilot/scenarios/live-owned-exact-creative-pickup.json	config	1	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/client/FrontierV3PilotNativeInputTest.java			—
+tools/frontier-v3-test-pilot/scenarios/live-owned-guard-cold-reinforcement.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-owned-guard-database-outage.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-owned-guard-economic-appointment.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-owned-guard-economic-combat-return.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-owned-guard-economic-recall-recovery.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-owned-guard-economic-recall.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-owned-guard-economic-recovery.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-owned-guard-equipment-death-recovery.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-owned-guard-equipment-death.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-owned-guard-exact-ground-loss-recovery.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-owned-guard-exact-ground-loss.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-owned-guard-exact-hand-cold-recovery.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-owned-guard-exact-hand-cold.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-owned-guard-group-direct-contact.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-owned-guard-group-durable-grant-after-crash.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-owned-guard-group-durable-grant-before-crash.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-owned-guard-group-reinforcement.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-owned-guard-neutral-hostile-reentry.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-owned-guard-patrol-cold-recovery.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-owned-guard-patrol-cycle.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-owned-guard-patrol-recovery.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-owned-guard-pending-issue-death.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-owned-guard-pending-return-death-recovery.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-owned-guard-pending-return-death.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-owned-guard-prepared-recovery.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-owned-guard-prepared-response.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-owned-guard-raised-exit-before-restart.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-owned-guard-ranged-combat-recovery.json	config	1	tools/frontier-v3-test-pilot/README.md			—
+tools/frontier-v3-test-pilot/scenarios/live-owned-guard-ranged-combat-return.json	config	1	tools/frontier-v3-test-pilot/README.md			—
+tools/frontier-v3-test-pilot/scenarios/live-owned-guard-ranged-cover-window.json	config	2	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/client/FrontierV3TestPilotScenarioTest.java; tools/frontier-v3-test-pilot/README.md			—
+tools/frontier-v3-test-pilot/scenarios/live-owned-guard-ranged-emission-crash-recovery.json	config	1	tools/frontier-v3-test-pilot/README.md			—
+tools/frontier-v3-test-pilot/scenarios/live-owned-guard-ranged-stock-death-pickup.json	config	2	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/client/FrontierV3StockDeathScenarioTest.java; tools/frontier-v3-test-pilot/test/owned-stock-death-scenario.test.mjs			—
+tools/frontier-v3-test-pilot/scenarios/live-owned-guard-ranged-supply.json	config	1	tools/frontier-v3-test-pilot/README.md			—
+tools/frontier-v3-test-pilot/scenarios/live-owned-guard-ranged-unacknowledged-emission.json	config	1	tools/frontier-v3-test-pilot/README.md			—
+tools/frontier-v3-test-pilot/scenarios/live-owned-guard-return-without-storage-recovery.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-owned-guard-return-without-storage.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-owned-guard-search-reacquisition-return.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-owned-guard-stock-death-effect-recovery.json	config	1	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/client/FrontierV3StockDeathScenarioTest.java			—
+tools/frontier-v3-test-pilot/scenarios/live-owned-guard-stock-death-recovery.json	config	1	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/client/FrontierV3StockDeathScenarioTest.java			—
+tools/frontier-v3-test-pilot/scenarios/live-owned-guard-stored-loan-death-recovery.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-owned-guard-stored-loan-death.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-owned-guard-supply-checkpoint-continuation.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-owned-guard-supply-to-post.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-owned-guard-unissued-then-return.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-owned-guard-unused-intent.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-owned-intersettlement-trade.json	config	1	docs/checkpoint-intersettlement-trade-cut-20261117.md			—
+tools/frontier-v3-test-pilot/scenarios/live-owned-natural-bakery-delivery-successor.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-owned-personal-safety.json	config	1	docs/checkpoint-resident-behaviour-expeditions-cut-20261118.md			—
+tools/frontier-v3-test-pilot/scenarios/live-owned-seated-rest.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-owned-storage-egress-recovery.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-owned-storage-egress.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-pekko-civilian-safety-diagnosis.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-pekko-guard-response.json	config	3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/client/FrontierV3TestPilotScenarioTest.java; tools/frontier-v3-test-pilot/README.md; tools/frontier-v3-test-pilot/test/scenario.test.mjs			—
+tools/frontier-v3-test-pilot/scenarios/live-pekko-production-safety-diagnosis.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-published-economy-harvest.json	config	1	docs/economic-planning-native-recovery-results-r249.md			—
+tools/frontier-v3-test-pilot/scenarios/live-published-harvest-terminal.json	config	1	docs/economic-planning-native-recovery-results-r249.md			—
+tools/frontier-v3-test-pilot/scenarios/live-quarry-adjacent-development.json	config	1	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/client/FrontierV3TestPilotScenarioTest.java			—
+tools/frontier-v3-test-pilot/scenarios/live-quarry-available-front-recovery.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-quarry-available-front.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-quarry-boundary-audit.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-quarry-container-first-visit.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-quarry-custody-recovery.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-quarry-miner-access-diagnostic.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-quarry-player-container-edit.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-quarry-player-handoff-delivery.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-quarry-recovery-ingress.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-quarry-remaining-import-admission.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-quarry-stone-import-recovery.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-quarry-stone-import-return.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-quarry-terraced-development.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-r31-scale-settlement-ingress.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-r31-terrain-profile.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-redwillow-harvest-reconcile.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-redwillow-harvest.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-reserve-policy-observation.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-resident-townhall-cards.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-responsive-care-safety.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-responsive-contact-guard.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-responsive-moving-guard.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-responsive-working-safety.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-settlement-boundary-diagnostic.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-settlement-ingress-render.json	config	1	docs/performance-operations.md			—
+tools/frontier-v3-test-pilot/scenarios/live-settlement-layout-recovery.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-settlement-layout.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-settlement-loading.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-smeltery-recovery.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-smeltery-supply.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-storage-consecutive-clicks.json	config	1	docs/storage-consecutive-clicks-r224.md			—
+tools/frontier-v3-test-pilot/scenarios/live-storage-handoff-recovery.json	config	1	docs/storage-handoff-r223.md			—
+tools/frontier-v3-test-pilot/scenarios/live-storage-operation-boundary.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-sword-consecutive-edits.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-task-deadlock-body-roundtrip.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-threat-resumed-field-progress.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-tool-admission.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-tool-container-transfer.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-tool-return-after-interrupted-transfer.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/live-tool-stations.json	config	1	docs/tool-economy-r228.md			—
+tools/frontier-v3-test-pilot/scenarios/live-worksite-chunk-ingress.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/private-security-hot-civilian-assault.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/private-security-hot-cohort.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/private-security-hot-patrol.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/quarry-existing-world-delivery-return.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/retained-expedition-loading-return.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/retained-expedition-trade-terminal.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/retained-forestry-external-reserve-finish.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/retained-guided-lunge.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/retained-hot-cold-economy-soak-followup.json	config	1	tools/frontier-v3-test-pilot/README.md			—
+tools/frontier-v3-test-pilot/scenarios/retained-hot-cold-economy-soak.json	config	1	tools/frontier-v3-test-pilot/README.md			—
+tools/frontier-v3-test-pilot/scenarios/retained-resident-work-animation.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/retained-stationary-melee.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/retired/disposable-f02b-depot-changed-restart.json	config	3	tools/frontier-v3-test-pilot/src/f02b-native-semantic.mjs; tools/frontier-v3-test-pilot/src/run-f02b-native-semantic.mjs; tools/frontier-v3-test-pilot/test/f02b-native-semantic.test.mjs			—
+tools/frontier-v3-test-pilot/scenarios/retired/disposable-f02b-depot-conflict-restart.json	config	3	tools/frontier-v3-test-pilot/src/f02b-native-semantic.mjs; tools/frontier-v3-test-pilot/src/run-f02b-native-semantic.mjs; tools/frontier-v3-test-pilot/test/f02b-native-semantic.test.mjs			—
+tools/frontier-v3-test-pilot/scenarios/retired/disposable-f02b-depot-foreign-restart.json	config	3	tools/frontier-v3-test-pilot/src/f02b-native-semantic.mjs; tools/frontier-v3-test-pilot/src/run-f02b-native-semantic.mjs; tools/frontier-v3-test-pilot/test/f02b-native-semantic.test.mjs			—
+tools/frontier-v3-test-pilot/scenarios/retired/disposable-settlement-provision.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/retired/visible-field-player-break.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/sa-offline-farmer-copy-ingress.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/sa-recovered-population-ingress.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/visible-hive-motion-west-nest.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/visible-hive-west-nest.json	config	0				—
+tools/frontier-v3-test-pilot/scenarios/visible-route-network.json	config	0				—
+tools/frontier-v3-test-pilot/src/aggregate-f01-worker.mjs	script	1	tools/frontier-v3-test-pilot/test/f01-paired-harvest.test.mjs			—
+tools/frontier-v3-test-pilot/src/capture-f0vb-job-identity.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/src/ci-matrix.mjs	script	11	docs/work-orders/PM-F0VA-CI-COMPOSITION-01.md; tools/frontier-v3-test-pilot/src/merge-ci-matrix.mjs; tools/frontier-v3-test-pilot/src/persistent-worker-plan.mjs			—
+tools/frontier-v3-test-pilot/src/combat-subject.mjs	script	4	tools/frontier-v3-test-pilot/src/run-live-simulation-setup.mjs; tools/frontier-v3-test-pilot/src/run-scenario.mjs; tools/frontier-v3-test-pilot/test/live-simulation-setup.test.mjs			—
+tools/frontier-v3-test-pilot/src/crash-controller.mjs	script	8	docs/work-orders/PM-F0VA-PERSISTENT-CRASH-01.md; tools/frontier-v3-test-pilot/src/persistent-crash.mjs; tools/frontier-v3-test-pilot/src/run-f0va-persistent-matrix.mjs			—
+tools/frontier-v3-test-pilot/src/deadline-watchdog.mjs	script	7	tools/frontier-v3-test-pilot/src/owned-process-group.mjs; tools/frontier-v3-test-pilot/src/run-f0va-persistent-matrix.mjs; tools/frontier-v3-test-pilot/src/run-isolated-scenario.mjs			—
+tools/frontier-v3-test-pilot/src/development-fixture-image.mjs	script	4	tools/frontier-v3-test-pilot/src/run-development-fixture-bootstrap.mjs; tools/frontier-v3-test-pilot/src/run-development-fixture-consumer.mjs; tools/frontier-v3-test-pilot/test/development-fixture-image.test.mjs			—
+tools/frontier-v3-test-pilot/src/development-fixture-runtime.mjs	script	2	tools/frontier-v3-test-pilot/src/run-development-fixture-consumer.mjs; tools/frontier-v3-test-pilot/test/development-fixture-runtime.test.mjs			—
+tools/frontier-v3-test-pilot/src/diagnostic-matcher.mjs	script	3	tools/frontier-v3-test-pilot/src/run-live-simulation-setup.mjs; tools/frontier-v3-test-pilot/src/run-scenario.mjs; tools/frontier-v3-test-pilot/test/diagnostic-matcher.test.mjs			—
+tools/frontier-v3-test-pilot/src/evidence-cache.mjs	script	6	docs/work-orders/PM-MONOREPO-ASSEMBLY-01.md; tools/frontier-v3-test-pilot/src/prepared-build.mjs; tools/frontier-v3-test-pilot/src/run-development-fixture-bootstrap.mjs			—
+tools/frontier-v3-test-pilot/src/export-f0vb-isolation.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/src/f02b-native-semantic.mjs	script	6	tools/frontier-v3-test-pilot/src/merge-f02b-native-semantic.mjs; tools/frontier-v3-test-pilot/src/prepare-f02b-isolation.mjs; tools/frontier-v3-test-pilot/src/run-f02b-native-semantic.mjs			—
+tools/frontier-v3-test-pilot/src/f02b-portable-runtime-artifact.mjs	script	1	tools/frontier-v3-test-pilot/test/f02b-native-semantic.test.mjs			—
+tools/frontier-v3-test-pilot/src/f02b-save-owner-observer-contract.mjs	script	3	tools/frontier-v3-test-pilot/src/run-f02b-native-semantic.mjs; tools/frontier-v3-test-pilot/src/run-isolated-scenario.mjs; tools/frontier-v3-test-pilot/test/f02b-save-owner-observer-transport.test.mjs			—
+tools/frontier-v3-test-pilot/src/f02c-aftermath-carrier.mjs	script	2	tools/frontier-v3-test-pilot/src/run-f02c-aftermath-carrier.mjs; tools/frontier-v3-test-pilot/test/f02c-aftermath-carrier.test.mjs			—
+tools/frontier-v3-test-pilot/src/f02c-hot-receipt-carrier.mjs	script	3	tools/frontier-v3-test-pilot/src/f02c-hot-receipt-declaration.mjs; tools/frontier-v3-test-pilot/src/run-f02c-hot-receipt-carrier.mjs; tools/frontier-v3-test-pilot/test/f02c-hot-receipt-declaration.test.mjs			—
+tools/frontier-v3-test-pilot/src/f02c-hot-receipt-declaration.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/src/f03-fungible-custody-carrier.mjs	script	1	tools/frontier-v3-test-pilot/test/f03-fungible-custody-carrier.test.mjs			—
+tools/frontier-v3-test-pilot/src/f04-hive-return-carrier.mjs	script	2	tools/frontier-v3-test-pilot/src/run-f04-hive-return-carrier.mjs; tools/frontier-v3-test-pilot/test/f04-hive-return-carrier.test.mjs			—
+tools/frontier-v3-test-pilot/src/f05-hard-crash-carrier.mjs	script	2	tools/frontier-v3-test-pilot/src/run-f05-hard-crash-carrier.mjs; tools/frontier-v3-test-pilot/test/f05-hard-crash-carrier.test.mjs			—
+tools/frontier-v3-test-pilot/src/f06-observer-neutrality-carrier.mjs	script	2	tools/frontier-v3-test-pilot/src/run-f06-observer-neutrality-carrier.mjs; tools/frontier-v3-test-pilot/test/f06-observer-neutrality-carrier.test.mjs			—
+tools/frontier-v3-test-pilot/src/f06-resource-site-harvest-obstruction-carrier.mjs	script	1	tools/frontier-v3-test-pilot/test/f06-resource-site-harvest-obstruction-carrier.test.mjs			—
+tools/frontier-v3-test-pilot/src/f06-resource-site-harvest-progress-carrier.mjs	script	2	tools/frontier-v3-test-pilot/src/run-f06-resource-site-harvest-progress-carrier.mjs; tools/frontier-v3-test-pilot/test/f06-resource-site-harvest-progress-carrier.test.mjs			—
+tools/frontier-v3-test-pilot/src/f06-scale-pressure-carrier.mjs	script	1	tools/frontier-v3-test-pilot/test/f06-scale-pressure-carrier.test.mjs			—
+tools/frontier-v3-test-pilot/src/f06r3-cold-production-carrier.mjs	script	2	tools/frontier-v3-test-pilot/src/run-f06r3-cold-production-carrier.mjs; tools/frontier-v3-test-pilot/test/f06r3-cold-production-carrier.test.mjs			—
+tools/frontier-v3-test-pilot/src/f06r3-cold-semantic-carrier.mjs	script	1	tools/frontier-v3-test-pilot/src/run-f06r3-cold-semantic-carrier.mjs			—
+tools/frontier-v3-test-pilot/src/f06r3-cold-terminal-carrier.mjs	script	2	tools/frontier-v3-test-pilot/src/run-f06r3-cold-terminal-carrier.mjs; tools/frontier-v3-test-pilot/test/f06r3-cold-terminal-carrier.test.mjs			—
+tools/frontier-v3-test-pilot/src/f06r3-complete-first-ingress-carrier.mjs	script	2	tools/frontier-v3-test-pilot/src/run-f06r3-complete-first-ingress-carrier.mjs; tools/frontier-v3-test-pilot/test/f06r3-complete-first-ingress-carrier.test.mjs			—
+tools/frontier-v3-test-pilot/src/f06r3-fast-forward-rejection-carrier.mjs	script	2	tools/frontier-v3-test-pilot/src/run-f06r3-fast-forward-rejection-carrier.mjs; tools/frontier-v3-test-pilot/test/f06r3-fast-forward-rejection-carrier.test.mjs			—
+tools/frontier-v3-test-pilot/src/f06r3-first-visibility-cold-continuity-carrier.mjs	script	2	tools/frontier-v3-test-pilot/src/run-f06r3-first-visibility-cold-continuity-carrier.mjs; tools/frontier-v3-test-pilot/test/f06r3-first-visibility-cold-continuity-carrier.test.mjs			—
+tools/frontier-v3-test-pilot/src/f06r3-hot-release-cold-terminal-carrier.mjs	script	2	tools/frontier-v3-test-pilot/src/run-f06r3-hot-release-cold-terminal-carrier.mjs; tools/frontier-v3-test-pilot/test/f06r3-hot-release-cold-terminal-carrier.test.mjs			—
+tools/frontier-v3-test-pilot/src/f06r3-live-integrity-carrier.mjs	script	2	tools/frontier-v3-test-pilot/src/run-f06r3-live-integrity-carrier.mjs; tools/frontier-v3-test-pilot/test/f06r3-live-integrity-carrier.test.mjs			—
+tools/frontier-v3-test-pilot/src/f06r3-recovered-duty-carrier.mjs	script	2	tools/frontier-v3-test-pilot/src/run-f06r3-recovered-duty-carrier.mjs; tools/frontier-v3-test-pilot/test/f06r3-recovered-duty-carrier.test.mjs			—
+tools/frontier-v3-test-pilot/src/f0v-contract.mjs	script	2	tools/frontier-v3-test-pilot/src/f0v-matrix.mjs; tools/frontier-v3-test-pilot/test/f0v-contract.test.mjs			—
+tools/frontier-v3-test-pilot/src/f0v-matrix.mjs	script	6	docs/work-orders/PM-F0VA-CI-COMPOSITION-01.md; tools/frontier-v3-test-pilot/src/ci-matrix.mjs; tools/frontier-v3-test-pilot/src/merge-f01-paired-harvest.mjs			—
+tools/frontier-v3-test-pilot/src/f0vb-capacity-preflight.mjs	script	2	scripts/f0vb-native-pipeline.sh; tools/frontier-v3-test-pilot/test/f0vb-qualification.test.mjs			—
+tools/frontier-v3-test-pilot/src/f0vb-qualification.mjs	script	5	tools/frontier-v3-test-pilot/src/f02b-native-semantic.mjs; tools/frontier-v3-test-pilot/src/merge-f0vb-qualification.mjs; tools/frontier-v3-test-pilot/src/prepare-f0vb-isolation.mjs			—
+tools/frontier-v3-test-pilot/src/f0vc-pipeline.mjs	script	5	tools/frontier-v3-test-pilot/src/f0vc-pipeline.test.mjs; tools/frontier-v3-test-pilot/src/run-f0vc-native-worker.mjs; tools/frontier-v3-test-pilot/src/write-f0vc-merge.mjs			—
+tools/frontier-v3-test-pilot/src/f0vc-pipeline.test.mjs	script	2	docs/work-orders/PM-F0VC-PREPARED-NATIVE-PIPELINE-01.md; tools/frontier-v3-test-pilot/package.json			—
+tools/frontier-v3-test-pilot/src/f0vc-prepared-runtime.mjs	script	7	docs/work-orders/PM-F02B-REFERENCE-CONTAINERS-01.md; tools/frontier-v3-test-pilot/src/f02b-portable-runtime-artifact.mjs; tools/frontier-v3-test-pilot/src/f0vc-pipeline.test.mjs			—
+tools/frontier-v3-test-pilot/src/failure-bundle.mjs	script	8	tools/frontier-v3-test-pilot/src/run-development-fixture-bootstrap.mjs; tools/frontier-v3-test-pilot/src/run-development-fixture-consumer.mjs; tools/frontier-v3-test-pilot/src/run-f0v-matrix.mjs			—
+tools/frontier-v3-test-pilot/src/failure-finalization.mjs	script	2	tools/frontier-v3-test-pilot/src/run-isolated-scenario.mjs; tools/frontier-v3-test-pilot/test/failure-finalization.test.mjs			—
+tools/frontier-v3-test-pilot/src/graceful-save-gate.mjs	script	2	tools/frontier-v3-test-pilot/src/run-isolated-scenario.mjs; tools/frontier-v3-test-pilot/test/graceful-save-gate.test.mjs			—
+tools/frontier-v3-test-pilot/src/independent-matrix.mjs	script	2	tools/frontier-v3-test-pilot/src/run-f0va-independent-matrix.mjs; tools/frontier-v3-test-pilot/test/independent-matrix.test.mjs			—
+tools/frontier-v3-test-pilot/src/isolated-scenario-attempt.mjs	script	16	tools/frontier-v3-test-pilot/src/run-f02c-aftermath-carrier.mjs; tools/frontier-v3-test-pilot/src/run-f02c-hot-receipt-carrier.mjs; tools/frontier-v3-test-pilot/src/run-f04-hive-return-carrier.mjs			—
+tools/frontier-v3-test-pilot/src/lifecycle-barrier.mjs	script	16	docs/work-orders/PM-F0VA-PERSISTENT-CRASH-01.md; docs/work-orders/PM-F0VA-PERSISTENT-RUNNER-01.md; tools/frontier-v3-test-pilot/src/f02c-aftermath-carrier.mjs			—
+tools/frontier-v3-test-pilot/src/live-server-rcon.mjs	script	3	tools/frontier-v3-test-pilot/src/run-live-simulation-setup.mjs; tools/frontier-v3-test-pilot/src/run-ranged-emission-crash.mjs; tools/frontier-v3-test-pilot/test/live-server-rcon.test.mjs			—
+tools/frontier-v3-test-pilot/src/merge-ci-matrix.mjs	script	3	docs/work-orders/PM-F0VA-CI-COMPOSITION-01.md; tools/frontier-v3-test-pilot/package.json; tools/frontier-v3-test-pilot/test/ci-matrix.test.mjs			—
+tools/frontier-v3-test-pilot/src/merge-f01-paired-harvest.mjs	script	1	tools/frontier-v3-test-pilot/test/f01-paired-harvest.test.mjs			—
+tools/frontier-v3-test-pilot/src/merge-f02b-native-semantic.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/src/merge-f0vb-qualification.mjs	script	1	tools/frontier-v3-test-pilot/test/f0vb-qualification.test.mjs			—
+tools/frontier-v3-test-pilot/src/native-client-fatal-state.mjs	script	2	tools/frontier-v3-test-pilot/src/run-scenario.mjs; tools/frontier-v3-test-pilot/test/native-client-fatal-state.test.mjs			—
+tools/frontier-v3-test-pilot/src/native-combat-controller.mjs	script	2	tools/frontier-v3-test-pilot/src/run-native-combat-controller.mjs; tools/frontier-v3-test-pilot/test/native-combat-controller.test.mjs			—
+tools/frontier-v3-test-pilot/src/natural-demand-episode.mjs	script	2	tools/frontier-v3-test-pilot/src/run-isolated-scenario.mjs; tools/frontier-v3-test-pilot/test/natural-demand-episode.test.mjs			—
+tools/frontier-v3-test-pilot/src/owned-process-group.mjs	script	3	tools/frontier-v3-test-pilot/src/run-f0va-persistent-matrix.mjs; tools/frontier-v3-test-pilot/src/run-isolated-scenario.mjs; tools/frontier-v3-test-pilot/test/owned-process-group.test.mjs			—
+tools/frontier-v3-test-pilot/src/persistent-crash.mjs	script	6	docs/work-orders/PM-F0VA-CRASH-RELEASE-CANONICAL-01.md; docs/work-orders/PM-F0VA-PERSISTENT-CRASH-01.md; tools/frontier-v3-test-pilot/src/persistent-matrix.mjs			—
+tools/frontier-v3-test-pilot/src/persistent-matrix.mjs	script	9	docs/work-orders/PM-F0VA-MATRIX-FINAL-COVERAGE-01.md; docs/work-orders/PM-F0VA-NATIVE-RUNTIME-IDENTITY-01.md; docs/work-orders/PM-F0VA-PERSISTENT-CRASH-01.md			—
+tools/frontier-v3-test-pilot/src/persistent-worker-plan.mjs	script	8	docs/work-orders/PM-F0VA-PERSISTENT-PLAN-01.md; docs/work-orders/PM-F0VA-PERSISTENT-RUNNER-01.md; tools/frontier-v3-test-pilot/src/run-ci-matrix-shard.mjs			—
+tools/frontier-v3-test-pilot/src/pilot.mjs	script	2	docs/work-orders/PM-F0VA-CI-BOOTSTRAP-01.md; tools/frontier-v3-test-pilot/test/scenario.test.mjs			—
+tools/frontier-v3-test-pilot/src/player-save-snapshot.mjs	script	2	tools/frontier-v3-test-pilot/src/run-isolated-scenario.mjs; tools/frontier-v3-test-pilot/test/player-save-snapshot.test.mjs			—
+tools/frontier-v3-test-pilot/src/prepare-f02b-isolation.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/src/prepare-f0vb-isolation.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/src/prepare-f0vc-native-world.mjs	script	1	tools/frontier-v3-test-pilot/src/run-f0va-persistent-matrix.mjs			—
+tools/frontier-v3-test-pilot/src/prepare-native-build.mjs	script	7	docs/work-orders/PM-F0VA-CI-BOOTSTRAP-01.md; docs/work-orders/PM-F0VA-NATIVE-QUAL-01.md; docs/work-orders/PM-F0VA-VERIFY-01.md			—
+tools/frontier-v3-test-pilot/src/prepared-build.mjs	script	19	docs/work-orders/PM-F0VA-NATIVE-CRASH-MIXIN-BOOTSTRAP-01.md; docs/work-orders/PM-MONOREPO-ASSEMBLY-01.md; tools/frontier-v3-test-pilot/src/f0vc-prepared-runtime.mjs			—
+tools/frontier-v3-test-pilot/src/prepared-launch.mjs	script	9	tools/frontier-v3-test-pilot/src/run-development-fixture-bootstrap.mjs; tools/frontier-v3-test-pilot/src/run-development-fixture-consumer.mjs; tools/frontier-v3-test-pilot/src/run-f0va-persistent-matrix.mjs			—
+tools/frontier-v3-test-pilot/src/rcon.mjs	script	10	tools/frontier-v3-test-pilot/src/live-server-rcon.mjs; tools/frontier-v3-test-pilot/src/natural-demand-episode.mjs; tools/frontier-v3-test-pilot/src/run-development-fixture-bootstrap.mjs			—
+tools/frontier-v3-test-pilot/src/review-native-melee-progress.mjs	script	3	tools/frontier-v3-test-pilot/README.md; tools/frontier-v3-test-pilot/src/run-live-simulation-setup.mjs; tools/frontier-v3-test-pilot/test/review-native-melee-progress.test.mjs			—
+tools/frontier-v3-test-pilot/src/review-native-ranged-progress.mjs	script	2	tools/frontier-v3-test-pilot/src/run-live-simulation-setup.mjs; tools/frontier-v3-test-pilot/test/review-native-ranged-progress.test.mjs			—
+tools/frontier-v3-test-pilot/src/run-ci-matrix-shard.mjs	script	8	docs/work-orders/PM-F0VA-CI-COMPOSITION-01.md; docs/work-orders/PM-F0VA-NATIVE-QUAL-01.md; docs/work-orders/PM-F0VA-PERSISTENT-PLAN-01.md			—
+tools/frontier-v3-test-pilot/src/run-development-fixture-bootstrap.mjs	script	1	tools/frontier-v3-test-pilot/package.json			—
+tools/frontier-v3-test-pilot/src/run-development-fixture-consumer.mjs	script	1	tools/frontier-v3-test-pilot/package.json			—
+tools/frontier-v3-test-pilot/src/run-f02b-native-semantic.mjs	script	2	tools/frontier-v3-test-pilot/test/f02b-native-semantic.test.mjs; tools/frontier-v3-test-pilot/test/f02b-save-owner-observer-transport.test.mjs			—
+tools/frontier-v3-test-pilot/src/run-f02c-aftermath-carrier.mjs	script	1	tools/frontier-v3-test-pilot/test/f02c-aftermath-carrier.test.mjs			—
+tools/frontier-v3-test-pilot/src/run-f02c-hot-receipt-carrier.mjs	script	1	tools/frontier-v3-test-pilot/test/f02c-hot-receipt-declaration.test.mjs			—
+tools/frontier-v3-test-pilot/src/run-f04-hive-return-carrier.mjs	script	1	tools/frontier-v3-test-pilot/test/f04-hive-return-carrier.test.mjs			—
+tools/frontier-v3-test-pilot/src/run-f05-hard-crash-carrier.mjs	script	1	tools/frontier-v3-test-pilot/test/f05-hard-crash-carrier.test.mjs			—
+tools/frontier-v3-test-pilot/src/run-f06-observer-neutrality-carrier.mjs	script	1	tools/frontier-v3-test-pilot/test/f06-observer-neutrality-carrier.test.mjs			—
+tools/frontier-v3-test-pilot/src/run-f06-resource-site-harvest-progress-carrier.mjs	script	1	tools/frontier-v3-test-pilot/test/f06-resource-site-harvest-progress-carrier.test.mjs			—
+tools/frontier-v3-test-pilot/src/run-f06r3-cold-production-carrier.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/src/run-f06r3-cold-semantic-carrier.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/src/run-f06r3-cold-terminal-carrier.mjs	script	1	tools/frontier-v3-test-pilot/test/f06r3-cold-terminal-carrier.test.mjs			—
+tools/frontier-v3-test-pilot/src/run-f06r3-complete-first-ingress-carrier.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/src/run-f06r3-fast-forward-rejection-carrier.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/src/run-f06r3-first-visibility-cold-continuity-carrier.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/src/run-f06r3-hot-release-cold-terminal-carrier.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/src/run-f06r3-live-integrity-carrier.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/src/run-f06r3-recovered-duty-carrier.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/src/run-f0v-matrix.mjs	script	6	docs/work-orders/PM-F0VA-CI-COMPOSITION-01.md; tools/frontier-v3-test-pilot/package.json; tools/frontier-v3-test-pilot/src/run-f05-hard-crash-carrier.mjs			—
+tools/frontier-v3-test-pilot/src/run-f0va-independent-matrix.mjs	script	3	tools/frontier-v3-test-pilot/src/verification-runner.mjs; tools/frontier-v3-test-pilot/test/ci-matrix.test.mjs; tools/frontier-v3-test-pilot/test/independent-matrix.test.mjs			—
+tools/frontier-v3-test-pilot/src/run-f0va-persistent-matrix.mjs	script	10	docs/archive/CONTINUITY_2026-09-06_recovery_handoff.md; docs/work-orders/PM-F0VA-ASSIGNED-TERMINAL-01.md; docs/work-orders/PM-F0VA-NATIVE-QUAL-01.md			—
+tools/frontier-v3-test-pilot/src/run-f0vb-native-lease.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/src/run-f0vc-native-worker.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/src/run-isolated-scenario.mjs	script	34	docs/work-orders/PM-F01-PAIRED-HARVEST-01.md; docs/work-orders/PM-F02B-REFERENCE-CONTAINERS-01.md; tools/buildings/handcrafted-kitchen/run-trial.sh			—
+tools/frontier-v3-test-pilot/src/run-live-simulation-setup.mjs	script	2	tools/frontier-v3-test-pilot/README.md; tools/frontier-v3-test-pilot/test/live-simulation-setup.test.mjs			—
+tools/frontier-v3-test-pilot/src/run-native-combat-controller.mjs	script	2	tools/frontier-v3-test-pilot/README.md; tools/frontier-v3-test-pilot/src/run-live-simulation-setup.mjs			—
+tools/frontier-v3-test-pilot/src/run-persistent-matrix-client.mjs	script	3	docs/work-orders/PM-F0VA-PERSISTENT-RUNNER-01.md; tools/frontier-v3-test-pilot/src/run-f0va-persistent-matrix.mjs; tools/frontier-v3-test-pilot/test/run-persistent-matrix-client.test.mjs			—
+tools/frontier-v3-test-pilot/src/run-pilot-glfw-admission.mjs	script	1	tools/frontier-v3-test-pilot/test/native-client-fatal-state.test.mjs			—
+tools/frontier-v3-test-pilot/src/run-ranged-emission-crash.mjs	script	2	tools/frontier-v3-test-pilot/README.md; tools/frontier-v3-test-pilot/test/ranged-emission-crash.test.mjs			—
+tools/frontier-v3-test-pilot/src/run-scenario.mjs	script	9	tools/frontier-v3-test-pilot/package.json; tools/frontier-v3-test-pilot/src/run-isolated-scenario.mjs; tools/frontier-v3-test-pilot/src/run-live-simulation-setup.mjs			—
+tools/frontier-v3-test-pilot/src/run-verification-plan.mjs	script	2	tools/frontier-v3-test-pilot/package.json; tools/frontier-v3-test-pilot/test/verification-runner.test.mjs			—
+tools/frontier-v3-test-pilot/src/save-owner-observer.mjs	script	3	tools/frontier-v3-test-pilot/src/f02b-save-owner-observer-contract.mjs; tools/frontier-v3-test-pilot/src/run-isolated-scenario.mjs; tools/frontier-v3-test-pilot/test/save-owner-observer.test.mjs			—
+tools/frontier-v3-test-pilot/src/scenario.mjs	script	22	tools/frontier-v3-test-pilot/src/persistent-worker-plan.mjs; tools/frontier-v3-test-pilot/src/run-development-fixture-bootstrap.mjs; tools/frontier-v3-test-pilot/src/run-f0v-matrix.mjs			—
+tools/frontier-v3-test-pilot/src/semantic-progress.mjs	script	2	tools/frontier-v3-test-pilot/src/run-scenario.mjs; tools/frontier-v3-test-pilot/test/semantic-progress.test.mjs			—
+tools/frontier-v3-test-pilot/src/timing.mjs	script	5	docs/archive/CONTINUITY_2026-09-05_crash_protocol_handoff.md; docs/work-orders/PM-F0VA-TIMING-POLICY-01.md; tools/frontier-v3-test-pilot/src/run-isolated-scenario.mjs			—
+tools/frontier-v3-test-pilot/src/validate-ci-worker-sample.mjs	script	1	tools/frontier-v3-test-pilot/test/ci-matrix.test.mjs			—
+tools/frontier-v3-test-pilot/src/verification-runner.mjs	script	3	docs/work-orders/PM-MONOREPO-ASSEMBLY-01.md; tools/frontier-v3-test-pilot/src/run-verification-plan.mjs; tools/frontier-v3-test-pilot/test/verification-runner.test.mjs			—
+tools/frontier-v3-test-pilot/src/verification-selector.mjs	script	2	tools/frontier-v3-test-pilot/src/verification-runner.mjs; tools/frontier-v3-test-pilot/test/verification-selector.test.mjs			—
+tools/frontier-v3-test-pilot/src/visible-display.mjs	script	5	tools/frontier-v3-test-pilot/src/run-f0va-persistent-matrix.mjs; tools/frontier-v3-test-pilot/src/run-persistent-matrix-client.mjs; tools/frontier-v3-test-pilot/src/run-pilot-glfw-admission.mjs			—
+tools/frontier-v3-test-pilot/src/write-ci-matrix-plan.mjs	script	4	docs/work-orders/PM-F0VA-CI-COMPOSITION-01.md; docs/work-orders/PM-F0VA-NATIVE-QUAL-01.md; tools/frontier-v3-test-pilot/package.json			—
+tools/frontier-v3-test-pilot/src/write-f0vc-merge.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/src/write-f0vc-preflight.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/src/write-f0vc-worker-evidence.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/src/zero-player-boundedness.mjs	script	1	tools/frontier-v3-test-pilot/test/zero-player-boundedness.test.mjs			—
+tools/frontier-v3-test-pilot/src/zero-player-receipt.mjs	script	1	tools/frontier-v3-test-pilot/test/zero-player-receipt.test.mjs			—
+tools/frontier-v3-test-pilot/test/ci-matrix.test.mjs	script	9	docs/archive/CONTINUITY_2026-09-05_crash_protocol_handoff.md; docs/work-orders/PM-F0VA-CI-BOOTSTRAP-01.md; docs/work-orders/PM-F0VA-CI-COMPOSITION-01.md			—
+tools/frontier-v3-test-pilot/test/crash-controller.test.mjs	script	2	docs/work-orders/PM-F0VA-PERSISTENT-CRASH-01.md; docs/work-orders/PM-F0VA-PERSISTENT-RUNNER-01.md			—
+tools/frontier-v3-test-pilot/test/deadline-watchdog.test.mjs	script	1	tools/frontier-v3-test-pilot/contracts/dependency-manifest.json			—
+tools/frontier-v3-test-pilot/test/development-fixture-image.test.mjs	script	1	tools/frontier-v3-test-pilot/src/verification-runner.mjs			—
+tools/frontier-v3-test-pilot/test/development-fixture-runtime.test.mjs	script	1	tools/frontier-v3-test-pilot/src/verification-runner.mjs			—
+tools/frontier-v3-test-pilot/test/diagnostic-matcher.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/evidence-cache.test.mjs	script	1	tools/frontier-v3-test-pilot/src/verification-runner.mjs			—
+tools/frontier-v3-test-pilot/test/f01-paired-harvest.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/f02b-native-semantic.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/f02b-save-owner-observer-transport.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/f02c-aftermath-carrier.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/f02c-hot-receipt-declaration.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/f03-fungible-custody-carrier.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/f04-hive-return-carrier.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/f05-hard-crash-carrier.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/f06-observer-neutrality-carrier.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/f06-resource-site-harvest-obstruction-carrier.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/f06-resource-site-harvest-progress-carrier.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/f06-scale-pressure-carrier.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/f06r3-cold-production-carrier.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/f06r3-cold-terminal-carrier.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/f06r3-complete-first-ingress-carrier.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/f06r3-fast-forward-rejection-carrier.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/f06r3-first-visibility-cold-continuity-carrier.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/f06r3-hot-release-cold-terminal-carrier.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/f06r3-live-integrity-carrier.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/f06r3-recovered-duty-carrier.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/f0v-contract.test.mjs	script	1	tools/frontier-v3-test-pilot/contracts/dependency-manifest.json			—
+tools/frontier-v3-test-pilot/test/f0v-matrix.test.mjs	script	2	docs/work-orders/PM-F0VA-CI-COMPOSITION-01.md; tools/frontier-v3-test-pilot/contracts/dependency-manifest.json			—
+tools/frontier-v3-test-pilot/test/f0vb-qualification.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/f0vc-prepared-runtime.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/failure-bundle.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/failure-finalization.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/graceful-save-gate.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/independent-matrix.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/lifecycle-barrier.test.mjs	script	4	docs/work-orders/PM-F0VA-PERSISTENT-CRASH-01.md; docs/work-orders/PM-F0VA-PERSISTENT-RUNNER-01.md; tools/frontier-v3-test-pilot/contracts/dependency-manifest.json			—
+tools/frontier-v3-test-pilot/test/live-server-rcon.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/live-simulation-setup.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/monorepo-ci-layout.test.mjs	script	3	docs/work-orders/PM-CI-EXTERNAL-INPUTS-01.md; docs/work-orders/PM-CI-PYTHON-BOOTSTRAP-01.md; docs/work-orders/PM-MONOREPO-ASSEMBLY-01.md			—
+tools/frontier-v3-test-pilot/test/native-client-fatal-state.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/native-combat-controller.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/natural-demand-episode.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/owned-process-group.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/owned-stock-death-scenario.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/pack-pilot-launch-preflight.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/persistent-crash.test.mjs	script	3	docs/work-orders/PM-F0VA-CRASH-RELEASE-CANONICAL-01.md; docs/work-orders/PM-F0VA-PERSISTENT-CRASH-01.md; docs/work-orders/PM-F0VA-PERSISTENT-RUNNER-01.md			—
+tools/frontier-v3-test-pilot/test/persistent-matrix.test.mjs	script	8	docs/work-orders/PM-F0VA-CRASH-RELEASE-CANONICAL-01.md; docs/work-orders/PM-F0VA-MATRIX-FINAL-COVERAGE-01.md; docs/work-orders/PM-F0VA-NATIVE-RUNTIME-IDENTITY-01.md			—
+tools/frontier-v3-test-pilot/test/persistent-worker-plan.test.mjs	script	4	docs/work-orders/PM-F0VA-MATRIX-FINAL-COVERAGE-01.md; docs/work-orders/PM-F0VA-NATIVE-RUNTIME-IDENTITY-01.md; docs/work-orders/PM-F0VA-PERSISTENT-PLAN-01.md			—
+tools/frontier-v3-test-pilot/test/player-save-snapshot.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/prepared-build.test.mjs	script	2	docs/work-orders/PM-F0VA-NATIVE-CRASH-MIXIN-BOOTSTRAP-01.md; docs/work-orders/PM-MONOREPO-ASSEMBLY-01.md			—
+tools/frontier-v3-test-pilot/test/prepared-semantic-client-launch.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/private-xvfb.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/production-midwork-restart.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/ranged-emission-crash.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/rcon.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/review-native-melee-progress.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/review-native-ranged-progress.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/run-f0va-persistent-matrix.test.mjs	script	3	docs/work-orders/PM-F0VA-MATRIX-FINAL-COVERAGE-01.md; docs/work-orders/PM-F0VA-NATIVE-CRASH-REVISION-01.md; docs/work-orders/PM-F0VA-PERSISTENT-RUNNER-01.md			—
+tools/frontier-v3-test-pilot/test/run-persistent-matrix-client.test.mjs	script	1	docs/work-orders/PM-F0VA-PERSISTENT-RUNNER-01.md			—
+tools/frontier-v3-test-pilot/test/run-scenario-terminal-lifecycle.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/save-owner-observer.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/scenario.test.mjs	script	2	tools/frontier-v3-test-pilot/contracts/dependency-manifest.json; tools/frontier-v3-test-pilot/test/verification-runner.test.mjs			—
+tools/frontier-v3-test-pilot/test/semantic-progress.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/timing.test.mjs	script	2	docs/archive/CONTINUITY_2026-09-05_crash_protocol_handoff.md; docs/work-orders/PM-F0VA-TIMING-POLICY-01.md			—
+tools/frontier-v3-test-pilot/test/verification-runner.test.mjs	script	1	docs/work-orders/PM-MONOREPO-ASSEMBLY-01.md			—
+tools/frontier-v3-test-pilot/test/verification-selector.test.mjs	script	3	tools/frontier-v3-test-pilot/contracts/dependency-manifest.json; tools/frontier-v3-test-pilot/src/verification-runner.mjs; tools/frontier-v3-test-pilot/test/verification-runner.test.mjs			—
+tools/frontier-v3-test-pilot/test/visible-display.test.mjs	script	1	tools/frontier-v3-test-pilot/contracts/dependency-manifest.json			—
+tools/frontier-v3-test-pilot/test/zero-player-boundedness.test.mjs	script	0				TOOL-01
+tools/frontier-v3-test-pilot/test/zero-player-receipt.test.mjs	script	0				TOOL-01
+tools/frontier/economy_network_balance.py	python	0		argparse,json,math,numpy,scipy.optimize,scipy.sparse,sys		TOOL-01
+tools/frontier/export_reference_balance.py	python	1	docs/frontier-source-port.md	__future__,argparse,generate_reference_trace,hashlib,importlib,json,pathlib,sys,typing		—
+tools/frontier/generate_daily_engine_microtrace.py	python	1	docs/frontier-source-port.md	__future__,argparse,hashlib,importlib,json,pathlib,sys		—
+tools/frontier/generate_ecology_microtrace.py	python	1	docs/frontier-source-port.md	__future__,argparse,generate_reference_trace,pathlib,random,simulation.ecology,sys		—
+tools/frontier/generate_economy_microtrace.py	python	0		__future__,argparse,generate_reference_trace,math,pathlib,simulation.economy,simulation.profiles,simulation.settlement,simulation.sites,sys		TOOL-01
+tools/frontier/generate_field_foundation_microtrace.py	python	1	docs/frontier-source-port.md	__future__,argparse,hashlib,importlib,json,pathlib,sys		—
+tools/frontier/generate_formations_microtrace.py	python	1	docs/frontier-source-port.md	__future__,argparse,hashlib,importlib,json,pathlib,sys		—
+tools/frontier/generate_graybox_calibration_envelope.py	python	2	docs/frontier-source-port.md; tools/frontier/verify_graybox_calibration.sh	__future__,argparse,generate_reference_trace,hashlib,importlib,json,pathlib,statistics,sys		—
+tools/frontier/generate_graybox_canonical_state_trace.py	python	0		__future__,argparse,generate_reference_trace,generate_v2_canonical_state_trace,hashlib,importlib,pathlib,sys		TOOL-01
+tools/frontier/generate_hive_director_microtrace.py	python	0		__future__,argparse,generate_reference_trace,pathlib,simulation.ai.hive,simulation.formations,simulation.infection,simulation.profiles,simulation.settlement,sys,types		TOOL-01
+tools/frontier/generate_hive_planner_microtrace.py	python	0		__future__,argparse,generate_reference_trace,pathlib,simulation.ai.hive,simulation.infection,simulation.views,sys		TOOL-01
+tools/frontier/generate_hive_preparation_microtrace.py	python	0		__future__,argparse,generate_reference_trace,pathlib,simulation.infection,sys		TOOL-01
+tools/frontier/generate_infection_bioform_launch_microtrace.py	python	1	docs/frontier-source-port.md	__future__,argparse,generate_reference_trace,pathlib,simulation.infection,sys		—
+tools/frontier/generate_infection_bioform_movement_microtrace.py	python	1	docs/frontier-source-port.md	__future__,argparse,generate_reference_trace,pathlib,simulation.infection,sys,types		—
+tools/frontier/generate_infection_daily_lifecycle_microtrace.py	python	0		__future__,argparse,generate_reference_trace,pathlib,simulation.infection,simulation.sites,sys,types		TOOL-01
+tools/frontier/generate_infection_foundation_microtrace.py	python	1	docs/frontier-source-port.md	__future__,argparse,generate_reference_trace,pathlib,simulation.infection,sys		—
+tools/frontier/generate_infection_interaction_microtrace.py	python	0		__future__,argparse,generate_reference_trace,pathlib,simulation.economy,simulation.formations,simulation.infection,simulation.settlement,simulation.trade,sys		TOOL-01
+tools/frontier/generate_infection_legacy_microtrace.py	python	0		__future__,argparse,generate_reference_trace,pathlib,simulation.infection,simulation.settlement,sys		TOOL-01
+tools/frontier/generate_infection_lifecycle_microtrace.py	python	1	docs/frontier-source-port.md	__future__,argparse,generate_reference_trace,pathlib,simulation.infection,sys		—
+tools/frontier/generate_infection_metabolism_microtrace.py	python	1	docs/frontier-source-port.md	__future__,argparse,generate_reference_trace,pathlib,simulation.infection,sys,types		—
+tools/frontier/generate_materialized_facts_microtrace.py	python	1	docs/frontier-source-port.md	__future__,argparse,generate_reference_trace,pathlib,simulation.economy,simulation.field,simulation.infection,simulation.operations,simulation.perturbations,simulation.profiles,simulation.world,sys		—
+tools/frontier/generate_microeconomy_bootstrap_microtrace.py	python	1	docs/frontier-source-port.md	__future__,argparse,generate_reference_trace,pathlib,simulation.economy,simulation.microeconomy,simulation.profiles,simulation.settlement,simulation.sites,simulation.trade,sys,types		—
+tools/frontier/generate_operations_launch_microtrace.py	python	1	docs/frontier-source-port.md	__future__,argparse,hashlib,importlib,json,pathlib,sys		—
+tools/frontier/generate_operations_lifecycle_microtrace.py	python	1	docs/frontier-source-port.md	__future__,argparse,hashlib,importlib,json,pathlib,sys		—
+tools/frontier/generate_reference_trace.py	python	0		__future__,argparse,dataclasses,enum,hashlib,importlib,json,math,pathlib,random,sys,typing		TOOL-01
+tools/frontier/generate_resident_ledger_microtrace.py	python	1	docs/frontier-source-port.md	__future__,argparse,generate_reference_trace,json,pathlib,random,simulation.population,sys,typing		—
+tools/frontier/generate_settlement_microtrace.py	python	1	docs/frontier-source-port.md	__future__,argparse,generate_reference_trace,pathlib,simulation.economy,simulation.profiles,simulation.settlement,sys		—
+tools/frontier/generate_source_v2_reachability.py	python	1	docs/frontier-source-port.md	__future__,argparse,ast,hashlib,importlib,json,pathlib,sys,typing		—
+tools/frontier/generate_trade_microtrace.py	python	0		__future__,argparse,generate_reference_trace,pathlib,simulation.economy,simulation.profiles,simulation.settlement,simulation.trade,sys		TOOL-01
+tools/frontier/generate_v2_canonical_state_trace.py	python	2	docs/frontier-reference-state-codec.md; docs/frontier-source-port.md	__future__,argparse,dataclasses,enum,generate_reference_trace,hashlib,importlib,math,pathlib,random,struct,sys,typing		—
+tools/frontier/generate_v2_civic_policy_microtrace.py	python	0		__future__,argparse,hashlib,importlib,json,pathlib,sys		TOOL-01
+tools/frontier/generate_v2_civic_works_microtrace.py	python	1	docs/frontier-source-port.md	__future__,argparse,hashlib,importlib,json,pathlib,sys		—
+tools/frontier/generate_v2_daily_trajectory_microtrace.py	python	1	docs/frontier-source-port.md	__future__,argparse,generate_reference_trace,importlib,json,pathlib,sys		—
+tools/frontier/generate_v2_frontier_microtrace.py	python	1	docs/frontier-source-port.md	__future__,argparse,hashlib,importlib,json,pathlib,sys		—
+tools/frontier/generate_v2_hive_lifecycle_microtrace.py	python	0		__future__,argparse,hashlib,importlib,json,pathlib,sys		TOOL-01
+tools/frontier/generate_v2_human_planner_microtrace.py	python	1	docs/frontier-source-port.md	__future__,argparse,hashlib,importlib,json,math,pathlib,sys		—
+tools/frontier/generate_v2_multiseed_canonical_state_trace.py	python	1	docs/frontier-source-port.md	__future__,argparse,generate_reference_trace,generate_v2_canonical_state_trace,hashlib,importlib,pathlib,sys		—
+tools/frontier/generate_v2_perception_microtrace.py	python	1	docs/frontier-source-port.md	__future__,argparse,hashlib,importlib,json,math,pathlib,sys		—
+tools/frontier/generate_v2_public_snapshot_trace.py	python	1	docs/frontier-source-port.md	__future__,argparse,generate_reference_trace,hashlib,importlib,pathlib,sys		—
+tools/frontier/generate_v2_territory_microtrace.py	python	0		__future__,argparse,hashlib,importlib,json,pathlib,sys		TOOL-01
+tools/frontier/generate_v2_war_economy_microtrace.py	python	1	docs/frontier-source-port.md	__future__,argparse,hashlib,importlib,json,pathlib,sys		—
+tools/frontier/generate_v2_world_view_trace.py	python	1	docs/frontier-source-port.md	__future__,argparse,dataclasses,generate_reference_trace,hashlib,importlib,pathlib,sys		—
+tools/frontier/generate_world_initialization_microtrace.py	python	0		__future__,argparse,generate_reference_trace,pathlib,simulation.world,sys		TOOL-01
+tools/frontier/verify_graybox_calibration.sh	script	1	docs/frontier-source-port.md			—
+tools/frontier/verify_reference_balance.py	python	0		__future__,argparse,hashlib,importlib,json,pathlib,sys		TOOL-01
+tools/frontier/verify_reference_trace.py	python	0		__future__,argparse,generate_reference_trace,hashlib,json,pathlib,sys		TOOL-01
+tools/historical/harvester_generators/README.md	guide	11	.agents/skills/pm-visual-audit/SKILL.md; build.gradle; docs/README.md			—
+tools/historical/harvester_generators/rebuild_harvester_reference_geometry.mjs	script	1	tools/historical/harvester_generators/README.md			—
+tools/historical/harvester_generators/rebuild_harvester_srp_style.mjs	script	2	pale-mirror-visuals/src/main/blockbench/harvester/README.md; tools/historical/harvester_generators/README.md			—
+tools/historical/harvester_generators/rebuild_scythe_anatomical_cuboids.mjs	script	1	tools/historical/harvester_generators/README.md			—
+tools/historical/harvester_generators/refine_harvester_high_fidelity.mjs	script	1	tools/historical/harvester_generators/README.md			—
+tools/hunyuan3d_2mv/README.md	guide	12	.agents/skills/pm-visual-audit/SKILL.md; build.gradle; docs/README.md			—
+tools/hunyuan3d_2mv/inspect_hunyuan2mv_candidate.py	python	1	tools/engineering/test_hunyuan2mv_geometry_review_contract.py	__future__,argparse,hashlib,json,pathlib,trimesh		—
+tools/hunyuan3d_2mv/install_hunyuan2mv.ps1	resource	0				—
+tools/hunyuan3d_2mv/install_hunyuan2mv_cpu.sh	script	1	tools/hunyuan3d_2mv/README.md			—
+tools/hunyuan3d_2mv/prepare_collector_multiview.py	python	4	build.gradle; tools/engineering/test_hunyuan2mv_preparation.py; tools/engineering/test_hunyuan2mv_preparation_contract.py	PIL,__future__,argparse,hashlib,json,pathlib		—
+tools/hunyuan3d_2mv/prepare_collector_multiview_v02_primary_anchored.py	python	1	tools/engineering/test_hunyuan2mv_primary_anchored_preparation.py	PIL,__future__,argparse,hashlib,json,pathlib		—
+tools/hunyuan3d_2mv/prepare_external_reference_sheet.py	python	2	build.gradle; tools/engineering/test_hunyuan2mv_external_sheet_preparation.py	PIL,__future__,argparse,hashlib,json,pathlib,typing		—
+tools/hunyuan3d_2mv/run_collector_multiview.ps1	resource	0				—
+tools/hunyuan3d_2mv/run_collector_multiview.py	python	2	tools/engineering/test_hunyuan2mv_runner_contract.py; tools/hunyuan3d_2mv/run_collector_multiview_cpu.sh	__future__,argparse,gc,hashlib,huggingface_hub,hy3dgen.shapegen,hy3dgen.shapegen.pipelines,json,pathlib,safetensors.torch,time,torch,yaml		—
+tools/hunyuan3d_2mv/run_collector_multiview_cpu.sh	script	1	tools/hunyuan3d_2mv/README.md			—
+tools/hunyuan3d_2mv/run_collector_multiview_primary_anchored.ps1	resource	0				—
+tools/hunyuan3d_2mv/run_collector_multiview_v02_primary_anchored.ps1	resource	0				—
+tools/hunyuan3d_2mv/run_hunyuan2mv_upstream_probe.py	python	2	tools/engineering/test_hunyuan2mv_upstream_probe_contract.py; tools/hunyuan3d_2mv/README.md	__future__,argparse,hashlib,json,pathlib,run_collector_multiview,time,torch		—
+tools/performance/README.md	guide	12	.agents/skills/pm-visual-audit/SKILL.md; build.gradle; docs/README.md			—
+tools/performance/SimulationTraceExport.java	java	1	tools/performance/simulation-delay-report.py			—
+tools/performance/capture-simulation-delay.py	python	1	tools/performance/README.md	argparse,hashlib,json,os,pathlib,simulation_delay.storage,subprocess,time		—
+tools/performance/delivery-delay.jfc	resource	0				—
+tools/performance/economic-preparation.jfc	resource	0				—
+tools/performance/simulation-delay-report.py	python	2	tools/performance/README.md; tools/performance/capture-simulation-delay.py	argparse,hashlib,itertools,json,os,pathlib,simulation_delay.model,simulation_delay.report,simulation_delay.storage,subprocess		—
+tools/performance/simulation-delay.jfc	resource	0				—
+tools/performance/simulation_delay/__init__.py	python	20	docs/frontier-graybox-canonical-state.json; docs/frontier-reference-daily-engine.json; docs/frontier-reference-field-foundation.json			—
+tools/performance/simulation_delay/analysis.py	python	0		collections,heapq		TOOL-01
+tools/performance/simulation_delay/model.py	python	0		collections		TOOL-01
+tools/performance/simulation_delay/report.py	python	0		analysis,bisect,collections		TOOL-01
+tools/performance/simulation_delay/storage.py	python	0		shutil		TOOL-01
+tools/performance/simulation_delay/timeline.html	resource	4	docs/frontier-v3-causal-delay-tracing.md; docs/frontier-v3-sequential-delay-optimization.md; tools/performance/README.md			—
+tools/performance/test_simulation_delay.py	python	1	tools/performance/README.md	simulation_delay.model,simulation_delay.report,unittest		—
+tools/sf3d/README.md	guide	12	.agents/skills/pm-visual-audit/SKILL.md; build.gradle; docs/README.md			—
+tools/sf3d/install_sf3d.ps1	resource	0				—
+tools/sf3d/patches/torch_2_3_amp_compat.patch	resource	0				—
+tools/sf3d/run_collector_bakeoff.ps1	resource	0				—
+tools/sv3d_orbit/README.md	guide	12	.agents/skills/pm-visual-audit/SKILL.md; build.gradle; docs/README.md			—
+tools/sv3d_orbit/evaluate_synthetic_multiview_benchmark.py	python	3	build.gradle; tools/engineering/test_sv3d_orbit_contract.py; tools/sv3d_orbit/README.md	PIL,__future__,argparse,contracts,json,math,pathlib,statistics,sys,typing		—
+tools/sv3d_orbit/extract_sv3d_orbit_frames.py	python	2	build.gradle; tools/engineering/test_sv3d_orbit_contract.py	__future__,argparse,cv2,pathlib		—
+tools/sv3d_orbit/low_vram_fp16_sample.py	python	3	build.gradle; tools/engineering/test_sv3d_orbit_contract.py; tools/sv3d_orbit/preflight_imports.py	__future__,argparse,fire,gc,pathlib,scripts.sampling.simple_video_sample,sys,torch,weakref		—
+tools/sv3d_orbit/low_vram_sample.py	python	3	build.gradle; tools/engineering/test_sv3d_orbit_contract.py; tools/sv3d_orbit/preflight_imports.py	__future__,argparse,fire,gc,pathlib,scripts.sampling.simple_video_sample,sys,torch,weakref		—
+tools/sv3d_orbit/preflight_imports.py	python	3	build.gradle; tools/engineering/test_edit360_orbit_contract.py; tools/engineering/test_sv3d_orbit_contract.py	__future__,argparse,cv2,einops,fire,imageio,omegaconf,pathlib,py_compile,rembg,scripts.sampling.simple_video_sample,sys,torch,xformers		—
+tools/sv3d_orbit/prepare_synthetic_multiview_benchmark.py	python	4	build.gradle; docs/automodel-v2.md; tools/engineering/test_sv3d_orbit_contract.py	PIL,__future__,argparse,contracts,dataclasses,json,math,pathlib,stage_reference_bundle,sys		—
+tools/sv3d_orbit/prepare_synthetic_qualification.py	python	3	build.gradle; docs/automodel-v2.md; tools/engineering/test_sv3d_orbit_contract.py	PIL,__future__,argparse,contracts,json,pathlib,stage_reference_bundle,sys		—
+tools/sv3d_orbit/run_windows_sv3d_capture.ps1	resource	0				—
+tools/sv3d_orbit/run_windows_sv3d_p.ps1	resource	0				—
+tools/sv3d_orbit/validate_synthetic_qualification.py	python	3	build.gradle; docs/automodel-v2.md; tools/engineering/test_sv3d_orbit_contract.py	PIL,__future__,argparse,contracts,cv2,json,numpy,pathlib,sys		—
+tools/vggt_omega/prepare_collector_turntable.py	python	1	tools/engineering/test_vggt_omega_turntable_preparer.py	PIL,__future__,argparse,hashlib,json,pathlib,typing		—
+tools/vggt_omega/render_point_cloud_review.py	python	1	tools/engineering/test_vggt_omega_point_cloud_review.py	PIL,__future__,argparse,hashlib,json,math,numpy,pathlib,typing		—
+tools/vggt_omega/run_collector_pilot.py	python	2	build.gradle; tools/engineering/test_vggt_omega_collector_pilot.py	__future__,argparse,hashlib,json,numpy,pathlib,platform,torch,typing,vggt_omega.models,vggt_omega.utils.load_fn,vggt_omega.utils.pose_enc		—
+tools/vggt_omega/run_reviewed_ring.py	python	4	build.gradle; docs/automodel-v2.md; tools/automodel/README.md	PIL,__future__,argparse,contracts,json,numpy,pathlib,pose_depth_ring,ring_benchmark,run_collector_pilot,subprocess,sys,torch,typing,vggt_omega.models,vggt_omega.utils.load_fn,vggt_omega.utils.pose_enc		—
+tools/vibecraft/.gitignore	resource	0				—
+tools/vibecraft/LICENSE	resource	0				—
+tools/vibecraft/README.md	guide	11	.agents/skills/pm-visual-audit/SKILL.md; build.gradle; docs/README.md			—
+tools/vibecraft/client-mod/build.gradle	build	0				FLOW-01
+tools/vibecraft/client-mod/gradle.properties	config	6	docs/work-orders/PM-CI-COMPILE-DEPS-01.md; tools/frontier-v3-test-pilot/src/f0vc-prepared-runtime.mjs; tools/frontier-v3-test-pilot/src/prepared-build.mjs			—
+tools/vibecraft/client-mod/gradle/wrapper/gradle-wrapper.jar	resource	0				—
+tools/vibecraft/client-mod/gradle/wrapper/gradle-wrapper.properties	config	2	tools/frontier-v3-test-pilot/src/f0vc-prepared-runtime.mjs; tools/frontier-v3-test-pilot/test/f0vc-prepared-runtime.test.mjs			—
+tools/vibecraft/client-mod/gradlew	resource	0				—
+tools/vibecraft/client-mod/gradlew.bat	resource	0				—
+tools/vibecraft/client-mod/settings.gradle	build	0				FLOW-01
+tools/vibecraft/client-mod/src/main/java/com/vibecraft/client/BlockRegistry.java	java	0				—
+tools/vibecraft/client-mod/src/main/java/com/vibecraft/client/ChatOutputCapture.java	java	0				—
+tools/vibecraft/client-mod/src/main/java/com/vibecraft/client/CombatControl.java	java	0				—
+tools/vibecraft/client-mod/src/main/java/com/vibecraft/client/LightAnalyzer.java	java	0				—
+tools/vibecraft/client-mod/src/main/java/com/vibecraft/client/PaletteAnalyzer.java	java	0				—
+tools/vibecraft/client-mod/src/main/java/com/vibecraft/client/PlayerContext.java	java	0				—
+tools/vibecraft/client-mod/src/main/java/com/vibecraft/client/RegionAccess.java	java	0				—
+tools/vibecraft/client-mod/src/main/java/com/vibecraft/client/RegionScanner.java	java	0				—
+tools/vibecraft/client-mod/src/main/java/com/vibecraft/client/ScreenshotHandler.java	java	0				—
+tools/vibecraft/client-mod/src/main/java/com/vibecraft/client/SymmetryChecker.java	java	0				—
+tools/vibecraft/client-mod/src/main/java/com/vibecraft/client/VersionCompat.java	java	0				—
+tools/vibecraft/client-mod/src/main/java/com/vibecraft/client/VibeCraftClientConfig.java	java	0				—
+tools/vibecraft/client-mod/src/main/java/com/vibecraft/client/VibeCraftClientMod.java	java	0				—
+tools/vibecraft/client-mod/src/main/java/com/vibecraft/client/VibeCraftWebSocketServer.java	java	0				—
+tools/vibecraft/client-mod/src/main/java/com/vibecraft/client/WorldEditDetector.java	java	0				—
+tools/vibecraft/client-mod/src/main/resources/META-INF/neoforge.mods.toml	config	2	pale-mirror-neoforge/build.gradle; pale-mirror-visuals/build.gradle			—
+tools/vibecraft/mcp-server/.env.example	resource	0				—
+tools/vibecraft/mcp-server/.python-version	resource	0				—
+tools/vibecraft/mcp-server/README.md	guide	11	.agents/skills/pm-visual-audit/SKILL.md; build.gradle; docs/README.md			—
+tools/vibecraft/mcp-server/__main__.py	python	0		asyncio,src.vibecraft.server		TOOL-01
+tools/vibecraft/mcp-server/data/building_patterns_complete.json	config	2	tools/vibecraft/mcp-server/src/vibecraft/paths.py; tools/vibecraft/mcp-server/src/vibecraft/tools/patterns.py			—
+tools/vibecraft/mcp-server/data/building_templates.json	config	1	tools/vibecraft/mcp-server/src/vibecraft/tools/core_tools.py			—
+tools/vibecraft/mcp-server/data/minecraft_furniture_catalog.json	config	1	tools/vibecraft/mcp-server/src/vibecraft/server.py			—
+tools/vibecraft/mcp-server/data/minecraft_furniture_layouts.json	config	2	tools/vibecraft/mcp-server/src/vibecraft/server.py; tools/vibecraft/mcp-server/src/vibecraft/tools/furniture_tools.py			—
+tools/vibecraft/mcp-server/data/minecraft_items_filtered.json	config	1	tools/vibecraft/mcp-server/src/vibecraft/minecraft_items_loader.py			—
+tools/vibecraft/mcp-server/data/terrain_patterns_complete.json	config	1	tools/vibecraft/mcp-server/src/vibecraft/tools/patterns.py			—
+tools/vibecraft/mcp-server/pyproject.toml	config	1	tools/engineering/test_blender_vnc_controls.py			—
+tools/vibecraft/mcp-server/scripts/README.md	guide	12	.agents/skills/pm-visual-audit/SKILL.md; build.gradle; docs/README.md			—
+tools/vibecraft/mcp-server/scripts/test_furniture_placement_fix.py	python	1	tools/vibecraft/mcp-server/scripts/README.md	pathlib,sys,vibecraft.furniture_placer		—
+tools/vibecraft/mcp-server/scripts/test_search.py	python	2	tools/vibecraft/mcp-server/scripts/README.md; tools/vibecraft/mcp-server/tests/test_minecraft_item_search.py	pathlib,sys,vibecraft.server		—
+tools/vibecraft/mcp-server/scripts/test_sse_tools.py	python	1	tools/vibecraft/mcp-server/scripts/README.md	asyncio,httpx,json,sys,traceback,vibecraft		—
+tools/vibecraft/mcp-server/server_http.py	python	1	tools/vibecraft/mcp-server/start-vibecraft.sh	argparse,asyncio,inspect,logging,mcp.server.sse,pathlib,re,starlette.applications,starlette.responses,starlette.routing,sys,traceback,uvicorn,vibecraft,vibecraft.client_bridge,vibecraft.config,vibecraft.server		—
+tools/vibecraft/mcp-server/src/vibecraft/__init__.py	python	20	docs/frontier-graybox-canonical-state.json; docs/frontier-reference-daily-engine.json; docs/frontier-reference-field-foundation.json			—
+tools/vibecraft/mcp-server/src/vibecraft/block_utils.py	python	0		command_patterns,logging,typing		TOOL-01
+tools/vibecraft/mcp-server/src/vibecraft/client_bridge.py	python	0		__future__,asyncio,command_patterns,config,constants,exceptions,json,logging,message_schemas,minecraft_items_loader,random,threading,time,typing,uuid,websocket		TOOL-01
+tools/vibecraft/mcp-server/src/vibecraft/code_sandbox.py	python	0		ast,contextlib,exceptions,math,signal,sys,typing		TOOL-01
+tools/vibecraft/mcp-server/src/vibecraft/command_patterns.py	python	0		re		TOOL-01
+tools/vibecraft/mcp-server/src/vibecraft/config.py	python	20	docs/frontier-graybox-canonical-state.json; docs/frontier-reference-daily-engine.json; docs/frontier-reference-field-foundation.json	constants,pydantic,pydantic_settings,typing		—
+tools/vibecraft/mcp-server/src/vibecraft/constants.py	python	0		typing		TOOL-01
+tools/vibecraft/mcp-server/src/vibecraft/exceptions.py	python	0				TOOL-01
+tools/vibecraft/mcp-server/src/vibecraft/furniture_placer.py	python	0		collections,re,typing		TOOL-01
+tools/vibecraft/mcp-server/src/vibecraft/geometric_algorithms.py	python	0		math,typing		TOOL-01
+tools/vibecraft/mcp-server/src/vibecraft/message_schemas.py	python	0		__future__,pydantic,typing		TOOL-01
+tools/vibecraft/mcp-server/src/vibecraft/minecraft_items_loader.py	python	0		json,logging,paths,typing		TOOL-01
+tools/vibecraft/mcp-server/src/vibecraft/paths.py	python	0		pathlib		TOOL-01
+tools/vibecraft/mcp-server/src/vibecraft/pattern_placer.py	python	0		furniture_placer,typing		TOOL-01
+tools/vibecraft/mcp-server/src/vibecraft/rcon_manager.py	python	0		asyncio,command_patterns,config,dataclasses,enum,exceptions,logging,mcrcon,threading,time,typing		TOOL-01
+tools/vibecraft/mcp-server/src/vibecraft/resources.py	python	0				TOOL-01
+tools/vibecraft/mcp-server/src/vibecraft/sanitizer.py	python	0		dataclasses,re,typing		TOOL-01
+tools/vibecraft/mcp-server/src/vibecraft/server.py	python	3	tools/economy-observatory/README.md; tools/vibecraft/mcp-server/src/vibecraft/tool_schemas.py; tools/vibecraft/mcp-server/src/vibecraft/tools/__init__.py	asyncio,client_bridge,config,datetime,json,logging,mcp.server,mcp.server.stdio,mcp.types,pathlib,paths,resources,tool_schemas,tools,typing,workflow		—
+tools/vibecraft/mcp-server/src/vibecraft/spatial_analyzer.py	python	0		logging,re,typing		TOOL-01
+tools/vibecraft/mcp-server/src/vibecraft/terrain.py	python	0		command_patterns,constants,logging,math,typing		TOOL-01
+tools/vibecraft/mcp-server/src/vibecraft/terrain_generation.py	python	0		logging,typing		TOOL-01
+tools/vibecraft/mcp-server/src/vibecraft/tool_schemas.py	python	0		mcp.types		TOOL-01
+tools/vibecraft/mcp-server/src/vibecraft/tools/__init__.py	python	20	docs/frontier-graybox-canonical-state.json; docs/frontier-reference-daily-engine.json; docs/frontier-reference-field-foundation.json	.,typing		—
+tools/vibecraft/mcp-server/src/vibecraft/tools/build_tools.py	python	0		code_sandbox,logging,mcp.types,minecraft_items_loader,re,typing		TOOL-01
+tools/vibecraft/mcp-server/src/vibecraft/tools/core_tools.py	python	0		json,mcp.types,paths,sanitizer,typing		TOOL-01
+tools/vibecraft/mcp-server/src/vibecraft/tools/furniture_tools.py	python	0		furniture_placer,json,logging,mcp.types,server,typing		TOOL-01
+tools/vibecraft/mcp-server/src/vibecraft/tools/geometry_tools.py	python	0		geometric_algorithms,mcp.types,typing		TOOL-01
+tools/vibecraft/mcp-server/src/vibecraft/tools/helper_utils.py	python	0		command_patterns,math,mcp.types,minecraft_items_loader,typing		TOOL-01
+tools/vibecraft/mcp-server/src/vibecraft/tools/pattern_lookup_base.py	python	0		json,logging,mcp.types,pathlib,typing		TOOL-01
+tools/vibecraft/mcp-server/src/vibecraft/tools/patterns.py	python	0		furniture_placer,logging,mcp.types,paths,pattern_lookup_base,pattern_placer,server,typing		TOOL-01
+tools/vibecraft/mcp-server/src/vibecraft/tools/schematic_tools.py	python	0		json,logging,mcp.types,minecraft_items_loader,re,typing		TOOL-01
+tools/vibecraft/mcp-server/src/vibecraft/tools/spatial.py	python	0		json,logging,mcp.types,spatial_analyzer,typing		TOOL-01
+tools/vibecraft/mcp-server/src/vibecraft/tools/terrain_tools.py	python	0		mcp.types,terrain_generation,typing		TOOL-01
+tools/vibecraft/mcp-server/src/vibecraft/tools/validation.py	python	0		logging,mcp.types,typing		TOOL-01
+tools/vibecraft/mcp-server/src/vibecraft/tools/vision_tools.py	python	0		client_bridge,config,exceptions,json,logging,mcp.types,typing		TOOL-01
+tools/vibecraft/mcp-server/src/vibecraft/tools/worldedit_advanced.py	python	0		mcp.types,typing		TOOL-01
+tools/vibecraft/mcp-server/src/vibecraft/tools/worldedit_wrappers.py	python	0		command_patterns,mcp.types,typing		TOOL-01
+tools/vibecraft/mcp-server/src/vibecraft/workflow.py	python	0		__future__,dataclasses,json,pathlib,typing		TOOL-01
+tools/vibecraft/mcp-server/start-vibecraft.sh	script	0				TOOL-01
+tools/vibecraft/mcp-server/tests/README.md	guide	12	.agents/skills/pm-visual-audit/SKILL.md; build.gradle; docs/README.md			—
+tools/vibecraft/mcp-server/tests/__init__.py	python	20	docs/frontier-graybox-canonical-state.json; docs/frontier-reference-daily-engine.json; docs/frontier-reference-field-foundation.json			—
+tools/vibecraft/mcp-server/tests/conftest.py	python	1	tools/vibecraft/mcp-server/tests/test_minecraft_item_search.py	pathlib,sys		—
+tools/vibecraft/mcp-server/tests/test_client_bridge.py	python	0		json,pytest,threading,time,vibecraft.client_bridge,vibecraft.config,vibecraft.exceptions,websocket		TOOL-01
+tools/vibecraft/mcp-server/tests/test_client_bridge_integration.py	python	0		http.server,json,pytest,threading,time,vibecraft.client_bridge,vibecraft.config,vibecraft.exceptions,websocket_server		TOOL-01
+tools/vibecraft/mcp-server/tests/test_message_schemas.py	python	0		pydantic,pytest,vibecraft.message_schemas		TOOL-01
+tools/vibecraft/mcp-server/tests/test_minecraft_item_search.py	python	2	tools/vibecraft/mcp-server/scripts/README.md; tools/vibecraft/mcp-server/tests/README.md	pytest,vibecraft.minecraft_items_loader		—
+tools/vibecraft/mcp-server/tests/test_neoforge_registry.py	python	0		base64,logging,pytest,unittest.mock,vibecraft,vibecraft.config,vibecraft.tools.build_tools,vibecraft.tools.vision_tools		TOOL-01
+tools/vibecraft/mcp-server/tests/test_sanitizer.py	python	0		vibecraft.sanitizer		TOOL-01
+tools/vibecraft/mcp-server/tests/test_schematic_tools.py	python	0		pytest,vibecraft.tools.schematic_tools		TOOL-01
+tools/vibecraft/mcp-server/tests/test_worldedit_policy.py	python	0		pytest,vibecraft.client_bridge,vibecraft.config,vibecraft.exceptions		TOOL-01
+tools/vibecraft/mcp-server/uv.lock	resource	0				—
+tools/vibecraft/native-gradle.sh	script	2	tools/buildings/handcrafted-kitchen/README.md; tools/vibecraft/run-native-smoke.sh			—
+tools/vibecraft/native-smoke.init.gradle	build	0				FLOW-01
+tools/vibecraft/probe-native.py	python	1	tools/vibecraft/run-native-smoke.sh	asyncio,base64,json,mcp,mcp.client.stdio,os,pathlib,sys,time,vibecraft.client_bridge,vibecraft.config,vibecraft.exceptions		—
+tools/vibecraft/run-mcp.sh	script	6	tools/buildings/handcrafted-kitchen/trial.py; tools/buildings/maximum-level/review_client.py; tools/buildings/maximum-level/review_leisure.py			—
+tools/vibecraft/run-native-smoke.sh	script	1	tools/vibecraft/README.md			—
+tools/visuals/README.md	guide	12	.agents/skills/pm-visual-audit/SKILL.md; build.gradle; docs/README.md			—
+tools/visuals/harvester/README.md	guide	12	.agents/skills/pm-visual-audit/SKILL.md; build.gradle; docs/README.md			—
+tools/visuals/harvester/build_harvester_hifi_blockbench_models.mjs	script	2	pale-mirror-visuals/src/main/blockbench/harvester/README.md; tools/engineering/test_harvester_anatomical_models.mjs			—
+tools/visuals/harvester/build_harvester_texture_sheets.py	python	2	pale-mirror-visuals/src/main/blockbench/harvester/README.md; tools/historical/harvester_generators/refine_harvester_high_fidelity.mjs	PIL,__future__,hashlib,pathlib,sys		—
+tools/visuals/harvester/harvester_blind_pairwise.py	python	4	.agents/skills/pm-visual-audit/SKILL.md; build.gradle; docs/harvester-blind-review.md	PIL,__future__,argparse,dataclasses,hashlib,json,pathlib,re,typing		—
+tools/visuals/harvester/harvester_contour_overlay.py	python	4	build.gradle; pale-mirror-visuals/src/main/blockbench/harvester/README.md; tools/engineering/test_harvester_contour_overlay.py	PIL,__future__,argparse,json,pathlib,typing		—
+tools/visuals/harvester/harvester_primary_model_overlay.py	python	5	build.gradle; tools/blender/README.md; tools/blender/collect_windows_blender_outputs.py	PIL,__future__,argparse,hashlib,json,pathlib		—
+tools/visuals/harvester/harvester_primary_trace.py	python	1	pale-mirror-visuals/src/main/blender/harvester/traces/README.md	PIL,__future__,argparse,collections,hashlib,json,pathlib		—
+tools/visuals/harvester/harvester_primary_trace_overlay.py	python	2	pale-mirror-visuals/src/main/blender/harvester/traces/README.md; tools/blender/README.md	PIL,__future__,argparse,hashlib,json,pathlib		—
+tools/visuals/harvester/harvester_turntable_contact_sheet.py	python	3	pale-mirror-visuals/src/main/blender/harvester/references/README.md; pale-mirror-visuals/src/main/blender/harvester/references/biomass_collector_turntable_v02.provenance.json; tools/engineering/test_harvester_turntable_contact_sheet.py	PIL,__future__,argparse,hashlib,json,pathlib		—
+tools/visuals/harvester/harvester_visual_audit.mjs	script	3	.agents/skills/pm-visual-audit/SKILL.md; docs/harvester-organic-reconstruction-bakeoff.md; pale-mirror-visuals/src/main/blockbench/harvester/README.md			—
+tools/visuals/harvester/harvester_volume_bakeoff.py	python	3	build.gradle; docs/harvester-organic-reconstruction-bakeoff.md; tools/engineering/test_harvester_volume_bakeoff.py	PIL,__future__,argparse,hashlib,json,pathlib,tempfile,typing		—
+tools/visuals/harvester/rebuild_harvester_anatomical_models.mjs	script	3	build.gradle; pale-mirror-visuals/src/main/blockbench/harvester/README.md; tools/engineering/test_harvester_anatomical_models.mjs			—
+tools/worldgen/README.md	guide	12	.agents/skills/pm-visual-audit/SKILL.md; build.gradle; docs/README.md			—
+tools/worldgen/select-natural-world.py	python	1	tools/worldgen/README.md	argparse,hashlib,json,math,pathlib		—

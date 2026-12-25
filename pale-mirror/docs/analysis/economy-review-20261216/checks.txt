@@ -1,0 +1,35 @@
+samples 696 max gap 150
+order ticks []
+7882 31918 120 20.0 18.64898506917937 0 0
+31918 55950 101 20.0 8.918146756696084 5 9
+55950 72000 69 20.0 10.056708969432473 9 38
+72000 80021 38 19.73 9.459350832984642 3 23
+80021 83519 13 11.34 3.048402352708023 11 9
+baseline severity 0 0.0 0 satiety 1698.0 need 667 states Counter({'ABSENT': 490, 'GROWING': 214}) no staff 12
+day-1 severity 0 0.0 0 satiety 656.5 need 667 states Counter({'GROWING': 1022, 'ABSENT': 322}) no staff 7
+day-2 severity 330 35.0 54 satiety 0.0 need 667 states Counter({'ABSENT': 4244, 'GROWING': 1770, 'MATURE': 7}) no staff 8
+day-3 severity 325 134.0 154 satiety 0.0 need 667 states Counter({'ABSENT': 4756, 'GROWING': 2227, 'MATURE': 190}) no staff 6
+{'need': 667, 'grain_start': 156, 'harvest': 524, 'food_ceiling': 224, 'baked': 61, 'grain_end': 497, 'warehouse': 210, 'carried': 198, 'permitted_d2': 4, 'permitted_d3': 11, 'bread_job_ticks': 34960, 'other_production_job_ticks': 110246, 'last_bread': 835365, 'output_events': 48, 'meal_debit': 65, 'meal_counter_change': 48}
+day-2 Counter({0: 326, 1: 4}) Counter({'PREPARING_STOCK_SOURCE': 165, 'NO_REACHABLE_STOCK_SOURCE': 141, 'WAITING_STOCK_ROUTE': 19, 'PREPARING_DINING': 2, 'WAITING_STOCK_SOURCE_CHANGE': 1, 'PARKING_AFTER_PICKUP': 1, 'DINING_OFFERED': 1}) Counter({'NONE': 327, 'MOVE': 3})
+meal items Counter({1: 2, 2: 1})
+day-3 Counter({0: 292, 1: 26, 2: 10, 3: 2}) Counter({'PREPARING_STOCK_SOURCE': 148, 'NO_REACHABLE_STOCK_SOURCE': 130, 'WAITING_STOCK_ROUTE': 46, 'PARKING_AFTER_PICKUP': 3, 'STOCK_SELECTION_CHANGED': 2, 'PREPARING_DINING': 1}) Counter({'NONE': 329, 'MOVE': 1})
+meal items Counter({1: 35, 2: 17})
+settlement:10 154 24 86 154 Counter({'CULTIVATION': 1145, 'FORESTRY': 218, 'EXTRACTION': 118, 'minecraft:bread': 1}) 154
+settlement:8 154 1 32 17 Counter({'CULTIVATION': 438, 'EXTRACTION': 197, 'FORESTRY': 154, 'minecraft:bread': 26, 'minecraft:wooden_hoe': 23, 'minecraft:iron_ingot': 15}) 154
+settlement:7 154 1 3 0 Counter({'CULTIVATION': 577, 'EXTRACTION': 113, 'FORESTRY': 64, 'minecraft:wooden_hoe': 46, 'minecraft:stick': 23, 'minecraft:bread': 14, 'minecraft:oak_planks': 3}) 154
+settlement:2 154 0 0 0 Counter({'EXTRACTION': 282, 'CULTIVATION': 68, 'FORESTRY': 40, 'minecraft:stick': 13, 'minecraft:stone_shovel': 3}) 154
+trade 0 0 Counter({'minecraft:oak_planks': 5054, 'minecraft:stick': 4877, 'minecraft:oak_log': 4241, 'minecraft:acacia_planks': 1135, 'minecraft:iron_ingot': 968, 'minecraft:acacia_log': 366, 'minecraft:raw_iron': 129})
+overlap Counter({'minecraft:oak_log': 608, 'minecraft:stick': 605, 'minecraft:acacia_planks': 605, 'minecraft:oak_planks': 589, 'minecraft:iron_ingot': 355, 'minecraft:acacia_log': 328, 'minecraft:raw_iron': 116}) cross Counter({'minecraft:oak_log': 608, 'minecraft:stick': 605, 'minecraft:acacia_planks': 605, 'minecraft:oak_planks': 589, 'minecraft:iron_ingot': 349, 'minecraft:acacia_log': 328, 'minecraft:raw_iron': 116}) {'minecraft:acacia_log': (64356, 'settlement:3', 'settlement:9', 16639147, 2000000), 'minecraft:stick': (80021, 'settlement:8', 'settlement:1', 73217424, 500000), 'minecraft:oak_log': (80021, 'settlement:2', 'settlement:1', 28161756, 2000000), 'minecraft:acacia_planks': (80021, 'settlement:2', 'settlement:9', 114367610, 1000000), 'minecraft:raw_iron': (40722, 'settlement:1', 'settlement:12', 1444836204, 91981990), 'minecraft:oak_planks': (80021, 'settlement:2', 'settlement:1', 27161756, 1000000), 'minecraft:iron_ingot': (80021, 'settlement:2', 'settlement:9', 116367610, 3000000)}
+Mossbrook minecraft:oak_planks (62090, 40) (80021, 40) 40 40
+Mossbrook minecraft:wheat (62090, 24) (80021, 86) 24 86
+Mossbrook bread [(62090, 'COMPLETE')]
+first 5 [(53235, 'settlement:10', 1), (55157, 'settlement:5', 2), (55202, 'settlement:3', 1), (56413, 'settlement:7', 1), (56991, 'settlement:8', 2)]
+day3 job ticks Counter({'minecraft:bread': 34960, 'minecraft:wooden_hoe': 25331, 'minecraft:oak_planks': 24578, 'minecraft:stick': 21877, 'minecraft:stone_hoe': 14771, 'minecraft:iron_ingot': 9547, 'minecraft:acacia_planks': 7017, 'minecraft:iron_sword': 4100, 'minecraft:iron_hoe': 2686, 'minecraft:stone_shovel': 339})
+effective TPS 8072 31874 20.0
+effective TPS 31874 56011 18.96
+effective TPS 56011 71916 18.34
+effective TPS 71916 79948 18.25
+effective TPS 79948 83519 8.93
+trade graphs 49 {'sales': 0, 'incoming': 0, 'job': 0, 'exchange': 0, 'resourcePending': 0, 'moneyPending': 0}
+3 days meal Counter({1: 35, 2: 17})
+samples in 3 days 628

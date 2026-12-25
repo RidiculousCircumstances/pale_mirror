@@ -1,0 +1,13 @@
+town,need,grain_start,harvest,food_ceiling,baked,grain_end,warehouse,carried,permitted_d2,permitted_d3,bread_job_ticks,other_production_job_ticks,last_bread,output_events,meal_debit,meal_counter_change
+Northwatch,75,0,42,14,2,36,9,18,0,0,2802,12213,78863,2,1,1
+Stonefield,44,0,0,0,0,0,0,0,0,0,0,1957,0,0,0,0
+Dawnbridge,58,29,49,26,12,42,9,24,0,2,5374,10603,79186,8,12,8
+Redwillow,62,0,44,14,2,38,7,19,0,1,1015,2890,79468,2,2,2
+Ashcross,60,33,85,39,13,79,30,43,0,3,6336,10470,77008,10,14,11
+Hearthvale,51,0,45,15,2,39,10,12,0,0,1017,16907,79307,2,2,2
+Clearwater,64,22,11,11,7,12,3,9,1,0,5179,8072,67511,6,8,5
+Ironmeadow,42,33,53,28,13,47,32,3,1,2,7715,7473,78834,9,16,11
+Southgate,41,0,41,13,2,35,6,23,1,2,1903,14093,77008,2,2,2
+Mossbrook,63,39,76,38,2,109,86,14,0,0,695,352,62041,3,2,2
+Westhaven,59,0,42,14,3,33,10,17,0,1,1642,8290,77471,2,3,2
+Sunreach,48,0,36,12,3,27,8,16,1,0,1282,16926,78668,2,3,2

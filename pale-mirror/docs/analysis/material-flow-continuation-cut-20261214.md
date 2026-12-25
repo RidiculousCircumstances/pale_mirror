@@ -327,3 +327,24 @@ Native54698 was an invalid admission discriminator: initial selected home2 iron 
 
 
 Native65420 then pinned home7 opening c4385f39 WAITING_PROJECT_ADMISSION/available0 at12900. Source plan replaced by13545, probe ended8.4s; a later snapshot of the same exact opening is SELECTED/available1. e2-mineral-admission-pending/analysis.json records this progression and its limit: not a full reply/land timeline; source-plan replacement is not itself a rejected operation. Next use existing bounded food observer on home7 to follow its real CROP_GROWTH review→grain→bread, without gifts or assignments.
+
+
+## Corrected food experiment boundary
+
+6840 first-cycle probe15634→25309/123.67s ended before initial forecast release51056 (captured14737+36319). Actual field-rules25176: matureRemaining0, harvestADMITTED, sowEligible30; growth deadlines advance and quota persists. No crop defect follows. Reviewer correctly rejected this window as first-cycle validation. e2-first-cycle-native/analysis.json classifies expected biology. Observer36178 now advances the SAME world/home7 with sparse snapshots to42000, then existing bounded trace across actual maturity/harvest→grain→bread.600s/50000tick hang bound, COLD100 restored20; no gifts/manual jobs/reset. Follow actual output/continuation, not another helper-specific acceptance loop.
+
+
+## Actual first crop, bread and consumption (same fresh world)
+
+36178 advanced26861→58289/432.87s with COLD100/finally20. Source/home7 actual27wheat output, native STATION_RECIPE at54941/55251 each1bread/3wheat. Actual resident7-24 meals0→1→2 at55216/56183; later64633 homeMeals6/actorMeals2/currentSatiety596. Field65→717 and72GROWING. Regional65187–65221 harvest163, completed meals35 across5homes; nonbootstrap extra wooden/stone hoes present. Autonomous first output and subsequent service positive, not sustained regional balance/repeated biology/trade.
+
+Observer errors matter: current graph MATERIAL_FULFILLMENT does not retain old-programme bake history, so its absence was an invalid first-bake stop criterion. Supply order sequence71 doesn't count71replacements: other station/work/resource operations share numbering; no churn defect established. Manual early stop after suspect snapshot restored20, final analysis overrides default findingWALL_BOUND reason. JFR16MiB dropped earlier chunks (no capture start),3producer errors including retained group-trade-selection oversized facts4103; exact positive events retained but no complete historical/negative claim. Use existing ACTOR fields/meal counters for cheap maturity/terminal snapshots; native trace confirms effects.
+
+Next77712 pins home4 with actual26MATURE, three usable hoes, accepted wheat12,0jobs outsideWORK. Existing observer follows nextWORK72000 into harvest/actual meal counter;300s/24000tick bound, COLD100/finally20,32MiB trace near71000. No gifts/jobs/reset. No speculative source calendar/new DTO or optimizer changes follow from a normal off-WORK snapshot.
+
+
+## Compatible remainder and full execution intention (e3c8a8cb7)
+
+Matching canonical plan → actual source counters/material receipts → derived ProductionRemainder → weighted producer floors in existing CP → COMPATIBLE checkpoint → current proof and physical admission. Old output may feed new downstream work; it is not an extra consuming requirement. Unqualified URGENT guard stays. Full proposal owns finite allowance/Choice advice; ready projection selects this pass only. Exact repair target, original condition, recipe and station bridge planned/bound process labels. No new workflow/stock/schema.
+
+Focused source+new-bread actual stock admission and bound repair50/100percent checks pass. Both source commits34b/e3c packaged and deployed same geographic world/DB without gifts/jobs/reset. e2-compatible-final/result.md and deployment.json bind evidence. Native244138–256179 released185bread/ate180, hungry285→273; optionalCP still unfinished,29actual LOCAL_RENEWAL admissions. Late-start trace did not observe COMPATIBLE, so that boundary is component-proven only; priorbuild also baked before deployment, no attributable controlled food-effect claim. Stable region/trade remain unproved. Missing exact completed maintenance acknowledgement remains conservative unknown/ordinary replacement, not fulfilled.

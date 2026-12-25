@@ -1,0 +1,661 @@
+{
+  "schema": 2,
+  "kind": "production_model",
+  "id": "settlement:1",
+  "world": "frontier:graybox",
+  "worldTick": 249528,
+  "worldInstance": "3b6f6706-4880-47a0-be14-44ab30f5b3d1",
+  "processInstance": "4491721b-66cf-4e7d-98cc-da90c40ad9e2",
+  "productionPlanSequence": 2173,
+  "sourceRequestCount": 1,
+  "sourceRequestsTruncated": false,
+  "sourceRequests": [
+    {
+      "fieldScopesTruncated": false,
+      "producer": "settlement:1",
+      "usableFieldCount": 1,
+      "toolCount": 31,
+      "continuedSourceRequests": [],
+      "quotedOutputItems": 3,
+      "producerRevision": 21854,
+      "cropOutputSinceCapture": 3,
+      "stockRevision": 9490,
+      "fieldCount": 1,
+      "stockPlanSequence": 2173,
+      "item": "minecraft:wheat",
+      "remainingOutputItems": 0,
+      "consistency": "INDEPENDENT_OWNER_PUBLICATIONS",
+      "quantity": 3,
+      "portfolioReviewReason": "NONE",
+      "fieldScopes": [
+        {
+          "site": "site:cultivation-settlement-1-1",
+          "currentRevision": 16,
+          "quotedRevision": 16,
+          "status": "CURRENT",
+          "currentCellLimit": 1025,
+          "quotedCellLimit": 1025
+        }
+      ],
+      "workerCount": 31,
+      "forecastReadiness": "CONDITIONAL_CAPTURE",
+      "remaining": 0,
+      "stockOwnerAdmitted": true,
+      "preservedPrefixCount": 0,
+      "performanceFactsCaptured": true,
+      "producerKind": "CULTIVATION",
+      "process": "field-capacity:settlement:1:1",
+      "status": "PRODUCED",
+      "scopeReviewRequired": false,
+      "selectedBatches": 3,
+      "producedBefore": 549,
+      "capturedAtTick": 234237,
+      "id": "source-work:c6c42721-00cc-381f-994b-be5837a12323"
+    }
+  ],
+  "acceptedExecution": {
+    "limits": {
+      "field-capacity:settlement:1:1": 3,
+      "pale_mirror:repair_wooden_hoe": 3,
+      "pale_mirror:bread": 1,
+      "pale_mirror:make_stone_hoe": 1
+    },
+    "generation": 15,
+    "expiresAt": 330237,
+    "unreadyProcesses": {},
+    "checkpoint": "COMPLETE",
+    "unbackedProcesses": {},
+    "remaining": {
+      "field-capacity:settlement:1:1": 3,
+      "pale_mirror:repair_wooden_hoe": 1,
+      "pale_mirror:bread": 0,
+      "pale_mirror:make_stone_hoe": 1
+    },
+    "charges": {
+      "OrderId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-1-workshop-bakery]], sequence=7222, output=SubjectId[value=lot:station-station-structure-1-workshop-bakery-7222]]": {
+        "station": {
+          "value": "station:structure-1-workshop-bakery"
+        },
+        "recipe": "pale_mirror:bread",
+        "batches": 1,
+        "bound": true
+      },
+      "OrderId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-1-forge]], sequence=1779, output=SubjectId[value=lot:station-station-structure-1-forge-285]]": {
+        "station": {
+          "value": "station:structure-1-forge"
+        },
+        "recipe": "pale_mirror:repair_wooden_hoe",
+        "batches": 1,
+        "bound": false
+      },
+      "OrderId[producer=CanonicalOwnerId[world=WorldId[value=frontier:graybox], kind=PRODUCTION_STATION, subject=SubjectId[value=station:structure-1-forge]], sequence=1758, output=SubjectId[value=lot:station-station-structure-1-forge-598]]": {
+        "station": {
+          "value": "station:structure-1-forge"
+        },
+        "recipe": "pale_mirror:repair_wooden_hoe",
+        "batches": 1,
+        "bound": false
+      }
+    },
+    "processes": [
+      {
+        "process": "field-capacity:settlement:1:1",
+        "product": "minecraft:wheat",
+        "batches": 3,
+        "inputs": {},
+        "fuels": {}
+      },
+      {
+        "process": "pale_mirror:bread",
+        "product": "minecraft:bread",
+        "batches": 1,
+        "inputs": {
+          "minecraft:wheat": 3
+        },
+        "fuels": {
+          "minecraft:oak_planks": 1
+        }
+      },
+      {
+        "process": "pale_mirror:make_stone_hoe",
+        "product": "minecraft:stone_hoe",
+        "batches": 1,
+        "inputs": {
+          "minecraft:cobblestone": 2,
+          "minecraft:stick": 2
+        },
+        "fuels": {}
+      }
+    ],
+    "projectedAtTick": 248986,
+    "pendingAssessments": [
+      "DOMESTIC_COVERAGE",
+      "PORTFOLIO_OUTLOOK"
+    ],
+    "resultKey": "calculation-result:3334672/1797269885295/402394"
+  },
+  "stockExecution": {
+    "stockRevision": 9490,
+    "admittedPlanSequence": 2173,
+    "consistency": "INDEPENDENT_OWNER_PUBLICATIONS",
+    "stepCount": 1,
+    "stepsTruncated": false,
+    "steps": [
+      {
+        "id": "lot:station-station-structure-1-forge-285",
+        "producer": "station:structure-1-forge",
+        "recipe": "pale_mirror:repair_wooden_hoe",
+        "phase": "WORK",
+        "shortfall": false,
+        "preparationAdmitted": false,
+        "currentHeat": 0,
+        "targetHeat": 0,
+        "materials": {},
+        "preferredFuel": "",
+        "grantCount": 0,
+        "grantsTruncated": false,
+        "grants": [],
+        "groupCount": 0,
+        "groupsTruncated": false,
+        "groups": []
+      }
+    ],
+    "deliveryNeedCount": 0,
+    "deliveryNeedsTruncated": false,
+    "deliveryNeeds": [],
+    "logisticsRevision": 6075,
+    "jobCount": 0,
+    "jobsTruncated": false,
+    "jobs": []
+  },
+  "cultivationExecution": {
+    "revision": 21854,
+    "cumulativeOutput": {
+      "WHEAT_FIELD": 552
+    },
+    "cumulativeHarvests": {
+      "WHEAT_FIELD": 552
+    },
+    "jobs": 33
+  },
+  "equipmentWear": {
+    "minecraft:iron_axe": {
+      "remainingWear": 380,
+      "nativePending": 0,
+      "usableItems": 2,
+      "items": 2
+    },
+    "minecraft:iron_hoe": {
+      "remainingWear": 127,
+      "nativePending": 0,
+      "usableItems": 1,
+      "items": 1
+    },
+    "minecraft:iron_sword": {
+      "remainingWear": 250,
+      "nativePending": 0,
+      "usableItems": 1,
+      "items": 1
+    },
+    "minecraft:stone_pickaxe": {
+      "remainingWear": 252,
+      "nativePending": 0,
+      "usableItems": 2,
+      "items": 2
+    },
+    "minecraft:stone_shovel": {
+      "remainingWear": 232,
+      "nativePending": 0,
+      "usableItems": 2,
+      "items": 2
+    },
+    "minecraft:wooden_hoe": {
+      "remainingWear": 980,
+      "nativePending": 0,
+      "usableItems": 35,
+      "items": 35
+    }
+  },
+  "equipmentKindsTruncated": false,
+  "status": "ok",
+  "tradeValuations": {},
+  "externalSupplyChoices": {},
+  "equipmentNeedCount": 6,
+  "equipmentNeedsTruncated": false,
+  "decisionEquipmentNeeds": [
+    {
+      "capacityConsumers": [
+        "minecraft:bread",
+        "minecraft:wheat"
+      ],
+      "pool": "field:pale_mirror:harvest:0:1",
+      "plannedWear": 1024,
+      "concurrentUnits": 37
+    },
+    {
+      "capacityConsumers": [],
+      "pool": "guard-melee",
+      "plannedWear": 0,
+      "concurrentUnits": 4
+    },
+    {
+      "capacityConsumers": [],
+      "pool": "guard-crossbow",
+      "plannedWear": 0,
+      "concurrentUnits": 2
+    },
+    {
+      "capacityConsumers": [
+        "minecraft:bread"
+      ],
+      "pool": "forestry",
+      "plannedWear": 153,
+      "concurrentUnits": 2
+    },
+    {
+      "capacityConsumers": [],
+      "pool": "mining:pale_mirror:dig:0:1",
+      "plannedWear": 9,
+      "concurrentUnits": 1
+    },
+    {
+      "capacityConsumers": [],
+      "pool": "mining:pale_mirror:mine:1:2",
+      "plannedWear": 8,
+      "concurrentUnits": 2
+    }
+  ],
+  "projectedEquipmentDeficits": [
+    {
+      "missingUnits": 4,
+      "pool": "field:pale_mirror:harvest:0:1",
+      "missingWear": 0
+    },
+    {
+      "missingUnits": 3,
+      "pool": "guard-melee",
+      "missingWear": 0
+    },
+    {
+      "missingUnits": 2,
+      "pool": "guard-crossbow",
+      "missingWear": 0
+    }
+  ],
+  "productionDecisionWindow": 96000,
+  "productionDecisionStage": "EXECUTION",
+  "productionCompletionCount": 0,
+  "productionCompletionsTruncated": false,
+  "productionCompletions": [],
+  "productionDecisionProcesses": [
+    {
+      "process": "pale_mirror:make_stone_hoe",
+      "product": "minecraft:stone_hoe",
+      "batches": 1,
+      "inputs": {
+        "minecraft:cobblestone": 2,
+        "minecraft:stick": 2
+      },
+      "fuels": {}
+    }
+  ],
+  "productionSourceOptionCount": 7,
+  "productionSourceOptionsTruncated": false,
+  "productionSourceOptions": [
+    {
+      "id": "forestry-capacity:settlement:1/minecraft:oak_log/item:bootstrap-forestry-axe-settlement-1-0",
+      "product": "minecraft:oak_log",
+      "outputPerBatch": 1,
+      "maximumBatches": 49,
+      "firstOutputDelayTicks": 12130,
+      "operationTicks": 171,
+      "releaseCount": 2,
+      "firstRelease": {
+        "afterTicks": 12130,
+        "recipes": 48
+      },
+      "labourTicksPerOperation": 171,
+      "eligibleWorkers": 1,
+      "minimumWorkerCapacity": 48000,
+      "maximumWorkerCapacity": 48000,
+      "firstLabourLimit": {
+        "recipes": 48,
+        "units": 6367
+      },
+      "expensePerOperation": 36800,
+      "finite": {
+        "requirementsTruncated": false,
+        "maximumRecipes": 49,
+        "requirementCount": 1,
+        "requirements": [
+          {
+            "firstLimit": {
+              "recipes": 48,
+              "units": 48
+            },
+            "availableUnits": 211,
+            "resourceCount": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "forestry-capacity:settlement:1/minecraft:oak_log/item:bootstrap-forestry-axe-settlement-1-1",
+      "product": "minecraft:oak_log",
+      "outputPerBatch": 1,
+      "maximumBatches": 51,
+      "firstOutputDelayTicks": 7899,
+      "operationTicks": 173,
+      "releaseCount": 3,
+      "firstRelease": {
+        "afterTicks": 7899,
+        "recipes": 16
+      },
+      "labourTicksPerOperation": 173,
+      "eligibleWorkers": 1,
+      "minimumWorkerCapacity": 48000,
+      "maximumWorkerCapacity": 48000,
+      "firstLabourLimit": {
+        "recipes": 16,
+        "units": 2136
+      },
+      "expensePerOperation": 36800,
+      "finite": {
+        "requirementsTruncated": false,
+        "maximumRecipes": 51,
+        "requirementCount": 1,
+        "requirements": [
+          {
+            "firstLimit": {
+              "recipes": 16,
+              "units": 16
+            },
+            "availableUnits": 167,
+            "resourceCount": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "mining-capacity:settlement:1/pale_mirror:iron_extraction",
+      "product": "minecraft:raw_iron",
+      "outputPerBatch": 1,
+      "maximumBatches": 2,
+      "firstOutputDelayTicks": 11188,
+      "operationTicks": 16286,
+      "releaseCount": 2,
+      "firstRelease": {
+        "afterTicks": 11188,
+        "recipes": 1
+      },
+      "labourTicksPerOperation": 10856,
+      "eligibleWorkers": 37,
+      "minimumWorkerCapacity": 48000,
+      "maximumWorkerCapacity": 48000,
+      "firstLabourLimit": {
+        "recipes": 1,
+        "units": 5425
+      },
+      "expensePerOperation": 252023,
+      "finite": {
+        "requirementsTruncated": true,
+        "maximumRecipes": 2,
+        "requirementCount": 5,
+        "requirements": [
+          {
+            "firstLimit": {
+              "recipes": 1,
+              "units": 3
+            },
+            "availableUnits": 125,
+            "resourceCount": 1
+          },
+          {
+            "firstLimit": {
+              "recipes": 1,
+              "units": 2
+            },
+            "availableUnits": 125,
+            "resourceCount": 1
+          },
+          {
+            "firstLimit": {
+              "recipes": 1,
+              "units": 0
+            },
+            "availableUnits": 118,
+            "resourceCount": 1
+          },
+          {
+            "firstLimit": {
+              "recipes": 1,
+              "units": 0
+            },
+            "availableUnits": 112,
+            "resourceCount": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "mining-capacity:settlement:1/pale_mirror:stone_extraction",
+      "product": "minecraft:cobblestone",
+      "outputPerBatch": 1,
+      "maximumBatches": 4,
+      "firstOutputDelayTicks": 8433,
+      "operationTicks": 13207,
+      "releaseCount": 3,
+      "firstRelease": {
+        "afterTicks": 8433,
+        "recipes": 2
+      },
+      "labourTicksPerOperation": 4303,
+      "eligibleWorkers": 37,
+      "minimumWorkerCapacity": 48000,
+      "maximumWorkerCapacity": 48000,
+      "firstLabourLimit": {
+        "recipes": 1,
+        "units": 2670
+      },
+      "expensePerOperation": 83388,
+      "finite": {
+        "requirementsTruncated": true,
+        "maximumRecipes": 4,
+        "requirementCount": 5,
+        "requirements": [
+          {
+            "firstLimit": {
+              "recipes": 1,
+              "units": 1
+            },
+            "availableUnits": 125,
+            "resourceCount": 1
+          },
+          {
+            "firstLimit": {
+              "recipes": 1,
+              "units": 1
+            },
+            "availableUnits": 125,
+            "resourceCount": 1
+          },
+          {
+            "firstLimit": {
+              "recipes": 1,
+              "units": 0
+            },
+            "availableUnits": 118,
+            "resourceCount": 1
+          },
+          {
+            "firstLimit": {
+              "recipes": 1,
+              "units": 0
+            },
+            "availableUnits": 112,
+            "resourceCount": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "mining-opportunity:settlement:1/minecraft:coal/9108e9efab33060f7a65160a667062b75dceb7f46d36212bb374100c4d45f333",
+      "product": "minecraft:coal",
+      "outputPerBatch": 1,
+      "maximumBatches": 6,
+      "firstOutputDelayTicks": 7860,
+      "operationTicks": 6251,
+      "releaseCount": 4,
+      "firstRelease": {
+        "afterTicks": 7860,
+        "recipes": 2
+      },
+      "labourTicksPerOperation": 1042,
+      "eligibleWorkers": 37,
+      "minimumWorkerCapacity": 48000,
+      "maximumWorkerCapacity": 48000,
+      "firstLabourLimit": {
+        "recipes": 1,
+        "units": 2097
+      },
+      "expensePerOperation": 48447,
+      "finite": {
+        "requirementsTruncated": true,
+        "maximumRecipes": 6,
+        "requirementCount": 5,
+        "requirements": [
+          {
+            "firstLimit": {
+              "recipes": 1,
+              "units": 1
+            },
+            "availableUnits": 125,
+            "resourceCount": 1
+          },
+          {
+            "firstLimit": {
+              "recipes": 1,
+              "units": 1
+            },
+            "availableUnits": 125,
+            "resourceCount": 1
+          },
+          {
+            "firstLimit": {
+              "recipes": 1,
+              "units": 1
+            },
+            "availableUnits": 118,
+            "resourceCount": 1
+          },
+          {
+            "firstLimit": {
+              "recipes": 1,
+              "units": 2097
+            },
+            "availableUnits": 96000,
+            "resourceCount": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "mining-opportunity:settlement:1/minecraft:raw_iron/1569490b09121a3c9a5bd40cdc185709f672c6536502eb74fa248927278f806b",
+      "product": "minecraft:raw_iron",
+      "outputPerBatch": 1,
+      "maximumBatches": 1,
+      "firstOutputDelayTicks": 55599,
+      "operationTicks": 25836,
+      "releaseCount": 1,
+      "firstRelease": {
+        "afterTicks": 55599,
+        "recipes": 1
+      },
+      "labourTicksPerOperation": 25836,
+      "eligibleWorkers": 37,
+      "minimumWorkerCapacity": 48000,
+      "maximumWorkerCapacity": 48000,
+      "firstLabourLimit": {
+        "recipes": 1,
+        "units": 25836
+      },
+      "expensePerOperation": 540846,
+      "finite": {
+        "requirementsTruncated": true,
+        "maximumRecipes": 1,
+        "requirementCount": 6,
+        "requirements": [
+          {
+            "firstLimit": {
+              "recipes": 1,
+              "units": 5
+            },
+            "availableUnits": 125,
+            "resourceCount": 1
+          },
+          {
+            "firstLimit": {
+              "recipes": 1,
+              "units": 4
+            },
+            "availableUnits": 125,
+            "resourceCount": 1
+          },
+          {
+            "firstLimit": {
+              "recipes": 1,
+              "units": 8
+            },
+            "availableUnits": 118,
+            "resourceCount": 1
+          },
+          {
+            "firstLimit": {
+              "recipes": 1,
+              "units": 1
+            },
+            "availableUnits": 112,
+            "resourceCount": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "field-capacity:settlement:1:1",
+      "product": "minecraft:wheat",
+      "outputPerBatch": 1,
+      "maximumBatches": 1024,
+      "firstOutputDelayTicks": 6156,
+      "operationTicks": 34,
+      "releaseCount": 250,
+      "firstRelease": {
+        "afterTicks": 6156,
+        "recipes": 22
+      },
+      "labourTicksPerOperation": 527,
+      "eligibleWorkers": 31,
+      "minimumWorkerCapacity": 48000,
+      "maximumWorkerCapacity": 48000,
+      "firstLabourLimit": {
+        "recipes": 1,
+        "units": 393
+      },
+      "expensePerOperation": 0,
+      "finite": {
+        "requirementsTruncated": false,
+        "maximumRecipes": 1024,
+        "requirementCount": 1,
+        "requirements": [
+          {
+            "firstLimit": {
+              "recipes": 1,
+              "units": 1
+            },
+            "availableUnits": 1016,
+            "resourceCount": 31
+          }
+        ]
+      }
+    }
+  ]
+}

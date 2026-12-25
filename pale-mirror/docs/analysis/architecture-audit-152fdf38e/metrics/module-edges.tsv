@@ -1,0 +1,6 @@
+caller	dependency	count
+pale-mirror-neoforge	pale-mirror-frontier	8326
+pale-mirror-neoforge	pale-mirror-domain	1070
+pale-mirror-neoforge	pale-mirror-api	180
+pale-mirror-frontier	pale-mirror-navigation-native	3
+pale-mirror-frontier	pale-mirror-runtime-libraries	1

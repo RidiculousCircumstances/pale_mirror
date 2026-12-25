@@ -1,0 +1,996 @@
+family	path	lines	methods	method_lines	pass	fail	mixed	unrun	fail_lines	action
+domain	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/domain/ArchitectureDebtCutoverTest.java	186	7	134	0	0	0	7	0	UNVERIFIED
+domain	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/domain/AudienceRegionKnowledgeTest.java	73	2	48	0	0	0	2	0	UNVERIFIED
+domain	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/domain/InfectionSourceIdTest.java	25	2	15	0	0	0	2	0	UNVERIFIED
+domain	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/domain/JourneySimulationTest.java	46	1	22	0	0	0	1	0	UNVERIFIED
+domain	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/domain/MultiAudienceScenarioTest.java	102	3	50	0	0	0	3	0	UNVERIFIED
+domain	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/domain/NarratorCandidateTest.java	177	8	143	0	0	0	8	0	UNVERIFIED
+domain	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/domain/ResourceTransferTest.java	53	3	30	0	0	0	3	0	UNVERIFIED
+domain	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/domain/RouteContractTest.java	42	2	30	0	0	0	2	0	UNVERIFIED
+domain	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/domain/SettlementAuthorityProfileTest.java	94	3	58	0	0	0	3	0	UNVERIFIED
+domain	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/domain/SettlementDevelopmentEngineTest.java	166	5	123	0	0	0	5	0	UNVERIFIED
+domain	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/domain/SettlementEmergencyRuntimeTest.java	239	9	171	0	0	0	9	0	UNVERIFIED
+domain	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/domain/SimulationEngineTest.java	308	12	248	0	0	0	12	0	UNVERIFIED
+domain	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/FrontierCampaignTest.java	89	4	77	0	0	0	4	0	UNVERIFIED
+domain	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/FrontierHarvesterTest.java	141	4	116	0	0	0	4	0	UNVERIFIED
+domain	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/FrontierMarketTest.java	51	2	39	0	0	0	2	0	UNVERIFIED
+domain	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/FrontierMorphogenesisTest.java	77	2	61	0	0	0	2	0	UNVERIFIED
+domain	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/FrontierSporeAndAdaptationTest.java	131	4	108	0	0	0	4	0	UNVERIFIED
+domain	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/FrontierWorldTest.java	465	25	430	0	0	0	25	0	UNVERIFIED
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/PythonRandomTest.java	100	4	58	0	0	0	4	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceBioformExecutorTest.java	47	1	30	0	0	0	1	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceBioformMovementTest.java	55	2	45	0	0	0	2	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceCanonicalStateConformance.java	61	0	0	0	0	0	0	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceCanonicalStateFieldOperationTest.java	47	2	22	0	0	0	2	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceCanonicalStateFullTest.java	42	2	19	0	0	0	2	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceCanonicalStateMultiSeedTest.java	128	1	21	0	0	0	1	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceCanonicalStateV2Test.java	42	2	19	0	0	0	2	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceEconomyEngineTest.java	186	4	122	0	0	0	4	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceEcosystemTest.java	65	2	39	0	0	0	2	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceFieldWarfareTest.java	162	4	127	0	0	0	4	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceFormationsTest.java	62	4	37	0	0	0	4	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceGrayboxActorExecutionStateTest.java	236	10	197	0	0	0	10	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceGrayboxCalibration.java	144	0	0	0	0	0	0	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceGrayboxCalibrationFixture.java	441	0	0	0	0	0	0	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceGrayboxCalibrationTest.java	151	7	116	0	0	0	7	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceGrayboxCanonicalStateTest.java	88	4	61	0	0	0	4	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceGrayboxCargoObservationTest.java	161	6	117	0	0	0	6	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceGrayboxObservationExecutorTest.java	143	6	121	0	0	0	6	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceGrayboxProjectionTest.java	359	14	288	0	0	0	14	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceGrayboxSimulationTest.java	78	5	61	0	0	0	5	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceGrayboxStateDiagnosticsTest.java	29	2	18	0	0	0	2	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceGrayboxStateDocumentTest.java	39	2	27	0	0	0	2	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceGrayboxStateFieldTest.java	119	5	95	0	0	0	5	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceGrayboxStateInfectionTest.java	71	3	57	0	0	0	3	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceGrayboxStateLogisticsTest.java	44	2	33	0	0	0	2	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceGrayboxStateMarketTest.java	40	2	29	0	0	0	2	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceGrayboxStateOperationsTest.java	59	3	46	0	0	0	3	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceGrayboxStateRootTest.java	36	2	23	0	0	0	2	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceGrayboxStateSettlementsTest.java	83	2	40	0	0	0	2	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceGrayboxStateV2Test.java	109	4	94	0	0	0	4	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceGrayboxStructureObservationTest.java	230	7	183	0	0	0	7	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceGrayboxWarehouseObservationTest.java	54	2	38	0	0	0	2	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceGrayboxWorldHydratorTest.java	144	4	83	0	0	0	4	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceHiveDirectorTest.java	54	2	39	0	0	0	2	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceHivePlannerTest.java	150	4	107	0	0	0	4	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceHivePreparationTest.java	45	2	34	0	0	0	2	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceInfectionDailyLifecycleTest.java	85	2	62	0	0	0	2	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceInfectionInteractionTest.java	86	3	65	0	0	0	3	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceInfectionLegacyTest.java	47	1	35	0	0	0	1	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceInfectionLifecycleTest.java	79	3	60	0	0	0	3	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceInfectionMetabolismTest.java	56	1	48	0	0	0	1	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceInfectionModelTest.java	52	1	42	0	0	0	1	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceMarketEconomyTest.java	343	10	237	0	0	0	10	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceOperationManagerTest.java	191	6	155	0	0	0	6	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceResidentLedgerTest.java	219	10	198	0	0	0	10	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceResourceSiteTest.java	32	1	22	0	0	0	1	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceSettlementFixtures.java	10	0	0	0	0	0	0	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceSettlementTest.java	130	3	115	0	0	0	3	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceSimulationEngineTest.java	489	19	405	0	0	0	19	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceSimulationProfileTest.java	38	3	27	0	0	0	3	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceSourceFixtureConformanceTest.java	143	3	41	0	0	0	3	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceTradeNetworkTest.java	149	2	81	0	0	0	2	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceV2CivicPolicyTest.java	96	2	70	0	0	0	2	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceV2CivicWorksTest.java	70	3	48	0	0	0	3	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceV2FrontierTest.java	102	3	77	0	0	0	3	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceV2HiveLifecycleTest.java	89	2	63	0	0	0	2	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceV2HumanPlannerTest.java	156	4	133	0	0	0	4	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceV2PerceptionTest.java	115	3	87	0	0	0	3	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceV2TerritoryInitializationTest.java	79	2	66	0	0	0	2	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceV2WarEconomyTest.java	182	5	144	0	0	0	5	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceWorldConfigTest.java	39	3	28	0	0	0	3	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-domain/src/test/java/io/farfrontier/palemirror/frontier/reference/ReferenceWorldInitializationTest.java	96	3	81	0	0	0	3	0	ISOLATE
+api	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/api/ApiValueTest.java	34	3	21	0	0	0	3	0	UNVERIFIED
+architecture	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/architecture/FrontierArchitectureTest.java	103	0	0	0	0	0	0	0	HELPER
+kernel	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/kernel/CommandReceiptRetentionTest.java	58	3	42	0	0	0	3	0	UNVERIFIED
+kernel	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/kernel/CpuServiceSchedulerTest.java	133	9	122	0	0	0	9	0	UNVERIFIED
+kernel	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/kernel/DeferredTransactionPublicationTest.java	114	5	70	0	0	0	5	0	UNVERIFIED
+kernel	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/kernel/DeterminismFixture.java	57	0	0	0	0	0	0	0	HELPER
+kernel	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/kernel/DeterminismProcessTest.java	24	1	4	0	0	0	1	0	UNVERIFIED
+kernel	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/kernel/DeterministicProcessRegistryTest.java	70	5	34	0	0	0	5	0	UNVERIFIED
+kernel	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/kernel/DeterministicStagePlanTest.java	38	3	20	0	0	0	3	0	UNVERIFIED
+kernel	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/kernel/FrontierExecutionMetricsTest.java	128	2	43	0	2	0	0	43	REVIEW
+kernel	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/kernel/FrontierV3ScaleAuditTest.java	196	1	28	0	0	0	1	0	UNVERIFIED
+kernel	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/kernel/InMemoryFrontierEngineTest.java	997	38	810	0	0	0	38	0	UNVERIFIED
+kernel	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/kernel/InMemoryFrontierReadinessTest.java	141	3	119	0	0	0	3	0	UNVERIFIED
+kernel	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/kernel/KernelCodecTest.java	32	2	13	0	0	0	2	0	UNVERIFIED
+kernel	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/kernel/KernelEnvelopeCodecTest.java	94	4	45	0	0	0	4	0	UNVERIFIED
+kernel	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/kernel/KeyedRandomTest.java	36	3	20	0	0	0	3	0	UNVERIFIED
+kernel	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/kernel/PreparationSliceBudgetTest.java	25	1	18	0	0	0	1	0	UNVERIFIED
+kernel	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/kernel/ScheduleAdmissionIndexTest.java	101	5	81	0	0	0	5	0	UNVERIFIED
+kernel	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/kernel/ScheduledActionQueueTest.java	469	24	429	0	0	0	24	0	UNVERIFIED
+kernel	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/kernel/ScheduledAdvisoryKernelTest.java	690	16	640	0	0	0	16	0	UNVERIFIED
+kernel	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/kernel/ScheduledCalculationTest.java	231	6	100	0	0	0	6	0	UNVERIFIED
+kernel	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/kernel/TransactionRecordTest.java	58	2	18	0	0	0	2	0	UNVERIFIED
+Акторы и сцены	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ActivityExecutionCapabilitiesTest.java	56	3	33	1	2	0	0	26	SPLIT
+Акторы и сцены	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ActorBodyAuthorityTest.java	179	6	165	0	6	0	0	165	REVIEW
+Акторы и сцены	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ActorBodyProcessTest.java	512	13	492	0	13	0	0	492	REVIEW
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ActorCarriedResourcesTest.java	79	2	66	0	0	0	2	0	UNVERIFIED
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ActorContainerItemOrderTest.java	70	3	47	0	0	0	3	0	UNVERIFIED
+Акторы и сцены	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ActorExecutionCoordinatorTest.java	163	7	136	1	6	0	0	111	SPLIT
+Акторы и сцены	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ActorExecutionLifecycleTest.java	341	10	301	2	8	0	0	272	SPLIT
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ActorHandCustodyTest.java	134	3	114	0	3	0	0	114	REVIEW
+Акторы и сцены	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ActorIdentityDeclarationsTest.java	96	4	83	0	4	0	0	83	REVIEW
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ActorItemColdStorageTest.java	50	1	40	0	0	0	1	0	UNVERIFIED
+Акторы и сцены	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/AmbientActorProcessTest.java	191	7	156	0	7	0	0	156	REVIEW
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/AreaWorkSelectionTest.java	43	3	33	0	0	0	3	0	UNVERIFIED
+Производство	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/AutomaticStationProductionTest.java	194	6	150	0	0	0	6	0	UNVERIFIED
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/AutonomousGoodsTradeTest.java	392	12	311	0	0	0	12	0	UNVERIFIED
+Производство	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/BakeryColdVerticalTest.java	719	9	564	0	9	0	0	564	TRACE
+Производство	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/BakeryDeathEffectsFixture.java	102	0	0	0	0	0	0	0	HELPER
+Производство	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/BakeryHotVerticalTest.java	864	4	620	0	4	0	0	620	REVIEW
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/BakeryLabourIntegrationTest.java	179	5	134	0	5	0	0	134	REVIEW
+Производство	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/BakeryPartialBatchTest.java	264	5	191	0	5	0	0	191	TRACE
+Производство	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/BakeryRecipeRatioIntegrationTest.java	52	1	38	0	0	0	1	0	UNVERIFIED
+Производство	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/BakerySourceRecoveryTest.java	74	1	62	0	1	0	0	62	REVIEW
+Производство	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/BakerySupplyRecoveryTest.java	133	3	120	0	3	0	0	120	TRACE
+Производство	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/BakeryTestClock.java	41	0	0	0	0	0	0	0	HELPER
+Охрана и улей	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/BioformLifecycleTest.java	93	4	68	0	0	0	4	0	UNVERIFIED
+Охрана и улей	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/BioformProfileTest.java	49	2	32	0	0	0	2	0	UNVERIFIED
+Производство	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/BoundProductionAdmissionTest.java	322	11	245	0	11	0	0	245	REVIEW
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/BoundedLongMemoTest.java	26	1	18	0	0	0	1	0	UNVERIFIED
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/BoundedValueMemoTest.java	28	2	21	0	0	0	2	0	UNVERIFIED
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/BuyerCollectionTest.java	228	2	203	0	2	0	0	203	TRACE
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/CellMutationProtocolTest.java	47	3	37	0	0	0	3	0	UNVERIFIED
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ChunkSurfaceIndexTest.java	33	2	24	0	0	0	2	0	UNVERIFIED
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ClinicalCareTest.java	218	10	189	1	9	0	0	177	SPLIT
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/CoalDepositReserveTest.java	98	2	71	0	0	0	2	0	UNVERIFIED
+Производство	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/CompanyFoundationProcessTest.java	79	3	59	0	0	0	3	0	UNVERIFIED
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ConcurrentFieldExecutionTest.java	191	3	148	1	2	0	0	127	SPLIT
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ConcurrentMealAccessTest.java	88	1	49	0	1	0	0	49	REVIEW
+Производство	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ConditionalProductionQuoteTest.java	211	4	132	0	0	0	4	0	UNVERIFIED
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ConsolidatedGoodsTradeTest.java	471	11	390	1	10	0	0	371	TRACE
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ContainerCompartmentTest.java	32	2	24	0	0	0	2	0	UNVERIFIED
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ContainerCompartmentTransferTest.java	35	1	25	0	0	0	1	0	UNVERIFIED
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ContainerReservationTest.java	225	6	198	2	4	0	0	148	SPLIT
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ContainerStockIndexTest.java	81	3	72	0	0	0	3	0	UNVERIFIED
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ContainerSurfaceLifecycleTest.java	73	3	53	0	0	0	3	0	UNVERIFIED
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/CultivationPlanningTest.java	341	15	302	9	6	0	0	121	TRACE
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/DecontaminationProcessTest.java	228	6	136	0	0	0	6	0	UNVERIFIED
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/DeferredAftermathStateTest.java	84	5	54	0	0	0	5	0	UNVERIFIED
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/DiagnosticAuthorityArchitectureTest.java	111	6	76	0	0	0	6	0	UNVERIFIED
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/DiagnosticIncidentIndexTest.java	213	10	177	0	0	0	10	0	UNVERIFIED
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/DiagnosticTupleTest.java	70	5	49	0	0	0	5	0	UNVERIFIED
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/DistantWorldLayoutTest.java	42	1	33	0	0	0	1	0	UNVERIFIED
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/DistributedExtractionGeologyTest.java	86	3	72	0	0	0	3	0	UNVERIFIED
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/EconomicAccountReferencesTest.java	30	1	21	0	1	0	0	21	REVIEW
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/EconomicLedgerTest.java	203	8	180	0	0	0	8	0	UNVERIFIED
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/EconomicRecoveryTest.java	148	4	111	0	0	0	4	0	UNVERIFIED
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/EngineeringEquipmentVisitTest.java	340	7	204	0	7	0	0	204	REVIEW
+Мир и инфраструктура	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/EngineeringSpatialContinuationTest.java	501	11	332	0	0	0	11	0	UNVERIFIED
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/EngineeringToolCustodyTest.java	13	1	4	0	0	0	1	0	UNVERIFIED
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/EquipmentPurchasePlanningTest.java	59	1	50	0	1	0	0	50	REVIEW
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/EquipmentServiceCapabilitiesTest.java	123	5	87	0	0	0	5	0	UNVERIFIED
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/EquipmentSettlementPlanningTest.java	112	4	101	0	0	0	4	0	UNVERIFIED
+Охрана и улей	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/EvasionLifecycleTest.java	172	5	159	1	4	0	0	151	SPLIT
+Охрана и улей	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/EvasionReviewAdviceTest.java	163	6	109	0	6	0	0	109	REVIEW
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ExactInventoryCustodyReferencesTest.java	97	4	53	0	0	0	4	0	UNVERIFIED
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ExactInventoryTest.java	469	19	429	0	0	0	19	0	UNVERIFIED
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ExactItemDestructionTest.java	61	2	34	0	0	0	2	0	UNVERIFIED
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ExpeditionClockFlowTest.java	63	1	50	0	1	0	0	50	REVIEW
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ExpeditionIndependentStorageTest.java	87	1	56	0	0	0	1	0	UNVERIFIED
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ExpeditionPaidReplenishmentFlowTest.java	335	6	18	0	6	0	0	18	REVIEW
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ExpeditionProvisioningTest.java	144	9	123	0	0	0	9	0	UNVERIFIED
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ExpeditionSupplyBudgetFlowTest.java	154	2	6	0	2	0	0	6	TRACE
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ExpeditionSupplyFlowTest.java	598	4	464	0	4	0	0	464	REVIEW
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ExpeditionTransferDeathTest.java	104	1	85	0	0	0	1	0	UNVERIFIED
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ExplosionObservationTest.java	46	1	12	0	0	0	1	0	UNVERIFIED
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ExtractionAreaPlanningTest.java	246	7	214	0	0	0	7	0	UNVERIFIED
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ExtractionDevelopmentTest.java	138	6	111	0	0	0	6	0	UNVERIFIED
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ExtractionGeometryIncrementalTest.java	188	7	162	0	0	0	7	0	UNVERIFIED
+Производство	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ExtractionProductionForecastTest.java	62	1	53	0	1	0	0	53	REVIEW
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ExtractionSiteTest.java	212	3	200	0	0	0	3	0	UNVERIFIED
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ExtractionSourceCustodyTest.java	161	5	124	0	0	0	5	0	UNVERIFIED
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ExtractionTerracesTest.java	273	8	244	0	0	0	8	0	UNVERIFIED
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ExtractionTerrainFactsTest.java	190	8	170	0	0	0	8	0	UNVERIFIED
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ExtractionWorksiteViewTest.java	66	1	40	0	0	0	1	0	UNVERIFIED
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/FencedRecoveryStateTest.java	242	11	202	0	0	0	11	0	UNVERIFIED
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/FieldEquipmentTest.java	256	8	239	0	8	0	0	239	REVIEW
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/FieldHotObservationAuthorityTest.java	74	2	48	0	2	0	0	48	REVIEW
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/FieldNavigationAvailabilityTest.java	35	1	24	0	1	0	0	24	REVIEW
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/FoodCatalogTest.java	31	2	22	0	0	0	2	0	UNVERIFIED
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ForestryFoundationTest.java	247	10	222	9	1	0	0	30	SPLIT
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/FrontierBootstrapperTest.java	136	6	115	5	1	0	0	30	SPLIT
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/FrontierDomainRelationshipsTest.java	128	7	107	0	0	0	7	0	UNVERIFIED
+Мир и инфраструктура	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/FrontierGrayboxPlanTest.java	226	10	175	10	0	0	0	0	KEEP
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/FrontierReadabilityPlanTest.java	481	20	437	5	14	0	1	300	SPLIT
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/FrontierResourceIngressTest.java	68	1	38	0	0	0	1	0	UNVERIFIED
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/FrontierResourceSitePlanTest.java	65	3	45	0	0	0	3	0	UNVERIFIED
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/FrontierRulesetTest.java	251	14	217	0	0	0	14	0	UNVERIFIED
+Акторы и сцены	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/FrontierSceneBehaviorsTest.java	47	2	30	1	1	0	0	17	SPLIT
+Акторы и сцены	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/FrontierSceneLeaseIdentityTest.java	51	2	34	0	0	0	2	0	UNVERIFIED
+Акторы и сцены	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/FrontierTestActorBodies.java	38	0	0	0	0	0	0	0	HELPER
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/FrontierTestPositions.java	39	0	0	0	0	0	0	0	HELPER
+Акторы и сцены	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/FrontierTestSceneLeases.java	17	0	0	0	0	0	0	0	HELPER
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/FrontierTraversalPlanTest.java	25	1	15	0	0	0	1	0	UNVERIFIED
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/FrontierV3AnnualAutonomyAuditTest.java	303	5	100	0	0	0	5	0	UNVERIFIED
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/FrontierV3FixtureCatalogTest.java	512	27	454	3	24	0	0	425	SPLIT
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/FrontierWireTagsTest.java	71	3	46	0	0	0	3	0	UNVERIFIED
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/FrontierWorldProcessCatalogTest.java	412	18	332	17	1	0	0	37	SPLIT
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/FrontierWorldRuntimeDefinitionTest.java	412	15	307	4	11	0	0	205	TRACE
+Акторы и сцены	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/FrontierWorldSceneDeathTest.java	36	0	0	0	0	0	0	0	HELPER
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/FrontierWorldStateTest.java	511	15	403	6	9	0	0	310	SPLIT
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/FrontierWorldStateUpdateTest.java	87	4	73	4	0	0	0	0	KEEP
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/FungibleBindingReadIndexTest.java	32	1	17	0	0	0	1	0	UNVERIFIED
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/FungibleContainerLayoutTest.java	45	3	36	0	0	0	3	0	UNVERIFIED
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/FungibleContainerPlayerEditTest.java	110	5	78	0	0	0	5	0	UNVERIFIED
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/FungibleCustodyReadTest.java	158	7	136	0	0	0	7	0	UNVERIFIED
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/FungibleObservedTransformationTest.java	66	2	27	0	0	0	2	0	UNVERIFIED
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/FungiblePhysicalLayoutTest.java	33	1	23	0	0	0	1	0	UNVERIFIED
+Производство	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/FungibleProductionLifecycleTest.java	276	9	149	0	9	0	0	149	REVIEW
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/FungibleResourceCustodySupportTest.java	64	2	50	0	0	0	2	0	UNVERIFIED
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/FungibleResourceDeltaValidationTest.java	167	7	98	0	0	0	7	0	UNVERIFIED
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/FungibleResourceLedgerTest.java	793	27	727	0	0	0	27	0	UNVERIFIED
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/FungibleWitnessedReturnTest.java	83	3	45	0	0	0	3	0	UNVERIFIED
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/FurnishedMealTurnoverTest.java	90	2	41	0	2	0	0	41	TRACE
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/GoodsCourierMovementTest.java	78	1	65	0	1	0	0	65	REVIEW
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/GoodsDeliverySettlementTest.java	44	1	32	0	1	0	0	32	REVIEW
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/GoodsDispatchAdviceTest.java	29	1	8	0	0	0	1	0	UNVERIFIED
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/GoodsMarketInterestTest.java	83	3	66	3	0	0	0	0	KEEP
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/GoodsMarketPolicyTest.java	274	11	262	4	7	0	0	196	TRACE
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/GoodsParticipantDeclarationsTest.java	55	3	45	0	0	0	3	0	UNVERIFIED
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/GoodsProcurementTransportTest.java	110	3	99	1	2	0	0	79	SPLIT
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/GoodsSpotPurchaseTest.java	58	2	29	0	2	0	0	29	REVIEW
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/GoodsTradeFixtureStores.java	29	0	0	0	0	0	0	0	HELPER
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/GoodsTradePlayerStockLossTest.java	71	2	57	1	1	0	0	41	SPLIT
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/GoodsTradeReferenceValidationTest.java	41	2	30	1	1	0	0	16	SPLIT
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/GoodsTradeRegistryValidationTest.java	68	2	54	2	0	0	0	0	KEEP
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/GoodsTradeRetirementTest.java	72	2	59	1	1	0	0	27	SPLIT
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/GoodsTradeTest.java	1015	25	625	8	17	0	0	522	SPLIT
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/GoodsTransportValuationTest.java	25	1	17	0	0	0	1	0	UNVERIFIED
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/GrayboxNaturalGeologyTest.java	23	1	15	0	0	0	1	0	UNVERIFIED
+Мир и инфраструктура	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/GrayboxTerrainNavigationTest.java	60	3	44	0	0	0	3	0	UNVERIFIED
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/GroundResourceTransferTest.java	61	3	35	0	0	0	3	0	UNVERIFIED
+Акторы и сцены	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/GroupMovementObservationTest.java	234	5	192	0	5	0	0	192	TRACE
+Охрана и улей	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/GuardAppointmentAdviceTest.java	433	13	321	0	13	0	0	321	REVIEW
+Охрана и улей	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/GuardDutyTest.java	604	16	486	1	15	0	0	473	TRACE
+Охрана и улей	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/GuardEquipmentProgressAdviceTest.java	216	9	175	0	0	0	9	0	UNVERIFIED
+Охрана и улей	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/GuardEquipmentSelectionAdviceTest.java	281	11	225	0	0	0	11	0	UNVERIFIED
+Охрана и улей	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/GuardMovementAdviceTest.java	194	6	129	0	0	0	6	0	UNVERIFIED
+Охрана и улей	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/GuardPostRotationTest.java	24	1	14	0	0	0	1	0	UNVERIFIED
+Охрана и улей	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/GuardProgressAdviceTest.java	351	13	283	0	0	0	13	0	UNVERIFIED
+Охрана и улей	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/GuardReviewAdviceTest.java	221	7	180	0	7	0	0	180	TRACE
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/HarvestEquipmentReturnAdviceTest.java	63	2	38	0	2	0	0	38	REVIEW
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/HarvestObservationFixture.java	23	0	0	0	0	0	0	0	HELPER
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/HarvestPreparedYieldTest.java	59	1	48	0	1	0	0	48	REVIEW
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/HarvestRetiredEffectTest.java	94	1	4	0	1	0	0	4	REVIEW
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/HarvestStockSupplyTest.java	23	1	16	0	1	0	0	16	REVIEW
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/HarvestStorageInterferenceTest.java	67	1	55	0	1	0	0	55	REVIEW
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/HaulBatchPolicyTest.java	21	2	14	0	0	0	2	0	UNVERIFIED
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/HeldHarvestSchedulingCompositionTest.java	200	3	175	0	3	0	0	175	REVIEW
+Мир и инфраструктура	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/HierarchicalPedestrianNavigationTest.java	423	22	382	0	0	0	22	0	UNVERIFIED
+Охрана и улей	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/HiveDerivedValidationTest.java	47	2	33	0	0	0	2	0	UNVERIFIED
+Охрана и улей	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/HiveDoctrineProcessTest.java	40	1	17	0	0	0	1	0	UNVERIFIED
+Охрана и улей	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/HiveGroundMissingSupportTest.java	40	1	26	0	0	0	1	0	UNVERIFIED
+Охрана и улей	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/HiveInfectionProcessTest.java	204	8	138	0	0	0	8	0	UNVERIFIED
+Охрана и улей	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/HiveMobilizationProcessTest.java	953	21	781	0	0	0	21	0	UNVERIFIED
+Охрана и улей	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/HiveNutrientTransferProcessTest.java	411	11	341	0	0	0	11	0	UNVERIFIED
+Охрана и улей	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/HivePresenceProcessTest.java	207	6	170	0	0	0	6	0	UNVERIFIED
+Охрана и улей	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/HiveScoutAdviceTest.java	89	5	60	0	0	0	5	0	UNVERIFIED
+Охрана и улей	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/HiveScoutPatrolProcessTest.java	333	12	270	0	0	0	12	0	UNVERIFIED
+Охрана и улей	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/HiveSettlementAssaultProcessTest.java	468	13	372	1	12	0	0	361	SPLIT
+Охрана и улей	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/HiveSettlementPerceptionProcessTest.java	47	2	32	0	0	0	2	0	UNVERIFIED
+Охрана и улей	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/HiveTerritoryPerceptionProcessTest.java	95	4	73	0	0	0	4	0	UNVERIFIED
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/HumanAssignmentProjectionTest.java	55	3	34	2	1	0	0	19	SPLIT
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/HumanHealthPayloadCodecsTest.java	17	1	7	0	0	0	1	0	UNVERIFIED
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/HumanHealthProcessTest.java	111	5	64	3	2	0	0	33	SPLIT
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/HumanPopulationProcessTest.java	386	10	295	3	7	0	0	231	TRACE
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/HumanPopulationTestFixtures.java	19	0	0	0	0	0	0	0	HELPER
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/HumanRoleAssignmentTest.java	170	5	79	0	5	0	0	79	REVIEW
+Охрана и улей	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/HumanTacticalFunctionProjectionTest.java	910	16	711	0	16	0	0	711	REVIEW
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ImmutableEntryInvariantCheckTest.java	38	1	27	0	0	0	1	0	UNVERIFIED
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ImmutableGroupViewTest.java	137	5	121	0	0	0	5	0	UNVERIFIED
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ImmutableInputViewTest.java	111	6	101	0	0	0	6	0	UNVERIFIED
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ImmutableKeyedInputViewTest.java	92	6	82	0	0	0	6	0	UNVERIFIED
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ImmutableLookupMapTest.java	173	7	160	0	0	0	7	0	UNVERIFIED
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ImmutableMapDifferencesTest.java	39	2	29	0	0	0	2	0	UNVERIFIED
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ImmutableNestedMapViewTest.java	54	2	43	0	0	0	2	0	UNVERIFIED
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ImmutablePlanningScopeTest.java	71	3	62	0	0	0	3	0	UNVERIFIED
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ImmutableReferenceIndexTest.java	104	4	87	0	0	0	4	0	UNVERIFIED
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ImmutableRegistrySnapshotsTest.java	65	3	55	0	0	0	3	0	UNVERIFIED
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ImmutableSetContributionsTest.java	32	2	21	0	0	0	2	0	UNVERIFIED
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ImmutableValidationScopeTest.java	34	1	15	0	0	0	1	0	UNVERIFIED
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/IncrementalValidationTest.java	218	9	202	4	5	0	0	114	SPLIT
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/IndividualShipmentTest.java	168	5	116	1	4	0	0	102	SPLIT
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/InitialResidentOwnershipTest.java	63	3	48	3	0	0	0	0	KEEP
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/InternalShipmentTest.java	485	12	409	0	12	0	0	409	REVIEW
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/InterstockCargoTest.java	102	3	51	0	0	0	3	0	UNVERIFIED
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/IronDepositContentTest.java	68	2	56	0	0	0	2	0	UNVERIFIED
+Мир и инфраструктура	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/KnownBlockNavigationProjectionTest.java	56	2	24	0	0	0	2	0	UNVERIFIED
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/KnownPedestrianGeometryScopesTest.java	360	15	336	15	0	0	0	0	KEEP
+Мир и инфраструктура	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/KnownPedestrianRouteKnowledgeTest.java	890	32	847	18	14	0	0	365	SPLIT
+Мир и инфраструктура	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/KnownRouteJoiningTest.java	86	3	76	0	0	0	3	0	UNVERIFIED
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/LandUseExclusionsTest.java	73	3	49	0	0	0	3	0	UNVERIFIED
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/LocalGeometryPreparationTest.java	59	2	49	0	0	0	2	0	UNVERIFIED
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/MarketClearingScheduleTest.java	51	1	34	0	0	0	1	0	UNVERIFIED
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/MarketOrderBookTest.java	98	3	73	0	0	0	3	0	UNVERIFIED
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/MaterialContainerImageTest.java	47	2	33	0	0	0	2	0	UNVERIFIED
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/MaterialSourceSelectionTest.java	105	3	78	0	0	0	3	0	UNVERIFIED
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/MedicalEvacuationOperationTest.java	850	18	622	1	17	0	0	614	SPLIT
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ModelEventDriver.java	26	0	0	0	0	0	0	0	HELPER
+Акторы и сцены	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/MovementOrderTest.java	69	3	53	0	3	0	0	53	REVIEW
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/NativeResourceParityTest.java	554	16	481	0	0	0	16	0	UNVERIFIED
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/NaturalFirstFieldTest.java	310	11	263	0	0	0	11	0	UNVERIFIED
+Мир и инфраструктура	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/NavigationBlockFactsTest.java	38	2	21	0	0	0	2	0	UNVERIFIED
+Мир и инфраструктура	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/NavigationShapeIntegrationTest.java	515	27	490	0	0	0	27	0	UNVERIFIED
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/OwnedCourtesyGeometryTest.java	48	1	37	0	0	0	1	0	UNVERIFIED
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/OwnedDepartureKnowledgeTest.java	218	7	200	0	0	0	7	0	UNVERIFIED
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/OwnedFieldLandPlanningTest.java	256	6	219	6	0	0	0	0	KEEP
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/OwnedForestrySupplyCapacityTest.java	200	8	144	8	0	0	0	0	KEEP
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/OwnedMiningSourceSelectionTest.java	262	10	158	0	0	0	10	0	UNVERIFIED
+Охрана и улей	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/OwnedRangedFixtureProfileTest.java	18	1	9	0	0	0	1	0	UNVERIFIED
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/PatrolAssemblyCorridorTest.java	79	2	54	0	0	0	2	0	UNVERIFIED
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/PatrolAssemblyTest.java	75	3	49	0	0	0	3	0	UNVERIFIED
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/PatrolTravelTest.java	116	5	83	0	0	0	5	0	UNVERIFIED
+Мир и инфраструктура	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/PedestrianVerticalSettlementTest.java	78	4	45	0	0	0	4	0	UNVERIFIED
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/PhysicalProjectionCustodyTest.java	147	3	124	0	0	0	3	0	UNVERIFIED
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/PhysicalReplicaCustodyStateTest.java	272	12	218	0	0	0	12	0	UNVERIFIED
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/PhysicalStackBindingIdentityTest.java	43	1	33	0	0	0	1	0	UNVERIFIED
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/PopulationBirthResourceTest.java	172	5	127	3	2	0	0	78	TRACE
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/PopulationMigrationProcessTest.java	559	13	463	0	13	0	0	463	REVIEW
+Мир и инфраструктура	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/PreparedNavigationGeometryTest.java	54	2	42	2	0	0	0	0	KEEP
+Производство	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ProductionBodyContinuationTest.java	154	3	111	0	3	0	0	111	REVIEW
+Производство	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ProductionCatalogTest.java	53	3	32	0	0	0	3	0	UNVERIFIED
+Производство	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ProductionCombustionFixtures.java	20	0	0	0	0	0	0	0	HELPER
+Производство	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ProductionFuelReserveTest.java	60	3	49	0	0	0	3	0	UNVERIFIED
+Производство	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ProductionIndividualLifecycleTest.java	167	4	116	0	0	0	4	0	UNVERIFIED
+Производство	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ProductionInputRepresentationTest.java	46	2	22	0	0	0	2	0	UNVERIFIED
+Производство	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ProductionMaterialAllocationTest.java	62	5	46	0	0	0	5	0	UNVERIFIED
+Производство	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ProductionModeCompositionTest.java	83	1	17	0	1	0	0	17	REVIEW
+Производство	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ProductionPhysicalReleaseTest.java	132	4	47	1	3	0	0	19	SPLIT
+Производство	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ProductionProcessTest.java	999	30	691	0	30	0	0	691	REVIEW
+Производство	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ProductionProcessTestLifecycleTest.java	890	25	795	2	23	0	0	775	SPLIT
+Производство	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ProductionResumedHandoffTest.java	68	1	49	0	0	0	1	0	UNVERIFIED
+Производство	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ProductionSpecializationTest.java	126	4	110	1	3	0	0	95	TRACE
+Производство	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ProductionStationEnergyTest.java	63	2	43	0	0	0	2	0	UNVERIFIED
+Производство	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ProductionStationLifecycleTest.java	93	3	83	0	0	0	3	0	UNVERIFIED
+Производство	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ProductionStationOperatorTest.java	154	4	115	0	0	0	4	0	UNVERIFIED
+Производство	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ProductionStationRecipeTest.java	138	2	106	0	0	0	2	0	UNVERIFIED
+Производство	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ProductionStationSpecTest.java	164	5	142	0	0	0	5	0	UNVERIFIED
+Производство	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ProductionStockDemandTest.java	135	4	107	0	0	0	4	0	UNVERIFIED
+Производство	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ProductionWorkClockTest.java	78	3	64	2	1	0	0	47	SPLIT
+Производство	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ProductionWorkTraversalFixtures.java	25	0	0	0	0	0	0	0	HELPER
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ProductiveResourceStockTest.java	49	1	39	0	0	0	1	0	UNVERIFIED
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ProtectionObligationsTest.java	99	2	48	0	0	0	2	0	UNVERIFIED
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/QuarryFrontFixtureTest.java	40	1	28	0	1	0	0	28	REVIEW
+Охрана и улей	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/RangedGuardTest.java	545	22	471	0	0	0	22	0	UNVERIFIED
+Охрана и улей	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/RangedManufactureTest.java	54	1	44	0	0	0	1	0	UNVERIFIED
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ReferenceContainerCustodyTest.java	227	6	209	0	0	0	6	0	UNVERIFIED
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ReferenceProjectionStateSupportTest.java	89	1	65	0	1	0	0	65	REVIEW
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ReferenceSurfaceRecoveryTest.java	110	3	71	0	0	0	3	0	UNVERIFIED
+Мир и инфраструктура	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/RegionalNavigationProjectionTest.java	186	7	167	0	0	0	7	0	UNVERIFIED
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/RepeatedJourneyPassageTest.java	24	1	13	0	0	0	1	0	UNVERIFIED
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ResidentActivityCoordinatorTest.java	167	6	143	4	2	0	0	70	SPLIT
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ResidentIdentityPresentationTest.java	48	2	28	0	2	0	0	28	REVIEW
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ResidentLifeStateCodecTest.java	78	3	61	0	3	0	0	61	REVIEW
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ResidentMealKnownNavigationTest.java	694	18	637	3	15	0	0	596	TRACE
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ResidentMealReferenceIndexTest.java	88	2	55	0	2	0	0	55	REVIEW
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ResidentNutritionNeedTest.java	141	7	126	0	0	0	7	0	UNVERIFIED
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ResidentRoutineProcessTest.java	466	7	368	0	7	0	0	368	TRACE
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ResidentStarvationTest.java	51	4	39	0	0	0	4	0	UNVERIFIED
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ResidentWorkStatisticsTest.java	35	1	23	0	0	0	1	0	UNVERIFIED
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ResourceAccessClearanceTest.java	144	3	127	0	3	0	0	127	REVIEW
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ResourceFieldCellObservedTest.java	420	13	384	7	6	0	0	185	SPLIT
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ResourceFieldCellTransitionTest.java	74	4	43	0	0	0	4	0	UNVERIFIED
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ResourceFieldCycleTest.java	340	16	301	0	0	0	16	0	UNVERIFIED
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ResourceFieldForeignCellObservedTest.java	197	5	158	4	1	0	0	34	SPLIT
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ResourceFieldIndependentGrowthTest.java	72	2	52	0	2	0	0	52	REVIEW
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ResourceFieldLayoutTest.java	136	8	113	0	0	0	8	0	UNVERIFIED
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ResourceFieldYieldTest.java	299	9	249	0	0	0	9	0	UNVERIFIED
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ResourceSiteColdHarvestReceiptTest.java	820	6	681	0	6	0	0	681	REVIEW
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ResourceSiteHarvestLabourTest.java	234	7	205	0	7	0	0	205	REVIEW
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ResourceSiteHarvestProcessTest.java	988	18	725	0	18	0	0	725	REVIEW
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ResourceSiteHarvestProgressTest.java	119	4	86	0	0	0	4	0	UNVERIFIED
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ResourceSiteHarvestRouteReplayTest.java	145	2	126	0	2	0	0	126	REVIEW
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ResourceSiteHarvestSceneReconciliationTest.java	459	8	362	0	8	0	0	362	REVIEW
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ResourceSitePreparationProcessTest.java	122	6	86	5	1	0	0	10	SPLIT
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ResourceSiteProcessTest.java	113	4	73	0	0	0	4	0	UNVERIFIED
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ResourceSiteStateTest.java	204	9	168	8	1	0	0	16	SPLIT
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ResourceStorageAdoptionTest.java	218	7	191	5	2	0	0	83	SPLIT
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ResourceStorageTest.java	147	8	133	0	0	0	8	0	UNVERIFIED
+Мир и инфраструктура	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/RetainedNavigationGeometryTest.java	56	3	39	0	0	0	3	0	UNVERIFIED
+Мир и инфраструктура	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/RouteConstructionPayloadCodecTest.java	82	1	61	0	0	0	1	0	UNVERIFIED
+Мир и инфраструктура	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/RouteConstructionTaskProcessTest.java	444	10	347	0	0	0	10	0	UNVERIFIED
+Мир и инфраструктура	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/RouteMaintenanceProcessTest.java	87	4	63	0	0	0	4	0	UNVERIFIED
+Мир и инфраструктура	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/RoutePatrolProcessTest.java	307	9	247	0	0	0	9	0	UNVERIFIED
+Акторы и сцены	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/RoutePatrolSceneSupportTest.java	549	12	462	0	0	0	12	0	UNVERIFIED
+Мир и инфраструктура	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/RoutePatrolTest.java	36	2	21	0	0	0	2	0	UNVERIFIED
+Мир и инфраструктура	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/RouteTopologyTest.java	311	13	271	10	3	0	0	132	SPLIT
+Акторы и сцены	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/SceneCausePersistenceTest.java	84	3	56	0	0	0	3	0	UNVERIFIED
+Акторы и сцены	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/SceneHandContinuityTest.java	66	1	52	0	1	0	0	52	REVIEW
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ScheduledSubjectExistenceTest.java	35	1	24	0	0	0	1	0	UNVERIFIED
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/SeatedLeisureProcessTest.java	250	11	191	0	11	0	0	191	REVIEW
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/SeatedMealProcessTest.java	694	18	518	0	18	0	0	518	TRACE
+Охрана и улей	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/SecurityDispatchTest.java	129	9	98	0	0	0	9	0	UNVERIFIED
+Охрана и улей	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/SecurityLocalReactionTest.java	57	4	34	0	0	0	4	0	UNVERIFIED
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ServiceAccessCapabilitiesTest.java	319	10	282	4	5	0	1	175	SPLIT
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ServiceApproachProgressTest.java	145	2	109	0	2	0	0	109	REVIEW
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ServiceAreaDestinationPlanningTest.java	292	10	279	3	7	0	0	215	SPLIT
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ServiceBoundaryPlanningIsolationTest.java	78	3	61	0	0	0	3	0	UNVERIFIED
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ServiceExitMovementAdviceTest.java	159	5	104	0	5	0	0	104	TRACE
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ServicePointGeometryCacheTest.java	215	8	186	0	0	0	8	0	UNVERIFIED
+Охрана и улей	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/SettlementAssaultTest.java	556	7	452	0	0	0	7	0	UNVERIFIED
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/SettlementEconomicPublicationTest.java	276	16	257	5	11	0	0	178	TRACE
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/SettlementEconomyOfferTest.java	108	3	86	3	0	0	0	0	KEEP
+Мир и инфраструктура	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/SettlementFoodPolicyTest.java	93	3	77	0	0	0	3	0	UNVERIFIED
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/SettlementLabourAllocationTest.java	221	8	206	1	7	0	0	198	SPLIT
+Мир и инфраструктура	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/SettlementLayoutTest.java	317	9	286	0	0	0	9	0	UNVERIFIED
+Мир и инфраструктура	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/SettlementLocalCirculationTest.java	43	1	31	0	0	0	1	0	UNVERIFIED
+Мир и инфраструктура	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/SettlementManagementTest.java	81	4	55	2	2	0	0	30	TRACE
+Мир и инфраструктура	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/SettlementPavingGeometryTest.java	111	6	61	0	0	0	6	0	UNVERIFIED
+Мир и инфраструктура	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/SettlementProvisionRetirementTest.java	23	1	11	0	1	0	0	11	REVIEW
+Мир и инфраструктура	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/SettlementReservePlanningTest.java	81	4	66	1	3	0	0	62	TRACE
+Мир и инфраструктура	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/SettlementRouteOwnershipTest.java	31	1	23	0	0	0	1	0	UNVERIFIED
+Охрана и улей	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/SettlementSecurityTest.java	916	35	819	0	35	0	0	819	TRACE
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/SettlementServiceWorkProcessTest.java	97	2	42	2	0	0	0	0	KEEP
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/SettlementSourcingMarketTest.java	220	8	208	4	4	0	0	136	TRACE
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/SettlementStaffingPolicyTest.java	239	9	176	9	0	0	0	0	KEEP
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/SharedCompartmentReadTest.java	41	2	20	0	0	0	2	0	UNVERIFIED
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ShipmentConfirmationFixture.java	19	0	0	0	0	0	0	0	HELPER
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ShipmentDeathEffectsTest.java	151	1	67	0	1	0	0	67	REVIEW
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/SimulationScaleProfileTest.java	79	4	71	0	1	0	3	23	REVIEW
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/SiteUseStateTest.java	38	2	29	0	0	0	2	0	UNVERIFIED
+Производство	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/StationEquipmentWorkerTest.java	114	5	72	0	5	0	0	72	REVIEW
+Производство	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/StationWorkMovementTest.java	254	6	223	0	6	0	0	223	REVIEW
+Производство	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/StationWorkMultipleInputsTest.java	220	6	159	0	6	0	0	159	TRACE
+Производство	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/StockProductionDestinationTest.java	44	1	29	0	0	0	1	0	UNVERIFIED
+Производство	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/StorageInteractionStationsTest.java	44	2	34	0	0	0	2	0	UNVERIFIED
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/StorageOccupancyIndexTest.java	28	1	20	0	0	0	1	0	UNVERIFIED
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/StrategicObjectiveProcessTest.java	480	18	428	3	15	0	0	373	TRACE
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/StrategicPlanGraphValidationTest.java	128	5	95	5	0	0	0	0	KEEP
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/StrategicScheduleRetirementTest.java	97	2	58	0	0	0	2	0	UNVERIFIED
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/StructuralRepairProcessTest.java	127	5	96	0	0	0	5	0	UNVERIFIED
+Мир и инфраструктура	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/StructureIntegrityTest.java	114	6	98	0	0	0	6	0	UNVERIFIED
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/SupplyPlanningWindowTest.java	27	2	18	0	0	0	2	0	UNVERIFIED
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/SupplyValuationReadTest.java	114	3	96	0	3	0	0	96	REVIEW
+Мир и инфраструктура	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/SurveyedTerrainGeometryTest.java	123	4	88	0	0	0	4	0	UNVERIFIED
+Охрана и улей	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/TacticalPolicyRegistryTest.java	35	1	15	0	0	0	1	0	UNVERIFIED
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/TerritorialAgricultureTest.java	73	3	52	0	0	0	3	0	UNVERIFIED
+Производство	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/TextileProductionTest.java	118	5	91	4	1	0	0	15	SPLIT
+Мир и инфраструктура	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/TimedKnownRouteTest.java	59	3	42	0	0	0	3	0	UNVERIFIED
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/TransientPassageClearanceTest.java	50	1	40	0	0	0	1	0	UNVERIFIED
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/TransportFleetTest.java	168	4	148	0	0	0	4	0	UNVERIFIED
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/TraversalPathTest.java	64	4	47	0	0	0	4	0	UNVERIFIED
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/TraversalTopologyTest.java	183	9	157	0	0	0	9	0	UNVERIFIED
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/UnitGroupTransportTest.java	496	4	385	0	4	0	0	385	REVIEW
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/UnitInventoryDispositionTest.java	125	4	92	1	3	0	0	68	SPLIT
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/UpperStorageEquipmentTest.java	161	4	110	1	3	0	0	89	TRACE
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/WorkProgressTest.java	23	2	16	0	0	0	2	0	UNVERIFIED
+model/agriculture	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/agriculture/CultivationAreaPlannerTest.java	65	4	50	0	0	0	4	0	UNVERIFIED
+model/agriculture	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/agriculture/SoilPreparationCatalogTest.java	42	2	24	0	0	0	2	0	UNVERIFIED
+model/buildings	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/buildings/AuthoredStoragePlanTest.java	60	3	49	0	0	0	3	0	UNVERIFIED
+model/buildings	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/buildings/AuthoredUnzonedStorageTest.java	20	1	11	0	0	0	1	0	UNVERIFIED
+model/buildings	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/buildings/BuildingCatalogTest.java	291	9	271	0	0	0	9	0	UNVERIFIED
+model/buildings	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/buildings/FurnishedRestaurantTest.java	44	2	29	0	0	0	2	0	UNVERIFIED
+model/economy	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/economy/EconomicPlannerTest.java	339	21	302	0	0	0	21	0	UNVERIFIED
+model/economy	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/economy/EconomicPurchaseFundingTest.java	106	8	92	0	0	0	8	0	UNVERIFIED
+model/economy	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/economy/EconomicRecoveryReplenishmentTest.java	35	1	26	0	0	0	1	0	UNVERIFIED
+model/economy	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/economy/EconomicRestartFundingTest.java	119	7	74	0	0	0	7	0	UNVERIFIED
+model/execution	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/execution/ActorExecutionStateTest.java	146	8	118	0	0	0	8	0	UNVERIFIED
+model/expedition	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/expedition/ExpeditionCrewAdmissionTest.java	84	1	73	0	1	0	0	73	REVIEW
+model/expedition	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/expedition/ExpeditionSupplyAllocationTest.java	54	2	25	0	0	0	2	0	UNVERIFIED
+model/expedition	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/expedition/ExpeditionSupplyIdentityTest.java	22	1	14	0	0	0	1	0	UNVERIFIED
+model/expedition	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/expedition/ExpeditionTimingTest.java	68	4	52	0	0	0	4	0	UNVERIFIED
+model/extraction	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/extraction/ExtractionLandValidationTest.java	41	1	31	0	0	0	1	0	UNVERIFIED
+model/geometry	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/geometry/BlockInteractionReachTest.java	20	1	11	0	0	0	1	0	UNVERIFIED
+model/geometry	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/geometry/ExcavationTerracesTest.java	66	3	57	0	0	0	3	0	UNVERIFIED
+model/geometry	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/geometry/KnownBlockReadWitnessTest.java	84	4	74	0	0	0	4	0	UNVERIFIED
+model/geometry	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/geometry/LocalBlockExclusionsTest.java	26	1	17	0	0	0	1	0	UNVERIFIED
+model/geometry	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/geometry/ReachableSurfaceAreaTest.java	79	4	48	0	0	0	4	0	UNVERIFIED
+model/geometry	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/geometry/RegionalFactVersionTest.java	101	4	77	0	0	0	4	0	UNVERIFIED
+model/group	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/group/GroupArrivalApproachTest.java	105	3	58	0	0	0	3	0	UNVERIFIED
+model/group	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/group/GroupFormationHintsTest.java	69	2	57	0	0	0	2	0	UNVERIFIED
+model/group	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/group/GroupRendezvousTest.java	37	2	27	0	0	0	2	0	UNVERIFIED
+model/group	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/group/TransportGroupResponsibilityTest.java	40	3	14	0	0	0	3	0	UNVERIFIED
+model/market	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/market/DeliveryCostTest.java	18	1	10	0	0	0	1	0	UNVERIFIED
+model/market	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/market/MarketDemandHistoryTest.java	40	3	26	0	0	0	3	0	UNVERIFIED
+model/market	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/market/MarketOfferBookTest.java	62	2	43	0	0	0	2	0	UNVERIFIED
+model/market	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/market/MarketPricingTest.java	241	15	219	0	0	0	15	0	UNVERIFIED
+model/market	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/market/ProcurementBudgetTest.java	34	3	25	0	0	0	3	0	UNVERIFIED
+model/market	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/market/ProcurementSelectionTest.java	79	6	65	0	0	0	6	0	UNVERIFIED
+model/market	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/market/ProductionValuationTest.java	55	3	44	0	0	0	3	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/IncrementalGoalFieldTest.java	90	4	53	0	0	0	4	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/KnownBodyObservationTest.java	56	3	29	0	0	0	3	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/KnownLocalAccessTest.java	177	7	151	0	0	0	7	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/KnownPedestrianRouteHintTest.java	66	3	38	0	0	0	3	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/KnownPedestrianWaitClassificationTest.java	35	1	14	0	0	0	1	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/KnownRouteBarrierIndexTest.java	50	2	34	0	0	0	2	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/LayeredPedestrianNavigationTest.java	240	12	192	0	0	0	12	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/NativePedestrianLocalSearchTest.java	138	8	81	0	0	0	8	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianAlternativeRoutesTest.java	312	15	260	0	0	0	15	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianBoundaryCacheTest.java	201	8	165	0	0	0	8	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianCertifiedRegionTest.java	297	9	262	0	0	0	9	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianClosedComponentTest.java	69	3	34	0	0	0	3	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianComponentBoundaryTest.java	160	5	117	0	0	0	5	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianDemandTopologyTest.java	86	2	62	0	0	0	2	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianDepartureTopologyTest.java	81	2	21	0	0	0	2	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianEndpointKnowledgeTest.java	54	1	29	0	0	0	1	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianGeographicGuidanceTest.java	186	8	136	0	0	0	8	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianGoalFieldsTest.java	110	3	72	0	0	0	3	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianHintChurnTest.java	160	5	134	0	0	0	5	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianImmediateRouteTest.java	79	3	39	0	0	0	3	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianIncrementalRoutingTest.java	169	6	133	0	0	0	6	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianInteractionStationsTest.java	71	3	61	0	0	0	3	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianInteriorKnowledgeTest.java	109	4	67	0	0	0	4	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianKnowledgeContinuationTest.java	176	10	100	0	0	0	10	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianKnownComponentTest.java	54	2	32	0	0	0	2	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianLocalRouteReuseTest.java	108	4	69	0	0	0	4	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianLocalSearchTest.java	156	7	132	0	0	0	7	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianOpenRegionShortcutTest.java	67	2	32	0	0	0	2	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianPathValidationTest.java	110	4	69	0	0	0	4	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianPlaceConnectionsTest.java	113	5	78	0	0	0	5	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianPlaceSearchTest.java	231	12	196	0	0	0	12	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianPlanningDemandTest.java	632	26	535	0	0	0	26	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianPreparationWaitIndexTest.java	255	9	227	0	0	0	9	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianProofRetentionTest.java	54	1	32	0	0	0	1	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianRegionFactsTest.java	70	4	62	0	0	0	4	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianRegionTopologyTest.java	367	12	328	0	0	0	12	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianRegionalInvalidationTest.java	315	13	267	0	0	0	13	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianRegionalKnowledgeGapTest.java	84	3	38	0	0	0	3	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianRegionalReachabilityTest.java	126	5	79	0	0	0	5	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianRegionalWindowTest.java	126	4	83	0	0	0	4	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianRouteCandidatesTest.java	280	15	253	0	0	0	15	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianRouteRequestTest.java	70	3	46	0	0	0	3	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianSectorConnectivityTest.java	404	16	320	0	0	0	16	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianSharedEstimateTest.java	95	4	67	0	0	0	4	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianSharedPreparationTest.java	81	1	58	0	0	0	1	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianShortcutSearchTest.java	88	2	28	0	0	0	2	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianSnapshotComputationTest.java	132	4	82	0	0	0	4	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianSoftCostScaleTest.java	39	1	30	0	0	0	1	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianTransferSelectionTest.java	415	24	385	0	0	0	24	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianTransitionKnowledgeTest.java	109	4	66	0	0	0	4	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianWarmCorridorTest.java	59	1	28	0	0	0	1	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianWorkerBatchTest.java	101	6	74	0	0	0	6	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianWorkerPlanningTest.java	1132	35	967	0	0	0	35	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/ReversedPedestrianGeometryTest.java	45	1	12	0	0	0	1	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/RouteRemainingDistanceTest.java	17	1	8	0	0	0	1	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/RouteSpatialIndexTest.java	68	2	41	0	0	0	2	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/SectionNavigationCellsTest.java	148	5	130	0	0	0	5	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/UnitNavigationProfileTest.java	378	16	312	0	0	0	16	0	UNVERIFIED
+model/navigation	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/WaterCrossingSearchTest.java	197	12	144	0	0	0	12	0	UNVERIFIED
+model/navigation/travel	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/travel/GeographicPassageDetourTest.java	43	3	22	0	0	0	3	0	UNVERIFIED
+model/navigation/travel	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/travel/GeographicSurfacePassageTest.java	47	3	38	0	0	0	3	0	UNVERIFIED
+model/navigation/travel	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/travel/GeographicTravelGraphTest.java	73	5	48	0	0	0	5	0	UNVERIFIED
+model/navigation/travel	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/travel/PassageRefinementTest.java	176	7	163	0	0	0	7	0	UNVERIFIED
+model/navigation/travel	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/navigation/travel/TravelTrajectoryTest.java	37	2	29	0	0	0	2	0	UNVERIFIED
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/AbandonedMiningToolReturnTest.java	148	8	85	8	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/ActorBodyOwnerStateTest.java	127	7	92	7	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/ActorColdTravelTest.java	313	10	274	10	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/AttachedCargoFatalityTest.java	75	2	31	2	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/AttachedStockRecoveryTest.java	83	2	49	2	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/ClinicalOwnerWorkTest.java	195	7	128	7	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/ConditionalProcurementTest.java	154	7	128	7	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/ConsumptionStagingNeedsTest.java	83	4	40	4	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/ContainerExactImageRecoveryTest.java	54	2	34	2	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/CropDispatchCohortTest.java	93	7	78	7	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/CultivationSurfaceTest.java	313	11	265	11	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/EconomicResourceAllocationTest.java	419	14	330	13	1	0	0	109	SPLIT
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/EquipmentAdmissionTest.java	29	1	14	1	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/EvasionCandidateCursorTest.java	30	2	20	2	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/ExtractionOwnerSourceTest.java	230	8	168	8	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/FinishedOutputProvisioningTest.java	86	3	66	3	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/ForestryDepartureLoanTest.java	552	18	354	18	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/ForestryOwnerSourceTest.java	85	2	43	2	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/ForestryToolRenewalTest.java	81	4	41	4	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/GroupTradeJourneyTest.java	167	1	141	1	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/GroupedCargoHandoffTest.java	140	2	80	2	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/GuardStaffingAvailabilityTest.java	55	3	37	3	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/HouseholdFoodDemandTest.java	71	3	40	3	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/LandUseOwnerTest.java	115	4	100	4	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/LogisticsOwnerWorkTest.java	897	30	784	30	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/MiningClearingTest.java	361	1	344	1	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/MiningProductionContractTest.java	243	7	206	7	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/MiningToolRenewalTest.java	362	15	291	15	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/ObservedEquipmentRecoveryTest.java	43	1	31	1	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/OrdinaryWorkReadinessTest.java	51	2	27	2	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/OwnedProductionDemandTest.java	2380	73	2149	73	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/PersonalStockGenesisTest.java	37	1	26	1	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/PortableMealJourneyTest.java	100	2	37	2	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/ProductionPlanningProgressTest.java	72	2	32	2	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/ProductionStationOwnerTest.java	1369	32	1165	32	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/ResidentBehaviourLifecycleTest.java	247	8	165	8	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/ResidentLeisureDeadlineTest.java	68	1	43	1	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/ResourceConsumptionStockTest.java	179	5	133	5	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/ResourceStockColdRecoveryTest.java	212	7	137	7	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/ResourceStockNativeRecoveryTest.java	205	6	135	6	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/ResourceStockOperatorWithdrawalTest.java	43	2	21	2	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/ResourceStockRecoveryTest.java	170	5	104	5	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/SettlementMealConsequenceTest.java	555	17	478	17	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/StationPartialSupplyTest.java	61	2	25	2	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/StationSupplyOrderTest.java	220	6	173	6	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/TradeConsentCurrencyTest.java	88	3	34	3	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/TradeExchangeContinuationTest.java	61	2	50	2	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/TradeJourneyTest.java	461	13	340	13	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/TradeProvisioningFailureTest.java	50	2	32	2	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/TransportDispatchReservationTest.java	56	2	35	2	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/TransportJourneyTest.java	216	7	144	7	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/TransportPurchaseJourneyTest.java	222	6	115	6	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/TransportRecoveryTest.java	149	2	114	2	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/TransportRestJourneyTest.java	76	2	38	2	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/TransportSavedProvisionTest.java	166	2	146	2	0	0	0	0	KEEP
+model/ownership	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/ownership/WaterBodyTravelTest.java	92	3	54	3	0	0	0	0	KEEP
+model/supply	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/supply/DatedStockCoverageTest.java	20	2	12	0	0	0	2	0	UNVERIFIED
+model/supply	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/supply/DeliverySupplyPlanningTest.java	50	4	33	0	0	0	4	0	UNVERIFIED
+model/supply	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/supply/EconomicSourcingTest.java	145	11	127	0	0	0	11	0	UNVERIFIED
+model/supply	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/supply/FiniteProductionServiceTest.java	58	3	24	0	0	0	3	0	UNVERIFIED
+model/supply	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/supply/FiniteWorkForecastTest.java	31	3	20	0	0	0	3	0	UNVERIFIED
+model/supply	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/supply/ProductionBatchSchedulingTest.java	128	10	110	0	0	0	10	0	UNVERIFIED
+model/supply	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/supply/ProductionBatchValuationTest.java	88	7	71	0	0	0	7	0	UNVERIFIED
+model/supply	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/supply/ProductionChainAllocationTest.java	653	37	618	0	0	0	37	0	UNVERIFIED
+model/supply	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/supply/ProductionContinuationAllocationTest.java	55	3	35	0	0	0	3	0	UNVERIFIED
+model/supply	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/supply/ProductionPlanningPublicationTest.java	37	1	28	0	0	0	1	0	UNVERIFIED
+model/supply	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/supply/ProductionPortfolioChoiceTest.java	576	28	534	0	0	0	28	0	UNVERIFIED
+model/supply	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/supply/ProductionPurchaseOptionsTest.java	111	6	77	0	0	0	6	0	UNVERIFIED
+model/supply	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/supply/ProductionRequirementTest.java	28	2	19	0	0	0	2	0	UNVERIFIED
+model/supply	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/supply/RecoveryReplenishmentTest.java	81	6	62	0	0	0	6	0	UNVERIFIED
+model/supply	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/supply/RenewableWorkForecastTest.java	65	5	53	0	0	0	5	0	UNVERIFIED
+model/supply	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/supply/ReplenishmentLotTest.java	53	4	45	0	0	0	4	0	UNVERIFIED
+model/supply	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/supply/SourcingPurchaseCostTest.java	30	2	22	0	0	0	2	0	UNVERIFIED
+model/supply	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/supply/SupplyOperationBatchTest.java	29	1	21	0	0	0	1	0	UNVERIFIED
+model/supply	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/supply/SupplyPlannerBatchRemainderTest.java	33	1	21	0	0	0	1	0	UNVERIFIED
+model/supply	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/supply/SupplyPlannerTest.java	278	21	262	0	0	0	21	0	UNVERIFIED
+model/supply	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/supply/SupplyReservePlannerTest.java	50	4	35	0	0	0	4	0	UNVERIFIED
+model/supply	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/supply/SupplyResourcesFuelTest.java	60	3	43	0	0	0	3	0	UNVERIFIED
+model/supply	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/model/supply/SupplyResourcesLabourTest.java	66	4	47	0	0	0	4	0	UNVERIFIED
+persistence	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/persistence/ActorBirthIdentityCodecTest.java	51	2	41	1	1	0	0	34	SPLIT
+persistence	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/persistence/ActorHandAddressCodecTest.java	72	1	39	0	0	0	1	0	UNVERIFIED
+persistence	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/persistence/ClaimPurposeCodecTest.java	57	1	17	0	0	0	1	0	UNVERIFIED
+persistence	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/persistence/CombatContactPressureTest.java	94	5	61	0	0	0	5	0	UNVERIFIED
+persistence	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/persistence/CombatModuleTest.java	495	30	463	0	0	0	30	0	UNVERIFIED
+persistence	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/persistence/CombatStylesTest.java	111	6	71	5	1	0	0	10	SPLIT
+persistence	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/persistence/CombatTrainingTest.java	122	9	92	8	1	0	0	13	SPLIT
+persistence	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/persistence/CurrentDescriptorInventoryTest.java	20	1	10	0	0	0	1	0	UNVERIFIED
+persistence	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/persistence/DeferredAftermathStateCodecTest.java	30	1	13	0	0	0	1	0	UNVERIFIED
+persistence	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/persistence/EconomicCashCycleCodecTest.java	29	1	17	0	0	0	1	0	UNVERIFIED
+persistence	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/persistence/FrontierPersistenceCodecTest.java	90	4	63	0	0	0	4	0	UNVERIFIED
+persistence	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/persistence/FrontierSnapshotDescriptorInventoryTest.java	77	5	48	0	0	0	5	0	UNVERIFIED
+persistence	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/persistence/FungibleProductionObservationCodecTest.java	74	3	45	0	0	0	3	0	UNVERIFIED
+persistence	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/persistence/GuardRoutePatrolRecoveryTest.java	150	6	111	0	0	0	6	0	UNVERIFIED
+persistence	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/persistence/MarketDemandHistoryCodecTest.java	23	1	12	0	0	0	1	0	UNVERIFIED
+persistence	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/persistence/MeleeDecisionAdviceTest.java	128	9	98	0	0	0	9	0	UNVERIFIED
+persistence	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/persistence/NavigationKnowledgeCapacityTest.java	105	5	81	0	0	0	5	0	UNVERIFIED
+persistence	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/persistence/PedestrianPathProofCodecTest.java	44	2	32	0	0	0	2	0	UNVERIFIED
+persistence	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/persistence/PhysicalIntentLifecycleOwnerCodecTest.java	180	7	98	0	0	0	7	0	UNVERIFIED
+persistence	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/persistence/PhysicalReplicaCustodyPayloadCodecTest.java	54	1	29	0	0	0	1	0	UNVERIFIED
+persistence	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/persistence/PhysicalSceneBindingCodecTest.java	51	2	30	0	0	0	2	0	UNVERIFIED
+persistence	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/persistence/ProductionMultiLotCodecTest.java	59	1	33	0	0	0	1	0	UNVERIFIED
+persistence	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/persistence/RangedTacticsTest.java	73	4	45	0	0	0	4	0	UNVERIFIED
+persistence	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/persistence/RecoveryImageTest.java	85	4	46	0	0	0	4	0	UNVERIFIED
+persistence	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/persistence/ResourceFieldCycleStateCodecTest.java	122	5	98	0	0	0	5	0	UNVERIFIED
+persistence	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/persistence/ResourceSiteBatchCursorStateCodecTest.java	90	1	64	0	0	0	1	0	UNVERIFIED
+persistence	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/persistence/ResourceSiteHarvestRefusalCodecTest.java	60	3	27	0	0	0	3	0	UNVERIFIED
+persistence	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/persistence/ResourceSiteHarvestTargetRetargetedCodecTest.java	41	2	27	0	0	0	2	0	UNVERIFIED
+persistence	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/persistence/ResourceSitePreparationObservationCodecTest.java	36	1	17	0	0	0	1	0	UNVERIFIED
+persistence	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/persistence/ResourceSiteWorkReceiptCodecTest.java	111	6	89	0	0	0	6	0	UNVERIFIED
+persistence	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/persistence/RouteConstructionPayloadLegacyCodecTest.java	29	1	16	0	0	0	1	0	UNVERIFIED
+persistence	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/persistence/RouteMaintenanceStateCodecTest.java	45	2	20	0	0	0	2	0	UNVERIFIED
+persistence	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/persistence/RoutePatrolPayloadCodecTest.java	38	1	24	0	0	0	1	0	UNVERIFIED
+persistence	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/persistence/SceneLeaseRecoveryTransitionTest.java	43	2	19	0	0	0	2	0	UNVERIFIED
+persistence	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/persistence/SeatTableCodecTest.java	24	1	13	0	0	0	1	0	UNVERIFIED
+persistence	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/persistence/SecurityStateCodecTest.java	40	2	26	0	0	0	2	0	UNVERIFIED
+persistence	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/persistence/TerrainSurfacePlanCodecTest.java	26	3	15	0	0	0	3	0	UNVERIFIED
+persistence	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/persistence/TraversalTopologyStateCodecTest.java	54	2	22	0	0	0	2	0	UNVERIFIED
+persistence	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/persistence/WorldRegistrationCodecTest.java	29	2	15	0	0	0	2	0	UNVERIFIED
+Акторы и сцены	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/ActorHandObservationGateTest.java	48	1	32	0	0	0	1	0	UNVERIFIED
+Акторы и сцены	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/ActorMovementInterruptionPlannerTest.java	184	7	141	0	7	0	0	141	REVIEW
+Акторы и сцены	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/ActorMovementProcessTest.java	396	9	352	0	9	0	0	352	REVIEW
+Акторы и сцены	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/AmbientBodyConfirmationProcessTest.java	330	11	272	0	11	0	0	272	REVIEW
+Производство	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/AutomaticStationInputWaitTest.java	91	2	80	0	0	0	2	0	UNVERIFIED
+Производство	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/AutomaticStationSupplyTest.java	80	2	68	0	0	0	2	0	UNVERIFIED
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/ClockOwnerPreparationTest.java	250	8	185	3	5	0	0	139	SPLIT
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/ContainerPlayerEditProcessTest.java	191	6	143	0	0	0	6	0	UNVERIFIED
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/DiningStorageAvailabilityTest.java	73	1	54	0	1	0	0	54	REVIEW
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/ExactItemDepartureCompositionTest.java	28	2	13	0	0	0	2	0	UNVERIFIED
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/ExpeditionServiceWaitTest.java	104	1	84	0	1	0	0	84	REVIEW
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/ExtractionAdmissionReplayTest.java	280	5	239	0	5	0	0	239	TRACE
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/ExtractionDeathResourcesTest.java	164	4	125	0	0	0	4	0	UNVERIFIED
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/ExtractionDevelopmentReplayTest.java	76	1	59	0	0	0	1	0	UNVERIFIED
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/ExtractionExternalChangesTest.java	197	4	167	0	4	0	0	167	TRACE
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/ExtractionStockDemandTest.java	144	4	125	0	4	0	0	125	REVIEW
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/ForestryLifecycleTest.java	183	7	134	0	7	0	0	134	REVIEW
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/ForestryReviewReadinessTest.java	91	3	61	0	0	0	3	0	UNVERIFIED
+Акторы и сцены	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/FrontierProcessSceneSdkTest.java	678	12	182	9	3	0	0	38	SPLIT
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/FungiblePhysicalObservationProcessTest.java	419	7	322	5	2	0	0	112	SPLIT
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/GoodsDeliveryPricingTest.java	51	1	40	0	0	0	1	0	UNVERIFIED
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/GoodsParticipantOpportunityAdviceTest.java	241	7	204	0	0	0	7	0	UNVERIFIED
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/GoodsParticipantReviewAdviceTest.java	274	8	259	6	2	0	0	90	TRACE
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/GoodsShipmentAvailabilityTest.java	99	3	34	0	3	0	0	34	REVIEW
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/GoodsTripFeasibilityTest.java	43	1	33	0	0	0	1	0	UNVERIFIED
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/InternalTransportPlanningTest.java	215	4	174	0	0	0	4	0	UNVERIFIED
+Состояние мира и прочее	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/PedestrianPlanningWakeIndexTest.java	951	41	904	0	0	0	41	0	UNVERIFIED
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/PhysicalIntentLifecycleArchitectureTest.java	118	2	89	0	0	0	2	0	UNVERIFIED
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/PhysicalIntentLifecycleCompositionTest.java	420	12	275	0	0	0	12	0	UNVERIFIED
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/PhysicalInventoryTransfersProcessTest.java	58	1	46	0	0	0	1	0	UNVERIFIED
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/ResidentActivityProcessTest.java	484	11	456	0	11	0	0	456	REVIEW
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/ResidentFoodPortionTest.java	164	2	109	0	2	0	0	109	REVIEW
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/ResidentLifeScheduleRetirementTest.java	33	1	19	0	1	0	0	19	REVIEW
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/ResidentMealAdmissionReplayTest.java	109	3	79	0	3	0	0	79	REVIEW
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/ResidentMealCustodyAdmissionTest.java	41	1	30	0	1	0	0	30	REVIEW
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/ResidentMealDisplacedPickupTest.java	77	1	66	0	1	0	0	66	REVIEW
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/ResidentMealGroundingTest.java	63	1	50	0	1	0	0	50	REVIEW
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/ResidentMealHotServiceTurnTest.java	137	3	87	0	3	0	0	87	REVIEW
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/ResidentMealProcessTest.java	915	13	848	0	13	0	0	848	TRACE
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/ResidentMealReentryTest.java	98	1	86	0	1	0	0	86	REVIEW
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/ResidentMealResourceLossTest.java	70	1	56	0	1	0	0	56	REVIEW
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/ResidentMealRetiredResourceAssertions.java	266	0	0	0	0	0	0	0	HELPER
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/ResidentMealTakeAssertions.java	31	0	0	0	0	0	0	0	HELPER
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/ResidentMetabolismProcessTest.java	85	2	70	0	2	0	0	70	REVIEW
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/ResidentNeedProcessTest.java	81	3	63	0	3	0	0	63	REVIEW
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/ResidentPortableMealTest.java	74	2	36	0	2	0	0	36	REVIEW
+Жители и услуги	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/ResidentStarvationProcessTest.java	61	2	46	0	2	0	0	46	REVIEW
+Запасы и вещи	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/ResourceHaulingTest.java	202	2	179	0	2	0	0	179	REVIEW
+Поля и добыча	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/SettlementExtractionAdmissionTest.java	255	7	189	0	7	0	0	189	REVIEW
+Торговля и перевозки	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/process/TransportFleetPresenceTest.java	51	2	34	0	0	0	2	0	UNVERIFIED
+time	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/time/SimulationCalendarTest.java	67	5	53	5	0	0	0	0	KEEP
+worldgen	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/worldgen/BuildingSitePlantPreparationTest.java	64	3	24	0	0	0	3	0	UNVERIFIED
+worldgen	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/worldgen/NaturalLayoutForecastTest.java	49	2	31	0	0	0	2	0	UNVERIFIED
+worldgen	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/worldgen/NaturalPreparationAreasTest.java	31	2	19	0	0	0	2	0	UNVERIFIED
+worldgen	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/worldgen/NaturalTerrainSearchTest.java	89	9	69	0	0	0	9	0	UNVERIFIED
+worldgen	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/worldgen/NaturalWorldDescriptionTest.java	70	3	29	0	0	0	3	0	UNVERIFIED
+worldgen	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/worldgen/NaturalWorldProfileTest.java	155	5	141	0	0	0	5	0	UNVERIFIED
+worldgen	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/worldgen/RainfedAgronomyRulesTest.java	27	2	17	0	0	0	2	0	UNVERIFIED
+worldgen	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/worldgen/SurveyedTerrainTest.java	131	8	102	0	0	0	8	0	UNVERIFIED
+worldgen	pale-mirror-frontier/src/test/java/io/farfrontier/palemirror/frontier/v3/worldgen/WorldGenesisSpecTest.java	30	2	19	0	0	0	2	0	UNVERIFIED
+NeoForge / клиент	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/client/MeleeAnimationTest.java	90	7	70	0	0	0	7	0	UNVERIFIED
+NeoForge / клиент	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/client/PaleMirrorContextCardClientTest.java	22	2	12	0	0	0	2	0	UNVERIFIED
+NeoForge / клиент	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/client/ResidentPoseOverlayTest.java	31	1	13	0	0	0	1	0	UNVERIFIED
+NeoForge / клиент	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/client/ResidentResourcePacksTest.java	22	2	9	0	0	0	2	0	UNVERIFIED
+NeoForge / клиент	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/client/ResidentWorkAnimationTest.java	32	2	22	0	0	0	2	0	UNVERIFIED
+NeoForge / прочее	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/codec/LinearMapCodecTest.java	26	2	14	0	0	0	2	0	UNVERIFIED
+NeoForge / прочее	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/combat/ThreatCombatLedgerTest.java	47	2	33	0	0	0	2	0	UNVERIFIED
+NeoForge / прочее	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/economy/ResourceTransferLedgerTest.java	47	2	23	0	0	0	2	0	UNVERIFIED
+NeoForge / прочее	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/effect/EffectLeaseLedgerTest.java	51	3	39	0	0	0	3	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/AcknowledgedPublicationQueueTest.java	50	4	42	0	0	0	4	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/ActivityTraceRetentionTest.java	57	1	36	0	0	0	1	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/BodyPresentationBoundaryTest.java	32	1	19	0	0	0	1	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/CombatTraceCaptureTest.java	55	3	42	0	0	0	3	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/CombatTraceRetentionTest.java	62	2	40	0	0	0	2	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ActivityContinuationsTest.java	261	10	229	0	0	0	10	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ActorActuationTest.java	263	8	240	0	1	0	7	59	REVIEW
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ActorAdoptionFixture.java	20	0	0	0	0	0	0	0	HELPER
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ActorAdoptionTest.java	82	5	61	0	0	0	5	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ActorBodyCustodyTest.java	32	1	20	0	0	0	1	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ActorBodyHealthTest.java	27	2	12	0	0	0	2	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ActorCarrierCompositionTest.java	160	3	86	0	0	0	3	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ActorFirstAdmissionLedgerTest.java	190	11	168	0	0	0	11	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ActorFirstAdmissionTest.java	74	3	57	0	0	0	3	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ActorHandObservationTest.java	34	1	18	0	0	0	1	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ActorOwnerBindingTest.java	41	1	16	0	0	0	1	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ActorPocketEvidenceTest.java	41	2	25	0	0	0	2	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3AmbientCarrierLedgerTest.java	138	8	119	0	0	0	8	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3AmbientCarrierPersistenceTest.java	105	4	80	0	0	0	4	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3AmbientDepartureTest.java	103	5	49	0	0	0	5	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3BehaviourDeliveryTest.java	18	2	9	0	0	0	2	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3BlockExtractionCodecTest.java	49	2	35	0	0	0	2	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3BodyAdmissionOperationTest.java	99	2	88	0	0	0	2	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3BuildingCommandsTest.java	36	1	23	0	0	0	1	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ChunkSendQueueTest.java	46	3	36	0	0	0	3	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ClearanceProbeTest.java	98	5	86	0	0	0	5	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ConfirmedNativeEventTest.java	53	2	37	0	0	0	2	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ContainerServiceWindowTest.java	23	1	14	0	0	0	1	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ControlledMobMotionBoundsTest.java	53	3	36	0	0	0	3	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3CooperativeStageCursorTest.java	35	3	24	0	0	0	3	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3CourtesyPassageTest.java	162	10	135	0	0	0	10	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3DeferredTradeCrewTest.java	587	15	504	0	0	0	15	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3DelayTraceTest.java	167	5	149	0	0	0	5	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3DepartureReturnReadFenceTest.java	30	1	21	0	0	0	1	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3DepotClickWitnessTest.java	101	4	70	0	0	0	4	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3DueQueueTest.java	29	2	21	0	0	0	2	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3DurableNativeObservationTest.java	46	2	35	0	0	0	2	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3EconomicAssessmentTest.java	192	8	169	0	0	0	8	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3EconomicPreparationRecoveryTest.java	30	1	13	0	0	0	1	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3EconomyGraphTest.java	716	19	646	0	0	0	19	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3EconomyProjectionTest.java	39	2	25	0	0	0	2	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3EntityWriteEpochsTest.java	29	1	20	0	0	0	1	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3EquipmentDeathEgressWakeTest.java	35	1	21	0	0	0	1	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3EquipmentIncomingEdgesTest.java	71	2	50	0	0	0	2	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3EquipmentReceiverAvailabilityTest.java	133	5	47	0	0	0	5	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ExportStagingTest.java	103	3	49	0	0	0	3	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3FairTurnTest.java	113	8	95	0	0	0	8	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3FieldCaptureContinuityTest.java	60	2	22	0	0	0	2	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3FieldSelectionAttemptTest.java	104	4	57	0	0	0	4	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3FieldSelectionsTest.java	98	3	87	0	0	0	3	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3FirstAdmissionCrashFixture.java	27	0	0	0	0	0	0	0	HELPER
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3FirstVisibilityAdmissionTest.java	26	1	11	0	0	0	1	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ForestryContactsTest.java	94	2	47	0	0	0	2	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ForestryDiscoveryDemandTest.java	145	7	106	0	0	0	7	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3GameTestSliceTest.java	116	9	100	0	0	0	9	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3GeneratedStructuresTest.java	62	3	43	0	0	0	3	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3GeneratedTerrainBaselineTest.java	18	1	9	0	0	0	1	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3GeneratedWorksitesTest.java	29	1	14	0	0	0	1	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3GenerationConfigBytesTest.java	37	4	24	0	0	0	4	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3GeographicFieldRetentionTest.java	75	2	61	0	0	0	2	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3GeographicPassageOrientationTest.java	19	1	10	0	0	0	1	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3HotRegionTest.java	60	5	49	0	0	0	5	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3IndependentStoredBodyTest.java	128	3	114	0	0	0	3	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3IndexedWorkWindowTest.java	36	2	28	0	0	0	2	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3InitialResourcesTest.java	44	3	32	0	0	0	3	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3InspectionCardsTest.java	57	2	41	0	1	0	1	17	REVIEW
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3JournalNbtTest.java	21	1	12	0	0	0	1	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3LaunchOwnershipTest.java	80	3	54	0	0	0	3	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3LifecycleFilePublisherTest.java	29	1	16	0	0	0	1	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3LocalGoalCorrectionTest.java	28	1	17	0	0	0	1	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3LocalOperationReceiptsTest.java	41	2	31	0	0	0	2	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3LogisticsGraphTest.java	49	1	34	0	0	0	1	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3LogisticsPlanningDemandTest.java	570	18	488	0	0	0	18	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3MiningOpportunitiesTest.java	106	5	48	0	0	0	5	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3NativeBodyResidenceTest.java	119	7	85	0	0	0	7	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3NativePathFrontierTest.java	47	2	36	0	0	0	2	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3NativePathSearchTest.java	79	5	67	0	0	0	5	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3NativePreparationPhaseTest.java	94	2	78	0	0	0	2	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3NativeSourceReadinessTest.java	64	3	48	0	0	0	3	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3NaturalForestGenesisTest.java	35	2	19	0	0	0	2	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3NaturalGenesisTest.java	61	5	47	0	0	0	5	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3NavigationAdviceTest.java	67	2	26	0	0	0	2	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3NavigationCheckpointTest.java	62	1	25	0	0	0	1	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3NavigationPaceTest.java	30	2	22	0	0	0	2	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3NavigationScopeTest.java	187	6	148	0	0	0	6	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3NbtOutputTest.java	31	2	17	0	0	0	2	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ObjectBoardCursorTest.java	38	1	16	0	0	0	1	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ObservatoryStreamTest.java	59	2	45	0	0	0	2	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3OfflineActorAbsenceTest.java	81	4	51	0	0	0	4	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3OperationCheckpointTest.java	115	5	91	0	0	0	5	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3OperationConfirmationTest.java	194	5	173	0	0	0	5	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3OperationLedgerTest.java	69	4	49	0	0	0	4	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3OrderedStorageSubmissionTest.java	59	3	46	0	0	0	3	0	UNVERIFIED
+NeoForge / ownership	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3OwnedCropDemandTest.java	1307	44	1158	0	0	0	44	0	UNVERIFIED
+NeoForge / ownership	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3OwnedDepartureProgressTest.java	68	1	51	0	0	0	1	0	UNVERIFIED
+NeoForge / ownership	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3OwnedExactHandEvidenceTest.java	33	1	22	0	0	0	1	0	UNVERIFIED
+NeoForge / ownership	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3OwnedGroundAddressTest.java	25	1	15	0	0	0	1	0	UNVERIFIED
+NeoForge / ownership	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3OwnedGuardStationsTest.java	58	2	29	0	0	0	2	0	UNVERIFIED
+NeoForge / ownership	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3OwnedResourceObservationTest.java	49	3	34	0	0	0	3	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3OwnerContinuationTest.java	27	1	16	0	0	0	1	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3OwnerObservatoryTest.java	111	5	80	0	0	0	5	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3PedestrianFollowingTest.java	52	5	44	0	0	0	5	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3PedestrianYieldRequestsTest.java	69	7	58	0	0	0	7	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3PekkoRuntimeTest.java	560	27	531	0	0	0	27	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3PendingProjectionTest.java	214	14	186	0	0	0	14	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3PhysicalPassTest.java	122	6	110	0	0	0	6	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3PhysicalStoresTest.java	129	5	59	0	0	0	5	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3PhysicalTransitionBudgetTest.java	21	1	13	0	0	0	1	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3PilotAccessorAbiTest.java	75	2	16	0	0	0	2	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3PilotLifecycleSignalTest.java	30	3	18	0	0	0	3	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3PreparationContinuationTest.java	103	4	85	0	0	0	4	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3PreparationPumpTest.java	115	4	99	0	0	0	4	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3PreparedActorFixture.java	34	0	0	0	0	0	0	0	HELPER
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3PublicationNotificationsTest.java	144	3	77	0	0	0	3	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ReadyResultsTest.java	77	5	61	0	0	0	5	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ReadyTurnTest.java	18	1	9	0	0	0	1	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ReceivingCapacityTest.java	55	3	30	0	0	0	3	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ReceivingContinuationTest.java	86	3	73	0	0	0	3	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ResidentCalculationsTest.java	172	4	151	0	0	0	4	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ResourceFieldWitnessTest.java	539	16	461	0	0	0	16	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ResourceHandoffLedgerTest.java	231	3	206	0	0	0	3	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ResourceProspectingTest.java	67	3	54	0	0	0	3	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ResourceSiteCellClaimTest.java	383	6	339	0	0	0	6	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ResourceSiteExecutorTest.java	52	1	12	0	0	0	1	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ResourceSiteLedgerPersistenceTest.java	47	1	13	0	0	0	1	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ResourceTransferOperationTest.java	175	4	125	0	0	0	4	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ResponsiveWorkTest.java	46	4	39	0	0	0	4	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ReturnFenceMailboxTest.java	62	3	48	0	0	0	3	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ReviewContinuationTest.java	75	3	59	0	0	0	3	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3RouteNavigationTest.java	121	6	106	0	0	0	6	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3RuntimeCounterTestFixture.java	76	0	0	0	0	0	0	0	HELPER
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3SavedEntityColumnsTest.java	62	4	38	0	0	0	4	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3SceneCommandIdTest.java	33	2	21	0	0	0	2	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3SceneDepartureTest.java	136	7	104	0	0	0	7	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3SceneStoredRecoveryTest.java	72	1	25	0	0	0	1	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3SemanticMovementEnvelopeTest.java	26	2	18	0	0	0	2	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3StartupTaskDrainTest.java	21	1	12	0	0	0	1	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3StockSourceReplyTest.java	135	5	111	0	0	0	5	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3StorageFlushFenceTest.java	33	2	23	0	0	0	2	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3StorageReadSharingTest.java	29	2	17	0	0	0	2	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3StoredAttachedStorageTest.java	40	2	22	0	0	0	2	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3StoredBodyImageTest.java	296	10	209	0	0	0	10	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3StoredEntityCensusTest.java	113	5	90	0	0	0	5	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3StoredEntityInspectionTest.java	54	2	20	0	0	0	2	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3StoredSourcePresentationTest.java	47	3	33	0	0	0	3	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3StoredTerrainInspectionTest.java	26	1	18	0	0	0	1	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3SupplyWaitIdentityTest.java	173	6	157	0	0	0	6	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3TerrainAtlasTest.java	46	4	35	0	0	0	4	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3TerrainSearchCommandsTest.java	20	1	11	0	0	0	1	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3TestSceneLeases.java	23	0	0	0	0	0	0	0	HELPER
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3TradeDiagnosticBudgetTest.java	153	5	133	0	0	0	5	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3TradePlanningStartupTest.java	158	3	132	0	0	0	3	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3UnloadQueuePassTest.java	72	3	57	0	0	0	3	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3WorksiteWitnessTest.java	250	9	213	0	0	0	9	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/NavigationObservationAvailabilityTest.java	46	3	36	0	0	0	3	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/NavigationTerrainObservationLeaseTest.java	51	2	39	0	0	0	2	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/PhysicalBodyObservationArchitectureTest.java	44	2	27	0	0	0	2	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/PhysicalDeltaSemanticIdentityArchitectureTest.java	85	5	52	0	0	0	5	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/PhysicalIntentExplicitIdentityArchitectureTest.java	106	3	72	0	0	0	3	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/SingleHotNavigationArchitectureTest.java	34	1	20	0	0	0	1	0	UNVERIFIED
+NeoForge / клиент	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/client/FrontierV3HarvestObservationScopeTest.java	47	1	32	0	0	0	1	0	UNVERIFIED
+NeoForge / клиент	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/client/FrontierV3PersistentPilotTransportTest.java	18	1	9	0	0	0	1	0	UNVERIFIED
+NeoForge / клиент	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/client/FrontierV3PilotAnchorResolutionDeadlineTest.java	20	1	11	0	0	0	1	0	UNVERIFIED
+NeoForge / клиент	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/client/FrontierV3PilotDemandHandshakeTest.java	66	2	24	0	0	0	2	0	UNVERIFIED
+NeoForge / клиент	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/client/FrontierV3PilotDiagnosticMatcherTest.java	72	2	58	0	0	0	2	0	UNVERIFIED
+NeoForge / клиент	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/client/FrontierV3PilotExpectedCrashTest.java	829	19	483	0	0	0	19	0	UNVERIFIED
+NeoForge / клиент	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/client/FrontierV3PilotNativeInputTest.java	25	1	16	0	0	0	1	0	UNVERIFIED
+NeoForge / клиент	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/client/FrontierV3PilotSessionControlTest.java	323	8	279	0	0	0	8	0	UNVERIFIED
+NeoForge / клиент	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/client/FrontierV3PilotSubjectBindingTest.java	54	3	42	0	0	0	3	0	UNVERIFIED
+NeoForge / клиент	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/client/FrontierV3PilotVisitIngressTest.java	65	3	48	0	0	0	3	0	UNVERIFIED
+NeoForge / клиент	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/client/FrontierV3PilotVisitTargetTest.java	67	4	52	0	0	0	4	0	UNVERIFIED
+NeoForge / клиент	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/client/FrontierV3StockDeathScenarioTest.java	20	1	12	0	0	0	1	0	UNVERIFIED
+NeoForge / клиент	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/client/FrontierV3TestPilotScenarioTest.java	604	49	554	0	0	0	49	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/mixin/FrontierV3C2meSourceCompletionTest.java	54	4	24	0	0	0	4	0	UNVERIFIED
+NeoForge / ownership	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/ownership/CargoReceivingRulesTest.java	59	4	43	0	0	0	4	0	UNVERIFIED
+NeoForge / ownership	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/ownership/ColdEquipmentUseTest.java	164	3	76	0	0	0	3	0	UNVERIFIED
+NeoForge / ownership	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/ownership/CompletedWorkConsequenceTest.java	170	4	121	0	0	0	4	0	UNVERIFIED
+NeoForge / ownership	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/ownership/CultivationHarvestAdmissionTest.java	271	6	218	0	0	0	6	0	UNVERIFIED
+NeoForge / ownership	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/ownership/CultivationOwnerContinuationTest.java	1050	29	916	0	0	0	29	0	UNVERIFIED
+NeoForge / ownership	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/ownership/CultivationResourceAdmissionTest.java	173	1	159	0	0	0	1	0	UNVERIFIED
+NeoForge / ownership	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/ownership/CultivationStaffingScopeTest.java	141	6	118	0	0	0	6	0	UNVERIFIED
+NeoForge / ownership	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/ownership/CultivationToolSupportTest.java	140	2	111	0	0	0	2	0	UNVERIFIED
+NeoForge / ownership	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/ownership/EncounterRecoveryProgressTest.java	117	3	51	0	0	0	3	0	UNVERIFIED
+NeoForge / ownership	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/ownership/EquipmentActorReturnRecoveryTest.java	91	2	36	0	0	0	2	0	UNVERIFIED
+NeoForge / ownership	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/ownership/EquipmentContainerMoveRecoveryTest.java	71	1	39	0	0	0	1	0	UNVERIFIED
+NeoForge / ownership	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/ownership/EquipmentCreativePickupRecoveryTest.java	62	1	40	0	0	0	1	0	UNVERIFIED
+NeoForge / ownership	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/ownership/EquipmentDeathTest.java	115	3	72	0	0	0	3	0	UNVERIFIED
+NeoForge / ownership	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/ownership/EquipmentGroundLossRecoveryTest.java	86	2	53	0	0	0	2	0	UNVERIFIED
+NeoForge / ownership	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/ownership/EquipmentGroundPickupRecoveryTest.java	58	1	38	0	0	0	1	0	UNVERIFIED
+NeoForge / ownership	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/ownership/EquipmentPlayerTossRecoveryTest.java	88	2	69	0	0	0	2	0	UNVERIFIED
+NeoForge / ownership	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/ownership/ExactEquipmentJournalIntegrationTest.java	86	1	41	0	0	0	1	0	UNVERIFIED
+NeoForge / ownership	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/ownership/ExactEquipmentOwnerRecoveryTest.java	100	3	65	0	0	0	3	0	UNVERIFIED
+NeoForge / ownership	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/ownership/FieldWorkRulesTest.java	120	5	103	0	0	0	5	0	UNVERIFIED
+NeoForge / ownership	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/ownership/ForestryOwnerContinuationTest.java	166	3	64	0	0	0	3	0	UNVERIFIED
+NeoForge / ownership	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/ownership/GuardColdResponseProgressTest.java	99	1	82	0	0	0	1	0	UNVERIFIED
+NeoForge / ownership	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/ownership/GuardEconomicRecallTest.java	86	1	71	0	0	0	1	0	UNVERIFIED
+NeoForge / ownership	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/ownership/GuardForeignEquipmentPublicationTest.java	28	1	15	0	0	0	1	0	UNVERIFIED
+NeoForge / ownership	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/ownership/GuardInterceptProgressTest.java	68	1	47	0	0	0	1	0	UNVERIFIED
+NeoForge / ownership	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/ownership/GuardInvestigationProgressTest.java	96	1	73	0	0	0	1	0	UNVERIFIED
+NeoForge / ownership	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/ownership/GuardPatrolProgressTest.java	52	1	35	0	0	0	1	0	UNVERIFIED
+NeoForge / ownership	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/ownership/GuardRecruitmentProtocolTest.java	361	11	294	0	0	0	11	0	UNVERIFIED
+NeoForge / ownership	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/ownership/GuardResponseReviewProgressTest.java	109	1	41	0	0	0	1	0	UNVERIFIED
+NeoForge / ownership	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/ownership/HouseholdPresenceTest.java	47	1	34	0	0	0	1	0	UNVERIFIED
+NeoForge / ownership	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/ownership/MeleeEquipmentUseTest.java	127	3	61	0	0	0	3	0	UNVERIFIED
+NeoForge / ownership	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/ownership/RangedEquipmentUseTest.java	217	5	129	0	0	0	5	0	UNVERIFIED
+NeoForge / ownership	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/ownership/ResidentAuthorityRulesTest.java	292	12	225	0	0	0	12	0	UNVERIFIED
+NeoForge / ownership	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/ownership/ResourceStockJournalIntegrationTest.java	77	1	43	0	0	0	1	0	UNVERIFIED
+NeoForge / ownership	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/ownership/ResourceStockNativeRulesTest.java	88	3	76	0	0	0	3	0	UNVERIFIED
+NeoForge / ownership	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/ownership/ResourceSupplyReadTest.java	31	1	6	0	0	0	1	0	UNVERIFIED
+NeoForge / ownership	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/ownership/StorageEgressRecoveryTest.java	132	2	85	0	0	0	2	0	UNVERIFIED
+NeoForge / ownership	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/ownership/TransportStockRulesTest.java	52	2	24	0	0	0	2	0	UNVERIFIED
+NeoForge / V3	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/frontier/v3/trace/ActivityTraceTest.java	299	12	272	0	0	0	12	0	UNVERIFIED
+NeoForge / прочее	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/integration/crimson/CrimsonSandboxAdapterTest.java	16	1	7	0	0	0	1	0	UNVERIFIED
+NeoForge / прочее	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/integration/distanthorizons/DistantHorizonsRuntimeTest.java	121	5	70	0	0	0	5	0	UNVERIFIED
+NeoForge / прочее	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/integration/distanthorizons/TravelLoadControllerTest.java	18	1	10	0	0	0	1	0	UNVERIFIED
+NeoForge / прочее	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/materialization/MaterializationJobRegistryTest.java	35	2	18	0	0	0	2	0	UNVERIFIED
+NeoForge / прочее	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/materialization/TestMineMaterializationTranslatorTest.java	110	6	87	0	0	0	6	0	UNVERIFIED
+NeoForge / клиент	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/presentation/ContextCardPagerTest.java	25	2	18	0	0	0	2	0	UNVERIFIED
+NeoForge / клиент	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/presentation/PlayerContextCardTest.java	18	1	7	0	0	0	1	0	UNVERIFIED
+NeoForge / клиент	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/presentation/PlayerNoticeGateTest.java	69	5	56	0	0	0	5	0	UNVERIFIED
+NeoForge / прочее	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/quarantine/QuarantineLedgerTest.java	31	2	21	0	0	0	2	0	UNVERIFIED
+NeoForge / прочее	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/world/AmbientSpawnThrottleTest.java	51	4	36	0	0	0	4	0	UNVERIFIED
+NeoForge / прочее	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/world/CampaignCommissioningMigrationPolicyTest.java	34	3	22	0	0	0	3	0	UNVERIFIED
+NeoForge / прочее	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/world/FrontierProjectionMapperTest.java	28	1	17	0	0	0	1	0	UNVERIFIED
+NeoForge / прочее	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/world/ManagedRailwayRuntimeTest.java	41	2	26	0	0	0	2	0	UNVERIFIED
+NeoForge / прочее	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/world/RegionalDiscoveryRuntimeTest.java	28	2	12	0	0	0	2	0	UNVERIFIED
+Legacy Reference / SourceGraybox	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/world/SourceGrayboxAuditViewsTest.java	120	5	103	0	0	0	5	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/world/SourceGrayboxConflictPresentationTest.java	36	2	18	0	0	0	2	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/world/SourceGrayboxEntityAdmissionTest.java	43	3	26	0	0	0	3	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/world/SourceGrayboxInspectorTest.java	50	3	38	0	0	0	3	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/world/SourceGrayboxLabelHeightIndexTest.java	38	3	25	0	0	0	3	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/world/SourceGrayboxLabelPresentationTest.java	109	9	89	0	0	0	9	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/world/SourceGrayboxPlayerBriefingTest.java	83	4	47	0	0	0	4	0	ISOLATE
+Legacy Reference / SourceGraybox	pale-mirror-neoforge/src/test/java/io/farfrontier/palemirror/internal/world/SourceGrayboxPresentationPlanTest.java	126	4	110	0	0	0	4	0	ISOLATE
+runtime-libraries	pale-mirror-runtime-libraries/src/test/java/io/farfrontier/palemirror/libraries/PackagedNativeLoadingTest.java	64	2	52	0	0	0	2	0	UNVERIFIED
+visuals	pale-mirror-visuals/src/test/java/io/farfrontier/palemirror/visuals/genesis/CuratedModuleCatalogTest.java	135	5	59	0	0	0	5	0	UNVERIFIED
+visuals	pale-mirror-visuals/src/test/java/io/farfrontier/palemirror/visuals/genesis/DeterministicGenesisWorkersTest.java	52	3	36	0	0	0	3	0	UNVERIFIED
+visuals	pale-mirror-visuals/src/test/java/io/farfrontier/palemirror/visuals/genesis/FrontierRegionBatchPlannerTest.java	134	7	106	0	0	0	7	0	UNVERIFIED
+visuals	pale-mirror-visuals/src/test/java/io/farfrontier/palemirror/visuals/genesis/FrontierRegionPlannerTest.java	234	10	193	0	0	0	10	0	UNVERIFIED
+visuals	pale-mirror-visuals/src/test/java/io/farfrontier/palemirror/visuals/genesis/FrontierTerrainSurveyTest.java	195	11	127	0	0	0	11	0	UNVERIFIED
+visuals	pale-mirror-visuals/src/test/java/io/farfrontier/palemirror/visuals/genesis/FrontierWorldgenFeatureTest.java	13	1	5	0	0	0	1	0	UNVERIFIED
+visuals	pale-mirror-visuals/src/test/java/io/farfrontier/palemirror/visuals/genesis/MineUndergroundLayoutTest.java	133	4	101	0	0	0	4	0	UNVERIFIED
+visuals	pale-mirror-visuals/src/test/java/io/farfrontier/palemirror/visuals/genesis/RailCorridorPathfinderTest.java	37	3	20	0	0	0	3	0	UNVERIFIED
+visuals	pale-mirror-visuals/src/test/java/io/farfrontier/palemirror/visuals/genesis/RegionCountRangeTest.java	20	2	10	0	0	0	2	0	UNVERIFIED
+visuals	pale-mirror-visuals/src/test/java/io/farfrontier/palemirror/visuals/genesis/RegionPlacementProfileTest.java	108	4	64	0	0	0	4	0	UNVERIFIED
+visuals	pale-mirror-visuals/src/test/java/io/farfrontier/palemirror/visuals/genesis/SettlementArchetypeCatalogTest.java	24	1	14	0	0	0	1	0	UNVERIFIED
+visuals	pale-mirror-visuals/src/test/java/io/farfrontier/palemirror/visuals/genesis/SettlementFacadeAccessTest.java	31	1	18	0	0	0	1	0	UNVERIFIED
+visuals	pale-mirror-visuals/src/test/java/io/farfrontier/palemirror/visuals/genesis/SettlementLayoutGeometryTest.java	49	3	35	0	0	0	3	0	UNVERIFIED
+visuals	pale-mirror-visuals/src/test/java/io/farfrontier/palemirror/visuals/genesis/SettlementLayoutPlannerTest.java	480	16	387	0	0	0	16	0	UNVERIFIED
+visuals	pale-mirror-visuals/src/test/java/io/farfrontier/palemirror/visuals/genesis/TerrainCandidateTest.java	75	5	47	0	0	0	5	0	UNVERIFIED
+visuals	pale-mirror-visuals/src/test/java/io/farfrontier/palemirror/visuals/genesis/VisualAuditPlannerTest.java	71	1	41	0	0	0	1	0	UNVERIFIED
+visuals	pale-mirror-visuals/src/test/java/io/farfrontier/palemirror/visuals/genesis/VisualShowcasePlanTest.java	20	1	10	0	0	0	1	0	UNVERIFIED
+visuals	pale-mirror-visuals/src/test/java/io/farfrontier/palemirror/visuals/runtime/AuthoredGenesisAdmissionTest.java	29	2	17	0	0	0	2	0	UNVERIFIED
+visuals	pale-mirror-visuals/src/test/java/io/farfrontier/palemirror/visuals/runtime/VisualProjectionLedgerTest.java	44	2	28	0	0	0	2	0	UNVERIFIED

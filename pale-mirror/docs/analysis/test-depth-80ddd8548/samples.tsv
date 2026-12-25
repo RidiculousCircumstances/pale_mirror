@@ -1,0 +1,7 @@
+selection	files	methods	method_lines	pass	fail	mixed	unrun	fail_lines
+frontier-pop-no-ownership	140	1008	29411	239	769	0	0	25119
+frontier-linked	41	185	5087	78	107	0	0	3309
+ownership	56	401	10246	400	1	0	0	109
+neo	2	2	76	0	2	0	0	76
+priority	46	81	3308	0	81	0	0	3308
+all-tested	239	1596	44820	717	879	0	0	28613

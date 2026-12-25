@@ -1,0 +1,73 @@
+('embedded', 'neoforge') (75, 11599, 268, 8517)
+('embedded', 'visuals') (7, 1666, 39, 1166)
+('pilot', 'neoforge') (31, 2834, 30, 528)
+('test', 'domain') (78, 9539, 324, 6742)
+('test', 'frontier') (652, 110671, 3660, 85526)
+('test', 'neoforge') (259, 27150, 1027, 20236)
+('test', 'runtime-libraries') (1, 64, 2, 52)
+('test', 'visuals') (19, 1884, 82, 1318)
+('testFixtures', 'frontier') (82, 7619, 0, 0)
+all test (1009, 149308, 5095, 113874)
+reference 205 21778 0 57 [('internal/world', 56), ('PaleMirrorCommandRegistrar.java', 1)]
+process 269 35355 0 15 [('frontier/v3/model', 6), ('internal/frontier/v3', 5), ('frontier/v3/persistence', 3), ('frontier/v3/model/expedition', 1)]
+model 1529 98806 0 1407 [('internal/frontier/v3', 321), ('frontier/v3/process', 261), ('frontier/v3/persistence', 244), ('frontier/v3/model/ownership', 176), ('frontier/v3/model/navigation', 109), ('frontier/v3/model/combat', 53)]
+reference old-profile (205, 21778, 0, 0)
+reference top [('ReferenceSettlement', 500, 49), ('ReferenceMarketEconomy', 499, 18), ('ReferenceOperationManager', 499, 15), ('ReferenceInfectionModel', 498, 36), ('ReferenceWorld', 498, 42)]
+no users [('ReferenceGrayboxCalibration', 144), ('ReferenceCanonicalStateConformance', 61), ('ReferenceIntelRecord', 44), ('ReferenceObjectiveKind', 15), ('ReferenceDirectiveKind', 11)]
+process population (58, 13004, 0, 0)
+process resident (40, 9015, 0, 0)
+process top [('FrontierWorldProcessCatalog', 1009, 9), ('ProductionProcess', 956, 21), ('ResidentMealProcess', 941, 12), ('ResourceSiteHarvestProcess', 919, 14), ('StationWorkProcess', 734, 5)]
+no users [('CombatManeuverPreparation', 146), ('ProductionStationProgressObligation', 38)]
+model payload (292, 6228, 0, 0)
+model population (123, 18002, 0, 0)
+model resident (58, 8408, 0, 0)
+model top [('FungibleResourceLedger', 1049, 345), ('KnownPedestrianRouteKnowledge', 988, 184), ('FrontierWorldState', 951, 996), ('FrontierGrayboxPlan', 884, 32), ('FrontierDomainRelationships', 815, 32)]
+no users [('FrontierContainerSocketPlan', 121), ('FrontierSettlementWorkDiagnostic', 102), ('FrontierSceneLabels', 89), ('FungibleProductionLayout', 69), ('FrontierInfectionOverlayPlan', 40), ('ExtractionTerraceView', 35), ('ObservedTraversalCursor', 29), ('KnownNavigationBlocks', 15)]
+test old-profile (70, 7862, 262, 5349)
+test payload (10, 3148, 89, 2000)
+test population (166, 50139, 1367, 39484)
+test reflection (9, 2314, 65, 1908)
+test resident (101, 28627, 771, 22597)
+test sleep (2, 180, 5, 124)
+test top [('OwnedProductionDemandTest', 2380, 0), ('ProductionStationOwnerTest', 1353, 0), ('FrontierV3OwnedCropDemandTest', 1307, 0), ('PedestrianWorkerPlanningTest', 1132, 0), ('CultivationOwnerContinuationTest', 1050, 0)]
+embedded old-profile (21, 3983, 100, 2872)
+embedded population (2, 312, 3, 204)
+embedded resident (2, 312, 3, 204)
+embedded top [('FrontierV3LocalNavigationGameTests', 955, 0), ('LivingRegionGameTests', 506, 2), ('CoreRecoveryGameTests', 500, 0), ('SourceGrayboxMaterializerGameTests', 500, 13), ('SourceGrayboxStateNbtGameTests', 498, 0)]
+zero 15 959 31
+test profile by path (68, 7679, 259, 5295)
+embedded profile by path (21, 3983, 100, 2872)
+pilot profile by path (0, 0, 0, 0)
+frontier/v3/model (354, 64393, 1985, 50293)
+internal/frontier/v3 (176, 17699, 693, 13448)
+frontier/reference (60, 7074, 226, 4839)
+frontier/v3/model/navigation (60, 9913, 394, 7604)
+frontier/v3/model/ownership (56, 13194, 401, 10230)
+frontier/v3/process (50, 9774, 235, 7399)
+frontier/v3/persistence (39, 3062, 145, 2087)
+internal/frontier/v3/ownership (37, 5290, 130, 3774)
+frontier/v3/model/supply (23, 2725, 168, 2319)
+frontier/v3/kernel (20, 3692, 133, 2656)
+resident 165 88 6071
+deref 70 38 3064
+helper-deref 31 6 978
+first 12 9 272
+model small<=40 (861, 18360, 0, 0) large>=400 (17, 12099, 0, 0)
+exposed 1165
+process small<=40 (74, 2004, 0, 0) large>=400 (18, 11085, 0, 0)
+exposed 9
+reference small<=40 (96, 1878, 0, 0) large>=400 (13, 6053, 0, 0)
+exposed 17
+sourcegraybox (53, 7809, 0, 0)
+dups 8 125
+direct 41 34 2137
+risk 81 46 3308
+direct/first 52 42 2381
+reference no-users (5, 275, 0, 0)
+model no-users (8, 500, 0, 0)
+process no-users (2, 184, 0, 0)
+GT Counter({'GameTest': 307})
+reference callers Counter({'main': 37, 'embedded': 20})
+protected (23, 1512, 0, 0)
+source overlap []
+other jars 28 0
