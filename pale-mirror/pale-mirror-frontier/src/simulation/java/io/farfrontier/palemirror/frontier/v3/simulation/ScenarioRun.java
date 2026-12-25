@@ -35,20 +35,23 @@ final class ScenarioRun {
             }
             var fields = new TreeSet<>(Set.of("schema", "profile", "rules", "seed", "startTick", "resident"));
             long version = number(root, "schema");
-            if (version == 2) fields.add("settlement");
+            if (version == 3) fields.remove("resident");
+            else if (version == 2) fields.add("settlement");
             else if (version != 1) throw new IllegalArgumentException("unsupported scenario schema");
             if (!root.keySet().equals(fields)) throw new IllegalArgumentException("unexpected or missing fields in scenario");
-            int town = version == 1 ? 0 : Math.toIntExact(number(root, "settlement"));
+            int town = version != 2 ? 0 : Math.toIntExact(number(root, "settlement"));
             if (town < 0) throw new IllegalArgumentException("negative settlement position");
             for (String key : List.of("rules", "profile"))
                 if (!root.get(key).isJsonPrimitive() || !root.getAsJsonPrimitive(key).isString())
                     throw new IllegalArgumentException("expected string " + key);
             String profile = root.get("profile").getAsString();
-            if (!Set.of("nutrition-clock", "workshop", "workshop-plain", "workshop-thin", "workshop-harvest", "workshop-cycle", "workshop-carpentry", "workshop-continuous", "workshop-timber", "workshop-stocked", "workshop-fit", "workshop-no-pick").contains(profile)) throw new UnsupportedOperationException(profile);
+            if (version == 3 && !profile.equals("settlement"))
+                throw new IllegalArgumentException("scenario 3 expects settlement");
+            if (version != 3 && !Set.of("nutrition-clock", "workshop", "workshop-plain", "workshop-thin", "workshop-harvest", "workshop-cycle", "workshop-carpentry", "workshop-continuous", "workshop-timber", "workshop-stocked", "workshop-fit", "workshop-no-pick").contains(profile)) throw new UnsupportedOperationException(profile);
             long start = number(root, "startTick");
             if (start != 0) throw new UnsupportedOperationException("fresh clock must start at genesis");
             return new Scenario(profile, root.get("rules").getAsString(), number(root, "seed"), start,
-                    Math.toIntExact(number(root, "resident")), sha(bytes), town);
+                    version == 3 ? -1 : Math.toIntExact(number(root, "resident")), sha(bytes), town);
         }
 
         private static long number(JsonObject root, String key) {
@@ -66,13 +69,17 @@ final class ScenarioRun {
     }
 
     static void createOutput(Path target) throws IOException {
+        checkTarget(target);
+        Files.createDirectory(target);
+    }
+
+    static void checkTarget(Path target) throws IOException {
         for (Path path = target; path != null; path = path.getParent())
             if (Files.isRegularFile(path.resolve("level.dat")) || Files.isRegularFile(path.resolve("server.properties")))
                 throw new IllegalArgumentException("runtime and world paths cannot receive experiments");
         var parent = target.getParent();
         if (parent == null) throw new IllegalArgumentException("missing output parent");
         Files.createDirectories(parent);
-        Files.createDirectory(target);
     }
 
     static int execute(String action, Map<String, String> options, PrintStream output) throws IOException {
@@ -94,6 +101,8 @@ final class ScenarioRun {
         }
         if (!options.containsKey("scenario")) throw new IllegalArgumentException("--scenario required");
         var scenario = Scenario.read(Path.of(options.get("scenario")));
+        if (scenario.profile().equals("settlement")) return SettlementRun.execute(action, options, scenario, output);
+        if (options.containsKey("foundation")) throw new IllegalArgumentException("only settlement accepts --foundation");
         if (restore != null && (!scenario.equals(restore.scenario()) || !scenario.profile().equals("workshop-continuous")))
             throw new IllegalArgumentException("checkpoint scenario mismatch");
         String mode = options.getOrDefault("mode", "tick");

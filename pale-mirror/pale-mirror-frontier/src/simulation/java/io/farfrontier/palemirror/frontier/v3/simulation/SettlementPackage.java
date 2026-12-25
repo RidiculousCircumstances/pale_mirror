@@ -1,0 +1,109 @@
+package io.farfrontier.palemirror.frontier.v3.simulation;
+
+import com.google.gson.*;
+import io.farfrontier.palemirror.frontier.v3.persistence.FrontierGenesisCodec;
+import java.util.*;
+import java.nio.file.*;
+import java.io.*;
+
+/** Reusable natural-world genesis. The only binary input is the sealed
+ * pre-application image, never a tick from a running or recovered economy. */
+final class SettlementPackage {
+    private SettlementPackage() { }
+
+    static final String BINARY = "genesis.bin";
+    private static final long LIMIT = 192L * 1024 * 1024;
+
+    private static Map<String, Object> header(SettlementFoundation state, String producer, String terrain, byte[] bytes, byte[] inventory) {
+        if (!producer.matches("[a-f0-9]{40}") || !terrain.matches("[a-f0-9]{64}"))
+            throw new IllegalArgumentException("unidentified generator revision or physical receipt");
+        var result = new TreeMap<String, Object>();
+        result.put("schema", 1);
+        result.put("producer", producer);
+        result.put("boundary", "DECLARATIONS_BEFORE_OWNER_START");
+        result.put("simulationTick", 0);
+        result.put("calendarOrigin", "PRE_ACTIVATION");
+        result.put("dayTicks", state.world.ruleset().residentLife().dayTicks());
+        result.put("seed", state.world.seed());
+        result.put("profile", "settlement");
+        result.put("settlement", state.home.value());
+        result.put("world", state.world.worldId().value());
+        result.put("residents", state.people.size());
+        result.put("rules", state.world.ruleset().id());
+        result.put("rulesSha256", state.world.ruleset().contentSha256());
+        result.put("receiptSha256", terrain);
+        result.put("geometrySha256", state.world.canonicalSha256());
+        result.put("files", Map.of(BINARY, ScenarioRun.sha(bytes), "opening.json", ScenarioRun.sha(inventory)));
+        return result;
+    }
+
+    private static JsonElement ordered(JsonElement value) {
+        if (value.isJsonArray()) {
+            var rows = new JsonArray();
+            value.getAsJsonArray().forEach(item -> rows.add(ordered(item)));
+            return rows;
+        }
+        if (!value.isJsonObject()) return value;
+        var result = new JsonObject();
+        new TreeMap<>(value.getAsJsonObject().asMap()).forEach((key, item) -> result.add(key, ordered(item)));
+        return result;
+    }
+
+    static byte[] encode(Object record) {
+        return ScenarioRun.JSON.toJson(ordered(ScenarioRun.JSON.toJsonTree(record))).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    static int create(Map<String, String> options, PrintStream out) throws IOException {
+        if (!options.keySet().equals(Set.of("origin", "producer", "out")))
+            throw new IllegalArgumentException("foundation requires --origin TERRAIN_RECEIPT_DIR --producer REVISION --out DIR");
+        var input = Path.of(options.get("origin")).resolve("manifest.bin");
+        var before = ScenarioRun.sha(contents(input, LIMIT));
+        var state = new SettlementFoundation(StoppedGenesis.read(input));
+        if (!before.equals(ScenarioRun.sha(contents(input, LIMIT))))
+            throw new IllegalArgumentException("changed terrain proof");
+        var binary = FrontierGenesisCodec.encode(state.image);
+        var opening = encode(state.declaration());
+        var source = options.get("producer");
+        var descriptor = header(state, source, before, binary, opening);
+        var target = Path.of(options.get("out")).toAbsolutePath().normalize();
+        if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) throw new IllegalArgumentException("foundation already exists");
+        ScenarioRun.checkTarget(target);
+        var temporary = Files.createTempDirectory(target.getParent(), ".settlement-");
+        try {
+            Files.write(temporary.resolve(BINARY), binary, StandardOpenOption.CREATE_NEW);
+            Files.write(temporary.resolve("opening.json"), opening, StandardOpenOption.CREATE_NEW);
+            Files.write(temporary.resolve("manifest.json"), encode(descriptor), StandardOpenOption.CREATE_NEW);
+            open(temporary);
+            Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE);
+        } finally {
+            if (Files.exists(temporary)) {
+                for (String file : List.of(BINARY, "opening.json", "manifest.json"))
+                    Files.deleteIfExists(temporary.resolve(file));
+                Files.deleteIfExists(temporary);
+            }
+        }
+        out.println(ScenarioRun.JSON.toJson(descriptor));
+        return 0;
+    }
+
+    private static byte[] contents(Path file, long bound) throws IOException {
+        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || Files.size(file) > bound)
+            throw new IOException("missing or oversized " + file.getFileName());
+        return Files.readAllBytes(file);
+    }
+
+    static SettlementFoundation open(Path root) throws IOException {
+        var marker = contents(root.resolve("manifest.json"), 65536);
+        var fields = JsonParser.parseString(new String(marker, java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+        if (!fields.has("producer") || !fields.has("receiptSha256")) throw new IOException("missing producer declaration");
+        var bytes = contents(root.resolve(BINARY), LIMIT);
+        var inventory = contents(root.resolve("opening.json"), 32 * 1024 * 1024);
+        var state = new SettlementFoundation(FrontierGenesisCodec.decode(bytes));
+        var expected = header(state, fields.get("producer").getAsString(), fields.get("receiptSha256").getAsString(), bytes, inventory);
+        if (!Arrays.equals(marker, encode(expected)))
+            throw new IllegalArgumentException("different foundation declaration or file hashes");
+        if (!Arrays.equals(inventory, encode(state.declaration())))
+            throw new IllegalArgumentException("opening state differs from production genesis");
+        return state;
+    }
+}
