@@ -80,6 +80,24 @@ class StationSupplyOrderTest {
         assertTrue(StationSupplyPlanning.ready(RULES, station, atPort, List.of(), speed, 0, List.of(assigned)),
                 "an exact load already at the port can unblock ignition with the stored fuel");
     }
+    @Test void anotherFuelKindIsRequestedOnlyWhenTheSlotWillDrainForIt() {
+        var station = station();
+        for (int old : List.of(1, 64 - 1)) {
+            var stock = stock(station, old); var spare = new SubjectId("lot:spare-planks");
+            var lots = new HashMap<>(stock.resources().lots());
+            lots.put(spare, new ResourceLot(spare, HOME, "minecraft:birch_log", 32, "finite-alternative-fuel", List.of()));
+            var ledger = new FungibleResourceLedger(lots, stock.resources().claims(), stock.resources().accounts(), stock.resources().bindings());
+            var fuel = station.station().custody(ActorContainerItemOrder.StationPort.FUEL);
+            long backed = StationSupplyPlanning.heatAtPort(RULES.production(), station, stock, 0);
+            long batch = ProductionFuelPolicy.requiredBurnTicks(RULES.workCatalog(), RECIPE, station.machine(), 1, 100, 0, 0);
+            // A larger later floor always asks for more heat than the slot holds.
+            var asked = StationDeliveryNeeds.read(RULES, station, OwnedStockFixtures.fresh(stock.owner(), ledger, stock.controllers()),
+                    List.of(store()), List.of(), FLOOR, 100, 0, backed + 3000, Map.of()).stream()
+                    .filter(need -> need.materialDestination().filter(fuel::equals).isPresent()).toList();
+            assertEquals(old == 1, batch > backed, "the fixture covers both sides of the current batch");
+            assertEquals(batch > backed, !asked.isEmpty(), "a courier refused at the source must not be asked again while the old kind covers the batch");
+        }
+    }
     @Test void alternativeFuelCanBePreparedBeforeTheOldKindRunsOutButOnlyAnActiveNeedMayWaitForItsSlot() {
         var station = station(); var stock = stock(station, 1); var spare = new SubjectId("lot:spare-planks");
         var lots = new HashMap<>(stock.resources().lots());

@@ -23,6 +23,12 @@ public final class StationFuelReceiving {
         if (delivery.direction() != ActorContainerItemOrder.Direction.PLACE || !(delivery.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation port)
                 || port.port() != ActorContainerItemOrder.StationPort.FUEL || !port.spec().equals(station.station())
                 || catalog.fuels().stream().noneMatch(fuel -> fuel.itemKind().equals(delivery.portion().itemKind()))) return Decision.ORDINARY;
+        return decide(station, stock, delivery.portion().itemKind(), requirement, catalog, tick);
+    }
+    /** A need is published on the same terms its courier meets at the source;
+     * otherwise a refused pickup is offered again at once. */
+    static Decision decide(ProductionStationOwnerState station, FungibleResourceLedger stock, String kind,
+            Optional<Requirement> requirement, ProductionCatalog catalog, long tick) {
         var account = stock.accounts().get(ContainerResourceAccounts.id(station.station().custody(ActorContainerItemOrder.StationPort.FUEL)));
         if (account == null) return Decision.ORDINARY;
         var kinds = new HashSet<String>();
@@ -34,7 +40,7 @@ public final class StationFuelReceiving {
             kinds.add(lot.itemKind());
             backed = Math.addExact(backed, Math.multiplyExact(account.lotQuantities().get(id), catalog.requireFuel(lot.itemKind()).burnTicks()));
         }
-        if (kinds.size() != 1 || kinds.contains(delivery.portion().itemKind())) return Decision.ORDINARY;
+        if (kinds.size() != 1 || kinds.contains(kind)) return Decision.ORDINARY;
 
         var current = requirement.filter(value -> value.plan().equals(Plan.read(station)));
         var operation = station.machine().operation().filter(value -> !value.transformed()).orElse(null);
