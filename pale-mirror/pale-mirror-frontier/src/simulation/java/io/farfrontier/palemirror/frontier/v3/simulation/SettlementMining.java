@@ -2,6 +2,7 @@ package io.farfrontier.palemirror.frontier.v3.simulation;
 
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.frontier.v3.model.extraction.*;
 import java.util.*;
 
 final class SettlementMining {
@@ -29,6 +30,28 @@ final class SettlementMining {
 
     ExtractionOwnerState state() { return mines; }
     List<Map<String, Object>> audit() { return List.copyOf(audit); }
+
+    void publish(ExtractionOwnerState.Change change) {
+        mines = change.apply(mines);
+    }
+
+    private void detached(io.farfrontier.palemirror.frontier.v3.api.SubjectId site) {
+        var source = mines.sources().get(site);
+        if (source == null || source.surface().filter(value -> value.permitsCold(source.deposit())).isPresent()) return;
+        var survey = state.world.terrain().surveyedTerrain().orElseThrow();
+        var image = new HashMap<BlockPosition, BlockExtraction.Block>();
+        for (var position : MiningSurface.footprint(source.deposit())) {
+            var actual = survey.cellAt(position).flatMap(value -> value.observedState())
+                    .orElseThrow(() -> new UnsupportedOperationException("terrain unknown: " + position
+                            + " operation=prospect site=" + site + " tick=" + queue.dispatch().tick()));
+            image.put(position, new BlockExtraction.Block(actual.kind(), actual.properties()));
+        }
+        publish(new ExtractionOwnerState.SourceCaptured(source, image, Set.of()));
+        var observed = mines.sources().get(site);
+        var surface = observed.surface().orElseThrow();
+        audit.add(Map.of("tick", queue.dispatch().tick(), "source", site.value(), "observed", image.size(),
+                "cold", surface.permitsCold(observed.deposit()), "blocked", surface.blocked().size()));
+    }
 
     void begin(SettlementProductionPlan plan, OwnedProductionDemand.FuelProspect heat) {
         turns.add(queue.dispatch());
@@ -76,6 +99,7 @@ final class SettlementMining {
                         mines = new ExtractionOwnerState.LandAnswered(proposal, grants, mines.nextReviewTick()).apply(mines);
                         audit.add(Map.of("tick", tick, "owner", mines.revision(), "site", proposal.site().id().value(),
                                 "grants", grants.size(), "sources", mines.sources().size()));
+                        if (!grants.isEmpty()) detached(proposal.site().id());
                         changed.run();
                     });
                 });

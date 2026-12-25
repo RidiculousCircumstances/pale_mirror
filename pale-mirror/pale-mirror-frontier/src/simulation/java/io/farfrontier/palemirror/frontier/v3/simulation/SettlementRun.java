@@ -53,6 +53,7 @@ final class SettlementRun {
             SettlementFields fields;
             SettlementMining mines;
             SettlementCut felling;
+            SettlementDig extraction;
             SettlementSowing sowing;
             boolean reviewing;
             boolean updated;
@@ -204,6 +205,7 @@ final class SettlementRun {
                         else {
                             queue.post(queue.dispatch().tick(), TurnQueue.Lane.REVIEW, "forestry/allocation", council.felling::begin);
                             queue.post(queue.dispatch().tick(), TurnQueue.Lane.REVIEW, "cultivation/allocation", council.sowing::begin);
+                            queue.post(queue.dispatch().tick(), TurnQueue.Lane.REVIEW, "extraction/allocation", council.extraction::begin);
                         }
                         allocation.put("revision", next.revision());
                         allocation.put("guardTarget", next.guardTarget());
@@ -222,6 +224,7 @@ final class SettlementRun {
         council.mines = new SettlementMining(state, queue, turns, council.forest, council.fields, council::changed);
         council.felling = new SettlementCut(queue, opening, owners, council.forest, turns);
         council.review = () -> new Portfolio(owners.economy()).resumeLater();
+        council.extraction = new SettlementDig(queue, opening, owners, council.mines, turns, council::changed);
         council.sowing = new SettlementSowing(queue, opening, owners, council.forest, council.fields, council.mines, turns);
         council.staff = () -> new Review().begin();
         queue.post(0, TurnQueue.Lane.REVIEW, "staffing/capture", council.staff);
@@ -235,6 +238,7 @@ final class SettlementRun {
         Files.writeString(target.resolve("balance.csv"), owners.book().balance(owners.stock()), StandardOpenOption.CREATE_NEW);
         report.put("fields", council.fields.audit());
         report.put("mines", council.mines.audit());
+        report.put("extraction", council.extraction.audit());
         report.put("cultivation", council.sowing.audit());
         report.put("felling", council.felling.audit());
         report.put("frontier", queue.frontier());
