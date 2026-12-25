@@ -140,7 +140,14 @@ final class SettlementCraft extends SettlementWork {
             wake(scope() + "/stock");
             return;
         }
-        if (job.stage() == SettlementActivityState.Stage.ADMITTING && person().current().isEmpty()) {
+        if (job.stage() == SettlementActivityState.Stage.ADMITTING && grant().isEmpty()) {
+            if (!admits(job.admission())) {
+                var household = opening.population.view();
+                opening.population.settle(new SettlementActivityState.Changed(household.revision(), actor,
+                        household.people().get(actor).withProduction(Optional.empty()), household.stock()));
+                host.retired(this);
+                return;
+            }
             approve(job.admission());
             wake(scope() + "/grant");
             return;

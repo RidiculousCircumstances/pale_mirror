@@ -86,14 +86,14 @@ tasks.register('simulate', JavaExec) {
     description = 'Run an isolated offline economy experiment.'
     classpath = sourceSets.simulation.runtimeClasspath
     mainClass = simulationMain
-    jvmArgs '--enable-native-access=ALL-UNNAMED'
+    jvmArgs '--enable-native-access=ALL-UNNAMED', '--add-opens', 'java.base/java.util=ALL-UNNAMED'
 }
 tasks.register('simulationTest', Test) {
     group = 'verification'
     description = 'Check offline owner transitions and repeatability.'
     testClassesDirs = sourceSets.simulationTest.output.classesDirs
     classpath = sourceSets.simulationTest.runtimeClasspath
-    jvmArgs '--enable-native-access=ALL-UNNAMED'
+    jvmArgs '--enable-native-access=ALL-UNNAMED', '--add-opens', 'java.base/java.util=ALL-UNNAMED'
     dependsOn 'installSimulation'
     def lib = layout.buildDirectory.dir('install/pm-sim/lib')
     inputs.dir(lib)
@@ -105,7 +105,7 @@ tasks.register('extendedSimulationTest', Test) {
     description = 'Compare month-long tick, sparse and interrupted offline workshop histories.'
     testClassesDirs = sourceSets.simulationTest.output.classesDirs
     classpath = sourceSets.simulationTest.runtimeClasspath
-    jvmArgs '--enable-native-access=ALL-UNNAMED'
+    jvmArgs '--enable-native-access=ALL-UNNAMED', '--add-opens', 'java.base/java.util=ALL-UNNAMED'
     maxHeapSize = '2g'
     useJUnitPlatform { includeTags 'long-offline' }
     shouldRunAfter tasks.named('simulationTest')

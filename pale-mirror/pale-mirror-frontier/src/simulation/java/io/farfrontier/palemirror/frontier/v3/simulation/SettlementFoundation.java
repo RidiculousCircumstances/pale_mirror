@@ -7,6 +7,7 @@ import io.farfrontier.palemirror.frontier.v3.persistence.FrontierGenesisCodec;
 import io.farfrontier.palemirror.frontier.v3.model.extraction.ExtractionSiteState;
 import io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState;
 import io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationGeometryState;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationObservation;
 import java.util.*;
 
 /** The immutable image precedes all owner activations. No survey from a played
@@ -17,6 +18,8 @@ final class SettlementFoundation {
     // The sealed bootstrap never changes. Only acknowledged owner images enter the
     // navigation view, using the same regional geometry facts as the runtime.
     private FrontierWorldState projection;
+    /** The sealed world before any owner publication. */
+    final FrontierWorldState origin;
     private final List<Map<String, Object>> revisions = new ArrayList<>();
 
     FrontierWorldState geography() { return projection; }
@@ -97,7 +100,8 @@ final class SettlementFoundation {
         var geometryIdentity = world.canonicalSha256();
         registration = new WorldRegistration(owner(CanonicalOwnerId.Kind.WORLD_REGISTRATION, new SubjectId("world:root")),
                 UUID.nameUUIDFromBytes(HexFormat.of().parseHex(geometryIdentity)), world.seed(), geometryIdentity);
-        projection = FrontierWorldState.initial(world, image.forest());
+        origin = surveyed(FrontierWorldState.initial(world, image.forest()));
+        projection = origin;
         var origins = InitialResourceDeclarations.from(world, projection.inventory());
         var roster = OwnedActorDeclaration.of(world);
         people = town.residents().stream().map(worker -> roster.get(worker.id()).profile().orElseThrow()).toList();
@@ -116,6 +120,21 @@ final class SettlementFoundation {
         cultivation = CultivationOwnerState.fresh(registration, home);
         forestry = ForestryOwnerState.fresh(owner(CanonicalOwnerId.Kind.FORESTRY, home));
         extraction = ExtractionOwnerState.fresh(owner(CanonicalOwnerId.Kind.EXTRACTION, home));
+    }
+
+    /** The server declares the shape of every surveyed block state before its first tick. Without them grass or
+     * leaves over an opened mine or field are unknown blocks. Here the shapes come from the same native survey. */
+    private static FrontierWorldState surveyed(FrontierWorldState initial) {
+        var prior = initial.navigationGeometry();
+        var shapes = new HashMap<>(prior.definitions());
+        for (var cell : initial.bootstrap().terrain().surveyedTerrain().orElseThrow().data().palette()) {
+            var block = cell.observedState().orElseThrow();
+            var known = shapes.putIfAbsent(block, NavigationObservation.known(cell));
+            if (known != null && !known.equals(NavigationObservation.known(cell)))
+                throw new IllegalArgumentException("survey holds two shapes of " + block);
+        }
+        return initial.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(new NavigationGeometryState(
+                Math.incrementExact(prior.revision()), prior.cells(), shapes, prior.surveys(), prior.passages())));
     }
 
     CanonicalOwnerId owner(CanonicalOwnerId.Kind kind, SubjectId actor) {

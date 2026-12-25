@@ -16,13 +16,13 @@ import io.farfrontier.palemirror.internal.frontier.v3.ownership.FieldWorkRules;
 /** The owner retains the field claim, work and operation receipts. One instance per grant. */
 final class SettlementFieldJob extends SettlementWork {
     private final SettlementFields fields;
-    private final Runnable changed;
+    private final TurnQueue.Delivery changed;
     private final SettlementTimber forest;
     private final SettlementMining mines;
 
     SettlementFieldJob(CultivationJob offer, TurnQueue queue, SettlementOpening opening,
             SettlementAdmission owners, SettlementFields fields, List<TurnQueue.Wake> turns,
-            List<Map<String, Object>> audit, Runnable changed, SettlementTimber forest, SettlementMining mines) {
+            List<Map<String, Object>> audit, TurnQueue.Delivery changed, SettlementTimber forest, SettlementMining mines) {
         super(queue, opening, owners, turns, audit);
         this.fields = fields;
         this.changed = changed;
@@ -47,7 +47,9 @@ final class SettlementFieldJob extends SettlementWork {
     void start() {
         queue.post(queue.dispatch().tick(), TurnQueue.Lane.PUBLISH, "cultivation/grant", () -> {
             turns.add(queue.dispatch());
-            approve(job().admission());
+            var offer = job();
+            if (admits(offer.admission())) approve(offer.admission());
+            else fields.publish(new CultivationOwnerState.JobChanged(actor, Optional.of(offer), Optional.empty()));
             wake("cultivation/granted");
         });
     }
@@ -114,6 +116,7 @@ final class SettlementFieldJob extends SettlementWork {
             return;
         }
         audit.add(Map.of("tick", at, "actor", actor.value(), "firstWait", current.phase()));
+        opening.waits.await(scope() + "/" + actor.value(), current, at, this::advance);
     }
 
     private void applyEffect(CultivationJob task, long now) {
@@ -153,6 +156,13 @@ final class SettlementFieldJob extends SettlementWork {
         boolean take = task.phase() == CultivationJob.Phase.TAKE_TOOL;
         if (!take && task.phase() != CultivationJob.Phase.RETURN_TOOL) return Optional.empty();
         return transferTool(take, take ? task.toolClaim().source() : task.toolReturn().endpoint(), task.toolClaim());
+    }
+
+    private Optional<CultivationJob.ToolReturn> returning(CultivationJob task) {
+        if (task.equipment().isEmpty() || task.toolRequest().isPresent()
+                || task.phase() != CultivationJob.Phase.TO_RETURN_TOOL && task.phase() != CultivationJob.Phase.RETURN_TOOL) return Optional.empty();
+        return toolReceiver(task.toolReturn().endpoint())
+                .map(endpoint -> new CultivationJob.ToolReturn(endpoint, new InventoryCustody.ContainerSlot(endpoint.containerId(), 0)));
     }
 
     private Optional<CultivationOwnerState.JobChanged> inspect(CultivationJob task, long at) {
@@ -204,7 +214,7 @@ final class SettlementFieldJob extends SettlementWork {
         var input = new CultivationWorkReview.Input(actor, Optional.of(task), person(), body(), owners.economy(),
                 Optional.ofNullable(item()), stock, Optional.empty(), Optional.of(cold), Optional.empty(), target, action(task),
                 effect, deposit, Optional.empty(), visit, Optional.empty(), false, readiness.permitted(),
-                missing > 0, dispatch.quantity(), at, Optional.empty(), Optional.empty(), yield, tools);
+                missing > 0, dispatch.quantity(), at, returning(task), Optional.empty(), yield, tools);
         return CultivationWorkReview.review(farm, rules, input);
     }
 

@@ -17,13 +17,13 @@ final class SettlementMeals implements AutoCloseable {
     private final Map<SubjectId, MealVisit> active = new TreeMap<>();
     private final Map<SubjectId, Long> thresholds = new TreeMap<>();
     private final List<Map<String, Object>> ledger = new ArrayList<>();
-    private final Runnable changed;
+    private final TurnQueue.Delivery changed;
     private ResidentAuthorityRules policy;
     private boolean inspecting;
     private int peak;
     private long firstNeed = Long.MAX_VALUE;
 
-    SettlementMeals(SettlementOpening opening, SettlementAdmission owners, TurnQueue queue, List<TurnQueue.Wake> turns, Runnable changed) {
+    SettlementMeals(SettlementOpening opening, SettlementAdmission owners, TurnQueue queue, List<TurnQueue.Wake> turns, TurnQueue.Delivery changed) {
         this.opening = opening;
         this.population = opening.population;
         this.owners = owners;

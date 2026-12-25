@@ -9,11 +9,70 @@ import java.nio.file.*;
 import java.util.*;
 
 final class SettlementRun {
+    private static List<String> repairOrders(Collection<ProductionStationOwnerState> stations) {
+        return stations.stream().flatMap(station -> station.supply().stream()).filter(order -> order.maintenance().isPresent())
+                .map(order -> order.output().value() + "/" + order.maintenance().orElseThrow().condition() + "/" + order.materials()).sorted().toList();
+    }
+    private static List<String> repairTargets(OwnedProductionDemand.Result demand) {
+        return demand.requests().stream().flatMap(request -> request.maintenance().stream())
+                .map(item -> item.id().value() + "/" + item.condition()).sorted().toList();
+    }
+    private static List<String> completions(OwnedProductionDemand.Result demand) {
+        return demand.definition().stream().flatMap(definition -> definition.completions().stream())
+                .map(value -> value.output().value()).sorted().toList();
+    }
+
+    /** The running host of one settlement. */
+    private static final class Council {
+        SettlementTimber forest;
+        SettlementFields fields;
+        SettlementMining mines;
+        SettlementCut felling;
+        SettlementDig extraction;
+        SettlementSowing sowing;
+        SettlementWorkshops workshops;
+        SettlementMeals meals;
+        boolean staffing;
+        boolean restaff;
+        boolean reviewing;
+        boolean updated;
+        TurnQueue.Delivery review;
+        TurnQueue.Delivery staff;
+        void changed() {
+            if (reviewing) {
+                updated = true;
+                return;
+            }
+            reviewing = true;
+            review.run();
+        }
+    }
+
+    /** One run between two ticks: everything a later process needs to continue it. */
+    private record Session(long next, SettlementFoundation state, SettlementAdmission owners, SettlementOpening opening, TurnQueue queue,
+            SettlementDays days, Map<String, Object> report, Council council) { }
+
+    private record Sealed(io.farfrontier.palemirror.frontier.v3.persistence.FrontierGenesisCodec.Image image, FrontierWorldState origin) { }
+
+    private static void save(Path file, Session session) throws IOException {
+        try (var out = Files.newOutputStream(file, StandardOpenOption.CREATE_NEW)) {
+            SavedState.write(out, session.state().world.canonicalSha256(), new Sealed(session.state().image, session.state().origin), session);
+        }
+    }
+
+    private static Session restore(Path file, SettlementFoundation state) throws IOException {
+        SavedState.Host rules = () -> new io.farfrontier.palemirror.internal.frontier.v3.ownership.ResidentAuthorityRules(1);
+        try (var in = Files.newInputStream(file)) {
+            return (Session) SavedState.read(in, state.world.canonicalSha256(), new Sealed(state.image, state.origin),
+                    Map.of(io.farfrontier.palemirror.internal.frontier.v3.ownership.ResidentAuthorityRules.class, rules));
+        }
+    }
+
     private SettlementRun() { }
 
     static int execute(String action, Map<String, String> options, ScenarioRun.Scenario scenario, PrintStream out) throws IOException {
         var validate = action.equals("validate");
-        var legal = validate ? Set.of("scenario", "foundation") : Set.of("scenario", "foundation", "out", "days", "ticks", "mode", "journal", "slices");
+        var legal = validate ? Set.of("scenario", "foundation") : Set.of("scenario", "foundation", "out", "days", "ticks", "mode", "journal", "slices", "from", "save-at");
         if (!legal.containsAll(options.keySet()) || !options.containsKey("foundation"))
             throw new IllegalArgumentException("settlement requires --scenario and --foundation");
         var state = SettlementPackage.open(Path.of(options.get("foundation")));
@@ -38,11 +97,75 @@ final class SettlementRun {
         var target = Path.of(options.get("out")).toAbsolutePath().normalize();
         ScenarioRun.createOutput(target);
         Files.write(target.resolve("opening.json"), SettlementPackage.encode(summary), StandardOpenOption.CREATE_NEW);
+        long saveAt = Long.parseLong(options.getOrDefault("save-at", "-1"));
+        var session = options.containsKey("from") ? restore(Path.of(options.get("from")), state)
+                : open(state, Integer.parseInt(options.getOrDefault("slices", "16")));
+        if (options.containsKey("from") && options.containsKey("slices"))
+            throw new IllegalArgumentException("a restored run keeps its slices");
+        if (session.next() >= interval || saveAt != -1 && (saveAt < session.next() || saveAt >= interval))
+            throw new IllegalArgumentException("nothing to run after tick " + session.next());
+        return finish(session, interval, saveAt, target, out);
+    }
+
+    private static int finish(Session session, long interval, long saveAt, Path target, PrintStream out) throws IOException {
+        var state = session.state();
+        var owners = session.owners();
+        var opening = session.opening();
+        var queue = session.queue();
+        var days = session.days();
+        var report = session.report();
+        var council = session.council();
+        long day = state.world.ruleset().residentLife().dayTicks();
+        RuntimeException stopped = null;
+        try (var meals = council.meals) {
+            try {
+                for (long tick = session.next(); tick < interval; tick++) {
+                    queue.closeTurn(tick, 16384);
+                    if ((tick + 1) % day == 0) {
+                        days.close(tick + 1, (tick + 1) / day);
+                        opening.waits.requireProgress(tick + 1, day);
+                    }
+                    if (saveAt >= 0 && tick + 1 >= saveAt && queue.quiet()) {
+                        save(target.resolve("state.bin"), new Session(tick + 1, state, owners, opening, queue, days, report, council));
+                        out.println("settlement saved tick=" + (tick + 1));
+                        saveAt = -1;
+                    }
+                    if (queue.size() == 0) throw new IllegalStateException("living residents have no scheduled deadline after " + tick);
+                }
+            } catch (RuntimeException failure) {
+                stopped = failure;
+                report.put("stopped", Map.of("reason", failure.toString(), "at", Arrays.stream(failure.getStackTrace()).limit(24)
+                        .map(StackTraceElement::toString).toList()));
+            }
+            report.put("meals", meals.report());
+        }
+        report.put("spatialRevisions", state.geographyRevisions());
+        report.put("forest", council.forest.audit());
+        report.put("fields", council.fields.audit());
+        report.put("mines", council.mines.audit());
+        report.put("extraction", council.extraction.audit());
+        report.put("cultivation", council.sowing.audit());
+        report.put("workshops", council.workshops.report());
+        report.put("felling", council.felling.audit());
+        report.put("commands", days.commands());
+        report.put("frontier", queue.frontier());
+        report.put("complete", stopped == null);
+        Files.writeString(target.resolve("stock.ndjson"), owners.book().receipts(), StandardOpenOption.CREATE_NEW);
+        Files.writeString(target.resolve("days.csv"), days.table(), StandardOpenOption.CREATE_NEW);
+        Files.write(target.resolve("opening-plan.json"), SettlementPackage.encode(report), StandardOpenOption.CREATE_NEW);
+        if (stopped != null) throw stopped;
+        Files.writeString(target.resolve("balance.csv"), owners.book().balance(owners.stock()), StandardOpenOption.CREATE_NEW);
+        if (saveAt >= 0) throw new IllegalStateException("no quiet tick for a saved state after " + saveAt);
+        out.println("settlement completed ticks=" + interval + " bread=" + owners.book().produced("minecraft:bread"));
+        return 0;
+    }
+
+    private static Session open(SettlementFoundation state, int slices) {
+        var rules = state.world.ruleset();
         var owners = new SettlementAdmission(state.economy, state.stock);
         var opening = new SettlementOpening(state, owners.book());
         // The isolated server published its first production plan within 19 ticks and its first field by t478.
         // One slice per tick needed about 246 and 2830 ticks for the same work, so 13 slices is the observed floor.
-        int slices = Integer.parseInt(options.getOrDefault("slices", "16"));
         var queue = new TurnQueue(0, 1024, slices);
         var days = new SettlementDays(opening, owners);
         var turns = new ArrayList<TurnQueue.Wake>();
@@ -53,30 +176,7 @@ final class SettlementRun {
         report.put("allocations", allocations);
         var decisions = new ArrayList<Map<String, Object>>();
         report.put("decisions", decisions);
-        var council = new Object() {
-            SettlementTimber forest;
-            SettlementFields fields;
-            SettlementMining mines;
-            SettlementCut felling;
-            SettlementDig extraction;
-            SettlementSowing sowing;
-            SettlementWorkshops workshops;
-            SettlementMeals meals;
-            boolean staffing;
-            boolean restaff;
-            boolean reviewing;
-            boolean updated;
-            Runnable review;
-            Runnable staff;
-            void changed() {
-                if (reviewing) {
-                    updated = true;
-                    return;
-                }
-                reviewing = true;
-                review.run();
-            }
-        };
+        var council = new Council();
 
         class Portfolio {
             final Map<String, Object> facts = new TreeMap<>();
@@ -152,10 +252,7 @@ final class SettlementRun {
                                 var heat = demand.foodOutlook().map(OwnedProductionDemand.FoodOutlook::fuelProspect)
                                         .orElse(OwnedProductionDemand.FuelProspect.NONE);
                                 queue.post(queue.dispatch().tick(), TurnQueue.Lane.REVIEW, "mining/demand", () -> council.mines.begin(choice, heat));
-                                if (choice.sourceRequests().isEmpty()) {
-                                    queue.post(Math.max(queue.dispatch().tick(), trees.state().nextReviewTick()), TurnQueue.Lane.REVIEW, "forestry/demand",
-                                            () -> trees.discover(heat));
-                                }
+                                trees.demand(heat);
                                 facts.put("stockRevision", owners.stock().revision());
                                 facts.put("economyRevision", owners.economy().revision());
                     });
@@ -171,6 +268,14 @@ final class SettlementRun {
                             "batches", request.batches(), "ready", request.inputsReady())).toList());
                     facts.put("steps", choice.steps().stream().map(step -> Map.of("id", step.id().value(),
                             "recipe", step.recipe().value(), "phase", step.phase().name())).toList());
+                    facts.put("repairs", Map.of(
+                            "ordered", repairOrders(input.stations()), "orderedAtAdoption", repairOrders(current.stations()),
+                            "requested", repairTargets(demand), "requestedAtAdoption", repairTargets(execution.demand()),
+                            "continued", completions(demand), "continuedAtAdoption", completions(execution.demand()),
+                            "continuing", execution.continuing().stream().map(SubjectId::value).sorted().toList(),
+                            "deficits", demand.toolDeficits().stream().map(gap -> gap.demand().pool() + " units=" + gap.missingUnits()
+                                    + " wear=" + gap.missingWear()).sorted().toList(),
+                            "workplaces", demand.workplaces().stream().filter(place -> place.maintenanceTarget().isPresent()).map(Object::toString).sorted().toList()));
                     facts.put("sources", choice.sourceRequests().size());
                     facts.put("capturedAt", input.tick());
                     facts.put("horizon", input.resultHorizon(demand));
@@ -259,44 +364,14 @@ final class SettlementRun {
                     @Override public void request() { council.meals.request(); }
                     @Override public void resume(SubjectId resident) { council.meals.resume(resident); }
                 });
-        owners.stockPublished = council.workshops::published;
+        owners.stockPublished = () -> {
+            council.workshops.published();
+            opening.waits.published(queue);
+        };
         opening.released = council.workshops::published;
         queue.post(0, TurnQueue.Lane.REVIEW, "staffing/capture", council.staff);
-        RuntimeException stopped = null;
-        try (var meals = new SettlementMeals(opening, owners, queue, turns, council::changed)) {
-            council.meals = meals;
-            meals.activate();
-            long day = rules.residentLife().dayTicks();
-            try {
-                for (long tick = 0; tick < interval; tick++) {
-                    queue.closeTurn(tick, 16384);
-                    if ((tick + 1) % day == 0) days.close(tick + 1, (tick + 1) / day);
-                    if (queue.size() == 0) throw new IllegalStateException("living residents have no scheduled deadline after " + tick);
-                }
-            } catch (RuntimeException failure) {
-                stopped = failure;
-                report.put("stopped", Map.of("reason", failure.toString(), "at", Arrays.stream(failure.getStackTrace()).limit(24)
-                        .map(StackTraceElement::toString).toList()));
-            }
-            report.put("meals", meals.report());
-        }
-        report.put("spatialRevisions", state.geographyRevisions());
-        report.put("forest", council.forest.audit());
-        report.put("fields", council.fields.audit());
-        report.put("mines", council.mines.audit());
-        report.put("extraction", council.extraction.audit());
-        report.put("cultivation", council.sowing.audit());
-        report.put("workshops", council.workshops.report());
-        report.put("felling", council.felling.audit());
-        report.put("commands", days.commands());
-        report.put("frontier", queue.frontier());
-        report.put("complete", stopped == null);
-        Files.writeString(target.resolve("stock.ndjson"), owners.book().receipts(), StandardOpenOption.CREATE_NEW);
-        Files.writeString(target.resolve("days.csv"), days.table(), StandardOpenOption.CREATE_NEW);
-        Files.write(target.resolve("opening-plan.json"), SettlementPackage.encode(report), StandardOpenOption.CREATE_NEW);
-        if (stopped != null) throw stopped;
-        Files.writeString(target.resolve("balance.csv"), owners.book().balance(owners.stock()), StandardOpenOption.CREATE_NEW);
-        out.println("settlement completed ticks=" + interval + " bread=" + owners.book().produced("minecraft:bread"));
-        return 0;
+        council.meals = new SettlementMeals(opening, owners, queue, turns, council::changed);
+        council.meals.activate();
+        return new Session(0, state, owners, opening, queue, days, report, council);
     }
 }

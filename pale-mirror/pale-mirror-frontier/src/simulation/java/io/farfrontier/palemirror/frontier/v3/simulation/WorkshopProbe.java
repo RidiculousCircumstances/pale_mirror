@@ -23,7 +23,7 @@ final class WorkshopProbe {
         final Map<String, Cost> endpoints = new TreeMap<>();
         long emptyTurns;
 
-        void send(long at, TurnQueue.Lane lane, String endpoint, Runnable command) {
+        void send(long at, TurnQueue.Lane lane, String endpoint, TurnQueue.Delivery command) {
             var cost = endpoints.computeIfAbsent(endpoint, key -> new Cost());
             queue.post(at, lane, endpoint, () -> {
                 var start = System.nanoTime();

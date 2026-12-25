@@ -12,15 +12,17 @@ final class SettlementMining {
     private final List<Map<String, Object>> audit = new ArrayList<>();
     private final SettlementTimber forest;
     private final SettlementFields fields;
-    private final Runnable changed;
+    private final TurnQueue.Delivery changed;
     private ExtractionOwnerState mines;
     private boolean searching;
     private long nextReview;
+    /** When a running search next records where it stands; a finished one never does. */
+    private long slowAt;
     private SettlementProductionPlan plan;
     private OwnedProductionDemand.FuelProspect heat;
 
     SettlementMining(SettlementFoundation state, TurnQueue queue, List<TurnQueue.Wake> turns, SettlementTimber forest,
-            SettlementFields fields, Runnable changed) {
+            SettlementFields fields, TurnQueue.Delivery changed) {
         this.state = state;
         this.queue = queue;
         this.turns = turns;
@@ -72,6 +74,7 @@ final class SettlementMining {
         var capture = new OwnedMiningSourceSelection.Input(state.geography(), mines, land.rights(), fields.layouts(),
                 plan.shortfalls(), land.surveys(), heat);
         searching = true;
+        slowAt = Math.addExact(tick, state.world.ruleset().extraction().reviewTicks());
         advance(capture, new OwnedMiningSourceSelection(capture));
     }
 
@@ -80,6 +83,12 @@ final class SettlementMining {
             turns.add(queue.dispatch());
             var result = FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(() -> cursor.advance(state.geography())));
             if (result.isEmpty()) {
+                long now = queue.dispatch().tick();
+                if (now >= slowAt) {
+                    audit.add(Map.of("tick", now, "searching", cursor.gate(), "progress", new TreeMap<>(cursor.progress())));
+                    slowAt = Math.addExact(now, state.world.ruleset().extraction().reviewTicks());
+                }
+                if (!cursor.unscouted().isEmpty()) unscouted(cursor, now);
                 advance(capture, cursor);
                 return;
             }
@@ -130,6 +139,18 @@ final class SettlementMining {
                 });
             }));
         });
+    }
+
+    /** The settlement's map is complete, so no later turn brings blocks from beyond its edge. */
+    private void unscouted(OwnedMiningSourceSelection cursor, long tick) {
+        var survey = state.world.terrain().surveyedTerrain().orElseThrow();
+        var mapped = cursor.unscouted().stream().filter(position -> survey.cellAt(position).isPresent()).sorted(
+                Comparator.comparingInt(BlockPosition::x).thenComparingInt(BlockPosition::z).thenComparingInt(BlockPosition::y)).toList();
+        if (!mapped.isEmpty()) throw new IllegalStateException("mapped blocks missing from geography: " + mapped.getFirst()
+                + " count=" + mapped.size() + " of " + cursor.unscouted().size() + " operation=mining/selection tick=" + tick
+                + " route=" + cursor.progress().get("routeReason") + " opening=" + cursor.selectedTarget());
+        audit.add(Map.of("tick", tick, "beyondMap", cursor.unscouted().size()));
+        cursor.declineUnscouted();
     }
 
     private void refused(long tick, String reason) {

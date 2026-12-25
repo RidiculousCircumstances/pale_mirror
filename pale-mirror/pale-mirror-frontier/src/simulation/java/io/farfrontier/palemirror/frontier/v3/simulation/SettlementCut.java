@@ -145,6 +145,7 @@ final class SettlementCut extends SettlementWork {
             return;
         }
         audit.add(Map.of("tick", at, "phase", current.phase().name(), "firstWait", "NO_CHANGE"));
+        opening.waits.await(scope() + "/" + actor.value(), current, at, this::advance);
     }
 
     private Optional<ActorContainerItemOrder> destination(ForestryJob task) {
@@ -185,14 +186,25 @@ final class SettlementCut extends SettlementWork {
                         item(), owners.stock(), physical));
         var captured = new ForestryWorkReview.Input(actor, current, a, b, owners.economy(), opening.tools.get(implement), owners.stock(),
                 Optional.empty(), Optional.of(physical), offer, transferIntent(), effect,
-                current.flatMap(this::destination), Optional.empty(), current.flatMap(this::transfer), false, admission.permitted(), turn.tick(), Optional.empty(),
+                current.flatMap(this::destination), Optional.empty(), current.flatMap(this::transfer), false, admission.permitted(), turn.tick(), current.flatMap(this::returning),
                 exitRefused, Optional.empty(), Optional.empty(), false, exitReady);
         return ForestryWorkReview.review(forest.state(), rules, captured);
     }
 
+    private Optional<ShipmentEndpoint> returning(ForestryJob task) {
+        return task.toolRequest().isEmpty() && (task.phase() == ForestryJob.Phase.TO_RETURN_TOOL || task.phase() == ForestryJob.Phase.RETURN_TOOL)
+                ? toolReceiver(task.toolReturn()) : Optional.empty();
+    }
+
     private void authorize() {
         turns.add(queue.dispatch());
-        approve(job().admission());
+        var offer = job();
+        if (!admits(offer.admission())) {
+            forest.publish(new ForestryOwnerState.JobChanged(actor, Optional.of(offer), Optional.empty()));
+            wake("forestry/refused");
+            return;
+        }
+        approve(offer.admission());
         queue.post(queue.dispatch().tick(), TurnQueue.Lane.REVIEW, "forestry/reservation", () -> {
             turns.add(queue.dispatch());
             forest.publish(inspect(Optional.empty()).orElseThrow());

@@ -13,6 +13,7 @@ import java.util.*;
 /** First published owner facts of one real home, before any first-tick command. */
 final class SettlementOpening implements SettlementStaffingReview.Manufacturing {
     final SettlementFoundation state;
+    final SettlementWaits waits = new SettlementWaits();
     final Map<SubjectId, ResidentAuthorityState> authorities = new TreeMap<>();
     final Map<SubjectId, ActorBodyOwnerState> bodies = new TreeMap<>();
     final WorkshopHousehold population;
@@ -28,8 +29,10 @@ final class SettlementOpening implements SettlementStaffingReview.Manufacturing 
     final Map<SubjectId, ProductionStationOwnerState> stations = new TreeMap<>();
     List<CargoDeliveryNeed> deliveries = List.of();
     /** Notified when a resident becomes free for other work or a meal. */
-    Runnable released = () -> { };
-    java.util.function.BiFunction<SettlementEconomyState, ResourceStockState, SettlementManufacturing.Input> planning;
+    TurnQueue.Delivery released = () -> { };
+    interface Planning extends java.util.function.BiFunction<SettlementEconomyState, ResourceStockState, SettlementManufacturing.Input>,
+            java.io.Serializable { }
+    Planning planning;
     private final Map<SubjectId, ResourceStockGenesis.Source> sources = new TreeMap<>();
     final TransportOwnerState transport;
     final TradeOwnerState trade;

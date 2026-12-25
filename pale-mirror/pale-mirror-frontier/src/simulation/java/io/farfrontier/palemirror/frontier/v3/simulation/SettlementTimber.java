@@ -17,11 +17,16 @@ final class SettlementTimber {
     private final TurnQueue queue;
     private final List<TurnQueue.Wake> turns;
     private final List<Map<String, Object>> audit = new ArrayList<>();
-    private final java.util.function.Consumer<SettlementTimber> changed;
+    interface Changed extends java.util.function.Consumer<SettlementTimber>, java.io.Serializable { }
+    private final Changed changed;
     private LandUseOwnerState land;
     private ForestryOwnerState forest;
+    private OwnedProductionDemand.FuelProspect heat = OwnedProductionDemand.FuelProspect.NONE;
+    private long nextReview;
+    private long scheduled = -1;
+    private boolean selecting;
 
-    SettlementTimber(SettlementFoundation state, SettlementAdmission owners, TurnQueue queue, List<TurnQueue.Wake> turns, java.util.function.Consumer<SettlementTimber> changed) {
+    SettlementTimber(SettlementFoundation state, SettlementAdmission owners, TurnQueue queue, List<TurnQueue.Wake> turns, Changed changed) {
         this.state = state;
         this.owners = owners;
         this.queue = queue;
@@ -47,29 +52,59 @@ final class SettlementTimber {
     }
     List<Map<String, Object>> audit() { return List.copyOf(audit); }
 
-    void discover(OwnedProductionDemand.FuelProspect heat) {
-        var now = queue.dispatch().tick();
-        var requirements = TimberProductionRequests.discoveryRequirements(owners.stock(), forest, Set.of());
-        var input = new TimberDiscovery.Input(state.geography(), forest, land.rights(), requirements, Set.of(), heat, true);
-        select(new TimberDiscovery.Preparation(input), now);
+    /** Standing trees are reviewed on the forestry cadence, independently of
+     * whatever other sources the accepted plan already uses. */
+    void demand(OwnedProductionDemand.FuelProspect current) {
+        heat = current;
+        schedule();
     }
 
-    private void select(TimberDiscovery.Preparation task, long at) {
+    private void schedule() {
+        if (selecting) return;
+        long due = Math.max(queue.dispatch().tick(), Math.max(nextReview, forest.nextReviewTick()));
+        if (scheduled >= queue.dispatch().tick() && scheduled <= due) return;
+        scheduled = due;
+        queue.post(due, TurnQueue.Lane.REVIEW, "forestry/demand", () -> {
+            if (scheduled != due) return;
+            scheduled = -1;
+            turns.add(queue.dispatch());
+            review();
+        });
+    }
+
+    private void review() {
+        long now = queue.dispatch().tick();
+        if (selecting) return;
+        if (forest.pending().isPresent() || now < Math.max(nextReview, forest.nextReviewTick())) {
+            nextReview = Math.max(nextReview, now + 1);
+            schedule();
+            return;
+        }
+        var requirements = TimberProductionRequests.discoveryRequirements(owners.stock(), forest, Set.of());
+        var input = new TimberDiscovery.Input(state.geography(), forest, land.rights(), requirements, Set.of(), heat, true);
+        selecting = true;
+        select(new TimberDiscovery.Preparation(input));
+    }
+
+    private void select(TimberDiscovery.Preparation task) {
         queue.resume("forestry/propose", () -> {
             turns.add(queue.dispatch());
             var selection = FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(task::advance));
             if (selection.isEmpty()) {
-                select(task, queue.dispatch().tick());
+                select(task);
                 return;
             }
+            selecting = false;
+            nextReview = queue.dispatch().tick() + state.world.ruleset().forestry().reviewTicks();
             var answer = selection.orElseThrow();
             if (answer.isEmpty()) {
-                audit.add(Map.of("tick", queue.dispatch().tick(), "exhausted", task.exhausted(),
+                if (task.exhausted()) audit.add(Map.of("tick", queue.dispatch().tick(), "exhausted", true,
                         "sources", forest.sources().size()));
-                return;
+            } else {
+                var candidate = answer.orElseThrow();
+                queue.post(queue.dispatch().tick(), TurnQueue.Lane.PUBLISH, "forestry/offer", () -> offer(candidate));
             }
-            var candidate = answer.orElseThrow();
-            queue.post(queue.dispatch().tick(), TurnQueue.Lane.PUBLISH, "forestry/offer", () -> offer(candidate));
+            schedule();
         });
     }
 
@@ -82,8 +117,13 @@ final class SettlementTimber {
         if (current.isPresent() && (!current.orElseThrow().declaration().equals(tree) || current.orElseThrow().remaining() == 0)
                 || forest.sources().containsKey(tree.id()) || forest.pending().isPresent()
                 || !proposal.area().equals(land.rights().areas().get(proposal.area().id()))
-                || !land.rights().available(proposal.area().id(), proposal.area().kind(), home))
-            throw new IllegalStateException("opening forest predecessor changed before proposal " + tree.id());
+                || !land.rights().available(proposal.area().id(), proposal.area().kind(), home)
+                || !TimberDiscovery.sourceDemand(state.world.ruleset(), forest,
+                        TimberProductionRequests.discoveryRequirements(owners.stock(), forest, Set.of()), Set.of(), heat).accepts(tree.species())) {
+            // The proposal is advice over an earlier publication; the next review asks again.
+            audit.add(Map.of("tick", now, "tree", tree.id().toString(), "outcome", "PROPOSAL_SUPERSEDED"));
+            return;
+        }
         forest = new ForestryOwnerState.Offered(forest.revision(), proposal,
                 now + state.world.ruleset().forestry().reviewTicks()).apply(forest);
         queue.post(now, TurnQueue.Lane.PUBLISH, "land/forest", () -> {

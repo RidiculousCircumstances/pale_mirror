@@ -12,7 +12,7 @@ class SettlementAdmission {
     private final CustodyBook book;
     private long publicationTick;
     /** Notified after each accepted stock publication. */
-    Runnable stockPublished = () -> { };
+    TurnQueue.Delivery stockPublished = () -> { };
     private record Submission(OwnerOperationId operation, long mailboxSequence) { }
     private final Map<CanonicalOwnerId, Submission> transfers = new HashMap<>();
 

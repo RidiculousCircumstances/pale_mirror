@@ -49,6 +49,7 @@ final class MealVisit {
     private final SettlementMealReview.Offer offer;
     private long tick;
     private boolean opened;
+    private boolean withdrawn;
 
     MealVisit(WorkshopMap map, WorkshopHousehold household, QuarryShift.StationDispatch dispatch,
             Map<SubjectId, ResidentAuthorityState> people, Map<SubjectId, ActorBodyOwnerState> bodies,
@@ -257,7 +258,7 @@ final class MealVisit {
                 .mapToInt(account -> stock.resources().unclaimedQuantity(account.id(), household.home, FoodCatalog.BREAD)).sum();
         return new Reading(tick, wake, key, value.meal().map(meal -> meal.activity().phase().name()).orElse("CLOSED"),
                 actor.value(), household.view().revision(), stock.revision(), stored, carried, value.mealsConsumed(), value.nutrition(),
-                opened && value.meal().isEmpty() && person().current().isEmpty() && !usesStock());
+                withdrawn || opened && value.meal().isEmpty() && person().current().isEmpty() && !usesStock());
     }
 
     Reading step(long now) {
@@ -277,7 +278,14 @@ final class MealVisit {
         }
         var state = household.view();
         var meal = resident().meal();
-        if (meal.isPresent() && meal.get().stage() == SettlementActivityState.Stage.ADMITTING && person().current().isEmpty()) {
+        if (meal.isPresent() && meal.get().stage() == SettlementActivityState.Stage.ADMITTING
+                && person().current().filter(active -> active.execution().equals(meal.get().activity().executionId())).isEmpty()) {
+            if (!policy.admits(person(), meal.get().admission())) {
+                // Another activity was admitted after this offer. The resident is hungry again on the next offer.
+                household.settle(new SettlementActivityState.Changed(state.revision(), actor, resident().withMeal(Optional.empty()), state.stock()));
+                withdrawn = true;
+                return emit(now, "MEAL_REFUSED");
+            }
             handoff(meal.get().admission());
             return emit(now, "MEAL_GRANT");
         }

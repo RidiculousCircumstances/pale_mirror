@@ -144,7 +144,12 @@ final class SettlementCourier extends SettlementWork {
             wake(scope() + "/stock");
             return;
         }
-        if (job.phase() == LogisticsJob.Phase.ADMITTING && person().current().isEmpty()) {
+        if (job.phase() == LogisticsJob.Phase.ADMITTING && grant().isEmpty()) {
+            if (!admits(job.admission())) {
+                opening.logistics = opening.logistics.removed(actor);
+                host.retired(this);
+                return;
+            }
             approve(job.admission());
             wake(scope() + "/grant");
             return;

@@ -25,8 +25,8 @@ final class SettlementWorkshops {
     final List<Map<String, Object>> audit = new ArrayList<>();
     Map<SubjectId, StationFuelReceiving.Requirement> fuelRequirements = Map.of();
     private final Set<SubjectId> buffers;
-    private final Runnable staff;
-    private final Runnable changed;
+    private final TurnQueue.Delivery staff;
+    private final TurnQueue.Delivery changed;
     private final Meals meals;
     private final Map<SubjectId, SettlementCourier> couriers = new TreeMap<>();
     private final Map<SubjectId, SettlementCraft> producers = new TreeMap<>();
@@ -42,7 +42,7 @@ final class SettlementWorkshops {
     private Object readiness;
 
     SettlementWorkshops(TurnQueue queue, SettlementOpening opening, SettlementAdmission owners, List<TurnQueue.Wake> turns,
-            CultivationOwnerState cultivation, Runnable staff, Runnable changed, Meals meals) {
+            CultivationOwnerState cultivation, TurnQueue.Delivery staff, TurnQueue.Delivery changed, Meals meals) {
         this.queue = queue;
         this.opening = opening;
         this.owners = owners;

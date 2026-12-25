@@ -152,6 +152,16 @@ abstract class SettlementWork {
         wake(scope() + "/equipment-result");
     }
 
+    /** The resident's own authority may have accepted another activity after this offer was published.
+     * A refused admission retires the offer, as every work owner does on the server. */
+    protected final boolean admits(ResidentAuthorityChange request) {
+        try (var policy = new io.farfrontier.palemirror.internal.frontier.v3.ownership.ResidentAuthorityRules(1)) {
+            boolean accepted = policy.admits(person(), request);
+            if (!accepted) audit.add(Map.of("tick", queue.dispatch().tick(), "authority", actor.value(), "admission", "REFUSED", "scope", scope()));
+            return accepted;
+        }
+    }
+
     protected final void approve(ResidentAuthorityChange request) {
         var person = opening.person(actor);
         try (var policy = new io.farfrontier.palemirror.internal.frontier.v3.ownership.ResidentAuthorityRules(1)) {
@@ -237,8 +247,44 @@ abstract class SettlementWork {
         var exact = image(endpoint.containerId());
         var action = ColdEquipmentUse.plan(owners.stock(), item(), claim, grant().orElseThrow(), endpoint, take, body(), vacancy(),
                 opening.port(endpoint.containerId()).container(), capacity(endpoint.containerId(), exact), exact);
-        if (action.isEmpty()) throw new UnsupportedOperationException("tool receiver " + endpoint.containerId().value()
-                + " has no permitted space for " + item().owner().subject().value() + "; receiver reselection is not connected");
+        if (action.isEmpty() && take) throw new UnsupportedOperationException("tool source " + endpoint.containerId().value()
+                + " cannot issue " + item().owner().subject().value());
         return action;
+    }
+
+    /** Another warehouse for a carried tool whose own receiver has no space. Empty keeps the current return. */
+    protected final Optional<ShipmentEndpoint> toolReceiver(ShipmentEndpoint current) {
+        if (body().travel().isPresent() || item().nativePending()
+                || !(item().item().custody() instanceof InventoryCustody.Actor carrier) || receives(carrier, opening.port(current.containerId()), current))
+            return Optional.empty();
+        var origin = body().body().location().supportingSurface();
+        var stores = opening.sources().values().stream().filter(store -> store.container().storage().isPresent()
+                        && EquipmentReceivingSearch.permits(store.container(), item())
+                        && receives(carrier, store, store.container().storage().orElseThrow().endpoint()))
+                .sorted(EquipmentReceivingSearch.nearest(origin)).toList();
+        if (stores.isEmpty()) return Optional.empty();
+        var search = new EquipmentReceivingSearch(new EquipmentReceivingSearch.Input(opening.state.geography(), controller().subject(),
+                person().profile().orElseThrow(), opening.facts(actor), item(), stores, Set.of(), Set.of()));
+        for (int slice = 0; slice < 4096; slice++) {
+            var chosen = FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(() -> PedestrianRoutePlanning.prepareCursor(
+                    PedestrianRoutePlanning.readView(), PedestrianCalculationMemory.empty(), search::advance).observation().result()));
+            if (chosen.isPresent()) {
+                audit.add(Map.of("tick", queue.dispatch().tick(), "actor", actor.value(), "tool", item().owner().subject().value(),
+                        "fullReceiver", current.containerId().value(), "receiver", chosen.orElseThrow().containerId().value()));
+                return chosen;
+            }
+            if (search.exhausted()) return Optional.empty();
+        }
+        throw new IllegalStateException("tool receiver search did not finish for " + actor.value());
+    }
+
+    private boolean receives(InventoryCustody.Actor carrier, ResourceStockGenesis.Source store, ShipmentEndpoint endpoint) {
+        var id = store.container().id();
+        var source = owners.stock().sources().containers().get(id);
+        if (source == null || !source.permitsCold()) return false;
+        var exact = image(id);
+        var space = capacity(id, exact);
+        return ColdEquipmentUse.receives(owners.stock(), item(), carrier, endpoint,
+                ColdEquipmentUse.freeCompartments(item(), endpoint, store.container(), space, exact), space, exact);
     }
 }

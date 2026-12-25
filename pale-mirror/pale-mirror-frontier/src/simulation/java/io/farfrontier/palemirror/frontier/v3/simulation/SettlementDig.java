@@ -12,11 +12,11 @@ import java.util.*;
 /** One candidate pipeline, with retained jobs under extraction authority. */
 final class SettlementDig extends SettlementWork {
     private final SettlementMining mines;
-    private final Runnable changed;
+    private final TurnQueue.Delivery changed;
     private MiningWorkSelection.Preparation preparation;
 
     SettlementDig(TurnQueue queue, SettlementOpening opening, SettlementAdmission owners,
-            SettlementMining mines, List<TurnQueue.Wake> turns, Runnable changed) {
+            SettlementMining mines, List<TurnQueue.Wake> turns, TurnQueue.Delivery changed) {
         super(queue, opening, owners, turns, new ArrayList<>());
         this.mines = mines;
         this.changed = changed;
@@ -119,6 +119,7 @@ final class SettlementDig extends SettlementWork {
             return;
         }
         audit.add(Map.of("tick", at, "phase", current.phase().name(), "firstWait", "NO_CHANGE"));
+        opening.waits.await(scope() + "/" + actor.value(), current, at, this::advance);
     }
 
     private Optional<ActorContainerItemOrder> destination(MiningJob task) {
@@ -155,7 +156,7 @@ final class SettlementDig extends SettlementWork {
                 .flatMap(work -> OwnedMiningWork.cold(rules, mines.state(), work, grant().orElseThrow(), item(), owners.stock(), cold));
         var captured = new MiningWorkReview.Input(actor, current, person(), body(), owners.economy(), item(), owners.stock(),
                 Optional.empty(), Optional.of(cold), offer, toolAction, effect, current.flatMap(this::destination), Optional.empty(),
-                current.flatMap(this::transfer), false, readiness.permitted(), at, Optional.empty());
+                current.flatMap(this::transfer), false, readiness.permitted(), at, current.flatMap(this::returning));
         return MiningWorkReview.review(mines.state(), rules, captured);
     }
 
@@ -182,9 +183,20 @@ final class SettlementDig extends SettlementWork {
         changed.run();
     }
 
+    private Optional<ShipmentEndpoint> returning(MiningJob task) {
+        return task.toolRequest().isEmpty() && (task.phase() == MiningJob.Phase.TO_RETURN_TOOL || task.phase() == MiningJob.Phase.RETURN_TOOL)
+                ? toolReceiver(task.toolReturn()) : Optional.empty();
+    }
+
     private void authorize() {
         turns.add(queue.dispatch());
-        approve(job().admission());
+        var offer = job();
+        if (!admits(offer.admission())) {
+            mines.publish(new ExtractionOwnerState.JobChanged(actor, Optional.of(offer), Optional.empty()));
+            wake("extraction/refused");
+            return;
+        }
+        approve(offer.admission());
         queue.post(queue.dispatch().tick(), TurnQueue.Lane.REVIEW, "extraction/reservation", () -> {
             turns.add(queue.dispatch());
             mines.publish(inspect(Optional.empty()).orElseThrow());

@@ -12,13 +12,13 @@ final class SettlementFields {
     private final TurnQueue queue;
     private final List<TurnQueue.Wake> turns;
     private final List<Map<String, Object>> audit = new ArrayList<>();
-    private final Runnable changed;
+    private final TurnQueue.Delivery changed;
     private CultivationOwnerState owner;
     private int index;
     private boolean selecting;
 
     SettlementFields(SettlementOpening opening, SettlementAdmission owners, SettlementTimber forest,
-            TurnQueue queue, List<TurnQueue.Wake> turns, Runnable changed) {
+            TurnQueue queue, List<TurnQueue.Wake> turns, TurnQueue.Delivery changed) {
         this.opening = opening;
         this.state = opening.state;
         this.owners = owners;
@@ -79,6 +79,7 @@ final class SettlementFields {
         var next = change.apply(owner);
         if (owner.fields() != next.fields()) state.publishCrops(next, forest.land(), queue.dispatch().tick());
         owner = next;
+        opening.waits.published(queue);
     }
     List<Map<String, Object>> audit() { return List.copyOf(audit); }
 

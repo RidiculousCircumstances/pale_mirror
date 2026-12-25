@@ -5,8 +5,10 @@ import java.util.*;
 /** Virtual transport only. A late lane cannot retroactively execute an earlier
  * lane. Duplicate commands are not coalesced here: the owner checks its receipt. */
 final class TurnQueue {
+    /** A command of the queue. A paused run stores the ones it has not delivered yet. */
+    interface Delivery extends Runnable, java.io.Serializable { }
     enum Lane { INPUT, PUBLISH, RECEIPT, COMPLETION, RESUME, CONTINUATION, REVIEW, OBSERVE }
-    record Entry(long tick, int turn, Lane lane, String endpoint, long sequence, long parent, Runnable effect) {
+    record Entry(long tick, int turn, Lane lane, String endpoint, long sequence, long parent, Delivery effect) {
         Wake wake() { return new Wake(tick, turn, lane, endpoint, sequence, parent); }
     }
     private static final Comparator<Entry> ORDER = Comparator.comparingLong(Entry::tick)
@@ -49,10 +51,15 @@ final class TurnQueue {
         throw new IllegalStateException("uncovered deadline " + due + " owner=" + ownerKey + " endpoint=" + endpoint);
     }
 
+    /** Between ticks with no calculation left half-way or waiting for publication: only scheduled commands remain. */
+    boolean quiet() {
+        return running == null && queue.stream().noneMatch(entry -> entry.lane() == Lane.CONTINUATION || entry.lane() == Lane.PUBLISH);
+    }
+
     int peak() { return peak; }
     long due() { return queue.isEmpty() ? Long.MAX_VALUE : queue.element().tick(); }
     int size() { return queue.size(); }
-    void post(long at, Lane lane, String endpoint, Runnable delivery) {
+    void post(long at, Lane lane, String endpoint, Delivery delivery) {
         if (at < committed || endpoint.isBlank()) throw new IllegalArgumentException("late or anonymous command");
         if (queue.size() >= limit) throw new Limit("queue", at, endpoint);
         int round = 0;
@@ -65,7 +72,7 @@ final class TurnQueue {
     }
 
     /** Continues a yielded calculation: in this tick while its grant lasts, otherwise in the next one. */
-    void resume(String calculation, Runnable delivery) {
+    void resume(String calculation, Delivery delivery) {
         long tick = dispatch().tick();
         var used = resumed.computeIfAbsent(calculation, ignored -> new long[] {-1, 0});
         if (used[0] != tick) { used[0] = tick; used[1] = 0; }

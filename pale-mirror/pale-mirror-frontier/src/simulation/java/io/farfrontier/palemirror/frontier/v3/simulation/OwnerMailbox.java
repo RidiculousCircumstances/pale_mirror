@@ -16,14 +16,16 @@ final class OwnerMailbox<S, E> {
         }
     }
     record Receipt<E>(Key command, long expected, long before, long after, Outcome outcome, Optional<E> event) { }
-    private final ToLongFunction<S> revision;
-    private final BiFunction<S, E, S> transition;
+    interface Revision<S> extends ToLongFunction<S>, java.io.Serializable { }
+    interface Transition<S, E> extends BiFunction<S, E, S>, java.io.Serializable { }
+    private final Revision<S> revision;
+    private final Transition<S, E> transition;
     private final Map<CanonicalOwnerId, Receipt<E>> published = new HashMap<>();
     private S journal;
     private S visible;
     private Receipt<E> pending;
 
-    OwnerMailbox(S initial, ToLongFunction<S> revision, BiFunction<S, E, S> transition) {
+    OwnerMailbox(S initial, Revision<S> revision, Transition<S, E> transition) {
         this.revision = revision;
         this.transition = transition;
         journal = visible = Objects.requireNonNull(initial);
