@@ -22,6 +22,7 @@ final class MealVisit {
         KnownPedestrianRouteKnowledge knowledge(SubjectId resident, List<KnownPedestrianRouteKnowledge.SettlementPassage> passages);
         List<SurfaceAnchor> contacts(ShipmentEndpoint source, UnitNavigationProfile profile);
         boolean finishedOutput();
+        default boolean barred(TimedKnownRoute route) { return false; }
         /** False while the accepted plan already refused this resident's withdrawal and nothing changed since. */
         default boolean reconsiders(SubjectId resident) { return true; }
         /** The workshop bench has one unchanging map and one declared food contact. */
@@ -269,10 +270,9 @@ final class MealVisit {
             var travel = body().travel().orElseThrow();
             var route = (TimedKnownRoute) travel.journey();
             if (!route.arrivedBy(now)) return emit(route.arrivalTick(), "IN_TRANSIT");
-            if (admission != null && geometry != departed) {
-                var profile = body().body().location().navigationProfile();
-                geometry.knowledge(actor, granted).forProfile(profile).requireRoute(route.route());
-            }
+            // The live body host only stops at a known barrier; ground behind the visitor may change.
+            if (admission != null && geometry != departed && geometry.barred(route))
+                throw new UnsupportedOperationException("meal walk met a new barrier at " + now);
             move(new ActorBodyOwnerEvent.TravelCheckpointed(travel, now, route.indexAt(now)));
             return emit(now, "MEAL_CONTACT");
         }

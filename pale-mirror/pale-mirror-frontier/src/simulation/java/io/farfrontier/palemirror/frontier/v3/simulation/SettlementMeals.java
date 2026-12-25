@@ -148,6 +148,9 @@ final class SettlementMeals implements AutoCloseable {
         private final FrontierWorldState geography;
         private Reading(FrontierWorldState geography) { this.geography = geography; }
         FrontierWorldState geography() { return geography; }
+        @Override public boolean barred(io.farfrontier.palemirror.frontier.v3.model.navigation.TimedKnownRoute route) {
+            return io.farfrontier.palemirror.frontier.v3.model.navigation.ActorMovementProjection.firstKnownBarrier(geography, route) >= 0;
+        }
         @Override public List<KnownPedestrianRouteKnowledge.SettlementPassage> passages() {
             return SupplySourceAccess.passages(geography, opening.state.home, owners.stock().resources(),
                     id -> Optional.ofNullable(opening.sources().get(id)).map(ResourceStockGenesis.Source::container));

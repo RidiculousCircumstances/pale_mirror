@@ -90,14 +90,14 @@ abstract class SettlementWork {
             if (!movement.equals(current.journey()) || !current.grant().equals(grant) || grant().filter(grant::equals).isEmpty())
                 throw new IllegalStateException("work predecessor lost during movement");
             long tick = queue.dispatch().tick();
-            if (departure != input.geography()) {
-                var successor = PedestrianLocalDeparture.forOwnedResident(input.geography(), resident, facts, known);
-                successor.forProfile(origin.navigationProfile()).requireRoute(movement.route());
-                audit.add(Map.of("tick", tick, "resident", actor.value(), "geometryCheck", scope(),
-                        "plannedOn", departure.navigationGeometry().revision(), "arrivedOn", input.geography().navigationGeometry().revision()));
-            }
-            move(new ActorBodyOwnerEvent.TravelCheckpointed(current, tick, movement.indexAt(tick)));
-            if (body().travel().isPresent() || !body().body().location().supportingSurface().equals(station))
+            // Same rule as the live body host: ground already walked may change behind
+            // the traveller. Only a known barrier ends the walk early, then the job replans.
+            int barrier = ActorMovementProjection.firstKnownBarrier(input.geography(), movement);
+            int reached = barrier < 0 ? movement.indexAt(tick) : Math.min(movement.indexAt(tick), Math.max(0, barrier - 1));
+            if (departure != input.geography()) audit.add(Map.of("tick", tick, "resident", actor.value(), "geometryCheck", scope(),
+                    "plannedOn", departure.navigationGeometry().revision(), "arrivedOn", input.geography().navigationGeometry().revision(), "barrier", barrier));
+            move(new ActorBodyOwnerEvent.TravelCheckpointed(current, tick, reached));
+            if (body().travel().isPresent() || !body().body().location().supportingSurface().equals(movement.route().get(reached)))
                 throw new IllegalStateException("published journey lost its physical endpoint");
             wake(scope() + "/arrival");
         });
