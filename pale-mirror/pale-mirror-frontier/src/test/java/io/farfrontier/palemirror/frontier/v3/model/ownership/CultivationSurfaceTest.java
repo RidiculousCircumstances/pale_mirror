@@ -106,6 +106,22 @@ class CultivationSurfaceTest {
         assertFalse(accessed.available(loading.surfaces().get(SITE),cycle,A));
         assertThrows(IllegalArgumentException.class,() -> observation.apply(loading));
     }
+    @Test void aCellAddedInsideACapturedColumnIsReadBeforeDetachedWorkWaitsForIt() {
+        var initial = fixture(); var cycle = initial.fields().cycle(SITE);
+        var captured = capture(initial, cycle.cellStates()).surfaces().get(SITE);
+        var column = ResourceFieldPhysicalSurface.chunkOf(cycle.layout().requireCell(B));
+        assertFalse(captured.needsObservation(cycle, column));
+        var id = new ResourceFieldLayout.CellId(3); var ground = new SurfaceAnchor(new BlockPosition(1, 65, 0));
+        var layout = cycle.layout().extend(List.of(new ResourceFieldLayout.Cell(id, ground.support().offset(0, 1, 0), ground, ground)), 4,
+                Map.of(id, ResourceFieldCycle.Soil.DIRT));
+        var grown = cycle.extended(layout, Map.of(id, ResourceFieldCycle.Soil.DIRT));
+        var surface = captured.relayout(grown);
+        assertEquals(CultivationSurface.Residence.DETACHED, surface.columns().get(column).residence());
+        assertFalse(surface.permitsCold(grown, id), "an unread cell has no saved source");
+        assertTrue(surface.needsObservation(grown, column), "the retained residence must not hide the new cell");
+        assertTrue(surface.permitsCold(grown, B), "existing cells keep their evidence");
+        assertFalse(surface.needsObservation(grown, ResourceFieldPhysicalSurface.chunkOf(layout.requireCell(A))));
+    }
     private static final SubjectId SITE = new SubjectId("site:field"), HOME = new SubjectId("settlement:home");
     private static final ResourceFieldLayout.CellId A = new ResourceFieldLayout.CellId(1), B = new ResourceFieldLayout.CellId(2);
     static CultivationOwnerState recoveryField(ResidentAuthorityState.Grant grant, SurfaceAnchor station) {

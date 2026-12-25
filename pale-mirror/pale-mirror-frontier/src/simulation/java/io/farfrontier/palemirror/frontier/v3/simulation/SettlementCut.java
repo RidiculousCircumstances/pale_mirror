@@ -25,7 +25,7 @@ final class SettlementCut extends SettlementWork {
         }
         var status = exit.advance(opening.state.geography());
         if (status.isEmpty()) {
-            queue.post(queue.dispatch().tick() + 1, TurnQueue.Lane.CONTINUATION, "forestry/egress", this::advance);
+            queue.resume("forestry/egress", this::advance);
             return;
         }
         exitReady = status.orElseThrow().isPresent();
@@ -164,7 +164,7 @@ final class SettlementCut extends SettlementWork {
         if (active == null || active.toolRequest().isPresent() || body().travel().isPresent()) return Optional.empty();
         boolean take = active.phase() == ForestryJob.Phase.TAKE_TOOL;
         if (!take && active.phase() != ForestryJob.Phase.RETURN_TOOL) return Optional.empty();
-        return transferTool(take, active.returnSlot(), take ? active.toolClaim().source() : active.toolReturn(), active.toolClaim().operation());
+        return transferTool(take, take ? active.toolClaim().source() : active.toolReturn(), active.toolClaim());
     }
 
     private Optional<ForestryOwnerState.JobChanged> inspect(Optional<ForestryJob> offer) {
@@ -233,7 +233,7 @@ final class SettlementCut extends SettlementWork {
     }
 
     private void next() {
-        queue.post(queue.dispatch().tick() + 1, TurnQueue.Lane.CONTINUATION, "forestry/job", () -> {
+        queue.resume("forestry/job", () -> {
             turns.add(queue.dispatch());
             var answer = FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(preparation::advance));
             if (answer.isEmpty()) {

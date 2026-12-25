@@ -274,7 +274,7 @@ final class SettlementWorkshops {
     }
 
     private void resumeDelivery() {
-        queue.post(now() + 1, TurnQueue.Lane.CONTINUATION, "logistics/prepare", () -> {
+        queue.resume("logistics/prepare", () -> {
             turns.add(queue.dispatch());
             var plan = delivery;
             plan.latest = deliveryInput();
@@ -342,7 +342,7 @@ final class SettlementWorkshops {
     }
 
     private void resumeProducer(SubjectId actor) {
-        queue.post(now() + 1, TurnQueue.Lane.CONTINUATION, "production/prepare", () -> {
+        queue.resume("production/prepare", () -> {
             turns.add(queue.dispatch());
             var plan = station;
             plan.latestInput = stationInput(actor);

@@ -13,7 +13,7 @@ final class SettlementRun {
 
     static int execute(String action, Map<String, String> options, ScenarioRun.Scenario scenario, PrintStream out) throws IOException {
         var validate = action.equals("validate");
-        var legal = validate ? Set.of("scenario", "foundation") : Set.of("scenario", "foundation", "out", "days", "ticks", "mode", "journal");
+        var legal = validate ? Set.of("scenario", "foundation") : Set.of("scenario", "foundation", "out", "days", "ticks", "mode", "journal", "slices");
         if (!legal.containsAll(options.keySet()) || !options.containsKey("foundation"))
             throw new IllegalArgumentException("settlement requires --scenario and --foundation");
         var state = SettlementPackage.open(Path.of(options.get("foundation")));
@@ -40,11 +40,14 @@ final class SettlementRun {
         Files.write(target.resolve("opening.json"), SettlementPackage.encode(summary), StandardOpenOption.CREATE_NEW);
         var owners = new SettlementAdmission(state.economy, state.stock);
         var opening = new SettlementOpening(state, owners.book());
-        var queue = new TurnQueue(0, 1024);
+        // The isolated server published its first production plan within 19 ticks and its first field by t478.
+        // One slice per tick needed about 246 and 2830 ticks for the same work, so 13 slices is the observed floor.
+        int slices = Integer.parseInt(options.getOrDefault("slices", "16"));
+        var queue = new TurnQueue(0, 1024, slices);
         var days = new SettlementDays(opening, owners);
         var turns = new ArrayList<TurnQueue.Wake>();
         var report = new TreeMap<String, Object>();
-        report.put("transport", "one tick per preparation slice, server latency unverified");
+        report.put("transport", slices + " preparation slices per calculation and tick; floor taken from server observations");
         report.put("turns", turns);
         var allocations = new ArrayList<Map<String, Object>>();
         report.put("allocations", allocations);
@@ -92,7 +95,7 @@ final class SettlementRun {
             }
 
             void resumeLater() {
-                queue.post(queue.dispatch().tick() + 1, TurnQueue.Lane.CONTINUATION, "economy/domestic", this::prepare);
+                queue.resume("economy/domestic", this::prepare);
             }
 
             void prepare() {
@@ -184,7 +187,7 @@ final class SettlementRun {
             }
 
             void resumeLater() {
-                queue.post(queue.dispatch().tick() + 1, TurnQueue.Lane.CONTINUATION, "staffing/prepare", this::prepare);
+                queue.resume("staffing/prepare", this::prepare);
             }
 
             void prepare() {
@@ -265,7 +268,7 @@ final class SettlementRun {
             long day = rules.residentLife().dayTicks();
             try {
                 for (long tick = 0; tick < interval; tick++) {
-                    queue.closeTurn(tick, 4096);
+                    queue.closeTurn(tick, 16384);
                     if ((tick + 1) % day == 0) days.close(tick + 1, (tick + 1) / day);
                     if (queue.size() == 0) throw new IllegalStateException("living residents have no scheduled deadline after " + tick);
                 }

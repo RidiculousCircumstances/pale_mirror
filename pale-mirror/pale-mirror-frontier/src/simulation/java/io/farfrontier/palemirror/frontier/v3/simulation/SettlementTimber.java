@@ -55,7 +55,7 @@ final class SettlementTimber {
     }
 
     private void select(TimberDiscovery.Preparation task, long at) {
-        queue.post(at + 1, TurnQueue.Lane.CONTINUATION, "forestry/propose", () -> {
+        queue.resume("forestry/propose", () -> {
             turns.add(queue.dispatch());
             var selection = FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(task::advance));
             if (selection.isEmpty()) {

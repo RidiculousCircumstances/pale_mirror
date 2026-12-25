@@ -76,7 +76,7 @@ final class SettlementMining {
     }
 
     private void advance(OwnedMiningSourceSelection.Input capture, OwnedMiningSourceSelection cursor) {
-        queue.post(queue.dispatch().tick() + 1, TurnQueue.Lane.CONTINUATION, "mining/selection", () -> {
+        queue.resume("mining/selection", () -> {
             turns.add(queue.dispatch());
             var result = FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(() -> cursor.advance(state.geography())));
             if (result.isEmpty()) {

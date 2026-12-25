@@ -212,7 +212,7 @@ final class SettlementDig extends SettlementWork {
     }
 
     private void next() {
-        queue.post(queue.dispatch().tick() + 1, TurnQueue.Lane.CONTINUATION, "extraction/job", () -> {
+        queue.resume("extraction/job", () -> {
             turns.add(queue.dispatch());
             var answer = FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(preparation::advance));
             if (answer.isEmpty()) {

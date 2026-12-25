@@ -218,25 +218,19 @@ abstract class SettlementWork {
                         ? Optional.of(capacity(container, image(container))) : Optional.empty()));
     }
 
-    protected final Optional<ExactEquipmentChange> transferTool(boolean take, InventoryCustody.ContainerSlot slot,
-            ShipmentEndpoint endpoint, OwnerOperationId reservation) {
+    /** A return selects a currently free compartment, as the server does. The slot the tool was
+     * issued from is only a preference made before other residents used the same container. */
+    protected final Optional<ExactEquipmentChange> transferTool(boolean take, ShipmentEndpoint endpoint,
+            ExactEquipmentChange.Reserve claim) {
         var custody = item().item().custody();
-        if (take ? !custody.equals(slot) : !custody.equals(new InventoryCustody.Actor(actor))) return Optional.empty();
+        if (take ? !(custody instanceof InventoryCustody.ContainerSlot slot && slot.containerId().equals(endpoint.containerId()))
+                : !custody.equals(new InventoryCustody.Actor(actor))) return Optional.empty();
         if (!body().body().location().supportingSurface().equals(endpoint.station())) return Optional.empty();
-        var grant = grant().orElseThrow();
-        var stock = owners.stock();
-        var source = stock.sources().containers().get(endpoint.containerId());
         var exact = image(endpoint.containerId());
-        var capacity = capacity(endpoint.containerId(), exact);
-        var loan = new ContainerColdLease.Claim(source,
-                new OwnerOperationId(item().owner(), OwnerOperationId.Kind.CONTAINER_COLD_USE, item().revision() + 1),
-                actor, item().item(), take ? ActorContainerItemOrder.Direction.TAKE : ActorContainerItemOrder.Direction.PLACE,
-                slot.slot(), capacity, exact, endpoint);
-        var operation = new OwnerOperationId(grant.controller(), OwnerOperationId.Kind.EQUIPMENT_COLD_TRANSFER,
-                item().acceptedSequences().getOrDefault(grant.controller(), 0L) + 1);
-        var prepared = new ColdEquipmentUse.Prepared(item().owner(), operation, item().revision(), reservation,
-                grant, body(), vacancy(), loan);
-        prepared.source().requireCapacity(stock.resources());
-        return Optional.of(prepared);
+        var action = ColdEquipmentUse.plan(owners.stock(), item(), claim, grant().orElseThrow(), endpoint, take, body(), vacancy(),
+                opening.port(endpoint.containerId()).container(), capacity(endpoint.containerId(), exact), exact);
+        if (action.isEmpty()) throw new UnsupportedOperationException("tool receiver " + endpoint.containerId().value()
+                + " has no permitted space for " + item().owner().subject().value() + "; receiver reselection is not connected");
+        return action;
     }
 }
