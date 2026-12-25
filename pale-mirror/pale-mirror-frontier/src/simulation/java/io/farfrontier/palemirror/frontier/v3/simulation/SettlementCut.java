@@ -72,8 +72,8 @@ final class SettlementCut {
     }
 
     private ForestryJob job() { return forest.state().jobs().get(actor); }
-    private ResidentAuthorityState person() { return opening.people.get(actor).authority(); }
-    private ActorBodyOwnerState body() { return opening.people.get(actor).body(); }
+    private ResidentAuthorityState person() { return opening.person(actor).authority(); }
+    private ActorBodyOwnerState body() { return opening.person(actor).body(); }
     private ExactEquipmentState item() { return opening.tools.get(axe); }
     private ActorBodyTravel.Vacancy vacancy() {
         var warrant = new ActorBodyTravel.Vacancy(body().body().owner(), ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0);
@@ -85,7 +85,7 @@ final class SettlementCut {
         var old = body();
         var command = new ActorBodyOwnerEvent(old.body().owner(), new UUID(4, old.sequence() + 1), old.sequence(), effect);
         var result = old.apply(command, opening.state.world.bounds());
-        opening.people.put(actor, new SettlementStaffingReview.Person(person(), result));
+        opening.bodies.put(actor, result);
         audit.add(Map.of("tick", queue.dispatch().tick(), "actor", actor.value(), "bodyRevision", result.sequence(),
                 "position", result.body().location().supportingSurface(), "event", effect.getClass().getSimpleName()));
     }
@@ -182,6 +182,15 @@ final class SettlementCut {
             var due = running.orElseThrow().activeUntilTick();
             audit.add(Map.of("tick", at, "phase", current.phase(), "workDue", due));
             queue.post(due, TurnQueue.Lane.REVIEW, "forestry/work-due", this::advance);
+            return;
+        }
+        var rules = opening.state.world.ruleset();
+        var admission = OrdinaryWorkReadiness.admission(rules, opening.population.view(), person().profile().orElseThrow(), at);
+        if (current.phase() == ForestryJob.Phase.DRAIN && !admission.permitted()) {
+            var due = SettlementDailySchedule.from(rules.residentLife()).nextWindowBoundaryAfter(at);
+            audit.add(Map.of("tick", at, "phase", current.phase().name(), "wait", admission.reason().name(),
+                    "dayPart", admission.window(), "next", due, "worker", actor.value(), "held", item().item().custody()));
+            queue.post(due, TurnQueue.Lane.REVIEW, "forestry/work-window", this::advance);
             return;
         }
         audit.add(Map.of("tick", at, "phase", current.phase().name(), "firstWait", "NO_CHANGE"));
@@ -311,14 +320,14 @@ final class SettlementCut {
 
     private Optional<ForestryOwnerState.JobChanged> inspect(Optional<ForestryJob> offer) {
         var turn = queue.dispatch();
-        var state = opening.people.get(actor);
+        var state = opening.person(actor);
         var b = state.body();
         var a = state.authority();
         var current = Optional.ofNullable(forest.state().jobs().get(actor));
         var vacancy = new ActorBodyTravel.Vacancy(b.body().owner(), ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0);
         vacancy.require(b.body());
         var rules = opening.state.world.ruleset();
-        var admission = OrdinaryWorkReadiness.admission(rules, opening.state.activities, a.profile().orElseThrow(), turn.tick());
+        var admission = OrdinaryWorkReadiness.admission(rules, opening.population.view(), a.profile().orElseThrow(), turn.tick());
         var physical = new OwnedWorkEffect.ColdResult(b, vacancy);
         var effect = current.filter(work -> work.phase() == ForestryJob.Phase.WORK)
                 .filter(work -> work.stock().filter(owners.stock()::accepted).isPresent())
@@ -333,7 +342,7 @@ final class SettlementCut {
     }
 
     private void approve(ResidentAuthorityChange request) {
-        var person = opening.people.get(actor);
+        var person = opening.person(actor);
         try (var policy = new io.farfrontier.palemirror.internal.frontier.v3.ownership.ResidentAuthorityRules(1)) {
             if (!policy.admits(person.authority(), request)) throw new IllegalStateException("resident refused submitted forestry admission");
             var pending = new ResidentAuthorityEvent.Opened(request).apply(person.authority());
@@ -352,7 +361,7 @@ final class SettlementCut {
             }
             if (!policy.completes(pending)) throw new IllegalStateException("work admission awaits predecessor");
             var granted = new ResidentAuthorityEvent.Completed(request).apply(pending);
-            opening.people.put(actor, new SettlementStaffingReview.Person(granted, person.body()));
+            opening.authorities.put(actor, granted);
             audit.add(Map.of("tick", queue.dispatch().tick(), "authority", actor.value(), "generation", granted.generation()));
         }
     }
@@ -389,7 +398,7 @@ final class SettlementCut {
 
     private TimberWorkSelection.Input capture(long tick) {
         var people = new ArrayList<TimberWorkSelection.Person>();
-        for (var resident : opening.people.values()) {
+        for (var resident : opening.residents()) {
             var body = resident.body();
             var authority = resident.authority();
             var physical = body.body();
@@ -420,7 +429,7 @@ final class SettlementCut {
             tools.add(new TimberWorkSelection.Tool(value, source, receiver.orElseThrow(), false, cold));
         }
         return new TimberWorkSelection.Input(opening.state.geography, forest.state(), owners.economy(), List.copyOf(people), List.copyOf(tools),
-                opening.state.activities, stock, opening.state.storage, Set.of(), Set.of(), tick);
+                opening.population.view(), stock, opening.state.storage, Set.of(), Set.of(), tick);
     }
 
     void begin() {

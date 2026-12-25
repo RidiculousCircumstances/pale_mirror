@@ -10,7 +10,7 @@ import java.util.*;
 
 /** COLD access to published food. A storage promise gives neither custody nor nutrition. */
 final class MealVisit {
-    private final WorkshopMap map;
+    private final SettlementAdmission admission;
     private final WorkshopHousehold household;
     private final Map<SubjectId, ResidentAuthorityState> people;
     private final Map<SubjectId, ActorBodyOwnerState> bodies;
@@ -25,17 +25,33 @@ final class MealVisit {
     MealVisit(WorkshopMap map, WorkshopHousehold household, QuarryShift.StationDispatch dispatch,
             Map<SubjectId, ResidentAuthorityState> people, Map<SubjectId, ActorBodyOwnerState> bodies,
             ResidentAuthorityRules policy, KnownPedestrianRouteKnowledge geometry, long now) {
-        this.map = map;
+        this(household, dispatch.stock(), people, bodies, policy, geometry, now, null);
+    }
+
+    private MealVisit(WorkshopHousehold household, ResourceStockState stock,
+            Map<SubjectId, ResidentAuthorityState> people, Map<SubjectId, ActorBodyOwnerState> bodies,
+            ResidentAuthorityRules policy, KnownPedestrianRouteKnowledge geometry, long now, SettlementAdmission admission) {
+        this.admission = admission;
         this.household = household;
         this.people = people;
         this.bodies = bodies;
         this.policy = policy;
         this.geometry = geometry;
-        stock = dispatch.stock();
+        this.stock = stock;
         tick = now;
-        offer = household.readyVisit(now, this::proposal);
-        actor = offer.admission().target().subject();
+        offer = admission == null ? household.readyVisit(now, this::proposal)
+                : household.availableVisit(now, this::proposal).orElse(null);
+        actor = offer == null ? null : offer.admission().target().subject();
     }
+
+    static Optional<MealVisit> ready(WorkshopHousehold household, SettlementAdmission owners,
+            Map<SubjectId, ResidentAuthorityState> people, Map<SubjectId, ActorBodyOwnerState> bodies,
+            ResidentAuthorityRules policy, KnownPedestrianRouteKnowledge geometry, long now) {
+        var visit = new MealVisit(household, owners.stock(), people, bodies, policy, geometry, now, owners);
+        return visit.offer == null ? Optional.empty() : Optional.of(visit);
+    }
+
+    SubjectId residentId() { return actor; }
 
     private Optional<SettlementMealReview.Offer> proposal(SubjectId id) {
         var state = household.view();
@@ -43,7 +59,7 @@ final class MealVisit {
         var body = bodies.get(id);
         if (!authority.alive() || authority.current().isPresent() || authority.pending().isPresent()
                 || !authority.continuations().isEmpty() || body.travel().isPresent()) return Optional.empty();
-        var life = map.rules.residentLife();
+        var life = household.rules.residentLife();
         var nutrition = state.people().get(id).nutrition().accrueThrough(tick, life,
                 authority.profile().orElseThrow().characteristics().effectiveMetabolismPermille(tick));
         if (!nutrition.wantsFood(life)) return Optional.empty();
@@ -54,7 +70,7 @@ final class MealVisit {
         if (slot.isEmpty()) return Optional.empty();
         var food = life.foods().require(FoodCatalog.BREAD);
         var unavailable = SettlementMealReview.pendingStoragePortions(state, stock.resources());
-        var providers = OwnedStockAvailability.withdrawable(map.world, map.home, stock.resources(), map.stores,
+        var providers = OwnedStockAvailability.withdrawable(household.world, household.home, stock.resources(), household.stores,
                 food.itemKind(), false, unavailable);
         if (providers.size() > 1) throw new UnsupportedOperationException("multiple accessible meal routes");
         if (providers.isEmpty()) return Optional.empty();
@@ -62,9 +78,9 @@ final class MealVisit {
         var endpoint = from.endpoint();
         var known = geometry.forProfile(location.navigationProfile());
         if (!known.clearStation(endpoint.station())) return Optional.empty();
-        known.localPlaceBetween(map.home, location.supportingSurface(), endpoint.station());
+        known.localPlaceBetween(household.home, location.supportingSurface(), endpoint.station());
         int count = food.portionFor(nutrition.nutritionWanted(life), Math.min(64, from.quantity()));
-        var portion = FungibleResourceCustodySupport.selectAtAccount(stock.resources(), from.accountId(), map.home,
+        var portion = FungibleResourceCustodySupport.selectAtAccount(stock.resources(), from.accountId(), household.home,
                 food.itemKind(), count, unavailable.getOrDefault(from.accountId(), Map.of()));
         if (portion.isEmpty()) return Optional.empty();
         long epoch = authority.acceptedSequences().getOrDefault(state.owner(), 0L) + 1;
@@ -81,8 +97,8 @@ final class MealVisit {
                         new ResourceCustody.Actor(id), Optional.empty(), food.itemKind(), lots), endpoint.pickupPort(), endpoint.station(),
                 slot.get(), FrontierWireTags.tag(ResidentMeal.Phase.TAKE), 1);
         var start = location.supportingSurface();
-        var source = new ResidentFoodSource.Storage(map.home, endpoint.containerId(), from.accountId(), order.actorSlot());
-        var visit = new ResidentMeal(id, map.home, source, start, new MealDestination.Pending(), account,
+        var source = new ResidentFoodSource.Storage(household.home, endpoint.containerId(), from.accountId(), order.actorSlot());
+        var visit = new ResidentMeal(id, household.home, source, start, new MealDestination.Pending(), account,
                 new FoodPortion(food.itemKind(), food.nutritionPerItem(), lots), claim, Optional.empty(), ResidentMeal.Phase.MOVE,
                 tick, Optional.empty(), Optional.empty(), Optional.empty(), request.successor());
         return Optional.of(new SettlementMealReview.Offer(request, visit, order, start, start));
@@ -99,13 +115,13 @@ final class MealVisit {
     private void move(ActorBodyOwnerEvent.Change change) {
         var before = body();
         var message = new ActorBodyOwnerEvent(before.body().owner(), new UUID(5, before.sequence() + 1), before.sequence(), change);
-        bodies.put(actor, before.apply(message, map.world.bounds()));
+        bodies.put(actor, before.apply(message, household.world.bounds()));
     }
 
     private long leave(SettlementActivityState.Meal meal) {
         var from = body().body().location();
-        var path = geometry.forProfile(from.navigationProfile()).localPlaceBetween(map.home, from.supportingSurface(), meal.supply().station());
-        var speed = ResidentWalkingPace.read(map.rules, person().profile().orElseThrow(), LocomotionMode.WALK);
+        var path = geometry.forProfile(from.navigationProfile()).localPlaceBetween(household.home, from.supportingSurface(), meal.supply().station());
+        var speed = ResidentWalkingPace.read(household.rules, person().profile().orElseThrow(), LocomotionMode.WALK);
         var grant = person().current().filter(active -> person().permitsActuation(active.execution())
                 && active.execution().equals(meal.activity().executionId())).orElseThrow();
         var route = new TimedKnownRoute(meal.pickupMovement(), path, tick,
@@ -146,7 +162,7 @@ final class MealVisit {
             if (port == null || !port.permitsCold()) throw new UnsupportedOperationException("no detached withdrawal");
             return Optional.of(new ResourceStockColdChange.Transfer(stock.owner(), op, permission.get(), witness, meal.supply(), port));
         }
-        if (meal.activity().phase() != ResidentMeal.Phase.CONSUME || tick - meal.phaseAt() < map.rules.residentLife().routines().eatingTicks())
+        if (meal.activity().phase() != ResidentMeal.Phase.CONSUME || tick - meal.phaseAt() < household.rules.residentLife().routines().eatingTicks())
             return Optional.empty();
         var held = stock.resources().accounts().get(meal.activity().actorAccountId());
         return Optional.of(new ResourceStockColdChange.Consume(stock.owner(), op, permission.get(), witness, held,
@@ -158,9 +174,9 @@ final class MealVisit {
 
     private Reading emit(long wake, String key) {
         var value = resident();
-        int stored = OwnedStockAvailability.stored(stock, map.stores).getOrDefault(FoodCatalog.BREAD, 0);
+        int stored = OwnedStockAvailability.stored(stock, household.stores).getOrDefault(FoodCatalog.BREAD, 0);
         int carried = stock.resources().accounts().values().stream().filter(row -> row.custody().equals(new ResourceCustody.Actor(actor)))
-                .mapToInt(account -> stock.resources().unclaimedQuantity(account.id(), map.home, FoodCatalog.BREAD)).sum();
+                .mapToInt(account -> stock.resources().unclaimedQuantity(account.id(), household.home, FoodCatalog.BREAD)).sum();
         return new Reading(tick, wake, key, value.meal().map(meal -> meal.activity().phase().name()).orElse("CLOSED"),
                 actor.value(), household.view().revision(), stock.revision(), stored, carried, value.mealsConsumed(), value.nutrition(),
                 opened && value.meal().isEmpty() && person().current().isEmpty() && household.view().stock().isEmpty());
@@ -169,6 +185,7 @@ final class MealVisit {
     Reading step(long now) {
         if (now < tick) throw new IllegalArgumentException("meal clock reversed");
         tick = now;
+        if (admission != null) stock = admission.stock();
         if (body().travel().isPresent()) {
             var travel = body().travel().orElseThrow();
             var route = (TimedKnownRoute) travel.journey();
@@ -188,7 +205,11 @@ final class MealVisit {
         }
         if (state.stock().filter(use -> !stock.accepted(use.request())).isPresent()) {
             var request = state.stock().get().request();
-            stock = household.book.apply(stock, request, tick);
+            if (admission == null) stock = household.book.apply(stock, request, tick);
+            else {
+                admission.transfer(request, tick);
+                stock = admission.stock();
+            }
             if (!stock.accepted(request)) throw new IllegalStateException("meal request not accepted");
             return emit(now, request.operation().kind().name());
         }
@@ -197,7 +218,7 @@ final class MealVisit {
                 Optional.empty(), Optional.empty(), Optional.of(cold), meal.flatMap(job -> transaction(cold, job)),
                 Optional.empty(), opened ? Optional.empty() : Optional.of(offer), Optional.empty(), false,
                 now, Optional.of(body().body().location().supportingSurface()), Optional.empty());
-        var decision = SettlementMealReview.review(state, input, map.rules.residentLife(), Set.of());
+        var decision = SettlementMealReview.review(state, input, household.rules.residentLife(), Set.of());
         if (decision.isPresent()) {
             household.settle(decision.get());
             opened = true;
@@ -207,7 +228,7 @@ final class MealVisit {
         if (active.activity().phase() == ResidentMeal.Phase.MOVE
                 && !body().body().location().supportingSurface().equals(active.supply().station()))
             return emit(leave(active), "MEAL_DEPART");
-        long end = Math.addExact(active.phaseAt(), map.rules.residentLife().routines().eatingTicks());
+        long end = Math.addExact(active.phaseAt(), household.rules.residentLife().routines().eatingTicks());
         if (active.activity().phase() == ResidentMeal.Phase.CONSUME && end > now) return emit(end, "EATING");
         throw new IllegalStateException("meal stalled in " + active.stage() + "/" + active.activity().phase());
     }

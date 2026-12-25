@@ -37,8 +37,8 @@ final class SettlementRun {
         var target = Path.of(options.get("out")).toAbsolutePath().normalize();
         ScenarioRun.createOutput(target);
         Files.write(target.resolve("opening.json"), SettlementPackage.encode(summary), StandardOpenOption.CREATE_NEW);
-        var opening = new SettlementOpening(state);
         var owners = new SettlementAdmission(state.economy, state.stock);
+        var opening = new SettlementOpening(state, owners.book());
         var queue = new TurnQueue(0, 1024);
         var turns = new ArrayList<TurnQueue.Wake>();
         var report = new TreeMap<String, Object>();
@@ -213,16 +213,20 @@ final class SettlementRun {
             }
         }
         council.forest = new SettlementTimber(state, owners, queue, turns, forest -> council.changed());
-        council.fields = new SettlementFields(state, owners, council.forest, queue, turns, council::changed);
+        council.fields = new SettlementFields(opening, owners, council.forest, queue, turns, council::changed);
         council.mines = new SettlementMining(state, queue, turns, council.forest, council.fields, council::changed);
         council.felling = new SettlementCut(queue, opening, owners, council.forest, turns);
         council.review = () -> new Portfolio(owners.economy()).resumeLater();
         council.staff = () -> new Review().begin();
         queue.post(0, TurnQueue.Lane.REVIEW, "staffing/capture", council.staff);
-        for (long tick = 0; tick < interval && queue.due() != Long.MAX_VALUE; tick++) queue.closeTurn(tick, 1024);
+        try (var meals = new SettlementMeals(opening, owners, queue, turns, council::changed)) {
+            meals.activate();
+            for (long tick = 0; tick < interval; tick++) queue.closeTurn(tick, 1024);
+            report.put("meals", meals.report());
+        }
         report.put("forest", council.forest.audit());
         Files.writeString(target.resolve("stock.ndjson"), owners.book().receipts(), StandardOpenOption.CREATE_NEW);
-        Files.writeString(target.resolve("balance.json"), owners.book().balance(owners.stock()), StandardOpenOption.CREATE_NEW);
+        Files.writeString(target.resolve("balance.csv"), owners.book().balance(owners.stock()), StandardOpenOption.CREATE_NEW);
         report.put("fields", council.fields.audit());
         report.put("mines", council.mines.audit());
         report.put("felling", council.felling.audit());

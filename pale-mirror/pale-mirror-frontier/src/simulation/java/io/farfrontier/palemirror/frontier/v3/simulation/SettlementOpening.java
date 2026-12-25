@@ -10,7 +10,15 @@ import java.util.*;
 /** First published owner facts of one real home, before any first-tick command. */
 final class SettlementOpening implements SettlementStaffingReview.Manufacturing {
     final SettlementFoundation state;
-    final Map<SubjectId, SettlementStaffingReview.Person> people = new TreeMap<>();
+    final Map<SubjectId, ResidentAuthorityState> authorities = new TreeMap<>();
+    final Map<SubjectId, ActorBodyOwnerState> bodies = new TreeMap<>();
+    final WorkshopHousehold population;
+    SettlementStaffingReview.Person person(SubjectId id) {
+        return new SettlementStaffingReview.Person(authorities.get(id), bodies.get(id));
+    }
+    List<SettlementStaffingReview.Person> residents() {
+        return authorities.keySet().stream().map(this::person).toList();
+    }
     final Map<SubjectId, ExactEquipmentState> tools = new TreeMap<>();
     final ClinicalOwnerState clinical;
     final LogisticsOwnerState logistics;
@@ -18,22 +26,24 @@ final class SettlementOpening implements SettlementStaffingReview.Manufacturing 
     final TradeOwnerState trade;
     final GuardRecruitmentState security;
 
-    SettlementOpening(SettlementFoundation source) {
+    SettlementOpening(SettlementFoundation source, CustodyBook book) {
         state = source;
         source.implementsById.forEach(tool -> tools.put(tool.owner().subject(), tool));
         var actors = OwnedActorDeclaration.of(state.world);
         for (var profile : state.people) {
             var seeded = InitialActorOwners.of(state.world, actors.get(profile.id()));
-            people.put(profile.id(), new SettlementStaffingReview.Person(seeded.authority(), seeded.body()));
+            authorities.put(profile.id(), seeded.authority());
+            bodies.put(profile.id(), seeded.body());
         }
         var town = source.home;
-        clinical = ClinicalOwnerState.fresh(source.owner(CanonicalOwnerId.Kind.CLINICAL, town), people.keySet());
-        logistics = LogisticsOwnerState.fresh(source.owner(CanonicalOwnerId.Kind.LOGISTICS, town), people.keySet());
+        population = new WorkshopHousehold(state.world, state.world.ruleset(), town, state.storage, state.activities, authorities, bodies, book, true);
+        clinical = ClinicalOwnerState.fresh(source.owner(CanonicalOwnerId.Kind.CLINICAL, town), authorities.keySet());
+        logistics = LogisticsOwnerState.fresh(source.owner(CanonicalOwnerId.Kind.LOGISTICS, town), authorities.keySet());
         var fleet = new TreeMap<SubjectId, io.farfrontier.palemirror.frontier.v3.model.expedition.TransportAsset>();
         actors.values().stream().filter(value -> value.settlementId().equals(town))
                 .flatMap(value -> value.attachedStorage().stream()).forEach(asset -> fleet.put(asset.actorId(), asset));
-        transport = TransportOwnerState.fresh(source.owner(CanonicalOwnerId.Kind.TRANSPORT, town), people.keySet(), fleet);
-        trade = TradeOwnerState.fresh(source.owner(CanonicalOwnerId.Kind.TRADE, town), people.keySet(),
+        transport = TransportOwnerState.fresh(source.owner(CanonicalOwnerId.Kind.TRANSPORT, town), authorities.keySet(), fleet);
+        trade = TradeOwnerState.fresh(source.owner(CanonicalOwnerId.Kind.TRADE, town), authorities.keySet(),
                 GoodsParticipantDeclarations.initial(state.world).participants().get(town));
         security = GuardRecruitmentState.fresh(source.owner(CanonicalOwnerId.Kind.SETTLEMENT_SECURITY, town), state.world.ruleset());
     }
@@ -45,18 +55,12 @@ final class SettlementOpening implements SettlementStaffingReview.Manufacturing 
     @Override public Map<Region, SurveyedTerrain> surveys() { return Map.of(); }
 
     SettlementManufacturing.Input production(SettlementEconomyState publication, ResourceStockState stock, ForestryOwnerState forest, CultivationOwnerState cultivation, ExtractionOwnerState mines, long at) {
-        var bodies = new TreeMap<SubjectId, ActorBodyOwnerState>();
-        var authorities = new TreeMap<SubjectId, ResidentAuthorityState>();
-        people.forEach((id, person) -> {
-            bodies.put(id, person.body());
-            authorities.put(id, person.authority());
-        });
         return new SettlementManufacturing.Input(state.world, state.home, stock, state.storage,
-                equipment(), state.activities, state.stations, living(), clinical, publication, security,
+                equipment(), population.view(), state.stations, living(), clinical, publication, security,
                 Optional.of(cultivation), Optional.of(forest), Optional.of(mines),
                 at, trade.incoming(), surveys(), trade.shipment(Optional.empty(), stock, at), List.of(),
-                SettlementManufacturing.Input.baseWindow(state.world.ruleset()), bodies, List.of(), List.of(),
-                logistics.jobs(), SettlementManufacturing.mealObligations(state.activities, authorities));
+                SettlementManufacturing.Input.baseWindow(state.world.ruleset()), Map.copyOf(bodies), List.of(), List.of(),
+                logistics.jobs(), SettlementManufacturing.mealObligations(population.view(), authorities));
     }
 
     SettlementManufacturing.Market market(long at) {
@@ -68,9 +72,9 @@ final class SettlementOpening implements SettlementStaffingReview.Manufacturing 
 
     SettlementStaffingReview.Input capture(long at, SettlementEconomyState publication, ResourceStockState stock,
             CultivationOwnerState cultivation, ForestryOwnerState forest, ExtractionOwnerState mines) {
-        var production = new SettlementStaffingReview.Production(state.activities, stock, state.stations, state.storage,
+        var production = new SettlementStaffingReview.Production(population.view(), stock, state.stations, state.storage,
                 this, List.of(), List.of());
-        return new SettlementStaffingReview.Input(state.geography, publication, security, List.copyOf(people.values()), List.of(),
+        return new SettlementStaffingReview.Input(state.geography, publication, security, residents(), List.of(),
                 Optional.of(production), Optional.of(cultivation), Optional.of(forest), Optional.of(mines),
                 logistics, List.of(), trade, false, transport, 0, at);
     }

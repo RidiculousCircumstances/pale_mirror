@@ -6,6 +6,7 @@ import java.util.*;
 
 final class SettlementFields {
     private final SettlementFoundation state;
+    private final SettlementOpening opening;
     private final SettlementAdmission owners;
     private final SettlementTimber forest;
     private final TurnQueue queue;
@@ -16,9 +17,10 @@ final class SettlementFields {
     private int index;
     private boolean selecting;
 
-    SettlementFields(SettlementFoundation state, SettlementAdmission owners, SettlementTimber forest,
+    SettlementFields(SettlementOpening opening, SettlementAdmission owners, SettlementTimber forest,
             TurnQueue queue, List<TurnQueue.Wake> turns, Runnable changed) {
-        this.state = state;
+        this.opening = opening;
+        this.state = opening.state;
         this.owners = owners;
         this.forest = forest;
         this.queue = queue;
@@ -53,7 +55,7 @@ final class SettlementFields {
         var labour = state.people.stream().filter(person -> person.capability(definition.capability()) > 0).toList();
         var stores = SettlementManufacturing.storageContacts(state.home, state.storage, owners.stock(), crop.resourceKind());
         if (stores.isEmpty()) return;
-        var food = HouseholdFoodDemand.calculate(rules, state.people, state.activities, owners.stock(), now);
+        var food = HouseholdFoodDemand.calculate(rules, state.people, opening.population.view(), owners.stock(), now);
         var production = owners.economy().production().orElseThrow();
         var missing = OwnedCropDemand.read(rules, food, production.shortfalls(), production.supply());
         var preparation = new CultivationLandPlanning(capture(), owner, crop, missing.getOrDefault(crop, 0L),
