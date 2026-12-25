@@ -1775,7 +1775,10 @@ public final class OwnedProductionDemand {
                 equipmentDates.getOrDefault(item, input.window().ticks()), scoped.ids(processes.stream().filter(process -> process.product().equals(item))
                         .map(SupplyPlanner.Process::id).collect(java.util.stream.Collectors.toSet())), 1)));
         // Equal economic repair service should leave the less worn spare available.
+        // Between equally worn items an admitted order comes first: exchanging it
+        // for an identical repair discards its trips and gains nothing.
         repairServices.stream().sorted(Comparator.comparingInt((RepairService service) -> service.request().maintenance().orElseThrow().condition().remaining())
+                .thenComparing(service -> service.completion().isEmpty())
                 .thenComparing(service -> service.request().maintenance().orElseThrow().id())).forEach(service -> productionRoots.add(new ProductionChainAllocation.Request(service.service().key(), 1,
                 service.service().deadline(), service.service().processes(), 1)));
         // Cumulative household minima are additional only after their real
