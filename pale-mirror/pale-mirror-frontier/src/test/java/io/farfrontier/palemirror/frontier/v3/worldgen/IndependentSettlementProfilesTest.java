@@ -204,6 +204,19 @@ final class IndependentSettlementProfilesTest {
         assertTrue(GoodsParticipantDeclarations.initial(bootstrap(three)).participants().values().stream().allMatch(participant -> participant.known().isEmpty()));
     }
 
+    @Test void anotherSeedKeepsTheSameEconomy() {
+        var known = FrontierRulesets.installed(PREFIX + "isolated-3-economy-r15");
+        var other = FrontierRulesets.installed(PREFIX + "seed141-isolated-3-economy-r15");
+        assertEquals(141, other.genesis().natural().orElseThrow().seed());
+        assertNotEquals(known.worldLayout().settlements(), other.worldLayout().settlements());
+        for (int home = 1; home <= 3; home++) assertEquals(stocks(known, home), stocks(other, home));
+        assertEquals(known.production(), other.production());
+        assertEquals(known.labour(), other.labour());
+        assertEquals(known.goodsTrade(), other.goodsTrade());
+        assertEquals(known.tools(), other.tools());
+        assertEquals(known.fields(), other.fields());
+    }
+
     @Test void commonWorkClearsEarthWithoutStoringItAndLeavesEarlierRulesAlone() {
         var before = FrontierRulesets.installed(PREFIX + "control-2-economy-r14").extraction().nativeSources().orElseThrow().materials();
         var after = FrontierRulesets.installed(PREFIX + "control-2-economy-r15").extraction().nativeSources().orElseThrow().materials();

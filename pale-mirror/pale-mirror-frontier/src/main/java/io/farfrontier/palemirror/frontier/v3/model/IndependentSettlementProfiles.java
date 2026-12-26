@@ -29,8 +29,11 @@ public final class IndependentSettlementProfiles {
     private static final String CHOICE_ECONOMY = "-economy-r15";
     private static final int STRESS_SETTLEMENT_SURVEY_RADIUS = 176;
     private enum Scenario { INDEPENDENT, ISOLATED, LINKED, DENSE, LARGE, SPLIT, OVERLOADED, OVERLOAD_CONTROL, STRESS }
-    private record Selection(List<Integer> sites, OptionalInt singleReference, int population, Scenario scenario) {
+    private record Selection(String world, List<Integer> sites, OptionalInt singleReference, int population, Scenario scenario) {
         private Selection { sites = List.copyOf(sites); }
+        private Selection(List<Integer> sites, OptionalInt singleReference, int population, Scenario scenario) {
+            this("seed140-twelve", sites, singleReference, population, scenario);
+        }
         private Selection(List<Integer> sites, OptionalInt singleReference) {
             this(sites, singleReference, 30, Scenario.INDEPENDENT);
         }
@@ -48,6 +51,9 @@ public final class IndependentSettlementProfiles {
         // Three settlements in one world, each on its own: no market between them yet. The second place is
         // dry savanna where the crop rules let nothing be sown, so the fourth stands in for it.
         result.put(PREFIX + "isolated-3" + CHOICE_ECONOMY, new Selection(List.of(0, 2, 3), OptionalInt.empty(), 30, Scenario.ISOLATED));
+        // The same rules in a world none of them was tuned on.
+        result.put(PREFIX + "seed141-isolated-3" + CHOICE_ECONOMY,
+                new Selection("seed141-three", List.of(0, 1, 2), OptionalInt.empty(), 30, Scenario.ISOLATED));
         for (int site = 2; site <= 10; site++) {
             result.put(PREFIX + "control-" + site, new Selection(List.of(site - 1), OptionalInt.of(site)));
             result.put(PREFIX + "control-" + site + ECONOMY, new Selection(List.of(site - 1), OptionalInt.of(site)));
@@ -78,7 +84,7 @@ public final class IndependentSettlementProfiles {
     }
 
     private static FrontierRuleset create(FrontierRuleset base, String id, Selection selection) {
-        var template = NaturalWorldDescription.installed("seed140-twelve");
+        var template = NaturalWorldDescription.installed(selection.world());
         var previous = template.layout();
         var geography = selection.scenario() == Scenario.STRESS ? FrontierWorldLayout.scale() : previous;
         var positions = new ArrayList<BlockPosition>();
