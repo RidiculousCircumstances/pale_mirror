@@ -191,4 +191,16 @@ final class IndependentSettlementProfilesTest {
                 new SurveyedTerrain(-64, 320, palette, tiles));
         return FrontierBootstrapper.create(world, 140, rules, TerrainSurfacePlan.surveyed(survey));
     }
+
+    @Test void threeIsolatedSettlementsAllOpenWithTheSuppliesOfTheSoloEconomy() {
+        var three = FrontierRulesets.installed(PREFIX + "isolated-3-economy-r15");
+        var solo = FrontierRulesets.installed(PREFIX + "control-2-economy-r15");
+        assertEquals(3, three.worldLayout().settlements().size());
+        for (int home = 1; home <= 3; home++) assertEquals(stocks(solo, 1), stocks(three, home));
+        assertEquals(solo.production(), three.production());
+        assertEquals(solo.labour(), three.labour());
+        assertEquals(solo.goodsTrade().supplyPlanning(), three.goodsTrade().supplyPlanning());
+        assertEquals(solo.extraction().nativeSources(), three.extraction().nativeSources());
+        assertTrue(GoodsParticipantDeclarations.initial(bootstrap(three)).participants().values().stream().allMatch(participant -> participant.known().isEmpty()));
+    }
 }
