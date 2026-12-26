@@ -98,23 +98,24 @@ public final class MiningWorkSelection {
                     .filter(point -> !input.rejected().contains(new Contact(worker.authority().owner().subject(), from, point))).toList();
             if (contacts.isEmpty()) { traceGate = "NO_TOOL_CONTACT"; rejectTool(); return Optional.empty(); }
             try {
-                var route = KnownPedestrianNavigation.plannedToAny(knowledge.localPlaceRequest(home, from, contacts, PedestrianRouteExtent.COMPLETE));
-                endpoint = endpoint.withStation(route.getLast());
+                var route = KnownPedestrianNavigation.approach(knowledge.localPlaceRequest(home, from, contacts, PedestrianRouteExtent.COMPLETE));
+                endpoint = endpoint.withStation(route.destination().orElseThrow());
             } catch (KnownPedestrianNavigation.RouteUnavailable wait) { refused("TO_TOOL", wait); return Optional.empty(); }
             var station = selected.cell().workstation();
             if (input.rejected().contains(new Contact(worker.authority().owner().subject(), endpoint.station(), station))) {
                 traceGate = "FACE_CONTACT_REFUSED"; nextFace(); return Optional.empty();
             }
-            try { knowledge.localPlaceBetween(home, endpoint.station(), station); }
+            try { reach(knowledge, endpoint.station(), station); }
             catch (KnownPedestrianNavigation.RouteUnavailable wait) { refused("MINE_ACCESS", wait); return Optional.empty(); }
             // The retained job cuts one block. If the familiar return route
-            // used it as a step, ask for an actual surviving route.
+            // used it as a step, ask for an actual surviving route. A way that
+            // continues over water is only proved up to its shore.
             var removedSupport = new SurfaceAnchor(selected.cell().source());
             try {
-                var retreat = knowledge.localPlaceBetween(home, station, endpoint.station());
-                if (retreat.contains(removedSupport)) {
-                    retreat = knowledge.withTaskExclusions(Set.of(removedSupport)).localPlaceBetween(home, station, endpoint.station());
-                    if (retreat.contains(removedSupport)) {
+                var retreat = reach(knowledge, station, endpoint.station());
+                if (retreat.waterCrossing().isPresent() || retreat.route().contains(removedSupport)) {
+                    retreat = reach(knowledge.withTaskExclusions(Set.of(removedSupport)), station, endpoint.station());
+                    if (retreat.route().contains(removedSupport)) {
                         traceGate = "RETURN_APPROACH_DEPENDS_ON_CUT"; rejectTool(); return Optional.empty();
                     }
                 }
@@ -124,6 +125,10 @@ public final class MiningWorkSelection {
                     endpoint, returnEndpoint, returnSlot, from, input.tick());
             traceGate = "WORKER_AND_FACE_SELECTED";
             return Optional.of(new Result(Optional.of(proposal)));
+        }
+        /** Miners cross water like every other resident: a proved shore handoff is a usable way. */
+        private PedestrianRouteResult reach(KnownPedestrianRouteKnowledge map, SurfaceAnchor start, SurfaceAnchor goal) {
+            return KnownPedestrianNavigation.approach(map.localPlaceRequest(input.mines().owner().subject(), start, List.of(goal), PedestrianRouteExtent.COMPLETE));
         }
         private void nextFace() { PedestrianRoutePlanning.retireCompletedReadPhase(); face++; tool = 0; faceTools = null; knowledge = null; }
         private void rejectTool() { PedestrianRoutePlanning.retireCompletedReadPhase(); tool++; knowledge = null; }

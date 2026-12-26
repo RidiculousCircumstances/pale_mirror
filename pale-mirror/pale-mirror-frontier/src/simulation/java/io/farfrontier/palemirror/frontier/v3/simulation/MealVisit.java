@@ -209,12 +209,14 @@ final class MealVisit {
     private long leave(SettlementActivityState.Meal meal) {
         var from = body().body().location();
         granted = geometry.passages();
-        var path = geometry.knowledge(actor, granted).forProfile(from.navigationProfile()).localPlaceBetween(household.home, from.supportingSurface(), meal.supply().station());
         var speed = ResidentWalkingPace.read(household.rules, person().profile().orElseThrow(), LocomotionMode.WALK);
         var grant = person().current().filter(active -> person().permitsActuation(active.execution())
                 && active.execution().equals(meal.activity().executionId())).orElseThrow();
-        var route = new TimedKnownRoute(meal.pickupMovement(), path, tick,
-                Math.max(1L, (long) Math.ceil(1.0 / speed.blocksPerTick())), grant.execution().generation());
+        var walk = BodyWalk.toward(geometry.knowledge(actor, granted).forProfile(from.navigationProfile()).localPlaceRequest(household.home,
+                from.supportingSurface(), List.of(meal.supply().station()), PedestrianRouteExtent.COMPLETE), from, meal.pickupMovement(), tick, Math.max(1L, (long) Math.ceil(1.0 / speed.blocksPerTick())),
+                grant.execution().generation(), vacancy());
+        walk.settling().ifPresent(this::move);
+        var route = walk.journey();
         departed = geometry;
         move(new ActorBodyOwnerEvent.TravelStarted(new ActorBodyTravel(grant, route, vacancy())));
         return route.arrivalTick();
@@ -279,8 +281,12 @@ final class MealVisit {
         if (admission != null) stock = admission.stock();
         if (body().travel().isPresent()) {
             var travel = body().travel().orElseThrow();
+            if (!travel.journey().arrivedBy(now)) return emit(travel.journey().arrivalTick(), "IN_TRANSIT");
+            if (travel.journey() instanceof WaterJourney water) {
+                move(BodyWalk.landing(travel, water, geometry.knowledge(actor, granted).forProfile(body().body().location().navigationProfile()).geometry(), now));
+                return emit(now, "MEAL_LANDFALL");
+            }
             var route = (TimedKnownRoute) travel.journey();
-            if (!route.arrivedBy(now)) return emit(route.arrivalTick(), "IN_TRANSIT");
             // The live body host only stops at a known barrier; ground behind the visitor may change.
             if (admission != null && geometry != departed && geometry.barred(route))
                 throw new UnsupportedOperationException("meal walk met a new barrier at " + now);

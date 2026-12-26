@@ -75,35 +75,45 @@ abstract class SettlementWork {
         var physical = body().body();
         var facts = ActorActuationFacts.owned(physical.owner(), physical.location(), Optional.empty(), person());
         var geometry = PedestrianLocalDeparture.forOwnedResident(input.geography(), resident, facts, known);
-        List<SurfaceAnchor> path;
+        var pace = ResidentWalkingPace.read(input.world.ruleset(), resident, LocomotionMode.WALK);
+        var grant = grant().orElseThrow();
+        BodyWalk walk;
         try {
-            path = geometry.forProfile(origin.navigationProfile()).localPlaceBetween(input.home, origin.supportingSurface(), station);
+            walk = BodyWalk.toward(geometry.forProfile(origin.navigationProfile()).localPlaceRequest(input.home, origin.supportingSurface(),
+                    List.of(station), PedestrianRouteExtent.COMPLETE), origin, movementOrder().orElseThrow(), at,
+                    Math.max(1L, (long) Math.ceil(1.0 / pace.blocksPerTick())), grant.execution().generation(), vacancy());
         } catch (KnownPedestrianNavigation.RouteUnavailable missing) {
             audit.add(Map.of("tick", at, "actor", actor.value(), "event", "NO_ROUTE", "from", origin.supportingSurface(), "to", station,
                     "status", missing.status().name(), "detail", String.valueOf(missing.getMessage())));
             if (!missing.awaitable() && refused(station)) return;
             throw new IllegalStateException("no route for " + scope() + " from " + origin.supportingSurface() + " to " + station + " at " + at, missing);
         }
-        var pace = ResidentWalkingPace.read(input.world.ruleset(), resident, LocomotionMode.WALK);
-        var grant = grant().orElseThrow();
-        var movement = new TimedKnownRoute(movementOrder().orElseThrow(), path, at,
-                Math.max(1L, (long) Math.ceil(1.0 / pace.blocksPerTick())), grant.execution().generation());
+        walk.settling().ifPresent(this::move);
+        var movement = walk.journey();
         move(new ActorBodyOwnerEvent.TravelStarted(new ActorBodyTravel(grant, movement, vacancy())));
-        audit.add(Map.of("tick", at, "from", origin.supportingSurface(), "to", station, "arrivalDue", movement.arrivalTick()));
+        audit.add(Map.of("tick", at, "from", origin.supportingSurface(), "to", station, "arrivalDue", movement.arrivalTick(),
+                "mode", movement instanceof WaterJourney ? "SWIM" : "WALK"));
         queue.post(movement.arrivalTick(), TurnQueue.Lane.INPUT, "body/" + scope() + "-arrival", () -> {
             turns.add(queue.dispatch());
             var current = body().travel().orElseThrow();
             if (!movement.equals(current.journey()) || !current.grant().equals(grant) || grant().filter(grant::equals).isEmpty())
                 throw new IllegalStateException("work predecessor lost during movement");
             long tick = queue.dispatch().tick();
+            if (movement instanceof WaterJourney water) {
+                var bank = KnownPedestrianRouteKnowledge.forFrontier(input.geography()).forProfile(origin.navigationProfile()).geometry();
+                move(BodyWalk.landing(current, water, bank, tick));
+                wake(scope() + "/landfall");
+                return;
+            }
+            var route = (TimedKnownRoute) movement;
             // Same rule as the live body host: ground already walked may change behind
             // the traveller. Only a known barrier ends the walk early, then the job replans.
-            int barrier = ActorMovementProjection.firstKnownBarrier(input.geography(), movement);
-            int reached = barrier < 0 ? movement.indexAt(tick) : Math.min(movement.indexAt(tick), Math.max(0, barrier - 1));
+            int barrier = ActorMovementProjection.firstKnownBarrier(input.geography(), route);
+            int reached = barrier < 0 ? route.indexAt(tick) : Math.min(route.indexAt(tick), Math.max(0, barrier - 1));
             if (departure != input.geography()) audit.add(Map.of("tick", tick, "resident", actor.value(), "geometryCheck", scope(),
                     "plannedOn", departure.navigationGeometry().revision(), "arrivedOn", input.geography().navigationGeometry().revision(), "barrier", barrier));
             move(new ActorBodyOwnerEvent.TravelCheckpointed(current, tick, reached));
-            if (body().travel().isPresent() || !body().body().location().supportingSurface().equals(movement.route().get(reached)))
+            if (body().travel().isPresent() || !body().body().location().supportingSurface().equals(route.route().get(reached)))
                 throw new IllegalStateException("published journey lost its physical endpoint");
             wake(scope() + "/arrival");
         });
@@ -263,7 +273,7 @@ abstract class SettlementWork {
                     || capacity(id, image(id)).remaining(stock.resources(), target, product) < count) continue;
             var station = store.storage().orElseThrow().endpoint().station();
             try {
-                map.localPlaceBetween(home, origin.supportingSurface(), station);
+                KnownPedestrianNavigation.approach(map.localPlaceRequest(home, origin.supportingSurface(), List.of(station), PedestrianRouteExtent.COMPLETE));
             } catch (KnownPedestrianNavigation.RouteUnavailable missing) {
                 if (missing.awaitable()) throw missing;
                 continue;
