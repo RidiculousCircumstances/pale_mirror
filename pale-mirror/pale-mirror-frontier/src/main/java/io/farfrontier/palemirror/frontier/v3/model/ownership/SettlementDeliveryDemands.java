@@ -35,15 +35,16 @@ public final class SettlementDeliveryDemands {
         return speeds;
     }
     /** Food already where residents fetch it. Loaves still at an oven are what the collection decides about. */
-    private static Map<String, Integer> warehoused(ResourceStockState stock, Collection<ContainerRecord> stores) {
-        var home = stock.owner().subject(); int bread = 0;
+    /** Free goods in the warehouses, for every kind that may wait at its station for a lot. */
+    static Map<String, Integer> warehoused(ResourceStockState stock, Collection<ContainerRecord> stores, Set<String> kinds) {
+        var home = stock.owner().subject(); var result = new HashMap<String, Integer>();
         for (var store : stores) {
             if (!ResourceStorageSelection.permitsWithdrawal(store, home, Set.of(ResourceStorageRole.WAREHOUSE))) continue;
             var custody = store.storage().orElseThrow().endpoint().custody();
             for (var account : stock.resources().accounts().values()) if (account.custody().equals(custody))
-                bread = Math.addExact(bread, stock.resources().unclaimedQuantity(account.id(), home, FoodCatalog.BREAD));
+                for (var kind : kinds) result.merge(kind, stock.resources().unclaimedQuantity(account.id(), home, kind), Math::addExact);
         }
-        return Map.of(FoodCatalog.BREAD, bread);
+        return Map.copyOf(result);
     }
     public static Result read(Input input) {
         var resources = input.resources(); var stations = input.stations(); var stores = input.stores(); var items = input.equipment();
@@ -74,7 +75,8 @@ public final class SettlementDeliveryDemands {
         }
         var bread = Map.of(FoodCatalog.BREAD, HouseholdFoodDemand.breadConsumption(input.bootstrap().ruleset(), living, tick)
                 .over(input.bootstrap().ruleset().residentLife().dayTicks()));
-        var fetched = OutputCollection.worthwhile(input.bootstrap().ruleset(), result, warehoused(resources, stores), bread,
+        var fetched = OutputCollection.worthwhile(input.bootstrap().ruleset(), result, warehoused(resources, stores,
+                input.bootstrap().ruleset().goodsTrade().supplyPlanning().collectionLots().keySet()), bread,
                 previousDemands, courierManifests, tick);
         result = new ArrayList<>(fetched);
         if (food.isPresent() && economy.isPresent()) {

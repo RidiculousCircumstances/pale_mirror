@@ -80,4 +80,14 @@ class ConsumptionStagingNeedsTest {
         assertTrue(ConsumptionStagingNeeds.read(BOOT, stock, List.of(OVEN, DOCK)).isEmpty());
         assertEquals(0, stock.resources().unclaimedQuantity(ContainerResourceAccounts.id(OUTPUT), HOME, FoodCatalog.BREAD));
     }
+
+    @Test void everyBatchedGoodIsCountedInTheWarehouse() {
+        var account = ContainerResourceAccounts.id(DESTINATION); var charcoal = new SubjectId("lot:charcoal");
+        var ledger = new FungibleResourceLedger(Map.of(LOT, new ResourceLot(LOT, HOME, FoodCatalog.BREAD, 6, "bread", List.of()),
+                charcoal, new ResourceLot(charcoal, HOME, "minecraft:charcoal", 9, "charcoal", List.of())),
+                Map.of(), Map.of(account, new CustodyAccount(account, DESTINATION, Map.of(LOT, 6, charcoal, 9), Map.of())), Map.of());
+        var stock = ResourceStockState.fresh(STOCK, ledger, Map.of(CONSUMER, Set.of(ActorActivityKind.GROUP_MEMBER)), ResourceStockSources.fresh(List.of(ResourceStockSource.fresh(STOCK, DOCK.id()))));
+        assertEquals(Map.of(FoodCatalog.BREAD, 6, "minecraft:charcoal", 9),
+                SettlementDeliveryDemands.warehoused(stock, List.of(DOCK), Set.of(FoodCatalog.BREAD, "minecraft:charcoal")));
+    }
 }
