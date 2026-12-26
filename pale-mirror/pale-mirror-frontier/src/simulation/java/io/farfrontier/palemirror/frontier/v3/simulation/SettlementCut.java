@@ -16,6 +16,8 @@ final class SettlementCut extends SettlementWork {
     private TimberWorkSelection.ExitPreparation exit;
     private boolean exitReady;
     private boolean exitRefused;
+    /** Work places without a route in or out, until the next working window, as on the server. */
+    private final Map<TimberWorkSelection.TreeContact, Long> rejected = new HashMap<>();
 
     private void proveDeparture() {
         var here = body().body();
@@ -29,9 +31,23 @@ final class SettlementCut extends SettlementWork {
             return;
         }
         exitReady = status.orElseThrow().isPresent();
-        exitRefused = !exitReady;
+        if (!exitReady) reject(job().goal().orElseThrow());
         audit.add(Map.of("tick", queue.dispatch().tick(), "egress", exit.reason(), "route", exit.routeStatus(), "current", exit.current(opening.state.geography())));
         wake("forestry/egress-checked");
+    }
+
+    private void reject(SurfaceAnchor station) {
+        exitRefused = true;
+        rejected.put(new TimberWorkSelection.TreeContact(job().work().orElseThrow().felling().tree().id(), station),
+                SettlementDailySchedule.from(opening.state.world.ruleset().residentLife()).nextWindowBoundaryAfter(queue.dispatch().tick()));
+    }
+
+    /** The shared review drains the job with its axe; the next choice leaves this contact out. */
+    @Override protected boolean refused(SurfaceAnchor station) {
+        if (job().phase() != ForestryJob.Phase.TO_TREE || job().stock().isPresent() || job().toolRequest().isPresent()) return false;
+        reject(station);
+        wake("forestry/unreachable");
+        return true;
     }
 
     private void applyEffect() {
@@ -87,6 +103,10 @@ final class SettlementCut extends SettlementWork {
             exit = null;
             exitReady = exitRefused = false;
             return;
+        }
+        if (exitRefused && current.phase() != ForestryJob.Phase.TO_TREE) {
+            exit = null;
+            exitRefused = false;
         }
         if (current.release().isPresent() && person().current().isPresent()) {
             approve(current.release().orElseThrow());
@@ -235,8 +255,9 @@ final class SettlementCut extends SettlementWork {
     private TimberWorkSelection.Input capture(long tick) {
         var stock = owners.stock();
         var workers = opening.workers(stock);
+        rejected.values().removeIf(until -> until <= tick);
         return new TimberWorkSelection.Input(opening.state.geography(), forest.state(), owners.economy(), workers.people(), workers.tools(),
-                opening.population.view(), stock, opening.state.storage, Set.of(), Set.of(), tick);
+                opening.population.view(), stock, opening.state.storage, Set.copyOf(rejected.keySet()), Set.of(), tick);
     }
 
     void begin() {

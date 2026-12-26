@@ -58,6 +58,9 @@ abstract class SettlementWork {
                 "position", result.body().location().supportingSurface(), "event", effect.getClass().getSimpleName()));
     }
 
+    /** Gives up a target that has no route. False when this job cannot: the run then stops. */
+    protected boolean refused(SurfaceAnchor station) { return false; }
+
     protected final void travel() {
         var origin = body().body().location();
         var at = queue.dispatch().tick();
@@ -76,6 +79,9 @@ abstract class SettlementWork {
         try {
             path = geometry.forProfile(origin.navigationProfile()).localPlaceBetween(input.home, origin.supportingSurface(), station);
         } catch (KnownPedestrianNavigation.RouteUnavailable missing) {
+            audit.add(Map.of("tick", at, "actor", actor.value(), "event", "NO_ROUTE", "from", origin.supportingSurface(), "to", station,
+                    "status", missing.status().name(), "detail", String.valueOf(missing.getMessage())));
+            if (!missing.awaitable() && refused(station)) return;
             throw new IllegalStateException("no route for " + scope() + " from " + origin.supportingSurface() + " to " + station + " at " + at, missing);
         }
         var pace = ResidentWalkingPace.read(input.world.ruleset(), resident, LocomotionMode.WALK);
