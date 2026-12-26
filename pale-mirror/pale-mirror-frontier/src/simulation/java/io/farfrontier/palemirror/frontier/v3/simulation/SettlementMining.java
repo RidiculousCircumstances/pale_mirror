@@ -19,15 +19,16 @@ final class SettlementMining {
     /** When a running search next records where it stands; a finished one never does. */
     private long slowAt;
     private SettlementProductionPlan plan;
-    private OwnedProductionDemand.FuelProspect heat;
+    private final SettlementForecast forecast;
 
     SettlementMining(SettlementFoundation state, TurnQueue queue, List<TurnQueue.Wake> turns, SettlementTimber forest,
-            SettlementFields fields, TurnQueue.Delivery changed) {
+            SettlementFields fields, SettlementForecast forecast, TurnQueue.Delivery changed) {
         this.state = state;
         this.queue = queue;
         this.turns = turns;
         this.forest = forest;
         this.fields = fields;
+        this.forecast = forecast;
         this.changed = changed;
         mines = state.extraction;
     }
@@ -59,9 +60,8 @@ final class SettlementMining {
                 "cold", surface.permitsCold(observed.deposit()), "blocked", surface.blocked().size()));
     }
 
-    void begin(SettlementProductionPlan plan, OwnedProductionDemand.FuelProspect heat) {
+    void begin(SettlementProductionPlan plan) {
         this.plan = plan;
-        this.heat = heat;
         review();
     }
 
@@ -72,7 +72,7 @@ final class SettlementMining {
         if (searching || mines.pending().isPresent() || tick < Math.max(nextReview, mines.nextReviewTick())) return;
         var land = forest.land();
         var capture = new OwnedMiningSourceSelection.Input(state.geography(), mines, land.rights(), fields.layouts(),
-                plan.shortfalls(), land.surveys(), heat);
+                plan.shortfalls(), land.surveys(), forecast.heat());
         searching = true;
         slowAt = Math.addExact(tick, state.world.ruleset().extraction().reviewTicks());
         advance(capture, new OwnedMiningSourceSelection(capture));

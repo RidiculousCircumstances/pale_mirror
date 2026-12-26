@@ -21,16 +21,18 @@ final class SettlementTimber {
     private final Changed changed;
     private LandUseOwnerState land;
     private ForestryOwnerState forest;
-    private OwnedProductionDemand.FuelProspect heat = OwnedProductionDemand.FuelProspect.NONE;
+    private final SettlementForecast forecast;
     private long nextReview;
     private long scheduled = -1;
     private boolean selecting;
 
-    SettlementTimber(SettlementFoundation state, SettlementAdmission owners, TurnQueue queue, List<TurnQueue.Wake> turns, Changed changed) {
+    SettlementTimber(SettlementFoundation state, SettlementAdmission owners, TurnQueue queue, List<TurnQueue.Wake> turns,
+            SettlementForecast forecast, Changed changed) {
         this.state = state;
         this.owners = owners;
         this.queue = queue;
         this.turns = turns;
+        this.forecast = forecast;
         this.changed = changed;
         forest = state.forestry;
         var field = new ResourceSiteState(Map.of(), Map.of(), Map.of());
@@ -54,8 +56,7 @@ final class SettlementTimber {
 
     /** Standing trees are reviewed on the forestry cadence, independently of
      * whatever other sources the accepted plan already uses. */
-    void demand(OwnedProductionDemand.FuelProspect current) {
-        heat = current;
+    void demand() {
         schedule();
     }
 
@@ -81,7 +82,7 @@ final class SettlementTimber {
             return;
         }
         var requirements = TimberProductionRequests.discoveryRequirements(owners.stock(), forest, Set.of());
-        var input = new TimberDiscovery.Input(state.geography(), forest, land.rights(), requirements, Set.of(), heat, true);
+        var input = new TimberDiscovery.Input(state.geography(), forest, land.rights(), requirements, Set.of(), forecast.heat(), true);
         selecting = true;
         select(new TimberDiscovery.Preparation(input));
     }
@@ -119,7 +120,7 @@ final class SettlementTimber {
                 || !proposal.area().equals(land.rights().areas().get(proposal.area().id()))
                 || !land.rights().available(proposal.area().id(), proposal.area().kind(), home)
                 || !TimberDiscovery.sourceDemand(state.world.ruleset(), forest,
-                        TimberProductionRequests.discoveryRequirements(owners.stock(), forest, Set.of()), Set.of(), heat).accepts(tree.species())) {
+                        TimberProductionRequests.discoveryRequirements(owners.stock(), forest, Set.of()), Set.of(), forecast.heat()).accepts(tree.species())) {
             // The proposal is advice over an earlier publication; the next review asks again.
             audit.add(Map.of("tick", now, "tree", tree.id().toString(), "outcome", "PROPOSAL_SUPERSEDED"));
             return;

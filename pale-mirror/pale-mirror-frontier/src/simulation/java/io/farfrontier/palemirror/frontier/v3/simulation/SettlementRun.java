@@ -28,6 +28,7 @@ final class SettlementRun {
         SettlementTimber forest;
         SettlementFields fields;
         SettlementMining mines;
+        SettlementForecast forecast;
         SettlementCut felling;
         SettlementDig extraction;
         SettlementSowing sowing;
@@ -146,6 +147,7 @@ final class SettlementRun {
         report.put("forest", council.forest.audit());
         report.put("fields", council.fields.audit());
         report.put("mines", council.mines.audit());
+        report.put("forecasts", council.forecast.audit());
         report.put("extraction", council.extraction.audit());
         report.put("cultivation", council.sowing.audit());
         report.put("workshops", council.workshops.report());
@@ -267,20 +269,14 @@ final class SettlementRun {
                                 }
                                 queue.post(Math.max(queue.dispatch().tick(), council.fields.state().nextReviewTick()),
                                         TurnQueue.Lane.REVIEW, "cultivation/demand", council.fields::review);
-                                var heat = demand.foodOutlook().map(OwnedProductionDemand.FoodOutlook::fuelProspect)
-                                        .orElse(OwnedProductionDemand.FuelProspect.NONE);
-                                queue.post(queue.dispatch().tick(), TurnQueue.Lane.REVIEW, "mining/demand", () -> council.mines.begin(choice, heat));
-                                trees.demand(heat);
+                                queue.post(queue.dispatch().tick(), TurnQueue.Lane.REVIEW, "mining/demand", () -> council.mines.begin(choice));
+                                trees.demand();
                                 facts.put("stockRevision", owners.stock().revision());
                                 facts.put("economyRevision", owners.economy().revision());
                     });
                     facts.put("calculation", continuation.progress());
                     facts.put("targets", demand.targets());
                     facts.put("shortfalls", demand.rawShortfalls());
-                    demand.foodOutlook().ifPresent(food -> facts.put("food", Map.of("need", food.householdNeed(),
-                            "bread", food.availableBread(), "bake", food.plannedBake(), "harvest", food.plannedHarvest(),
-                            "withStock", food.localBreadWithStock(), "dated", food.datedBreadWithSelectedPurchases(),
-                            "extraHeat", food.fuelProspect().additionalHeat(), "plannedFuel", food.fuelProspect().plannedSourceUnits())));
                     facts.put("blocked", demand.blocked());
                     facts.put("capacity", demand.sourceCapacity());
                     facts.put("availableSources", demand.definition().stream().flatMap(definition -> definition.sources().stream())
@@ -362,10 +358,11 @@ final class SettlementRun {
                 });
             }
         }
-        council.forest = new SettlementTimber(state, owners, queue, turns, forest -> council.changed());
+        council.forecast = new SettlementForecast(opening, owners, queue, turns);
+        council.forest = new SettlementTimber(state, owners, queue, turns, council.forecast, forest -> council.changed());
         council.fields = new SettlementFields(opening, owners, council.forest, queue, turns, council::changed);
         council.fields.startGrowthClock();
-        council.mines = new SettlementMining(state, queue, turns, council.forest, council.fields, council::changed);
+        council.mines = new SettlementMining(state, queue, turns, council.forest, council.fields, council.forecast, council::changed);
         opening.planning = (publication, stock) -> opening.production(publication, stock, council.forest.state(), council.fields.state(),
                 council.mines.state(), queue.dispatch().tick());
         council.felling = new SettlementCut(queue, opening, owners, council.forest, turns);
@@ -396,6 +393,7 @@ final class SettlementRun {
         council.meals = new SettlementMeals(opening, owners, queue, turns, council::changed);
         opening.table = council.meals::interrupts;
         council.meals.activate();
+        queue.post(0, TurnQueue.Lane.REVIEW, "economy/forecast-due", council.forecast::begin);
         return new Session(0, state, owners, opening, queue, days, report, council);
     }
 }
