@@ -168,9 +168,39 @@ public final class SettlementStaffingReview {
                         && clinical.flatMap(ClinicalOwnerState::session).filter(value -> value.participants().containsKey(person.authority().owner().subject())).isEmpty()
                         && input.production().flatMap(value -> Optional.ofNullable(value.household().people().get(person.authority().owner().subject())))
                             .flatMap(SettlementActivityState.Person::production).isEmpty(), false)).toList();
-            var permissions = SettlementStaffingPolicy.allocate(home, input.economy().permissions(), workers, demands);
+            var permissions = rules.labour().commonWork().isPresent()
+                    ? openWork(patients).assign(input.economy().permissions(), workers, demands, input.people().stream().collect(java.util.stream.Collectors.toMap(
+                            person -> person.authority().owner().subject(), person -> release(input, person).position())))
+                    : SettlementStaffingPolicy.allocate(home, input.economy().permissions(), workers, demands);
             return Optional.of(new SettlementEconomyEvent.Staffed(input.economy().permissions(), input.economy().guardTarget(),
                     input.economy().offerSequence(), permissions, guardTarget));
+        }
+        /** Each trade describes its open work in the common form. How many hands it may take is still its own demand. */
+        private SettlementWorkChoice openWork(Set<SubjectId> patients) {
+            var rules = input.geometry().bootstrap().ruleset();
+            var town = new SurfaceAnchor(FrontierWorldStateSupport.settlement(input.geometry().bootstrap(), input.economy().owner().subject()).anchor());
+            var work = new SettlementWorkChoice(rules, town, input.tick());
+            input.cultivation().filter(ignored -> agriculturalScope != null).ifPresent(field -> work.fields(field, agriculturalScope));
+            input.production().ifPresent(production -> {
+                var attended = production.household().people().values().stream().flatMap(person -> person.production().stream())
+                        .map(job -> job.station().id()).collect(java.util.stream.Collectors.toSet());
+                var living = production.manufacturing().living();
+                for (var station : production.stations()) if (!attended.contains(station.station().id()) && StationSupplyPlanning.readyForStaffing(rules, station,
+                        production.stock(), production.manufacturing().equipment(), living, input.tick(), production.arrivedSupplies(), production.approaching()))
+                    work.open(station.station().id().value(), ResidentWorkKind.PRODUCTION, HumanCapability.INDUSTRY, station.station().workerStation(), 1, 1, work.now());
+            });
+            for (var need : input.deliveries()) pickup(input, need).ifPresent(source -> work.open(need.id().value(), ResidentWorkKind.LOGISTICS,
+                    HumanCapability.LOGISTICS, source.station(), source.trips(), 1, need.unblocksWork() ? work.now()
+                            : need.timing().map(dates -> OptionalLong.of(dates.usefulByTick())).orElse(OptionalLong.empty())));
+            // Distances to separate trees and faces are measured by the trade itself when the job is admitted.
+            input.forestry().ifPresent(forest -> forest.sources().values().stream().filter(source -> source.tree().remaining() > 0)
+                    .map(source -> new SurfaceAnchor(source.tree().declaration().origin())).min(near(town)).ifPresent(tree ->
+                            work.open("trees", ResidentWorkKind.FORESTRY, HumanCapability.EXTRACTION, tree, 1, 1, work.planned())));
+            if (!patients.isEmpty()) work.open("patients", ResidentWorkKind.MEDICAL, HumanCapability.MEDICINE, town, 1, 1, work.now());
+            return work;
+        }
+        private static Comparator<SurfaceAnchor> near(SurfaceAnchor town) {
+            return Comparator.comparingLong(town::manhattanDistance).thenComparing(place -> place.support().toString());
         }
     }
     private static SettlementStaffingPort.Demand logisticsDemand(Input input, SettlementLabourRules.Entry policy, Set<SubjectId> retained) {

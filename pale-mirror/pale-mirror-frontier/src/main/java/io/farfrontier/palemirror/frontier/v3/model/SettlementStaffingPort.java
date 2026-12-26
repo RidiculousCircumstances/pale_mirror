@@ -40,6 +40,8 @@ public interface SettlementStaffingPort {
         boolean eligible(SubjectId worker) {
             return timeToOutput.isEmpty() || timeToOutput.orElseThrow().containsKey(worker);
         }
+        /** Whether this trade can use the resident at all. */
+        public boolean accepts(SubjectId worker) { return eligible(worker); }
         long completionTime(SubjectId worker) {
             return timeToOutput.map(ticks -> ticks.get(worker)).orElse(0L);
         }

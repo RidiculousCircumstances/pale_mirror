@@ -120,5 +120,8 @@ class CharcoalBurningTest {
         assertEquals(r13.extraction().nativeSources(), r14.extraction().nativeSources());
         assertEquals("frontier-v3-independent-scaling-r1-control-7-economy-r14",
                 FrontierRulesets.installed("frontier-v3-independent-scaling-r1-control-7-economy-r14").id());
+        var r15 = FrontierRulesets.installed("frontier-v3-natural-solo-30-r15");
+        assertTrue(r14.labour().commonWork().isEmpty()); assertTrue(r15.labour().commonWork().isPresent());
+        assertEquals(r15.labour(), FrontierRulesets.installed("frontier-v3-independent-scaling-r1-control-7-economy-r15").labour());
     }
 }
