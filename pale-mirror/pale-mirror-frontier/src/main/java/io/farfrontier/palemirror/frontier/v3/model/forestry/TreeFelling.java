@@ -33,7 +33,7 @@ public record TreeFelling(TreeReference tree, long sourceRevision, BlockExtracti
             throw new IllegalArgumentException("cut does not fit the available tree and extraction/cargo envelope");
         var descriptor = tree.declaration();
         var remaining = remainingFromTop(tree);
-        var contact = descriptor.logs().position(descriptor.origin(), remaining.getLast());
+        var contact = contact(tree);
         var effects = new ArrayList<BlockExtraction>();
         for (int log : remaining.subList(0, count)) {
             var source = descriptor.logs().block(log);
@@ -43,6 +43,11 @@ public record TreeFelling(TreeReference tree, long sourceRevision, BlockExtracti
         }
         var batch = new BlockExtractionBatch(operation, execution, station, contact, effects); batch.totalOutput();
         return new TreeFelling(tree.reference(), tree.revision(), batch);
+    }
+    /** The log a woodcutter works at until the final cut. */
+    public static BlockPosition contact(ForestTree tree) {
+        var descriptor = tree.declaration();
+        return descriptor.logs().position(descriptor.origin(), remainingFromTop(tree).getLast());
     }
     private static List<Integer> remainingFromTop(ForestTree tree) {
         var descriptor = tree.declaration();

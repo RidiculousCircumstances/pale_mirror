@@ -27,7 +27,7 @@ public final class BlockWorkAccess {
         for (int x = target.x() - radius; x <= target.x() + radius; x++)
             for (int z = target.z() - radius; z <= target.z() + radius; z++) {
                 if (!geometry.bounds().contains(new BlockPosition(x, target.y(), z))) continue;
-                if (!geometry.supportColumnKnown(x, z))
+                if (!reachableSectionKnown(geometry, x, z, target, reach))
                     missing.computeIfAbsent(new Region(x >> 4, z >> 4), ignored -> new HashSet<>());
                 for (var surface : geometry.surfacesAt(x, z)) if (reach.contains(surface, target)) {
                     if (!geometry.clearanceKnown(surface)) {
@@ -38,5 +38,18 @@ public final class BlockWorkAccess {
                 }
             }
         return new Assessment(result, missing);
+    }
+    /** A survey may start above the world's floor. Only the part of a column from
+     * which this block can be reached, with room for the body, decides the answer. */
+    private static boolean reachableSectionKnown(PedestrianRouteGeometry geometry, int x, int z, BlockPosition target, BlockInteractionReach reach) {
+        if (geometry.supportColumnKnown(x, z)) return true;
+        var view = geometry.collisions().orElse(null);
+        if (view == null) return false;
+        int radius = Math.ceilDiv(reach.radiusMilli() + reach.eyeAboveSupportMilli(), 1000);
+        for (int y = target.y() - radius; y <= target.y() + radius; y++) {
+            if (!reach.contains(SurfaceAnchor.at(x, y, z), target)) continue;
+            for (int part = 0; part <= 2; part++) if (view.cell(new BlockPosition(x, y + part, z)).isEmpty()) return false;
+        }
+        return true;
     }
 }

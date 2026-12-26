@@ -4,7 +4,9 @@ import io.farfrontier.palemirror.frontier.v3.model.ownership.OwnedProductionDema
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.BlockInteractionReach;
 import io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import java.util.*;
 
@@ -48,12 +50,23 @@ public final class TimberDiscovery {
                 var tree = source.declaration();
                 if (tree.logs().size() > io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtractionBatch.MAX_BLOCKS) continue;
                 try {
+                    // A crown can cover every place from which its own trunk is in reach.
+                    // Such a tree is no stock: a plan that counts it orders logs nobody can cut.
+                    if (!workable(source)) return Optional.empty();
                     rules.production().requireHeat(rules.forestry().requireHarvest(tree.species(), tree.logs().block(0).kind()).outputItem());
                     return Optional.of(Optional.of(new ForestryOwnerState.Pending(tree, header.operation(), area)));
                 } catch (IllegalArgumentException unavailable) { /* Unregistered content or a border tree is not this parcel's usable source. */ }
             }
             exhausted = cursor == candidates.size();
             return exhausted ? Optional.of(Optional.empty()) : Optional.empty();
+        }
+        /** False only when known terrain leaves no footing at the working log. Unknown terrain is left to the contact survey. */
+        private boolean workable(ForestTree tree) {
+            var knowledge = KnownPedestrianRouteKnowledge.forFrontier(input.geometry()).forProfile(UnitNavigationProfile.VILLAGER);
+            var access = knowledge.interactionAccess(TreeFelling.contact(tree), BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN);
+            return !access.coverageComplete() || access.candidates().stream()
+                    .anyMatch(point -> TimberWorkSelection.stableFooting(knowledge, point)
+                            && tree.declaration().logs().indexOf(tree.declaration().origin(), point.support()) < 0);
         }
     }
 
