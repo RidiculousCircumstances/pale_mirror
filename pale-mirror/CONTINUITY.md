@@ -18,6 +18,8 @@ User assigned production_continuity_sol to continue from cc5a83e45. First result
 
 **06:36 Almaty, 26 Dec.** [1×30](docs/analysis/offline-economy-20261224/SETTLEMENT-30.md) r12 for 24 days: no hunger, tools bounded, food still falling at the end. Cause of dropped harvests found in the plan search and fixed in 844984b07 (local, branch work/staged-reserves). Next: share12 24-day run, site4-24d-b, full suite, then other places and a server check. Not called stable.
 
+**Water and footing, 26 Dec.** [1×30](docs/analysis/offline-economy-20261224/SETTLEMENT-30.md) Main map passes 42 days without hunger; place 7 collapsed without the fuel forecast, now added. Residents cross water in the simulator and miners also on the server (8bf062496); trees without footing are no longer adopted (e7470381e). Branch work/staged-reserves, local. Running: water42-site4, fc42-site7, fc42-site10. Next: read them, 24+ day server run on a new profile, full suites. Not called stable.
+
 ## [Settlement scaling P0–P4](docs/work-orders/PM-SETTLEMENT-SCALING-20261223.md) · 23 Dec 19:55 Almaty
 
 User assigned the same Sol to the full scaling order 00–10 plus [replanning R01–R10](docs/work-orders/PM-REPLANNING-20261223.md). No delegation. Preserve Quote 6782fd959 verification and planned late comparison, separate 03 and geographic controls. Then follow section 9 of the updated scaling order. Observe first, R04 stays passive until R05–R07 prove safe wakeup and invalidation. Keep main stopped per user. Isolated evidence under /home/rd/proj/pale-mirror-work/settlement-scaling-20261223/.
