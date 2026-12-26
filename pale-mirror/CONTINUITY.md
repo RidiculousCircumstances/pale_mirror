@@ -14,6 +14,8 @@ User assigned production_continuity_sol to continue from cc5a83e45. First result
 
 **03:31 Almaty, 26 Dec.** [1×30](docs/analysis/offline-economy-20261224/SETTLEMENT-30.md) User gave the Claude session a full mandate to make the economy stable; push, merge and deletions still need the user. Active checkout /home/rd/proj/pale-mirror-work/offline-settlement-30-staged/pale-mirror, branch work/staged-reserves at 5fcc051e5, local only. The 25 Dec "28 of 30 hungry" result is invalid. Four 12-day runs without zero satiety; staged reserves r9 beat r7 in both repeats. Two 24-day runs in progress. Stability, another seed and the server are not verified.
 
+**06:36 Almaty, 26 Dec.** [1×30](docs/analysis/offline-economy-20261224/SETTLEMENT-30.md) r12 for 24 days: no hunger, tools bounded, food still falling at the end. Cause of dropped harvests found in the plan search and fixed in 844984b07 (local, branch work/staged-reserves). Next: share12 24-day run, site4-24d-b, full suite, then other places and a server check. Not called stable.
+
 ## [Settlement scaling P0–P4](docs/work-orders/PM-SETTLEMENT-SCALING-20261223.md) · 23 Dec 19:55 Almaty
 
 User assigned the same Sol to the full scaling order 00–10 plus [replanning R01–R10](docs/work-orders/PM-REPLANNING-20261223.md). No delegation. Preserve Quote 6782fd959 verification and planned late comparison, separate 03 and geographic controls. Then follow section 9 of the updated scaling order. Observe first, R04 stays passive until R05–R07 prove safe wakeup and invalidation. Keep main stopped per user. Isolated evidence under /home/rd/proj/pale-mirror-work/settlement-scaling-20261223/.
