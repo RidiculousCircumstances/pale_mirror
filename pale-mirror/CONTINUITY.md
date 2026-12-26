@@ -19,6 +19,7 @@ User assigned production_continuity_sol to continue from cc5a83e45. First result
 **06:36 Almaty, 26 Dec.** [1×30](docs/analysis/offline-economy-20261224/SETTLEMENT-30.md) r12 for 24 days: no hunger, tools bounded, food still falling at the end. Cause of dropped harvests found in the plan search and fixed in 844984b07 (local, branch work/staged-reserves). Next: share12 24-day run, site4-24d-b, full suite, then other places and a server check. Not called stable.
 
 **Water and footing, 26 Dec.** [1×30](docs/analysis/offline-economy-20261224/SETTLEMENT-30.md) Main map passes 42 days without hunger; place 7 collapsed without the fuel forecast, now added. Residents cross water in the simulator and miners also on the server (8bf062496); trees without footing are no longer adopted (e7470381e). Branch work/staged-reserves, local. Running: water42-site4, fc42-site7, fc42-site10. Next: read them, 24+ day server run on a new profile, full suites. Not called stable.
+**Leaf clearing, 26 Dec.** [1×30](docs/analysis/offline-economy-20261224/SETTLEMENT-30.md) Rules r13 let a woodcutter cut up to four natural leaves to reach a covered trunk (66018d789); a trunk generated in two placements is recorded as one tree (528cd09ea). Selected tests pass; neither has run on a live server. Branch `work/staged-reserves`, unpushed.
 
 ## [Settlement scaling P0–P4](docs/work-orders/PM-SETTLEMENT-SCALING-20261223.md) · 23 Dec 19:55 Almaty
 
