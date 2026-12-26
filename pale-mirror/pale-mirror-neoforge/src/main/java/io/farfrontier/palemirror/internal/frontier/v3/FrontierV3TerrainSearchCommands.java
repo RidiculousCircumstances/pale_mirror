@@ -8,6 +8,7 @@ import com.mojang.serialization.JsonOps;
 import io.farfrontier.palemirror.PaleMirrorMod;
 import io.farfrontier.palemirror.frontier.v3.worldgen.NaturalTerrainSearch;
 import io.farfrontier.palemirror.frontier.v3.worldgen.NaturalLayoutForecast;
+import io.farfrontier.palemirror.frontier.v3.worldgen.RainfedAgronomyRules;
 import io.farfrontier.palemirror.frontier.v3.model.FrontierRuleset;
 import io.farfrontier.palemirror.frontier.v3.model.FrontierRulesets;
 import net.minecraft.commands.*;
@@ -107,6 +108,7 @@ public final class FrontierV3TerrainSearchCommands {
         var height = LevelHeightAccessor.create(level.getMinBuildHeight(),level.getHeight());
         var resources = server.getResourceManager(); String dimension = level.dimension().location().toString();
         var policy = NaturalTerrainSearch.Policy.initialSlice(); var origin = new NaturalTerrainSearch.Point(x,z);
+        var agronomy = RainfedAgronomyRules.natural(java.util.Map.of(io.farfrontier.palemirror.frontier.v3.model.ResourceSiteKind.WHEAT_FIELD, 1));
         var job = new Job(); JOBS.put(server,job);
         job.worker = new Thread(() -> {
             long started = System.nanoTime();
@@ -122,7 +124,8 @@ public final class FrontierV3TerrainSearchCommands {
                     public NaturalTerrainSearch.Biome biome(int bx, int bz) {
                         var biome = copy.getBiomeSource().getNoiseBiome(QuartPos.fromBlock(bx),QuartPos.fromBlock(copy.getSeaLevel()+16),QuartPos.fromBlock(bz),random.sampler());
                         return new NaturalTerrainSearch.Biome(biome.unwrapKey().orElseThrow().location().toString(),
-                                biome.is(BiomeTags.IS_OCEAN) || biome.is(BiomeTags.IS_RIVER), biome.is(AGRICULTURE));
+                                biome.is(BiomeTags.IS_OCEAN) || biome.is(BiomeTags.IS_RIVER),
+                                biome.is(AGRICULTURE) && agronomy.suitable(FrontierV3TerrainCapture.climate(biome, new net.minecraft.core.BlockPos(bx, copy.getSeaLevel(), bz))));
                     }
                     public int firstAir(int bx, int bz) { return sampler.firstAir(bx,bz); }
                     public int seaLevel() { return copy.getSeaLevel(); }

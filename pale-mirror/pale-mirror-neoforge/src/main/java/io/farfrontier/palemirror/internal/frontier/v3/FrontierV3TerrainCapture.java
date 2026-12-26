@@ -151,16 +151,19 @@ final class FrontierV3TerrainCapture {
             ends.add((short) max); cells.add(prior);
             if (ground[column] == SurveyedTerrain.NO_GROUND) return;
             var surface = new BlockPos(x, ground[column] + 1, z);
-            var holder = level.getBiome(surface); var biome = holder.value();
-            float temperature = biome.getBaseTemperature(), downfall = biome.getModifiedClimateSettings().downfall();
-            if (!Float.isFinite(temperature) || !Float.isFinite(downfall)) throw new IllegalArgumentException("native biome has non-finite climate");
-            var climate = new SurfaceClimate(holder.unwrapKey().orElseThrow().location().toString(), Math.round(temperature * 1000),
-                    Math.round(downfall * 1000), biome.hasPrecipitation(), biome.coldEnoughToSnow(surface));
+            var climate = climate(level.getBiome(surface), surface);
             climateByColumn[column] = climateIds.computeIfAbsent(climate, key -> {
                 if (climates.size() == SurveyedTerrain.MAX_CLIMATES) throw new IllegalArgumentException("terrain climate palette limit exceeded");
                 short next = (short) climates.size(); climates.add(key); return next;
             });
         }
+    }
+    static SurfaceClimate climate(net.minecraft.core.Holder<net.minecraft.world.level.biome.Biome> holder, BlockPos surface) {
+        var biome = holder.value();
+        float temperature = biome.getBaseTemperature(), downfall = biome.getModifiedClimateSettings().downfall();
+        if (!Float.isFinite(temperature) || !Float.isFinite(downfall)) throw new IllegalArgumentException("native biome has non-finite climate");
+        return new SurfaceClimate(holder.unwrapKey().orElseThrow().location().toString(), Math.round(temperature * 1000),
+                Math.round(downfall * 1000), biome.hasPrecipitation(), biome.coldEnoughToSnow(surface));
     }
     private FrontierV3TerrainCapture() { }
 }

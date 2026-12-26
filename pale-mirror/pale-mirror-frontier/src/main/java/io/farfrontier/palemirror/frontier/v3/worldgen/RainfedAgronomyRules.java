@@ -15,6 +15,11 @@ public record RainfedAgronomyRules(int minimumTemperatureMilli,int optimalTemper
                 || yields.values().stream().anyMatch(value->value<1 || value>64))
             throw new IllegalArgumentException("invalid bounded rain-fed agronomy policy");
     }
+    /** The climate limits of every natural world. The search for settlement places asks these too, so that
+     * a place is never offered for its fields where the crop rules will refuse to sow. */
+    public static RainfedAgronomyRules natural(Map<ResourceSiteKind,Integer> yields) {
+        return new RainfedAgronomyRules(200,650,1800,150,600,3,yields);
+    }
     public boolean suitable(SurfaceClimate climate) {
         return !climate.frostAtSurface() && climate.precipitation()
                 && climate.baseTemperatureMilli()>=minimumTemperatureMilli && climate.baseTemperatureMilli()<=maximumTemperatureMilli

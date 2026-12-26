@@ -52,7 +52,7 @@ public final class NaturalWorldProfile {
         var fields=new FieldBalance(minerals.isPresent() ? base.fields().crops().stream().map(crop ->
                 new FieldBalance.CropPolicy(crop.kind(),crop.ordinarySide(),crop.extractiveSide(),crop.minimumStock(),true)).toList()
                 : base.fields().crops(),Optional.empty(),base.fields().cultivation(),
-                FieldBalance.AgronomySource.SURVEYED_RAINFED,Optional.of(new RainfedAgronomyRules(200,650,1800,150,600,3,yields)));
+                FieldBalance.AgronomySource.SURVEYED_RAINFED,Optional.of(RainfedAgronomyRules.natural(yields)));
         var declared=description.genesis();var survey=declared.natural().orElseThrow();
         var genesis=new WorldGenesisSpec(declared.provider(),declared.worksites(),declared.hiveAnchors(),
                 Optional.of(new WorldGenesisSpec.NaturalPreparation(survey.seed(),survey.settlementSurveyRadius(),survey.hiveSurveyRadius(),

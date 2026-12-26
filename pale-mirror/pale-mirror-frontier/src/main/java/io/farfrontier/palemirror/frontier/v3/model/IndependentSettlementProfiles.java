@@ -45,8 +45,9 @@ public final class IndependentSettlementProfiles {
             result.put(PREFIX + count, new Selection(sites, OptionalInt.empty()));
             result.put(PREFIX + "isolated-" + count, new Selection(sites, OptionalInt.empty(), 30, Scenario.ISOLATED));
         }
-        // Three settlements in one world, each on its own: no market between them yet.
-        result.put(PREFIX + "isolated-3" + CHOICE_ECONOMY, new Selection(List.of(0, 1, 2), OptionalInt.empty(), 30, Scenario.ISOLATED));
+        // Three settlements in one world, each on its own: no market between them yet. The second place is
+        // dry savanna where the crop rules let nothing be sown, so the fourth stands in for it.
+        result.put(PREFIX + "isolated-3" + CHOICE_ECONOMY, new Selection(List.of(0, 2, 3), OptionalInt.empty(), 30, Scenario.ISOLATED));
         for (int site = 2; site <= 10; site++) {
             result.put(PREFIX + "control-" + site, new Selection(List.of(site - 1), OptionalInt.of(site)));
             result.put(PREFIX + "control-" + site + ECONOMY, new Selection(List.of(site - 1), OptionalInt.of(site)));
