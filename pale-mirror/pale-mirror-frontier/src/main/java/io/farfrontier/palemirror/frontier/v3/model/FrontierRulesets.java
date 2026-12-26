@@ -347,7 +347,10 @@ public final class FrontierRulesets {
     public static FrontierRuleset withCommonWork(FrontierRuleset source, String id) {
         var lots = new java.util.TreeMap<>(source.goodsTrade().supplyPlanning().collectionLots());
         lots.put(CharcoalBurning.CHARCOAL, 8);
-        var base = supplying(source, id, source.goodsTrade().supplyPlanning().collecting(lots));
+        // Mined coal burns as long as charcoal. Keeping a third of the same store in coal sends a crew
+        // below ground before the last tree is gone, not after it.
+        var base = supplying(source, id, source.goodsTrade().supplyPlanning().collecting(lots)
+                .reservingFuel(java.util.Map.of(CharcoalBurning.CHARCOAL, 2, "minecraft:coal", 1)));
         var labour = base.labour().choosingWork(new io.farfrontier.palemirror.frontier.v3.model.work.WorkRules(6_000, 24_000, 16, 8));
         return new FrontierRuleset(id, base.schemaVersion(), base.cadence(), base.spatial(), base.rates(),
                 base.facilityCapacity(), base.combat(), base.hiveCommand(), base.residentLife(), base.resourceHarvestColdTravelTicksPerEdge(),
