@@ -86,6 +86,36 @@ class StationMaintenanceReturnTest {
         var released = borrowed.apply(new ExactEquipmentChange.Release(tool.owner(), new OwnerOperationId(LOGISTICS, OwnerOperationId.Kind.EQUIPMENT_RELEASE, 2), claim.operation()));
         assertEquals(1, returns(station, released).size());
     }
+    @Test void theNextRepairToolWaitsUntilTheFinishedOneHasLeftTheBench() {
+        var station = station();
+        var warehouse = ContainerRecord.storage(new SubjectId("container:warehouse"), HOME, 27, StorageBlockKind.BARREL,
+                new ResourceStoragePolicy(new ShipmentEndpoint.Storage(HOME, new SubjectId("container:warehouse"), FLOOR, Optional.empty(), FLOOR),
+                        ResourceStorageFilter.all(), 0, ResourceStorageRole.WAREHOUSE));
+        var next = tool(station, new InventoryCustody.ContainerSlot(warehouse.id(), 0), "minecraft:stone_hoe");
+        var recipe = RULES.production().recipes().stream().filter(r -> r.outcome() instanceof ProductionRecipeOutcome.Repair
+                && r.product().itemKind().equals("minecraft:stone_hoe")).findFirst().orElseThrow();
+        var order = new StationSupplyOrder(station.owner(), 1, recipe.id(), 1, ProductionRecipeInputs.select(recipe, k -> 0L),
+                Optional.of(next.item()), next.item().id());
+        var preparing = station.prepared(order).apply(station);
+        var input = station.station().custody(ActorContainerItemOrder.StationPort.INPUT); var account = ContainerResourceAccounts.id(input);
+        var lots = new HashMap<SubjectId, ResourceLot>(); var held = new HashMap<SubjectId, Integer>();
+        order.materials().forEach((kind, quantity) -> {
+            var lot = new SubjectId("lot:" + kind.replace(':', '-'));
+            lots.put(lot, new ResourceLot(lot, HOME, kind, quantity, "bench", List.of())); held.put(lot, quantity);
+        });
+        var stockOwner = owner(CanonicalOwnerId.Kind.RESOURCE_CUSTODY, HOME);
+        var stock = ResourceStockState.fresh(stockOwner, new FungibleResourceLedger(lots, Map.of(),
+                Map.of(account, new CustodyAccount(account, input, held, Map.of())), Map.of()), Map.of(LOGISTICS, Set.of(ActorActivityKind.COURIER)),
+                ResourceStockSources.fresh(List.of(ResourceStockSource.fresh(stockOwner, station.station().containerId()))));
+        var id = new SubjectId("item:finished"); int durability = RULES.tools().require("minecraft:stone_hoe").durability();
+        var finished = ExactEquipmentState.fresh(owner(CanonicalOwnerId.Kind.EXACT_CUSTODY, id), new ExactItemStack(id, HOME, "minecraft:stone_hoe", 1,
+                maintenance(station), new ItemCondition(durability, durability)), Map.of(LOGISTICS, Set.of(ActorActivityKind.COURIER)));
+        java.util.function.Function<List<ExactEquipmentState>, List<CargoDeliveryNeed.Payload>> asked = tools -> StationDeliveryNeeds.read(RULES, preparing,
+                stock, List.of(warehouse), tools, FLOOR, 1000, 0).stream().map(CargoDeliveryNeed::payload)
+                .filter(CargoDeliveryNeed.Equipment.class::isInstance).toList();
+        assertEquals(List.of(new CargoDeliveryNeed.Equipment(next.owner())), asked.apply(List.of(next)));
+        assertEquals(List.of(new CargoDeliveryNeed.Equipment(finished.owner())), asked.apply(List.of(next, finished)), "only the return is asked for");
+    }
     @Test void staleWearAfterBookingReleasesTheUnstartedTargetAcrossRestart() {
         var station = station();
         var tool = tool(station, maintenance(station), "minecraft:stone_hoe");

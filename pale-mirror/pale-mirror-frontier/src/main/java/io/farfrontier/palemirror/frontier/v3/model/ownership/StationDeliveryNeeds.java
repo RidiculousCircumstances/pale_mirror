@@ -103,6 +103,14 @@ public final class StationDeliveryNeeds {
                 || StationFuelReceiving.decide(state, stock.resources(), material.kind(), requirement, rules.production(), tick)
                     != StationFuelReceiving.Decision.SELECT_STORAGE).toList();
     }
+    /** The bench holds one tool. Until the finished one has left, a courier with the next could only carry it back. */
+    private static boolean maintenanceSlotTaken(ProductionStationOwnerState state, StationSupplyOrder order,
+            Collection<ExactEquipmentState> equipment) {
+        if (order.maintenance().isEmpty() || state.station().maintenanceSlot().isEmpty()) return false;
+        var slot = new InventoryCustody.ContainerSlot(state.station().containerId(), state.station().maintenanceSlot().orElseThrow());
+        return equipment.stream().flatMap(value -> value.currentItem().stream())
+                .anyMatch(item -> item.custody().equals(slot) && !order.matchesMaintenance(item));
+    }
     /** Cancellation may outlive the courier that placed the exact target. The
      * station keeps requesting its ordinary return until custody actually moves;
      * a review/restart never invents an item, a worker or a completed transfer. */
@@ -409,7 +417,7 @@ public final class StationDeliveryNeeds {
                     new CargoDeliveryNeed.Supply(port(state, ActorContainerItemOrder.StationPort.INPUT, exterior)),
                     new CargoDeliveryNeed.Material(material.getKey(), Math.min(64, material.getValue() - present))));
         }
-        if (order != null && StationSupplyPlanning.readyForMaintenanceDelivery(rules, state, stock, order, speed)) {
+        if (order != null && !maintenanceSlotTaken(state, order, equipment) && StationSupplyPlanning.readyForMaintenanceDelivery(rules, state, stock, order, speed)) {
             order.maintenance().ifPresent(target -> equipment.stream().filter(value -> value.owner().subject().equals(target.id()) && !value.nativePending() && value.reservation().isEmpty())
                     .flatMap(value -> value.currentItem().stream()).filter(order::matchesMaintenance)
                     .filter(item -> item.custody() instanceof InventoryCustody.ContainerSlot slot
