@@ -8,10 +8,12 @@ import java.util.*;
 /** Reads published owners at a day boundary. It checks what no single owner
  * can check alone and never changes a state. */
 final class SettlementDays {
+    /** Uses left in all tools of a shape before they need a repair. */
+    private static final List<String> TOOLS = List.of("hoe", "axe", "pickaxe");
     private final SettlementOpening opening;
     private final SettlementAdmission owners;
     private final StringBuilder rows = new StringBuilder(
-            "day,tick,living,hungry,meals,busy,foodStored,wheat,planks,logs,fuel,breadProduced,tools,wornTools,openDeliveries\n");
+            "day,tick,living,hungry,meals,busy,foodStored,wheat,planks,logs,fuel,breadProduced,tools,wornTools,openDeliveries,hoeWear,axeWear,pickaxeWear\n");
     private final Map<String, Command> commands = new TreeMap<>();
     private record Command(String owner, String handler, long firstTick, long lastTick, long count) { }
 
@@ -60,12 +62,15 @@ final class SettlementDays {
         var slots = new HashMap<InventoryCustody, SubjectId>();
         int tools = 0, worn = 0, busy = 0, hungry = 0, living = 0;
         long meals = 0;
+        var wear = new HashMap<String, Integer>();
         for (var entry : opening.tools.entrySet()) {
             var item = entry.getValue();
             var held = item.currentItem().orElse(null);
             if (held == null) continue;
             tools++;
             if (held.condition().damage() > 0) worn++;
+            int left = opening.state.world.ruleset().tools().require(held.itemKind()).usableWear(held.condition(), 1);
+            for (var shape : TOOLS) if (held.itemKind().endsWith("_" + shape)) wear.merge(shape, left, Math::addExact);
             if (held.custody() instanceof InventoryCustody.ContainerSlot && slots.putIfAbsent(held.custody(), entry.getKey()) != null)
                 throw new IllegalStateException("two exact tools share " + held.custody() + " at " + tick);
         }
@@ -87,7 +92,9 @@ final class SettlementDays {
                 .append(busy).append(',').append(stored(totals, "minecraft:bread")).append(',').append(stored(totals, "minecraft:wheat")).append(',')
                 .append(stored(totals, "minecraft:oak_planks")).append(',').append(stored(totals, "minecraft:oak_log")).append(',')
                 .append(stored(totals, "minecraft:coal", "minecraft:charcoal")).append(',').append(owners.book().produced("minecraft:bread")).append(',')
-                .append(tools).append(',').append(worn).append(',').append(opening.logistics.jobs().size()).append('\n');
+                .append(tools).append(',').append(worn).append(',').append(opening.logistics.jobs().size());
+        for (var shape : TOOLS) rows.append(',').append(wear.getOrDefault(shape, 0));
+        rows.append('\n');
     }
 
     String table() { return rows.toString(); }

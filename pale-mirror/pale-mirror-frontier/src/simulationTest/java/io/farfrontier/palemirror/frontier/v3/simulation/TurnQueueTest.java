@@ -323,4 +323,13 @@ class TurnQueueTest {
             assertEquals(labour.completedAt(closing), labour.completedAt(closing + 10));
         }
     }
+
+    @Test void aLongRunKeepsOnlyItsLastWakes() {
+        var turns = new RecentTurns(3);
+        for (long tick = 1; tick <= 2; tick++) turns.add(new TurnQueue.Wake(tick, 0, TurnQueue.Lane.REVIEW, "probe", tick, 0));
+        assertEquals(java.util.List.of(1L, 2L), turns.stream().map(TurnQueue.Wake::tick).toList());
+        for (long tick = 3; tick <= 8; tick++) turns.add(new TurnQueue.Wake(tick, 0, TurnQueue.Lane.REVIEW, "probe", tick, 0));
+        assertEquals(java.util.List.of(6L, 7L, 8L), turns.stream().map(TurnQueue.Wake::tick).toList());
+        assertEquals(8, turns.total());
+    }
 }

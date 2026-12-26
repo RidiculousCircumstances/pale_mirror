@@ -124,6 +124,8 @@ final class SettlementRun {
                     queue.closeTurn(tick, 16384);
                     if ((tick + 1) % day == 0) {
                         days.close(tick + 1, (tick + 1) / day);
+                        // A long run that is stopped from outside keeps its finished days.
+                        Files.writeString(target.resolve("days.csv"), days.table());
                         opening.waits.requireProgress(tick + 1, day);
                     }
                     if (saveAt >= 0 && tick + 1 >= saveAt && queue.quiet()) {
@@ -152,7 +154,7 @@ final class SettlementRun {
         report.put("frontier", queue.frontier());
         report.put("complete", stopped == null);
         Files.writeString(target.resolve("stock.ndjson"), owners.book().receipts(), StandardOpenOption.CREATE_NEW);
-        Files.writeString(target.resolve("days.csv"), days.table(), StandardOpenOption.CREATE_NEW);
+        Files.writeString(target.resolve("days.csv"), days.table());
         Files.write(target.resolve("opening-plan.json"), SettlementPackage.encode(report), StandardOpenOption.CREATE_NEW);
         if (stopped != null) throw stopped;
         Files.writeString(target.resolve("balance.csv"), owners.book().balance(owners.stock()), StandardOpenOption.CREATE_NEW);
@@ -169,7 +171,7 @@ final class SettlementRun {
         // One slice per tick needed about 246 and 2830 ticks for the same work, so 13 slices is the observed floor.
         var queue = new TurnQueue(0, 1024, slices);
         var days = new SettlementDays(opening, owners);
-        var turns = new ArrayList<TurnQueue.Wake>();
+        var turns = new RecentTurns(20_000);
         var report = new TreeMap<String, Object>();
         report.put("transport", slices + " preparation slices per calculation and tick; floor taken from server observations");
         report.put("turns", turns);
