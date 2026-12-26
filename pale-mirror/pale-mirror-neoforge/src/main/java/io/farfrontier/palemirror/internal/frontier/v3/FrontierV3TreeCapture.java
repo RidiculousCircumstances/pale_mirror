@@ -38,7 +38,11 @@ public final class FrontierV3TreeCapture {
         var origin = logs.keySet().stream().min(Comparator.comparingInt(BlockPosition::y).thenComparingInt(BlockPosition::x).thenComparingInt(BlockPosition::z)).orElseThrow();
         if (logs.keySet().stream().anyMatch(point -> Math.abs((long)point.x()-origin.x()) > 127
                 || Math.abs((long)point.y()-origin.y()) > 127 || Math.abs((long)point.z()-origin.z()) > 127)) return;
-        var tree = new TreeDescriptor(new TreeId(UUID.randomUUID()), 1, "minecraft:tree_feature", species, origin, TreeBlocks.capture(origin, logs));
+        String kind = species;
+        // Only terrain still being generated: nobody has observed or cut the lower part yet.
+        var lower = world instanceof net.minecraft.server.level.ServerLevel ? Optional.<TreeDescriptor>empty() : trunkBelow(world, species, origin, logs);
+        var tree = lower.orElseGet(() -> new TreeDescriptor(new TreeId(UUID.randomUUID()), 1, "minecraft:tree_feature",
+                kind, origin, TreeBlocks.capture(origin, logs)));
         String configuration = rules.contentSha256();
         var prepared = new LinkedHashMap<net.minecraft.world.level.chunk.ChunkAccess, GeneratedForest>();
         for (var region : tree.footprint()) {
@@ -49,6 +53,7 @@ public final class FrontierV3TreeCapture {
                 throw new IllegalStateException("tree capture crosses foreign generation provenance");
             var owned = new ArrayList<TreeDescriptor>(previous == null ? List.of() : previous.trees());
             var links = new ArrayList<GeneratedForest.Link>(previous == null ? List.of() : previous.links());
+            owned.removeIf(value -> value.id().equals(tree.id())); links.removeIf(value -> value.tree().equals(tree.id()));
             if (owned.size() >= 256 || links.size() >= 256) {
                 com.mojang.logging.LogUtils.getLogger().warn("PMV3 forest capture unavailable: bounded source metadata full at {}", region); return;
             }
@@ -59,6 +64,19 @@ public final class FrontierV3TreeCapture {
         prepared.forEach((chunk, facts) -> { chunk.setData(ForestRegistration.GENERATED, Optional.of(facts)); chunk.setUnsaved(true); });
         LOGGER.debug("PMV3_FOREST_CAPTURE stage=recorded tree={} logs={} region={}", tree.id(), logs.size(), tree.owningRegion());
         FrontierV3ForestryObservation.loaded(world.getLevel(), new net.minecraft.world.level.ChunkPos(tree.owningRegion().x(), tree.owningRegion().z()));
+    }
+    /** The recorded tree whose trunk the new logs continue, extended by them. */
+    private static Optional<TreeDescriptor> trunkBelow(WorldGenLevel world, String species, BlockPosition origin, Map<BlockPosition, BlockExtraction.Block> logs) {
+        var chunk = loaded(world, origin.x() >> 4, origin.z() >> 4);
+        var facts = chunk == null ? null : chunk.getData(ForestRegistration.GENERATED).orElse(null);
+        if (facts == null) return Optional.empty();
+        var known = new ArrayList<>(facts.trees());
+        for (var link : facts.links()) {
+            var owner = loaded(world, link.owner().x(), link.owner().z());
+            if (owner != null) owner.getData(ForestRegistration.GENERATED).ifPresent(value -> value.trees().stream()
+                    .filter(tree -> tree.id().equals(link.tree())).forEach(known::add));
+        }
+        return known.stream().flatMap(tree -> tree.continuedBy(species, logs).stream()).findFirst();
     }
     /** A live growth callback reads the already-loaded FULL chunk directly, never waits on an EMPTY-status future. */
     private static net.minecraft.world.level.chunk.ChunkAccess loaded(WorldGenLevel world, int x, int z) {

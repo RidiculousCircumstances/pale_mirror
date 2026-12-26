@@ -1,6 +1,7 @@
 package io.farfrontier.palemirror.frontier.v3.model.forestry;
 
 import io.farfrontier.palemirror.frontier.v3.model.BlockPosition;
+import io.farfrontier.palemirror.frontier.v3.model.extraction.*;
 import java.util.*;
 
 /** Immutable successful generation fact, never a certificate that every log still exists. */
@@ -12,6 +13,18 @@ public record TreeDescriptor(TreeId id, long generation, String provider, String
             throw new IllegalArgumentException("tree needs complete generation provenance and a declared trunk origin");
     }
     private static boolean key(String value) { return value != null && value.matches("[a-z0-9_]+:[a-z0-9_./-]+"); }
+    /** One trunk that generation built in two placements: a taller tree at an occupied origin adds only the
+     * logs above the first. Taken apart, felling the lower part would leave the upper one in the air. */
+    public Optional<TreeDescriptor> continuedBy(String kind, Map<BlockPosition, BlockExtraction.Block> added) {
+        int lowest = added.keySet().stream().mapToInt(BlockPosition::y).min().orElseThrow();
+        if (!species.equals(kind) || logs.size() + added.size() > BlockExtractionBatch.MAX_BLOCKS
+                || added.keySet().stream().filter(point -> point.y() == lowest).noneMatch(point -> logs.indexOf(origin, point.offset(0, -1, 0)) >= 0)
+                || added.keySet().stream().anyMatch(point -> logs.indexOf(origin, point) >= 0 || Math.abs((long) point.x() - origin.x()) > 127
+                    || Math.abs((long) point.y() - origin.y()) > 127 || Math.abs((long) point.z() - origin.z()) > 127)) return Optional.empty();
+        var whole = new HashMap<>(added);
+        for (int i = 0; i < logs.size(); i++) whole.put(logs.position(origin, i), logs.block(i));
+        return Optional.of(new TreeDescriptor(id, generation, provider, species, origin, TreeBlocks.capture(origin, whole)));
+    }
     public ForestRegion owningRegion() { return ForestRegion.containing(origin); }
     public Set<ForestRegion> footprint() {
         var result = new TreeSet<ForestRegion>();
