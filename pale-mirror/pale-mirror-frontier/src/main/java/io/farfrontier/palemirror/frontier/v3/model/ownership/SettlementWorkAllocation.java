@@ -16,6 +16,7 @@ final class SettlementWorkAllocation {
     private final ResourceAllocationState.Budget budget;
     private final List<SettlementProductionPlan.Allocation> groups = new ArrayList<>();
     private final Set<SubjectId> pickups = new HashSet<>();
+    private final Set<SubjectId> fuelPickups = new HashSet<>();
     private final Map<SubjectId, SettlementProductionPlan.Step> resized = new HashMap<>();
 
     SettlementWorkAllocation(ResourceStockState stock, Set<SubjectId> stores, Set<String> managed) {
@@ -83,7 +84,7 @@ final class SettlementWorkAllocation {
             if (use.destination().equals(step.input()) && target <= step.materials().getOrDefault(use.item(), 0)
                     && assign(step, Map.of(use.item(), target), Map.of())) pickups.add(step.id());
             if (step.fuelPort().filter(use.destination()::equals).isPresent() && step.fuels().containsKey(use.item())
-                    && target <= 64 && assign(step, Map.of(), Map.of(use.item(), target))) pickups.add(step.id());
+                    && target <= 64 && assign(step, Map.of(), Map.of(use.item(), target))) { pickups.add(step.id()); fuelPickups.add(step.id()); }
         });
     }
 
@@ -257,6 +258,24 @@ final class SettlementWorkAllocation {
         // must respect the chosen fuel chain and leave its feedstock usable.
         assign(step, false, Map.of(), reserveFuel(step, Map.of(), target - backed, false,
                 step.phase() == SettlementProductionPlan.Phase.WORK, plannedFuels.isEmpty() ? Optional.empty() : Optional.of(plannedFuels)));
+    }
+
+    /** Fills up a fuel trip that has to be made anyway. It takes only free fuel that no selected recipe uses as
+     * an ingredient, and leaves the next dated work of every other station its share. */
+    void fillFuelTrip(SettlementProductionPlan.Step step, int lot, Set<String> feedstock, Collection<SettlementProductionPlan.Step> candidates,
+            Map<CanonicalOwnerId, ProductionStationOwnerState> stations, Collection<LogisticsJob> couriers) {
+        if (step.fuelPort().isEmpty() || fuelPickups.contains(step.id())) return;
+        var port = step.fuelPort().orElseThrow();
+        var kinds = step.fuels().keySet().stream().filter(kind -> budget.reserved(use(step, port, kind)) > 0).toList();
+        // One slot holds one kind; a mixed delivery already has its exact order.
+        if (kinds.size() != 1 || feedstock.contains(kinds.getFirst())) return;
+        String kind = kinds.getFirst();
+        if (step.fuels().keySet().stream().anyMatch(other -> !other.equals(kind) && SettlementProductionPlanning.present(stock, port, other) > 0)) return;
+        long covered = budget.covered(use(step, port, kind));
+        long incoming = SettlementProductionPlanning.incoming(couriers, step.id(), step.producer(), port, kind);
+        long spare = budget.free(kind) - nextFuelProtection(step, candidates, stations, couriers).getOrDefault(kind, 0L);
+        long more = Math.min(lot - covered - incoming, spare);
+        if (more > 0) assign(step, false, Map.of(), Map.of(kind, covered + more));
     }
 
     private Map<String, Long> reserveFuel(SettlementProductionPlan.Step step, Map<String, Long> materials,

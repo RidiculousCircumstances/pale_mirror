@@ -107,6 +107,10 @@ class CharcoalBurningTest {
         assertNull(r13.goodsTrade().supplyPlanning().collectionLots().get("minecraft:coal"));
         assertEquals(16, r14.goodsTrade().supplyPlanning().collectionLots().get("minecraft:coal"));
         assertNotEquals(r13.contentSha256(), r14.contentSha256());
+        assertFalse(r13.goodsTrade().supplyPlanning().canonicalText().contains("keepsStationOrders"));
+        assertTrue(r14.goodsTrade().supplyPlanning().keepsStationOrders());
+        assertFalse(r13.goodsTrade().supplyPlanning().canonicalText().contains("stationFuelLot"));
+        assertEquals(8, r14.goodsTrade().supplyPlanning().stationFuelLot());
         assertEquals(r13.production(), r14.production());
         for (var kind : java.util.List.of(ResidentWorkKind.FORESTRY, ResidentWorkKind.EXTRACTION)) {
             assertEquals(2, r13.labour().equippedHands(kind, 200)); assertEquals(2, r14.labour().equippedHands(kind, 0));

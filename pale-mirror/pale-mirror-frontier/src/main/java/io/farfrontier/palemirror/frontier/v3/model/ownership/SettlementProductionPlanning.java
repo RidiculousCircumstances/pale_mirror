@@ -105,6 +105,7 @@ public final class SettlementProductionPlanning {
                 demand.toolDeficits(), demand.supply(), demand.valuation(), demand.chain(), demand.targets(), demand.capacityRestoration(),
                 demand.consumptions(), demand.sourcingSelections(), demand.independentFoodSupply(), demand.sourceCapacity(), demand.exportOrders(), demand.foodOutlook(), demand.workplaces(), demand.pendingAssessments());
         var priorOrders = new HashMap<CanonicalOwnerId, StationSupplyOrder>();
+        var carried = new HashSet<SubjectId>();
         var repairTargets = new HashSet<SubjectId>();
         var lostTools = equipment.stream().filter(item -> item.retired() || !item.lastItem().economicOwnerId().equals(stock.owner().subject()))
                 .map(item -> item.owner().subject()).collect(java.util.stream.Collectors.toSet());
@@ -120,7 +121,11 @@ public final class SettlementProductionPlanning {
                     // An unstarted ordinary order is not permanent ownership of
                     // this workplace. Follow today's selected production chain;
                     // machine work and exact-item maintenance close separately.
-                    .filter(order -> execution.continuing().contains(order.output()) || retainOrder(state, order, demand, stock))
+                    .filter(order -> {
+                        if (execution.continuing().contains(order.output()) || retainOrder(state, order, demand, stock)) return true;
+                        if (!stillWanted(rules, state, order, demand, remaining)) return false;
+                        carried.add(order.output()); return true;
+                    })
                     .filter(order -> order.maintenance().filter(item -> lostTools.contains(item.id())).isEmpty());
             prior.ifPresent(order -> {
                 priorOrders.put(state.owner(), order);
@@ -185,7 +190,9 @@ public final class SettlementProductionPlanning {
             }
             var order = step.preparation().orElseThrow();
             boolean existing = retained.contains(step.id());
-            int limit = existing || order.maintenance().isPresent() ? order.batches()
+            // The plan booked these batches as new ones, so a carried order uses up that allowance.
+            boolean booked = !existing || carried.contains(step.id());
+            int limit = !booked || order.maintenance().isPresent() ? order.batches()
                     : Math.toIntExact(Math.min(order.batches(), remaining.getOrDefault(step.recipe().value(), 0L)));
             if (order.maintenance().isEmpty()) limit = Math.min(limit, demand.definition().stream().flatMap(value -> value.completions().stream())
                     .filter(value -> value.output().equals(order.output()) && value.matches(stationStates.get(step.producer()), stock))
@@ -205,13 +212,14 @@ public final class SettlementProductionPlanning {
                     if (trace != null) trace.accept(new StationDecision(station.station().id().value(), recipe.id().value(), "TRANSPORT_ONLY",
                             Map.of("intentKey", order.intent().resultKey(), "limit", limit, "step", step.id().value())));
                     staged.add(step.id());
-                    if (!existing && order.maintenance().isEmpty())
+                    if (booked && order.maintenance().isEmpty())
                         remaining.merge(step.recipe().value(), -(long) limit, Math::addExact);
                 }
                 continue;
             }
             var batch = supplied.orElseThrow();
             ready.add(step.id());
+            if (carried.contains(step.id())) remaining.merge(step.recipe().value(), -(long) batch.batches(), Math::addExact);
             if (existing || order.maintenance().isPresent()) continue;
             remaining.merge(step.recipe().value(), -(long) batch.batches(), Math::addExact);
             var resized = new StationSupplyOrder(order.producer(), order.sequence(), order.recipe(), batch.batches(),
@@ -251,6 +259,14 @@ public final class SettlementProductionPlanning {
                 allocation.replenish(step, process == null ? Set.of() : process.fuels().keySet());
             }
             finalSteps.add(step);
+        }
+        int fuelLot = rules.goodsTrade().supplyPlanning().stationFuelLot();
+        if (fuelLot > 0) {
+            var feedstock = new HashSet<String>();
+            demand.chain().forEach(process -> feedstock.addAll(process.inputs().keySet()));
+            demand.workplaces().forEach(workplace -> feedstock.addAll(workplace.materials().keySet()));
+            finalSteps.stream().filter(step -> ready.contains(step.id()) && step.recipe().equals(BakeryRecipes.BREAD))
+                    .forEach(step -> allocation.fillFuelTrip(step, fuelLot, feedstock, finalSteps, stationStates, couriers));
         }
         var withBuffers = ProductionDeliveryContinuations.retainBufferedInputs(stock, finalSteps, couriers, demand);
         // Revalidate the exact order *after* allocating the selected programme.
@@ -302,6 +318,17 @@ public final class SettlementProductionPlanning {
                         completion.preparation().filter(order::equals).isPresent() && completion.matches(station, stock)))
                 .orElseGet(() -> station.supply().isEmpty() && stock.allocations().retains(station.owner(), order.output())
                         || ProductionWorkplace.find(demand.workplaces(), station.station().id(), order.recipe().value(), order.maintenance().map(ExactItemStack::id)).isPresent());
+    }
+
+    /** The search may book the batches of a waiting order as fresh ones of the same recipe. Withdrawing it then
+     * only turns its couriers round before an equal order is given out. Another recipe chosen for this
+     * workplace, or a plan without this one, still releases it. */
+    private static boolean stillWanted(FrontierRuleset rules, ProductionStationOwnerState station, StationSupplyOrder order,
+            OwnedProductionDemand.Result demand, Map<String, Long> remaining) {
+        if (!rules.goodsTrade().supplyPlanning().keepsStationOrders() || order.maintenance().isPresent()
+                || station.supply().filter(order::equals).isEmpty() || remaining.getOrDefault(order.recipe().value(), 0L) < 1) return false;
+        var here = demand.workplaces().stream().filter(work -> work.station().equals(station.station().id())).toList();
+        return here.isEmpty() || here.stream().anyMatch(work -> work.recipe().equals(order.recipe().value()));
     }
 
     /** Prefer the otherwise equally urgent first batch with fewer port

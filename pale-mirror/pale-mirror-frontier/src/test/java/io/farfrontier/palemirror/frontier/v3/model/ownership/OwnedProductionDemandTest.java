@@ -3198,6 +3198,73 @@ class OwnedProductionDemandTest {
         assertFalse(next.steps().stream().anyMatch(value -> value.producer().equals(second.owner())));
     }
 
+    @Test void aWaitingOrderIsKeptWhileThePlanBooksTheSameRecipeAsNewWork() {
+        var keeping = FrontierRulesets.withKeptStationOrders(RULES, "test-kept-orders");
+        for (var rules : List.of(RULES, keeping)) {
+            var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+            var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), rules.residentLife());
+            var oven = station("kept_order", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+            var second = station("kept_no_duplicate", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+            var before = batchStock(Map.of("minecraft:wheat", 60, "minecraft:coal", 8));
+            var input = new OwnedProductionDemand.Input(rules, HOME, before.stock(), before.stores(), List.of(), List.of(), household,
+                    List.of(oven), List.of(worker), Map.of(FoodCatalog.BREAD, 10L), List.of(), 0, new SupplyPlanningWindow(24000));
+            // Calculated for the empty oven: all its bread is new work and names no waiting order.
+            var fresh = OwnedProductionDemand.calculateDomestic(input, SourcingMarket.none(), Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+            var economy = guardEconomy(0);
+            var first = SettlementProductionPlanning.choose(rules, economy, before.stock(), before.stores(), List.of(), List.of(worker), household,
+                    List.of(oven), List.of(), fresh, 0);
+            var order = first.step(oven.owner()).flatMap(SettlementProductionPlan.Step::preparation).orElseThrow();
+            var admitted = before.stock().apply(new ResourceAllocationChanged(STOCK,
+                    new OwnerOperationId(economy.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, first.sequence()), first));
+            var waiting = oven.prepared(order).apply(oven);
+            economy = new SettlementEconomyState(economy.owner(), economy.revision(), economy.permissions(), economy.guardTarget(), economy.offerSequence(),
+                    economy.pending(), economy.lastSettled(), Optional.of(first), first.sequence());
+            var next = SettlementProductionPlanning.choose(rules, economy, admitted, before.stores(), List.of(), List.of(worker), household,
+                    List.of(waiting, second), List.of(), fresh, 1);
+            var kept = admitted.apply(new ResourceAllocationChanged(STOCK,
+                    new OwnerOperationId(economy.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, next.sequence()), next));
+            assertEquals(rules == keeping, waiting.withdrawUnbacked(kept.allocations()).isEmpty());
+            if (rules != keeping) continue;
+            assertTrue(kept.allocations().acceptsPreparation(order), "the kept order can still be supplied and started");
+            assertTrue(next.steps().stream().flatMap(step -> step.preparation().stream()).mapToInt(StationSupplyOrder::batches).sum() <= 10,
+                    "the kept order uses up the batches booked as new");
+            var other = OwnedProductionDemand.calculateDomestic(new OwnedProductionDemand.Input(rules, HOME, before.stock(), before.stores(), List.of(), List.of(),
+                    household, List.of(oven), List.of(worker), Map.of(), List.of(), 0, new SupplyPlanningWindow(24000)),
+                    SourcingMarket.none(), Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+            assertTrue(other.chain().stream().noneMatch(process -> process.product().equals(FoodCatalog.BREAD)));
+            var unwanted = SettlementProductionPlanning.choose(rules, economy, admitted, before.stores(), List.of(), List.of(worker), household,
+                    List.of(waiting, second), List.of(), other, 1);
+            var released = admitted.apply(new ResourceAllocationChanged(STOCK,
+                    new OwnerOperationId(economy.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, unwanted.sequence()), unwanted));
+            assertTrue(waiting.withdrawUnbacked(released.allocations()).isPresent(), "bread nobody asks for does not hold the oven");
+        }
+    }
+
+    @Test void aFuelTripToTheOvenIsFilledUpFromFreeFuelOnly() {
+        var filling = FrontierRulesets.withStationFuelLot(RULES, "test-fuel-lot", 8);
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var oven = station("fuel_lot", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var carried = new HashMap<String, Long>();
+        for (int coal : new int[] {3, 20}) for (var rules : List.of(RULES, filling)) {
+            var before = batchStock(Map.of("minecraft:wheat", 6, "minecraft:coal", coal));
+            var demand = OwnedProductionDemand.calculateDomestic(new OwnedProductionDemand.Input(rules, HOME, before.stock(), before.stores(), List.of(), List.of(),
+                    household, List.of(oven), List.of(worker), Map.of(FoodCatalog.BREAD, 2L), List.of(), 0, new SupplyPlanningWindow(24000)),
+                    SourcingMarket.none(), Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+            var economy = guardEconomy(0);
+            var plan = SettlementProductionPlanning.choose(rules, economy, before.stock(), before.stores(), List.of(), List.of(worker), household,
+                    List.of(oven), List.of(), demand, 0);
+            var step = plan.step(oven.owner()).orElseThrow();
+            var after = before.stock().apply(new ResourceAllocationChanged(STOCK,
+                    new OwnerOperationId(economy.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, plan.sequence()), plan));
+            carried.put((rules == filling ? "filled " : "exact ") + coal, after.allocations().remaining()
+                    .getOrDefault(new EconomicResourceUse(step.id(), step.producer(), step.fuelPort().orElseThrow(), "minecraft:coal"), 0L));
+        }
+        assertTrue(carried.get("exact 20") > 0 && carried.get("exact 20") < 8, carried::toString);
+        assertEquals(8, carried.get("filled 20"), carried::toString);
+        assertEquals(3, carried.get("filled 3"), carried::toString);
+    }
+
     @Test void anAdmittedCoalBatchCanReceiveAFinitePlankPrefixWithoutLosingItsUnmetFuelNeed() {
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
         var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());

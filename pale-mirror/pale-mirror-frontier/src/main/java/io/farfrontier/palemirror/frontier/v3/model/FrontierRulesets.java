@@ -311,9 +311,17 @@ public final class FrontierRulesets {
     }
     /** All of what r14 changes over r13. */
     public static FrontierRuleset withWorkedThroughShifts(FrontierRuleset base, String id) {
-        return withFuelDays(withFuelOutlook(withMiningLots(withCrewLimits(withCrewsFollowingWork(base, id), id), id), id), id, FUEL_RESERVE_DAYS);
+        return withStationFuelLot(withKeptStationOrders(withFuelDays(withFuelOutlook(withMiningLots(withCrewLimits(withCrewsFollowingWork(base, id), id), id), id), id, FUEL_RESERVE_DAYS), id), id, STATION_FUEL_LOT);
     }
     private static final int FUEL_RESERVE_DAYS = 7;
+    /** About two days of one oven's baking. */
+    private static final int STATION_FUEL_LOT = 8;
+    public static FrontierRuleset withStationFuelLot(FrontierRuleset base, String id, int items) {
+        return supplying(base, id, base.goodsTrade().supplyPlanning().fillingStationFuel(items));
+    }
+    public static FrontierRuleset withKeptStationOrders(FrontierRuleset base, String id) {
+        return supplying(base, id, base.goodsTrade().supplyPlanning().keepingStationOrders());
+    }
     /** Baking for ten residents burns four charcoal a day; the reserve is declared in whole items a resident. */
     public static FrontierRuleset withFuelDays(FrontierRuleset base, String id, int days) {
         return supplying(base, id, base.goodsTrade().supplyPlanning().reservingFuel(
