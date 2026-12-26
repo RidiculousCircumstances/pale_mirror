@@ -67,6 +67,17 @@ public final class CultivationProductionRequests {
                     .filter(account -> !account.lotQuantities().isEmpty()).isPresent())
                 .map(CultivationJob::actor).collect(java.util.stream.Collectors.toUnmodifiableSet());
     }
+    /** Someone on the way to the tool has already left other work. Under crews that follow the work they count as
+     * farmers, so the arrival of another hand no longer sends them back from the store with nothing. A field that
+     * holds no work at all still ends the trip through the departure check. */
+    public static Set<SubjectId> committedWorkers(FrontierRuleset rules, CultivationOwnerState owner, ResourceStockState stock) {
+        var active = activeWorkers(owner, stock);
+        if (!rules.labour().crewsFollowWork()) return active;
+        return java.util.stream.Stream.concat(active.stream(), owner.jobs().values().stream().filter(job -> switch (job.phase()) {
+            case ADMITTING, RESERVING_TOOL, TO_TOOL, TAKE_TOOL -> true;
+            default -> false;
+        }).map(CultivationJob::actor)).collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
     /** Current finite harvest scope for staffing. Potential forecasts must not
      * use this filter: no current quota is not proof of no future capacity. */
     public static CultivationWorkload.ExecutionScope staffingScope(FrontierBootstrap bootstrap, CultivationOwnerState owner,
@@ -79,7 +90,7 @@ public final class CultivationProductionRequests {
         var cropAvailable = new EnumMap<ResourceSiteKind, Long>(ResourceSiteKind.class);
         requests.forEach(request -> cropAvailable.merge(((CultivationProductionWitness) request.witness()).crop(),
                 available.get(request.id()), Math::max));
-        var active = activeWorkers(owner, stock);
+        var active = committedWorkers(bootstrap.ruleset(), owner, stock);
         var occupied = new HashMap<SubjectId, Set<ResourceFieldLayout.CellId>>();
         for (var job : owner.jobs().values()) {
             job.work().ifPresent(work -> {

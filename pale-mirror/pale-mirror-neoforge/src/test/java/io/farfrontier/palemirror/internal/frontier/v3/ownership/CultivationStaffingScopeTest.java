@@ -75,6 +75,16 @@ class CultivationStaffingScopeTest {
         assertEquals(Math.max(steady.getFirst(), 2), steady.get(1));
         assertEquals(Math.max(steady.getFirst(), 3), steady.get(2), "nobody at work is sent home while the field still holds work");
     }
+    @Test void aFarmerWalkingToTheToolIsAlreadyCommitted() {
+        var f = fixture(); var following = FrontierRulesets.withCrewsFollowingWork(RULES, "test-following-crews");
+        var walking = f.job().transition(CultivationJob.Phase.TO_TOOL, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), 0);
+        var state = new CultivationOwnerState.JobChanged(walking.actor(), Optional.of(f.job()), Optional.of(walking)).apply(f.fields());
+        assertEquals(Set.of(), CultivationProductionRequests.committedWorkers(RULES, state, f.stock()), "earlier rules may turn them back at the store");
+        assertEquals(Set.of(walking.actor()), CultivationProductionRequests.committedWorkers(following, state, f.stock()));
+        var returning = walking.transition(CultivationJob.Phase.TO_RETURN_TOOL, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), 0);
+        var done = new CultivationOwnerState.JobChanged(walking.actor(), Optional.of(walking), Optional.of(returning)).apply(state);
+        assertEquals(Set.of(), CultivationProductionRequests.committedWorkers(following, done, f.stock()), "bringing the tool back is not field work");
+    }
     @Test void unmetFoodDoesNotStaffUnselectedHarvestButPotentialCapacityAndAdmittedSowingSurvive() {
         var f = fixture(); var supply = cropSupply(f);
         var idle = new CultivationOwnerState.JobChanged(f.job().actor(), Optional.of(f.job()), Optional.empty()).apply(f.fields());
