@@ -104,7 +104,8 @@ public final class TimberDiscovery {
             standing.merge(species, (long) tree.remaining(), Long::sum);
             if (!reserved.contains(id)) candidates++;
         }
-        int crew = rules.forestry().workersPerSettlement();
+        int crew = rules.labour().equippedHands(io.farfrontier.palemirror.frontier.v3.model.ResidentWorkKind.FORESTRY,
+                requested.values().stream().mapToLong(Long::longValue).max().orElse(0));
         long cycleCapacity = (long) crew * rules.forestry().cargoItems();
         var deficient = requested.entrySet().stream()
                 .filter(need -> standing.getOrDefault(need.getKey(), 0L) < Math.min(need.getValue(), cycleCapacity))

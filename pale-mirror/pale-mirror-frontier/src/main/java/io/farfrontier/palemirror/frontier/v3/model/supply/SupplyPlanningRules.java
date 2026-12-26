@@ -7,12 +7,12 @@ public record SupplyPlanningRules(Map<String, SupplyPolicy> commodities, int max
                                   int workCargoSlots, int personalFoodItems, int maximumTripCargoStacks,
                                   Optional<ReservePolicy> reserves, Optional<SourcingRules> sourcing,
                                   Optional<io.farfrontier.palemirror.frontier.v3.model.economy.EconomicPlanningRules> economics,
-                                  Map<String, Integer> collectionLots, Map<String, Integer> fuelPerResident, long urgentFoodTicks, boolean renewsWornTools) {
+                                  Map<String, Integer> collectionLots, Map<String, Integer> fuelPerResident, long urgentFoodTicks, boolean renewsWornTools, long fuelOutlookTicks) {
     /** Without collection lots every finished item is fetched as soon as it is made. */
     public SupplyPlanningRules(Map<String, SupplyPolicy> commodities, int maximumOrderItems,
             int workCargoSlots, int personalFoodItems, int maximumTripCargoStacks, Optional<ReservePolicy> reserves,
             Optional<SourcingRules> sourcing, Optional<io.farfrontier.palemirror.frontier.v3.model.economy.EconomicPlanningRules> economics) {
-        this(commodities, maximumOrderItems, workCargoSlots, personalFoodItems, maximumTripCargoStacks, reserves, sourcing, economics, Map.of(), Map.of(), 0, false);
+        this(commodities, maximumOrderItems, workCargoSlots, personalFoodItems, maximumTripCargoStacks, reserves, sourcing, economics, Map.of(), Map.of(), 0, false, 0);
     }
     public SupplyPlanningRules(Map<String, SupplyPolicy> commodities, int maximumOrderItems,
             int workCargoSlots, int personalFoodItems, int maximumTripCargoStacks, Optional<ReservePolicy> reserves,
@@ -43,28 +43,35 @@ public record SupplyPlanningRules(Map<String, SupplyPolicy> commodities, int max
         if (fuelPerResident.values().stream().anyMatch(count -> count < 1 || count > 64) || !commodities.keySet().containsAll(fuelPerResident.keySet()))
             throw new IllegalArgumentException("invalid fuel reserve");
         if (urgentFoodTicks < 0 || urgentFoodTicks > 1_728_000) throw new IllegalArgumentException("invalid urgent food period");
+        if (fuelOutlookTicks < 0 || fuelOutlookTicks > 1_728_000) throw new IllegalArgumentException("invalid fuel source outlook");
         if (economics.isPresent() && (reserves.isEmpty() || sourcing.isEmpty()))
             throw new IllegalArgumentException("economic planning requires reserve and sourcing facts");
     }
     public SupplyPlanningRules collecting(Map<String, Integer> lots) {
         return new SupplyPlanningRules(commodities, maximumOrderItems, workCargoSlots, personalFoodItems, maximumTripCargoStacks,
-                reserves, sourcing, economics, lots, fuelPerResident, urgentFoodTicks, renewsWornTools);
+                reserves, sourcing, economics, lots, fuelPerResident, urgentFoodTicks, renewsWornTools, fuelOutlookTicks);
     }
     /** Fuel made ahead of the baking that will need it, in items for each resident. */
     public SupplyPlanningRules reservingFuel(Map<String, Integer> perResident) {
         return new SupplyPlanningRules(commodities, maximumOrderItems, workCargoSlots, personalFoodItems, maximumTripCargoStacks,
-                reserves, sourcing, economics, collectionLots, perResident, urgentFoodTicks, renewsWornTools);
+                reserves, sourcing, economics, collectionLots, perResident, urgentFoodTicks, renewsWornTools, fuelOutlookTicks);
     }
     /** Only this much food comes before everything else; the rest is a reserve and is filled in step with the
      * other reserves. Zero keeps the whole food target first. */
     public SupplyPlanningRules stagingReserves(long urgentFoodTicks) {
         return new SupplyPlanningRules(commodities, maximumOrderItems, workCargoSlots, personalFoodItems, maximumTripCargoStacks,
-                reserves, sourcing, economics, collectionLots, fuelPerResident, urgentFoodTicks, renewsWornTools);
+                reserves, sourcing, economics, collectionLots, fuelPerResident, urgentFoodTicks, renewsWornTools, fuelOutlookTicks);
     }
     /** A new tool is made only when no worn one of its kind waits for repair, so a store never fills with dead tools. */
     public SupplyPlanningRules renewingTools() {
         return new SupplyPlanningRules(commodities, maximumOrderItems, workCargoSlots, personalFoodItems, maximumTripCargoStacks,
-                reserves, sourcing, economics, collectionLots, fuelPerResident, urgentFoodTicks, true);
+                reserves, sourcing, economics, collectionLots, fuelPerResident, urgentFoodTicks, true, fuelOutlookTicks);
+    }
+    /** New wood and coal are looked for while the known sources still feed the ovens this long. Zero waits until
+     * the bread of the planning window itself is short of heat. */
+    public SupplyPlanningRules lookingAheadForFuel(long ticks) {
+        return new SupplyPlanningRules(commodities, maximumOrderItems, workCargoSlots, personalFoodItems, maximumTripCargoStacks,
+                reserves, sourcing, economics, collectionLots, fuelPerResident, urgentFoodTicks, renewsWornTools, ticks);
     }
     public static SupplyPlanningRules disabled() { return new SupplyPlanningRules(Map.of(), 64, 1, 8, 1); }
     public boolean enabled() { return !commodities.isEmpty(); }
@@ -79,6 +86,7 @@ public record SupplyPlanningRules(Map<String, SupplyPolicy> commodities, int max
                 + (collectionLots.isEmpty() ? "" : "|collection=" + new TreeMap<>(collectionLots))
                 + (fuelPerResident.isEmpty() ? "" : "|fuelReserve=" + new TreeMap<>(fuelPerResident))
                 + (urgentFoodTicks == 0 ? "" : "|urgentFood=" + urgentFoodTicks)
-                + (renewsWornTools ? "|renewsWornTools" : "");
+                + (renewsWornTools ? "|renewsWornTools" : "")
+                + (fuelOutlookTicks == 0 ? "" : "|fuelOutlook=" + fuelOutlookTicks);
     }
 }

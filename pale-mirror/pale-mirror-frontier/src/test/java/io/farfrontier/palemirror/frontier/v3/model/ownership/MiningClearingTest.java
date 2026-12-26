@@ -296,6 +296,16 @@ class MiningClearingTest {
                 carriedCoal.account(), actor, Optional.of(carriedCoal.slot()));
         assertEquals(1, mixedLoad.totalQuantity(home, "minecraft:cobblestone")); assertEquals(1, mixedLoad.totalQuantity(home, "minecraft:coal"));
         assertEquals(Optional.of(carriedStone.account()), mixedVisit.loadedCargo(mixedLoad), "loads leave the pockets one at a time");
+        // One coal in hand meets the order; under a declared lot the miner keeps to coal in this mine.
+        var lots = FrontierRulesets.withMiningLots(rules, "test-mining-lots");
+        var filling = OwnedMiningWork.fillingCut(lots, mixedVisit, mixedState.sources().get(sourceId), cutPick.item(), mixedLoad).orElseThrow();
+        assertEquals("minecraft:coal", filling.definition().coldOutput().getFirst().itemKind());
+        assertTrue(OwnedMiningWork.fillingCut(rules, mixedVisit, mixedState.sources().get(sourceId), cutPick.item(), mixedLoad).isEmpty(),
+                "earlier rules still walk home at once");
+        assertTrue(OwnedMiningWork.fillingCut(lots, mixedVisit, mixedState.sources().get(sourceId), used.item(), mixedLoad).isEmpty(),
+                "a shovel cannot cut the coal");
+        assertTrue(OwnedMiningWork.fillingCut(lots, mixedVisit, mixedState.sources().get(sourceId), cutPick.item(), stoneStock.resources()).isEmpty(),
+                "without a load of it there is nothing to fill");
         // The same retained cut can also wait behind an unload, as at a shift boundary.
         pendingCoal = pendingCoal.transition(MiningJob.Phase.DRAIN, Optional.empty(), pendingCoal.work(), pendingCoal.stock(), Optional.empty(), Optional.empty(), 12);
         assertTrue(OwnedMiningWork.canResumeAfterDeposit(rules, mixedState, pendingCoal, economy, cutPick),

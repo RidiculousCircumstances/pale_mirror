@@ -839,6 +839,25 @@ class OwnedProductionDemandTest {
             assertEquals(grain, food.fuelProspect().additionalHeat() > 0);
         }
     }
+    @Test void anOutlookLooksForFuelBeforeTheOvensAreShortAndCountsFuelInStore() {
+        var ahead = FrontierRulesets.withFuelOutlook(RULES, "test-fuel-outlook");
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var oven = station("outlook", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var heat = new HashMap<String, Long>();
+        for (var policy : List.of(RULES, ahead)) for (int coal : new int[]{0, 1, 64}) {
+            var held = coal == 0 ? batchStock() : batchStock(Map.of("minecraft:coal", coal));
+            var input = new OwnedProductionDemand.Input(policy, HOME, held.stock(), held.stores(), List.of(), List.of(),
+                    household, List.of(oven), List.of(worker), Map.of(FoodCatalog.BREAD, 2L), List.of(),
+                    0, new SupplyPlanningWindow(RULES.residentLife().dayTicks()));
+            heat.put((policy == ahead) + "/" + coal, OwnedProductionDemand.calculatePortfolio(input, new SourcingMarket(0, 0, Map.of(), List.of()),
+                    Map.of(), OwnedProductionDemand.TimedSupply.EMPTY, List.of(), 0).foodOutlook().orElseThrow().fuelProspect().additionalHeat());
+        }
+        assertEquals(0L, heat.get("false/0"), "without grain today the earlier rules look for nothing");
+        assertTrue(heat.get("true/0") > 1_600, "two weeks of baking are not covered");
+        assertEquals(heat.get("true/0") - 1_600, heat.get("true/1"));
+        assertEquals(0L, heat.get("true/64"), "fuel in store covers the outlook");
+    }
     @Test void tripFoodNeedsAnIndependentFiniteChainButMayUseAFutureLocalHarvest() {
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
         var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());

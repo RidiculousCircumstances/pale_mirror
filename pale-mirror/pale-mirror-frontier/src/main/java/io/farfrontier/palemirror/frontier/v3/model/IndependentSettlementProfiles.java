@@ -136,7 +136,7 @@ public final class IndependentSettlementProfiles {
         if (id.endsWith(CLEARING_ECONOMY) || id.endsWith(CREW_ECONOMY)) {
             var clearing = FrontierRulesets.withFoliageClearing(
                     FrontierRulesets.withSettlementEconomy(tools, id, new SubjectId("settlement:1"), selection.population()), id);
-            return id.endsWith(CREW_ECONOMY) ? FrontierRulesets.withCrewsFollowingWork(clearing, id) : clearing;
+            return id.endsWith(CREW_ECONOMY) ? FrontierRulesets.withWorkedThroughShifts(clearing, id) : clearing;
         }
         return id.endsWith(ECONOMY) ? FrontierRulesets.withSettlementEconomy(tools, id, new SubjectId("settlement:1"), selection.population()) : tools;
     }

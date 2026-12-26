@@ -21,7 +21,7 @@ public final class OwnedMiningEquipmentDemand {
     }
     public static List<EquipmentDemand> read(FrontierRuleset rules, ExtractionOwnerState mines, List<ResidentProfile> living, Map<String, Long> missing) {
         int workers = Math.toIntExact(Math.min(living.stream().filter(value -> value.capability(HumanCapability.EXTRACTION) > 0).count(),
-                rules.labour().entries().get(ResidentWorkKind.EXTRACTION).targetWorkers()));
+                rules.labour().equippedHands(ResidentWorkKind.EXTRACTION, missing.values().stream().mapToLong(Long::longValue).sum())));
         if (workers == 0) return List.of();
         // A pick services sequential weaker cuts in the same work family. The
         // catalogue gaining a wooden pick must not split that one physical use

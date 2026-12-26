@@ -304,9 +304,38 @@ public final class OwnedMiningWork {
                 return job.transition(fits ? MiningJob.Phase.TO_FACE : MiningJob.Phase.DRAIN,
                         Optional.empty(), Optional.of(work), job.stock().flatMap(MiningJob::releaseStock), Optional.empty(), Optional.empty(), tick);
             }
+            var filling = stock == null ? Optional.<ExtractionLayout.Cell>empty() : fillingCut(rules, job, source, tool.item(), stock.resources());
+            if (filling.isPresent()) {
+                var cut = filling.orElseThrow();
+                var work = MiningJob.prepare(source, cut, cut.id(), job.admission().successor(), job.id(), rules, tick);
+                return job.transition(MiningJob.Phase.TO_FACE, Optional.empty(),
+                        Optional.of(prior.sourceUse().isPresent() ? work.source(prior.sourceUse().orElseThrow()) : work),
+                        job.stock().flatMap(MiningJob::releaseStock), Optional.empty(), Optional.empty(), tick);
+            }
         }
         return job.transition(MiningJob.Phase.DRAIN, Optional.empty(), Optional.empty(),
                 job.stock().flatMap(MiningJob::releaseStock), Optional.empty(), Optional.empty(), tick);
+    }
+    /** The order is met, but the walk home is the same for one block as for a lot of them. A miner who holds
+     * less than the declared lot cuts more of the same product in this mine; no other product or mine is opened. */
+    static Optional<ExtractionLayout.Cell> fillingCut(FrontierRuleset rules, MiningJob job, ExtractionOwnerState.Source source,
+            ExactItemStack tool, FungibleResourceLedger resources) {
+        var prior = job.work().orElseThrow();
+        if (prior.extraction().output().size() != 1) return Optional.empty();
+        var product = prior.extraction().output().getFirst().itemKind();
+        var lot = rules.goodsTrade().supplyPlanning().collectionLots().get(product);
+        if (lot == null) return Optional.empty();
+        int held = job.cargoAccounts().stream().map(resources.accounts()::get).filter(Objects::nonNull)
+                .flatMap(account -> account.lotQuantities().entrySet().stream())
+                .filter(entry -> resources.lots().get(entry.getKey()).itemKind().equals(product)).mapToInt(Map.Entry::getValue).sum();
+        if (held == 0 || held >= lot) return Optional.empty();
+        return source.deposit().available(Set.of()).stream()
+                .filter(cell -> cell.definition().coldOutput().size() == 1
+                        && cell.definition().coldOutput().getFirst().itemKind().equals(product)
+                        && rules.tools().serviceable(tool, cell.definition().toolRequirement())
+                        && job.cargoAccount(resources, cell.definition().coldOutput().getFirst()).isPresent())
+                .min(Comparator.<ExtractionLayout.Cell>comparingLong(cell -> prior.station().manhattanDistance(cell.workstation()))
+                        .thenComparingLong(ExtractionLayout.Cell::id));
     }
     private record Workfront(SubjectId site, SurfaceAnchor station) { }
     private record Prospect(Workfront front, long cell, List<ExtractionLayout.Cell> cuts, long labour) {

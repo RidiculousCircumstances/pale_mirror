@@ -56,6 +56,10 @@ public record ForestryRules(List<Patch> patches, int reserveItems, int resumeBel
         return new ForestryRules(patches, reserveItems, resumeBelowItems, workersPerSettlement, cargoItems, reviewTicks, tool, harvests,
                 Optional.of(new StarterEquipment(kind, quantity)), source, clearing);
     }
+    public ForestryRules withWorkers(int people) {
+        return new ForestryRules(patches, reserveItems, resumeBelowItems, people, cargoItems, reviewTicks, tool, harvests,
+                starterEquipment, source, clearing);
+    }
     public ForestryRules withReserve(int target, int resumeBelow) {
         return new ForestryRules(patches, target, resumeBelow, workersPerSettlement, cargoItems, reviewTicks,
                 tool, harvests, starterEquipment, source, clearing);

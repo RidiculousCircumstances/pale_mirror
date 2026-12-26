@@ -100,4 +100,21 @@ class CharcoalBurningTest {
         assertEquals(r12.production(), r13.production());
         assertEquals(r12.goodsTrade().supplyPlanning(), r13.goodsTrade().supplyPlanning());
     }
+
+    @Test void onlyR14SizesCrewsByWorkAndFillsMiningLots() {
+        var r13 = FrontierRulesets.installed("frontier-v3-natural-solo-30-r13"); var r14 = FrontierRulesets.installed("frontier-v3-natural-solo-30-r14");
+        assertFalse(r13.labour().crewsFollowWork()); assertTrue(r14.labour().crewsFollowWork());
+        assertNull(r13.goodsTrade().supplyPlanning().collectionLots().get("minecraft:coal"));
+        assertEquals(16, r14.goodsTrade().supplyPlanning().collectionLots().get("minecraft:coal"));
+        assertNotEquals(r13.contentSha256(), r14.contentSha256());
+        assertEquals(r13.production(), r14.production());
+        for (var kind : java.util.List.of(ResidentWorkKind.FORESTRY, ResidentWorkKind.EXTRACTION)) {
+            assertEquals(2, r13.labour().equippedHands(kind, 200)); assertEquals(2, r14.labour().equippedHands(kind, 0));
+            assertEquals(4, r14.labour().equippedHands(kind, 100)); assertEquals(8, r14.labour().equippedHands(kind, 5_000));
+        }
+        assertEquals(r13.forestry().starterEquipment(), r14.forestry().starterEquipment());
+        assertEquals(r13.extraction().nativeSources(), r14.extraction().nativeSources());
+        assertEquals("frontier-v3-independent-scaling-r1-control-7-economy-r14",
+                FrontierRulesets.installed("frontier-v3-independent-scaling-r1-control-7-economy-r14").id());
+    }
 }

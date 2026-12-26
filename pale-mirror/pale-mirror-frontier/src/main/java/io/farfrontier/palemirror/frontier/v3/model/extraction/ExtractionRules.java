@@ -166,6 +166,11 @@ public record ExtractionRules(boolean enabled, int producerStride, int width, in
                 reviewTicks, exteriorClearance, pitDepth, projectionWritesPerTurn, source, developmentBatchCells,
                 geology, terraces, surfaceCut, rockRise, pocket, additionalPockets, nativeSources);
     }
+    public ExtractionRules withMiners(int people) {
+        return new ExtractionRules(enabled, producerStride, width, depth, reserveItems, people, haulBatch,
+                reviewTicks, exteriorClearance, pitDepth, projectionWritesPerTurn, source, developmentBatchCells,
+                geology, terraces, surfaceCut, rockRise, pocket, additionalPockets, nativeSources);
+    }
     public ExtractionRules withPocket(ExtractionPocketProfile value) {
         return new ExtractionRules(enabled, producerStride, width, depth, reserveItems, minersPerSite, haulBatch,
                 reviewTicks, exteriorClearance, pitDepth, projectionWritesPerTurn, source, developmentBatchCells,

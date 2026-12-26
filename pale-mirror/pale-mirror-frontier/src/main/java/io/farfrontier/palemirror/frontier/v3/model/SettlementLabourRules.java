@@ -32,6 +32,19 @@ public record SettlementLabourRules(Map<ResidentWorkKind, Entry> entries, boolea
     /** Hands already in a field count towards the work still standing there. Without this every review
      * that finds one ripe cell adds another farmer to those who are about to cut it. */
     public SettlementLabourRules followingWork() { return new SettlementLabourRules(entries, true); }
+    private static final int STANDING_HANDS = 2, ITEMS_PER_HAND = 32;
+    /** Hands worth equipping for this many missing logs or minerals. The trip takes most of the time, so one person
+     * brings about 25 a shift. Older rules equip everyone the staffing limit allows. */
+    public int equippedHands(ResidentWorkKind kind, long missing) {
+        int limit = entries.get(kind).targetWorkers();
+        return crewsFollowWork ? Math.toIntExact(Math.min(limit, Math.max(STANDING_HANDS, Math.ceilDiv(Math.max(0, missing), ITEMS_PER_HAND)))) : limit;
+    }
+    public SettlementLabourRules limiting(ResidentWorkKind kind, int workers) {
+        var next = new EnumMap<ResidentWorkKind, Entry>(entries);
+        var old = Objects.requireNonNull(next.get(kind), "undeclared staffing family");
+        next.put(kind, new Entry(workers, Math.min(old.minimumLocalStaff(), workers), old.priority()));
+        return new SettlementLabourRules(next, crewsFollowWork);
+    }
     /** Optional content families must be declared explicitly by the selecting profile. */
     public SettlementLabourRules with(ResidentWorkKind kind, Entry entry) {
         var next = new EnumMap<ResidentWorkKind, Entry>(ResidentWorkKind.class); next.putAll(entries);

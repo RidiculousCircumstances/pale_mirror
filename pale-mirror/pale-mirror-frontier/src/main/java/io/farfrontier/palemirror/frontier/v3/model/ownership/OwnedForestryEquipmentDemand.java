@@ -12,7 +12,7 @@ public final class OwnedForestryEquipmentDemand {
         var trees = forest.sources().values().stream().filter(value -> value.tree().remaining() > 0 && value.tree().remaining() <= rules.forestry().cargoItems())
                 .sorted(Comparator.comparing(value -> value.tree().declaration().id())).toList();
         int workers = Math.toIntExact(Math.min(living.stream().filter(value -> value.capability(HumanCapability.EXTRACTION) > 0).count(),
-                Math.min(rules.forestry().workersPerSettlement(), trees.size())));
+                Math.min(rules.labour().equippedHands(ResidentWorkKind.FORESTRY, missingLogs), trees.size())));
         if (!continuingIndustry) workers = Math.toIntExact(Math.min(workers, missingLogs));
         if (workers == 0) return List.of();
         long logs = 0; int batches = 0, largest = 0;

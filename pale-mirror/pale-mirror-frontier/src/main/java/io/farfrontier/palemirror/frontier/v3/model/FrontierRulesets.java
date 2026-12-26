@@ -109,8 +109,9 @@ public final class FrontierRulesets {
     private static final FrontierRuleset SOLO_THIRTY_R12 = withRenewedTools(SOLO_THIRTY_R11, "frontier-v3-natural-solo-30-r12");
     /** As r12; a woodcutter may cut a few natural leaves to reach a trunk covered by its own crown. */
     private static final FrontierRuleset SOLO_THIRTY_R13 = withFoliageClearing(SOLO_THIRTY_R12, "frontier-v3-natural-solo-30-r13");
-    /** As r13; the number of farmers follows the work in the field instead of growing at every review. */
-    private static final FrontierRuleset SOLO_THIRTY_R14 = withCrewsFollowingWork(SOLO_THIRTY_R13, "frontier-v3-natural-solo-30-r14");
+    /** As r13; the number of farmers follows the work in the field instead of growing at every review, and a
+     * miner fills a lot before the walk home. */
+    private static final FrontierRuleset SOLO_THIRTY_R14 = withWorkedThroughShifts(SOLO_THIRTY_R13, "frontier-v3-natural-solo-30-r14");
     private static FrontierRuleset collecting(FrontierRuleset base, String id) {
         return supplying(base, id, base.goodsTrade().supplyPlanning().collecting(java.util.Map.of(FoodCatalog.BREAD, 16)));
     }
@@ -307,6 +308,35 @@ public final class FrontierRulesets {
                 base.execution(), base.production(), base.fields(), base.tools(), base.worldLayout(),
                 base.forestry().withClearing(new io.farfrontier.palemirror.frontier.v3.model.forestry.ForestryRules.FoliageClearing(4, foliage)),
                 base.security(), base.ranged(), base.clinical(), base.genesis());
+    }
+    /** All of what r14 changes over r13. */
+    public static FrontierRuleset withWorkedThroughShifts(FrontierRuleset base, String id) {
+        return withFuelDays(withFuelOutlook(withMiningLots(withCrewLimits(withCrewsFollowingWork(base, id), id), id), id), id, FUEL_RESERVE_DAYS);
+    }
+    private static final int FUEL_RESERVE_DAYS = 7;
+    /** Baking for ten residents burns four charcoal a day; the reserve is declared in whole items a resident. */
+    public static FrontierRuleset withFuelDays(FrontierRuleset base, String id, int days) {
+        return supplying(base, id, base.goodsTrade().supplyPlanning().reservingFuel(
+                java.util.Map.of(CharcoalBurning.CHARCOAL, Math.max(1, Math.ceilDiv(days * 4, 10)))));
+    }
+    /** A mine is opened and a tree is reached days after the search for it starts. */
+    public static FrontierRuleset withFuelOutlook(FrontierRuleset base, String id) {
+        return supplying(base, id, base.goodsTrade().supplyPlanning().lookingAheadForFuel(14 * 24_000L));
+    }
+    /** Two woodcutters and two miners were a fixed ceiling. Eight is what the work owners can hold; the plan, the
+     * tools and the people at hand decide how many go. The founders still start with two axes and two picks. */
+    public static FrontierRuleset withCrewLimits(FrontierRuleset base, String id) {
+        var labour = base.labour().limiting(ResidentWorkKind.FORESTRY, 8).limiting(ResidentWorkKind.EXTRACTION, 8);
+        return new FrontierRuleset(id, base.schemaVersion(), base.cadence(), base.spatial(), base.rates(),
+                base.facilityCapacity(), base.combat(), base.hiveCommand(), base.residentLife(), base.resourceHarvestColdTravelTicksPerEdge(),
+                base.workCatalog(), base.goodsTrade(), base.initialSettlementStocks(), labour, base.expedition(), base.extraction().withMiners(8),
+                base.execution(), base.production(), base.fields(), base.tools(), base.worldLayout(), base.forestry().withWorkers(8),
+                base.security(), base.ranged(), base.clinical(), base.genesis());
+    }
+    public static FrontierRuleset withMiningLots(FrontierRuleset base, String id) {
+        var lots = new java.util.TreeMap<>(base.goodsTrade().supplyPlanning().collectionLots());
+        for (var mineral : java.util.List.of("minecraft:coal", "minecraft:cobblestone", "minecraft:raw_iron")) lots.put(mineral, 16);
+        return supplying(base, id, base.goodsTrade().supplyPlanning().collecting(lots));
     }
     public static FrontierRuleset withCrewsFollowingWork(FrontierRuleset base, String id) {
         return new FrontierRuleset(id, base.schemaVersion(), base.cadence(), base.spatial(), base.rates(),

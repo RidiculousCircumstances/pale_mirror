@@ -2184,16 +2184,17 @@ public final class OwnedProductionDemand {
         }
         return Optional.of(new FoodOutlook(input.tick(), horizon, consumption.over(horizon),
                 available.getOrDefault(bread, 0), baked, harvested, fuel, fresh, physical, conditional,
-                fuelProspect(scoped, consumption.over(horizon), conditional, purchases), IndependentFoodSupply.CapacityKind.FEASIBLE_ESTIMATE));
+                fuelProspect(scoped, consumption, conditional, purchases), IndependentFoodSupply.CapacityKind.FEASIBLE_ESTIMATE));
     }
 
     private static long estimatedCapacity(ProductionChainAllocation.Selection selection) {
         return selection.quantity();
     }
 
-    private FuelProspect fuelProspect(ScopedAllocation scoped, long need, long covered,
+    private FuelProspect fuelProspect(ScopedAllocation scoped, SupplyReservePlanner.Rate consumption, long covered,
             Map<String, List<SupplyPlanner.Arrival>> purchases) {
-        if (covered >= need) return FuelProspect.NONE;
+        long need = consumption.over(input.window().ticks()), outlook = input.rules().goodsTrade().supplyPlanning().fuelOutlookTicks();
+        if (covered >= need && outlook == 0) return FuelProspect.NONE;
         var ovens = new HashSet<String>();
         long perBread = 0;
         for (var process : scoped.processes()) {
@@ -2206,17 +2207,22 @@ public final class OwnedProductionDemand {
         if (ovens.isEmpty()) return FuelProspect.NONE;
         // Advisory counterfactual, not proof that fuel is the sole bottleneck. Relax just oven heat in a private trial. Grain, work, machine time and
         // delivery dates still determine how much food an extra source could unlock.
-        var trial = scoped.planner().withArrivals(timed.arrivals()).withArrivals(purchases)
-                .withAdditionalHeat(ovens, Math.multiplyExact(need, perBread));
-        long fed = estimatedCapacity(trial.allocate(FoodCatalog.BREAD, need, input.window().ticks(), scoped.recipes().keySet()));
-        if (fed <= covered) return FuelProspect.NONE;
+        long fed = covered;
+        if (covered < need) {
+            var trial = scoped.planner().withArrivals(timed.arrivals()).withArrivals(purchases)
+                    .withAdditionalHeat(ovens, Math.multiplyExact(need, perBread));
+            fed = estimatedCapacity(trial.allocate(FoodCatalog.BREAD, need, input.window().ticks(), scoped.recipes().keySet()));
+        }
+        if (fed <= covered && outlook == 0) return FuelProspect.NONE;
         var fuels = new HashMap<String, Long>();
         input.rules().production().fuels().forEach(fuel -> fuels.put(fuel.itemKind(), fuel.burnTicks()));
-        var sourceHeat = new TreeMap<String, Long>();
+        var sourceHeat = new TreeMap<String, Long>(); var burnt = new TreeSet<String>();
         for (var harvest : input.rules().forestry().harvests()) {
             String log = harvest.outputItem();
             long best = fuels.getOrDefault(log, 0L);
             for (var process : processes) {
+                if (process.burnTicksPerBatch() == 0 && process.inputs().size() == 1 && process.inputs().containsKey(log)
+                        && fuels.containsKey(process.product())) burnt.add(process.product());
                 if (process.burnTicksPerBatch() == 0 && process.inputs().size() == 1 && process.inputs().containsKey(log))
                     best = Math.max(best, Math.multiplyExact(fuels.getOrDefault(process.product(), 0L),
                             process.outputPerBatch()) / process.inputs().get(log));
@@ -2234,7 +2240,17 @@ public final class OwnedProductionDemand {
                 known.merge(source.product(), yield, Math::addExact);
             }
         }
-        return new FuelProspect(Math.multiplyExact(fed - covered, perBread), known, sourceHeat);
+        long missing = Math.multiplyExact(Math.max(0, fed - covered), perBread);
+        if (outlook > 0) {
+            // What the ovens burn over the outlook, less the fuel in store and what the window already takes from known
+            // sources. A forester or miner compares the rest with everything still standing in their own sources.
+            burnt.addAll(sourceHeat.keySet());
+            long ahead = Math.multiplyExact(consumption.over(outlook), perBread);
+            for (var item : burnt) ahead -= Math.multiplyExact((long) available.getOrDefault(item, 0), fuels.getOrDefault(item, 0L));
+            for (var source : known.entrySet()) ahead -= Math.multiplyExact(source.getValue(), sourceHeat.get(source.getKey()));
+            missing = Math.max(missing, ahead);
+        }
+        return missing <= 0 ? FuelProspect.NONE : new FuelProspect(missing, known, sourceHeat);
     }
 
     /** Finite organizer-owned preparation advice. No unconfirmed market output
