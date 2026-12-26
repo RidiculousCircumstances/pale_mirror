@@ -386,7 +386,10 @@ public final class FieldDevelopmentLand {
                     } else if (surfaces.hasNext()) {
                         samples++;
                         var surface = surfaces.next();
-                        if (candidateInParcel(surface).isPresent()) {
+                        // Only the nearest candidates guide the walk. Once they are found, asking whether someone
+                        // can stand on a farther one cannot change them, and that question is the costly part.
+                        if (candidateInParcel(surface).isPresent() && (observedCandidates.size() < limit
+                                || observedCandidates.comparator().compare(surface, observedCandidates.last()) < 0)) {
                             if (geometry.knowsSupport(surface) && geometry.clearStation(surface)) {
                                 observedCandidates.add(surface);
                                 if (observedCandidates.size() > limit) observedCandidates.pollLast();
