@@ -43,8 +43,8 @@ class FieldWorkMoveTest {
                 .withInitialProfile(cropSupply(f).person()).opened(job.admission()).completed();
         var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(state.owner().world(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, state.owner().subject()),
                 permitted ? new ResidentWorkPermissions(Map.of(ResidentWorkKind.AGRICULTURE, Set.of(job.actor()))) : ResidentWorkPermissions.none());
-        var input = new CultivationWorkReview.Input(job.actor(), Optional.of(job), authority, f.resources().body(), economy, f.resources().tool(), f.resources().stock(),
-                Optional.empty(), Optional.of(new OwnedWorkEffect.ColdResult(f.resources().body(), f.resources().vacancy())), Optional.empty(), Optional.empty(),
+        var input = new CultivationWorkReview.Input(job.actor(), Optional.of(job), authority, f.resources().body(), economy,
+                job.equipment().map(ignored -> f.resources().tool()), f.resources().stock(), Optional.empty(), Optional.of(new OwnedWorkEffect.ColdResult(f.resources().body(), f.resources().vacancy())), Optional.empty(), Optional.empty(),
                 Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, shift, true, 64, 3,
                 Optional.empty(), Optional.empty(), 0, List.of(f.resources().tool()));
         return CultivationWorkReview.review(state, rules, input).orElseThrow().apply(state).jobs().get(job.actor());
@@ -69,6 +69,17 @@ class FieldWorkMoveTest {
         assertEquals(CultivationJob.Phase.TO_RETURN_TOOL, reviewed(f, idleFarmer(f, false), CHOOSING, true, true).phase());
         assertEquals(CultivationJob.Phase.TO_RETURN_TOOL, reviewed(f, idleFarmer(f, true), CHOOSING, false, true).phase());
         assertEquals(CultivationJob.Phase.TO_RETURN_TOOL, reviewed(f, idleFarmer(f, true), CHOOSING, true, false).phase());
+    }
+
+    @Test void someoneSowingByHandFinishesWithoutATool() {
+        var f = fixture();
+        var state = idleFarmer(f, true);
+        var job = state.jobs().get(f.job().actor());
+        var bare = new CultivationJob(job.admission(), job.site(), job.phase(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), job.returnTo(), Optional.empty(), 2);
+        var sowing = new CultivationOwnerState(state.owner(), state.revision(), state.landRevision(), state.fields(), state.grants(), Optional.empty(), 0,
+                state.workSequence(), Map.of(job.actor(), bare), state.surfaces(), 0, Map.of(), Map.of());
+        assertEquals(CultivationJob.Phase.CLEARING, reviewed(f, sowing, CHOOSING, true, true).phase());
     }
 
     @Test void aFieldCannotBeReplacedWhileItsWorkIsInHand() {

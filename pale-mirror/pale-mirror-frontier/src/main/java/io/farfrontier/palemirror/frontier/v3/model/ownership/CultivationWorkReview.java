@@ -613,7 +613,8 @@ public final class CultivationWorkReview {
         if (next == FieldBoundary.DELIVER) return prepareDeposit(input, job);
         if (next == FieldBoundary.RETURN_TOOL) {
             // No other work here. The tool goes back only when no other field needs these hands either.
-            if (input.ordinaryWork() && input.economy().permissions().permits(ResidentWorkKind.AGRICULTURE, input.actor())
+            // Someone sowing by hand holds no tool and simply finishes.
+            if (tool != null && input.ordinaryWork() && input.economy().permissions().permits(ResidentWorkKind.AGRICULTURE, input.actor())
                     && !StationSupplyPlanning.maintenanceBacked(input.stock(), tool)) {
                 var field = FieldWorkOffers.next(state, rules, input.stock(), job, tool, input.authority().profile().orElseThrow(),
                         input.body().body().location().supportingSurface(), input.harvestDemand(), tick);
