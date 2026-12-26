@@ -277,6 +277,10 @@ final class SettlementRun {
                     facts.put("calculation", continuation.progress());
                     facts.put("targets", demand.targets());
                     facts.put("shortfalls", demand.rawShortfalls());
+                    demand.foodOutlook().ifPresent(food -> facts.put("food", Map.of("need", food.householdNeed(),
+                            "bread", food.availableBread(), "bake", food.plannedBake(), "harvest", food.plannedHarvest(),
+                            "withStock", food.localBreadWithStock(), "dated", food.datedBreadWithSelectedPurchases(),
+                            "extraHeat", food.fuelProspect().additionalHeat(), "plannedFuel", food.fuelProspect().plannedSourceUnits())));
                     facts.put("blocked", demand.blocked());
                     facts.put("capacity", demand.sourceCapacity());
                     facts.put("availableSources", demand.definition().stream().flatMap(definition -> definition.sources().stream())

@@ -79,6 +79,16 @@ class SavedStateTest {
         assertFalse(queue.quiet());
     }
 
+    @Test void everyCatalogSoilKeepsItsIdentity() throws Exception {
+        for (var soil : io.farfrontier.palemirror.frontier.v3.model.ResourceFieldCycle.Soil.values()) {
+            var host = new Host();
+            host.foreign = List.of(soil, soil);
+            var restored = (List<?>) load(save(host, genesis()), "world", genesis()).foreign;
+            assertSame(soil, restored.getFirst(), soil.name());
+            assertSame(soil, restored.getLast(), soil.name());
+        }
+    }
+
     @Test void unknownContentAndAForeignFoundationAreRefused() throws Exception {
         var host = new Host();
         host.foreign = new java.util.concurrent.locks.ReentrantLock();

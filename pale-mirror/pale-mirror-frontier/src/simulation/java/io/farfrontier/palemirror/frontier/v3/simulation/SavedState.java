@@ -600,6 +600,12 @@ final class SavedState {
                 else set(field, value, part);
             }
             if (value instanceof Map<?, ?> || value instanceof Set<?>) lookups.add(value);
+            if (value instanceof ResourceFieldCycle.Soil soil) {
+                // Catalog soils are compared by identity; only the five named ones are class constants.
+                var declared = ResourceFieldCycle.Soil.valueOf(soil.name());
+                values.set(id, declared);
+                return declared;
+            }
             return value;
         }
 
