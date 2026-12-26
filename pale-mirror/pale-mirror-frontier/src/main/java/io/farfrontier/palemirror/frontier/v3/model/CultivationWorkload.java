@@ -131,10 +131,14 @@ public record CultivationWorkload(Staffing staffing, List<ResidentProfile> poten
             requirements.put(tool, List.copyOf(FieldEquipment.requirements(kind).alternatives().getFirst()));
             effort.merge(tool, rules.workCatalog().require(kind.resourceKind(), WorkOperation.HARVEST).workUnits(), Math::max);
         }
-        long desired = Math.max(policy.targetWorkers(), Math.ceilDiv(readyWork, dailyWork));
+        boolean followsWork = execution.isPresent() && rules.labour().crewsFollowWork();
+        // A crew that clears the ready cells within half a shift; those at work are part of it.
+        long desired = followsWork ? Math.ceilDiv(readyWork, Math.max(1, dailyWork / 2))
+                : Math.max(policy.targetWorkers(), Math.ceilDiv(readyWork, dailyWork));
         int target = Math.toIntExact(Math.min(Math.min(readyCells, workers.size()),
                 Math.min(ResidentWorkPermissions.MAX_WORKERS_PER_KIND, desired)));
-        if (execution.isPresent()) target = Math.min(Math.min(workers.size(), ResidentWorkPermissions.MAX_WORKERS_PER_KIND),
+        if (followsWork) target = Math.max(target, Math.min(workers.size(), execution.orElseThrow().activeWorkers().size()));
+        else if (execution.isPresent()) target = Math.min(Math.min(workers.size(), ResidentWorkPermissions.MAX_WORKERS_PER_KIND),
                 target + execution.orElseThrow().activeWorkers().size());
         boolean mayStaff = rules.goodsTrade().supplyPlanning().economics().isPresent();
         var equippedCrew = new HashMap<ToolRequirement, Integer>();

@@ -109,6 +109,8 @@ public final class FrontierRulesets {
     private static final FrontierRuleset SOLO_THIRTY_R12 = withRenewedTools(SOLO_THIRTY_R11, "frontier-v3-natural-solo-30-r12");
     /** As r12; a woodcutter may cut a few natural leaves to reach a trunk covered by its own crown. */
     private static final FrontierRuleset SOLO_THIRTY_R13 = withFoliageClearing(SOLO_THIRTY_R12, "frontier-v3-natural-solo-30-r13");
+    /** As r13; the number of farmers follows the work in the field instead of growing at every review. */
+    private static final FrontierRuleset SOLO_THIRTY_R14 = withCrewsFollowingWork(SOLO_THIRTY_R13, "frontier-v3-natural-solo-30-r14");
     private static FrontierRuleset collecting(FrontierRuleset base, String id) {
         return supplying(base, id, base.goodsTrade().supplyPlanning().collecting(java.util.Map.of(FoodCatalog.BREAD, 16)));
     }
@@ -202,6 +204,7 @@ public final class FrontierRulesets {
             Map.entry(SOLO_THIRTY_R10.id(), SOLO_THIRTY_R10),
             Map.entry(SOLO_THIRTY_R11.id(), SOLO_THIRTY_R11),
             Map.entry(SOLO_THIRTY_R12.id(), SOLO_THIRTY_R12), Map.entry(SOLO_THIRTY_R13.id(), SOLO_THIRTY_R13),
+            Map.entry(SOLO_THIRTY_R14.id(), SOLO_THIRTY_R14),
             Map.entry(NATURAL_THREE.id(), NATURAL_THREE),
             Map.entry(NATURAL_THREE_DEEP_SURVEY.id(), NATURAL_THREE_DEEP_SURVEY),
             Map.entry(TEXTILES_TERRAIN.id(), TEXTILES_TERRAIN),
@@ -303,6 +306,13 @@ public final class FrontierRulesets {
                 work, base.goodsTrade(), base.initialSettlementStocks(), base.labour(), base.expedition(), base.extraction(),
                 base.execution(), base.production(), base.fields(), base.tools(), base.worldLayout(),
                 base.forestry().withClearing(new io.farfrontier.palemirror.frontier.v3.model.forestry.ForestryRules.FoliageClearing(4, foliage)),
+                base.security(), base.ranged(), base.clinical(), base.genesis());
+    }
+    public static FrontierRuleset withCrewsFollowingWork(FrontierRuleset base, String id) {
+        return new FrontierRuleset(id, base.schemaVersion(), base.cadence(), base.spatial(), base.rates(),
+                base.facilityCapacity(), base.combat(), base.hiveCommand(), base.residentLife(), base.resourceHarvestColdTravelTicksPerEdge(),
+                base.workCatalog(), base.goodsTrade(), base.initialSettlementStocks(), base.labour().followingWork(), base.expedition(), base.extraction(),
+                base.execution(), base.production(), base.fields(), base.tools(), base.worldLayout(), base.forestry(),
                 base.security(), base.ranged(), base.clinical(), base.genesis());
     }
     /** All the rules of r12 over another place and party. */

@@ -48,6 +48,33 @@ class CultivationStaffingScopeTest {
             assertTrue(next.workers(ResidentWorkKind.PRODUCTION).isEmpty());
         }
     }
+    @Test void farmersAtWorkCountTowardsTheFieldTheyAreClearing() {
+        var f = fixture(); var current = f.fields(); var home = current.owner().subject(); var site = f.job().site();
+        var following = FrontierRulesets.withCrewsFollowingWork(RULES, "test-following-crews");
+        var ready = Map.of(site, current.fields().cycle(site).layout().cells().stream().map(ResourceFieldLayout.Cell::id)
+                .collect(java.util.stream.Collectors.toSet()));
+        var targets = new HashMap<Boolean, List<Integer>>();
+        for (var rules : List.of(RULES, following)) {
+            var boot = FrontierBootstrapper.create(current.owner().world(), 140, rules);
+            var one = cropSupply(f).person();
+            var people = java.util.stream.IntStream.rangeClosed(1, 6).mapToObj(index -> new ResidentProfile(new SubjectId("resident:crew-" + index),
+                    one.householdId(), one.settlementId(), one.role(), one.name(), one.birthTick(), one.skills(), one.capabilities(),
+                    one.characteristics(), one.combatStyle(), one.combatProfile())).toList();
+            for (int active : new int[]{0, 2, 3}) {
+                var scope = new CultivationWorkload.ExecutionScope(ready,
+                        people.stream().limit(active).map(ResidentProfile::id).collect(java.util.stream.Collectors.toSet()));
+                targets.computeIfAbsent(rules == following, ignored -> new ArrayList<>()).add(CultivationWorkload.admitted(boot,
+                        SettlementDailySchedule.from(rules.residentLife()), current.fields(), home, people, Map.of(ResourceSiteKind.WHEAT_FIELD, 1000L),
+                        ResidentWorkPermissions.none(), Map.of(ResourceSiteKind.WHEAT_FIELD, List.of(f.job().returnTo().support())), Map.of(), scope)
+                        .staffing().targetWorkers());
+            }
+        }
+        var grown = targets.get(false); var steady = targets.get(true);
+        assertEquals(grown.getFirst() + 2, grown.get(1), "the earlier rules add the crew at work to the crew the field needs");
+        assertTrue(steady.getFirst() > 0);
+        assertEquals(Math.max(steady.getFirst(), 2), steady.get(1));
+        assertEquals(Math.max(steady.getFirst(), 3), steady.get(2), "nobody at work is sent home while the field still holds work");
+    }
     @Test void unmetFoodDoesNotStaffUnselectedHarvestButPotentialCapacityAndAdmittedSowingSurvive() {
         var f = fixture(); var supply = cropSupply(f);
         var idle = new CultivationOwnerState.JobChanged(f.job().actor(), Optional.of(f.job()), Optional.empty()).apply(f.fields());

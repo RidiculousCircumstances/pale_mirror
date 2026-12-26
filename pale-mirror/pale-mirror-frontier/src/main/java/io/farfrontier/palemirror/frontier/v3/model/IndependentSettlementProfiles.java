@@ -23,6 +23,8 @@ public final class IndependentSettlementProfiles {
     private static final String ECONOMY = "-economy-r12";
     /** The same, with natural-solo-30-r13. */
     private static final String CLEARING_ECONOMY = "-economy-r13";
+    /** The same, with natural-solo-30-r14. */
+    private static final String CREW_ECONOMY = "-economy-r14";
     private static final int STRESS_SETTLEMENT_SURVEY_RADIUS = 176;
     private enum Scenario { INDEPENDENT, ISOLATED, LINKED, DENSE, LARGE, SPLIT, OVERLOADED, OVERLOAD_CONTROL, STRESS }
     private record Selection(List<Integer> sites, OptionalInt singleReference, int population, Scenario scenario) {
@@ -45,6 +47,7 @@ public final class IndependentSettlementProfiles {
             result.put(PREFIX + "control-" + site, new Selection(List.of(site - 1), OptionalInt.of(site)));
             result.put(PREFIX + "control-" + site + ECONOMY, new Selection(List.of(site - 1), OptionalInt.of(site)));
             result.put(PREFIX + "control-" + site + CLEARING_ECONOMY, new Selection(List.of(site - 1), OptionalInt.of(site)));
+            result.put(PREFIX + "control-" + site + CREW_ECONOMY, new Selection(List.of(site - 1), OptionalInt.of(site)));
             result.put(PREFIX + "isolated-control-" + site, new Selection(List.of(site - 1), OptionalInt.of(site), 30, Scenario.ISOLATED));
         }
         result.put(PREFIX + "linked-five", new Selection(IntStream.range(0,5).boxed().toList(),OptionalInt.empty(),30,Scenario.LINKED));
@@ -130,8 +133,11 @@ public final class IndependentSettlementProfiles {
             opening.forEach((item, quantity) -> stocks.add(new InitialSettlementStock(home, item, quantity)));
         }
         var tools = GrayboxToolProduction.renewableTools(natural, id, stocks);
-        if (id.endsWith(CLEARING_ECONOMY)) return FrontierRulesets.withFoliageClearing(
-                FrontierRulesets.withSettlementEconomy(tools, id, new SubjectId("settlement:1"), selection.population()), id);
+        if (id.endsWith(CLEARING_ECONOMY) || id.endsWith(CREW_ECONOMY)) {
+            var clearing = FrontierRulesets.withFoliageClearing(
+                    FrontierRulesets.withSettlementEconomy(tools, id, new SubjectId("settlement:1"), selection.population()), id);
+            return id.endsWith(CREW_ECONOMY) ? FrontierRulesets.withCrewsFollowingWork(clearing, id) : clearing;
+        }
         return id.endsWith(ECONOMY) ? FrontierRulesets.withSettlementEconomy(tools, id, new SubjectId("settlement:1"), selection.population()) : tools;
     }
 
