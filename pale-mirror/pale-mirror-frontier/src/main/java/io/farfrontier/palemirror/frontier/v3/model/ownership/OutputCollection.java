@@ -3,7 +3,8 @@ package io.farfrontier.palemirror.frontier.v3.model.ownership;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import java.util.*;
 
-/** Leaves a small finished lot at its station while the settlement can wait for it.
+/** Leaves a small finished lot at its station while the settlement can wait for it: while the store holds
+ * a day of its use, or one more such lot for goods whose use is not known.
  * The goods stay owned and countable there; only the walk for them is postponed. */
 final class OutputCollection {
     /** Once a day even a small lot is brought in, during the first part of the shift. */
@@ -23,7 +24,7 @@ final class OutputCollection {
                     || port.port() != ActorContainerItemOrder.StationPort.OUTPUT) return true;
             var lot = lots.get(material.kind());
             return lot == null || round || material.quantity() >= lot || need.priority() != CargoDeliveryNeed.Priority.ROUTINE
-                    || stored.getOrDefault(material.kind(), 0) < dayUse.getOrDefault(material.kind(), Long.MAX_VALUE)
+                    || stored.getOrDefault(material.kind(), 0) < dayUse.getOrDefault(material.kind(), (long) lot)
                     // A request once made stands until its goods are gone, so nobody turns back halfway.
                     || previous.stream().anyMatch(old -> old.id().equals(need.id()))
                     || couriers.stream().anyMatch(job -> job.requester().equals(need.requester()) && job.request().equals(need.id()));

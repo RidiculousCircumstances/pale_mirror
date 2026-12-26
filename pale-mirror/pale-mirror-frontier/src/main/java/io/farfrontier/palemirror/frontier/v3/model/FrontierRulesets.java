@@ -344,7 +344,10 @@ public final class FrontierRulesets {
                 base.execution(), base.production(), base.fields(), base.tools(), base.worldLayout(), base.forestry().withWorkers(8),
                 base.security(), base.ranged(), base.clinical(), base.genesis());
     }
-    public static FrontierRuleset withCommonWork(FrontierRuleset base, String id) {
+    public static FrontierRuleset withCommonWork(FrontierRuleset source, String id) {
+        var lots = new java.util.TreeMap<>(source.goodsTrade().supplyPlanning().collectionLots());
+        lots.put(CharcoalBurning.CHARCOAL, 8);
+        var base = supplying(source, id, source.goodsTrade().supplyPlanning().collecting(lots));
         var labour = base.labour().choosingWork(new io.farfrontier.palemirror.frontier.v3.model.work.WorkRules(6_000, 24_000, 16, 8));
         return new FrontierRuleset(id, base.schemaVersion(), base.cadence(), base.spatial(), base.rates(),
                 base.facilityCapacity(), base.combat(), base.hiveCommand(), base.residentLife(), base.resourceHarvestColdTravelTicksPerEdge(),
