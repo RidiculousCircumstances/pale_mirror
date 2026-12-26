@@ -13,8 +13,8 @@ import java.util.*;
 import org.junit.jupiter.api.Test;
 
 class FieldWorkMoveTest {
-    private static final FrontierRuleset EARLIER = FrontierRulesets.installed("frontier-v3-clinical-care-r35");
-    private static final FrontierRuleset CHOOSING = FrontierRulesets.withCommonWork(EARLIER, "test-common-work");
+    private static final FrontierRuleset EARLIER = FrontierRulesets.installed("frontier-v3-natural-solo-30-r14");
+    private static final FrontierRuleset CHOOSING = FrontierRulesets.installed("frontier-v3-natural-solo-30-r15");
     private static final SubjectId SECOND = new SubjectId("site:second-field");
 
     /** The farmer stands with a hoe and empty hands in a field without open work. The second field has one cell to prepare. */
