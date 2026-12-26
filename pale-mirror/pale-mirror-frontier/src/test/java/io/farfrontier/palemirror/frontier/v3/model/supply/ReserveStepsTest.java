@@ -65,4 +65,28 @@ class ReserveStepsTest {
         assertTrue(even < RESERVES.service(Map.of("bread", 121L, "charcoal", 15L)));
         assertEquals(0, RESERVES.service(Map.of("bread", 40L)));
     }
+
+    /** Tools of many parts cost far more search work than bread, which must still be planned. */
+    @Test void aCostlyToolSearchLeavesWorkForTheReservesBehindIt() {
+        var processes = new ArrayList<SupplyPlanner.Process>();
+        var stock = new HashMap<String, Long>(Map.of("wheat", 900L));
+        var forges = new HashSet<String>();
+        processes.add(new SupplyPlanner.Process("oven", "bread", 1, Map.of("wheat", 1), 0, Map.of(), 0, 1, 1, 1000, 1, Map.of("baker", 40_000L)));
+        for (int tool = 0; tool < 8; tool++) {
+            processes.add(new SupplyPlanner.Process("forge" + tool, "tool", 1, Map.of("part" + tool, 1), 0, Map.of(), 0, 100, 100, 1000, 100,
+                    Map.of("smith", 40_000L)));
+            processes.add(new SupplyPlanner.Process("lathe" + tool, "part" + tool, 1, Map.of("ore" + tool, 1), 0, Map.of(), 0, 100, 100, 1000, 100,
+                    Map.of("smith", 40_000L)));
+            stock.put("ore" + tool, 2L);
+            forges.add("forge" + tool);
+        }
+        var basis = new Basis(processes, stock, Map.of(), Map.of("smith", 40_000L, "baker", 40_000L), Map.of(), stock, Map.of());
+        var requests = List.of(new Request("bread", 200, 96_000, Set.of("oven"), 0), new Request("tool", 200, 96_000, forges, 1));
+        var steps = new ReserveSteps(Map.of("bread", new ReserveSteps.Share(40, 200)), 48_000).steps(requests, Map.of(), Map.of(), Map.of());
+        var goals = requests.stream().map(r -> new Goal(r.item(), r.maximum(), r.deadline(), r.allowed(), false)).toList();
+        var plan = BatchProductionPlanning.calculate(new BatchProductionPlanning.Query(basis, List.of(), goals, List.of(0, 1), Map.of(), Map.of(),
+                false, List.of(), null, steps), BatchProductionPlanning.WORK_LIMIT);
+        assertEquals(ProductionSearchStatus.WORK_LIMIT, plan.outcome().status(), "the tools alone can use all the work");
+        assertEquals(Map.of("tool", 12L, "bread", 200L), plan.quantities());
+    }
 }

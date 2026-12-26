@@ -400,6 +400,7 @@ final class BatchProductionPlanning {
         private Map<String, Long> additions;
         private int sweepCursor, reserve, lastIndex = -1;
         private boolean pooled, surveyed, selectedSweep;
+        private int allowanceRank = -1, rankFloor, stepFloor;
         private final Comparator<JointResult> portfolioOrder;
 
         boolean selectedSweep() { return selectedSweep; }
@@ -562,8 +563,26 @@ final class BatchProductionPlanning {
             }
         }
 
+        /** One costly step must not take the work that later steps need: while any of them waits, a rank
+         * keeps a fifth of the remaining work for the later ranks and a step a quarter of it for its peers. */
+        private void beginAllowance(ReserveSteps.Step step) {
+            stepFloor = 0;
+            if (query.steps().isEmpty()) return;
+            boolean peers = false, later = false;
+            for (var waiting : order.subList(requestCursor + 1, order.size())) if (waiting.upTo() > waiting.from()) {
+                if (waiting.rank() > step.rank()) later = true; else peers = true;
+            }
+            if (allowanceRank != step.rank()) {
+                allowanceRank = step.rank();
+                rankFloor = budget.remaining / 5;
+            }
+            if (!later) rankFloor = 0;
+            stepFloor = peers ? rankFloor + Math.max(0, budget.remaining - rankFloor) / 4 : rankFloor;
+        }
+
         private void nextVariant() {
             prior = null;
+            allowanceRank = -1;
             state = null;
             history = new ArrayList<>();
             quantities = new TreeMap<>();
@@ -745,6 +764,7 @@ final class BatchProductionPlanning {
                     long upper = held == 0 ? physicalUpper(goal) : Math.max(0, physicalUpper(new Goal(whole.item(), step.upTo(),
                             step.deadline(), whole.allowed(), whole.fresh(), whole.carry(), whole.purpose())) - held);
                     deferred.clear();
+                    beginAllowance(step);
                     probes = BatchQuantityProbes.roots(upper);
                     if (upper == 0) deepened.set(lastIndex);
                     chosen = new RootAttempt(state, history, state);
@@ -807,6 +827,7 @@ final class BatchProductionPlanning {
                             int share = Math.max(1, (probeStart - floor) / (waiting + 1));
                             budget.floor = probeStart - share;
                         }
+                        budget.floor = Math.max(budget.floor, Math.min(stepFloor, probeStart));
                         RootAttempt trial;
                         try {
                             trial = tryRoot(state, history, goal, n);
