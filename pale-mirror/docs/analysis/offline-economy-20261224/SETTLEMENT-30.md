@@ -218,3 +218,29 @@ a4-release77 на версии 21f37ce6a. Отдельные контролле�
 Симулятор теперь хранит только последние пробуждения очереди, пишет days.csv каждые сутки и добавляет в него остаток прочности мотыг, топоров и кирок. Сутки занимают 1,3 ГБ.
 
 **Не проверено.** Сервер дольше 11 суток, другой seed, игра.
+
+## 42-day runs, 26 December 2026
+
+Rules `r12`, food start 300 loaves, seed 140.
+
+| Run | Code | Result |
+|---|---|---|
+| main map | 9ef3d025c | 42 days, no resident at zero satiety, 2427 loaves baked, stored food 231–304 on days 14–42 |
+| place 7 | 9ef3d025c | collapsed: fuel 0 from day 37, no bread baked after that, food 0 on day 41, all 30 hungry on day 42 |
+| place 4 | a6137abf0 | stopped by hand on day 26 with fuel 1 and 287 loaves, because the simulator gap below made it uninformative |
+
+The dip on days 36–38 seen in the earlier main-map run did not recur; its cause was not established.
+
+Place 7 starts with 76 trees. All reachable ones were felled by day 35. Known coal ended on day 25 and no new
+coal was requested. The simulator never calculated the capacity forecast (`PORTFOLIO_OUTLOOK` stayed pending), so
+mine and forest searches always received `FuelProspect.NONE`. The server does calculate it. Fixed in 0c1461dfe with
+an interval of 6000 ticks; the server recording s30r12 has 37 forecasts in 280 000 ticks.
+
+Still open:
+- The server scouts for trees beyond the known forest; the simulator cannot, because its map is finite.
+- The last spruce of place 7 had no observed work contact. The plan kept counting its five logs (shared code).
+
+Other simulator fixes: a courier takes another reachable contact of the same container (a6137abf0); a saved state
+with a catalogue soil other than the five named ones could not be loaded (d3cfa00d2). Checks after 0c1461dfe:
+simulationTest, verifyArchitecture, verifyArchitectureContract pass. The full Frontier and NeoForge suites have not
+been run since fce634499.
