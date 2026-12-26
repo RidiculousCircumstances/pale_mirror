@@ -8,6 +8,8 @@ import io.farfrontier.palemirror.frontier.v3.model.extraction.ExtractionSiteStat
 import io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState;
 import io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationGeometryState;
 import io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationObservation;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision;
+import io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain;
 import java.util.*;
 
 /** The immutable image precedes all owner activations. No survey from a played
@@ -133,8 +135,27 @@ final class SettlementFoundation {
             if (known != null && !known.equals(NavigationObservation.known(cell)))
                 throw new IllegalArgumentException("survey holds two shapes of " + block);
         }
-        return initial.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(new NavigationGeometryState(
-                Math.incrementExact(prior.revision()), prior.cells(), shapes, prior.surveys(), prior.passages())));
+        return initial.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(closed(initial.bootstrap(), new NavigationGeometryState(
+                Math.incrementExact(prior.revision()), prior.cells(), shapes, prior.surveys(), prior.passages()))));
+    }
+
+    /** The server surveys further ground when a walk asks for it. This map ends, and a question about the ground
+     * behind its edge would never be answered. The columns around it are known to hold nothing to stand on. */
+    static NavigationGeometryState closed(FrontierBootstrap world, NavigationGeometryState ground) {
+        var terrain = world.terrain().surveyedTerrain().orElseThrow().data();
+        var air = terrain.palette().stream().filter(cell -> cell.observedState().orElseThrow().kind().equals("minecraft:air")).findFirst().orElseThrow();
+        int[] starts = java.util.stream.IntStream.rangeClosed(0, SurveyedTerrain.COLUMNS_PER_TILE).toArray();
+        short[] ends = new short[SurveyedTerrain.COLUMNS_PER_TILE], cells = ends.clone(), support = ends.clone();
+        Arrays.fill(ends, (short) terrain.maxY()); Arrays.fill(support, SurveyedTerrain.NO_GROUND);
+        var empty = new SurveyedTerrain.Tile(terrain.minY(), terrain.maxY(), starts, ends, cells, support);
+        var edge = new TreeSet<>(Comparator.comparingInt(PedestrianGeometryRevision.Region::x).thenComparingInt(PedestrianGeometryRevision.Region::z));
+        for (var tile : terrain.tiles().keySet()) for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) {
+            var beside = new PedestrianGeometryRevision.Region(tile.x() + x, tile.z() + z);
+            if (!terrain.tiles().containsKey(beside) && world.bounds().contains(new BlockPosition(beside.x() << 4, 0, beside.z() << 4))
+                    && world.bounds().contains(new BlockPosition((beside.x() << 4) + 15, 0, (beside.z() << 4) + 15))) edge.add(beside);
+        }
+        for (var region : edge) ground = ground.surveyed(new SurveyedTerrain(terrain.minY(), terrain.maxY(), List.of(air), Map.of(region, empty)));
+        return ground;
     }
 
     CanonicalOwnerId owner(CanonicalOwnerId.Kind kind, SubjectId actor) {
