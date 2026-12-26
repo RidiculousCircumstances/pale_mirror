@@ -141,11 +141,15 @@ final class SettlementMining {
         });
     }
 
-    /** The settlement's map is complete, so no later turn brings blocks from beyond its edge. */
+    /** Blocks of the map are looked at. It is complete, so no later turn brings blocks from beyond its edge. */
     private void unscouted(OwnedMiningSourceSelection cursor, long tick) {
         var survey = state.world.terrain().surveyedTerrain().orElseThrow();
         var mapped = cursor.unscouted().stream().filter(position -> survey.cellAt(position).isPresent()).sorted(
                 Comparator.comparingInt(BlockPosition::x).thenComparingInt(BlockPosition::z).thenComparingInt(BlockPosition::y)).toList();
+        if (state.answer(mapped, tick)) {
+            audit.add(Map.of("tick", tick, "observed", mapped.size()));
+            return;
+        }
         if (!mapped.isEmpty()) throw new IllegalStateException("mapped blocks missing from geography: " + mapped.getFirst()
                 + " count=" + mapped.size() + " of " + cursor.unscouted().size() + " operation=mining/selection tick=" + tick
                 + " route=" + cursor.progress().get("routeReason") + " opening=" + cursor.selectedTarget());

@@ -71,11 +71,42 @@ final class SettlementFoundation {
                 now, "CULTIVATION", next.revision());
     }
 
+    /** The server looks at a block when a route asks for it: the floor a miner has just opened is no surface of
+     * the first survey. This map holds the same answer. False when nothing new can be told about these blocks. */
+    boolean answer(Collection<BlockPosition> asked, long now) {
+        var fresh = asked.stream().filter(position -> !projection.navigationGeometry().cells().containsKey(position)).toList();
+        if (fresh.isEmpty()) return false;
+        var positions = new HashSet<>(answered(projection.navigationGeometry()));
+        positions.addAll(fresh);
+        project(FrontierWorldStateUpdate.begin(), positions, now, "OBSERVATION", projection.navigationGeometry().revision());
+        return true;
+    }
+
+    private Set<BlockPosition> answered(NavigationGeometryState ground) {
+        if (ground.cells().size() == origin.navigationGeometry().cells().size()) return Set.of();
+        var positions = new HashSet<>(ground.cells().keySet());
+        positions.removeAll(origin.navigationGeometry().cells().keySet());
+        return positions;
+    }
+
     private void project(FrontierWorldStateUpdate changes, long now, String domain, long publication) {
+        project(changes, answered(projection.navigationGeometry()), now, domain, publication);
+    }
+
+    /** Earlier answers are read again: the block may since have been dug, planted or felled. */
+    private void project(FrontierWorldStateUpdate changes, Set<BlockPosition> looked, long now, String domain, long publication) {
         var prior = projection.navigationGeometry();
-        var nav = new NavigationGeometryState(Math.incrementExact(prior.revision()), prior.cells(),
+        var nav = new NavigationGeometryState(Math.incrementExact(prior.revision()), origin.navigationGeometry().cells(),
                 prior.definitions(), prior.surveys(), prior.passages());
         projection = projection.withChanges(changes.navigationGeometry(nav));
+        if (!looked.isEmpty()) {
+            var ground = KnownPedestrianGround.forFrontier(projection);
+            var cells = new HashMap<>(nav.cells());
+            for (var position : looked) cells.put(position, NavigationObservation.known(ground.collisionAt(position).orElseThrow(() ->
+                    new IllegalStateException("mapped block has no collision " + position))));
+            nav = new NavigationGeometryState(nav.revision(), cells, nav.definitions(), nav.surveys(), nav.passages());
+            projection = projection.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(nav));
+        }
         revisions.add(Map.of("tick", now, "layer", domain, "publication", publication, "before", prior.revision(), "revision", nav.revision()));
     }
     final SubjectId home;
