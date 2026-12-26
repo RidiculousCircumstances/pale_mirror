@@ -84,6 +84,23 @@ class PedestrianTransferSelectionTest {
             assertEquals(1, cargoQueries.get(), "a meal, withdrawal or replacement of workers cannot restart the shared cargo leg");
         }
     }
+    private record Walker(int x, int hash) {
+        @Override public int hashCode() { return hash; }
+    }
+    @Test void whoTakesTheLoadDoesNotDependOnHashesOfWorkersWhoLeftTogether() throws Exception {
+        PedestrianRoutePlanner routes = (g, a, b) -> b.equals(at(20)) || a.x() > 2 ? found(a, b) : pending();
+        try (var binding = PedestrianRoutePlanning.bind(routes)) {
+            for (int first : List.of(1, 2)) {
+                var selector = new PedestrianTransferSelection<Integer, Walker>(1, 4);
+                var pool = List.of(new Walker(1, first), new Walker(2, 3 - first));
+                for (var workers : List.of(pool, List.<Walker>of())) assertTrue(selector.advance(PedestrianTransferSelectionTest::cargo, () -> workers,
+                        (worker, value) -> Optional.of(PedestrianRouteRequest.of(GROUND, at(worker.x()), at(10))), PreparationSliceBudget.bounded(32)).isEmpty());
+                var next = selector.advance(PedestrianTransferSelectionTest::cargo, () -> List.of(new Walker(3, 1), new Walker(4, 2)),
+                        (worker, value) -> Optional.of(PedestrianRouteRequest.of(GROUND, at(worker.x()), at(10))), PreparationSliceBudget.bounded(32));
+                assertEquals(3, next.orElseThrow().orElseThrow().worker().x());
+            }
+        }
+    }
     @Test void anUnreachablePickupForAllWorkersDoesNotHideTheNextSource() {
         var selector = new PedestrianTransferSelection<Integer, Integer>(2, 2);
         var result = PedestrianRoutePlanning.prepare((g, a, b) -> b.equals(at(10)) ? denied() : found(a, b),

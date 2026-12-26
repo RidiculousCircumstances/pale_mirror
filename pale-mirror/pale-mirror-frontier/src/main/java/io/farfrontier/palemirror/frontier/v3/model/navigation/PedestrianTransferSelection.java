@@ -33,7 +33,8 @@ public final class PedestrianTransferSelection<Cargo, Worker> {
     private final Function<Worker, ?> workerIdentity;
     private List<Worker> workers = List.of();
     private final List<Object> workerSlots = new ArrayList<>();
-    private final Map<Object, Integer> workerIndices = new HashMap<>();
+    /** Ordered: slots freed together are reused in this order, which decides between equally good workers. */
+    private final Map<Object, Integer> workerIndices = new LinkedHashMap<>();
     private final ArrayDeque<Integer> vacantWorkerSlots = new ArrayDeque<>();
     private Map<Object, Worker> workerFacts = Map.of();
     private final Set<Long> workerRejected = new LinkedHashSet<>();
