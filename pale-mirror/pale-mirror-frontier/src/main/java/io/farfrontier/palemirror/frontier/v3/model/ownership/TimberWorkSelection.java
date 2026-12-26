@@ -58,8 +58,7 @@ public final class TimberWorkSelection {
     }
     public static boolean stableFooting(KnownPedestrianRouteKnowledge knowledge, SurfaceAnchor point) {
             return knowledge.geometry().collisions().flatMap(view -> view.cell(point.support())).flatMap(cell -> cell.observedState())
-                    .map(block -> !block.properties().containsKey("distance")
-                            || !block.properties().getOrDefault("persistent", "true").equals("false")).orElse(true);
+                    .map(block -> !io.farfrontier.palemirror.frontier.v3.model.geometry.ApproachClearing.naturalLeaves(block)).orElse(true);
         }
 
     public static final class Preparation {
