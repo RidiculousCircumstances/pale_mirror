@@ -350,8 +350,14 @@ public final class ProductionPlanningContinuation {
     }
 
     /** The supplier must be pure and keep the same captured inputs across visits.
-     * At most one bounded calculation step runs in a visit. */
-    public <T> Optional<T> advance(Supplier<T> calculation) {
+     * One bounded calculation step runs in a visit. */
+    public <T> Optional<T> advance(Supplier<T> calculation) { return advance(calculation, () -> false); }
+
+    /** Coming back from a pause walks every finished result again, which can cost far more than one step. The host
+     * is asked after each step whether this visit may take another. The first is always made, so a visit always
+     * moves the calculation on; the answer itself does not depend on where the pauses fall. */
+    public <T> Optional<T> advance(Supplier<T> calculation, java.util.function.BooleanSupplier another) {
+        this.another = Objects.requireNonNull(another);
         checkCancellation();
         if (cancelled) { assessments.clear(); clearPrepared(); probes.clear();
             phase = "CANCELLED"; throw new java.util.concurrent.CancellationException("production invocation retired"); }
@@ -367,18 +373,17 @@ public final class ProductionPlanningContinuation {
         } catch (RuntimeException | Error failure) {
             complete = true; assessments.clear(); clearPrepared(); probes.clear();
             throw failure;
-        } finally { ACTIVE.remove(); }
+        } finally { ACTIVE.remove(); this.another = () -> false; }
     }
 
-    private boolean uninterrupted;
+    private java.util.function.BooleanSupplier another = () -> false;
     private int steps;
     /** The same calculation for a caller that owns its thread. A pause unwinds to the caller, and the next visit
      * walks every finished prefix again; here the steps follow each other. {@link Progress#visits()} still counts
-     * the visits a paused calculation would have taken, because each of them makes exactly one step. */
+     * the visits a calculation pausing after every step would have taken. */
     public <T> T finish(Supplier<T> calculation) {
         if (visits != 0) throw new IllegalStateException("invocation already started");
-        uninterrupted = true;
-        try { return advance(calculation).orElseThrow(); }
+        try { return advance(calculation, () -> true).orElseThrow(); }
         finally { visits = Math.max(1, steps); }
     }
 
@@ -398,7 +403,7 @@ public final class ProductionPlanningContinuation {
         }
         @SuppressWarnings("unchecked") var calculation = (Calculation<T>) scope.assessments.get(query);
         if (calculation != null && calculation.complete()) { scope.reused++; return calculation.result(); }
-        if (scope.visited && !scope.uninterrupted) throw YIELD;
+        if (scope.visited && !scope.another.getAsBoolean()) throw YIELD;
         scope.visited = true;
         if (calculation == null) {
             // Never evict the replay prefix: eviction could endlessly repeat it.
@@ -421,7 +426,7 @@ public final class ProductionPlanningContinuation {
                 // for its recipient, yet its caller would dress it as a complete plan each time.
                 if (checkpoint != null && published.isPresent() && !published.orElseThrow().equals(scope.handed.put(query, published.orElseThrow())))
                     checkpoint.accept(published.orElseThrow());
-                if (!scope.uninterrupted) throw YIELD;
+                if (!scope.another.getAsBoolean()) throw YIELD;
                 checkCancellation();
                 if (probe != null) probe.steps++;
                 scope.phase = query.label() + "/" + calculation.nextPhase();

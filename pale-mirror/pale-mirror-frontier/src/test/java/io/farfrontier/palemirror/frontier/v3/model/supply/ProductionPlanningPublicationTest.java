@@ -77,6 +77,12 @@ class ProductionPlanningPublicationTest {
         assertEquals(1, walks.get(), "nothing already finished is walked again");
         assertEquals(paused.progress().visits(), whole.progress().visits(), "the caller can still charge the pauses");
         assertThrows(IllegalStateException.class, () -> whole.finish(invocation));
+        walks.set(0);
+        var shared = new ProductionPlanningContinuation(); answer = Optional.empty(); visits = 0;
+        // Three steps a visit, also across the border between two finished results.
+        while (answer.isEmpty()) { int[] left = {2}; answer = shared.advance(invocation, () -> left[0]-- > 0); visits++; }
+        assertEquals(paused.progress().uniqueQueries(), shared.progress().uniqueQueries());
+        assertEquals(8, answer.orElseThrow()); assertEquals(3, visits); assertEquals(3, walks.get());
     }
 
     @Test void anUnchangedCheckpointIsHandedOverOnceWithAndWithoutPauses() {

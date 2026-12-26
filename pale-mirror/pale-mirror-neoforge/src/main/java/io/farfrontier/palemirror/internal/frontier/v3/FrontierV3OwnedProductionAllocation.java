@@ -1252,7 +1252,7 @@ final class FrontierV3OwnedProductionAllocation {
                 ScheduledExecutionUrgency.ORDINARY, home.profiledSlices(PreparationScope.LOCAL_RENEWAL, () -> continuation.advance(() -> {
                     try { return qualify(home, snapshot, snapshot.market().calculateLocalRenewal(snapshot.input())); }
                     catch (ProductionPlanningIncomplete incomplete) { return new IncompleteCalculation(incomplete.getMessage()); }
-                }), metrics.economicProfiling()));
+                }, new FrontierV3PlanningVisit()), metrics.economicProfiling()));
         observeReviewRequest(level, home, economy, snapshot, PreparationScope.LOCAL_RENEWAL, reviewReason,
                 reasons, scheduled, scheduled.isPresent() ? "QUEUE_ACCEPTED" : "QUEUE_BUSY");
         scheduled.ifPresent(future -> {
@@ -1575,7 +1575,7 @@ final class FrontierV3OwnedProductionAllocation {
                     } catch (ProductionPlanningIncomplete incomplete) {
                         return new IncompleteCalculation(Objects.toString(incomplete.getMessage(), incomplete.getClass().getSimpleName()));
                     }
-                }), metrics.economicProfiling()));
+                }, new FrontierV3PlanningVisit()), metrics.economicProfiling()));
         observeReviewRequest(level, home, economy, snapshot, scope, reason, reasons, scheduled, scheduled.isPresent() ? "QUEUE_ACCEPTED" : "QUEUE_BUSY");
         scheduled.ifPresent(future -> {
                     var preparation = new Preparation(snapshot, purpose, continuation, future, foodCapacity, prefix, new java.util.concurrent.atomic.AtomicLong(choiceGeneration), currentSupplyStage, false, scope, completion);
