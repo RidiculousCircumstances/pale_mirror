@@ -123,6 +123,12 @@ final class PedestrianPlaceConnections {
         private PedestrianLocalSearch attachment;
         private io.farfrontier.palemirror.frontier.v3.model.WorldBounds attachmentBounds;
         private List<SurfaceAnchor> attachmentPath;
+        /** Trodden legs know nothing about the ground between them. Close goals get one bounded look at it. */
+        private static final int SHORTCUT_REACH = 32, SHORTCUT_MARGIN = 8;
+        private PedestrianLocalSearch shortcut;
+        private io.farfrontier.palemirror.frontier.v3.model.WorldBounds shortcutBounds;
+        private List<SurfaceAnchor> trodden;
+        private boolean shortened;
         private boolean attached;
         private boolean finished;
         private List<SurfaceAnchor> result;
@@ -142,9 +148,15 @@ final class PedestrianPlaceConnections {
             // Selected certificates are checked again before publication. Do
             // not restart a yielded metadata scan or revive a completed miss.
             if (attachment != null) attachment.rebase(new BoundedPedestrianGeometry(current, attachmentBounds));
+            if (shortcut != null) shortcut.rebase(new BoundedPedestrianGeometry(current, shortcutBounds));
         }
-        void close() { if (attachment != null) attachment.close(); }
+        void close() {
+            if (attachment != null) attachment.close();
+            if (shortcut != null) shortcut.close();
+        }
         boolean finished() { return finished; }
+        /** The result is newly proved ground, not a composition of learned legs. */
+        boolean shortened() { return shortened; }
         List<SurfaceAnchor> result() { return result; }
         int advance(int budget, BooleanSupplier mayContinue) {
             return advance(budget, mayContinue, true);
@@ -152,6 +164,16 @@ final class PedestrianPlaceConnections {
         int advance(int budget, BooleanSupplier mayContinue, boolean allowHeavy) {
             int spent = 0;
             while (!finished && spent < budget && mayContinue.getAsBoolean()) {
+                if (shortcut != null) {
+                    int cost = shortcut.advance(budget - spent, mayContinue); spent += cost; work += cost;
+                    if (!shortcut.finished()) break;
+                    var direct = shortcut.result(); shortcut.close(); shortcut = null;
+                    if (direct != null && direct.size() < trodden.size()) { result = direct; shortened = true; }
+                    // The ground may have changed while the shortcut was sought.
+                    else if (reversed.stream().map(evidence::get).allMatch(leg -> leg == null || revision.matches(leg.revision(), leg.regions()))
+                            && geometry.transitionKnowledge(from, trodden.get(1)).state() == PedestrianTransitionKnowledge.State.OPEN) accept(trodden);
+                    finished = true; continue;
+                }
                 if (finalizing != null) {
                     int cost = finalizing.advance(budget - spent, mayContinue); spent += cost; work += cost;
                     if (!finalizing.finished()) break;
@@ -166,7 +188,8 @@ final class PedestrianPlaceConnections {
                     // Erasure may change the first edge: a private departure
                     // exception must still be granted by this exact caller.
                     if (route.size() > 1 && geometry.transitionKnowledge(from, route.get(1)).state() == PedestrianTransitionKnowledge.State.OPEN) {
-                        result = route; HITS.increment();
+                        if (seekShortcut(route)) continue;
+                        accept(route);
                     }
                     finished = true; continue;
                 }
@@ -228,6 +251,24 @@ final class PedestrianPlaceConnections {
                 if (targets.contains(place)) rewind = place;
             }
             return spent;
+        }
+        private void accept(List<SurfaceAnchor> route) { result = route; HITS.increment(); }
+        private boolean seekShortcut(List<SurfaceAnchor> route) {
+            long direct = targets.stream().mapToLong(from::manhattanDistance).min().orElseThrow();
+            if (direct > SHORTCUT_REACH || route.size() - 1 <= direct + Math.max(4, direct / 2)) return false;
+            var near = targets.stream().filter(goal -> from.manhattanDistance(goal) <= SHORTCUT_REACH).toList();
+            int minX = from.x(), minZ = from.z(), maxX = minX, maxZ = minZ;
+            for (var goal : near) {
+                minX = Math.min(minX, goal.x()); maxX = Math.max(maxX, goal.x());
+                minZ = Math.min(minZ, goal.z()); maxZ = Math.max(maxZ, goal.z());
+            }
+            var bounds = geometry.bounds();
+            minX = Math.max(bounds.minX(), minX - SHORTCUT_MARGIN); minZ = Math.max(bounds.minZ(), minZ - SHORTCUT_MARGIN);
+            maxX = Math.min(bounds.maxXExclusive() - 1, maxX + SHORTCUT_MARGIN); maxZ = Math.min(bounds.maxZExclusive() - 1, maxZ + SHORTCUT_MARGIN);
+            shortcutBounds = new io.farfrontier.palemirror.frontier.v3.model.WorldBounds(minX, minZ, maxX - minX + 1, maxZ - minZ + 1);
+            shortcut = new PedestrianLocalSearch(new BoundedPedestrianGeometry(geometry, shortcutBounds), from, near, observed, false, 16_384);
+            trodden = route;
+            return true;
         }
         private void add(Connection connection, SurfaceAnchor a, SurfaceAnchor b) {
             if (a.equals(b)) return;

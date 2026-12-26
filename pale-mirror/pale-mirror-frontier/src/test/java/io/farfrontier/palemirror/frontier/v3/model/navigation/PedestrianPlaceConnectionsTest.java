@@ -61,6 +61,38 @@ class PedestrianPlaceConnectionsTest {
                 TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION), path, 100, 10, 1);
         assertEquals(230, journey.arrivalTick(), "execution consumes the same finalized physical path");
     }
+    private static List<SurfaceAnchor> around() {
+        var path = new ArrayList<SurfaceAnchor>();
+        for (int z = 0; z <= 20; z++) path.add(at(0, z));
+        for (int x = 1; x <= 5; x++) path.add(at(x, 20));
+        for (int z = 19; z >= 0; z--) path.add(at(5, z));
+        return path;
+    }
+    @Test void neighbouringPlacesAreNotReachedAlongADistantTroddenPath() {
+        var open = ground(PedestrianGeometryRevision.initial(), Set.of());
+        PedestrianPlaceConnections.remember(open, around());
+        var path = finish(PedestrianPlaceConnections.search(open, at(0, 0), List.of(at(5, 0)), ignored -> { }));
+        assertEquals(line(0, 5, 0), path, "the open ground between two learned legs is the shorter way");
+        // A real barrier between them leaves the learned way around it in use.
+        var wall = new HashSet<SurfaceAnchor>(); for (int z = -127; z < 20; z++) wall.add(at(3, z));
+        var walled = ground(PedestrianGeometryRevision.initial(), wall);
+        PedestrianPlaceConnections.remember(walled, around());
+        assertEquals(around(), finish(PedestrianPlaceConnections.search(walled, at(0, 0), List.of(at(5, 0)), ignored -> { })));
+    }
+    @Test void learnedDetourIsNotKeptWhenItsGroundChangesDuringTheShortcutSearch() {
+        var revision = PedestrianGeometryRevision.initial();
+        var wall = new HashSet<SurfaceAnchor>(); for (int z = -127; z < 20; z++) wall.add(at(3, z));
+        PedestrianPlaceConnections.remember(ground(revision, wall), around());
+        var changed = revision.changed(Set.of(new PedestrianGeometryRevision.Region(0, 1)));
+        var closed = new HashSet<>(wall); closed.add(at(3, 20));
+        for (int steps = 1; steps < 400; steps += 7) {
+            var search = PedestrianPlaceConnections.search(ground(revision, wall), at(0, 0), List.of(at(5, 0)), ignored -> { });
+            for (int i = 0; i < steps && !search.finished(); i++) search.advance(1, () -> true);
+            if (search.finished()) { search.close(); break; }
+            search.rebase(ground(changed, closed));
+            assertNull(finish(search), "after " + steps);
+        }
+    }
     @Test void changedPassageAndForeignAccessCannotReusePositiveConnection() {
         var revision = PedestrianGeometryRevision.initial(); var geometry = ground(revision, Set.of());
         PedestrianPlaceConnections.remember(geometry, line(0, 40, 0));

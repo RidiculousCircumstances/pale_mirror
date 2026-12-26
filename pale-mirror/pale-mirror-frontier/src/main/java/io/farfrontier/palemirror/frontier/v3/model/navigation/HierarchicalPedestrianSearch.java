@@ -648,7 +648,8 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
             retainedTopologyBytes = placeConnections.retainedBytes();
             if (!placeConnections.finished()) return result(PedestrianRouteResult.Status.PLANNING,
                     retainedTopologyBytes > LIGHT_TOPOLOGY_BYTES && !allowHeavy ? "PLANNING_HEAVY_CAPACITY" : "PLACE_CONNECTIONS");
-            var connected = placeConnections.result(); placeConnections = null;
+            var connected = placeConnections.result(); boolean shortened = placeConnections.shortened(); placeConnections = null;
+            if (shortened) PedestrianPlaceConnections.remember(geometry, connected);
             retainedTopologyBytes = 0;
             if (connected != null) return finishLocal(connected, "CERTIFIED_PLACE_CONNECTIONS");
             budget -= spent;
