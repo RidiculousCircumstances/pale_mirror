@@ -24,6 +24,12 @@ public record ColdContainerCapacity(CanonicalOwnerId publisher, ResourceStockSou
         long otherSlots = quantities.entrySet().stream().filter(entry -> !entry.getKey().equals(kind)).mapToLong(entry -> Math.ceilDiv(entry.getValue(), 64)).sum();
         return Math.toIntExact(Math.max(0, (slots - otherSlots) * 64 - quantities.getOrDefault(kind, 0)));
     }
+    /** Room is offered when a carrier sets out and may be gone when they arrive. The hand-over asks again. */
+    public boolean accepts(FungibleResourceLedger resources, ActorContainerItemOrder order) {
+        if (!(order.portion() instanceof ActorContainerItemOrder.Portion.Fungible portion)
+                || !(portion.destinationCustody() instanceof ResourceCustody.Container destination)) return true;
+        return remaining(resources, destination, portion.itemKind()) >= portion.lotQuantities().values().stream().mapToInt(Integer::intValue).sum();
+    }
     public void requireFits(FungibleResourceLedger resources) {
         var quantities = new TreeMap<ContainerSectionId,Map<String,Integer>>();
         for (var account : resources.accounts().values()) if (account.custody() instanceof ResourceCustody.Container container && container.containerId().equals(source.container())) {

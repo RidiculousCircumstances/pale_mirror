@@ -203,4 +203,19 @@ final class IndependentSettlementProfilesTest {
         assertEquals(solo.extraction().nativeSources(), three.extraction().nativeSources());
         assertTrue(GoodsParticipantDeclarations.initial(bootstrap(three)).participants().values().stream().allMatch(participant -> participant.known().isEmpty()));
     }
+
+    @Test void commonWorkClearsEarthWithoutStoringItAndLeavesEarlierRulesAlone() {
+        var before = FrontierRulesets.installed(PREFIX + "control-2-economy-r14").extraction().nativeSources().orElseThrow().materials();
+        var after = FrontierRulesets.installed(PREFIX + "control-2-economy-r15").extraction().nativeSources().orElseThrow().materials();
+        assertEquals(before.stream().map(value -> value.before()).toList(), after.stream().map(value -> value.before()).toList());
+        for (int i = 0; i < before.size(); i++) {
+            boolean earth = java.util.Set.of("minecraft:dirt", "minecraft:grass_block", "minecraft:coarse_dirt", "minecraft:rooted_dirt")
+                    .contains(before.get(i).before().kind());
+            if (earth) {
+                assertEquals(1, before.get(i).coldOutput().size());
+                assertTrue(after.get(i).coldOutput().isEmpty());
+                assertEquals(before.get(i).toolRequirement(), after.get(i).toolRequirement());
+            } else assertEquals(before.get(i), after.get(i));
+        }
+    }
 }

@@ -906,6 +906,7 @@ final class FrontierV3OwnedFieldWork {
                 && job.stock().filter(value -> value.request() instanceof ResourceStockChange.Borrow && resources.state().orElseThrow().accepted(value.request())).isPresent()
                     ? home.cargo.step(level, job.delivery().orElseThrow(), hot.orElseThrow(), body.sequence()) : Optional.<ActorItemTransferStep>empty();
         var coldTransfer = Optional.<ResourceStockColdChange.Transfer>empty();
+        boolean coldFull = false;
         var sourceTransfer = Optional.<ResourceStockSourceTransfer>empty();
         boolean sourceUnavailable = false;
         if (job != null && job.phase() == CultivationJob.Phase.DEPOSIT && grant != null && coldActor.isPresent() && body.body().location().supportingSurface().equals(job.delivery().orElseThrow().station())
@@ -922,7 +923,8 @@ final class FrontierV3OwnedFieldWork {
             }
             if (source != null && source.permitsCold()) {
                 var capacity = FrontierV3ColdStorageCapacity.capture(bindings, resources, source, order.portion().itemKind());
-                if (capacity.isPresent()) coldTransfer = Optional.of(new ResourceStockColdChange.Transfer(resources.owner, new OwnerOperationId(owner.owner, OwnerOperationId.Kind.RESOURCE_TRANSFER,
+                coldFull = capacity.filter(value -> !value.accepts(resources.state().orElseThrow().resources(), order)).isPresent();
+                if (capacity.isPresent() && !coldFull) coldTransfer = Optional.of(new ResourceStockColdChange.Transfer(resources.owner, new OwnerOperationId(owner.owner, OwnerOperationId.Kind.RESOURCE_TRANSFER,
                         resources.state().orElseThrow().operationSequences().getOrDefault(new ResourceStockState.Requester(owner.owner, OwnerOperationId.Kind.RESOURCE_TRANSFER), 0L) + 1),
                         job.stock().orElseThrow().access(), new ResourceStockColdChange.Actor(body, coldActor.orElseThrow().vacancy()), order, source, capacity));
             }
@@ -930,7 +932,7 @@ final class FrontierV3OwnedFieldWork {
         boolean deliveryRouteRejected = job != null && job.phase() == CultivationJob.Phase.TO_STORE && navigator != null
                 && navigator.movementFailure(environment.geometry()).filter(status -> status == PedestrianRouteResult.Status.NO_PATH).isPresent();
         if (deliveryRouteRejected) home.cargo.rejectedContact(job.delivery().orElseThrow(), environment.geometry());
-        boolean unavailable = sourceUnavailable || deliveryRouteRejected || job != null && job.phase() == CultivationJob.Phase.DEPOSIT && hot.isPresent() && arrival.isPresent()
+        boolean unavailable = coldFull || sourceUnavailable || deliveryRouteRejected || job != null && job.phase() == CultivationJob.Phase.DEPOSIT && hot.isPresent() && arrival.isPresent()
                 && job.stock().filter(value -> value.request() instanceof ResourceStockChange.Borrow && resources.state().orElseThrow().accepted(value.request())).isPresent() && transfer.isEmpty();
         if (sourceUnavailable) home.cargo.rejected(job.delivery().orElseThrow(), level.getGameTime(), bootstrap.ruleset());
         int dispatchBatch = consumerBatch.minimum();

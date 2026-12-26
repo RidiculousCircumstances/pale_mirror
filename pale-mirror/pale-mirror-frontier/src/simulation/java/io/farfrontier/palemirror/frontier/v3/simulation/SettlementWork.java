@@ -287,6 +287,15 @@ abstract class SettlementWork {
         return Optional.empty();
     }
 
+    /** Another carrier took the last room on the way: the load goes to the next store instead. */
+    protected final boolean receiverFull(ActorContainerItemOrder delivery) {
+        var id = delivery.containerEndpoint().containerId();
+        return delivery.direction() == ActorContainerItemOrder.Direction.PLACE && body().travel().isEmpty()
+                && body().body().location().supportingSurface().equals(delivery.station())
+                && owners.stock().sources().containers().get(id).permitsCold()
+                && !capacity(id, image(id)).accepts(owners.stock().resources(), delivery);
+    }
+
     protected final Optional<ResourceStockColdChange.Transfer> transfer(ActorContainerItemOrder delivery, Optional<ResourceStockChange.Borrow> access) {
         if (body().travel().isPresent()) return Optional.empty();
         var stock = owners.stock();
@@ -294,6 +303,7 @@ abstract class SettlementWork {
         var container = delivery.containerEndpoint().containerId();
         var context = stock.sources().containers().get(container);
         if (!context.permitsCold()) return Optional.empty();
+        if (receiverFull(delivery)) return Optional.empty();
         var issuer = controller();
         var kind = OwnerOperationId.Kind.RESOURCE_TRANSFER;
         var sequence = stock.operationSequences().getOrDefault(new ResourceStockState.Requester(issuer, kind), 0L) + 1;

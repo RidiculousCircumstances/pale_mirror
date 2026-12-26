@@ -216,7 +216,8 @@ final class SettlementFieldJob extends SettlementWork {
                 .map(value -> FieldAgronomy.yield(world, kind, cycle.layout().requireCell(value.cellId()).crop(), fields.surveys())).orElse(0);
         var input = new CultivationWorkReview.Input(actor, Optional.of(task), person(), body(), owners.economy(),
                 Optional.ofNullable(item()), stock, Optional.empty(), Optional.of(cold), Optional.empty(), target, action(task),
-                effect, deposit, Optional.empty(), visit, Optional.empty(), false, readiness.permitted(),
+                effect, deposit, Optional.empty(), visit, Optional.empty(),
+                task.phase() == CultivationJob.Phase.DEPOSIT && task.delivery().filter(this::receiverFull).isPresent(), readiness.permitted(),
                 missing > 0, dispatch.quantity(), at, returning(task), Optional.empty(), yield, tools);
         return CultivationWorkReview.review(farm, rules, input);
     }

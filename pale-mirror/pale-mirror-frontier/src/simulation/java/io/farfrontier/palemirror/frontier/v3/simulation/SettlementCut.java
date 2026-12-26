@@ -257,7 +257,8 @@ final class SettlementCut extends SettlementWork {
                         item(), owners.stock(), physical));
         var captured = new ForestryWorkReview.Input(actor, current, a, b, owners.economy(), opening.tools.get(implement), owners.stock(),
                 Optional.empty(), Optional.of(physical), offer, transferIntent(), effect,
-                current.flatMap(this::destination), Optional.empty(), current.flatMap(this::transfer), false, admission.permitted(), turn.tick(), current.flatMap(this::returning),
+                current.flatMap(this::destination), Optional.empty(), current.flatMap(this::transfer),
+                current.filter(task -> task.phase() == ForestryJob.Phase.DEPOSIT).flatMap(ForestryJob::delivery).filter(this::receiverFull).isPresent(), admission.permitted(), turn.tick(), current.flatMap(this::returning),
                 exitRefused, nextTree, Optional.empty(), false, exitReady);
         return ForestryWorkReview.review(forest.state(), rules, captured);
     }

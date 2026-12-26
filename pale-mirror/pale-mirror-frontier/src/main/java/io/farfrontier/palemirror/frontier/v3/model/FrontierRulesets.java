@@ -352,9 +352,11 @@ public final class FrontierRulesets {
         var base = supplying(source, id, source.goodsTrade().supplyPlanning().collecting(lots)
                 .reservingFuel(java.util.Map.of(CharcoalBurning.CHARCOAL, 2, "minecraft:coal", 1)));
         var labour = base.labour().choosingWork(new io.farfrontier.palemirror.frontier.v3.model.work.WorkRules(6_000, 24_000, 16, 8));
+        var spoil = java.util.Set.of("minecraft:dirt", "minecraft:grass_block", "minecraft:coarse_dirt", "minecraft:rooted_dirt");
+        var extraction = base.extraction().nativeSources().map(policy -> base.extraction().withNativeSources(policy.discarding(spoil))).orElse(base.extraction());
         return new FrontierRuleset(id, base.schemaVersion(), base.cadence(), base.spatial(), base.rates(),
                 base.facilityCapacity(), base.combat(), base.hiveCommand(), base.residentLife(), base.resourceHarvestColdTravelTicksPerEdge(),
-                base.workCatalog(), base.goodsTrade(), base.initialSettlementStocks(), labour, base.expedition(), base.extraction(),
+                base.workCatalog(), base.goodsTrade(), base.initialSettlementStocks(), labour, base.expedition(), extraction,
                 base.execution(), base.production(), base.fields(), base.tools(), base.worldLayout(), base.forestry(),
                 base.security(), base.ranged(), base.clinical(), base.genesis());
     }

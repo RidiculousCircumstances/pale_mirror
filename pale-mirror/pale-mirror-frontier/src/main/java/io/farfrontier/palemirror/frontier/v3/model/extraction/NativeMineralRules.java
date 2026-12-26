@@ -29,6 +29,14 @@ public record NativeMineralRules(List<BlockExtraction.Definition> materials, int
                 || starterTools.stream().map(StarterTool::itemKind).distinct().count() != starterTools.size())
             throw new IllegalArgumentException("invalid bounded native mineral policy");
     }
+    /** The named blocks are still dug out of the way, but nobody carries them home: no recipe takes them
+     * and a store that never empties of them has no room left for the harvest. */
+    public NativeMineralRules discarding(Set<String> blocks) {
+        return new NativeMineralRules(materials.stream().map(material -> !blocks.contains(material.before().kind()) ? material
+                : new BlockExtraction.Definition("pale_mirror:clear_" + material.before().kind().substring(material.before().kind().indexOf(':') + 1),
+                        material.before(), material.after(), material.toolRequirement(), "minecraft:empty", List.of(), BlockExtraction.OutputPolicy.CLEARING)).toList(),
+                prospectRadius, maximumSitesPerSettlement, maximumCellsPerSite, cellsPerAdmission, maximumProspectsPerMaterial, maximumInitialDepth, starterTools);
+    }
     public String canonicalText() {
         return materials.stream().sorted(Comparator.comparing(BlockExtraction.Definition::id)).map(definition ->
                 definition.id() + ":" + ExtractionRules.blockText(definition.before()) + ":"

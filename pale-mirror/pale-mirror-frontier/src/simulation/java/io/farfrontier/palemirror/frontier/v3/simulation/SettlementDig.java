@@ -160,7 +160,8 @@ final class SettlementDig extends SettlementWork {
                 .flatMap(work -> OwnedMiningWork.cold(rules, mines.state(), work, grant().orElseThrow(), item(), owners.stock(), cold));
         var captured = new MiningWorkReview.Input(actor, current, person(), body(), owners.economy(), item(), owners.stock(),
                 Optional.empty(), Optional.of(cold), offer, toolAction, effect, current.flatMap(this::destination), Optional.empty(),
-                current.flatMap(this::transfer), false, readiness.permitted(), at, current.flatMap(this::returning));
+                current.flatMap(this::transfer),
+                current.filter(task -> task.phase() == MiningJob.Phase.DEPOSIT).flatMap(MiningJob::delivery).filter(this::receiverFull).isPresent(), readiness.permitted(), at, current.flatMap(this::returning));
         return MiningWorkReview.review(mines.state(), rules, captured);
     }
 
