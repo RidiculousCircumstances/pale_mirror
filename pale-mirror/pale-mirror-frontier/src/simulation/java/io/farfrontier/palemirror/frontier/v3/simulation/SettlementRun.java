@@ -28,8 +28,8 @@ final class SettlementRun {
         SettlementFields fields;
         SettlementMining mines;
         SettlementForecast forecast;
-        SettlementCut felling;
-        SettlementDig extraction;
+        SettlementFelling felling;
+        SettlementDigging extraction;
         SettlementSowing sowing;
         SettlementWorkshops workshops;
         SettlementMeals meals;
@@ -370,9 +370,9 @@ final class SettlementRun {
         opening.planning = (publication, stock) -> opening.production(publication, stock, council.forest.state(), council.fields.state(),
                 council.mines.state(), queue.dispatch().tick());
         council.board = new SettlementBoard(opening, owners, council.fields, council.forest, council.mines);
-        council.felling = new SettlementCut(queue, opening, owners, council.forest, turns);
+        council.felling = new SettlementFelling(queue, opening, owners, council.forest, turns);
         council.review = () -> new Portfolio(owners.economy()).resumeLater();
-        council.extraction = new SettlementDig(queue, opening, owners, council.mines, turns, council::changed);
+        council.extraction = new SettlementDigging(queue, opening, owners, council.mines, turns, council::changed);
         council.sowing = new SettlementSowing(queue, opening, owners, council.forest, council.fields, council.mines, turns);
         council.staff = () -> {
             if (council.staffing) {

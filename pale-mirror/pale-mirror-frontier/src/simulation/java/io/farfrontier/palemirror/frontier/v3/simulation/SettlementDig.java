@@ -9,30 +9,30 @@ import io.farfrontier.palemirror.frontier.v3.model.supply.*;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.*;
 import java.util.*;
 
-/** One candidate pipeline, with retained jobs under extraction authority. */
+/** One miner from admission to retirement. The mines keep the job; one instance per grant. */
 final class SettlementDig extends SettlementWork {
     private final SettlementMining mines;
     private final TurnQueue.Delivery changed;
-    private MiningWorkSelection.Preparation preparation;
+    /** Runs once the tool is reserved or the offer is gone: only then may another worker choose a tool. */
+    private TurnQueue.Delivery answered;
 
-    SettlementDig(TurnQueue queue, SettlementOpening opening, SettlementAdmission owners,
-            SettlementMining mines, List<TurnQueue.Wake> turns, TurnQueue.Delivery changed) {
-        super(queue, opening, owners, turns, new ArrayList<>());
+    SettlementDig(MiningJob offer, TurnQueue queue, SettlementOpening opening, SettlementAdmission owners,
+            SettlementMining mines, List<TurnQueue.Wake> turns, List<Map<String, Object>> audit, TurnQueue.Delivery changed) {
+        super(queue, opening, owners, turns, audit);
         this.mines = mines;
         this.changed = changed;
+        actor = offer.actor();
+        implement = offer.toolClaim().target().subject();
     }
 
-    List<Map<String, Object>> audit() { return List.copyOf(audit); }
-
-    private MiningWorkSelection.Input capture(long tick) {
-        var stock = owners.stock();
-        var workers = opening.workers(stock);
-        var people = workers.people().stream().map(worker -> new MiningWorkSelection.Person(worker.authority(),
-                worker.body(), worker.facts(), worker.hot(), worker.cold())).toList();
-        var tools = workers.tools().stream().map(source -> new MiningWorkSelection.Tool(source.state(),
-                source.storage(), source.returning(), source.hot(), source.cold())).toList();
-        return new MiningWorkSelection.Input(opening.state.geography(), mines.state(), owners.economy(), people, tools,
-                stock, opening.state.storage, opening.population.view(), Set.of(), tick);
+    /** False when the current owners decline the offer. */
+    boolean start(MiningJob offer, TurnQueue.Delivery answered) {
+        this.answered = answered;
+        var selection = inspect(Optional.of(offer));
+        if (selection.isEmpty()) return false;
+        mines.publish(selection.orElseThrow());
+        queue.post(queue.dispatch().tick() + 1, TurnQueue.Lane.INPUT, "resident/admit", this::authorize);
+        return true;
     }
 
     @Override String scope() { return "extraction"; }
@@ -81,7 +81,9 @@ final class SettlementDig extends SettlementWork {
         var proposed = inspect(Optional.empty());
         if (proposed.isPresent()) {
             mines.publish(proposed.orElseThrow());
-            audit.add(Map.of("tick", at, "old", current.phase(), "phase", job() == null ? "RETIRED" : job().phase().name(), "jobRevision", mines.state().revision()));
+            // A colleague may be waiting for the one store access of this trade.
+            opening.waits.published(queue);
+            audit.add(Map.of("tick", at, "worker", actor.value(), "old", current.phase(), "phase", job() == null ? "RETIRED" : job().phase().name(), "jobRevision", mines.state().revision()));
             wake("extraction/publication");
             return;
         }
@@ -199,6 +201,7 @@ final class SettlementDig extends SettlementWork {
         if (!admits(offer.admission())) {
             mines.publish(new ExtractionOwnerState.JobChanged(actor, Optional.of(offer), Optional.empty()));
             wake("extraction/refused");
+            answered.run();
             return;
         }
         approve(offer.admission());
@@ -214,56 +217,8 @@ final class SettlementDig extends SettlementWork {
                         "equipmentRevision", actual.revision(), "custody", actual.item().custody(),
                         "reserved", actual.reservation().isPresent()));
                 wake("extraction/tool-reserved");
+                answered.run();
             });
-        });
-    }
-
-    void begin() {
-        turns.add(queue.dispatch());
-        if (SettlementDailySchedule.from(opening.state.world.ruleset().residentLife()).windowAt(queue.dispatch().tick())
-                != SettlementDailySchedule.Window.WORK) return;
-        if (preparation != null || !mines.state().jobs().isEmpty()
-                || MiningProductionRequests.read(owners.stock(), mines.state()).isEmpty()) return;
-        preparation = new MiningWorkSelection.Preparation(capture(queue.dispatch().tick()));
-        next();
-    }
-
-    private void next() {
-        queue.resume("extraction/job", () -> {
-            turns.add(queue.dispatch());
-            var answer = FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(preparation::advance));
-            if (answer.isEmpty()) {
-                next();
-                return;
-            }
-            var predecessor = preparation.capture();
-            var auditRow = new TreeMap<>(Map.<String, Object>of());
-            auditRow.put("tick", queue.dispatch().tick());
-            auditRow.put("reason", preparation.reason());
-            auditRow.put("staffPublication", predecessor.economy().revision());
-            audit.add(auditRow);
-            preparation = null;
-            var choice = answer.orElseThrow();
-            choice.job().ifPresent(job -> queue.post(queue.dispatch().tick(), TurnQueue.Lane.PUBLISH, "extraction/job-admit", () -> {
-                turns.add(queue.dispatch());
-                if (!MiningProductionRequests.sameSelection(MiningProductionRequests.read(predecessor.stock(), predecessor.mines()),
-                        MiningProductionRequests.read(owners.stock(), mines.state()))) {
-                    auditRow.put("retry", "SOURCE_USE_CHANGED");
-                    begin();
-                    return;
-                }
-                actor = job.actor();
-                implement = job.toolClaim().target().subject();
-                var selection = inspect(Optional.of(job));
-                if (selection.isEmpty()) {
-                    auditRow.put("retry", "DECLINED_ON_PUBLICATION");
-                    return;
-                }
-                mines.publish(selection.orElseThrow());
-                queue.post(queue.dispatch().tick() + 1, TurnQueue.Lane.INPUT, "resident/admit", this::authorize);
-                auditRow.put("actor", job.actor().value());
-                auditRow.put("admitted", mines.state().revision());
-            }));
         });
     }
 }
