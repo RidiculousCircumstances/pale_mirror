@@ -219,28 +219,22 @@ a4-release77 на версии 21f37ce6a. Отдельные контролле�
 
 **Не проверено.** Сервер дольше 11 суток, другой seed, игра.
 
-## 42-day runs, 26 December 2026
+### 42 суток, 26 декабря 2026
 
-Rules `r12`, food start 300 loaves, seed 140.
+Правила r12, стартовая еда 300, seed 140.
 
-| Run | Code | Result |
+| Прогон | Код | Итог |
 |---|---|---|
-| main map | 9ef3d025c | 42 days, no resident at zero satiety, 2427 loaves baked, stored food 231–304 on days 14–42 |
-| place 7 | 9ef3d025c | collapsed: fuel 0 from day 37, no bread baked after that, food 0 on day 41, all 30 hungry on day 42 |
-| place 4 | a6137abf0 | stopped by hand on day 26 with fuel 1 and 287 loaves, because the simulator gap below made it uninformative |
+| основная карта | 9ef3d025c | 42 суток, нулевой сытости нет, испечено 2427, запас еды 231–304 на 14–42-е сутки |
+| место 7 | 9ef3d025c | хозяйство рухнуло: топливо 0 с 37-х суток, выпечка встала, еда 0 на 41-е, на 42-е голодны все 30 |
+| место 4 | a6137abf0 | остановлен вручную после 26-х суток (топливо 1, еда 287): из-за пробела ниже итог непоказателен |
 
-The dip on days 36–38 seen in the earlier main-map run did not recur; its cause was not established.
+Провал share42 на 36–38-е сутки на основной карте не повторился, причина его не установлена.
 
-Place 7 starts with 76 trees. All reachable ones were felled by day 35. Known coal ended on day 25 and no new
-coal was requested. The simulator never calculated the capacity forecast (`PORTFOLIO_OUTLOOK` stayed pending), so
-mine and forest searches always received `FuelProspect.NONE`. The server does calculate it. Fixed in 0c1461dfe with
-an interval of 6000 ticks; the server recording s30r12 has 37 forecasts in 280 000 ticks.
+**Место 7.** В начале 76 деревьев, до 35-х суток срублены все доступные. Известный уголь кончился на 25-е сутки, новый не запрашивался. Симулятор не считал прогноз еды и топлива (`PORTFOLIO_OUTLOOK` оставался в отложенных), поэтому поиск угля и леса всегда получал `FuelProspect.NONE`. Сервер этот прогноз считает. Исправлено в 0c1461dfe с шагом 6000 тиков: в записи s30r12 37 прогнозов за 280 000 тиков.
 
-Still open:
-- The server scouts for trees beyond the known forest; the simulator cannot, because its map is finite.
-- The last spruce of place 7 had no observed work contact. The plan kept counting its five logs (shared code).
+**Открыто.** Сервер разведывает деревья за пределами известного леса, симулятор не может: его карта конечна. У последней ели места 7 не нашлось рабочей точки, но план продолжал считать её пять брёвен (общий код).
 
-Other simulator fixes: a courier takes another reachable contact of the same container (a6137abf0); a saved state
-with a catalogue soil other than the five named ones could not be loaded (d3cfa00d2). Checks after 0c1461dfe:
-simulationTest, verifyArchitecture, verifyArchitectureContract pass. The full Frontier and NeoForge suites have not
-been run since fce634499.
+**Другие правки симулятора.** Курьер берёт другую доступную точку того же хранилища (a6137abf0). Сохранение с почвой каталога, кроме пяти именованных, не загружалось (d3cfa00d2).
+
+**Проверки 0c1461dfe.** simulationTest, verifyArchitecture и verifyArchitectureContract прошли. Полные наборы Frontier и NeoForge после fce634499 не запускались.
