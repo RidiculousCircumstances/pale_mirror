@@ -573,7 +573,7 @@ final class FrontierV3OwnedForestryWork {
                                     "sourceRequest", job.sourceUse().map(use -> use.id().value()).orElse(""),
                                     "sourceProcess", job.sourceUse().map(SourceProductionRequest.Use::process).orElse(""),
                                     "rawRequirements", currentStock.allocations().rawRequirements(),
-                                    "output", job.work().orElseThrow().felling().batch().effects().getFirst().output().getFirst().itemKind(),
+                                    "output", job.work().orElseThrow().felling().batch().effects().getFirst().output().stream().findFirst().map(value -> value.itemKind()).orElse(""),
                                     "permitted", permissions.permits(ResidentWorkKind.FORESTRY, job.actor()))));
                 }
                 if (!result.explorationSources().isEmpty()) {
@@ -721,6 +721,12 @@ final class FrontierV3OwnedForestryWork {
             }
             exitReady = result.flatMap(value -> value).isPresent();
             if (job.phase() != ForestryJob.Phase.EFFECT && result.isPresent() && result.orElseThrow().isEmpty()) routeRejected = true;
+            // Leaves change their distance state as their crown is cut; a stale plan is dropped, not forced.
+            if (hot.isPresent() && felling.clearing() && job.phase() != ForestryJob.Phase.EFFECT && job.work().orElseThrow().execution().isEmpty()) {
+                var child = felling.batch().effects().get(job.work().orElseThrow().applied()); var at = new BlockPos(child.target().x(), child.target().y(), child.target().z());
+                if (FrontierV3LoadedWorld.ready(level, at)
+                        && !FrontierV3MinecraftBlockExtraction.describe(level.getBlockState(at)).equals(child.definition().before())) { exitReady = false; routeRejected = true; }
+            }
             var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
             if (ActivityTrace.enabled(scope)) ActivityTrace.record(scope, job.admission().successor(), "forestry-exit", ActivityTrace.Kind.DECISION,
                     exitReady ? "READY" : result.isPresent() ? "UNAVAILABLE" : "PLANNING", "CUT_SUPPORTS_EXCLUDED",
@@ -858,7 +864,7 @@ final class FrontierV3OwnedForestryWork {
         var deposit = Optional.<ActorContainerItemOrder>empty();
         if (job != null && grant != null && (hot.isPresent() || coldActor.isPresent())) {
             var cargo = new FrontierV3OwnedCargo.Job(job.admission(), job.cargoAccount(), List.of(job.returnTo()));
-            if (job.phase() == ForestryJob.Phase.WORK) {
+            if (job.phase() == ForestryJob.Phase.WORK && !job.work().orElseThrow().felling().clearing()) {
                 var felling = job.work().orElseThrow().felling();
                 home.cargo.prepareDestination(level, environment, cargo,
                         felling.batch().effects().getFirst().output().getFirst().itemKind(),

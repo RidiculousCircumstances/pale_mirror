@@ -162,7 +162,9 @@ public final class ForestryWorkReview {
             if ((job.phase() == ForestryJob.Phase.TO_TOOL || job.phase() == ForestryJob.Phase.TAKE_TOOL)
                     && tool.reservation().equals(Optional.of(job.toolClaim())) && tool.bodyCustodyReleased(input.actor()))
                 return releaseTool(input, job);
-            if (job.phase() == ForestryJob.Phase.TO_TREE) return drain(input, job);
+            // Foliage can change its state under the axe; the next choice reads it again.
+            if (job.phase() == ForestryJob.Phase.TO_TREE || job.phase() == ForestryJob.Phase.WORK
+                    && job.work().filter(work -> work.felling().clearing() && work.execution().isEmpty()).isPresent()) return drain(input, job);
             if (job.phase() == ForestryJob.Phase.TO_STORE)
                 return change(input, job.transition(ForestryJob.Phase.DRAIN, Optional.empty(), job.work(), Optional.empty(), Optional.empty(), Optional.empty(), tick));
         }
@@ -279,7 +281,7 @@ public final class ForestryWorkReview {
             if (job.stock().isEmpty()) return borrow(state, input, job, grant);
             var prepared = input.effect().orElse(null);
             if (prepared == null || !prepared.worker().equals(grant) || !prepared.tool().before().equals(tool.item()) || prepared.tool().wear() != rules.forestry().tool().wear()
-                    || !prepared.access().equals(job.stock().orElseThrow()) || !prepared.account().equals(job.cargoAccount())
+                    || !prepared.access().equals(job.stock().orElseThrow()) || prepared.cargo().filter(cargo -> !cargo.account().equals(job.cargoAccount())).isPresent()
                     || !(prepared.hot().filter(hot -> input.arrival().filter(value -> value.observation().actuation().equals(hot)).isPresent()).isPresent()
                         || prepared.cold().isPresent() && prepared.cold().equals(input.coldActor()))) return Optional.empty();
             var ready = work.prepare(prepared);
@@ -297,8 +299,8 @@ public final class ForestryWorkReview {
         if (job.work().isPresent()) {
             var prior = job.work().orElseThrow(); var source = state.sources().get(prior.felling().tree().id());
             if (source != null && prior.felling().matchesProgress(source.tree(), prior.applied(), rules.forestry())) work = Optional.of(new ForestryJob.Work(
-                    TreeFelling.prepareKnown(source.tree(), grant.execution(), prior.felling().batch().workStation(),
-                        job.id().value() + "/resume-" + grant.execution().generation(), rules.forestry(), prior.felling().batch().effects().size() - prior.applied()),
+                    prior.felling().resumed(source.tree(), grant.execution(), job.id().value() + "/resume-" + grant.execution().generation(),
+                        prior.applied(), rules.forestry()),
                     0, prior.progress().pause(input.tick()), Optional.empty(), Optional.empty()));
         }
         var phase = job.phase() == ForestryJob.Phase.RELEASING ? ForestryJob.Phase.CLEARING
@@ -317,8 +319,8 @@ public final class ForestryWorkReview {
                     && !work.progress().running() && work.completed().isEmpty() && work.execution().isEmpty()
                     && work.applied() < work.felling().batch().effects().size()
                     && work.felling().matchesProgress(source.tree(), work.applied(), rules.forestry())
-                    && TreeFelling.affordableLogs(source.tree(), input.tool().item(), rules)
-                        >= work.felling().batch().effects().size() - work.applied();
+                    && (work.felling().clearing() || TreeFelling.affordableLogs(source.tree(), input.tool().item(), rules)
+                        >= work.felling().batch().effects().size() - work.applied());
         }) : job.work();
         var next = direction == ActorContainerItemOrder.Direction.TAKE
                 ? applied ? retained.isPresent() && input.ordinaryWork() ? ForestryJob.Phase.TO_TREE : ForestryJob.Phase.DRAIN : ForestryJob.Phase.TO_TOOL
@@ -345,7 +347,8 @@ public final class ForestryWorkReview {
         var source = state.sources().get(tree);
         return source != null && work.felling().batch().execution().equals(execution) && work.applied() == 0
                 && work.felling().matchesCurrent(source.tree(), rules.forestry())
-                && TreeFelling.affordableLogs(source.tree(), tool, rules) >= work.felling().batch().effects().size()
+                && (work.felling().clearing() ? rules.tools().serviceable(tool, rules.forestry().tool())
+                    : TreeFelling.affordableLogs(source.tree(), tool, rules) >= work.felling().batch().effects().size())
                 && state.jobs().values().stream().flatMap(job -> job.work().stream())
                         .noneMatch(current -> current.felling().tree().id().equals(tree));
     }

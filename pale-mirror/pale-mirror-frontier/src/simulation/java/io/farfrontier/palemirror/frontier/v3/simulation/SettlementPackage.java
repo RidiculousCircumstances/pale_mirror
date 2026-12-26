@@ -94,7 +94,7 @@ final class SettlementPackage {
     }
 
     /** Open one sealed place under later rules that provably change only the
-     * tool catalogue, the founders' supplies, the fuels they can make or the lots they carry, so land, buildings and people stay identical. */
+     * tool catalogue, the founders' supplies, the fuels they can make, the lots they carry or the leaves they may cut, so land, buildings and people stay identical. */
     static SettlementFoundation open(Path root, String profile) throws IOException {
         var sealed = open(root); var prior = sealed.world.ruleset();
         if (prior.id().equals(profile)) return sealed;
@@ -105,15 +105,15 @@ final class SettlementPackage {
         var lots = FrontierRulesets.withBreadLots(supplied, profile);
         var charredLots = FrontierRulesets.withBreadLots(charred, profile);
         var reserving = FrontierRulesets.withFuelReserve(charredLots, profile);
+        var renewing = FrontierRulesets.withRenewedTools(FrontierRulesets.withHarvestLots(FrontierRulesets.withStagedReserves(reserving, profile), profile), profile);
         if (!Set.of(tools.contentSha256(), supplied.contentSha256(), charred.contentSha256(), lots.contentSha256(), charredLots.contentSha256(),
                 reserving.contentSha256(), FrontierRulesets.withoutLogFuel(reserving, profile).contentSha256(),
                 FrontierRulesets.withStagedReserves(reserving, profile).contentSha256(),
                 FrontierRulesets.withHarvestLots(reserving, profile).contentSha256(),
                 FrontierRulesets.withHarvestLots(FrontierRulesets.withStagedReserves(reserving, profile), profile).contentSha256(),
-                FrontierRulesets.withRenewedTools(FrontierRulesets.withHarvestLots(FrontierRulesets.withStagedReserves(reserving, profile), profile), profile)
-                        .contentSha256())
+                renewing.contentSha256(), FrontierRulesets.withFoliageClearing(renewing, profile).contentSha256())
                 .contains(rules.contentSha256()))
-            throw new IllegalArgumentException("rules change more than the tools and their repair, founding supplies, fuels, reserves and collection lots of this foundation");
+            throw new IllegalArgumentException("rules change more than the tools and their repair, founding supplies, fuels, reserves, collection lots and foliage clearing of this foundation");
         var world = sealed.world;
         return new SettlementFoundation(new FrontierGenesisCodec.Image(new FrontierBootstrap(world.worldId(), world.seed(), world.bounds(),
                 world.settlements(), world.hive(), rules, world.terrain(), world.initialFieldLayouts()), sealed.image.forest()));

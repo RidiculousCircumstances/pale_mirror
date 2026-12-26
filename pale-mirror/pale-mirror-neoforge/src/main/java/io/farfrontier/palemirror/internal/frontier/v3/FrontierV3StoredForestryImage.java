@@ -61,6 +61,12 @@ final class FrontierV3StoredForestryImage {
             if (!desired.orElseThrow().equals(entry.getValue())) blocks.set(position, FrontierV3MinecraftBlockExtraction.block(desired.orElseThrow()));
             presented.put(log, desired.orElseThrow());
         }
+        // A leaf cut while nobody was near goes with the logs. Anything else placed there since stays.
+        for (var entry : tree.cleared().entrySet()) if (ForestRegion.containing(entry.getKey()).equals(column)) {
+            var actual = FrontierV3MinecraftBlockExtraction.describe(blocks.block(entry.getKey()));
+            if (actual.kind().equals(entry.getValue().before().kind()) && "false".equals(actual.properties().get("persistent")))
+                blocks.set(entry.getKey(), FrontierV3MinecraftBlockExtraction.block(ForestrySurface.AIR));
+        }
         return new Projection(blocks.image(), presented, conflicts);
     }
 }

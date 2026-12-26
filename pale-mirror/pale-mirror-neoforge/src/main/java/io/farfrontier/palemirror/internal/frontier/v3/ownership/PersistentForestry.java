@@ -267,9 +267,9 @@ public final class PersistentForestry extends EventSourcedBehavior<PersistentFor
                 completed.effect().intent().toString(), job.changedAt(), revision, io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTraceOwners.workMode(completed.effect()),
                 Map.of("workResultKey", completed.result().resultKey(), "sourceRequest", job.sourceUse().map(use -> use.id().value()).orElse(""),
                         "sourceProcess", job.sourceUse().map(SourceProductionRequest.Use::process).orElse(""),
-                        "resourceOperation", completed.output().operation().toString(), "lot", completed.output().part().id().value(),
+                        "resourceOperation", completed.output().map(value -> value.operation().toString()).orElse(""), "lot", completed.output().map(value -> value.part().id().value()).orElse(""),
                         "tree", work.felling().tree().id().toString(), "position", extraction.target().toString(),
-                        "item", completed.output().output().itemKind(), "quantity", completed.output().output().quantity()));
+                        "item", completed.output().map(value -> value.output().itemKind()).orElse(""), "quantity", completed.output().map(value -> value.output().quantity()).orElse(0)));
     }
     private void publishAndResume(ForestryOwnerState state) { publications.tell(new Projection(state.revision(), state)); resume(state); }
     private void resumeSourceLoads(ForestryOwnerState state) {
@@ -319,7 +319,7 @@ public final class PersistentForestry extends EventSourcedBehavior<PersistentFor
                 if (readyToAdopt(job)) context.getSelf().tell(WorkRetry.INSTANCE);
             }
             var stockDelivery = job.phase() == ForestryJob.Phase.EFFECT && work != null
-                    ? Optional.<ResourceStockChange>of(work.output()) : job.stock();
+                    ? work.output().map(value -> (ResourceStockChange) value) : job.stock();
             stockDelivery.ifPresent(request -> {
                 retained.add(request);
                 if (!sending.contains(request) && !sent.contains(request)) {

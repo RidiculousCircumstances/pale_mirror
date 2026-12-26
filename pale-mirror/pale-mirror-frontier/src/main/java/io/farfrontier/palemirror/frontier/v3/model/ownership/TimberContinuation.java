@@ -4,7 +4,7 @@ import io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.model.forestry.*;
-import io.farfrontier.palemirror.frontier.v3.model.geometry.BlockInteractionReach;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.TimberWorkSelection.TreeContact;
 import java.util.*;
@@ -58,6 +58,7 @@ public final class TimberContinuation {
     private KnownPedestrianRouteKnowledge knowledge;
     private PedestrianAlternativeRoutes<ForestryOwnerState.Source> routes;
     private final Map<TreeId, ForestryOwnerState.Source> examined = new HashMap<>();
+    private final Map<TreeId, ApproachClearing> covered = new HashMap<>();
     private volatile int candidateCount;
     private volatile int examinedCount;
     private final java.util.concurrent.atomic.AtomicReference<Map<TreeId, ForestryOwnerState.Source>> discovery = new java.util.concurrent.atomic.AtomicReference<>();
@@ -116,7 +117,7 @@ public final class TimberContinuation {
         if (priorGeometry == null || !KnownPedestrianRouteKnowledge.sameGeometryInputs(priorGeometry, geometry)) {
             var passages = pickup.map(endpoint -> ShipmentEndpointComposition.passages(geometry, endpoint)).orElse(List.of());
             knowledge = PedestrianLocalDeparture.forOwnedResident(geometry, authority.profile().orElseThrow(), facts, passages);
-            priorGeometry = geometry;
+            priorGeometry = geometry; covered.clear();
         }
         if (routes == null) {
             var candidates = candidates();
@@ -149,8 +150,14 @@ public final class TimberContinuation {
         if (logs == 0) return List.of();
         var prepared = felling(tree, origin, logs);
         examined.put(tree.declaration().id(), source);
-        return knowledge.interactionAccess(prepared.batch().contact(), BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN)
-                .candidates().stream().filter(point -> TimberWorkSelection.stableWorkStation(knowledge, prepared, point))
+        var access = knowledge.interactionAccess(prepared.batch().contact(), BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN);
+        if (access.coverageComplete() && access.candidates().isEmpty()) {
+            var opening = TimberWorkSelection.clearing(knowledge, tree, rules.forestry())
+                    .filter(value -> !rejected.contains(new TreeContact(tree.declaration().id(), value.station())));
+            opening.ifPresent(value -> covered.put(tree.declaration().id(), value));
+            return opening.map(value -> List.of(value.station())).orElse(List.of());
+        }
+        return access.candidates().stream().filter(point -> TimberWorkSelection.stableWorkStation(knowledge, prepared, point))
                 .filter(point -> !rejected.contains(new TreeContact(tree.declaration().id(), point))).toList();
     }
     private int logs(ForestTree tree) {
@@ -160,8 +167,10 @@ public final class TimberContinuation {
 
     private ForestryJob.Work work(PedestrianRouteCandidates.Selected<ForestryOwnerState.Source> result) {
         var tree = result.value().tree();
-        var felling = felling(tree, result.route().destination().orElseThrow(), logs(tree));
-        long units = felling.batch().effects().stream().mapToLong(effect -> rules.workCatalog().require(effect.definition().before().kind(), WorkOperation.EXTRACT).workUnits()).sum();
-        return new ForestryJob.Work(felling, 0, WorkProgress.pending(units, tick), Optional.empty(), Optional.empty());
+        var opening = covered.get(tree.declaration().id());
+        var felling = opening == null ? felling(tree, result.route().destination().orElseThrow(), logs(tree))
+                : TimberWorkSelection.clear(knowledge, opening, tree, grant.execution(),
+                        job.id().value() + "/" + tree.declaration().id().value() + "/" + tree.revision(), rules.forestry());
+        return new ForestryJob.Work(felling, 0, WorkProgress.pending(TimberWorkSelection.workUnits(rules, felling), tick), Optional.empty(), Optional.empty());
     }
 }

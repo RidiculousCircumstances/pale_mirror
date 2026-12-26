@@ -87,14 +87,19 @@ public final class ForestryOwnerCodec {
     }
     private static void source(DataOutputStream out, ForestryOwnerState.Source value) throws IOException {
         ForestStateCodec.writeSource(out, value.tree()); right(out, value.operation(), value.area()); grant(out, value.grant());
-        out.writeBoolean(value.surface().isPresent()); if (value.surface().isPresent()) {
+        // Bit 0 alone is the earlier form of a tree without cleared foliage.
+        out.writeByte((value.surface().isPresent() ? 1 : 0) | (value.tree().cleared().isEmpty() ? 0 : 2));
+        if (!value.tree().cleared().isEmpty()) ForestStateCodec.writeCleared(out, value.tree());
+        if (value.surface().isPresent()) {
             var surface = value.surface().orElseThrow(); out.writeLong(surface.generation()); image(out, surface.saved()); out.writeInt(surface.loading().size());
             for (var column : surface.loading().stream().sorted().toList()) column(out, column); out.writeBoolean(surface.cold());
         }
     }
     private static ForestryOwnerState.Source source(DataInputStream in) throws IOException {
         var tree = ForestStateCodec.readSource(in); var operation = operation(in); var area = area(in); var grant = grant(in); var surface = Optional.<ForestrySurface>empty();
-        if (in.readBoolean()) {
+        int form = in.readUnsignedByte(); if (form > 3) throw new IOException("unknown owned tree form");
+        if ((form & 2) != 0) tree = ForestStateCodec.readCleared(in, tree);
+        if ((form & 1) != 0) {
             long generation = in.readLong(); var image = image(in); var loading = new HashSet<ForestRegion>();
             for (int i = 0, count = count(in, TreeBlocks.MAX_LOGS); i < count; i++) if (!loading.add(column(in))) throw new IOException("duplicate tree load column");
             surface = Optional.of(new ForestrySurface(tree.reference(), generation, image, loading, in.readBoolean()));

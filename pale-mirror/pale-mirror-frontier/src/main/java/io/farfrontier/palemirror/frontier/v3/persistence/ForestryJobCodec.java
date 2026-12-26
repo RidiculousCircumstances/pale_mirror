@@ -51,7 +51,7 @@ public final class ForestryJobCodec {
         out.writeBoolean(value.execution().isPresent()); if (value.execution().isPresent()) execution(out, value.execution().orElseThrow());
         out.writeBoolean(value.completed().isPresent()); if (value.completed().isPresent()) {
             var completed = value.completed().orElseThrow(); OwnedWorkEffectCodec.write(out, completed.effect());
-            ExactEquipmentCodec.change(out, completed.tool()); ResourceExtractionCodec.write(out, completed.output());
+            ExactEquipmentCodec.change(out, completed.tool()); if (completed.output().isPresent()) ResourceExtractionCodec.write(out, completed.output().orElseThrow());
         }
     }
     private static ForestryJob.Work work(DataInputStream in) throws IOException {
@@ -61,23 +61,32 @@ public final class ForestryJobCodec {
         if (in.readBoolean()) {
             var effect = OwnedWorkEffectCodec.read(in);
             if (!(ExactEquipmentCodec.change(in) instanceof ExactEquipmentChange.WorkUsed tool)) throw new IOException("forestry completion lost its exact tool consequence");
-            completed = Optional.of(new ForestryJob.Completion(effect, tool, ResourceExtractionCodec.read(in)));
+            var output = execution.orElseThrow(() -> new IOException("forestry completion lost its strike")).cargo().isEmpty()
+                    ? Optional.<ResourceExtractionAccrued>empty() : Optional.of(ResourceExtractionCodec.read(in));
+            completed = Optional.of(new ForestryJob.Completion(effect, tool, output));
         }
         return new ForestryJob.Work(felling, applied, progress, execution, completed);
     }
     private static void execution(DataOutputStream out, ForestryJob.Execution value) throws IOException {
-        CombatWire.uuid(out, value.intent()); ResidentAuthorityCodec.grant(out, value.worker()); out.writeBoolean(value.hot().isPresent());
+        CombatWire.uuid(out, value.intent()); ResidentAuthorityCodec.grant(out, value.worker());
+        // Bit 0 was the only content of this byte before a strike could yield nothing; earlier bytes keep their meaning.
+        out.writeByte((value.hot().isPresent() ? 1 : 0) | (value.cargo().isEmpty() ? 2 : 0));
         if (value.hot().isPresent()) CombatWire.actuation(out, value.hot().orElseThrow()); else OwnedWorkEffectCodec.cold(out, value.cold().orElseThrow());
         out.writeLong(value.sourceGeneration()); ExactItemStateCodec.write(out, value.tool().before()); out.writeInt(value.tool().wear());
-        ResourceStockCodec.borrow(out, value.access()); ResourceLotCodec.write(out, value.part()); CombatWire.id(out, value.account()); out.writeInt(value.slot().index());
+        ResourceStockCodec.borrow(out, value.access()); if (value.cargo().isPresent()) {
+            var cargo = value.cargo().orElseThrow(); ResourceLotCodec.write(out, cargo.part()); CombatWire.id(out, cargo.account()); out.writeInt(cargo.slot().index());
+        }
         BlockExtractionStateCodec.write(out, value.extraction());
     }
     private static ForestryJob.Execution execution(DataInputStream in) throws IOException {
-        var intent = CombatWire.uuid(in); var grant = ResidentAuthorityCodec.grant(in); boolean nativeEffect = in.readBoolean();
+        var intent = CombatWire.uuid(in); var grant = ResidentAuthorityCodec.grant(in); int form = in.readUnsignedByte();
+        if (form > 3) throw new IOException("unknown forestry strike form"); boolean nativeEffect = (form & 1) != 0;
         var hot = nativeEffect ? Optional.of(CombatWire.actuation(in)) : Optional.<ActorActuationId>empty();
         var cold = nativeEffect ? Optional.<OwnedWorkEffect.ColdResult>empty() : Optional.of(OwnedWorkEffectCodec.cold(in));
         long source = in.readLong(); var tool = new ToolUse(ExactItemStateCodec.read(in), in.readInt());
-        return new ForestryJob.Execution(intent, grant, hot, cold, source, tool, ResourceStockCodec.borrow(in), ResourceLotCodec.read(in),
-                CombatWire.id(in), new ActorItemSlot.Pocket(in.readInt()), BlockExtractionStateCodec.read(in));
+        var access = ResourceStockCodec.borrow(in);
+        var cargo = (form & 2) != 0 ? Optional.<ForestryJob.Cargo>empty()
+                : Optional.of(new ForestryJob.Cargo(ResourceLotCodec.read(in), CombatWire.id(in), new ActorItemSlot.Pocket(in.readInt())));
+        return new ForestryJob.Execution(intent, grant, hot, cold, source, tool, access, cargo, BlockExtractionStateCodec.read(in));
     }
 }

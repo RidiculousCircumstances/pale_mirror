@@ -7,8 +7,11 @@ import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.model.forestry.ForestTree;
 import io.farfrontier.palemirror.frontier.v3.model.forestry.TreeFelling;
 import io.farfrontier.palemirror.frontier.v3.model.forestry.TreeId;
+import io.farfrontier.palemirror.frontier.v3.model.forestry.ForestRegion;
+import io.farfrontier.palemirror.frontier.v3.model.forestry.ForestryRules;
 import io.farfrontier.palemirror.frontier.v3.model.forestry.TreeReference;
-import io.farfrontier.palemirror.frontier.v3.model.geometry.BlockWorkAccess;
+import io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtraction;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.frontier.v3.model.forestry.TimberRanking;
@@ -43,6 +46,41 @@ public final class TimberWorkSelection {
     public static boolean retainedWorkSupport(KnownPedestrianRouteKnowledge knowledge, TreeFelling felling, SurfaceAnchor point) {
         return stableFooting(knowledge, point)
                 && felling.batch().effects().stream().noneMatch(effect -> effect.target().equals(point.support()));
+    }
+    /** Foliage to cut when a tree's own crown covers every place from which its trunk can be worked.
+     * Only for a fully surveyed trunk without a footing; anything but permitted natural leaves stays. */
+    public static Optional<ApproachClearing> clearing(KnownPedestrianRouteKnowledge knowledge, ForestTree tree, ForestryRules rules) {
+        return rules.clearing().flatMap(limits -> {
+            var declaration = tree.declaration();
+            return ApproachClearing.find(knowledge.geometry(), TreeFelling.contact(tree), BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN,
+                    Math.min(limits.maximumBlocks(), ForestTree.MAX_CLEARED - tree.cleared().size()), new ApproachClearing.Permission() {
+                @Override public boolean removable(BlockPosition position, NavigationBlockState state) {
+                    return limits.permits(state.kind(), state.properties()) && declaration.footprint().contains(ForestRegion.containing(position))
+                            && !tree.cleared().containsKey(position);
+                }
+                @Override public boolean footing(SurfaceAnchor support) {
+                    return stableFooting(knowledge, support) && declaration.logs().indexOf(declaration.origin(), support.support()) < 0;
+                }
+            });
+        });
+    }
+    public static TreeFelling clear(KnownPedestrianRouteKnowledge knowledge, ApproachClearing clearing, ForestTree tree,
+            ActorExecutionId execution, String operation, ForestryRules rules) {
+        var view = knowledge.geometry().collisions().orElseThrow(); var foliage = new HashMap<BlockPosition, BlockExtraction.Block>();
+        for (var position : clearing.blocks()) {
+            var state = view.cell(position).orElseThrow().observedState().orElseThrow();
+            foliage.put(position, new BlockExtraction.Block(state.kind(), state.properties()));
+        }
+        return TreeFelling.prepareClearing(tree, execution, clearing.station(), operation, rules, foliage);
+    }
+    public static long workUnits(FrontierRuleset rules, TreeFelling felling) {
+        long units = 0;
+        for (var effect : felling.batch().effects()) {
+            var definition = rules.workCatalog().require(effect.definition().before().kind(), WorkOperation.EXTRACT);
+            if (definition.capability() != HumanCapability.EXTRACTION) throw new IllegalArgumentException("tree labour has another declared capability");
+            units = Math.addExact(units, definition.workUnits());
+        }
+        return units;
     }
     public record ContactSurvey(SubjectId tool, TreeReference tree,
             Map<PedestrianGeometryRevision.Region, Set<BlockPosition>> missing, Object revision) {
@@ -221,7 +259,15 @@ public final class TimberWorkSelection {
                         .filter(point -> !input.rejected().contains(new TreeContact(selected.declaration().id(), point)))
                         .min(Comparator.comparingLong(point -> point.support().manhattanDistance(pickup.support())));
                 if (station.isPresent())
-                    return offer(rules, worker, item, endpoint, returnEndpoint, returnSlot, acquire, candidate, station.orElseThrow(), logs);
+                    return offer(rules, worker, item, endpoint, returnEndpoint, returnSlot, acquire, candidate,
+                            TreeFelling.prepareKnown(selected, acquire.successor(), station.orElseThrow(), acquire.successor().activityOwnerId().value(), rules.forestry(), logs));
+                if (logs > 0 && access.coverageComplete() && access.candidates().isEmpty()) {
+                    var opening = clearing(knowledge, selected, rules.forestry())
+                            .filter(value -> !input.rejected().contains(new TreeContact(selected.declaration().id(), value.station())));
+                    if (opening.isPresent())
+                        return offer(rules, worker, item, endpoint, returnEndpoint, returnSlot, acquire, candidate,
+                                clear(knowledge, opening.orElseThrow(), selected, acquire.successor(), acquire.successor().activityOwnerId().value(), rules.forestry()));
+                }
                 if (!access.coverageComplete()) {
                     if (contactSurvey.isEmpty()) contactSurvey = ContactSurvey.from(item.owner().subject(), selected.reference(), access, knowledge);
                 } else explorationSources.add(selected.declaration().id());
@@ -231,18 +277,12 @@ public final class TimberWorkSelection {
 
         private Optional<Result> offer(FrontierRuleset rules, Person worker, ExactEquipmentState item,
                 ShipmentEndpoint endpoint, ShipmentEndpoint returnEndpoint, InventoryCustody.ContainerSlot returnSlot,
-                ResidentAuthorityChange.Acquire acquire, ForestryOwnerState.Source selected, SurfaceAnchor station, int logs) {
+                ResidentAuthorityChange.Acquire acquire, ForestryOwnerState.Source selected, TreeFelling felling) {
             var controller = input.forest().owner();
             traceSource = selected.tree().declaration().id().value().toString();
             var claim = new ExactEquipmentChange.Reserve(item.owner(), new OwnerOperationId(controller, OwnerOperationId.Kind.EQUIPMENT_RESERVE,
                     item.acceptedSequences().getOrDefault(controller, 0L) + 1), item.revision(), item.item(), acquire, endpoint);
-            var felling = TreeFelling.prepareKnown(selected.tree(), acquire.successor(), station, acquire.successor().activityOwnerId().value(), rules.forestry(), logs);
-            long units = 0;
-            for (var effect : felling.batch().effects()) {
-                var definition = rules.workCatalog().require(effect.definition().before().kind(), WorkOperation.EXTRACT);
-                if (definition.capability() != HumanCapability.EXTRACTION) throw new IllegalArgumentException("tree labour has another declared capability");
-                units = Math.addExact(units, definition.workUnits());
-            }
+            long units = workUnits(rules, felling);
             traceGate = "OFFER_READY"; routeReason = "";
             var work = new ForestryJob.Work(felling, 0, WorkProgress.pending(units, input.tick()), Optional.empty(), Optional.empty());
             return Optional.of(new Result(Optional.of(new ForestryJob(acquire, ForestryJob.Phase.ADMITTING, claim, returnEndpoint, returnSlot, Optional.empty(), Optional.of(work),
@@ -285,6 +325,11 @@ public final class TimberWorkSelection {
                     KnownPedestrianNavigation.approach(knowledge.localPlaceRequest(profile.settlementId(),
                             station, List.of(station), PedestrianRouteExtent.COMPLETE));
                 if (!knowledge.clearStation(station)) { reason = "BLOCKED_WORK_STATION"; return Optional.of(Optional.empty()); }
+                if (felling.clearing()) {
+                    // The worker walked in over this ground and removes nothing they stand on.
+                    reason = "EXIT_READY"; footprint = KnownPedestrianRouteKnowledge.geometryFootprint(List.of(station), 2);
+                    return Optional.of(Optional.of(station));
+                }
                 var targets = knowledge.interactionAccess(felling.batch().contact(),
                         io.farfrontier.palemirror.frontier.v3.model.geometry.BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN)
                         .candidates().stream().filter(point -> point.y() < felling.batch().contact().y())

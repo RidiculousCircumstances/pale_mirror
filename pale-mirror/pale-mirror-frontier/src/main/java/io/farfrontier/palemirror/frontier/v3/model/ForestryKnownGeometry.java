@@ -78,6 +78,8 @@ final class ForestryKnownGeometry implements KnownSpatialGeometry.Provider {
                     if (!tree.present(i) && !tree.extracted(i)) cells.remove(tree.declaration().logs().position(tree.declaration().origin(), i));
                 for (var tree : changedTrees) {
                     var declaration = tree.declaration();
+                    for (var position : tree.cleared().keySet()) if (ForestRegion.containing(position).equals(region))
+                        cells.put(position, new Cell(NavigationCell.AIR, true));
                     for (int i = 0; i < declaration.logs().size(); i++) {
                         var position = declaration.logs().position(declaration.origin(), i);
                         if (!ForestRegion.containing(position).equals(region)) continue;
@@ -117,8 +119,9 @@ final class ForestryKnownGeometry implements KnownSpatialGeometry.Provider {
                 var ids = new HashSet<>(before.keySet()); ids.addAll(after.keySet());
                 for (var id : ids) if (!Objects.equals(before.get(id), after.get(id))) {
                     var tree = after.containsKey(id) ? after.get(id) : before.get(id); var declaration = tree.declaration();
-                    for (int i = 0; i < declaration.logs().size(); i++) {
-                        var p = declaration.logs().position(declaration.origin(), i);
+                    var touched = new ArrayList<>(tree.cleared().keySet());
+                    for (int i = 0; i < declaration.logs().size(); i++) touched.add(declaration.logs().position(declaration.origin(), i));
+                    for (var p : touched) {
                         for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) changed.add(Region.at(p.offset(dx, 0, dz)));
                     }
                 }

@@ -20,8 +20,8 @@ public record ForestrySupplyContinuation(BlockPosition position, Optional<Cut> c
     public static int credited(ResourceStockState stock, ForestryJob job) {
         if (job.phase() != ForestryJob.Phase.EFFECT || job.work().isEmpty()) return 0;
         var cargo = stock.resources().accounts().get(job.cargoAccount());
-        return cargo != null && job.work().orElseThrow().execution()
-                .filter(effect -> cargo.lotQuantities().getOrDefault(effect.part().id(), 0) >= effect.part().quantity()).isPresent() ? 1 : 0;
+        return cargo != null && job.work().orElseThrow().execution().flatMap(ForestryJob.Execution::cargo)
+                .filter(load -> cargo.lotQuantities().getOrDefault(load.part().id(), 0) >= load.part().quantity()).isPresent() ? 1 : 0;
     }
     public record Snapshot(Map<SubjectId, ForestrySupplyContinuation> visits,
             OwnedProductionDemand.TimedSupply deliveries, ProductionCommitments commitments) {

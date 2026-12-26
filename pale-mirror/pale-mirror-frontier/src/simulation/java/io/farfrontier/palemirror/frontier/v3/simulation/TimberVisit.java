@@ -198,8 +198,8 @@ final class TimberVisit extends DetachedWorkVisit {
                 tools.put(implement, item().apply(complete.tool()));
                 return report(now, "AXE_WEAR");
             }
-            if (!stock.accepted(complete.output())) {
-                stock = household.book.apply(stock, complete.output(), tick);
+            if (!stock.accepted(complete.output().orElseThrow())) {
+                stock = household.book.apply(stock, complete.output().orElseThrow(), tick);
                 return report(now, "TIMBER_LOT");
             }
             if (!complete.result().observe(Optional.of(stock), Optional.of(item())).ready())

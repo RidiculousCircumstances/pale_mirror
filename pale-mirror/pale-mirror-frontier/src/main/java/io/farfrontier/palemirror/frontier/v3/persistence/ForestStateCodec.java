@@ -41,6 +41,20 @@ final class ForestStateCodec {
         out.writeInt(tree.extractionOperations().size());
         for (var operation : new TreeMap<>(tree.extractionOperations()).entrySet()) { out.writeInt(operation.getKey()); out.writeUTF(operation.getValue()); }
     }
+    static void writeCleared(DataOutputStream out, ForestTree tree) throws IOException {
+        out.writeInt(tree.cleared().size());
+        for (var entry : tree.cleared().entrySet().stream().sorted(Map.Entry.comparingByKey(Comparator.comparingInt(io.farfrontier.palemirror.frontier.v3.model.BlockPosition::x)
+                .thenComparingInt(io.farfrontier.palemirror.frontier.v3.model.BlockPosition::y).thenComparingInt(io.farfrontier.palemirror.frontier.v3.model.BlockPosition::z))).toList()) {
+            FrontierValueCodec.writePosition(out, entry.getKey()); ExtractionSiteStateCodec.writeBlock(out, entry.getValue().before()); out.writeUTF(entry.getValue().operation());
+        }
+    }
+    static ForestTree readCleared(DataInputStream in, ForestTree tree) throws IOException {
+        var cleared = new HashMap<io.farfrontier.palemirror.frontier.v3.model.BlockPosition, ForestTree.Cleared>();
+        for (int i = 0, n = count(in, ForestTree.MAX_CLEARED); i < n; i++)
+            if (cleared.putIfAbsent(FrontierValueCodec.readPosition(in), new ForestTree.Cleared(ExtractionSiteStateCodec.readBlock(in), in.readUTF())) != null)
+                throw new IllegalArgumentException("duplicate cleared foliage");
+        return new ForestTree(tree.declaration(), tree.revision(), tree.absent(), tree.extracted(), tree.extractionOperations(), cleared);
+    }
     static ForestTree readSource(DataInputStream in) throws IOException {
         var declaration = TreeDescriptorCodec.read(in); long revision = in.readLong();
         int length = count(in, Math.ceilDiv(TreeBlocks.MAX_LOGS, 64)); var absent = new long[length];

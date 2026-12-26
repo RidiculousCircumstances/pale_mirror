@@ -162,7 +162,7 @@ public final class TimberProductionRequests {
         var source = forest.sources().get(work.felling().tree().id());
         if (source == null || !source.tree().reference().equals(work.felling().tree())) return Optional.empty();
         var selected = select(stock, forest);
-        return selected.maximumLogs(worker, tool, rules, source.tree()) < work.felling().batch().effects().size() ? Optional.empty()
+        return selected.maximumLogs(worker, tool, rules, source.tree()) < (work.felling().clearing() ? 1 : work.felling().batch().effects().size()) ? Optional.empty()
                 : selected.forTree(worker, tool, rules, source.tree());
     }
     public static int remaining(SourceProductionRequest request, ForestTree tree) {

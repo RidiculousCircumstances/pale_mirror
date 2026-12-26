@@ -30,7 +30,11 @@ import static org.junit.jupiter.api.Assertions.*;
 class ForestryOwnerContinuationTest {
     private static final FrontierRuleset RULES = FrontierRulesets.installed("frontier-v3-clinical-care-r35");
     private record Fixture(ForestryOwnerState state, ForestryJob job, ForestryJob.Completion completion, ExactEquipmentState tool, ResourceStockState stock) { }
-    private static Fixture fixture() {
+    private static final FrontierRuleset CLEARING = FrontierRulesets.withFoliageClearing(RULES, "frontier-v3-clearing-fixture");
+    private static final BlockExtraction.Block LEAF = new BlockExtraction.Block("minecraft:oak_leaves", Map.of("distance", "1", "persistent", "false", "waterlogged", "false"));
+    private static Fixture fixture() { return fixture(false); }
+    private static Fixture fixture(boolean clearing) {
+        var rules = clearing ? CLEARING : RULES;
         var registration = ExactEquipmentOwnerRecoveryTest.registration(); var seed = ExactEquipmentOwnerRecoveryTest.fixture(registration, "forestry").declaration().source();
         var home = seed.item().economicOwnerId(); var world = registration.owner().world(); var worker = new SubjectId("resident:forestry");
         var controller = new CanonicalOwnerId(world, CanonicalOwnerId.Kind.FORESTRY, home); var id = new SubjectId("forest-work:fixture-1");
@@ -56,15 +60,31 @@ class ForestryOwnerContinuationTest {
         var bodyOwner = new CanonicalOwnerId(world, CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, worker);
         var body = new ActorBodyOwnerState(new ActorBodyState(bodyOwner, ActorLocation.standingOn(station, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
         var cold = new OwnedWorkEffect.ColdResult(body, new ActorBodyTravel.Vacancy(bodyOwner, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
-        var work = new ForestryJob.Work(TreeFelling.prepareKnown(tree, grant.execution(), station, id.value(), RULES.forestry()), 0,
+        var felling = clearing ? TreeFelling.prepareClearing(tree, grant.execution(), station, id.value(), rules.forestry(), Map.of(origin.offset(0, 3, 0), LEAF))
+                : TreeFelling.prepareKnown(tree, grant.execution(), station, id.value(), rules.forestry());
+        var work = new ForestryJob.Work(felling, 0,
                 WorkProgress.pending(1, 0).resume(0, 1000, 2).pause(1), Optional.empty(), Optional.empty());
         var job = new ForestryJob(acquire, ForestryJob.Phase.WORK, claim, claim.source(), (InventoryCustody.ContainerSlot) stored.custody(), Optional.empty(), Optional.of(work),
                 Optional.of(loan), Optional.empty(), station, Optional.empty(), 1, 1);
         var state = new ForestryOwnerState(controller, 1, Map.of(descriptor.id(), source), Optional.empty(), 0, 1, Map.of(worker, job));
-        var prepared = OwnedForestryWork.cold(RULES, state, job, grant, tool, stock, cold).orElseThrow();
+        var prepared = OwnedForestryWork.cold(rules, state, job, grant, tool, stock, cold).orElseThrow();
         job = job.transition(ForestryJob.Phase.EFFECT, Optional.empty(), Optional.of(work.prepare(prepared)), job.stock(), Optional.empty(), Optional.empty(), 1);
         state = new ForestryOwnerState(state.owner(), 2, state.sources(), state.pending(), 0, 1, Map.of(worker, job));
         return new Fixture(state, job, OwnedForestryWork.completion(job, prepared, tool, stock, Optional.empty()), tool, stock);
+    }
+    @Test void clearedFoliageCarriesNothingLeavesEveryLogAndSurvivesASave() {
+        var f = fixture(true); var source = f.state().sources().values().iterator().next(); var leaf = f.job().work().orElseThrow().felling().batch().contact();
+        assertTrue(f.completion().output().isEmpty());
+        var job = f.job().transition(ForestryJob.Phase.EFFECT, Optional.empty(), Optional.of(f.job().work().orElseThrow().finish(f.completion())), f.job().stock(), Optional.empty(), Optional.empty(), 2);
+        var state = new ForestryOwnerState.JobChanged(job.actor(), Optional.of(f.job()), Optional.of(job)).apply(f.state());
+        assertEquals(state, ForestryOwnerCodec.snapshot(ForestryOwnerCodec.snapshot(state)));
+        var change = new ForestryOwnerState.ChildApplied(job, 2); var next = ForestryOwnerCodec.event(ForestryOwnerCodec.event(change)).apply(state);
+        var tree = next.sources().get(source.tree().declaration().id()).tree();
+        assertEquals(3, tree.remaining()); assertTrue(tree.extractionOperations().isEmpty(), "foliage earns no timber credit");
+        assertEquals(LEAF, tree.cleared().get(leaf).before());
+        assertEquals(next, ForestryOwnerCodec.snapshot(ForestryOwnerCodec.snapshot(next)));
+        assertThrows(IllegalArgumentException.class, () -> change.apply(next));
+        assertTrue(next.sources().get(tree.declaration().id()).surface().orElseThrow().permitsCold(tree), "the opened trunk can be felled next");
     }
     @Test void changedSourceDuplicateChildAndForeignJobCannotCreateTimberOrRestoreThePrefix() {
         var f = fixture(); var source = f.state().sources().values().iterator().next(); var execution = f.job().work().orElseThrow().execution().orElseThrow();
@@ -81,7 +101,7 @@ class ForestryOwnerContinuationTest {
         var previous = ForestryOwnerCodec.snapshot(state); previous[0] = 1;
         assertThrows(RuntimeException.class, () -> ForestryOwnerCodec.snapshot(previous));
         try (var items = new ExactEquipmentRules(1); var stock = new ResourceStockRules(1)) {
-            assertTrue(items.admits(f.tool(), f.completion().tool())); assertTrue(stock.admits(f.stock(), f.completion().output()));
+            assertTrue(items.admits(f.tool(), f.completion().tool())); assertTrue(stock.admits(f.stock(), f.completion().output().orElseThrow()));
         }
     }
     @Test void changedSavedTreeCannotCrashColdPreparationOrCreateAnotherEffect() {

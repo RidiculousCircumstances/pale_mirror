@@ -66,7 +66,8 @@ public final class TimberDiscovery {
             var access = knowledge.interactionAccess(TreeFelling.contact(tree), BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN);
             return !access.coverageComplete() || access.candidates().stream()
                     .anyMatch(point -> TimberWorkSelection.stableFooting(knowledge, point)
-                            && tree.declaration().logs().indexOf(tree.declaration().origin(), point.support()) < 0);
+                            && tree.declaration().logs().indexOf(tree.declaration().origin(), point.support()) < 0)
+                    || access.candidates().isEmpty() && TimberWorkSelection.clearing(knowledge, tree, input.geometry().bootstrap().ruleset().forestry()).isPresent();
         }
     }
 

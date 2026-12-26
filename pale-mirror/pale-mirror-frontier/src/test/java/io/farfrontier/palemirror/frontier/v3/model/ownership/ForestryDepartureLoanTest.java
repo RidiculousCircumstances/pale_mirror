@@ -578,7 +578,7 @@ class ForestryDepartureLoanTest {
         var execution = new ForestryJob.Execution(UUID.randomUUID(), f.authority.current().orElseThrow(),
                 Optional.of(new ActorActuationId(new ActorBodyId(PERSON, 1), f.acquire.successor())), Optional.empty(), 0,
                 io.farfrontier.palemirror.frontier.v3.model.tooling.ToolUse.prepare(f.tool.item(), RULES.tools(), RULES.forestry().tool()),
-                f.loan, part, f.job.cargoAccount(), new ActorItemSlot.Pocket(0), work.felling().batch().effects().getFirst());
+                f.loan, Optional.of(new ForestryJob.Cargo(part, f.job.cargoAccount(), new ActorItemSlot.Pocket(0))), work.felling().batch().effects().getFirst());
         var paid = new ForestryJob.Work(work.felling(), 0, new WorkProgress(units, units, 10, 0, 10), Optional.of(execution), Optional.empty());
         var job = f.job.transition(ForestryJob.Phase.EFFECT, Optional.empty(), Optional.of(paid), Optional.empty(), Optional.empty(), Optional.empty(), 10);
         var forest = new ForestryOwnerState.JobChanged(PERSON, Optional.of(f.job), Optional.of(job)).apply(f.state);

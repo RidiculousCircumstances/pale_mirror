@@ -61,10 +61,11 @@ final class SettlementCut extends SettlementWork {
             wake("forestry/wear");
             return;
         }
-        if (!owners.stock().accepted(completion.output())) {
-            owners.transfer(completion.output(), now);
-            audit.add(Map.of("tick", now, "quantity", completion.output().output().quantity(), "product", completion.output().output().itemKind(),
-                    "credit", completion.output().account().value(), "revision", owners.stock().revision()));
+        var output = completion.output().orElse(null);
+        if (output != null && !owners.stock().accepted(output)) {
+            owners.transfer(output, now);
+            audit.add(Map.of("tick", now, "quantity", output.output().quantity(), "product", output.output().itemKind(),
+                    "credit", output.account().value(), "revision", owners.stock().revision()));
             wake("forestry/extraction");
             return;
         }
@@ -73,7 +74,7 @@ final class SettlementCut extends SettlementWork {
         forest.publish(new ForestryOwnerState.ChildApplied(actual, now));
         var settled = job();
         var prior = settled.work().orElseThrow();
-        audit.add(Map.of("tick", now, "applied", prior.applied(), "tree", prior.felling().tree().id().toString(),
+        audit.add(Map.of("tick", now, "applied", prior.applied(), "tree", prior.felling().tree().id().toString(), "clearing", prior.felling().clearing(),
                 "revision", forest.state().revision()));
         var remaining = prior.advance();
         var changed = settled.transition(remaining.isPresent() ? ForestryJob.Phase.WORK : ForestryJob.Phase.DRAIN,

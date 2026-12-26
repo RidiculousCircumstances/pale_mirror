@@ -159,12 +159,20 @@ public record ForestryOwnerState(CanonicalOwnerId owner, long revision, Map<Tree
                     || source.tree().revision() != work.felling().sourceRevision() + work.applied())
                 throw new IllegalArgumentException("forestry consequence lost its exact source/settled prefix");
             var child = work.execution().orElseThrow().extraction();
+            if (work.felling().clearing()) {
+                var opened = source.tree().clear(child.target(), child.definition().before(), child.operationId());
+                var image = source.surface().orElseGet(() -> new ForestrySurface(opened.reference(), 1, Map.of(), Set.of(), false));
+                return settled(state, ImmutableLookupMap.withEntry(state.sources(), opened.declaration().id(), source.changed(opened, image)));
+            }
             int log = source.tree().declaration().logs().indexOf(source.tree().declaration().origin(), child.target());
             if (log < 0 || !source.tree().present(log) || !source.tree().declaration().logs().block(log).equals(child.definition().before()))
                 throw new IllegalArgumentException("forestry consequence replaced its exact current log");
             var tree = source.tree().extract(log, child.operationId()); boolean hot = work.execution().orElseThrow().hot().isPresent();
             var surface = source.surface().orElseGet(() -> new ForestrySurface(tree.reference(), 1, Map.of(), Set.of(), false));
             var sources = ImmutableLookupMap.withEntry(state.sources(), tree.declaration().id(), source.changed(tree, surface.cut(tree, log, hot)));
+            return settled(state, sources);
+        }
+        private ForestryOwnerState settled(ForestryOwnerState state, Map<TreeId, Source> sources) {
             var jobs = new HashMap<>(state.jobs()); jobs.put(expected.actor(), expected.phase(ForestryJob.Phase.ACKNOWLEDGE, tick));
             return new ForestryOwnerState(state.owner(), Math.incrementExact(state.revision()), sources, state.pending(), state.nextReviewTick(), state.workSequence(), jobs);
         }

@@ -1,14 +1,42 @@
 package io.farfrontier.palemirror.frontier.v3.model.forestry;
 
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtraction;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.ToolRequirement;
 import java.util.*;
 
 /** Hashed content and policy. No timers, stock, people or generator instances. */
 public record ForestryRules(List<Patch> patches, int reserveItems, int resumeBelowItems,
                             int workersPerSettlement, int cargoItems, long reviewTicks,
-                            ToolRequirement tool, List<TreeHarvestProfile> harvests, Optional<StarterEquipment> starterEquipment, Source source) {
+                            ToolRequirement tool, List<TreeHarvestProfile> harvests, Optional<StarterEquipment> starterEquipment, Source source,
+                            Optional<FoliageClearing> clearing) {
     public enum Source { AUTHORED_PATCHES, NATIVE_TREES }
+    /** Leaves a woodcutter may cut to reach a covered trunk. They yield nothing. */
+    public record FoliageClearing(int maximumBlocks, List<String> foliage) {
+        public FoliageClearing {
+            foliage = List.copyOf(foliage);
+            if (maximumBlocks < 1 || maximumBlocks > 8 || foliage.isEmpty() || foliage.size() > 32 || Set.copyOf(foliage).size() != foliage.size()
+                    || foliage.stream().anyMatch(kind -> !kind.matches("[a-z0-9_]+:[a-z0-9_/]+"))) throw new IllegalArgumentException("invalid foliage clearing");
+        }
+        public boolean permits(String kind, Map<String, String> properties) {
+            return foliage.contains(kind) && properties.containsKey("distance") && "false".equals(properties.get("persistent")) && !"true".equals(properties.get("waterlogged"));
+        }
+        public BlockExtraction.Definition definition(BlockExtraction.Block source, ToolRequirement tool) {
+            if (!permits(source.kind(), source.properties())) throw new IllegalArgumentException("foliage is not a permitted natural obstacle");
+            return new BlockExtraction.Definition("pale_mirror:clear_" + source.kind().substring(source.kind().indexOf(':') + 1), source,
+                    new BlockExtraction.Block("minecraft:air", Map.of()), tool, "minecraft:empty", List.of(), BlockExtraction.OutputPolicy.CLEARING);
+        }
+        String canonicalText() { return maximumBlocks + ":" + String.join(",", foliage.stream().sorted().toList()); }
+    }
+    public ForestryRules(List<Patch> patches, int reserveItems, int resumeBelowItems, int workersPerSettlement,
+            int cargoItems, long reviewTicks, ToolRequirement tool, List<TreeHarvestProfile> harvests,
+            Optional<StarterEquipment> starterEquipment, Source source) {
+        this(patches, reserveItems, resumeBelowItems, workersPerSettlement, cargoItems, reviewTicks, tool, harvests, starterEquipment, source, Optional.empty());
+    }
+    public ForestryRules withClearing(FoliageClearing next) {
+        return new ForestryRules(patches, reserveItems, resumeBelowItems, workersPerSettlement, cargoItems, reviewTicks, tool, harvests,
+                starterEquipment, source, Optional.of(next));
+    }
     /** Historical producer explicitly declares authored patch ownership. */
     public ForestryRules(List<Patch> patches, int reserveItems, int resumeBelowItems, int workersPerSettlement,
             int cargoItems, long reviewTicks, ToolRequirement tool, List<TreeHarvestProfile> harvests,
@@ -26,11 +54,11 @@ public record ForestryRules(List<Patch> patches, int reserveItems, int resumeBel
     }
     public ForestryRules withStarterEquipment(String kind, int quantity) {
         return new ForestryRules(patches, reserveItems, resumeBelowItems, workersPerSettlement, cargoItems, reviewTicks, tool, harvests,
-                Optional.of(new StarterEquipment(kind, quantity)), source);
+                Optional.of(new StarterEquipment(kind, quantity)), source, clearing);
     }
     public ForestryRules withReserve(int target, int resumeBelow) {
         return new ForestryRules(patches, target, resumeBelow, workersPerSettlement, cargoItems, reviewTicks,
-                tool, harvests, starterEquipment, source);
+                tool, harvests, starterEquipment, source, clearing);
     }
     public record Patch(String id, SubjectId knownBy, int innerRadius, int outerRadius,
                         int spacing, int densityPermille, long salt) {
@@ -45,7 +73,7 @@ public record ForestryRules(List<Patch> patches, int reserveItems, int resumeBel
                 + ":" + spacing + ":" + densityPermille + ":" + salt; }
     }
     public ForestryRules {
-        Objects.requireNonNull(source);
+        Objects.requireNonNull(source); Objects.requireNonNull(clearing);
         if(source==Source.NATIVE_TREES && !patches.isEmpty())throw new IllegalArgumentException("native trees cannot carry authored forest patches");
         patches = List.copyOf(patches); starterEquipment = Objects.requireNonNull(starterEquipment); Objects.requireNonNull(tool); harvests = List.copyOf(harvests);
         if (patches.size() > 32 || patches.stream().map(Patch::id).distinct().count() != patches.size()
@@ -83,6 +111,7 @@ public record ForestryRules(List<Patch> patches, int reserveItems, int resumeBel
                 .collect(java.util.stream.Collectors.joining(";")) + "|" + reserveItems + ":" + resumeBelowItems
                 + ":" + workersPerSettlement + ":" + cargoItems + ":" + reviewTicks + ":" + tool.canonicalText() + "|startup:" + starterEquipment + "|"
                 + harvests.stream().sorted(Comparator.comparing(TreeHarvestProfile::id)).map(TreeHarvestProfile::canonicalText)
-                    .collect(java.util.stream.Collectors.joining(";"));
+                    .collect(java.util.stream.Collectors.joining(";"))
+                + clearing.map(value -> "|clearing:" + value.canonicalText()).orElse("");
     }
 }

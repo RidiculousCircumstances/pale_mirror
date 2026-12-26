@@ -44,6 +44,38 @@ public record TreeFelling(TreeReference tree, long sourceRevision, BlockExtracti
         var batch = new BlockExtractionBatch(operation, execution, station, contact, effects); batch.totalOutput();
         return new TreeFelling(tree.reference(), tree.revision(), batch);
     }
+    /** Opens a footing beside a covered trunk. Foliage carries nothing and leaves every log standing. */
+    public static TreeFelling prepareClearing(ForestTree tree, ActorExecutionId execution, SurfaceAnchor station,
+            String operation, ForestryRules rules, Map<BlockPosition, BlockExtraction.Block> foliage) {
+        var limits = rules.clearing().orElseThrow(() -> new IllegalArgumentException("these rules leave foliage alone"));
+        if (foliage.isEmpty() || foliage.size() > limits.maximumBlocks() || !Collections.disjoint(foliage.keySet(), tree.cleared().keySet()))
+            throw new IllegalArgumentException("clearing exceeds its declared obstacle");
+        var effects = foliage.entrySet().stream().sorted(Map.Entry.comparingByKey(Comparator.comparingInt(BlockPosition::y).reversed()
+                .thenComparingInt(BlockPosition::x).thenComparingInt(BlockPosition::z))).map(entry -> clear(operation, execution, entry.getKey(), entry.getValue(), rules)).toList();
+        return new TreeFelling(tree.reference(), tree.revision(), new BlockExtractionBatch(operation, execution, station, effects.getLast().target(), effects));
+    }
+    private static BlockExtraction clear(String operation, ActorExecutionId execution, BlockPosition at, BlockExtraction.Block before, ForestryRules rules) {
+        return BlockExtraction.prepareKnown(operation + "/leaf-" + at.x() + "." + at.y() + "." + at.z(), execution, at,
+                rules.clearing().orElseThrow().definition(before, rules.tool()), before);
+    }
+    public boolean clearing() {
+        return batch.effects().getFirst().definition().outputPolicy() == BlockExtraction.OutputPolicy.CLEARING;
+    }
+    private void requireClearing(ForestTree source, int applied, ForestryRules rules) {
+        for (int i = 0; i < batch.effects().size(); i++) {
+            var effect = batch.effects().get(i); var settled = source.cleared().get(effect.target());
+            if (!effect.equals(clear(batch.operationId(), batch.execution(), effect.target(), effect.definition().before(), rules))
+                    || i < applied && (settled == null || !settled.operation().equals(effect.operationId())) || i >= applied && settled != null)
+                throw new IllegalArgumentException("clearing replaced its foliage or settled prefix");
+        }
+    }
+    /** The rest of the same cut under a resumed worker. */
+    public TreeFelling resumed(ForestTree source, ActorExecutionId execution, String operation, int applied, ForestryRules rules) {
+        if (!clearing()) return prepareKnown(source, execution, batch.workStation(), operation, rules, batch.effects().size() - applied);
+        var foliage = new HashMap<BlockPosition, BlockExtraction.Block>();
+        for (var effect : batch.effects().subList(applied, batch.effects().size())) foliage.put(effect.target(), effect.definition().before());
+        return prepareClearing(source, execution, batch.workStation(), operation, rules, foliage);
+    }
     /** The log a woodcutter works at until the final cut. */
     public static BlockPosition contact(ForestTree tree) {
         var descriptor = tree.declaration();
@@ -63,6 +95,7 @@ public record TreeFelling(TreeReference tree, long sourceRevision, BlockExtracti
         catch (IllegalArgumentException changed) { return false; }
     }
     public void requireCurrent(ForestTree source, ForestryRules rules) {
+        if (clearing()) { requireProgress(source, 0, rules); return; }
         if (!tree.matches(source.declaration()) || source.revision() != sourceRevision
                 || !equals(prepareKnown(source, batch.execution(), batch.workStation(), batch.operationId(), rules, batch.effects().size())))
             throw new IllegalArgumentException("felling replaced its exact current object membership or consequence");
@@ -77,6 +110,7 @@ public record TreeFelling(TreeReference tree, long sourceRevision, BlockExtracti
         if (!tree.matches(source.declaration()) || applied < 0 || applied >= batch.effects().size()
                 || source.revision() != Math.addExact(sourceRevision, applied))
             throw new IllegalArgumentException("felling source generation/revision no longer matches its settled prefix");
+        if (clearing()) { requireClearing(source, applied, rules); return; }
         var descriptor = source.declaration();
         var remaining = remainingFromTop(source);
         if (remaining.size() < batch.effects().size() - applied

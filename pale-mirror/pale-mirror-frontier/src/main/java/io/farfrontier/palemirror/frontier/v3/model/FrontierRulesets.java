@@ -107,6 +107,8 @@ public final class FrontierRulesets {
     private static final FrontierRuleset SOLO_THIRTY_R10 = withHarvestLots(SOLO_THIRTY_R7, "frontier-v3-natural-solo-30-r10");
     private static final FrontierRuleset SOLO_THIRTY_R11 = withHarvestLots(SOLO_THIRTY_R9, "frontier-v3-natural-solo-30-r11");
     private static final FrontierRuleset SOLO_THIRTY_R12 = withRenewedTools(SOLO_THIRTY_R11, "frontier-v3-natural-solo-30-r12");
+    /** As r12; a woodcutter may cut a few natural leaves to reach a trunk covered by its own crown. */
+    private static final FrontierRuleset SOLO_THIRTY_R13 = withFoliageClearing(SOLO_THIRTY_R12, "frontier-v3-natural-solo-30-r13");
     private static FrontierRuleset collecting(FrontierRuleset base, String id) {
         return supplying(base, id, base.goodsTrade().supplyPlanning().collecting(java.util.Map.of(FoodCatalog.BREAD, 16)));
     }
@@ -199,7 +201,7 @@ public final class FrontierRulesets {
             Map.entry(SOLO_THIRTY_R9.id(), SOLO_THIRTY_R9),
             Map.entry(SOLO_THIRTY_R10.id(), SOLO_THIRTY_R10),
             Map.entry(SOLO_THIRTY_R11.id(), SOLO_THIRTY_R11),
-            Map.entry(SOLO_THIRTY_R12.id(), SOLO_THIRTY_R12),
+            Map.entry(SOLO_THIRTY_R12.id(), SOLO_THIRTY_R12), Map.entry(SOLO_THIRTY_R13.id(), SOLO_THIRTY_R13),
             Map.entry(NATURAL_THREE.id(), NATURAL_THREE),
             Map.entry(NATURAL_THREE_DEEP_SURVEY.id(), NATURAL_THREE_DEEP_SURVEY),
             Map.entry(TEXTILES_TERRAIN.id(), TEXTILES_TERRAIN),
@@ -290,6 +292,18 @@ public final class FrontierRulesets {
                 base.workCatalog(), supplied.goodsTrade(), base.initialSettlementStocks(), base.labour(), base.expedition(), base.extraction(),
                 base.execution(), production, base.fields(), base.tools(), base.worldLayout(), base.forestry(), base.security(), base.ranged(),
                 base.clinical(), base.genesis());
+    }
+    public static FrontierRuleset withFoliageClearing(FrontierRuleset base, String id) {
+        var foliage = java.util.List.of("oak", "spruce", "birch", "acacia", "dark_oak", "cherry", "jungle").stream().map(kind -> "minecraft:" + kind + "_leaves").toList();
+        var work = base.workCatalog();
+        for (var kind : foliage) work = work.withDefinition(new WorkCatalog.Definition(kind, WorkOperation.EXTRACT, HumanCapability.EXTRACTION,
+                work.require("minecraft:grass_block", WorkOperation.EXTRACT).workUnits()));
+        return new FrontierRuleset(id, base.schemaVersion(), base.cadence(), base.spatial(), base.rates(),
+                base.facilityCapacity(), base.combat(), base.hiveCommand(), base.residentLife(), base.resourceHarvestColdTravelTicksPerEdge(),
+                work, base.goodsTrade(), base.initialSettlementStocks(), base.labour(), base.expedition(), base.extraction(),
+                base.execution(), base.production(), base.fields(), base.tools(), base.worldLayout(),
+                base.forestry().withClearing(new io.farfrontier.palemirror.frontier.v3.model.forestry.ForestryRules.FoliageClearing(4, foliage)),
+                base.security(), base.ranged(), base.clinical(), base.genesis());
     }
     /** All the rules of r12 over another place and party. */
     public static FrontierRuleset withSettlementEconomy(FrontierRuleset base, String id, io.farfrontier.palemirror.frontier.v3.api.SubjectId home, int people) {

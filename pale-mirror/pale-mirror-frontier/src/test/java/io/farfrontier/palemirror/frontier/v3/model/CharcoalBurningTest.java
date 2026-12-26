@@ -91,4 +91,13 @@ class CharcoalBurningTest {
         assertThrows(IllegalArgumentException.class, () -> refined.production().requireHeat("minecraft:stone"));
         assertEquals(rules.production().recipes(), refined.production().recipes());
     }
+
+    @Test void onlyR13LetsAWoodcutterClearLeavesAndNothingElseChanges() {
+        var r12 = FrontierRulesets.installed("frontier-v3-natural-solo-30-r12"); var r13 = FrontierRulesets.installed("frontier-v3-natural-solo-30-r13");
+        assertTrue(r12.forestry().clearing().isEmpty());
+        assertTrue(r13.forestry().clearing().isPresent());
+        assertNotEquals(r12.contentSha256(), r13.contentSha256());
+        assertEquals(r12.production(), r13.production());
+        assertEquals(r12.goodsTrade().supplyPlanning(), r13.goodsTrade().supplyPlanning());
+    }
 }
