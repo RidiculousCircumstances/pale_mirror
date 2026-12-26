@@ -33,6 +33,7 @@ final class SettlementRun {
         SettlementSowing sowing;
         SettlementWorkshops workshops;
         SettlementMeals meals;
+        SettlementBoard board;
         boolean staffing;
         boolean restaff;
         boolean reviewing;
@@ -122,6 +123,7 @@ final class SettlementRun {
             try {
                 for (long tick = session.next(); tick < interval; tick++) {
                     queue.closeTurn(tick, 16384);
+                    council.board.observe(tick);
                     if ((tick + 1) % day == 0) {
                         days.close(tick + 1, (tick + 1) / day);
                         // A long run that is stopped from outside keeps its finished days.
@@ -151,6 +153,7 @@ final class SettlementRun {
         report.put("cultivation", council.sowing.audit());
         report.put("workshops", council.workshops.report());
         report.put("felling", council.felling.audit());
+        report.put("board", council.board.audit());
         report.put("commands", days.commands());
         report.put("frontier", queue.frontier());
         report.put("complete", stopped == null);
@@ -347,6 +350,9 @@ final class SettlementRun {
                         }
                         allocation.put("revision", next.revision());
                         allocation.put("guardTarget", next.guardTarget());
+                        // Two runs that part here show whether the expected completion times or only their use differed.
+                        allocation.put("completion", plan.demands().stream().filter(demand -> demand.timeToOutput().isPresent()).collect(
+                                java.util.stream.Collectors.toMap(demand -> demand.kind().name(), demand -> new TreeMap<>(demand.timeToOutput().orElseThrow()).toString().hashCode())));
                         allocation.put("demands", plan.demands().stream().map(demand -> Map.of(
                                 "kind", demand.kind().name(), "target", demand.targetWorkers(),
                                 "minimum", demand.minimumLocalStaff(), "retained", demand.retainedWorkers().size(),
@@ -363,6 +369,7 @@ final class SettlementRun {
         council.mines = new SettlementMining(state, queue, turns, council.forest, council.fields, council.forecast, council::changed);
         opening.planning = (publication, stock) -> opening.production(publication, stock, council.forest.state(), council.fields.state(),
                 council.mines.state(), queue.dispatch().tick());
+        council.board = new SettlementBoard(opening, owners, council.fields, council.forest, council.mines);
         council.felling = new SettlementCut(queue, opening, owners, council.forest, turns);
         council.review = () -> new Portfolio(owners.economy()).resumeLater();
         council.extraction = new SettlementDig(queue, opening, owners, council.mines, turns, council::changed);
