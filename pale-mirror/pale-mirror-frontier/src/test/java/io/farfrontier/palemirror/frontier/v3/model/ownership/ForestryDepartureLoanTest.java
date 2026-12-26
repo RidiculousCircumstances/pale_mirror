@@ -278,6 +278,54 @@ class ForestryDepartureLoanTest {
         assertEquals(new InventoryCustody.Actor(PERSON), tool.item().custody());
     }
 
+    @Test void aLoadedWorkerCutsAnotherTreeBeforeWalkingHome() {
+        assertEquals(ForestryJob.Phase.TO_TREE, afterACut(10, "minecraft:oak", true, false).orElseThrow().phase());
+        assertEquals(ForestryJob.Phase.TO_STORE, afterACut(10, "minecraft:oak", true, null).orElseThrow().phase(),
+                "without another tree the logs go home");
+        assertTrue(afterACut(10, "minecraft:oak", true, true).isEmpty(), "a running search keeps the worker beside the trees");
+    }
+    @Test void aTreeThatDoesNotFitTheHandsOrTheProductIsLeftForAnotherTrip() {
+        assertEquals(ForestryJob.Phase.TO_TREE, afterACut(63, "minecraft:oak", true, false).orElseThrow().phase());
+        assertEquals(ForestryJob.Phase.TO_STORE, afterACut(64, "minecraft:oak", true, false).orElseThrow().phase());
+        assertEquals(ForestryJob.Phase.TO_STORE, afterACut(10, "minecraft:birch", true, false).orElseThrow().phase());
+    }
+    @Test void aLoadedWorkerGoesHomeAtTheEndOfTheShift() {
+        assertEquals(ForestryJob.Phase.TO_STORE, afterACut(10, "minecraft:oak", false, false).orElseThrow().phase());
+    }
+    /** A finished tree, logs in hand and a ready store. Null search means that no other tree was found. */
+    private static Optional<ForestryJob> afterACut(int carried, String species, boolean working, Boolean searching) {
+        var f = new Fixture();
+        var job = f.job.transition(ForestryJob.Phase.DRAIN, Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty(), 5);
+        var source = f.state.sources().values().iterator().next();
+        var origin = new BlockPosition(7, 65, 0);
+        var tree = ForestTree.initial(new TreeDescriptor(new TreeId(new UUID(0, 47)), 1, species, species, origin,
+                TreeBlocks.capture(origin, Map.of(origin, new BlockExtraction.Block(species + "_log", Map.of("axis", "y"))))));
+        var sources = new HashMap<>(f.state.sources());
+        sources.put(tree.declaration().id(), new ForestryOwnerState.Source(tree, source.operation(), source.area(), source.grant(), source.surface()));
+        var state = new ForestryOwnerState(f.forest, 1, sources, Optional.empty(), 0, 1, Map.of(PERSON, job));
+        var next = new ForestryJob.Work(TreeFelling.prepareKnown(tree, f.acquire.successor(), SurfaceAnchor.at(6, 64, 0),
+                "forestry:next", RULES.forestry()), 0, WorkProgress.pending(1, 5), Optional.empty(), Optional.empty());
+        var stock = cargo(f, carried);
+        var lots = stock.resources().accounts().get(job.cargoAccount()).lotQuantities();
+        var store = new ResourceCustody.Container(new SubjectId("container:depot"));
+        var order = new ActorContainerItemOrder(job.id(), PERSON, ActorContainerItemOrder.Direction.PLACE,
+                new ActorContainerItemOrder.Portion.Fungible(job.cargoAccount(), new ResourceCustody.Actor(PERSON), ContainerResourceAccounts.id(store),
+                        store, Optional.empty(), "minecraft:oak_log", lots),
+                new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(store.containerId()), AT, new ActorItemSlot.Pocket(0), 1, 1);
+        var t = f.tool;
+        var tool = new ExactEquipmentState(t.owner(), t.item(), 1, t.permittedUses(), Map.of(f.forest, 1L),
+                Optional.of(job.toolClaim()), Optional.of(job.toolClaim()), t.transfer(), t.lastSettled(), t.meleeUse(), t.death(),
+                t.rangedUse(), t.groundPickup(), t.playerToss(), t.groundLoss(), t.containerMove(), t.actorDrop(), t.coldUse(), t.lastWork());
+        var economy = SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME),
+                new ResidentWorkPermissions(Map.of(ResidentWorkKind.FORESTRY, Set.of(PERSON))));
+        var input = new ForestryWorkReview.Input(PERSON, Optional.of(job), f.authority, f.body, economy, tool, stock,
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(order),
+                Optional.empty(), Optional.empty(), false, working, 10, Optional.empty(), false,
+                Boolean.FALSE.equals(searching) ? Optional.of(next) : Optional.empty(), Optional.empty(), Boolean.TRUE.equals(searching));
+        return ForestryWorkReview.review(state, RULES, input).map(change -> change.apply(state).jobs().get(PERSON));
+    }
+
     @Test void completedForestryReleasesAtItsFinalContactWithoutAHomeTrip() {
         var f = new Fixture();
         var origin = SurfaceAnchor.at(500, 64, 500);

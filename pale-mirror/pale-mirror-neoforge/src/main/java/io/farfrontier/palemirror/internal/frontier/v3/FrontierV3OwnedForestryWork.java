@@ -30,10 +30,7 @@ final class FrontierV3OwnedForestryWork {
     private record TriedApproaches(SubjectId job, TreeId tree, long day, Set<SurfaceAnchor> stations) { }
     private record AlternateApproach(ForestryJob expected, RouteWork<SurfaceAnchor> preparation) { }
     private record ExitCheck(TreeFelling felling, RouteWork<SurfaceAnchor> preparation, ExitPreparation check) { }
-    private record NextSource(Optional<ForestryJob.Work> work, Map<TreeId, ForestryOwnerState.Source> examined) {
-        NextSource { examined = Map.copyOf(examined); }
-    }
-    private record NextTree(ActorExecutionId execution, SurfaceAnchor departure, Set<TreeId> catalog, List<SourceProductionRequest> sourceRequests, RouteWork<NextSource> preparation, NextTreePreparation selection) { }
+    private record NextTree(ActorExecutionId execution, SurfaceAnchor departure, Set<TreeId> catalog, List<SourceProductionRequest> sourceRequests, RouteWork<TimberContinuation.Next> preparation, TimberContinuation selection, Optional<TimberContinuation.Load> load) { }
 
     private static final class RouteWork<T> {
         private final PedestrianPreparationWaitIndex.Key key;
@@ -347,7 +344,7 @@ final class FrontierV3OwnedForestryWork {
             var held = stock.resources().accounts().get(job.cargoAccount());
             boolean receiving = request == null && job.phase() == ForestryJob.Phase.DRAIN
                     && held != null && !held.lotQuantities().isEmpty() && held.claimQuantities().isEmpty()
-                    && home.cargo.preparationReady(job.admission().successor());
+                    && home.cargo.preparationReady(job.admission().successor()) && !seekingTree(home, job, level.getGameTime());
             if (request == null && !receiving && job.phase() != ForestryJob.Phase.TO_STORE && job.phase() != ForestryJob.Phase.DEPOSIT) continue;
             // A resource-side Release can already be accepted while the owner
             // still retains it. Do not memoize another job's failed Borrow in
@@ -439,6 +436,17 @@ final class FrontierV3OwnedForestryWork {
             if (route.advance(environment, true, () -> wakeRoute(home, owner.owner, execution)).isPresent()) home.wake(execution);
         }
         if (home.routeContinuations.hasReady()) signalCurrent(owner.owner);
+    }
+
+    /** The ordinary review first asks whether another tree fits the hands. Until it has an
+     * answer, a ready store must not send the worker home. */
+    private boolean seekingTree(Home home, ForestryJob job, long tick) {
+        if (!canPrepareNextTree(job) || SettlementDailySchedule.from(bootstrap.ruleset().residentLife()).windowAt(tick)
+                != SettlementDailySchedule.Window.WORK) return false;
+        var candidate = home.nextTrees.get(job.actor());
+        return candidate == null || !candidate.execution().equals(job.admission().successor())
+                || candidate.preparation().result.isEmpty()
+                || candidate.preparation().result.flatMap(value -> value).flatMap(TimberContinuation.Next::work).isPresent();
     }
 
     private static RouteWork<?> retainedRoute(Home home, ForestryJob job) {
@@ -887,75 +895,74 @@ final class FrontierV3OwnedForestryWork {
                 && (job.phase() != ForestryJob.Phase.TO_TREE || body.travel().isEmpty())
                 && !StationSupplyPlanning.maintenanceBacked(resources.state().orElseThrow(), job.toolClaim().target().subject())
                 && settlement.permissions().permits(ResidentWorkKind.FORESTRY, actor)) {
-            var cargo = resources.state().orElseThrow().resources().accounts().get(job.cargoAccount());
-            boolean returningWithCargo = job.phase() == ForestryJob.Phase.DRAIN && cargo != null && !cargo.lotQuantities().isEmpty();
-            if (!returningWithCargo) {
-                var pickup = job.phase() == ForestryJob.Phase.TO_TOOL || job.phase() == ForestryJob.Phase.TAKE_TOOL
-                        ? Optional.of(job.toolClaim().source()) : Optional.<ShipmentEndpoint>empty();
-                var departure = pickup.map(ShipmentEndpoint::station).orElseGet(() -> job.delivery()
-                        .map(ActorContainerItemOrder::station).orElse(facts.location().supportingSurface()));
-                var candidate = home.nextTrees.get(actor);
-                if (candidate != null && (!candidate.departure().equals(departure)
-                        || !candidate.catalog().equals(state.sources().keySet())
-                        || !candidate.execution().equals(grant.execution())
-                        || !TimberProductionRequests.sameSelection(candidate.sourceRequests(), TimberProductionRequests.read(resources.state().orElseThrow(), state)))) {
+            // A search made while walking to the store starts there, with empty hands.
+            var load = job.phase() == ForestryJob.Phase.TO_STORE || job.phase() == ForestryJob.Phase.DEPOSIT
+                    ? Optional.<TimberContinuation.Load>empty() : TimberContinuation.load(resources.state().orElseThrow(), job);
+            var pickup = job.phase() == ForestryJob.Phase.TO_TOOL || job.phase() == ForestryJob.Phase.TAKE_TOOL
+                    ? Optional.of(job.toolClaim().source()) : Optional.<ShipmentEndpoint>empty();
+            var departure = pickup.map(ShipmentEndpoint::station).orElseGet(() -> job.delivery()
+                    .map(ActorContainerItemOrder::station).orElse(facts.location().supportingSurface()));
+            var candidate = home.nextTrees.get(actor);
+            if (candidate != null && (!candidate.departure().equals(departure) || !candidate.load().equals(load)
+                    || !candidate.catalog().equals(state.sources().keySet())
+                    || !candidate.execution().equals(grant.execution())
+                    || !TimberProductionRequests.sameSelection(candidate.sourceRequests(), TimberProductionRequests.read(resources.state().orElseThrow(), state)))) {
+                candidate.preparation().clear();
+                candidate = null;
+            }
+            if (candidate == null) {
+                var preparation = new TimberContinuation(state, job, grant, authority, facts, item, geometry, departure, pickup,
+                        Set.copyOf(home.rejected.keySet()), Set.copyOf(home.exhausted.keySet()), resources.state().orElseThrow(),
+                        resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(), hot.isPresent(), level.getGameTime(), load);
+                candidate = new NextTree(grant.execution(), departure, Set.copyOf(state.sources().keySet()),
+                        TimberProductionRequests.read(resources.state().orElseThrow(), state), new RouteWork<>(home.key.owner(), job.id(), "next", preparation::advance), preparation, load);
+                home.nextTrees.put(actor, candidate);
+            }
+            var execution = job.admission().successor();
+            Optional<Optional<TimberContinuation.Next>> result;
+            try (var trace = FrontierV3DelayTrace.operation(owner.owner, job.id(), reviewTick, state.revision())) {
+                boolean required = job.phase() == ForestryJob.Phase.DRAIN || job.phase() == ForestryJob.Phase.TO_TREE;
+                result = candidate.preparation().advance(environment, required,
+                        () -> { if (required) wakeRoute(home, owner.owner, execution); else home.wake(execution); });
+            }
+            var discovery = candidate.selection().takeDiscovery();
+            if (discovery != null) {
+                home.discovery = new Discovery(state, discovery, discovery.keySet());
+                home.ready.run();
+            }
+            if (job.phase() == ForestryJob.Phase.DRAIN || job.phase() == ForestryJob.Phase.TO_TREE) {
+                nextTreePending = result.isEmpty();
+                var selection = result.orElse(Optional.empty());
+                nextTree = selection.flatMap(TimberContinuation.Next::work).filter(work -> currentSources.available(
+                        item.owner().subject(), work.felling().tree()));
+                boolean changed = nextTree.isPresent() && !ForestryWorkReview.currentNextTree(
+                        state, bootstrap.ruleset(), execution, item.item(), nextTree.orElseThrow());
+                if (changed) {
+                    // A peer can claim this tree while the route is being searched.
+                    // Release the obsolete selection and prepare against current jobs.
+                    home.nextTrees.remove(actor);
                     candidate.preparation().clear();
-                    candidate = null;
+                    nextTree = Optional.empty();
+                    nextTreePending = true;
+                    home.wake(execution);
                 }
-                if (candidate == null) {
-                    var preparation = new NextTreePreparation(state, job, grant, authority, facts, item, geometry, departure, pickup,
-                            Set.copyOf(home.rejected.keySet()), Set.copyOf(home.exhausted.keySet()), resources.state().orElseThrow(),
-                            resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(), hot.isPresent(), level.getGameTime());
-                    candidate = new NextTree(grant.execution(), departure, Set.copyOf(state.sources().keySet()),
-                            TimberProductionRequests.read(resources.state().orElseThrow(), state), new RouteWork<>(home.key.owner(), job.id(), "next", preparation::advance), preparation);
-                    home.nextTrees.put(actor, candidate);
-                }
-                var execution = job.admission().successor();
-                Optional<Optional<NextSource>> result;
-                try (var trace = FrontierV3DelayTrace.operation(owner.owner, job.id(), reviewTick, state.revision())) {
-                    boolean required = job.phase() == ForestryJob.Phase.DRAIN || job.phase() == ForestryJob.Phase.TO_TREE;
-                    result = candidate.preparation().advance(environment, required,
-                            () -> { if (required) wakeRoute(home, owner.owner, execution); else home.wake(execution); });
-                }
-                var discovery = candidate.selection().takeDiscovery();
-                if (discovery != null) {
-                    home.discovery = discovery;
+                // One exhausted set can wake discovery without treating
+                // standing wood as removed or hindering another worker.
+                selection.filter(value -> !value.examined().isEmpty()).ifPresent(value -> {
+                    home.discovery = new Discovery(state, value.examined(), value.examined().keySet());
                     home.ready.run();
-                }
-                if (job.phase() == ForestryJob.Phase.DRAIN || job.phase() == ForestryJob.Phase.TO_TREE) {
-                    nextTreePending = result.isEmpty();
-                    var selection = result.orElse(Optional.empty());
-                    nextTree = selection.flatMap(NextSource::work).filter(work -> currentSources.available(
-                            item.owner().subject(), work.felling().tree()));
-                    boolean changed = nextTree.isPresent() && !ForestryWorkReview.currentNextTree(
-                            state, bootstrap.ruleset(), execution, item.item(), nextTree.orElseThrow());
-                    if (changed) {
-                        // A peer can claim this tree while the route is being searched.
-                        // Release the obsolete selection and prepare against current jobs.
-                        home.nextTrees.remove(actor);
-                        candidate.preparation().clear();
-                        nextTree = Optional.empty();
-                        nextTreePending = true;
-                        home.wake(execution);
-                    }
-                    // One exhausted set can wake discovery without treating
-                    // standing wood as removed or hindering another worker.
-                    selection.filter(value -> !value.examined().isEmpty()).ifPresent(value -> {
-                        home.discovery = new Discovery(state, value.examined(), value.examined().keySet());
-                        home.ready.run();
-                    });
-                    var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
-                    if (ActivityTrace.enabled(scope)) {
-                        var details = new HashMap<>(candidate.preparation().observation());
-                        details.put("candidates", candidate.selection().candidateCount);
-                        details.put("examined", candidate.selection().examinedCount);
-                        selection.flatMap(NextSource::work).ifPresent(work ->
-                                details.put("selectedTree", work.felling().tree().id().value().toString()));
-                        ActivityTrace.record(scope, execution, "forestry-recovery", ActivityTrace.Kind.DECISION,
-                                nextTreePending ? "WAITING_NEXT_SOURCE" : nextTree.isPresent() ? "NEXT_SOURCE_READY" : "NO_NEXT_SOURCE",
-                                changed ? "NEXT_TREE_CHANGED" : "NEXT_TREE_SELECTION", job.id().value(), reviewTick, state.revision(),
-                                hot.isPresent() ? "HOT" : "COLD", details);
-                    }
+                });
+                var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
+                if (ActivityTrace.enabled(scope)) {
+                    var details = new HashMap<>(candidate.preparation().observation());
+                    details.put("candidates", candidate.selection().candidateCount());
+                    details.put("examined", candidate.selection().examinedCount());
+                    selection.flatMap(TimberContinuation.Next::work).ifPresent(work ->
+                            details.put("selectedTree", work.felling().tree().id().value().toString()));
+                    ActivityTrace.record(scope, execution, "forestry-recovery", ActivityTrace.Kind.DECISION,
+                            nextTreePending ? "WAITING_NEXT_SOURCE" : nextTree.isPresent() ? "NEXT_SOURCE_READY" : "NO_NEXT_SOURCE",
+                            changed ? "NEXT_TREE_CHANGED" : "NEXT_TREE_SELECTION", job.id().value(), reviewTick, state.revision(),
+                            hot.isPresent() ? "HOT" : "COLD", details);
                 }
             }
         }
@@ -1016,122 +1023,6 @@ final class FrontierV3OwnedForestryWork {
             case TO_TOOL, TAKE_TOOL, TO_STORE, DEPOSIT, DRAIN -> job.work().isEmpty();
             default -> ForestryWorkReview.canSelectAlternative(job);
         };
-    }
-
-    private static final class NextTreePreparation {
-        private final ForestryJob job;
-        private final TimberProductionRequests.Selection selectedSources;
-        private final ResidentAuthorityState.Grant grant;
-        private final ExactEquipmentState tool;
-        private final FrontierRuleset rules;
-        private final Set<TreeContact> rejected;
-        private final Set<TreeId> exhausted;
-        private final ResourceStockState stock;
-        private final List<ContainerRecord> stores;
-        private final boolean hot;
-        private final SurfaceAnchor origin;
-        private final Optional<ShipmentEndpoint> pickup;
-        private final long tick;
-        private final ForestryOwnerState state;
-        private final ResidentAuthorityState authority;
-        private final ActorActuationFacts facts;
-        private FrontierWorldState priorGeometry;
-        private KnownPedestrianRouteKnowledge knowledge;
-        private PedestrianAlternativeRoutes<ForestryOwnerState.Source> routes;
-        private final Map<TreeId, ForestryOwnerState.Source> examined = new HashMap<>();
-        private volatile int candidateCount;
-        private volatile int examinedCount;
-        private final java.util.concurrent.atomic.AtomicReference<Discovery> discovery = new java.util.concurrent.atomic.AtomicReference<>();
-        private boolean discoveryPublished;
-        Discovery takeDiscovery() { return discovery.getAndSet(null); }
-
-        NextTreePreparation(ForestryOwnerState state, ForestryJob job, ResidentAuthorityState.Grant grant,
-                ResidentAuthorityState authority, ActorActuationFacts facts, ExactEquipmentState tool,
-                FrontierWorldState geometry, SurfaceAnchor origin, Optional<ShipmentEndpoint> pickup,
-                Set<TreeContact> rejected, Set<TreeId> exhausted, ResourceStockState stock, List<ContainerRecord> stores, boolean hot, long tick) {
-            this.state = state;
-            this.authority = authority;
-            this.facts = facts;
-            this.job = job;
-            this.grant = grant;
-            this.tool = tool;
-            this.rejected = rejected;
-            this.exhausted = exhausted;
-            this.stock = stock;
-            this.selectedSources = TimberProductionRequests.select(stock, state);
-            this.stores = stores;
-            this.hot = hot;
-            this.tick = tick;
-            rules = geometry.bootstrap().ruleset();
-            this.origin = origin;
-            this.pickup = pickup;
-        }
-
-        private List<ForestryOwnerState.Source> candidates() {
-            // While an untouched current approach is pending, keep it running
-            // and search other trees. A ready result must name another source.
-            var used = state.jobs().values().stream()
-                    .flatMap(value -> value.work().stream()).map(value -> value.felling().tree().id())
-                    .collect(java.util.stream.Collectors.toSet());
-            var candidates = state.sources().values().stream().filter(value -> value.tree().remaining() > 0
-                            && value.tree().remaining() <= rules.forestry().cargoItems() && !used.contains(value.tree().declaration().id())
-                            && !exhausted.contains(value.tree().declaration().id())
-                            && selectedSources.maximumLogs(authority.profile().orElseThrow(), tool.item(), rules, value.tree()) > 0).toList();
-            return io.farfrontier.palemirror.frontier.v3.model.forestry.TimberRanking.rankTrees(rules, candidates, tool.item(), hot, origin, state.owner().subject(),
-                    stock, stores, selectedSources.availableItems());
-        }
-
-        Optional<Optional<NextSource>> advance(FrontierWorldState geometry) {
-            if (tool.retired()) return Optional.of(Optional.empty());
-            if (priorGeometry == null || !KnownPedestrianRouteKnowledge.sameGeometryInputs(priorGeometry, geometry)) {
-                var passages = pickup.map(endpoint -> ShipmentEndpointComposition.passages(geometry, endpoint)).orElse(List.of());
-                knowledge = PedestrianLocalDeparture.forOwnedResident(geometry, authority.profile().orElseThrow(), facts, passages);
-                priorGeometry = geometry;
-            }
-            if (routes == null) {
-                var candidates = candidates();
-                candidateCount = candidates.size();
-                routes = PedestrianAlternativeRoutes.sharedSearch(candidates, this::contacts, 2);
-            }
-            var result = routes.advance((start, targets) -> knowledge.localPlaceRequest(state.owner().subject(), start, targets, PedestrianRouteExtent.ACTIVITY_SEGMENT),
-                    origin, knowledge::clearStation, PreparationSliceBudget.bounded(24));
-            if (result.isEmpty() && routes.contactsPrepared() && !discoveryPublished && !examined.isEmpty()) {
-                // Standing wood with no prepared approach is not near-term
-                // supply. One completed pass may discover another source while
-                // all acquired paths keep computing; it proves no unreachability.
-                discoveryPublished = true;
-                discovery.set(new Discovery(state, examined, examined.keySet()));
-            }
-            return result.map(selected -> Optional.of(new NextSource(selected.map(this::work), selected.isEmpty() ? examined : Map.of())));
-        }
-
-        private TreeFelling felling(ForestTree tree, SurfaceAnchor station, int logs) {
-            var operation = job.id().value() + "/" + tree.declaration().id().value() + "/" + tree.revision();
-            return TreeFelling.prepareKnown(tree, grant.execution(), station, operation, rules.forestry(), logs);
-        }
-
-        private List<SurfaceAnchor> contacts(ForestryOwnerState.Source source) {
-            examinedCount++;
-            var tree = source.tree();
-            int logs = Math.min(TreeFelling.affordableLogs(tree, tool.item(), rules),
-                    selectedSources.maximumLogs(authority.profile().orElseThrow(), tool.item(), rules, tree));
-            if (logs == 0) return List.of();
-            var prepared = felling(tree, origin, logs);
-            var batch = prepared.batch();
-            examined.put(tree.declaration().id(), source);
-            return knowledge.interactionAccess(batch.contact(),
-                    io.farfrontier.palemirror.frontier.v3.model.geometry.BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN)
-                    .candidates().stream().filter(point -> stableWorkStation(knowledge, prepared, point))
-                    .filter(point -> !rejected.contains(new TreeContact(tree.declaration().id(), point))).toList();
-        }
-
-        private ForestryJob.Work work(PedestrianRouteCandidates.Selected<ForestryOwnerState.Source> result) {
-            var tree = result.value().tree();
-            var felling = felling(tree, result.route().destination().orElseThrow(), Math.min(TreeFelling.affordableLogs(tree, tool.item(), rules),
-                    selectedSources.maximumLogs(authority.profile().orElseThrow(), tool.item(), rules, tree)));
-            long units = felling.batch().effects().stream().mapToLong(effect -> rules.workCatalog().require(effect.definition().before().kind(), WorkOperation.EXTRACT).workUnits()).sum();
-            return new ForestryJob.Work(felling, 0, WorkProgress.pending(units, tick), Optional.empty(), Optional.empty());
-        }
     }
 
     private void retireColdStock(Home home, ForestryOwnerState current, FrontierV3SecurityOwners.ResourceHandle stock, long tick) {

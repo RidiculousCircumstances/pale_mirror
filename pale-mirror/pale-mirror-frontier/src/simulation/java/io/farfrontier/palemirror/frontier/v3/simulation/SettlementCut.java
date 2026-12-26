@@ -16,6 +16,8 @@ final class SettlementCut extends SettlementWork {
     private TimberWorkSelection.ExitPreparation exit;
     private boolean exitReady;
     private boolean exitRefused;
+    private TimberContinuation continuation;
+    private Optional<ForestryJob.Work> nextTree = Optional.empty();
     /** Work places without a route in or out, until the next working window, as on the server. */
     private final Map<TimberWorkSelection.TreeContact, Long> rejected = new HashMap<>();
 
@@ -101,12 +103,18 @@ final class SettlementCut extends SettlementWork {
             audit.add(Map.of("tick", at, "retired", actor.value(), "slot", item().item().custody(),
                     "permissionFree", person().current().isEmpty()));
             exit = null;
+            continuation = null;
             exitReady = exitRefused = false;
             return;
         }
         if (exitRefused && current.phase() != ForestryJob.Phase.TO_TREE) {
             exit = null;
             exitRefused = false;
+        }
+        if (current.work().isEmpty()) {
+            // The next tree needs its own proof of a way out.
+            exit = null;
+            exitReady = false;
         }
         if (current.release().isPresent() && person().current().isPresent()) {
             approve(current.release().orElseThrow());
@@ -132,7 +140,9 @@ final class SettlementCut extends SettlementWork {
         if ((current.phase() == ForestryJob.Phase.TO_TREE && !exitReady || current.phase() == ForestryJob.Phase.TO_STORE
                 || current.phase() == ForestryJob.Phase.DRAIN) && current.stock().isEmpty() && current.toolRequest().isEmpty()
                 && pausedForMeal(() -> forest.publish(inspect(Optional.empty()).orElseThrow()))) return;
+        if (!seekTree(current)) return;
         var proposed = inspect(Optional.empty());
+        nextTree = Optional.empty();
         if (proposed.isPresent()) {
             forest.publish(proposed.orElseThrow());
             audit.add(Map.of("tick", at, "old", current.phase(), "phase", job() == null ? "RETIRED" : job().phase().name(), "jobRevision", forest.state().revision()));
@@ -169,6 +179,43 @@ final class SettlementCut extends SettlementWork {
         }
         audit.add(Map.of("tick", at, "phase", current.phase().name(), "firstWait", "NO_CHANGE"));
         opening.waits.await(scope() + "/" + actor.value(), current, at, this::advance);
+    }
+
+    /** False while the search for another tree of this visit still runs. */
+    private boolean seekTree(ForestryJob current) {
+        if (current.phase() != ForestryJob.Phase.DRAIN || current.work().isPresent() || grant().isEmpty() || body().travel().isPresent()
+                || item().retired() || !OrdinaryWorkReadiness.admission(opening.state.world.ruleset(), opening.population.view(),
+                    person().profile().orElseThrow(), queue.dispatch().tick()).permitted()
+                || !owners.economy().permissions().permits(ResidentWorkKind.FORESTRY, actor)
+                || StationSupplyPlanning.maintenanceBacked(owners.stock(), implement)
+                || TimberProductionRequests.select(owners.stock(), forest.state()).availableItems().isEmpty()) {
+            continuation = null;
+            return true;
+        }
+        long tick = queue.dispatch().tick();
+        if (continuation == null) {
+            rejected.values().removeIf(until -> until <= tick);
+            var load = TimberContinuation.load(owners.stock(), current);
+            continuation = new TimberContinuation(forest.state(), current, grant().orElseThrow(), person(), opening.facts(actor), item(),
+                    opening.state.geography(), body().body().location().supportingSurface(), Optional.empty(), Set.copyOf(rejected.keySet()),
+                    Set.of(), owners.stock(), opening.state.storage, false, tick, load);
+        }
+        var search = continuation;
+        var answer = FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(() -> PedestrianRoutePlanning.prepareCursor(
+                PedestrianRoutePlanning.readView(), PedestrianCalculationMemory.empty(), () -> search.advance(opening.state.geography())).observation().result()));
+        if (answer.isEmpty()) {
+            queue.resume("forestry/next-tree", this::advance);
+            return false;
+        }
+        nextTree = answer.orElseThrow().flatMap(TimberContinuation.Next::work);
+        var load = TimberContinuation.load(owners.stock(), current);
+        var here = body().body().location().supportingSurface().support();
+        long near = forest.state().sources().values().stream().filter(source -> TimberContinuation.fits(opening.state.world.ruleset(), load, source.tree())
+                && here.manhattanDistance(source.tree().declaration().origin()) <= 48).count();
+        audit.add(Map.of("tick", tick, "near", near, "wanted", TimberProductionRequests.select(owners.stock(), forest.state()).quotedTrees().size(), "nextTree", nextTree.map(work -> work.felling().tree().id().toString()).orElse("NONE"),
+                "candidates", search.candidateCount(), "carried", load.map(TimberContinuation.Load::quantity).orElse(0)));
+        continuation = null;
+        return true;
     }
 
     private Optional<ActorContainerItemOrder> destination(ForestryJob task) {
@@ -210,7 +257,7 @@ final class SettlementCut extends SettlementWork {
         var captured = new ForestryWorkReview.Input(actor, current, a, b, owners.economy(), opening.tools.get(implement), owners.stock(),
                 Optional.empty(), Optional.of(physical), offer, transferIntent(), effect,
                 current.flatMap(this::destination), Optional.empty(), current.flatMap(this::transfer), false, admission.permitted(), turn.tick(), current.flatMap(this::returning),
-                exitRefused, Optional.empty(), Optional.empty(), false, exitReady);
+                exitRefused, nextTree, Optional.empty(), false, exitReady);
         return ForestryWorkReview.review(forest.state(), rules, captured);
     }
 

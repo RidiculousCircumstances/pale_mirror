@@ -15,6 +15,16 @@ public final class TimberRanking {
                 || hot && source.surface().filter(value -> value.cold() || !value.loading().isEmpty()).isEmpty();
     }
 
+    /** Contacts of the stores that may take this product now. */
+    public static List<BlockPosition> receivers(List<ContainerRecord> stores, SubjectId home, ResourceStockState stock, String item) {
+        return stores.stream()
+                .filter(store -> ResourceStorageSelection.permits(store, home, item,
+                        Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)))
+                .filter(store -> Optional.ofNullable(stock.sources().containers().get(store.id()))
+                        .filter(ResourceStockSource::available).isPresent())
+                .map(store -> store.storage().orElseThrow().endpoint().station().support()).toList();
+    }
+
     public static List<ForestryOwnerState.Source> rankTrees(FrontierRuleset rules, List<ForestryOwnerState.Source> sources,
             ExactItemStack tool, boolean hot, SurfaceAnchor start, SubjectId home, ResourceStockState stock,
             List<ContainerRecord> stores, Set<String> availableItems) {
@@ -28,12 +38,7 @@ public final class TimberRanking {
             var descriptor = tree.declaration();
             var profile = rules.forestry().requireHarvest(descriptor.species(), descriptor.logs().block(0).kind());
             if (!availableItems.contains(profile.outputItem())) continue;
-            var depots = receivers.computeIfAbsent(profile.outputItem(), item -> stores.stream()
-                    .filter(store -> ResourceStorageSelection.permits(store, home, item,
-                            Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)))
-                    .filter(store -> Optional.ofNullable(stock.sources().containers().get(store.id()))
-                            .filter(ResourceStockSource::available).isPresent())
-                    .map(store -> store.storage().orElseThrow().endpoint().station().support()).toList());
+            var depots = receivers.computeIfAbsent(profile.outputItem(), item -> receivers(stores, home, stock, item));
             var contact = descriptor.origin();
             long outward = start.support().manhattanDistance(contact);
             long walk = Math.addExact(outward, depots.stream().mapToLong(contact::manhattanDistance).min().orElse(outward));

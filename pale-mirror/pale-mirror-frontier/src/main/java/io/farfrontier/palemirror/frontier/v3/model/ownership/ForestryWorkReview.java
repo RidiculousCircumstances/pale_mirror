@@ -201,7 +201,22 @@ public final class ForestryWorkReview {
                 ? change(input, job.phase(ForestryJob.Phase.TO_STORE, tick)) : borrow(state, input, job, grant);
         if (job.phase() == ForestryJob.Phase.DRAIN) {
             var cargo = input.stock().resources().accounts().get(job.cargoAccount());
+            boolean mayContinue = input.ordinaryWork() && input.economy().permissions().permits(ResidentWorkKind.FORESTRY, input.actor())
+                    && !StationSupplyPlanning.maintenanceBacked(input.stock(), job.toolClaim().target().subject())
+                    && !tool.retired() && !tool.nativePending() && tool.reservation().equals(Optional.of(job.toolClaim()))
+                    && tool.item().custody().equals(new InventoryCustody.Actor(input.actor()))
+                    && rules.tools().serviceable(tool.item(), rules.forestry().tool());
             if (cargo != null && !cargo.lotQuantities().isEmpty()) {
+                // Fill the hands before the walk home. The tree must still be wanted and must fit.
+                if (job.work().isEmpty() && mayContinue) {
+                    if (input.nextTreePending()) return Optional.empty();
+                    var load = TimberContinuation.load(input.stock(), job);
+                    var joined = input.nextTree().filter(next -> currentNextTree(state, rules, grant.execution(), tool.item(), next)
+                                    && TimberContinuation.fits(rules, load, state.sources().get(next.felling().tree().id()).tree()))
+                            .flatMap(next -> selectSource(state, rules, input, job.transition(ForestryJob.Phase.TO_TREE, Optional.empty(), Optional.of(next),
+                                    Optional.empty(), Optional.empty(), Optional.empty(), tick)));
+                    if (joined.isPresent()) return joined;
+                }
                 var order = input.deposit().orElse(null);
                 if (order == null || !(order.portion() instanceof ActorContainerItemOrder.Portion.Fungible portion) || !portion.sourceAccountId().equals(cargo.id())
                         || !portion.lotQuantities().equals(cargo.lotQuantities()) || !cargo.claimQuantities().isEmpty()) return Optional.empty();
@@ -209,11 +224,7 @@ public final class ForestryWorkReview {
             }
             if (canResumeAfterDeposit(rules, state, job, input.economy(), tool, input.stock()))
                 return input.ordinaryWork() ? change(input, job.phase(ForestryJob.Phase.TO_TREE, tick)) : Optional.empty();
-            if (input.ordinaryWork() && input.economy().permissions().permits(ResidentWorkKind.FORESTRY, input.actor())
-                    && !StationSupplyPlanning.maintenanceBacked(input.stock(), job.toolClaim().target().subject())
-                    && !tool.retired() && !tool.nativePending() && tool.reservation().equals(Optional.of(job.toolClaim()))
-                    && tool.item().custody().equals(new InventoryCustody.Actor(input.actor()))
-                    && rules.tools().serviceable(tool.item(), rules.forestry().tool())) {
+            if (mayContinue) {
                 if (input.nextTreePending()) return Optional.empty();
                 var next = input.nextTree().orElse(null);
                 if (next == null) return returnTool(input, job);
@@ -246,7 +257,8 @@ public final class ForestryWorkReview {
             if (canSelectAlternative(job) && input.body().travel().isEmpty() && next != null
                     && !tool.nativePending() && tool.reservation().equals(Optional.of(job.toolClaim()))
                     && tool.item().custody().equals(new InventoryCustody.Actor(input.actor()))
-                    && currentNextTree(state, rules, grant.execution(), tool.item(), next))
+                    && currentNextTree(state, rules, grant.execution(), tool.item(), next)
+                    && TimberContinuation.fits(rules, TimberContinuation.load(input.stock(), job), state.sources().get(next.felling().tree().id()).tree()))
                 return selectSource(state, rules, input, new ForestryJob(job.admission(), job.phase(), job.toolClaim(), job.toolReturn(), job.returnSlot(),
                         Optional.empty(), Optional.of(next), Optional.empty(), Optional.empty(), job.returnTo(), job.release(),
                         Math.incrementExact(job.movementRevision()), tick, job.sourceUse()));
