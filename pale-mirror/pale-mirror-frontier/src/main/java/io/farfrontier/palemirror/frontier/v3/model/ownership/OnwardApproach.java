@@ -21,14 +21,16 @@ public final class OnwardApproach {
 
     /** Every contact the admitted receiver accepts. The courier's nominated destination is only one of them. */
     public static List<SurfaceAnchor> contacts(LogisticsJob job, Optional<ResourceStorageAccess> storage, UnitNavigationProfile profile) {
-        var contacts = List.<SurfaceAnchor>of();
-        if (job.cargo() instanceof LogisticsJob.Materials material) {
-            if (material.trip().place().containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation station)
-                contacts = ProductionInteractionStations.potential(station.spec(), profile);
-            else if (storage.isPresent())
-                contacts = StorageInteractionStations.potential(storage.orElseThrow().surface(), storage.orElseThrow().station());
-        }
+        var contacts = job.cargo() instanceof LogisticsJob.Materials material
+                ? contacts(material.trip().place(), storage, profile) : List.<SurfaceAnchor>of();
         return contacts.isEmpty() ? List.of(job.cargo().destination()) : contacts;
+    }
+
+    /** Every standing place from which this container order can be carried out. */
+    public static List<SurfaceAnchor> contacts(ActorContainerItemOrder order, Optional<ResourceStorageAccess> storage, UnitNavigationProfile profile) {
+        if (order.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation station)
+            return ProductionInteractionStations.potential(station.spec(), profile);
+        return storage.map(access -> StorageInteractionStations.potential(access.surface(), access.station())).orElse(List.of());
     }
 
     /** Current physical storage surface and its declared contact. */

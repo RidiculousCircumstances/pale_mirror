@@ -13,6 +13,8 @@ import java.util.*;
 final class SettlementCourier extends SettlementWork {
     private final SettlementWorkshops host;
     private boolean posted;
+    /** Another contact of the same container after the nominated one had no route. */
+    private SurfaceAnchor reachable;
 
     SettlementCourier(SettlementWorkshops host, SubjectId resident) {
         super(host.queue, host.opening, host.owners, host.turns, host.audit);
@@ -57,6 +59,43 @@ final class SettlementCourier extends SettlementWork {
             }
         }
         return known;
+    }
+
+    /** The offer names one contact of a container, and that one may be walled in. As on the server
+     * the courier then takes any other contact it can reach; with none left the run still stops. */
+    @Override protected boolean refused(SurfaceAnchor station) {
+        var job = job();
+        boolean taking = job.phase() == LogisticsJob.Phase.TO_SOURCE;
+        if (!(job.cargo() instanceof LogisticsJob.Materials material) || !taking && job.phase() != LogisticsJob.Phase.TO_DESTINATION) return false;
+        var order = taking ? material.trip().take() : material.trip().place();
+        var port = opening.port(order.containerEndpoint().containerId());
+        var profile = body().body().location().navigationProfile();
+        var others = OnwardApproach.contacts(order, port.container().storage().map(storage ->
+                new OnwardApproach.ResourceStorageAccess(port.surface().position(), storage.endpoint().station())), profile).stream()
+                .filter(contact -> !contact.equals(station)).toList();
+        if (others.isEmpty()) return false;
+        try {
+            reachable = OnwardApproach.search(opening.state.home, OnwardApproach.knowledge(opening.state.geography(), passages(opening.state.geography()), profile),
+                    body().body().location().supportingSurface(), others, profile, PedestrianRouteExtent.COMPLETE).map(OnwardApproach.Reached::contact).orElse(null);
+        } catch (KnownPedestrianNavigation.RouteUnavailable closed) {
+            return false;
+        }
+        if (reachable == null) return false;
+        wake(scope() + "/contact-refused");
+        return true;
+    }
+
+    private Optional<Receiving> refused(LogisticsJob job) {
+        if (reachable == null) return Optional.empty();
+        boolean taking = job.phase() == LogisticsJob.Phase.TO_SOURCE;
+        if (job.target().equals(reachable) || !taking && job.phase() != LogisticsJob.Phase.TO_DESTINATION
+                || !(job.cargo() instanceof LogisticsJob.Materials material)) {
+            reachable = null;
+            return Optional.empty();
+        }
+        var trip = taking ? material.trip().withTake(material.trip().take().withStation(reachable))
+                : material.trip().withPlace(material.trip().place().withStation(reachable));
+        return Optional.of(new Receiving(LogisticsReview.Receiving.READY, false, Optional.of(new LogisticsJob.Materials(trip))));
     }
 
     @Override void wake(String reason) {
@@ -106,6 +145,8 @@ final class SettlementCourier extends SettlementWork {
     }
 
     private Receiving receiving(LogisticsJob job) {
+        var other = refused(job);
+        if (other.isPresent()) return other.orElseThrow();
         var proved = stockRequest().isPresent() ? Optional.<Receiving>empty() : onward(job);
         if (proved.isPresent()) return proved.orElseThrow();
         if (job.cargo() instanceof LogisticsJob.Equipment tool) return receiving(job, tool);
