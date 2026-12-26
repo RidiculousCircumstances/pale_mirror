@@ -83,7 +83,8 @@ final class SettlementDays {
             if (member.nutrition().wantsFood(life)) hungry++;
             meals += member.mealsConsumed();
             boolean courier = opening.logistics.jobs().containsKey(id);
-            if ((member.meal().isPresent() ? 1 : 0) + (member.production().isPresent() ? 1 : 0) + (courier ? 1 : 0) > 1)
+            // A meal pauses a delivery and the courier keeps the load. A station appointment shares the household record with a meal.
+            if (member.production().isPresent() && (member.meal().isPresent() || courier))
                 throw new IllegalStateException("resident holds incompatible appointments " + id + " at " + tick);
         }
         var totals = new TreeMap<String, Integer>();
