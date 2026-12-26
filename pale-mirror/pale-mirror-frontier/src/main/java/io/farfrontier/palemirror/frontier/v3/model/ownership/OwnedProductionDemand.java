@@ -791,6 +791,9 @@ public final class OwnedProductionDemand {
                 result.removeIf(order -> processes.stream().filter(process -> order.processes().containsKey(process.id()))
                         .allMatch(process -> fed.contains(process.product())));
             }
+            // The first of these takes its people and workplace first. An unordered map would let every
+            // process start pick another plan from the same facts.
+            result.sort(Comparator.comparing(ProductionChainAllocation.ProductionMinimum::identity));
             return List.copyOf(result);
         }
         SourcingMarket market(SourcingMarket source) {
