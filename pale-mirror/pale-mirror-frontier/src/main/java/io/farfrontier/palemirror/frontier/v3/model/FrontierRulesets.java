@@ -345,7 +345,7 @@ public final class FrontierRulesets {
                 base.security(), base.ranged(), base.clinical(), base.genesis());
     }
     public static FrontierRuleset withCommonWork(FrontierRuleset base, String id) {
-        var labour = base.labour().choosingWork(new io.farfrontier.palemirror.frontier.v3.model.work.WorkRules(6_000, 24_000, 16));
+        var labour = base.labour().choosingWork(new io.farfrontier.palemirror.frontier.v3.model.work.WorkRules(6_000, 24_000, 16, 8));
         return new FrontierRuleset(id, base.schemaVersion(), base.cadence(), base.spatial(), base.rates(),
                 base.facilityCapacity(), base.combat(), base.hiveCommand(), base.residentLife(), base.resourceHarvestColdTravelTicksPerEdge(),
                 base.workCatalog(), base.goodsTrade(), base.initialSettlementStocks(), labour, base.expedition(), base.extraction(),

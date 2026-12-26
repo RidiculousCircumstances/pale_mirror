@@ -260,6 +260,10 @@ public final class SettlementProductionPlanning {
             }
             finalSteps.add(step);
         }
+        // Once every selected step has its share, a trip that has to be made anyway also brings the next portions.
+        rules.labour().commonWork().ifPresent(work -> finalSteps.replaceAll(step -> !ready.contains(step.id())
+                || step.preparation().flatMap(StationSupplyOrder::maintenance).isPresent() ? step
+                : allocation.fillInputTrip(step, work.tripLoad(), finalSteps, stationStates, couriers)));
         int fuelLot = rules.goodsTrade().supplyPlanning().stationFuelLot();
         if (fuelLot > 0) {
             var feedstock = new HashSet<String>();

@@ -609,6 +609,27 @@ class EconomicResourceAllocationTest {
         assertEquals(8, admitted.allocations().unassigned().get(PLANK));
     }
 
+    @Test void aNecessaryTripBringsTheNextPortionsButLeavesOthersHalfOfTheFreeStock() {
+        var recipe = FrontierRulesets.installed("frontier-v3-natural-solo-30-r15").production().require(new ProductionRecipe.Id("pale_mirror:oak_planks"));
+        var stock = initial(false);
+        var order = new StationSupplyOrder(MILL, 1, recipe.id(), 1, Map.of(LOG, 1), Optional.empty(), STEP);
+        var one = new SettlementProductionPlan.Step(STEP, MILL, recipe.id(), SettlementProductionPlan.Phase.SUPPLY, INPUT,
+                Optional.empty(), order.materials(), Optional.of(order), Map.of(), Optional.empty(), 0, 0, Map.of());
+        var idle = new SettlementWorkAllocation(stock, Set.of(STORE), Set.of(LOG, PLANK));
+        assertSame(one, idle.fillInputTrip(one, 8, List.of(one), Map.of(), List.of()), "nobody goes only to fill a buffer");
+
+        // One log of eight is needed now; half of the other seven may come along.
+        for (var expected : Map.of(8, 4, 3, 3, 1, 1).entrySet()) {
+            var allocation = new SettlementWorkAllocation(stock, Set.of(STORE), Set.of(LOG, PLANK));
+            assertTrue(allocation.prepare(one, recipe, 1, List.of(), 0, 0).isPresent());
+            var filled = allocation.fillInputTrip(one, expected.getKey(), List.of(one), Map.of(), List.of());
+            assertEquals(Map.of(LOG, expected.getValue()), filled.materials());
+            assertEquals(one.preparation(), filled.preparation(), "the order itself stays the same");
+            var admitted = admit(stock, decision(1, List.of(filled), allocation.groups()));
+            assertEquals(8 - expected.getValue(), admitted.allocations().unassigned().get(LOG));
+        }
+    }
+
     @Test void selectedFutureFuelCanRequestReleasedInputEvenBeforeTheOvenHasAnAllocationGroup() {
         var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r43");
         var spec = new ProductionStationSpec(MILL.subject(), new SubjectId("facility:mill"), INPUT.containerId(),

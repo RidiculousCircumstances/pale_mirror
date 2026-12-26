@@ -260,6 +260,31 @@ final class SettlementWorkAllocation {
                 step.phase() == SettlementProductionPlan.Phase.WORK, plannedFuels.isEmpty() ? Optional.empty() : Optional.of(plannedFuels)));
     }
 
+    /** Fills up a trip for ingredients that has to be made anyway. It takes at most half of what no selected step
+     * needs, so that other stations and the ovens keep a choice. The surplus serves the next order at this station. */
+    SettlementProductionPlan.Step fillInputTrip(SettlementProductionPlan.Step step, int load, Collection<SettlementProductionPlan.Step> candidates,
+            Map<CanonicalOwnerId, ProductionStationOwnerState> stations, Collection<LogisticsJob> couriers) {
+        var protection = nextFuelProtection(step, candidates, stations, couriers);
+        var targets = new TreeMap<>(step.materials());
+        var wanted = new TreeMap<String, Long>();
+        step.materials().keySet().forEach(kind -> {
+            var use = use(step, step.input(), kind);
+            if (budget.reserved(use) <= 0) return;
+            long covered = budget.covered(use);
+            long incoming = SettlementProductionPlanning.incoming(couriers, step.id(), step.producer(), step.input(), kind);
+            long spare = Math.max(0, budget.free(kind) - protection.getOrDefault(kind, 0L)) / 2;
+            long more = Math.min(load - covered - incoming, spare);
+            if (more <= 0) return;
+            wanted.put(kind, covered + more);
+            targets.merge(kind, Math.toIntExact(covered + more), Math::max);
+        });
+        if (wanted.isEmpty()) return step;
+        var filled = new SettlementProductionPlan.Step(step.id(), step.producer(), step.recipe(), step.phase(),
+                step.input(), step.fuelPort(), targets, step.preparation(), step.fuels(), step.preferredFuel(),
+                step.heat(), step.currentHeat(), step.dependencies());
+        return assign(filled, false, wanted, Map.of()) ? filled : step;
+    }
+
     /** Fills up a fuel trip that has to be made anyway. It takes only free fuel that no selected recipe uses as
      * an ingredient, and leaves the next dated work of every other station its share. */
     void fillFuelTrip(SettlementProductionPlan.Step step, int lot, Set<String> feedstock, Collection<SettlementProductionPlan.Step> candidates,
