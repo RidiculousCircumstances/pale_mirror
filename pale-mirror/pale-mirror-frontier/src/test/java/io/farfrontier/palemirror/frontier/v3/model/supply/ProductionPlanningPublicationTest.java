@@ -52,4 +52,54 @@ class ProductionPlanningPublicationTest {
         });
         assertEquals(List.of(2, 1), accepted);
     }
+
+    @Test void uninterruptedCalculationGivesThePausedAnswerAndCountsItsVisits() {
+        record Work(String label, int length) implements ProductionPlanningContinuation.Query<Integer> { }
+        var walks = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.function.Supplier<Integer> invocation = () -> {
+            walks.incrementAndGet();
+            int sum = 0;
+            for (var work : List.of(new Work("first", 3), new Work("second", 5))) sum += ProductionPlanningContinuation.evaluate(work,
+                    () -> new ProductionPlanningContinuation.Calculation<Integer>() {
+                        private int done;
+                        public boolean advance() { return ++done == work.length(); }
+                        public boolean complete() { return done == work.length(); }
+                        public Integer result() { return done; }
+                        public String nextPhase() { return "STEP"; }
+                    });
+            return sum;
+        };
+        var paused = new ProductionPlanningContinuation(); var answer = Optional.<Integer>empty(); int visits = 0;
+        while (answer.isEmpty()) { answer = paused.advance(invocation); visits++; }
+        assertEquals(8, visits); assertEquals(visits, walks.getAndSet(0));
+        var whole = new ProductionPlanningContinuation();
+        assertEquals(answer.orElseThrow(), whole.finish(invocation));
+        assertEquals(1, walks.get(), "nothing already finished is walked again");
+        assertEquals(paused.progress().visits(), whole.progress().visits(), "the caller can still charge the pauses");
+        assertThrows(IllegalStateException.class, () -> whole.finish(invocation));
+    }
+
+    @Test void anUnchangedCheckpointIsHandedOverOnceWithAndWithoutPauses() {
+        record Work(String label) implements ProductionPlanningContinuation.Query<Integer> { }
+        for (boolean paused : List.of(true, false)) {
+            var handed = new ArrayList<Integer>(); var seen = new ArrayList<Boolean>();
+            var scope = new ProductionPlanningContinuation(String.class, ignored -> { });
+            java.util.function.Supplier<Integer> invocation = () -> {
+                seen.add(ProductionPlanningContinuation.observes(String.class) && !ProductionPlanningContinuation.observes(Integer.class));
+                return ProductionPlanningContinuation.evaluate(new Work("search"), () -> new ProductionPlanningContinuation.Calculation<Integer>() {
+                    private final int[] best = {0, 1, 1, 1, 2, 2, 3};
+                    private int at;
+                    public boolean advance() { return ++at == best.length; }
+                    public boolean complete() { return at == best.length; }
+                    public Integer result() { return 3; }
+                    public String nextPhase() { return "STEP"; }
+                    public Optional<Integer> checkpoint() { return best[at] == 0 ? Optional.empty() : Optional.of(best[at]); }
+                }, handed::add);
+            };
+            if (paused) while (scope.advance(invocation).isEmpty()) { } else scope.finish(invocation);
+            assertEquals(List.of(1, 2, 3), handed);
+            assertFalse(seen.contains(false));
+        }
+        assertFalse(ProductionPlanningContinuation.observes(String.class), "outside an invocation nobody listens");
+    }
 }

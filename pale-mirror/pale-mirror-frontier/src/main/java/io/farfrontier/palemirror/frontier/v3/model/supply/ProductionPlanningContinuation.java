@@ -135,6 +135,7 @@ public final class ProductionPlanningContinuation {
                 query, limit, 1, result, failure, true));
     }
     private final Map<Query<?>, Calculation<?>> assessments = new HashMap<>();
+    private final Map<Query<?>, Object> handed = new HashMap<>();
     /** One fully prepared immutable prefix for an exact captured invocation.
      * Factories must not read changing route readiness or market suppliers. */
     public interface Preparation<T> { T prepare(); }
@@ -210,7 +211,7 @@ public final class ProductionPlanningContinuation {
                     + preparations.size() + " values=" + values.size());
     }
     private void clearPrepared() {
-        preparations.clear(); values.clear(); groups.clear(); groupedValues = 0;
+        preparations.clear(); values.clear(); groups.clear(); groupedValues = 0; handed.clear();
     }
     private final Class<?> observedType;
     private final java.util.function.Consumer<Object> observer;
@@ -236,6 +237,12 @@ public final class ProductionPlanningContinuation {
         if (value.equals(scope.lastPublication)) return;
         scope.lastPublication = value;
         scope.observer.accept(value);
+    }
+    /** Whether anyone takes advice of this kind. Dressing a search witness as a complete plan costs more than
+     * finding it, so a caller without a recipient asks before it builds one. */
+    public static boolean observes(Class<?> type) {
+        var scope = ACTIVE.get();
+        return scope != null && scope.observedType == type;
     }
     /** Hand off the first admissible checkpoint of this invocation. Optional
      * counterfactual branches finish through the result, not repeated handoffs. */
@@ -363,6 +370,18 @@ public final class ProductionPlanningContinuation {
         } finally { ACTIVE.remove(); }
     }
 
+    private boolean uninterrupted;
+    private int steps;
+    /** The same calculation for a caller that owns its thread. A pause unwinds to the caller, and the next visit
+     * walks every finished prefix again; here the steps follow each other. {@link Progress#visits()} still counts
+     * the visits a paused calculation would have taken, because each of them makes exactly one step. */
+    public <T> T finish(Supplier<T> calculation) {
+        if (visits != 0) throw new IllegalStateException("invocation already started");
+        uninterrupted = true;
+        try { return advance(calculation).orElseThrow(); }
+        finally { visits = Math.max(1, steps); }
+    }
+
     static <T> T evaluate(Query<T> query, Supplier<? extends Calculation<T>> create) {
         return evaluate(query, create, null);
     }
@@ -379,7 +398,7 @@ public final class ProductionPlanningContinuation {
         }
         @SuppressWarnings("unchecked") var calculation = (Calculation<T>) scope.assessments.get(query);
         if (calculation != null && calculation.complete()) { scope.reused++; return calculation.result(); }
-        if (scope.visited) throw YIELD;
+        if (scope.visited && !scope.uninterrupted) throw YIELD;
         scope.visited = true;
         if (calculation == null) {
             // Never evict the replay prefix: eviction could endlessly repeat it.
@@ -392,12 +411,20 @@ public final class ProductionPlanningContinuation {
         long parent = scope.currentProbe;
         if (probe != null) { scope.currentProbe = probe.id; probe.steps++; }
         try {
-            if (!calculation.advance()) {
+            while (true) {
+                scope.steps++;
+                if (calculation.advance()) break;
                 var published = checkpoint != null || probe != null ? calculation.checkpoint() : Optional.<T>empty();
                 if (probe != null) scope.emit(new Evidence(probe.id, parent, "CHECKPOINT", query,
                         BatchProductionPlanning.WORK_LIMIT, probe.steps, published.orElse(null), "", false));
-                if (checkpoint != null) published.ifPresent(checkpoint);
-                throw YIELD;
+                // The best witness usually survives many steps. Handing over the same one again changes nothing
+                // for its recipient, yet its caller would dress it as a complete plan each time.
+                if (checkpoint != null && published.isPresent() && !published.orElseThrow().equals(scope.handed.put(query, published.orElseThrow())))
+                    checkpoint.accept(published.orElseThrow());
+                if (!scope.uninterrupted) throw YIELD;
+                checkCancellation();
+                if (probe != null) probe.steps++;
+                scope.phase = query.label() + "/" + calculation.nextPhase();
             }
             scope.finished++;
             if (calculation instanceof BatchPortfolioPlanning portfolio && (checkpoint != null || scope.review == null)) {

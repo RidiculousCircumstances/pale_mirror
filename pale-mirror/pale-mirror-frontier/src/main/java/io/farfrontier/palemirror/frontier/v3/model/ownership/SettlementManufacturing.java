@@ -820,7 +820,7 @@ public final class SettlementManufacturing {
             var advice = frame.portfolio().orElseThrow();
             var alternative = advice.alternative(cashValue(input, frame));
             var choice = ProductionPortfolioChoice.optimize(alternative, values.unitValues(), checkpoint -> {
-                if (checkpoint.commonWitness()) publishDomesticPrefix(advice.project(checkpoint.alternatives().getFirst().allocation()),
+                if (checkpoint.commonWitness() && ProductionPlanningContinuation.observes(DomesticPrefix.class)) publishDomesticPrefix(advice.project(checkpoint.alternatives().getFirst().allocation()),
                         checkpointScope, "DOMESTIC_EVENT_REFINEMENT", Optional.of(new DomesticWitness(alternative, values.unitValues(), checkpoint.alternatives().getFirst())));
             });
             if (continued.isPresent() && (!choice.commonWitness() || !ProductionPortfolioChoice.worthSwitching(
@@ -853,7 +853,7 @@ public final class SettlementManufacturing {
                 var values = HouseholdServiceValuation.read(input.rules(), frame.definition().orElseThrow().processes(), frame.coverage().orElseThrow());
                 var advice = frame.portfolio().orElseThrow(); var alternative = advice.alternative(cashValue(input, frame));
                 var choice = ProductionPortfolioChoice.optimize(alternative, values.unitValues(), checkpoint -> {
-                    if (checkpoint.commonWitness() && !remainder.ordersOnly()) publishDomesticPrefix(advice.project(checkpoint.alternatives().getFirst().allocation()),
+                    if (checkpoint.commonWitness() && !remainder.ordersOnly() && ProductionPlanningContinuation.observes(DomesticPrefix.class)) publishDomesticPrefix(advice.project(checkpoint.alternatives().getFirst().allocation()),
                             DomesticCheckpoint.COMPATIBLE, "CANONICAL_REMAINDER_PRESERVED",
                             Optional.of(new DomesticWitness(alternative, values.unitValues(), checkpoint.alternatives().getFirst())));
                 });

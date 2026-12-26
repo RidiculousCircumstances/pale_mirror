@@ -3,7 +3,6 @@ package io.farfrontier.palemirror.frontier.v3.simulation;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
-import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningContinuation;
 import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningIncomplete;
 import java.io.*;
 import java.nio.file.*;
@@ -186,7 +185,7 @@ final class SettlementRun {
         class Portfolio {
             final Map<String, Object> facts = new TreeMap<>();
             final SettlementTimber trees;
-            final ProductionPlanningContinuation continuation = new ProductionPlanningContinuation();
+            final PlanningSlices<OwnedProductionDemand.Result> calculation = new PlanningSlices<>();
             final SettlementManufacturing.Input input;
             final SettlementManufacturing.Market market;
             final List<LogisticsJob> couriers = List.copyOf(opening.logistics.jobs().values());
@@ -207,13 +206,12 @@ final class SettlementRun {
                 turns.add(queue.dispatch());
                 Optional<OwnedProductionDemand.Result> answer;
                 try {
-                    answer = FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(() ->
-                            continuation.advance(() -> market.calculate(input, OwnedProductionDemand.Purpose.DOMESTIC))));
+                    answer = calculation.advance(() -> market.calculate(input, OwnedProductionDemand.Purpose.DOMESTIC));
                 } catch (ProductionPlanningIncomplete refused) {
                     // As on the server: the accepted plan stays in force and the review is repeated later.
                     facts.put("incomplete", Map.of("reason", Objects.toString(refused.getMessage(), ""), "capturedAt", input.tick(),
                             "tick", queue.dispatch().tick()));
-                    facts.put("calculation", continuation.progress());
+                    facts.put("calculation", calculation.progress());
                     council.reviewing = false;
                     if (council.updated) {
                         council.updated = false;
@@ -274,7 +272,7 @@ final class SettlementRun {
                                 facts.put("stockRevision", owners.stock().revision());
                                 facts.put("economyRevision", owners.economy().revision());
                     });
-                    facts.put("calculation", continuation.progress());
+                    facts.put("calculation", calculation.progress());
                     facts.put("targets", demand.targets());
                     facts.put("shortfalls", demand.rawShortfalls());
                     facts.put("blocked", demand.blocked());

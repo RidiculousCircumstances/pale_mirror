@@ -2,7 +2,6 @@ package io.farfrontier.palemirror.frontier.v3.simulation;
 
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
-import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningContinuation;
 import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningIncomplete;
 import java.util.*;
 
@@ -18,7 +17,7 @@ final class SettlementForecast {
     private final List<TurnQueue.Wake> turns;
     private final List<Map<String, Object>> audit = new ArrayList<>();
     private ProductionForecast current;
-    private ProductionPlanningContinuation continuation;
+    private PlanningSlices<ProductionForecast> calculation;
     private SettlementManufacturing.Input input;
     private SettlementManufacturing.Market market;
 
@@ -42,7 +41,7 @@ final class SettlementForecast {
         turns.add(queue.dispatch());
         input = opening.planning.apply(owners.economy(), owners.stock());
         market = opening.market(queue.dispatch().tick());
-        continuation = new ProductionPlanningContinuation();
+        calculation = new PlanningSlices<>();
         queue.resume("economy/forecast", this::prepare);
     }
 
@@ -50,8 +49,7 @@ final class SettlementForecast {
         turns.add(queue.dispatch());
         long tick = queue.dispatch().tick();
         try {
-            var answer = FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(() ->
-                    continuation.advance(() -> market.forecast(input))));
+            var answer = calculation.advance(() -> market.forecast(input));
             if (answer.isEmpty()) {
                 queue.resume("economy/forecast", this::prepare);
                 return;
@@ -68,7 +66,7 @@ final class SettlementForecast {
         } catch (ProductionPlanningIncomplete refused) {
             audit.add(Map.of("tick", tick, "capturedAt", input.tick(), "incomplete", Objects.toString(refused.getMessage(), "")));
         }
-        continuation = null;
+        calculation = null;
         input = null;
         market = null;
         queue.post(Math.addExact(tick, Math.max(OBSERVED_INTERVAL, opening.state.world.ruleset().cadence().strategicReviewInterval())),
