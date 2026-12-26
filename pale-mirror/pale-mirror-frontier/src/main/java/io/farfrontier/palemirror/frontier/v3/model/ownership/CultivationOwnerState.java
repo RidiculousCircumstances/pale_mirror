@@ -86,7 +86,8 @@ public record CultivationOwnerState(CanonicalOwnerId owner, long revision, long 
                     throw new IllegalArgumentException("farmer admission skipped its declared owner sequence");
                 if (state.pending().filter(value -> !value.proposed().cycle(offered.site()).layout().equals(state.fields().cycle(offered.site()).layout())).isPresent())
                     throw new IllegalArgumentException("farmer cannot enter a field with a pending layout change");
-            } else if (next.filter(value -> !value.id().equals(expected.orElseThrow().id()) || !value.site().equals(expected.orElseThrow().site())
+            } else if (next.filter(value -> !value.id().equals(expected.orElseThrow().id())
+                    || !value.site().equals(expected.orElseThrow().site()) && !movesOn(state, expected.orElseThrow(), value)
                     || value.equipment().isPresent() != expected.orElseThrow().equipment().isPresent()).isPresent())
                 throw new IllegalArgumentException("farmer continuation replaced its retained work identity");
             next.flatMap(CultivationJob::work).filter(work -> work.execution().isPresent()
@@ -99,6 +100,11 @@ public record CultivationOwnerState(CanonicalOwnerId owner, long revision, long 
             return new CultivationOwnerState(state.owner(), Math.incrementExact(state.revision()), state.landRevision(), state.fields(), state.grants(), state.pending(), state.nextReviewTick(), sequence, jobs, state.surfaces(),
                 state.plantTick(), state.produced(), state.harvests());
         }
+    }
+    private static boolean movesOn(CultivationOwnerState state, CultivationJob before, CultivationJob after) {
+        return before.phase() == CultivationJob.Phase.SELECT_CELL && before.work().isEmpty() && before.stock().isEmpty()
+                && before.delivery().isEmpty() && before.toolRequest().isEmpty() && before.equipment().isPresent() && state.pending().isEmpty()
+                && state.fields().declarations().containsKey(after.site()) && after.equals(before.movedTo(after.site(), after.changedAt()));
     }
     /** Actual native interference retires unprepared work without harvest or
      * wear. A prepared physical effect still excludes this observation. */

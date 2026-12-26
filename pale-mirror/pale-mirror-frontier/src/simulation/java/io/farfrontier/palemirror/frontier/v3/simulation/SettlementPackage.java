@@ -94,7 +94,7 @@ final class SettlementPackage {
     }
 
     /** Open one sealed place under later rules that provably change only the
-     * tool catalogue, the founders' supplies, the fuels they can make, the lots they carry, the leaves they may cut or how crews are sized, so land, buildings and people stay identical. */
+     * tool catalogue, the founders' supplies, the fuels they can make, the lots they carry, the leaves they may cut, how crews are sized or how residents choose work, so land, buildings and people stay identical. */
     static SettlementFoundation open(Path root, String profile) throws IOException {
         var sealed = open(root); var prior = sealed.world.ruleset();
         if (prior.id().equals(profile)) return sealed;
@@ -107,14 +107,16 @@ final class SettlementPackage {
         var reserving = FrontierRulesets.withFuelReserve(charredLots, profile);
         var renewing = FrontierRulesets.withRenewedTools(FrontierRulesets.withHarvestLots(FrontierRulesets.withStagedReserves(reserving, profile), profile), profile);
         var clearing = FrontierRulesets.withFoliageClearing(renewing, profile);
+        var worked = FrontierRulesets.withWorkedThroughShifts(clearing, profile);
         if (!Set.of(tools.contentSha256(), supplied.contentSha256(), charred.contentSha256(), lots.contentSha256(), charredLots.contentSha256(),
                 reserving.contentSha256(), FrontierRulesets.withoutLogFuel(reserving, profile).contentSha256(),
                 FrontierRulesets.withStagedReserves(reserving, profile).contentSha256(),
                 FrontierRulesets.withHarvestLots(reserving, profile).contentSha256(),
                 FrontierRulesets.withHarvestLots(FrontierRulesets.withStagedReserves(reserving, profile), profile).contentSha256(),
-                renewing.contentSha256(), clearing.contentSha256(), FrontierRulesets.withWorkedThroughShifts(clearing, profile).contentSha256())
+                renewing.contentSha256(), clearing.contentSha256(), worked.contentSha256(),
+                FrontierRulesets.withCommonWork(worked, profile).contentSha256())
                 .contains(rules.contentSha256()))
-            throw new IllegalArgumentException("rules change more than the tools and their repair, founding supplies, fuels, reserves, collection lots, foliage clearing, crew sizes and mining lots of this foundation");
+            throw new IllegalArgumentException("rules change more than the tools and their repair, founding supplies, fuels, reserves, collection lots, foliage clearing, crew sizes, mining lots and work choice of this foundation");
         var world = sealed.world;
         return new SettlementFoundation(new FrontierGenesisCodec.Image(new FrontierBootstrap(world.worldId(), world.seed(), world.bounds(),
                 world.settlements(), world.hive(), rules, world.terrain(), world.initialFieldLayouts()), sealed.image.forest()));

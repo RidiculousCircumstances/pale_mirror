@@ -112,6 +112,8 @@ public final class FrontierRulesets {
     /** As r13; the number of farmers follows the work in the field instead of growing at every review, and a
      * miner fills a lot before the walk home. */
     private static final FrontierRuleset SOLO_THIRTY_R14 = withWorkedThroughShifts(SOLO_THIRTY_R13, "frontier-v3-natural-solo-30-r14");
+    /** As r14; residents choose from one list of open work. In progress, not used by any world. */
+    private static final FrontierRuleset SOLO_THIRTY_R15 = withCommonWork(SOLO_THIRTY_R14, "frontier-v3-natural-solo-30-r15");
     private static FrontierRuleset collecting(FrontierRuleset base, String id) {
         return supplying(base, id, base.goodsTrade().supplyPlanning().collecting(java.util.Map.of(FoodCatalog.BREAD, 16)));
     }
@@ -206,6 +208,7 @@ public final class FrontierRulesets {
             Map.entry(SOLO_THIRTY_R11.id(), SOLO_THIRTY_R11),
             Map.entry(SOLO_THIRTY_R12.id(), SOLO_THIRTY_R12), Map.entry(SOLO_THIRTY_R13.id(), SOLO_THIRTY_R13),
             Map.entry(SOLO_THIRTY_R14.id(), SOLO_THIRTY_R14),
+            Map.entry(SOLO_THIRTY_R15.id(), SOLO_THIRTY_R15),
             Map.entry(NATURAL_THREE.id(), NATURAL_THREE),
             Map.entry(NATURAL_THREE_DEEP_SURVEY.id(), NATURAL_THREE_DEEP_SURVEY),
             Map.entry(TEXTILES_TERRAIN.id(), TEXTILES_TERRAIN),
@@ -339,6 +342,14 @@ public final class FrontierRulesets {
                 base.facilityCapacity(), base.combat(), base.hiveCommand(), base.residentLife(), base.resourceHarvestColdTravelTicksPerEdge(),
                 base.workCatalog(), base.goodsTrade(), base.initialSettlementStocks(), labour, base.expedition(), base.extraction().withMiners(8),
                 base.execution(), base.production(), base.fields(), base.tools(), base.worldLayout(), base.forestry().withWorkers(8),
+                base.security(), base.ranged(), base.clinical(), base.genesis());
+    }
+    public static FrontierRuleset withCommonWork(FrontierRuleset base, String id) {
+        var labour = base.labour().choosingWork(new io.farfrontier.palemirror.frontier.v3.model.work.WorkRules(6_000, 24_000, 16));
+        return new FrontierRuleset(id, base.schemaVersion(), base.cadence(), base.spatial(), base.rates(),
+                base.facilityCapacity(), base.combat(), base.hiveCommand(), base.residentLife(), base.resourceHarvestColdTravelTicksPerEdge(),
+                base.workCatalog(), base.goodsTrade(), base.initialSettlementStocks(), labour, base.expedition(), base.extraction(),
+                base.execution(), base.production(), base.fields(), base.tools(), base.worldLayout(), base.forestry(),
                 base.security(), base.ranged(), base.clinical(), base.genesis());
     }
     public static FrontierRuleset withMiningLots(FrontierRuleset base, String id) {

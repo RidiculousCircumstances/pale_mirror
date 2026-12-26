@@ -232,6 +232,13 @@ public record CultivationJob(ResidentAuthorityChange.Acquire admission, SubjectI
         return new CultivationJob(grant.request(), site, phase == Phase.RELEASING ? Phase.CLEARING : phase,
                 equipment, toolRequest, work, stock, delivery, returnTo, Optional.empty(), tick);
     }
+    /** The same farmer and tool go on in another field. Nothing of the finished one may remain in hand. */
+    CultivationJob movedTo(SubjectId field, long tick) {
+        if (phase != Phase.SELECT_CELL || equipment.isEmpty() || field.equals(site) || toolRequest.isPresent() || work.isPresent()
+                || stock.isPresent() || delivery.isPresent() || release.isPresent())
+            throw new IllegalArgumentException("a farmer cannot change fields with unfinished work or cargo");
+        return new CultivationJob(admission, field, phase, equipment, toolRequest, work, stock, delivery, returnTo, release, tick);
+    }
     /** Closing jobs have already settled their equipment. */
     public boolean retainsToolClaim() { return equipment.isPresent() && phase != Phase.CLEARING && phase != Phase.RELEASING; }
     public CultivationJob phase(Phase next, long tick) { return new CultivationJob(admission, site, next, equipment, toolRequest, work, stock, delivery, returnTo, release, tick); }
