@@ -66,6 +66,17 @@ class ReserveStepsTest {
         assertEquals(0, RESERVES.service(Map.of("bread", 40L)));
     }
 
+    @Test void aReducedPlanVariantStillAsksForTheFirstHalfOfAStore() {
+        var guarded = new ReserveSteps(RESERVES.shares(), RESERVES.urgentWithin(), true);
+        assertEquals(40, RESERVES.needed("bread", 40), "earlier rules ask for urgent food only");
+        assertEquals(120, guarded.needed("bread", 40));
+        assertEquals(3, guarded.needed("hoe", 3), "goods without a store keep their own need");
+        // Both first halves are full, whatever is in the second ones.
+        assertEquals(1000, guarded.firstHalves(guarded.service(Map.of("bread", 200L, "charcoal", 15L))));
+        assertEquals(500, guarded.firstHalves(guarded.service(Map.of("bread", 40L, "charcoal", 30L))));
+        assertEquals(0, ReserveSteps.NONE.firstHalves(0));
+    }
+
     /** Tools of many parts cost far more search work than bread, which must still be planned. */
     @Test void aCostlyToolSearchLeavesWorkForTheReservesBehindIt() {
         var processes = new ArrayList<SupplyPlanner.Process>();

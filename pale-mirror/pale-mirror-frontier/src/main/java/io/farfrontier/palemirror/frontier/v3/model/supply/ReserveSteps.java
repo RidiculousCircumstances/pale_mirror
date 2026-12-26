@@ -4,9 +4,11 @@ import java.util.*;
 
 /** Household stores that are filled together: every one to half, and only then every one to the full
  * target. The urgent part of a store is a need with its own date and is not part of the reserve.
- * Quantities are household levels, so stock already credited to the household counts. */
-public record ReserveSteps(Map<String, Share> shares, long urgentWithin) {
+ * Quantities are household levels, so stock already credited to the household counts.
+ * @param guarded a plan variant with one more tool may not give up the first halves another variant fills */
+public record ReserveSteps(Map<String, Share> shares, long urgentWithin, boolean guarded) {
     public static final ReserveSteps NONE = new ReserveSteps(Map.of(), 0);
+    public ReserveSteps(Map<String, Share> shares, long urgentWithin) { this(shares, urgentWithin, false); }
     public record Share(long urgent, long total) {
         public Share { if (urgent < 0 || total <= urgent) throw new IllegalArgumentException("a reserve must exceed its urgent part"); }
         long half() { return total - (total - urgent) / 2; }
@@ -35,6 +37,14 @@ public record ReserveSteps(Map<String, Share> shares, long urgentWithin) {
             whole += filled;
         }
         return Math.addExact(Math.multiplyExact(halves, 1000L * shares.size() + 1), whole);
+    }
+
+    /** Filled first halves of all stores together, out of a published {@link #service} value. */
+    long firstHalves(long service) { return isEmpty() ? 0 : service / (1000L * shares.size() + 1); }
+    /** What a plan variant asks for when it leaves out everything that can wait. */
+    long needed(String item, long urgent) {
+        var share = guarded ? shares.get(item) : null;
+        return share == null ? urgent : Math.max(urgent, share.half());
     }
 
     /** @param credited household units of each item that are not part of these requests

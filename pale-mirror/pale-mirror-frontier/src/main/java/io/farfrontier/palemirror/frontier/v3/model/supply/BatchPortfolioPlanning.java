@@ -108,7 +108,9 @@ final class BatchPortfolioPlanning
                 // with the same aggregate score. Compare the two dated cuts and
                 // the actual outstanding consumption on this same alternative.
                 boolean protectedLoss = candidate != null && !pending.trial.recoveryDates().isEmpty() && best.feasible()
-                        && !candidate.protects(best);
+                        && !candidate.protects(best)
+                        || candidate != null && cursor > 0 && a.reserves().guarded() && best.feasible()
+                        && a.reserves().firstHalves(candidate.reserveService()) < a.reserves().firstHalves(best.reserveService());
                 if (trace != null && finished) recordProbe(candidate, protectedLoss ? "PROTECTED_LOSS"
                         : candidate == null ? "NO_CHECKED_RESULT"
                         : ProductionPortfolioChoice.distinction(candidate, best).name());
@@ -253,10 +255,10 @@ final class BatchPortfolioPlanning
                                                         r.maximum(),
                                                         Math.max(
                                                                 0,
-                                                                a.essentialServices()
+                                                                a.reserves().needed(r.item(), a.essentialServices()
                                                                                 .getOrDefault(
                                                                                         r.item(),
-                                                                                        r.maximum())
+                                                                                        r.maximum()))
                                                                         - a.serviceCredits()
                                                                                 .getOrDefault(
                                                                                         r.item(),

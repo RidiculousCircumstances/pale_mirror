@@ -2082,7 +2082,8 @@ public final class OwnedProductionDemand {
                 long total = serviceLimits.getOrDefault(item, 0L), urgent = essential.getOrDefault(item, 0L);
                 if (!restores.containsKey(item) && total > urgent) shares.put(item, new ReserveSteps.Share(urgent, total));
             });
-            var reserves = shares.isEmpty() ? ReserveSteps.NONE : new ReserveSteps(shares, urgentTicks);
+            var reserves = shares.isEmpty() ? ReserveSteps.NONE : new ReserveSteps(shares, urgentTicks,
+                    input.rules().labour().commonWork().isPresent());
             var earlyServices = new TreeMap<String, ProductionRequirement>();
             var requirementsByItem = new TreeMap<>(input.nearTermNeeds());
             long foodNeed = nearTermFoodNeed();
