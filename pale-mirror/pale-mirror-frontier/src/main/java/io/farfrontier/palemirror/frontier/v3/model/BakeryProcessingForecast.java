@@ -50,8 +50,7 @@ final class BakeryProcessingForecast {
                 .min().orElse(0);
         if (speed == 0) return state.bootstrap().ruleset().goodsTrade().supplyPlanning().require(recipe.product().itemKind()).leadTicks();
         var schedule = state.humanPopulation().schedule(home);
-        long dailyWork = schedule.segments().stream().filter(s -> s.window() == SettlementDailySchedule.Window.WORK)
-                .mapToLong(s -> s.endExclusive() - s.startInclusive()).sum();
+        long dailyWork = SupplyPlanningWindow.dailyWork(schedule);
         long ticks = Math.ceilDiv(Math.multiplyExact(operationWork, 1000L), speed);
         if (dailyWork == 0) return state.bootstrap().ruleset().goodsTrade().supplyPlanning().require(recipe.product().itemKind()).leadTicks();
         return SupplyPlanningWindow.completionDelay(schedule, ticks);
@@ -86,8 +85,7 @@ final class BakeryProcessingForecast {
                 state.bootstrap().ruleset().workCatalog())).min().orElse(0);
         if (speed == 0) return java.util.Optional.empty();
         var schedule = state.humanPopulation().schedule(home);
-        long dailyWork = schedule.segments().stream().filter(segment -> segment.window() == SettlementDailySchedule.Window.WORK)
-                .mapToLong(segment -> segment.endExclusive() - segment.startInclusive()).sum();
+        long dailyWork = SupplyPlanningWindow.dailyWork(schedule);
         if (dailyWork == 0) return java.util.Optional.empty();
         long workTicks = Math.ceilDiv(Math.multiplyExact(operationWork, 1_000L), speed);
         // Only an existing unfinished operation precedes the new one. Its owner

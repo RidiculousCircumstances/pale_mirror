@@ -93,6 +93,7 @@ public record ResidentPresentation(String name, String settlement, String task, 
         else {
             var execution = state.actorExecutions().actors().get(actor);
             activity = execution == null || execution.current().isEmpty() ? "Idle"
+                    : execution.current().orElseThrow().activityKind() == io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.REST ? "Sleeping"
                     : words(execution.current().orElseThrow().activityKind().name());
         }
         return new ResidentPresentation(resident.name(), home.displayName(), task, role, activity);

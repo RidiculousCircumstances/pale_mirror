@@ -63,8 +63,7 @@ final class ExtractionSupplyCapacity implements SupplyCapacityPort {
                                                      SupplyPlanningWindow window) {
         if (state.bootstrap().ruleset().goodsTrade().supplyPlanning().sourcing().isEmpty()) return List.of();
         var schedule = state.humanPopulation().schedule(home);
-        long daily = schedule.segments().stream().filter(s -> s.window() == SettlementDailySchedule.Window.WORK)
-                .mapToLong(s -> s.endExclusive() - s.startInclusive()).sum();
+        long daily = SupplyPlanningWindow.dailyWork(schedule);
         if (daily == 0) return List.of();
         var result = new ArrayList<SupplyPlanner.Process>();
         for (var material : materials(state, home)) {
