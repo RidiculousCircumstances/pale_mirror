@@ -435,7 +435,8 @@ final class FrontierV3OwnedMiningWork {
                     Map.of("ordinaryWork", ordinary, "nextCell", job.work().map(MiningJob.Work::cell).orElse(-1L), "stockRevision", resources.state().orElseThrow().revision()));
         }
         var input = new MiningWorkReview.Input(actor, Optional.ofNullable(job), authority, body, economy.state().orElseThrow(), item, resources.state().orElseThrow(), arrival, coldActor,
-                offer, action, effect, deposit, transfer, coldTransfer, unavailable, ordinary, level.getGameTime(), returnDestination, refusal);
+                offer, action, effect, deposit, transfer, coldTransfer, unavailable, ordinary, level.getGameTime(), returnDestination, refusal)
+                .fit(OrdinaryWorkReadiness.fitnessPermille(bootstrap.ruleset(), household, actor, level.getGameTime()));
         coldTransfer.ifPresent(prepared -> { resources.prepareCold(prepared); home.coldStock.put(actor, prepared); });
         if (effect.filter(value -> value.cold().isPresent()).isPresent()) {
             owner.prepareColdWork(job, effect.orElseThrow()); home.coldWork.put(actor, effect.orElseThrow().intent());

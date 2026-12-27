@@ -985,7 +985,8 @@ final class FrontierV3OwnedForestryWork {
                 : GrovePlanting.next(bootstrap, state, facts.location().supportingSurface(), home.rejected.keySet(), level.getGameTime());
         var input = new ForestryWorkReview.Input(actor, Optional.ofNullable(job), authority, body, settlement, item, resources.state().orElseThrow(), arrival, coldActor,
                 offer, action, effect, deposit, transfer, coldTransfer, unavailable, ordinary, level.getGameTime(), returnDestination,
-                routeRejected && !awaitingAlternate, nextTree, alternateApproach, nextTreePending, exitReady, planting);
+                routeRejected && !awaitingAlternate, nextTree, alternateApproach, nextTreePending, exitReady, planting)
+                .fit(OrdinaryWorkReadiness.fitnessPermille(bootstrap.ruleset(), household, actor, level.getGameTime()));
         coldTransfer.ifPresent(prepared -> { resources.prepareCold(prepared); home.coldStock.put(actor, prepared); });
         if (effect.filter(value -> value.cold().isPresent()).isPresent()) {
             owner.prepareColdWork(job, effect.orElseThrow()); home.coldWork.put(actor, effect.orElseThrow().intent());

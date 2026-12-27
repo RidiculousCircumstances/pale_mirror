@@ -17,7 +17,24 @@ public final class ForestryWorkReview {
             Optional<ForestryJob.Execution> effect, Optional<ActorContainerItemOrder> deposit, Optional<ActorItemTransferStep> transfer,
             Optional<ResourceStockColdChange.Transfer> coldTransfer, boolean transferUnavailable, boolean ordinaryWork, long tick, Optional<ShipmentEndpoint> toolReturn, boolean approachRejected,
             Optional<ForestryJob.Work> nextTree, Optional<SurfaceAnchor> alternateApproach, boolean nextTreePending, boolean exitReady,
+            Optional<ForestryJob.Planting> planting, int fitnessPermille) {
+        public Input {
+            if (fitnessPermille < 1 || fitnessPermille > OrdinaryWorkReadiness.RESTED_PERMILLE) throw new IllegalArgumentException("invalid work fitness");
+        }
+        /** A rested worker. */
+        public Input(SubjectId actor, Optional<ForestryJob> expected, ResidentAuthorityState authority, ActorBodyOwnerState body,
+            SettlementEconomyState economy, ExactEquipmentState tool, ResourceStockState stock, Optional<ActorStationArrival> arrival,
+            Optional<OwnedWorkEffect.ColdResult> coldActor, Optional<ForestryJob> offer, Optional<ExactEquipmentChange> toolAction,
+            Optional<ForestryJob.Execution> effect, Optional<ActorContainerItemOrder> deposit, Optional<ActorItemTransferStep> transfer,
+            Optional<ResourceStockColdChange.Transfer> coldTransfer, boolean transferUnavailable, boolean ordinaryWork, long tick, Optional<ShipmentEndpoint> toolReturn, boolean approachRejected,
+            Optional<ForestryJob.Work> nextTree, Optional<SurfaceAnchor> alternateApproach, boolean nextTreePending, boolean exitReady,
             Optional<ForestryJob.Planting> planting) {
+            this(actor, expected, authority, body, economy, tool, stock, arrival, coldActor, offer, toolAction, effect, deposit, transfer, coldTransfer, transferUnavailable, ordinaryWork, tick, toolReturn, approachRejected, nextTree, alternateApproach, nextTreePending, exitReady, planting, OrdinaryWorkReadiness.RESTED_PERMILLE);
+        }
+        /** The same facts for somebody working slower than when rested. */
+        public Input fit(int permille) {
+            return new Input(actor, expected, authority, body, economy, tool, stock, arrival, coldActor, offer, toolAction, effect, deposit, transfer, coldTransfer, transferUnavailable, ordinaryWork, tick, toolReturn, approachRejected, nextTree, alternateApproach, nextTreePending, exitReady, planting, permille);
+        }
         public Input(SubjectId actor, Optional<ForestryJob> expected, ResidentAuthorityState authority, ActorBodyOwnerState body,
                 SettlementEconomyState economy, ExactEquipmentState tool, ResourceStockState stock, Optional<ActorStationArrival> arrival,
                 Optional<OwnedWorkEffect.ColdResult> coldActor, Optional<ForestryJob> offer, Optional<ExactEquipmentChange> toolAction,
@@ -213,7 +230,7 @@ public final class ForestryWorkReview {
                     : change(input, job.plant(ForestryJob.Phase.PLANT, planting.labour(progress.pause(tick)), tick));
             var definition = rules.workCatalog().require(state.sources().get(planting.trees().getFirst()).tree().declaration().logs().block(0).kind(), WorkOperation.EXTRACT);
             return change(input, job.plant(ForestryJob.Phase.PLANT, planting.labour(progress.resume(tick,
-                    ResidentWorkStatistics.speedPermille(authority.profile().orElseThrow(), definition, rules.workCatalog()),
+                    ResidentWorkStatistics.slowed(ResidentWorkStatistics.speedPermille(authority.profile().orElseThrow(), definition, rules.workCatalog()), input.fitnessPermille()),
                     SettlementDailySchedule.from(rules.residentLife()).nextWindowBoundaryAfter(tick))), tick));
         }
         if (job.phase() == ForestryJob.Phase.DRAIN) {
@@ -307,7 +324,7 @@ public final class ForestryWorkReview {
             return change(input, job.transition(ForestryJob.Phase.EFFECT, Optional.empty(), Optional.of(ready), job.stock(), job.delivery(), job.release(), tick));
         }
         var definition = rules.workCatalog().require(work.felling().batch().effects().getFirst().definition().before().kind(), WorkOperation.EXTRACT);
-        int rate = ToolWorkRate.speedPermille(ResidentWorkStatistics.speedPermille(authority.profile().orElseThrow(), definition, rules.workCatalog()), rules.tools(), tool.item(), rules.forestry().tool());
+        int rate = ToolWorkRate.speedPermille(ResidentWorkStatistics.slowed(ResidentWorkStatistics.speedPermille(authority.profile().orElseThrow(), definition, rules.workCatalog()), input.fitnessPermille()), rules.tools(), tool.item(), rules.forestry().tool());
         progress = progress.resume(tick, rate, SettlementDailySchedule.from(rules.residentLife()).nextWindowBoundaryAfter(tick));
         return change(input, job.transition(ForestryJob.Phase.WORK, job.toolRequest(), Optional.of(work.labour(progress)), job.stock(), job.delivery(), job.release(), tick));
     }

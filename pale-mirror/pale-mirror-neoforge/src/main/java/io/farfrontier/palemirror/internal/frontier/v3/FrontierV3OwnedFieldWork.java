@@ -981,7 +981,8 @@ final class FrontierV3OwnedFieldWork {
         });
         var input = new CultivationWorkReview.Input(actor, Optional.ofNullable(job), authority, body, economy.state().orElseThrow(), Optional.ofNullable(item), resources.state().orElseThrow(), arrival, coldActor,
                 offer, selection, action, effect, deposit, transfer, coldTransfer, sourceTransfer, unavailable, ordinary, harvestDemand,
-                dispatchBatch, level.getGameTime(), returnDestination, unreachable, selectedYield, currentTools, refusal);
+                dispatchBatch, level.getGameTime(), returnDestination, unreachable, selectedYield, currentTools, refusal)
+                .fit(OrdinaryWorkReadiness.fitnessPermille(bootstrap.ruleset(), household, actor, level.getGameTime()));
         coldTransfer.ifPresent(prepared -> { resources.prepareCold(prepared); home.coldStock.put(actor, prepared); });
         sourceTransfer.ifPresent(prepared -> { resources.prepareSourceTransfer(prepared); home.sourceStock.put(actor,prepared); });
         if (effect.filter(value -> value.cold().isPresent()).isPresent()) {

@@ -17,7 +17,21 @@ public final class CultivationWorkReview {
             Optional<CultivationJob.Execution> effect, Optional<ActorContainerItemOrder> deposit, Optional<ActorItemTransferStep> transfer, Optional<ResourceStockColdChange.Transfer> coldTransfer,
             Optional<ResourceStockSourceTransfer> sourceTransfer, boolean transferUnavailable,
                     boolean ordinaryWork, boolean harvestDemand, int harvestDeliveryQuantity, long tick, Optional<CultivationJob.ToolReturn> toolReturn,
+                    Optional<ResourceFieldWorkTarget> unreachableTarget, int selectedHarvestYield, List<ExactEquipmentState> tools, Optional<ActivityRouteRefusal> routeRefusal, int fitnessPermille) {
+        /** A rested worker. */
+        public Input(SubjectId actor, Optional<CultivationJob> expected, ResidentAuthorityState authority, ActorBodyOwnerState body,
+            SettlementEconomyState economy, Optional<ExactEquipmentState> equipment, ResourceStockState stock, Optional<ActorStationArrival> arrival, Optional<OwnedWorkEffect.ColdResult> coldActor,
+            Optional<CultivationJob> offer, Optional<ResourceFieldWorkTarget> selection, Optional<ExactEquipmentChange> toolAction,
+            Optional<CultivationJob.Execution> effect, Optional<ActorContainerItemOrder> deposit, Optional<ActorItemTransferStep> transfer, Optional<ResourceStockColdChange.Transfer> coldTransfer,
+            Optional<ResourceStockSourceTransfer> sourceTransfer, boolean transferUnavailable,
+                    boolean ordinaryWork, boolean harvestDemand, int harvestDeliveryQuantity, long tick, Optional<CultivationJob.ToolReturn> toolReturn,
                     Optional<ResourceFieldWorkTarget> unreachableTarget, int selectedHarvestYield, List<ExactEquipmentState> tools, Optional<ActivityRouteRefusal> routeRefusal) {
+            this(actor, expected, authority, body, economy, equipment, stock, arrival, coldActor, offer, selection, toolAction, effect, deposit, transfer, coldTransfer, sourceTransfer, transferUnavailable, ordinaryWork, harvestDemand, harvestDeliveryQuantity, tick, toolReturn, unreachableTarget, selectedHarvestYield, tools, routeRefusal, OrdinaryWorkReadiness.RESTED_PERMILLE);
+        }
+        /** The same facts for somebody working slower than when rested. */
+        public Input fit(int permille) {
+            return new Input(actor, expected, authority, body, economy, equipment, stock, arrival, coldActor, offer, selection, toolAction, effect, deposit, transfer, coldTransfer, sourceTransfer, transferUnavailable, ordinaryWork, harvestDemand, harvestDeliveryQuantity, tick, toolReturn, unreachableTarget, selectedHarvestYield, tools, routeRefusal, permille);
+        }
         public Input(SubjectId actor, Optional<CultivationJob> expected, ResidentAuthorityState authority, ActorBodyOwnerState body,
                 SettlementEconomyState economy, Optional<ExactEquipmentState> equipment, ResourceStockState stock, Optional<ActorStationArrival> arrival, Optional<OwnedWorkEffect.ColdResult> coldActor,
                 Optional<CultivationJob> offer, Optional<ResourceFieldWorkTarget> selection, Optional<ExactEquipmentChange> toolAction,
@@ -57,6 +71,7 @@ public final class CultivationWorkReview {
                     transfer, coldTransfer, sourceTransfer, transferUnavailable, ordinaryWork, harvestDemand, harvestDeliveryQuantity, tick, toolReturn, unreachableTarget, 0);
         }
         public Input {
+            if (fitnessPermille < 1 || fitnessPermille > OrdinaryWorkReadiness.RESTED_PERMILLE) throw new IllegalArgumentException("invalid work fitness");
             Objects.requireNonNull(equipment); Objects.requireNonNull(routeRefusal);
             tools = List.copyOf(tools);
             Objects.requireNonNull(toolReturn); Objects.requireNonNull(unreachableTarget);
@@ -423,7 +438,7 @@ public final class CultivationWorkReview {
                 }
                 return accrued ? change(input, Optional.of(completedJob)) : Optional.empty();
             }
-            int speed = ResidentWorkStatistics.speedPermille(profile, definition, rules.workCatalog());
+            int speed = ResidentWorkStatistics.slowed(ResidentWorkStatistics.speedPermille(profile, definition, rules.workCatalog()), input.fitnessPermille());
             if (requirement.isPresent()) speed = ToolWorkRate.speedPermille(speed, rules.tools(), tool.item(), requirement.orElseThrow());
             long until = SettlementDailySchedule.from(rules.residentLife()).nextWindowBoundaryAfter(tick);
             progress = progress.resume(tick, speed, until);

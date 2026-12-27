@@ -273,7 +273,8 @@ final class SettlementCut extends SettlementWork {
                 current.filter(task -> task.phase() == ForestryJob.Phase.DEPOSIT).flatMap(ForestryJob::delivery).filter(this::receiverFull).isPresent(), admission.permitted(), turn.tick(), current.flatMap(this::returning),
                 exitRefused, nextTree, Optional.empty(), false, exitReady,
                 current.filter(task -> task.phase() == ForestryJob.Phase.DRAIN && task.work().isEmpty()).flatMap(task -> GrovePlanting.next(opening.state.world, forest.state(),
-                        b.body().location().supportingSurface(), rejected.keySet(), turn.tick())));
+                        b.body().location().supportingSurface(), rejected.keySet(), turn.tick())))
+                .fit(OrdinaryWorkReadiness.fitnessPermille(rules, opening.population.view(), actor, turn.tick()));
         return ForestryWorkReview.review(forest.state(), rules, captured);
     }
 

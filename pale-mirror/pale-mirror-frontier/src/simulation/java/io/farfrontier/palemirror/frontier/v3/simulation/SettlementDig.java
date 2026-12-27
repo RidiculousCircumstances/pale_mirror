@@ -163,7 +163,8 @@ final class SettlementDig extends SettlementWork {
         var captured = new MiningWorkReview.Input(actor, current, person(), body(), owners.economy(), item(), owners.stock(),
                 Optional.empty(), Optional.of(cold), offer, toolAction, effect, current.flatMap(this::destination), Optional.empty(),
                 current.flatMap(this::transfer),
-                current.filter(task -> task.phase() == MiningJob.Phase.DEPOSIT).flatMap(MiningJob::delivery).filter(this::receiverFull).isPresent(), readiness.permitted(), at, current.flatMap(this::returning));
+                current.filter(task -> task.phase() == MiningJob.Phase.DEPOSIT).flatMap(MiningJob::delivery).filter(this::receiverFull).isPresent(), readiness.permitted(), at, current.flatMap(this::returning))
+                .fit(OrdinaryWorkReadiness.fitnessPermille(rules, opening.population.view(), actor, at));
         return MiningWorkReview.review(mines.state(), rules, captured);
     }
 

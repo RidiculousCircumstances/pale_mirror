@@ -1,5 +1,6 @@
 package io.farfrontier.palemirror.frontier.v3.model.ownership;
 
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.rest.RestTimetable;
 import java.util.Collection;
@@ -59,6 +60,14 @@ public final class OrdinaryWorkReadiness {
     public static boolean needsRest(FrontierRuleset rules, SettlementActivityState household, ResidentProfile person, long tick) {
         var admission = admission(rules, household, person, tick);
         return admission.needsRest() || admission.member().flatMap(SettlementActivityState.Person::rest).filter(HouseholdRest::occupies).isPresent();
+    }
+    public static final int RESTED_PERMILLE = 1_000;
+    /** How fast this person works now compared with a rested one. Tiredness is the only thing that slows them. */
+    public static int fitnessPermille(FrontierRuleset rules, SettlementActivityState household, SubjectId person, long tick) {
+        return rules.residentLife().rest().flatMap(rest -> Optional.ofNullable(household).map(home -> home.people().get(person)).flatMap(SettlementActivityState.Person::fatigue)
+                .filter(fatigue -> tick >= fatigue.evaluatedTick()).map(fatigue -> switch (fatigue.through(tick, rest).level(rest)) {
+                    case RESTED -> RESTED_PERMILLE; case TIRED -> rest.tiredWorkPermille(); case VERY_TIRED, EXHAUSTED -> rest.veryTiredWorkPermille();
+                })).orElse(RESTED_PERMILLE);
     }
     /** Food that is really there comes before bed, unless the person can no longer stand. */
     public static boolean mealBeforeRest(FrontierRuleset rules, SettlementActivityState household, ResidentProfile person,

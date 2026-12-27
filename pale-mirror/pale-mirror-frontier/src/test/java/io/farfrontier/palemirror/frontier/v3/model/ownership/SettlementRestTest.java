@@ -152,4 +152,11 @@ class SettlementRestTest {
         assertTrue(beside >= 3, "only " + beside + " of eight found company: " + taken.values());
         assertTrue(taken.values().stream().anyMatch(choice -> choice.seat().isPresent())); assertTrue(taken.values().stream().noneMatch(choice -> choice.station().equals(here)));
     }
+    @Test void onlyRealTirednessSlowsWorkAndForecastsIgnoreIt() {
+        var rules = RESTING.ruleset(); var home = SettlementActivityState.fresh(HOUSE, HOME.residents().stream().map(Resident::id).toList(), rules.residentLife());
+        assertEquals(1_000, OrdinaryWorkReadiness.fitnessPermille(rules, home, ACTOR, 16_000), "an ordinary day ends at full speed");
+        assertEquals(REST.tiredWorkPermille(), OrdinaryWorkReadiness.fitnessPermille(rules, home, ACTOR, 30_000)); assertEquals(REST.veryTiredWorkPermille(), OrdinaryWorkReadiness.fitnessPermille(rules, home, ACTOR, 36_000));
+        assertEquals(REST.veryTiredWorkPermille(), OrdinaryWorkReadiness.fitnessPermille(rules, home, ACTOR, 90_000)); assertEquals(1_000, OrdinaryWorkReadiness.fitnessPermille(BOOT.ruleset(), home, ACTOR, 90_000));
+        assertEquals(616, ResidentWorkStatistics.slowed(880, 700)); assertEquals(1, ResidentWorkStatistics.slowed(1, 700));
+    }
 }

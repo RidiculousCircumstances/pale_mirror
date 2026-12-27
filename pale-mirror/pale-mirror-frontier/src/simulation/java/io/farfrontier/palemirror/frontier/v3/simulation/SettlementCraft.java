@@ -120,8 +120,9 @@ final class SettlementCraft extends SettlementWork {
     Optional<ProductionStationReview.Attendance> attendance() {
         var job = appointment().orElse(null);
         if (job == null || person().profile().isEmpty()) return Optional.empty();
-        int speed = StationSupplyPlanning.attendanceSpeed(opening.state.world.ruleset(), job.recipeId(), person().profile().orElseThrow());
-        if (speed < 1) return Optional.empty();
+        int rested = StationSupplyPlanning.attendanceSpeed(opening.state.world.ruleset(), job.recipeId(), person().profile().orElseThrow());
+        if (rested < 1) return Optional.empty();
+        int speed = ResidentWorkStatistics.slowed(rested, OrdinaryWorkReadiness.fitnessPermille(opening.state.world.ruleset(), opening.population.view(), actor, queue.dispatch().tick()));
         return Optional.of(new ProductionStationReview.Attendance(person(), body(), body().travel().isEmpty()
                 && body().body().location().supportingSurface().equals(job.station().workerStation()), speed));
     }

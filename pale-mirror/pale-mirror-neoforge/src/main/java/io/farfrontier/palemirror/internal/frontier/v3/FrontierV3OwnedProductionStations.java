@@ -421,7 +421,9 @@ final class FrontierV3OwnedProductionStations {
                 }
             }
             var definition = bootstrap.ruleset().workCatalog().require(recipe.product().itemKind(), WorkOperation.PRODUCE);
-            int speed = ResidentWorkStatistics.speedPermille(authority.profile().orElseThrow(), definition, bootstrap.ruleset().workCatalog());
+            var household = bindings.activities().get(state.home());
+            int speed = ResidentWorkStatistics.slowed(ResidentWorkStatistics.speedPermille(authority.profile().orElseThrow(), definition, bootstrap.ruleset().workCatalog()),
+                    OrdinaryWorkReadiness.fitnessPermille(bootstrap.ruleset(), household == null ? null : household.state().orElse(null), authority.owner().subject(), level.getGameTime()));
             var attendance = new ProductionStationReview.Attendance(authority, body, arrived, speed);
             var scope = FrontierV3ActivityTrace.scope(level, state.home());
             if (ActivityTrace.enabled(scope)) {

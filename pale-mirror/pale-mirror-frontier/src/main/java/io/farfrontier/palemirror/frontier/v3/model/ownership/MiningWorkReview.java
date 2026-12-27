@@ -14,7 +14,23 @@ public final class MiningWorkReview {
             Optional<OwnedWorkEffect.ColdResult> coldActor, Optional<MiningJob> offer, Optional<ExactEquipmentChange> toolAction,
             Optional<MiningJob.Execution> effect, Optional<ActorContainerItemOrder> deposit, Optional<ActorItemTransferStep> transfer,
             Optional<ResourceStockColdChange.Transfer> coldTransfer, boolean transferUnavailable, boolean ordinaryWork, long tick, Optional<ShipmentEndpoint> toolReturn,
+            Optional<ActivityRouteRefusal> routeRefusal, int fitnessPermille) {
+        public Input {
+            if (fitnessPermille < 1 || fitnessPermille > OrdinaryWorkReadiness.RESTED_PERMILLE) throw new IllegalArgumentException("invalid work fitness");
+        }
+        /** A rested worker. */
+        public Input(SubjectId actor, Optional<MiningJob> expected, ResidentAuthorityState authority, ActorBodyOwnerState body,
+            SettlementEconomyState economy, ExactEquipmentState tool, ResourceStockState stock, Optional<ActorStationArrival> arrival,
+            Optional<OwnedWorkEffect.ColdResult> coldActor, Optional<MiningJob> offer, Optional<ExactEquipmentChange> toolAction,
+            Optional<MiningJob.Execution> effect, Optional<ActorContainerItemOrder> deposit, Optional<ActorItemTransferStep> transfer,
+            Optional<ResourceStockColdChange.Transfer> coldTransfer, boolean transferUnavailable, boolean ordinaryWork, long tick, Optional<ShipmentEndpoint> toolReturn,
             Optional<ActivityRouteRefusal> routeRefusal) {
+            this(actor, expected, authority, body, economy, tool, stock, arrival, coldActor, offer, toolAction, effect, deposit, transfer, coldTransfer, transferUnavailable, ordinaryWork, tick, toolReturn, routeRefusal, OrdinaryWorkReadiness.RESTED_PERMILLE);
+        }
+        /** The same facts for somebody working slower than when rested. */
+        public Input fit(int permille) {
+            return new Input(actor, expected, authority, body, economy, tool, stock, arrival, coldActor, offer, toolAction, effect, deposit, transfer, coldTransfer, transferUnavailable, ordinaryWork, tick, toolReturn, routeRefusal, permille);
+        }
         public Input(SubjectId actor, Optional<MiningJob> expected, ResidentAuthorityState authority, ActorBodyOwnerState body,
                 SettlementEconomyState economy, ExactEquipmentState tool, ResourceStockState stock, Optional<ActorStationArrival> arrival,
                 Optional<OwnedWorkEffect.ColdResult> coldActor, Optional<MiningJob> offer, Optional<ExactEquipmentChange> toolAction,
@@ -243,7 +259,7 @@ public final class MiningWorkReview {
             if (prepared.cold().isPresent()) ready = ready.finish(OwnedMiningWork.completion(job, prepared, tool, input.stock(), Optional.empty()));
             return change(input, job.transition(MiningJob.Phase.EFFECT, Optional.empty(), Optional.of(ready), job.stock(), job.delivery(), job.release(), tick));
         }
-        int rate = MiningWorkEstimate.rate(rules, authority.profile().orElseThrow(), tool.item(), work.extraction().definition());
+        int rate = ResidentWorkStatistics.slowed(MiningWorkEstimate.rate(rules, authority.profile().orElseThrow(), tool.item(), work.extraction().definition()), input.fitnessPermille());
         progress = progress.resume(tick, rate, SettlementDailySchedule.from(rules.residentLife()).nextWindowBoundaryAfter(tick));
         return change(input, job.transition(MiningJob.Phase.WORK, job.toolRequest(), Optional.of(work.labour(progress)), job.stock(), job.delivery(), job.release(), tick));
     }

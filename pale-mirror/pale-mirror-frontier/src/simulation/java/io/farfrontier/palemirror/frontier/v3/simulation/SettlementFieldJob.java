@@ -222,7 +222,7 @@ final class SettlementFieldJob extends SettlementWork {
                 Optional.ofNullable(item()), stock, Optional.empty(), Optional.of(cold), Optional.empty(), target, action(task),
                 effect, deposit, Optional.empty(), visit, Optional.empty(),
                 task.phase() == CultivationJob.Phase.DEPOSIT && task.delivery().filter(this::receiverFull).isPresent(), readiness.permitted(),
-                missing > 0, dispatch.quantity(), at, returning(task), Optional.empty(), yield, tools);
+                missing > 0, dispatch.quantity(), at, returning(task), Optional.empty(), yield, tools).fit(OrdinaryWorkReadiness.fitnessPermille(rules, opening.population.view(), actor, at));
         return CultivationWorkReview.review(farm, rules, input);
     }
 
