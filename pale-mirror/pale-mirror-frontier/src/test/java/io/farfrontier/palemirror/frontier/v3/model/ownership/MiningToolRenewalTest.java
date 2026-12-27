@@ -354,6 +354,27 @@ class MiningToolRenewalTest {
         }
         assertEquals(4, rates.getFirst() / rates.getLast(), "the quote pays for the slower digging it selected");
     }
+    /** Six server towns gave up on coal behind twenty cuts: a walk home for each of them put the first piece
+     * beyond the four planned days. */
+    @Test void aDistantOpeningCostsOneWalkAndNotOneForEveryBlock() {
+        var state = mines(1, true);
+        long journey = 30_000;
+        var first = new HashMap<String, Long>();
+        for (var profile : List.of("r14", "r15")) {
+            var rules = FrontierRulesets.installed("frontier-v3-natural-solo-30-" + profile);
+            var capacity = OwnedMiningWork.capacity(rules, state, Map.of(LIVING.getFirst().id().value(), 48_000L), cell -> journey, requirement -> 0,
+                    List.of(exactTool("pick", "stone_pickaxe", 100)), LIVING, 0);
+            var quote = capacity.witnesses().values().stream().filter(value -> value.item().equals("minecraft:coal")).findFirst().orElseThrow();
+            assertEquals(3, quote.cuts().size());
+            var walks = quote.cuts().values().stream().map(MiningProductionWitness.Cut::travelTicks).sorted().toList();
+            assertEquals(journey, walks.getLast(), "somebody still has to go there and back");
+            first.put(profile, walks.stream().mapToLong(Long::longValue).sum());
+            assertEquals(profile.equals("r15"), capacity.processes().stream().filter(value -> value.product().equals("minecraft:coal"))
+                    .anyMatch(value -> value.recipesAvailableBy(96_000) > 0), "only one walk brings the coal within the planned days");
+        }
+        assertEquals(3 * journey, first.get("r14"));
+        assertTrue(first.get("r15") < journey + 200, () -> "from block to block the miner only steps: " + first);
+    }
     @Test void aMissingPrerequisiteToolKeepsCoalOutOfExecutableProductionAdvice() {
         var state = mines(1, true);
         var labour = Map.of(LIVING.getFirst().id().value(), 2_000L);

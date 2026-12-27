@@ -164,6 +164,26 @@ public final class OwnedMiningWork {
                 .thenComparing(Prospect::site).thenComparingInt(p -> p.front().station().x())
                 .thenComparingInt(p -> p.front().station().z()).thenComparingInt(p -> p.front().station().y()).thenComparingLong(Prospect::cell);
     }
+    /** The walking a forecast charges for each cut. A miner goes out once per tool and cuts block after block until
+     * the declared lot is in the pockets. Rules without common work keep a whole walk from home for every block. */
+    private static final class Visits {
+        private record Stop(SubjectId site, ExtractionLayout.Cell cell, int carried) { }
+        private final FrontierRuleset rules;
+        private final ToLongFunction<ExtractionLayout.Cell> travel;
+        private final Map<String, Stop> byTool = new HashMap<>();
+        Visits(FrontierRuleset rules, ToLongFunction<ExtractionLayout.Cell> travel) { this.rules = rules; this.travel = travel; }
+        /** A lot of zero does not limit the visit. */
+        long journey(SubjectId site, String tool, ExtractionLayout.Cell cell, int items, int lot) {
+            long trip = travel.applyAsLong(cell);
+            if (rules.labour().commonWork().isEmpty()) return trip;
+            var prior = byTool.get(tool);
+            long step = prior == null || !Objects.equals(prior.site(), site) || lot > 0 && prior.carried() + items > lot ? trip
+                    : Math.min(trip, Math.multiplyExact(prior.cell().workstation().manhattanDistance(cell.workstation()),
+                            rules.resourceHarvestColdTravelTicksPerEdge()));
+            byTool.put(tool, new Stop(site, cell, step == trip ? items : prior.carried() + items));
+            return step;
+        }
+    }
     /** One indivisible cut uses one exact item. Forecast prefixes and new
      * worker admission share this check; spare wear fragments cannot combine. */
     private static final class ToolBudget {
@@ -200,7 +220,9 @@ public final class OwnedMiningWork {
         }
         long work(ExtractionLayout.Cell cell, String tool, long completed) { return MiningWorkEstimate.duration(rules, cell.definition(), rate(cell, tool), completed); }
         long cost(List<ExtractionLayout.Cell> cuts, Assignment assignment) {
-            return cuts.stream().mapToLong(cell -> Math.addExact(travel.applyAsLong(cell), work(cell, assignment.cells().get(cell.id()), 0))).reduce(0, Math::addExact);
+            var visits = new Visits(rules, travel);
+            return cuts.stream().mapToLong(cell -> Math.addExact(visits.journey(null, assignment.cells().get(cell.id()), cell, 0, 0),
+                    work(cell, assignment.cells().get(cell.id()), 0))).reduce(0, Math::addExact);
         }
         Optional<Assignment> assign(List<ExtractionLayout.Cell> cuts, Map<String, Long> remaining) {
             return assign(cuts, remaining, Map.of());
@@ -463,6 +485,8 @@ public final class OwnedMiningWork {
             var ordered = new ArrayList<>(entry.getValue().stream().sorted(projectOrder(entry.getValue())).toList());
             var paidCuts = new HashMap<SubjectId, Set<Long>>();
             long labourCost = 0, wear = 0, lastVisit = 1;
+            var visits = new Visits(rules, travel);
+            int lot = planning.collectionLots().getOrDefault(output.itemKind(), 64);
             Map<String, Long> remaining = new HashMap<>(usable);
             var consumed = new TreeMap<String, Long>();
             var prefixes = new ArrayList<Map<String, Long>>();
@@ -524,7 +548,8 @@ public final class OwnedMiningWork {
                     var prior = retained.get(key); long paid = prior == null ? 0 : prior.progress().completedAt(tick);
                     int rate = toolBudget.rate(cut, tool);
                     if (prior != null && prior.progress().running()) rate = Math.min(rate, prior.progress().ratePermille());
-                    long duration = MiningWorkEstimate.duration(rules, cut.definition(), rate, paid), journey = travel.applyAsLong(cut);
+                    long duration = MiningWorkEstimate.duration(rules, cut.definition(), rate, paid),
+                            journey = visits.journey(prospect.site(), tool, cut, cut.id() == prospect.cell() ? output.quantity() : 0, lot);
                     labourCost = Math.addExact(labourCost, Math.addExact(duration, journey));
                     selectedCuts.put(key, new MiningProductionWitness.Cut(bySite.get(prospect.site()).cells().get(cut.id()).revision(),
                             cut.definition(), new SubjectId(tool), rate, duration, journey,
