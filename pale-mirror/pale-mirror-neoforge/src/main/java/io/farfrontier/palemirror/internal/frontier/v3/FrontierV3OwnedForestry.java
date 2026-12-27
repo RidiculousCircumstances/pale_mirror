@@ -159,6 +159,14 @@ final class FrontierV3OwnedForestry {
             task.delivery.whenComplete((ignored, error) -> bindings.signalEconomicReady(home.owner, ready)); return;
         }
         if (state.pending().isPresent() || tick < Math.max(state.nextReviewTick(), nextReview.getOrDefault(id, 0L))) return;
+        var place = GrovePlanting.opening(bootstrap, state, land.state().orElseThrow().rights());
+        if (place.isPresent()) {
+            var opening = new Task(new Input(environment.geometry(), state, land.state().orElseThrow().rights(), rawRequirements, explorationSources, heat, false));
+            nextReview.put(id, tick + 1); tasks.put(id, opening);
+            opening.delivery = AskPattern.<PersistentForestry.Command, PersistentForestry.Receipt>ask(home.actor,
+                    reply -> new PersistentForestry.Offer(place.orElseThrow(), tick + 1, reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
+            opening.delivery.whenComplete((ignored, error) -> bindings.signalEconomicReady(home.owner, ready)); return;
+        }
         if (ActivityTrace.enabled(FrontierV3ActivityTrace.scope(level, id)))
             ActivityTrace.record(FrontierV3ActivityTrace.scope(level, id), null, "forestry-discovery", ActivityTrace.Kind.DECISION,
                     explorationSources.isEmpty() ? "ORDINARY" : "EXPLORING_ALTERNATIVE", "", "source-discovery", tick, state.revision(), "",

@@ -155,7 +155,7 @@ final class TimberVisit extends DetachedWorkVisit {
         return new ForestryWorkReview.Input(worker, current, person(), body(), economy, item(), stock, Optional.empty(),
                 detached, current.isEmpty() ? Optional.of(offer()) : Optional.empty(), toolAction(), prepared,
                 deposit, Optional.empty(), current.flatMap(this::transfer), false, permitted, tick, Optional.empty(), false,
-                Optional.empty(), Optional.empty(), false, current.flatMap(ForestryJob::work).filter(work -> validatedStand.equals(Optional.of(work.felling().batch().workStation()))).isPresent());
+                Optional.empty(), Optional.empty(), false, current.flatMap(ForestryJob::work).filter(work -> validatedStand.equals(Optional.of(work.felling().batch().workStation()))).isPresent(), Optional.empty());
     }
 
     record Publication(long tick, long wake, String action, String phase, String resident, long treeRevision, int standing,

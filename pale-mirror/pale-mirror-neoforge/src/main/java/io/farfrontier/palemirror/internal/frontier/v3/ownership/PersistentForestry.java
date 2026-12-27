@@ -68,16 +68,17 @@ public final class PersistentForestry extends EventSourcedBehavior<PersistentFor
     private ResourceStockState stock;
     private final Set<Object> sending = new HashSet<>(), sent = new HashSet<>();
     private final FrontierRuleset rules;
+    private final GroveGround ground;
     private ForestryOwnerState.Pending delivering;
     private record SourceColumn(TreeReference tree, ForestRegion column) { }
     private final Map<SourceColumn, Set<ActorRef<Receipt>>> sourceLoads = new HashMap<>();
-    public static Behavior<Command> create(UUID incarnation, ForestryOwnerState initial, ActorRef<PersistentLandUse.Command> land, FrontierRuleset rules, Peers peers, ActorRef<Projection> publications) {
-        return Behaviors.setup(context -> new PersistentForestry(context, incarnation, initial, land, rules, peers, publications));
+    public static Behavior<Command> create(UUID incarnation, ForestryOwnerState initial, ActorRef<PersistentLandUse.Command> land, FrontierRuleset rules, GroveGround ground, Peers peers, ActorRef<Projection> publications) {
+        return Behaviors.setup(context -> new PersistentForestry(context, incarnation, initial, land, rules, ground, peers, publications));
     }
-    private PersistentForestry(ActorContext<Command> context, UUID incarnation, ForestryOwnerState initial, ActorRef<PersistentLandUse.Command> land, FrontierRuleset rules, Peers peers, ActorRef<Projection> publications) {
+    private PersistentForestry(ActorContext<Command> context, UUID incarnation, ForestryOwnerState initial, ActorRef<PersistentLandUse.Command> land, FrontierRuleset rules, GroveGround ground, Peers peers, ActorRef<Projection> publications) {
         super(OwnerPersistenceIds.id(incarnation, initial.owner(), OwnerPersistenceIds.Record.FORESTRY), SupervisorStrategy.restartWithBackoff(Duration.ofMillis(200), Duration.ofSeconds(5), .2));
         this.traceScope = new ActivityTrace.Scope(incarnation, initial.owner().world(), initial.owner().subject());
-        this.context = context; this.initial = initial; this.land = Objects.requireNonNull(land); this.publications = publications; this.rules = rules;
+        this.context = context; this.initial = initial; this.land = Objects.requireNonNull(land); this.publications = publications; this.rules = rules; this.ground = Objects.requireNonNull(ground);
         this.residents = peers.residents(); this.tools = new HashMap<>(peers.tools()); stockPeer = peers.stock(); stock = peers.stockView().orElse(null);
         peers.authorityViews().forEach(value -> authorities.put(value.state().owner().subject(), value));
         peers.toolViews().forEach(value -> equipment.put(value.state().owner().subject(), value.state()));
@@ -197,7 +198,7 @@ public final class PersistentForestry extends EventSourcedBehavior<PersistentFor
                 })
                 .onCommand(WorkRetry.class, (state, command) -> {
                     for (var job : state.jobs().values()) if (readyToAdopt(job)) {
-                        return Effect().persist(ForestryOwnerState.ChildApplied.settle(rules.forestry(), state, job, job.changedAt())).thenRun(next -> { traceApplied(job, next.revision()); publishAndResume(next); });
+                        return Effect().persist(ForestryOwnerState.ChildApplied.settle(rules.forestry(), ground, state, job, job.changedAt())).thenRun(next -> { traceApplied(job, next.revision()); publishAndResume(next); });
                     }
                     for (var job : state.jobs().values()) if (job.phase() == ForestryJob.Phase.ACKNOWLEDGE && job.work().orElseThrow().execution().orElseThrow().cold().isPresent()) {
                         var next = acknowledged(job, job.changedAt());

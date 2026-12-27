@@ -89,6 +89,7 @@ final class FrontierV3LabourSampling {
                     phase = job.phase().name();
                     facts.put("jobChangedAt", job.changedAt());
                     job.work().ifPresent(work -> progress(facts, work.felling().tree().toString(), work.progress()));
+                    job.planting().ifPresent(planting -> progress(facts, "grove/" + planting.station(), planting.progress()));
                 }
             } else if (domain.equals("EXTRACTION")) {
                 var owner = bindings.extractions().get(scope.settlement());

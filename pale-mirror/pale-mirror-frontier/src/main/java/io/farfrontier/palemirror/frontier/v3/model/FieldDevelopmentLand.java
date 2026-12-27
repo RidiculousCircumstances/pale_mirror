@@ -357,6 +357,8 @@ public final class FieldDevelopmentLand {
         private List<io.farfrontier.palemirror.frontier.v3.model.land.SettlementTerritory> towns;
         /** Farm parcels: a yard is walked and loaded in, whether or not anything is built on it. Never ploughed. */
         private final List<io.farfrontier.palemirror.frontier.v3.model.land.SettlementTerritory> yards;
+        /** Plots kept for trees, which lie away from the farm. */
+        private final io.farfrontier.palemirror.frontier.v3.model.forestry.GroveGround grove;
         private SearchObservation observation() {
             return new SearchObservation(radius, search.parcels().size(), samples, walkExamined, walkLimitReached,
                     surveyLimitReached, checks, List.copyOf(suitableExamples));
@@ -374,6 +376,7 @@ public final class FieldDevelopmentLand {
             yards = towns.isEmpty() ? List.of() : state.bootstrap().settlements().stream().flatMap(town -> town.structures().stream())
                     .filter(building -> building.kind() == StructureKind.FARM).map(farm -> io.farfrontier.palemirror.frontier.v3.model.land.SettlementTerritory
                             .around(List.of(farm.placement().volume(farm.definition().parcel())), 1)).toList();
+            grove = io.farfrontier.palemirror.frontier.v3.model.forestry.GroveGround.of(state.bootstrap());
             worked = plots.isEmpty() ? List.of() : state.resourceSites().siteIdsIn(home).stream().sorted()
                     .flatMap(id -> state.resourceSites().cycle(id).layout().cells().stream()).map(ResourceFieldLayout.Cell::workstation).toList();
             var rules=state.bootstrap().ruleset().fields().cultivation().orElseThrow();
@@ -559,6 +562,10 @@ public final class FieldDevelopmentLand {
             }
             if (yards.stream().anyMatch(yard -> yard.contains(surface.x(), surface.z()))) {
                 checks.merge("FARM_YARD", 1L, Long::sum);
+                return Optional.empty();
+            }
+            if (grove.contains(surface.x(), surface.z())) {
+                checks.merge("GROVE_GROUND", 1L, Long::sum);
                 return Optional.empty();
             }
             if (towns.stream().anyMatch(town -> town.contains(surface.x(), surface.z()))) {

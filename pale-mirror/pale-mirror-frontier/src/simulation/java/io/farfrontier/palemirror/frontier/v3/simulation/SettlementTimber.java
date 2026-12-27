@@ -51,6 +51,14 @@ final class SettlementTimber {
             var tree = cut.expected().work().orElseThrow().felling().tree().id();
             if (forest.sources().get(tree).ripeAt().isPresent()) queue.post(due, TurnQueue.Lane.INPUT, "forestry/growth", () -> grow(due));
         });
+        if (event instanceof ForestryOwnerState.JobChanged step && step.planted()) {
+            var planting = step.expected().orElseThrow().planting().orElseThrow();
+            audit.add(Map.of("tick", queue.dispatch().tick(), "planted", planting.trees().size(), "station", planting.station(), "worker", step.actor().value()));
+            for (var tree : planting.trees()) {
+                long due = forest.sources().get(tree).ripeAt().orElseThrow();
+                queue.post(due, TurnQueue.Lane.INPUT, "forestry/growth", () -> grow(due));
+            }
+        }
     }
     private void grow(long due) {
         turns.add(queue.dispatch());
@@ -93,6 +101,13 @@ final class SettlementTimber {
         if (selecting) return;
         if (forest.pending().isPresent() || now < Math.max(nextReview, forest.nextReviewTick())) {
             nextReview = Math.max(nextReview, now + 1);
+            schedule();
+            return;
+        }
+        var place = GrovePlanting.opening(state.world, forest, land.rights());
+        if (place.isPresent()) {
+            nextReview = now + 1;
+            admit(place.orElseThrow(), now + 1);
             schedule();
             return;
         }
@@ -140,8 +155,14 @@ final class SettlementTimber {
             audit.add(Map.of("tick", now, "tree", tree.id().toString(), "outcome", "PROPOSAL_SUPERSEDED"));
             return;
         }
-        forest = new ForestryOwnerState.Offered(forest.revision(), proposal,
-                now + state.world.ruleset().forestry().reviewTicks()).apply(forest);
+        admit(proposal, now + state.world.ruleset().forestry().reviewTicks());
+    }
+
+    private void admit(ForestryOwnerState.Pending proposal, long next) {
+        var now = queue.dispatch().tick();
+        var home = state.home;
+        var tree = proposal.tree();
+        forest = new ForestryOwnerState.Offered(forest.revision(), proposal, next).apply(forest);
         queue.post(now, TurnQueue.Lane.PUBLISH, "land/forest", () -> {
             turns.add(queue.dispatch());
             land = proposal.request(home).apply(land);

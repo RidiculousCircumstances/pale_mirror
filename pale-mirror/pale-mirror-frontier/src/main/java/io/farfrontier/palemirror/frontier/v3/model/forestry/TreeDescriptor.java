@@ -25,6 +25,10 @@ public record TreeDescriptor(TreeId id, long generation, String provider, String
         for (int i = 0; i < logs.size(); i++) whole.put(logs.position(origin, i), logs.block(i));
         return Optional.of(new TreeDescriptor(id, generation, provider, species, origin, TreeBlocks.capture(origin, whole)));
     }
+    /** Declares a place in a planted grove. Its first generation is only the shape a sapling there will grow into. */
+    public static final String GROVE = "pale_mirror:grove";
+    public boolean inGrove() { return provider.equals(GROVE); }
+    public boolean awaitsPlanting() { return inGrove() && generation == 1; }
     /** The tree grown again on the same roots: a new generation, never the old one restored. */
     public TreeDescriptor nextGeneration() { return new TreeDescriptor(id, Math.incrementExact(generation), provider, species, origin, logs); }
     public boolean grewFrom(TreeDescriptor earlier) {

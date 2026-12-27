@@ -15,7 +15,26 @@ public record ForestryJob(ResidentAuthorityChange.Acquire admission, Phase phase
         ExactEquipmentChange.Reserve toolClaim, ShipmentEndpoint toolReturn, InventoryCustody.ContainerSlot returnSlot,
         Optional<ExactEquipmentChange> toolRequest, Optional<Work> work, Optional<ResourceStockChange> stock,
         Optional<ActorContainerItemOrder> delivery, SurfaceAnchor returnTo, Optional<ResidentAuthorityChange.Release> release,
-        long movementRevision, long changedAt, Optional<SourceProductionRequest.Use> sourceUse) {
+        long movementRevision, long changedAt, Optional<SourceProductionRequest.Use> sourceUse, Optional<Planting> planting) {
+    /** Saplings carried from home to one grove plot and set from its middle in one visit. */
+    public record Planting(List<TreeId> trees, SurfaceAnchor station, WorkProgress progress, long growthTicks) {
+        public Planting {
+            trees = List.copyOf(trees); Objects.requireNonNull(station); Objects.requireNonNull(progress);
+            if (trees.isEmpty() || trees.size() > 16 || Set.copyOf(trees).size() != trees.size() || growthTicks < 1) throw new IllegalArgumentException("invalid grove planting");
+        }
+        public Planting labour(WorkProgress next) { return new Planting(trees, station, next, growthTicks); }
+        /** Every place still waits for its sapling. */
+        public boolean current(ForestryOwnerState state) {
+            return trees.stream().allMatch(tree -> state.sources().containsKey(tree) && GrovePlanting.vacant(state.sources().get(tree)));
+        }
+    }
+    public ForestryJob(ResidentAuthorityChange.Acquire admission, Phase phase,
+            ExactEquipmentChange.Reserve toolClaim, ShipmentEndpoint toolReturn, InventoryCustody.ContainerSlot returnSlot,
+            Optional<ExactEquipmentChange> toolRequest, Optional<Work> work, Optional<ResourceStockChange> stock,
+            Optional<ActorContainerItemOrder> delivery, SurfaceAnchor returnTo, Optional<ResidentAuthorityChange.Release> release,
+            long movementRevision, long changedAt, Optional<SourceProductionRequest.Use> sourceUse) {
+        this(admission, phase, toolClaim, toolReturn, returnSlot, toolRequest, work, stock, delivery, returnTo, release, movementRevision, changedAt, sourceUse, Optional.empty());
+    }
     public ForestryJob(ResidentAuthorityChange.Acquire admission, Phase phase,
             ExactEquipmentChange.Reserve toolClaim, ShipmentEndpoint toolReturn, InventoryCustody.ContainerSlot returnSlot,
             Optional<ExactEquipmentChange> toolRequest, Optional<Work> work, Optional<ResourceStockChange> stock,
@@ -25,19 +44,20 @@ public record ForestryJob(ResidentAuthorityChange.Acquire admission, Phase phase
     }
     public ForestryJob withSourceUse(SourceProductionRequest.Use use) {
         return new ForestryJob(admission, phase, toolClaim, toolReturn, returnSlot, toolRequest, work, stock, delivery, returnTo, release,
-                movementRevision, changedAt, Optional.of(use));
+                movementRevision, changedAt, Optional.of(use), planting);
     }
     public enum Phase {
         ADMITTING(1), RESERVING_TOOL(2), TO_TOOL(3), TAKE_TOOL(4), TO_TREE(5), WORK(6), EFFECT(7), ACKNOWLEDGE(8),
-        TO_STORE(9), DEPOSIT(10), TO_RETURN_TOOL(11), RETURN_TOOL(12), RELEASE_TOOL(13), CLEARING(14), RELEASING(15), DRAIN(16);
+        TO_STORE(9), DEPOSIT(10), TO_RETURN_TOOL(11), RETURN_TOOL(12), RELEASE_TOOL(13), CLEARING(14), RELEASING(15), DRAIN(16), TO_GROVE(17), PLANT(18);
         private final int tag;
         Phase(int tag) { this.tag = tag; }
         public int wireTag() { return tag; }
+        public boolean planting() { return this == TO_GROVE || this == PLANT; }
         public static Phase require(int tag) {
             return switch (tag) {
                 case 1 -> ADMITTING; case 2 -> RESERVING_TOOL; case 3 -> TO_TOOL; case 4 -> TAKE_TOOL; case 5 -> TO_TREE; case 6 -> WORK;
                 case 7 -> EFFECT; case 8 -> ACKNOWLEDGE; case 9 -> TO_STORE; case 10 -> DEPOSIT; case 11 -> TO_RETURN_TOOL;
-                case 12 -> RETURN_TOOL; case 13 -> RELEASE_TOOL; case 14 -> CLEARING; case 15 -> RELEASING; case 16 -> DRAIN;
+                case 12 -> RETURN_TOOL; case 13 -> RELEASE_TOOL; case 14 -> CLEARING; case 15 -> RELEASING; case 16 -> DRAIN; case 17 -> TO_GROVE; case 18 -> PLANT;
                 default -> throw new IllegalArgumentException("unknown forestry job phase");
             };
         }
@@ -105,7 +125,9 @@ public record ForestryJob(ResidentAuthorityChange.Acquire admission, Phase phase
     public ForestryJob {
         Objects.requireNonNull(admission); Objects.requireNonNull(phase); Objects.requireNonNull(toolClaim); Objects.requireNonNull(toolReturn); Objects.requireNonNull(returnSlot);
         Objects.requireNonNull(toolRequest); Objects.requireNonNull(work); Objects.requireNonNull(stock); Objects.requireNonNull(delivery); Objects.requireNonNull(returnTo); Objects.requireNonNull(release);
-        Objects.requireNonNull(sourceUse);
+        Objects.requireNonNull(sourceUse); Objects.requireNonNull(planting);
+        if (planting.isPresent() != phase.planting() || planting.isPresent() && (work.isPresent() || stock.isPresent() || delivery.isPresent() || toolRequest.isPresent()))
+            throw new IllegalArgumentException("planting needs free hands and its own phase");
         var controller = admission.operation().producer(); var execution = admission.successor();
         if (sourceUse.filter(use -> !use.producer().equals(controller)).isPresent()) throw new IllegalArgumentException("foreign source production request");
         if (controller.kind() != CanonicalOwnerId.Kind.FORESTRY || execution.activityKind() != ActorActivityKind.FORESTRY || movementRevision < 1 || changedAt < 0
@@ -149,6 +171,7 @@ public record ForestryJob(ResidentAuthorityChange.Acquire admission, Phase phase
             case TO_TREE, WORK -> work.map(value -> value.felling().batch().workStation());
             case TO_STORE, DEPOSIT -> delivery.map(ActorContainerItemOrder::station);
             case TO_RETURN_TOOL, RETURN_TOOL -> Optional.of(toolReturn.station());
+            case TO_GROVE, PLANT -> planting.map(Planting::station);
             default -> Optional.empty();
         };
     }
@@ -157,6 +180,11 @@ public record ForestryJob(ResidentAuthorityChange.Acquire admission, Phase phase
         return new ForestryJob(admission, next, toolClaim, toolReturn, returnSlot, tool, labour, resources, deposit, returnTo, released,
                 next == phase ? movementRevision : Math.incrementExact(movementRevision), tick, sourceUse);
     }
+    public ForestryJob plant(Phase next, Planting saplings, long tick) {
+        return new ForestryJob(admission, next, toolClaim, toolReturn, returnSlot, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), returnTo,
+                Optional.empty(), next == phase ? movementRevision : Math.incrementExact(movementRevision), tick, sourceUse, Optional.of(saplings));
+    }
+    /** Leaving the plot with the labour done sets the saplings; leaving earlier sets none. */
     public ForestryJob phase(Phase next, long tick) { return transition(next, toolRequest, work, stock, delivery, release, tick); }
     public ForestryJob reapproach(SurfaceAnchor station, long tick) {
         var previous = work.orElseThrow();

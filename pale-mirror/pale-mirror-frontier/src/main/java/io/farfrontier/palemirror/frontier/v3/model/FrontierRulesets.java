@@ -360,7 +360,8 @@ public final class FrontierRulesets {
                 base.workCatalog(), base.goodsTrade(), base.initialSettlementStocks(), labour, base.expedition(), extraction,
                 base.execution(), base.production().conservingFuelHeat(), base.fields(), base.tools(), base.worldLayout(),
                 // A town fells about two trees a day: some twenty sites near home then supply it for good.
-                base.forestry().withReplanting(new io.farfrontier.palemirror.frontier.v3.model.forestry.ForestryRules.Replanting(240_000, 100, 10, 50, java.util.Map.of("minecraft:jungle", 25))),
+                base.forestry().withReplanting(new io.farfrontier.palemirror.frontier.v3.model.forestry.ForestryRules.Replanting(240_000, 100, 10, 50, java.util.Map.of("minecraft:jungle", 25))
+                        .withGrove(new io.farfrontier.palemirror.frontier.v3.model.forestry.ForestryRules.Grove(12, 128, 64, 4, 2))),
                 base.security(), base.ranged(), base.clinical(), base.genesis());
     }
     public static FrontierRuleset withMiningLots(FrontierRuleset base, String id) {

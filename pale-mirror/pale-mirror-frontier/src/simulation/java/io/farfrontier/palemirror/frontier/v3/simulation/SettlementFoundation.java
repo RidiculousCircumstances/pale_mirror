@@ -33,6 +33,8 @@ final class SettlementFoundation {
             var earlier = before.sources().get(entry.getKey());
             if (entry.getValue() == earlier) continue;
             var tree = entry.getValue().tree();
+            // A grove place is no tree of the survey: the map learns of it here.
+            if (earlier == null && tree.declaration().inGrove() && next.find(tree.reference()).isEmpty()) next = next.admit(tree.declaration());
             var actual = next.require(earlier == null ? tree.reference() : earlier.tree().reference());
             if (tree.equals(actual)) continue;
             if (earlier != null && !earlier.tree().equals(actual)) throw new IllegalStateException("stale forest publication");

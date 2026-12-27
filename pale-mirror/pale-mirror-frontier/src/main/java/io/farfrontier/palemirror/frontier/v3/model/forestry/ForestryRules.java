@@ -13,20 +13,39 @@ public record ForestryRules(List<Patch> patches, int reserveItems, int resumeBel
     public enum Source { AUTHORED_PATCHES, NATIVE_TREES }
     /** The woodcutter who takes a tree's last log sets the saplings its crown dropped. The next generation stands on
      * the same roots after the growth time. Chances are the native ones for a leaf that falls by itself. */
-    public record Replanting(long growthTicks, int workUnits, int leavesPerLog, int saplingPermille, Map<String, Integer> rarerSpecies) {
+    public record Replanting(long growthTicks, int workUnits, int leavesPerLog, int saplingPermille, Map<String, Integer> rarerSpecies, Optional<Grove> grove) {
+        public Replanting(long growthTicks, int workUnits, int leavesPerLog, int saplingPermille, Map<String, Integer> rarerSpecies) {
+            this(growthTicks, workUnits, leavesPerLog, saplingPermille, rarerSpecies, Optional.empty());
+        }
+        public Replanting withGrove(Grove next) { return new Replanting(growthTicks, workUnits, leavesPerLog, saplingPermille, rarerSpecies, Optional.of(next)); }
         public Replanting {
-            rarerSpecies = Map.copyOf(rarerSpecies);
+            Objects.requireNonNull(grove); rarerSpecies = Map.copyOf(rarerSpecies);
             if (growthTicks < 1 || workUnits < 1 || workUnits > 10_000 || leavesPerLog < 1 || leavesPerLog > 64 || saplingPermille < 1 || saplingPermille > 1000
                     || rarerSpecies.values().stream().anyMatch(chance -> chance < 1 || chance > 1000)) throw new IllegalArgumentException("invalid tree replanting");
         }
         /** Saplings from the crown of this one generation. The same tree always gives the same number, watched or not. */
-        public int saplings(TreeDescriptor tree) {
+        public int saplings(TreeDescriptor tree) { return saplings(tree, tree.generation()); }
+        public int saplings(TreeDescriptor tree, long generation) {
             int leaves = Math.clamp((long) tree.logs().size() * leavesPerLog, 40, 200), chance = rarerSpecies.getOrDefault(tree.species(), saplingPermille), found = 0;
-            var draw = new java.util.SplittableRandom(tree.id().value().getMostSignificantBits() * 31 + tree.id().value().getLeastSignificantBits() + 0x9E3779B97F4A7C15L * tree.generation());
+            var draw = new java.util.SplittableRandom(tree.id().value().getMostSignificantBits() * 31 + tree.id().value().getLeastSignificantBits() + 0x9E3779B97F4A7C15L * generation);
             for (int leaf = 0; leaf < leaves; leaf++) if (draw.nextInt(1000) < chance) found++;
             return found;
         }
-        String canonicalText() { return growthTicks + ":" + workUnits + ":" + leavesPerLog + ":" + saplingPermille + ":" + new TreeMap<>(rarerSpecies); }
+        String canonicalText() { return growthTicks + ":" + workUnits + ":" + leavesPerLog + ":" + saplingPermille + ":" + new TreeMap<>(rarerSpecies)
+                + grove.map(value -> ":grove=" + value.canonicalText()).orElse(""); }
+    }
+    /** Ground a town plants with the saplings it brings home. Its plots share the field lattice, lie outside every
+     * town border and as near home as the land allows, but leave the farm its own surroundings.
+     * @param plots how many the town keeps
+     * @param reach how far from its centre they are looked for
+     * @param farmClearance ground around a farm that is worth more under crops
+     * @param trunk logs of the smallest grown tree, and {@code spread} of the largest above it */
+    public record Grove(int plots, int reach, int farmClearance, int trunk, int spread) {
+        public Grove {
+            if (plots < 1 || plots > 64 || reach < 32 || reach > 256 || farmClearance < 0 || farmClearance > 256
+                    || trunk < 3 || spread < 0 || trunk + spread > 12) throw new IllegalArgumentException("invalid grove");
+        }
+        String canonicalText() { return plots + ":" + reach + ":" + farmClearance + ":" + trunk + ":" + spread; }
     }
     /** Leaves a woodcutter may cut to reach a covered trunk. They yield nothing. */
     public record FoliageClearing(int maximumBlocks, List<String> foliage) {

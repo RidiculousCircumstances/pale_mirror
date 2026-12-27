@@ -402,7 +402,7 @@ final class FrontierV3OwnedForestryWork {
             var input = new ForestryWorkReview.Input(job.actor(), Optional.of(job), authority, body, economy.state().orElseThrow(),
                     tool.state().orElseThrow(), stock, arrival, coldActor, Optional.empty(), Optional.empty(), Optional.empty(), receiver,
                     placing.transfer(), placing.coldTransfer(), placing.unavailable(), false, level.getGameTime(), Optional.empty(), false,
-                    Optional.empty(), Optional.empty(), false, exitReady);
+                    Optional.empty(), Optional.empty(), false, exitReady, Optional.empty());
             placing.coldTransfer().ifPresent(prepared -> { resources.prepareCold(prepared); home.coldStock.put(job.actor(), prepared); });
             home.reviewedHandoffs.put(job.actor(), attempt);
             send(home, owner, reply -> new PersistentForestry.ReviewWork(input, reply));
@@ -734,6 +734,12 @@ final class FrontierV3OwnedForestryWork {
                     Map.of("station", felling.batch().workStation().toString(), "exit", "STABLE_LOCAL_FOOTING",
                             "detail", check.check().reason(), "routeStatus", check.check().routeStatus(), "routeReason", check.check().routeReason()));
         }
+        if (job != null && job.phase() == ForestryJob.Phase.TO_GROVE && routeRejected) {
+            var saplings = job.planting().orElseThrow();
+            var footprint = KnownPedestrianRouteKnowledge.geometryFootprint(List.of(saplings.station(), facts.location().supportingSurface()), 3);
+            var rejection = new FrontierV3RejectedApproach(geometry, footprint, SettlementDailySchedule.from(bootstrap.ruleset().residentLife()).nextWindowBoundaryAfter(reviewTick));
+            saplings.trees().forEach(tree -> home.rejected.put(new TreeContact(tree, saplings.station()), rejection));
+        }
         if (job != null && job.phase() == ForestryJob.Phase.TO_STORE && routeRejected)
             home.cargo.rejectedContact(job.delivery().orElseThrow(), geometry);
         var household = bindings.activities().get(owner.owner.subject()).state().orElse(null);
@@ -829,6 +835,10 @@ final class FrontierV3OwnedForestryWork {
         if (canStartToolTransfer && requiresTransfer(job, item)
                 && grant != null && coldActor.isPresent()) {
             action = coldTool(job, grant, item, resources, coldActor.orElseThrow()).map(value -> (ExactEquipmentChange) value);
+        }
+        if (job != null && job.phase() == ForestryJob.Phase.PLANT && arrival.isPresent() && entity instanceof Villager nativeBody) {
+            var place = state.sources().get(job.planting().orElseThrow().trees().getFirst()).tree().declaration().origin();
+            FrontierV3WorkPresentation.face(nativeBody, new net.minecraft.world.phys.Vec3(place.x() + .5, place.y(), place.z() + .5));
         }
         if (job != null && job.phase() == ForestryJob.Phase.WORK && job.work().filter(value -> value.progress().running() && value.progress().activeUntilTick() > level.getGameTime()).isPresent()
                 && hot.filter(value -> value.execution().equals(job.admission().successor())).isPresent() && arrival.isPresent() && entity instanceof Villager nativeBody) {
@@ -973,9 +983,11 @@ final class FrontierV3OwnedForestryWork {
                 }
             }
         }
+        var planting = job == null || job.phase() != ForestryJob.Phase.DRAIN || job.work().isPresent() || job.stock().isPresent() ? Optional.<ForestryJob.Planting>empty()
+                : GrovePlanting.next(bootstrap, state, facts.location().supportingSurface(), home.rejected.keySet(), level.getGameTime());
         var input = new ForestryWorkReview.Input(actor, Optional.ofNullable(job), authority, body, settlement, item, resources.state().orElseThrow(), arrival, coldActor,
                 offer, action, effect, deposit, transfer, coldTransfer, unavailable, ordinary, level.getGameTime(), returnDestination,
-                routeRejected && !awaitingAlternate, nextTree, alternateApproach, nextTreePending, exitReady);
+                routeRejected && !awaitingAlternate, nextTree, alternateApproach, nextTreePending, exitReady, planting);
         coldTransfer.ifPresent(prepared -> { resources.prepareCold(prepared); home.coldStock.put(actor, prepared); });
         if (effect.filter(value -> value.cold().isPresent()).isPresent()) {
             owner.prepareColdWork(job, effect.orElseThrow()); home.coldWork.put(actor, effect.orElseThrow().intent());

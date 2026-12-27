@@ -1829,7 +1829,7 @@ final class FrontierV3SecurityOwners {
                     var forestOwner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.FORESTRY, home.id());
                     var forestTools = fieldItems.stream().collect(java.util.stream.Collectors.toUnmodifiableMap(item -> item.owner.subject(), item -> new PersistentForestry.ToolPeer(item.owner, item.actor)));
                     var forestPeers = new PersistentForestry.Peers(fieldPeople, forestTools, fieldPeers.authorityViews(), fieldPeers.toolViews(), fieldPeers.stock(), fieldPeers.stockView());
-                    var forest = getContext().spawn(PersistentForestry.create(incarnation, ForestryOwnerState.fresh(forestOwner), land.actor, bootstrap.ruleset(), forestPeers, forestryPublications), "forestry-" + key(home.id()));
+                    var forest = getContext().spawn(PersistentForestry.create(incarnation, ForestryOwnerState.fresh(forestOwner), land.actor, bootstrap.ruleset(), GroveGround.of(bootstrap), forestPeers, forestryPublications), "forestry-" + key(home.id()));
                     forestries.put(home.id(), new ForestryHandle(forestOwner, forest)); getContext().watchWith(forest, new Stopped(forestOwner));
                 }
                 if (bootstrap.ruleset().extraction().nativeSources().isPresent()) {

@@ -191,6 +191,11 @@ public record ForestryOwnerState(CanonicalOwnerId owner, long revision, Map<Tree
     }
     public record JobChanged(SubjectId actor, Optional<ForestryJob> expected, Optional<ForestryJob> next) implements Change {
         public JobChanged { Objects.requireNonNull(actor); Objects.requireNonNull(expected); Objects.requireNonNull(next); }
+        /** The worker finished a grove plot with this step. */
+        public boolean planted() {
+            return next.isPresent() && expected.filter(job -> job.phase() == ForestryJob.Phase.PLANT && next.orElseThrow().phase() == ForestryJob.Phase.DRAIN)
+                    .flatMap(ForestryJob::planting).filter(planting -> planting.progress().complete()).isPresent();
+        }
         public ForestryOwnerState apply(ForestryOwnerState state) {
             if (!Optional.ofNullable(state.jobs().get(actor)).equals(expected) || expected.equals(next))
                 throw new IllegalArgumentException("forestry job changed during preparation");
@@ -208,17 +213,23 @@ public record ForestryOwnerState(CanonicalOwnerId owner, long revision, Map<Tree
                             throw new IllegalArgumentException("COLD forestry lost its positive saved source");
                     });
             var jobs = new HashMap<>(state.jobs()); if (next.isPresent()) jobs.put(actor, next.orElseThrow()); else jobs.remove(actor);
-            return new ForestryOwnerState(state.owner(), Math.incrementExact(state.revision()), state.sources(), state.pending(), state.nextReviewTick(), sequence, jobs);
+            var sources = state.sources();
+            if (planted()) {
+                var planting = expected.flatMap(ForestryJob::planting).orElseThrow(); long ripe = Math.addExact(next.orElseThrow().changedAt(), planting.growthTicks());
+                if (!planting.current(state)) throw new IllegalArgumentException("grove place was taken during planting");
+                for (var tree : planting.trees()) sources = ImmutableLookupMap.withEntry(sources, tree, sources.get(tree).replanted(Optional.of(ripe)));
+            }
+            return new ForestryOwnerState(state.owner(), Math.incrementExact(state.revision()), sources, state.pending(), state.nextReviewTick(), sequence, jobs);
         }
     }
     /** Only adopted common resource consequences can advance source membership. */
     public record ChildApplied(ForestryJob expected, long tick, Optional<Long> ripeAt) implements Change {
         public ChildApplied(ForestryJob expected, long tick) { this(expected, tick, Optional.empty()); }
         /** The last log of a tree also sets its saplings, whose labour the visit already contained. A crown that
-         * dropped too few for this trunk leaves the place empty. */
-        public static ChildApplied settle(ForestryRules rules, ForestryOwnerState state, ForestryJob job, long tick) {
+         * dropped too few for this trunk leaves the place empty, and nothing is set between the houses. */
+        public static ChildApplied settle(ForestryRules rules, GroveGround ground, ForestryOwnerState state, ForestryJob job, long tick) {
             var tree = state.sources().get(job.work().orElseThrow().felling().tree().id()).tree().declaration();
-            return new ChildApplied(job, tick, rules.replanting().filter(value -> value.saplings(tree) >= tree.roots().size())
+            return new ChildApplied(job, tick, rules.replanting().filter(value -> !ground.town(tree.origin()) && value.saplings(tree) >= tree.roots().size())
                     .map(value -> Math.addExact(tick, value.growthTicks())));
         }
         public ChildApplied { Objects.requireNonNull(expected); Objects.requireNonNull(ripeAt); if (tick < 0 || ripeAt.filter(due -> due <= tick).isPresent()) throw new IllegalArgumentException("negative tree consequence tick"); }

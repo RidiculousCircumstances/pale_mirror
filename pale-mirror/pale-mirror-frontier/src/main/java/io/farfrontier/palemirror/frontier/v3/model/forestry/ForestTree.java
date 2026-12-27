@@ -58,7 +58,16 @@ public final class ForestTree {
 
     }
     public static ForestTree initial(TreeDescriptor declaration) {
+        if (declaration.awaitsPlanting()) return vacant(declaration);
         return new ForestTree(declaration, 1, new long[Math.ceilDiv(declaration.logs().size(), 64)]);
+    }
+    /** A place in a grove before its first sapling reads as a tree already taken: no log stands or can be cut there. */
+    private static ForestTree vacant(TreeDescriptor declaration) {
+        var taken = new long[Math.ceilDiv(declaration.logs().size(), 64)]; var operations = new HashMap<Integer, String>();
+        for (int log = 0; log < declaration.logs().size(); log++) {
+            taken[log >>> 6] |= 1L << (log & 63); operations.put(log, "grove/" + declaration.id().value() + "/" + log);
+        }
+        return new ForestTree(declaration, 1, taken, taken, operations);
     }
     /** Every log of this generation was taken by settlement work, none by a stranger. */
     public boolean felled() { return remaining() == 0 && extractionOperations.size() == declaration.logs().size(); }

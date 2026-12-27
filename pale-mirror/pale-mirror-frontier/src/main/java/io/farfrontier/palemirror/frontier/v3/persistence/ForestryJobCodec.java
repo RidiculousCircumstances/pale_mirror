@@ -29,6 +29,11 @@ public final class ForestryJobCodec {
         FrontierValueCodec.writePosition(out, job.returnTo().support()); out.writeBoolean(job.release().isPresent());
         if (job.release().isPresent()) ResidentAuthorityCodec.change(out, job.release().orElseThrow()); out.writeLong(job.movementRevision()); out.writeLong(job.changedAt());
         out.writeBoolean(job.sourceUse().isPresent()); if (job.sourceUse().isPresent()) SourceProductionRequestCodec.use(out, job.sourceUse().orElseThrow());
+        // Only the two planting phases carry it, so jobs written before them keep their meaning.
+        if (job.planting().isPresent()) {
+            var planting = job.planting().orElseThrow(); out.writeByte(planting.trees().size()); for (var tree : planting.trees()) CombatWire.uuid(out, tree.value());
+            FrontierValueCodec.writePosition(out, planting.station().support()); WorkStateCodec.writeProgress(out, Optional.of(planting.progress())); out.writeLong(planting.growthTicks());
+        }
     }
     static ForestryJob read(DataInputStream in) throws IOException {
         if (!(ResidentAuthorityCodec.change(in) instanceof ResidentAuthorityChange.Acquire admission)) throw new IOException("forestry lost its admission");
@@ -44,7 +49,14 @@ public final class ForestryJobCodec {
         if (in.readBoolean()) { if (!(ResidentAuthorityCodec.change(in) instanceof ResidentAuthorityChange.Release value)) throw new IOException("forestry lost its release"); release = Optional.of(value); }
         long movement = in.readLong(), changedAt = in.readLong();
         var source = in.readBoolean() ? Optional.of(SourceProductionRequestCodec.use(in)) : Optional.<SourceProductionRequest.Use>empty();
-        return new ForestryJob(admission, phase, claim, endpoint, slot, tool, work, stock, delivery, home, release, movement, changedAt, source);
+        var planting = Optional.<ForestryJob.Planting>empty();
+        if (phase.planting()) {
+            var trees = new ArrayList<io.farfrontier.palemirror.frontier.v3.model.forestry.TreeId>();
+            for (int i = 0, count = in.readUnsignedByte(); i < count; i++) trees.add(new io.farfrontier.palemirror.frontier.v3.model.forestry.TreeId(CombatWire.uuid(in)));
+            planting = Optional.of(new ForestryJob.Planting(trees, new SurfaceAnchor(FrontierValueCodec.readPosition(in)),
+                    WorkStateCodec.readProgress(in).orElseThrow(() -> new IOException("grove planting lost its labour")), in.readLong()));
+        }
+        return new ForestryJob(admission, phase, claim, endpoint, slot, tool, work, stock, delivery, home, release, movement, changedAt, source, planting);
     }
     private static void work(DataOutputStream out, ForestryJob.Work value) throws IOException {
         ForestryWorkCodec.writeFelling(out, value.felling()); out.writeInt(value.applied()); WorkStateCodec.writeProgress(out, Optional.of(value.progress()));

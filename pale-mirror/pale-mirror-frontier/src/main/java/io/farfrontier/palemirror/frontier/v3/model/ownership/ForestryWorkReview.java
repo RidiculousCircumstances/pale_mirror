@@ -16,7 +16,8 @@ public final class ForestryWorkReview {
             Optional<OwnedWorkEffect.ColdResult> coldActor, Optional<ForestryJob> offer, Optional<ExactEquipmentChange> toolAction,
             Optional<ForestryJob.Execution> effect, Optional<ActorContainerItemOrder> deposit, Optional<ActorItemTransferStep> transfer,
             Optional<ResourceStockColdChange.Transfer> coldTransfer, boolean transferUnavailable, boolean ordinaryWork, long tick, Optional<ShipmentEndpoint> toolReturn, boolean approachRejected,
-            Optional<ForestryJob.Work> nextTree, Optional<SurfaceAnchor> alternateApproach, boolean nextTreePending, boolean exitReady) {
+            Optional<ForestryJob.Work> nextTree, Optional<SurfaceAnchor> alternateApproach, boolean nextTreePending, boolean exitReady,
+            Optional<ForestryJob.Planting> planting) {
         public Input(SubjectId actor, Optional<ForestryJob> expected, ResidentAuthorityState authority, ActorBodyOwnerState body,
                 SettlementEconomyState economy, ExactEquipmentState tool, ResourceStockState stock, Optional<ActorStationArrival> arrival,
                 Optional<OwnedWorkEffect.ColdResult> coldActor, Optional<ForestryJob> offer, Optional<ExactEquipmentChange> toolAction,
@@ -25,7 +26,7 @@ public final class ForestryWorkReview {
                 Optional<ShipmentEndpoint> toolReturn, boolean approachRejected, Optional<ForestryJob.Work> nextTree,
                 Optional<SurfaceAnchor> alternateApproach, boolean nextTreePending) {
             this(actor, expected, authority, body, economy, tool, stock, arrival, coldActor, offer, toolAction, effect, deposit, transfer,
-                    coldTransfer, transferUnavailable, ordinaryWork, tick, toolReturn, approachRejected, nextTree, alternateApproach, nextTreePending, false);
+                    coldTransfer, transferUnavailable, ordinaryWork, tick, toolReturn, approachRejected, nextTree, alternateApproach, nextTreePending, false, Optional.empty());
         }
         public Input(SubjectId actor, Optional<ForestryJob> expected, ResidentAuthorityState authority, ActorBodyOwnerState body,
                 SettlementEconomyState economy, ExactEquipmentState tool, ResourceStockState stock, Optional<ActorStationArrival> arrival,
@@ -201,6 +202,20 @@ public final class ForestryWorkReview {
         if (job.phase() == ForestryJob.Phase.TO_STORE) return arrived(input, job.delivery().orElseThrow().station()) ? change(input, job.phase(ForestryJob.Phase.DEPOSIT, tick)) : Optional.empty();
         if (job.phase() == ForestryJob.Phase.DEPOSIT) return !arrived(input, job.delivery().orElseThrow().station())
                 ? change(input, job.phase(ForestryJob.Phase.TO_STORE, tick)) : borrow(state, input, job, grant);
+        if (job.phase().planting()) {
+            var planting = job.planting().orElseThrow();
+            if (planting.progress().complete() || !input.ordinaryWork() || !input.economy().permissions().permits(ResidentWorkKind.FORESTRY, input.actor())
+                    || !planting.current(state) || input.approachRejected() && job.phase() == ForestryJob.Phase.TO_GROVE) return drain(input, job);
+            if (!arrived(input, planting.station())) return job.phase() == ForestryJob.Phase.TO_GROVE ? Optional.empty()
+                    : change(input, job.plant(ForestryJob.Phase.TO_GROVE, planting.labour(WorkProgress.pending(planting.progress().requiredMilliWork() / 1_000, tick)), tick));
+            var progress = planting.progress();
+            if (progress.running()) return tick < progress.activeUntilTick() ? Optional.empty()
+                    : change(input, job.plant(ForestryJob.Phase.PLANT, planting.labour(progress.pause(tick)), tick));
+            var definition = rules.workCatalog().require(state.sources().get(planting.trees().getFirst()).tree().declaration().logs().block(0).kind(), WorkOperation.EXTRACT);
+            return change(input, job.plant(ForestryJob.Phase.PLANT, planting.labour(progress.resume(tick,
+                    ResidentWorkStatistics.speedPermille(authority.profile().orElseThrow(), definition, rules.workCatalog()),
+                    SettlementDailySchedule.from(rules.residentLife()).nextWindowBoundaryAfter(tick))), tick));
+        }
         if (job.phase() == ForestryJob.Phase.DRAIN) {
             var cargo = input.stock().resources().accounts().get(job.cargoAccount());
             boolean mayContinue = input.ordinaryWork() && input.economy().permissions().permits(ResidentWorkKind.FORESTRY, input.actor())
@@ -227,6 +242,9 @@ public final class ForestryWorkReview {
             if (canResumeAfterDeposit(rules, state, job, input.economy(), tool, input.stock()))
                 return input.ordinaryWork() ? change(input, job.phase(ForestryJob.Phase.TO_TREE, tick)) : Optional.empty();
             if (mayContinue) {
+                // Hands are free and the store is near: the saplings brought home go out before the next tree is sought.
+                var planting = input.planting().filter(value -> job.work().isEmpty() && value.current(state)).orElse(null);
+                if (planting != null) return change(input, job.plant(ForestryJob.Phase.TO_GROVE, planting, tick));
                 if (input.nextTreePending()) return Optional.empty();
                 var next = input.nextTree().orElse(null);
                 if (next == null) return returnTool(input, job);
@@ -304,7 +322,7 @@ public final class ForestryWorkReview {
                     0, prior.progress().pause(input.tick()), Optional.empty(), Optional.empty()));
         }
         var phase = job.phase() == ForestryJob.Phase.RELEASING ? ForestryJob.Phase.CLEARING
-                : job.work().isPresent() && work.isEmpty() ? ForestryJob.Phase.DRAIN : job.phase();
+                : job.phase().planting() || job.work().isPresent() && work.isEmpty() ? ForestryJob.Phase.DRAIN : job.phase();
         var next = new ForestryJob(grant.request(), phase, job.toolClaim(), job.toolReturn(), job.returnSlot(), job.toolRequest(), work, job.stock(), job.delivery(), job.returnTo(), Optional.empty(), job.movementRevision() + 1,
             input.tick(), job.sourceUse());
         return change(input, next);

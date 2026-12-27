@@ -48,6 +48,13 @@ final class SettlementCut extends SettlementWork {
 
     /** The shared review drains the job with its axe; the next choice leaves this contact out. */
     @Override protected boolean refused(SurfaceAnchor station) {
+        if (job().phase() == ForestryJob.Phase.TO_GROVE) {
+            exitRefused = true;
+            var until = SettlementDailySchedule.from(opening.state.world.ruleset().residentLife()).nextWindowBoundaryAfter(queue.dispatch().tick());
+            job().planting().orElseThrow().trees().forEach(tree -> rejected.put(new TimberWorkSelection.TreeContact(tree, station), until));
+            wake("forestry/grove-unreachable");
+            return true;
+        }
         if (job().phase() != ForestryJob.Phase.TO_TREE || job().stock().isPresent() || job().toolRequest().isPresent()) return false;
         reject(station);
         wake("forestry/unreachable");
@@ -73,7 +80,7 @@ final class SettlementCut extends SettlementWork {
         }
         if (!completion.result().observe(Optional.of(owners.stock()), Optional.of(item())).ready())
             throw new IllegalStateException("missing published wear or timber receipt");
-        forest.publish(ForestryOwnerState.ChildApplied.settle(opening.state.world.ruleset().forestry(), forest.state(), actual, now));
+        forest.publish(ForestryOwnerState.ChildApplied.settle(opening.state.world.ruleset().forestry(), io.farfrontier.palemirror.frontier.v3.model.forestry.GroveGround.of(opening.state.world), forest.state(), actual, now));
         var settled = job();
         var prior = settled.work().orElseThrow();
         audit.add(Map.of("tick", now, "applied", prior.applied(), "tree", prior.felling().tree().id().toString(), "clearing", prior.felling().clearing(),
@@ -111,7 +118,7 @@ final class SettlementCut extends SettlementWork {
             changed.run();
             return;
         }
-        if (exitRefused && current.phase() != ForestryJob.Phase.TO_TREE) {
+        if (exitRefused && current.phase() != ForestryJob.Phase.TO_TREE && current.phase() != ForestryJob.Phase.TO_GROVE) {
             exit = null;
             exitRefused = false;
         }
@@ -167,7 +174,7 @@ final class SettlementCut extends SettlementWork {
             travel();
             return;
         }
-        var running = current.work().map(ForestryJob.Work::progress).filter(WorkProgress::running);
+        var running = current.planting().map(ForestryJob.Planting::progress).or(() -> current.work().map(ForestryJob.Work::progress)).filter(WorkProgress::running);
         if (running.isPresent() && running.orElseThrow().activeUntilTick() > at) {
             var due = running.orElseThrow().activeUntilTick();
             audit.add(Map.of("tick", at, "phase", current.phase(), "workDue", due));
@@ -264,7 +271,9 @@ final class SettlementCut extends SettlementWork {
                 Optional.empty(), Optional.of(physical), offer, transferIntent(), effect,
                 current.flatMap(this::destination), Optional.empty(), current.flatMap(this::transfer),
                 current.filter(task -> task.phase() == ForestryJob.Phase.DEPOSIT).flatMap(ForestryJob::delivery).filter(this::receiverFull).isPresent(), admission.permitted(), turn.tick(), current.flatMap(this::returning),
-                exitRefused, nextTree, Optional.empty(), false, exitReady);
+                exitRefused, nextTree, Optional.empty(), false, exitReady,
+                current.filter(task -> task.phase() == ForestryJob.Phase.DRAIN && task.work().isEmpty()).flatMap(task -> GrovePlanting.next(opening.state.world, forest.state(),
+                        b.body().location().supportingSurface(), rejected.keySet(), turn.tick())));
         return ForestryWorkReview.review(forest.state(), rules, captured);
     }
 

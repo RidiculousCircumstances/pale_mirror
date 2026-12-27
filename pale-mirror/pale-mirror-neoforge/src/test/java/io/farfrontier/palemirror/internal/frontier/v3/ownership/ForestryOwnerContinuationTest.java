@@ -148,7 +148,7 @@ class ForestryOwnerContinuationTest {
             // Deliberately withhold the directory's newer tool/stock publications.
             var peers = new PersistentForestry.Peers(Map.of(), Map.of(f.tool().owner().subject(), new PersistentForestry.ToolPeer(f.tool().owner(), item)), List.of(),
                     List.of(new PersistentExactEquipment.Projection(f.tool().revision(), f.tool())), resources, Optional.of(f.stock()));
-            address.complete(context.spawnAnonymous(PersistentForestry.create(incarnation, f.state(), land, RULES, peers, sink))); return Behaviors.ignore();
+            address.complete(context.spawnAnonymous(PersistentForestry.create(incarnation, f.state(), land, RULES, io.farfrontier.palemirror.frontier.v3.model.forestry.GroveGround.none(), peers, sink))); return Behaviors.ignore();
         });
         var system = ActorSystem.create(behavior, "OwnedForestContinuation", ActorSystemSetup.create(BootstrapSetup.create().withClassloader(getClass().getClassLoader()).withConfig(config)));
         return new Session(system, address.get(5, TimeUnit.SECONDS), publications, outputs);

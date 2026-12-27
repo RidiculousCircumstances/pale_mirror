@@ -96,7 +96,7 @@ class ForestryDepartureLoanTest {
             var input = new ForestryWorkReview.Input(PERSON, Optional.of(job), f.authority, f.body, economy, tool, stock,
                     Optional.of(arrival), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
                     Optional.empty(), Optional.empty(), false, true, 10, Optional.empty(), false,
-                    Optional.empty(), Optional.empty(), false, exitReady);
+                    Optional.empty(), Optional.empty(), false, exitReady, Optional.empty());
             var changed = ForestryWorkReview.review(state, RULES, input);
             if (!exitReady) assertTrue(changed.isEmpty(), "arrival alone must not consume labour or start a destructive effect");
             else {
@@ -178,7 +178,7 @@ class ForestryDepartureLoanTest {
         return ForestryWorkReview.review(state, RULES, new ForestryWorkReview.Input(PERSON, Optional.of(job), f.authority,
                 f.body, economy, tool, stock, Optional.of(arrival), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.empty(), Optional.empty(), Optional.empty(), false, true, 10, Optional.empty(), false,
-                Optional.empty(), Optional.empty(), false, exitReady));
+                Optional.empty(), Optional.empty(), false, exitReady, Optional.empty()));
     }
 
     @Test void pickupContinuesTheAdmittedTreeWithoutWaitingForAnotherForestSearch() {
@@ -324,6 +324,68 @@ class ForestryDepartureLoanTest {
                 Optional.empty(), Optional.empty(), false, working, 10, Optional.empty(), false,
                 Boolean.FALSE.equals(searching) ? Optional.of(next) : Optional.empty(), Optional.empty(), Boolean.TRUE.equals(searching));
         return ForestryWorkReview.review(state, RULES, input).map(change -> change.apply(state).jobs().get(PERSON));
+    }
+
+    @Test void aWorkerWithFreeHandsFillsAGrovePlotInOneVisit() {
+        var f = new Fixture(); var wood = f.state.sources().values().iterator().next();
+        var log = new BlockExtraction.Block("minecraft:oak_log", Map.of("axis", "y"));
+        var sources = new HashMap<>(f.state.sources()); var places = new ArrayList<TreeId>();
+        for (int i = 0; i < 2; i++) {
+            var origin = new BlockPosition(3 + 4 * i, 65, 3);
+            var place = ForestTree.initial(new TreeDescriptor(new TreeId(new UUID(5, i)), 1, TreeDescriptor.GROVE, "minecraft:oak", origin,
+                    TreeBlocks.capture(origin, Map.of(origin, log, origin.offset(0, 1, 0), log))));
+            places.add(place.declaration().id());
+            sources.put(place.declaration().id(), new ForestryOwnerState.Source(place, wood.operation(), wood.area(), wood.grant(), Optional.empty()));
+        }
+        var idle = f.job.transition(ForestryJob.Phase.DRAIN, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), 5);
+        var state = new ForestryOwnerState(f.forest, 1, sources, Optional.empty(), 0, 1, Map.of(PERSON, idle));
+        var planting = new ForestryJob.Planting(places, AT, WorkProgress.pending(2, 5), 1_000);
+        var stock = f.stock.apply(new ResourceStockChange.Release(f.stock.owner(), new OwnerOperationId(f.forest, OwnerOperationId.Kind.RESOURCE_RELEASE, 2), f.loan));
+
+        state = plantingStep(f, state, stock, planting, false, true, 10);
+        assertEquals(ForestryJob.Phase.TO_GROVE, state.jobs().get(PERSON).phase());
+        assertEquals(Optional.of(AT), state.jobs().get(PERSON).goal());
+        var walking = state;
+        assertEquals(ForestryJob.Phase.DRAIN, plantingStep(f, walking, stock, planting, false, false, 11).jobs().get(PERSON).phase(), "the end of the shift stops the walk");
+        state = plantingStep(f, state, stock, planting, true, true, 20);
+        var working = state.jobs().get(PERSON); assertEquals(ForestryJob.Phase.PLANT, working.phase());
+        long done = working.planting().orElseThrow().progress().activeUntilTick(); assertTrue(done > 20);
+        var night = plantingStep(f, plantingStep(f, state, stock, planting, true, false, 21), stock, planting, true, true, 22);
+        assertTrue(places.stream().allMatch(id -> night.sources().get(id).ripeAt().isEmpty()), "an unfinished visit sets nothing");
+        state = plantingStep(f, state, stock, planting, true, true, done);
+        assertTrue(state.jobs().get(PERSON).planting().orElseThrow().progress().complete());
+        state = plantingStep(f, state, stock, planting, true, true, done);
+        assertEquals(ForestryJob.Phase.DRAIN, state.jobs().get(PERSON).phase()); assertTrue(state.jobs().get(PERSON).planting().isEmpty());
+        for (var id : places) assertEquals(Optional.of(done + 1_000), state.sources().get(id).ripeAt());
+        assertEquals(wood, state.sources().get(wood.tree().declaration().id()), "a forest tree is not touched");
+    }
+    private static ForestryOwnerState plantingStep(Fixture f, ForestryOwnerState state, ResourceStockState stock, ForestryJob.Planting offer, boolean arrived, boolean working, long tick) {
+        var job = state.jobs().get(PERSON); var t = f.tool;
+        var tool = new ExactEquipmentState(t.owner(), t.item(), 1, t.permittedUses(), Map.of(f.forest, 1L),
+                Optional.of(job.toolClaim()), Optional.of(job.toolClaim()), t.transfer(), t.lastSettled(), t.meleeUse(), t.death(),
+                t.rangedUse(), t.groundPickup(), t.playerToss(), t.groundLoss(), t.containerMove(), t.actorDrop(), t.coldUse(), t.lastWork());
+        var economy = SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME),
+                new ResidentWorkPermissions(Map.of(ResidentWorkKind.FORESTRY, Set.of(PERSON))));
+        var arrival = new ActorStationArrival(new ActorHotObservation(new ActorActuationId(new ActorBodyId(PERSON, 1), f.acquire.successor()), f.body.sequence()), AT);
+        var input = new ForestryWorkReview.Input(PERSON, Optional.of(job), skilled(f.authority), f.body, economy, tool, stock,
+                arrived ? Optional.of(arrival) : Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), false, working, tick, Optional.empty(), false, Optional.empty(), Optional.empty(), false, false, Optional.of(offer));
+        var change = ForestryWorkReview.review(state, RULES, input);
+        if (change.isEmpty()) return state;
+        var next = io.farfrontier.palemirror.frontier.v3.persistence.ForestryOwnerCodec.event(
+                io.farfrontier.palemirror.frontier.v3.persistence.ForestryOwnerCodec.event(change.orElseThrow())).apply(state);
+        assertEquals(next, io.farfrontier.palemirror.frontier.v3.persistence.ForestryOwnerCodec.snapshot(
+                io.farfrontier.palemirror.frontier.v3.persistence.ForestryOwnerCodec.snapshot(next)));
+        return next;
+    }
+    private static ResidentAuthorityState skilled(ResidentAuthorityState state) {
+        var skills = new EnumMap<ResidentSkill, Integer>(ResidentSkill.class); for (var skill : ResidentSkill.values()) skills.put(skill, 0);
+        var combat = new io.farfrontier.palemirror.frontier.v3.model.combat.CombatProfile(new io.farfrontier.palemirror.frontier.v3.model.combat.CombatAttributes(0, 0, 0, 0, 0),
+                Map.of(io.farfrontier.palemirror.frontier.v3.model.combat.CombatSkillId.EVASION, 0, io.farfrontier.palemirror.frontier.v3.model.combat.CombatSkillId.WEAPON_DEFENCE, 0));
+        var profile = new ResidentProfile(PERSON, new SubjectId("household:forest"), HOME, ResidentRole.CRAFTER, "Worker", 0, skills,
+                new io.farfrontier.palemirror.frontier.v3.model.combat.CombatStyleId("frontier:pressing"), combat);
+        return new ResidentAuthorityState(state.owner(), state.death(), state.acceptedSequences(), state.permittedActivities(), state.generation(), state.current(),
+                state.continuations(), state.pending(), state.lastCompleted(), Optional.of(profile));
     }
 
     @Test void completedForestryReleasesAtItsFinalContactWithoutAHomeTrip() {
