@@ -8,9 +8,9 @@ public record LeisureRules(int capacityUnits, int awakeTicksPerUnit, int leisure
                 || welcomeBelowUnits < neededBelowUnits || welcomeBelowUnits > capacityUnits || idleTicks < 1 || eveningTicks < 0 || companyLimit < 1 || companyLimit > 16)
             throw new IllegalArgumentException("invalid leisure balance");
     }
-    /** The last two hours before bed are for company and a bench: the walk home is due anyway. Somebody without work sits down sooner.
+    /** An hour before bed people stop for company and a bench: the walk home is due anyway, and bed waits until they had enough. Somebody without work sits down sooner.
      * Only a person who missed all that leaves work for it. */
-    public static LeisureRules initial() { return new LeisureRules(1_000, 30, 2, 250, 700, 400, 2_000, 5); }
+    public static LeisureRules initial() { return new LeisureRules(1_000, 30, 2, 250, 700, 400, 1_000, 5); }
     public String canonicalText() {
         return capacityUnits + ":" + awakeTicksPerUnit + ":" + leisureTicksPerUnit + ":" + neededBelowUnits + ":" + welcomeBelowUnits + ":" + idleTicks + ":" + eveningTicks + ":" + companyLimit;
     }

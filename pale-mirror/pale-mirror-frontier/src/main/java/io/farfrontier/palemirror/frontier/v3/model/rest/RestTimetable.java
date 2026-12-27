@@ -49,9 +49,9 @@ public record RestTimetable(int dayTicks, int sleepStart, int sleepTicks, int du
         return recreation.mode() == ResidentRecreation.Mode.BUSY && at(tick) != Hours.DUTY
                 && recreation.through(tick, rules.leisure()).units() < (idle || evening(tick, rules) ? rules.leisure().welcomeBelowUnits() : rules.leisure().neededBelowUnits());
     }
-    /** Time off ends when the person has had enough of it, or a watch begins. */
-    public boolean leisureOver(ResidentRecreation recreation, RestRules rules, long tick) {
-        return recreation.through(tick, rules.leisure()).full(rules.leisure()) || at(tick) == Hours.DUTY;
+    /** Time off ends when the person has had enough of it, a watch begins or they can hardly keep their eyes open. An ordinary bedtime waits. */
+    public boolean leisureOver(ResidentRecreation recreation, ResidentFatigue fatigue, RestRules rules, long tick) {
+        return recreation.through(tick, rules.leisure()).full(rules.leisure()) || at(tick) == Hours.DUTY || fatigue.through(tick, rules).restUnits() < rules.veryTiredBelowUnits();
     }
     /** The next instant the leisure answers can change if nobody interferes. */
     public long nextChange(ResidentRecreation recreation, RestRules rules, long tick) {

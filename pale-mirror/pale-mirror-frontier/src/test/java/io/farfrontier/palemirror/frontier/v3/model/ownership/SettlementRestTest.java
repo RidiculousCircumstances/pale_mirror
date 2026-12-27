@@ -129,7 +129,8 @@ class SettlementRestTest {
         assertEquals(List.of(place), SettlementRestReview.movement(free.sleep()).orElseThrow().legalStations()); assertFalse(free.step(due + 40));
         free.body = free.standing(place); assertTrue(free.step(due + 100)); assertTrue(free.sleep().atLeisure()); assertEquals(ResidentFatigue.Mode.AWAKE, free.sleep().mode());
         long enough = free.person().recreation().orElseThrow().fullTick(REST.leisure()); assertFalse(free.step(enough - 1)); assertTrue(free.step(enough)); free.leave(enough + 1);
-        assertEquals(REST.leisure().capacityUnits(), free.person().recreation().orElseThrow().units()); assertFalse(free.step(enough + 10));
+        assertEquals(REST.leisure().capacityUnits(), free.person().recreation().orElseThrow().units()); assertTrue(enough > LEISURE_HOUR + REST.leisure().eveningTicks(), "the evening ran past bedtime");
+        assertTrue(free.step(enough + 10)); assertEquals(ActorActivityKind.REST, free.sleep().admission().activity().kind(), "and then to bed");
         assertTrue(free.person().fatigue().orElseThrow().through(enough + 10, REST).restUnits() < 750, "time off is not sleep");
     }
     @Test void whoeverHasNothingToDoTakesTimeOffSooner() {
@@ -168,6 +169,13 @@ class SettlementRestTest {
             var weary = OrdinaryWorkReadiness.admission(rules, home, profile, tick); assertEquals(OrdinaryWorkReadiness.Reason.NEEDS_REST, weary.reason());
             assertFalse(weary.permits(false)); assertTrue(weary.permits(true));
         }
+    }
+    @Test void bedWaitsForTheEndOfAnEveningButNotForExhaustion() {
+        var hours = RestTimetable.of(ACTOR, LIFE.dayTicks(), REST); var evening = ResidentRecreation.full(0, REST.leisure()).changed(ResidentRecreation.Mode.AT_LEISURE, LEISURE_HOUR, REST.leisure());
+        var awake = ResidentFatigue.rested(0, REST); long night = hours.sleepStart() + 10; assertTrue(hours.sleepy(awake, REST, night));
+        assertFalse(hours.leisureOver(evening, awake, REST, LEISURE_HOUR + 100)); assertTrue(evening.fullTick(REST.leisure()) > LEISURE_HOUR);
+        assertTrue(hours.leisureOver(evening, awake, REST, evening.fullTick(REST.leisure())));
+        var late = ResidentRecreation.full(0, REST.leisure()).changed(ResidentRecreation.Mode.AT_LEISURE, 36_000, REST.leisure()); assertTrue(hours.leisureOver(late, awake, REST, 36_010));
     }
     @Test void aLongDayAwayFromHomeIsNotBrokenUpForTimeOff() {
         var hours = RestTimetable.of(ACTOR, LIFE.dayTicks(), REST); var busy = ResidentRecreation.full(0, REST.leisure());

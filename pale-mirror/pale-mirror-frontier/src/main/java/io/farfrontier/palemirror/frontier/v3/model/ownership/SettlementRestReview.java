@@ -75,7 +75,7 @@ public final class SettlementRestReview {
             return Optional.of(next(state, actor, before, Optional.of(sleep.releasing(release, tick)), tick, rules));
         }
         if (authority.pending().isPresent() || input.called() || sleep.asleep() && hours.wakes(fatigue, rules, tick)
-                || !sleep.sleeping() && (hours.sleepy(fatigue, rules, tick) || hours.leisureOver(before.recreation().orElseThrow(), rules, tick)))
+                || !sleep.sleeping() && hours.leisureOver(before.recreation().orElseThrow(), fatigue, rules, tick))
             return Optional.of(next(state, actor, before, Optional.of(sleep.rising(tick)), tick, rules));
         if ((sleep.seat().isPresent() || !sleep.settled() && !sleep.place().equals(here)) && sleep.seatSettled() && input.refused() && input.person().body().travel().isEmpty())
             return Optional.of(next(state, actor, before, Optional.of(sleep.onTheSpot(here, tick)), tick, rules));
