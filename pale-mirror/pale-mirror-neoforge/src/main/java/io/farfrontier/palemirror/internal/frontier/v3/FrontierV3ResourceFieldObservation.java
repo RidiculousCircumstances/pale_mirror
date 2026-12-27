@@ -88,7 +88,13 @@ final class FrontierV3ResourceFieldObservation {
         var soilChunk = FrontierV3LoadedWorld.chunk(level, soil);
         var cropChunk = FrontierV3LoadedWorld.chunk(level, crop);
         if (soilChunk == null || cropChunk == null) return Unloaded.INSTANCE;
-        return classify(kind, soilChunk.getBlockState(soil), cropChunk.getBlockState(crop), causationId);
+        var above = cropChunk.getBlockState(crop);
+        var reading = classify(kind, soilChunk.getBlockState(soil), above, causationId);
+        if (reading instanceof Owned owned && owned.condition().crop() == ResourceFieldCycle.Crop.ABSENT && !above.isAir()
+                && !FrontierV3SoilPreparation.coverYields(level, soil, owned.condition().soil()))
+            return new Foreign(new FrontierV3ResourceFieldWitness.ForeignIncident(
+                    NbtUtils.writeBlockState(soilChunk.getBlockState(soil)), NbtUtils.writeBlockState(above), causationId));
+        return reading;
     }
 
     static Reading classify(ResourceSiteKind kind, BlockState soil, BlockState crop, String causationId) {

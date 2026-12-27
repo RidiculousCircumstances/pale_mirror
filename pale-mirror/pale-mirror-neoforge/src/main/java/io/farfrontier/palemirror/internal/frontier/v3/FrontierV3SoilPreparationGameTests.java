@@ -60,6 +60,30 @@ public final class FrontierV3SoilPreparationGameTests {
                     instanceof FrontierV3ResourceFieldObservation.Foreign, "a farmer never tears out " + kept);
         helper.succeed();
     }
+    /** A hoe refuses soil with anything above it, so a field that offered grassy ground kept its farmers at the same cells for days. */
+    @GameTest(batch = "pm-frontier-v3-field-turns", templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 30)
+    public static void groundUnderWildPlantsIsReallyTilled(GameTestHelper helper) {
+        var level = helper.getLevel(); var soil = helper.absolutePos(new BlockPos(1, 1, 1)); var crop = soil.above();
+        var support = SurfaceAnchor.at(soil.getX(), soil.getY(), soil.getZ());
+        var cell = new ResourceFieldLayout.Cell(new ResourceFieldLayout.CellId(1), support.support().offset(0, 1, 0), support, support);
+        var step = ResourceFieldCycle.Soil.catalog().step(ResourceFieldCycle.Soil.fromBlock("minecraft:grass_block"));
+        var still = net.minecraft.world.level.block.Block.UPDATE_CLIENTS | net.minecraft.world.level.block.Block.UPDATE_KNOWN_SHAPE;
+        for (var cover : List.of(Blocks.SHORT_GRASS, Blocks.FERN, Blocks.POPPY, Blocks.BROWN_MUSHROOM, Blocks.TALL_GRASS, Blocks.LARGE_FERN)) {
+            boolean tall = cover instanceof net.minecraft.world.level.block.DoublePlantBlock;
+            level.setBlock(soil, Blocks.GRASS_BLOCK.defaultBlockState(), still); level.setBlock(crop, cover.defaultBlockState(), still);
+            level.setBlock(crop.above(), !tall ? Blocks.AIR.defaultBlockState() : cover.defaultBlockState().setValue(net.minecraft.world.level.block.DoublePlantBlock.HALF,
+                    net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER), still);
+            helper.assertTrue(FrontierV3ResourceFieldObservation.read(level, ResourceSiteKind.WHEAT_FIELD, cell, "soil:covered")
+                    instanceof FrontierV3ResourceFieldObservation.Owned, "the field offers ground under " + cover);
+            var after = FrontierV3SoilPreparation.result(level, new ItemStack(Items.WOODEN_HOE), soil, step);
+            helper.assertTrue(after.filter(Blocks.FARMLAND.defaultBlockState()::equals).isPresent(), "the offered ground under " + cover + " can be tilled");
+            helper.assertTrue(FrontierV3SoilPreparation.result(level, new ItemStack(Items.IRON_PICKAXE), soil, step).isEmpty(), "cover does not excuse a wrong tool");
+            helper.assertTrue(FrontierV3OwnedFieldEffect.write(level, FrontierV3OwnedFieldEffect.tilling(level, soil, crop, after.orElseThrow())), "the farmer's write is accepted");
+            helper.assertTrue(level.getBlockState(soil).is(Blocks.FARMLAND) && level.getBlockState(crop).isAir() && level.getBlockState(crop.above()).isAir(),
+                    "tilling leaves bare farmland and no half of " + cover);
+        }
+        helper.succeed();
+    }
     @GameTest(batch = "pm-frontier-v3-field-turns", templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 30)
     public static void coarseWorkWitnessRetainsTheIntermediateDirtAcrossSerialization(GameTestHelper helper) {
         var level = helper.getLevel(); var pos = helper.absolutePos(new BlockPos(1, 1, 1));

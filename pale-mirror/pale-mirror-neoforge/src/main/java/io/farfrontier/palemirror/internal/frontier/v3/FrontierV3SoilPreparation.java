@@ -1,5 +1,6 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
+import io.farfrontier.palemirror.frontier.v3.model.ResourceFieldCycle;
 import io.farfrontier.palemirror.frontier.v3.model.agriculture.SoilPreparationCatalog;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -22,10 +23,20 @@ final class FrontierV3SoilPreparation {
         if (chunk == null || FrontierV3LoadedWorld.chunk(level, position.above()) == null) return Optional.empty();
         var before = chunk.getBlockState(position);
         if (!BuiltInRegistries.BLOCK.getKey(before.getBlock()).toString().equals(step.before().blockKind())) return Optional.empty();
+        // A hoe turns soil only below air. Wild cover is torn out by the same piece of work before the soil
+        // changes, so the engine is asked about this soil as it stands without the cover.
+        var bare = position;
+        if (FrontierV3FieldBlocks.open(step.before(), chunk.getBlockState(position.above())))
+            while (!chunk.getBlockState(bare.above()).isAir() && !level.isOutsideBuildHeight(bare.above())) bare = bare.above();
         var context = new UseOnContext(level, null, InteractionHand.MAIN_HAND, tool,
-                new BlockHitResult(Vec3.atCenterOf(position), Direction.UP, position, false));
+                new BlockHitResult(Vec3.atCenterOf(bare), Direction.UP, bare, false));
         var after = before.getToolModifiedState(context, ItemAbility.get(step.nativeAbility()), true);
         return after != null && after.equals(FrontierV3FieldBlocks.soil(step.after())) ? Optional.of(after) : Optional.empty();
+    }
+    /** Ground under wild cover belongs to the field only when a farmer can really turn it. Otherwise the cell
+     * would be offered, refused at its last step and offered again for ever. */
+    static boolean coverYields(ServerLevel level, BlockPos position, ResourceFieldCycle.Soil soil) {
+        return result(level, new ItemStack(net.minecraft.world.item.Items.WOODEN_HOE), position, ResourceFieldCycle.Soil.catalog().step(soil)).isPresent();
     }
     private FrontierV3SoilPreparation() { }
 }

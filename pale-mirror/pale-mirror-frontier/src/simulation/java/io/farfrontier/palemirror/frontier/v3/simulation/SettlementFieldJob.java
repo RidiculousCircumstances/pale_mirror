@@ -184,6 +184,10 @@ final class SettlementFieldJob extends SettlementWork {
         var readiness = OrdinaryWorkReadiness.admission(rules, opening.population.view(), person().profile().orElseThrow(), at);
         var boundary = CultivationWorkReview.fieldBoundary(rules, farm, task, owners.economy(), item(),
                 stock, readiness.permitted(), missing > 0, dispatch.quantity());
+        if (boundary == CultivationWorkReview.FieldBoundary.DELIVER && task.phase() == CultivationJob.Phase.SELECT_CELL)
+            audit.add(Map.of("tick", at, "resident", actor.value(), "carries", kind.name(), "load", dispatch.quantity(), "stored", dispatch.stored(),
+                    "committed", dispatch.committed(), "minimum", batch.minimum(),
+                    "ripe", CultivationProductionRequests.harvestAvailable(farm, stock, site), "missing", missing, "shift", readiness.permitted()));
         var target = Optional.<ResourceFieldWorkTarget>empty();
         if (boundary == CultivationWorkReview.FieldBoundary.SELECT_CELL && readiness.permitted()) {
             var admission = task.equipment().map(value -> CultivationProductionRequests.admission(stock, farm, site,

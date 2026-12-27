@@ -179,16 +179,20 @@ final class FrontierV3OwnedFieldEffect {
         if(receipt.cancelled())return new Outcome(Optional.empty(),true,Optional.of(receipt.ticket()));
         throw new IllegalStateException("absent worker's native source has ambiguous effect: "+result.status());
     }
-    /** Tilling first tears out the wild grass above the soil; every other work changes one block. */
     private static List<FrontierV3ManagedBlockWrites.PlannedWrite> writes(ServerLevel level, CultivationJob.CellWork work, BlockPos target, BlockPos crop, BlockState after) {
-        var change = new FrontierV3ManagedBlockWrites.PlannedWrite(target, after);
+        return work.outcome() == ResourceFieldCycle.WorkOutcome.TILLED ? tilling(level, target, crop, after)
+                : List.of(new FrontierV3ManagedBlockWrites.PlannedWrite(target, after));
+    }
+    /** Tilling first tears out the wild plant above the soil, both halves of a tall one; every other work changes one block. */
+    static List<FrontierV3ManagedBlockWrites.PlannedWrite> tilling(ServerLevel level, BlockPos soil, BlockPos crop, BlockState after) {
+        var change = new FrontierV3ManagedBlockWrites.PlannedWrite(soil, after);
         var cover = level.getBlockState(crop);
-        if (work.outcome() != ResourceFieldCycle.WorkOutcome.TILLED || cover.is(Blocks.AIR)) return List.of(change);
+        if (cover.is(Blocks.AIR)) return List.of(change);
         var cleared = new FrontierV3ManagedBlockWrites.PlannedWrite(crop, Blocks.AIR.defaultBlockState());
         return FrontierV3FieldBlocks.upperHalf(cover, level.getBlockState(crop.above()))
                 ? List.of(new FrontierV3ManagedBlockWrites.PlannedWrite(crop.above(), Blocks.AIR.defaultBlockState()), cleared, change) : List.of(cleared, change);
     }
-    private static boolean write(ServerLevel level, List<FrontierV3ManagedBlockWrites.PlannedWrite> writes) {
+    static boolean write(ServerLevel level, List<FrontierV3ManagedBlockWrites.PlannedWrite> writes) {
         for (var write : writes) if (!FrontierV3FieldBlocks.updateLoaded(level, write.position(), write.replacement())) return false;
         return true;
     }
